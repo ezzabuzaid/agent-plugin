@@ -6,8 +6,9 @@ import { Shutdown } from '@zukhruf/shutdown';
 
 import { add, exclude, include, remove } from './accounts.ts';
 import { configPath, readConfig } from './config.ts';
-import { install, uninstall } from './install.ts';
+import { install, stopGrace, uninstall } from './install.ts';
 import { keychain } from './keychain.ts';
+import { logOn, requestLogDirectory, requestLogFiles } from './logging.ts';
 import { type PoolStatus, startPool } from './pool.ts';
 
 const usage = `usage: claude-pool <command>
@@ -32,8 +33,10 @@ const when = (iso: string | null | undefined) => (iso ? localTime.format(new Dat
 
 async function serve(): Promise<void> {
   using shutdown = new Shutdown();
-  await using pool = await startPool({ configPath: configPath(), tokens: keychain, now: Date.now });
-  console.log(`claude-pool listening on ${pool.origin}`);
+  const log = logOn(Date.now);
+  const drain = await requestLogFiles(requestLogDirectory, log);
+  await using pool = await startPool({ configPath: configPath(), tokens: keychain, now: Date.now, drain, stopGrace });
+  log(`claude-pool listening on ${pool.origin}`);
   // A signal that came while the pool started emits no 'abort' again (@zukhruf/shutdown README).
   if (!shutdown.signal.aborted) {
     await once(shutdown.signal, 'abort');
