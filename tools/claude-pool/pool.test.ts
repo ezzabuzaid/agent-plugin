@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import type { DrainContext, WideEvent } from 'evlog';
 import { waitFor } from '@zukhruf/testing/async';
 import { HttpServer } from '@zukhruf/testing/http';
 
@@ -104,16 +105,22 @@ async function startTestPool(setup: {
   reads?: string[];
   /** The config directory of an earlier pool, so this one starts as that pool restarted; the caller removes it. */
   directory?: string;
+  /** How long close() waits for requests in flight; short here, so a test that leaves a stream open still ends fast. */
+  stopGrace?: number;
 }) {
   await using resources = new AsyncDisposableStack();
   const directory = setup.directory ?? resources.use(await new TemporaryFiles().directory('claude-pool-')).path;
   const configPath = join(directory, 'accounts.json');
   const config = { port: 0, upstream: setup.upstream, rotation: setup.rotation, excluded: setup.excluded ?? [] };
   await writeFile(configPath, JSON.stringify(config));
+  /** Each request's wide event as the drain receives it, in place of the NDJSON files. */
+  const events: WideEvent[] = [];
   const pool = resources.use(
     await startPool({
       configPath,
       now: setup.now,
+      drain: Object.assign((context: DrainContext) => void events.push(context.event), { flush: async () => {} }),
+      stopGrace: setup.stopGrace ?? 200,
       tokens: {
         async read(entry) {
           setup.reads?.push(entry.alias);
@@ -126,7 +133,7 @@ async function startTestPool(setup: {
   );
   const owned = resources.move();
   const cleanup = () => owned.disposeAsync();
-  return { origin: pool.origin, configPath, cleanup, [Symbol.asyncDispose]: cleanup };
+  return { origin: pool.origin, configPath, events, cleanup, [Symbol.asyncDispose]: cleanup };
 }
 
 /** A Messages request shaped as Claude Code 2.1.332 sends it through ANTHROPIC_BASE_URL. */
@@ -1336,4 +1343,204 @@ test('the menu says the pool is down when nothing answers on its port', async ()
 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout.split('\n')[0], 'pool down | sfimage=exclamationmark.triangle');
+});
+
+test("a foreign token's request is logged as foreign, and no part of the token is in its event", async () => {
+  const now = Date.now();
+  const foreignToken = 'foreign-login-7f3a9c41d2';
+  await using upstream = await fakeAnthropic((_seen, response) => allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }));
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+
+  await (await message(pool.origin, foreignToken, session1)).text();
+  const [event] = await waitFor(() => {
+    assert.equal(pool.events.length, 1);
+    return pool.events;
+  }, { signal: AbortSignal.timeout(3000) });
+
+  assert.deepEqual(event!.caller, { kind: 'foreign' });
+  assert.deepEqual(event!.attempts, [{ outcome: 'ok', status: 200, firstByteMs: 0 }]);
+  const serialized = JSON.stringify(event);
+  for (const part of [foreignToken, foreignToken.slice(0, 8), foreignToken.slice(-8), 'Bearer']) {
+    assert.equal(serialized.includes(part), false, `the event holds ${part}`);
+  }
+});
+
+test("a client that leaves mid-stream is logged as having left, not as an error", async () => {
+  await using upstream = await fakeAnthropic((_seen, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write('event: ping\ndata: {}\n\n');
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+  });
+  const abort = new AbortController();
+
+  const response = await message(pool.origin, 'token-a', session1, undefined, abort.signal);
+  await response.body!.getReader().read();
+  abort.abort();
+  const [event] = await waitFor(() => {
+    assert.equal(pool.events.length, 1);
+    return pool.events;
+  }, { signal: AbortSignal.timeout(3000) });
+
+  assert.equal(event!.clientLeft, true);
+  assert.equal(event!.status, 200);
+  assert.equal(event!.answeredBy, 'a');
+  assert.equal(event!.error, undefined);
+  assert.equal(event!.level, 'info');
+});
+
+test('an upstream that drops the connection is logged as a 502 with its error message', async () => {
+  await using upstream = await fakeAnthropic((_seen, response) => {
+    response.socket?.destroy();
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+  });
+
+  const response = await message(pool.origin, 'token-a', session1);
+  const body = await response.text();
+  const [event] = await waitFor(() => {
+    assert.equal(pool.events.length, 1);
+    return pool.events;
+  }, { signal: AbortSignal.timeout(3000) });
+
+  assert.equal(event!.status, 502);
+  assert.equal(event!.level, 'error');
+  const { message: error } = event!.error as { message: string };
+  assert.equal(body, `claude-pool: upstream unreachable (${error})\n`);
+  assert.deepEqual(event!.attempts, [{ account: 'a', outcome: 'upstream-error', error }]);
+  assert.equal(event!.clientLeft, false);
+});
+
+test("the menu's GET /_pool/status is not logged, while the request after it is", async () => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic((_seen, response) => allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }));
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+
+  await poolStatus(pool.origin);
+  await (await message(pool.origin, 'token-a', session1)).text();
+  await waitFor(() => assert.notEqual(pool.events.length, 0), { signal: AbortSignal.timeout(3000) });
+  await poolStatus(pool.origin);
+
+  assert.deepEqual(pool.events.map((event) => [event.method, event.path]), [['POST', '/v1/messages']]);
+});
+
+test('a request that moves after a quota 429 is one event with both attempts, the claim, and the account that answered', async () => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic((seen, response) => {
+    if (seen.authorization === 'Bearer token-a') {
+      rejected(response, '{"error":"a is out"}', { claim: 'seven_day', reset: now + 2 * day, sevenDay: now + 2 * day });
+    } else {
+      allowed(response, 'from b', { sevenDay: now + 5 * day, fiveHour: now + hour });
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([['a', setupToken('token-a')], ['b', setupToken('token-b')]]),
+    now: () => now,
+  });
+
+  assert.equal(await (await message(pool.origin, 'token-a', session1)).text(), 'from b');
+  const events = await waitFor(() => {
+    assert.equal(pool.events.length, 1);
+    return pool.events;
+  }, { signal: AbortSignal.timeout(3000) });
+
+  const { timestamp, service, environment, duration, durationMs, ...event } = events[0]!;
+  assert.deepEqual(event, {
+    level: 'info',
+    method: 'POST',
+    path: '/v1/messages',
+    session: session1,
+    caller: { kind: 'member', account: 'a' },
+    inference: true,
+    attempts: [
+      {
+        account: 'a',
+        outcome: 'quota-429',
+        status: 429,
+        firstByteMs: 0,
+        claim: 'seven_day',
+        reset: new Date(Number(unix(now + 2 * day)) * 1000).toISOString(),
+      },
+      { account: 'b', outcome: 'ok', status: 200, firstByteMs: 0 },
+    ],
+    moved: { from: 'a', to: 'b' },
+    answeredBy: 'b',
+    clientLeft: false,
+    status: 200,
+  });
+  assert.equal(durationMs, 0);
+});
+
+test('a stop lets an answer that is streaming finish, and refuses new connections meanwhile', async () => {
+  const rest = Promise.withResolvers<void>();
+  await using upstream = await fakeAnthropic(async (_seen, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write('event: one\ndata: {}\n\n');
+    await rest.promise;
+    response.end('event: two\ndata: {}\n\n');
+  });
+  const pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+    stopGrace: 10_000,
+  });
+  try {
+    const response = await message(pool.origin, 'token-a', session1);
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let body = (await reader.read()).value ?? '';
+
+    const stopped = pool.cleanup();
+    await waitFor(() => assert.rejects(fetch(`${pool.origin}/_pool/status`)), { signal: AbortSignal.timeout(3000) });
+    rest.resolve();
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) body += chunk.value;
+    await stopped;
+
+    assert.equal(body, 'event: one\ndata: {}\n\nevent: two\ndata: {}\n\n');
+  } finally {
+    rest.resolve();
+    await pool.cleanup();
+  }
+});
+
+test('a stop cuts an answer still running at its grace limit, and ends', { timeout: 10_000 }, async () => {
+  await using upstream = await fakeAnthropic((_seen, response) => {
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write('event: one\ndata: {}\n\n');
+  });
+  const pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+    stopGrace: 100,
+  });
+  const response = await message(pool.origin, 'token-a', session1);
+  const reader = response.body!.getReader();
+  await reader.read();
+
+  await pool.cleanup();
+
+  await assert.rejects(reader.read());
 });

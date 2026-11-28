@@ -14,6 +14,7 @@
     "@zukhruf/fs": "^0.8.199",
     "@zukhruf/launchd": "^0.8.199",
     "@zukhruf/shutdown": "^0.8.199",
+    "evlog": "^2.37.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

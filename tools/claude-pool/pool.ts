@@ -13,8 +13,10 @@ import {
 import { request as httpsRequest } from 'node:https';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { atomicWrite } from '@zukhruf/fs';
+import { createRequestLogger } from 'evlog';
 import { z } from 'zod';
 
 import {
@@ -25,6 +27,7 @@ import {
   defaultUpstream,
   readConfig,
 } from './config.ts';
+import { type Log, type RequestDrain, initRequestLog, logOn } from './logging.ts';
 
 /** `expiresAt` is in ms since the epoch; a setup token from the Keychain never expires (`Infinity`). */
 export interface Credential {
@@ -42,6 +45,14 @@ export interface PoolOptions {
   tokens: TokenSource;
   /** The pool parks accounts until a reset time and throttles Keychain reads, so it takes the clock as an input. */
   now: () => number;
+  /** Takes one wide event per request; `serve` wires the NDJSON files. */
+  drain: RequestDrain;
+  /**
+   * How long a stop waits for the requests in flight before it cuts them, in ms. The listener closes at once; a new
+   * request meanwhile is refused, and Claude Code retries a refused connection for about 170 s (measured on CLI
+   * 2.1.332), so the stop must end well inside that window. The LaunchAgent's ExitTimeOut must exceed it.
+   */
+  stopGrace: number;
 }
 
 export interface PoolHandle extends AsyncDisposable {
@@ -77,6 +88,33 @@ interface BufferedResponse {
   body: Buffer;
 }
 
+/** What one upstream call came to. `ok` is any answer below 400; `aborted` is a call the client's leaving ended. */
+type Outcome = 'ok' | 'quota-429' | 'rate-429' | '401' | 'upstream-error' | 'aborted';
+
+interface Attempt {
+  /** The account whose token went upstream; absent when a foreign token, or none, went as the client sent it. */
+  account?: string;
+  outcome: Outcome;
+  status?: number;
+  claim?: string;
+  reset?: string;
+  /** From sending this call to its response headers, on the `now` clock. */
+  firstByteMs?: number;
+  error?: string;
+}
+
+type Caller = { kind: 'member'; account: string } | { kind: 'foreign' } | { kind: 'none' };
+
+/** What a request did, for its wide event. It never holds a token, a header value other than the session id, or a body. */
+interface Trail {
+  session?: string;
+  caller: Caller;
+  inference: boolean;
+  attempts: Attempt[];
+  answeredBy?: string;
+  moved?: { from: string; to: string };
+}
+
 const nativeRereadInterval = 30_000;
 /** A bearer found foreign (dclaude, an unknown login) is checked against the native login again after this long. */
 const foreignRecheckInterval = 30_000;
@@ -106,13 +144,6 @@ const localTime = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
   hourCycle: 'h23',
 });
-
-type Log = (line: string) => void;
-
-const logOn =
-  (now: () => number): Log =>
-  (line) =>
-    console.log(`${new Date(now()).toISOString()} ${line}`);
 
 /** What a restart keeps: the pins and parks it cannot derive again. Broken and stale come back from the tokens. */
 const PoolState = z.strictObject({
@@ -188,6 +219,14 @@ function isQuotaRejection(response: IncomingMessage): boolean {
     response.statusCode === 429 &&
     header(response.headers, 'anthropic-ratelimit-unified-status') === 'rejected'
   );
+}
+
+function outcomeOf(response: IncomingMessage): Outcome {
+  const status = response.statusCode ?? 0;
+  if (isQuotaRejection(response)) return 'quota-429';
+  if (status === 429) return 'rate-429';
+  if (status === 401) return '401';
+  return status < 400 ? 'ok' : 'upstream-error';
 }
 
 async function buffer(response: IncomingMessage): Promise<BufferedResponse> {
@@ -520,13 +559,46 @@ class Pool {
     }
   }
 
-  #park(alias: string, response: IncomingMessage): void {
+  #park(alias: string, response: IncomingMessage, attempt: Attempt): void {
     const claim = header(response.headers, 'anthropic-ratelimit-unified-representative-claim') ?? 'unknown';
     const until =
       unixHeader(response.headers, 'anthropic-ratelimit-unified-reset') ?? this.#options.now() + unknownResetPark;
     this.#knowledgeOf(alias).health = { state: 'parked', until, claim };
     this.#save();
     this.#log(`parked ${alias} until ${localTime.format(until)} (${claim})`);
+    attempt.claim = claim;
+    attempt.reset = new Date(until).toISOString();
+  }
+
+  /** One upstream call, recorded on the request's trail. */
+  async #send(
+    trail: Trail,
+    account: string | undefined,
+    request: IncomingMessage,
+    body: Buffer,
+    authorization: string | undefined,
+    signal: AbortSignal,
+  ): Promise<{ response: IncomingMessage; attempt: Attempt }> {
+    const sentAt = this.#options.now();
+    const accountField = account === undefined ? {} : { account };
+    try {
+      const response = await this.#forward(request, body, authorization, signal);
+      const attempt: Attempt = {
+        ...accountField,
+        outcome: outcomeOf(response),
+        status: response.statusCode ?? 0,
+        firstByteMs: this.#options.now() - sentAt,
+      };
+      trail.attempts.push(attempt);
+      return { response, attempt };
+    } catch (error) {
+      trail.attempts.push({
+        ...accountField,
+        outcome: signal.aborted ? 'aborted' : 'upstream-error',
+        error: (error as Error).message,
+      });
+      throw error;
+    }
   }
 
   #forward(
@@ -564,27 +636,60 @@ class Pool {
     client.end(response.body);
   }
 
+  /** Answers one client request, and records it as one wide event unless it is the pool's own status endpoint. */
   async handle(request: IncomingMessage, client: ServerResponse): Promise<void> {
-    if (request.method === 'GET' && new URL(request.url ?? '/', 'http://pool').pathname === '/_pool/status') {
+    const path = new URL(request.url ?? '/', 'http://pool').pathname;
+    if (request.method === 'GET' && path === '/_pool/status') {
       const status = await this.status();
       client.writeHead(200, { 'content-type': 'application/json' });
       client.end(JSON.stringify(status));
       return;
     }
-    const body = Buffer.concat(await request.toArray());
+    const startedAt = this.#options.now();
+    const event = createRequestLogger({ method: request.method, path });
+    const trail: Trail = { caller: { kind: 'none' }, inference: isInference(request), attempts: [] };
     const abort = new AbortController();
     client.on('close', () => {
       if (!client.writableFinished) {
         abort.abort();
       }
     });
-    const caller = await this.#callerOf(bearerOf(request.headers));
-    if (!caller || !isInference(request)) {
-      await this.#relay(await this.#forward(request, body, request.headers.authorization, abort.signal), client);
+    try {
+      await this.#route(request, client, trail, abort.signal);
+    } catch (error) {
+      if (!abort.signal.aborted) {
+        event.error(error as Error);
+      }
+      if (client.headersSent) {
+        client.destroy();
+      } else {
+        client.writeHead(502, { 'content-type': 'text/plain' });
+        client.end(`claude-pool: upstream unreachable (${(error as Error).message})\n`);
+      }
+    } finally {
+      event.set({ ...trail, clientLeft: abort.signal.aborted, ...(client.headersSent ? { status: client.statusCode } : {}) });
+      event.emit({ _durationMs: this.#options.now() - startedAt });
+    }
+  }
+
+  async #route(request: IncomingMessage, client: ServerResponse, trail: Trail, signal: AbortSignal): Promise<void> {
+    const body = Buffer.concat(await request.toArray());
+    const bearer = bearerOf(request.headers);
+    const caller = await this.#callerOf(bearer);
+    trail.caller = caller ? { kind: 'member', account: caller.entry.alias } : { kind: bearer === null ? 'none' : 'foreign' };
+    const session = header(request.headers, 'x-claude-code-session-id');
+    if (session !== undefined) {
+      trail.session = session;
+    }
+    if (!caller || !trail.inference) {
+      const { response } = await this.#send(trail, caller?.entry.alias, request, body, request.headers.authorization, signal);
+      if (caller) {
+        trail.answeredBy = caller.entry.alias;
+      }
+      await this.#relay(response, client);
       return;
     }
     this.#prunePins();
-    const session = header(request.headers, 'x-claude-code-session-id');
     const pinned = session === undefined ? undefined : this.#pins.get(session)?.alias;
     const attempted = new Set<string>();
     // The account this session was on: its pin, or else the account of its own login.
@@ -593,15 +698,15 @@ class Pool {
     for (;;) {
       const target = await this.#choose(session, caller, attempted);
       if (!target?.credential) {
-        await this.#answerWhenNoneIsOpen(request, body, client, rejections, abort.signal);
+        await this.#answerWhenNoneIsOpen(request, body, client, caller, rejections, trail, signal);
         return;
       }
       const alias = target.entry.alias;
       attempted.add(alias);
-      const response = await this.#forward(request, body, `Bearer ${target.credential.token}`, abort.signal);
+      const { response, attempt } = await this.#send(trail, alias, request, body, `Bearer ${target.credential.token}`, signal);
       this.#observe(alias, response);
       if (isQuotaRejection(response)) {
-        this.#park(alias, response);
+        this.#park(alias, response, attempt);
         rejections.set(alias, await buffer(response));
         continue;
       }
@@ -619,6 +724,7 @@ class Pool {
         continue;
       }
       if (movedFrom !== alias) {
+        trail.moved = { from: movedFrom, to: alias };
         this.#log(`session ${session?.slice(0, 8) ?? '(none)'} ${movedFrom} → ${alias} (${this.#why(movedFrom)})`);
       }
       if (session !== undefined) {
@@ -627,6 +733,7 @@ class Pool {
           this.#save();
         }
       }
+      trail.answeredBy = alias;
       await this.#relay(response, client);
       return;
     }
@@ -641,7 +748,9 @@ class Pool {
     request: IncomingMessage,
     body: Buffer,
     client: ServerResponse,
+    caller: Member,
     rejections: ReadonlyMap<string, BufferedResponse>,
+    trail: Trail,
     signal: AbortSignal,
   ): Promise<void> {
     const until = (member: Member) => {
@@ -652,18 +761,22 @@ class Pool {
       .filter((member) => member.credential !== null && until(member) !== Number.POSITIVE_INFINITY)
       .toSorted((left, right) => until(left) - until(right))[0];
     if (!soonest?.credential) {
-      await this.#relay(await this.#forward(request, body, request.headers.authorization, signal), client);
+      const { response } = await this.#send(trail, caller.entry.alias, request, body, request.headers.authorization, signal);
+      trail.answeredBy = caller.entry.alias;
+      await this.#relay(response, client);
       return;
     }
-    const rejection = rejections.get(soonest.entry.alias);
+    const alias = soonest.entry.alias;
+    trail.answeredBy = alias;
+    const rejection = rejections.get(alias);
     if (rejection) {
       this.#replay(rejection, client);
       return;
     }
-    const response = await this.#forward(request, body, `Bearer ${soonest.credential.token}`, signal);
-    this.#observe(soonest.entry.alias, response);
+    const { response, attempt } = await this.#send(trail, alias, request, body, `Bearer ${soonest.credential.token}`, signal);
+    this.#observe(alias, response);
     if (isQuotaRejection(response)) {
-      this.#park(soonest.entry.alias, response);
+      this.#park(alias, response, attempt);
     }
     await this.#relay(response, client);
   }
@@ -699,6 +812,9 @@ export type PoolStatus = Awaited<ReturnType<Pool['status']>>;
 export async function startPool(options: PoolOptions): Promise<PoolHandle> {
   await using resources = new AsyncDisposableStack();
   const log = logOn(options.now);
+  initRequestLog(options.drain);
+  // Disposed last: the requests the drain lets finish, and those it cuts, emit their events before this flush.
+  resources.defer(() => options.drain.flush());
   const config = await readConfig(options.configPath);
   const statePath = join(dirname(options.configPath), 'state.json');
   const pool = new Pool(options, config, statePath, log);
@@ -733,21 +849,40 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
     await reloading;
   });
 
+  // The requests in flight, so a stop can let them finish; settles when the last one ends during a stop.
+  const inFlight = new Set<ServerResponse>();
+  let stopping = false;
+  const allFinished = Promise.withResolvers<void>();
+  // handle answers a failed request itself (a 502, or a cut stream), so its event records how the request ended.
   const server = createServer((request, response) => {
-    pool.handle(request, response).catch((error: unknown) => {
-      if (response.headersSent) {
-        response.destroy();
-        return;
-      }
-      response.writeHead(502, { 'content-type': 'text/plain' });
-      response.end(`claude-pool: upstream unreachable (${(error as Error).message})\n`);
+    if (stopping) {
+      // A request on a kept-alive connection during a stop is served, and its connection then closes.
+      response.shouldKeepAlive = false;
+    }
+    inFlight.add(response);
+    response.on('close', () => {
+      inFlight.delete(response);
+      if (stopping && inFlight.size === 0) allFinished.resolve();
     });
+    void pool.handle(request, response);
   });
   const listening = once(server, 'listening');
   server.listen(pool.port, '127.0.0.1');
   await listening;
   resources.defer(async () => {
+    stopping = true;
     const closed = server[Symbol.asyncDispose]();
+    server.closeIdleConnections();
+    if (inFlight.size > 0) {
+      log(`stop: ${inFlight.size} request(s) in flight; waiting up to ${options.stopGrace / 1000} s`);
+      const grace = new AbortController();
+      const finished = await Promise.race([
+        allFinished.promise.then(() => true),
+        delay(options.stopGrace, false, { signal: grace.signal }).catch(() => false),
+      ]);
+      grace.abort();
+      log(finished ? 'stop: every request finished' : `stop: cut ${inFlight.size} request(s) at the grace limit`);
+    }
     server.closeAllConnections();
     await closed;
   });
