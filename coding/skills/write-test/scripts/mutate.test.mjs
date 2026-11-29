@@ -1249,6 +1249,279 @@ test('an in-memory mutation that makes the test hang is reported TIMEOUT and its
   }
 });
 
+// The tsx this skill's package.json pins (`npm install --prefix` the skill once
+// after a checkout), linked into a fixture's node_modules as a project has it.
+const tsxPackage = fileURLToPath(new URL('../node_modules/tsx', import.meta.url));
+
+function linkTsx(tree) {
+  mkdirSync(join(tree, 'node_modules'), { recursive: true });
+  symlinkSync(tsxPackage, join(tree, 'node_modules/tsx'));
+}
+
+const clampTypeScript = 'export function clamp(n: number): number {\n  return Math.min(n, 10);\n}\n';
+
+test('a child that registers tsx and imports a TypeScript file of a folder with no "type", as promptfoo loads an extension, makes the mutation INVALID, never SURVIVED', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // promptfoo runs import('tsx') and then imports the extension; tsx reads the .ts itself.
+    const extensionTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { execFileSync } from 'node:child_process';",
+      "test('the extension clamps to ten', () => {",
+      "  const out = execFileSync(process.execPath, ['--input-type=module', '-e', \"await import('tsx'); const m = await import('./extension/clamp.ts'); console.log(m.clamp(42));\"],",
+      "    { cwd: import.meta.dirname, encoding: 'utf8' });",
+      "  assert.equal(out.trim(), '10');",
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'extension/clamp.ts': clampTypeScript, 'extension.test.mjs': extensionTest });
+    linkTsx(tree);
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['extension.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'X1', claim: 'the extension clamps to ten', edits: [{ file: 'extension/clamp.ts', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('X1').verdict, 'INVALID', JSON.stringify(of('X1')));
+    assert.match(of('X1').reason, /the hook did not serve a load of .*\/extension\/clamp\.ts/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a mutated file that a child requires through tsx's CommonJS hook, which reads the file itself, makes the mutation INVALID, never SURVIVED", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // The test process loads the mutant; the child's tsx/cjs compiles the file on disk.
+    const requireTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { execFileSync } from 'node:child_process';",
+      "import { clamp } from './clamp.ts';",
+      "test('clamp leaves small values, and the cli clamps to ten', () => {",
+      '  assert.equal(clamp(3), 3);',
+      "  const out = execFileSync(process.execPath, ['-e', \"require('tsx/cjs'); console.log(require('./clamp.ts').clamp(42));\"],",
+      "    { cwd: import.meta.dirname, encoding: 'utf8' });",
+      "  assert.equal(out.trim(), '10');",
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'package.json': '{ "type": "module" }\n', 'src/clamp.ts': clampTypeScript, 'src/clamp.test.mjs': requireTest });
+    linkTsx(tree);
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'C1', claim: 'the cli clamps to ten', edits: [{ file: 'src/clamp.ts', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('C1').verdict, 'INVALID', JSON.stringify(of('C1')));
+    assert.match(of('C1').reason, /the hook did not serve a load of .*\/src\/clamp\.ts/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a child whose tsx/esm loader reads a TypeScript file of a folder with no "type" again makes the mutation INVALID, though the hook applied the mutant first', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // tsx's module loader calls on to the hook, then discards its source for its own build of the file.
+    const esmTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { execFileSync } from 'node:child_process';",
+      "test('the cli clamps to ten', () => {",
+      "  const out = execFileSync(process.execPath, ['--import=tsx/esm', '--input-type=module', '-e', \"const m = await import('./lib/clamp.ts'); console.log(m.clamp(42));\"],",
+      "    { cwd: import.meta.dirname, encoding: 'utf8' });",
+      "  assert.equal(out.trim(), '10');",
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'lib/clamp.ts': clampTypeScript, 'cli.test.mjs': esmTest });
+    linkTsx(tree);
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['cli.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'R1', claim: 'the cli clamps to ten', edits: [{ file: 'lib/clamp.ts', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('R1').verdict, 'INVALID', JSON.stringify(of('R1')));
+    assert.match(of('R1').reason, /the hook did not serve a load of .*\/lib\/clamp\.ts/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an in-memory mutation of a file loaded through tsx's tsImport(), whose URL carries a query, is CAUGHT", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const tsImportTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { tsImport } from 'tsx/esm/api';",
+      "test('clamps to ten', async () => {",
+      "  const { clamp } = await tsImport('./clamp.ts', import.meta.url);",
+      '  assert.equal(clamp(42), 10);',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'package.json': '{ "type": "module" }\n', 'src/clamp.ts': clampTypeScript, 'src/clamp.test.mjs': tsImportTest });
+    linkTsx(tree);
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/clamp.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'Q1', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.ts', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('Q1').verdict, 'CAUGHT', JSON.stringify(of('Q1')));
+    assert.match(of('Q1').excerpt, /11 !== 10/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an in-memory mutation of a CommonJS module that a require hook transforms on its way to the compiler, as @babel/register does through pirates, is CAUGHT', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // pirates' addHook: wrap the old handler, and transform the code it hands to _compile.
+    const transformTest = [
+      "const test = require('node:test');",
+      "const assert = require('node:assert/strict');",
+      "const Module = require('node:module');",
+      "const old = Module._extensions['.js'];",
+      "Module._extensions['.js'] = function (module, filename) {",
+      '  const compile = module._compile;',
+      "  module._compile = function (code) { module._compile = compile; return module._compile('/* transformed */ ' + code, filename); };",
+      '  old(module, filename);',
+      '};',
+      "const { clamp } = require('./clamp.cjs');",
+      "test('clamps to ten', () => {",
+      '  assert.equal(clamp(42), 10);',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'src/clamp.cjs': 'exports.clamp = (n) => Math.min(n, 10);\n', 'src/clamp.test.cjs': transformTest });
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/clamp.test.cjs']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'P1', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.cjs', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('P1').verdict, 'CAUGHT', JSON.stringify(of('P1')));
+    assert.match(of('P1').excerpt, /11 !== 10/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an in-memory mutation reaches a worker that runs a script with eval: true, and loadedBy counts each thread', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const workerTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { once } from 'node:events';",
+      "import { Worker } from 'node:worker_threads';",
+      "import { clamp } from './clamp.mjs';",
+      "test('a worker clamps to ten', async () => {",
+      '  assert.equal(clamp(3), 3);',
+      "  const source = `const { parentPort } = require('node:worker_threads'); parentPort.postMessage(require(${JSON.stringify(new URL('./clamp.mjs', import.meta.url).pathname)}).clamp(42));`;",
+      '  const worker = new Worker(source, { eval: true });',
+      "  const [value] = await once(worker, 'message');",
+      '  assert.equal(value, 10);',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'src/clamp.mjs': clampSource, 'src/worker.test.mjs': workerTest });
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [{ id: 'E1', claim: 'a worker clamps to ten', edits: [{ file: 'src/clamp.mjs', find: '10', replace: '11' }] }],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('E1').verdict, 'CAUGHT', JSON.stringify(of('E1')));
+    assert.match(of('E1').excerpt, /11 !== 10/);
+    assert.equal(of('E1').loadedBy, 2, 'the test thread and the worker thread each ran the mutant');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an in-memory mutation reaches an eval worker of ES module syntax and a worker started from a file', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const esmEvalTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { once } from 'node:events';",
+      "import { Worker } from 'node:worker_threads';",
+      "test('an ES module eval worker clamps to ten', async () => {",
+      "  const source = `import { parentPort } from 'node:worker_threads'; import { clamp } from ${JSON.stringify(new URL('./clamp.mjs', import.meta.url).href)}; parentPort.postMessage(clamp(42));`;",
+      '  const worker = new Worker(source, { eval: true });',
+      "  const [value] = await once(worker, 'message');",
+      '  assert.equal(value, 10);',
+      '});',
+      '',
+    ].join('\n');
+    const fileWorkerTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { once } from 'node:events';",
+      "import { Worker } from 'node:worker_threads';",
+      "test('a file worker clamps to ten', async () => {",
+      "  const worker = new Worker(new URL('./worker.mjs', import.meta.url));",
+      "  const [value] = await once(worker, 'message');",
+      '  assert.equal(value, 10);',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, {
+      'src/clamp.mjs': clampSource,
+      'src/worker.mjs': "import { parentPort } from 'node:worker_threads';\nimport { clamp } from './clamp.mjs';\nparentPort.postMessage(clamp(42));\n",
+      'src/esm-eval.test.mjs': esmEvalTest,
+      'src/file-worker.test.mjs': fileWorkerTest,
+    });
+    const lift = { file: 'src/clamp.mjs', find: '10', replace: '11' };
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/esm-eval.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'esm-eval', claim: 'an ES module eval worker clamps to ten', edits: [lift] },
+        { id: 'file-worker', claim: 'a file worker clamps to ten', edits: [lift], command: nodeTests(['src/file-worker.test.mjs']) },
+      ],
+    });
+
+    assert.equal(status, 0);
+    for (const id of ['esm-eval', 'file-worker']) {
+      assert.equal(of(id).verdict, 'CAUGHT', JSON.stringify(of(id)));
+      assert.match(of(id).excerpt, /11 !== 10/);
+      assert.equal(of(id).loadedBy, 1, `${id}: only the worker thread loads the file`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // A TypeScript project the way a user's repo looks to the type mode: its own
 // compilers installed in its node_modules, as npm install specs, and a
 // tsconfig that would emit.
