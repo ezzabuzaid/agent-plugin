@@ -1,0 +1,14 @@
+{
+  "name": "write-test-skill",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test scripts/mutate.test.mjs"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  },
+  "allowScripts": {
+    "esbuild": true
+  }
+}

@@ -35,14 +35,24 @@
 //
 // For a claim a test run sees, each mutant exists only in the memory of the
 // Node processes of its own run. mutant-hook.mjs, loaded through
-// NODE_OPTIONS=--import, edits a file's source as Node loads it, so nothing is
-// copied, written, rebuilt or restored, and other sessions keep building and
-// testing the same tree. It reaches every Node process the run starts with its
-// environment, a TypeScript source before Node strips its types, and require()
-// as well as import. Edit the file the tests load: a source they import
-// directly, or a dependency's built output. A file no process loaded is INVALID
-// ("never loaded"); so is a process that clears its environment before loading
-// it.
+// NODE_OPTIONS=--import, edits a file's source as Node's module loader loads
+// it, so nothing is copied, written, rebuilt or restored, and other sessions
+// keep building and testing the same tree. The load hook is the one route. It
+// reaches every Node process and worker thread the run starts with its
+// environment: import and require(), tsx through --import, its CLI, its
+// register API and tsImport(), a worker from a file and an eval worker, and a
+// TypeScript source before Node strips its types. A read of the file through
+// fs, and a process or worker started with an env that drops this run's
+// variables, get the original: they are outside the run. Edit the file the
+// tests load: a source they import directly, or a dependency's built output.
+// A file no process loaded is INVALID ("never loaded"). So is a load the hook
+// did not serve: Node's CommonJS loader compiled a mutated file from a source
+// a loader read itself, as tsx's CommonJS hook does (promptfoo loads its
+// extensions that way) and tsx's module loader does for a .ts of a package
+// with no "type". Out of sight: a module hook that answers an ES module load
+// with its own read of the file, and native readers (esbuild's build with
+// bundle: true, Bun, a child that is not Node). `loadedBy` counts the threads
+// (pid:thread) that ran the mutant.
 //
 // The spec comes on stdin, the report goes to stdout, and the directory the
 // command runs in is absolute, so nothing a run reads or writes depends on the
@@ -97,7 +107,7 @@ import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { projectChecker } from './type-check.mjs';
 
@@ -294,18 +304,26 @@ async function proveInMemory(mutation, original) {
   const loads = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   rmSync(log, { force: true });
   const drift = [...original].some(([file, text]) => !existsSync(pathOf(file)) || readFileSync(pathOf(file), 'utf8') !== text);
+  const applied = loads.filter((load) => load.applied);
   const evidence = {
-    loadedBy: new Set(loads.filter((load) => load.applied).map((load) => load.pid)).size,
+    loadedBy: new Set(applied.map((load) => `${load.pid}:${load.thread}`)).size,
     drift,
     exit: result.exit,
     tests: result.tests,
     excerpt: excerpt(result.output),
   };
-  const mismatch = loads.find((load) => !load.applied);
+  const mismatch = loads.find((load) => load.applied === false);
   if (mismatch) {
     return { verdict: 'INVALID', reason: `find does not match exactly once in the source Node loaded from ${mismatch.url}`, ...evidence };
   }
-  const loaded = new Set(loads.map((load) => load.url));
+  // A loader that read a mutated file itself ran the original in that thread,
+  // so a pass proves nothing about the mutant.
+  const unserved = loads.filter((load) => load.unserved);
+  if (unserved.length) {
+    const where = [...new Set(unserved.map((load) => `${fileURLToPath(load.url)} (process ${load.pid}, thread ${load.thread})`))];
+    return { verdict: 'INVALID', reason: `the hook did not serve a load of ${where.join(', ')}: Node compiled it from a source a loader read itself`, ...evidence };
+  }
+  const loaded = new Set(applied.map((load) => load.url));
   const unloaded = [...original.keys()].filter((file) => !loaded.has(urlOf(file)));
   if (unloaded.length) {
     return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}`, ...evidence };
