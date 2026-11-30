@@ -1,9 +1,11 @@
 // The type checker of mutate.mjs's type mode: the compiler that the project's
 // own `tsc` command runs, over the project's own tsconfig, with mutated text
 // held in memory. TypeScript 6 or older checks through its compiler API,
-// TypeScript 7 through its unstable API, whose file-system hook serves each
-// mutant. Nothing is written: no program emits, and the TypeScript 6 host
-// refuses every write, so other sessions keep building the same tree.
+// TypeScript 7.0 through its unstable API, whose file-system hook serves each
+// mutant, and TypeScript 7.1 or newer through its API, whose snapshot takes
+// each mutant as a file layer. Nothing is written: no program emits, and the
+// TypeScript 6 host refuses every write, so other sessions keep building the
+// same tree.
 import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -46,14 +48,66 @@ export async function projectChecker(cwd, tsconfig) {
   // The package resolves its own files, as a file of the package would.
   const requireFromPackage = createRequire(join(root, 'package.json'));
   if (Number(manifest.version.split('.')[0]) >= 7) {
-    const sync = requireFromPackage.resolve(`${manifest.name}/unstable/sync`);
-    return { compiler, ...nativeChecker(await import(pathToFileURL(sync)), compiler, cwd, tsconfig) };
+    // TypeScript 7.1 exports its API as ./sync; 7.0 exported it as ./unstable/sync.
+    const exported = (subpath) => {
+      try {
+        return pathToFileURL(requireFromPackage.resolve(`${manifest.name}/${subpath}`));
+      } catch (error) {
+        if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
+      }
+    };
+    const sync = exported('sync');
+    if (sync) return { compiler, ...layeredChecker(await import(sync), compiler, cwd, tsconfig) };
+    return { compiler, ...nativeChecker(await import(exported('unstable/sync')), compiler, cwd, tsconfig) };
   }
   const ts = requireFromPackage(root);
   return { compiler, check: typeChecker(ts, tsconfig), close() {} };
 }
 
-// TypeScript 7: one API server for the run. Each check serves its overrides
+// The chain of a TypeScript 7 diagnostic's message, indented as TypeScript 6
+// flattens it with '\n'. messageChain is optional (dist/api/sync/types.d.ts
+// in 7.0, DiagnosticResponse in 7.1's dist/api/proto.generated.d.ts).
+const flatten = ({ text, messageChain = [] }, depth) =>
+  [`${'  '.repeat(depth)}${text}`, ...messageChain.flatMap((link) => flatten(link, depth + 1))];
+
+// TypeScript 7.1 or newer: one API server for the run. Each check creates a
+// snapshot of the tsconfig's project whose file layer holds the overrides; the
+// layer is read before the disk (CreateSnapshotParams.fileSystem). The server
+// shares its work between snapshots: on deepagents' trajectory package the
+// first took 353 ms and each later one 26 ms. Snapshot.update drops a layer
+// (7.1.0-beta), so every check creates its own. A check's result stays
+// readable until close(), which disposes every snapshot: mutate.mjs reads the
+// unmutated check again beside each mutant. A referenced project's files are
+// its sources, as in TypeScript 7.0.
+function layeredChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
+  const api = new API({ cwd });
+
+  const check = (overrides) => {
+    const snapshot = api.createSnapshot({ openProjects: [tsconfig], fileSystem: { kind: 'layer', files: Object.fromEntries(overrides) } });
+    // undefined for a config the snapshot did not open (dist/api/sync/api.d.ts, Snapshot.getConfiguredProject).
+    const project = snapshot.getConfiguredProject(tsconfig);
+    if (!project) throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
+    const { program } = project;
+    return {
+      has: (file) => program.getSourceFile(file) !== undefined,
+      // The errors TypeScript reports in one file, each at its 1-based line.
+      errors(file) {
+        if (program.getSourceFile(file) === undefined) return [];
+        return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
+          .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error)
+          .map((diagnostic) => ({
+            file,
+            line: diagnostic.startPosition.line + 1,
+            code: diagnostic.code,
+            message: flatten(diagnostic, 0).join('\n'),
+          }));
+      },
+    };
+  };
+  return { check, close: () => api.close() };
+}
+
+// TypeScript 7.0: one API server for the run. Each check serves its overrides
 // through the file-system hook (undefined reads the file from disk) and opens
 // a snapshot that names the files whose text changed since the last check.
 // A check's result stays readable until close(), which disposes every
@@ -63,10 +117,6 @@ export async function projectChecker(cwd, tsconfig) {
 function nativeChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
   let current = new Map();
   const api = new API({ cwd, fs: { readFile: (file) => current.get(resolve(file)) } });
-  // The chain of a message, indented as TypeScript 6 flattens it with '\n'.
-  // messageChain is optional (dist/api/sync/types.d.ts, Diagnostic).
-  const flatten = ({ text, messageChain = [] }, depth) =>
-    [`${'  '.repeat(depth)}${text}`, ...messageChain.flatMap((link) => flatten(link, depth + 1))];
 
   const check = (overrides) => {
     const changed = [...new Set([...current.keys(), ...overrides.keys()])];

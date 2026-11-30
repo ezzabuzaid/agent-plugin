@@ -1784,10 +1784,14 @@ test('a type mutation of a file outside the program of the tsconfig is INVALID, 
   }
 });
 
+// Each TypeScript 7 line the type mode checks with: TypeScript 7.1 moved the
+// API from ./unstable/sync to ./sync and gave a snapshot a file layer (#6151).
+const typescript7Lines = ['typescript@7.0', 'typescript@7.1.0-beta'];
+
 // The setup of a repo whose typecheck runs TypeScript 7 while the package
 // named `typescript` is TypeScript 6 for tools that need its compiler API:
 // node_modules/.bin/tsc is TypeScript 7's.
-const dualCompilers = ['typescript@npm:@typescript/typescript6@6', '@typescript/native@npm:typescript@7'];
+const dualCompilers = (typescript7) => ['typescript@npm:@typescript/typescript6@6', `@typescript/native@npm:${typescript7}`];
 
 // A class whose variance annotation on I matters to TypeScript 6 and not to
 // TypeScript 7 (zukhruf's FusionRetriever, reduced): without `out` on I,
@@ -1819,142 +1823,144 @@ const fusionTypeTest = [
   '',
 ].join('\n');
 
-test('with typescript aliased to TypeScript 6 and tsc running TypeScript 7, the verdict is the one of TypeScript 7, the compiler that tsc runs', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
-  try {
-    const project = typeProject(root, { 'src/fusion.d.ts': fusionDeclarations, 'src/fusion.test.ts': fusionTypeTest }, dualCompilers);
+for (const typescript7 of typescript7Lines) {
+  test(`with typescript aliased to TypeScript 6 and tsc running ${typescript7}, the verdict is the one of TypeScript 7, the compiler that tsc runs`, async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+    try {
+      const project = typeProject(root, { 'src/fusion.d.ts': fusionDeclarations, 'src/fusion.test.ts': fusionTypeTest }, dualCompilers(typescript7));
 
-    const { status, lines, of } = await mutate(root, {
-      cwd: project,
-      typecheck: 'tsconfig.json',
-      mutations: [{
-        id: 'D1',
-        claim: 'a fusion of 2026 is not a fusion of any year',
-        edits: [{ file: 'src/fusion.d.ts', find: 'out I extends Ranked<P> = Ranked<P>> implements', replace: 'I extends Ranked<P> = Ranked<P>> implements' }],
-        assertion: { file: 'src/fusion.test.ts', lines: [3, 4] },
-      }],
-    });
+      const { status, lines, of } = await mutate(root, {
+        cwd: project,
+        typecheck: 'tsconfig.json',
+        mutations: [{
+          id: 'D1',
+          claim: 'a fusion of 2026 is not a fusion of any year',
+          edits: [{ file: 'src/fusion.d.ts', find: 'out I extends Ranked<P> = Ranked<P>> implements', replace: 'I extends Ranked<P> = Ranked<P>> implements' }],
+          assertion: { file: 'src/fusion.test.ts', lines: [3, 4] },
+        }],
+      });
 
-    assert.equal(status, 0);
-    const baseline = lines.find((line) => line.kind === 'baseline');
-    assert.equal(baseline.verdict, 'PASS');
-    assert.match(baseline.compiler, /^typescript 7\./);
-    assert.equal(of('D1').verdict, 'CAUGHT');
-    assert.deepEqual(of('D1').diagnostics.map(({ line, code }) => ({ line, code })), [{ line: 3, code: 2578 }]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      assert.equal(status, 0);
+      const baseline = lines.find((line) => line.kind === 'baseline');
+      assert.equal(baseline.verdict, 'PASS');
+      assert.match(baseline.compiler, /^typescript 7\./);
+      assert.equal(of('D1').verdict, 'CAUGHT');
+      assert.deepEqual(of('D1').diagnostics.map(({ line, code }) => ({ line, code })), [{ line: 3, code: 2578 }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 
-test('in a project of TypeScript 7 alone, a type mutation that leaves the @ts-expect-error unused is CAUGHT as TS2578, and no file of the project changes', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
-  try {
-    const project = typeProject(root, { 'src/path.ts': pathSource, 'src/path.test.ts': pathTypeTest }, ['typescript@7']);
-    const before = filesOf(project);
+  test(`in a project of ${typescript7} alone, a type mutation that leaves the @ts-expect-error unused is CAUGHT as TS2578, and no file of the project changes`, async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+    try {
+      const project = typeProject(root, { 'src/path.ts': pathSource, 'src/path.test.ts': pathTypeTest }, [typescript7]);
+      const before = filesOf(project);
 
-    const { status, lines, of } = await mutate(root, {
-      cwd: project,
-      typecheck: 'tsconfig.json',
-      mutations: [{
-        id: 'S1',
-        claim: 'a plain string is not an AbsolutePath',
-        edits: [{ file: 'src/path.ts', find: 'AbsolutePath = `/${string}`', replace: 'AbsolutePath = string' }],
-        assertion: narrowLines,
-      }],
-    });
-
-    assert.equal(status, 0);
-    const baseline = lines.find((line) => line.kind === 'baseline');
-    assert.equal(baseline.verdict, 'PASS');
-    assert.match(baseline.compiler, /^typescript 7\./);
-    assert.equal(of('S1').verdict, 'CAUGHT');
-    assert.deepEqual(of('S1').diagnostics.map(({ file, line, code }) => ({ file, line, code })), [{ file: join(project, 'src/path.test.ts'), line: 4, code: 2578 }]);
-    assert.equal(of('S1').drift, false);
-    assert.deepEqual(filesOf(project), before);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('under TypeScript 7, a mutant that breaks its own syntax and a mutant outside the program are INVALID, the run exits, and no file of the project changes', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
-  try {
-    const project = typeProject(root, {
-      'src/path.ts': pathSource,
-      'src/path.test.ts': pathTypeTest,
-      'scripts/limit.ts': 'export const limit = 10;\n',
-    }, ['typescript@7']);
-    const before = filesOf(project);
-
-    const { status, of } = await mutate(root, {
-      cwd: project,
-      typecheck: 'tsconfig.json',
-      mutations: [
-        {
-          id: 'S2',
-          claim: 'only isAbsolutePath narrows a string to an AbsolutePath',
-          edits: [{ file: 'src/path.ts', find: "path.startsWith('/');", replace: "path.startsWith('/';" }],
-          assertion: narrowLines,
-        },
-        {
-          id: 'S3',
+      const { status, lines, of } = await mutate(root, {
+        cwd: project,
+        typecheck: 'tsconfig.json',
+        mutations: [{
+          id: 'S1',
           claim: 'a plain string is not an AbsolutePath',
-          edits: [{ file: 'scripts/limit.ts', find: '10', replace: '11' }],
+          edits: [{ file: 'src/path.ts', find: 'AbsolutePath = `/${string}`', replace: 'AbsolutePath = string' }],
           assertion: narrowLines,
-        },
-      ],
-    });
+        }],
+      });
 
-    assert.equal(status, 0);
-    assert.equal(of('S2').verdict, 'INVALID');
-    assert.match(of('S2').reason, /the mutant does not compile: src\/path\.ts:4 TS1005/);
-    assert.equal(of('S3').verdict, 'INVALID');
-    assert.match(of('S3').reason, /not in the program of .*tsconfig\.json: scripts\/limit\.ts/);
-    assert.deepEqual(filesOf(project), before);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      assert.equal(status, 0);
+      const baseline = lines.find((line) => line.kind === 'baseline');
+      assert.equal(baseline.verdict, 'PASS');
+      assert.match(baseline.compiler, /^typescript 7\./);
+      assert.equal(of('S1').verdict, 'CAUGHT');
+      assert.deepEqual(of('S1').diagnostics.map(({ file, line, code }) => ({ file, line, code })), [{ file: join(project, 'src/path.test.ts'), line: 4, code: 2578 }]);
+      assert.equal(of('S1').drift, false);
+      assert.deepEqual(filesOf(project), before);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 
-test("under TypeScript 7, a mutant in the source of a referenced project is checked, not the referenced project's built declarations", async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
-  try {
-    const project = typeProject(root, {
-      'tsconfig.json': `${JSON.stringify({
-        compilerOptions: { target: 'ESNext', module: 'NodeNext', strict: true, types: [], noEmit: true, allowImportingTsExtensions: true },
-        include: ['src/**/*.ts'],
-        references: [{ path: './limits' }],
-      }, null, 2)}\n`,
-      'limits/tsconfig.json': `${JSON.stringify({
-        compilerOptions: { target: 'ESNext', module: 'NodeNext', strict: true, types: [], composite: true, rootDir: 'src', outDir: 'dist' },
-        include: ['src/**/*.ts'],
-      }, null, 2)}\n`,
-      'limits/src/limit.ts': 'export type Limit = 10;\n',
-      // As the last build left it.
-      'limits/dist/limit.d.ts': 'export type Limit = 10;\n',
-      'src/limit.test.ts': [
-        "import type { Limit } from '../limits/src/limit.ts';",
-        '// @ts-expect-error eleven is over the limit.',
-        'export const over: Limit = 11;',
-        '',
-      ].join('\n'),
-    }, ['typescript@7']);
+  test(`under ${typescript7}, a mutant that breaks its own syntax and a mutant outside the program are INVALID, the run exits, and no file of the project changes`, async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+    try {
+      const project = typeProject(root, {
+        'src/path.ts': pathSource,
+        'src/path.test.ts': pathTypeTest,
+        'scripts/limit.ts': 'export const limit = 10;\n',
+      }, [typescript7]);
+      const before = filesOf(project);
 
-    const { status, of } = await mutate(root, {
-      cwd: project,
-      typecheck: 'tsconfig.json',
-      mutations: [{
-        id: 'R1',
-        claim: 'eleven is over the limit',
-        edits: [{ file: 'limits/src/limit.ts', find: 'Limit = 10', replace: 'Limit = number' }],
-        assertion: { file: 'src/limit.test.ts', lines: [2, 3] },
-      }],
-    });
+      const { status, of } = await mutate(root, {
+        cwd: project,
+        typecheck: 'tsconfig.json',
+        mutations: [
+          {
+            id: 'S2',
+            claim: 'only isAbsolutePath narrows a string to an AbsolutePath',
+            edits: [{ file: 'src/path.ts', find: "path.startsWith('/');", replace: "path.startsWith('/';" }],
+            assertion: narrowLines,
+          },
+          {
+            id: 'S3',
+            claim: 'a plain string is not an AbsolutePath',
+            edits: [{ file: 'scripts/limit.ts', find: '10', replace: '11' }],
+            assertion: narrowLines,
+          },
+        ],
+      });
 
-    assert.equal(status, 0);
-    assert.equal(of('R1').verdict, 'CAUGHT');
-    assert.deepEqual(of('R1').diagnostics.map(({ line, code }) => ({ line, code })), [{ line: 2, code: 2578 }]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      assert.equal(status, 0);
+      assert.equal(of('S2').verdict, 'INVALID');
+      assert.match(of('S2').reason, /the mutant does not compile: src\/path\.ts:4 TS1005/);
+      assert.equal(of('S3').verdict, 'INVALID');
+      assert.match(of('S3').reason, /not in the program of .*tsconfig\.json: scripts\/limit\.ts/);
+      assert.deepEqual(filesOf(project), before);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test(`under ${typescript7}, a mutant in the source of a referenced project is checked, not the referenced project's built declarations`, async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+    try {
+      const project = typeProject(root, {
+        'tsconfig.json': `${JSON.stringify({
+          compilerOptions: { target: 'ESNext', module: 'NodeNext', strict: true, types: [], noEmit: true, allowImportingTsExtensions: true },
+          include: ['src/**/*.ts'],
+          references: [{ path: './limits' }],
+        }, null, 2)}\n`,
+        'limits/tsconfig.json': `${JSON.stringify({
+          compilerOptions: { target: 'ESNext', module: 'NodeNext', strict: true, types: [], composite: true, rootDir: 'src', outDir: 'dist' },
+          include: ['src/**/*.ts'],
+        }, null, 2)}\n`,
+        'limits/src/limit.ts': 'export type Limit = 10;\n',
+        // As the last build left it.
+        'limits/dist/limit.d.ts': 'export type Limit = 10;\n',
+        'src/limit.test.ts': [
+          "import type { Limit } from '../limits/src/limit.ts';",
+          '// @ts-expect-error eleven is over the limit.',
+          'export const over: Limit = 11;',
+          '',
+        ].join('\n'),
+      }, [typescript7]);
+
+      const { status, of } = await mutate(root, {
+        cwd: project,
+        typecheck: 'tsconfig.json',
+        mutations: [{
+          id: 'R1',
+          claim: 'eleven is over the limit',
+          edits: [{ file: 'limits/src/limit.ts', find: 'Limit = 10', replace: 'Limit = number' }],
+          assertion: { file: 'src/limit.test.ts', lines: [2, 3] },
+        }],
+      });
+
+      assert.equal(status, 0);
+      assert.equal(of('R1').verdict, 'CAUGHT');
+      assert.deepEqual(of('R1').diagnostics.map(({ line, code }) => ({ line, code })), [{ line: 2, code: 2578 }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
