@@ -2,6 +2,7 @@
 // was measured against 45 days of real commands: under about 1 hit in 10 on good
 // code. Word splitting, unmatched globs and `=word` have no check here: the agent shell
 // removes them with SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS (agent-shell.zsh, beside this file).
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -1090,6 +1091,46 @@ function nodeModulesSymlink(command: string, cwd: string): string | null {
 	return null;
 }
 
+// ---- a tracked file rewritten behind a backup ----------------------------------------
+
+// Ezz, 2026-11-30 (#6711): a break-it check or a trace that rewrites a tracked file of a
+// shared checkout and restores it from a backup lets every peer build, test and commit the
+// rewritten file, and an interrupted restore leaves it there (a full disk left a mutant in
+// offers' src/task.ts on 2026-11-11). Its first step is the backup: a cp or mv of the
+// tracked file onto a .bak, .orig or .keep name. Over 21 days of commands, 37 of its 39 hits
+// were such rewrites, as judged by an agent that did not write the check.
+const BACKUP_NAME = /\.(?:bak|orig|keep)$/;
+
+// A file that git tracks in a checkout outside a scratch folder: git ls-files names it.
+function trackedFile(file: string): boolean {
+	if (inScratch(dirname(file))) return false;
+	return spawnSync('git', ['ls-files', '--error-unmatch', '--', file], { cwd: dirname(file), stdio: 'ignore' }).status === 0;
+}
+
+function backupOfTrackedFile(command: string, cwd: string): string | null {
+	const text = withoutDataHeredocs(command);
+	if (!/\.(?:bak|orig|keep)\b/.test(text)) return null;
+	const script: Script = { text, cwd, groups: groups(text), open: openPositions(text, 'unquoted') };
+	for (const at of [...commandPositions(text, 'cp'), ...commandPositions(text, 'mv')]) {
+		const words = wordsAt(text, at);
+		if (!words) continue;
+		const operands = words.slice(1).filter((word) => !word.startsWith('-') && redirection(word) === null);
+		if (operands.length < 2) continue;
+		const pwd = folderAt(script, at);
+		if (pwd === null) continue;
+		const backup = expand(script, operands.at(-1)!, at, pwd);
+		if (backup === null || !BACKUP_NAME.test(backup)) continue;
+		for (const operand of operands.slice(0, -1)) {
+			const source = expand(script, operand, at, pwd);
+			if (source === null) continue;
+			const file = resolve(pwd, source);
+			if (!trackedFile(file)) continue;
+			return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
+		}
+	}
+	return null;
+}
+
 // ---- unreleased packages from another checkout -----------------------------------
 
 // Ezz, 2026-11-22: agents stop consuming an unreleased package through `npm link` or a
@@ -1180,7 +1221,7 @@ function unreleasedPackage(command: string, cwd: string): string | null {
 
 // Monitor streams through grep by design, so the pipe checks are for Bash only.
 export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
-	const inEveryShell = [modifiedVariable, reservedAssignment, backtick, pipestatus, sedInPlace, bareQualifier, pgrepWatcher, killByPattern, zukhrufReleaseWait, nodeModulesSymlink, unreleasedPackage];
+	const inEveryShell = [modifiedVariable, reservedAssignment, backtick, pipestatus, sedInPlace, bareQualifier, pgrepWatcher, killByPattern, zukhrufReleaseWait, nodeModulesSymlink, unreleasedPackage, backupOfTrackedFile];
 	for (const check of inEveryShell) {
 		const reason = check(command, cwd);
 		if (reason) return reason;
