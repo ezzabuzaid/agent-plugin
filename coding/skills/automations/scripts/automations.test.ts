@@ -20,9 +20,8 @@ function cli(home: string, args: string[], extraEnv: Record<string, string> = {}
     env: {
       HOME: home,
       PATH: `${join(home, '.local/bin')}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
-      // The load hook of a write-test mutation run reaches the CLI through these two.
+      // NODE_OPTIONS carries a write-test mutation run's --import carrier to the CLI.
       ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS }),
-      ...(process.env.WRITE_TEST_MUTANT === undefined ? {} : { WRITE_TEST_MUTANT: process.env.WRITE_TEST_MUTANT }),
       ...extraEnv,
     },
   });
