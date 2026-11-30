@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { constants as osConstants, tmpdir } from 'node:os';
+import { homedir, constants as osConstants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -1038,6 +1039,118 @@ test('an in-memory mutation the tests load but miss is SURVIVED', async () => {
     assert.equal(of('F1').verdict, 'SURVIVED');
     assert.equal(of('F1').loadedBy, 1, 'the mutant ran in the test process, so the survival is real');
     assert.equal(readFileSync(join(tree, 'src/clamp.mjs'), 'utf8'), floored);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// The Docker engine of this test's environment (on Ezz's Mac: DOCKER_CONTEXT=devbox).
+// The fixture's HOME is a temp folder, so the CLI's config folder is named.
+const dockerEnv = {
+  ...Object.fromEntries(['DOCKER_CONTEXT', 'DOCKER_HOST'].filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]])),
+  // The Docker CLI's own default config folder (docs.docker.com/reference/cli/docker/#environment-variables).
+  DOCKER_CONFIG: process.env.DOCKER_CONFIG ?? join(homedir(), '.docker'),
+};
+
+// Other clients may use the same engine during the run (other sessions' suites
+// on devbox), so each check reads only the objects this test made.
+test("a mutant that breaks a test's Docker cleanup is reported with the container, volume and network it left on the run's engine, a clean baseline with none of them, and an object made before the run never", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  const label = `write-test-mutate=${randomUUID()}`;
+  const docker = (...args) => execFileSync('docker', args, { env: { ...process.env, ...dockerEnv }, encoding: 'utf8' }).trim();
+  try {
+    const box = [
+      "import { execFileSync } from 'node:child_process';",
+      "import { appendFileSync } from 'node:fs';",
+      "const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();",
+      'export function withBox(fn) {',
+      "  const container = docker('container', 'create', '--label', process.env.BOX_LABEL, 'alpine:3', 'true');",
+      "  const volume = docker('volume', 'create', '--label', process.env.BOX_LABEL);",
+      "  const network = docker('network', 'create', '--label', process.env.BOX_LABEL, `wt-${container.slice(0, 12)}`);",
+      '  appendFileSync(process.env.BOX_IDS, `${JSON.stringify({ container, volume, network })}\\n`);',
+      '  try {',
+      '    return fn(container);',
+      '  } finally {',
+      "    docker('container', 'rm', '--force', container); docker('volume', 'rm', volume); docker('network', 'rm', network);",
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    const boxTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { withBox } from './box.mjs';",
+      "test('withBox hands over the container id', () => {",
+      '  assert.match(withBox((id) => id), /^[0-9a-f]{64}$/);',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'src/box.mjs': box, 'src/box.test.mjs': boxTest });
+    const ids = join(root, 'ids.jsonl');
+    const earlier = docker('volume', 'create', '--label', label);
+
+    const { status, lines, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      env: { BOX_LABEL: label, BOX_IDS: ids },
+      timeoutSeconds: 120,
+      mutations: [{
+        id: 'D1',
+        claim: 'withBox removes what it created',
+        edits: [{ file: 'src/box.mjs', find: "docker('container', 'rm', '--force', container); docker('volume', 'rm', volume); docker('network', 'rm', network);", replace: '' }],
+      }],
+    }, { env: dockerEnv });
+
+    assert.equal(status, 0);
+    const made = readFileSync(ids, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    const [, left] = made;
+    const ours = new Set([earlier, ...made.flatMap(Object.values)]);
+    const mine = ({ engine, leftovers }) => ({ engine, leftovers: leftovers.filter((entry) => ours.has(entry.id ?? entry.name)) });
+    const engine = docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}');
+    const baseline = lines.find((line) => line.kind === 'baseline');
+    assert.equal(baseline.verdict, 'PASS');
+    assert.deepEqual(mine(baseline.docker), { engine, leftovers: [] });
+    assert.equal(of('D1').verdict, 'SURVIVED');
+    assert.deepEqual(mine(of('D1').docker), {
+      engine,
+      leftovers: [
+        { type: 'container', id: left.container, name: docker('container', 'inspect', '--format', '{{.Name}}', left.container).slice(1), image: 'alpine:3' },
+        { type: 'volume', name: left.volume },
+        { type: 'network', id: left.network, name: `wt-${left.container.slice(0, 12)}` },
+      ],
+    });
+  } finally {
+    const filter = `label=${label}`;
+    const containers = docker('container', 'ls', '--all', '--quiet', '--filter', filter).split('\n').filter(Boolean);
+    if (containers.length) docker('container', 'rm', '--force', ...containers);
+    const volumes = docker('volume', 'ls', '--quiet', '--filter', filter).split('\n').filter(Boolean);
+    if (volumes.length) docker('volume', 'rm', ...volumes);
+    const networks = docker('network', 'ls', '--quiet', '--filter', filter).split('\n').filter(Boolean);
+    if (networks.length) docker('network', 'rm', ...networks);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Docker engine that does not answer within the spec's timeout is no engine: the run goes on, and its line has no docker report", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const tree = treeOf(root, { 'src/clamp.mjs': clampSource, 'src/clamp.test.mjs': clampTest });
+
+    const started = performance.now();
+    const { status, lines } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      // A TEST-NET-1 address: nothing there answers, so a connect waits.
+      env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
+      timeoutSeconds: 3,
+      mutations: [],
+    });
+
+    assert.equal(status, 0);
+    const baseline = lines.find((line) => line.kind === 'baseline');
+    assert.equal(baseline.verdict, 'PASS');
+    assert.equal(Object.hasOwn(baseline, 'docker'), false);
+    assert.ok(performance.now() - started < 30_000, `took ${Math.round(performance.now() - started)} ms`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
