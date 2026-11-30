@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 
 type Fact =
 	| { session: string; kind: 'commit'; repo: string; sha: string; ref: string | null; at: string }
@@ -48,7 +48,6 @@ function facts(session: string, event: string | undefined): Fact[] {
 	// A local bare remote's receive-pack runs the same user-level hook.
 	if (git('rev-parse', '--is-bare-repository') === 'true') return [];
 	const repo = git('rev-parse', '--show-toplevel');
-	if (repo.startsWith(join(homedir(), 'Desktop', 'mo') + sep)) return [];
 	const at = new Date().toISOString();
 	if (event === 'post-commit') {
 		let ref: string | null = null;
