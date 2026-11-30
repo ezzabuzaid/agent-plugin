@@ -1,12 +1,14 @@
 // Runs a Vitest project's tests for mutate.mjs: the arguments of the `vitest`
 // CLI, run through Vitest's own Node API (startVitest from vitest/node,
 // resolved from the working directory) with two additions. A Vite plugin
-// applies the run's in-memory mutant (WRITE_TEST_MUTANT) to the source Vite
-// loads, before its own transforms: Vite reads and transforms a project's
-// sources itself, so Node's module load hook never sees them. A reporter
-// prints the run's structured evidence, as node-evidence.mjs does for
-// node:test. Dependencies Vitest leaves to Node still get the mutant through
-// mutant-hook.mjs, which NODE_OPTIONS loads into every process of the run.
+// applies the run's in-memory mutant to the source Vite loads, before its own
+// transforms: Vite reads and transforms a project's sources itself, so Node's
+// module load hook never sees them. The plugin takes the mutant from the
+// mutant-hook.mjs that NODE_OPTIONS (the carrier) preloads into every process
+// and worker of the run: this file's plain import of the hook reads the runs
+// that preload serves in the same thread. A reporter prints the run's
+// structured evidence, as node-evidence.mjs does for node:test. Dependencies
+// Vitest leaves to Node get the mutant through the hook's load hook.
 //
 //   node /abs/path/vitest-run.mjs run src/a.test.ts -t 'the named test'
 //
