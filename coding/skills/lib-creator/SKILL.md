@@ -99,7 +99,7 @@ Before the first code commit, ask the user whether the package is public or priv
 
 In a shared checkout, a commit on main ships with the next push of any session. Thus the gate (step 6) runs before the commit. Commit verified work without asking. Push when the repo's own `.claude/settings.json` allows `git push`; otherwise ask the user, because step 8 waits for that push. Never write `type!:` or a `BREAKING CHANGE:` footer; describe a break in plain words.
 
-Before a push, run `git fetch origin` and list `git log --format='%h %ar %s' origin/main..HEAD`: every session commits as the same author, so only the subject and time tell whose a commit is. Message the owner of each commit that is not yours and push only on its yes; silence is not a yes. Push the whole of main (`git push origin main`), never a chosen commit.
+Push the whole of main (`git push origin main`), never a chosen commit: every local commit ships, whoever made it, and no owner is asked first (Ezz, 2026-11-30). Work that must not ship yet stays a patch outside the repo, never a held commit.
 
 Read the repo's release section and workflow before the first push, and follow them:
 
