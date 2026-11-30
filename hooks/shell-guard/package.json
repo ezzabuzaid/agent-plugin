@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --no-warnings shell-traps.test.ts block-git-mutation.test.ts"
+    "test": "node --test --no-warnings shell-traps.test.ts block-git-mutation.test.ts agent-shell.test.ts"
   },
   "devDependencies": {
     "@zukhruf/fs": "^0.8.22"
