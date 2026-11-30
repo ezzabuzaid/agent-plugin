@@ -81,7 +81,14 @@
 // without a passing named test skips its mutations. Then each mutation: every `find` must
 // match exactly once or nothing runs; the command runs in its own process
 // group, killed on timeout. `drift` says whether a mutated file changed on disk
-// during its run.
+// during its run. When the run's environment reaches a Docker engine (DOCKER_HOST,
+// DOCKER_CONTEXT or the CLI's current context), each baseline and mutation line
+// has `docker`: `{ engine, leftovers }`, the containers, volumes and networks
+// listed on that engine after the run and not before it, or `{ engine,
+// unreachable }` when the engine answered only before the run. A mutant that
+// breaks a cleanup path leaves them by design. An object another client
+// creates on the same engine during the run is listed too. Each docker call
+// ends within `timeoutSeconds`; an engine that does not answer is no engine.
 //
 // Prints one JSON line per baseline and per mutation, then a summary line.
 // Verdicts: CAUGHT, SURVIVED, INVALID, UNPARSED, TIMEOUT, APPLY-FAILED, SKIPPED.
@@ -105,14 +112,14 @@
 // that environment variable through. A wrapper may put text in front of each
 // line, such as Nx's `<project>: ` with --output-style=stream; the evidence is
 // found anywhere in its line. Human summary counts are not evidence.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { stripVTControlCharacters } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { projectChecker } from './type-check.mjs';
 
 function badSpec(reason) {
@@ -205,9 +212,62 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
+// The containers, volumes and networks on the Docker engine of the run's
+// environment, by the key that names each, with the endpoint the CLI reached:
+// { engine, objects }. null when the environment has no engine: no docker
+// CLI, or an engine that does not answer. A list before and after a run, not
+// `docker events --since`: the engine replays only its 256 newest events of
+// any type (moby daemon/events/events.go, eventsLimit), fewer than a test run
+// of containers makes.
+const execFileAsync = promisify(execFile);
+const dockerLists = [
+  [['container', 'ls', '--all', '--no-trunc', '--format', 'json'], ({ ID, Names, Image }) => [ID, { type: 'container', id: ID, name: Names, image: Image }]],
+  [['volume', 'ls', '--format', 'json'], ({ Name }) => [Name, { type: 'volume', name: Name }]],
+  [['network', 'ls', '--no-trunc', '--format', 'json'], ({ ID, Name }) => [ID, { type: 'network', id: ID, name: Name }]],
+];
+async function dockerObjects(env) {
+  const docker = async (args) => (await execFileAsync('docker', args, { env, timeout: timeoutMs })).stdout;
+  try {
+    const [engine, ...lists] = await Promise.all([
+      docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']),
+      ...dockerLists.map(([args]) => docker(args)),
+    ]);
+    const objects = new Map();
+    lists.forEach((list, index) => {
+      const [, toKeyedEntry] = dockerLists[index];
+      for (const line of list.split('\n').filter(Boolean)) {
+        const [key, entry] = toKeyedEntry(JSON.parse(line));
+        objects.set(`${entry.type} ${key}`, entry);
+      }
+    });
+    return { engine: engine.trim(), objects };
+  } catch (error) {
+    // ENOENT: no docker CLI. A numeric code: the CLI exited non-zero, as it
+    // does when no engine answers, and as it does (143) when the spec's
+    // timeout stops a call to an engine that never answers.
+    if (error.code === 'ENOENT' || typeof error.code === 'number') return null;
+    throw error;
+  }
+}
+
+// What a run left on its engine: each object listed after it and not before.
+// Another client of the same engine that creates an object during the run is
+// listed too; the report says the engine, the prover tells them apart.
+function dockerLeftovers(before, after) {
+  if (!after) return { engine: before.engine, unreachable: 'the engine answered before the run and not after it' };
+  return { engine: after.engine, leftovers: [...after.objects].filter(([key]) => !before.objects.has(key)).map(([, entry]) => entry) };
+}
+
 // Runs the command as the leader of its own process group, so everything it
 // starts (test workers, a hung grandchild) can be stopped together.
-function run(command, mutantEnv = {}) {
+async function run(command, mutantEnv = {}) {
+  const dockerEnv = { ...process.env, ...spec.env };
+  const before = await dockerObjects(dockerEnv);
+  const result = await runCommand(command, mutantEnv);
+  return before ? { ...result, docker: dockerLeftovers(before, await dockerObjects(dockerEnv)) } : result;
+}
+
+function runCommand(command, mutantEnv) {
   return new Promise((done) => {
     const reportId = randomUUID();
     const child = spawn(command[0], command.slice(1), {
@@ -320,6 +380,7 @@ async function proveInMemory(mutation, original) {
     exit: result.exit,
     tests: result.tests,
     excerpt: excerpt(result.output),
+    ...(result.docker && { docker: result.docker }),
   };
   const mismatch = loads.find((load) => load.applied === false);
   if (mismatch) {
@@ -443,6 +504,7 @@ async function proveRuntime() {
       verdict: passed ? 'PASS' : 'INVALID-BASELINE',
       exit: result.exit,
       tests: result.tests,
+      ...(result.docker && { docker: result.docker }),
       ...(passed ? {} : {
         reason: result.exit !== 0 ? `command exited ${result.exit}`
           : !result.tests ? 'no structured test evidence; configure node-evidence.mjs as a Node test reporter'

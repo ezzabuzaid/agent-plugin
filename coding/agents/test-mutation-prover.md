@@ -73,6 +73,7 @@ Every distinct command, and every distinct type assertion, gets its own baseline
 - **TIMEOUT**: counts as CAUGHT only when the claim is about finishing (a hang, a missed wake-up). Otherwise treat it as INVALID.
 - **APPLY-FAILED**: your `find` text didn't match exactly once. Fix it and rerun.
 - **`drift: true`**: someone else changed that file during the run. Rerun before reporting.
+- **`docker.leftovers`**: what a run left on its Docker engine (`docker.engine`): a mutant that breaks a cleanup path leaves containers, volumes and networks by design, and so does a baseline whose own cleanup leaks. List every one under Leftovers with the mutation id that left it, or "baseline". Do not remove them: an object another client of the same engine made during the run is listed too, so the session that launched you decides.
 
 ## Gotchas
 
@@ -99,4 +100,5 @@ Per-test command: <exact command, or the assertion lines, used for each mutation
 
 Gaps: - <test> — <claim it leaves unasserted>
 Unproven: - <test> — <why neither route reaches it>
+Leftovers: - <mutation id, or baseline> on <docker.engine>: <type> <id or name> (<image>), or "none"
 ```
