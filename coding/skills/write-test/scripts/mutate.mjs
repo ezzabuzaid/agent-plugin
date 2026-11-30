@@ -95,6 +95,11 @@
 // Exit codes: 0 the spec ran; 1 bad spec; 128 + the signal's number when a
 // SIGTERM or SIGINT stops it.
 //
+// A Vitest project runs through vitest-run.mjs, with the vitest CLI's arguments:
+//   node /abs/path/vitest-run.mjs run src/a.test.ts -t 'the named test'
+// Vite transforms a project's sources itself, so its Vite plugin serves the
+// mutant, and its reporter prints the evidence.
+//
 // Configure Node's reporters in the command that actually runs the tests:
 //   node --test --test-reporter=spec --test-reporter=/abs/path/node-evidence.mjs \
 //     --test-reporter-destination=stdout --test-reporter-destination=stdout test.mjs
