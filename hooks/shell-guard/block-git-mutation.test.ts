@@ -123,6 +123,9 @@ test('blocks staging in the shared index that the same command does not commit',
   assertBlocked('git rm old.ts', 'rm', SHARED_INDEX);
   assertBlocked('git mv a.ts b.ts', 'mv', SHARED_INDEX);
   assertBlocked('git apply --cached mine.patch', 'apply', SHARED_INDEX);
+  // --3way implies --index unless --cached is given (git-apply(1)), so it stages (#6370).
+  assertBlocked('git apply --3way mine.patch', 'apply', SHARED_INDEX);
+  assertBlocked('git apply -3 --exclude=package-lock.json mine.patch', 'apply', SHARED_INDEX);
   assertBlocked('git diff --cached -- a.ts | git apply --cached', 'apply', SHARED_INDEX);
   assertBlocked('git diff -R -- a.ts | git apply --cached', 'apply', SHARED_INDEX);
   assertBlocked('git diff --cached -R -- a.ts | git apply --cached other.patch', 'apply', SHARED_INDEX);
@@ -143,6 +146,8 @@ test('allows staging that the same command commits, staging in a private index, 
   assertAllowed('export GIT_INDEX_FILE=/tmp/scratch/index; git add a.ts');
   assertAllowed('git diff --cached -R --binary -- a.ts b.ts | git apply --cached');
   assertAllowed('git apply --cached --check mine.patch');
+  assertAllowed('GIT_INDEX_FILE=$I git apply --3way mine.patch');
+  assertAllowed('git apply mine.patch');
   assertAllowed('git update-index -q --refresh');
 });
 
@@ -402,6 +407,21 @@ test('allows wiring a new checkout to its remote and upstream in one command', (
   assertAllowed(
     'cd ~/repo && git remote add origin https://github.com/x/y.git && git fetch origin main && git branch --set-upstream-to=origin/main main',
   );
+});
+
+// #1186: these change no ref, index or file of the work tree: merge-tree writes only
+// objects, stripspace is a text filter, and branch --list reads its words as patterns.
+test('allows git merge-tree, git stripspace and git branch --list with patterns', () => {
+  assertAllowed('git merge-tree --write-tree main HEAD');
+  assertAllowed('git merge-tree --write-tree --name-only origin/main HEAD');
+  assertAllowed('git stripspace < msg.txt');
+  assertAllowed("git branch --list 'bug*'");
+  assertAllowed("git branch -a --list 'release/*' 'hotfix/*'");
+  assertAllowed("git branch -l 'bug*'");
+});
+
+test('still blocks git branch with a name and no --list', () => {
+  assertBlocked("git branch 'bug-1'", 'branch');
 });
 
 test('allows git branch -u to set the upstream', () => {
