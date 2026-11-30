@@ -41,8 +41,8 @@ function sandbox({ backlog = [], installed = true } = {}) {
   const standIn = join(bin, 'agent-backlog');
   writeFileSync(standIn, `#!${process.execPath}\nif (process.argv.slice(2).join(' ') !== 'list --all-repos --status open --json') { console.error('unexpected call'); process.exit(1); }\nprocess.stdout.write(${JSON.stringify(JSON.stringify(backlog))});\n`);
   chmodSync(standIn, 0o755);
-  // NODE_OPTIONS and WRITE_TEST_MUTANT pass through, so a write-test mutation run reaches the child.
-  const passed = Object.entries(process.env).filter(([name]) => name === 'NODE_OPTIONS' || name === 'WRITE_TEST_MUTANT');
+  // NODE_OPTIONS passes through, so a write-test mutation run's --import carrier reaches the child.
+  const passed = Object.entries(process.env).filter(([name]) => name === 'NODE_OPTIONS');
   const env = { ...Object.fromEntries(passed), PATH: bin, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), GIT_CONFIG_NOSYSTEM: '1' };
   const work = join(root, 'work');
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: work, env, encoding: 'utf8' });
