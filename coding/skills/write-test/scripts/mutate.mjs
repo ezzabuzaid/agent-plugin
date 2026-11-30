@@ -38,14 +38,22 @@
 // Node processes of its own run. mutant-hook.mjs, loaded through
 // NODE_OPTIONS=--import, edits a file's source as Node's module loader loads
 // it, so nothing is copied, written, rebuilt or restored, and other sessions
-// keep building and testing the same tree. The load hook is the one route. It
-// reaches every Node process and worker thread the run starts with its
-// environment: import and require(), tsx through --import, its CLI, its
-// register API and tsImport(), a worker from a file and an eval worker, and a
-// TypeScript source before Node strips its types. A read of the file through
-// fs, and a process or worker started with an env that drops this run's
-// variables, get the original: they are outside the run. Edit the file the
-// tests load: a source they import directly, or a dependency's built output.
+// keep building and testing the same tree. The load hook is the one route.
+// NODE_OPTIONS is its one carrier: the hook's URL in it names a spec file of
+// the mutant in the OS temp folder (`--import=<hook>?mutant=<spec file>`), so
+// a launcher that keeps NODE_OPTIONS keeps the mutant, as Go's testscript
+// keeps GOCOVERDIR. It reaches every Node process and worker thread the run
+// starts with that NODE_OPTIONS: import and require(), tsx through --import,
+// its CLI, its register API and tsImport(), a worker from a file and an eval
+// worker, and a TypeScript source before Node strips its types. A read of the
+// file through fs gets the original. A child process or worker started with
+// an env whose NODE_OPTIONS lacks the carrier is outside the run: the hook
+// records it and never changes its env, the line lists it under `outside`
+// ([{ pid, thread, command }], the process that started it), and a run that
+// passes with one is INVALID, never SURVIVED; a run that fails stays CAUGHT.
+// The summary's `invalidByOutside` counts the runs only an outside launch
+// made INVALID. Edit the file the tests load: a source they import directly,
+// or a dependency's built output.
 // A file no process loaded is INVALID ("never loaded"); when it is a
 // --test-reporter module of the command, the reason says that Node's test
 // runner loads it before any --import preload runs. A load the hook did not
@@ -121,7 +129,7 @@
 // found anywhere in its line. Human summary counts are not evidence.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -354,10 +362,16 @@ function mutatedTexts(edits) {
   return { original, mutated };
 }
 
-// The hook that carries an in-memory mutant into the run's Node processes. It
-// joins whatever NODE_OPTIONS the run already has, never replacing them.
+// The hook that carries an in-memory mutant into the run's Node processes.
+// NODE_OPTIONS is the carrier: the hook's URL names the mutant's spec file,
+// and joins whatever NODE_OPTIONS the run already has, never replacing them.
 const hook = pathToFileURL(join(import.meta.dirname, 'mutant-hook.mjs')).href;
 const inheritedNodeOptions = { ...process.env, ...spec.env }.NODE_OPTIONS;
+function carrierOf(specFile) {
+  const url = new URL(hook);
+  url.searchParams.set('mutant', specFile);
+  return `--import=${url.href}`;
+}
 
 const urlOf = (file) => {
   try {
@@ -382,22 +396,35 @@ function reportersOf(command) {
 // process that loads a mutated file logs it; a mutant no process loaded proves
 // nothing, so it is INVALID rather than SURVIVED.
 async function proveInMemory(mutation, original) {
-  const log = join(tmpdir(), `write-test-mutant-${randomUUID()}.jsonl`);
+  const name = join(tmpdir(), `write-test-mutant-${randomUUID()}`);
+  const log = `${name}.jsonl`;
+  const specFile = `${name}.json`;
   const edits = mutation.edits.map((edit) => ({ ...edit, file: pathOf(edit.file) }));
-  const result = await run(commandOf(mutation), {
-    WRITE_TEST_MUTANT: JSON.stringify({ log, edits }),
-    NODE_OPTIONS: [inheritedNodeOptions, `--import=${hook}`].filter(Boolean).join(' '),
-  });
+  writeFileSync(specFile, JSON.stringify({ log, edits }));
+  let result;
+  try {
+    result = await run(commandOf(mutation), {
+      NODE_OPTIONS: [inheritedNodeOptions, carrierOf(specFile)].filter(Boolean).join(' '),
+    });
+  } finally {
+    rmSync(specFile, { force: true });
+  }
   const loads = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   rmSync(log, { force: true });
   const drift = [...original].some(([file, text]) => !existsSync(pathOf(file)) || readFileSync(pathOf(file), 'utf8') !== text);
   const applied = loads.filter((load) => load.applied);
+  // Each child process or worker a process of the run started with an env
+  // that drops the carrier: it ran whatever it loaded unmutated.
+  const outside = loads.filter((load) => load.outside).map(({ pid, thread, outside: command }) => ({ pid, thread, command }));
+  const launches = outside.map(({ pid, thread, command }) => `process ${pid} (thread ${thread}) started ${command}`).join('; ');
+  const dropped = `${launches} with an env that drops NODE_OPTIONS (the carrier): the mutant cannot reach it; make that launcher keep NODE_OPTIONS`;
   const evidence = {
     loadedBy: new Set(applied.map((load) => `${load.pid}:${load.thread}`)).size,
     drift,
     exit: result.exit,
     tests: result.tests,
     excerpt: excerpt(result.output),
+    ...(outside.length && { outside }),
     ...(result.docker && { docker: result.docker }),
   };
   const mismatch = loads.find((load) => load.applied === false);
@@ -421,10 +448,18 @@ async function proveInMemory(mutation, original) {
     return { verdict: 'INVALID', reason: `mutant never loaded: ${reporter} is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it`, ...evidence };
   }
   if (unloaded.length) {
-    return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}`, ...evidence };
+    const where = outside.length ? `; ${dropped}` : '';
+    return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}${where}`, ...evidence };
   }
   if (result.timedOut) return { verdict: 'TIMEOUT', killedPids: result.killedPids, ...evidence };
-  return { ...classify(result), ...evidence };
+  const classified = classify(result);
+  // A pass proves nothing about a launch the mutant could not reach. A
+  // failure still caught the mutant, so CAUGHT stays.
+  if (classified.verdict === 'SURVIVED' && outside.length) {
+    invalidByOutside += 1;
+    return { verdict: 'INVALID', reason: `the tests passed, but ${dropped}`, ...evidence };
+  }
+  return { ...classified, ...evidence };
 }
 
 // The type mode: each mutant is a text in the memory of this process, which
@@ -560,7 +595,13 @@ async function proveRuntime() {
 
 const commandOf = (mutation) => mutation.command ?? spec.command;
 const counts = {};
-if (typeMode) await proveTypes();
-else await proveRuntime();
-
-emit({ kind: 'summary', counts });
+// The runs that read INVALID only because a launch dropped the carrier, so
+// that false INVALIDs of the strict rule can be counted across suites.
+let invalidByOutside = 0;
+if (typeMode) {
+  await proveTypes();
+  emit({ kind: 'summary', counts });
+} else {
+  await proveRuntime();
+  emit({ kind: 'summary', counts, invalidByOutside });
+}

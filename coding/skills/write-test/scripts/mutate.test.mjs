@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { homedir, constants as osConstants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const mutateScript = fileURLToPath(new URL('./mutate.mjs', import.meta.url));
 const evidenceReporter = fileURLToPath(new URL('./node-evidence.mjs', import.meta.url));
@@ -18,13 +18,11 @@ function nodeTests(args, reporter = 'spec') {
 }
 
 // No user git config, and no NODE_TEST_CONTEXT from this runner leaking into
-// the `node --test` that mutate spawns. A mutation proof of this suite sets
-// NODE_OPTIONS and WRITE_TEST_MUTANT; they pass through, so its mutant reaches
-// the mutate.mjs and type-check.mjs that each test starts.
+// the `node --test` that mutate spawns. A mutation proof of this suite carries
+// its mutant in NODE_OPTIONS; it passes through, so the mutant reaches the
+// mutate.mjs and type-check.mjs that each test starts.
 function cleanEnv(root) {
-  const proof = Object.fromEntries(['NODE_OPTIONS', 'WRITE_TEST_MUTANT']
-    .filter((name) => process.env[name] !== undefined)
-    .map((name) => [name, process.env[name]]));
+  const proof = process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS };
   return { PATH: process.env.PATH, HOME: root, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...proof };
 }
 
@@ -199,7 +197,7 @@ test('a per-mutation command gets its own baseline, identical commands share one
     assert.equal(of('narrowed-red').verdict, 'SKIPPED');
     assert.equal(of('same-as-top').verdict, 'CAUGHT');
     assert.equal(readFileSync(runs, 'utf8'), 'run\nrun\nrun\n', 'one baseline plus two mutation runs');
-    assert.deepEqual(lines.at(-1), { kind: 'summary', counts: { CAUGHT: 2, SKIPPED: 1 } });
+    assert.deepEqual(lines.at(-1), { kind: 'summary', counts: { CAUGHT: 2, SKIPPED: 1 }, invalidByOutside: 0 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1046,6 +1044,8 @@ test('an in-memory mutation the tests catch is CAUGHT, while the file on disk, a
     assert.equal(of('M1').verdict, 'CAUGHT');
     assert.match(of('M1').excerpt, /11 !== 10/);
     assert.equal(of('M1').drift, false);
+    assert.deepEqual(of('M1').outside.map(({ command }) => command), [`${process.execPath} --input-type=module -e import('./clamp.mjs').then((m) => console.log(m.clamp(42)))`],
+      'the peer started without the carrier is listed, and the run stays CAUGHT');
     const sightings = readFileSync(seen, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
     assert.equal(sightings.length, 2, 'the baseline and the mutant run each recorded what a peer sees');
     for (const { onDisk, peer } of sightings) {
@@ -1221,6 +1221,156 @@ test('an in-memory mutation reaches a Node process the test spawns, as a CLI or 
     assert.equal(of('C1').verdict, 'CAUGHT');
     assert.match(of('C1').excerpt, /'11' !== '10'/);
     assert.equal(of('C1').loadedBy, 1, 'the child loaded the mutant');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A child that asks clamp.mjs for clamp(42), as the test writes it: async
+// spawn, spawnSync, execFileSync or execSync with the env given, or a worker
+// from a file with the options given.
+const askChild = {
+  spawn: (env) => [
+    "import { spawn } from 'node:child_process';",
+    "import { once } from 'node:events';",
+    'const ask = async () => {',
+    "  const child = spawn(process.execPath, ['--input-type=module', '-e', \"import('./clamp.mjs').then((m) => console.log(m.clamp(42)))\"],",
+    `    { cwd: import.meta.dirname, env: ${env} });`,
+    "  let out = '';",
+    "  child.stdout.setEncoding('utf8');",
+    '  child.stdout.on(\'data\', (chunk) => (out += chunk));',
+    "  await once(child, 'close');",
+    '  return out.trim();',
+    '};',
+  ],
+  spawnSync: (env) => [
+    "import { spawnSync } from 'node:child_process';",
+    "const ask = async () => spawnSync(process.execPath, ['--input-type=module', '-e', \"import('./clamp.mjs').then((m) => console.log(m.clamp(42)))\"],",
+    `  { cwd: import.meta.dirname, env: ${env}, encoding: 'utf8' }).stdout.trim();`,
+  ],
+  execFileSync: (env) => [
+    "import { execFileSync } from 'node:child_process';",
+    "const ask = async () => execFileSync(process.execPath, ['--input-type=module', '-e', \"import('./clamp.mjs').then((m) => console.log(m.clamp(42)))\"],",
+    `  { cwd: import.meta.dirname, env: ${env}, encoding: 'utf8' }).trim();`,
+  ],
+  execSync: (env) => [
+    "import { execSync } from 'node:child_process';",
+    "const command = `\"${process.execPath}\" --input-type=module -e \"import('./clamp.mjs').then((m) => console.log(m.clamp(42)))\"`;",
+    `const ask = async () => execSync(command, { cwd: import.meta.dirname, env: ${env}, encoding: 'utf8' }).trim();`,
+  ],
+  worker: (options) => [
+    "import { once } from 'node:events';",
+    "import { Worker } from 'node:worker_threads';",
+    `const ask = async () => String((await once(new Worker(new URL('./worker.mjs', import.meta.url), ${options}), 'message'))[0]);`,
+  ],
+};
+const workerSource = "import { parentPort } from 'node:worker_threads';\nimport { clamp } from './clamp.mjs';\nparentPort.postMessage(clamp(42));\n";
+
+// A test file whose test asserts only the child's answer; `alsoImports` loads
+// clamp.mjs in the test process too, which then runs the mutant as well.
+function childTest(launch, options, { alsoImports }) {
+  return [
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    ...(alsoImports ? ["import { clamp } from './clamp.mjs';"] : []),
+    ...askChild[launch](options),
+    "test('the child clamps to ten', async () => {",
+    ...(alsoImports ? ['  assert.equal(clamp(3), 3);'] : []),
+    "  assert.equal(await ask(), '10');",
+    '});',
+    '',
+  ].join('\n');
+}
+
+// node --test hands each test file's process its --import flags in execArgv,
+// and a worker inherits execArgv, so a worker with `env: {}` still runs the
+// mutant (Node 26.13.1).
+test('a child process or worker started with an env that keeps only NODE_OPTIONS runs the mutant, CAUGHT whether or not the test process loads the file too, and so does a worker that drops its env but inherits execArgv', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const keep = '{ NODE_OPTIONS: process.env.NODE_OPTIONS }';
+    const tree = treeOf(root, {
+      'src/clamp.mjs': clampSource,
+      'src/worker.mjs': workerSource,
+      'src/child-only.test.mjs': childTest('spawn', keep, { alsoImports: false }),
+      'src/both.test.mjs': childTest('spawn', keep, { alsoImports: true }),
+      'src/spawn-sync.test.mjs': childTest('spawnSync', keep, { alsoImports: false }),
+      'src/worker.test.mjs': childTest('worker', `{ env: ${keep} }`, { alsoImports: false }),
+      'src/worker-exec-argv.test.mjs': childTest('worker', '{ env: {} }', { alsoImports: false }),
+    });
+    const lift = { file: 'src/clamp.mjs', find: '10', replace: '11' };
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/child-only.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'child-only', claim: 'the child clamps to ten', edits: [lift] },
+        { id: 'both', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/both.test.mjs']) },
+        { id: 'spawnSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/spawn-sync.test.mjs']) },
+        { id: 'worker', claim: 'the worker clamps to ten', edits: [lift], command: nodeTests(['src/worker.test.mjs']) },
+        { id: 'worker-exec-argv', claim: 'the worker clamps to ten', edits: [lift], command: nodeTests(['src/worker-exec-argv.test.mjs']) },
+      ],
+    });
+
+    assert.equal(status, 0);
+    for (const [id, loadedBy] of [['child-only', 1], ['both', 2], ['spawnSync', 1], ['worker', 1], ['worker-exec-argv', 1]]) {
+      assert.equal(of(id).verdict, 'CAUGHT', JSON.stringify(of(id)));
+      assert.match(of(id).excerpt, /'11' !== '10'/);
+      assert.equal(of(id).loadedBy, loadedBy, `${id}: the threads that ran the mutant`);
+      assert.equal(of(id).outside, undefined, `${id}: the launcher kept the carrier`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a passing run whose child process or worker started with an env that drops NODE_OPTIONS is INVALID, listing the launch under outside, never SURVIVED, and the summary counts only those runs', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const drop = '{ PATH: process.env.PATH }';
+    const tree = treeOf(root, {
+      'src/clamp.mjs': clampSource,
+      'src/unused.mjs': clampSource,
+      'src/worker.mjs': workerSource,
+      'src/spawn.test.mjs': childTest('spawn', drop, { alsoImports: true }),
+      'src/spawn-sync.test.mjs': childTest('spawnSync', drop, { alsoImports: true }),
+      'src/exec-file-sync.test.mjs': childTest('execFileSync', drop, { alsoImports: true }),
+      'src/exec-sync.test.mjs': childTest('execSync', drop, { alsoImports: true }),
+      'src/worker.test.mjs': childTest('worker', '{ env: {}, execArgv: [] }', { alsoImports: true }),
+      'src/clamp.test.mjs': clampTest,
+    });
+    const lift = { file: 'src/clamp.mjs', find: '10', replace: '11' };
+
+    const { status, of, lines } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/spawn.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'spawn', claim: 'the child clamps to ten', edits: [lift] },
+        { id: 'spawnSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/spawn-sync.test.mjs']) },
+        { id: 'execFileSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/exec-file-sync.test.mjs']) },
+        { id: 'execSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/exec-sync.test.mjs']) },
+        { id: 'worker', claim: 'the worker clamps to ten', edits: [lift], command: nodeTests(['src/worker.test.mjs']) },
+        // INVALID for another reason, in a run with no outside launch.
+        { id: 'unloaded', claim: 'a file no test loads', edits: [{ file: 'src/unused.mjs', find: '10', replace: '11' }], command: nodeTests(['src/clamp.test.mjs']) },
+      ],
+    });
+
+    assert.equal(status, 0);
+    const child = `${process.execPath} --input-type=module -e import('./clamp.mjs').then((m) => console.log(m.clamp(42)))`;
+    const shell = `"${process.execPath}" --input-type=module -e "import('./clamp.mjs').then((m) => console.log(m.clamp(42)))"`;
+    const worker = `new Worker(${pathToFileURL(join(tree, 'src/worker.mjs')).href})`;
+    for (const [id, command] of [['spawn', child], ['spawnSync', child], ['execFileSync', child], ['execSync', shell], ['worker', worker]]) {
+      assert.equal(of(id).verdict, 'INVALID', JSON.stringify(of(id)));
+      assert.equal(of(id).loadedBy, 1, `${id}: the test process ran the mutant, and the child did not`);
+      assert.deepEqual(of(id).outside.map((launch) => launch.command), [command]);
+      assert.match(of(id).reason, /drops NODE_OPTIONS/);
+    }
+    assert.equal(of('unloaded').verdict, 'INVALID', JSON.stringify(of('unloaded')));
+    assert.match(of('unloaded').reason, /never loaded/);
+    assert.equal(of('unloaded').outside, undefined);
+    assert.equal(lines.at(-1).invalidByOutside, 5, 'the summary counts the runs that only outside launches made INVALID, not the unloaded one');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
