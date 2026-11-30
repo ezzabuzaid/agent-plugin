@@ -165,8 +165,8 @@ test('with no CLAUDE_CODE_SESSION_ID a commit and a push write nothing', () => {
 	assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
 });
 
-// Ezz, 2026-11-30 (#6672): repos under ~/Desktop/mo are recorded too, so a push guard
-// on the ledger covers Meddit, where most foreign-commit pushes happened.
+// Ezz, 2026-11-30 (#6672): repos under ~/Desktop/mo are recorded too, so housekeeping
+// sees Meddit's commits and pushes like every other repo's.
 test('a repo under ~/Desktop/mo records its commit and its push like any other repo', () => {
 	using dir = new TemporaryFiles().directorySync('session-ledger-');
 	const m = machine(dir.path, SESSION);
