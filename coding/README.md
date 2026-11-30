@@ -35,7 +35,7 @@ in [`agents/`](./agents) do the reading and the judging:
   which it finds and fetches itself. It never reads the tests.
 - **test-mutation-prover**: breaks the source in the memory of the test processes (or, for a
   claim only the type checker sees, in the memory of the project's own TypeScript), never in
-  a copy of the tree, and reports CAUGHT or SURVIVED per test, using the skill's `scripts/`.
+  a copy of the tree (a mod's tests run in a copy of the mod's folder), and reports CAUGHT or SURVIVED per test, using the skill's `scripts/`.
 - **test-gotcha-reviewer**: checks the diff against the skill's gotchas.
 
 The scripts have their own tests: `node --test skills/write-test/scripts/*.test.mjs`.
