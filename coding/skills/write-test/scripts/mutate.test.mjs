@@ -881,6 +881,42 @@ test('an in-memory mutation of a file that no test process loads is INVALID, not
   }
 });
 
+// Node's test runner loads a --test-reporter module before any --import preload
+// runs (Node 26.13.1, #6633), so no in-memory mutant reaches a reporter.
+test('an in-memory mutation of a --test-reporter module of the command is INVALID, and its reason names the reporter and a route that reaches it', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const tree = treeOf(root, {
+      'src/clamp.mjs': clampSource,
+      'src/clamp.test.mjs': clampTest,
+      'tools/marks.mjs': 'export default async function* marks(source) {\n  for await (const event of source) if (event.type === "test:pass") yield "+";\n}\n',
+    });
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: [...nodeTests(['src/']).slice(0, 2), '--test-reporter=./tools/marks.mjs', '--test-reporter-destination=stdout', ...nodeTests(['src/']).slice(2)],
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'R1', claim: 'a pass prints a mark', edits: [{ file: 'tools/marks.mjs', find: '"+"', replace: '"-"' }] },
+        {
+          id: 'R2',
+          claim: 'a pass prints a mark',
+          edits: [{ file: 'tools/marks.mjs', find: '"+"', replace: '"-"' }],
+          command: [...nodeTests(['src/']).slice(0, 2), '--test-reporter', './tools/marks.mjs', '--test-reporter-destination=stdout', ...nodeTests(['src/']).slice(2)],
+        },
+      ],
+    });
+
+    assert.equal(status, 0);
+    for (const id of ['R1', 'R2']) {
+      assert.equal(of(id).verdict, 'INVALID');
+      assert.match(of(id).reason, /tools\/marks\.mjs is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it/);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('an in-memory mutation whose second edit does not match exactly once is APPLY-FAILED and its command never runs', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
