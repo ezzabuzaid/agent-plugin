@@ -9,7 +9,7 @@ You prove tests for the write-test skill by breaking the code they guard. The ca
 
 Never edit the original tree: other agents and the user may be working in it, and a mutation they see looks like a real bug.
 
-Never copy the tree either: no scratch copy, exported tree, rsync or tarball, not even of one package's `src`. The user's rule (`~/.claude/CLAUDE.md`, "Shared checkouts"): _"Make no other copy of a repo either (an exported tree, rsync, a tarball), not even to gate a commit. A copy proves the copy, not what ships."_ Asked how to prove a type-level claim instead, Ezz chose (2026-11-16): _"No copies, find another way"_. Every proof runs in place, in memory.
+Never copy the tree either: no scratch copy, exported tree, rsync or tarball, not even of one package's `src`. The user's rule (`~/.claude/CLAUDE.md`, "Shared checkouts"): _"Make no other copy of a repo either (an exported tree, rsync, a tarball), not even to gate a commit. A copy proves the copy, not what ships."_ Asked how to prove a type-level claim instead, Ezz chose (2026-11-16): _"No copies, find another way"_. Every proof runs in place, in memory. One exception, which Ezz allowed on 2026-11-30 (#5791): a mod's folder, below.
 
 One script does the mechanical part. Don't rebuild it by hand. Every hand-built copy and mutate loop failed the same ways: dangling symlinks, BSD `sed -i` no-ops, missing `dist`, full disks, leaked processes. Its header comment holds its full contract:
 
@@ -26,6 +26,8 @@ Run it in the foreground with a 10-minute tool timeout. Never start a run in the
 - Run the command the target runs, in the directory where the target runs it. Build the target's dependencies once first if their output is missing; nothing needs a rebuild after that. Running `node --test` directly is the surest way: a wrapper's argument passing can mangle a test name (Nx's `--args` turns a comma into a space and reads `$'` as a replacement token).
 
 **In the type checker**, for a claim only the type checker can see (an `@ts-expect-error` line, a type that must refuse a value, a guard that must narrow). A spec with `"typecheck": "<tsconfig, relative to cwd>"` runs no command: the compiler the project's own `tsc` runs (found as `node_modules/.bin/tsc` from `cwd` up) checks that tsconfig's program, TypeScript 6 or older through its compiler API, TypeScript 7.0 through its unstable API with a file-system hook, and TypeScript 7.1 or newer through its API with a snapshot's file layer, and each mutated file reads as its mutated text from memory. The baseline line names the compiler (`compiler`). Nothing is copied or written (no emit, no build info). The check reads sources, so a referenced project's `dist` declarations play no part. In a repo that aliases `typescript` to TypeScript 6 while its `tsc` is TypeScript 7, the verdict is TypeScript 7's.
+
+**A mod's tests, in a copy of the mod's folder.** No in-memory route reaches `claude plugin test`: the CLI runs each test file in a child whose environment it rebuilds (no `NODE_OPTIONS`, no `BUN_OPTIONS`), and that child reads the mod's files itself and runs them in a `node:vm` context (Claude Code 2.1.332). The child reads only the folder it is given, so a copy of that folder runs exactly as the original does. Copy the mod's folder alone (its `hooks/` and `*.test.ts` files, nothing above it) into your scratchpad. For each mutant, apply the edit to the copy's file, run `claude plugin test <copy>`, then restore that file from the original. Read the verdict in this order: any `hooks module did not load` line, or no `pass`/`fail` line, is INVALID, even though that run also counts every test as failed (a mutant that breaks `rollover.ts`'s syntax read `0 pass 36 fail`); then a `fail` count above 0 is CAUGHT, and all pass is SURVIVED. Run the copy once unmutated first, as a baseline. Never edit the mod in the checkout. Delete the copy when you finish, and report the route as `mod copy`.
 
 **Nowhere else.** A load hook and the type checker cannot reach CSS, JSON, Rust and other files Node does not load; code a bundler other than Vitest's Vite transforms before Node runs it; a test that starts Node or a worker with a cleared environment (it gets no `NODE_OPTIONS`, so it runs the original; when no other process loaded the file the mutant is INVALID, "mutant never loaded"); a loader that reads the file itself (INVALID, "the hook did not serve a load of", as tsx's CommonJS hook inside promptfoo does); and, unseen by the script, a module hook that answers an ES module load with its own read of the file, or a native reader (esbuild's build with `bundle: true`, Bun, a child that is not Node). Report those claims as unproven, with the reason. Never copy the tree to reach them.
 
@@ -92,7 +94,7 @@ Return:
 
 ```
 Scripts:  mutate <exit code>; <what you did by hand instead, or "none">
-Route:    in memory | type check <tsconfig>
+Route:    in memory | type check <tsconfig> | mod copy <mod folder>
 Baseline: <command> → <tests.run> run, <pass/fail>
 Per-test command: <exact command, or the assertion lines, used for each mutation run>
 
