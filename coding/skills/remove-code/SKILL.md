@@ -117,8 +117,12 @@ offers, never that your removal is safe.
 - Capture the **baseline first** — run the repo's checks before touching anything and note
   what already fails, so a pre-existing or concurrent failure cannot be mistaken for yours.
 - Prefer an executable assertion the repo already owns over reasoning from source, and
-  **confirm it reaches the site**: read the test, or break the site and watch it fail. A
-  suite that passes is not evidence it touches your change.
+  **confirm it reaches the site**: read the test, or break the site in memory and watch it
+  fail, with `coding:write-test`'s `scripts/mutate.mjs` (or the `coding:test-mutation-prover`
+  agent). Never break it by editing the file on disk: in a shared checkout, every peer's build,
+  test and commit sees the broken file, and an interrupted restore leaves it there (#6711: a
+  full disk left a mutant in `apps/offers/src/task.ts`). A suite that passes is not evidence it
+  touches your change.
 - **No test reaches the site → write one first**, through `coding:write-test`, before the
   edit. It passes on the old code (or goes RED first where the change alters behaviour on
   purpose) and still passes after. A probe run once in the shell proves the day, not the
