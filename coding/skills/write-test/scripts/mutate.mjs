@@ -97,6 +97,9 @@
 // explicit reporter flags, which can mismatch the reporter destinations.
 // Baselines without structured evidence, or with no passing named test, are
 // INVALID-BASELINE. A mutation with zero executed tests is INVALID, not SURVIVED.
+// A run whose output names a load or environment failure (a SyntaxError,
+// ERR_MODULE_NOT_FOUND, a TypeScript error, ENOSPC) is INVALID unless a test
+// failed on its assertion, which the evidence counts as `asserted`.
 // WRITE_TEST_REPORT_ID correlates each command's evidence; wrappers must pass
 // that environment variable through. A wrapper may put text in front of each
 // line, such as Nx's `<project>: ` with --output-style=stream; the evidence is
@@ -151,7 +154,7 @@ function totals(output, reportId) {
   const marker = `write-test:${reportId}:`;
   const reports = output.split('\n').filter((line) => line.includes(marker));
   if (!reports.length) return null;
-  const result = { run: 0, pass: 0, fail: 0, cancelled: 0 };
+  const result = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
   for (const line of reports) {
     let counts;
     try {
@@ -236,8 +239,12 @@ function run(command, mutantEnv = {}) {
   });
 }
 
-// Failures that happen before any assertion runs. node:test counts a test file
-// that can't load as a failing test, so these are checked before the count.
+// Failures that keep a run from reaching an assertion: a file that can't load,
+// which node:test counts as a failing test, or a test that throws one of them.
+// They are checked before the count, and only when no test failed on its
+// assertion: an assertion's diff may print the same text as the expected value
+// (a test that expects a cause of ERR_MODULE_NOT_FOUND), and the run then
+// caught the mutant.
 const SETUP_FAILURES = [
   /^\s*SyntaxError: .*$/m,
   /^.*\b(?:ERR_MODULE_NOT_FOUND|Cannot find (?:module|package))\b.*$/m,
@@ -246,7 +253,8 @@ const SETUP_FAILURES = [
 ];
 
 function classify(result) {
-  for (const pattern of SETUP_FAILURES) {
+  const failedOnAssertion = result.tests?.asserted > 0;
+  for (const pattern of failedOnAssertion ? [] : SETUP_FAILURES) {
     const match = result.output.match(pattern);
     if (match) return { verdict: 'INVALID', reason: `failed before any assertion: ${match[0].trim()}` };
   }

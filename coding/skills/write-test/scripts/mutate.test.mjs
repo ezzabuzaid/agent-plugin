@@ -445,7 +445,7 @@ test('a command that forces colored output is still parsed, and a caught mutatio
     });
 
     assert.equal(of('C1').verdict, 'CAUGHT');
-    assert.deepEqual(of('C1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0 });
+    assert.deepEqual(of('C1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -494,7 +494,7 @@ test('TAP reporter output gives the same verdict and counts as the spec reporter
     });
 
     assert.equal(of('T1').verdict, 'CAUGHT');
-    assert.deepEqual(of('T1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0 });
+    assert.deepEqual(of('T1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -520,7 +520,7 @@ test('the baseline reports how many tests the command ran, so a filter the targe
 
     const baseline = lines.find((line) => line.kind === 'baseline');
     assert.equal(baseline.verdict, 'PASS');
-    assert.deepEqual(baseline.tests, { run: 3, pass: 3, fail: 0, cancelled: 0 });
+    assert.deepEqual(baseline.tests, { run: 3, pass: 3, fail: 0, cancelled: 0, asserted: 0 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -546,7 +546,7 @@ test("a mutation that makes a test outlast node:test's own --test-timeout is CAU
     });
 
     assert.equal(of('X1').verdict, 'CAUGHT');
-    assert.deepEqual(of('X1').tests, { run: 1, pass: 0, fail: 0, cancelled: 1 });
+    assert.deepEqual(of('X1').tests, { run: 1, pass: 0, fail: 0, cancelled: 1, asserted: 0 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -644,6 +644,57 @@ test('a test that fails because a module is missing or the disk is full is INVAL
   }
 });
 
+test("an assertion that fails with ERR_MODULE_NOT_FOUND in its diff is CAUGHT, while a test that throws that error, or a file that cannot load beside a failing todo test, is INVALID", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // As a client test expects a lost connection whose cause is a module that
+    // cannot load: the expected cause is printed in every failing diff.
+    const loadsWorker = [
+      "export async function load(path) {",
+      '  try {',
+      '    await import(path);',
+      "    return { lost: false };",
+      '  } catch (error) {',
+      "    return { lost: true, cause: error.code };",
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    const loadsWorkerTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { load } from './load.mjs';",
+      "test('a worker that cannot load a module is lost', async () => {",
+      "  assert.deepEqual(await load('./gone.mjs'), { lost: true, cause: 'ERR_MODULE_NOT_FOUND' });",
+      '});',
+      '',
+    ].join('\n');
+    // A todo test's failing assertion fails no run, so it says nothing about a mutant.
+    const todoTest = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('retries the load', { todo: true }, () => assert.fail('not yet'));\n";
+    const tree = treeOf(root, { 'src/load.mjs': loadsWorker, 'src/load.test.mjs': loadsWorkerTest, 'src/retry.test.mjs': todoTest });
+
+    const { of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'assertion', claim: 'a lost load is reported', edits: [{ file: 'src/load.mjs', find: 'lost: true', replace: 'lost: false' }] },
+        { id: 'thrown', claim: 'a lost load is reported', edits: [{ file: 'src/load.mjs', find: '  } catch (error) {\n', replace: '  } catch (error) {\n    throw error;\n' }] },
+        { id: 'unloadable', claim: 'a lost load is reported', edits: [{ file: 'src/load.mjs', find: 'export async', replace: "import './gone.mjs';\nexport async" }] },
+      ],
+    });
+
+    assert.equal(of('assertion').verdict, 'CAUGHT');
+    assert.match(of('assertion').excerpt, /ERR_MODULE_NOT_FOUND/);
+    assert.equal(of('thrown').verdict, 'INVALID');
+    assert.match(of('thrown').reason, /ERR_MODULE_NOT_FOUND/);
+    assert.equal(of('unloadable').verdict, 'INVALID');
+    assert.match(of('unloadable').reason, /ERR_MODULE_NOT_FOUND/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('an empty filtered Node run is rejected before any mutation is applied', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
@@ -704,7 +755,7 @@ test('a mutation that removes the selected tests is INVALID and leaves its sourc
       assert.equal(lines.find((line) => line.kind === 'baseline').verdict, 'PASS');
       assert.equal(of('disappeared').verdict, 'INVALID');
       assert.match(of('disappeared').reason, /no named tests executed/);
-      assert.deepEqual(of('disappeared').tests, { run: 0, pass: 0, fail: 0, cancelled: 0 });
+      assert.deepEqual(of('disappeared').tests, { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 });
       assert.equal(readFileSync(join(tree, 'src/flag.mjs'), 'utf8'), flag);
     }
   } finally {
@@ -734,12 +785,12 @@ test('real named tests survive a project wrapper and file-like names without cou
     assert.equal(status, 0);
     const baseline = lines.find((line) => line.kind === 'baseline');
     assert.equal(baseline.verdict, 'PASS');
-    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0 });
+    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0, asserted: 0 });
     assert.equal(of('caught').verdict, 'CAUGHT');
-    assert.deepEqual(of('caught').tests, { run: 1, pass: 0, fail: 1, cancelled: 0 });
+    assert.deepEqual(of('caught').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
     assert.match(of('caught').excerpt, /11 !== 10/);
     assert.equal(of('survived').verdict, 'SURVIVED');
-    assert.deepEqual(of('survived').tests, { run: 1, pass: 1, fail: 0, cancelled: 0 });
+    assert.deepEqual(of('survived').tests, { run: 1, pass: 1, fail: 0, cancelled: 0, asserted: 0 });
     assert.equal(readFileSync(join(tree, 'src/clamp.mjs'), 'utf8'), floored);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -771,9 +822,9 @@ test('a runner that prefixes every output line with the project name still yield
     assert.equal(status, 0);
     const baseline = lines.find((line) => line.kind === 'baseline');
     assert.equal(baseline.verdict, 'PASS');
-    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0 });
+    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0, asserted: 0 });
     assert.equal(of('P1').verdict, 'CAUGHT');
-    assert.deepEqual(of('P1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0 });
+    assert.deepEqual(of('P1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -796,9 +847,9 @@ test('a Node run with --test-force-exit still yields structured evidence beside 
     assert.equal(status, 0);
     const baseline = lines.find((line) => line.kind === 'baseline');
     assert.equal(baseline.verdict, 'PASS');
-    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0 });
+    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0, asserted: 0 });
     assert.equal(of('F1').verdict, 'CAUGHT');
-    assert.deepEqual(of('F1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0 });
+    assert.deepEqual(of('F1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
