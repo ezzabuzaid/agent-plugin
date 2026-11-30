@@ -46,8 +46,10 @@
 // fs, and a process or worker started with an env that drops this run's
 // variables, get the original: they are outside the run. Edit the file the
 // tests load: a source they import directly, or a dependency's built output.
-// A file no process loaded is INVALID ("never loaded"). So is a load the hook
-// did not serve: Node's CommonJS loader compiled a mutated file from a source
+// A file no process loaded is INVALID ("never loaded"); when it is a
+// --test-reporter module of the command, the reason says that Node's test
+// runner loads it before any --import preload runs. A load the hook did not
+// serve is INVALID too: Node's CommonJS loader compiled a mutated file from a source
 // a loader read itself, as tsx's CommonJS hook does (promptfoo loads its
 // extensions that way) and tsx's module loader does for a .ts of a package
 // with no "type". Out of sight: a module hook that answers an ES module load
@@ -365,6 +367,17 @@ const urlOf = (file) => {
   }
 };
 
+// The files a command names as --test-reporter modules by path, resolved from
+// the directory the command runs in, as Node resolves them. A bare name is a
+// built-in reporter (spec, tap) or a package.
+function reportersOf(command) {
+  return command.flatMap((arg, index) => {
+    const inlineValue = arg.startsWith('--test-reporter=') ? arg.slice('--test-reporter='.length) : undefined;
+    const value = arg === '--test-reporter' ? command[index + 1] : inlineValue;
+    return value !== undefined && /^[./]/.test(value) ? [resolve(spec.cwd, value)] : [];
+  });
+}
+
 // Runs one mutant that exists only in the memory of the run's processes. Each
 // process that loads a mutated file logs it; a mutant no process loaded proves
 // nothing, so it is INVALID rather than SURVIVED.
@@ -400,6 +413,13 @@ async function proveInMemory(mutation, original) {
   }
   const loaded = new Set(applied.map((load) => load.url));
   const unloaded = [...original.keys()].filter((file) => !loaded.has(urlOf(file)));
+  // Node's test runner loads a --test-reporter module before any --import
+  // preload runs (Node 26.13.1, #6633), so the hook never sees it.
+  const reporters = new Set(reportersOf(commandOf(mutation)));
+  const reporter = unloaded.find((file) => reporters.has(pathOf(file)));
+  if (reporter) {
+    return { verdict: 'INVALID', reason: `mutant never loaded: ${reporter} is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it`, ...evidence };
+  }
   if (unloaded.length) {
     return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}`, ...evidence };
   }
