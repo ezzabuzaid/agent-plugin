@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const mutateScript = fileURLToPath(new URL('./mutate.mjs', import.meta.url));
 const evidenceReporter = fileURLToPath(new URL('./node-evidence.mjs', import.meta.url));
+const vitestRunner = fileURLToPath(new URL('./vitest-run.mjs', import.meta.url));
 
 function nodeTests(args, reporter = 'spec') {
   return [process.execPath, '--test', `--test-reporter=${reporter}`, `--test-reporter=${evidenceReporter}`,
@@ -2078,3 +2079,119 @@ for (const typescript7 of typescript7Lines) {
     }
   });
 }
+
+// A Vitest project whose own config does everything that writes into the tree:
+// a junit reporter with an output file, coverage, the file-system module
+// cache, and (in a test) a snapshot with no stored snapshot. Vitest's transform runs src, so no Node load hook sees it.
+function vitestProject(root, files) {
+  const project = treeOf(root, {
+    'package.json': '{ "name": "fixture", "private": true, "type": "module" }\n',
+    'vite.config.mjs': [
+      "import { defineConfig } from 'vitest/config';",
+      'export default defineConfig({',
+      "  test: { reporters: ['default', 'junit'], outputFile: { junit: './test-results/junit.xml' }, coverage: { enabled: true, reportsDirectory: './test-results/coverage' }, experimental: { fsModuleCache: true } },",
+      '});',
+      '',
+    ].join('\n'),
+    'src/clamp.ts': 'export function clamp(n: number): number {\n  return Math.max(Math.min(n, 10), 0);\n}\n',
+    'src/unused.ts': 'export const unused = 1;\n',
+    ...files,
+  });
+  execFileSync('npm', ['install', 'vitest@4', '--no-save', '--no-package-lock', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: project, stdio: 'pipe' });
+  return project;
+}
+
+test('in a Vitest project, a mutant the test catches is CAUGHT, one it misses is SURVIVED, one no test loads is INVALID, a test that passes only by writing its snapshot has no baseline, and no file of the project changes', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const project = vitestProject(root, {
+      'src/clamp.test.ts': [
+        "import { expect, test } from 'vitest';",
+        "import { clamp } from './clamp.ts';",
+        "test('clamp caps at ten', () => {",
+        '  expect(clamp(99)).toBe(10);',
+        '});',
+        '',
+      ].join('\n'),
+      'src/snap.test.ts': [
+        "import { expect, test } from 'vitest';",
+        "import { clamp } from './clamp.ts';",
+        "test('clamp keeps its shape', () => {",
+        '  expect({ capped: clamp(99) }).toMatchSnapshot();',
+        '});',
+        '',
+      ].join('\n'),
+    });
+    const before = filesOf(project);
+
+    const { status, lines, of } = await mutate(root, {
+      cwd: project,
+      command: [process.execPath, vitestRunner, 'run', 'src/clamp.test.ts'],
+      timeoutSeconds: 120,
+      mutations: [
+        // The find holds TypeScript syntax, which Vite's own transform strips.
+        { id: 'V1', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.ts', find: 'clamp(n: number): number {\n  return Math.max(Math.min(n, 10)', replace: 'clamp(n: number): number {\n  return Math.max(Math.min(n, 11)' }] },
+        { id: 'V2', claim: 'clamp never goes below zero', edits: [{ file: 'src/clamp.ts', find: ', 0)', replace: ', -5)' }] },
+        { id: 'V3', claim: 'nothing', edits: [{ file: 'src/unused.ts', find: '= 1', replace: '= 2' }] },
+        { id: 'V4', claim: 'clamp keeps its shape', edits: [{ file: 'src/clamp.ts', find: 'Math.min(n, 10)', replace: 'Math.min(n, 11)' }], command: [process.execPath, vitestRunner, 'run', 'src/snap.test.ts'] },
+      ],
+    });
+
+    assert.equal(status, 0);
+    const [baseline, snapshotBaseline] = lines.filter((line) => line.kind === 'baseline');
+    assert.equal(baseline.verdict, 'PASS');
+    assert.deepEqual(baseline.tests, { run: 1, pass: 1, fail: 0, cancelled: 0, asserted: 0 });
+    assert.equal(snapshotBaseline.verdict, 'INVALID-BASELINE');
+    assert.equal(of('V4').verdict, 'SKIPPED');
+    assert.equal(of('V1').verdict, 'CAUGHT');
+    assert.deepEqual(of('V1').tests, { run: 1, pass: 0, fail: 1, cancelled: 0, asserted: 1 });
+    assert.equal(of('V1').loadedBy, 1);
+    assert.equal(of('V2').verdict, 'SURVIVED');
+    assert.equal(of('V2').loadedBy, 1);
+    assert.equal(of('V3').verdict, 'INVALID');
+    assert.match(of('V3').reason, /mutant never loaded: no process of the run loaded src\/unused\.ts/);
+    assert.deepEqual(filesOf(project), before);
+    assert.equal(existsSync(join(project, 'node_modules/.vite/vitest')), false, "Vitest's results cache");
+    assert.equal(existsSync(join(project, 'node_modules/.experimental-vitest-cache')), false, "Vitest's file-system module cache");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('in a Vitest project, a test whose cleanup throws after its assertion failed reads CAUGHT, not INVALID', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const project = vitestProject(root, {
+      'src/clamp.test.ts': [
+        "import { afterEach, expect, test } from 'vitest';",
+        "import { clamp } from './clamp.ts';",
+        "let mock: string | undefined = '{}';",
+        'afterEach(() => {',
+        '  // A fetch mock whose restore parses what the test left: undefined after a failed assertion.',
+        '  JSON.parse(mock as string);',
+        '});',
+        "test('clamp caps at ten', () => {",
+        '  mock = undefined;',
+        '  expect(clamp(99)).toBe(10);',
+        "  mock = '{}';",
+        '});',
+        '',
+      ].join('\n'),
+    });
+
+    const { status, of } = await mutate(root, {
+      cwd: project,
+      command: [process.execPath, vitestRunner, 'run', 'src/clamp.test.ts'],
+      timeoutSeconds: 120,
+      mutations: [
+        { id: 'C1', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.ts', find: 'Math.min(n, 10)', replace: 'Math.min(n, 11)' }] },
+      ],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('C1').verdict, 'CAUGHT');
+    assert.equal(of('C1').tests.asserted, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

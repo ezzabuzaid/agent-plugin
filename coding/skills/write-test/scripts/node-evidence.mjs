@@ -15,7 +15,8 @@ import { Transform } from 'node:stream';
 const files = [];
 let asserted = 0;
 
-const isAssertion = (error) => error?.code === 'ERR_ASSERTION' || error?.name === 'AssertionError';
+// Also vitest-run.mjs's definition of `asserted`.
+export const isAssertion = (error) => error?.code === 'ERR_ASSERTION' || error?.name === 'AssertionError';
 
 export default new Transform({
   writableObjectMode: true,

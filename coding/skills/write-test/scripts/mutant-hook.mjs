@@ -60,15 +60,36 @@ if (editsByUrl.size && !globalThis[installed]) {
   install();
 }
 
-function install() {
-  function record(entry) {
-    try {
-      appendFileSync(mutant.log, `${JSON.stringify({ pid: process.pid, thread: workerThreads.threadId, ...entry })}\n`);
-    } catch {
-      // An unwritable log reads as "never loaded", which is INVALID, not a verdict.
-    }
+function record(entry) {
+  try {
+    appendFileSync(mutant.log, `${JSON.stringify({ pid: process.pid, thread: workerThreads.threadId, ...entry })}\n`);
+  } catch {
+    // An unwritable log reads as "never loaded", which is INVALID, not a verdict.
   }
+}
 
+// The mutant's source of the file at `url` (a file: URL of its real path) as
+// a loader got `source`, logged as one load of this thread; undefined for a
+// file the mutant does not edit, and for one whose `find` does not match
+// exactly once in `source`, which is logged as not applied. The load hook
+// below and vitest-run.mjs's Vite plugin serve a mutant through it.
+export function applyMutant(url, source) {
+  const edits = editsByUrl.get(url);
+  if (!edits) return undefined;
+  let mutated = source;
+  for (const { find, replace } of edits) {
+    const count = mutated.split(find).length - 1;
+    if (count !== 1) {
+      record({ url, applied: false, count });
+      return undefined;
+    }
+    mutated = mutated.replace(find, () => replace);
+  }
+  record({ url, applied: true });
+  return mutated;
+}
+
+function install() {
   // The source this thread's hook returned, by the path of each mutated file.
   const served = new Map();
 
@@ -76,20 +97,12 @@ function install() {
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
       const file = url.split(/[?#]/)[0];
-      const edits = editsByUrl.get(file);
-      if (!edits) return result;
+      if (!editsByUrl.has(file)) return result;
       try {
-        let source = result.source == null ? readFileSync(fileURLToPath(file), 'utf8') : Buffer.from(result.source).toString('utf8');
-        for (const { find, replace } of edits) {
-          const count = source.split(find).length - 1;
-          if (count !== 1) {
-            record({ url: file, applied: false, count });
-            return result;
-          }
-          source = source.replace(find, () => replace);
-        }
+        const original = result.source == null ? readFileSync(fileURLToPath(file), 'utf8') : Buffer.from(result.source).toString('utf8');
+        const source = applyMutant(file, original);
+        if (source === undefined) return result;
         served.set(fileURLToPath(file), source);
-        record({ url: file, applied: true });
         return { ...result, source };
       } catch {
         // An unreadable source runs unmutated and is logged as never loaded: INVALID.
