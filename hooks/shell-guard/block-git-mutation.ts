@@ -57,6 +57,7 @@ const READ_ONLY_COMMANDS = new Set([
 	'ls-remote',
 	'ls-tree',
 	'merge-base',
+	'merge-tree',
 	'mv',
 	'name-rev',
 	'pull',
@@ -68,6 +69,7 @@ const READ_ONLY_COMMANDS = new Set([
 	'shortlog',
 	'show',
 	'status',
+	'stripspace',
 	'update-index',
 	'version',
 	'whatchanged',
@@ -202,6 +204,8 @@ function skipGitGlobalOptions(tokens: string[], index: number): number {
 
 function readOnlyBranch(tokens: string[]): boolean {
 	if (tokens.length === 0) return true;
+	// With --list (-l), every other word is a pattern to match, not a branch to make.
+	const listing = tokens.some((token) => ['--list', '-l'].includes(trimQuotes(token)));
 
 	for (let i = 0; i < tokens.length; i += 1) {
 		const token = trimQuotes(tokens[i]);
@@ -216,6 +220,7 @@ function readOnlyBranch(tokens: string[]): boolean {
 		if (token.startsWith('--merged=')) continue;
 		if (token.startsWith('--no-merged=')) continue;
 		if (token.startsWith('--points-at=')) continue;
+		if (listing && (token === '-l' || !token.startsWith('-'))) continue;
 		return false;
 	}
 
@@ -840,7 +845,8 @@ function blockedGitCommands(command: string, cwd: string, depth = 0, root = comm
 		}
 
 		if (subcommand === 'apply') {
-			const toIndex = args.some((token) => token === '--cached' || token === '--index');
+			// --3way implies --index unless --cached is given (git-apply(1)).
+			const toIndex = args.some((token) => ['--cached', '--index', '--3way', '-3'].includes(token));
 			const resync = resyncsSharedIndex(command) && namedPaths(args, new Set()).length === 0;
 			if (toIndex && !isPrivate && !args.includes('--check') && !resync)
 				blocked.push({ subcommand, reason: 'shared-index' });
