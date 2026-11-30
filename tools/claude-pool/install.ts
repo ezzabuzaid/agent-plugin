@@ -10,8 +10,12 @@ import { type AbsolutePath, Launchd, isAbsolutePath } from '@zukhruf/launchd';
 import { configPath, readConfig } from './config.ts';
 
 const label = 'com.ezzabuzaid.claude-pool';
-/** A stop lets answers in flight finish this long (ms): well inside Claude Code's ~170 s retry of a refused connection. */
-export const stopGrace = 120_000;
+/**
+ * A stop lets answers in flight finish this long (ms). It must end before launchd's SIGKILL, so the pool still writes
+ * its state: launchd caps an agent's ExitTimeOut at 60 s (macOS 27.2: the job file said 130, `launchctl print` showed
+ * 60). It is also well inside Claude Code's ~170 s retry of a refused connection.
+ */
+export const stopGrace = 50_000;
 /**
  * The checkout is under ~/Desktop, which macOS privacy control (TCC) closes to launchd jobs: any other node blocks in
  * open() at module load. This binary holds Full Disk Access; context-compiler's LaunchAgent runs on it for the same reason.
@@ -64,7 +68,7 @@ export async function install(): Promise<string> {
     EnvironmentVariables: { CLAUDE_POOL_CONFIG: config },
     WorkingDirectory: absolute(homedir()),
     KeepAlive: true,
-    // launchd sends SIGKILL this many seconds after SIGTERM (default 20, launchd.plist(5)); the pool's stop needs stopGrace.
+    // launchd sends SIGKILL this many seconds after SIGTERM (launchd.plist(5)); without the key it showed 5. The cap is 60.
     ExitTimeOut: stopGrace / 1000 + 10,
     ProcessType: 'Interactive',
     StandardOutPath: log,
