@@ -1704,7 +1704,8 @@ function typeProject(root, files, compilers) {
   });
   execFileSync('npm', ['install', ...compilers, '--no-save', '--no-package-lock', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts'], {
     cwd: project,
-    stdio: 'ignore',
+    // npm's error text goes into the thrown error, not to the test output (#6691).
+    stdio: 'pipe',
   });
   return project;
 }
