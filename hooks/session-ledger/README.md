@@ -17,7 +17,6 @@ The ledger writes nothing:
 
 - when `CLAUDE_CODE_SESSION_ID` is not set (a human commit or push);
 - for a repo in the system temp folder: under the real path of `$TMPDIR` (default `/tmp`) or of `/tmp`. A test suite that an agent runs passes the agent's session id to git, and its fixture repos and bare remotes live there and are gone after the run;
-- for a repo under `~/Desktop/mo`;
 - in a bare repository (the receive-pack of a local bare remote runs the same user-level hook);
 - for a ref outside `refs/remotes/`, a symbolic ref (`refs/remotes/origin/HEAD`), or a deleted ref (all-zero new value);
 - for a rejected push, because git moves no tracking ref.

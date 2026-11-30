@@ -165,7 +165,9 @@ test('with no CLAUDE_CODE_SESSION_ID a commit and a push write nothing', () => {
 	assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
 });
 
-test('a repo under ~/Desktop/mo writes nothing on commit or push', () => {
+// Ezz, 2026-11-30 (#6672): repos under ~/Desktop/mo are recorded too, so a push guard
+// on the ledger covers Meddit, where most foreign-commit pushes happened.
+test('a repo under ~/Desktop/mo records its commit and its push like any other repo', () => {
 	using dir = new TemporaryFiles().directorySync('session-ledger-');
 	const m = machine(dir.path, SESSION);
 	const work = join(m.home, 'Desktop', 'mo', 'client');
@@ -173,7 +175,12 @@ test('a repo under ~/Desktop/mo writes nothing on commit or push', () => {
 	workWithRemote(dir.path, m.git, work);
 	m.git(work, 'push', '-q', 'origin', 'main');
 
-	assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
+	const head = m.git(work, 'rev-parse', 'HEAD');
+	const repo = m.git(work, 'rev-parse', '--show-toplevel');
+	assert.deepEqual(m.ledger().map(({ kind, repo, sha, new: pushed, by }) => ({ kind, repo, sha, new: pushed, by })), [
+		{ kind: 'commit', repo, sha: head, new: undefined, by: undefined },
+		{ kind: 'ref', repo, sha: undefined, new: head, by: 'push' },
+	]);
 });
 
 test('a commit writes one commit line with the real sha, the branch ref and the repo top level', () => {
