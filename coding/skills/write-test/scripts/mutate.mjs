@@ -10,8 +10,9 @@
 // compiler that the project's `tsc` runs (the first node_modules/.bin/tsc from
 // `cwd` up, followed to its package) checks the project's own tsconfig, and a
 // mutated file reads as its mutated text from memory. TypeScript 6 or older
-// checks through its compiler API, TypeScript 7 through its unstable API with
-// a file-system hook; a repo whose `typescript` is an alias of TypeScript 6
+// checks through its compiler API, TypeScript 7.0 through its unstable API
+// with a file-system hook, TypeScript 7.1 or newer through its API with a
+// snapshot's file layer; a repo whose `typescript` is an alias of TypeScript 6
 // and whose tsc is TypeScript 7 is checked by TypeScript 7. No command runs,
 // nothing is copied and nothing is written (no emit, no build info). Each
 // mutation names the lines of the test that assert the claim:
