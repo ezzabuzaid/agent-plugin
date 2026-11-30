@@ -1,0 +1,11 @@
+{
+  "name": "push-guard-hook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --no-warnings push-guard.test.ts"
+  },
+  "devDependencies": {
+    "@zukhruf/fs": "^0.8.144"
+  }
+}
