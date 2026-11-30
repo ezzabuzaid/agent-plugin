@@ -704,6 +704,32 @@ function pipelineParts(command: string): Part[] {
 
 const COMMAND_WRAPPERS = new Set(['command', 'exec', 'env', 'time', 'nice', 'nohup', 'builtin', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '{', '(', '!', 'caffeinate', 'timeout', 'gtimeout', 'npx', 'pnpm', 'yarn', 'bunx']);
 
+// #6392, 2026-11-28: a whole gate run with GIT_INDEX_FILE set gave 4 false failures:
+// every git process the tests start inherits it, also git init repos in their temp
+// folders. It reaches a segment as one of its own prefixes, or from an earlier
+// `export GIT_INDEX_FILE=` that no `unset` cancelled.
+function privateIndexGate(command: string): string | null {
+	if (!command.includes('GIT_INDEX_FILE')) return null;
+	let exported = false;
+	for (const segment of splitSegments(command.replace(HEREDOC_BODY, '$1'))) {
+		if (/^\s*export\s+GIT_INDEX_FILE=/.test(segment)) exported = true;
+		if (/^\s*unset\s+GIT_INDEX_FILE\b/.test(segment)) exported = false;
+		const words = commandWords(segment);
+		if (words[0] !== 'nx' || !['affected', 'run-many'].includes(words[1])) continue;
+		const targets = words.flatMap((word, i) =>
+			word === '-t' || word === '--target' || word === '--targets'
+				? [words[i + 1] ?? '']
+				: word.startsWith('--target') ? [word.split('=')[1] ?? ''] : [],
+		);
+		if (!targets.some((target) => target.split(',').includes('test'))) continue;
+		const prefixed = tokenizeSegment(segment.trim()).some((word) => word.startsWith('GIT_INDEX_FILE='));
+		if (prefixed || exported) {
+			return 'Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.';
+		}
+	}
+	return null;
+}
+
 // The words of a segment after its wrappers and environment prefixes.
 function commandWords(segment: string): string[] {
 	const words = tokenizeSegment(segment.trim().replace(/^[({\s]+/, '').replace(/^\w+=\$\(/, '')).map(trimQuotes);
@@ -1227,7 +1253,7 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
 		if (reason) return reason;
 	}
 	if (tool !== 'Bash') return null;
-	const inBash = [pipedWatch, gatedOnPipedRun, gatedOnPipedMutation, commitAfterVerification, mutationThenSemicolon, exitAfterPipe];
+	const inBash = [pipedWatch, gatedOnPipedRun, gatedOnPipedMutation, commitAfterVerification, mutationThenSemicolon, exitAfterPipe, privateIndexGate];
 	for (const check of inBash) {
 		const reason = check(command);
 		if (reason) return reason;

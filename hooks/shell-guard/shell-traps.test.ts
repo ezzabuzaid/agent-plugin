@@ -672,3 +672,23 @@ test('allows a backup of an untracked, ignored or outside file, a copy onto any 
   assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--only', '-m', 'x', '--', 'x.ts'], { cwd: scratch.path }).status, 0);
   assertAllowed('cp x.ts x.ts.bak', { cwd: scratch.path });
 });
+
+// #6392, 2026-11-28: `GIT_INDEX_FILE=<private index> npx nx affected -t test` gave 4 false
+// failures: every git process the tests start inherits the variable, also the git init
+// repos in their temp folders. A whole gate runs on the normal index; only the one test
+// that must read the private index gets it.
+const PRIVATE_INDEX_GATE = /GIT_INDEX_FILE reaches a whole-suite test run[\s\S]*nx run <project>:test -- <file>/;
+
+test('denies GIT_INDEX_FILE set on, or exported before, an nx affected or run-many test run', () => {
+  assertDenied('GIT_INDEX_FILE=$I NX_DAEMON=false npx nx affected -t test --base=release/0.8.206', PRIVATE_INDEX_GATE);
+  assertDenied('GIT_INDEX_FILE=$D/idx NX_DAEMON=false exec gtimeout -s KILL 5400 npx nx affected -t test --skip-nx-cache', PRIVATE_INDEX_GATE);
+  assertDenied('export GIT_INDEX_FILE=$S/idx && git read-tree HEAD && npx nx run-many -t lint,test', PRIVATE_INDEX_GATE);
+  assertDenied('GIT_INDEX_FILE=$I nx affected --target=test', PRIVATE_INDEX_GATE);
+});
+
+test('allows GIT_INDEX_FILE on one test file, on git commands before a gate, and after it is unset', () => {
+  assertAllowed('GIT_INDEX_FILE=$I NX_DAEMON=false npx nx run nx:test -- src/migrations/migrations.test.ts');
+  assertAllowed('GIT_INDEX_FILE=$I git add -- a.ts && GIT_INDEX_FILE=$I git commit -m x && npx nx affected -t test');
+  assertAllowed('export GIT_INDEX_FILE=$S/idx; git read-tree HEAD; unset GIT_INDEX_FILE; npx nx affected -t test');
+  assertAllowed('GIT_INDEX_FILE=$I npx nx affected -t build');
+});
