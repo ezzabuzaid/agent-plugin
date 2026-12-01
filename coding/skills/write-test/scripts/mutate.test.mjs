@@ -950,8 +950,9 @@ test('an in-memory mutation of a file that no test process loads is INVALID, not
   }
 });
 
-// Node's test runner loads a --test-reporter module before any --import preload
-// runs (Node 26.13.1, #6633), so no in-memory mutant reaches a reporter.
+// Node's test runner process loads its --test-reporter modules and never runs
+// an --import preload (Node 26.13.1, #6633, #6805), so no in-memory mutant
+// reaches a reporter.
 test('an in-memory mutation of a --test-reporter module of the command is INVALID, and its reason names the reporter and a route that reaches it', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
@@ -979,8 +980,65 @@ test('an in-memory mutation of a --test-reporter module of the command is INVALI
     assert.equal(status, 0);
     for (const id of ['R1', 'R2']) {
       assert.equal(of(id).verdict, 'INVALID');
-      assert.match(of(id).reason, /tools\/marks\.mjs is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it/);
+      assert.match(of(id).reason, /tools\/marks\.mjs is a --test-reporter module of the command: Node's test runner process loads its reporters itself and never runs an --import preload, so no in-memory mutant reaches it there; prove it through a test that only imports it/);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A test that runs a nested node --test, as mutate.test.mjs runs mutate.mjs with
+// node-evidence.mjs as a reporter (#6805): the nested runner process loads its
+// reporters without the preload, so a reporter ran the original there though
+// the test's own import ran the mutant.
+test('an in-memory mutation of a module that a nested test runner loads as a --test-reporter is INVALID naming the reporter, never SURVIVED, while a module the test only imports keeps its verdict', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const runsTest = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { execFile, execSync } from 'node:child_process';",
+      "import { promisify } from 'node:util';",
+      "import marks from './marks.mjs';",
+      "import { label } from './label.mjs';",
+      'const env = { ...process.env, NODE_TEST_CONTEXT: undefined };',
+      "test('a nested run prints a mark per pass', async () => {",
+      "  assert.equal(typeof marks, 'function');",
+      "  assert.equal(typeof label, 'string');",
+      "  const { stdout } = await promisify(execFile)(process.execPath, ['--test', '--test-reporter=./marks.mjs', '--test-reporter-destination=stdout', 'inner/one.mjs'], { cwd: 'src', env });",
+      "  assert.equal(stdout, '+\\n');",
+      '  const dotted = execSync(`"${process.execPath}" --test --test-reporter=./src/dots.mjs --test-reporter-destination=stdout src/inner/one.mjs`, { encoding: "utf8", env });',
+      "  assert.equal(dotted, '.\\n');",
+      '});',
+      '',
+    ].join('\n');
+    const reporter = (mark) => `export default async function* reporter(source) {\n  for await (const event of source) if (event.type === 'test:pass') yield '${mark}\\n';\n}\n`;
+    const tree = treeOf(root, {
+      'src/marks.mjs': reporter('+'),
+      'src/dots.mjs': reporter('.'),
+      'src/label.mjs': "export const label = 'inner';\n",
+      'src/inner/one.mjs': "import test from 'node:test';\ntest('inner', () => {});\n",
+      'src/runs.test.mjs': runsTest,
+    });
+
+    const { status, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/runs.test.mjs']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'N1', claim: 'a nested pass prints a mark', edits: [{ file: 'src/marks.mjs', find: "'+", replace: "'-" }] },
+        { id: 'N2', claim: 'a nested pass prints a dot', edits: [{ file: 'src/dots.mjs', find: "'.", replace: "'-" }] },
+        { id: 'N3', claim: 'the label is inner', edits: [{ file: 'src/label.mjs', find: 'inner', replace: 'outer' }] },
+      ],
+    });
+
+    assert.equal(status, 0);
+    assert.equal(of('N1').verdict, 'INVALID');
+    assert.equal(of('N1').loadedBy, 1, "the test's import ran the mutant");
+    assert.match(of('N1').reason, /^the tests passed, but src\/marks\.mjs is a --test-reporter module of a test runner that process \d+ \(thread 0\) started: Node's test runner process loads its reporters itself and never runs an --import preload/);
+    assert.equal(of('N2').verdict, 'INVALID');
+    assert.match(of('N2').reason, /^mutant never loaded: src\/dots\.mjs is a --test-reporter module of a test runner that process \d+ \(thread 0\) started/);
+    assert.equal(of('N3').verdict, 'SURVIVED');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -36,6 +36,15 @@
 // a worker gets it in its env's NODE_OPTIONS, or in its execArgv when it
 // shares the process's env. It still records each such launch as `outside`.
 
+// A test runner that a process of the run starts is recorded as `testRunner`
+// (its arguments) with the directory it starts in: each launch, async or
+// sync, carrier or not, whose arguments name --test-reporter. Node's test
+// runner process loads its --test-reporter modules itself and never runs an
+// --import preload: it hands those to each test file's process (Node
+// 26.13.1). So the hook never runs where a reporter loads, and mutate.mjs
+// reads from these records which mutated files a nested runner loads as
+// reporters. A shell launch (exec, execSync) has its command in one argument.
+//
 // A load the hook did not serve is recorded as unserved: Node's CommonJS
 // loader compiled a mutated file from a source other than the one this hook
 // returned, because a loader read the file itself. tsx's CommonJS hook does
@@ -51,6 +60,7 @@ import childProcess from 'node:child_process';
 import diagnosticsChannel from 'node:diagnostics_channel';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import Module, { registerHooks, syncBuiltinESMExports } from 'node:module';
+import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import workerThreads from 'node:worker_threads';
 
@@ -206,6 +216,11 @@ function install(spec, editsByUrl, apply, record, confirming) {
     return text.length <= 200 ? text : `${text.slice(0, 100)}…${text.slice(-80)}`;
   };
   const outside = (parts) => record({ outside: parts.map(shown).join(' ') });
+  const testRunner = (parts, cwd) => {
+    const args = parts.map(String);
+    if (!args.some((arg) => arg.includes('--test-reporter'))) return;
+    record({ testRunner: args, cwd: resolve(cwd instanceof URL ? fileURLToPath(cwd) : String(cwd ?? '.')) });
+  };
 
   // The NODE_OPTIONS a launch outside the run gets in the confirming run.
   const withCarrier = (nodeOptions) => [nodeOptions, carrier].filter(Boolean).join(' ');
@@ -215,8 +230,10 @@ function install(spec, editsByUrl, apply, record, confirming) {
   diagnosticsChannel.subscribe('tracing:child_process.spawn:start', ({ options }) => {
     const at = options?.envPairs?.findIndex((pair) => pair.startsWith('NODE_OPTIONS=')) ?? -1;
     const nodeOptions = at === -1 ? undefined : options.envPairs[at].slice('NODE_OPTIONS='.length);
+    const command = [options?.file, ...(options?.args?.slice(1) ?? [])];
+    testRunner(command, options?.cwd);
     if (nodeOptions?.includes(carrier)) return;
-    outside([options?.file, ...(options?.args?.slice(1) ?? [])]);
+    outside(command);
     if (!confirming || !Array.isArray(options?.envPairs)) return;
     const pair = `NODE_OPTIONS=${withCarrier(nodeOptions)}`;
     if (at === -1) options.envPairs.push(pair);
@@ -245,6 +262,7 @@ function install(spec, editsByUrl, apply, record, confirming) {
       const index = at(args);
       const options = isOptions(args[index]) ? args[index] : undefined;
       const env = options?.env ?? process.env;
+      testRunner(command(args), options?.cwd);
       if (carries(env)) return launch.apply(this, args);
       outside(command(args));
       if (!confirming) return launch.apply(this, args);
