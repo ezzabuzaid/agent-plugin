@@ -129,11 +129,16 @@
 // explicit reporter flags, which can mismatch the reporter destinations.
 // Baselines without structured evidence, or with no passing named test, are
 // INVALID-BASELINE. A mutation with zero executed tests is INVALID, not SURVIVED.
-// A run whose output names a load or environment failure (a SyntaxError,
-// ERR_MODULE_NOT_FOUND, a TypeScript error, ENOSPC) is INVALID when the run
-// failed and no test failed on its assertion, which the evidence counts as
-// `asserted`. A run that passed is never INVALID for that text: a todo test's
-// failure prints it and fails nothing.
+// A run that failed with no test failing on its assertion (the evidence's
+// `asserted`) is INVALID when a counted failure names a load or environment
+// failure (a SyntaxError, ERR_MODULE_NOT_FOUND, a TypeScript error, ENOSPC).
+// The evidence's `failures` holds each counted failure's error, and for a
+// file that could not load, the error Node printed for it; the rest of the
+// output decides nothing: a todo test's failure prints the same text and fails
+// nothing, and the verdict comes from per-test results, as StrykerJS judges a
+// mutant from its test runner's per-test results, not from the run's text. A
+// run with no evidence (a build step failed before any test ran) is matched on
+// its whole output. A run that passed is never INVALID for that text.
 // WRITE_TEST_REPORT_ID correlates each command's evidence; wrappers must pass
 // that environment variable through. A wrapper may put text in front of each
 // line, such as Nx's `<project>: ` with --output-style=stream; the evidence is
@@ -184,22 +189,25 @@ const emit = (line) => console.log(JSON.stringify(line));
 // sits: runners such as Nx's stream output style, Turborepo and `pnpm -r` put
 // the project's name in front of every line. The marker holds this run's
 // random id, so no other output can match it.
-function totals(output, reportId) {
+function evidenceOf(output, reportId) {
   const marker = `write-test:${reportId}:`;
   const reports = output.split('\n').filter((line) => line.includes(marker));
   if (!reports.length) return null;
-  const result = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
+  const tests = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
+  const failures = [];
   for (const line of reports) {
-    let counts;
+    let evidence;
     try {
-      counts = JSON.parse(line.slice(line.indexOf(marker) + marker.length));
+      evidence = JSON.parse(line.slice(line.indexOf(marker) + marker.length));
     } catch {
       return null;
     }
-    if (!Object.keys(result).every((key) => Number.isSafeInteger(counts?.[key]) && counts[key] >= 0)) return null;
-    for (const key of Object.keys(result)) result[key] += counts[key];
+    if (!Object.keys(tests).every((key) => Number.isSafeInteger(evidence?.[key]) && evidence[key] >= 0)) return null;
+    if (!Array.isArray(evidence.failures) || !evidence.failures.every((entry) => typeof entry === 'string')) return null;
+    for (const key of Object.keys(tests)) tests[key] += evidence[key];
+    failures.push(...evidence.failures);
   }
-  return result;
+  return { tests, failures };
 }
 
 function excerpt(output) {
@@ -321,16 +329,15 @@ function runCommand(command, mutantEnv) {
       clearTimeout(timer);
       active.pgid = null;
       const text = stripVTControlCharacters(output);
-      done({ exit, output: text, tests: totals(text, reportId), timedOut: killedPids !== undefined, killedPids });
+      const evidence = evidenceOf(text, reportId);
+      done({ exit, output: text, tests: evidence?.tests ?? null, failures: evidence?.failures ?? null, timedOut: killedPids !== undefined, killedPids });
     });
   });
 }
 
 // Failures that keep a run from reaching an assertion: a file that can't load,
 // which node:test counts as a failing test, or a test that throws one of them.
-// An assertion's diff may print the same text as the expected value (a test
-// that expects a cause of ERR_MODULE_NOT_FOUND), and the run then caught the
-// mutant.
+// The header says which text they are matched against, and when.
 const SETUP_FAILURES = [
   /^\s*SyntaxError: .*$/m,
   /^.*\b(?:ERR_MODULE_NOT_FOUND|Cannot find (?:module|package))\b.*$/m,
@@ -342,8 +349,9 @@ function classify(result) {
   const failed = result.exit !== 0 || (result.tests !== null && result.tests.fail + result.tests.cancelled > 0);
   const failedOnAssertion = result.tests?.asserted > 0;
   if (failed && !failedOnAssertion) {
+    const text = result.failures?.join('\n') ?? result.output;
     for (const pattern of SETUP_FAILURES) {
-      const match = result.output.match(pattern);
+      const match = text.match(pattern);
       if (match) return { verdict: 'INVALID', reason: `failed before any assertion: ${match[0].trim()}` };
     }
   }
