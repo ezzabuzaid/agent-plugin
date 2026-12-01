@@ -130,8 +130,10 @@
 // Baselines without structured evidence, or with no passing named test, are
 // INVALID-BASELINE. A mutation with zero executed tests is INVALID, not SURVIVED.
 // A run whose output names a load or environment failure (a SyntaxError,
-// ERR_MODULE_NOT_FOUND, a TypeScript error, ENOSPC) is INVALID unless a test
-// failed on its assertion, which the evidence counts as `asserted`.
+// ERR_MODULE_NOT_FOUND, a TypeScript error, ENOSPC) is INVALID when the run
+// failed and no test failed on its assertion, which the evidence counts as
+// `asserted`. A run that passed is never INVALID for that text: a todo test's
+// failure prints it and fails nothing.
 // WRITE_TEST_REPORT_ID correlates each command's evidence; wrappers must pass
 // that environment variable through. A wrapper may put text in front of each
 // line, such as Nx's `<project>: ` with --output-style=stream; the evidence is
@@ -326,10 +328,9 @@ function runCommand(command, mutantEnv) {
 
 // Failures that keep a run from reaching an assertion: a file that can't load,
 // which node:test counts as a failing test, or a test that throws one of them.
-// They are checked before the count, and only when no test failed on its
-// assertion: an assertion's diff may print the same text as the expected value
-// (a test that expects a cause of ERR_MODULE_NOT_FOUND), and the run then
-// caught the mutant.
+// An assertion's diff may print the same text as the expected value (a test
+// that expects a cause of ERR_MODULE_NOT_FOUND), and the run then caught the
+// mutant.
 const SETUP_FAILURES = [
   /^\s*SyntaxError: .*$/m,
   /^.*\b(?:ERR_MODULE_NOT_FOUND|Cannot find (?:module|package))\b.*$/m,
@@ -338,10 +339,13 @@ const SETUP_FAILURES = [
 ];
 
 function classify(result) {
+  const failed = result.exit !== 0 || (result.tests !== null && result.tests.fail + result.tests.cancelled > 0);
   const failedOnAssertion = result.tests?.asserted > 0;
-  for (const pattern of failedOnAssertion ? [] : SETUP_FAILURES) {
-    const match = result.output.match(pattern);
-    if (match) return { verdict: 'INVALID', reason: `failed before any assertion: ${match[0].trim()}` };
+  if (failed && !failedOnAssertion) {
+    for (const pattern of SETUP_FAILURES) {
+      const match = result.output.match(pattern);
+      if (match) return { verdict: 'INVALID', reason: `failed before any assertion: ${match[0].trim()}` };
+    }
   }
   // A reporter that writes only to a file leaves nothing to count; say so
   // rather than guess, and let the excerpt speak.
