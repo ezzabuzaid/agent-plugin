@@ -197,7 +197,7 @@ test('a per-mutation command gets its own baseline, identical commands share one
     assert.equal(of('narrowed-red').verdict, 'SKIPPED');
     assert.equal(of('same-as-top').verdict, 'CAUGHT');
     assert.equal(readFileSync(runs, 'utf8'), 'run\nrun\nrun\n', 'one baseline plus two mutation runs');
-    assert.deepEqual(lines.at(-1), { kind: 'summary', counts: { CAUGHT: 2, SKIPPED: 1 }, invalidByOutside: 0 });
+    assert.deepEqual(lines.at(-1), { kind: 'summary', counts: { CAUGHT: 2, SKIPPED: 1 }, invalidByOutside: 0, confirmingRuns: 0 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1226,10 +1226,27 @@ test('an in-memory mutation reaches a Node process the test spawns, as a CLI or 
   }
 });
 
+// A launcher that wraps its program in a long `sh -c` script, as
+// @zukhruf/process's keeper does: the script runs the program after it.
+const wrapperScript = `: ${'x'.repeat(200)}; exec "$@"`;
+
 // A child that asks clamp.mjs for clamp(42), as the test writes it: async
-// spawn, spawnSync, execFileSync or execSync with the env given, or a worker
-// from a file with the options given.
+// spawn, spawnSync, execFileSync or execSync with the env given, a spawn of
+// it through wrapperScript, or a worker from a file with the options given.
 const askChild = {
+  wrapped: (env) => [
+    "import { spawn } from 'node:child_process';",
+    "import { once } from 'node:events';",
+    'const ask = async () => {',
+    `  const child = spawn('/bin/sh', ['-c', ${JSON.stringify(wrapperScript)}, 'wrapper', process.execPath, '--input-type=module', '-e', "import('./clamp.mjs').then((m) => console.log(m.clamp(42)))"],`,
+    `    { cwd: import.meta.dirname, env: ${env} });`,
+    "  let out = '';",
+    "  child.stdout.setEncoding('utf8');",
+    '  child.stdout.on(\'data\', (chunk) => (out += chunk));',
+    "  await once(child, 'close');",
+    '  return out.trim();',
+    '};',
+  ],
   spawn: (env) => [
     "import { spawn } from 'node:child_process';",
     "import { once } from 'node:events';",
@@ -1325,7 +1342,80 @@ test('a child process or worker started with an env that keeps only NODE_OPTIONS
   }
 });
 
-test('a passing run whose child process or worker started with an env that drops NODE_OPTIONS is INVALID, listing the launch under outside, never SURVIVED, and the summary counts only those runs', async () => {
+// A test whose child, started with an env of PATH alone, runs `code`, which
+// never loads clamp.mjs, and must print `expected`; then the test process
+// asks clamp(3), which no change of the cap alters.
+function curatedChildTest(code, expected) {
+  return [
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "import { spawn } from 'node:child_process';",
+    "import { once } from 'node:events';",
+    "import { clamp } from './clamp.mjs';",
+    "test('the child answers, and clamp leaves a value below the cap', async () => {",
+    `  const child = spawn(process.execPath, ['-e', ${JSON.stringify(code)}], { env: { PATH: process.env.PATH } });`,
+    "  let out = '';",
+    "  child.stdout.setEncoding('utf8');",
+    "  child.stdout.on('data', (chunk) => (out += chunk));",
+    "  await once(child, 'close');",
+    `  assert.equal(out.trim(), ${JSON.stringify(expected)});`,
+    '  assert.equal(clamp(3), 3);',
+    '});',
+    '',
+  ].join('\n');
+}
+
+test('a passing run with an outside launch is SURVIVED when its confirming run, which gives the launch the carrier, still passes; INVALID naming the confirming run when that run fails or times out; a failing run is never confirmed; and the summary counts the confirming runs', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const harmless = 'console.log(1)';
+    const exactEnv = "console.log(process.env.NODE_OPTIONS === undefined ? 'none' : 'carrier')";
+    const hangs = "if (process.env.NODE_OPTIONS) setInterval(() => {}, 1000); else console.log('none')";
+    const tree = treeOf(root, {
+      'src/clamp.mjs': clampSource,
+      'src/harmless.test.mjs': curatedChildTest(harmless, '1'),
+      'src/exact-env.test.mjs': curatedChildTest(exactEnv, 'none'),
+      'src/hangs.test.mjs': curatedChildTest(hangs, 'none'),
+    });
+    const lift = { file: 'src/clamp.mjs', find: '10', replace: '11' };
+
+    const { status, of, lines } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/harmless.test.mjs']),
+      timeoutSeconds: 10,
+      mutations: [
+        { id: 'harmless', claim: 'clamp caps at ten', edits: [lift] },
+        { id: 'caught', claim: 'clamp leaves a value below the cap', edits: [{ file: 'src/clamp.mjs', find: 'Math.min(n, 10)', replace: 'Math.min(n, 1)' }] },
+        { id: 'exact-env', claim: 'clamp caps at ten', edits: [lift], command: nodeTests(['src/exact-env.test.mjs']) },
+        { id: 'hangs', claim: 'clamp caps at ten', edits: [lift], command: nodeTests(['src/hangs.test.mjs']) },
+      ],
+    });
+
+    assert.equal(status, 0);
+    const launch = (code) => [`${process.execPath} -e ${code}`];
+    assert.equal(of('harmless').verdict, 'SURVIVED', JSON.stringify(of('harmless')));
+    assert.deepEqual(of('harmless').outside.map(({ command }) => command), launch(harmless));
+    assert.equal(of('harmless').confirming.verdict, 'SURVIVED', 'the confirming run proved the outside launch did not matter');
+    assert.equal(of('harmless').confirming.injected, 1);
+    assert.equal(of('caught').verdict, 'CAUGHT', JSON.stringify(of('caught')));
+    assert.deepEqual(of('caught').outside.map(({ command }) => command), launch(harmless));
+    assert.equal(of('caught').confirming, undefined, 'a failing run is not confirmed');
+    // The child printed 'none' in the main run, so the main run never gave it the carrier.
+    assert.equal(of('exact-env').verdict, 'INVALID', JSON.stringify(of('exact-env')));
+    assert.match(of('exact-env').reason, /the confirming run, which gave those launches the carrier, failed/);
+    assert.equal(of('exact-env').confirming.verdict, 'CAUGHT');
+    assert.match(of('exact-env').confirming.excerpt, /'carrier' !== 'none'/);
+    assert.deepEqual(of('exact-env').outside.map(({ command }) => command), launch(exactEnv));
+    assert.equal(of('hangs').verdict, 'INVALID', JSON.stringify(of('hangs')));
+    assert.match(of('hangs').reason, /the confirming run, which gave those launches the carrier, was TIMEOUT/);
+    assert.equal(of('hangs').confirming.verdict, 'TIMEOUT');
+    assert.deepEqual(lines.at(-1), { kind: 'summary', counts: { SURVIVED: 1, CAUGHT: 1, INVALID: 2 }, invalidByOutside: 1, confirmingRuns: 3 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a passing run whose child process or worker started with an env that drops NODE_OPTIONS is INVALID when its confirming run, which gives that launch the carrier, catches the mutant, listing the launch under outside, and the summary counts only those runs', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
     const drop = '{ PATH: process.env.PATH }';
@@ -1337,6 +1427,8 @@ test('a passing run whose child process or worker started with an env that drops
       'src/spawn-sync.test.mjs': childTest('spawnSync', drop, { alsoImports: true }),
       'src/exec-file-sync.test.mjs': childTest('execFileSync', drop, { alsoImports: true }),
       'src/exec-sync.test.mjs': childTest('execSync', drop, { alsoImports: true }),
+      'src/wrapped.test.mjs': childTest('wrapped', drop, { alsoImports: true }),
+      'src/joined.test.mjs': childTest('spawn', "{ PATH: process.env.PATH, NODE_OPTIONS: '--no-warnings' }", { alsoImports: true }),
       'src/worker.test.mjs': childTest('worker', '{ env: {}, execArgv: [] }', { alsoImports: true }),
       'src/clamp.test.mjs': clampTest,
     });
@@ -1351,6 +1443,9 @@ test('a passing run whose child process or worker started with an env that drops
         { id: 'spawnSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/spawn-sync.test.mjs']) },
         { id: 'execFileSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/exec-file-sync.test.mjs']) },
         { id: 'execSync', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/exec-sync.test.mjs']) },
+        { id: 'wrapped', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/wrapped.test.mjs']) },
+        // A launcher that keeps NODE_OPTIONS of its own, without the carrier.
+        { id: 'joined', claim: 'the child clamps to ten', edits: [lift], command: nodeTests(['src/joined.test.mjs']) },
         { id: 'worker', claim: 'the worker clamps to ten', edits: [lift], command: nodeTests(['src/worker.test.mjs']) },
         // INVALID for another reason, in a run with no outside launch.
         { id: 'unloaded', claim: 'a file no test loads', edits: [{ file: 'src/unused.mjs', find: '10', replace: '11' }], command: nodeTests(['src/clamp.test.mjs']) },
@@ -1361,16 +1456,24 @@ test('a passing run whose child process or worker started with an env that drops
     const child = `${process.execPath} --input-type=module -e import('./clamp.mjs').then((m) => console.log(m.clamp(42)))`;
     const shell = `"${process.execPath}" --input-type=module -e "import('./clamp.mjs').then((m) => console.log(m.clamp(42)))"`;
     const worker = `new Worker(${pathToFileURL(join(tree, 'src/worker.mjs')).href})`;
-    for (const [id, command] of [['spawn', child], ['spawnSync', child], ['execFileSync', child], ['execSync', shell], ['worker', worker]]) {
+    // The long script is cut in its middle, so the program after it shows.
+    const wrapped = `/bin/sh -c ${wrapperScript.slice(0, 100)}…${wrapperScript.slice(-80)} wrapper ${child}`;
+    for (const [id, command] of [['spawn', child], ['spawnSync', child], ['execFileSync', child], ['execSync', shell], ['wrapped', wrapped], ['joined', child], ['worker', worker]]) {
       assert.equal(of(id).verdict, 'INVALID', JSON.stringify(of(id)));
       assert.equal(of(id).loadedBy, 1, `${id}: the test process ran the mutant, and the child did not`);
       assert.deepEqual(of(id).outside.map((launch) => launch.command), [command]);
       assert.match(of(id).reason, /drops NODE_OPTIONS/);
+      assert.match(of(id).reason, /the confirming run, which gave those launches the carrier, failed/);
+      assert.equal(of(id).confirming.verdict, 'CAUGHT', `${id}: ${JSON.stringify(of(id).confirming)}`);
+      assert.equal(of(id).confirming.injected, 1, `${id}: the confirming run gave the one outside launch the carrier`);
+      assert.equal(of(id).confirming.loadedBy, 2, `${id}: in the confirming run the child ran the mutant too`);
     }
     assert.equal(of('unloaded').verdict, 'INVALID', JSON.stringify(of('unloaded')));
     assert.match(of('unloaded').reason, /never loaded/);
     assert.equal(of('unloaded').outside, undefined);
-    assert.equal(lines.at(-1).invalidByOutside, 5, 'the summary counts the runs that only outside launches made INVALID, not the unloaded one');
+    assert.equal(of('unloaded').confirming, undefined);
+    assert.equal(lines.at(-1).invalidByOutside, 7, 'the summary counts the runs that only outside launches made INVALID, not the unloaded one');
+    assert.equal(lines.at(-1).confirmingRuns, 7, 'a confirming run for each passing run with an outside launch');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

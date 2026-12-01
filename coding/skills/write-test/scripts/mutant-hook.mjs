@@ -22,13 +22,20 @@
 // call of this hook's serve(spec).
 //
 // A child process or worker started with an env whose NODE_OPTIONS lacks the
-// carrier is outside the run: the hook records it as `outside` and never
-// changes its env. Async spawns are seen on Node's
+// carrier is outside the run: the hook records it as `outside`. Async spawns
+// (spawn, exec, execFile, fork) are seen on Node's
 // tracing:child_process.spawn:start channel, which spawnSync, execFileSync
 // and execSync do not publish to, so those three are wrapped; a worker is
-// seen in the Worker wrap. mutate.mjs turns a pass with an outside launch into
-// INVALID, never SURVIVED.
-//
+// seen in the Worker wrap. In the main run the hook never changes a launch's
+// env. A spec with `confirming: true` is the confirming run, which mutate.mjs
+// makes when a run with outside launches passes: there the hook gives each
+// such launch the carrier, joined to the NODE_OPTIONS it has, in the place it
+// saw the launch. The channel publishes the child's envPairs before Node's
+// spawn reads them (lib/internal/child_process.js, Node 26.13.1), so an async
+// launch gets the carrier in its envPairs; a sync launch gets an env with it;
+// a worker gets it in its env's NODE_OPTIONS, or in its execArgv when it
+// shares the process's env. It still records each such launch as `outside`.
+
 // A load the hook did not serve is recorded as unserved: Node's CommonJS
 // loader compiled a mutated file from a source other than the one this hook
 // returned, because a loader read the file itself. tsx's CommonJS hook does
@@ -121,11 +128,11 @@ function start(spec) {
     return mutated;
   };
 
-  if (editsByUrl.size) install(spec, editsByUrl, apply, record);
+  if (editsByUrl.size) install(spec, editsByUrl, apply, record, mutant.confirming === true);
   return { apply };
 }
 
-function install(spec, editsByUrl, apply, record) {
+function install(spec, editsByUrl, apply, record, confirming) {
   // The source this thread's hook returned, by the path of each mutated file.
   const served = new Map();
 
@@ -191,29 +198,59 @@ function install(spec, editsByUrl, apply, record) {
   carrierUrl.searchParams.set('mutant', spec);
   const carrier = `--import=${carrierUrl.href}`;
   const carries = (env) => typeof env?.NODE_OPTIONS === 'string' && env.NODE_OPTIONS.includes(carrier);
-  const outside = (command) => record({ outside: command.slice(0, 300) });
+  // A long argument, such as the script of `sh -c` that a launcher wraps
+  // around its program, is cut in its middle, so the program and the
+  // arguments after it still show.
+  const shown = (part) => {
+    const text = String(part);
+    return text.length <= 200 ? text : `${text.slice(0, 100)}…${text.slice(-80)}`;
+  };
+  const outside = (parts) => record({ outside: parts.map(shown).join(' ') });
 
-  // spawn, exec, execFile and fork: envPairs is the env the child gets.
+  // The NODE_OPTIONS a launch outside the run gets in the confirming run.
+  const withCarrier = (nodeOptions) => [nodeOptions, carrier].filter(Boolean).join(' ');
+
+  // spawn, exec, execFile and fork: envPairs is the env the child gets, read
+  // by Node's spawn after this channel's subscribers return.
   diagnosticsChannel.subscribe('tracing:child_process.spawn:start', ({ options }) => {
-    const nodeOptions = options?.envPairs?.find((pair) => pair.startsWith('NODE_OPTIONS='));
-    if (!nodeOptions?.includes(carrier)) outside([options?.file, ...(options?.args?.slice(1) ?? [])].join(' '));
+    const at = options?.envPairs?.findIndex((pair) => pair.startsWith('NODE_OPTIONS=')) ?? -1;
+    const nodeOptions = at === -1 ? undefined : options.envPairs[at].slice('NODE_OPTIONS='.length);
+    if (nodeOptions?.includes(carrier)) return;
+    outside([options?.file, ...(options?.args?.slice(1) ?? [])]);
+    if (!confirming || !Array.isArray(options?.envPairs)) return;
+    const pair = `NODE_OPTIONS=${withCarrier(nodeOptions)}`;
+    if (at === -1) options.envPairs.push(pair);
+    else options.envPairs[at] = pair;
   });
 
   // execFileSync and execSync call the module's own spawnSync, not this
-  // export, so no launch is recorded twice.
-  const optionsOf = (args, from) => args.slice(from).find((arg) => arg !== null && typeof arg === 'object' && !Array.isArray(arg));
-  const fileAndArgs = (args) => [args[0], ...(Array.isArray(args[1]) ? args[1] : [])].join(' ');
-  const syncLaunchers = {
-    spawnSync: (args) => [optionsOf(args, 1), fileAndArgs(args)],
-    execFileSync: (args) => [optionsOf(args, 1), fileAndArgs(args)],
-    execSync: (args) => [optionsOf(args, 1), String(args[0])],
+  // export, so no launch is recorded twice. Each launcher's options sit at
+  // the index `optionsAt` gives: the first object after the file (or the
+  // command), else the place an options object goes.
+  const isOptions = (arg) => arg !== null && typeof arg === 'object' && !Array.isArray(arg);
+  const optionsAt = (args, from) => {
+    const found = args.findIndex((arg, index) => index >= from && isOptions(arg));
+    return found === -1 ? from : found;
   };
-  for (const [name, describe] of Object.entries(syncLaunchers)) {
+  const fileAndArgs = (args) => [args[0], ...(Array.isArray(args[1]) ? args[1] : [])];
+  const afterArgs = (args) => optionsAt(args, Array.isArray(args[1]) ? 2 : 1);
+  const syncLaunchers = {
+    spawnSync: [afterArgs, fileAndArgs],
+    execFileSync: [afterArgs, fileAndArgs],
+    execSync: [(args) => optionsAt(args, 1), (args) => [args[0]]],
+  };
+  for (const [name, [at, command]] of Object.entries(syncLaunchers)) {
     const launch = childProcess[name];
     childProcess[name] = function (...args) {
-      const [options, command] = describe(args);
-      if (!carries(options?.env ?? process.env)) outside(command);
-      return launch.apply(this, args);
+      const index = at(args);
+      const options = isOptions(args[index]) ? args[index] : undefined;
+      const env = options?.env ?? process.env;
+      if (carries(env)) return launch.apply(this, args);
+      outside(command(args));
+      if (!confirming) return launch.apply(this, args);
+      const given = [...args];
+      given[index] = { ...options, env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) } };
+      return launch.apply(this, given);
     };
   }
 
@@ -225,16 +262,26 @@ function install(spec, editsByUrl, apply, record) {
   // node --test hands each test file's process its --import flags in
   // execArgv, so a worker of a test with `env: {}` still runs the preload
   // (Node 26.13.1). A worker with the carrier in neither is outside: it gets
-  // no prefix.
+  // no prefix, except in the confirming run, which gives it the carrier.
   const hook = fileURLToPath(import.meta.url);
   const prefix = `process.getBuiltinModule('node:module').createRequire(${JSON.stringify(hook)})(${JSON.stringify(hook)}).serve(${JSON.stringify(spec)});\n`;
   const Base = workerThreads.Worker;
   workerThreads.Worker = class Worker extends Base {
     constructor(source, options) {
-      const env = options?.env === undefined || options.env === workerThreads.SHARE_ENV ? process.env : options.env;
+      const shared = options?.env === workerThreads.SHARE_ENV;
+      const env = options?.env === undefined || shared ? process.env : options.env;
       const kept = carries(env) || (options?.execArgv ?? process.execArgv).includes(carrier);
-      if (!kept) outside(`new Worker(${options?.eval ? 'eval' : String(source)})`);
-      super(kept && options?.eval && typeof source === 'string' ? prefix + source : source, options);
+      if (!kept) outside([`new Worker(${options?.eval ? 'eval' : String(source)})`]);
+      // A worker that shares the process's env cannot get its own
+      // NODE_OPTIONS, so it gets the carrier in its execArgv.
+      let given = options;
+      if (!kept && confirming) {
+        given = shared
+          ? { ...options, execArgv: [...(options.execArgv ?? process.execArgv), carrier] }
+          : { ...options, env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) } };
+      }
+      const reached = kept || confirming;
+      super(reached && options?.eval && typeof source === 'string' ? prefix + source : source, given);
     }
   };
   syncBuiltinESMExports();

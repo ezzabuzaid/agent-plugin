@@ -48,12 +48,21 @@
 // worker, and a TypeScript source before Node strips its types. A read of the
 // file through fs gets the original. A child process or worker started with
 // an env whose NODE_OPTIONS lacks the carrier is outside the run: the hook
-// records it and never changes its env, the line lists it under `outside`
-// ([{ pid, thread, command }], the process that started it), and a run that
-// passes with one is INVALID, never SURVIVED; a run that fails stays CAUGHT.
-// The summary's `invalidByOutside` counts the runs only an outside launch
-// made INVALID. Edit the file the tests load: a source they import directly,
-// or a dependency's built output.
+// records it, and the line lists it under `outside` ([{ pid, thread,
+// command }], the process that started it). The main run never changes a
+// launch's env, and a run that fails with an outside launch stays CAUGHT. A
+// run that passes with one is run once more, as the confirming run: the spec
+// file says `confirming: true`, and the hook gives each launch that lacks the
+// carrier the carrier, joined to its NODE_OPTIONS. The line's `confirming`
+// ({ verdict, reason?, loadedBy, injected, exit, tests, excerpt }) reports it:
+// - CAUGHT there: INVALID, the launcher hid the mutant;
+// - SURVIVED there: SURVIVED, and those launches did not matter;
+// - INVALID, UNPARSED or TIMEOUT there: INVALID with that verdict's reason.
+// A test that asserts a child's exact env fails in the confirming run, so it
+// reads INVALID. The summary's `confirmingRuns` counts the confirming runs,
+// and `invalidByOutside` the mutations whose confirming run was CAUGHT.
+// Edit the file the tests load: a source they import directly, or a
+// dependency's built output.
 // A file no process loaded is INVALID ("never loaded"); when it is a
 // --test-reporter module of the command, the reason says that Node's test
 // runner loads it before any --import preload runs. A load the hook did not
@@ -392,15 +401,15 @@ function reportersOf(command) {
   });
 }
 
-// Runs one mutant that exists only in the memory of the run's processes. Each
-// process that loads a mutated file logs it; a mutant no process loaded proves
-// nothing, so it is INVALID rather than SURVIVED.
-async function proveInMemory(mutation, original) {
+// Runs one mutant once, in the memory of the run's processes: the main run,
+// or, with `confirming`, the confirming run, whose hook gives each launch
+// outside the run the carrier. Each process that loads a mutated file logs it.
+async function runInMemory(mutation, confirming) {
   const name = join(tmpdir(), `write-test-mutant-${randomUUID()}`);
   const log = `${name}.jsonl`;
   const specFile = `${name}.json`;
   const edits = mutation.edits.map((edit) => ({ ...edit, file: pathOf(edit.file) }));
-  writeFileSync(specFile, JSON.stringify({ log, edits }));
+  writeFileSync(specFile, JSON.stringify({ log, edits, ...(confirming && { confirming: true }) }));
   let result;
   try {
     result = await run(commandOf(mutation), {
@@ -411,13 +420,24 @@ async function proveInMemory(mutation, original) {
   }
   const loads = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   rmSync(log, { force: true });
+  return { result, loads };
+}
+
+// What a list of outside launches did, for a reason.
+const droppedBy = (outside) => {
+  const launches = outside.map(({ pid, thread, command }) => `process ${pid} (thread ${thread}) started ${command}`).join('; ');
+  return `${launches} with an env that drops NODE_OPTIONS (the carrier)`;
+};
+
+// The verdict of one run, before the outside rule: a mutant no process loaded
+// proves nothing, so it is INVALID rather than SURVIVED.
+function judge(mutation, original, { result, loads }) {
   const drift = [...original].some(([file, text]) => !existsSync(pathOf(file)) || readFileSync(pathOf(file), 'utf8') !== text);
   const applied = loads.filter((load) => load.applied);
   // Each child process or worker a process of the run started with an env
-  // that drops the carrier: it ran whatever it loaded unmutated.
+  // that drops the carrier: in the main run it ran whatever it loaded
+  // unmutated; in the confirming run the hook gave it the carrier.
   const outside = loads.filter((load) => load.outside).map(({ pid, thread, outside: command }) => ({ pid, thread, command }));
-  const launches = outside.map(({ pid, thread, command }) => `process ${pid} (thread ${thread}) started ${command}`).join('; ');
-  const dropped = `${launches} with an env that drops NODE_OPTIONS (the carrier): the mutant cannot reach it; make that launcher keep NODE_OPTIONS`;
   const evidence = {
     loadedBy: new Set(applied.map((load) => `${load.pid}:${load.thread}`)).size,
     drift,
@@ -448,18 +468,39 @@ async function proveInMemory(mutation, original) {
     return { verdict: 'INVALID', reason: `mutant never loaded: ${reporter} is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it`, ...evidence };
   }
   if (unloaded.length) {
-    const where = outside.length ? `; ${dropped}` : '';
+    const where = outside.length ? `; ${droppedBy(outside)}: the mutant cannot reach it; make that launcher keep NODE_OPTIONS` : '';
     return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}${where}`, ...evidence };
   }
   if (result.timedOut) return { verdict: 'TIMEOUT', killedPids: result.killedPids, ...evidence };
-  const classified = classify(result);
-  // A pass proves nothing about a launch the mutant could not reach. A
-  // failure still caught the mutant, so CAUGHT stays.
-  if (classified.verdict === 'SURVIVED' && outside.length) {
+  return { ...classify(result), ...evidence };
+}
+
+// Proves one mutant in memory. A pass proves nothing about a launch the
+// mutant could not reach, so a main run that passes with outside launches is
+// run once more as the confirming run, with the carrier given to each of
+// them: CAUGHT there means the launcher hid the mutant (INVALID), SURVIVED
+// means those launches did not matter (SURVIVED, with `confirming`), and any
+// other verdict there is INVALID. Every other main verdict stands, CAUGHT
+// included, and the main run never changes a launch's env.
+async function proveInMemory(mutation, original) {
+  const main = judge(mutation, original, await runInMemory(mutation, false));
+  if (main.verdict !== 'SURVIVED' || !main.outside) return main;
+  confirmingRuns += 1;
+  const second = judge(mutation, original, await runInMemory(mutation, true));
+  const { verdict, reason } = second;
+  const confirming = {
+    verdict, ...(reason && { reason }), loadedBy: second.loadedBy, injected: second.outside?.length ?? 0,
+    exit: second.exit, tests: second.tests, excerpt: second.excerpt,
+    ...(second.killedPids && { killedPids: second.killedPids }), ...(second.docker && { docker: second.docker }),
+  };
+  const line = { ...main, drift: main.drift || second.drift, confirming };
+  const dropped = droppedBy(main.outside);
+  if (verdict === 'SURVIVED') return line;
+  if (verdict === 'CAUGHT') {
     invalidByOutside += 1;
-    return { verdict: 'INVALID', reason: `the tests passed, but ${dropped}`, ...evidence };
+    return { ...line, verdict: 'INVALID', reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, failed: the launcher hid the mutant; make that launcher keep NODE_OPTIONS` };
   }
-  return { ...classified, ...evidence };
+  return { ...line, verdict: 'INVALID', reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, was ${verdict}${reason ? `: ${reason}` : ''}` };
 }
 
 // The type mode: each mutant is a text in the memory of this process, which
@@ -595,13 +636,14 @@ async function proveRuntime() {
 
 const commandOf = (mutation) => mutation.command ?? spec.command;
 const counts = {};
-// The runs that read INVALID only because a launch dropped the carrier, so
-// that false INVALIDs of the strict rule can be counted across suites.
+// The confirming runs made, and the mutations whose confirming run caught
+// the mutant, so read INVALID because a launch dropped the carrier.
+let confirmingRuns = 0;
 let invalidByOutside = 0;
 if (typeMode) {
   await proveTypes();
   emit({ kind: 'summary', counts });
 } else {
   await proveRuntime();
-  emit({ kind: 'summary', counts, invalidByOutside });
+  emit({ kind: 'summary', counts, invalidByOutside, confirmingRuns });
 }
