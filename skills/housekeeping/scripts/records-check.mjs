@@ -43,10 +43,11 @@
 //
 // Prints each stale path, or each stale identifier as `<kind> <name> (<file it was removed from>)`, as a heading,
 // then `  <file>:<line>` or `  #<id> <title|description> (<repo name>)` for each mention outside an ADR.
-// A mention inside an ADR (a `docs/adr/*.md` file) is not stale: an accepted ADR's text is history and is kept, and a
-// changed decision gets a new ADR and a status paragraph on the old one (zukhruf docs/writing-package-docs.md, after
-// Nygard). So ADR mentions go under their own heading `In decisions (history: keep the text; add a status paragraph
-// only if the decision changed)`, one line per ADR file, `  <file>: <name>, <name>` (a path, or `<kind> <name>`),
+// A mention inside an ADR (a Markdown file at any depth under a `docs/adr/` folder, e.g. `docs/adr/report/0004-y.md`)
+// is not stale: an accepted ADR's text is history and is kept, and a changed decision gets a new ADR and a status
+// paragraph on the old one (zukhruf docs/writing-package-docs.md, after Nygard). So ADR mentions go under their own
+// heading `In decisions (history: keep the text; add a status paragraph only if the decision changed)`, one line per
+// ADR file, `  <file>: <name>, <name>` (a path, or `<kind> <name>`),
 // and they do not count. Then a last line `No stale mention.` or `Stale mentions: <n>`, where <n> counts the
 // mentions outside ADRs. A failed agent-backlog call is printed and counts as one: the backlog was not read.
 // An unread ledger, and each chain id the ledger does not cover, is printed before the last line and counts as one.
@@ -144,8 +145,8 @@ async function main() {
   return count === 0 ? 0 : 1;
 }
 
-// An ADR in a docs/adr folder: its text is history, kept as written (zukhruf docs/writing-package-docs.md, after Nygard).
-const ADR_FILE = /(?:^|\/)docs\/adr\/[^/]+\.md$/;
+// An ADR file, as the header defines it.
+const ADR_FILE = /(?:^|\/)docs\/adr\/.+\.md$/;
 const DECISIONS_HEADING = 'In decisions (history: keep the text; add a status paragraph only if the decision changed)';
 // The name of a heading: the path, or `<kind> <name>` without the file it was removed from.
 const headingName = (heading) => heading.replace(/ \([^()]*\)$/, '');
