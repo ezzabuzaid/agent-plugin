@@ -23,8 +23,11 @@ import {
   type StoredPassage,
 } from '@zukhruf/retrieval';
 import {
+  AndMatch,
+  OrMatch,
   SqliteBM25Retriever,
   SqliteEmbeddingRetriever,
+  SqliteKeywordIndex,
   SqlitePassageStore,
 } from '@zukhruf/retrieval/sqlite';
 import {
@@ -227,9 +230,9 @@ export class BacklogSearch {
       .get();
     if (!passages) throw new Error('Could not count the passages.');
     const found = await new SqliteBM25Retriever({
-      store,
-      index: this.#contract.index,
-      matching: { operator: 'AND' },
+      matching: new AndMatch(
+        new SqliteKeywordIndex({ store, table: this.#contract.index }),
+      ),
     }).retrieve(words, {
       filter: filterOf(filters),
       topK: readNumber(passages, 'count'),
@@ -257,9 +260,9 @@ export class BacklogSearch {
       metadata: (columns) => columns,
     });
     const anyWord = new SqliteBM25Retriever({
-      store,
-      index: this.#contract.index,
-      matching: { operator: 'OR' },
+      matching: new OrMatch(
+        new SqliteKeywordIndex({ store, table: this.#contract.index }),
+      ),
     });
     const meaning = new SqliteEmbeddingRetriever({
       store,
