@@ -1,0 +1,10 @@
+# These packages were in agent-plugin before it became an Nx workspace. They
+# have their own package.json and node_modules and are not yet on the monorepo
+# standard. Backlog #6873 decides which of them join it; until then Nx leaves
+# them out of the graph, so a push that touches them runs no check that they
+# never had.
+coding/
+hooks/
+skills/
+tools/claude-pool/
+tools/explore-agents-md/

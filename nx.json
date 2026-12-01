@@ -1,0 +1,108 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "analytics": false,
+  "tui": {
+    "enabled": false
+  },
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "production": [
+      "default",
+      "!{projectRoot}/eslint.config.mjs",
+      "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)",
+      "!{projectRoot}/tsconfig.test.json",
+      "!{projectRoot}/tsconfig.spec.json",
+      {
+        "env": "NODE_ENV"
+      }
+    ],
+    "sharedGlobals": [
+      "{workspaceRoot}/eslint.config.mjs",
+      "{workspaceRoot}/tsconfig.base.json"
+    ]
+  },
+  "plugins": [
+    {
+      "plugin": "@nx/js/typescript",
+      "options": {
+        "typecheck": {
+          "targetName": "typecheck"
+        },
+        "build": {
+          "targetName": "build",
+          "configName": "tsconfig.lib.json",
+          "buildDepsName": "build-deps",
+          "watchDepsName": "watch-deps"
+        }
+      }
+    },
+    {
+      "plugin": "@nx/eslint/plugin",
+      "options": {
+        "targetName": "lint"
+      }
+    },
+    "@zukhruf/nx/lint",
+    "@zukhruf/nx/format",
+    "@zukhruf/nx/test"
+  ],
+  "targetDefaults": {
+    "typecheck": {
+      "dependsOn": ["lint", "format:check", "...", "generate", "^sdk"],
+      "inputs": [
+        "...",
+        {
+          "dependentTasksOutputFiles": "**/*.ts"
+        }
+      ]
+    },
+    "dev": {
+      "continuous": false,
+      "dependsOn": ["generate", "^sdk", "..."]
+    },
+    "serve": {
+      "continuous": false,
+      "options": {
+        "env": {
+          "NODE_ENV": "production"
+        }
+      }
+    },
+    "preview": {
+      "continuous": false
+    },
+    "serve-static": {
+      "continuous": false
+    },
+    "test": {
+      "options": {
+        "env": {
+          "NODE_ENV": "production"
+        }
+      },
+      "dependsOn": ["generate", "^sdk", "..."]
+    },
+    "build": {
+      "dependsOn": ["generate", "^sdk", "..."],
+      "inputs": [
+        "...",
+        {
+          "dependentTasksOutputFiles": "**/*.ts"
+        }
+      ]
+    },
+    "lint": {
+      "dependsOn": ["generate", "^sdk", "^build", "..."],
+      "inputs": [
+        "...",
+        {
+          "dependentTasksOutputFiles": "**/*.ts"
+        }
+      ]
+    }
+  },
+  "maxCacheSize": "1GB",
+  "sync": {
+    "applyChanges": true
+  }
+}

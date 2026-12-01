@@ -1,0 +1,47 @@
+{
+  "name": "agent-backlog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "agent-backlog": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@eltjs/elt": "^0.13.25",
+    "@eltjs/elt-sqlite": "^0.13.25",
+    "@eltjs/vectorizer": "^0.13.25",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.4",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@zukhruf/mutex": "^0.8.278",
+    "@zukhruf/retrieval": "^0.8.278",
+    "@zukhruf/shadcn": "^0.8.278",
+    "@zukhruf/sqlite-open": "^0.8.278",
+    "@zukhruf/sqlite-transaction": "^0.8.278",
+    "@zukhruf/vectors": "^0.8.278",
+    "ai": "^7.0.187",
+    "cn": "^0.5.2",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.85.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "cli": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@sinonjs/fake-timers": "15.5.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@zukhruf/async": "^0.8.278",
+    "@zukhruf/fs": "^0.8.278",
+    "@zukhruf/testing": "0.8.284",
+    "msw": "^3.0.8"
+  }
+}
