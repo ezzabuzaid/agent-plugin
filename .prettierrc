@@ -1,0 +1,22 @@
+{
+  "singleQuote": true,
+  "importOrder": [
+    "^\\./env(\\.ts)?$",
+    "^\\./startup(\\.ts)?$",
+    "^node:(.*)$",
+    "<THIRD_PARTY_MODULES>",
+    "^@agent-plugin/(.*)$",
+    "^[./]"
+  ],
+  "plugins": ["@trivago/prettier-plugin-sort-imports"],
+  "importOrderSeparation": true,
+  "importOrderSortSpecifiers": true,
+  "overrides": [
+    {
+      "files": ["*.css", "*.scss", "*.less"],
+      "options": {
+        "singleQuote": false
+      }
+    }
+  ]
+}

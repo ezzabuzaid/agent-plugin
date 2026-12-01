@@ -1,0 +1,5 @@
+import { createServer } from 'vite';
+
+const server = await createServer({ root: import.meta.dirname });
+await server.listen();
+server.printUrls();

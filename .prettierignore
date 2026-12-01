@@ -1,0 +1,18 @@
+node_modules
+.nx
+coverage
+dist
+out-tsc
+package-lock.json
+*.tsbuildinfo
+.sdk-it
+
+# Not yet on the monorepo standard; backlog #6873 (see .nxignore).
+coding/
+hooks/
+skills/
+tools/claude-pool/
+tools/explore-agents-md/
+setup.mjs
+README.md
+.claude-plugin/
