@@ -695,6 +695,41 @@ test("an assertion that fails with ERR_MODULE_NOT_FOUND in its diff is CAUGHT, w
   }
 });
 
+test('a todo test that fails before any assertion on a missing module fails no run, so a mutation the passing test ignores is SURVIVED and one it catches is CAUGHT', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // As a known red test waits for its fix: node:test prints its failure and
+    // counts nothing. A skipped test that would throw the same never runs.
+    const withKnownRed = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { clamp } from './clamp.mjs';",
+      "test('clamps to ten', () => assert.equal(clamp(42), 10));",
+      "test('loads the plugin', { todo: '#4555' }, async () => { await import('./gone.mjs'); });",
+      "test('loads the other plugin', { skip: 'not on this platform' }, async () => { await import('./gone.mjs'); });",
+      '',
+    ].join('\n');
+    const tree = treeOf(root, { 'src/clamp.mjs': `// Caps a count.\n${clampSource}`, 'src/clamp.test.mjs': withKnownRed });
+
+    const { lines, of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'no-effect', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.mjs', find: '// Caps a count.', replace: '// Caps a count, always.' }] },
+        { id: 'caught', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.mjs', find: '10', replace: '11' }] },
+      ],
+    });
+
+    assert.equal(lines.find((line) => line.kind === 'baseline').verdict, 'PASS');
+    assert.equal(of('no-effect').verdict, 'SURVIVED', of('no-effect').reason);
+    assert.match(of('no-effect').excerpt, /Cannot find module/);
+    assert.equal(of('caught').verdict, 'CAUGHT', of('caught').reason);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('an empty filtered Node run is rejected before any mutation is applied', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
