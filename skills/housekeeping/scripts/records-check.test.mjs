@@ -390,6 +390,31 @@ test('a removed name that only ADRs mention is no stale mention, exit 0', () => 
   assert.equal(r.status, 0, r.stderr);
 });
 
+test('an ADR in a subfolder of docs/adr goes under the history heading, while a doc outside it stays a stale mention', () => {
+  using s = sandbox();
+  s.write('src/login.ts', 'export function warehouseLogin() {}\nexport const keep = 1;\n');
+  s.write('packages/w/docs/adr/report/0004-login.md', 'The host calls warehouseLogin.\n');
+  s.write('packages/w/docs/guide.md', 'Call warehouseLogin.\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'add');
+  const since = s.git('rev-parse', 'HEAD').trim();
+  s.write('src/login.ts', 'export const keep = 1;\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'drop the login');
+
+  const r = s.check('--repo', s.work, '--since', since);
+
+  assert.equal(r.stdout, [
+    `${s.work}: export warehouseLogin (src/login.ts)`,
+    `  ${join(s.work, 'packages/w/docs/guide.md')}:1`,
+    HISTORY,
+    `  ${join(s.work, 'packages/w/docs/adr/report/0004-login.md')}: export warehouseLogin`,
+    'Stale mentions: 1',
+    '',
+  ].join('\n'));
+  assert.equal(r.status, 1, r.stderr);
+});
+
 test('with the ledger not installed, the unread commits are printed with the install command and count as one', () => {
   using s = sandbox({ installed: false });
   s.write('docs/guide.md', 'The entry is `src/old-name.ts`.\n');
