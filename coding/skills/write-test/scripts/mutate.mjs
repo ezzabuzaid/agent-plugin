@@ -63,9 +63,16 @@
 // and `invalidByOutside` the mutations whose confirming run was CAUGHT.
 // Edit the file the tests load: a source they import directly, or a
 // dependency's built output.
-// A file no process loaded is INVALID ("never loaded"); when it is a
-// --test-reporter module of the command, the reason says that Node's test
-// runner loads it before any --import preload runs. A load the hook did not
+// A file no process loaded is INVALID ("never loaded"). Node's test runner
+// process loads its --test-reporter modules itself and never runs an --import
+// preload (it hands those to each test file's process), so a reporter runs
+// the original: a mutated file that a test runner of the run names as a
+// --test-reporter module by path, the command's own or one that a process of
+// the run starts (seen in its arguments, a shell's command line included),
+// makes a passing run INVALID, and an unloaded one INVALID "never loaded",
+// with a reason that names the reporter and its runner; a failing run stays
+// CAUGHT. A reporter named in NODE_OPTIONS or a config file is out of sight.
+// A load the hook did not
 // serve is INVALID too: Node's CommonJS loader compiled a mutated file from a source
 // a loader read itself, as tsx's CommonJS hook does (promptfoo loads its
 // extensions that way) and tsx's module loader does for a .ts of a package
@@ -402,16 +409,30 @@ const urlOf = (file) => {
   }
 };
 
+const realPathOf = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
 // The files a command names as --test-reporter modules by path, resolved from
-// the directory the command runs in, as Node resolves them. A bare name is a
-// built-in reporter (spec, tap) or a package.
-function reportersOf(command) {
+// `cwd`, the directory it runs in, as Node resolves them, by real path. A bare
+// name is a built-in reporter (spec, tap) or a package. An argument with a
+// space that is no --test-reporter flag is a shell's command line (sh -c,
+// exec), read word by word.
+function reportersOf(command, cwd) {
   return command.flatMap((arg, index) => {
+    if (/\s/.test(arg) && !arg.startsWith('--test-reporter')) return reportersOf(arg.split(/\s+/), cwd);
     const inlineValue = arg.startsWith('--test-reporter=') ? arg.slice('--test-reporter='.length) : undefined;
     const value = arg === '--test-reporter' ? command[index + 1] : inlineValue;
-    return value !== undefined && /^[./]/.test(value) ? [resolve(spec.cwd, value)] : [];
+    return value !== undefined && /^[./]/.test(value) ? [realPathOf(resolve(cwd, value))] : [];
   });
 }
+
+// Why a mutant of `file` cannot reach a --test-reporter module of `runner`.
+const reporterReason = (file, runner) => `${file} is a --test-reporter module of ${runner}: Node's test runner process loads its reporters itself and never runs an --import preload, so no in-memory mutant reaches it there; prove it through a test that only imports it`;
 
 // Runs one mutant once, in the memory of the run's processes: the main run,
 // or, with `confirming`, the confirming run, whose hook gives each launch
@@ -472,19 +493,36 @@ function judge(mutation, original, { result, loads }) {
   }
   const loaded = new Set(applied.map((load) => load.url));
   const unloaded = [...original.keys()].filter((file) => !loaded.has(urlOf(file)));
-  // Node's test runner loads a --test-reporter module before any --import
-  // preload runs (Node 26.13.1, #6633), so the hook never sees it.
-  const reporters = new Set(reportersOf(commandOf(mutation)));
-  const reporter = unloaded.find((file) => reporters.has(pathOf(file)));
-  if (reporter) {
-    return { verdict: 'INVALID', reason: `mutant never loaded: ${reporter} is a --test-reporter module of the command: Node's test runner loads it before any --import preload, so no in-memory mutant reaches it; prove it through a test that imports it`, ...evidence };
-  }
+  // Node's test runner process loads its --test-reporter modules and never
+  // runs an --import preload (Node 26.13.1, #6633, #6805), so a reporter runs
+  // the original in each test runner of the run: the command's own, and each
+  // one a process of the run started (the hook's `testRunner` records).
+  const runners = [
+    { runner: 'the command', reporters: reportersOf(commandOf(mutation), spec.cwd) },
+    ...loads.filter((load) => load.testRunner).map(({ pid, thread, testRunner, cwd }) => ({
+      runner: `a test runner that process ${pid} (thread ${thread}) started`, reporters: reportersOf(testRunner, cwd),
+    })),
+  ];
+  const reporterOf = (files) => {
+    for (const file of files) {
+      const found = runners.find(({ reporters }) => reporters.includes(realPathOf(pathOf(file))));
+      if (found) return reporterReason(file, found.runner);
+    }
+  };
+  const unloadedReporter = reporterOf(unloaded);
+  if (unloadedReporter) return { verdict: 'INVALID', reason: `mutant never loaded: ${unloadedReporter}`, ...evidence };
   if (unloaded.length) {
     const where = outside.length ? `; ${droppedBy(outside)}: the mutant cannot reach it; make that launcher keep NODE_OPTIONS` : '';
     return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}${where}`, ...evidence };
   }
   if (result.timedOut) return { verdict: 'TIMEOUT', killedPids: result.killedPids, ...evidence };
-  return { ...classify(result), ...evidence };
+  const verdict = classify(result);
+  // A pass proves nothing about a reporter that ran the original; a failure
+  // came from a process that ran the mutant, so CAUGHT stands, as it does
+  // beside an outside launch.
+  const loadedReporter = verdict.verdict === 'SURVIVED' && reporterOf([...original.keys()]);
+  if (loadedReporter) return { verdict: 'INVALID', reason: `the tests passed, but ${loadedReporter}`, ...evidence };
+  return { ...verdict, ...evidence };
 }
 
 // Proves one mutant in memory. A pass proves nothing about a launch the
