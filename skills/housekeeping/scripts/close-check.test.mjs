@@ -17,7 +17,7 @@
 // process (a mutation prover's load hook among them). The test process's own env is not changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, rmSync, chmodSync, realpathSync } from 'node:fs';
+import { mkdtempSync, readdirSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, rmSync, chmodSync, realpathSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -43,6 +43,9 @@ const SESSION_START = '2026-11-26T10:00:00.000Z';
 // installedAt: the line of ~/.claude/ledger/installed-at (null: no marker); hooks: the hook keys in HOME's git config.
 function sandbox({ installedAt = '2026-11-26T09:00:00Z', hooks = Object.keys(LEDGER_HOOKS) } = {}) {
   const root = mkdtempSync(join(tempRoot, 'housekeeping-close-check-'));
+  // The folder is this stack's until sandbox() returns: a setup step that throws removes it (#5881).
+  using setup = new DisposableStack();
+  setup.defer(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
   const home = join(root, 'home');
   mkdirSync(bin);
@@ -174,7 +177,8 @@ function sandbox({ installedAt = '2026-11-26T09:00:00Z', hooks = Object.keys(LED
   };
   const reviewed = (sha) => review(sha, `REVIEW ${sha}\nnone\n`);
   const check = (transcriptFile) => spawnSync(process.execPath, [script, '--transcript', transcriptFile], { env, encoding: 'utf8' });
-  return { root, home, work, commit, commitFiles, push, ledger, committed, pushed, session, standIn, transcript, review, reviewed, check, run, [Symbol.dispose]: () => rmSync(root, { recursive: true, force: true }) };
+  const owned = setup.move();
+  return { root, home, work, commit, commitFiles, push, ledger, committed, pushed, session, standIn, transcript, review, reviewed, check, run, [Symbol.dispose]: () => owned.dispose() };
 }
 
 const ghKey = (sha) => `run list --commit ${sha} --json name,status,conclusion,url`;
@@ -825,4 +829,24 @@ test("each answer the user gave to the agent's question is listed to mark", () =
   }]));
 
   assert.equal(section(r.stdout, 'Promises'), '  CHECK answer: Build it now? → Build it now');
+});
+
+// #5881: a setup step that throws must not leave the sandbox's folder behind. A child runs one test of this file with a
+// preload that makes git init throw, the first git call of sandbox(); the child's temp root is a folder of its own, so
+// what is left there is that run's alone. The preload stubs only that call: making git itself fail through the
+// sandbox's own inputs would need a sandbox option no other test uses.
+test('a sandbox whose setup throws leaves no folder in the temp root', () => {
+  const root = mkdtempSync(join(tempRoot, 'housekeeping-close-check-tmpdir-'));
+  try {
+    const failGitInit = "import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module'; const real = cp.execFileSync; cp.execFileSync = (file, args, ...rest) => { if (file === 'git' && args.includes('init')) throw new Error('git init failed (#5881)'); return real(file, args, ...rest); }; syncBuiltinESMExports();";
+    // NODE_TEST_CONTEXT would make the child report to this runner's protocol; NODE_OPTIONS passes through.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT'));
+    const r = spawnSync(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(failGitInit)}`, '--test-name-pattern=^all runs green and nothing unpushed prints Nothing open., exit 0$', fileURLToPath(import.meta.url)], { env: { ...env, TMPDIR: root }, encoding: 'utf8' });
+
+    assert.match(r.stdout, /git init failed \(#5881\)/, r.stdout + r.stderr);
+    assert.match(r.stdout, /^ℹ fail 1$/m);
+    assert.deepEqual(readdirSync(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
