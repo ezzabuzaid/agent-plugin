@@ -26,8 +26,8 @@
 //     - flag: in a CLI (a file with a `#!` line, `parseArgs`, `process.argv`, `.option(` or `yargs`), a parseArgs
 //       option key (`name: { type: 'string' }`) as `--name`, and each `--name` on a usage line: a comment, a line
 //       that says usage or options, an `.option(` call or an argv comparison (`case '--x'`, `=== '--x'`).
-//   An identifier that any file but Markdown still names at HEAD (`git grep -F`, then the word match below) moved or
-//   stayed, so it is not stale.
+//   An identifier that any file but Markdown or a binary still names at HEAD (`git grep -q -P` with the word match
+//   below; a git built without PCRE is a read error) moved or stayed, so it is not stale.
 //   The records searched, per repo:
 //     - its tracked Markdown files (`git ls-files '*.md'`) and its AGENTS.md and CLAUDE.md, as they are on disk;
 //     - its project memory, ~/.claude/projects/<slug>/memory/*.md, where <slug> is the repo's absolute path with
@@ -249,23 +249,30 @@ function topLevelParts(text, from) {
   return parts;
 }
 
-// Whether a file other than Markdown names the identifier at HEAD, as a whole word.
+// Whether a file other than Markdown names the identifier at HEAD, as a whole word (wordPattern's rule, in PCRE).
 function namedAtHead(repo, name) {
-  const pattern = wordPattern(name);
-  const lines = (fixed) => {
-    try {
-      return git(repo, ['grep', '-h', '-F', '-e', fixed, 'HEAD', '--', '.', ':(exclude)*.md']).split('\n');
-    } catch (error) {
-      if (error.status === 1) return []; // git grep: no line matched
-      throw new UsageError(`git grep ${fixed} in ${repo}: ${firstLine(error)}`);
-    }
-  };
-  if (lines(name).some((line) => pattern.test(line))) return true;
+  if (grepsAtHead(repo, String.raw`(?<![A-Za-z0-9_$-])${pcreLiteral(name)}(?![A-Za-z0-9_$-])`)) return true;
   // A flag can live on as a parseArgs key alone (`since: { type: 'string' }`), which never spells `--since`.
-  if (!name.startsWith('--')) return false;
-  const key = new RegExp(String.raw`(['"]?)${RegExp.escape(name.slice(2))}\1\s*:\s*\{\s*type\s*:`);
-  return lines(name.slice(2)).some((line) => key.test(line));
+  return name.startsWith('--') && grepsAtHead(repo, String.raw`(['"]?)${pcreLiteral(name.slice(2))}\1\s*:\s*\{\s*type\s*:`);
 }
+
+// A yes/no question, so git answers it by its exit code alone: -q prints no line and stops at the first match. The
+// lines of a name as common as `test` passed execFileSync's 1 MiB buffer (#5835). -I skips binary files, as a binary
+// file's "Binary file … matches" line never matched the word before. The classes spell \w out: JavaScript's \w is
+// ASCII, and git turns on PCRE's Unicode classes in a UTF-8 locale.
+function grepsAtHead(repo, pattern) {
+  try {
+    git(repo, ['grep', '-q', '-I', '-P', '-e', pattern, 'HEAD', '--', '.', ':(exclude)*.md']);
+    return true;
+  } catch (error) {
+    if (error.status === 1) return false; // git grep: no line matched
+    throw new UsageError(`git grep -P ${pattern} in ${repo}: ${firstLine(error)}`); // a git built without PCRE exits 128
+  }
+}
+
+// The text as a PCRE literal: a backslash before an ASCII character other than a letter, a digit or `_` always stands
+// for that character in PCRE (pcre2pattern, "Backslash"). RegExp.escape writes JavaScript's escapes, such as \x2d.
+const pcreLiteral = (text) => text.replace(/[\x20-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7e]/g, '\\$&');
 
 function repoDocs(repo) {
   const tracked = git(repo, ['ls-files', '-z', '*.md']).split('\0').filter(Boolean).map((p) => join(repo, p));

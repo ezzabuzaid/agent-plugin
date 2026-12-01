@@ -1,6 +1,7 @@
 // Black-box tests of records-check.mjs: each test runs the script as a child process, as the skill runs it.
 //
-// Seams. git is real: each test makes a throwaway repo and commits a real delete or rename. The session ledger is a
+// Seams. git is real: each test makes a throwaway repo and commits a real delete or rename (one test puts a git built
+// without Perl-compatible regexes in its place, the real one for every call but -P). The session ledger is a
 // record that git's hooks (agent-plugin hooks/session-ledger) write and the script only reads, so a test of the
 // session's commits writes the ledger line of each commit into ~/.claude/ledger/session.jsonl under HOME, in the shape
 // that README gives; the transcript (session.jsonl) gives only the session id. The project memory is a folder under
@@ -13,7 +14,7 @@
 // own env is not changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, chmodSync, realpathSync } from 'node:fs';
+import { mkdtempSync, readdirSync, mkdirSync, writeFileSync, symlinkSync, rmSync, chmodSync, realpathSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -27,6 +28,9 @@ const tempRoot = realpathSync(tmpdir());
 
 function sandbox({ backlog = [], installed = true } = {}) {
   const root = mkdtempSync(join(tempRoot, 'housekeeping-records-check-'));
+  // The folder is this stack's until sandbox() returns: a setup step that throws removes it (#5881).
+  using setup = new DisposableStack();
+  setup.defer(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
   const home = join(root, 'home');
   mkdirSync(bin);
@@ -79,7 +83,8 @@ function sandbox({ backlog = [], installed = true } = {}) {
   };
   const head = () => git('rev-parse', 'HEAD').trim();
   const check = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
-  return { work, git, write, memory, transcript, ledger, head, check, [Symbol.dispose]: () => rmSync(root, { recursive: true, force: true }) };
+  const owned = setup.move();
+  return { bin, work, git, write, memory, transcript, ledger, head, check, [Symbol.dispose]: () => owned.dispose() };
 }
 
 const lastLine = (out) => out.trimEnd().split('\n').at(-1);
@@ -199,6 +204,71 @@ test('a removed export that another file still declares at HEAD is not listed', 
 
   assert.equal(r.stdout, 'No stale mention.\n');
   assert.equal(r.status, 0, r.stderr);
+});
+
+// #5835: a name as common as `decide` or `test` fills more than execFileSync's 1 MiB buffer with the lines naming it.
+test('a removed export that the repo still names in over 1 MiB of lines at HEAD is not listed, beside one no file names', () => {
+  using s = sandbox();
+  s.write('src/flow.ts', 'export function decide() {}\nexport function retire() {}\nexport const keep = 1;\n');
+  s.write('src/calls.ts', 'decide();\n'.repeat(200_000));
+  s.write('README.md', 'Call `decide()`, then `retire()`.\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'add');
+  const since = s.head();
+  s.write('src/flow.ts', 'export const keep = 1;\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'drop decide and retire from flow');
+
+  const r = s.check('--repo', s.work, '--since', since);
+
+  assert.equal(r.stdout, `${s.work}: export retire (src/flow.ts)\n  ${join(s.work, 'README.md')}:1\nStale mentions: 1\n`, r.stderr);
+  assert.equal(r.status, 1, r.stderr);
+});
+
+// git reads the name inside a Perl-compatible pattern, where `$` is an anchor, `.` any character and `(` a group.
+test('a removed name holding $, -, . or ( is looked up at HEAD as written', () => {
+  using s = sandbox();
+  s.write('src/store.ts', 'export const $store = {};\nexport const keep = 1;\n');
+  s.write('src/other.ts', 'export const $store = {};\n');
+  s.write('hooks/rules/stop.ts', "export const rules = [\n  { id: 'x.y(z)', run() {} },\n  { id: 'kept-rule', run() {} },\n  { id: 'open(', run() {} },\n];\n");
+  s.write('hooks/rules/more.ts', "export const rules = [{ id: 'kept-rule', run() {} }];\n");
+  s.write('src/near.ts', 'xAy(z);\nx.yz;\n');
+  s.write('README.md', '`$store`, `kept-rule`, `x.y(z)` and `open(`.\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'add');
+  const since = s.head();
+  s.write('src/store.ts', 'export const keep = 1;\n');
+  s.write('hooks/rules/stop.ts', 'export const rules = [];\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'drop $store from store and the stop rules');
+
+  const r = s.check('--repo', s.work, '--since', since);
+
+  const readme = join(s.work, 'README.md');
+  assert.equal(r.stdout, `${s.work}: rule id x.y(z) (hooks/rules/stop.ts)\n  ${readme}:1\n${s.work}: rule id open( (hooks/rules/stop.ts)\n  ${readme}:1\nStale mentions: 2\n`, r.stderr);
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('a git built without Perl-compatible regexes is a read error that names git\'s message, exit 2', () => {
+  using s = sandbox();
+  s.write('src/flow.ts', 'export function retire() {}\nexport const keep = 1;\n');
+  s.write('README.md', 'Call `retire()`.\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'add');
+  const since = s.head();
+  s.write('src/flow.ts', 'export const keep = 1;\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'drop retire');
+  // The git of a build without USE_LIBPCRE: the same, except that -P fails with its own message and status.
+  rmSync(join(s.bin, 'git'));
+  writeFileSync(join(s.bin, 'git'), '#!/bin/sh\ncase " $* " in *" -P "*) echo "fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE" >&2; exit 128;; esac\nexec /usr/bin/git "$@"\n');
+  chmodSync(join(s.bin, 'git'), 0o755);
+
+  const r = s.check('--repo', s.work, '--since', since);
+
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^records-check: git grep -P .*: fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE\n$/);
+  assert.equal(r.status, 2);
 });
 
 test('a word that only contains a removed name, or a plain-word name in prose, is not listed', () => {
@@ -347,4 +417,24 @@ test('a session that began before the ledger was installed is printed and counts
   assert.ok(r.stdout.includes('session began 2026-11-26T08:00:00.000Z, before the session ledger was installed (2026-11-26T09:00:00.000Z): its commits and pushes before then were not read; list them with git log --since=2026-11-26T08:00:00.000Z in each repo it worked in, check each is pushed and its CI read, and review each (SKILL.md Finish)\n'), r.stdout);
   assert.equal(lastLine(r.stdout), 'Stale mentions: 2');
   assert.equal(r.status, 1, r.stderr);
+});
+
+// #5881: a setup step that throws must not leave the sandbox's folder behind. A child runs one test of this file with a
+// preload that makes git init throw, the first git call of sandbox(); the child's temp root is a folder of its own, so
+// what is left there is that run's alone. The preload stubs only that call: making git itself fail through the
+// sandbox's own inputs would need a sandbox option no other test uses.
+test('a sandbox whose setup throws leaves no folder in the temp root', () => {
+  const root = mkdtempSync(join(tempRoot, 'housekeeping-records-check-tmpdir-'));
+  try {
+    const failGitInit = "import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module'; const real = cp.execFileSync; cp.execFileSync = (file, args, ...rest) => { if (file === 'git' && args.includes('init')) throw new Error('git init failed (#5881)'); return real(file, args, ...rest); }; syncBuiltinESMExports();";
+    // NODE_TEST_CONTEXT would make the child report to this runner's protocol; NODE_OPTIONS passes through.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'NODE_TEST_CONTEXT'));
+    const r = spawnSync(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(failGitInit)}`, '--test-name-pattern=^a basename-only or longer-path match is not listed$', fileURLToPath(import.meta.url)], { env: { ...env, TMPDIR: root }, encoding: 'utf8' });
+
+    assert.match(r.stdout, /git init failed \(#5881\)/, r.stdout + r.stderr);
+    assert.match(r.stdout, /^ℹ fail 1$/m);
+    assert.deepEqual(readdirSync(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
