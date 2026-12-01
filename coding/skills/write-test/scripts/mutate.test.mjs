@@ -730,6 +730,42 @@ test('a todo test that fails before any assertion on a missing module fails no r
   }
 });
 
+test('a mutant that makes the counted test throw a TypeError is CAUGHT, though a todo test beside it fails on a missing module, and a mutation the test ignores is SURVIVED', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    // The mutant breaks the test before its assertion; the known red test
+    // prints 'Cannot find module' in the same run and fails nothing.
+    const withKnownRed = [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { clamp } from './clamp.mjs';",
+      "test('clamps to ten', () => assert.equal(clamp(42), 10));",
+      "test('loads the plugin', { todo: '#4555' }, async () => { await import('./gone.mjs'); });",
+      '',
+    ].join('\n');
+    const limitedClamp = '// Caps a count.\nexport function clamp(n) {\n  const limits = { max: 10 };\n  return Math.min(n, limits.max);\n}\n';
+    const tree = treeOf(root, { 'src/clamp.mjs': limitedClamp, 'src/clamp.test.mjs': withKnownRed });
+
+    const { of } = await mutate(root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [
+        { id: 'throws', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.mjs', find: 'limits.max', replace: 'limits.cap.max' }] },
+        { id: 'no-effect', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.mjs', find: '// Caps a count.', replace: '// Caps a count, always.' }] },
+      ],
+    });
+
+    assert.equal(of('throws').verdict, 'CAUGHT', of('throws').reason);
+    assert.equal(of('throws').tests.asserted, 0);
+    assert.match(of('throws').excerpt, /TypeError/);
+    assert.match(of('throws').excerpt, /Cannot find module/);
+    assert.equal(of('no-effect').verdict, 'SURVIVED', of('no-effect').reason);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('an empty filtered Node run is rejected before any mutation is applied', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
   try {
@@ -2515,6 +2551,47 @@ test('in a Vitest project, a test whose cleanup throws after its assertion faile
     assert.equal(status, 0);
     assert.equal(of('C1').verdict, 'CAUGHT');
     assert.equal(of('C1').tests.asserted, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("in a Vitest project, a mutant that makes the test throw a TypeError is CAUGHT though a passing test beside it logs 'Cannot find module', and one that makes the test throw on a missing module is INVALID", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-mutate-')));
+  try {
+    const project = vitestProject(root, {
+      'src/clamp.ts': 'export function clamp(n: number): number {\n  const limits = { max: 10 };\n  return Math.max(Math.min(n, limits.max), 0);\n}\n',
+      'src/clamp.test.ts': [
+        "import { expect, test } from 'vitest';",
+        "import { clamp } from './clamp.ts';",
+        "test('clamp caps at ten', () => {",
+        '  expect(clamp(99)).toBe(10);',
+        '});',
+        "test('an optional plugin is reported missing', () => {",
+        "  console.error(\"Cannot find module 'optional-plugin'\");",
+        '});',
+        '',
+      ].join('\n'),
+    });
+
+    const { of } = await mutate(root, {
+      cwd: project,
+      command: [process.execPath, vitestRunner, 'run', 'src/clamp.test.ts'],
+      timeoutSeconds: 120,
+      mutations: [
+        { id: 'M1', claim: 'clamp caps at ten', edits: [{ file: 'src/clamp.ts', find: 'limits.max)', replace: 'limits.cap.max)' }] },
+        {
+          id: 'M2',
+          claim: 'clamp caps at ten',
+          edits: [{ file: 'src/clamp.ts', find: '  const limits', replace: "  process.getBuiltinModule('node:module').createRequire(import.meta.url)('./gone.cjs');\n  const limits" }],
+        },
+      ],
+    });
+
+    assert.equal(of('M1').verdict, 'CAUGHT', of('M1').reason);
+    assert.equal(of('M1').tests.asserted, 0);
+    assert.equal(of('M2').verdict, 'INVALID');
+    assert.match(of('M2').reason, /failed before any assertion: .*Cannot find module/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

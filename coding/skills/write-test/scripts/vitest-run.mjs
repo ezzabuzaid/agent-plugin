@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { applyMutant } from './mutant-hook.mjs';
-import { isAssertion } from './node-evidence.mjs';
+import { MAX_FAILURES, failureLine, isAssertion } from './node-evidence.mjs';
 
 const vitestNode = createRequire(join(process.cwd(), 'package.json')).resolve('vitest/node');
 const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode));
@@ -33,11 +33,13 @@ const mutant = {
   transform: (code, id) => applyMutant(pathToFileURL(id.split('?')[0]).href, code),
 };
 
-// The counts of node-evidence.mjs: `run` counts every test of the run's
-// modules, `cancelled` the tests a stopped run never finished.
+// The evidence of node-evidence.mjs: `run` counts every test of the run's
+// modules, `cancelled` the tests a stopped run never finished, and `failures`
+// lists each failed test's first error.
 const evidence = {
   onTestRunEnd(testModules) {
     const counts = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
+    const failures = [];
     for (const testCase of testModules.flatMap((testModule) => [...testModule.children.allTests()])) {
       const result = testCase.result();
       counts.run += 1;
@@ -47,9 +49,11 @@ const evidence = {
       if (result.state === 'failed') {
         counts.fail += 1;
         if (result.errors.some(isAssertion)) counts.asserted += 1;
+        failures.push(failureLine(result.errors[0]));
       }
     }
-    process.stdout.write(`write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(counts)}\n`);
+    const line = { ...counts, failures: failures.slice(0, MAX_FAILURES) };
+    process.stdout.write(`write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(line)}\n`);
   },
 };
 
