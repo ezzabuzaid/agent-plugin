@@ -35,7 +35,6 @@
 // launch gets the carrier in its envPairs; a sync launch gets an env with it;
 // a worker gets it in its env's NODE_OPTIONS, or in its execArgv when it
 // shares the process's env. It still records each such launch as `outside`.
-
 // A test runner that a process of the run starts is recorded as `testRunner`
 // (its arguments) with the directory it starts in: each launch, async or
 // sync, carrier or not, whose arguments name --test-reporter. Node's test
@@ -87,9 +86,14 @@ if (preloaded !== null) serve(preloaded);
 // plugin serves a mutant through it.
 export function applyMutant(url, source) {
   let mutated;
-  for (const run of runs.values()) mutated = run.apply(url, mutated ?? source) ?? mutated;
+  for (const run of runs.values())
+    mutated = run.apply(url, mutated ?? source) ?? mutated;
   return mutated;
 }
+
+// The code of a failed system call, such as ENOENT.
+const codeOf = (error) =>
+  Error.isError(error) && 'code' in error ? String(error.code) : undefined;
 
 function readMutant(spec) {
   try {
@@ -105,9 +109,19 @@ function start(spec) {
 
   const record = (entry) => {
     try {
-      appendFileSync(mutant.log, `${JSON.stringify({ pid: process.pid, thread: workerThreads.threadId, ...entry })}\n`);
-    } catch {
-      // An unwritable log reads as "never loaded", which is INVALID, not a verdict.
+      appendFileSync(
+        mutant.log,
+        `${JSON.stringify({ pid: process.pid, thread: workerThreads.threadId, ...entry })}\n`,
+      );
+    } catch (error) {
+      // A log whose folder is gone or that cannot be written reads as "never
+      // loaded", which is INVALID, not a verdict.
+      const code = codeOf(error);
+      if (
+        code === undefined ||
+        !['ENOENT', 'EACCES', 'EPERM', 'EROFS'].includes(code)
+      )
+        throw error;
     }
   };
 
@@ -117,8 +131,9 @@ function start(spec) {
     try {
       const url = pathToFileURL(realpathSync(edit.file)).href;
       editsByUrl.set(url, [...(editsByUrl.get(url) ?? []), edit]);
-    } catch {
+    } catch (error) {
       // A file deleted after mutate.mjs checked it: never loaded, so INVALID.
+      if (codeOf(error) !== 'ENOENT') throw error;
     }
   }
 
@@ -138,7 +153,8 @@ function start(spec) {
     return mutated;
   };
 
-  if (editsByUrl.size) install(spec, editsByUrl, apply, record, mutant.confirming === true);
+  if (editsByUrl.size)
+    install(spec, editsByUrl, apply, record, mutant.confirming === true);
   return { apply };
 }
 
@@ -149,10 +165,15 @@ function install(spec, editsByUrl, apply, record, confirming) {
   registerHooks({
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
-      const file = url.split(/[?#]/)[0];
+      const file = url.replace(/[?#].*/s, '');
       if (!editsByUrl.has(file)) return result;
       try {
-        const original = result.source == null ? readFileSync(fileURLToPath(file), 'utf8') : Buffer.from(result.source).toString('utf8');
+        const original =
+          result.source == null
+            ? readFileSync(fileURLToPath(file), 'utf8')
+            : typeof result.source === 'string'
+              ? result.source
+              : new TextDecoder().decode(result.source);
         const source = apply(file, original);
         if (source === undefined) return result;
         served.set(fileURLToPath(file), source);
@@ -171,22 +192,26 @@ function install(spec, editsByUrl, apply, record, confirming) {
   // uses) starts from that text. A Module.prototype._compile of a mutated file
   // that no served handler call leads to compiles a source some loader read
   // itself.
-  const mutatedFiles = new Set([...editsByUrl.keys()].map((url) => fileURLToPath(url)));
+  const mutatedFiles = new Set(
+    [...editsByUrl.keys()].map((url) => fileURLToPath(url)),
+  );
   const handled = new Map();
   for (const [extension, handler] of Object.entries(Module._extensions)) {
     Module._extensions[extension] = function (module, filename) {
-      if (!mutatedFiles.has(filename)) return handler.call(this, module, filename);
+      if (!mutatedFiles.has(filename))
+        return handler.call(this, module, filename);
       const own = Object.hasOwn(module, '_compile');
       const next = module._compile;
       const restore = () => {
         if (module._compile !== first) return;
         if (own) module._compile = next;
-        else delete module._compile;
+        else Reflect.deleteProperty(module, '_compile');
       };
-      function first(content, ...rest) {
+      /** @this {NodeJS.Module} */
+      function first(content, compiledFilename, ...rest) {
         restore();
         handled.set(filename, content === served.get(filename));
-        return next.call(this, content, ...rest);
+        return next.call(this, content, compiledFilename, ...rest);
       }
       module._compile = first;
       try {
@@ -199,64 +224,91 @@ function install(spec, editsByUrl, apply, record, confirming) {
   }
   const compile = Module.prototype._compile;
   Module.prototype._compile = function (content, filename, ...rest) {
-    if (mutatedFiles.has(filename) && handled.get(filename) !== true) record({ url: pathToFileURL(filename).href, unserved: true });
+    if (mutatedFiles.has(filename) && handled.get(filename) !== true)
+      record({ url: pathToFileURL(filename).href, unserved: true });
     return compile.call(this, content, filename, ...rest);
   };
 
   // The carrier exactly as mutate.mjs writes it into NODE_OPTIONS.
-  const carrierUrl = new URL(import.meta.url.split(/[?#]/)[0]);
+  const carrierUrl = new URL(import.meta.url.replace(/[?#].*/s, ''));
   carrierUrl.searchParams.set('mutant', spec);
   const carrier = `--import=${carrierUrl.href}`;
-  const carries = (env) => typeof env?.NODE_OPTIONS === 'string' && env.NODE_OPTIONS.includes(carrier);
+  const carries = (env) =>
+    typeof env?.NODE_OPTIONS === 'string' && env.NODE_OPTIONS.includes(carrier);
   // A long argument, such as the script of `sh -c` that a launcher wraps
   // around its program, is cut in its middle, so the program and the
   // arguments after it still show.
   const shown = (part) => {
     const text = String(part);
-    return text.length <= 200 ? text : `${text.slice(0, 100)}…${text.slice(-80)}`;
+    return text.length <= 200
+      ? text
+      : `${text.slice(0, 100)}…${text.slice(-80)}`;
   };
   const outside = (parts) => record({ outside: parts.map(shown).join(' ') });
   const testRunner = (parts, cwd) => {
     const args = parts.map(String);
     if (!args.some((arg) => arg.includes('--test-reporter'))) return;
-    record({ testRunner: args, cwd: resolve(cwd instanceof URL ? fileURLToPath(cwd) : String(cwd ?? '.')) });
+    record({
+      testRunner: args,
+      cwd: resolve(
+        cwd instanceof URL ? fileURLToPath(cwd) : String(cwd ?? '.'),
+      ),
+    });
   };
 
   // The NODE_OPTIONS a launch outside the run gets in the confirming run.
-  const withCarrier = (nodeOptions) => [nodeOptions, carrier].filter(Boolean).join(' ');
+  const withCarrier = (nodeOptions) =>
+    [nodeOptions, carrier].filter(Boolean).join(' ');
 
   // spawn, exec, execFile and fork: envPairs is the env the child gets, read
   // by Node's spawn after this channel's subscribers return.
-  diagnosticsChannel.subscribe('tracing:child_process.spawn:start', ({ options }) => {
-    const at = options?.envPairs?.findIndex((pair) => pair.startsWith('NODE_OPTIONS=')) ?? -1;
-    const nodeOptions = at === -1 ? undefined : options.envPairs[at].slice('NODE_OPTIONS='.length);
-    const command = [options?.file, ...(options?.args?.slice(1) ?? [])];
-    testRunner(command, options?.cwd);
-    if (nodeOptions?.includes(carrier)) return;
-    outside(command);
-    if (!confirming || !Array.isArray(options?.envPairs)) return;
-    const pair = `NODE_OPTIONS=${withCarrier(nodeOptions)}`;
-    if (at === -1) options.envPairs.push(pair);
-    else options.envPairs[at] = pair;
-  });
+  diagnosticsChannel.subscribe(
+    'tracing:child_process.spawn:start',
+    ({ options }) => {
+      const at =
+        options?.envPairs?.findIndex((pair) =>
+          pair.startsWith('NODE_OPTIONS='),
+        ) ?? -1;
+      const nodeOptions = options?.envPairs?.[at]?.slice(
+        'NODE_OPTIONS='.length,
+      );
+      const command = [options?.file, ...(options?.args?.slice(1) ?? [])];
+      testRunner(command, options?.cwd);
+      if (nodeOptions?.includes(carrier)) return;
+      outside(command);
+      if (!confirming || !Array.isArray(options?.envPairs)) return;
+      const pair = `NODE_OPTIONS=${withCarrier(nodeOptions)}`;
+      if (at === -1) options.envPairs.push(pair);
+      else options.envPairs[at] = pair;
+    },
+  );
 
   // execFileSync and execSync call the module's own spawnSync, not this
   // export, so no launch is recorded twice. Each launcher's options sit at
   // the index `optionsAt` gives: the first object after the file (or the
   // command), else the place an options object goes.
-  const isOptions = (arg) => arg !== null && typeof arg === 'object' && !Array.isArray(arg);
+  const isOptions = (arg) =>
+    arg !== null && typeof arg === 'object' && !Array.isArray(arg);
   const optionsAt = (args, from) => {
-    const found = args.findIndex((arg, index) => index >= from && isOptions(arg));
+    const found = args.findIndex(
+      (arg, index) => index >= from && isOptions(arg),
+    );
     return found === -1 ? from : found;
   };
-  const fileAndArgs = (args) => [args[0], ...(Array.isArray(args[1]) ? args[1] : [])];
+  const fileAndArgs = (args) => [
+    args[0],
+    ...(Array.isArray(args[1]) ? args[1] : []),
+  ];
   const afterArgs = (args) => optionsAt(args, Array.isArray(args[1]) ? 2 : 1);
   const syncLaunchers = {
-    spawnSync: [afterArgs, fileAndArgs],
-    execFileSync: [afterArgs, fileAndArgs],
-    execSync: [(args) => optionsAt(args, 1), (args) => [args[0]]],
+    spawnSync: { at: afterArgs, command: fileAndArgs },
+    execFileSync: { at: afterArgs, command: fileAndArgs },
+    execSync: {
+      at: (args) => optionsAt(args, 1),
+      command: (args) => [args[0]],
+    },
   };
-  for (const [name, [at, command]] of Object.entries(syncLaunchers)) {
+  for (const [name, { at, command }] of Object.entries(syncLaunchers)) {
     const launch = childProcess[name];
     childProcess[name] = function (...args) {
       const index = at(args);
@@ -267,7 +319,10 @@ function install(spec, editsByUrl, apply, record, confirming) {
       outside(command(args));
       if (!confirming) return launch.apply(this, args);
       const given = [...args];
-      given[index] = { ...options, env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) } };
+      given[index] = {
+        ...options,
+        env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) },
+      };
       return launch.apply(this, given);
     };
   }
@@ -281,25 +336,40 @@ function install(spec, editsByUrl, apply, record, confirming) {
   // execArgv, so a worker of a test with `env: {}` still runs the preload
   // (Node 26.13.1). A worker with the carrier in neither is outside: it gets
   // no prefix, except in the confirming run, which gives it the carrier.
-  const hook = fileURLToPath(import.meta.url);
+  const hook = import.meta.filename;
   const prefix = `process.getBuiltinModule('node:module').createRequire(${JSON.stringify(hook)})(${JSON.stringify(hook)}).serve(${JSON.stringify(spec)});\n`;
   const Base = workerThreads.Worker;
   workerThreads.Worker = class Worker extends Base {
     constructor(source, options) {
       const shared = options?.env === workerThreads.SHARE_ENV;
-      const env = options?.env === undefined || shared ? process.env : options.env;
-      const kept = carries(env) || (options?.execArgv ?? process.execArgv).includes(carrier);
-      if (!kept) outside([`new Worker(${options?.eval ? 'eval' : String(source)})`]);
+      const env =
+        options?.env === undefined || shared ? process.env : options.env;
+      const kept =
+        carries(env) ||
+        (options?.execArgv ?? process.execArgv).includes(carrier);
+      if (!kept)
+        outside([`new Worker(${options?.eval ? 'eval' : String(source)})`]);
       // A worker that shares the process's env cannot get its own
       // NODE_OPTIONS, so it gets the carrier in its execArgv.
       let given = options;
       if (!kept && confirming) {
         given = shared
-          ? { ...options, execArgv: [...(options.execArgv ?? process.execArgv), carrier] }
-          : { ...options, env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) } };
+          ? {
+              ...options,
+              execArgv: [...(options.execArgv ?? process.execArgv), carrier],
+            }
+          : {
+              ...options,
+              env: { ...env, NODE_OPTIONS: withCarrier(env.NODE_OPTIONS) },
+            };
       }
       const reached = kept || confirming;
-      super(reached && options?.eval && typeof source === 'string' ? prefix + source : source, given);
+      super(
+        reached && options?.eval && typeof source === 'string'
+          ? prefix + source
+          : source,
+        given,
+      );
     }
   };
   syncBuiltinESMExports();

@@ -6,20 +6,22 @@
     "automations": "./dist/automations.mjs"
   },
   "scripts": {
-    "build": "node build.ts",
-    "test": "node --test --no-warnings automations.test.ts",
-    "typecheck": "tsc -p ."
+    "build": "node build.ts"
   },
-  "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@zukhruf/fs": "^0.8.22",
-    "@zukhruf/launchd": "^0.8.22",
-    "esbuild": "^0.28.2",
-    "rrule-temporal": "^2.2.9",
-    "typescript": "^7.0.2",
+  "dependencies": {
+    "@zukhruf/fs": "^0.8.300",
+    "@zukhruf/launchd": "^0.8.299",
+    "rrule-temporal": "^2.3.0",
     "yaml": "^2.9.1"
   },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/testing": "^0.8.304",
+    "esbuild": "^0.28.2"
+  },
   "allowScripts": {
-    "esbuild": true
+    "esbuild": true,
+    "ssh2": false,
+    "cpu-features": false
   }
 }

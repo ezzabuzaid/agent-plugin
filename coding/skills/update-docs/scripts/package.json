@@ -6,16 +6,15 @@
     "update-docs": "./dist/update-docs.mjs"
   },
   "scripts": {
-    "build": "node build.ts",
-    "test": "node --test --no-warnings src/update-docs.test.ts",
-    "typecheck": "tsc -p ."
+    "build": "node build.ts"
+  },
+  "dependencies": {
+    "@deepagents/trajectory": "7.96.1"
   },
   "devDependencies": {
-    "@deepagents/trajectory": "7.58.1",
-    "@types/node": "^26.6.6",
-    "@zukhruf/fs": "^0.8.39",
-    "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.304",
+    "esbuild": "^0.28.2"
   },
   "allowScripts": {
     "esbuild": true

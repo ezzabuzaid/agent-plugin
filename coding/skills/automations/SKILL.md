@@ -11,7 +11,7 @@ An automation is a prompt that Claude Code runs with no person present, on this 
 
 `node ${CLAUDE_SKILL_DIR}/scripts/dist/automations.mjs <command>` does the work. It is `scripts/automations.ts` with its packages bundled in, so it runs with no install. `sync` copies it to `~/.claude/automations/runner.mjs`, and the launchd jobs run that copy. The header comment of `scripts/automations.ts` holds the full contract, and `scripts/automations.test.ts` proves it.
 
-To change the script, edit `scripts/automations.ts`, then run `npm run build` and `npm test` in `scripts/`, and commit `dist/automations.mjs` with the change. A test fails while the bundle does not match the source. After the change ships, run `sync` once so the jobs run the new bundle.
+To change the script, edit `scripts/automations.ts`, then run `npm run build` in `scripts/` and `npx nx run automations:test` in the repository, and commit `dist/automations.mjs` with the change. A test fails while the bundle does not match the source. After the change ships, run `sync` once so the jobs run the new bundle.
 
 | Command             | Does                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

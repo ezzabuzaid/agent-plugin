@@ -18,7 +18,6 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { build } from 'esbuild';
 
 import { options } from '../build.ts';
-
 import {
   ClaimOvertaken,
   ClaimRefused,
@@ -230,7 +229,8 @@ async function docsWorkspace(root: string) {
 /** The folder of the repo's ledger, claims and run reports, as repo prints it. */
 async function state(tool: UpdateDocs): Promise<string> {
   const { stdout } = await tool.run(['repo']);
-  return (JSON.parse(stdout) as { state: string }).state;
+  const printed: { state: string } = JSON.parse(stdout);
+  return printed.state;
 }
 
 function sha256(text: string): string {
@@ -242,10 +242,15 @@ function head(root: string): string {
 }
 
 async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
+  try {
+    await access(path);
+    return true;
+  } catch (error) {
+    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
 }
 
 test('finish rejects a report with an empty title, names the field, and leaves the ledger as it was', async () => {
@@ -423,7 +428,7 @@ test('a transcript bundle keeps the prompt, tool input and assistant text that n
   )
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as { uuid?: string; message?: unknown })
+    .map((line): { uuid?: string; message?: unknown } => JSON.parse(line))
     .find((entry) => entry.uuid === uuid);
   assert.deepEqual(cited?.message, {
     role: 'user',
@@ -817,7 +822,7 @@ test("repo prints the folder that holds this repo's state, and the guide and map
   const { stdout } = await tool(repo.path).run(['repo']);
 
   // Assert
-  const printed = JSON.parse(stdout) as Record<string, string>;
+  const printed: Record<string, string> = JSON.parse(stdout);
   assert.deepEqual(
     { guide: printed.guide, map: printed.map },
     { guide: 'docs/writing-package-docs.md', map: 'CONTEXT-MAP.md' },

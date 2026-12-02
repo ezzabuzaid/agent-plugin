@@ -107,7 +107,7 @@ a test fails while the bundle does not match the source. `sync` copies the bundl
 `~/.claude/automations/runner.mjs`, which the launchd jobs run, so a plugin update reaches
 them at the next `sync`. macOS and Claude Code only.
 
-The script has its own tests: `npm test` in `skills/automations/scripts`.
+The script has its own tests: `npx nx run automations:test`.
 
 ## rollover skill and mod
 

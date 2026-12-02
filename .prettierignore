@@ -8,7 +8,18 @@ package-lock.json
 .sdk-it
 
 # Not yet on the monorepo standard; backlog #6873 (see .nxignore).
-coding/
+coding/*
+!coding/skills/
+coding/skills/*
+!coding/skills/automations/
+coding/skills/automations/*
+!coding/skills/automations/scripts/
+!coding/skills/update-docs/
+coding/skills/update-docs/*
+!coding/skills/update-docs/scripts/
+!coding/skills/write-test/
+# The committed bundle that write-test's scripts/build.mjs makes of scripts/src/mutate.mjs.
+coding/skills/write-test/scripts/mutate.mjs
 hooks/*
 !hooks/compile-guard/
 !hooks/ezzs-way-of-coding/

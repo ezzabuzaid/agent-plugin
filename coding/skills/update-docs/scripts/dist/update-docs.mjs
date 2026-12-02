@@ -11021,7 +11021,7 @@ function typedPrompt(step) {
 }
 function claudeCodeOf(step) {
   const claudeCode = step.extra?.claude_code;
-  return typeof claudeCode === "object" && claudeCode !== null ? claudeCode : void 0;
+  return isRecord(claudeCode) ? claudeCode : void 0;
 }
 function* found(step) {
   const prompt = typedPrompt(step);
@@ -11662,7 +11662,7 @@ ${USAGE}`);
 // src/main.ts
 try {
   const { exitCode, stdout } = await new UpdateDocs({
-    home: process.env.HOME ?? homedir(),
+    home: homedir(),
     repoRoot: await repositoryRoot(),
     variables: process.env
   }).run(process.argv.slice(2));

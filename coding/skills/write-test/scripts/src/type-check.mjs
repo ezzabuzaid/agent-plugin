@@ -28,13 +28,20 @@ function tscPackage(cwd) {
     }
     for (let root = dirname(bin); ; root = dirname(root)) {
       try {
-        return { root, manifest: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) };
+        return {
+          root,
+          manifest: JSON.parse(
+            readFileSync(join(root, 'package.json'), 'utf8'),
+          ),
+        };
       } catch (error) {
         if (error.code !== 'ENOENT' || dirname(root) === root) throw error;
       }
     }
   }
-  throw new Error(`no node_modules/.bin/tsc in ${searched.join(', ')}: the type mode checks with the compiler the project's tsc runs`);
+  throw new Error(
+    `no node_modules/.bin/tsc in ${searched.join(', ')}: the type mode checks with the compiler the project's tsc runs`,
+  );
 }
 
 // Returns the checker of the project's own compiler for `tsconfig`:
@@ -51,14 +58,29 @@ export async function projectChecker(cwd, tsconfig) {
     // TypeScript 7.1 exports its API as ./sync; 7.0 exported it as ./unstable/sync.
     const exported = (subpath) => {
       try {
-        return pathToFileURL(requireFromPackage.resolve(`${manifest.name}/${subpath}`));
+        return pathToFileURL(
+          requireFromPackage.resolve(`${manifest.name}/${subpath}`),
+        );
       } catch (error) {
         if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
+        return undefined;
       }
     };
     const sync = exported('sync');
-    if (sync) return { compiler, ...layeredChecker(await import(sync), compiler, cwd, tsconfig) };
-    return { compiler, ...nativeChecker(await import(exported('unstable/sync')), compiler, cwd, tsconfig) };
+    if (sync)
+      return {
+        compiler,
+        ...layeredChecker(await import(sync.href), compiler, cwd, tsconfig),
+      };
+    return {
+      compiler,
+      ...nativeChecker(
+        await import(String(exported('unstable/sync'))),
+        compiler,
+        cwd,
+        tsconfig,
+      ),
+    };
   }
   const ts = requireFromPackage(root);
   return { compiler, check: typeChecker(ts, tsconfig), close() {} };
@@ -67,8 +89,10 @@ export async function projectChecker(cwd, tsconfig) {
 // The chain of a TypeScript 7 diagnostic's message, indented as TypeScript 6
 // flattens it with '\n'. messageChain is optional (dist/api/sync/types.d.ts
 // in 7.0, DiagnosticResponse in 7.1's dist/api/proto.generated.d.ts).
-const flatten = ({ text, messageChain = [] }, depth) =>
-  [`${'  '.repeat(depth)}${text}`, ...messageChain.flatMap((link) => flatten(link, depth + 1))];
+const flatten = ({ text, messageChain = [] }, depth) => [
+  `${'  '.repeat(depth)}${text}`,
+  ...messageChain.flatMap((link) => flatten(link, depth + 1)),
+];
 
 // TypeScript 7.1 or newer: one API server for the run. Each check creates a
 // snapshot of the tsconfig's project whose file layer holds the overrides; the
@@ -83,18 +107,27 @@ function layeredChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
   const api = new API({ cwd });
 
   const check = (overrides) => {
-    const snapshot = api.createSnapshot({ openProjects: [tsconfig], fileSystem: { kind: 'layer', files: Object.fromEntries(overrides) } });
+    const snapshot = api.createSnapshot({
+      openProjects: [tsconfig],
+      fileSystem: { kind: 'layer', files: Object.fromEntries(overrides) },
+    });
     // undefined for a config the snapshot did not open (dist/api/sync/api.d.ts, Snapshot.getConfiguredProject).
     const project = snapshot.getConfiguredProject(tsconfig);
-    if (!project) throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
+    if (!project)
+      throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
     const { program } = project;
     return {
       has: (file) => program.getSourceFile(file) !== undefined,
       // The errors TypeScript reports in one file, each at its 1-based line.
       errors(file) {
         if (program.getSourceFile(file) === undefined) return [];
-        return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
-          .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error)
+        return [
+          ...program.getSyntacticDiagnostics(file),
+          ...program.getSemanticDiagnostics(file),
+        ]
+          .filter(
+            (diagnostic) => diagnostic.category === DiagnosticCategory.Error,
+          )
           .map((diagnostic) => ({
             file,
             line: diagnostic.startPosition.line + 1,
@@ -116,15 +149,22 @@ function layeredChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
 // API's project system follows a reference to its source, not its output.
 function nativeChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
   let current = new Map();
-  const api = new API({ cwd, fs: { readFile: (file) => current.get(resolve(file)) } });
+  const api = new API({
+    cwd,
+    fs: { readFile: (file) => current.get(resolve(file)) },
+  });
 
   const check = (overrides) => {
     const changed = [...new Set([...current.keys(), ...overrides.keys()])];
     current = overrides;
-    const snapshot = api.updateSnapshot({ openProjects: [tsconfig], fileChanges: { changed } });
+    const snapshot = api.updateSnapshot({
+      openProjects: [tsconfig],
+      fileChanges: { changed },
+    });
     // undefined for a config the snapshot did not open (dist/api/sync/api.d.ts, Snapshot.getProject).
     const project = snapshot.getProject(tsconfig);
-    if (!project) throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
+    if (!project)
+      throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
     const { program } = project;
     return {
       has: (file) => program.getSourceFile(file) !== undefined,
@@ -133,8 +173,13 @@ function nativeChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
       errors(file) {
         if (program.getSourceFile(file) === undefined) return [];
         const text = overrides.get(file) ?? readFileSync(file, 'utf8');
-        return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
-          .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error)
+        return [
+          ...program.getSyntacticDiagnostics(file),
+          ...program.getSemanticDiagnostics(file),
+        ]
+          .filter(
+            (diagnostic) => diagnostic.category === DiagnosticCategory.Error,
+          )
           .map((diagnostic) => ({
             file,
             line: text.slice(0, diagnostic.pos).split('\n').length,
@@ -151,12 +196,19 @@ function nativeChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
 // Unchanged files are parsed once and shared between checks.
 function typeChecker(ts, tsconfig) {
   const configErrors = [];
-  const parsed = ts.getParsedCommandLineOfConfigFile(tsconfig, {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => configErrors.push(diagnostic),
-  });
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    tsconfig,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) =>
+        configErrors.push(diagnostic),
+    },
+  );
   if (!parsed || configErrors.length) {
-    throw new Error(`${tsconfig} does not parse: ${configErrors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`);
+    throw new Error(
+      `${tsconfig} does not parse: ${configErrors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`,
+    );
   }
   // A check reads sources, never a referenced project's built declarations:
   // those are stale against a mutant. Project references and composite are
@@ -179,19 +231,32 @@ function typeChecker(ts, tsconfig) {
   // The program would read through this instead of getSourceFile.
   delete host.getSourceFileByPath;
   host.writeFile = (file) => {
-    throw new Error(`the type check writes nothing, yet TypeScript asked to write ${file}`);
+    throw new Error(
+      `the type check writes nothing, yet TypeScript asked to write ${file}`,
+    );
   };
   let oldProgram;
 
   return (overrides) => {
-    host.readFile = (file) => overrides.get(resolve(file)) ?? readFromDisk(file);
+    host.readFile = (file) =>
+      overrides.get(resolve(file)) ?? readFromDisk(file);
     host.getSourceFile = (file, languageVersion, onError, shouldCreate) => {
       const text = overrides.get(resolve(file));
-      if (text !== undefined) return ts.createSourceFile(file, text, languageVersion, true);
-      if (!parsedFromDisk.has(file)) parsedFromDisk.set(file, parseFromDisk(file, languageVersion, onError, shouldCreate));
+      if (text !== undefined)
+        return ts.createSourceFile(file, text, languageVersion, true);
+      if (!parsedFromDisk.has(file))
+        parsedFromDisk.set(
+          file,
+          parseFromDisk(file, languageVersion, onError, shouldCreate),
+        );
       return parsedFromDisk.get(file);
     };
-    const program = ts.createProgram({ rootNames: parsed.fileNames, options, host, oldProgram });
+    const program = ts.createProgram({
+      rootNames: parsed.fileNames,
+      options,
+      host,
+      oldProgram,
+    });
     oldProgram = program;
     return {
       has: (file) => program.getSourceFile(file) !== undefined,
@@ -199,13 +264,23 @@ function typeChecker(ts, tsconfig) {
       errors(file) {
         const source = program.getSourceFile(file);
         if (!source) return [];
-        return [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)]
-          .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
+        return [
+          ...program.getSyntacticDiagnostics(source),
+          ...program.getSemanticDiagnostics(source),
+        ]
+          .filter(
+            (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+          )
           .map((diagnostic) => ({
             file,
-            line: source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1,
+            line:
+              source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line +
+              1,
             code: diagnostic.code,
-            message: ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
+            message: ts.flattenDiagnosticMessageText(
+              diagnostic.messageText,
+              '\n',
+            ),
           }));
       },
     };

@@ -11,6 +11,7 @@ import {
 } from '@deepagents/trajectory';
 
 import type { ClaudeHome } from '../claude-home.ts';
+import { isRecord } from '../ledger/shape.ts';
 import { under } from '../paths.ts';
 import { Since } from '../since.ts';
 import type { Project } from '../workspace/project.ts';
@@ -115,8 +116,9 @@ export class TranscriptArchive {
   ): Promise<{ project: string; record: TranscriptRecord }[]> {
     let steps: readonly Step[];
     try {
-      ({ steps } = (await this.#adapter.read(session, { subagents: false }))
-        .trajectory);
+      ({ steps } = (
+        await this.#adapter.read(session, { subagents: false })
+      ).trajectory);
     } catch (error) {
       // ADR 0009 of the package: a miner skips a session it cannot read.
       if (error instanceof SessionReadError) return [];
@@ -187,11 +189,11 @@ function typedPrompt(step: Step): string | undefined {
 }
 
 /** The Claude Code fields the adapter keeps beside a step (its README, "Claude Code entry → ATIF"). */
-function claudeCodeOf(step: Step): Readonly<Record<string, unknown>> | undefined {
+function claudeCodeOf(
+  step: Step,
+): Readonly<Record<string, unknown>> | undefined {
   const claudeCode: unknown = step.extra?.claude_code;
-  return typeof claudeCode === 'object' && claudeCode !== null
-    ? (claudeCode as Readonly<Record<string, unknown>>)
-    : undefined;
+  return isRecord(claudeCode) ? claudeCode : undefined;
 }
 
 function* found(step: Step): Generator<Found> {

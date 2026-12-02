@@ -3,7 +3,16 @@
 # standard. Backlog #6873 decides which of them join it; until then Nx leaves
 # them out of the graph, so a push that touches them runs no check that they
 # never had.
-coding/
+coding/*
+!coding/skills/
+coding/skills/*
+!coding/skills/automations/
+coding/skills/automations/*
+!coding/skills/automations/scripts/
+!coding/skills/update-docs/
+coding/skills/update-docs/*
+!coding/skills/update-docs/scripts/
+!coding/skills/write-test/
 hooks/*
 !hooks/compile-guard/
 !hooks/ezzs-way-of-coding/
