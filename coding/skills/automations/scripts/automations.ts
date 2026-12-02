@@ -8,24 +8,31 @@
 //   node automations.ts list [--json]        the automations, their next run and their last run
 //
 // Exit codes of `run`: 0 done, the exit code of claude when it failed, 124 timed out, 127 claude did not start.
-
-import { atomicWrite, isErrno } from '@zukhruf/fs';
-import { type AgentJob, type CalendarInterval, isAbsolutePath, Launchd } from '@zukhruf/launchd';
-import { RRuleTemporal } from 'rrule-temporal';
-import { parse as parseYaml } from 'yaml';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, readdir, readFile } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+
+import { atomicWrite, isErrno } from '@zukhruf/fs';
+import {
+  type AgentJob,
+  type CalendarInterval,
+  Launchd,
+  isAbsolutePath,
+} from '@zukhruf/launchd';
+import { RRuleTemporal } from 'rrule-temporal';
+import { parse as parseYaml } from 'yaml';
 
 const HOME = homedir();
 const AUTOMATIONS = join(HOME, '.claude/automations');
 // launchd jobs run this copy of the bundle: a plugin keeps each version in its own folder, so a job that
 // ran the plugin's file would keep the version that installed it.
 const RUNNER = join(AUTOMATIONS, 'runner.mjs');
-const BUNDLE = import.meta.filename.endsWith('.ts') ? join(import.meta.dirname, 'dist/automations.mjs') : import.meta.filename;
+const BUNDLE = import.meta.filename.endsWith('.ts')
+  ? join(import.meta.dirname, 'dist/automations.mjs')
+  : import.meta.filename;
 const LABEL_PREFIX = 'com.ezzabuzaid.automations.';
 // The native installer's link; auto-update moves it to each new version. The `claude` on PATH can be a
 // terminal's shim in a temporary folder.
@@ -59,11 +66,17 @@ class Schedule {
     const start = since?.toZonedDateTimeISO(dtstart.timeZoneId) ?? dtstart;
     return this.#rule
       .between(start, now.toZonedDateTimeISO(dtstart.timeZoneId), true)
-      .some((time) => since === undefined || Temporal.Instant.compare(time.toInstant(), since) > 0);
+      .some(
+        (time) =>
+          since === undefined ||
+          Temporal.Instant.compare(time.toInstant(), since) > 0,
+      );
   }
 
   next(now: Temporal.Instant): Temporal.ZonedDateTime | null {
-    return this.#rule.next(now.toZonedDateTimeISO(this.#rule.options().dtstart.timeZoneId));
+    return this.#rule.next(
+      now.toZonedDateTimeISO(this.#rule.options().dtstart.timeZoneId),
+    );
   }
 
   /** When launchd checks the schedule: each hour at the minutes of the rule, or each minute for a finer rule. */
@@ -71,13 +84,18 @@ class Schedule {
     const { freq, byMinute, dtstart } = this.#rule.options();
     if (freq === 'SECONDLY' || freq === 'MINUTELY') return {};
     // launchd counts in the time zone of the Mac; the rule counts in the zone of its DTSTART.
-    const shift = dtstart.withTimeZone(Temporal.Now.timeZoneId()).minute - dtstart.minute;
-    return (byMinute ?? [dtstart.minute]).map((minute) => ({ Minute: Schedule.#minute(minute + shift) }));
+    const shift =
+      dtstart.withTimeZone(Temporal.Now.timeZoneId()).minute - dtstart.minute;
+    return (byMinute ?? [dtstart.minute]).map((minute) => ({
+      Minute: Schedule.#minute(minute + shift),
+    }));
   }
 
-  static #minute(value: number): CalendarInterval['Minute'] {
-    // A whole number modulo 60 is 0-59, the union of the type; TypeScript cannot follow the arithmetic.
-    return (((value % 60) + 60) % 60) as CalendarInterval['Minute'];
+  static #minute(value: number): Minute {
+    const minute = ((value % 60) + 60) % 60;
+    if (!isMinute(minute))
+      throw new RangeError(`${value} is not a whole minute`);
+    return minute;
   }
 }
 
@@ -103,67 +121,99 @@ class Automation {
   readonly requiresAcPower: boolean;
   readonly resume: Resume | undefined;
 
-  private constructor(id: string, frontmatter: Record<string, unknown>, prompt: string) {
+  private constructor(
+    id: string,
+    frontmatter: Record<string, unknown>,
+    prompt: string,
+  ) {
     this.id = id;
     this.folder = join(AUTOMATIONS, id);
     this.prompt = prompt;
     this.name = Automation.#text(id, frontmatter, 'name');
     try {
-      this.schedule = new Schedule(Automation.#text(id, frontmatter, 'schedule'));
+      this.schedule = new Schedule(
+        Automation.#text(id, frontmatter, 'schedule'),
+      );
     } catch (error) {
       if (error instanceof AutomationError) throw error;
       throw new AutomationError(id, `schedule: ${messageOf(error)}`);
     }
     this.cwd = Automation.#text(id, frontmatter, 'cwd');
-    if (!isAbsolute(this.cwd)) throw new AutomationError(id, `cwd: ${this.cwd} is not an absolute folder`);
+    if (!isAbsolute(this.cwd))
+      throw new AutomationError(
+        id,
+        `cwd: ${this.cwd} is not an absolute folder`,
+      );
     const status = frontmatter.status;
     if (status !== 'active' && status !== 'paused') {
-      throw new AutomationError(id, `status: must be active or paused, not ${String(status)}`);
+      throw new AutomationError(
+        id,
+        `status: must be active or paused, not ${String(status)}`,
+      );
     }
     this.status = status;
     this.model = Automation.#optionalText(id, frontmatter, 'model');
     this.effort = Automation.#optionalText(id, frontmatter, 'effort');
-    this.timeout = Automation.#optionalText(id, frontmatter, 'timeout') ?? DEFAULT_TIMEOUT;
+    this.timeout =
+      Automation.#optionalText(id, frontmatter, 'timeout') ?? DEFAULT_TIMEOUT;
     this.timeoutMs = Automation.#milliseconds(id, this.timeout);
     const requiresAcPower = frontmatter.requiresAcPower ?? false;
-    if (typeof requiresAcPower !== 'boolean') throw new AutomationError(id, 'requiresAcPower: must be true or false');
+    if (typeof requiresAcPower !== 'boolean')
+      throw new AutomationError(id, 'requiresAcPower: must be true or false');
     this.requiresAcPower = requiresAcPower;
     this.resume = Automation.#resume(id, frontmatter.resume);
   }
 
   static async read(id: string): Promise<Automation> {
     if (!/^[a-z0-9-]+$/.test(id)) {
-      throw new AutomationError(id, 'the id (the folder name) may have only the characters a-z0-9 and -');
+      throw new AutomationError(
+        id,
+        'the id (the folder name) may have only the characters a-z0-9 and -',
+      );
     }
     let text: string;
     try {
       text = await readFile(join(AUTOMATIONS, id, 'automation.md'), 'utf8');
     } catch (error) {
-      if (isErrno(error, 'ENOENT')) throw new AutomationError(id, 'the folder has no automation.md');
+      if (isErrno(error, 'ENOENT'))
+        throw new AutomationError(id, 'the folder has no automation.md');
       throw error;
     }
     const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
-    if (match === null) throw new AutomationError(id, 'automation.md must start with a --- frontmatter block');
+    if (match === null)
+      throw new AutomationError(
+        id,
+        'automation.md must start with a --- frontmatter block',
+      );
     let frontmatter: unknown;
     try {
       frontmatter = parseYaml(match[1] ?? '');
     } catch (error) {
       throw new AutomationError(id, `frontmatter: ${messageOf(error)}`);
     }
-    if (typeof frontmatter !== 'object' || frontmatter === null || Array.isArray(frontmatter)) {
+    if (!isMapping(frontmatter)) {
       throw new AutomationError(id, 'frontmatter: must be a YAML mapping');
     }
     const prompt = (match[2] ?? '').trim();
-    if (prompt === '') throw new AutomationError(id, 'the prompt (the text after the frontmatter) is empty');
-    return new Automation(id, frontmatter as Record<string, unknown>, prompt);
+    if (prompt === '')
+      throw new AutomationError(
+        id,
+        'the prompt (the text after the frontmatter) is empty',
+      );
+    return new Automation(id, frontmatter, prompt);
   }
 
   /** Every automation under ~/.claude/automations, and the reason of each one that cannot run. */
-  static async readAll(): Promise<{ automations: Automation[]; errors: AutomationError[] }> {
+  static async readAll(): Promise<{
+    automations: Automation[];
+    errors: AutomationError[];
+  }> {
     let ids: string[];
     try {
       const entries = await readdir(AUTOMATIONS, { withFileTypes: true });
-      ids = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+      ids = entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name);
     } catch (error) {
       if (!isErrno(error, 'ENOENT')) throw error;
       ids = [];
@@ -181,44 +231,71 @@ class Automation {
     return { automations, errors };
   }
 
-  static #text(id: string, frontmatter: Record<string, unknown>, key: string): string {
+  static #text(
+    id: string,
+    frontmatter: Record<string, unknown>,
+    key: string,
+  ): string {
     const value = Automation.#optionalText(id, frontmatter, key);
-    if (value === undefined) throw new AutomationError(id, `${key}: is required`);
+    if (value === undefined)
+      throw new AutomationError(id, `${key}: is required`);
     return value;
   }
 
-  static #optionalText(id: string, frontmatter: Record<string, unknown>, key: string): string | undefined {
+  static #optionalText(
+    id: string,
+    frontmatter: Record<string, unknown>,
+    key: string,
+  ): string | undefined {
     const value = frontmatter[key];
     if (value === undefined || value === null) return undefined;
-    if (typeof value !== 'string' || value.trim() === '') throw new AutomationError(id, `${key}: must be text`);
+    if (typeof value !== 'string' || value.trim() === '')
+      throw new AutomationError(id, `${key}: must be text`);
     return value;
   }
 
   static #milliseconds(id: string, timeout: string): number {
     let milliseconds: number;
     try {
-      milliseconds = Temporal.Duration.from(timeout).total({ unit: 'milliseconds' });
+      milliseconds = Temporal.Duration.from(timeout).total({
+        unit: 'milliseconds',
+      });
     } catch {
-      throw new AutomationError(id, `timeout: ${timeout} is not an ISO 8601 duration such as PT75M`);
+      throw new AutomationError(
+        id,
+        `timeout: ${timeout} is not an ISO 8601 duration such as PT75M`,
+      );
     }
-    if (!(milliseconds > 0)) throw new AutomationError(id, `timeout: ${timeout} is not longer than zero`);
+    if (!(milliseconds > 0))
+      throw new AutomationError(
+        id,
+        `timeout: ${timeout} is not longer than zero`,
+      );
     return milliseconds;
   }
 
   static #resume(id: string, value: unknown): Resume | undefined {
     if (value === undefined || value === null) return undefined;
-    if (typeof value !== 'object' || Array.isArray(value)) {
-      throw new AutomationError(id, 'resume: must be a mapping with times, while and prompt');
+    if (!isMapping(value)) {
+      throw new AutomationError(
+        id,
+        'resume: must be a mapping with times, while and prompt',
+      );
     }
-    const fields = value as Record<string, unknown>;
+    const fields = value;
     const times = fields.times;
     if (typeof times !== 'number' || !Number.isInteger(times) || times < 1) {
-      throw new AutomationError(id, 'resume.times: must be a whole number of 1 or more');
+      throw new AutomationError(
+        id,
+        'resume.times: must be a whole number of 1 or more',
+      );
     }
     const check = fields.while;
     const prompt = fields.prompt;
-    if (typeof check !== 'string' || check.trim() === '') throw new AutomationError(id, 'resume.while: must be a shell command');
-    if (typeof prompt !== 'string' || prompt.trim() === '') throw new AutomationError(id, 'resume.prompt: must be text');
+    if (typeof check !== 'string' || check.trim() === '')
+      throw new AutomationError(id, 'resume.while: must be a shell command');
+    if (typeof prompt !== 'string' || prompt.trim() === '')
+      throw new AutomationError(id, 'resume.prompt: must be text');
     return { times, while: check, prompt };
   }
 }
@@ -233,7 +310,7 @@ interface State {
 class StateFile {
   static async read(folder: string): Promise<State | undefined> {
     try {
-      return JSON.parse(await readFile(join(folder, 'state.json'), 'utf8')) as State;
+      return JSON.parse(await readFile(join(folder, 'state.json'), 'utf8'));
     } catch (error) {
       if (isErrno(error, 'ENOENT')) return undefined;
       throw error;
@@ -241,13 +318,26 @@ class StateFile {
   }
 
   static async write(folder: string, state: State): Promise<void> {
-    await atomicWrite(join(folder, 'state.json'), `${JSON.stringify(state, null, 2)}\n`, { clock: globalThis });
+    await atomicWrite(
+      join(folder, 'state.json'),
+      `${JSON.stringify(state, null, 2)}\n`,
+      { clock: globalThis },
+    );
   }
 }
 
 type Outcome =
-  | { readonly kind: 'done'; readonly result: string; readonly sessionId: string }
-  | { readonly kind: 'failed'; readonly exitCode: number; readonly result: string; readonly sessionId?: string }
+  | {
+      readonly kind: 'done';
+      readonly result: string;
+      readonly sessionId: string;
+    }
+  | {
+      readonly kind: 'failed';
+      readonly exitCode: number;
+      readonly result: string;
+      readonly sessionId?: string;
+    }
   | { readonly kind: 'timed out'; readonly sessionId?: string };
 
 /** One fire of one automation: the check, the claude session and its resumes, the record and the notification. */
@@ -264,7 +354,10 @@ class Runner {
     if (ifDue) {
       if (automation.status === 'paused') return 0;
       const state = await StateFile.read(automation.folder);
-      const since = state === undefined ? undefined : Temporal.Instant.from(state.lastRunAt);
+      const since =
+        state === undefined
+          ? undefined
+          : Temporal.Instant.from(state.lastRunAt);
       if (!automation.schedule.isDue(since, now)) return 0;
       if (automation.requiresAcPower && (await this.#onBattery())) {
         this.#log('on battery power: skipped; a check on AC power runs it');
@@ -272,17 +365,25 @@ class Runner {
       }
     }
     // The Mac stays awake until this process ends: the session, its resumes and the notification.
-    spawn('caffeinate', ['-is', '-w', String(process.pid)], { stdio: 'ignore' }).unref();
+    spawn('caffeinate', ['-is', '-w', String(process.pid)], {
+      stdio: 'ignore',
+    }).unref();
     this.#log('starts');
-    const outcome = await this.#session(AbortSignal.timeout(automation.timeoutMs));
+    const outcome = await this.#session(
+      AbortSignal.timeout(automation.timeoutMs),
+    );
     const exitCode = Runner.#exitCode(outcome);
     await StateFile.write(automation.folder, {
       lastRunAt: now.toString(),
       exitCode,
-      ...(outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId }),
+      ...(outcome.sessionId === undefined
+        ? {}
+        : { sessionId: outcome.sessionId }),
     });
     await this.#notify(outcome);
-    this.#log(`ends: ${outcome.kind}${outcome.sessionId === undefined ? '' : `, session ${outcome.sessionId}`}`);
+    this.#log(
+      `ends: ${outcome.kind}${outcome.sessionId === undefined ? '' : `, session ${outcome.sessionId}`}`,
+    );
     return exitCode;
   }
 
@@ -300,18 +401,38 @@ class Runner {
   async #session(signal: AbortSignal): Promise<Outcome> {
     const { prompt, resume } = this.#automation;
     let outcome = await this.#claude(prompt, undefined, signal);
-    for (let count = 0; resume !== undefined && count < resume.times && outcome.kind === 'done'; count++) {
+    for (
+      let count = 0;
+      resume !== undefined && count < resume.times && outcome.kind === 'done';
+      count++
+    ) {
       const check = await this.#spawn('/bin/sh', ['-c', resume.while], signal);
-      if (check.timedOut) return { kind: 'timed out', sessionId: outcome.sessionId };
+      if (check.timedOut)
+        return { kind: 'timed out', sessionId: outcome.sessionId };
       if (check.exitCode !== 0) break;
-      outcome = await this.#claude(resume.prompt.replaceAll('{stdout}', check.stdout.trim()), outcome.sessionId, signal);
+      outcome = await this.#claude(
+        resume.prompt.replaceAll('{stdout}', check.stdout.trim()),
+        outcome.sessionId,
+        signal,
+      );
     }
     return outcome;
   }
 
-  async #claude(prompt: string, sessionId: string | undefined, signal: AbortSignal): Promise<Outcome> {
+  async #claude(
+    prompt: string,
+    sessionId: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Outcome> {
     const { model, effort } = this.#automation;
-    const args = ['-p', prompt, '--output-format', 'json', '--permission-prompts', 'none'];
+    const args = [
+      '-p',
+      prompt,
+      '--output-format',
+      'json',
+      '--permission-prompts',
+      'none',
+    ];
     args.push('--append-system-prompt', this.#systemPrompt());
     if (model !== undefined) args.push('--model', model);
     if (effort !== undefined) args.push('--effort', effort);
@@ -320,18 +441,32 @@ class Runner {
     try {
       run = await this.#spawn(CLAUDE, args, signal);
     } catch (error) {
-      return { kind: 'failed', exitCode: 127, result: `claude did not start: ${messageOf(error)}`, sessionId };
+      return {
+        kind: 'failed',
+        exitCode: 127,
+        result: `claude did not start: ${messageOf(error)}`,
+        sessionId,
+      };
     }
     if (run.timedOut) return { kind: 'timed out', sessionId };
     const reply = Runner.#reply(run.stdout);
     if (run.exitCode === 0 && reply !== undefined && !reply.isError) {
       return { kind: 'done', result: reply.result, sessionId: reply.sessionId };
     }
+    const exitCode = run.exitCode === 0 ? 1 : run.exitCode;
+    if (reply === undefined) {
+      return {
+        kind: 'failed',
+        exitCode,
+        result: `claude exited ${run.exitCode} with no JSON reply`,
+        sessionId,
+      };
+    }
     return {
       kind: 'failed',
-      exitCode: run.exitCode === 0 ? 1 : run.exitCode,
-      result: reply?.result ?? `claude exited ${run.exitCode} with no JSON reply`,
-      sessionId: reply?.sessionId ?? sessionId,
+      exitCode,
+      result: reply.result,
+      sessionId: reply.sessionId,
     };
   }
 
@@ -351,55 +486,100 @@ class Runner {
     if (signal.aborted) return { exitCode: 124, stdout: '', timedOut: true };
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY;
-    const child = spawn(file, args, { cwd: this.#automation.cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(file, args, {
+      cwd: this.#automation.cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
     const stop = () => {
       child.kill('SIGTERM');
       setTimeout(() => child.kill('SIGKILL'), 10_000).unref();
     };
     signal.addEventListener('abort', stop, { once: true });
     let stdout = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+    child.stdout
+      .setEncoding('utf8')
+      .on('data', (chunk: string) => (stdout += chunk));
     try {
-      const [code] = (await once(child, 'close')) as [number | null];
-      return { exitCode: code ?? 1, stdout, timedOut: signal.aborted };
+      await once(child, 'close');
+      return {
+        exitCode: child.exitCode ?? 1,
+        stdout,
+        timedOut: signal.aborted,
+      };
     } finally {
       signal.removeEventListener('abort', stop);
     }
   }
 
-  static #reply(stdout: string): { result: string; sessionId: string; isError: boolean } | undefined {
+  static #reply(
+    stdout: string,
+  ): { result: string; sessionId: string; isError: boolean } | undefined {
     let value: unknown;
     try {
       value = JSON.parse(stdout);
     } catch {
       return undefined;
     }
-    if (typeof value !== 'object' || value === null) return undefined;
-    const { result, session_id: sessionId, is_error: isError } = value as Record<string, unknown>;
-    if (typeof sessionId !== 'string' || typeof isError !== 'boolean') return undefined;
-    return { result: typeof result === 'string' ? result : '', sessionId, isError };
+    if (!isMapping(value)) return undefined;
+    const { result, session_id: sessionId, is_error: isError } = value;
+    if (typeof sessionId !== 'string' || typeof isError !== 'boolean')
+      return undefined;
+    return {
+      result: typeof result === 'string' ? result : '',
+      sessionId,
+      isError,
+    };
   }
 
   async #notify(outcome: Outcome): Promise<void> {
     const { id, name, cwd, timeout } = this.#automation;
-    const subtitle = outcome.kind === 'failed' ? `failed (exit ${outcome.exitCode})` : outcome.kind;
+    const subtitle =
+      outcome.kind === 'failed'
+        ? `failed (exit ${outcome.exitCode})`
+        : outcome.kind;
     const message =
-      outcome.kind === 'timed out' ? `stopped after ${timeout}` : (outcome.result.trim().split('\n')[0] ?? '');
-    const text = message || '(no reply)';
+      outcome.kind === 'timed out'
+        ? `stopped after ${timeout}`
+        : outcome.result.trim().replace(/\n[\s\S]*/, '');
+    const text = message === '' ? '(no reply)' : message;
     try {
-      const args = ['-title', name, '-subtitle', subtitle, '-message', text, '-group', LABEL_PREFIX + id];
+      const args = [
+        '-title',
+        name,
+        '-subtitle',
+        subtitle,
+        '-message',
+        text,
+        '-group',
+        LABEL_PREFIX + id,
+      ];
       // A click cannot be tried ahead of time, so the click command is added only when cmux is installed.
       if (outcome.sessionId !== undefined && (await Runner.#installed(CMUX))) {
         const resume = `claude --resume ${outcome.sessionId}`;
-        args.push('-execute', `${CMUX} workspace create --name ${quote(name)} --cwd ${quote(cwd)} --command ${quote(resume)}`);
+        args.push(
+          '-execute',
+          `${CMUX} workspace create --name ${quote(name)} --cwd ${quote(cwd)} --command ${quote(resume)}`,
+        );
       }
       try {
         await Runner.#tool('terminal-notifier', args);
       } catch (error) {
         if (!isErrno(error, 'ENOENT')) throw error;
         // macOS ships osascript; its notification has no click command.
-        const show = 'display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)';
-        await Runner.#tool('osascript', ['-e', 'on run argv', '-e', show, '-e', 'end run', name, subtitle, text]);
+        const show =
+          'display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)';
+        await Runner.#tool('osascript', [
+          '-e',
+          'on run argv',
+          '-e',
+          show,
+          '-e',
+          'end run',
+          name,
+          subtitle,
+          text,
+        ]);
       }
     } catch (error) {
       this.#log(`no notification: ${messageOf(error)}`);
@@ -421,20 +601,36 @@ class Runner {
   }
 
   async #onBattery(): Promise<boolean> {
-    const pmset = spawn('pmset', ['-g', 'batt'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const pmset = spawn('pmset', ['-g', 'batt'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     let stdout = '';
-    pmset.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+    pmset.stdout
+      .setEncoding('utf8')
+      .on('data', (chunk: string) => (stdout += chunk));
     await once(pmset, 'close');
     return stdout.includes("'Battery Power'");
   }
 
   #log(message: string): void {
-    console.log(`${new Date().toISOString()} ${this.#automation.id}: ${message}`);
+    console.log(
+      `${new Date().toISOString()} ${this.#automation.id}: ${message}`,
+    );
   }
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+type Minute = NonNullable<CalendarInterval['Minute']>;
+
+function isMinute(value: number): value is Minute {
+  return Number.isInteger(value) && value >= 0 && value <= 59;
 }
 
 function quote(text: string): string {
@@ -449,20 +645,27 @@ class Sync {
     const { automations, errors } = await Automation.readAll();
     if (errors.length > 0) {
       for (const error of errors) console.error(error.message);
-      console.error('Nothing was installed. Fix these automations, then run sync again.');
+      console.error(
+        'Nothing was installed. Fix these automations, then run sync again.',
+      );
       return 1;
     }
     const now = Temporal.Now.instant();
     const scheduled: Automation[] = [];
-    for (const automation of automations) if (await hasTimeLeft(automation, now)) scheduled.push(automation);
-    if (scheduled.length > 0) await atomicWrite(RUNNER, await readFile(BUNDLE), { clock: globalThis });
+    for (const automation of automations)
+      if (await hasTimeLeft(automation, now)) scheduled.push(automation);
+    if (scheduled.length > 0)
+      await atomicWrite(RUNNER, await readFile(BUNDLE), { clock: globalThis });
     for (const automation of scheduled) {
       const service = await this.#launchd.install(this.#job(automation));
       console.log(`installed ${service.label}`);
     }
-    const keep = new Set(scheduled.map((automation) => LABEL_PREFIX + automation.id));
+    const keep = new Set(
+      scheduled.map((automation) => LABEL_PREFIX + automation.id),
+    );
     for (const service of await this.#launchd.installed()) {
-      if (!service.label.startsWith(LABEL_PREFIX) || keep.has(service.label)) continue;
+      if (!service.label.startsWith(LABEL_PREFIX) || keep.has(service.label))
+        continue;
       await service.uninstall({ signal: AbortSignal.timeout(30_000) });
       console.log(`removed ${service.label}`);
     }
@@ -472,14 +675,24 @@ class Sync {
   #job(automation: Automation): AgentJob {
     const log = join(automation.folder, 'run.log');
     const node = process.execPath;
-    if (!isAbsolutePath(log) || !isAbsolutePath(node)) throw new Error(`${log} or ${node} is not absolute`);
+    if (!isAbsolutePath(log) || !isAbsolutePath(node))
+      throw new Error(`${log} or ${node} is not absolute`);
     return {
       Label: LABEL_PREFIX + automation.id,
       ProgramArguments: [node, RUNNER, 'run', automation.id, '--if-due'],
       EnvironmentVariables: {
         HOME,
         // node first: the hooks of the user's settings run a bare `node`.
-        PATH: [dirname(node), join(HOME, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
+        PATH: [
+          dirname(node),
+          join(HOME, '.local/bin'),
+          '/opt/homebrew/bin',
+          '/usr/local/bin',
+          '/usr/bin',
+          '/bin',
+          '/usr/sbin',
+          '/sbin',
+        ].join(':'),
       },
       StartCalendarInterval: automation.schedule.calendar(),
       StandardOutPath: log,
@@ -492,11 +705,17 @@ class Sync {
  * Active, with a time of its schedule ahead or due: the automations that keep a launchd job. A time that
  * passed while the Mac slept is still due, so a spent `COUNT=1` keeps its job until it has run.
  */
-async function hasTimeLeft(automation: Automation, now: Temporal.Instant): Promise<boolean> {
+async function hasTimeLeft(
+  automation: Automation,
+  now: Temporal.Instant,
+): Promise<boolean> {
   if (automation.status !== 'active') return false;
   if (automation.schedule.next(now) !== null) return true;
   const state = await StateFile.read(automation.folder);
-  return automation.schedule.isDue(state === undefined ? undefined : Temporal.Instant.from(state.lastRunAt), now);
+  return automation.schedule.isDue(
+    state === undefined ? undefined : Temporal.Instant.from(state.lastRunAt),
+    now,
+  );
 }
 
 async function list({ json }: { json: boolean }): Promise<void> {
@@ -506,13 +725,22 @@ async function list({ json }: { json: boolean }): Promise<void> {
   const rows = await Promise.all(
     automations.map(async (automation) => {
       const state = await StateFile.read(automation.folder);
-      const service = await launchd.service(LABEL_PREFIX + automation.id).state();
+      const service = await launchd
+        .service(LABEL_PREFIX + automation.id)
+        .state();
       return {
         id: automation.id,
         name: automation.name,
-        status: automation.status === 'active' && !(await hasTimeLeft(automation, now)) ? 'finished' : automation.status,
+        status:
+          automation.status === 'active' &&
+          !(await hasTimeLeft(automation, now))
+            ? 'finished'
+            : automation.status,
         timeout: automation.timeout,
-        next: automation.status === 'active' ? (automation.schedule.next(now)?.toString() ?? null) : null,
+        next:
+          automation.status === 'active'
+            ? (automation.schedule.next(now)?.toString() ?? null)
+            : null,
         lastRunAt: state?.lastRunAt ?? null,
         lastExit: state?.exitCode ?? null,
         installed: service.state !== 'not loaded',
@@ -520,7 +748,13 @@ async function list({ json }: { json: boolean }): Promise<void> {
     }),
   );
   if (json) {
-    console.log(JSON.stringify({ automations: rows, errors: errors.map((error) => error.message) }, null, 2));
+    console.log(
+      JSON.stringify(
+        { automations: rows, errors: errors.map((error) => error.message) },
+        null,
+        2,
+      ),
+    );
     return;
   }
   for (const row of rows) {
@@ -533,14 +767,19 @@ async function list({ json }: { json: boolean }): Promise<void> {
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { 'if-due': { type: 'boolean', default: false }, json: { type: 'boolean', default: false } },
+  options: {
+    'if-due': { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
+  },
 });
 const [command, id] = positionals;
 if (command === 'sync') {
   process.exitCode = await new Sync().run();
 } else if (command === 'run' && id !== undefined) {
   try {
-    process.exitCode = await new Runner(await Automation.read(id)).fire({ ifDue: values['if-due'] });
+    process.exitCode = await new Runner(await Automation.read(id)).fire({
+      ifDue: values['if-due'],
+    });
   } catch (error) {
     if (!(error instanceof AutomationError)) throw error;
     console.error(error.message);
@@ -549,6 +788,8 @@ if (command === 'sync') {
 } else if (command === 'list') {
   await list({ json: values.json });
 } else {
-  console.error('usage: node automations.ts sync | run <id> [--if-due] | list [--json]');
+  console.error(
+    'usage: node automations.ts sync | run <id> [--if-due] | list [--json]',
+  );
   process.exitCode = 2;
 }

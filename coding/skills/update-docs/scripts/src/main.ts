@@ -6,7 +6,7 @@ import { UpdateDocs } from './update-docs.ts';
 
 try {
   const { exitCode, stdout } = await new UpdateDocs({
-    home: process.env.HOME ?? homedir(),
+    home: homedir(),
     repoRoot: await repositoryRoot(),
     variables: process.env,
   }).run(process.argv.slice(2));

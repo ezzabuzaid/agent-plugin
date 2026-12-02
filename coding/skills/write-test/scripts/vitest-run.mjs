@@ -19,18 +19,22 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
 import { applyMutant } from './mutant-hook.mjs';
 import { MAX_FAILURES, failureLine, isAssertion } from './node-evidence.mjs';
 
-const vitestNode = createRequire(join(process.cwd(), 'package.json')).resolve('vitest/node');
-const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode));
+const vitestNode = createRequire(join(process.cwd(), 'package.json')).resolve(
+  'vitest/node',
+);
+const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode).href);
 const { filter, options } = parseCLI(['vitest', ...process.argv.slice(2)]);
 
 // Vite names a module by its real path, with a query for some loads.
 const mutant = {
   name: 'write-test-mutant',
   enforce: 'pre',
-  transform: (code, id) => applyMutant(pathToFileURL(id.split('?')[0]).href, code),
+  transform: (code, id) =>
+    applyMutant(pathToFileURL(id.split('?')[0]).href, code),
 };
 
 // The evidence of node-evidence.mjs: `run` counts every test of the run's
@@ -40,7 +44,9 @@ const evidence = {
   onTestRunEnd(testModules) {
     const counts = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
     const failures = [];
-    for (const testCase of testModules.flatMap((testModule) => [...testModule.children.allTests()])) {
+    for (const testCase of testModules.flatMap((testModule) => [
+      ...testModule.children.allTests(),
+    ])) {
       const result = testCase.result();
       counts.run += 1;
       if (result.state === 'passed') counts.pass += 1;
@@ -53,17 +59,24 @@ const evidence = {
       }
     }
     const line = { ...counts, failures: failures.slice(0, MAX_FAILURES) };
-    process.stdout.write(`write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(line)}\n`);
+    process.stdout.write(
+      `write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(line)}\n`,
+    );
   },
 };
 
-const vitest = await startVitest('test', filter, {
-  ...options,
-  watch: false,
-  reporters: ['default', evidence],
-  coverage: { enabled: false },
-  update: 'none',
-  cache: false,
-  experimental: { fsModuleCache: false },
-}, { plugins: [mutant] });
+const vitest = await startVitest(
+  'test',
+  filter,
+  {
+    ...options,
+    watch: false,
+    reporters: ['default', evidence],
+    coverage: { enabled: false },
+    update: 'none',
+    cache: false,
+    experimental: { fsModuleCache: false },
+  },
+  { plugins: [mutant] },
+);
 await vitest.close();

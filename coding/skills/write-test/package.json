@@ -2,13 +2,26 @@
   "name": "write-test-skill",
   "private": true,
   "type": "module",
+  "imports": {
+    "#mutant-hook": "./scripts/mutant-hook.mjs"
+  },
   "scripts": {
-    "test": "node --test scripts/mutate.test.mjs"
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@zukhruf/fs": "^0.8.300"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/parameterized-test": "^0.8.304",
+    "@zukhruf/testing": "^0.8.304",
+    "esbuild": "^0.28.2",
     "tsx": "4.23.15"
   },
   "allowScripts": {
-    "esbuild": true
+    "esbuild": true,
+    "fsevents": false,
+    "cpu-features": false,
+    "ssh2": false
   }
 }

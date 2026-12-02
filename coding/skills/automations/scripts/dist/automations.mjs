@@ -7,7 +7,7 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __require = /* @__PURE__ */ ((x2) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x2, {
-  get: (a2, b2) => (typeof require !== "undefined" ? require : a2)[b2]
+  get: (a3, b2) => (typeof require !== "undefined" ? require : a3)[b2]
 }) : x2)(function(x2) {
   if (typeof require !== "undefined") return require.apply(this, arguments);
   throw Error('Dynamic require of "' + x2 + '" is not supported');
@@ -47,10 +47,10 @@ var require_conventions = __commonJS({
       if (list2 && typeof ac2.find === "function") {
         return ac2.find.call(list2, predicate);
       }
-      for (var i2 = 0; i2 < list2.length; i2++) {
-        if (hasOwn(list2, i2)) {
-          var item = list2[i2];
-          if (predicate.call(void 0, item, i2, list2)) {
+      for (var i3 = 0; i3 < list2.length; i3++) {
+        if (hasOwn(list2, i3)) {
+          var item = list2[i3];
+          if (predicate.call(void 0, item, i3, list2)) {
             return item;
           }
         }
@@ -384,12 +384,12 @@ var require_errors = __commonJS({
       DATA_CLONE_ERR: 25
     };
     var entries = Object.entries(ExceptionCode);
-    for (i2 = 0; i2 < entries.length; i2++) {
-      key = entries[i2][0];
-      DOMException2[key] = entries[i2][1];
+    for (i3 = 0; i3 < entries.length; i3++) {
+      key = entries[i3][0];
+      DOMException2[key] = entries[i3][1];
     }
     var key;
-    var i2;
+    var i3;
     function ParseError(message, locator, cause) {
       this.message = message;
       this.locator = locator;
@@ -736,14 +736,14 @@ var require_dom = __commonJS({
       DOCUMENT_POSITION_CONTAINED_BY: 16,
       DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC: 32
     });
-    function commonAncestor(a2, b2) {
-      if (b2.length < a2.length) return commonAncestor(b2, a2);
-      var c2 = null;
-      for (var n2 in a2) {
-        if (a2[n2] !== b2[n2]) return c2;
-        c2 = a2[n2];
+    function commonAncestor(a3, b2) {
+      if (b2.length < a3.length) return commonAncestor(b2, a3);
+      var c4 = null;
+      for (var n3 in a3) {
+        if (a3[n3] !== b2[n3]) return c4;
+        c4 = a3[n3];
       }
-      return c2;
+      return c4;
     }
     function docGUID(doc) {
       if (!doc.guid) doc.guid = Math.random();
@@ -798,8 +798,8 @@ var require_dom = __commonJS({
         } else {
           opts = { requireWellFormed: false, splitCDATASections: true, nodeFilter: null };
         }
-        for (var buf = [], i2 = 0; i2 < this.length; i2++) {
-          serializeToString(this[i2], buf, null, opts);
+        for (var buf = [], i3 = 0; i3 < this.length; i3++) {
+          serializeToString(this[i3], buf, null, opts);
         }
         return buf.join("");
       },
@@ -863,9 +863,9 @@ var require_dom = __commonJS({
         var ls2 = list2._refresh(list2._node);
         __set__(list2, "length", ls2.length);
         if (!list2.$$length || ls2.length < list2.$$length) {
-          for (var i2 = ls2.length; i2 in list2; i2++) {
-            if (hasOwn(list2, i2)) {
-              delete list2[i2];
+          for (var i3 = ls2.length; i3 in list2; i3++) {
+            if (hasOwn(list2, i3)) {
+              delete list2[i3];
             }
           }
         }
@@ -873,9 +873,9 @@ var require_dom = __commonJS({
         list2._inc = inc;
       }
     }
-    LiveNodeList.prototype.item = function(i2) {
+    LiveNodeList.prototype.item = function(i3) {
       _updateLiveList(this);
-      return this[i2] || null;
+      return this[i3] || null;
     };
     _extends(LiveNodeList, NodeList);
     function NamedNodeMap() {
@@ -883,12 +883,12 @@ var require_dom = __commonJS({
       this._noNsIndex = /* @__PURE__ */ Object.create(null);
     }
     function _findNodeIndex(list2, node) {
-      var i2 = 0;
-      while (i2 < list2.length) {
-        if (list2[i2] === node) {
-          return i2;
+      var i3 = 0;
+      while (i3 < list2.length) {
+        if (list2[i3] === node) {
+          return i3;
         }
-        i2++;
+        i3++;
       }
     }
     function _nnmBucket(map, namespaceURI, create) {
@@ -933,11 +933,11 @@ var require_dom = __commonJS({
       }
     }
     function _removeNamedNode(el2, list2, attr) {
-      var i2 = _findNodeIndex(list2, attr);
-      if (i2 >= 0) {
+      var i3 = _findNodeIndex(list2, attr);
+      if (i3 >= 0) {
         var lastIndex = list2.length - 1;
-        while (i2 <= lastIndex) {
-          list2[i2] = list2[++i2];
+        while (i3 <= lastIndex) {
+          list2[i3] = list2[++i3];
         }
         list2.length = lastIndex;
         _nnmIndexRemove(list2, attr);
@@ -967,13 +967,13 @@ var require_dom = __commonJS({
         if (this._ownerElement && this._ownerElement._isInHTMLDocumentAndNamespace()) {
           localName = localName.toLowerCase();
         }
-        var i2 = 0;
-        while (i2 < this.length) {
-          var attr = this[i2];
+        var i3 = 0;
+        while (i3 < this.length) {
+          var attr = this[i3];
           if (attr.nodeName === localName) {
             return attr;
           }
-          i2++;
+          i3++;
         }
         return null;
       },
@@ -1081,13 +1081,13 @@ var require_dom = __commonJS({
         if (!namespaceURI) {
           namespaceURI = null;
         }
-        var i2 = 0;
-        while (i2 < this.length) {
-          var node = this[i2];
+        var i3 = 0;
+        while (i3 < this.length) {
+          var node = this[i3];
           if (node.localName === localName && node.namespaceURI === namespaceURI) {
             return node;
           }
-          i2++;
+          i3++;
         }
         return null;
       }
@@ -1498,8 +1498,8 @@ var require_dom = __commonJS({
               if (node.prefix !== other.prefix) return false;
               if (node.localName !== other.localName) return false;
               if (node.attributes.length !== other.attributes.length) return false;
-              for (var i2 = 0; i2 < node.attributes.length; i2++) {
-                var attr = node.attributes.item(i2);
+              for (var i3 = 0; i3 < node.attributes.length; i3++) {
+                var attr = node.attributes.item(i3);
                 var otherAttr = other.getAttributeNodeNS(attr.namespaceURI, attr.localName);
                 if (!otherAttr) return false;
                 stack.push({ node: attr, other: otherAttr });
@@ -1520,8 +1520,8 @@ var require_dom = __commonJS({
               break;
           }
           if (node.childNodes.length !== other.childNodes.length) return false;
-          for (var i2 = node.childNodes.length - 1; i2 >= 0; i2--) {
-            stack.push({ node: node.childNodes[i2], other: other.childNodes[i2] });
+          for (var i3 = node.childNodes.length - 1; i3 >= 0; i3--) {
+            stack.push({ node: node.childNodes[i3], other: other.childNodes[i3] });
           }
         }
         return true;
@@ -1731,9 +1731,9 @@ var require_dom = __commonJS({
         while (el2) {
           var map = el2._nsMap;
           if (map) {
-            for (var n2 in map) {
-              if (hasOwn(map, n2) && map[n2] === namespaceURI) {
-                return n2;
+            for (var n3 in map) {
+              if (hasOwn(map, n3) && map[n3] === namespaceURI) {
+                return n3;
               }
             }
           }
@@ -1823,7 +1823,7 @@ var require_dom = __commonJS({
           attr2 = node2;
           node2 = attr2.ownerElement;
           if (attr1 && node1 && node2 === node1) {
-            for (var i2 = 0, attr; attr = node2.attributes[i2]; i2++) {
+            for (var i3 = 0, attr; attr = node2.attributes[i3]; i3++) {
               if (attr === attr1)
                 return DocumentPosition.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC + DocumentPosition.DOCUMENT_POSITION_PRECEDING;
               if (attr === attr2)
@@ -1861,8 +1861,8 @@ var require_dom = __commonJS({
         }
         chain2.reverse();
         var ca2 = commonAncestor(chain1, chain2);
-        for (var n2 in ca2.childNodes) {
-          var child = ca2.childNodes[n2];
+        for (var n3 in ca2.childNodes) {
+          var child = ca2.childNodes[n3];
           if (child === node2) return DocumentPosition.DOCUMENT_POSITION_FOLLOWING;
           if (child === node1) return DocumentPosition.DOCUMENT_POSITION_PRECEDING;
           if (chain2.indexOf(child) >= 0) return DocumentPosition.DOCUMENT_POSITION_FOLLOWING;
@@ -1871,8 +1871,8 @@ var require_dom = __commonJS({
         return 0;
       }
     };
-    function _xmlEncoder(c2) {
-      return c2 == "<" && "&lt;" || c2 == ">" && "&gt;" || c2 == "&" && "&amp;" || c2 == '"' && "&quot;" || "&#" + c2.charCodeAt() + ";";
+    function _xmlEncoder(c4) {
+      return c4 == "<" && "&lt;" || c4 == ">" && "&gt;" || c4 == "&" && "&amp;" || c4 == '"' && "&quot;" || "&#" + c4.charCodeAt() + ";";
     }
     copy(NodeType, Node);
     copy(NodeType, Node.prototype);
@@ -1880,8 +1880,8 @@ var require_dom = __commonJS({
     copy(DocumentPosition, Node.prototype);
     function _visitNode(node, callback) {
       walkDOM(node, null, {
-        enter: function(n2) {
-          return callback(n2) ? walkDOM.STOP : true;
+        enter: function(n3) {
+          return callback(n3) ? walkDOM.STOP : true;
         }
       });
     }
@@ -1942,12 +1942,12 @@ var require_dom = __commonJS({
           childNodes[childNodes.length++] = newChild;
         } else {
           var child = parent.firstChild;
-          var i2 = 0;
+          var i3 = 0;
           while (child) {
-            childNodes[i2++] = child;
+            childNodes[i3++] = child;
             child = child.nextSibling;
           }
-          childNodes.length = i2;
+          childNodes.length = i3;
           delete childNodes[childNodes.length];
         }
       }
@@ -2693,8 +2693,8 @@ var require_dom = __commonJS({
     }
     CharacterData.prototype = {
       data: "",
-      substringData: function(offset, count) {
-        return this.data.substring(offset, offset + count);
+      substringData: function(offset, count2) {
+        return this.data.substring(offset, offset + count2);
       },
       appendData: function(text) {
         text = this.data + text;
@@ -2704,12 +2704,12 @@ var require_dom = __commonJS({
       insertData: function(offset, text) {
         this.replaceData(offset, 0, text);
       },
-      deleteData: function(offset, count) {
-        this.replaceData(offset, count, "");
+      deleteData: function(offset, count2) {
+        this.replaceData(offset, count2, "");
       },
-      replaceData: function(offset, count, text) {
+      replaceData: function(offset, count2, text) {
         var start = this.data.substring(0, offset);
-        var end = this.data.substring(offset + count);
+        var end = this.data.substring(offset + count2);
         text = start + text + end;
         this.nodeValue = this.data = text;
         this.length = text.length;
@@ -2827,9 +2827,9 @@ var require_dom = __commonJS({
       if (prefix === "xml" && uri === NAMESPACE.XML || uri === NAMESPACE.XMLNS) {
         return false;
       }
-      var i2 = visibleNamespaces.length;
-      while (i2--) {
-        var ns2 = visibleNamespaces[i2];
+      var i3 = visibleNamespaces.length;
+      while (i3--) {
+        var ns2 = visibleNamespaces[i3];
         if (ns2.prefix === prefix) {
           return ns2.namespace !== uri;
         }
@@ -2858,26 +2858,26 @@ var require_dom = __commonJS({
         node,
         { ns: visibleNamespaces },
         {
-          enter: function(n2, ctx) {
+          enter: function(n3, ctx) {
             var namespaces = ctx.ns;
             if (nodeFilter) {
-              n2 = nodeFilter(n2);
-              if (n2) {
-                if (typeof n2 == "string") {
-                  buf.push(n2);
+              n3 = nodeFilter(n3);
+              if (n3) {
+                if (typeof n3 == "string") {
+                  buf.push(n3);
                   return null;
                 }
               } else {
                 return null;
               }
             }
-            switch (n2.nodeType) {
+            switch (n3.nodeType) {
               case ELEMENT_NODE:
-                var attrs = n2.attributes;
+                var attrs = n3.attributes;
                 var len = attrs.length;
-                var nodeName = n2.tagName;
+                var nodeName = n3.tagName;
                 var prefixedNodeName = nodeName;
-                if (!isHTML && !n2.prefix && n2.namespaceURI) {
+                if (!isHTML && !n3.prefix && n3.namespaceURI) {
                   var defaultNS;
                   for (var ai2 = 0; ai2 < attrs.length; ai2++) {
                     if (attrs.item(ai2).name === "xmlns") {
@@ -2888,16 +2888,16 @@ var require_dom = __commonJS({
                   if (!defaultNS) {
                     for (var nsi = namespaces.length - 1; nsi >= 0; nsi--) {
                       var nsEntry = namespaces[nsi];
-                      if (nsEntry.prefix === "" && nsEntry.namespace === n2.namespaceURI) {
+                      if (nsEntry.prefix === "" && nsEntry.namespace === n3.namespaceURI) {
                         defaultNS = nsEntry.namespace;
                         break;
                       }
                     }
                   }
-                  if (defaultNS !== n2.namespaceURI) {
+                  if (defaultNS !== n3.namespaceURI) {
                     for (var nsi = namespaces.length - 1; nsi >= 0; nsi--) {
                       var nsEntry = namespaces[nsi];
-                      if (nsEntry.namespace === n2.namespaceURI) {
+                      if (nsEntry.namespace === n3.namespaceURI) {
                         if (nsEntry.prefix) {
                           prefixedNodeName = nsEntry.prefix + ":" + nodeName;
                         }
@@ -2914,8 +2914,8 @@ var require_dom = __commonJS({
                 }
                 buf.push("<", prefixedNodeName);
                 var childNamespaces = namespaces.slice();
-                for (var i2 = 0; i2 < len; i2++) {
-                  var attr = attrs.item(i2);
+                for (var i3 = 0; i3 < len; i3++) {
+                  var attr = attrs.item(i3);
                   if (attr.prefix == "xmlns") {
                     childNamespaces.push({
                       prefix: attr.localName,
@@ -2925,8 +2925,8 @@ var require_dom = __commonJS({
                     childNamespaces.push({ prefix: "", namespace: attr.value });
                   }
                 }
-                for (var i2 = 0; i2 < len; i2++) {
-                  var attr = attrs.item(i2);
+                for (var i3 = 0; i3 < len; i3++) {
+                  var attr = attrs.item(i3);
                   if (needNamespaceDefine(attr, isHTML, childNamespaces)) {
                     var attrPrefix = attr.prefix || "";
                     var uri = attr.namespaceURI;
@@ -2942,14 +2942,14 @@ var require_dom = __commonJS({
                     }
                   }
                 }
-                if (nodeName === prefixedNodeName && needNamespaceDefine(n2, isHTML, childNamespaces)) {
-                  var nodePrefix = n2.prefix || "";
-                  var uri = n2.namespaceURI;
+                if (nodeName === prefixedNodeName && needNamespaceDefine(n3, isHTML, childNamespaces)) {
+                  var nodePrefix = n3.prefix || "";
+                  var uri = n3.namespaceURI;
                   addSerializedAttribute(buf, nodePrefix ? "xmlns:" + nodePrefix : "xmlns", uri, requireWellFormed);
                   childNamespaces.push({ prefix: nodePrefix, namespace: uri });
                 }
-                var canCloseTag = !n2.firstChild;
-                if (canCloseTag && (isHTML || n2.namespaceURI === NAMESPACE.HTML)) {
+                var canCloseTag = !n3.firstChild;
+                if (canCloseTag && (isHTML || n3.namespaceURI === NAMESPACE.HTML)) {
                   canCloseTag = isHTMLVoidElement(nodeName);
                 }
                 if (canCloseTag) {
@@ -2958,7 +2958,7 @@ var require_dom = __commonJS({
                 }
                 buf.push(">");
                 if (isHTML && isHTMLRawTextElement(nodeName)) {
-                  var child = n2.firstChild;
+                  var child = n3.firstChild;
                   while (child) {
                     if (child.data) {
                       buf.push(child.data);
@@ -2973,56 +2973,56 @@ var require_dom = __commonJS({
                 return { ns: childNamespaces, tag: prefixedNodeName };
               case DOCUMENT_NODE:
               case DOCUMENT_FRAGMENT_NODE:
-                if (requireWellFormed && n2.nodeType === DOCUMENT_NODE && n2.documentElement == null) {
+                if (requireWellFormed && n3.nodeType === DOCUMENT_NODE && n3.documentElement == null) {
                   throw new DOMException2("The Document has no documentElement", DOMExceptionName.InvalidStateError);
                 }
                 return { ns: namespaces };
               case ATTRIBUTE_NODE:
-                addSerializedAttribute(buf, n2.name, n2.value, requireWellFormed);
+                addSerializedAttribute(buf, n3.name, n3.value, requireWellFormed);
                 return null;
               case TEXT_NODE:
-                if (requireWellFormed && g2.InvalidChar.test(n2.data)) {
+                if (requireWellFormed && g2.InvalidChar.test(n3.data)) {
                   throw new DOMException2(
                     "The Text node data contains characters outside the XML Char production",
                     DOMExceptionName.InvalidStateError
                   );
                 }
-                buf.push(n2.data.replace(/[<&>]/g, _xmlEncoder));
+                buf.push(n3.data.replace(/[<&>]/g, _xmlEncoder));
                 return null;
               case CDATA_SECTION_NODE:
-                if (requireWellFormed && n2.data.indexOf("]]>") !== -1) {
+                if (requireWellFormed && n3.data.indexOf("]]>") !== -1) {
                   throw new DOMException2('The CDATASection data contains "]]>"', DOMExceptionName.InvalidStateError);
                 }
                 if (splitCDATASections) {
-                  buf.push(g2.CDATA_START, n2.data.replace(/]]>/g, "]]]]><![CDATA[>"), g2.CDATA_END);
+                  buf.push(g2.CDATA_START, n3.data.replace(/]]>/g, "]]]]><![CDATA[>"), g2.CDATA_END);
                 } else {
-                  buf.push(g2.CDATA_START, n2.data, g2.CDATA_END);
+                  buf.push(g2.CDATA_START, n3.data, g2.CDATA_END);
                 }
                 return null;
               case COMMENT_NODE:
                 if (requireWellFormed) {
-                  if (g2.InvalidChar.test(n2.data)) {
+                  if (g2.InvalidChar.test(n3.data)) {
                     throw new DOMException2(
                       "The comment node data contains characters outside the XML Char production",
                       DOMExceptionName.InvalidStateError
                     );
                   }
-                  if (n2.data.indexOf("--") !== -1 || n2.data[n2.data.length - 1] === "-") {
+                  if (n3.data.indexOf("--") !== -1 || n3.data[n3.data.length - 1] === "-") {
                     throw new DOMException2(
                       'The comment node data contains "--" or ends with "-"',
                       DOMExceptionName.InvalidStateError
                     );
                   }
                 }
-                buf.push(g2.COMMENT_START, n2.data, g2.COMMENT_END);
+                buf.push(g2.COMMENT_START, n3.data, g2.COMMENT_END);
                 return null;
               case DOCUMENT_TYPE_NODE:
-                var pubid = n2.publicId;
-                var sysid = n2.systemId;
+                var pubid = n3.publicId;
+                var sysid = n3.systemId;
                 if (requireWellFormed) {
-                  if (!g2.Name_exact.test(n2.name)) {
+                  if (!g2.Name_exact.test(n3.name)) {
                     throw new DOMException2(
-                      'The doctype name "' + n2.name + '" is not a valid XML Name',
+                      'The doctype name "' + n3.name + '" is not a valid XML Name',
                       DOMExceptionName.InvalidStateError
                     );
                   }
@@ -3032,11 +3032,11 @@ var require_dom = __commonJS({
                   if (sysid && sysid !== "." && !g2.SystemLiteral_match.test(sysid)) {
                     throw new DOMException2("DocumentType systemId is not a valid SystemLiteral", DOMExceptionName.InvalidStateError);
                   }
-                  if (n2.internalSubset && n2.internalSubset.indexOf("]>") !== -1) {
+                  if (n3.internalSubset && n3.internalSubset.indexOf("]>") !== -1) {
                     throw new DOMException2('DocumentType internalSubset contains "]>"', DOMExceptionName.InvalidStateError);
                   }
                 }
-                buf.push(g2.DOCTYPE_DECL_START, " ", n2.name);
+                buf.push(g2.DOCTYPE_DECL_START, " ", n3.name);
                 if (pubid) {
                   buf.push(" ", g2.PUBLIC, " ", pubid);
                   if (sysid && sysid !== ".") {
@@ -3045,48 +3045,48 @@ var require_dom = __commonJS({
                 } else if (sysid && sysid !== ".") {
                   buf.push(" ", g2.SYSTEM, " ", sysid);
                 }
-                if (n2.internalSubset) {
-                  buf.push(" [", n2.internalSubset, "]");
+                if (n3.internalSubset) {
+                  buf.push(" [", n3.internalSubset, "]");
                 }
                 buf.push(">");
                 return null;
               case PROCESSING_INSTRUCTION_NODE:
                 if (requireWellFormed) {
-                  if (!g2.NCName_exact.test(n2.target) || n2.target.toLowerCase() === "xml") {
+                  if (!g2.NCName_exact.test(n3.target) || n3.target.toLowerCase() === "xml") {
                     throw new DOMException2(
-                      'The processing instruction target "' + n2.target + '" is not a valid XML NCName or is reserved',
+                      'The processing instruction target "' + n3.target + '" is not a valid XML NCName or is reserved',
                       DOMExceptionName.InvalidStateError
                     );
                   }
-                  if (g2.InvalidChar.test(n2.data)) {
+                  if (g2.InvalidChar.test(n3.data)) {
                     throw new DOMException2(
                       "The ProcessingInstruction data contains characters outside the XML Char production",
                       DOMExceptionName.InvalidStateError
                     );
                   }
-                  if (n2.data.indexOf("?>") !== -1) {
+                  if (n3.data.indexOf("?>") !== -1) {
                     throw new DOMException2('The ProcessingInstruction data contains "?>"', DOMExceptionName.InvalidStateError);
                   }
                 }
-                buf.push("<?", n2.target, " ", n2.data, "?>");
+                buf.push("<?", n3.target, " ", n3.data, "?>");
                 return null;
               case ENTITY_REFERENCE_NODE:
-                if (requireWellFormed && !g2.Name_exact.test(n2.nodeName)) {
+                if (requireWellFormed && !g2.Name_exact.test(n3.nodeName)) {
                   throw new DOMException2(
-                    'The entity reference name "' + n2.nodeName + '" is not a valid XML Name',
+                    'The entity reference name "' + n3.nodeName + '" is not a valid XML Name',
                     DOMExceptionName.InvalidStateError
                   );
                 }
-                buf.push("&", n2.nodeName, ";");
+                buf.push("&", n3.nodeName, ";");
                 return null;
               //case ENTITY_NODE:
               //case NOTATION_NODE:
               default:
-                buf.push("??", n2.nodeName);
+                buf.push("??", n3.nodeName);
                 return null;
             }
           },
-          exit: function(n2, childCtx) {
+          exit: function(n3, childCtx) {
             if (childCtx && childCtx.tag) {
               buf.push("</", childCtx.tag, ">");
             }
@@ -3117,12 +3117,12 @@ var require_dom = __commonJS({
       walkDOM(node, null, {
         enter: function(srcNode, destParent) {
           var destNode = new srcNode.constructor(PDC);
-          for (var n2 in srcNode) {
-            if (hasOwn(srcNode, n2)) {
-              var v2 = srcNode[n2];
+          for (var n3 in srcNode) {
+            if (hasOwn(srcNode, n3)) {
+              var v2 = srcNode[n3];
               if (typeof v2 != "object") {
-                if (v2 != destNode[n2]) {
-                  destNode[n2] = v2;
+                if (v2 != destNode[n3]) {
+                  destNode[n3] = v2;
                 }
               }
             }
@@ -3138,8 +3138,8 @@ var require_dom = __commonJS({
               var attrs2 = destNode.attributes = new NamedNodeMap();
               var len = attrs.length;
               attrs2._ownerElement = destNode;
-              for (var i2 = 0; i2 < len; i2++) {
-                destNode.setAttributeNode(cloneNode(doc, attrs.item(i2), true));
+              for (var i3 = 0; i3 < len; i3++) {
+                destNode.setAttributeNode(cloneNode(doc, attrs.item(i3), true));
               }
               break;
             case ATTRIBUTE_NODE:
@@ -3182,14 +3182,14 @@ var require_dom = __commonJS({
             if (this.nodeType === ELEMENT_NODE || this.nodeType === DOCUMENT_FRAGMENT_NODE) {
               var buf = [];
               walkDOM(this, null, {
-                enter: function(n2) {
-                  if (n2.nodeType === ELEMENT_NODE || n2.nodeType === DOCUMENT_FRAGMENT_NODE) {
+                enter: function(n3) {
+                  if (n3.nodeType === ELEMENT_NODE || n3.nodeType === DOCUMENT_FRAGMENT_NODE) {
                     return true;
                   }
-                  if (n2.nodeType === PROCESSING_INSTRUCTION_NODE || n2.nodeType === COMMENT_NODE) {
+                  if (n3.nodeType === PROCESSING_INSTRUCTION_NODE || n3.nodeType === COMMENT_NODE) {
                     return null;
                   }
-                  buf.push(n2.nodeValue);
+                  buf.push(n3.nodeValue);
                 }
               });
               return buf.join("");
@@ -5469,16 +5469,16 @@ var require_sax = __commonJS({
           return String.fromCharCode(code);
         }
       }
-      function entityReplacer(a3) {
-        var complete = a3[a3.length - 1] === ";" ? a3 : a3 + ";";
-        if (!isHTML && complete !== a3) {
+      function entityReplacer(a4) {
+        var complete = a4[a4.length - 1] === ";" ? a4 : a4 + ";";
+        if (!isHTML && complete !== a4) {
           errorHandler.error("EntityRef: expecting ;");
-          return a3;
+          return a4;
         }
         var match = g2.Reference.exec(complete);
         if (!match || match[0].length !== complete.length) {
-          errorHandler.error("entity not matching Reference production: " + a3);
-          return a3;
+          errorHandler.error("entity not matching Reference production: " + a4);
+          return a4;
         }
         var k2 = complete.slice(1, -1);
         if (hasOwn(entityMap, k2)) {
@@ -5486,8 +5486,8 @@ var require_sax = __commonJS({
         } else if (k2.charAt(0) === "#") {
           return fixedFromCharCode(parseInt(k2.substring(1).replace("x", "0x")));
         } else {
-          errorHandler.error("entity not found:" + a3);
-          return a3;
+          errorHandler.error("entity not found:" + a4);
+          return a4;
         }
       }
       function appendText(end2) {
@@ -5614,10 +5614,10 @@ var require_sax = __commonJS({
               }
               if (locator && len) {
                 var locator2 = copyLocator(locator, {});
-                for (var i2 = 0; i2 < len; i2++) {
-                  var a2 = el2[i2];
-                  position(a2.offset);
-                  a2.locator = copyLocator(locator, {});
+                for (var i3 = 0; i3 < len; i3++) {
+                  var a3 = el2[i3];
+                  position(a3.offset);
+                  a3.locator = copyLocator(locator, {});
                 }
                 domBuilder.locator = locator2;
                 if (appendElement(el2, domBuilder, currentNSMap)) {
@@ -5679,11 +5679,11 @@ var require_sax = __commonJS({
       var p2 = ++start;
       var s2 = S_TAG;
       while (true) {
-        var c2 = source.charAt(p2);
-        if (s2 === S_TAG && c2 === "<") {
+        var c4 = source.charAt(p2);
+        if (s2 === S_TAG && c4 === "<") {
           throw new Error("unexpected < in tag name: " + source.slice(start, p2));
         }
-        switch (c2) {
+        switch (c4) {
           case "=":
             if (s2 === S_ATTR) {
               attrName = source.slice(start, p2);
@@ -5702,18 +5702,18 @@ var require_sax = __commonJS({
                 attrName = source.slice(start, p2);
               }
               start = p2 + 1;
-              p2 = source.indexOf(c2, start);
+              p2 = source.indexOf(c4, start);
               if (p2 > 0) {
                 value = source.slice(start, p2);
                 addAttribute(attrName, value, start - 1);
                 s2 = S_ATTR_END;
               } else {
-                throw new Error("attribute value no end '" + c2 + "' match");
+                throw new Error("attribute value no end '" + c4 + "' match");
               }
             } else if (s2 == S_ATTR_NOQUOT_VALUE) {
               value = source.slice(start, p2);
               addAttribute(attrName, value, start);
-              errorHandler.warning('attribute "' + attrName + '" missed start quot(' + c2 + ")!!");
+              errorHandler.warning('attribute "' + attrName + '" missed start quot(' + c4 + ")!!");
               start = p2 + 1;
               s2 = S_ATTR_END;
             } else {
@@ -5785,9 +5785,9 @@ var require_sax = __commonJS({
             return p2;
           /*xml space '\x20' | #x9 | #xD | #xA; */
           case "\x80":
-            c2 = " ";
+            c4 = " ";
           default:
-            if (c2 <= " ") {
+            if (c4 <= " ") {
               switch (s2) {
                 case S_TAG:
                   el2.setTagName(source.slice(start, p2));
@@ -5839,14 +5839,14 @@ var require_sax = __commonJS({
     function appendElement(el2, domBuilder, currentNSMap) {
       var tagName = el2.tagName;
       var localNSMap = null;
-      var i2 = el2.length;
-      while (i2--) {
-        var a2 = el2[i2];
-        var qName = a2.qName;
-        var value = a2.value;
+      var i3 = el2.length;
+      while (i3--) {
+        var a3 = el2[i3];
+        var qName = a3.qName;
+        var value = a3.value;
         var nsp = qName.indexOf(":");
         if (nsp > 0) {
-          var prefix = a2.prefix = qName.slice(0, nsp);
+          var prefix = a3.prefix = qName.slice(0, nsp);
           var localName = qName.slice(nsp + 1);
           var nsPrefix = prefix === "xmlns" && localName;
         } else {
@@ -5854,26 +5854,26 @@ var require_sax = __commonJS({
           prefix = null;
           nsPrefix = qName === "xmlns" && "";
         }
-        a2.localName = localName;
+        a3.localName = localName;
         if (nsPrefix !== false) {
           if (localNSMap == null) {
             localNSMap = /* @__PURE__ */ Object.create(null);
             currentNSMap = Object.create(currentNSMap);
           }
           currentNSMap[nsPrefix] = localNSMap[nsPrefix] = value;
-          a2.uri = NAMESPACE.XMLNS;
+          a3.uri = NAMESPACE.XMLNS;
           domBuilder.startPrefixMapping(nsPrefix, value);
         }
       }
-      var i2 = el2.length;
-      while (i2--) {
-        a2 = el2[i2];
-        if (a2.prefix) {
-          if (a2.prefix === "xml") {
-            a2.uri = NAMESPACE.XML;
+      var i3 = el2.length;
+      while (i3--) {
+        a3 = el2[i3];
+        if (a3.prefix) {
+          if (a3.prefix === "xml") {
+            a3.uri = NAMESPACE.XML;
           }
-          if (a2.prefix !== "xmlns") {
-            a2.uri = currentNSMap[a2.prefix];
+          if (a3.prefix !== "xmlns") {
+            a3.uri = currentNSMap[a3.prefix];
           }
         }
       }
@@ -5922,27 +5922,27 @@ var require_sax = __commonJS({
       return elStartEnd + 1;
     }
     function _copy(source, target) {
-      for (var n2 in source) {
-        if (hasOwn(source, n2)) {
-          target[n2] = source[n2];
+      for (var n3 in source) {
+        if (hasOwn(source, n3)) {
+          target[n3] = source[n3];
         }
       }
     }
     function parseUtils(source, start) {
       var index = start;
-      function char(n2) {
-        n2 = n2 || 0;
-        return source.charAt(index + n2);
+      function char(n3) {
+        n3 = n3 || 0;
+        return source.charAt(index + n3);
       }
-      function skip(n2) {
-        n2 = n2 || 1;
-        index += n2;
+      function skip(n3) {
+        n3 = n3 || 1;
+        index += n3;
       }
       function skipBlanks() {
         var blanks = 0;
         while (index < source.length) {
-          var c2 = char();
-          if (c2 !== " " && c2 !== "\n" && c2 !== "	" && c2 !== "\r") {
+          var c4 = char();
+          if (c4 !== " " && c4 !== "\n" && c4 !== "	" && c4 !== "\r") {
             return blanks;
           }
           blanks++;
@@ -6171,20 +6171,20 @@ var require_sax = __commonJS({
         this[this.length++] = { qName, value, offset };
       },
       length: 0,
-      getLocalName: function(i2) {
-        return this[i2].localName;
+      getLocalName: function(i3) {
+        return this[i3].localName;
       },
-      getLocator: function(i2) {
-        return this[i2].locator;
+      getLocator: function(i3) {
+        return this[i3].locator;
       },
-      getQName: function(i2) {
-        return this[i2].qName;
+      getQName: function(i3) {
+        return this[i3].qName;
       },
-      getURI: function(i2) {
-        return this[i2].uri;
+      getURI: function(i3) {
+        return this[i3].uri;
       },
-      getValue: function(i2) {
-        return this[i2].value;
+      getValue: function(i3) {
+        return this[i3].value;
       }
       //	,getIndex:function(uri, localName)){
       //		if(localName){
@@ -6311,12 +6311,12 @@ var require_dom_parser = __commonJS({
         appendElement(this, el2);
         this.currentElement = el2;
         this.locator && position(this.locator, el2);
-        for (var i2 = 0; i2 < len; i2++) {
-          var namespaceURI = attrs.getURI(i2);
-          var value = attrs.getValue(i2);
-          var qName = attrs.getQName(i2);
+        for (var i3 = 0; i3 < len; i3++) {
+          var namespaceURI = attrs.getURI(i3);
+          var value = attrs.getValue(i3);
+          var qName = attrs.getQName(i3);
           var attr = doc.createAttributeNS(namespaceURI, qName);
-          this.locator && position(attrs.getLocator(i2), attr);
+          this.locator && position(attrs.getLocator(i3), attr);
           attr.value = attr.nodeValue = value;
           el2.setAttributeNode(attr);
         }
@@ -6519,14 +6519,14 @@ var require_lib = __commonJS({
 var require_Utility = __commonJS({
   "node_modules/xmlbuilder/lib/Utility.js"(exports, module) {
     (function() {
-      var assign, getValue, isArray, isEmpty, isFunction, isObject, isPlainObject, hasProp = {}.hasOwnProperty;
+      var assign, getValue, isArray, isEmpty, isFunction, isObject2, isPlainObject2, hasProp = {}.hasOwnProperty;
       assign = function(target, ...sources) {
-        var i2, key, len, source;
+        var i3, key, len, source;
         if (isFunction(Object.assign)) {
           Object.assign.apply(null, arguments);
         } else {
-          for (i2 = 0, len = sources.length; i2 < len; i2++) {
-            source = sources[i2];
+          for (i3 = 0, len = sources.length; i3 < len; i3++) {
+            source = sources[i3];
             if (source != null) {
               for (key in source) {
                 if (!hasProp.call(source, key)) continue;
@@ -6540,7 +6540,7 @@ var require_Utility = __commonJS({
       isFunction = function(val) {
         return !!val && Object.prototype.toString.call(val) === "[object Function]";
       };
-      isObject = function(val) {
+      isObject2 = function(val) {
         var ref;
         return !!val && ((ref = typeof val) === "function" || ref === "object");
       };
@@ -6563,9 +6563,9 @@ var require_Utility = __commonJS({
           return true;
         }
       };
-      isPlainObject = function(val) {
+      isPlainObject2 = function(val) {
         var ctor, proto;
-        return isObject(val) && (proto = Object.getPrototypeOf(val)) && (ctor = proto.constructor) && typeof ctor === "function" && ctor instanceof ctor && Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object);
+        return isObject2(val) && (proto = Object.getPrototypeOf(val)) && (ctor = proto.constructor) && typeof ctor === "function" && ctor instanceof ctor && Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object);
       };
       getValue = function(obj) {
         if (isFunction(obj.valueOf)) {
@@ -6576,10 +6576,10 @@ var require_Utility = __commonJS({
       };
       module.exports.assign = assign;
       module.exports.isFunction = isFunction;
-      module.exports.isObject = isObject;
+      module.exports.isObject = isObject2;
       module.exports.isArray = isArray;
       module.exports.isEmpty = isEmpty;
-      module.exports.isPlainObject = isPlainObject;
+      module.exports.isPlainObject = isPlainObject2;
       module.exports.getValue = getValue;
     }).call(exports);
   }
@@ -6961,8 +6961,8 @@ var require_XMLNamedNodeMap = __commonJS({
 var require_XMLElement = __commonJS({
   "node_modules/xmlbuilder/lib/XMLElement.js"(exports, module) {
     (function() {
-      var NodeType, XMLAttribute, XMLElement, XMLNamedNodeMap, XMLNode, getValue, isFunction, isObject, hasProp = {}.hasOwnProperty;
-      ({ isObject, isFunction, getValue } = require_Utility());
+      var NodeType, XMLAttribute, XMLElement, XMLNamedNodeMap, XMLNode, getValue, isFunction, isObject2, hasProp = {}.hasOwnProperty;
+      ({ isObject: isObject2, isFunction, getValue } = require_Utility());
       XMLNode = require_XMLNode();
       NodeType = require_NodeType();
       XMLAttribute = require_XMLAttribute();
@@ -7033,7 +7033,7 @@ var require_XMLElement = __commonJS({
             if (name != null) {
               name = getValue(name);
             }
-            if (isObject(name)) {
+            if (isObject2(name)) {
               for (attName in name) {
                 if (!hasProp.call(name, attName)) continue;
                 attValue = name[attName];
@@ -7162,7 +7162,7 @@ var require_XMLElement = __commonJS({
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
           isEqualNode(node) {
-            var i2, j2, ref;
+            var i3, j2, ref;
             if (!super.isEqualNode(node)) {
               return false;
             }
@@ -7178,8 +7178,8 @@ var require_XMLElement = __commonJS({
             if (node.attribs.length !== this.attribs.length) {
               return false;
             }
-            for (i2 = j2 = 0, ref = this.attribs.length - 1; 0 <= ref ? j2 <= ref : j2 >= ref; i2 = 0 <= ref ? ++j2 : --j2) {
-              if (!this.attribs[i2].isEqualNode(node.attribs[i2])) {
+            for (i3 = j2 = 0, ref = this.attribs.length - 1; 0 <= ref ? j2 <= ref : j2 >= ref; i3 = 0 <= ref ? ++j2 : --j2) {
+              if (!this.attribs[i3].isEqualNode(node.attribs[i3])) {
                 return false;
               }
             }
@@ -7254,7 +7254,7 @@ var require_XMLCharacterData = __commonJS({
             return Object.create(this);
           }
           // DOM level 1 functions to be implemented later
-          substringData(offset, count) {
+          substringData(offset, count2) {
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
           appendData(arg) {
@@ -7263,10 +7263,10 @@ var require_XMLCharacterData = __commonJS({
           insertData(offset, arg) {
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
-          deleteData(offset, count) {
+          deleteData(offset, count2) {
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
-          replaceData(offset, count, arg) {
+          replaceData(offset, count2, arg) {
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
           isEqualNode(node) {
@@ -7383,8 +7383,8 @@ var require_XMLComment = __commonJS({
 var require_XMLDeclaration = __commonJS({
   "node_modules/xmlbuilder/lib/XMLDeclaration.js"(exports, module) {
     (function() {
-      var NodeType, XMLDeclaration, XMLNode, isObject;
-      ({ isObject } = require_Utility());
+      var NodeType, XMLDeclaration, XMLNode, isObject2;
+      ({ isObject: isObject2 } = require_Utility());
       XMLNode = require_XMLNode();
       NodeType = require_NodeType();
       module.exports = XMLDeclaration = class XMLDeclaration extends XMLNode {
@@ -7395,7 +7395,7 @@ var require_XMLDeclaration = __commonJS({
         // `standalone` standalone document declaration: true or false
         constructor(parent, version, encoding, standalone) {
           super(parent);
-          if (isObject(version)) {
+          if (isObject2(version)) {
             ({ version, encoding, standalone } = version);
           }
           if (!version) {
@@ -7489,8 +7489,8 @@ var require_XMLDTDAttList = __commonJS({
 var require_XMLDTDEntity = __commonJS({
   "node_modules/xmlbuilder/lib/XMLDTDEntity.js"(exports, module) {
     (function() {
-      var NodeType, XMLDTDEntity, XMLNode, isObject;
-      ({ isObject } = require_Utility());
+      var NodeType, XMLDTDEntity, XMLNode, isObject2;
+      ({ isObject: isObject2 } = require_Utility());
       XMLNode = require_XMLNode();
       NodeType = require_NodeType();
       module.exports = XMLDTDEntity = (function() {
@@ -7515,7 +7515,7 @@ var require_XMLDTDEntity = __commonJS({
             this.pe = !!pe2;
             this.name = this.stringify.name(name);
             this.type = NodeType.EntityDeclaration;
-            if (!isObject(value)) {
+            if (!isObject2(value)) {
               this.value = this.stringify.dtdEntityValue(value);
               this.internal = true;
             } else {
@@ -7688,8 +7688,8 @@ var require_XMLDTDNotation = __commonJS({
 var require_XMLDocType = __commonJS({
   "node_modules/xmlbuilder/lib/XMLDocType.js"(exports, module) {
     (function() {
-      var NodeType, XMLDTDAttList, XMLDTDElement, XMLDTDEntity, XMLDTDNotation, XMLDocType, XMLNamedNodeMap, XMLNode, isObject;
-      ({ isObject } = require_Utility());
+      var NodeType, XMLDTDAttList, XMLDTDElement, XMLDTDEntity, XMLDTDNotation, XMLDocType, XMLNamedNodeMap, XMLNode, isObject2;
+      ({ isObject: isObject2 } = require_Utility());
       XMLNode = require_XMLNode();
       NodeType = require_NodeType();
       XMLDTDAttList = require_XMLDTDAttList();
@@ -7704,13 +7704,13 @@ var require_XMLDocType = __commonJS({
           // `pubID` public identifier of the external subset
           // `sysID` system identifier of the external subset
           constructor(parent, pubID, sysID) {
-            var child, i2, len, ref;
+            var child, i3, len, ref;
             super(parent);
             this.type = NodeType.DocType;
             if (parent.children) {
               ref = parent.children;
-              for (i2 = 0, len = ref.length; i2 < len; i2++) {
-                child = ref[i2];
+              for (i3 = 0, len = ref.length; i3 < len; i3++) {
+                child = ref[i3];
                 if (child.type === NodeType.Element) {
                   this.name = child.name;
                   break;
@@ -7718,7 +7718,7 @@ var require_XMLDocType = __commonJS({
               }
             }
             this.documentObject = parent;
-            if (isObject(pubID)) {
+            if (isObject2(pubID)) {
               ({ pubID, sysID } = pubID);
             }
             if (sysID == null) {
@@ -7834,11 +7834,11 @@ var require_XMLDocType = __commonJS({
         ;
         Object.defineProperty(XMLDocType2.prototype, "entities", {
           get: function() {
-            var child, i2, len, nodes, ref;
+            var child, i3, len, nodes, ref;
             nodes = {};
             ref = this.children;
-            for (i2 = 0, len = ref.length; i2 < len; i2++) {
-              child = ref[i2];
+            for (i3 = 0, len = ref.length; i3 < len; i3++) {
+              child = ref[i3];
               if (child.type === NodeType.EntityDeclaration && !child.pe) {
                 nodes[child.name] = child;
               }
@@ -7848,11 +7848,11 @@ var require_XMLDocType = __commonJS({
         });
         Object.defineProperty(XMLDocType2.prototype, "notations", {
           get: function() {
-            var child, i2, len, nodes, ref;
+            var child, i3, len, nodes, ref;
             nodes = {};
             ref = this.children;
-            for (i2 = 0, len = ref.length; i2 < len; i2++) {
-              child = ref[i2];
+            for (i3 = 0, len = ref.length; i3 < len; i3++) {
+              child = ref[i3];
               if (child.type === NodeType.NotationDeclaration) {
                 nodes[child.name] = child;
               }
@@ -8126,8 +8126,8 @@ var require_DocumentPosition = __commonJS({
 var require_XMLNode = __commonJS({
   "node_modules/xmlbuilder/lib/XMLNode.js"(exports, module) {
     (function() {
-      var DocumentPosition, NodeType, XMLCData, XMLComment, XMLDeclaration, XMLDocType, XMLDummy, XMLElement, XMLNamedNodeMap, XMLNode, XMLNodeList, XMLProcessingInstruction, XMLRaw, XMLText, getValue, isEmpty, isFunction, isObject, hasProp = {}.hasOwnProperty, splice = [].splice;
-      ({ isObject, isFunction, isEmpty, getValue } = require_Utility());
+      var DocumentPosition, NodeType, XMLCData, XMLComment, XMLDeclaration, XMLDocType, XMLDummy, XMLElement, XMLNamedNodeMap, XMLNode, XMLNodeList, XMLProcessingInstruction, XMLRaw, XMLText, getValue, isEmpty, isFunction, isObject2, hasProp = {}.hasOwnProperty, splice = [].splice;
+      ({ isObject: isObject2, isFunction, isEmpty, getValue } = require_Utility());
       XMLElement = null;
       XMLCData = null;
       XMLComment = null;
@@ -8201,7 +8201,7 @@ var require_XMLNode = __commonJS({
               attributes = {};
             }
             attributes = getValue(attributes);
-            if (!isObject(attributes)) {
+            if (!isObject2(attributes)) {
               [text, attributes] = [attributes, text];
             }
             if (name != null) {
@@ -8214,7 +8214,7 @@ var require_XMLNode = __commonJS({
               }
             } else if (isFunction(name)) {
               lastChild = this.element(name.apply());
-            } else if (isObject(name)) {
+            } else if (isObject2(name)) {
               for (key in name) {
                 if (!hasProp.call(name, key)) continue;
                 val = name[key];
@@ -8225,7 +8225,7 @@ var require_XMLNode = __commonJS({
                   lastChild = this.attribute(key.substr(this.stringify.convertAttKey.length), val);
                 } else if (!this.options.separateArrayItems && Array.isArray(val) && isEmpty(val)) {
                   lastChild = this.dummy();
-                } else if (isObject(val) && isEmpty(val)) {
+                } else if (isObject2(val) && isEmpty(val)) {
                   lastChild = this.element(key);
                 } else if (!this.options.keepNullNodes && val == null) {
                   lastChild = this.dummy();
@@ -8236,7 +8236,7 @@ var require_XMLNode = __commonJS({
                     childNode[key] = item;
                     lastChild = this.element(childNode);
                   }
-                } else if (isObject(val)) {
+                } else if (isObject2(val)) {
                   if (!this.options.ignoreDecorators && this.stringify.convertTextKey && key.indexOf(this.stringify.convertTextKey) === 0) {
                     lastChild = this.element(val);
                   } else {
@@ -8274,14 +8274,14 @@ var require_XMLNode = __commonJS({
           // `attributes` an object containing name/value pairs of attributes
           // `text` element text
           insertBefore(name, attributes, text) {
-            var child, i2, newChild, refChild, removed;
+            var child, i3, newChild, refChild, removed;
             if (name != null ? name.type : void 0) {
               newChild = name;
               refChild = attributes;
               newChild.setParent(this);
               if (refChild) {
-                i2 = children.indexOf(refChild);
-                removed = children.splice(i2);
+                i3 = children.indexOf(refChild);
+                removed = children.splice(i3);
                 children.push(newChild);
                 Array.prototype.push.apply(children, removed);
               } else {
@@ -8292,8 +8292,8 @@ var require_XMLNode = __commonJS({
               if (this.isRoot) {
                 throw new Error("Cannot insert elements at root level. " + this.debugInfo(name));
               }
-              i2 = this.parent.children.indexOf(this);
-              removed = this.parent.children.splice(i2);
+              i3 = this.parent.children.indexOf(this);
+              removed = this.parent.children.splice(i3);
               child = this.parent.element(name, attributes, text);
               Array.prototype.push.apply(this.parent.children, removed);
               return child;
@@ -8304,24 +8304,24 @@ var require_XMLNode = __commonJS({
           // `attributes` an object containing name/value pairs of attributes
           // `text` element text
           insertAfter(name, attributes, text) {
-            var child, i2, removed;
+            var child, i3, removed;
             if (this.isRoot) {
               throw new Error("Cannot insert elements at root level. " + this.debugInfo(name));
             }
-            i2 = this.parent.children.indexOf(this);
-            removed = this.parent.children.splice(i2 + 1);
+            i3 = this.parent.children.indexOf(this);
+            removed = this.parent.children.splice(i3 + 1);
             child = this.parent.element(name, attributes, text);
             Array.prototype.push.apply(this.parent.children, removed);
             return child;
           }
           // Deletes a child element node
           remove() {
-            var i2, ref1;
+            var i3, ref1;
             if (this.isRoot) {
               throw new Error("Cannot remove the root element. " + this.debugInfo());
             }
-            i2 = this.parent.children.indexOf(this);
-            splice.apply(this.parent.children, [i2, i2 - i2 + 1].concat(ref1 = [])), ref1;
+            i3 = this.parent.children.indexOf(this);
+            splice.apply(this.parent.children, [i3, i3 - i3 + 1].concat(ref1 = [])), ref1;
             return this.parent;
           }
           // Creates a node
@@ -8335,7 +8335,7 @@ var require_XMLNode = __commonJS({
             }
             attributes || (attributes = {});
             attributes = getValue(attributes);
-            if (!isObject(attributes)) {
+            if (!isObject2(attributes)) {
               [text, attributes] = [attributes, text];
             }
             child = new XMLElement(this, name, attributes);
@@ -8349,7 +8349,7 @@ var require_XMLNode = __commonJS({
           // `value` element text
           text(value) {
             var child;
-            if (isObject(value)) {
+            if (isObject2(value)) {
               this.element(value);
             }
             child = new XMLText(this, value);
@@ -8375,9 +8375,9 @@ var require_XMLNode = __commonJS({
           // Creates a comment node before the current node
           // `value` comment text
           commentBefore(value) {
-            var child, i2, removed;
-            i2 = this.parent.children.indexOf(this);
-            removed = this.parent.children.splice(i2);
+            var child, i3, removed;
+            i3 = this.parent.children.indexOf(this);
+            removed = this.parent.children.splice(i3);
             child = this.parent.comment(value);
             Array.prototype.push.apply(this.parent.children, removed);
             return this;
@@ -8385,9 +8385,9 @@ var require_XMLNode = __commonJS({
           // Creates a comment node after the current node
           // `value` comment text
           commentAfter(value) {
-            var child, i2, removed;
-            i2 = this.parent.children.indexOf(this);
-            removed = this.parent.children.splice(i2 + 1);
+            var child, i3, removed;
+            i3 = this.parent.children.indexOf(this);
+            removed = this.parent.children.splice(i3 + 1);
             child = this.parent.comment(value);
             Array.prototype.push.apply(this.parent.children, removed);
             return this;
@@ -8422,7 +8422,7 @@ var require_XMLNode = __commonJS({
                 insTarget = target[j2];
                 this.instruction(insTarget);
               }
-            } else if (isObject(target)) {
+            } else if (isObject2(target)) {
               for (insTarget in target) {
                 if (!hasProp.call(target, insTarget)) continue;
                 insValue = target[insTarget];
@@ -8441,9 +8441,9 @@ var require_XMLNode = __commonJS({
           // `target` instruction target
           // `value` instruction value
           instructionBefore(target, value) {
-            var child, i2, removed;
-            i2 = this.parent.children.indexOf(this);
-            removed = this.parent.children.splice(i2);
+            var child, i3, removed;
+            i3 = this.parent.children.indexOf(this);
+            removed = this.parent.children.splice(i3);
             child = this.parent.instruction(target, value);
             Array.prototype.push.apply(this.parent.children, removed);
             return this;
@@ -8452,9 +8452,9 @@ var require_XMLNode = __commonJS({
           // `target` instruction target
           // `value` instruction value
           instructionAfter(target, value) {
-            var child, i2, removed;
-            i2 = this.parent.children.indexOf(this);
-            removed = this.parent.children.splice(i2 + 1);
+            var child, i3, removed;
+            i3 = this.parent.children.indexOf(this);
+            removed = this.parent.children.splice(i3 + 1);
             child = this.parent.instruction(target, value);
             Array.prototype.push.apply(this.parent.children, removed);
             return this;
@@ -8480,22 +8480,22 @@ var require_XMLNode = __commonJS({
           // `pubID` the public identifier of the external subset
           // `sysID` the system identifier of the external subset
           dtd(pubID, sysID) {
-            var child, doc, doctype, i2, j2, k2, len, len1, ref1, ref2;
+            var child, doc, doctype, i3, j2, k2, len, len1, ref1, ref2;
             doc = this.document();
             doctype = new XMLDocType(doc, pubID, sysID);
             ref1 = doc.children;
-            for (i2 = j2 = 0, len = ref1.length; j2 < len; i2 = ++j2) {
-              child = ref1[i2];
+            for (i3 = j2 = 0, len = ref1.length; j2 < len; i3 = ++j2) {
+              child = ref1[i3];
               if (child.type === NodeType.DocType) {
-                doc.children[i2] = doctype;
+                doc.children[i3] = doctype;
                 return doctype;
               }
             }
             ref2 = doc.children;
-            for (i2 = k2 = 0, len1 = ref2.length; k2 < len1; i2 = ++k2) {
-              child = ref2[i2];
+            for (i3 = k2 = 0, len1 = ref2.length; k2 < len1; i3 = ++k2) {
+              child = ref2[i3];
               if (child.isRoot) {
-                doc.children.splice(i2, 0, doctype);
+                doc.children.splice(i3, 0, doctype);
                 return doctype;
               }
             }
@@ -8541,21 +8541,21 @@ var require_XMLNode = __commonJS({
           }
           // Gets the previous node
           prev() {
-            var i2;
-            i2 = this.parent.children.indexOf(this);
-            if (i2 < 1) {
+            var i3;
+            i3 = this.parent.children.indexOf(this);
+            if (i3 < 1) {
               throw new Error("Already at the first node. " + this.debugInfo());
             }
-            return this.parent.children[i2 - 1];
+            return this.parent.children[i3 - 1];
           }
           // Gets the next node
           next() {
-            var i2;
-            i2 = this.parent.children.indexOf(this);
-            if (i2 === -1 || i2 === this.parent.children.length - 1) {
+            var i3;
+            i3 = this.parent.children.indexOf(this);
+            if (i3 === -1 || i3 === this.parent.children.length - 1) {
               throw new Error("Already at the last node. " + this.debugInfo());
             }
-            return this.parent.children[i2 + 1];
+            return this.parent.children[i3 + 1];
           }
           // Imports cloned root from another XML document
           // `doc` the XML document to insert nodes from
@@ -8729,15 +8729,15 @@ var require_XMLNode = __commonJS({
             throw new Error("This DOM method is not implemented." + this.debugInfo());
           }
           isEqualNode(node) {
-            var i2, j2, ref1;
+            var i3, j2, ref1;
             if (node.nodeType !== this.nodeType) {
               return false;
             }
             if (node.children.length !== this.children.length) {
               return false;
             }
-            for (i2 = j2 = 0, ref1 = this.children.length - 1; 0 <= ref1 ? j2 <= ref1 : j2 >= ref1; i2 = 0 <= ref1 ? ++j2 : --j2) {
-              if (!this.children[i2].isEqualNode(node.children[i2])) {
+            for (i3 = j2 = 0, ref1 = this.children.length - 1; 0 <= ref1 ? j2 <= ref1 : j2 >= ref1; i3 = 0 <= ref1 ? ++j2 : --j2) {
+              if (!this.children[i3].isEqualNode(node.children[i3])) {
                 return false;
               }
             }
@@ -8883,16 +8883,16 @@ var require_XMLNode = __commonJS({
         });
         Object.defineProperty(XMLNode2.prototype, "previousSibling", {
           get: function() {
-            var i2;
-            i2 = this.parent.children.indexOf(this);
-            return this.parent.children[i2 - 1] || null;
+            var i3;
+            i3 = this.parent.children.indexOf(this);
+            return this.parent.children[i3 - 1] || null;
           }
         });
         Object.defineProperty(XMLNode2.prototype, "nextSibling", {
           get: function() {
-            var i2;
-            i2 = this.parent.children.indexOf(this);
-            return this.parent.children[i2 + 1] || null;
+            var i3;
+            i3 = this.parent.children.indexOf(this);
+            return this.parent.children[i3 + 1] || null;
           }
         });
         Object.defineProperty(XMLNode2.prototype, "ownerDocument", {
@@ -9324,7 +9324,7 @@ var require_XMLWriterBase = __commonJS({
           return r2;
         }
         docType(node, options, level) {
-          var child, i2, len1, r2, ref;
+          var child, i3, len1, r2, ref;
           level || (level = 0);
           this.openNode(node, options, level);
           options.state = WriterState.OpenTag;
@@ -9340,8 +9340,8 @@ var require_XMLWriterBase = __commonJS({
             r2 += this.endline(node, options, level);
             options.state = WriterState.InsideTag;
             ref = node.children;
-            for (i2 = 0, len1 = ref.length; i2 < len1; i2++) {
-              child = ref[i2];
+            for (i3 = 0, len1 = ref.length; i3 < len1; i3++) {
+              child = ref[i3];
               r2 += this.writeChildNode(child, options, level + 1);
             }
             options.state = WriterState.CloseTag;
@@ -9355,7 +9355,7 @@ var require_XMLWriterBase = __commonJS({
           return r2;
         }
         element(node, options, level) {
-          var att, attLen, child, childNodeCount, firstChildNode, i2, j2, len, len1, len2, name, prettySuppressed, r2, ratt, ref, ref1, ref2, ref3, rline;
+          var att, attLen, child, childNodeCount, firstChildNode, i3, j2, len, len1, len2, name, prettySuppressed, r2, ratt, ref, ref1, ref2, ref3, rline;
           level || (level = 0);
           prettySuppressed = false;
           this.openNode(node, options, level);
@@ -9413,8 +9413,8 @@ var require_XMLWriterBase = __commonJS({
           } else {
             if (options.dontPrettyTextNodes) {
               ref2 = node.children;
-              for (i2 = 0, len1 = ref2.length; i2 < len1; i2++) {
-                child = ref2[i2];
+              for (i3 = 0, len1 = ref2.length; i3 < len1; i3++) {
+                child = ref2[i3];
                 if ((child.type === NodeType.Text || child.type === NodeType.Raw || child.type === NodeType.CData) && child.value != null) {
                   options.suppressPrettyCount++;
                   prettySuppressed = true;
@@ -9627,12 +9627,12 @@ var require_XMLStringWriter = __commonJS({
           super(options);
         }
         document(doc, options) {
-          var child, i2, len, r2, ref;
+          var child, i3, len, r2, ref;
           options = this.filterOptions(options);
           r2 = "";
           ref = doc.children;
-          for (i2 = 0, len = ref.length; i2 < len; i2++) {
-            child = ref[i2];
+          for (i3 = 0, len = ref.length; i3 < len; i3++) {
+            child = ref[i3];
             r2 += this.writeChildNode(child, options, 0);
           }
           if (options.pretty && r2.slice(-options.newline.length) === options.newline) {
@@ -9649,8 +9649,8 @@ var require_XMLStringWriter = __commonJS({
 var require_XMLDocument = __commonJS({
   "node_modules/xmlbuilder/lib/XMLDocument.js"(exports, module) {
     (function() {
-      var NodeType, XMLDOMConfiguration, XMLDOMImplementation, XMLDocument, XMLNode, XMLStringWriter, XMLStringifier, isPlainObject;
-      ({ isPlainObject } = require_Utility());
+      var NodeType, XMLDOMConfiguration, XMLDOMImplementation, XMLDocument, XMLNode, XMLStringWriter, XMLStringifier, isPlainObject2;
+      ({ isPlainObject: isPlainObject2 } = require_Utility());
       XMLDOMImplementation = require_XMLDOMImplementation();
       XMLDOMConfiguration = require_XMLDOMConfiguration();
       XMLNode = require_XMLNode();
@@ -9702,7 +9702,7 @@ var require_XMLDocument = __commonJS({
             writerOptions = {};
             if (!writer) {
               writer = this.options.writer;
-            } else if (isPlainObject(writer)) {
+            } else if (isPlainObject2(writer)) {
               writerOptions = writer;
               writer = this.options.writer;
             }
@@ -9793,10 +9793,10 @@ var require_XMLDocument = __commonJS({
         });
         Object.defineProperty(XMLDocument2.prototype, "doctype", {
           get: function() {
-            var child, i2, len, ref;
+            var child, i3, len, ref;
             ref = this.children;
-            for (i2 = 0, len = ref.length; i2 < len; i2++) {
-              child = ref[i2];
+            for (i3 = 0, len = ref.length; i3 < len; i3++) {
+              child = ref[i3];
               if (child.type === NodeType.DocType) {
                 return child;
               }
@@ -9881,8 +9881,8 @@ var require_XMLDocument = __commonJS({
 var require_XMLDocumentCB = __commonJS({
   "node_modules/xmlbuilder/lib/XMLDocumentCB.js"(exports, module) {
     (function() {
-      var NodeType, WriterState, XMLAttribute, XMLCData, XMLComment, XMLDTDAttList, XMLDTDElement, XMLDTDEntity, XMLDTDNotation, XMLDeclaration, XMLDocType, XMLDocument, XMLDocumentCB, XMLElement, XMLProcessingInstruction, XMLRaw, XMLStringWriter, XMLStringifier, XMLText, getValue, isFunction, isObject, isPlainObject, hasProp = {}.hasOwnProperty;
-      ({ isObject, isFunction, isPlainObject, getValue } = require_Utility());
+      var NodeType, WriterState, XMLAttribute, XMLCData, XMLComment, XMLDTDAttList, XMLDTDElement, XMLDTDEntity, XMLDTDNotation, XMLDeclaration, XMLDocType, XMLDocument, XMLDocumentCB, XMLElement, XMLProcessingInstruction, XMLRaw, XMLStringWriter, XMLStringifier, XMLText, getValue, isFunction, isObject2, isPlainObject2, hasProp = {}.hasOwnProperty;
+      ({ isObject: isObject2, isFunction, isPlainObject: isPlainObject2, getValue } = require_Utility());
       NodeType = require_NodeType();
       XMLDocument = require_XMLDocument();
       XMLElement = require_XMLElement();
@@ -9931,7 +9931,7 @@ var require_XMLDocumentCB = __commonJS({
           writerOptions = {};
           if (!options.writer) {
             options.writer = new XMLStringWriter();
-          } else if (isPlainObject(options.writer)) {
+          } else if (isPlainObject2(options.writer)) {
             writerOptions = options.writer;
             options.writer = new XMLStringWriter();
           }
@@ -9953,7 +9953,7 @@ var require_XMLDocumentCB = __commonJS({
         // Creates a child element node from the given XMLNode
         // `node` the child node
         createChildNode(node) {
-          var att, attName, attributes, child, i2, len, ref, ref1;
+          var att, attName, attributes, child, i3, len, ref, ref1;
           switch (node.type) {
             case NodeType.CData:
               this.cdata(node.value);
@@ -9987,8 +9987,8 @@ var require_XMLDocumentCB = __commonJS({
               throw new Error("This XML node type is not supported in a JS object: " + node.constructor.name);
           }
           ref1 = node.children;
-          for (i2 = 0, len = ref1.length; i2 < len; i2++) {
-            child = ref1[i2];
+          for (i3 = 0, len = ref1.length; i3 < len; i3++) {
+            child = ref1[i3];
             this.createChildNode(child);
             if (child.type === NodeType.Element) {
               this.up();
@@ -10017,7 +10017,7 @@ var require_XMLDocumentCB = __commonJS({
             attributes = {};
           }
           attributes = getValue(attributes);
-          if (!isObject(attributes)) {
+          if (!isObject2(attributes)) {
             [text, attributes] = [attributes, text];
           }
           this.currentNode = new XMLElement(this, name, attributes);
@@ -10035,19 +10035,19 @@ var require_XMLDocumentCB = __commonJS({
         // `attributes` an object containing name/value pairs of attributes
         // `text` element text
         element(name, attributes, text) {
-          var child, i2, len, oldValidationFlag, ref, root;
+          var child, i3, len, oldValidationFlag, ref, root;
           if (this.currentNode && this.currentNode.type === NodeType.DocType) {
             this.dtdElement(...arguments);
           } else {
-            if (Array.isArray(name) || isObject(name) || isFunction(name)) {
+            if (Array.isArray(name) || isObject2(name) || isFunction(name)) {
               oldValidationFlag = this.options.noValidation;
               this.options.noValidation = true;
               root = new XMLDocument(this.options).element("TEMP_ROOT");
               root.element(name);
               this.options.noValidation = oldValidationFlag;
               ref = root.children;
-              for (i2 = 0, len = ref.length; i2 < len; i2++) {
-                child = ref[i2];
+              for (i3 = 0, len = ref.length; i3 < len; i3++) {
+                child = ref[i3];
                 this.createChildNode(child);
                 if (child.type === NodeType.Element) {
                   this.up();
@@ -10070,7 +10070,7 @@ var require_XMLDocumentCB = __commonJS({
           if (name != null) {
             name = getValue(name);
           }
-          if (isObject(name)) {
+          if (isObject2(name)) {
             for (attName in name) {
               if (!hasProp.call(name, attName)) continue;
               attValue = name[attName];
@@ -10128,7 +10128,7 @@ var require_XMLDocumentCB = __commonJS({
         // `target` instruction target
         // `value` instruction value
         instruction(target, value) {
-          var i2, insTarget, insValue, len, node;
+          var i3, insTarget, insValue, len, node;
           this.openCurrent();
           if (target != null) {
             target = getValue(target);
@@ -10137,11 +10137,11 @@ var require_XMLDocumentCB = __commonJS({
             value = getValue(value);
           }
           if (Array.isArray(target)) {
-            for (i2 = 0, len = target.length; i2 < len; i2++) {
-              insTarget = target[i2];
+            for (i3 = 0, len = target.length; i3 < len; i3++) {
+              insTarget = target[i3];
               this.instruction(insTarget);
             }
-          } else if (isObject(target)) {
+          } else if (isObject2(target)) {
             for (insTarget in target) {
               if (!hasProp.call(target, insTarget)) continue;
               insValue = target[insTarget];
@@ -10468,11 +10468,11 @@ var require_XMLStreamWriter = __commonJS({
           }
         }
         document(doc, options) {
-          var child, i2, j2, k2, len1, len2, ref, ref1, results;
+          var child, i3, j2, k2, len1, len2, ref, ref1, results;
           ref = doc.children;
-          for (i2 = j2 = 0, len1 = ref.length; j2 < len1; i2 = ++j2) {
-            child = ref[i2];
-            child.isLastRootNode = i2 === doc.children.length - 1;
+          for (i3 = j2 = 0, len1 = ref.length; j2 < len1; i3 = ++j2) {
+            child = ref[i3];
+            child.isLastRootNode = i3 === doc.children.length - 1;
           }
           options = this.filterOptions(options);
           ref1 = doc.children;
@@ -10733,13 +10733,13 @@ var require_identity = __commonJS({
 var require_visit = __commonJS({
   "node_modules/yaml/dist/visit.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove node");
     function visit(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity.isDocument(node)) {
+      if (identity3.isDocument(node)) {
         const cd2 = visit_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd2 === REMOVE)
           node.contents = null;
@@ -10749,34 +10749,34 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path) {
-      const ctrl = callVisitor(key, node, visitor, path);
-      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path, ctrl);
-        return visit_(key, ctrl, visitor, path);
+    function visit_(key, node, visitor, path10) {
+      const ctrl = callVisitor(key, node, visitor, path10);
+      if (identity3.isNode(ctrl) || identity3.isPair(ctrl)) {
+        replaceNode(key, path10, ctrl);
+        return visit_(key, ctrl, visitor, path10);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity.isCollection(node)) {
-          path = Object.freeze(path.concat(node));
-          for (let i2 = 0; i2 < node.items.length; ++i2) {
-            const ci2 = visit_(i2, node.items[i2], visitor, path);
+        if (identity3.isCollection(node)) {
+          path10 = Object.freeze(path10.concat(node));
+          for (let i3 = 0; i3 < node.items.length; ++i3) {
+            const ci2 = visit_(i3, node.items[i3], visitor, path10);
             if (typeof ci2 === "number")
-              i2 = ci2 - 1;
+              i3 = ci2 - 1;
             else if (ci2 === BREAK)
               return BREAK;
             else if (ci2 === REMOVE) {
-              node.items.splice(i2, 1);
-              i2 -= 1;
+              node.items.splice(i3, 1);
+              i3 -= 1;
             }
           }
-        } else if (identity.isPair(node)) {
-          path = Object.freeze(path.concat(node));
-          const ck = visit_("key", node.key, visitor, path);
+        } else if (identity3.isPair(node)) {
+          path10 = Object.freeze(path10.concat(node));
+          const ck = visit_("key", node.key, visitor, path10);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path);
+          const cv = visit_("value", node.value, visitor, path10);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -10787,7 +10787,7 @@ var require_visit = __commonJS({
     }
     async function visitAsync(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity.isDocument(node)) {
+      if (identity3.isDocument(node)) {
         const cd2 = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd2 === REMOVE)
           node.contents = null;
@@ -10797,34 +10797,34 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path) {
-      const ctrl = await callVisitor(key, node, visitor, path);
-      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path, ctrl);
-        return visitAsync_(key, ctrl, visitor, path);
+    async function visitAsync_(key, node, visitor, path10) {
+      const ctrl = await callVisitor(key, node, visitor, path10);
+      if (identity3.isNode(ctrl) || identity3.isPair(ctrl)) {
+        replaceNode(key, path10, ctrl);
+        return visitAsync_(key, ctrl, visitor, path10);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity.isCollection(node)) {
-          path = Object.freeze(path.concat(node));
-          for (let i2 = 0; i2 < node.items.length; ++i2) {
-            const ci2 = await visitAsync_(i2, node.items[i2], visitor, path);
+        if (identity3.isCollection(node)) {
+          path10 = Object.freeze(path10.concat(node));
+          for (let i3 = 0; i3 < node.items.length; ++i3) {
+            const ci2 = await visitAsync_(i3, node.items[i3], visitor, path10);
             if (typeof ci2 === "number")
-              i2 = ci2 - 1;
+              i3 = ci2 - 1;
             else if (ci2 === BREAK)
               return BREAK;
             else if (ci2 === REMOVE) {
-              node.items.splice(i2, 1);
-              i2 -= 1;
+              node.items.splice(i3, 1);
+              i3 -= 1;
             }
           }
-        } else if (identity.isPair(node)) {
-          path = Object.freeze(path.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path);
+        } else if (identity3.isPair(node)) {
+          path10 = Object.freeze(path10.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path10);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path);
+          const cv = await visitAsync_("value", node.value, visitor, path10);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -10851,34 +10851,34 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path) {
+    function callVisitor(key, node, visitor, path10) {
       if (typeof visitor === "function")
-        return visitor(key, node, path);
-      if (identity.isMap(node))
-        return visitor.Map?.(key, node, path);
-      if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path);
-      if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path);
-      if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path);
-      if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path);
+        return visitor(key, node, path10);
+      if (identity3.isMap(node))
+        return visitor.Map?.(key, node, path10);
+      if (identity3.isSeq(node))
+        return visitor.Seq?.(key, node, path10);
+      if (identity3.isPair(node))
+        return visitor.Pair?.(key, node, path10);
+      if (identity3.isScalar(node))
+        return visitor.Scalar?.(key, node, path10);
+      if (identity3.isAlias(node))
+        return visitor.Alias?.(key, node, path10);
       return void 0;
     }
-    function replaceNode(key, path, node) {
-      const parent = path[path.length - 1];
-      if (identity.isCollection(parent)) {
+    function replaceNode(key, path10, node) {
+      const parent = path10[path10.length - 1];
+      if (identity3.isCollection(parent)) {
         parent.items[key] = node;
-      } else if (identity.isPair(parent)) {
+      } else if (identity3.isPair(parent)) {
         if (key === "key")
           parent.key = node;
         else
           parent.value = node;
-      } else if (identity.isDocument(parent)) {
+      } else if (identity3.isDocument(parent)) {
         parent.contents = node;
       } else {
-        const pt2 = identity.isAlias(parent) ? "alias" : "scalar";
+        const pt2 = identity3.isAlias(parent) ? "alias" : "scalar";
         throw new Error(`Cannot replace node with ${pt2} parent`);
       }
     }
@@ -10891,7 +10891,7 @@ var require_visit = __commonJS({
 var require_directives = __commonJS({
   "node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var visit = require_visit();
     var escapeChars = {
       "!": "%21",
@@ -11034,10 +11034,10 @@ var require_directives = __commonJS({
         const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
         const tagEntries = Object.entries(this.tags);
         let tagNames;
-        if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
+        if (doc && tagEntries.length > 0 && identity3.isNode(doc.contents)) {
           const tags = {};
           visit.visit(doc.contents, (_key, node) => {
-            if (identity.isNode(node) && node.tag)
+            if (identity3.isNode(node) && node.tag)
               tags[node.tag] = true;
           });
           tagNames = Object.keys(tags);
@@ -11062,7 +11062,7 @@ var require_directives = __commonJS({
 var require_anchors = __commonJS({
   "node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var visit = require_visit();
     function anchorIsValid(anchor) {
       if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
@@ -11083,8 +11083,8 @@ var require_anchors = __commonJS({
       return anchors;
     }
     function findNewAnchor(prefix, exclude) {
-      for (let i2 = 1; true; ++i2) {
-        const name = `${prefix}${i2}`;
+      for (let i3 = 1; true; ++i3) {
+        const name = `${prefix}${i3}`;
         if (!exclude.has(name))
           return name;
       }
@@ -11109,7 +11109,7 @@ var require_anchors = __commonJS({
         setAnchors: () => {
           for (const source of aliasObjects) {
             const ref = sourceObjects.get(source);
-            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
+            if (typeof ref === "object" && ref.anchor && (identity3.isScalar(ref.node) || identity3.isCollection(ref.node))) {
               ref.node.anchor = ref.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
@@ -11135,13 +11135,13 @@ var require_applyReviver = __commonJS({
     function applyReviver(reviver, obj, key, val) {
       if (val && typeof val === "object") {
         if (Array.isArray(val)) {
-          for (let i2 = 0, len = val.length; i2 < len; ++i2) {
-            const v0 = val[i2];
-            const v1 = applyReviver(reviver, val, String(i2), v0);
+          for (let i3 = 0, len = val.length; i3 < len; ++i3) {
+            const v0 = val[i3];
+            const v1 = applyReviver(reviver, val, String(i3), v0);
             if (v1 === void 0)
-              delete val[i2];
+              delete val[i3];
             else if (v1 !== v0)
-              val[i2] = v1;
+              val[i3] = v1;
           }
         } else if (val instanceof Map) {
           for (const k2 of Array.from(val.keys())) {
@@ -11182,12 +11182,12 @@ var require_applyReviver = __commonJS({
 var require_toJS = __commonJS({
   "node_modules/yaml/dist/nodes/toJS.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     function toJS(value, arg, ctx) {
       if (Array.isArray(value))
-        return value.map((v2, i2) => toJS(v2, String(i2), ctx));
+        return value.map((v2, i3) => toJS(v2, String(i3), ctx));
       if (value && typeof value.toJSON === "function") {
-        if (!ctx || !identity.hasAnchor(value))
+        if (!ctx || !identity3.hasAnchor(value))
           return value.toJSON(arg, ctx);
         const data = { aliasCount: 0, count: 1, res: void 0 };
         ctx.anchors.set(value, data);
@@ -11213,11 +11213,11 @@ var require_Node = __commonJS({
   "node_modules/yaml/dist/nodes/Node.js"(exports) {
     "use strict";
     var applyReviver = require_applyReviver();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var toJS = require_toJS();
     var NodeBase = class {
       constructor(type) {
-        Object.defineProperty(this, identity.NODE_TYPE, { value: type });
+        Object.defineProperty(this, identity3.NODE_TYPE, { value: type });
       }
       /** Create a copy of this node.  */
       clone() {
@@ -11228,7 +11228,7 @@ var require_Node = __commonJS({
       }
       /** A plain JavaScript representation of this node. */
       toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
-        if (!identity.isDocument(doc))
+        if (!identity3.isDocument(doc))
           throw new TypeError("A document argument is required");
         const ctx = {
           anchors: /* @__PURE__ */ new Map(),
@@ -11240,8 +11240,8 @@ var require_Node = __commonJS({
         };
         const res = toJS.toJS(this, "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count2, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count2);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
     };
@@ -11255,12 +11255,12 @@ var require_Alias = __commonJS({
     "use strict";
     var anchors = require_anchors();
     var visit = require_visit();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var Alias = class extends Node.NodeBase {
       constructor(source) {
-        super(identity.ALIAS);
+        super(identity3.ALIAS);
         this.source = source;
         Object.defineProperty(this, "tag", {
           set() {
@@ -11282,7 +11282,7 @@ var require_Alias = __commonJS({
           nodes = [];
           visit.visit(doc, {
             Node: (_key, node) => {
-              if (identity.isAlias(node) || identity.hasAnchor(node))
+              if (identity3.isAlias(node) || identity3.hasAnchor(node))
                 nodes.push(node);
             }
           });
@@ -11344,19 +11344,19 @@ var require_Alias = __commonJS({
       }
     };
     function getAliasCount(doc, node, anchors2) {
-      if (identity.isAlias(node)) {
+      if (identity3.isAlias(node)) {
         const source = node.resolve(doc);
         const anchor = anchors2 && source && anchors2.get(source);
         return anchor ? anchor.count * anchor.aliasCount : 0;
-      } else if (identity.isCollection(node)) {
-        let count = 0;
+      } else if (identity3.isCollection(node)) {
+        let count2 = 0;
         for (const item of node.items) {
-          const c2 = getAliasCount(doc, item, anchors2);
-          if (c2 > count)
-            count = c2;
+          const c4 = getAliasCount(doc, item, anchors2);
+          if (c4 > count2)
+            count2 = c4;
         }
-        return count;
-      } else if (identity.isPair(node)) {
+        return count2;
+      } else if (identity3.isPair(node)) {
         const kc2 = getAliasCount(doc, node.key, anchors2);
         const vc2 = getAliasCount(doc, node.value, anchors2);
         return Math.max(kc2, vc2);
@@ -11371,13 +11371,13 @@ var require_Alias = __commonJS({
 var require_Scalar = __commonJS({
   "node_modules/yaml/dist/nodes/Scalar.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var isScalarValue = (value) => !value || typeof value !== "function" && typeof value !== "object";
     var Scalar = class extends Node.NodeBase {
       constructor(value) {
-        super(identity.SCALAR);
+        super(identity3.SCALAR);
         this.value = value;
       }
       toJSON(arg, ctx) {
@@ -11402,7 +11402,7 @@ var require_createNode = __commonJS({
   "node_modules/yaml/dist/doc/createNode.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var defaultTagPrefix = "tag:yaml.org,2002:";
     function findTagObject(value, tagName, tags) {
@@ -11416,12 +11416,12 @@ var require_createNode = __commonJS({
       return tags.find((t2) => t2.identify?.(value) && !t2.format);
     }
     function createNode(value, tagName, ctx) {
-      if (identity.isDocument(value))
+      if (identity3.isDocument(value))
         value = value.contents;
-      if (identity.isNode(value))
+      if (identity3.isNode(value))
         return value;
-      if (identity.isPair(value)) {
-        const map = ctx.schema[identity.MAP].createNode?.(ctx.schema, null, ctx);
+      if (identity3.isPair(value)) {
+        const map = ctx.schema[identity3.MAP].createNode?.(ctx.schema, null, ctx);
         map.items.push(value);
         return map;
       }
@@ -11453,7 +11453,7 @@ var require_createNode = __commonJS({
             ref.node = node2;
           return node2;
         }
-        tagObj = value instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value) ? schema[identity.SEQ] : schema[identity.MAP];
+        tagObj = value instanceof Map ? schema[identity3.MAP] : Symbol.iterator in Object(value) ? schema[identity3.SEQ] : schema[identity3.MAP];
       }
       if (onTagObj) {
         onTagObj(tagObj);
@@ -11477,16 +11477,16 @@ var require_Collection = __commonJS({
   "node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path, value) {
+    function collectionFromPath(schema, path10, value) {
       let v2 = value;
-      for (let i2 = path.length - 1; i2 >= 0; --i2) {
-        const k2 = path[i2];
+      for (let i3 = path10.length - 1; i3 >= 0; --i3) {
+        const k2 = path10[i3];
         if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
-          const a2 = [];
-          a2[k2] = v2;
-          v2 = a2;
+          const a3 = [];
+          a3[k2] = v2;
+          v2 = a3;
         } else {
           v2 = /* @__PURE__ */ new Map([[k2, v2]]);
         }
@@ -11501,7 +11501,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path) => path == null || typeof path === "object" && !!path[Symbol.iterator]().next().done;
+    var isEmptyPath = (path10) => path10 == null || typeof path10 === "object" && !!path10[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -11521,7 +11521,7 @@ var require_Collection = __commonJS({
         const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
         if (schema)
           copy.schema = schema;
-        copy.items = copy.items.map((it2) => identity.isNode(it2) || identity.isPair(it2) ? it2.clone(schema) : it2);
+        copy.items = copy.items.map((it2) => identity3.isNode(it2) || identity3.isPair(it2) ? it2.clone(schema) : it2);
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -11531,13 +11531,13 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path, value) {
-        if (isEmptyPath(path))
+      addIn(path10, value) {
+        if (isEmptyPath(path10))
           this.add(value);
         else {
-          const [key, ...rest] = path;
+          const [key, ...rest] = path10;
           const node = this.get(key, true);
-          if (identity.isCollection(node))
+          if (identity3.isCollection(node))
             node.addIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -11549,12 +11549,12 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path) {
-        const [key, ...rest] = path;
+      deleteIn(path10) {
+        const [key, ...rest] = path10;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
-        if (identity.isCollection(node))
+        if (identity3.isCollection(node))
           return node.deleteIn(rest);
         else
           throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
@@ -11564,43 +11564,43 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path, keepScalar) {
-        const [key, ...rest] = path;
+      getIn(path10, keepScalar) {
+        const [key, ...rest] = path10;
         const node = this.get(key, true);
         if (rest.length === 0)
-          return !keepScalar && identity.isScalar(node) ? node.value : node;
+          return !keepScalar && identity3.isScalar(node) ? node.value : node;
         else
-          return identity.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+          return identity3.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
       }
       hasAllNullValues(allowScalar) {
         return this.items.every((node) => {
-          if (!identity.isPair(node))
+          if (!identity3.isPair(node))
             return false;
-          const n2 = node.value;
-          return n2 == null || allowScalar && identity.isScalar(n2) && n2.value == null && !n2.commentBefore && !n2.comment && !n2.tag;
+          const n3 = node.value;
+          return n3 == null || allowScalar && identity3.isScalar(n3) && n3.value == null && !n3.commentBefore && !n3.comment && !n3.tag;
         });
       }
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path) {
-        const [key, ...rest] = path;
+      hasIn(path10) {
+        const [key, ...rest] = path10;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
-        return identity.isCollection(node) ? node.hasIn(rest) : false;
+        return identity3.isCollection(node) ? node.hasIn(rest) : false;
       }
       /**
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path, value) {
-        const [key, ...rest] = path;
+      setIn(path10, value) {
+        const [key, ...rest] = path10;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
           const node = this.get(key, true);
-          if (identity.isCollection(node))
+          if (identity3.isCollection(node))
             node.setIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -11659,44 +11659,44 @@ var require_foldFlowLines = __commonJS({
       let split = void 0;
       let prev = void 0;
       let overflow = false;
-      let i2 = -1;
+      let i3 = -1;
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i2 = consumeMoreIndentedLines(text, i2, indent.length);
-        if (i2 !== -1)
-          end = i2 + endStep;
+        i3 = consumeMoreIndentedLines(text, i3, indent.length);
+        if (i3 !== -1)
+          end = i3 + endStep;
       }
-      for (let ch; ch = text[i2 += 1]; ) {
+      for (let ch; ch = text[i3 += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
-          escStart = i2;
-          switch (text[i2 + 1]) {
+          escStart = i3;
+          switch (text[i3 + 1]) {
             case "x":
-              i2 += 3;
+              i3 += 3;
               break;
             case "u":
-              i2 += 5;
+              i3 += 5;
               break;
             case "U":
-              i2 += 9;
+              i3 += 9;
               break;
             default:
-              i2 += 1;
+              i3 += 1;
           }
-          escEnd = i2;
+          escEnd = i3;
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i2 = consumeMoreIndentedLines(text, i2, indent.length);
-          end = i2 + indent.length + endStep;
+            i3 = consumeMoreIndentedLines(text, i3, indent.length);
+          end = i3 + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text[i2 + 1];
+            const next = text[i3 + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
-              split = i2;
+              split = i3;
           }
-          if (i2 >= end) {
+          if (i3 >= end) {
             if (split) {
               folds.push(split);
               end = split + endStep;
@@ -11704,10 +11704,10 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text[i2 += 1];
+                ch = text[i3 += 1];
                 overflow = true;
               }
-              const j2 = i2 > escEnd + 1 ? i2 - 2 : escStart - 1;
+              const j2 = i3 > escEnd + 1 ? i3 - 2 : escStart - 1;
               if (escapedFolds[j2])
                 return text;
               folds.push(j2);
@@ -11728,9 +11728,9 @@ var require_foldFlowLines = __commonJS({
       if (onFold)
         onFold();
       let res = text.slice(0, folds[0]);
-      for (let i3 = 0; i3 < folds.length; ++i3) {
-        const fold = folds[i3];
-        const end2 = folds[i3 + 1] || text.length;
+      for (let i4 = 0; i4 < folds.length; ++i4) {
+        const fold = folds[i4];
+        const end2 = folds[i4 + 1] || text.length;
         if (fold === 0)
           res = `
 ${indent}${text.slice(0, end2)}`;
@@ -11743,19 +11743,19 @@ ${indent}${text.slice(fold + 1, end2)}`;
       }
       return res;
     }
-    function consumeMoreIndentedLines(text, i2, indent) {
-      let end = i2;
-      let start = i2 + 1;
+    function consumeMoreIndentedLines(text, i3, indent) {
+      let end = i3;
+      let start = i3 + 1;
       let ch = text[start];
       while (ch === " " || ch === "	") {
-        if (i2 < start + indent) {
-          ch = text[++i2];
+        if (i3 < start + indent) {
+          ch = text[++i3];
         } else {
           do {
-            ch = text[++i2];
+            ch = text[++i3];
           } while (ch && ch !== "\n");
-          end = i2;
-          start = i2 + 1;
+          end = i3;
+          start = i3 + 1;
           ch = text[start];
         }
       }
@@ -11787,11 +11787,11 @@ var require_stringifyString = __commonJS({
       const strLen = str.length;
       if (strLen <= limit)
         return false;
-      for (let i2 = 0, start = 0; i2 < strLen; ++i2) {
-        if (str[i2] === "\n") {
-          if (i2 - start > limit)
+      for (let i3 = 0, start = 0; i3 < strLen; ++i3) {
+        if (str[i3] === "\n") {
+          if (i3 - start > limit)
             return true;
-          start = i2 + 1;
+          start = i3 + 1;
           if (strLen - start <= limit)
             return false;
         }
@@ -11807,19 +11807,19 @@ var require_stringifyString = __commonJS({
       const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
       let str = "";
       let start = 0;
-      for (let i2 = 0, ch = json[i2]; ch; ch = json[++i2]) {
-        if (ch === " " && json[i2 + 1] === "\\" && json[i2 + 2] === "n") {
-          str += json.slice(start, i2) + "\\ ";
-          i2 += 1;
-          start = i2;
+      for (let i3 = 0, ch = json[i3]; ch; ch = json[++i3]) {
+        if (ch === " " && json[i3 + 1] === "\\" && json[i3 + 2] === "n") {
+          str += json.slice(start, i3) + "\\ ";
+          i3 += 1;
+          start = i3;
           ch = "\\";
         }
         if (ch === "\\")
-          switch (json[i2 + 1]) {
+          switch (json[i3 + 1]) {
             case "u":
               {
-                str += json.slice(start, i2);
-                const code = json.substr(i2 + 2, 4);
+                str += json.slice(start, i3);
+                const code = json.substr(i3 + 2, 4);
                 switch (code) {
                   case "0000":
                     str += "\\0";
@@ -11849,30 +11849,30 @@ var require_stringifyString = __commonJS({
                     if (code.substr(0, 2) === "00")
                       str += "\\x" + code.substr(2);
                     else
-                      str += json.substr(i2, 6);
+                      str += json.substr(i3, 6);
                 }
-                i2 += 5;
-                start = i2 + 1;
+                i3 += 5;
+                start = i3 + 1;
               }
               break;
             case "n":
-              if (implicitKey || json[i2 + 2] === '"' || json.length < minMultiLineLength) {
-                i2 += 1;
+              if (implicitKey || json[i3 + 2] === '"' || json.length < minMultiLineLength) {
+                i3 += 1;
               } else {
-                str += json.slice(start, i2) + "\n\n";
-                while (json[i2 + 2] === "\\" && json[i2 + 3] === "n" && json[i2 + 4] !== '"') {
+                str += json.slice(start, i3) + "\n\n";
+                while (json[i3 + 2] === "\\" && json[i3 + 3] === "n" && json[i3 + 4] !== '"') {
                   str += "\n";
-                  i2 += 2;
+                  i3 += 2;
                 }
                 str += indent;
-                if (json[i2 + 2] === " ")
+                if (json[i3 + 2] === " ")
                   str += "\\";
-                i2 += 1;
-                start = i2 + 1;
+                i3 += 1;
+                start = i3 + 1;
               }
               break;
             default:
-              i2 += 1;
+              i3 += 1;
           }
       }
       str = start ? str + json.slice(start) : json;
@@ -12056,7 +12056,7 @@ var require_stringify = __commonJS({
   "node_modules/yaml/dist/stringify/stringify.js"(exports) {
     "use strict";
     var anchors = require_anchors();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var stringifyComment = require_stringifyComment();
     var stringifyString = require_stringifyString();
     function createStringifyContext(doc, options) {
@@ -12109,7 +12109,7 @@ var require_stringify = __commonJS({
       }
       let tagObj = void 0;
       let obj;
-      if (identity.isScalar(item)) {
+      if (identity3.isScalar(item)) {
         obj = item.value;
         let match = tags.filter((t2) => t2.identify?.(obj));
         if (match.length > 1) {
@@ -12132,7 +12132,7 @@ var require_stringify = __commonJS({
       if (!doc.directives)
         return "";
       const props = [];
-      const anchor = (identity.isScalar(node) || identity.isCollection(node)) && node.anchor;
+      const anchor = (identity3.isScalar(node) || identity3.isCollection(node)) && node.anchor;
       if (anchor && anchors.anchorIsValid(anchor)) {
         anchors$1.add(anchor);
         props.push(`&${anchor}`);
@@ -12143,9 +12143,9 @@ var require_stringify = __commonJS({
       return props.join(" ");
     }
     function stringify(item, ctx, onComment, onChompKeep) {
-      if (identity.isPair(item))
+      if (identity3.isPair(item))
         return item.toString(ctx, onComment, onChompKeep);
-      if (identity.isAlias(item)) {
+      if (identity3.isAlias(item)) {
         if (ctx.doc.directives)
           return item.toString(ctx);
         if (ctx.resolvedAliases?.has(item)) {
@@ -12159,15 +12159,15 @@ var require_stringify = __commonJS({
         }
       }
       let tagObj = void 0;
-      const node = identity.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o2) => tagObj = o2 });
+      const node = identity3.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o3) => tagObj = o3 });
       tagObj ?? (tagObj = getTagObject(ctx.doc.schema.tags, node));
       const props = stringifyProps(node, tagObj, ctx);
       if (props.length > 0)
         ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
-      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity3.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
       if (!props)
         return str;
-      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+      return identity3.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
 ${ctx.indent}${str}`;
     }
     exports.createStringifyContext = createStringifyContext;
@@ -12179,23 +12179,23 @@ ${ctx.indent}${str}`;
 var require_stringifyPair = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyPair({ key, value }, ctx, onComment, onChompKeep) {
       const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
-      let keyComment = identity.isNode(key) && key.comment || null;
+      let keyComment = identity3.isNode(key) && key.comment || null;
       if (simpleKeys) {
         if (keyComment) {
           throw new Error("With simple keys, key nodes cannot have comments");
         }
-        if (identity.isCollection(key) || !identity.isNode(key) && typeof key === "object") {
+        if (identity3.isCollection(key) || !identity3.isNode(key) && typeof key === "object") {
           const msg = "With simple keys, collection cannot be used as a key value";
           throw new Error(msg);
         }
       }
-      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity.isCollection(key) || (identity.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
+      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity3.isCollection(key) || (identity3.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
       ctx = Object.assign({}, ctx, {
         allNullValues: false,
         implicitKey: !explicitKey && (simpleKeys || !allNullValues),
@@ -12236,7 +12236,7 @@ ${indent}:`;
           str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
       }
       let vsb, vcb, valueComment;
-      if (identity.isNode(value)) {
+      if (identity3.isNode(value)) {
         vsb = !!value.spaceBefore;
         vcb = value.commentBefore;
         valueComment = value.comment;
@@ -12248,10 +12248,10 @@ ${indent}:`;
           value = doc.createNode(value);
       }
       ctx.implicitKey = false;
-      if (!explicitKey && !keyComment && identity.isScalar(value))
+      if (!explicitKey && !keyComment && identity3.isScalar(value))
         ctx.indentAtStart = str.length + 1;
       chompKeep = false;
-      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
+      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity3.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
         ctx.indent = ctx.indent.substring(2);
       }
       let valueCommentDone = false;
@@ -12271,7 +12271,7 @@ ${stringifyComment.indentComment(cs2, ctx.indent)}`;
           ws2 += `
 ${ctx.indent}`;
         }
-      } else if (!explicitKey && identity.isCollection(value)) {
+      } else if (!explicitKey && identity3.isCollection(value)) {
         const vs0 = valueStr[0];
         const nl0 = valueStr.indexOf("\n");
         const hasNewline = nl0 !== -1;
@@ -12334,7 +12334,7 @@ var require_log = __commonJS({
 var require_merge = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var MERGE_KEY = "<<";
     var merge = {
@@ -12347,10 +12347,10 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+    var isMergeKey = (ctx, key) => (merge.identify(key) || identity3.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (identity.isSeq(source))
+      if (identity3.isSeq(source))
         for (const it2 of source.items)
           mergeValue(ctx, map, it2);
       else if (Array.isArray(source))
@@ -12361,7 +12361,7 @@ var require_merge = __commonJS({
     }
     function mergeValue(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (!identity.isMap(source))
+      if (!identity3.isMap(source))
         throw new Error("Merge sources must be maps or map aliases");
       const srcMap = source.toJSON(null, ctx, Map);
       for (const [key, value2] of srcMap) {
@@ -12382,7 +12382,7 @@ var require_merge = __commonJS({
       return map;
     }
     function resolveAliasValue(ctx, value) {
-      return ctx && identity.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
+      return ctx && identity3.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
     }
     exports.addMergeToJSMap = addMergeToJSMap;
     exports.isMergeKey = isMergeKey;
@@ -12397,10 +12397,10 @@ var require_addPairToJSMap = __commonJS({
     var log = require_log();
     var merge = require_merge();
     var stringify = require_stringify();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx, map, { key, value }) {
-      if (identity.isNode(key) && key.addToJSMap)
+      if (identity3.isNode(key) && key.addToJSMap)
         key.addToJSMap(ctx, map, value);
       else if (merge.isMergeKey(ctx, key))
         merge.addMergeToJSMap(ctx, map, value);
@@ -12431,7 +12431,7 @@ var require_addPairToJSMap = __commonJS({
         return "";
       if (typeof jsKey !== "object")
         return String(jsKey);
-      if (identity.isNode(key) && ctx?.doc) {
+      if (identity3.isNode(key) && ctx?.doc) {
         const strCtx = stringify.createStringifyContext(ctx.doc, {});
         strCtx.anchors = /* @__PURE__ */ new Set();
         for (const node of ctx.anchors.keys())
@@ -12461,7 +12461,7 @@ var require_Pair = __commonJS({
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
     var addPairToJSMap = require_addPairToJSMap();
-    var identity = require_identity();
+    var identity3 = require_identity();
     function createPair(key, value, ctx) {
       const k2 = createNode.createNode(key, void 0, ctx);
       const v2 = createNode.createNode(value, void 0, ctx);
@@ -12469,15 +12469,15 @@ var require_Pair = __commonJS({
     }
     var Pair = class _Pair {
       constructor(key, value = null) {
-        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.PAIR });
+        Object.defineProperty(this, identity3.NODE_TYPE, { value: identity3.PAIR });
         this.key = key;
         this.value = value;
       }
       clone(schema) {
         let { key, value } = this;
-        if (identity.isNode(key))
+        if (identity3.isNode(key))
           key = key.clone(schema);
-        if (identity.isNode(value))
+        if (identity3.isNode(value))
           value = value.clone(schema);
         return new _Pair(key, value);
       }
@@ -12498,7 +12498,7 @@ var require_Pair = __commonJS({
 var require_stringifyCollection = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyCollection(collection, ctx, options) {
@@ -12511,17 +12511,17 @@ var require_stringifyCollection = __commonJS({
       const itemCtx = Object.assign({}, ctx, { indent: itemIndent, type: null });
       let chompKeep = false;
       const lines = [];
-      for (let i2 = 0; i2 < items.length; ++i2) {
-        const item = items[i2];
+      for (let i3 = 0; i3 < items.length; ++i3) {
+        const item = items[i3];
         let comment2 = null;
-        if (identity.isNode(item)) {
+        if (identity3.isNode(item)) {
           if (!chompKeep && item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
           if (item.comment)
             comment2 = item.comment;
-        } else if (identity.isPair(item)) {
-          const ik = identity.isNode(item.key) ? item.key : null;
+        } else if (identity3.isPair(item)) {
+          const ik = identity3.isNode(item.key) ? item.key : null;
           if (ik) {
             if (!chompKeep && ik.spaceBefore)
               lines.push("");
@@ -12541,8 +12541,8 @@ var require_stringifyCollection = __commonJS({
         str = flowChars.start + flowChars.end;
       } else {
         str = lines[0];
-        for (let i2 = 1; i2 < lines.length; ++i2) {
-          const line = lines[i2];
+        for (let i3 = 1; i3 < lines.length; ++i3) {
+          const line = lines[i3];
           str += line ? `
 ${indent}${line}` : "\n";
         }
@@ -12566,17 +12566,17 @@ ${indent}${line}` : "\n";
       let reqNewline = false;
       let linesAtValue = 0;
       const lines = [];
-      for (let i2 = 0; i2 < items.length; ++i2) {
-        const item = items[i2];
+      for (let i3 = 0; i3 < items.length; ++i3) {
+        const item = items[i3];
         let comment = null;
-        if (identity.isNode(item)) {
+        if (identity3.isNode(item)) {
           if (item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, false);
           if (item.comment)
             comment = item.comment;
-        } else if (identity.isPair(item)) {
-          const ik = identity.isNode(item.key) ? item.key : null;
+        } else if (identity3.isPair(item)) {
+          const ik = identity3.isNode(item.key) ? item.key : null;
           if (ik) {
             if (ik.spaceBefore)
               lines.push("");
@@ -12584,7 +12584,7 @@ ${indent}${line}` : "\n";
             if (ik.comment)
               reqNewline = true;
           }
-          const iv = identity.isNode(item.value) ? item.value : null;
+          const iv = identity3.isNode(item.value) ? item.value : null;
           if (iv) {
             if (iv.comment)
               comment = iv.comment;
@@ -12598,7 +12598,7 @@ ${indent}${line}` : "\n";
           reqNewline = true;
         let str = stringify.stringify(item, itemCtx, () => comment = null);
         reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
-        if (i2 < items.length - 1) {
+        if (i3 < items.length - 1) {
           str += ",";
         } else if (ctx.options.trailingComma) {
           if (ctx.options.lineWidth > 0) {
@@ -12652,16 +12652,16 @@ var require_YAMLMap = __commonJS({
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k2 = identity.isScalar(key) ? key.value : key;
+      const k2 = identity3.isScalar(key) ? key.value : key;
       for (const it2 of items) {
-        if (identity.isPair(it2)) {
+        if (identity3.isPair(it2)) {
           if (it2.key === key || it2.key === k2)
             return it2;
-          if (identity.isScalar(it2.key) && it2.key.value === k2)
+          if (identity3.isScalar(it2.key) && it2.key.value === k2)
             return it2;
         }
       }
@@ -12672,7 +12672,7 @@ var require_YAMLMap = __commonJS({
         return "tag:yaml.org,2002:map";
       }
       constructor(schema) {
-        super(identity.MAP, schema);
+        super(identity3.MAP, schema);
         this.items = [];
       }
       /**
@@ -12710,7 +12710,7 @@ var require_YAMLMap = __commonJS({
        */
       add(pair, overwrite) {
         let _pair;
-        if (identity.isPair(pair))
+        if (identity3.isPair(pair))
           _pair = pair;
         else if (!pair || typeof pair !== "object" || !("key" in pair)) {
           _pair = new Pair.Pair(pair, pair?.value);
@@ -12721,16 +12721,16 @@ var require_YAMLMap = __commonJS({
         if (prev) {
           if (!overwrite)
             throw new Error(`Key ${_pair.key} already set`);
-          if (identity.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
+          if (identity3.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
             prev.value.value = _pair.value;
           else
             prev.value = _pair.value;
         } else if (sortEntries) {
-          const i2 = this.items.findIndex((item) => sortEntries(_pair, item) < 0);
-          if (i2 === -1)
+          const i3 = this.items.findIndex((item) => sortEntries(_pair, item) < 0);
+          if (i3 === -1)
             this.items.push(_pair);
           else
-            this.items.splice(i2, 0, _pair);
+            this.items.splice(i3, 0, _pair);
         } else {
           this.items.push(_pair);
         }
@@ -12745,7 +12745,7 @@ var require_YAMLMap = __commonJS({
       get(key, keepScalar) {
         const it2 = findPair(this.items, key);
         const node = it2?.value;
-        return (!keepScalar && identity.isScalar(node) ? node.value : node) ?? void 0;
+        return (!keepScalar && identity3.isScalar(node) ? node.value : node) ?? void 0;
       }
       has(key) {
         return !!findPair(this.items, key);
@@ -12770,7 +12770,7 @@ var require_YAMLMap = __commonJS({
         if (!ctx)
           return JSON.stringify(this);
         for (const item of this.items) {
-          if (!identity.isPair(item))
+          if (!identity3.isPair(item))
             throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
         }
         if (!ctx.allNullValues && this.hasAllNullValues(false))
@@ -12793,7 +12793,7 @@ var require_YAMLMap = __commonJS({
 var require_map = __commonJS({
   "node_modules/yaml/dist/schema/common/map.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var YAMLMap = require_YAMLMap();
     var map = {
       collection: "map",
@@ -12801,7 +12801,7 @@ var require_map = __commonJS({
       nodeClass: YAMLMap.YAMLMap,
       tag: "tag:yaml.org,2002:map",
       resolve(map2, onError) {
-        if (!identity.isMap(map2))
+        if (!identity3.isMap(map2))
           onError("Expected a mapping for this tag");
         return map2;
       },
@@ -12818,7 +12818,7 @@ var require_YAMLSeq = __commonJS({
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var toJS = require_toJS();
     var YAMLSeq = class extends Collection.Collection {
@@ -12826,7 +12826,7 @@ var require_YAMLSeq = __commonJS({
         return "tag:yaml.org,2002:seq";
       }
       constructor(schema) {
-        super(identity.SEQ, schema);
+        super(identity3.SEQ, schema);
         this.items = [];
       }
       add(value) {
@@ -12852,7 +12852,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           return void 0;
         const it2 = this.items[idx];
-        return !keepScalar && identity.isScalar(it2) ? it2.value : it2;
+        return !keepScalar && identity3.isScalar(it2) ? it2.value : it2;
       }
       /**
        * Checks if the collection includes a value with the key `key`.
@@ -12876,7 +12876,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           throw new Error(`Expected a valid index, not ${key}.`);
         const prev = this.items[idx];
-        if (identity.isScalar(prev) && Scalar.isScalarValue(value))
+        if (identity3.isScalar(prev) && Scalar.isScalarValue(value))
           prev.value = value;
         else
           this.items[idx] = value;
@@ -12885,9 +12885,9 @@ var require_YAMLSeq = __commonJS({
         const seq = [];
         if (ctx?.onCreate)
           ctx.onCreate(seq);
-        let i2 = 0;
+        let i3 = 0;
         for (const item of this.items)
-          seq.push(toJS.toJS(item, String(i2++), ctx));
+          seq.push(toJS.toJS(item, String(i3++), ctx));
         return seq;
       }
       toString(ctx, onComment, onChompKeep) {
@@ -12905,10 +12905,10 @@ var require_YAMLSeq = __commonJS({
         const { replacer } = ctx;
         const seq = new this(schema);
         if (obj && Symbol.iterator in Object(obj)) {
-          let i2 = 0;
+          let i3 = 0;
           for (let it2 of obj) {
             if (typeof replacer === "function") {
-              const key = obj instanceof Set ? it2 : String(i2++);
+              const key = obj instanceof Set ? it2 : String(i3++);
               it2 = replacer.call(obj, key, it2);
             }
             seq.items.push(createNode.createNode(it2, void 0, ctx));
@@ -12918,7 +12918,7 @@ var require_YAMLSeq = __commonJS({
       }
     };
     function asItemIndex(key) {
-      let idx = identity.isScalar(key) ? key.value : key;
+      let idx = identity3.isScalar(key) ? key.value : key;
       if (idx && typeof idx === "string")
         idx = Number(idx);
       return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
@@ -12931,7 +12931,7 @@ var require_YAMLSeq = __commonJS({
 var require_seq = __commonJS({
   "node_modules/yaml/dist/schema/common/seq.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var YAMLSeq = require_YAMLSeq();
     var seq = {
       collection: "seq",
@@ -12939,7 +12939,7 @@ var require_seq = __commonJS({
       nodeClass: YAMLSeq.YAMLSeq,
       tag: "tag:yaml.org,2002:seq",
       resolve(seq2, onError) {
-        if (!identity.isSeq(seq2))
+        if (!identity3.isSeq(seq2))
           onError("Expected a sequence for this tag");
         return seq2;
       },
@@ -13014,24 +13014,24 @@ var require_bool = __commonJS({
 var require_stringifyNumber = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyNumber.js"(exports) {
     "use strict";
-    function stringifyNumber({ format, minFractionDigits, tag, value }) {
+    function stringifyNumber({ format: format2, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
       const num = typeof value === "number" ? value : Number(value);
       if (!isFinite(num))
         return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
-      let n2 = Object.is(value, -0) ? "-0" : JSON.stringify(value);
-      if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n2) && !n2.includes("e")) {
-        let i2 = n2.indexOf(".");
-        if (i2 < 0) {
-          i2 = n2.length;
-          n2 += ".";
+      let n3 = Object.is(value, -0) ? "-0" : JSON.stringify(value);
+      if (!format2 && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n3) && !n3.includes("e")) {
+        let i3 = n3.indexOf(".");
+        if (i3 < 0) {
+          i3 = n3.length;
+          n3 += ".";
         }
-        let d2 = minFractionDigits - (n2.length - i2 - 1);
+        let d2 = minFractionDigits - (n3.length - i3 - 1);
         while (d2-- > 0)
-          n2 += "0";
+          n3 += "0";
       }
-      return n2;
+      return n3;
     }
     exports.stringifyNumber = stringifyNumber;
   }
@@ -13249,8 +13249,8 @@ var require_binary = __commonJS({
         } else if (typeof atob === "function") {
           const str = atob(src.replace(/[\n\r]/g, ""));
           const buffer = new Uint8Array(str.length);
-          for (let i2 = 0; i2 < str.length; ++i2)
-            buffer[i2] = str.charCodeAt(i2);
+          for (let i3 = 0; i3 < str.length; ++i3)
+            buffer[i3] = str.charCodeAt(i3);
           return buffer;
         } else {
           onError("This environment does not support reading binary tags; either Buffer or atob is required");
@@ -13266,8 +13266,8 @@ var require_binary = __commonJS({
           str = buf instanceof node_buffer.Buffer ? buf.toString("base64") : node_buffer.Buffer.from(buf.buffer).toString("base64");
         } else if (typeof btoa === "function") {
           let s2 = "";
-          for (let i2 = 0; i2 < buf.length; ++i2)
-            s2 += String.fromCharCode(buf[i2]);
+          for (let i3 = 0; i3 < buf.length; ++i3)
+            s2 += String.fromCharCode(buf[i3]);
           str = btoa(s2);
         } else {
           throw new Error("This environment does not support writing binary tags; either Buffer or btoa is required");
@@ -13275,10 +13275,10 @@ var require_binary = __commonJS({
         type ?? (type = Scalar.Scalar.BLOCK_LITERAL);
         if (type !== Scalar.Scalar.QUOTE_DOUBLE) {
           const lineWidth = Math.max(ctx.options.lineWidth - ctx.indent.length, ctx.options.minContentWidth);
-          const n2 = Math.ceil(str.length / lineWidth);
-          const lines = new Array(n2);
-          for (let i2 = 0, o2 = 0; i2 < n2; ++i2, o2 += lineWidth) {
-            lines[i2] = str.substr(o2, lineWidth);
+          const n3 = Math.ceil(str.length / lineWidth);
+          const lines = new Array(n3);
+          for (let i3 = 0, o3 = 0; i3 < n3; ++i3, o3 += lineWidth) {
+            lines[i3] = str.substr(o3, lineWidth);
           }
           str = lines.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
         }
@@ -13293,17 +13293,17 @@ var require_binary = __commonJS({
 var require_pairs = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLSeq = require_YAMLSeq();
     function resolvePairs(seq, onError) {
-      if (identity.isSeq(seq)) {
-        for (let i2 = 0; i2 < seq.items.length; ++i2) {
-          let item = seq.items[i2];
-          if (identity.isPair(item))
+      if (identity3.isSeq(seq)) {
+        for (let i3 = 0; i3 < seq.items.length; ++i3) {
+          let item = seq.items[i3];
+          if (identity3.isPair(item))
             continue;
-          else if (identity.isMap(item)) {
+          else if (identity3.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
             const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
@@ -13317,7 +13317,7 @@ ${cn2.comment}` : item.comment;
             }
             item = pair;
           }
-          seq.items[i2] = identity.isPair(item) ? item : new Pair.Pair(item);
+          seq.items[i3] = identity3.isPair(item) ? item : new Pair.Pair(item);
         }
       } else
         onError("Expected a sequence for this tag");
@@ -13327,11 +13327,11 @@ ${cn2.comment}` : item.comment;
       const { replacer } = ctx;
       const pairs2 = new YAMLSeq.YAMLSeq(schema);
       pairs2.tag = "tag:yaml.org,2002:pairs";
-      let i2 = 0;
+      let i3 = 0;
       if (iterable && Symbol.iterator in Object(iterable))
         for (let it2 of iterable) {
           if (typeof replacer === "function")
-            it2 = replacer.call(iterable, String(i2++), it2);
+            it2 = replacer.call(iterable, String(i3++), it2);
           let key, value;
           if (Array.isArray(it2)) {
             if (it2.length === 2) {
@@ -13371,7 +13371,7 @@ ${cn2.comment}` : item.comment;
 var require_omap = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var toJS = require_toJS();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -13398,7 +13398,7 @@ var require_omap = __commonJS({
           ctx.onCreate(map);
         for (const pair of this.items) {
           let key, value;
-          if (identity.isPair(pair)) {
+          if (identity3.isPair(pair)) {
             key = toJS.toJS(pair.key, "", ctx);
             value = toJS.toJS(pair.value, key, ctx);
           } else {
@@ -13428,7 +13428,7 @@ var require_omap = __commonJS({
         const pairs$1 = pairs.resolvePairs(seq, onError);
         const seenKeys = [];
         for (const { key } of pairs$1.items) {
-          if (identity.isScalar(key)) {
+          if (identity3.isScalar(key)) {
             if (seenKeys.includes(key.value)) {
               onError(`Ordered maps must not include duplicate keys: ${key.value}`);
             } else {
@@ -13549,11 +13549,11 @@ var require_int2 = __commonJS({
             str = `0x${str}`;
             break;
         }
-        const n3 = BigInt(str);
-        return sign === "-" ? BigInt(-1) * n3 : n3;
+        const n4 = BigInt(str);
+        return sign === "-" ? BigInt(-1) * n4 : n4;
       }
-      const n2 = parseInt(str, radix);
-      return sign === "-" ? -1 * n2 : n2;
+      const n3 = parseInt(str, radix);
+      return sign === "-" ? -1 * n3 : n3;
     }
     function intStringify(node, radix, prefix) {
       const { value } = node;
@@ -13609,7 +13609,7 @@ var require_int2 = __commonJS({
 var require_set = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
@@ -13619,7 +13619,7 @@ var require_set = __commonJS({
       }
       add(key) {
         let pair;
-        if (identity.isPair(key))
+        if (identity3.isPair(key))
           pair = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
           pair = new Pair.Pair(key.key, null);
@@ -13635,7 +13635,7 @@ var require_set = __commonJS({
        */
       get(key, keepPair) {
         const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        return !keepPair && identity3.isPair(pair) ? identity3.isScalar(pair.key) ? pair.key.value : pair.key : pair;
       }
       set(key, value) {
         if (typeof value !== "boolean")
@@ -13679,7 +13679,7 @@ var require_set = __commonJS({
       tag: "tag:yaml.org,2002:set",
       createNode: (schema, iterable, ctx) => YAMLSet.from(schema, iterable, ctx),
       resolve(map, onError) {
-        if (identity.isMap(map)) {
+        if (identity3.isMap(map)) {
           if (map.hasAllNullValues(true))
             return Object.assign(new YAMLSet(), map);
           else
@@ -13702,15 +13702,15 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num = (n2) => asBigInt ? BigInt(n2) : Number(n2);
+      const num = (n3) => asBigInt ? BigInt(n3) : Number(n3);
       const res = parts.replace(/_/g, "").split(":").reduce((res2, p2) => res2 * num(60) + num(p2), num(0));
       return sign === "-" ? num(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num = (n2) => n2;
+      let num = (n3) => n3;
       if (typeof value === "bigint")
-        num = (n2) => BigInt(n2);
+        num = (n3) => BigInt(n3);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
@@ -13730,7 +13730,7 @@ var require_timestamp = __commonJS({
           parts.unshift(value);
         }
       }
-      return sign + parts.map((n2) => String(n2).padStart(2, "0")).join(":").replace(/000000\d*$/, "");
+      return sign + parts.map((n3) => String(n3).padStart(2, "0")).join(":").replace(/000000\d*$/, "");
     }
     var intTime = {
       identify: (value) => typeof value === "bigint" || Number.isInteger(value),
@@ -13924,12 +13924,12 @@ var require_tags = __commonJS({
 var require_Schema = __commonJS({
   "node_modules/yaml/dist/schema/Schema.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var map = require_map();
     var seq = require_seq();
     var string = require_string();
     var tags = require_tags();
-    var sortMapEntriesByKey = (a2, b2) => a2.key < b2.key ? -1 : a2.key > b2.key ? 1 : 0;
+    var sortMapEntriesByKey = (a3, b2) => a3.key < b2.key ? -1 : a3.key > b2.key ? 1 : 0;
     var Schema = class _Schema {
       constructor({ compat, customTags, merge, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
         this.compat = Array.isArray(compat) ? tags.getTags(compat, "compat") : compat ? tags.getTags(null, compat) : null;
@@ -13937,9 +13937,9 @@ var require_Schema = __commonJS({
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
         this.tags = tags.getTags(customTags, this.name, merge);
         this.toStringOptions = toStringDefaults ?? null;
-        Object.defineProperty(this, identity.MAP, { value: map.map });
-        Object.defineProperty(this, identity.SCALAR, { value: string.string });
-        Object.defineProperty(this, identity.SEQ, { value: seq.seq });
+        Object.defineProperty(this, identity3.MAP, { value: map.map });
+        Object.defineProperty(this, identity3.SCALAR, { value: string.string });
+        Object.defineProperty(this, identity3.SEQ, { value: seq.seq });
         this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
       }
       clone() {
@@ -13956,7 +13956,7 @@ var require_Schema = __commonJS({
 var require_stringifyDocument = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options) {
@@ -13983,7 +13983,7 @@ var require_stringifyDocument = __commonJS({
       let chompKeep = false;
       let contentComment = null;
       if (doc.contents) {
-        if (identity.isNode(doc.contents)) {
+        if (identity3.isNode(doc.contents)) {
           if (doc.contents.spaceBefore && hasDirectives)
             lines.push("");
           if (doc.contents.commentBefore) {
@@ -14038,7 +14038,7 @@ var require_Document = __commonJS({
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var toJS = require_toJS();
     var Schema = require_Schema();
@@ -14053,7 +14053,7 @@ var require_Document = __commonJS({
         this.comment = null;
         this.errors = [];
         this.warnings = [];
-        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.DOC });
+        Object.defineProperty(this, identity3.NODE_TYPE, { value: identity3.DOC });
         let _replacer = null;
         if (typeof replacer === "function" || Array.isArray(replacer)) {
           _replacer = replacer;
@@ -14089,7 +14089,7 @@ var require_Document = __commonJS({
        */
       clone() {
         const copy = Object.create(_Document.prototype, {
-          [identity.NODE_TYPE]: { value: identity.DOC }
+          [identity3.NODE_TYPE]: { value: identity3.DOC }
         });
         copy.commentBefore = this.commentBefore;
         copy.comment = this.comment;
@@ -14099,7 +14099,7 @@ var require_Document = __commonJS({
         if (this.directives)
           copy.directives = this.directives.clone();
         copy.schema = this.schema.clone();
-        copy.contents = identity.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+        copy.contents = identity3.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -14110,9 +14110,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path, value) {
+      addIn(path10, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path, value);
+          this.contents.addIn(path10, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -14162,7 +14162,7 @@ var require_Document = __commonJS({
           sourceObjects
         };
         const node = createNode.createNode(value, tag, ctx);
-        if (flow && identity.isCollection(node))
+        if (flow && identity3.isCollection(node))
           node.flow = true;
         setAnchors();
         return node;
@@ -14187,14 +14187,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path) {
-        if (Collection.isEmptyPath(path)) {
+      deleteIn(path10) {
+        if (Collection.isEmptyPath(path10)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path10) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -14202,31 +14202,31 @@ var require_Document = __commonJS({
        * `true` (collections are always returned intact).
        */
       get(key, keepScalar) {
-        return identity.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+        return identity3.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
       }
       /**
        * Returns item at `path`, or `undefined` if not found. By default unwraps
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path, keepScalar) {
-        if (Collection.isEmptyPath(path))
-          return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+      getIn(path10, keepScalar) {
+        if (Collection.isEmptyPath(path10))
+          return !keepScalar && identity3.isScalar(this.contents) ? this.contents.value : this.contents;
+        return identity3.isCollection(this.contents) ? this.contents.getIn(path10, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
        */
       has(key) {
-        return identity.isCollection(this.contents) ? this.contents.has(key) : false;
+        return identity3.isCollection(this.contents) ? this.contents.has(key) : false;
       }
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path) {
-        if (Collection.isEmptyPath(path))
+      hasIn(path10) {
+        if (Collection.isEmptyPath(path10))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+        return identity3.isCollection(this.contents) ? this.contents.hasIn(path10) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -14243,13 +14243,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path, value) {
-        if (Collection.isEmptyPath(path)) {
+      setIn(path10, value) {
+        if (Collection.isEmptyPath(path10)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path10), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path, value);
+          this.contents.setIn(path10, value);
         }
       }
       /**
@@ -14308,8 +14308,8 @@ var require_Document = __commonJS({
         };
         const res = toJS.toJS(this.contents, jsonArg ?? "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count2, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count2);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
       /**
@@ -14333,7 +14333,7 @@ var require_Document = __commonJS({
       }
     };
     function assertCollection(contents) {
-      if (identity.isCollection(contents))
+      if (identity3.isCollection(contents))
         return true;
       throw new Error("Expected a YAML collection as document contents");
     }
@@ -14386,12 +14386,12 @@ var require_errors2 = __commonJS({
         lineStr = prev + lineStr;
       }
       if (/[^ ]/.test(lineStr)) {
-        let count = 1;
+        let count2 = 1;
         const end = error.linePos[1];
         if (end?.line === line && end.col > col) {
-          count = Math.max(1, Math.min(end.col - col, 80 - ci2));
+          count2 = Math.max(1, Math.min(end.col - col, 80 - ci2));
         }
-        const pointer = " ".repeat(ci2) + "^".repeat(count);
+        const pointer = " ".repeat(ci2) + "^".repeat(count2);
         error.message += `:
 
 ${lineStr}
@@ -14604,12 +14604,12 @@ var require_util_flow_indent_check = __commonJS({
 var require_util_map_includes = __commonJS({
   "node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     function mapIncludes(ctx, items, search) {
       const { uniqueKeys } = ctx.options;
       if (uniqueKeys === false)
         return false;
-      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a2, b2) => a2 === b2 || identity.isScalar(a2) && identity.isScalar(b2) && a2.value === b2.value;
+      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a3, b2) => a3 === b2 || identity3.isScalar(a3) && identity3.isScalar(b2) && a3.value === b2.value;
       return items.some((pair) => isEqual(pair.key, search));
     }
     exports.mapIncludes = mapIncludes;
@@ -14822,7 +14822,7 @@ var require_resolve_end = __commonJS({
 var require_resolve_flow_collection = __commonJS({
   "node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -14844,8 +14844,8 @@ var require_resolve_flow_collection = __commonJS({
       if (ctx.atKey)
         ctx.atKey = false;
       let offset = fc2.offset + fc2.start.source.length;
-      for (let i2 = 0; i2 < fc2.items.length; ++i2) {
-        const collItem = fc2.items[i2];
+      for (let i3 = 0; i3 < fc2.items.length; ++i3) {
+        const collItem = fc2.items[i3];
         const { start, key, sep, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
@@ -14858,9 +14858,9 @@ var require_resolve_flow_collection = __commonJS({
         });
         if (!props.found) {
           if (!props.anchor && !props.tag && !sep && !value) {
-            if (i2 === 0 && props.comma)
+            if (i3 === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
-            else if (i2 < fc2.items.length - 1)
+            else if (i3 < fc2.items.length - 1)
               onError(props.start, "UNEXPECTED_TOKEN", `Unexpected empty item in ${fcName}`);
             if (props.comment) {
               if (coll.comment)
@@ -14879,7 +14879,7 @@ var require_resolve_flow_collection = __commonJS({
               "Implicit keys of flow sequence pairs need to be on a single line"
             );
         }
-        if (i2 === 0) {
+        if (i3 === 0) {
           if (props.comma)
             onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
         } else {
@@ -14901,7 +14901,7 @@ var require_resolve_flow_collection = __commonJS({
             }
             if (prevItemComment) {
               let prev = coll.items[coll.items.length - 1];
-              if (identity.isPair(prev))
+              if (identity3.isPair(prev))
                 prev = prev.value ?? prev.key;
               if (prev.comment)
                 prev.comment += "\n" + prevItemComment;
@@ -15016,7 +15016,7 @@ var require_resolve_flow_collection = __commonJS({
 var require_compose_collection = __commonJS({
   "node_modules/yaml/dist/compose/compose-collection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -15066,7 +15066,7 @@ var require_compose_collection = __commonJS({
       }
       const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
       const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
-      const node = identity.isNode(res) ? res : new Scalar.Scalar(res);
+      const node = identity3.isNode(res) ? res : new Scalar.Scalar(res);
       node.range = coll.range;
       node.tag = tagName;
       if (tag?.format)
@@ -15090,10 +15090,10 @@ var require_resolve_block_scalar = __commonJS({
       const type = header.mode === ">" ? Scalar.Scalar.BLOCK_FOLDED : Scalar.Scalar.BLOCK_LITERAL;
       const lines = scalar.source ? splitLines(scalar.source) : [];
       let chompStart = lines.length;
-      for (let i2 = lines.length - 1; i2 >= 0; --i2) {
-        const content = lines[i2][1];
+      for (let i3 = lines.length - 1; i3 >= 0; --i3) {
+        const content = lines[i3][1];
         if (content === "" || content === "\r")
-          chompStart = i2;
+          chompStart = i3;
         else
           break;
       }
@@ -15107,8 +15107,8 @@ var require_resolve_block_scalar = __commonJS({
       let trimIndent = scalar.indent + header.indent;
       let offset = scalar.offset + header.length;
       let contentStart = 0;
-      for (let i2 = 0; i2 < chompStart; ++i2) {
-        const [indent, content] = lines[i2];
+      for (let i3 = 0; i3 < chompStart; ++i3) {
+        const [indent, content] = lines[i3];
         if (content === "" || content === "\r") {
           if (header.indent === 0 && indent.length > trimIndent)
             trimIndent = indent.length;
@@ -15119,7 +15119,7 @@ var require_resolve_block_scalar = __commonJS({
           }
           if (header.indent === 0)
             trimIndent = indent.length;
-          contentStart = i2;
+          contentStart = i3;
           if (trimIndent === 0 && !ctx.atRoot) {
             const message = "Block scalar values in collections must be indented";
             onError(offset, "BAD_INDENT", message);
@@ -15128,17 +15128,17 @@ var require_resolve_block_scalar = __commonJS({
         }
         offset += indent.length + content.length + 1;
       }
-      for (let i2 = lines.length - 1; i2 >= chompStart; --i2) {
-        if (lines[i2][0].length > trimIndent)
-          chompStart = i2 + 1;
+      for (let i3 = lines.length - 1; i3 >= chompStart; --i3) {
+        if (lines[i3][0].length > trimIndent)
+          chompStart = i3 + 1;
       }
       let value = "";
       let sep = "";
       let prevMoreIndented = false;
-      for (let i2 = 0; i2 < contentStart; ++i2)
-        value += lines[i2][0].slice(trimIndent) + "\n";
-      for (let i2 = contentStart; i2 < chompStart; ++i2) {
-        let [indent, content] = lines[i2];
+      for (let i3 = 0; i3 < contentStart; ++i3)
+        value += lines[i3][0].slice(trimIndent) + "\n";
+      for (let i3 = contentStart; i3 < chompStart; ++i3) {
+        let [indent, content] = lines[i3];
         offset += indent.length + content.length + 1;
         const crlf = content[content.length - 1] === "\r";
         if (crlf)
@@ -15175,8 +15175,8 @@ var require_resolve_block_scalar = __commonJS({
         case "-":
           break;
         case "+":
-          for (let i2 = chompStart; i2 < lines.length; ++i2)
-            value += "\n" + lines[i2][0].slice(trimIndent);
+          for (let i3 = chompStart; i3 < lines.length; ++i3)
+            value += "\n" + lines[i3][0].slice(trimIndent);
           if (value[value.length - 1] !== "\n")
             value += "\n";
           break;
@@ -15196,16 +15196,16 @@ var require_resolve_block_scalar = __commonJS({
       let indent = 0;
       let chomp = "";
       let error = -1;
-      for (let i2 = 1; i2 < source.length; ++i2) {
-        const ch = source[i2];
+      for (let i3 = 1; i3 < source.length; ++i3) {
+        const ch = source[i3];
         if (!chomp && (ch === "-" || ch === "+"))
           chomp = ch;
         else {
-          const n2 = Number(ch);
-          if (!indent && n2)
-            indent = n2;
+          const n3 = Number(ch);
+          if (!indent && n3)
+            indent = n3;
           else if (error === -1)
-            error = offset + i2;
+            error = offset + i3;
         }
       }
       if (error !== -1)
@@ -15213,8 +15213,8 @@ var require_resolve_block_scalar = __commonJS({
       let hasSpace = false;
       let comment = "";
       let length = source.length;
-      for (let i2 = 1; i2 < props.length; ++i2) {
-        const token = props[i2];
+      for (let i3 = 1; i3 < props.length; ++i3) {
+        const token = props[i3];
         switch (token.type) {
           case "space":
             hasSpace = true;
@@ -15252,8 +15252,8 @@ var require_resolve_block_scalar = __commonJS({
       const m2 = first.match(/^( *)/);
       const line0 = m2?.[1] ? [m2[1], first.slice(m2[1].length)] : ["", first];
       const lines = [line0];
-      for (let i2 = 1; i2 < split.length; i2 += 2)
-        lines.push([split[i2], split[i2 + 1]]);
+      for (let i3 = 1; i3 < split.length; i3 += 2)
+        lines.push([split[i3], split[i3 + 1]]);
       return lines;
     }
     exports.resolveBlockScalar = resolveBlockScalar;
@@ -15372,43 +15372,43 @@ var require_resolve_flow_scalar = __commonJS({
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
-      for (let i2 = 1; i2 < source.length - 1; ++i2) {
-        const ch = source[i2];
-        if (ch === "\r" && source[i2 + 1] === "\n")
+      for (let i3 = 1; i3 < source.length - 1; ++i3) {
+        const ch = source[i3];
+        if (ch === "\r" && source[i3 + 1] === "\n")
           continue;
         if (ch === "\n") {
-          const { fold, offset } = foldNewline(source, i2);
+          const { fold, offset } = foldNewline(source, i3);
           res += fold;
-          i2 = offset;
+          i3 = offset;
         } else if (ch === "\\") {
-          let next = source[++i2];
+          let next = source[++i3];
           const cc2 = escapeCodes[next];
           if (cc2)
             res += cc2;
           else if (next === "\n") {
-            next = source[i2 + 1];
+            next = source[i3 + 1];
             while (next === " " || next === "	")
-              next = source[++i2 + 1];
-          } else if (next === "\r" && source[i2 + 1] === "\n") {
-            next = source[++i2 + 1];
+              next = source[++i3 + 1];
+          } else if (next === "\r" && source[i3 + 1] === "\n") {
+            next = source[++i3 + 1];
             while (next === " " || next === "	")
-              next = source[++i2 + 1];
+              next = source[++i3 + 1];
           } else if (next === "x" || next === "u" || next === "U") {
             const length = next === "x" ? 2 : next === "u" ? 4 : 8;
-            res += parseCharCode(source, i2 + 1, length, onError);
-            i2 += length;
+            res += parseCharCode(source, i3 + 1, length, onError);
+            i3 += length;
           } else {
-            const raw = source.substr(i2 - 1, 2);
-            onError(i2 - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
+            const raw = source.substr(i3 - 1, 2);
+            onError(i3 - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
             res += raw;
           }
         } else if (ch === " " || ch === "	") {
-          const wsStart = i2;
-          let next = source[i2 + 1];
+          const wsStart = i3;
+          let next = source[i3 + 1];
           while (next === " " || next === "	")
-            next = source[++i2 + 1];
-          if (next !== "\n" && !(next === "\r" && source[i2 + 2] === "\n"))
-            res += i2 > wsStart ? source.slice(wsStart, i2 + 1) : ch;
+            next = source[++i3 + 1];
+          if (next !== "\n" && !(next === "\r" && source[i3 + 2] === "\n"))
+            res += i3 > wsStart ? source.slice(wsStart, i3 + 1) : ch;
         } else {
           res += ch;
         }
@@ -15485,7 +15485,7 @@ var require_resolve_flow_scalar = __commonJS({
 var require_compose_scalar = __commonJS({
   "node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Scalar = require_Scalar();
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -15494,17 +15494,17 @@ var require_compose_scalar = __commonJS({
       const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
       let tag;
       if (ctx.options.stringKeys && ctx.atKey) {
-        tag = ctx.schema[identity.SCALAR];
+        tag = ctx.schema[identity3.SCALAR];
       } else if (tagName)
         tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
       else if (token.type === "scalar")
         tag = findScalarTagByTest(ctx, value, token, onError);
       else
-        tag = ctx.schema[identity.SCALAR];
+        tag = ctx.schema[identity3.SCALAR];
       let scalar;
       try {
         const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
-        scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
+        scalar = identity3.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
@@ -15524,7 +15524,7 @@ var require_compose_scalar = __commonJS({
     }
     function findScalarTagByName(schema, value, tagName, tagToken, onError) {
       if (tagName === "!")
-        return schema[identity.SCALAR];
+        return schema[identity3.SCALAR];
       const matchWithTest = [];
       for (const tag of schema.tags) {
         if (!tag.collection && tag.tag === tagName) {
@@ -15543,12 +15543,12 @@ var require_compose_scalar = __commonJS({
         return kt2;
       }
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
-      return schema[identity.SCALAR];
+      return schema[identity3.SCALAR];
     }
     function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity.SCALAR];
+      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity3.SCALAR];
       if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
+        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity3.SCALAR];
         if (tag.tag !== compat.tag) {
           const ts2 = directives.tagString(tag.tag);
           const cs2 = directives.tagString(compat.tag);
@@ -15569,8 +15569,8 @@ var require_util_empty_scalar_position = __commonJS({
     function emptyScalarPosition(offset, before, pos) {
       if (before) {
         pos ?? (pos = before.length);
-        for (let i2 = pos - 1; i2 >= 0; --i2) {
-          let st2 = before[i2];
+        for (let i3 = pos - 1; i3 >= 0; --i3) {
+          let st2 = before[i3];
           switch (st2.type) {
             case "space":
             case "comment":
@@ -15578,10 +15578,10 @@ var require_util_empty_scalar_position = __commonJS({
               offset -= st2.source.length;
               continue;
           }
-          st2 = before[++i2];
+          st2 = before[++i3];
           while (st2?.type === "space") {
             offset += st2.source.length;
-            st2 = before[++i2];
+            st2 = before[++i3];
           }
           break;
         }
@@ -15597,7 +15597,7 @@ var require_compose_node = __commonJS({
   "node_modules/yaml/dist/compose/compose-node.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var composeCollection = require_compose_collection();
     var composeScalar = require_compose_scalar();
     var resolveEnd = require_resolve_end();
@@ -15643,7 +15643,7 @@ var require_compose_node = __commonJS({
       node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
-      if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+      if (atKey && ctx.options.stringKeys && (!identity3.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
         onError(tag ?? token, "NON_STRING_KEY", msg);
       }
@@ -15749,7 +15749,7 @@ var require_composer = __commonJS({
     var directives = require_directives();
     var Document = require_Document();
     var errors = require_errors2();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var composeDoc = require_compose_doc();
     var resolveEnd = require_resolve_end();
     function getErrorPos(src) {
@@ -15764,8 +15764,8 @@ var require_composer = __commonJS({
       let comment = "";
       let atComment = false;
       let afterEmptyLine = false;
-      for (let i2 = 0; i2 < prelude.length; ++i2) {
-        const source = prelude[i2];
+      for (let i3 = 0; i3 < prelude.length; ++i3) {
+        const source = prelude[i3];
         switch (source[0]) {
           case "#":
             comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source.substring(1) || " ");
@@ -15773,8 +15773,8 @@ var require_composer = __commonJS({
             afterEmptyLine = false;
             break;
           case "%":
-            if (prelude[i2 + 1]?.[0] !== "#")
-              i2 += 1;
+            if (prelude[i3 + 1]?.[0] !== "#")
+              i3 += 1;
             atComment = false;
             break;
           default:
@@ -15811,9 +15811,9 @@ var require_composer = __commonJS({
 ${comment}` : comment;
           } else if (afterEmptyLine || doc.directives.docStart || !dc2) {
             doc.commentBefore = comment;
-          } else if (identity.isCollection(dc2) && !dc2.flow && dc2.items.length > 0) {
+          } else if (identity3.isCollection(dc2) && !dc2.flow && dc2.items.length > 0) {
             let it2 = dc2.items[0];
-            if (identity.isPair(it2))
+            if (identity3.isPair(it2))
               it2 = it2.key;
             const cb = it2.commentBefore;
             it2.commentBefore = cb ? `${comment}
@@ -15825,10 +15825,10 @@ ${cb}` : comment;
           }
         }
         if (afterDoc) {
-          for (let i2 = 0; i2 < this.errors.length; ++i2)
-            doc.errors.push(this.errors[i2]);
-          for (let i2 = 0; i2 < this.warnings.length; ++i2)
-            doc.warnings.push(this.warnings[i2]);
+          for (let i3 = 0; i3 < this.errors.length; ++i3)
+            doc.errors.push(this.errors[i3]);
+          for (let i3 = 0; i3 < this.warnings.length; ++i3)
+            doc.warnings.push(this.warnings[i3]);
         } else {
           doc.errors = this.errors;
           doc.warnings = this.warnings;
@@ -16210,9 +16210,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path) => {
+    visit.itemAtPath = (cst, path10) => {
       let item = cst;
-      for (const [field, index] of path) {
+      for (const [field, index] of path10) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -16221,37 +16221,37 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path) => {
-      const parent = visit.itemAtPath(cst, path.slice(0, -1));
-      const field = path[path.length - 1][0];
+    visit.parentCollection = (cst, path10) => {
+      const parent = visit.itemAtPath(cst, path10.slice(0, -1));
+      const field = path10[path10.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path, item, visitor) {
-      let ctrl = visitor(item, path);
+    function _visit(path10, item, visitor) {
+      let ctrl = visitor(item, path10);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
-          for (let i2 = 0; i2 < token.items.length; ++i2) {
-            const ci2 = _visit(Object.freeze(path.concat([[field, i2]])), token.items[i2], visitor);
+          for (let i3 = 0; i3 < token.items.length; ++i3) {
+            const ci2 = _visit(Object.freeze(path10.concat([[field, i3]])), token.items[i3], visitor);
             if (typeof ci2 === "number")
-              i2 = ci2 - 1;
+              i3 = ci2 - 1;
             else if (ci2 === BREAK)
               return BREAK;
             else if (ci2 === REMOVE) {
-              token.items.splice(i2, 1);
-              i2 -= 1;
+              token.items.splice(i3, 1);
+              i3 -= 1;
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path);
+            ctrl = ctrl(item, path10);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path10) : ctrl;
     }
     exports.visit = visit;
   }
@@ -16414,18 +16414,18 @@ var require_lexer = __commonJS({
           next = yield* this.parseNext(next);
       }
       atLineEnd() {
-        let i2 = this.pos;
-        let ch = this.buffer[i2];
+        let i3 = this.pos;
+        let ch = this.buffer[i3];
         while (ch === " " || ch === "	")
-          ch = this.buffer[++i2];
+          ch = this.buffer[++i3];
         if (!ch || ch === "#" || ch === "\n")
           return true;
         if (ch === "\r")
-          return this.buffer[i2 + 1] === "\n";
+          return this.buffer[i3 + 1] === "\n";
         return false;
       }
-      charAt(n2) {
-        return this.buffer[this.pos + n2];
+      charAt(n3) {
+        return this.buffer[this.pos + n3];
       }
       continueScalar(offset) {
         let ch = this.buffer[offset];
@@ -16459,8 +16459,8 @@ var require_lexer = __commonJS({
           end -= 1;
         return this.buffer.substring(this.pos, end);
       }
-      hasChars(n2) {
-        return this.pos + n2 <= this.buffer.length;
+      hasChars(n3) {
+        return this.pos + n3 <= this.buffer.length;
       }
       setNext(state) {
         this.buffer = this.buffer.substring(this.pos);
@@ -16469,8 +16469,8 @@ var require_lexer = __commonJS({
         this.next = state;
         return null;
       }
-      peek(n2) {
-        return this.buffer.substr(this.pos, n2);
+      peek(n3) {
+        return this.buffer.substr(this.pos, n3);
       }
       *parseNext(next) {
         switch (next) {
@@ -16519,8 +16519,8 @@ var require_lexer = __commonJS({
             else
               break;
           }
-          const n2 = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
-          yield* this.pushCount(line.length - n2);
+          const n3 = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
+          yield* this.pushCount(line.length - n3);
           this.pushNewline();
           return "stream";
         }
@@ -16558,9 +16558,9 @@ var require_lexer = __commonJS({
         if (!ch1 && !this.atEnd)
           return this.setNext("block-start");
         if ((ch0 === "-" || ch0 === "?" || ch0 === ":") && isEmpty(ch1)) {
-          const n2 = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true));
+          const n3 = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true));
           this.indentNext = this.indentValue + 1;
-          this.indentValue += n2;
+          this.indentValue += n3;
           return "block-start";
         }
         return "doc";
@@ -16570,10 +16570,10 @@ var require_lexer = __commonJS({
         const line = this.getLine();
         if (line === null)
           return this.setNext("doc");
-        let n2 = yield* this.pushIndicators();
-        switch (line[n2]) {
+        let n3 = yield* this.pushIndicators();
+        switch (line[n3]) {
           case "#":
-            yield* this.pushCount(line.length - n2);
+            yield* this.pushCount(line.length - n3);
           // fallthrough
           case void 0:
             yield* this.pushNewline();
@@ -16596,9 +16596,9 @@ var require_lexer = __commonJS({
             return yield* this.parseQuotedScalar();
           case "|":
           case ">":
-            n2 += yield* this.parseBlockScalarHeader();
-            n2 += yield* this.pushSpaces(true);
-            yield* this.pushCount(line.length - n2);
+            n3 += yield* this.parseBlockScalarHeader();
+            n3 += yield* this.pushSpaces(true);
+            yield* this.pushCount(line.length - n3);
             yield* this.pushNewline();
             return yield* this.parseBlockScalar();
           default:
@@ -16629,18 +16629,18 @@ var require_lexer = __commonJS({
             return yield* this.parseLineStart();
           }
         }
-        let n2 = 0;
-        while (line[n2] === ",") {
-          n2 += yield* this.pushCount(1);
-          n2 += yield* this.pushSpaces(true);
+        let n3 = 0;
+        while (line[n3] === ",") {
+          n3 += yield* this.pushCount(1);
+          n3 += yield* this.pushSpaces(true);
           this.flowKey = false;
         }
-        n2 += yield* this.pushIndicators();
-        switch (line[n2]) {
+        n3 += yield* this.pushIndicators();
+        switch (line[n3]) {
           case void 0:
             return "flow";
           case "#":
-            yield* this.pushCount(line.length - n2);
+            yield* this.pushCount(line.length - n3);
             return "flow";
           case "{":
           case "[":
@@ -16684,10 +16684,10 @@ var require_lexer = __commonJS({
             end = this.buffer.indexOf("'", end + 2);
         } else {
           while (end !== -1) {
-            let n2 = 0;
-            while (this.buffer[end - 1 - n2] === "\\")
-              n2 += 1;
-            if (n2 % 2 === 0)
+            let n3 = 0;
+            while (this.buffer[end - 1 - n3] === "\\")
+              n3 += 1;
+            if (n3 % 2 === 0)
               break;
             end = this.buffer.indexOf('"', end + 1);
           }
@@ -16716,9 +16716,9 @@ var require_lexer = __commonJS({
       *parseBlockScalarHeader() {
         this.blockScalarIndent = -1;
         this.blockScalarKeep = false;
-        let i2 = this.pos;
+        let i3 = this.pos;
         while (true) {
-          const ch = this.buffer[++i2];
+          const ch = this.buffer[++i3];
           if (ch === "+")
             this.blockScalarKeep = true;
           else if (ch > "0" && ch <= "9")
@@ -16732,17 +16732,17 @@ var require_lexer = __commonJS({
         let nl2 = this.pos - 1;
         let indent = 0;
         let ch;
-        loop: for (let i3 = this.pos; ch = this.buffer[i3]; ++i3) {
+        loop: for (let i4 = this.pos; ch = this.buffer[i4]; ++i4) {
           switch (ch) {
             case " ":
               indent += 1;
               break;
             case "\n":
-              nl2 = i3;
+              nl2 = i4;
               indent = 0;
               break;
             case "\r": {
-              const next = this.buffer[i3 + 1];
+              const next = this.buffer[i4 + 1];
               if (!next && !this.atEnd)
                 return this.setNext("block-scalar");
               if (next === "\n")
@@ -16773,25 +16773,25 @@ var require_lexer = __commonJS({
             nl2 = this.buffer.length;
           }
         }
-        let i2 = nl2 + 1;
-        ch = this.buffer[i2];
+        let i3 = nl2 + 1;
+        ch = this.buffer[i3];
         while (ch === " ")
-          ch = this.buffer[++i2];
+          ch = this.buffer[++i3];
         if (ch === "	") {
           while (ch === "	" || ch === " " || ch === "\r" || ch === "\n")
-            ch = this.buffer[++i2];
-          nl2 = i2 - 1;
+            ch = this.buffer[++i3];
+          nl2 = i3 - 1;
         } else if (!this.blockScalarKeep) {
           do {
-            let i3 = nl2 - 1;
-            let ch2 = this.buffer[i3];
+            let i4 = nl2 - 1;
+            let ch2 = this.buffer[i4];
             if (ch2 === "\r")
-              ch2 = this.buffer[--i3];
-            const lastChar = i3;
+              ch2 = this.buffer[--i4];
+            const lastChar = i4;
             while (ch2 === " ")
-              ch2 = this.buffer[--i3];
-            if (ch2 === "\n" && i3 >= this.pos && i3 + 1 + indent > lastChar)
-              nl2 = i3;
+              ch2 = this.buffer[--i4];
+            if (ch2 === "\n" && i4 >= this.pos && i4 + 1 + indent > lastChar)
+              nl2 = i4;
             else
               break;
           } while (true);
@@ -16803,36 +16803,36 @@ var require_lexer = __commonJS({
       *parsePlainScalar() {
         const inFlow = this.flowLevel > 0;
         let end = this.pos - 1;
-        let i2 = this.pos - 1;
+        let i3 = this.pos - 1;
         let ch;
-        while (ch = this.buffer[++i2]) {
+        while (ch = this.buffer[++i3]) {
           if (ch === ":") {
-            const next = this.buffer[i2 + 1];
+            const next = this.buffer[i3 + 1];
             if (isEmpty(next) || inFlow && flowIndicatorChars.has(next))
               break;
-            end = i2;
+            end = i3;
           } else if (isEmpty(ch)) {
-            let next = this.buffer[i2 + 1];
+            let next = this.buffer[i3 + 1];
             if (ch === "\r") {
               if (next === "\n") {
-                i2 += 1;
+                i3 += 1;
                 ch = "\n";
-                next = this.buffer[i2 + 1];
+                next = this.buffer[i3 + 1];
               } else
-                end = i2;
+                end = i3;
             }
             if (next === "#" || inFlow && flowIndicatorChars.has(next))
               break;
             if (ch === "\n") {
-              const cs2 = this.continueScalar(i2 + 1);
+              const cs2 = this.continueScalar(i3 + 1);
               if (cs2 === -1)
                 break;
-              i2 = Math.max(i2, cs2 - 2);
+              i3 = Math.max(i3, cs2 - 2);
             }
           } else {
             if (inFlow && flowIndicatorChars.has(ch))
               break;
-            end = i2;
+            end = i3;
           }
         }
         if (!ch && !this.atEnd)
@@ -16841,16 +16841,16 @@ var require_lexer = __commonJS({
         yield* this.pushToIndex(end + 1, true);
         return inFlow ? "flow" : "doc";
       }
-      *pushCount(n2) {
-        if (n2 > 0) {
-          yield this.buffer.substr(this.pos, n2);
-          this.pos += n2;
-          return n2;
+      *pushCount(n3) {
+        if (n3 > 0) {
+          yield this.buffer.substr(this.pos, n3);
+          this.pos += n3;
+          return n3;
         }
         return 0;
       }
-      *pushToIndex(i2, allowEmpty) {
-        const s2 = this.buffer.slice(this.pos, i2);
+      *pushToIndex(i3, allowEmpty) {
+        const s2 = this.buffer.slice(this.pos, i3);
         if (s2) {
           yield s2;
           this.pos += s2.length;
@@ -16860,16 +16860,16 @@ var require_lexer = __commonJS({
         return 0;
       }
       *pushIndicators() {
-        let n2 = 0;
+        let n3 = 0;
         loop: while (true) {
           switch (this.charAt(0)) {
             case "!":
-              n2 += yield* this.pushTag();
-              n2 += yield* this.pushSpaces(true);
+              n3 += yield* this.pushTag();
+              n3 += yield* this.pushSpaces(true);
               continue loop;
             case "&":
-              n2 += yield* this.pushUntil(isNotAnchorChar);
-              n2 += yield* this.pushSpaces(true);
+              n3 += yield* this.pushUntil(isNotAnchorChar);
+              n3 += yield* this.pushSpaces(true);
               continue loop;
             case "-":
             // this is an error
@@ -16883,35 +16883,35 @@ var require_lexer = __commonJS({
                   this.indentNext = this.indentValue + 1;
                 else if (this.flowKey)
                   this.flowKey = false;
-                n2 += yield* this.pushCount(1);
-                n2 += yield* this.pushSpaces(true);
+                n3 += yield* this.pushCount(1);
+                n3 += yield* this.pushSpaces(true);
                 continue loop;
               }
             }
           }
           break loop;
         }
-        return n2;
+        return n3;
       }
       *pushTag() {
         if (this.charAt(1) === "<") {
-          let i2 = this.pos + 2;
-          let ch = this.buffer[i2];
+          let i3 = this.pos + 2;
+          let ch = this.buffer[i3];
           while (!isEmpty(ch) && ch !== ">")
-            ch = this.buffer[++i2];
-          return yield* this.pushToIndex(ch === ">" ? i2 + 1 : i2, false);
+            ch = this.buffer[++i3];
+          return yield* this.pushToIndex(ch === ">" ? i3 + 1 : i3, false);
         } else {
-          let i2 = this.pos + 1;
-          let ch = this.buffer[i2];
+          let i3 = this.pos + 1;
+          let ch = this.buffer[i3];
           while (ch) {
             if (tagChars.has(ch))
-              ch = this.buffer[++i2];
-            else if (ch === "%" && hexDigits.has(this.buffer[i2 + 1]) && hexDigits.has(this.buffer[i2 + 2])) {
-              ch = this.buffer[i2 += 3];
+              ch = this.buffer[++i3];
+            else if (ch === "%" && hexDigits.has(this.buffer[i3 + 1]) && hexDigits.has(this.buffer[i3 + 2])) {
+              ch = this.buffer[i3 += 3];
             } else
               break;
           }
-          return yield* this.pushToIndex(i2, false);
+          return yield* this.pushToIndex(i3, false);
         }
       }
       *pushNewline() {
@@ -16924,24 +16924,24 @@ var require_lexer = __commonJS({
           return 0;
       }
       *pushSpaces(allowTabs) {
-        let i2 = this.pos - 1;
+        let i3 = this.pos - 1;
         let ch;
         do {
-          ch = this.buffer[++i2];
+          ch = this.buffer[++i3];
         } while (ch === " " || allowTabs && ch === "	");
-        const n2 = i2 - this.pos;
-        if (n2 > 0) {
-          yield this.buffer.substr(this.pos, n2);
-          this.pos = i2;
+        const n3 = i3 - this.pos;
+        if (n3 > 0) {
+          yield this.buffer.substr(this.pos, n3);
+          this.pos = i3;
         }
-        return n2;
+        return n3;
       }
       *pushUntil(test) {
-        let i2 = this.pos;
-        let ch = this.buffer[i2];
+        let i3 = this.pos;
+        let ch = this.buffer[i3];
         while (!test(ch))
-          ch = this.buffer[++i2];
-        return yield* this.pushToIndex(i2, false);
+          ch = this.buffer[++i3];
+        return yield* this.pushToIndex(i3, false);
       }
     };
     exports.Lexer = Lexer;
@@ -16987,20 +16987,20 @@ var require_parser = __commonJS({
     var cst = require_cst();
     var lexer = require_lexer();
     function includesToken(list2, type) {
-      for (let i2 = 0; i2 < list2.length; ++i2)
-        if (list2[i2].type === type)
+      for (let i3 = 0; i3 < list2.length; ++i3)
+        if (list2[i3].type === type)
           return true;
       return false;
     }
     function findNonEmptyIndex(list2) {
-      for (let i2 = 0; i2 < list2.length; ++i2) {
-        switch (list2[i2].type) {
+      for (let i3 = 0; i3 < list2.length; ++i3) {
+        switch (list2[i3].type) {
           case "space":
           case "comment":
           case "newline":
             break;
           default:
-            return i2;
+            return i3;
         }
       }
       return -1;
@@ -17035,9 +17035,9 @@ var require_parser = __commonJS({
     function getFirstKeyStartProps(prev) {
       if (prev.length === 0)
         return [];
-      let i2 = prev.length;
-      loop: while (--i2 >= 0) {
-        switch (prev[i2].type) {
+      let i3 = prev.length;
+      loop: while (--i3 >= 0) {
+        switch (prev[i3].type) {
           case "doc-start":
           case "explicit-key-ind":
           case "map-value-ind":
@@ -17046,16 +17046,16 @@ var require_parser = __commonJS({
             break loop;
         }
       }
-      while (prev[++i2]?.type === "space") {
+      while (prev[++i3]?.type === "space") {
       }
-      return prev.splice(i2, prev.length);
+      return prev.splice(i3, prev.length);
     }
     function arrayPushArray(target, source) {
       if (source.length < 1e5)
         Array.prototype.push.apply(target, source);
       else
-        for (let i2 = 0; i2 < source.length; ++i2)
-          target.push(source[i2]);
+        for (let i3 = 0; i3 < source.length; ++i3)
+          target.push(source[i3]);
     }
     function fixFlowSeqItems(fc2) {
       if (fc2.start.type === "flow-seq-start") {
@@ -17209,8 +17209,8 @@ var require_parser = __commonJS({
         }
         yield* this.pop();
       }
-      peek(n2) {
-        return this.stack[this.stack.length - n2];
+      peek(n3) {
+        return this.stack[this.stack.length - n3];
       }
       *pop(error) {
         const token = error ?? this.stack.pop();
@@ -17441,11 +17441,11 @@ var require_parser = __commonJS({
           let start = [];
           if (atNextItem && it2.sep && !it2.value) {
             const nl2 = [];
-            for (let i2 = 0; i2 < it2.sep.length; ++i2) {
-              const st2 = it2.sep[i2];
+            for (let i3 = 0; i3 < it2.sep.length; ++i3) {
+              const st2 = it2.sep[i3];
               switch (st2.type) {
                 case "newline":
-                  nl2.push(i2);
+                  nl2.push(i3);
                   break;
                 case "space":
                   break;
@@ -17553,14 +17553,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs2 = this.flowScalar(this.type);
+              const fs3 = this.flowScalar(this.type);
               if (atNextItem || it2.value) {
-                map.items.push({ start, key: fs2, sep: [] });
+                map.items.push({ start, key: fs3, sep: [] });
                 this.onKeyLine = true;
               } else if (it2.sep) {
-                this.stack.push(fs2);
+                this.stack.push(fs3);
               } else {
-                Object.assign(it2, { key: fs2, sep: [] });
+                Object.assign(it2, { key: fs3, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -17688,13 +17688,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs2 = this.flowScalar(this.type);
+              const fs3 = this.flowScalar(this.type);
               if (!it2 || it2.value)
-                fc2.items.push({ start: [], key: fs2, sep: [] });
+                fc2.items.push({ start: [], key: fs3, sep: [] });
               else if (it2.sep)
-                this.stack.push(fs2);
+                this.stack.push(fs3);
               else
-                Object.assign(it2, { key: fs2, sep: [] });
+                Object.assign(it2, { key: fs3, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -17861,7 +17861,7 @@ var require_public_api = __commonJS({
     var Document = require_Document();
     var errors = require_errors2();
     var log = require_log();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
     function parseOptions(options) {
@@ -17939,7 +17939,7 @@ var require_public_api = __commonJS({
         if (!keepUndefined)
           return void 0;
       }
-      if (identity.isDocument(value) && !_replacer)
+      if (identity3.isDocument(value) && !_replacer)
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
@@ -17959,7 +17959,7 @@ var require_dist = __commonJS({
     var Schema = require_Schema();
     var errors = require_errors2();
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity3 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
@@ -17977,14 +17977,14 @@ var require_dist = __commonJS({
     exports.YAMLParseError = errors.YAMLParseError;
     exports.YAMLWarning = errors.YAMLWarning;
     exports.Alias = Alias.Alias;
-    exports.isAlias = identity.isAlias;
-    exports.isCollection = identity.isCollection;
-    exports.isDocument = identity.isDocument;
-    exports.isMap = identity.isMap;
-    exports.isNode = identity.isNode;
-    exports.isPair = identity.isPair;
-    exports.isScalar = identity.isScalar;
-    exports.isSeq = identity.isSeq;
+    exports.isAlias = identity3.isAlias;
+    exports.isCollection = identity3.isCollection;
+    exports.isDocument = identity3.isDocument;
+    exports.isMap = identity3.isMap;
+    exports.isNode = identity3.isNode;
+    exports.isPair = identity3.isPair;
+    exports.isScalar = identity3.isScalar;
+    exports.isSeq = identity3.isSeq;
     exports.Pair = Pair.Pair;
     exports.Scalar = Scalar.Scalar;
     exports.YAMLMap = YAMLMap.YAMLMap;
@@ -18002,12 +18002,20 @@ var require_dist = __commonJS({
   }
 });
 
+// automations.ts
+import { spawn as spawn2 } from "node:child_process";
+import { once as once10 } from "node:events";
+import { access as access2, readFile as readFile2, readdir as readdir2 } from "node:fs/promises";
+import { homedir as homedir2 } from "node:os";
+import { dirname, isAbsolute, join as join4 } from "node:path";
+import { parseArgs } from "node:util";
+
 // node_modules/@zukhruf/fs/dist/atomic-write.js
 import { chmod, rm, writeFile } from "node:fs/promises";
 
 // node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
-var draftOf = (path) => `${path}.${randomUUID()}.tmp`;
+var draftOf = (path10) => `${path10}.${randomUUID()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
 // node_modules/@zukhruf/fs/dist/replace-file.js
@@ -18057,19 +18065,32 @@ var Backoff = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/delay.js
-import { addAbortListener as addAbortListener2 } from "node:events";
+// node_modules/@zukhruf/async/dist/latch.js
+var Latch = class {
+  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
+  #opened = Promise.withResolvers();
+  /**
+   * A later open changes nothing. A type that names a promise is refused: a
+   * wait would adopt the promise, and could then reject.
+   */
+  open(value) {
+    this.#opened.resolve({ value });
+  }
+  wait() {
+    return this.#opened.promise.then(({ value }) => value);
+  }
+};
 
 // node_modules/@zukhruf/async/dist/until-aborted.js
 import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve2, reject) => {
     const listening = addAbortListener(signal, () => reject(signal.reason));
     promise.then((value) => {
       listening[Symbol.dispose]();
-      resolve(value);
+      resolve2(value);
     }, (error) => {
       listening[Symbol.dispose]();
       reject(error);
@@ -18078,6 +18099,7 @@ function untilAborted(promise, signal) {
 }
 
 // node_modules/@zukhruf/async/dist/delay.js
+import { addAbortListener as addAbortListener2 } from "node:events";
 var TIMER_MAX = 2 ** 31 - 1;
 async function delay(ms2, options) {
   const end = options.clock.performance.now() + ms2;
@@ -18089,8 +18111,8 @@ async function delay(ms2, options) {
   await wait(left, options);
 }
 function wait(ms2, { clock, signal, ref }) {
-  const { promise, resolve } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve, ms2);
+  const { promise, resolve: resolve2 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve2, ms2);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -18103,6 +18125,101 @@ function unref(timer) {
     timer.unref();
   }
 }
+
+// node_modules/@zukhruf/async/dist/outstanding-disposables.js
+var OutstandingDisposables = class {
+  #issued = /* @__PURE__ */ new Set();
+  #onDispose;
+  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
+  constructor(onDispose) {
+    this.#onDispose = onDispose;
+  }
+  /** How many issued disposables are not disposed yet. */
+  get size() {
+    return this.#issued.size;
+  }
+  /** Gives a new disposable, counted in `size` until its first dispose. */
+  issue() {
+    const disposable = {
+      [Symbol.dispose]: () => {
+        if (this.#issued.delete(disposable))
+          this.#onDispose();
+      }
+    };
+    this.#issued.add(disposable);
+    return disposable;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/semaphore-slim.js
+var SemaphoreSlim = class {
+  #free;
+  /** The turns of the waiters, first in line first. A dispose calls the first one. */
+  #line = [];
+  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
+  #held = new OutstandingDisposables(() => this.#release());
+  constructor(permits) {
+    if (!(Number.isInteger(permits) && permits > 0))
+      throw new RangeError(`permits must be a positive integer, not ${permits}`);
+    this.#free = permits;
+  }
+  /**
+   * Gives a permit when one is free, or waits in the line for one. Dispose
+   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
+   * When the signal aborts, also before the call, the caller takes no permit.
+   */
+  async acquire({ signal }) {
+    signal?.throwIfAborted();
+    const free = this.tryAcquire();
+    if (free)
+      return free;
+    const turn = Promise.withResolvers();
+    this.#line.push(turn.resolve);
+    try {
+      await untilAborted(turn.promise, signal);
+    } catch (error) {
+      const place = this.#line.indexOf(turn.resolve);
+      if (place === -1)
+        this.#release();
+      else
+        this.#line.splice(place, 1);
+      throw error;
+    }
+    return this.#held.issue();
+  }
+  /** Gives a permit only when one is free, which is never while callers wait in the line. */
+  tryAcquire() {
+    if (this.#free === 0)
+      return void 0;
+    this.#free--;
+    return this.#held.issue();
+  }
+  #release() {
+    const next = this.#line.shift();
+    if (next)
+      next();
+    else
+      this.#free++;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/lock.js
+var Lock = class {
+  #semaphore = new SemaphoreSlim(1);
+  /** Waits in the line for the lock. Dispose the handle to free it: `using held = await lock.acquire(…)`. */
+  acquire(options) {
+    return this.#semaphore.acquire(options);
+  }
+  /** Gives the lock only when it is free and nobody waits. */
+  tryAcquire() {
+    return this.#semaphore.tryAcquire();
+  }
+  /** Holds the lock while `work` runs, and frees it when the work ends, also when the work fails. */
+  async run(work, options) {
+    using _held = await this.acquire(options);
+    return await work();
+  }
+};
 
 // node_modules/@zukhruf/async/dist/poll.js
 async function poll(attempt, { interval, signal, clock, deadline, ref }) {
@@ -18123,8 +18240,8 @@ function isErrno(error, code) {
 }
 
 // node_modules/@zukhruf/fs/dist/patiently.js
-var WINDOWS_PATIENCE = 1e3;
-var WINDOWS_BACKOFF = new Backoff({
+var PATIENCE = 1e3;
+var PATIENCE_BACKOFF = new Backoff({
   initial: 5,
   multiplier: 2,
   max: 100,
@@ -18139,9 +18256,9 @@ async function patiently(operation, { clock }) {
     try {
       return await operation();
     } catch (error) {
-      if (!isRefusedForNow(error) || clock.performance.now() - started > WINDOWS_PATIENCE)
+      if (!isRefusedForNow(error) || clock.performance.now() - started > PATIENCE)
         throw error;
-      await delay(WINDOWS_BACKOFF.duration(attempt), {
+      await delay(PATIENCE_BACKOFF.duration(attempt), {
         clock,
         signal: void 0
       });
@@ -18150,18 +18267,18 @@ async function patiently(operation, { clock }) {
 }
 
 // node_modules/@zukhruf/fs/dist/replace-file.js
-function replaceFile(draft, path, clock) {
-  return patiently(() => rename(draft, path), { clock });
+function replaceFile(draft, path10, clock) {
+  return patiently(() => rename(draft, path10), { clock });
 }
 
 // node_modules/@zukhruf/fs/dist/atomic-write.js
-async function atomicWrite(path, content, { clock, mode }) {
-  const draft = draftOf(path);
+async function atomicWrite(path10, content, { clock, mode }) {
+  const draft = draftOf(path10);
   try {
     await writeFile(draft, content, { mode });
     if (mode !== void 0)
       await chmod(draft, mode);
-    await replaceFile(draft, path, clock);
+    await replaceFile(draft, path10, clock);
   } catch (error) {
     await rm(draft, { force: true });
     throw error;
@@ -18221,14 +18338,14 @@ var LaunchdUnavailableError = class extends LaunchdError {
 
 // node_modules/@zukhruf/launchd/dist/job/absolute-path.js
 import { posix } from "node:path";
-function isAbsolutePath(path) {
-  return posix.isAbsolute(path);
+function isAbsolutePath(path10) {
+  return posix.isAbsolute(path10);
 }
 
 // node_modules/@zukhruf/launchd/dist/launchd/launchd.js
-import { statSync } from "node:fs";
+import { statSync as statSync2 } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 
 // node_modules/@zukhruf/launchd/dist/job/job-file.js
 import { mkdir, readFile, readdir, rm as rm2 } from "node:fs/promises";
@@ -18241,8 +18358,8 @@ var import_xmldom = __toESM(require_lib(), 1);
 var import_xmlbuilder = __toESM(require_lib2(), 1);
 function uint8ArrayToBase64(bytes) {
   let binary = "";
-  for (let i2 = 0; i2 < bytes.length; i2++) {
-    binary += String.fromCharCode(bytes[i2]);
+  for (let i3 = 0; i3 < bytes.length; i3++) {
+    binary += String.fromCharCode(bytes[i3]);
   }
   return btoa(binary);
 }
@@ -18278,8 +18395,8 @@ function walk_obj(next, next_child) {
     return;
   } else if (Array.isArray(next)) {
     next_child = next_child.ele("array");
-    for (let i2 = 0; i2 < next.length; i2++) {
-      walk_obj(next[i2], next_child);
+    for (let i3 = 0; i3 < next.length; i3++) {
+      walk_obj(next[i3], next_child);
     }
   } else if (next instanceof ArrayBuffer) {
     next_child.ele("data").raw(uint8ArrayToBase64(new Uint8Array(next)));
@@ -18390,8 +18507,8272 @@ var JobFile = class _JobFile {
   }
 };
 
-// node_modules/@zukhruf/launchd/dist/launchctl/launchctl.js
+// node_modules/@zukhruf/process/dist/launch.js
+import { addAbortListener as addAbortListener5 } from "node:events";
+import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
+
+// node_modules/is-plain-obj/index.js
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return (prototype === null || prototype === Object.prototype || Object.getPrototypeOf(prototype) === null) && !(Symbol.toStringTag in value) && !(Symbol.iterator in value);
+}
+
+// node_modules/execa/lib/arguments/file-url.js
+import { fileURLToPath } from "node:url";
+var safeNormalizeFileUrl = (file, name) => {
+  const fileString = normalizeFileUrl(normalizeDenoExecPath(file));
+  if (typeof fileString !== "string") {
+    throw new TypeError(`${name} must be a string or a file URL: ${fileString}.`);
+  }
+  return fileString;
+};
+var normalizeDenoExecPath = (file) => isDenoExecPath(file) ? file.toString() : file;
+var isDenoExecPath = (file) => typeof file !== "string" && file && Object.getPrototypeOf(file) === String.prototype;
+var normalizeFileUrl = (file) => file instanceof URL ? fileURLToPath(file) : file;
+
+// node_modules/execa/lib/methods/parameters.js
+var normalizeParameters = (rawFile, rawArguments = [], rawOptions, ...rawExtraArguments) => {
+  if (rawExtraArguments.length > 0) {
+    throw new TypeError("Execa accepts at most three arguments: file, arguments, options.");
+  }
+  if (rawOptions !== void 0 && isPlainObject(rawArguments)) {
+    throw new TypeError("Execa accepts at most one options object. Please merge the second and third arguments.");
+  }
+  const filePath = safeNormalizeFileUrl(rawFile, "First argument");
+  const [commandArguments, options = {}] = isPlainObject(rawArguments) ? [[], rawArguments] : [rawArguments, rawOptions];
+  if (!Array.isArray(commandArguments)) {
+    throw new TypeError(`Second argument must be either an array of arguments or an options object: ${commandArguments}`);
+  }
+  if (commandArguments.some((commandArgument) => typeof commandArgument === "object" && commandArgument !== null)) {
+    throw new TypeError(`Second argument must be an array of strings: ${commandArguments}`);
+  }
+  const normalizedArguments = commandArguments.map(String);
+  const nullByteArgument = normalizedArguments.find((normalizedArgument) => normalizedArgument.includes("\0"));
+  if (nullByteArgument !== void 0) {
+    throw new TypeError(`Arguments cannot contain null bytes ("\\0"): ${nullByteArgument}`);
+  }
+  if (!isPlainObject(options)) {
+    throw new TypeError(`Last argument must be an options object: ${options}`);
+  }
+  return [filePath, normalizedArguments, { __proto__: null, ...options }];
+};
+
+// node_modules/execa/lib/methods/template.js
+import { ChildProcess } from "node:child_process";
+
+// node_modules/execa/lib/arguments/escape.js
+import { platform } from "node:process";
+import { stripVTControlCharacters } from "node:util";
+var joinCommand = (filePath, rawArguments, shell) => {
+  const fileAndArguments = [filePath, ...rawArguments];
+  const command2 = fileAndArguments.join(" ");
+  const escapedCommand = shell ? escapeControlCharacters(command2) : fileAndArguments.map((fileAndArgument) => quoteString(escapeControlCharacters(fileAndArgument))).join(" ");
+  return { command: command2, escapedCommand };
+};
+var escapeLines = (lines) => stripVTControlCharacters(lines).split("\n").map((line) => escapeControlCharacters(line)).join("\n");
+var escapeControlCharacters = (line) => line.replaceAll(SPECIAL_CHAR_REGEXP, (character) => escapeControlCharacter(character));
+var escapeControlCharacter = (character) => {
+  const commonEscape = COMMON_ESCAPES[character];
+  if (commonEscape !== void 0) {
+    return commonEscape;
+  }
+  const codepoint = character.codePointAt(0);
+  const codepointHex = codepoint.toString(16);
+  return codepoint <= ASTRAL_START ? `\\u${codepointHex.padStart(4, "0")}` : `\\U${codepointHex}`;
+};
+var getSpecialCharRegExp = () => {
+  try {
+    return new RegExp("\\p{Separator}|\\p{Other}", "gu");
+  } catch {
+    return /[\s\u0000-\u001F\u007F-\u009F\u00AD]/g;
+  }
+};
+var SPECIAL_CHAR_REGEXP = getSpecialCharRegExp();
+var COMMON_ESCAPES = {
+  " ": " ",
+  "\b": "\\b",
+  "\f": "\\f",
+  "\n": "\\n",
+  "\r": "\\r",
+  "	": "\\t"
+};
+var ASTRAL_START = 65535;
+var quoteString = (escapedArgument) => {
+  if (NO_ESCAPE_REGEXP.test(escapedArgument)) {
+    return escapedArgument;
+  }
+  return platform === "win32" ? `"${escapedArgument.replaceAll('"', '""')}"` : `'${escapedArgument.replaceAll("'", "'\\''")}'`;
+};
+var NO_ESCAPE_REGEXP = /^[\w\-./]+$/;
+
+// node_modules/execa/lib/utils/uint-array.js
+import { StringDecoder } from "node:string_decoder";
+var { toString: objectToString } = Object.prototype;
+var isArrayBuffer = (value) => objectToString.call(value) === "[object ArrayBuffer]";
+var isUint8Array = (value) => objectToString.call(value) === "[object Uint8Array]";
+var bufferToUint8Array = (buffer) => new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+var textEncoder = new TextEncoder();
+var stringToUint8Array = (string) => textEncoder.encode(string);
+var textDecoder = new TextDecoder();
+var uint8ArrayToString = (uint8Array) => textDecoder.decode(uint8Array);
+var joinToString = (uint8ArraysOrStrings, encoding) => {
+  const strings = uint8ArraysToStrings(uint8ArraysOrStrings, encoding);
+  return strings.join("");
+};
+var uint8ArraysToStrings = (uint8ArraysOrStrings, encoding) => {
+  if (encoding === "utf8" && uint8ArraysOrStrings.every((uint8ArrayOrString) => typeof uint8ArrayOrString === "string")) {
+    return uint8ArraysOrStrings;
+  }
+  const decoder = new StringDecoder(encoding);
+  const strings = uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString).map((uint8Array) => decoder.write(uint8Array));
+  const finalString = decoder.end();
+  return finalString === "" ? strings : [...strings, finalString];
+};
+var joinToUint8Array = (uint8ArraysOrStrings) => uint8ArraysOrStrings.length === 1 && isUint8Array(uint8ArraysOrStrings[0]) ? uint8ArraysOrStrings[0] : concatUint8Arrays(stringsToUint8Arrays(uint8ArraysOrStrings));
+var stringsToUint8Arrays = (uint8ArraysOrStrings) => uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString);
+var concatUint8Arrays = (uint8Arrays) => {
+  const result = new Uint8Array(getJoinLength(uint8Arrays));
+  let index = 0;
+  for (const uint8Array of uint8Arrays) {
+    result.set(uint8Array, index);
+    index += uint8Array.length;
+  }
+  return result;
+};
+var getJoinLength = (uint8Arrays) => {
+  let joinLength = 0;
+  for (const uint8Array of uint8Arrays) {
+    joinLength += uint8Array.length;
+  }
+  return joinLength;
+};
+
+// node_modules/execa/lib/return/final-error.js
+var getFinalError = (originalError, message, isSync) => {
+  const ErrorClass = isSync ? ExecaSyncError : ExecaError;
+  const options = originalError instanceof DiscardedError ? {} : { cause: originalError };
+  return new ErrorClass(message, options);
+};
+var DiscardedError = class extends Error {
+};
+var setErrorName = (ErrorClass, value) => {
+  Object.defineProperties(ErrorClass.prototype, {
+    name: {
+      value,
+      writable: true,
+      enumerable: false,
+      configurable: true
+    },
+    [execaErrorSymbol]: {
+      value: true,
+      writable: false,
+      enumerable: false,
+      configurable: false
+    }
+  });
+};
+var isExecaError = (error) => isErrorInstance(error) && execaErrorSymbol in error;
+var execaErrorSymbol = /* @__PURE__ */ Symbol("isExecaError");
+var isErrorInstance = (value) => value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+var ExecaError = class extends Error {
+};
+setErrorName(ExecaError, ExecaError.name);
+var ExecaSyncError = class extends Error {
+};
+setErrorName(ExecaSyncError, ExecaSyncError.name);
+
+// node_modules/execa/lib/utils/type-name.js
+var getTypeName = (value) => value === null ? "null" : typeof value;
+
+// node_modules/execa/lib/methods/template.js
+var isTemplateString = (templates) => Array.isArray(templates) && Array.isArray(templates.raw);
+var parseTemplates = (templates, expressions) => {
+  let tokens = [];
+  let isSeparated = false;
+  for (const [index, template] of templates.entries()) {
+    ({ tokens, isSeparated } = parseTemplate({
+      templates,
+      expressions,
+      tokens,
+      isSeparated,
+      index,
+      template
+    }));
+  }
+  if (tokens.length === 0) {
+    throw new TypeError("Template script must not be empty");
+  }
+  const [file, ...commandArguments] = tokens;
+  return [file, commandArguments, {}];
+};
+var parseTemplate = ({ templates, expressions, tokens, isSeparated, index, template }) => {
+  if (template === void 0) {
+    throw new TypeError(`Invalid backslash sequence: ${templates.raw[index]}`);
+  }
+  const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template, templates.raw[index]);
+  const newTokens = concatTokens(tokens, nextTokens, isSeparated || leadingWhitespaces);
+  const isTemplateSeparated = trailingWhitespaces || nextTokens.length === 0 && isSeparated;
+  if (index === expressions.length) {
+    return { tokens: newTokens, isSeparated: isTemplateSeparated };
+  }
+  const expression = expressions[index];
+  const expressionTokens = Array.isArray(expression) ? expression.map((expression2) => parseExpression(expression2)) : [parseExpression(expression)];
+  return {
+    tokens: concatTokens(newTokens, expressionTokens, isTemplateSeparated),
+    isSeparated: expressionTokens.length === 0 && isTemplateSeparated
+  };
+};
+var splitByWhitespaces = (template, rawTemplate) => {
+  if (template.length === 0) {
+    return { nextTokens: [], leadingWhitespaces: false, trailingWhitespaces: false };
+  }
+  const nextTokens = [];
+  let templateStart = 0;
+  let isLeadingWhitespaces = false;
+  for (let templateIndex = 0, rawIndex = 0; templateIndex < template.length; templateIndex += 1, rawIndex += 1) {
+    const rawCharacter = rawTemplate[rawIndex];
+    if (DELIMITERS.has(rawCharacter)) {
+      if (templateIndex === 0) {
+        isLeadingWhitespaces = true;
+      }
+      if (templateStart !== templateIndex) {
+        nextTokens.push(template.slice(templateStart, templateIndex));
+      }
+      templateStart = templateIndex + 1;
+    } else if (rawCharacter === "\\") {
+      const nextRawCharacter = rawTemplate[rawIndex + 1];
+      if (nextRawCharacter === "\n") {
+        templateIndex -= 1;
+        rawIndex += 1;
+      } else if (nextRawCharacter === "u" && rawTemplate[rawIndex + 2] === "{") {
+        const closingBraceIndex = rawTemplate.indexOf("}", rawIndex + 3);
+        if (isAstralEscape(rawTemplate.slice(rawIndex + 3, closingBraceIndex))) {
+          templateIndex += 1;
+        }
+        rawIndex = closingBraceIndex;
+      } else {
+        rawIndex += ESCAPE_LENGTH[nextRawCharacter] ?? 1;
+      }
+    }
+  }
+  const isTrailingWhitespaces = templateStart === template.length;
+  if (!isTrailingWhitespaces) {
+    nextTokens.push(template.slice(templateStart));
+  }
+  return { nextTokens, leadingWhitespaces: isLeadingWhitespaces, trailingWhitespaces: isTrailingWhitespaces };
+};
+var isAstralEscape = (codePointHex) => Number.parseInt(codePointHex, 16) > ASTRAL_START;
+var DELIMITERS = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
+var ESCAPE_LENGTH = { x: 3, u: 5 };
+var concatTokens = (tokens, nextTokens, isSeparated) => isSeparated || tokens.length === 0 || nextTokens.length === 0 ? [...tokens, ...nextTokens] : [
+  ...tokens.slice(0, -1),
+  `${tokens.at(-1)}${nextTokens[0]}`,
+  ...nextTokens.slice(1)
+];
+var parseExpression = (expression) => {
+  const typeOfExpression = getTypeName(expression);
+  if (typeOfExpression === "string") {
+    return expression;
+  }
+  if (typeOfExpression === "number") {
+    return String(expression);
+  }
+  if ((isPlainObject(expression) || isExecaError(expression)) && (Object.hasOwn(expression, "stdout") || Object.hasOwn(expression, "isMaxBuffer"))) {
+    return getSubprocessResult(expression);
+  }
+  if (expression instanceof ChildProcess || Object.prototype.toString.call(expression) === "[object Promise]") {
+    throw new TypeError("Unexpected subprocess in template expression. Please use ${await subprocess} instead of ${subprocess}.");
+  }
+  throw new TypeError(`Unexpected "${typeOfExpression}" in template expression`);
+};
+var getSubprocessResult = (result) => {
+  const stdout = Object.hasOwn(result, "stdout") ? result.stdout : void 0;
+  if (typeof stdout === "string") {
+    return stdout;
+  }
+  if (isUint8Array(stdout)) {
+    return uint8ArrayToString(stdout);
+  }
+  if (stdout === void 0) {
+    throw new TypeError(`Missing result.stdout in template expression. This is probably due to the previous subprocess' "stdout" option.`);
+  }
+  throw new TypeError(`Unexpected "${getTypeName(stdout)}" stdout in template expression`);
+};
+
+// node_modules/execa/lib/methods/main-sync.js
+import { spawnSync } from "node:child_process";
+
+// node_modules/execa/lib/arguments/specific.js
+import { debuglog } from "node:util";
+
+// node_modules/execa/lib/utils/standard-stream.js
+import process2 from "node:process";
+var isStandardStream = (stream) => STANDARD_STREAMS.includes(stream);
+var STANDARD_STREAMS = [process2.stdin, process2.stdout, process2.stderr];
+var STANDARD_STREAMS_ALIASES = ["stdin", "stdout", "stderr"];
+var getStreamName = (fdNumber) => STANDARD_STREAMS_ALIASES[fdNumber] ?? `stdio[${fdNumber}]`;
+var allStreamSymbol = /* @__PURE__ */ Symbol("execa.allStream");
+var setAllStream = (stream) => Object.assign(stream, { [allStreamSymbol]: true });
+var isAllStream = (stream) => stream?.[allStreamSymbol] === true;
+
+// node_modules/execa/lib/utils/options.js
+var copyOptions = (options = {}) => {
+  if (options === null) {
+    throw new TypeError("The options must be an object, not `null`.");
+  }
+  return { __proto__: null, ...options };
+};
+var checkBooleanOption = (value, optionName) => {
+  if (value !== void 0 && typeof value !== "boolean") {
+    throw new TypeError(`The \`${optionName}\` option must use a boolean.`);
+  }
+};
+
+// node_modules/execa/lib/arguments/specific.js
+var normalizeFdSpecificOptions = (options) => {
+  const optionsCopy = { __proto__: null, ...options };
+  for (const optionName of FD_SPECIFIC_OPTIONS) {
+    optionsCopy[optionName] = normalizeFdSpecificOption(options, optionName);
+  }
+  return optionsCopy;
+};
+var normalizeFdSpecificOption = (options, optionName) => {
+  const stdioLength = getStdioLength(options);
+  const optionBaseArray = Array.from({ length: stdioLength + 1 });
+  const optionArray = normalizeFdSpecificValue(options[optionName], optionBaseArray, optionName, stdioLength);
+  return addDefaultValue(optionArray, optionName);
+};
+var getStdioLength = ({ stdio }) => Array.isArray(stdio) ? Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length) : STANDARD_STREAMS_ALIASES.length;
+var normalizeFdSpecificValue = (optionValue, optionArray, optionName, stdioLength) => {
+  if (isPlainObject(optionValue)) {
+    return normalizeOptionObject(optionValue, optionArray, optionName, stdioLength);
+  }
+  validateFdSpecificValue(optionValue, optionName);
+  return optionArray.fill(optionValue);
+};
+var normalizeOptionObject = (optionValue, optionArray, optionName, stdioLength) => {
+  for (const fdName of Object.keys(optionValue).sort(compareFdName)) {
+    validateFdSpecificValue(optionValue[fdName], optionName, `${optionName}.${fdName}`);
+    for (const fdNumber of parseFdName(fdName, optionName, stdioLength)) {
+      optionArray[fdNumber] = optionValue[fdName];
+    }
+  }
+  return optionArray;
+};
+var compareFdName = (fdNameA, fdNameB) => getFdNameOrder(fdNameA) < getFdNameOrder(fdNameB) ? 1 : -1;
+var getFdNameOrder = (fdName) => {
+  if (fdName === "stdout" || fdName === "stderr") {
+    return 0;
+  }
+  return fdName === "all" ? 2 : 1;
+};
+var parseFdName = (fdName, optionName, stdioLength) => {
+  if (fdName === "ipc") {
+    return [stdioLength];
+  }
+  const fdNumber = parseFd(fdName);
+  if (fdNumber === void 0 || fdNumber === 0) {
+    throw new TypeError(`"${optionName}.${fdName}" is invalid.
+It must be "${optionName}.stdout", "${optionName}.stderr", "${optionName}.all", "${optionName}.ipc", or "${optionName}.fd3", "${optionName}.fd4" (and so on).`);
+  }
+  if (fdNumber !== "all" && fdNumber >= stdioLength) {
+    throw new TypeError(`"${optionName}.${fdName}" is invalid: that file descriptor does not exist.
+Please set the "stdio" option to ensure that file descriptor exists.`);
+  }
+  return fdNumber === "all" ? [1, 2] : [fdNumber];
+};
+var parseFd = (fdName) => {
+  if (fdName === "all") {
+    return fdName;
+  }
+  if (STANDARD_STREAMS_ALIASES.includes(fdName)) {
+    return STANDARD_STREAMS_ALIASES.indexOf(fdName);
+  }
+  const regexpResult = FD_REGEXP.exec(fdName);
+  if (regexpResult !== null) {
+    return Number(regexpResult.groups.fdNumber);
+  }
+};
+var FD_REGEXP = /^fd(?<fdNumber>\d+)$/;
+var addDefaultValue = (optionArray, optionName) => optionArray.map((optionValue) => optionValue === void 0 ? DEFAULT_OPTIONS[optionName] : optionValue);
+var BOOLEAN_FD_SPECIFIC_OPTIONS = /* @__PURE__ */ new Set(["lines", "buffer", "stripFinalNewline"]);
+var validateFdSpecificValue = (optionValue, optionName, fullOptionName = optionName) => {
+  if (BOOLEAN_FD_SPECIFIC_OPTIONS.has(optionName)) {
+    checkBooleanOption(optionValue, fullOptionName);
+  } else if (optionName === "maxBuffer" && optionValue !== void 0 && (typeof optionValue !== "number" || Number.isNaN(optionValue))) {
+    throw new TypeError(`The \`${fullOptionName}\` option must use a number.`);
+  }
+};
+var verboseDefault = debuglog("execa").enabled ? "full" : "none";
+var DEFAULT_OPTIONS = {
+  lines: false,
+  buffer: true,
+  maxBuffer: 1e3 * 1e3 * 100,
+  verbose: verboseDefault,
+  stripFinalNewline: true
+};
+var FD_SPECIFIC_OPTIONS = ["lines", "buffer", "maxBuffer", "verbose", "stripFinalNewline"];
+var getFdSpecificValue = (optionArray, fdNumber) => fdNumber === "ipc" ? optionArray.at(-1) : optionArray[fdNumber];
+
+// node_modules/execa/lib/verbose/values.js
+var isVerbose = ({ verbose }, fdNumber) => getFdVerbose(verbose, fdNumber) !== "none";
+var isFullVerbose = ({ verbose }, fdNumber) => !["none", "short"].includes(getFdVerbose(verbose, fdNumber));
+var getVerboseFunction = ({ verbose }, fdNumber) => {
+  const fdVerbose = getFdVerbose(verbose, fdNumber);
+  return isVerboseFunction(fdVerbose) ? fdVerbose : void 0;
+};
+var getFdVerbose = (verbose, fdNumber) => fdNumber === void 0 ? getFdGenericVerbose(verbose) : getFdSpecificValue(verbose, fdNumber);
+var getFdGenericVerbose = (verbose) => verbose.find((fdVerbose) => isVerboseFunction(fdVerbose)) ?? VERBOSE_VALUES.findLast((fdVerbose) => verbose.includes(fdVerbose));
+var isVerboseFunction = (fdVerbose) => typeof fdVerbose === "function";
+var VERBOSE_VALUES = ["none", "short", "full"];
+
+// node_modules/execa/lib/verbose/log.js
+import { inspect } from "node:util";
+
+// node_modules/execa/lib/verbose/default.js
+import process4 from "node:process";
+
+// node_modules/is-unicode-supported/index.js
+import process3 from "node:process";
+function isUnicodeSupported() {
+  const { env } = process3;
+  const { TERM, TERM_PROGRAM } = env;
+  if (process3.platform !== "win32") {
+    return TERM !== "linux";
+  }
+  return Boolean(env.WT_SESSION) || Boolean(env.TERMINUS_SUBLIME) || env.ConEmuTask === "{cmd::Cmder}" || TERM_PROGRAM === "Terminus-Sublime" || TERM_PROGRAM === "vscode" || TERM === "xterm-256color" || TERM === "alacritty" || TERM === "rxvt-unicode" || TERM === "rxvt-unicode-256color" || env.TERMINAL_EMULATOR === "JetBrains-JediTerm";
+}
+
+// node_modules/figures/index.js
+var common = {
+  circleQuestionMark: "(?)",
+  questionMarkPrefix: "(?)",
+  square: "\u2588",
+  squareDarkShade: "\u2593",
+  squareMediumShade: "\u2592",
+  squareLightShade: "\u2591",
+  squareTop: "\u2580",
+  squareBottom: "\u2584",
+  squareLeft: "\u258C",
+  squareRight: "\u2590",
+  squareCenter: "\u25A0",
+  bullet: "\u25CF",
+  dot: "\u2024",
+  ellipsis: "\u2026",
+  pointerSmall: "\u203A",
+  triangleUp: "\u25B2",
+  triangleUpSmall: "\u25B4",
+  triangleDown: "\u25BC",
+  triangleDownSmall: "\u25BE",
+  triangleLeftSmall: "\u25C2",
+  triangleRightSmall: "\u25B8",
+  home: "\u2302",
+  heart: "\u2665",
+  musicNote: "\u266A",
+  musicNoteBeamed: "\u266B",
+  arrowUp: "\u2191",
+  arrowDown: "\u2193",
+  arrowLeft: "\u2190",
+  arrowRight: "\u2192",
+  arrowLeftRight: "\u2194",
+  arrowUpDown: "\u2195",
+  almostEqual: "\u2248",
+  notEqual: "\u2260",
+  lessOrEqual: "\u2264",
+  greaterOrEqual: "\u2265",
+  identical: "\u2261",
+  infinity: "\u221E",
+  subscriptZero: "\u2080",
+  subscriptOne: "\u2081",
+  subscriptTwo: "\u2082",
+  subscriptThree: "\u2083",
+  subscriptFour: "\u2084",
+  subscriptFive: "\u2085",
+  subscriptSix: "\u2086",
+  subscriptSeven: "\u2087",
+  subscriptEight: "\u2088",
+  subscriptNine: "\u2089",
+  oneHalf: "\xBD",
+  oneThird: "\u2153",
+  oneQuarter: "\xBC",
+  oneFifth: "\u2155",
+  oneSixth: "\u2159",
+  oneEighth: "\u215B",
+  twoThirds: "\u2154",
+  twoFifths: "\u2156",
+  threeQuarters: "\xBE",
+  threeFifths: "\u2157",
+  threeEighths: "\u215C",
+  fourFifths: "\u2158",
+  fiveSixths: "\u215A",
+  fiveEighths: "\u215D",
+  sevenEighths: "\u215E",
+  line: "\u2500",
+  lineBold: "\u2501",
+  lineDouble: "\u2550",
+  lineDashed0: "\u2504",
+  lineDashed1: "\u2505",
+  lineDashed2: "\u2508",
+  lineDashed3: "\u2509",
+  lineDashed4: "\u254C",
+  lineDashed5: "\u254D",
+  lineDashed6: "\u2574",
+  lineDashed7: "\u2576",
+  lineDashed8: "\u2578",
+  lineDashed9: "\u257A",
+  lineDashed10: "\u257C",
+  lineDashed11: "\u257E",
+  lineDashed12: "\u2212",
+  lineDashed13: "\u2013",
+  lineDashed14: "\u2010",
+  lineDashed15: "\u2043",
+  lineVertical: "\u2502",
+  lineVerticalBold: "\u2503",
+  lineVerticalDouble: "\u2551",
+  lineVerticalDashed0: "\u2506",
+  lineVerticalDashed1: "\u2507",
+  lineVerticalDashed2: "\u250A",
+  lineVerticalDashed3: "\u250B",
+  lineVerticalDashed4: "\u254E",
+  lineVerticalDashed5: "\u254F",
+  lineVerticalDashed6: "\u2575",
+  lineVerticalDashed7: "\u2577",
+  lineVerticalDashed8: "\u2579",
+  lineVerticalDashed9: "\u257B",
+  lineVerticalDashed10: "\u257D",
+  lineVerticalDashed11: "\u257F",
+  lineDownLeft: "\u2510",
+  lineDownLeftArc: "\u256E",
+  lineDownBoldLeftBold: "\u2513",
+  lineDownBoldLeft: "\u2512",
+  lineDownLeftBold: "\u2511",
+  lineDownDoubleLeftDouble: "\u2557",
+  lineDownDoubleLeft: "\u2556",
+  lineDownLeftDouble: "\u2555",
+  lineDownRight: "\u250C",
+  lineDownRightArc: "\u256D",
+  lineDownBoldRightBold: "\u250F",
+  lineDownBoldRight: "\u250E",
+  lineDownRightBold: "\u250D",
+  lineDownDoubleRightDouble: "\u2554",
+  lineDownDoubleRight: "\u2553",
+  lineDownRightDouble: "\u2552",
+  lineUpLeft: "\u2518",
+  lineUpLeftArc: "\u256F",
+  lineUpBoldLeftBold: "\u251B",
+  lineUpBoldLeft: "\u251A",
+  lineUpLeftBold: "\u2519",
+  lineUpDoubleLeftDouble: "\u255D",
+  lineUpDoubleLeft: "\u255C",
+  lineUpLeftDouble: "\u255B",
+  lineUpRight: "\u2514",
+  lineUpRightArc: "\u2570",
+  lineUpBoldRightBold: "\u2517",
+  lineUpBoldRight: "\u2516",
+  lineUpRightBold: "\u2515",
+  lineUpDoubleRightDouble: "\u255A",
+  lineUpDoubleRight: "\u2559",
+  lineUpRightDouble: "\u2558",
+  lineUpDownLeft: "\u2524",
+  lineUpBoldDownBoldLeftBold: "\u252B",
+  lineUpBoldDownBoldLeft: "\u2528",
+  lineUpDownLeftBold: "\u2525",
+  lineUpBoldDownLeftBold: "\u2529",
+  lineUpDownBoldLeftBold: "\u252A",
+  lineUpDownBoldLeft: "\u2527",
+  lineUpBoldDownLeft: "\u2526",
+  lineUpDoubleDownDoubleLeftDouble: "\u2563",
+  lineUpDoubleDownDoubleLeft: "\u2562",
+  lineUpDownLeftDouble: "\u2561",
+  lineUpDownRight: "\u251C",
+  lineUpBoldDownBoldRightBold: "\u2523",
+  lineUpBoldDownBoldRight: "\u2520",
+  lineUpDownRightBold: "\u251D",
+  lineUpBoldDownRightBold: "\u2521",
+  lineUpDownBoldRightBold: "\u2522",
+  lineUpDownBoldRight: "\u251F",
+  lineUpBoldDownRight: "\u251E",
+  lineUpDoubleDownDoubleRightDouble: "\u2560",
+  lineUpDoubleDownDoubleRight: "\u255F",
+  lineUpDownRightDouble: "\u255E",
+  lineDownLeftRight: "\u252C",
+  lineDownBoldLeftBoldRightBold: "\u2533",
+  lineDownLeftBoldRightBold: "\u252F",
+  lineDownBoldLeftRight: "\u2530",
+  lineDownBoldLeftBoldRight: "\u2531",
+  lineDownBoldLeftRightBold: "\u2532",
+  lineDownLeftRightBold: "\u252E",
+  lineDownLeftBoldRight: "\u252D",
+  lineDownDoubleLeftDoubleRightDouble: "\u2566",
+  lineDownDoubleLeftRight: "\u2565",
+  lineDownLeftDoubleRightDouble: "\u2564",
+  lineUpLeftRight: "\u2534",
+  lineUpBoldLeftBoldRightBold: "\u253B",
+  lineUpLeftBoldRightBold: "\u2537",
+  lineUpBoldLeftRight: "\u2538",
+  lineUpBoldLeftBoldRight: "\u2539",
+  lineUpBoldLeftRightBold: "\u253A",
+  lineUpLeftRightBold: "\u2536",
+  lineUpLeftBoldRight: "\u2535",
+  lineUpDoubleLeftDoubleRightDouble: "\u2569",
+  lineUpDoubleLeftRight: "\u2568",
+  lineUpLeftDoubleRightDouble: "\u2567",
+  lineUpDownLeftRight: "\u253C",
+  lineUpBoldDownBoldLeftBoldRightBold: "\u254B",
+  lineUpDownBoldLeftBoldRightBold: "\u2548",
+  lineUpBoldDownLeftBoldRightBold: "\u2547",
+  lineUpBoldDownBoldLeftRightBold: "\u254A",
+  lineUpBoldDownBoldLeftBoldRight: "\u2549",
+  lineUpBoldDownLeftRight: "\u2540",
+  lineUpDownBoldLeftRight: "\u2541",
+  lineUpDownLeftBoldRight: "\u253D",
+  lineUpDownLeftRightBold: "\u253E",
+  lineUpBoldDownBoldLeftRight: "\u2542",
+  lineUpDownLeftBoldRightBold: "\u253F",
+  lineUpBoldDownLeftBoldRight: "\u2543",
+  lineUpBoldDownLeftRightBold: "\u2544",
+  lineUpDownBoldLeftBoldRight: "\u2545",
+  lineUpDownBoldLeftRightBold: "\u2546",
+  lineUpDoubleDownDoubleLeftDoubleRightDouble: "\u256C",
+  lineUpDoubleDownDoubleLeftRight: "\u256B",
+  lineUpDownLeftDoubleRightDouble: "\u256A",
+  lineCross: "\u2573",
+  lineBackslash: "\u2572",
+  lineSlash: "\u2571"
+};
+var specialMainSymbols = {
+  tick: "\u2714",
+  info: "\u2139",
+  warning: "\u26A0",
+  cross: "\u2718",
+  squareSmall: "\u25FB",
+  squareSmallFilled: "\u25FC",
+  circle: "\u25EF",
+  circleFilled: "\u25C9",
+  circleDotted: "\u25CC",
+  circleDouble: "\u25CE",
+  circleCircle: "\u24DE",
+  circleCross: "\u24E7",
+  circlePipe: "\u24BE",
+  radioOn: "\u25C9",
+  radioOff: "\u25EF",
+  checkboxOn: "\u2612",
+  checkboxOff: "\u2610",
+  checkboxCircleOn: "\u24E7",
+  checkboxCircleOff: "\u24BE",
+  pointer: "\u276F",
+  triangleUpOutline: "\u25B3",
+  triangleLeft: "\u25C0",
+  triangleRight: "\u25B6",
+  lozenge: "\u25C6",
+  lozengeOutline: "\u25C7",
+  hamburger: "\u2630",
+  smiley: "\u32E1",
+  mustache: "\u0DF4",
+  star: "\u2605",
+  play: "\u25B6",
+  nodejs: "\u2B22",
+  oneSeventh: "\u2150",
+  oneNinth: "\u2151",
+  oneTenth: "\u2152"
+};
+var specialFallbackSymbols = {
+  tick: "\u221A",
+  info: "i",
+  warning: "\u203C",
+  cross: "\xD7",
+  squareSmall: "\u25A1",
+  squareSmallFilled: "\u25A0",
+  circle: "( )",
+  circleFilled: "(*)",
+  circleDotted: "( )",
+  circleDouble: "( )",
+  circleCircle: "(\u25CB)",
+  circleCross: "(\xD7)",
+  circlePipe: "(\u2502)",
+  radioOn: "(*)",
+  radioOff: "( )",
+  checkboxOn: "[\xD7]",
+  checkboxOff: "[ ]",
+  checkboxCircleOn: "(\xD7)",
+  checkboxCircleOff: "( )",
+  pointer: ">",
+  triangleUpOutline: "\u2206",
+  triangleLeft: "\u25C4",
+  triangleRight: "\u25BA",
+  lozenge: "\u2666",
+  lozengeOutline: "\u25CA",
+  hamburger: "\u2261",
+  smiley: "\u263A",
+  mustache: "\u250C\u2500\u2510",
+  star: "\u2736",
+  play: "\u25BA",
+  nodejs: "\u2666",
+  oneSeventh: "1/7",
+  oneNinth: "1/9",
+  oneTenth: "1/10"
+};
+var mainSymbols = { ...common, ...specialMainSymbols };
+var fallbackSymbols = { ...common, ...specialFallbackSymbols };
+var shouldUseMain = isUnicodeSupported();
+var figures = shouldUseMain ? mainSymbols : fallbackSymbols;
+var figures_default = figures;
+var replacements = Object.entries(specialMainSymbols);
+
+// node_modules/yoctocolors/base.js
+import tty from "node:tty";
+var hasColors = tty?.WriteStream?.prototype?.hasColors?.() ?? false;
+var format = (open2, close) => {
+  if (!hasColors) {
+    return (input) => input;
+  }
+  const openCode = `\x1B[${open2}m`;
+  const closeCode = `\x1B[${close}m`;
+  return (input) => {
+    const string = input + "";
+    let index = string.indexOf(closeCode);
+    if (index === -1) {
+      return openCode + string + closeCode;
+    }
+    let result = openCode;
+    let lastIndex = 0;
+    const reopenOnNestedClose = close === 22;
+    const replaceCode = (reopenOnNestedClose ? closeCode : "") + openCode;
+    while (index !== -1) {
+      result += string.slice(lastIndex, index) + replaceCode;
+      lastIndex = index + closeCode.length;
+      index = string.indexOf(closeCode, lastIndex);
+    }
+    result += string.slice(lastIndex) + closeCode;
+    return result;
+  };
+};
+var reset = format(0, 0);
+var bold = format(1, 22);
+var dim = format(2, 22);
+var italic = format(3, 23);
+var underline = format(4, 24);
+var underlineDouble = format("4:2", 24);
+var underlineCurly = format("4:3", 24);
+var underlineDotted = format("4:4", 24);
+var underlineDashed = format("4:5", 24);
+var overline = format(53, 55);
+var inverse = format(7, 27);
+var hidden = format(8, 28);
+var strikethrough = format(9, 29);
+var black = format(30, 39);
+var red = format(31, 39);
+var green = format(32, 39);
+var yellow = format(33, 39);
+var blue = format(34, 39);
+var magenta = format(35, 39);
+var cyan = format(36, 39);
+var white = format(37, 39);
+var gray = format(90, 39);
+var bgBlack = format(40, 49);
+var bgRed = format(41, 49);
+var bgGreen = format(42, 49);
+var bgYellow = format(43, 49);
+var bgBlue = format(44, 49);
+var bgMagenta = format(45, 49);
+var bgCyan = format(46, 49);
+var bgWhite = format(47, 49);
+var bgGray = format(100, 49);
+var redBright = format(91, 39);
+var greenBright = format(92, 39);
+var yellowBright = format(93, 39);
+var blueBright = format(94, 39);
+var magentaBright = format(95, 39);
+var cyanBright = format(96, 39);
+var whiteBright = format(97, 39);
+var bgRedBright = format(101, 49);
+var bgGreenBright = format(102, 49);
+var bgYellowBright = format(103, 49);
+var bgBlueBright = format(104, 49);
+var bgMagentaBright = format(105, 49);
+var bgCyanBright = format(106, 49);
+var bgWhiteBright = format(107, 49);
+var underlineBlack = format("58;5;0", 59);
+var underlineRed = format("58;5;1", 59);
+var underlineGreen = format("58;5;2", 59);
+var underlineYellow = format("58;5;3", 59);
+var underlineBlue = format("58;5;4", 59);
+var underlineMagenta = format("58;5;5", 59);
+var underlineCyan = format("58;5;6", 59);
+var underlineWhite = format("58;5;7", 59);
+var underlineGray = format("58;5;8", 59);
+var underlineRedBright = format("58;5;9", 59);
+var underlineGreenBright = format("58;5;10", 59);
+var underlineYellowBright = format("58;5;11", 59);
+var underlineBlueBright = format("58;5;12", 59);
+var underlineMagentaBright = format("58;5;13", 59);
+var underlineCyanBright = format("58;5;14", 59);
+var underlineWhiteBright = format("58;5;15", 59);
+
+// node_modules/execa/lib/verbose/default.js
+var hasColors2 = process4.env.FORCE_COLOR !== void 0 || process4.stderr.isTTY === true;
+var identity = (string) => string;
+var getColor = (color) => hasColors2 ? color : identity;
+var gray2 = getColor(gray);
+var bold2 = getColor(bold);
+var redBright2 = getColor(redBright);
+var yellowBright2 = getColor(yellowBright);
+var defaultVerboseFunction = ({
+  type,
+  message,
+  timestamp,
+  piped,
+  commandId,
+  result: { failed = false } = {},
+  options: { reject = true }
+}) => {
+  const timestampString = serializeTimestamp(timestamp);
+  const icon = ICONS[type]({ failed, reject, piped });
+  const color = COLORS[type]({ reject });
+  return `${gray2(`[${timestampString}]`)} ${gray2(`[${commandId}]`)} ${color(icon)} ${color(message)}`;
+};
+var serializeTimestamp = (timestamp) => `${padField(timestamp.getHours(), 2)}:${padField(timestamp.getMinutes(), 2)}:${padField(timestamp.getSeconds(), 2)}.${padField(timestamp.getMilliseconds(), 3)}`;
+var padField = (field, padding) => String(field).padStart(padding, "0");
+var getFinalIcon = ({ failed, reject }) => {
+  if (!failed) {
+    return figures_default.tick;
+  }
+  return reject ? figures_default.cross : figures_default.warning;
+};
+var ICONS = {
+  command: ({ piped }) => piped ? "|" : "$",
+  output: () => " ",
+  ipc: () => "*",
+  error: getFinalIcon,
+  duration: getFinalIcon
+};
+var COLORS = {
+  command: () => bold2,
+  output: () => identity,
+  ipc: () => identity,
+  error: ({ reject }) => reject ? redBright2 : yellowBright2,
+  duration: () => gray2
+};
+
+// node_modules/execa/lib/verbose/custom.js
+var applyVerboseOnLines = (printedLines, verboseInfo, fdNumber) => {
+  const verboseFunction = getVerboseFunction(verboseInfo, fdNumber);
+  return printedLines.map(({ verboseLine, verboseObject }) => applyVerboseFunction(verboseLine, verboseObject, verboseFunction)).filter((printedLine) => printedLine !== void 0).map((printedLine) => appendNewline(printedLine)).join("");
+};
+var applyVerboseFunction = (verboseLine, verboseObject, verboseFunction) => {
+  if (verboseFunction === void 0) {
+    return verboseLine;
+  }
+  const printedLine = verboseFunction(verboseLine, verboseObject);
+  if (typeof printedLine === "string") {
+    return printedLine;
+  }
+};
+var appendNewline = (printedLine) => printedLine.endsWith("\n") ? printedLine : `${printedLine}
+`;
+
+// node_modules/execa/lib/verbose/log.js
+var verboseLog = ({ type, verboseMessage, fdNumber, verboseInfo, result }) => {
+  const verboseObject = getVerboseObject({ type, result, verboseInfo });
+  const printedLines = getPrintedLines(verboseMessage, verboseObject);
+  const finalLines = applyVerboseOnLines(printedLines, verboseInfo, fdNumber);
+  if (finalLines !== "") {
+    console.warn(finalLines.slice(0, -1));
+  }
+};
+var getVerboseObject = ({ type, result, verboseInfo }) => {
+  const { escapedCommand, commandId, rawOptions } = verboseInfo;
+  const { piped = false, ...options } = rawOptions;
+  return {
+    type,
+    escapedCommand,
+    commandId: `${commandId}`,
+    timestamp: /* @__PURE__ */ new Date(),
+    piped,
+    result,
+    options
+  };
+};
+var getPrintedLines = (verboseMessage, verboseObject) => verboseMessage.split("\n").map((message) => getPrintedLine({ ...verboseObject, message }));
+var getPrintedLine = (verboseObject) => {
+  const verboseLine = defaultVerboseFunction(verboseObject);
+  return { verboseLine, verboseObject };
+};
+var serializeVerboseMessage = (message) => {
+  const messageString = typeof message === "string" ? message : inspect(message);
+  return escapeLines(messageString);
+};
+
+// node_modules/execa/lib/verbose/start.js
+var logCommand = (escapedCommand, verboseInfo) => {
+  if (!isVerbose(verboseInfo)) {
+    return;
+  }
+  verboseLog({
+    type: "command",
+    verboseMessage: escapedCommand,
+    verboseInfo
+  });
+};
+
+// node_modules/execa/lib/verbose/info.js
+var getVerboseInfo = (verbose, escapedCommand, rawOptions) => {
+  validateVerbose(verbose);
+  const commandId = getCommandId(verbose);
+  return {
+    verbose,
+    escapedCommand,
+    commandId,
+    rawOptions
+  };
+};
+var getCommandId = (verbose) => isVerbose({ verbose }) ? COMMAND_ID++ : void 0;
+var COMMAND_ID = 0n;
+var validateVerbose = (verbose) => {
+  for (const fdVerbose of verbose) {
+    if (fdVerbose === false) {
+      throw new TypeError(`The "verbose: false" option was renamed to "verbose: 'none'".`);
+    }
+    if (fdVerbose === true) {
+      throw new TypeError(`The "verbose: true" option was renamed to "verbose: 'short'".`);
+    }
+    if (!VERBOSE_VALUES.includes(fdVerbose) && !isVerboseFunction(fdVerbose)) {
+      const allowedValues = VERBOSE_VALUES.map((allowedValue) => `'${allowedValue}'`).join(", ");
+      throw new TypeError(`The "verbose" option must not be ${fdVerbose}. Allowed values are: ${allowedValues} or a function.`);
+    }
+  }
+};
+
+// node_modules/execa/lib/return/duration.js
+import { hrtime } from "node:process";
+var getStartTime = () => hrtime.bigint();
+var getDurationMs = (startTime) => Number(hrtime.bigint() - startTime) / 1e6;
+
+// node_modules/execa/lib/arguments/command.js
+var handleCommand = (filePath, rawArguments, rawOptions) => {
+  const startTime = getStartTime();
+  const { command: command2, escapedCommand } = joinCommand(filePath, rawArguments, rawOptions.shell && !rawOptions.node);
+  const verbose = normalizeFdSpecificOption(rawOptions, "verbose");
+  const verboseInfo = getVerboseInfo(verbose, escapedCommand, { __proto__: null, ...rawOptions });
+  logCommand(escapedCommand, verboseInfo);
+  return {
+    command: command2,
+    escapedCommand,
+    startTime,
+    verboseInfo
+  };
+};
+
+// node_modules/execa/lib/arguments/options.js
+import path7 from "node:path";
+import process9 from "node:process";
+
+// node_modules/npm-run-path/index.js
+import process5 from "node:process";
+import path2 from "node:path";
+
+// node_modules/path-key/index.js
+function pathKey(options = {}) {
+  const {
+    env = process.env,
+    platform: platform2 = process.platform
+  } = options;
+  if (platform2 !== "win32") {
+    return "PATH";
+  }
+  return Object.keys(env).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+}
+
+// node_modules/unicorn-magic/node.js
+import { promisify } from "node:util";
+import { execFile as execFileCallback, execFileSync as execFileSyncOriginal } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+var execFileOriginal = promisify(execFileCallback);
+function toPath(urlOrPath) {
+  return urlOrPath instanceof URL ? fileURLToPath2(urlOrPath) : urlOrPath;
+}
+function traversePathUp(startPath) {
+  return {
+    *[Symbol.iterator]() {
+      let currentPath = path.resolve(toPath(startPath));
+      let previousPath;
+      while (previousPath !== currentPath) {
+        yield currentPath;
+        previousPath = currentPath;
+        currentPath = path.resolve(currentPath, "..");
+      }
+    }
+  };
+}
+var TEN_MEGABYTES_IN_BYTES = 10 * 1024 * 1024;
+
+// node_modules/npm-run-path/index.js
+var npmRunPath = ({
+  cwd = process5.cwd(),
+  path: pathOption = process5.env[pathKey()],
+  preferLocal = true,
+  execPath: execPath2 = process5.execPath,
+  addExecPath = true
+} = {}) => {
+  const cwdPath = path2.resolve(toPath(cwd));
+  const result = [];
+  const pathParts = pathOption.split(path2.delimiter);
+  if (preferLocal) {
+    applyPreferLocal(result, pathParts, cwdPath);
+  }
+  if (addExecPath) {
+    applyExecPath(result, pathParts, execPath2, cwdPath);
+  }
+  return pathOption === "" || pathOption === path2.delimiter ? `${result.join(path2.delimiter)}${pathOption}` : [...result, pathOption].join(path2.delimiter);
+};
+var applyPreferLocal = (result, pathParts, cwdPath) => {
+  for (const directory of traversePathUp(cwdPath)) {
+    const pathPart = path2.join(directory, "node_modules/.bin");
+    if (!pathParts.includes(pathPart)) {
+      result.push(pathPart);
+    }
+  }
+};
+var applyExecPath = (result, pathParts, execPath2, cwdPath) => {
+  const pathPart = path2.resolve(cwdPath, toPath(execPath2), "..");
+  if (!pathParts.includes(pathPart)) {
+    result.push(pathPart);
+  }
+};
+var npmRunPathEnv = ({ env = process5.env, ...options } = {}) => {
+  env = { ...env };
+  const pathName = pathKey({ env });
+  options.path = env[pathName];
+  env[pathName] = npmRunPath(options);
+  return env;
+};
+
+// node_modules/execa/lib/terminate/kill.js
+import { setTimeout as setTimeout3 } from "node:timers/promises";
+
+// node_modules/execa/lib/terminate/signal.js
+import { constants as constants3 } from "node:os";
+
+// node_modules/human-signals/build/src/main.js
+import { constants as constants2 } from "node:os";
+
+// node_modules/human-signals/build/src/realtime.js
+var getRealtimeSignals = () => {
+  const length = SIGRTMAX - SIGRTMIN + 1;
+  return Array.from({ length }, getRealtimeSignal);
+};
+var getRealtimeSignal = (value, index) => ({
+  name: `SIGRT${index + 1}`,
+  number: SIGRTMIN + index,
+  action: "terminate",
+  description: "Application-specific signal (realtime)",
+  standard: "posix"
+});
+var SIGRTMIN = 34;
+var SIGRTMAX = 64;
+
+// node_modules/human-signals/build/src/signals.js
+import { constants } from "node:os";
+
+// node_modules/human-signals/build/src/core.js
+var SIGNALS = [
+  {
+    name: "SIGHUP",
+    number: 1,
+    action: "terminate",
+    description: "Terminal closed",
+    standard: "posix"
+  },
+  {
+    name: "SIGINT",
+    number: 2,
+    action: "terminate",
+    description: "User interruption with CTRL-C",
+    standard: "ansi"
+  },
+  {
+    name: "SIGQUIT",
+    number: 3,
+    action: "core",
+    description: "User interruption with CTRL-\\",
+    standard: "posix"
+  },
+  {
+    name: "SIGILL",
+    number: 4,
+    action: "core",
+    description: "Invalid machine instruction",
+    standard: "ansi"
+  },
+  {
+    name: "SIGTRAP",
+    number: 5,
+    action: "core",
+    description: "Debugger breakpoint",
+    standard: "posix"
+  },
+  {
+    name: "SIGABRT",
+    number: 6,
+    action: "core",
+    description: "Aborted",
+    standard: "ansi"
+  },
+  {
+    name: "SIGIOT",
+    number: 6,
+    action: "core",
+    description: "Aborted",
+    standard: "bsd"
+  },
+  {
+    name: "SIGBUS",
+    number: 7,
+    action: "core",
+    description: "Bus error due to misaligned, non-existing address or paging error",
+    standard: "bsd"
+  },
+  {
+    name: "SIGEMT",
+    number: 7,
+    action: "terminate",
+    description: "Command should be emulated but is not implemented",
+    standard: "other"
+  },
+  {
+    name: "SIGFPE",
+    number: 8,
+    action: "core",
+    description: "Floating point arithmetic error",
+    standard: "ansi"
+  },
+  {
+    name: "SIGKILL",
+    number: 9,
+    action: "terminate",
+    description: "Forced termination",
+    standard: "posix",
+    forced: true
+  },
+  {
+    name: "SIGUSR1",
+    number: 10,
+    action: "terminate",
+    description: "Application-specific signal",
+    standard: "posix"
+  },
+  {
+    name: "SIGSEGV",
+    number: 11,
+    action: "core",
+    description: "Segmentation fault",
+    standard: "ansi"
+  },
+  {
+    name: "SIGUSR2",
+    number: 12,
+    action: "terminate",
+    description: "Application-specific signal",
+    standard: "posix"
+  },
+  {
+    name: "SIGPIPE",
+    number: 13,
+    action: "terminate",
+    description: "Broken pipe or socket",
+    standard: "posix"
+  },
+  {
+    name: "SIGALRM",
+    number: 14,
+    action: "terminate",
+    description: "Timeout or timer",
+    standard: "posix"
+  },
+  {
+    name: "SIGTERM",
+    number: 15,
+    action: "terminate",
+    description: "Termination",
+    standard: "ansi"
+  },
+  {
+    name: "SIGSTKFLT",
+    number: 16,
+    action: "terminate",
+    description: "Stack is empty or overflowed",
+    standard: "other"
+  },
+  {
+    name: "SIGCHLD",
+    number: 17,
+    action: "ignore",
+    description: "Child process terminated, paused or unpaused",
+    standard: "posix"
+  },
+  {
+    name: "SIGCLD",
+    number: 17,
+    action: "ignore",
+    description: "Child process terminated, paused or unpaused",
+    standard: "other"
+  },
+  {
+    name: "SIGCONT",
+    number: 18,
+    action: "unpause",
+    description: "Unpaused",
+    standard: "posix",
+    forced: true
+  },
+  {
+    name: "SIGSTOP",
+    number: 19,
+    action: "pause",
+    description: "Paused",
+    standard: "posix",
+    forced: true
+  },
+  {
+    name: "SIGTSTP",
+    number: 20,
+    action: "pause",
+    description: 'Paused using CTRL-Z or "suspend"',
+    standard: "posix"
+  },
+  {
+    name: "SIGTTIN",
+    number: 21,
+    action: "pause",
+    description: "Background process cannot read terminal input",
+    standard: "posix"
+  },
+  {
+    name: "SIGBREAK",
+    number: 21,
+    action: "terminate",
+    description: "User interruption with CTRL-BREAK",
+    standard: "other"
+  },
+  {
+    name: "SIGTTOU",
+    number: 22,
+    action: "pause",
+    description: "Background process cannot write to terminal output",
+    standard: "posix"
+  },
+  {
+    name: "SIGURG",
+    number: 23,
+    action: "ignore",
+    description: "Socket received out-of-band data",
+    standard: "bsd"
+  },
+  {
+    name: "SIGXCPU",
+    number: 24,
+    action: "core",
+    description: "Process timed out",
+    standard: "bsd"
+  },
+  {
+    name: "SIGXFSZ",
+    number: 25,
+    action: "core",
+    description: "File too big",
+    standard: "bsd"
+  },
+  {
+    name: "SIGVTALRM",
+    number: 26,
+    action: "terminate",
+    description: "Timeout or timer",
+    standard: "bsd"
+  },
+  {
+    name: "SIGPROF",
+    number: 27,
+    action: "terminate",
+    description: "Timeout or timer",
+    standard: "bsd"
+  },
+  {
+    name: "SIGWINCH",
+    number: 28,
+    action: "ignore",
+    description: "Terminal window size changed",
+    standard: "bsd"
+  },
+  {
+    name: "SIGIO",
+    number: 29,
+    action: "terminate",
+    description: "I/O is available",
+    standard: "other"
+  },
+  {
+    name: "SIGPOLL",
+    number: 29,
+    action: "terminate",
+    description: "Watched event",
+    standard: "other"
+  },
+  {
+    name: "SIGINFO",
+    number: 29,
+    action: "ignore",
+    description: "Request for process information",
+    standard: "other"
+  },
+  {
+    name: "SIGPWR",
+    number: 30,
+    action: "terminate",
+    description: "Device running out of power",
+    standard: "systemv"
+  },
+  {
+    name: "SIGSYS",
+    number: 31,
+    action: "core",
+    description: "Invalid system call",
+    standard: "other"
+  },
+  {
+    name: "SIGUNUSED",
+    number: 31,
+    action: "terminate",
+    description: "Invalid system call",
+    standard: "other"
+  }
+];
+
+// node_modules/human-signals/build/src/signals.js
+var getSignals = () => {
+  const realtimeSignals = getRealtimeSignals();
+  const signals2 = [...SIGNALS, ...realtimeSignals].map(normalizeSignal);
+  return signals2;
+};
+var normalizeSignal = ({
+  name,
+  number: defaultNumber,
+  description,
+  action,
+  forced = false,
+  standard
+}) => {
+  const {
+    signals: { [name]: constantSignal }
+  } = constants;
+  const supported = constantSignal !== void 0;
+  const number = supported ? constantSignal : defaultNumber;
+  return { name, number, description, supported, action, forced, standard };
+};
+
+// node_modules/human-signals/build/src/main.js
+var getSignalsByName = () => {
+  const signals2 = getSignals();
+  return Object.fromEntries(signals2.map(getSignalByName));
+};
+var getSignalByName = ({
+  name,
+  number,
+  description,
+  supported,
+  action,
+  forced,
+  standard
+}) => [name, { name, number, description, supported, action, forced, standard }];
+var signalsByName = getSignalsByName();
+var getSignalsByNumber = () => {
+  const signals2 = getSignals();
+  const length = SIGRTMAX + 1;
+  const signalsA = Array.from(
+    { length },
+    (value, number) => getSignalByNumber(number, signals2)
+  );
+  return Object.assign({}, ...signalsA);
+};
+var getSignalByNumber = (number, signals2) => {
+  const signal = findSignalByNumber(number, signals2);
+  if (signal === void 0) {
+    return {};
+  }
+  const { name, description, supported, action, forced, standard } = signal;
+  return {
+    [number]: {
+      name,
+      number,
+      description,
+      supported,
+      action,
+      forced,
+      standard
+    }
+  };
+};
+var findSignalByNumber = (number, signals2) => {
+  const signal = signals2.find(({ name }) => constants2.signals[name] === number);
+  if (signal !== void 0) {
+    return signal;
+  }
+  return signals2.find((signalA) => signalA.number === number);
+};
+var signalsByNumber = getSignalsByNumber();
+
+// node_modules/execa/lib/terminate/signal.js
+var normalizeKillSignal = (killSignal) => {
+  const optionName = "option `killSignal`";
+  if (killSignal === 0) {
+    throw new TypeError(`Invalid ${optionName}: 0 cannot be used.`);
+  }
+  return normalizeSignal2(killSignal, optionName);
+};
+var normalizeSignalArgument = (signal) => signal === 0 ? signal : normalizeSignal2(signal, "`subprocess.kill()`'s argument");
+var normalizeSignal2 = (signalNameOrInteger, optionName) => {
+  if (Number.isInteger(signalNameOrInteger)) {
+    return normalizeSignalInteger(signalNameOrInteger, optionName);
+  }
+  if (typeof signalNameOrInteger === "string") {
+    return normalizeSignalName(signalNameOrInteger, optionName);
+  }
+  throw new TypeError(`Invalid ${optionName} ${String(signalNameOrInteger)}: it must be a string or an integer.
+${getAvailableSignals()}`);
+};
+var normalizeSignalInteger = (signalInteger, optionName) => {
+  if (signalsIntegerToName.has(signalInteger)) {
+    return signalsIntegerToName.get(signalInteger);
+  }
+  throw new TypeError(`Invalid ${optionName} ${signalInteger}: this signal integer does not exist.
+${getAvailableSignals()}`);
+};
+var getSignalsIntegerToName = () => new Map(Object.entries(constants3.signals).reverse().map(([signalName, signalInteger]) => [signalInteger, signalName]));
+var signalsIntegerToName = getSignalsIntegerToName();
+var normalizeSignalName = (signalName, optionName) => {
+  if (signalName in constants3.signals) {
+    return signalName;
+  }
+  if (signalName.toUpperCase() in constants3.signals) {
+    throw new TypeError(`Invalid ${optionName} '${signalName}': please rename it to '${signalName.toUpperCase()}'.`);
+  }
+  throw new TypeError(`Invalid ${optionName} '${signalName}': this signal name does not exist.
+${getAvailableSignals()}`);
+};
+var getAvailableSignals = () => `Available signal names: ${getAvailableSignalNames()}.
+Available signal numbers: ${getAvailableSignalIntegers()}.`;
+var getAvailableSignalNames = () => Object.keys(constants3.signals).sort().map((signalName) => `'${signalName}'`).join(", ");
+var getAvailableSignalIntegers = () => [...new Set(Object.values(constants3.signals).sort((signalInteger, signalIntegerTwo) => signalInteger - signalIntegerTwo))].join(", ");
+var getSignalDescription = (signal) => signalsByName[signal].description;
+
+// node_modules/execa/lib/terminate/timeout.js
+import { setTimeout as setTimeout2 } from "node:timers/promises";
+var validateTimeout = ({ timeout: timeout2 }) => {
+  if (timeout2 !== void 0) {
+    validateDelay(timeout2, "timeout");
+  }
+};
+var validateDelay = (delay2, optionName) => {
+  if (!Number.isInteger(delay2) || delay2 < 0 || delay2 > MAX_DELAY) {
+    throw new TypeError(`Expected the \`${optionName}\` option to be a non-negative integer up to ${MAX_DELAY}, got \`${delay2}\` (${getTypeName(delay2)})`);
+  }
+};
+var MAX_DELAY = 2 ** 31 - 1;
+var throwOnTimeout = (kill, timeout2, context, controller) => timeout2 === 0 || timeout2 === void 0 ? [] : [killAfterTimeout(kill, timeout2, context, controller)];
+var killAfterTimeout = async (kill, timeout2, context, { signal }) => {
+  await setTimeout2(timeout2, void 0, { signal });
+  context.terminationReason ??= "timeout";
+  kill();
+  throw new DiscardedError();
+};
+
+// node_modules/execa/lib/terminate/kill.js
+var normalizeForceKillAfterDelay = (forceKillAfterDelay) => {
+  if (forceKillAfterDelay === false) {
+    return forceKillAfterDelay;
+  }
+  if (forceKillAfterDelay === true) {
+    return DEFAULT_FORCE_KILL_TIMEOUT;
+  }
+  validateDelay(forceKillAfterDelay, "forceKillAfterDelay");
+  return forceKillAfterDelay;
+};
+var DEFAULT_FORCE_KILL_TIMEOUT = 1e3 * 5;
+var subprocessKill = ({ kill, options: { forceKillAfterDelay, killSignal }, onInternalError, context, controller }, signalOrError, errorArgument) => {
+  const { signal, error } = parseKillArguments(signalOrError, errorArgument, killSignal);
+  emitKillError(error, onInternalError);
+  const killResult = kill(signal);
+  setKillTimeout({
+    kill,
+    signal,
+    forceKillAfterDelay,
+    killSignal,
+    killResult,
+    context,
+    controller
+  });
+  return killResult;
+};
+var parseKillArguments = (signalOrError, errorArgument, killSignal) => {
+  const [signal = killSignal, error] = isErrorInstance(signalOrError) ? [void 0, signalOrError] : [signalOrError, errorArgument];
+  if (typeof signal !== "string" && !Number.isInteger(signal)) {
+    throw new TypeError(`The first argument must be an error instance or a signal name string/integer: ${String(signal)}`);
+  }
+  if (error !== void 0 && !isErrorInstance(error)) {
+    throw new TypeError(`The second argument is optional. If specified, it must be an error instance: ${error}`);
+  }
+  return { signal: normalizeSignalArgument(signal), error };
+};
+var emitKillError = (error, onInternalError) => {
+  if (error !== void 0) {
+    onInternalError.reject(error);
+  }
+};
+var setKillTimeout = async ({ kill, signal, forceKillAfterDelay, killSignal, killResult, context, controller }) => {
+  if (signal === killSignal && killResult) {
+    killOnTimeout({
+      kill,
+      forceKillAfterDelay,
+      context,
+      controllerSignal: controller.signal
+    });
+  }
+};
+var killOnTimeout = async ({ kill, forceKillAfterDelay, context, controllerSignal }) => {
+  if (forceKillAfterDelay === false) {
+    return;
+  }
+  try {
+    await setTimeout3(forceKillAfterDelay, void 0, { signal: controllerSignal });
+    if (kill("SIGKILL")) {
+      context.isForcefullyTerminated ??= true;
+    }
+  } catch {
+  }
+};
+
+// node_modules/execa/lib/utils/abort-signal.js
+import { once } from "node:events";
+var onAbortedSignal = async (mainSignal, stopSignal) => {
+  if (!mainSignal.aborted) {
+    await once(mainSignal, "abort", { signal: stopSignal });
+  }
+};
+var validateAbortSignal = (signal, optionName) => {
+  if (signal !== void 0 && Object.prototype.toString.call(signal) !== "[object AbortSignal]") {
+    throw new TypeError(`The \`${optionName}\` option must be an AbortSignal: ${String(signal)}.`);
+  }
+};
+
+// node_modules/execa/lib/terminate/cancel.js
+var validateCancelSignal = ({ cancelSignal }) => {
+  validateAbortSignal(cancelSignal, "cancelSignal");
+};
+var validateRenamedSignalOption = ({ signal }) => {
+  if (signal !== void 0) {
+    throw new TypeError('The "signal" option has been renamed to "cancelSignal" instead.');
+  }
+};
+var throwOnCancel = ({ kill, cancelSignal, gracefulCancel, context, controller }) => cancelSignal === void 0 || gracefulCancel ? [] : [terminateOnCancel(kill, cancelSignal, context, controller)];
+var terminateOnCancel = async (kill, cancelSignal, context, { signal }) => {
+  await onAbortedSignal(cancelSignal, signal);
+  context.terminationReason ??= "cancel";
+  kill();
+  throw cancelSignal.reason;
+};
+
+// node_modules/execa/lib/ipc/graceful.js
+import { scheduler as scheduler2 } from "node:timers/promises";
+
+// node_modules/execa/lib/ipc/send.js
+import { promisify as promisify2 } from "node:util";
+
+// node_modules/execa/lib/ipc/validation.js
+import { inspect as inspect2 } from "node:util";
+var validateIpcMethod = ({ methodName, isSubprocess, ipc, isConnected: isConnected2 }) => {
+  validateIpcOption(methodName, isSubprocess, ipc);
+  validateConnection(methodName, isSubprocess, isConnected2);
+};
+var validateIpcOption = (methodName, isSubprocess, ipc) => {
+  if (!ipc) {
+    throw new Error(`${getMethodName(methodName, isSubprocess)} can only be used if the \`ipc\` option is \`true\`.`);
+  }
+};
+var validateConnection = (methodName, isSubprocess, isConnected2) => {
+  if (!isConnected2) {
+    throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} has already exited or disconnected.`);
+  }
+};
+var throwOnEarlyDisconnect = (isSubprocess) => {
+  throw new Error(`${getMethodName("getOneMessage", isSubprocess)} could not complete: the ${getOtherProcessName(isSubprocess)} exited or disconnected.`);
+};
+var throwOnStrictDeadlockError = (isSubprocess) => {
+  throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is sending a message too, instead of listening to incoming messages.
+This can be fixed by both sending a message and listening to incoming messages at the same time:
+
+const [receivedMessage] = await Promise.all([
+	${getMethodName("getOneMessage", isSubprocess)},
+	${getMethodName("sendMessage", isSubprocess, "message, {strict: true}")},
+]);`);
+};
+var getStrictResponseError = (error, isSubprocess) => new Error(`${getMethodName("sendMessage", isSubprocess)} failed when sending an acknowledgment response to the ${getOtherProcessName(isSubprocess)}.`, { cause: error });
+var throwOnMissingStrict = (isSubprocess) => {
+  throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is not listening to incoming messages.`);
+};
+var throwOnStrictDisconnect = (isSubprocess) => {
+  throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} exited without listening to incoming messages.`);
+};
+var getAbortDisconnectError = () => new Error(`\`cancelSignal\` aborted: the ${getOtherProcessName(true)} disconnected.`);
+var throwOnMissingParent = () => {
+  throw new Error("`getCancelSignal()` cannot be used without setting the `gracefulCancel` option to `true`.");
+};
+var handleEpipeError = ({ error, methodName, isSubprocess }) => {
+  if (error.code === "EPIPE") {
+    throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} is disconnecting.`, { cause: error });
+  }
+};
+var handleSerializationError = ({ error, methodName, isSubprocess, message }) => {
+  if (isSerializationError(error)) {
+    throw new Error(`${getMethodName(methodName, isSubprocess)}'s argument type is invalid: the message cannot be serialized: ${serializeInvalidMessage(message)}.`, { cause: error });
+  }
+};
+var serializeInvalidMessage = (message) => {
+  try {
+    return String(message);
+  } catch {
+    return inspect2(message);
+  }
+};
+var isSerializationError = ({ code, message }) => SERIALIZATION_ERROR_CODES.has(code) || SERIALIZATION_ERROR_MESSAGES.some((serializationErrorMessage) => message.includes(serializationErrorMessage));
+var SERIALIZATION_ERROR_CODES = /* @__PURE__ */ new Set([
+  // Message is `undefined`
+  "ERR_MISSING_ARGS",
+  // Message is a function, a bigint, a symbol
+  "ERR_INVALID_ARG_TYPE"
+]);
+var SERIALIZATION_ERROR_MESSAGES = [
+  // Message is a promise or a proxy, with `serialization: 'advanced'`
+  "could not be cloned",
+  // Message has cycles, with `serialization: 'json'`
+  "circular structure",
+  // Message has cycles inside toJSON(), with `serialization: 'json'`
+  "call stack size exceeded"
+];
+var getMethodName = (methodName, isSubprocess, parameters = "") => methodName === "cancelSignal" ? "`cancelSignal`'s `controller.abort()`" : `${getNamespaceName(isSubprocess)}${methodName}(${parameters})`;
+var getNamespaceName = (isSubprocess) => isSubprocess ? "" : "subprocess.";
+var getOtherProcessName = (isSubprocess) => isSubprocess ? "parent process" : "subprocess";
+var disconnect = (anyProcess) => {
+  if (anyProcess.connected) {
+    anyProcess.disconnect();
+  }
+};
+
+// node_modules/execa/lib/utils/deferred.js
+var createDeferred = () => {
+  const methods = {};
+  const promise = new Promise((resolve2, reject) => {
+    Object.assign(methods, { resolve: resolve2, reject });
+  });
+  return Object.assign(promise, methods);
+};
+
+// node_modules/execa/lib/ipc/strict.js
+import { once as once3 } from "node:events";
+
+// node_modules/execa/lib/utils/max-listeners.js
+import { addAbortListener as addAbortListener3 } from "node:events";
+var incrementMaxListeners = (eventEmitter, maxListenersIncrement, signal) => {
+  const maxListeners = eventEmitter.getMaxListeners();
+  if (maxListeners === 0 || maxListeners === Infinity) {
+    return;
+  }
+  eventEmitter.setMaxListeners(maxListeners + maxListenersIncrement);
+  addAbortListener3(signal, () => {
+    eventEmitter.setMaxListeners(eventEmitter.getMaxListeners() - maxListenersIncrement);
+  });
+};
+
+// node_modules/execa/lib/ipc/forward.js
+import { EventEmitter } from "node:events";
+
+// node_modules/execa/lib/ipc/incoming.js
+import { once as once2 } from "node:events";
+import { scheduler } from "node:timers/promises";
+
+// node_modules/execa/lib/ipc/reference.js
+var addReference = (channel, reference) => {
+  if (reference) {
+    addReferenceCount(channel);
+  }
+};
+var addReferenceCount = (channel) => {
+  channel.refCounted();
+};
+var removeReference = (channel, reference) => {
+  if (reference) {
+    removeReferenceCount(channel);
+  }
+};
+var removeReferenceCount = (channel) => {
+  channel.unrefCounted();
+};
+var undoAddedReferences = (channel, isSubprocess) => {
+  if (!isSubprocess) {
+    return;
+  }
+  removeReferenceCount(channel);
+  removeReferenceCount(channel);
+};
+var redoAddedReferences = (channel, isSubprocess) => {
+  if (!isSubprocess) {
+    return;
+  }
+  addReferenceCount(channel);
+  addReferenceCount(channel);
+};
+
+// node_modules/execa/lib/ipc/incoming.js
+var onMessage = async ({ anyProcess, channel, isSubprocess, ipcEmitter }, wrappedMessage) => {
+  if (handleStrictResponse(wrappedMessage, anyProcess) || isSubprocess && handleAbort(wrappedMessage)) {
+    return;
+  }
+  if (!INCOMING_MESSAGES.has(anyProcess)) {
+    INCOMING_MESSAGES.set(anyProcess, []);
+  }
+  const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
+  incomingMessages.push(wrappedMessage);
+  if (incomingMessages.length > 1) {
+    return;
+  }
+  while (incomingMessages.length > 0) {
+    await waitForOutgoingMessages(anyProcess, ipcEmitter, incomingMessages[0]);
+    await scheduler.yield();
+    const message = await handleStrictRequest({
+      wrappedMessage: incomingMessages[0],
+      anyProcess,
+      channel,
+      isSubprocess,
+      ipcEmitter
+    });
+    incomingMessages.shift();
+    ipcEmitter.emit("message", message);
+    ipcEmitter.emit("message:done");
+  }
+};
+var onDisconnect = async ({ anyProcess, channel, isSubprocess, ipcEmitter, boundOnMessage }) => {
+  if (isSubprocess) {
+    abortOnDisconnect();
+  }
+  const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
+  while (incomingMessages?.length > 0) {
+    await once2(ipcEmitter, "message:done");
+  }
+  anyProcess.removeListener("message", boundOnMessage);
+  redoAddedReferences(channel, isSubprocess);
+  ipcEmitter.connected = false;
+  ipcEmitter.emit("disconnect");
+};
+var INCOMING_MESSAGES = /* @__PURE__ */ new WeakMap();
+
+// node_modules/execa/lib/ipc/forward.js
+var getIpcEmitter = (anyProcess, channel, isSubprocess) => {
+  if (IPC_EMITTERS.has(anyProcess)) {
+    return IPC_EMITTERS.get(anyProcess);
+  }
+  const ipcEmitter = new EventEmitter();
+  ipcEmitter.setMaxListeners(0);
+  ipcEmitter.connected = true;
+  IPC_EMITTERS.set(anyProcess, ipcEmitter);
+  forwardEvents({
+    ipcEmitter,
+    anyProcess,
+    channel,
+    isSubprocess
+  });
+  return ipcEmitter;
+};
+var IPC_EMITTERS = /* @__PURE__ */ new WeakMap();
+var forwardEvents = ({ ipcEmitter, anyProcess, channel, isSubprocess }) => {
+  const boundOnMessage = onMessage.bind(void 0, {
+    anyProcess,
+    channel,
+    isSubprocess,
+    ipcEmitter
+  });
+  anyProcess.on("message", boundOnMessage);
+  anyProcess.once("disconnect", onDisconnect.bind(void 0, {
+    anyProcess,
+    channel,
+    isSubprocess,
+    ipcEmitter,
+    boundOnMessage
+  }));
+  undoAddedReferences(channel, isSubprocess);
+};
+var isConnected = (anyProcess) => {
+  const ipcEmitter = IPC_EMITTERS.get(anyProcess);
+  return ipcEmitter === void 0 ? anyProcess.channel !== void 0 && anyProcess.channel !== null : ipcEmitter.connected;
+};
+
+// node_modules/execa/lib/ipc/strict.js
+var handleSendStrict = ({ anyProcess, channel, isSubprocess, message, strict }) => {
+  if (!strict) {
+    return message;
+  }
+  const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+  const hasListeners = hasMessageListeners(anyProcess, ipcEmitter);
+  return {
+    id: count++,
+    type: REQUEST_TYPE,
+    message,
+    hasListeners
+  };
+};
+var count = 0;
+var validateStrictDeadlock = (outgoingMessages, wrappedMessage) => {
+  if (!isStrictRequest(wrappedMessage) || wrappedMessage.hasListeners) {
+    return;
+  }
+  for (const { id: id3 } of outgoingMessages) {
+    if (id3 !== void 0) {
+      STRICT_RESPONSES[id3].deferred.resolve({ isDeadlock: true, hasListeners: false });
+    }
+  }
+};
+var handleStrictRequest = async ({ wrappedMessage, anyProcess, channel, isSubprocess, ipcEmitter }) => {
+  if (!isStrictRequest(wrappedMessage)) {
+    return wrappedMessage;
+  }
+  const { id: id3, message } = wrappedMessage;
+  if (!anyProcess.connected) {
+    return message;
+  }
+  const response = { id: id3, type: RESPONSE_TYPE, message: hasMessageListeners(anyProcess, ipcEmitter) };
+  try {
+    await sendMessage({
+      anyProcess,
+      channel,
+      isSubprocess,
+      ipc: true
+    }, response);
+  } catch (error) {
+    if (error.cause?.code !== "EPIPE") {
+      ipcEmitter.emit("strict:error", error);
+    }
+  }
+  return message;
+};
+var handleStrictResponse = (wrappedMessage, anyProcess) => {
+  if (wrappedMessage?.type !== RESPONSE_TYPE) {
+    return false;
+  }
+  const { id: id3, message: hasListeners } = wrappedMessage;
+  const strictResponse = STRICT_RESPONSES[id3];
+  if (strictResponse?.anyProcess === anyProcess) {
+    strictResponse.deferred.resolve({ isDeadlock: false, hasListeners });
+  }
+  return true;
+};
+var waitForStrictResponse = async (wrappedMessage, anyProcess, isSubprocess) => {
+  const deferred = createDeferred();
+  STRICT_RESPONSES[wrappedMessage.id] = { deferred, anyProcess };
+  const controller = new AbortController();
+  try {
+    const { isDeadlock, hasListeners } = await Promise.race([
+      deferred,
+      throwOnDisconnect(anyProcess, isSubprocess, controller)
+    ]);
+    if (isDeadlock) {
+      throwOnStrictDeadlockError(isSubprocess);
+    }
+    if (!hasListeners) {
+      throwOnMissingStrict(isSubprocess);
+    }
+  } finally {
+    controller.abort();
+    delete STRICT_RESPONSES[wrappedMessage.id];
+  }
+};
+var STRICT_RESPONSES = { __proto__: null };
+var throwOnDisconnect = async (anyProcess, isSubprocess, { signal }) => {
+  incrementMaxListeners(anyProcess, 1, signal);
+  await once3(anyProcess, "disconnect", { signal });
+  throwOnStrictDisconnect(isSubprocess);
+};
+var REQUEST_TYPE = "execa:ipc:request";
+var RESPONSE_TYPE = "execa:ipc:response";
+var isStrictRequest = (wrappedMessage) => wrappedMessage?.type === REQUEST_TYPE && Number.isInteger(wrappedMessage.id) && typeof wrappedMessage.hasListeners === "boolean";
+
+// node_modules/execa/lib/ipc/outgoing.js
+var startSendMessage = (anyProcess, wrappedMessage, strict) => {
+  if (!OUTGOING_MESSAGES.has(anyProcess)) {
+    OUTGOING_MESSAGES.set(anyProcess, /* @__PURE__ */ new Set());
+  }
+  const outgoingMessages = OUTGOING_MESSAGES.get(anyProcess);
+  const onMessageSent = createDeferred();
+  const id3 = strict ? wrappedMessage.id : void 0;
+  const outgoingMessage = { onMessageSent, id: id3 };
+  outgoingMessages.add(outgoingMessage);
+  return { outgoingMessages, outgoingMessage };
+};
+var endSendMessage = ({ outgoingMessages, outgoingMessage }) => {
+  outgoingMessages.delete(outgoingMessage);
+  outgoingMessage.onMessageSent.resolve();
+};
+var waitForOutgoingMessages = async (anyProcess, ipcEmitter, wrappedMessage) => {
+  while (!hasMessageListeners(anyProcess, ipcEmitter) && OUTGOING_MESSAGES.get(anyProcess)?.size > 0) {
+    const outgoingMessages = [...OUTGOING_MESSAGES.get(anyProcess)];
+    validateStrictDeadlock(outgoingMessages, wrappedMessage);
+    await Promise.all(outgoingMessages.map(({ onMessageSent }) => onMessageSent));
+  }
+};
+var OUTGOING_MESSAGES = /* @__PURE__ */ new WeakMap();
+var IPC_SUBPROCESS_OPTIONS = /* @__PURE__ */ new WeakMap();
+var setIpcSubprocessOptions = (subprocess, options) => {
+  IPC_SUBPROCESS_OPTIONS.set(subprocess, options);
+};
+var hasMessageListeners = (anyProcess, ipcEmitter) => ipcEmitter.listenerCount("message") > getMinListenerCount(anyProcess);
+var getMinListenerCount = (anyProcess) => getOptions(anyProcess) !== void 0 && !getFdSpecificValue(getOptions(anyProcess).buffer, "ipc") ? 1 : 0;
+var getOptions = (anyProcess) => IPC_SUBPROCESS_OPTIONS.get(anyProcess);
+
+// node_modules/execa/lib/ipc/send.js
+var sendMessage = ({ anyProcess, channel, isSubprocess, ipc }, message, options) => {
+  const { strict = false } = copyOptions(options);
+  checkBooleanOption(strict, "strict");
+  const methodName = "sendMessage";
+  validateIpcMethod({
+    methodName,
+    isSubprocess,
+    ipc,
+    isConnected: anyProcess.connected
+  });
+  return sendMessageAsync({
+    anyProcess,
+    channel,
+    methodName,
+    isSubprocess,
+    message,
+    strict
+  });
+};
+var sendMessageAsync = async ({ anyProcess, channel, methodName, isSubprocess, message, strict }) => {
+  const wrappedMessage = handleSendStrict({
+    anyProcess,
+    channel,
+    isSubprocess,
+    message,
+    strict
+  });
+  const outgoingMessagesState = startSendMessage(anyProcess, wrappedMessage, strict);
+  try {
+    await sendOneMessage({
+      anyProcess,
+      methodName,
+      isSubprocess,
+      wrappedMessage,
+      message,
+      strict
+    });
+  } catch (error) {
+    disconnect(anyProcess);
+    throw error;
+  } finally {
+    endSendMessage(outgoingMessagesState);
+  }
+};
+var sendOneMessage = async ({ anyProcess, methodName, isSubprocess, wrappedMessage, message, strict = false }) => {
+  const sendMethod = getSendMethod(anyProcess);
+  try {
+    await Promise.all([
+      // Only messages sent with the `strict` option wait for an acknowledgment response
+      strict ? waitForStrictResponse(wrappedMessage, anyProcess, isSubprocess) : void 0,
+      sendMethod(wrappedMessage)
+    ]);
+  } catch (error) {
+    handleEpipeError({ error, methodName, isSubprocess });
+    handleSerializationError({
+      error,
+      methodName,
+      isSubprocess,
+      message
+    });
+    throw error;
+  }
+};
+var getSendMethod = (anyProcess) => {
+  if (PROCESS_SEND_METHODS.has(anyProcess)) {
+    return PROCESS_SEND_METHODS.get(anyProcess);
+  }
+  const sendMethod = promisify2(anyProcess.send.bind(anyProcess));
+  PROCESS_SEND_METHODS.set(anyProcess, sendMethod);
+  return sendMethod;
+};
+var PROCESS_SEND_METHODS = /* @__PURE__ */ new WeakMap();
+
+// node_modules/execa/lib/ipc/graceful.js
+var sendAbort = (subprocess, message) => {
+  const methodName = "cancelSignal";
+  validateConnection(methodName, false, subprocess.connected);
+  return sendOneMessage({
+    anyProcess: subprocess,
+    methodName,
+    isSubprocess: false,
+    wrappedMessage: { type: GRACEFUL_CANCEL_TYPE, message },
+    message
+  });
+};
+var getCancelSignal = async ({ anyProcess, channel, isSubprocess, ipc }) => {
+  await startIpc({
+    anyProcess,
+    channel,
+    isSubprocess,
+    ipc
+  });
+  return cancelController.signal;
+};
+var startIpc = async ({ anyProcess, channel, isSubprocess, ipc }) => {
+  if (isCancelListening) {
+    return;
+  }
+  if (!ipc) {
+    throwOnMissingParent();
+    return;
+  }
+  isCancelListening = true;
+  if (!anyProcess.connected) {
+    abortOnDisconnect();
+    return;
+  }
+  getIpcEmitter(anyProcess, channel, isSubprocess);
+  await scheduler2.yield();
+};
+var isCancelListening = false;
+var handleAbort = (wrappedMessage) => {
+  if (wrappedMessage?.type !== GRACEFUL_CANCEL_TYPE) {
+    return false;
+  }
+  cancelController.abort(wrappedMessage.message);
+  return true;
+};
+var GRACEFUL_CANCEL_TYPE = "execa:ipc:cancel";
+var abortOnDisconnect = () => {
+  cancelController.abort(getAbortDisconnectError());
+};
+var cancelController = new AbortController();
+
+// node_modules/execa/lib/terminate/graceful.js
+var validateGracefulCancel = ({ gracefulCancel, cancelSignal, ipc, serialization }) => {
+  if (!gracefulCancel) {
+    return;
+  }
+  if (cancelSignal === void 0) {
+    throw new Error("The `cancelSignal` option must be defined when setting the `gracefulCancel` option.");
+  }
+  if (!ipc) {
+    throw new Error("The `ipc` option cannot be false when setting the `gracefulCancel` option.");
+  }
+  if (serialization === "json") {
+    throw new Error("The `serialization` option cannot be 'json' when setting the `gracefulCancel` option.");
+  }
+};
+var throwOnGracefulCancel = ({
+  subprocess,
+  kill,
+  cancelSignal,
+  gracefulCancel,
+  forceKillAfterDelay,
+  context,
+  controller
+}) => gracefulCancel ? [sendOnAbort({
+  subprocess,
+  kill,
+  cancelSignal,
+  forceKillAfterDelay,
+  context,
+  controller
+})] : [];
+var sendOnAbort = async ({ subprocess, kill, cancelSignal, forceKillAfterDelay, context, controller: { signal } }) => {
+  await onAbortedSignal(cancelSignal, signal);
+  const reason = getReason(cancelSignal);
+  await sendAbort(subprocess, reason);
+  killOnTimeout({
+    kill,
+    forceKillAfterDelay,
+    context,
+    controllerSignal: signal
+  });
+  context.terminationReason ??= "gracefulCancel";
+  throw cancelSignal.reason;
+};
+var getReason = ({ reason }) => {
+  if (!(reason instanceof DOMException)) {
+    return reason;
+  }
+  const error = new Error(reason.message);
+  Object.defineProperty(error, "stack", {
+    value: reason.stack,
+    enumerable: false,
+    configurable: true,
+    writable: true
+  });
+  return error;
+};
+
+// node_modules/execa/lib/methods/node.js
+import { execPath, execArgv } from "node:process";
+import path3 from "node:path";
+var mapNode = ({ options }) => {
+  if (options.node === false) {
+    throw new TypeError('The "node" option cannot be false with `execaNode()`.');
+  }
+  return { options: { __proto__: null, ...options, node: true } };
+};
+var getDefaultNodeOptions = () => {
+  const nodeOptions = [];
+  for (let index = 0; index < execArgv.length; index += 1) {
+    const nodeOption = execArgv[index];
+    if (REMOVED_OPTIONS_WITH_VALUE.has(nodeOption)) {
+      if (!execArgv[index + 1]?.startsWith("-")) {
+        index += 1;
+      }
+    } else if (!IGNORED_OPTIONS_REGEXP.test(nodeOption)) {
+      nodeOptions.push(nodeOption);
+    }
+  }
+  return nodeOptions;
+};
+var REMOVED_OPTIONS_WITH_VALUE = /* @__PURE__ */ new Set(["-e", "--eval", "-p", "--print", "-pe", "--input-type", "--inspect-port"]);
+var IGNORED_OPTIONS_REGEXP = /^--(?:inspect|eval=|print=|input-type=)/;
+var handleNodeOption = (file, commandArguments, {
+  node: shouldHandleNode = false,
+  nodePath = execPath,
+  nodeOptions = getDefaultNodeOptions(),
+  cwd,
+  execPath: formerNodePath,
+  ...options
+}) => {
+  if (formerNodePath !== void 0) {
+    throw new TypeError('The "execPath" option has been removed. Please use the "nodePath" option instead.');
+  }
+  if (!Array.isArray(nodeOptions) || nodeOptions.some((nodeOption) => typeof nodeOption !== "string")) {
+    throw new TypeError('The "nodeOptions" option must be an array of strings.');
+  }
+  const normalizedNodePath = safeNormalizeFileUrl(nodePath, 'The "nodePath" option');
+  const resolvedNodePath = path3.resolve(cwd, normalizedNodePath);
+  const newOptions = {
+    __proto__: null,
+    shell: false,
+    ...options,
+    nodePath: resolvedNodePath,
+    node: shouldHandleNode,
+    cwd
+  };
+  if (!shouldHandleNode) {
+    return [file, commandArguments, newOptions];
+  }
+  if (path3.basename(file, ".exe") === "node") {
+    throw new TypeError('When the "node" option is true, the first argument does not need to be "node".');
+  }
+  return [
+    resolvedNodePath,
+    [
+      ...nodeOptions,
+      file,
+      ...commandArguments
+    ],
+    {
+      __proto__: null,
+      ...newOptions,
+      // Like other options, `undefined` uses the default value
+      ipc: newOptions.ipc === void 0 ? true : newOptions.ipc,
+      shell: false
+    }
+  ];
+};
+
+// node_modules/execa/lib/ipc/ipc-input.js
+import { serialize } from "node:v8";
+var validateIpcInputOption = ({ ipcInput, ipc, serialization }) => {
+  if (ipcInput === void 0) {
+    return;
+  }
+  if (!ipc) {
+    throw new Error("The `ipcInput` option cannot be set unless the `ipc` option is `true`.");
+  }
+  validateIpcInput[serialization]?.(ipcInput);
+};
+var validateAdvancedInput = (ipcInput) => {
+  try {
+    serialize(ipcInput);
+  } catch (error) {
+    throw new Error("The `ipcInput` option is not serializable with a structured clone.", { cause: error });
+  }
+};
+var validateJsonInput = (ipcInput) => {
+  try {
+    if (JSON.stringify(ipcInput) === void 0) {
+      throw new TypeError("The value cannot be represented as JSON.");
+    }
+  } catch (error) {
+    throw new Error("The `ipcInput` option is not serializable with JSON.", { cause: error });
+  }
+};
+var validateIpcInput = {
+  __proto__: null,
+  advanced: validateAdvancedInput,
+  json: validateJsonInput
+};
+var sendIpcInput = async (subprocess, ipcInput, ipc) => {
+  if (ipcInput === void 0) {
+    return;
+  }
+  await sendMessage({
+    anyProcess: subprocess,
+    channel: subprocess.channel,
+    isSubprocess: false,
+    ipc
+  }, ipcInput);
+};
+
+// node_modules/execa/lib/arguments/encoding-option.js
+var validateEncoding = ({ encoding }) => {
+  if (ENCODINGS.has(encoding)) {
+    return;
+  }
+  const correctEncoding = getCorrectEncoding(encoding);
+  if (correctEncoding !== void 0) {
+    throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
+Please rename it to ${serializeEncoding(correctEncoding)}.`);
+  }
+  const correctEncodings = [...ENCODINGS].map((correctEncoding2) => serializeEncoding(correctEncoding2)).join(", ");
+  throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
+Please rename it to one of: ${correctEncodings}.`);
+};
+var TEXT_ENCODINGS = /* @__PURE__ */ new Set(["utf8", "utf16le"]);
+var BINARY_ENCODINGS = /* @__PURE__ */ new Set(["buffer", "hex", "base64", "base64url", "latin1", "ascii"]);
+var ENCODINGS = TEXT_ENCODINGS.union(BINARY_ENCODINGS);
+var getStringEncoding = (binary, encoding) => binary || !TEXT_ENCODINGS.has(encoding) ? "utf8" : encoding;
+var getInputEncoding = (encoding) => TEXT_ENCODINGS.has(encoding) ? "utf8" : encoding;
+var getCorrectEncoding = (encoding) => {
+  if (encoding === null) {
+    return "buffer";
+  }
+  if (typeof encoding !== "string") {
+    return;
+  }
+  const lowerEncoding = encoding.toLowerCase();
+  if (lowerEncoding in ENCODING_ALIASES) {
+    return ENCODING_ALIASES[lowerEncoding];
+  }
+  if (ENCODINGS.has(lowerEncoding)) {
+    return lowerEncoding;
+  }
+};
+var ENCODING_ALIASES = {
+  __proto__: null,
+  // eslint-disable-next-line unicorn/text-encoding-identifier-case
+  "utf-8": "utf8",
+  "utf-16le": "utf16le",
+  "ucs-2": "utf16le",
+  ucs2: "utf16le",
+  binary: "latin1"
+};
+var serializeEncoding = (encoding) => typeof encoding === "string" ? `"${encoding}"` : String(encoding);
+
+// node_modules/execa/lib/arguments/command-file.js
+import { openSync, readSync, closeSync } from "node:fs";
+import { Buffer as Buffer2 } from "node:buffer";
+import path5 from "node:path";
+import process7 from "node:process";
+
+// node_modules/which-command/index.js
+import fs from "node:fs";
+import path4 from "node:path";
+import process6 from "node:process";
+var isWindows = process6.platform === "win32";
+var separatorPattern = isWindows ? new RegExp("[\\/\\\\]", "v") : new RegExp("\\/", "v");
+var defaultPathExt = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
+function resolveOptions(command2, options) {
+  if (typeof command2 !== "string" || command2.length === 0) {
+    throw new TypeError("Expected a non-empty string.");
+  }
+  const {
+    cwd = process6.cwd(),
+    // On Windows, `process.env.PATH` can be undefined in some contexts (for example, worker threads), where it's only exposed as `Path`.
+    path: searchPath = process6.env.PATH ?? (isWindows ? process6.env.Path : void 0) ?? "",
+    // `||` (not `??`) so an empty `PATHEXT` falls back to the default instead of disabling all lookup on Windows.
+    pathExt = process6.env.PATHEXT || defaultPathExt
+  } = options;
+  return { cwd, searchPath, pathExt };
+}
+function windowsExtensions(command2, pathExt) {
+  const extensions = pathExt.split(path4.delimiter).filter(Boolean);
+  const commandExtension = path4.extname(command2).toLowerCase();
+  if (commandExtension !== "" && extensions.some((extension) => extension.toLowerCase() === commandExtension)) {
+    return ["", ...extensions];
+  }
+  return extensions;
+}
+function* candidatePaths(command2, { cwd, searchPath, pathExt }) {
+  const extensions = isWindows ? windowsExtensions(command2, pathExt) : [""];
+  if (separatorPattern.test(command2)) {
+    const base = path4.resolve(cwd, command2);
+    for (const extension of extensions) {
+      yield base + extension;
+    }
+    return;
+  }
+  const directories = [
+    // Windows searches the current directory before `PATH`.
+    ...isWindows ? [cwd] : [],
+    ...searchPath.split(path4.delimiter)
+  ];
+  for (const directory of directories) {
+    const unquoted = isWindows && directory.length > 1 && directory.startsWith('"') && directory.endsWith('"') ? directory.slice(1, -1) : directory;
+    if (unquoted === "") {
+      continue;
+    }
+    const base = path4.resolve(cwd, unquoted, command2);
+    for (const extension of extensions) {
+      yield base + extension;
+    }
+  }
+}
+function isExecutableSync(filePath) {
+  let stats;
+  try {
+    stats = fs.statSync(filePath);
+  } catch (error) {
+    return isWindows && error.code === "EACCES";
+  }
+  if (!stats.isFile()) {
+    return false;
+  }
+  if (isWindows) {
+    return true;
+  }
+  try {
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function whichCommandSync(command2, options = {}) {
+  const resolved = resolveOptions(command2, options);
+  for (const candidate of candidatePaths(command2, resolved)) {
+    if (isExecutableSync(candidate)) {
+      return candidate;
+    }
+  }
+  return void 0;
+}
+
+// node_modules/execa/lib/arguments/command-file.js
+var parseCommandFile = (file, commandArguments, options) => {
+  const parsed = { file, commandArguments: [...commandArguments], options };
+  return options.shell || process7.platform !== "win32" ? parsed : escapeWindowsCommand(parsed);
+};
+var directlyExecutableRegExp = /\.(?:com|exe)$/i;
+var escapeWindowsCommand = (parsed) => {
+  const resolvedFile = resolveWithShebang(parsed);
+  if (resolvedFile !== void 0 && directlyExecutableRegExp.test(resolvedFile)) {
+    if (parsed.options.argv0 === void 0) {
+      parsed.options.argv0 = parsed.file;
+    }
+    parsed.file = resolvedFile;
+    return parsed;
+  }
+  for (const value of [parsed.file, ...parsed.commandArguments]) {
+    assertNoLineBreak(value);
+  }
+  const escapedFile = escapeMetaChars(path5.normalize(resolvedFile ?? parsed.file));
+  const escapedArguments = parsed.commandArguments.map((argument) => escapeArgument(argument));
+  const commandLine = `"${[escapedFile, ...escapedArguments].join(" ")}"`;
+  parsed.options.windowsVerbatimArguments = true;
+  return {
+    file: process7.env.comspec || "cmd.exe",
+    // `/e:on` enables the command extensions the `%` escaping relies on, and `/v:off` disables delayed expansion so `!` is literal, even when the registry changes either default
+    commandArguments: ["/d", "/e:on", "/v:off", "/s", "/c", commandLine],
+    options: parsed.options
+  };
+};
+var resolveWithShebang = (parsed) => {
+  const resolvedFile = resolvePath(parsed);
+  const interpreter = resolvedFile !== void 0 && readShebang(resolvedFile);
+  if (!interpreter) {
+    return resolvedFile;
+  }
+  parsed.commandArguments.unshift(resolvedFile);
+  parsed.file = interpreter;
+  return resolvePath(parsed);
+};
+var resolvePath = (parsed) => {
+  const environment = parsed.options.env || process7.env;
+  const cwd = parsed.options.cwd ?? process7.cwd();
+  const environmentPathExt = getWindowsEnvironmentValue(environment, "PATHEXT");
+  const commandExtension = path5.extname(parsed.file);
+  const pathExt = commandExtension === "" ? environmentPathExt : `${commandExtension}${path5.delimiter}${environmentPathExt ?? ""}`;
+  if (hasWindowsPathSeparator(parsed.file)) {
+    return whichCommandSync(path5.resolve(cwd, parsed.file), { cwd, pathExt });
+  }
+  const searchPath = getWindowsEnvironmentValue(environment, "PATH") ?? getWindowsEnvironmentValue(process7.env, "PATH") ?? "";
+  const resolveOptions2 = {
+    cwd,
+    path: searchPath,
+    pathExt
+  };
+  return shouldSearchCurrentDirectory(environment) ? whichCommandSync(parsed.file, resolveOptions2) : resolvePathDirectories(parsed.file, resolveOptions2);
+};
+var hasWindowsPathSeparator = (file) => file.includes("/") || file.includes("\\") || file.includes(":");
+var shouldSearchCurrentDirectory = (environment) => getWindowsEnvironmentValue(process7.env, "NODEFAULTCURRENTDIRECTORYINEXEPATH") === void 0 && getWindowsEnvironmentValue(environment, "NODEFAULTCURRENTDIRECTORYINEXEPATH") === void 0;
+var resolvePathDirectories = (file, { cwd, path: searchPath, pathExt }) => {
+  for (const directory of searchPath.split(path5.delimiter)) {
+    const unquotedDirectory = directory.length > 1 && directory.startsWith('"') && directory.endsWith('"') ? directory.slice(1, -1) : directory;
+    if (unquotedDirectory === "") {
+      continue;
+    }
+    const resolvedFile = whichCommandSync(path5.resolve(cwd, unquotedDirectory, file), { cwd, pathExt });
+    if (resolvedFile !== void 0) {
+      return resolvedFile;
+    }
+  }
+};
+var getWindowsEnvironmentValue = (environment, name) => {
+  const environmentKey = Object.keys(environment).sort().find((key) => key.toUpperCase() === name);
+  return environmentKey === void 0 ? void 0 : environment[environmentKey];
+};
+var SHEBANG_BYTE_LENGTH = 150;
+var readShebang = (file) => {
+  const buffer = Buffer2.alloc(SHEBANG_BYTE_LENGTH);
+  let bytesRead = 0;
+  try {
+    const fileDescriptor = openSync(file, "r");
+    try {
+      bytesRead = readSync(fileDescriptor, buffer, 0, SHEBANG_BYTE_LENGTH, 0);
+    } finally {
+      closeSync(fileDescriptor);
+    }
+  } catch {
+    return void 0;
+  }
+  return parseShebang(buffer.toString("utf8", 0, bytesRead));
+};
+var shebangRegExp = /^#!(?<line>.*)/;
+var parseShebang = (contents) => {
+  const shebangLine = contents.match(shebangRegExp)?.groups.line.trim();
+  if (!shebangLine) {
+    return void 0;
+  }
+  const [interpreterPath, argument] = shebangLine.split(" ", 2);
+  const interpreter = interpreterPath.split("/").at(-1);
+  if (interpreter === "env") {
+    return argument;
+  }
+  return argument ? `${interpreter} ${argument}` : interpreter;
+};
+var lineBreakRegExp = /[\n\r]/;
+var assertNoLineBreak = (value) => {
+  if (lineBreakRegExp.test(value)) {
+    throw new TypeError(`The command and its arguments cannot contain a line break on Windows without a shell.
+This would allow a command injection with \`cmd.exe\`.
+Invalid value: ${JSON.stringify(`${value}`)}`);
+  }
+};
+var metaCharsRegExp = /[()\][%!^"`<>&|;, *?]/g;
+var escapeMetaChars = (value) => value.replaceAll(metaCharsRegExp, "^$&");
+var backslashRunRegExp = /\\+/g;
+var quotedCharacterRegExp = new RegExp("[^\\w#$*+\\-./:?@\\\\\\u{80}-\\u{10FFFF}]|\\p{Control}", "u");
+var escapeArgument = (rawArgument) => {
+  const argument = `${rawArgument}`;
+  if (!shouldQuoteArgument(argument)) {
+    return argument;
+  }
+  const escapedArgument = argument.replaceAll(backslashRunRegExp, (backslashes, offset, string) => {
+    const nextCharacter = string[offset + backslashes.length];
+    const isPrecedesDoubleQuote = nextCharacter === '"' || nextCharacter === void 0;
+    return isPrecedesDoubleQuote ? backslashes.repeat(2) : backslashes;
+  }).replaceAll('"', '""').replaceAll("%", "%%cd:~,%");
+  return `"${escapedArgument}"`;
+};
+var shouldQuoteArgument = (argument) => argument === "" || argument.endsWith("\\") || quotedCharacterRegExp.test(argument);
+
+// node_modules/execa/lib/arguments/cwd.js
+import { statSync } from "node:fs";
+import path6 from "node:path";
+import process8 from "node:process";
+var normalizeCwd = (cwd = getDefaultCwd()) => {
+  const cwdString = safeNormalizeFileUrl(cwd, 'The "cwd" option');
+  return path6.resolve(cwdString);
+};
+var getDefaultCwd = () => {
+  try {
+    return process8.cwd();
+  } catch (error) {
+    error.message = `The current directory does not exist.
+${error.message}`;
+    throw error;
+  }
+};
+var getCurrentCwd = () => {
+  try {
+    return process8.cwd();
+  } catch {
+  }
+};
+var fixCwdError = (originalMessage, cwd) => {
+  if (cwd === getCurrentCwd()) {
+    return originalMessage;
+  }
+  let cwdStat;
+  try {
+    cwdStat = statSync(cwd);
+  } catch (error) {
+    return `The "cwd" option is invalid: ${cwd}.
+${error.message}
+${originalMessage}`;
+  }
+  return cwdStat.isDirectory() ? originalMessage : `The "cwd" option is not a directory: ${cwd}.
+${originalMessage}`;
+};
+
+// node_modules/execa/lib/arguments/options.js
+var cmdExeRegExp = /^cmd(?:\.exe)?$/i;
+var normalizeOptions = (filePath, rawArguments, rawOptions) => {
+  const sanitizedOptions = { __proto__: null, ...rawOptions };
+  sanitizedOptions.cwd = normalizeCwd(sanitizedOptions.cwd);
+  const [processedFile, processedArguments, processedOptions] = handleNodeOption(filePath, rawArguments, sanitizedOptions);
+  const fdOptions = normalizeFdSpecificOptions(processedOptions);
+  const options = addDefaultOptions(fdOptions);
+  validateBooleanOptions(options);
+  validateEnv(options);
+  options.env = getEnv(options);
+  const { file, commandArguments } = parseCommandFile(processedFile, processedArguments, options);
+  validateTimeout(options);
+  validateEncoding(options);
+  validateIpcInputOption(options);
+  validateCancelSignal(options);
+  validateRenamedSignalOption(options);
+  validateGracefulCancel(options);
+  options.shell = normalizeFileUrl(options.shell);
+  options.killSignal = normalizeKillSignal(options.killSignal);
+  options.forceKillAfterDelay = normalizeForceKillAfterDelay(options.forceKillAfterDelay);
+  options.lines = options.lines.map((lines, fdNumber) => lines && !BINARY_ENCODINGS.has(options.encoding) && options.buffer[fdNumber]);
+  if (process9.platform === "win32" && cmdExeRegExp.test(path7.basename(file))) {
+    commandArguments.unshift("/q");
+  }
+  return { file, commandArguments, options };
+};
+var BOOLEAN_OPTIONS = [
+  "extendEnv",
+  "preferLocal",
+  "reject",
+  "cleanup",
+  "killDescendants",
+  "all",
+  "gracefulCancel",
+  "ipc",
+  "node"
+];
+var validateBooleanOptions = (options) => {
+  for (const optionName of BOOLEAN_OPTIONS) {
+    checkBooleanOption(options[optionName], optionName);
+  }
+};
+var validateEnv = ({ env }) => {
+  if (env !== void 0 && (typeof env !== "object" || env === null || Array.isArray(env))) {
+    throw new TypeError(`The \`env\` option must be an object: ${String(env)}.`);
+  }
+};
+var addDefaultOptions = ({
+  extendEnv = true,
+  preferLocal = false,
+  cwd,
+  localDir: localDirectory = cwd,
+  encoding = "utf8",
+  reject = true,
+  cleanup = true,
+  killDescendants = false,
+  all = false,
+  windowsHide = true,
+  killSignal = "SIGTERM",
+  forceKillAfterDelay = true,
+  gracefulCancel = false,
+  ipcInput,
+  ipc = ipcInput !== void 0 || gracefulCancel,
+  serialization = "advanced",
+  ...options
+}) => ({
+  __proto__: null,
+  ...options,
+  extendEnv,
+  preferLocal,
+  cwd,
+  localDirectory,
+  encoding,
+  reject,
+  cleanup,
+  killDescendants,
+  all,
+  windowsHide,
+  killSignal,
+  forceKillAfterDelay,
+  gracefulCancel,
+  ipcInput,
+  ipc,
+  serialization
+});
+var getEnv = (options) => ({ __proto__: null, ...computeEnv(options) });
+var computeEnv = ({ env: envOption, extendEnv, preferLocal, node, localDirectory, nodePath }) => {
+  const env = { __proto__: null, ...extendEnv && process9.env, ...envOption };
+  if (preferLocal || node) {
+    return npmRunPathEnv({
+      env,
+      cwd: localDirectory,
+      execPath: nodePath,
+      preferLocal,
+      addExecPath: node
+    });
+  }
+  return env;
+};
+
+// node_modules/execa/lib/arguments/shell.js
+var concatenateShell = (file, commandArguments, options) => options.shell && commandArguments.length > 0 ? [[file, ...commandArguments].join(" "), [], options] : [file, commandArguments, options];
+
+// node_modules/execa/lib/resolve/all-sync.js
+import { Buffer as Buffer3 } from "node:buffer";
+
+// node_modules/execa/lib/transform/split.js
+var getSplitLinesGenerator = (binary, preserveNewlines, skipped, state) => binary || skipped ? void 0 : initializeSplitLines(preserveNewlines, state);
+var splitLinesSync = (chunk, preserveNewlines, objectMode) => objectMode ? chunk.flatMap((item) => splitLinesItemSync(item, preserveNewlines)) : splitLinesItemSync(chunk, preserveNewlines);
+var splitLinesItemSync = (chunk, preserveNewlines) => {
+  const { transform, final } = initializeSplitLines(preserveNewlines, {});
+  return [...transform(chunk), ...final()];
+};
+var initializeSplitLines = (preserveNewlines, state) => {
+  state.previousChunks = "";
+  return {
+    transform: splitGenerator.bind(void 0, state, preserveNewlines),
+    final: linesFinal.bind(void 0, state)
+  };
+};
+var splitGenerator = function* (state, preserveNewlines, chunk) {
+  if (typeof chunk !== "string") {
+    yield chunk;
+    return;
+  }
+  let { previousChunks } = state;
+  let start = -1;
+  for (let end = 0; end < chunk.length; end += 1) {
+    if (chunk[end] !== "\n") {
+      continue;
+    }
+    let line = chunk.slice(start + 1, preserveNewlines ? end + 1 : end);
+    if (previousChunks.length > 0) {
+      line = concatString(previousChunks, line);
+      previousChunks = "";
+    }
+    yield preserveNewlines ? line : stripCarriageReturn(line, state);
+    start = end;
+  }
+  if (start !== chunk.length - 1) {
+    previousChunks = concatString(previousChunks, chunk.slice(start + 1));
+  }
+  state.previousChunks = previousChunks;
+};
+var stripCarriageReturn = (line, state) => {
+  state.isWindowsNewline = line.endsWith("\r");
+  return state.isWindowsNewline ? line.slice(0, -1) : line;
+};
+var linesFinal = function* ({ previousChunks }) {
+  if (previousChunks.length > 0) {
+    yield previousChunks;
+  }
+};
+var getAppendNewlineGenerator = ({ binary, preserveNewlines, readableObjectMode, state, encoding }) => binary || preserveNewlines || readableObjectMode ? void 0 : { transform: appendNewlineGenerator.bind(void 0, state, getStringEncoding(binary, encoding)) };
+var appendNewlineGenerator = function* ({ isWindowsNewline = false }, stringEncoding, chunk) {
+  const { unixNewline, windowsNewline, concat } = typeof chunk === "string" ? linesStringInfo : LINES_BYTES_INFO[stringEncoding];
+  if (endsWithNewline(chunk, unixNewline)) {
+    yield chunk;
+    return;
+  }
+  const newline = isWindowsNewline ? windowsNewline : unixNewline;
+  yield concat(chunk, newline);
+};
+var endsWithNewline = (chunk, unixNewline) => typeof chunk === "string" ? chunk.endsWith(unixNewline) : chunk.length >= unixNewline.length && chunk.subarray(-unixNewline.length).every((byte, index) => byte === unixNewline[index]);
+var concatString = (firstChunk, secondChunk) => `${firstChunk}${secondChunk}`;
+var linesStringInfo = {
+  windowsNewline: "\r\n",
+  unixNewline: "\n",
+  concat: concatString
+};
+var concatUint8Array = (firstChunk, secondChunk) => {
+  const chunk = new Uint8Array(firstChunk.length + secondChunk.length);
+  chunk.set(firstChunk, 0);
+  chunk.set(secondChunk, firstChunk.length);
+  return chunk;
+};
+var LINES_BYTES_INFO = {
+  __proto__: null,
+  utf8: {
+    windowsNewline: new Uint8Array([13, 10]),
+    unixNewline: new Uint8Array([10]),
+    concat: concatUint8Array
+  },
+  utf16le: {
+    windowsNewline: new Uint8Array([13, 0, 10, 0]),
+    unixNewline: new Uint8Array([10, 0]),
+    concat: concatUint8Array
+  }
+};
+
+// node_modules/strip-final-newline/index.js
+function stripFinalNewline(input) {
+  if (typeof input === "string") {
+    return stripFinalNewlineString(input);
+  }
+  if (!(ArrayBuffer.isView(input) && input.BYTES_PER_ELEMENT === 1)) {
+    throw new Error("Input must be a string or a Uint8Array");
+  }
+  return stripFinalNewlineBinary(input);
+}
+var stripFinalNewlineString = (input) => input.at(-1) === LF ? input.slice(0, input.at(-2) === CR ? -2 : -1) : input;
+var stripFinalNewlineBinary = (input) => input.at(-1) === LF_BINARY ? input.subarray(0, input.at(-2) === CR_BINARY ? -2 : -1) : input;
+var LF = "\n";
+var LF_BINARY = LF.codePointAt(0);
+var CR = "\r";
+var CR_BINARY = CR.codePointAt(0);
+
+// node_modules/execa/lib/io/strip-newline.js
+var stripNewline = (value, { stripFinalNewline: stripFinalNewline2 }, fdNumber, allFds) => value !== void 0 && !Array.isArray(value) && getStripFinalNewline(stripFinalNewline2, fdNumber, allFds) ? stripFinalNewline(value) : value;
+var getStripFinalNewline = (stripFinalNewline2, fdNumber, allFds) => fdNumber === "all" ? allFds.some((allFd) => stripFinalNewline2[allFd]) : stripFinalNewline2[fdNumber];
+
+// node_modules/execa/lib/resolve/all-sync.js
+var getAllSyncFds = ([, stdout, stderr]) => [
+  ...stdout === void 0 ? [] : [1],
+  ...stderr === void 0 ? [] : [2]
+];
+var getAllSync = ([, stdout, stderr], allFds, options) => {
+  if (!options.all) {
+    return;
+  }
+  if (stdout === void 0) {
+    return splitAllLines(stderr, allFds, options);
+  }
+  if (stderr === void 0) {
+    return splitAllLines(stdout, allFds, options);
+  }
+  if (hasLines(options)) {
+    return [splitAllLines(stdout, allFds, options), splitAllLines(stderr, allFds, options)].flat();
+  }
+  if (Array.isArray(stdout) || Array.isArray(stderr)) {
+    return [stdout, stderr].filter((value) => value.length > 0).flat();
+  }
+  if (isUint8Array(stdout) && isUint8Array(stderr)) {
+    return concatUint8Arrays([stdout, stderr]);
+  }
+  return BASE64_ENCODINGS.has(options.encoding) ? concatBase64(stdout, stderr, options.encoding) : `${stdout}${stderr}`;
+};
+var concatBase64 = (stdout, stderr, encoding) => Buffer3.concat([Buffer3.from(stdout, encoding), Buffer3.from(stderr, encoding)]).toString(encoding);
+var BASE64_ENCODINGS = /* @__PURE__ */ new Set(["base64", "base64url"]);
+var hasLines = ({ lines }) => Boolean(lines[1] || lines[2]);
+var splitAllLines = (value, allFds, options) => value === void 0 || Array.isArray(value) || !hasLines(options) ? value : splitLinesSync(value, !getStripFinalNewline(options.stripFinalNewline, "all", allFds), false);
+
+// node_modules/execa/lib/return/message.js
+import { inspect as inspect3 } from "node:util";
+
+// node_modules/get-stream/source/index.js
+import { on } from "node:events";
+import { finished } from "node:stream/promises";
+
+// node_modules/is-stream/index.js
+function isStream(stream, { checkOpen = true } = {}) {
+  return stream !== null && typeof stream === "object" && (stream.writable || stream.readable || !checkOpen || stream.writable === void 0 && stream.readable === void 0) && typeof stream.pipe === "function";
+}
+function isWritableStream(stream, { checkOpen = true } = {}) {
+  return isStream(stream, { checkOpen }) && (stream.writable || !checkOpen) && typeof stream.write === "function" && typeof stream.end === "function" && typeof stream.writable === "boolean" && typeof stream.writableObjectMode === "boolean" && typeof stream.destroy === "function" && typeof stream.destroyed === "boolean";
+}
+function isReadableStream(stream, { checkOpen = true } = {}) {
+  return isStream(stream, { checkOpen }) && (stream.readable || !checkOpen) && typeof stream.read === "function" && typeof stream.readable === "boolean" && typeof stream.readableObjectMode === "boolean" && typeof stream.destroy === "function" && typeof stream.destroyed === "boolean";
+}
+function isDuplexStream(stream, options) {
+  return isWritableStream(stream, options) && isReadableStream(stream, options);
+}
+
+// node_modules/@sec-ant/readable-stream/dist/ponyfill/asyncIterator.js
+var a = Object.getPrototypeOf(
+  Object.getPrototypeOf(
+    /* istanbul ignore next */
+    async function* () {
+    }
+  ).prototype
+);
+var c = class {
+  #t;
+  #n;
+  #r = false;
+  #e = void 0;
+  constructor(e3, t2) {
+    this.#t = e3, this.#n = t2;
+  }
+  next() {
+    const e3 = () => this.#s();
+    return this.#e = this.#e ? this.#e.then(e3, e3) : e3(), this.#e;
+  }
+  return(e3) {
+    const t2 = () => this.#i(e3);
+    return this.#e ? this.#e.then(t2, t2) : t2();
+  }
+  async #s() {
+    if (this.#r)
+      return {
+        done: true,
+        value: void 0
+      };
+    let e3;
+    try {
+      e3 = await this.#t.read();
+    } catch (t2) {
+      throw this.#e = void 0, this.#r = true, this.#t.releaseLock(), t2;
+    }
+    return e3.done && (this.#e = void 0, this.#r = true, this.#t.releaseLock()), e3;
+  }
+  async #i(e3) {
+    if (this.#r)
+      return {
+        done: true,
+        value: e3
+      };
+    if (this.#r = true, !this.#n) {
+      const t2 = this.#t.cancel(e3);
+      return this.#t.releaseLock(), await t2, {
+        done: true,
+        value: e3
+      };
+    }
+    return this.#t.releaseLock(), {
+      done: true,
+      value: e3
+    };
+  }
+};
+var n = /* @__PURE__ */ Symbol();
+function i() {
+  return this[n].next();
+}
+Object.defineProperty(i, "name", { value: "next" });
+function o(r2) {
+  return this[n].return(r2);
+}
+Object.defineProperty(o, "name", { value: "return" });
+var u = Object.create(a, {
+  next: {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: i
+  },
+  return: {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: o
+  }
+});
+function h({ preventCancel: r2 = false } = {}) {
+  const e3 = this.getReader(), t2 = new c(
+    e3,
+    r2
+  ), s2 = Object.create(u);
+  return s2[n] = t2, s2;
+}
+
+// node_modules/get-stream/source/stream.js
+var getAsyncIterable = (stream) => {
+  if (isReadableStream(stream, { checkOpen: false }) && nodeImports.on !== void 0) {
+    return getStreamIterable(stream);
+  }
+  if (typeof stream?.[Symbol.asyncIterator] === "function") {
+    return stream;
+  }
+  if (toString.call(stream) === "[object ReadableStream]") {
+    return h.call(stream);
+  }
+  throw new TypeError("The first argument must be a Readable, a ReadableStream, or an async iterable.");
+};
+var { toString } = Object.prototype;
+var getStreamIterable = async function* (stream) {
+  const controller = new AbortController();
+  const state = {};
+  handleStreamEnd(stream, controller, state);
+  try {
+    for await (const [chunk] of nodeImports.on(stream, "data", { signal: controller.signal })) {
+      yield chunk;
+    }
+  } catch (error) {
+    if (state.error !== void 0) {
+      throw state.error;
+    } else if (!controller.signal.aborted) {
+      throw error;
+    }
+  } finally {
+    stream.destroy();
+  }
+};
+var handleStreamEnd = async (stream, controller, state) => {
+  try {
+    await nodeImports.finished(stream, {
+      cleanup: true,
+      readable: true,
+      writable: false,
+      error: false
+    });
+  } catch (error) {
+    state.error = error;
+  } finally {
+    controller.abort();
+  }
+};
+var nodeImports = {};
+
+// node_modules/get-stream/source/contents.js
+var getStreamContents = async (stream, { init, convertChunk, getSize, truncateChunk, addChunk, getFinalChunk, finalize }, { maxBuffer = Number.POSITIVE_INFINITY } = {}) => {
+  const asyncIterable = getAsyncIterable(stream);
+  const state = init();
+  state.length = 0;
+  try {
+    for await (const chunk of asyncIterable) {
+      const chunkType = getChunkType(chunk);
+      const convertedChunk = convertChunk[chunkType](chunk, state);
+      appendChunk({
+        convertedChunk,
+        state,
+        getSize,
+        truncateChunk,
+        addChunk,
+        maxBuffer
+      });
+    }
+    appendFinalChunk({
+      state,
+      convertChunk,
+      getSize,
+      truncateChunk,
+      addChunk,
+      getFinalChunk,
+      maxBuffer
+    });
+    return finalize(state);
+  } catch (error) {
+    const normalizedError = typeof error === "object" && error !== null ? error : new Error(error);
+    normalizedError.bufferedData = finalize(state);
+    throw normalizedError;
+  }
+};
+var appendFinalChunk = ({ state, getSize, truncateChunk, addChunk, getFinalChunk, maxBuffer }) => {
+  const convertedChunk = getFinalChunk(state);
+  if (convertedChunk !== void 0) {
+    appendChunk({
+      convertedChunk,
+      state,
+      getSize,
+      truncateChunk,
+      addChunk,
+      maxBuffer
+    });
+  }
+};
+var appendChunk = ({ convertedChunk, state, getSize, truncateChunk, addChunk, maxBuffer }) => {
+  const chunkSize = getSize(convertedChunk);
+  const newLength = state.length + chunkSize;
+  if (newLength <= maxBuffer) {
+    addNewChunk(convertedChunk, state, addChunk, newLength);
+    return;
+  }
+  const truncatedChunk = truncateChunk(convertedChunk, maxBuffer - state.length);
+  if (truncatedChunk !== void 0) {
+    addNewChunk(truncatedChunk, state, addChunk, maxBuffer);
+  }
+  throw new MaxBufferError();
+};
+var addNewChunk = (convertedChunk, state, addChunk, newLength) => {
+  state.contents = addChunk(convertedChunk, state, newLength);
+  state.length = newLength;
+};
+var getChunkType = (chunk) => {
+  const typeOfChunk = typeof chunk;
+  if (typeOfChunk === "string") {
+    return "string";
+  }
+  if (typeOfChunk !== "object" || chunk === null) {
+    return "others";
+  }
+  if (globalThis.Buffer?.isBuffer(chunk)) {
+    return "buffer";
+  }
+  const prototypeName = objectToString2.call(chunk);
+  if (prototypeName === "[object ArrayBuffer]") {
+    return "arrayBuffer";
+  }
+  if (prototypeName === "[object DataView]") {
+    return "dataView";
+  }
+  if (Number.isInteger(chunk.byteLength) && Number.isInteger(chunk.byteOffset) && objectToString2.call(chunk.buffer) === "[object ArrayBuffer]") {
+    return "typedArray";
+  }
+  return "others";
+};
+var { toString: objectToString2 } = Object.prototype;
+var MaxBufferError = class extends Error {
+  name = "MaxBufferError";
+  constructor() {
+    super("maxBuffer exceeded");
+  }
+};
+
+// node_modules/get-stream/source/utils.js
+var identity2 = (value) => value;
+var noop = () => void 0;
+var getContentsProperty = ({ contents }) => contents;
+var throwObjectStream = (chunk) => {
+  throw new Error(`Streams in object mode are not supported: ${String(chunk)}`);
+};
+var getLengthProperty = (convertedChunk) => convertedChunk.length;
+
+// node_modules/get-stream/source/array.js
+async function getStreamAsArray(stream, options) {
+  return getStreamContents(stream, arrayMethods, options);
+}
+var initArray = () => ({ contents: [] });
+var increment = () => 1;
+var addArrayChunk = (convertedChunk, { contents }) => {
+  contents.push(convertedChunk);
+  return contents;
+};
+var arrayMethods = {
+  init: initArray,
+  convertChunk: {
+    string: identity2,
+    buffer: identity2,
+    arrayBuffer: identity2,
+    dataView: identity2,
+    typedArray: identity2,
+    others: identity2
+  },
+  getSize: increment,
+  truncateChunk: noop,
+  addChunk: addArrayChunk,
+  getFinalChunk: noop,
+  finalize: getContentsProperty
+};
+
+// node_modules/get-stream/source/array-buffer.js
+async function getStreamAsArrayBuffer(stream, options) {
+  return getStreamContents(stream, arrayBufferMethods, options);
+}
+var initArrayBuffer = () => ({ contents: new ArrayBuffer(0) });
+var useTextEncoder = (chunk) => textEncoder2.encode(chunk);
+var textEncoder2 = new TextEncoder();
+var useUint8Array = (chunk) => new Uint8Array(chunk);
+var useUint8ArrayWithOffset = (chunk) => new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+var truncateArrayBufferChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
+var addArrayBufferChunk = (convertedChunk, { contents, length: previousLength }, length) => {
+  const newContents = hasArrayBufferResize() ? resizeArrayBuffer(contents, length) : resizeArrayBufferSlow(contents, length);
+  new Uint8Array(newContents).set(convertedChunk, previousLength);
+  return newContents;
+};
+var resizeArrayBufferSlow = (contents, length) => {
+  if (length <= contents.byteLength) {
+    return contents;
+  }
+  const arrayBuffer = new ArrayBuffer(getNewContentsLength(length));
+  new Uint8Array(arrayBuffer).set(new Uint8Array(contents), 0);
+  return arrayBuffer;
+};
+var resizeArrayBuffer = (contents, length) => {
+  if (length <= contents.maxByteLength) {
+    contents.resize(length);
+    return contents;
+  }
+  const arrayBuffer = new ArrayBuffer(length, { maxByteLength: getNewContentsLength(length) });
+  new Uint8Array(arrayBuffer).set(new Uint8Array(contents), 0);
+  return arrayBuffer;
+};
+var getNewContentsLength = (length) => SCALE_FACTOR ** Math.ceil(Math.log(length) / Math.log(SCALE_FACTOR));
+var SCALE_FACTOR = 2;
+var finalizeArrayBuffer = ({ contents, length }) => hasArrayBufferResize() ? contents : contents.slice(0, length);
+var hasArrayBufferResize = () => "resize" in ArrayBuffer.prototype;
+var arrayBufferMethods = {
+  init: initArrayBuffer,
+  convertChunk: {
+    string: useTextEncoder,
+    buffer: useUint8Array,
+    arrayBuffer: useUint8Array,
+    dataView: useUint8ArrayWithOffset,
+    typedArray: useUint8ArrayWithOffset,
+    others: throwObjectStream
+  },
+  getSize: getLengthProperty,
+  truncateChunk: truncateArrayBufferChunk,
+  addChunk: addArrayBufferChunk,
+  getFinalChunk: noop,
+  finalize: finalizeArrayBuffer
+};
+
+// node_modules/get-stream/source/string.js
+async function getStreamAsString(stream, options) {
+  return getStreamContents(stream, stringMethods, options);
+}
+var initString = () => ({ contents: "", textDecoder: new TextDecoder() });
+var useTextDecoder = (chunk, { textDecoder: textDecoder2 }) => textDecoder2.decode(chunk, { stream: true });
+var addStringChunk = (convertedChunk, { contents }) => contents + convertedChunk;
+var truncateStringChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
+var getFinalStringChunk = ({ textDecoder: textDecoder2 }) => {
+  const finalChunk = textDecoder2.decode();
+  return finalChunk === "" ? void 0 : finalChunk;
+};
+var stringMethods = {
+  init: initString,
+  convertChunk: {
+    string: identity2,
+    buffer: useTextDecoder,
+    arrayBuffer: useTextDecoder,
+    dataView: useTextDecoder,
+    typedArray: useTextDecoder,
+    others: throwObjectStream
+  },
+  getSize: getLengthProperty,
+  truncateChunk: truncateStringChunk,
+  addChunk: addStringChunk,
+  getFinalChunk: getFinalStringChunk,
+  finalize: getContentsProperty
+};
+
+// node_modules/get-stream/source/index.js
+Object.assign(nodeImports, { on, finished });
+
+// node_modules/execa/lib/io/max-buffer.js
+var handleMaxBuffer = ({ error, stream, readableObjectMode, lines, encoding, fdNumber }) => {
+  if (!(error instanceof MaxBufferError)) {
+    throw error;
+  }
+  if (fdNumber === "all") {
+    return error;
+  }
+  const unit = getMaxBufferUnit(readableObjectMode, lines, encoding);
+  error.maxBufferInfo = { fdNumber, unit };
+  stream.destroy();
+  throw error;
+};
+var getMaxBufferUnit = (readableObjectMode, lines, encoding) => {
+  if (readableObjectMode) {
+    return "objects";
+  }
+  if (lines) {
+    return "lines";
+  }
+  return encoding === "buffer" ? "bytes" : "characters";
+};
+var checkIpcMaxBuffer = (ipcOutput, maxBuffer) => {
+  if (ipcOutput.length + 1 <= maxBuffer) {
+    return;
+  }
+  const error = new MaxBufferError();
+  error.maxBufferInfo = { fdNumber: "ipc" };
+  throw error;
+};
+var getMaxBufferMessage = (error, maxBuffer) => {
+  const { streamName, threshold, unit } = getMaxBufferInfo(error, maxBuffer);
+  return `Command's ${streamName} was larger than ${threshold} ${unit}`;
+};
+var getMaxBufferInfo = (error, maxBuffer) => {
+  if (error?.maxBufferInfo === void 0) {
+    return { streamName: "output", threshold: maxBuffer[1], unit: "bytes" };
+  }
+  const { maxBufferInfo: { fdNumber, unit, threshold = getFdSpecificValue(maxBuffer, fdNumber) } } = error;
+  delete error.maxBufferInfo;
+  return fdNumber === "ipc" ? { streamName: "IPC output", threshold, unit: "messages" } : { streamName: getStreamName(fdNumber), threshold, unit };
+};
+var getMaxBufferSync = ([, stdoutMaxBuffer]) => stdoutMaxBuffer === 0 ? Number.MIN_VALUE : stdoutMaxBuffer;
+var handleMaxBufferSync = ({ resultError, output, maxBuffer, buffer }) => {
+  const fdNumber = findMaxBufferSync(output, maxBuffer, buffer);
+  if (fdNumber === void 0) {
+    return { resultError, isMaxBuffer: resultError?.code === "ENOBUFS" };
+  }
+  const threshold = getMaxBufferValueSync(maxBuffer, fdNumber);
+  const error = resultError ?? Object.assign(new MaxBufferError(), { code: "ENOBUFS" });
+  error.maxBufferInfo = { fdNumber, unit: "bytes", threshold };
+  return { resultError: error, isMaxBuffer: true };
+};
+var findMaxBufferSync = (output, maxBuffer, buffer) => {
+  if (output === null) {
+    return;
+  }
+  const fdNumber = output.findIndex((result, index) => result !== null && buffer[index] && result.length > getMaxBufferValueSync(maxBuffer, index));
+  return fdNumber === -1 ? void 0 : fdNumber;
+};
+var getMaxBufferValueSync = (maxBuffer, fdNumber) => Math.min(maxBuffer[1], maxBuffer[fdNumber]);
+var truncateMaxBufferSync = (result, fdNumber, { maxBuffer, buffer }) => {
+  const maxBufferValue = getMaxBufferValueSync(maxBuffer, fdNumber);
+  return buffer[fdNumber] && result.length > maxBufferValue ? result.slice(0, maxBufferValue) : result;
+};
+
+// node_modules/execa/lib/return/message.js
+var createMessages = ({
+  stdio,
+  all,
+  ipcOutput,
+  originalError,
+  signal,
+  signalDescription,
+  exitCode,
+  escapedCommand,
+  timedOut,
+  isCanceled,
+  isGracefullyCanceled,
+  isMaxBuffer,
+  isForcefullyTerminated,
+  forceKillAfterDelay,
+  killSignal,
+  maxBuffer,
+  timeout: timeout2,
+  cwd
+}) => {
+  const errorCode2 = getErrorCode(originalError);
+  const prefix = getErrorPrefix({
+    originalError,
+    timedOut,
+    timeout: timeout2,
+    isMaxBuffer,
+    maxBuffer,
+    errorCode: errorCode2,
+    signal,
+    signalDescription,
+    exitCode,
+    isCanceled,
+    isGracefullyCanceled,
+    isForcefullyTerminated,
+    forceKillAfterDelay,
+    killSignal
+  });
+  const originalMessage = getOriginalMessage(originalError, cwd);
+  const suffix = originalMessage === void 0 ? "" : `
+${originalMessage}`;
+  const shortMessage = `${prefix}: ${escapedCommand}${suffix}`;
+  const messageStdio = all === void 0 ? [stdio[2], stdio[1]] : [all];
+  const message = [
+    shortMessage,
+    ...messageStdio,
+    ...stdio.slice(3),
+    ipcOutput.map((ipcMessage) => serializeIpcMessage(ipcMessage)).join("\n")
+  ].map((messagePart) => escapeLines(stripFinalNewline(serializeMessagePart(messagePart)))).filter(Boolean).join("\n\n");
+  return { originalMessage, shortMessage, message };
+};
+var getErrorCode = (error) => typeof error?.code === "string" ? error.code : void 0;
+var getErrorPrefix = ({
+  originalError,
+  timedOut,
+  timeout: timeout2,
+  isMaxBuffer,
+  maxBuffer,
+  errorCode: errorCode2,
+  signal,
+  signalDescription,
+  exitCode,
+  isCanceled,
+  isGracefullyCanceled,
+  isForcefullyTerminated,
+  forceKillAfterDelay,
+  killSignal
+}) => {
+  const forcefulSuffix = getForcefulSuffix(isForcefullyTerminated, forceKillAfterDelay);
+  if (timedOut) {
+    return `Command timed out after ${timeout2} milliseconds${forcefulSuffix}`;
+  }
+  if (isGracefullyCanceled) {
+    if (signal === void 0) {
+      return `Command was gracefully canceled with exit code ${exitCode}`;
+    }
+    return isForcefullyTerminated ? `Command was gracefully canceled${forcefulSuffix}` : `Command was gracefully canceled with ${signal} (${signalDescription})`;
+  }
+  if (isCanceled) {
+    return `Command was canceled${forcefulSuffix}`;
+  }
+  if (isMaxBuffer) {
+    return `${getMaxBufferMessage(originalError, maxBuffer)}${forcefulSuffix}`;
+  }
+  if (errorCode2 !== void 0) {
+    return `Command failed with ${errorCode2}${forcefulSuffix}`;
+  }
+  if (isForcefullyTerminated) {
+    return `Command was killed with ${killSignal} (${getSignalDescription(killSignal)})${forcefulSuffix}`;
+  }
+  if (signal !== void 0) {
+    return `Command was killed with ${signal} (${signalDescription})`;
+  }
+  return exitCode === void 0 ? "Command failed" : `Command failed with exit code ${exitCode}`;
+};
+var getForcefulSuffix = (isForcefullyTerminated, forceKillAfterDelay) => isForcefullyTerminated ? ` and was forcefully terminated after ${forceKillAfterDelay} milliseconds` : "";
+var getOriginalMessage = (originalError, cwd) => {
+  if (originalError instanceof DiscardedError) {
+    return;
+  }
+  const originalMessage = isExecaError(originalError) ? originalError.originalMessage ?? "" : String(originalError?.message ?? originalError);
+  const escapedOriginalMessage = escapeLines(fixCwdError(originalMessage, cwd));
+  return escapedOriginalMessage === "" ? void 0 : escapedOriginalMessage;
+};
+var serializeIpcMessage = (ipcMessage) => typeof ipcMessage === "string" ? ipcMessage : inspect3(ipcMessage);
+var serializeMessagePart = (messagePart) => Array.isArray(messagePart) ? messagePart.filter((messageItem) => isTextItem(messageItem)).map((messageItem) => stripFinalNewline(serializeMessageItem(messageItem))).join("\n") : serializeMessageItem(messagePart);
+var isTextItem = (messageItem) => typeof messageItem === "string" || isUint8Array(messageItem);
+var serializeMessageItem = (messageItem) => {
+  if (typeof messageItem === "string") {
+    return messageItem;
+  }
+  return isUint8Array(messageItem) ? uint8ArrayToString(messageItem) : "";
+};
+
+// node_modules/execa/lib/return/result.js
+var makeSuccessResult = ({
+  command: command2,
+  escapedCommand,
+  stdio,
+  all,
+  ipcOutput,
+  options: { cwd },
+  startTime
+}) => omitUndefinedProperties({
+  command: command2,
+  escapedCommand,
+  cwd,
+  durationMs: getDurationMs(startTime),
+  failed: false,
+  timedOut: false,
+  isCanceled: false,
+  isGracefullyCanceled: false,
+  isTerminated: false,
+  isMaxBuffer: false,
+  isForcefullyTerminated: false,
+  exitCode: 0,
+  stdout: stdio[1],
+  stderr: stdio[2],
+  all,
+  stdio,
+  ipcOutput,
+  pipedFrom: []
+});
+var makeEarlyError = ({
+  error,
+  command: command2,
+  escapedCommand,
+  fileDescriptors,
+  options,
+  startTime,
+  isSync,
+  stdio = Array.from({ length: fileDescriptors.length }),
+  all
+}) => makeError({
+  error,
+  command: command2,
+  escapedCommand,
+  startTime,
+  timedOut: false,
+  isCanceled: false,
+  isGracefullyCanceled: false,
+  isMaxBuffer: false,
+  isForcefullyTerminated: false,
+  stdio,
+  all,
+  ipcOutput: [],
+  options,
+  isSync
+});
+var getEarlyErrorOutput = (fileDescriptors, options) => {
+  const stdio = fileDescriptors.map((fileDescriptor, fdNumber) => getEmptyOutput(fileDescriptor, fdNumber, options));
+  return { stdio, all: getAllSync(stdio, getAllSyncFds(stdio), options) };
+};
+var getEmptyOutput = ({ direction, objectMode }, fdNumber, { stdio, buffer, lines, encoding }) => {
+  if (direction === "input" || !PIPED_STDIO.has(stdio[fdNumber]) || !buffer[fdNumber]) {
+    return;
+  }
+  if (objectMode || lines[fdNumber]) {
+    return [];
+  }
+  return encoding === "buffer" ? new Uint8Array() : "";
+};
+var PIPED_STDIO = /* @__PURE__ */ new Set(["pipe", "overlapped"]);
+var makeError = ({
+  error: originalError,
+  command: command2,
+  escapedCommand,
+  startTime,
+  timedOut,
+  isCanceled,
+  isGracefullyCanceled,
+  isMaxBuffer,
+  isForcefullyTerminated,
+  exitCode: rawExitCode,
+  signal: rawSignal,
+  stdio,
+  all,
+  ipcOutput,
+  options: {
+    timeoutDuration,
+    timeout: timeout2 = timeoutDuration,
+    forceKillAfterDelay,
+    killSignal,
+    cwd,
+    maxBuffer
+  },
+  isSync
+}) => {
+  const { exitCode, signal, signalDescription } = normalizeExitPayload(rawExitCode, rawSignal);
+  const { originalMessage, shortMessage, message } = createMessages({
+    stdio,
+    all,
+    ipcOutput,
+    originalError,
+    signal,
+    signalDescription,
+    exitCode,
+    escapedCommand,
+    timedOut,
+    isCanceled,
+    isGracefullyCanceled,
+    isMaxBuffer,
+    isForcefullyTerminated,
+    forceKillAfterDelay,
+    killSignal,
+    maxBuffer,
+    timeout: timeout2,
+    cwd
+  });
+  const error = getFinalError(originalError, message, isSync);
+  Object.assign(error, getErrorProperties({
+    error,
+    command: command2,
+    escapedCommand,
+    startTime,
+    timedOut,
+    isCanceled,
+    isGracefullyCanceled,
+    isMaxBuffer,
+    isForcefullyTerminated,
+    exitCode,
+    signal,
+    signalDescription,
+    stdio,
+    all,
+    ipcOutput,
+    cwd,
+    originalMessage,
+    shortMessage
+  }));
+  return error;
+};
+var getErrorProperties = ({
+  error,
+  command: command2,
+  escapedCommand,
+  startTime,
+  timedOut,
+  isCanceled,
+  isGracefullyCanceled,
+  isMaxBuffer,
+  isForcefullyTerminated,
+  exitCode,
+  signal,
+  signalDescription,
+  stdio,
+  all,
+  ipcOutput,
+  cwd,
+  originalMessage,
+  shortMessage
+}) => omitUndefinedProperties({
+  shortMessage,
+  originalMessage,
+  command: command2,
+  escapedCommand,
+  cwd,
+  durationMs: getDurationMs(startTime),
+  failed: true,
+  timedOut,
+  isCanceled,
+  isGracefullyCanceled,
+  isTerminated: signal !== void 0,
+  isMaxBuffer,
+  isForcefullyTerminated,
+  exitCode,
+  signal,
+  signalDescription,
+  code: getErrorCode(error.cause),
+  stdout: stdio[1],
+  stderr: stdio[2],
+  all,
+  stdio,
+  ipcOutput,
+  pipedFrom: []
+});
+var omitUndefinedProperties = (result) => Object.fromEntries(Object.entries(result).filter(([, value]) => value !== void 0));
+var normalizeExitPayload = (rawExitCode, rawSignal) => {
+  const exitCode = rawExitCode === null ? void 0 : rawExitCode;
+  const signal = rawSignal === null ? void 0 : rawSignal;
+  const signalDescription = signal === void 0 ? void 0 : getSignalDescription(rawSignal);
+  return { exitCode, signal, signalDescription };
+};
+
+// node_modules/parse-ms/index.js
+var toZeroIfInfinity = (value) => Number.isFinite(value) ? value : 0;
+function parseNumber(milliseconds2) {
+  return {
+    days: Math.trunc(milliseconds2 / 864e5),
+    hours: Math.trunc(milliseconds2 / 36e5 % 24),
+    minutes: Math.trunc(milliseconds2 / 6e4 % 60),
+    seconds: Math.trunc(milliseconds2 / 1e3 % 60),
+    milliseconds: Math.trunc(milliseconds2 % 1e3),
+    microseconds: Math.trunc(toZeroIfInfinity(milliseconds2 * 1e3) % 1e3),
+    nanoseconds: Math.trunc(toZeroIfInfinity(milliseconds2 * 1e6) % 1e3)
+  };
+}
+function parseBigint(milliseconds2) {
+  return {
+    days: milliseconds2 / 86400000n,
+    hours: milliseconds2 / 3600000n % 24n,
+    minutes: milliseconds2 / 60000n % 60n,
+    seconds: milliseconds2 / 1000n % 60n,
+    milliseconds: milliseconds2 % 1000n,
+    microseconds: 0n,
+    nanoseconds: 0n
+  };
+}
+function parseMilliseconds(milliseconds2) {
+  switch (typeof milliseconds2) {
+    case "number": {
+      if (Number.isFinite(milliseconds2)) {
+        return parseNumber(milliseconds2);
+      }
+      break;
+    }
+    case "bigint": {
+      return parseBigint(milliseconds2);
+    }
+  }
+  throw new TypeError("Expected a finite number or bigint");
+}
+
+// node_modules/pretty-ms/index.js
+var isZero = (value) => value === 0 || value === 0n;
+var pluralize = (word, count2) => count2 === 1 || count2 === 1n ? word : `${word}s`;
+var SECOND_ROUNDING_EPSILON = 1e-7;
+var ONE_DAY_IN_MILLISECONDS = 24n * 60n * 60n * 1000n;
+function prettyMilliseconds(milliseconds2, options) {
+  const isBigInt = typeof milliseconds2 === "bigint";
+  if (!isBigInt && !Number.isFinite(milliseconds2)) {
+    throw new TypeError("Expected a finite number or bigint");
+  }
+  options = { ...options };
+  const sign = milliseconds2 < 0 ? "-" : "";
+  milliseconds2 = milliseconds2 < 0 ? -milliseconds2 : milliseconds2;
+  if (options.colonNotation) {
+    options.compact = false;
+    options.formatSubMilliseconds = false;
+    options.separateMilliseconds = false;
+    options.verbose = false;
+  }
+  if (options.compact) {
+    options.unitCount = 1;
+    options.secondsDecimalDigits = 0;
+    options.millisecondsDecimalDigits = 0;
+  }
+  let result = [];
+  const floorDecimals = (value, decimalDigits) => {
+    const flooredInterimValue = Math.floor(value * 10 ** decimalDigits + SECOND_ROUNDING_EPSILON);
+    const flooredValue = Math.round(flooredInterimValue) / 10 ** decimalDigits;
+    return flooredValue.toFixed(decimalDigits);
+  };
+  const add = (value, long, short, valueString) => {
+    if ((result.length === 0 || !options.colonNotation) && isZero(value) && !(options.colonNotation && short === "m")) {
+      return;
+    }
+    valueString ??= String(value);
+    if (options.colonNotation) {
+      const wholeDigits = valueString.includes(".") ? valueString.split(".")[0].length : valueString.length;
+      const minLength = result.length > 0 ? 2 : 1;
+      valueString = "0".repeat(Math.max(0, minLength - wholeDigits)) + valueString;
+    } else {
+      valueString += options.verbose ? " " + pluralize(long, value) : short;
+    }
+    result.push(valueString);
+  };
+  const parsed = parseMilliseconds(milliseconds2);
+  const days = BigInt(parsed.days);
+  if (options.hideYearAndDays) {
+    add(BigInt(days) * 24n + BigInt(parsed.hours), "hour", "h");
+  } else {
+    if (options.hideYear) {
+      add(days, "day", "d");
+    } else {
+      add(days / 365n, "year", "y");
+      add(days % 365n, "day", "d");
+    }
+    add(Number(parsed.hours), "hour", "h");
+  }
+  add(Number(parsed.minutes), "minute", "m");
+  if (!options.hideSeconds) {
+    if (options.separateMilliseconds || options.formatSubMilliseconds || !options.colonNotation && milliseconds2 < 1e3 && !options.subSecondsAsDecimals) {
+      const seconds = Number(parsed.seconds);
+      const milliseconds3 = Number(parsed.milliseconds);
+      const microseconds = Number(parsed.microseconds);
+      const nanoseconds = Number(parsed.nanoseconds);
+      add(seconds, "second", "s");
+      if (options.formatSubMilliseconds) {
+        add(milliseconds3, "millisecond", "ms");
+        add(microseconds, "microsecond", "\xB5s");
+        add(nanoseconds, "nanosecond", "ns");
+      } else {
+        const millisecondsAndBelow = milliseconds3 + microseconds / 1e3 + nanoseconds / 1e6;
+        const millisecondsDecimalDigits = typeof options.millisecondsDecimalDigits === "number" ? options.millisecondsDecimalDigits : 0;
+        const roundedMilliseconds = millisecondsAndBelow >= 1 ? Math.round(millisecondsAndBelow) : Math.ceil(millisecondsAndBelow);
+        const maximumMilliseconds = 1e3 - 10 ** -millisecondsDecimalDigits;
+        const millisecondsString = millisecondsDecimalDigits ? Math.min(millisecondsAndBelow, maximumMilliseconds).toFixed(millisecondsDecimalDigits) : Math.min(roundedMilliseconds, maximumMilliseconds);
+        add(
+          Number.parseFloat(millisecondsString),
+          "millisecond",
+          "ms",
+          millisecondsString
+        );
+      }
+    } else {
+      const seconds = (isBigInt ? Number(milliseconds2 % ONE_DAY_IN_MILLISECONDS) : milliseconds2) / 1e3 % 60;
+      const secondsDecimalDigits = typeof options.secondsDecimalDigits === "number" ? options.secondsDecimalDigits : 1;
+      const secondsFixed = floorDecimals(seconds, secondsDecimalDigits);
+      const secondsString = options.keepDecimalsOnWholeSeconds ? secondsFixed : secondsFixed.replace(/\.0+$/, "");
+      add(Number.parseFloat(secondsString), "second", "s", secondsString);
+    }
+  }
+  if (result.length === 0) {
+    return sign + "0" + (options.verbose ? " milliseconds" : "ms");
+  }
+  const separator = options.colonNotation ? ":" : " ";
+  if (typeof options.unitCount === "number") {
+    result = result.slice(0, Math.max(options.unitCount, 1));
+  }
+  return sign + result.join(separator);
+}
+
+// node_modules/execa/lib/verbose/error.js
+var logError = (result, verboseInfo) => {
+  if (result.failed) {
+    verboseLog({
+      type: "error",
+      verboseMessage: result.shortMessage,
+      verboseInfo,
+      result
+    });
+  }
+};
+
+// node_modules/execa/lib/verbose/complete.js
+var logResult = (result, verboseInfo) => {
+  if (!isVerbose(verboseInfo)) {
+    return;
+  }
+  logError(result, verboseInfo);
+  logDuration(result, verboseInfo);
+};
+var logDuration = (result, verboseInfo) => {
+  const verboseMessage = `(done in ${prettyMilliseconds(result.durationMs)})`;
+  verboseLog({
+    type: "duration",
+    verboseMessage,
+    verboseInfo,
+    result
+  });
+};
+
+// node_modules/execa/lib/return/reject.js
+var handleResult = (result, verboseInfo, { reject }) => {
+  logResult(result, verboseInfo);
+  if (reject && result.failed) {
+    throw result;
+  }
+  return result;
+};
+
+// node_modules/execa/lib/stdio/handle-sync.js
+import { readFileSync as readFileSync2 } from "node:fs";
+
+// node_modules/execa/lib/stdio/type.js
+var getStdioItemType = (value, optionName) => {
+  if (isAsyncGenerator(value)) {
+    return "asyncGenerator";
+  }
+  if (isSyncGenerator(value)) {
+    return "generator";
+  }
+  if (isUrl(value)) {
+    return "fileUrl";
+  }
+  if (isFilePathObject(value)) {
+    return "filePath";
+  }
+  if (isWebStream(value)) {
+    return "webStream";
+  }
+  if (isStream(value, { checkOpen: false })) {
+    return "native";
+  }
+  if (isUint8Array(value)) {
+    return "uint8Array";
+  }
+  if (isAsyncIterableObject(value)) {
+    return "asyncIterable";
+  }
+  if (isIterableObject(value)) {
+    return "iterable";
+  }
+  if (isTransformStream(value)) {
+    return getTransformStreamType({ transform: value }, optionName);
+  }
+  return isTransformOptions(value) ? getTransformObjectType(value, optionName) : "native";
+};
+var getTransformObjectType = (value, optionName) => {
+  if (isDuplexStream(value.transform, { checkOpen: false })) {
+    return getDuplexType(value, optionName);
+  }
+  return isTransformStream(value.transform) ? getTransformStreamType(value, optionName) : getGeneratorObjectType(value, optionName);
+};
+var getDuplexType = (value, optionName) => {
+  validateNonGeneratorType(value, optionName, "Duplex stream");
+  return "duplex";
+};
+var getTransformStreamType = (value, optionName) => {
+  validateNonGeneratorType(value, optionName, "web TransformStream");
+  return "webTransform";
+};
+var validateNonGeneratorType = ({ final, binary, objectMode }, optionName, typeName) => {
+  checkUndefinedOption(final, `${optionName}.final`, typeName);
+  checkUndefinedOption(binary, `${optionName}.binary`, typeName);
+  checkBooleanOption(objectMode, `${optionName}.objectMode`);
+};
+var checkUndefinedOption = (value, optionName, typeName) => {
+  if (value !== void 0) {
+    throw new TypeError(`The \`${optionName}\` option can only be defined when using a generator, not a ${typeName}.`);
+  }
+};
+var getGeneratorObjectType = ({ transform, final, binary, objectMode }, optionName) => {
+  if (transform !== void 0 && !isGenerator(transform)) {
+    throw new TypeError(`The \`${optionName}.transform\` option must be a generator, a Duplex stream or a web TransformStream.`);
+  }
+  if (isDuplexStream(final, { checkOpen: false })) {
+    throw new TypeError(`The \`${optionName}.final\` option must not be a Duplex stream.`);
+  }
+  if (isTransformStream(final)) {
+    throw new TypeError(`The \`${optionName}.final\` option must not be a web TransformStream.`);
+  }
+  if (final !== void 0 && !isGenerator(final)) {
+    throw new TypeError(`The \`${optionName}.final\` option must be a generator.`);
+  }
+  checkBooleanOption(binary, `${optionName}.binary`);
+  checkBooleanOption(objectMode, `${optionName}.objectMode`);
+  return isAsyncGenerator(transform) || isAsyncGenerator(final) ? "asyncGenerator" : "generator";
+};
+var isGenerator = (value) => isAsyncGenerator(value) || isSyncGenerator(value);
+var isAsyncGenerator = (value) => Object.prototype.toString.call(value) === "[object AsyncGeneratorFunction]";
+var isSyncGenerator = (value) => Object.prototype.toString.call(value) === "[object GeneratorFunction]";
+var isTransformOptions = (value) => isPlainObject(value) && (value.transform !== void 0 || value.final !== void 0);
+var isUrl = (value) => Object.prototype.toString.call(value) === "[object URL]";
+var isRegularUrl = (value) => isUrl(value) && value.protocol !== "file:";
+var isFilePathObject = (value) => isPlainObject(value) && Object.keys(value).length > 0 && Object.keys(value).every((key) => FILE_PATH_KEYS.has(key)) && isFilePathString(value.file);
+var FILE_PATH_KEYS = /* @__PURE__ */ new Set(["file", "append"]);
+var isFilePathString = (file) => typeof file === "string";
+var isStdioValueObject = (value) => isPlainObject(value) && Object.keys(value).length > 0 && Object.keys(value).every((key) => STDIO_VALUE_KEYS.has(key)) && "value" in value;
+var STDIO_VALUE_KEYS = /* @__PURE__ */ new Set(["value", "input"]);
+var isUnknownStdioString = (type, value) => type === "native" && typeof value === "string" && !KNOWN_STDIO_STRINGS.has(value);
+var KNOWN_STDIO_STRINGS = /* @__PURE__ */ new Set(["ipc", "ignore", "inherit", "overlapped", "pipe"]);
+var isReadableStream2 = (value) => Object.prototype.toString.call(value) === "[object ReadableStream]";
+var isWritableStream2 = (value) => Object.prototype.toString.call(value) === "[object WritableStream]";
+var isWebStream = (value) => isReadableStream2(value) || isWritableStream2(value);
+var isTransformStream = (value) => isReadableStream2(value?.readable) && isWritableStream2(value?.writable);
+var isAsyncIterableObject = (value) => isObject(value) && typeof value[Symbol.asyncIterator] === "function";
+var isIterableObject = (value) => isObject(value) && typeof value[Symbol.iterator] === "function";
+var isObject = (value) => typeof value === "object" && value !== null;
+var TRANSFORM_TYPES = /* @__PURE__ */ new Set(["generator", "asyncGenerator", "duplex", "webTransform"]);
+var FILE_TYPES = /* @__PURE__ */ new Set(["fileUrl", "filePath", "fileNumber"]);
+var SPECIAL_DUPLICATE_TYPES_SYNC = /* @__PURE__ */ new Set(["fileUrl", "filePath"]);
+var SPECIAL_DUPLICATE_TYPES = /* @__PURE__ */ new Set([...SPECIAL_DUPLICATE_TYPES_SYNC, "webStream", "nodeStream"]);
+var FORBID_DUPLICATE_TYPES = /* @__PURE__ */ new Set(["webTransform", "duplex"]);
+var TYPE_TO_MESSAGE = {
+  generator: "a generator",
+  asyncGenerator: "an async generator",
+  fileUrl: "a file URL",
+  filePath: "a file path string",
+  fileNumber: "a file descriptor number",
+  webStream: "a web stream",
+  nodeStream: "a Node.js stream",
+  webTransform: "a web TransformStream",
+  duplex: "a Duplex stream",
+  native: "any value",
+  iterable: "an iterable",
+  asyncIterable: "an async iterable",
+  string: "a string",
+  uint8Array: "a Uint8Array"
+};
+
+// node_modules/execa/lib/transform/object-mode.js
+var getTransformObjectModes = (objectMode, index, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index, newTransforms) : getInputObjectModes(objectMode, index, newTransforms);
+var getOutputObjectModes = (objectMode, index, newTransforms) => {
+  const writableObjectMode = index !== 0 && newTransforms[index - 1].value.readableObjectMode;
+  const readableObjectMode = objectMode ?? writableObjectMode;
+  return { writableObjectMode, readableObjectMode };
+};
+var getInputObjectModes = (objectMode, index, newTransforms) => {
+  const writableObjectMode = index === 0 ? objectMode === true : newTransforms[index - 1].value.readableObjectMode;
+  const readableObjectMode = index !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
+  return { writableObjectMode, readableObjectMode };
+};
+var getFdObjectMode = (stdioItems, direction) => {
+  const lastTransform = stdioItems.findLast(({ type }) => TRANSFORM_TYPES.has(type));
+  if (lastTransform === void 0) {
+    return false;
+  }
+  return direction === "input" ? lastTransform.value.writableObjectMode : lastTransform.value.readableObjectMode;
+};
+
+// node_modules/execa/lib/transform/normalize.js
+var normalizeTransforms = (stdioItems, optionName, direction, options) => [
+  ...stdioItems.filter(({ type }) => !TRANSFORM_TYPES.has(type)),
+  ...getTransforms(stdioItems, optionName, direction, options)
+];
+var getTransforms = (stdioItems, optionName, direction, { encoding }) => {
+  const transforms = stdioItems.filter(({ type }) => TRANSFORM_TYPES.has(type));
+  const newTransforms = Array.from({ length: transforms.length });
+  for (const [index, stdioItem] of Object.entries(transforms)) {
+    newTransforms[index] = normalizeTransform({
+      stdioItem,
+      index: Number(index),
+      newTransforms,
+      optionName,
+      direction,
+      encoding
+    });
+  }
+  return sortTransforms(newTransforms, direction);
+};
+var normalizeTransform = ({ stdioItem, stdioItem: { type }, index, newTransforms, optionName, direction, encoding }) => {
+  if (type === "duplex") {
+    return normalizeDuplex({ stdioItem, optionName });
+  }
+  if (type === "webTransform") {
+    return normalizeTransformStream({
+      stdioItem,
+      index,
+      newTransforms,
+      direction
+    });
+  }
+  return normalizeGenerator({
+    stdioItem,
+    index,
+    newTransforms,
+    direction,
+    encoding
+  });
+};
+var normalizeDuplex = ({ stdioItem, optionName }) => {
+  const { value } = stdioItem;
+  const { transform } = value;
+  const { writableObjectMode, readableObjectMode } = transform;
+  const { objectMode = readableObjectMode } = value;
+  if (objectMode && !readableObjectMode) {
+    throw new TypeError(`The \`${optionName}.objectMode\` option can only be \`true\` if \`new Duplex({objectMode: true})\` is used.`);
+  }
+  if (!objectMode && readableObjectMode) {
+    throw new TypeError(`The \`${optionName}.objectMode\` option cannot be \`false\` if \`new Duplex({objectMode: true})\` is used.`);
+  }
+  return {
+    ...stdioItem,
+    value: { transform, writableObjectMode, readableObjectMode }
+  };
+};
+var normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction }) => {
+  const { transform, objectMode } = isPlainObject(value) ? value : { transform: value };
+  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
+  return {
+    ...stdioItem,
+    value: { transform, writableObjectMode, readableObjectMode }
+  };
+};
+var normalizeGenerator = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction, encoding }) => {
+  const {
+    transform,
+    final,
+    binary: binaryOption = false,
+    preserveNewlines = false,
+    objectMode
+  } = isPlainObject(value) ? value : { transform: value };
+  const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
+  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
+  return {
+    ...stdioItem,
+    value: {
+      transform,
+      final,
+      binary,
+      preserveNewlines,
+      writableObjectMode,
+      readableObjectMode
+    }
+  };
+};
+var sortTransforms = (newTransforms, direction) => direction === "input" ? newTransforms.reverse() : newTransforms;
+
+// node_modules/execa/lib/stdio/direction.js
+import process10 from "node:process";
+var getStreamDirection = ({ stdioItems, isStdioArray, fdNumber, optionName }) => {
+  const directions = stdioItems.map((stdioItem) => getStdioItemDirection(stdioItem, fdNumber, isStdioArray));
+  if (directions.includes("input") && directions.includes("output")) {
+    throw new TypeError(`The \`${optionName}\` option must not be an array of both readable and writable values.`);
+  }
+  return directions.find(Boolean) ?? DEFAULT_DIRECTION;
+};
+var getStdioItemDirection = (stdioItem, fdNumber, isStdioArray) => {
+  const knownDirection = KNOWN_DIRECTIONS[fdNumber];
+  const direction = getRequestedDirection(stdioItem);
+  if (knownDirection === void 0) {
+    return direction;
+  }
+  validateKnownDirection(stdioItem, knownDirection, isStdioArray);
+  return knownDirection;
+};
+var getRequestedDirection = ({ type, value, direction, optionName }) => {
+  const guessedDirection = guessStreamDirection[type](value);
+  if (direction === "input" && guessedDirection === "output") {
+    throw new TypeError(`The \`${optionName}\` option is invalid: \`input: true\` cannot be used with a writable value, which is always an output.`);
+  }
+  return direction ?? guessedDirection;
+};
+var validateKnownDirection = ({ type, value, optionName }, knownDirection, isStdioArray) => {
+  if (!STREAM_TYPES.has(type) || !isStdioArray && getStandardStreamDirection(value) !== void 0) {
+    return;
+  }
+  const guessedDirection = guessStreamDirection[type](value);
+  if (guessedDirection === void 0 || guessedDirection === knownDirection) {
+    return;
+  }
+  const valueName = guessedDirection === "input" ? "readable" : "writable";
+  throw new TypeError(`The \`${optionName}\` option is invalid: a ${valueName} value is always an ${guessedDirection}, but \`${optionName}\` is an ${knownDirection}.`);
+};
+var STREAM_TYPES = /* @__PURE__ */ new Set(["native", "nodeStream", "webStream"]);
+var KNOWN_DIRECTIONS = ["input", "output", "output"];
+var anyDirection = () => void 0;
+var alwaysInput = () => "input";
+var guessStreamDirection = {
+  generator: anyDirection,
+  asyncGenerator: anyDirection,
+  fileUrl: anyDirection,
+  filePath: anyDirection,
+  iterable: alwaysInput,
+  asyncIterable: alwaysInput,
+  uint8Array: alwaysInput,
+  string: alwaysInput,
+  webStream: (value) => isWritableStream2(value) ? "output" : "input",
+  nodeStream(value) {
+    if (!isReadableStream(value, { checkOpen: false })) {
+      return "output";
+    }
+    return isWritableStream(value, { checkOpen: false }) ? void 0 : "input";
+  },
+  webTransform: anyDirection,
+  duplex: anyDirection,
+  native(value) {
+    const standardStreamDirection = getStandardStreamDirection(value);
+    if (standardStreamDirection !== void 0) {
+      return standardStreamDirection;
+    }
+    if (isStream(value, { checkOpen: false })) {
+      return guessStreamDirection.nodeStream(value);
+    }
+  }
+};
+var getStandardStreamDirection = (value) => {
+  if ([0, process10.stdin].includes(value)) {
+    return "input";
+  }
+  if ([1, 2, process10.stdout, process10.stderr].includes(value)) {
+    return "output";
+  }
+};
+var DEFAULT_DIRECTION = "output";
+
+// node_modules/execa/lib/ipc/array.js
+var normalizeIpcStdioArray = (stdioArray, ipc) => ipc ? [...stdioArray, "ipc"] : stdioArray;
+
+// node_modules/execa/lib/stdio/stdio-option.js
+var normalizeStdioOption = (options, verboseInfo, isSync) => {
+  const { stdio, ipc, buffer } = options;
+  const stdioArray = getStdioArray(stdio, options).map((stdioOption, fdNumber) => addDefaultValue2(stdioOption, fdNumber));
+  validateIpcStdioOption(stdioArray);
+  return isSync ? normalizeStdioSync(stdioArray, buffer, verboseInfo) : normalizeIpcStdioArray(stdioArray, ipc);
+};
+var validateIpcStdioOption = (stdioArray) => {
+  if (stdioArray.some((stdioOption) => hasIpcStdioOption(stdioOption))) {
+    throw new Error("The `ipc: true` option must be used instead of `stdio: 'ipc'`.");
+  }
+};
+var hasIpcStdioOption = (stdioOption) => Array.isArray(stdioOption) ? stdioOption.some((item) => hasIpcStdioItem(item)) : hasIpcStdioItem(stdioOption);
+var hasIpcStdioItem = (stdioOption) => isStdioValueObject(stdioOption) ? stdioOption.value === "ipc" : stdioOption === "ipc";
+var getStdioArray = (stdio, options) => {
+  if (stdio === void 0) {
+    return STANDARD_STREAMS_ALIASES.map((alias) => options[alias]);
+  }
+  if (hasAlias(options)) {
+    throw new Error(`It's not possible to provide \`stdio\` in combination with one of ${STANDARD_STREAMS_ALIASES.map((alias) => `\`${alias}\``).join(", ")}`);
+  }
+  if (typeof stdio === "string") {
+    return [stdio, stdio, stdio];
+  }
+  if (!Array.isArray(stdio)) {
+    throw new TypeError(`Expected \`stdio\` to be of type \`string\` or \`Array\`, got \`${getTypeName(stdio)}\``);
+  }
+  const length = Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length);
+  return Array.from({ length }, (_2, fdNumber) => stdio[fdNumber]);
+};
+var hasAlias = (options) => STANDARD_STREAMS_ALIASES.some((alias) => options[alias] !== void 0);
+var addDefaultValue2 = (stdioOption, fdNumber) => {
+  if (Array.isArray(stdioOption)) {
+    return stdioOption.map((item) => addDefaultValue2(item, fdNumber));
+  }
+  if (stdioOption === null || stdioOption === void 0) {
+    return fdNumber >= STANDARD_STREAMS_ALIASES.length ? "ignore" : "pipe";
+  }
+  return stdioOption;
+};
+var normalizeStdioSync = (stdioArray, buffer, verboseInfo) => stdioArray.map((stdioOption, fdNumber) => !buffer[fdNumber] && isStandardOutputFd(fdNumber) && !isFullVerbose(verboseInfo, fdNumber) && isOutputPipeOnly(stdioOption, fdNumber) ? "ignore" : stdioOption);
+var isOutputPipeOnly = (stdioOption, fdNumber) => isOutputPipe(stdioOption, fdNumber) || Array.isArray(stdioOption) && stdioOption.length > 0 && stdioOption.every((item) => isOutputPipe(item, fdNumber));
+var isOutputPipe = (stdioOption, fdNumber) => stdioOption === "pipe" || isOutputPipeObject(stdioOption, fdNumber);
+var isOutputPipeObject = (stdioOption, fdNumber) => isStdioValueObject(stdioOption) && stdioOption.value === "pipe" && (stdioOption.input === void 0 || stdioOption.input === false || isFixedOutputPipe(fdNumber, stdioOption.input));
+var isFixedOutputPipe = (fdNumber, input) => input === true && isStandardOutputFd(fdNumber);
+var isStandardOutputFd = (fdNumber) => fdNumber === 1 || fdNumber === 2;
+
+// node_modules/execa/lib/stdio/native.js
+import { readFileSync } from "node:fs";
+import tty2 from "node:tty";
+
+// node_modules/execa/lib/arguments/fd-options.js
+var getToStream = (destination, to2 = "stdin") => {
+  const isWritable = true;
+  const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(destination);
+  const fdNumber = getFdNumber(fileDescriptors, to2, isWritable);
+  const destinationStream = destination.stdio[fdNumber];
+  if (destinationStream === null) {
+    throw new TypeError(getInvalidStdioOptionMessage(fdNumber, to2, options, isWritable));
+  }
+  return destinationStream;
+};
+var getFromStream = (source, from = "stdout") => {
+  const isWritable = false;
+  const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(source);
+  const fdNumber = getFdNumber(fileDescriptors, from, isWritable);
+  const sourceStream = fdNumber === "all" ? source.all : source.stdio[fdNumber];
+  if (sourceStream === null || sourceStream === void 0) {
+    throw new TypeError(getInvalidStdioOptionMessage(fdNumber, from, options, isWritable));
+  }
+  return sourceStream;
+};
+var SUBPROCESS_OPTIONS = /* @__PURE__ */ new WeakMap();
+var getFdNumber = (fileDescriptors, fdName, isWritable) => {
+  const fdNumber = parseFdNumber(fdName, isWritable);
+  validateFdNumber(fdNumber, fdName, isWritable, fileDescriptors);
+  return fdNumber;
+};
+var parseFdNumber = (fdName, isWritable) => {
+  const fdNumber = parseFd(fdName);
+  if (fdNumber !== void 0) {
+    return fdNumber;
+  }
+  const { validOptions, defaultValue } = isWritable ? { validOptions: '"stdin"', defaultValue: "stdin" } : { validOptions: '"stdout", "stderr", "all"', defaultValue: "stdout" };
+  throw new TypeError(`"${getOptionName(isWritable)}" must not be "${fdName}".
+It must be ${validOptions} or "fd3", "fd4" (and so on).
+It is optional and defaults to "${defaultValue}".`);
+};
+var validateFdNumber = (fdNumber, fdName, isWritable, fileDescriptors) => {
+  const fileDescriptor = fileDescriptors[getUsedDescriptor(fdNumber)];
+  if (fileDescriptor === void 0) {
+    throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. That file descriptor does not exist.
+Please set the "stdio" option to ensure that file descriptor exists.`);
+  }
+  if (!isWritable && fileDescriptor.direction === "input") {
+    throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a readable stream, not writable.`);
+  }
+  if (isWritable && fileDescriptor.direction !== "input") {
+    throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a writable stream, not readable.
+If you meant to use it as input, please set its "stdio" option to \`{value: 'pipe', input: true}\`.`);
+  }
+};
+var getInvalidStdioOptionMessage = (fdNumber, fdName, options, isWritable) => {
+  if (fdNumber === "all" && !options.all) {
+    return `The "all" option must be true to use "from: 'all'".`;
+  }
+  const { optionName, optionValue } = getInvalidStdioOption(fdNumber, options);
+  return `The "${optionName}: ${serializeOptionValue(optionValue)}" option is incompatible with using "${getOptionName(isWritable)}: ${serializeOptionValue(fdName)}".
+Please set this option with "pipe" instead.`;
+};
+var getInvalidStdioOption = (fdNumber, { stdin, stdout, stderr, stdio }) => {
+  const usedDescriptor = getUsedDescriptor(fdNumber);
+  if (usedDescriptor === 0 && stdin !== void 0) {
+    return { optionName: "stdin", optionValue: stdin };
+  }
+  if (usedDescriptor === 1 && stdout !== void 0) {
+    return { optionName: "stdout", optionValue: stdout };
+  }
+  return usedDescriptor === 2 && stderr !== void 0 ? { optionName: "stderr", optionValue: stderr } : { optionName: `stdio[${usedDescriptor}]`, optionValue: stdio[usedDescriptor] };
+};
+var getUsedDescriptor = (fdNumber) => fdNumber === "all" ? 1 : fdNumber;
+var getOptionName = (isWritable) => isWritable ? "to" : "from";
+var serializeOptionValue = (value) => {
+  if (typeof value === "string") {
+    return `'${value}'`;
+  }
+  return typeof value === "number" ? `${value}` : "Stream";
+};
+
+// node_modules/execa/lib/stdio/native.js
+var handleNativeStream = ({ stdioItem, stdioItem: { type }, isStdioArray, fdNumber, direction, isSync }) => {
+  if (!isStdioArray || type !== "native") {
+    return stdioItem;
+  }
+  return isSync ? handleNativeStreamSync({ stdioItem, fdNumber, direction }) : handleNativeStreamAsync({ stdioItem, fdNumber });
+};
+var handleNativeStreamSync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber, direction }) => {
+  const targetFd = getTargetFd({
+    value,
+    optionName,
+    fdNumber,
+    direction
+  });
+  if (targetFd !== void 0) {
+    return targetFd;
+  }
+  if (isStream(value, { checkOpen: false })) {
+    throw new TypeError(`The \`${optionName}: Stream\` option cannot both be an array and include a stream with synchronous methods.`);
+  }
+  return stdioItem;
+};
+var getTargetFd = ({ value, optionName, fdNumber, direction }) => {
+  const targetFdNumber = getTargetFdNumber(value, fdNumber);
+  if (targetFdNumber === void 0) {
+    return;
+  }
+  if (direction === "output") {
+    return { type: "fileNumber", value: targetFdNumber, optionName };
+  }
+  if (tty2.isatty(targetFdNumber)) {
+    throw new TypeError(`The \`${optionName}: ${serializeOptionValue(value)}\` option is invalid: it cannot be a TTY with synchronous methods.`);
+  }
+  return { type: "uint8Array", contents: () => [bufferToUint8Array(readFileSync(targetFdNumber))], optionName };
+};
+var getTargetFdNumber = (value, fdNumber) => {
+  if (value === "inherit") {
+    return fdNumber;
+  }
+  if (typeof value === "number") {
+    return value;
+  }
+  const standardStreamIndex = STANDARD_STREAMS.indexOf(value);
+  if (standardStreamIndex !== -1) {
+    return standardStreamIndex;
+  }
+};
+var handleNativeStreamAsync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber }) => {
+  if (value === "inherit") {
+    return { type: "nodeStream", value: getStandardStream(fdNumber, value, optionName), optionName };
+  }
+  if (typeof value === "number") {
+    return { type: "nodeStream", value: getStandardStream(value, value, optionName), optionName };
+  }
+  return isStream(value, { checkOpen: false }) ? { type: "nodeStream", value, optionName } : stdioItem;
+};
+var getStandardStream = (fdNumber, value, optionName) => {
+  const standardStream = STANDARD_STREAMS[fdNumber];
+  if (standardStream === void 0) {
+    throw new TypeError(`The \`${optionName}: ${value}\` option is invalid: no such standard stream.`);
+  }
+  return standardStream;
+};
+
+// node_modules/execa/lib/stdio/input-option.js
+var handleInputOptions = ({ input, inputFile }, fdNumber) => fdNumber === 0 ? [
+  ...handleInputOption(input),
+  ...handleInputFileOption(inputFile)
+] : [];
+var handleInputOption = (input) => input === void 0 ? [] : [{
+  type: getInputType(input),
+  value: input,
+  optionName: "input"
+}];
+var getInputType = (input) => {
+  if (isReadableStream(input, { checkOpen: false })) {
+    return "nodeStream";
+  }
+  if (typeof input === "string") {
+    return "string";
+  }
+  if (isUint8Array(input)) {
+    return "uint8Array";
+  }
+  throw new Error("The `input` option must be a string, a Uint8Array or a Node.js Readable stream.");
+};
+var handleInputFileOption = (inputFile) => inputFile === void 0 ? [] : [{
+  ...getInputFileType(inputFile),
+  optionName: "inputFile"
+}];
+var getInputFileType = (inputFile) => {
+  if (isUrl(inputFile)) {
+    return { type: "fileUrl", value: inputFile };
+  }
+  if (isFilePathString(inputFile)) {
+    return { type: "filePath", value: { file: inputFile } };
+  }
+  throw new Error("The `inputFile` option must be a file path string or a file URL.");
+};
+
+// node_modules/execa/lib/stdio/duplicate.js
+import path8 from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+var isFileType = (type) => SPECIAL_DUPLICATE_TYPES_SYNC.has(type);
+var getFileTarget = ({ type, value }) => type === "filePath" ? path8.resolve(value.file) : fileURLToPath3(value);
+var filterDuplicates = (stdioItems) => stdioItems.filter((stdioItemOne, indexOne) => stdioItems.every((stdioItemTwo, indexTwo) => !hasSameValueAndDirection(stdioItemOne, stdioItemTwo) || indexOne >= indexTwo || stdioItemOne.type === "generator" || stdioItemOne.type === "asyncGenerator"));
+var hasSameValueAndDirection = (stdioItemOne, stdioItemTwo) => stdioItemOne.value === stdioItemTwo.value && stdioItemOne.direction === stdioItemTwo.direction;
+var getDuplicateStream = ({ stdioItem: { type, value, optionName }, direction, fileDescriptors, isSync }) => {
+  const otherStdioItems = getOtherStdioItems(fileDescriptors, type);
+  if (otherStdioItems.length === 0) {
+    return;
+  }
+  if (isSync) {
+    validateDuplicateStreamSync({
+      otherStdioItems,
+      type,
+      value,
+      optionName,
+      direction
+    });
+    return;
+  }
+  if (SPECIAL_DUPLICATE_TYPES.has(type)) {
+    return getDuplicateStreamInstance({
+      otherStdioItems,
+      type,
+      value,
+      optionName,
+      direction
+    });
+  }
+  if (FORBID_DUPLICATE_TYPES.has(type)) {
+    validateDuplicateTransform({
+      otherStdioItems,
+      type,
+      value,
+      optionName
+    });
+  }
+};
+var getOtherStdioItems = (fileDescriptors, type) => fileDescriptors.flatMap(
+  ({ direction, stdioItems }) => stdioItems.map((stdioItem) => ({ ...stdioItem, direction }))
+).filter((stdioItem) => isSameDuplicateType(stdioItem.type, type));
+var isSameDuplicateType = (otherType, type) => otherType === type || isFileType(otherType) && isFileType(type);
+var validateDuplicateStreamSync = ({ otherStdioItems, type, value, optionName, direction }) => {
+  if (SPECIAL_DUPLICATE_TYPES_SYNC.has(type)) {
+    getDuplicateStreamInstance({
+      otherStdioItems,
+      type,
+      value,
+      optionName,
+      direction
+    });
+  }
+};
+var getDuplicateStreamInstance = ({ otherStdioItems, type, value, optionName, direction }) => {
+  const duplicateStdioItems = otherStdioItems.filter((stdioItem) => hasSameValue(stdioItem, type, value));
+  if (duplicateStdioItems.length === 0) {
+    return;
+  }
+  const differentStdioItem = duplicateStdioItems.find((stdioItem) => stdioItem.direction !== direction);
+  throwOnDuplicateStream(differentStdioItem, optionName, type);
+  return direction === "output" || type === "webStream" ? duplicateStdioItems[0].stream : void 0;
+};
+var hasSameValue = (otherStdioItem, type, value) => isFileType(otherStdioItem.type) ? getFileTarget(otherStdioItem) === getFileTarget({ type, value }) : otherStdioItem.value === value;
+var validateDuplicateTransform = ({ otherStdioItems, type, value, optionName }) => {
+  const duplicateStdioItem = otherStdioItems.find(({ value: { transform } }) => transform === value.transform);
+  throwOnDuplicateStream(duplicateStdioItem, optionName, type);
+};
+var throwOnDuplicateStream = (stdioItem, optionName, type) => {
+  if (stdioItem !== void 0) {
+    throw new TypeError(`The \`${stdioItem.optionName}\` and \`${optionName}\` options must not target ${TYPE_TO_MESSAGE[type]} that is the same.`);
+  }
+};
+
+// node_modules/execa/lib/stdio/handle.js
+var handleStdio = (addProperties3, options, verboseInfo, isSync) => {
+  const stdio = normalizeStdioOption(options, verboseInfo, isSync);
+  const initialFileDescriptors = stdio.map((stdioOption, fdNumber) => getFileDescriptor({
+    stdioOption,
+    fdNumber,
+    options,
+    isSync
+  }));
+  const fileDescriptors = getFinalFileDescriptors({
+    initialFileDescriptors,
+    addProperties: addProperties3,
+    options,
+    isSync
+  });
+  options.stdio = fileDescriptors.map(({ stdioItems }) => forwardStdio(stdioItems));
+  return fileDescriptors;
+};
+var getFileDescriptor = ({ stdioOption, fdNumber, options, isSync }) => {
+  const optionName = getStreamName(fdNumber);
+  const { stdioItems: initialStdioItems, isStdioArray } = initializeStdioItems({
+    stdioOption,
+    fdNumber,
+    options,
+    optionName
+  });
+  const direction = getStreamDirection({
+    stdioItems: initialStdioItems,
+    isStdioArray,
+    fdNumber,
+    optionName
+  });
+  const stdioItems = initialStdioItems.map((stdioItem) => handleNativeStream({
+    stdioItem,
+    isStdioArray,
+    fdNumber,
+    direction,
+    isSync
+  }));
+  const normalizedStdioItems = normalizeTransforms(stdioItems, optionName, direction, options);
+  const objectMode = getFdObjectMode(normalizedStdioItems, direction);
+  validateFileObjectMode(normalizedStdioItems, objectMode);
+  return { direction, objectMode, stdioItems: normalizedStdioItems };
+};
+var initializeStdioItems = ({ stdioOption, fdNumber, options, optionName }) => {
+  const values2 = Array.isArray(stdioOption) ? stdioOption : [stdioOption];
+  const inputStdioItems = handleInputOptions(options, fdNumber);
+  const initialStdioItems = [
+    ...omitInheritedStdin(values2.map((value) => initializeStdioItem(value, optionName)), inputStdioItems),
+    ...inputStdioItems
+  ];
+  const stdioItems = filterDuplicates(initialStdioItems);
+  const isStdioArray = stdioItems.length > 1;
+  validateStdioArray(stdioItems, isStdioArray, optionName);
+  validateStreams(stdioItems, isStdioArray);
+  return { stdioItems, isStdioArray };
+};
+var omitInheritedStdin = (stdioItems, inputStdioItems) => inputStdioItems.length > 0 && isInheritedStdinOnly(stdioItems) ? [] : stdioItems;
+var isInheritedStdinOnly = (stdioItems) => stdioItems.length === 1 && stdioItems[0].type === "native" && stdioItems[0].value === "inherit";
+var initializeStdioItem = (value, optionName) => {
+  if (isStdioValueObject(value)) {
+    return initializeStdioValueObject(value, optionName);
+  }
+  return {
+    type: getStdioItemType(value, optionName),
+    value,
+    optionName
+  };
+};
+var initializeStdioValueObject = ({ value, input }, optionName) => {
+  checkBooleanOption(input, `${optionName}.input`);
+  return {
+    type: getStdioItemType(value, optionName),
+    value,
+    direction: input ? "input" : void 0,
+    optionName
+  };
+};
+var validateStdioArray = (stdioItems, isStdioArray, optionName) => {
+  if (stdioItems.length === 0) {
+    throw new TypeError(`The \`${optionName}\` option must not be an empty array.`);
+  }
+  if (!isStdioArray) {
+    return;
+  }
+  for (const { value, optionName: optionName2 } of stdioItems) {
+    if (INVALID_STDIO_ARRAY_OPTIONS.has(value)) {
+      throw new Error(`The \`${optionName2}\` option must not include \`${value}\`.`);
+    }
+  }
+};
+var INVALID_STDIO_ARRAY_OPTIONS = /* @__PURE__ */ new Set(["ignore"]);
+var validateStreams = (stdioItems, isStdioArray) => {
+  for (const stdioItem of stdioItems) {
+    validateFileStdio(stdioItem);
+    validateFileDescriptorStdio(stdioItem);
+    validateNativeStdio(stdioItem, isStdioArray);
+  }
+};
+var validateFileDescriptorStdio = ({ type, value, optionName }) => {
+  if (type !== "native") {
+    return;
+  }
+  const fileDescriptor = typeof value === "number" ? value : value?.fd;
+  if (typeof fileDescriptor === "number" && (!Number.isInteger(fileDescriptor) || fileDescriptor < 0 || fileDescriptor > MAX_FILE_DESCRIPTOR)) {
+    throw new TypeError(`The \`${optionName}\` option must be a non-negative 32-bit integer: got ${fileDescriptor}.`);
+  }
+};
+var MAX_FILE_DESCRIPTOR = 2 ** 31 - 1;
+var validateNativeStdio = ({ type, value, optionName }, isStdioArray) => {
+  if (type !== "native") {
+    return;
+  }
+  if (isFileHandle(value)) {
+    if (isStdioArray) {
+      throw new TypeError(`The \`${optionName}\` option cannot combine file handles with other values.`);
+    }
+    return;
+  }
+  if (typeof value !== "string" && typeof value !== "number" && !isStream(value, { checkOpen: false })) {
+    throw new TypeError(`The \`${optionName}\` option is invalid: ${String(value)} (${typeof value}).`);
+  }
+};
+var isFileHandle = (value) => typeof value?.fd === "number" && !isStream(value, { checkOpen: false });
+var validateFileStdio = ({ type, value, optionName }) => {
+  if (isRegularUrl(value)) {
+    throw new TypeError(`The \`${optionName}: URL\` option must use the \`file:\` scheme.
+For example, you can use the \`pathToFileURL()\` method of the \`url\` core module.`);
+  }
+  if (isUnknownStdioString(type, value)) {
+    throw new TypeError(`The \`${optionName}: { file: '...' }\` option must be used instead of \`${optionName}: '...'\`.`);
+  }
+};
+var validateFileObjectMode = (stdioItems, objectMode) => {
+  if (!objectMode) {
+    return;
+  }
+  const fileStdioItem = stdioItems.find(({ type }) => FILE_TYPES.has(type));
+  if (fileStdioItem !== void 0) {
+    throw new TypeError(`The \`${fileStdioItem.optionName}\` option cannot use both files and transforms in objectMode.`);
+  }
+};
+var getFinalFileDescriptors = ({ initialFileDescriptors, addProperties: addProperties3, options, isSync }) => {
+  const fileDescriptors = [];
+  try {
+    for (const fileDescriptor of initialFileDescriptors) {
+      addFinalFileDescriptor({
+        fileDescriptor,
+        fileDescriptors,
+        addProperties: addProperties3,
+        options,
+        isSync
+      });
+    }
+    return fileDescriptors;
+  } catch (error) {
+    cleanupCustomStreams(fileDescriptors);
+    throw error;
+  }
+};
+var addFinalFileDescriptor = ({ fileDescriptor, fileDescriptors, addProperties: addProperties3, options, isSync }) => {
+  const { direction, objectMode, stdioItems } = fileDescriptor;
+  const finalFileDescriptor = { direction, objectMode, stdioItems: [] };
+  fileDescriptors.push(finalFileDescriptor);
+  for (const stdioItem of stdioItems) {
+    finalFileDescriptor.stdioItems.push(addStreamProperties({
+      stdioItem,
+      addProperties: addProperties3,
+      direction,
+      objectMode,
+      options,
+      fileDescriptors,
+      isSync
+    }));
+  }
+};
+var addStreamProperties = ({ stdioItem, addProperties: addProperties3, direction, objectMode, options, fileDescriptors, isSync }) => {
+  const duplicateStream = getDuplicateStream({
+    stdioItem,
+    direction,
+    fileDescriptors,
+    isSync
+  });
+  if (duplicateStream !== void 0) {
+    return { ...stdioItem, stream: duplicateStream };
+  }
+  return {
+    ...stdioItem,
+    ...addProperties3[direction][stdioItem.type](stdioItem, options, objectMode)
+  };
+};
+var cleanupCustomStreams = (fileDescriptors) => {
+  for (const { stream } of fileDescriptors.flatMap(({ stdioItems }) => stdioItems)) {
+    if (stream === void 0 || isStandardStream(stream)) {
+      continue;
+    }
+    stream.on("error", () => {
+    });
+    stream.destroy();
+  }
+};
+var forwardStdio = (stdioItems) => {
+  if (stdioItems.length > 1) {
+    return stdioItems.some(({ value: value2 }) => value2 === "overlapped") ? "overlapped" : "pipe";
+  }
+  const [{ type, value }] = stdioItems;
+  return type === "native" ? value : "pipe";
+};
+
+// node_modules/execa/lib/stdio/handle-sync.js
+var handleStdioSync = (options, verboseInfo) => handleStdio(addPropertiesSync, options, verboseInfo, true);
+var forbiddenIfSync = ({ type, optionName }) => {
+  throwInvalidSyncValue(optionName, TYPE_TO_MESSAGE[type]);
+};
+var forbiddenNativeIfSync = ({ optionName, value }) => {
+  if (value === "overlapped") {
+    throwInvalidSyncValue(optionName, `"${value}"`);
+  }
+  return {};
+};
+var forbiddenNativeInputIfSync = (stdioItem) => {
+  const { optionName, value } = stdioItem;
+  if (value === "pipe" && optionName !== "stdin") {
+    throw new TypeError(`Only the \`stdin\` option, not \`${optionName}\`, can be an input pipe with synchronous methods.`);
+  }
+  return forbiddenNativeIfSync(stdioItem);
+};
+var forbiddenInputTransformIfSync = ({ optionName }) => {
+  if (optionName !== "stdin") {
+    throw new TypeError(`Only the \`stdin\` option, not \`${optionName}\`, can be an input transform with synchronous methods.`);
+  }
+};
+var throwInvalidSyncValue = (optionName, value) => {
+  throw new TypeError(`The \`${optionName}\` option cannot be ${value} with synchronous methods.`);
+};
+var addProperties = {
+  generator() {
+  },
+  asyncGenerator: forbiddenIfSync,
+  webStream: forbiddenIfSync,
+  nodeStream: forbiddenIfSync,
+  webTransform: forbiddenIfSync,
+  duplex: forbiddenIfSync,
+  asyncIterable: forbiddenIfSync,
+  native: forbiddenNativeIfSync
+};
+var addPropertiesSync = {
+  input: {
+    ...addProperties,
+    generator: forbiddenInputTransformIfSync,
+    native: forbiddenNativeInputIfSync,
+    // Files and iterables are read lazily, so that a file which cannot be read, or an iterable which throws, is reported like any other early error, instead of being thrown as a raw error
+    fileUrl: ({ value }) => ({ contents: () => [bufferToUint8Array(readFileSync2(value))] }),
+    filePath: ({ value: { file } }) => ({ contents: () => [bufferToUint8Array(readFileSync2(file))] }),
+    fileNumber: forbiddenIfSync,
+    iterable: ({ value }) => ({ contents: () => [...value] }),
+    string: ({ value }) => ({ contents: [value] }),
+    // `contents` is already set when reading from a file descriptor
+    uint8Array: ({ value, contents = [value] }) => ({ contents })
+  },
+  output: {
+    ...addProperties,
+    fileUrl: ({ value }) => ({ path: value }),
+    filePath: ({ value: { file, append } }) => ({ path: file, append }),
+    fileNumber: ({ value }) => ({ path: value }),
+    iterable: forbiddenIfSync,
+    string: forbiddenIfSync,
+    uint8Array: forbiddenIfSync
+  }
+};
+
+// node_modules/execa/lib/transform/generator.js
+import { Transform, getDefaultHighWaterMark } from "node:stream";
+import { Buffer as Buffer6 } from "node:buffer";
+
+// node_modules/execa/lib/transform/validate.js
+import { Buffer as Buffer4 } from "node:buffer";
+var getValidateTransformInput = (writableObjectMode, optionName) => writableObjectMode ? void 0 : validateStringTransformInput.bind(void 0, optionName);
+var validateStringTransformInput = function* (optionName, chunk) {
+  if (typeof chunk !== "string" && !isUint8Array(chunk) && !Buffer4.isBuffer(chunk)) {
+    throw new TypeError(`The \`${optionName}\` option's transform must use "objectMode: true" to receive as input: ${typeof chunk}.`);
+  }
+  yield chunk;
+};
+var getValidateTransformReturn = (readableObjectMode, optionName) => readableObjectMode ? validateObjectTransformReturn.bind(void 0, optionName) : validateStringTransformReturn.bind(void 0, optionName);
+var validateObjectTransformReturn = function* (optionName, chunk) {
+  validateEmptyReturn(optionName, chunk);
+  yield chunk;
+};
+var validateStringTransformReturn = function* (optionName, chunk) {
+  validateEmptyReturn(optionName, chunk);
+  if (typeof chunk !== "string" && !isUint8Array(chunk)) {
+    throw new TypeError(`The \`${optionName}\` option's function must yield a string or an Uint8Array, not ${typeof chunk}.`);
+  }
+  yield chunk;
+};
+var validateEmptyReturn = (optionName, chunk) => {
+  if (chunk === null || chunk === void 0) {
+    throw new TypeError(`The \`${optionName}\` option's function must not call \`yield ${chunk}\`.
+Instead, \`yield\` should either be called with a value, or not be called at all. For example:
+  if (condition) { yield value; }`);
+  }
+};
+
+// node_modules/execa/lib/transform/encoding-transform.js
+import { Buffer as Buffer5 } from "node:buffer";
+import { StringDecoder as StringDecoder2 } from "node:string_decoder";
+var getEncodingTransformGenerator = (binary, encoding, skipped) => {
+  if (skipped) {
+    return;
+  }
+  if (binary) {
+    return { transform: encodingUint8ArrayGenerator.bind(void 0, new TextEncoder()) };
+  }
+  const stringDecoder = new StringDecoder2(encoding);
+  return {
+    transform: encodingStringGenerator.bind(void 0, stringDecoder),
+    final: encodingStringFinal.bind(void 0, stringDecoder)
+  };
+};
+var encodingUint8ArrayGenerator = function* (textEncoder3, chunk) {
+  if (Buffer5.isBuffer(chunk)) {
+    yield bufferToUint8Array(chunk);
+  } else if (typeof chunk === "string") {
+    yield textEncoder3.encode(chunk);
+  } else {
+    yield chunk;
+  }
+};
+var encodingStringGenerator = function* (stringDecoder, chunk) {
+  yield isUint8Array(chunk) ? stringDecoder.write(chunk) : chunk;
+};
+var encodingStringFinal = function* (stringDecoder) {
+  const lastChunk = stringDecoder.end();
+  if (lastChunk !== "") {
+    yield lastChunk;
+  }
+};
+var getStringToBytesGenerator = (binary, encoding, skipped) => skipped || encoding === "utf8" ? void 0 : { transform: stringToBytesGenerator.bind(void 0, getStringEncoding(binary, encoding)) };
+var stringToBytesGenerator = function* (stringEncoding, chunk) {
+  yield typeof chunk === "string" ? bufferToUint8Array(Buffer5.from(chunk, stringEncoding)) : chunk;
+};
+
+// node_modules/execa/lib/transform/run-async.js
+import { callbackify } from "node:util";
+var pushChunks = callbackify(async (getChunks2, state, getChunksArguments, transformStream) => {
+  state.currentIterable = getChunks2(...getChunksArguments);
+  try {
+    for await (const chunk of state.currentIterable) {
+      transformStream.push(chunk);
+    }
+  } finally {
+    delete state.currentIterable;
+  }
+});
+var transformChunk = async function* (chunk, generators, index) {
+  if (index === generators.length) {
+    yield chunk;
+    return;
+  }
+  const { transform = identityGenerator } = generators[index];
+  for await (const transformedChunk of transform(chunk)) {
+    yield* transformChunk(transformedChunk, generators, index + 1);
+  }
+};
+var finalChunks = async function* (generators) {
+  for (const [index, { final }] of Object.entries(generators)) {
+    yield* generatorFinalChunks(final, Number(index), generators);
+  }
+};
+var generatorFinalChunks = async function* (final, index, generators) {
+  if (final === void 0) {
+    return;
+  }
+  for await (const finalChunk of final()) {
+    yield* transformChunk(finalChunk, generators, index + 1);
+  }
+};
+var destroyTransform = callbackify(async ({ currentIterable }, error) => {
+  if (currentIterable !== void 0) {
+    await (error ? currentIterable.throw(error) : currentIterable.return());
+    return;
+  }
+  if (error) {
+    throw error;
+  }
+});
+var identityGenerator = function* (chunk) {
+  yield chunk;
+};
+
+// node_modules/execa/lib/transform/run-sync.js
+var pushChunksSync = (getChunksSync, getChunksArguments, transformStream, done) => {
+  try {
+    for (const chunk of getChunksSync(...getChunksArguments)) {
+      transformStream.push(chunk);
+    }
+    done();
+  } catch (error) {
+    done(normalizeTransformError(error));
+  }
+};
+var normalizeTransformError = (error) => error || Object.assign(new Error("Promise was rejected with falsy value"), {
+  code: "ERR_FALSY_VALUE_REJECTION",
+  reason: error
+});
+var runTransformSync = (generators, chunks) => {
+  try {
+    return [
+      ...chunks.flatMap((chunk) => [...transformChunkSync(chunk, generators, 0)]),
+      ...finalChunksSync(generators)
+    ];
+  } catch (error) {
+    throw normalizeTransformError(error);
+  }
+};
+var transformChunkSync = function* (chunk, generators, index) {
+  if (index === generators.length) {
+    yield chunk;
+    return;
+  }
+  const { transform = identityGenerator2 } = generators[index];
+  for (const transformedChunk of transform(chunk)) {
+    yield* transformChunkSync(transformedChunk, generators, index + 1);
+  }
+};
+var finalChunksSync = function* (generators) {
+  for (const [index, { final }] of Object.entries(generators)) {
+    yield* generatorFinalChunksSync(final, Number(index), generators);
+  }
+};
+var generatorFinalChunksSync = function* (final, index, generators) {
+  if (final === void 0) {
+    return;
+  }
+  for (const finalChunk of final()) {
+    yield* transformChunkSync(finalChunk, generators, index + 1);
+  }
+};
+var identityGenerator2 = function* (chunk) {
+  yield chunk;
+};
+
+// node_modules/execa/lib/transform/generator.js
+var generatorToStream = ({
+  value,
+  value: {
+    transform,
+    final,
+    binary,
+    writableObjectMode,
+    readableObjectMode
+  },
+  optionName
+}, { encoding }) => {
+  const state = {};
+  const generators = addInternalGenerators(value, encoding, optionName);
+  const transformAsync = isAsyncGenerator(transform);
+  const finalAsync = isAsyncGenerator(final);
+  const transformMethod = transformAsync ? pushChunks.bind(void 0, transformChunk, state) : pushChunksSync.bind(void 0, transformChunkSync);
+  const finalMethod = transformAsync || finalAsync ? pushChunks.bind(void 0, finalChunks, state) : pushChunksSync.bind(void 0, finalChunksSync);
+  const destroyMethod = transformAsync || finalAsync ? destroyTransform.bind(void 0, state) : void 0;
+  const stream = new Transform({
+    writableObjectMode,
+    writableHighWaterMark: getDefaultHighWaterMark(writableObjectMode),
+    readableObjectMode,
+    readableHighWaterMark: getDefaultHighWaterMark(readableObjectMode),
+    // A string written to the stream is converted to bytes with this encoding, which `getEncodingTransformGenerator()` then decodes with the `encoding` option
+    defaultEncoding: getStringEncoding(binary, encoding),
+    transform(chunk, encoding2, done) {
+      transformMethod([chunk, generators, 0], this, done);
+    },
+    flush(done) {
+      finalMethod([generators], this, done);
+    },
+    destroy: destroyMethod
+  });
+  return { stream };
+};
+var runGeneratorsSync = (chunks, stdioItems, encoding, isInput) => {
+  const generators = stdioItems.filter(({ type }) => type === "generator");
+  const reversedGenerators = isInput ? generators.reverse() : generators;
+  for (const { value, optionName } of reversedGenerators) {
+    if (!value.writableObjectMode) {
+      const stringEncoding = getStringEncoding(value.binary, encoding);
+      chunks = chunks.map((chunk) => typeof chunk === "string" ? Buffer6.from(chunk, stringEncoding) : chunk);
+    }
+    const generators2 = addInternalGenerators(value, encoding, optionName);
+    chunks = runTransformSync(generators2, chunks);
+  }
+  return chunks;
+};
+var addInternalGenerators = ({ transform, final, binary, writableObjectMode, readableObjectMode, preserveNewlines }, encoding, optionName) => {
+  const state = {};
+  return [
+    { transform: getValidateTransformInput(writableObjectMode, optionName) },
+    getEncodingTransformGenerator(binary, encoding, writableObjectMode),
+    getSplitLinesGenerator(binary, preserveNewlines, writableObjectMode, state),
+    { transform, final },
+    { transform: getValidateTransformReturn(readableObjectMode, optionName) },
+    getAppendNewlineGenerator({
+      binary,
+      preserveNewlines,
+      readableObjectMode,
+      state,
+      encoding
+    }),
+    getStringToBytesGenerator(binary, encoding, readableObjectMode)
+  ].filter(Boolean);
+};
+
+// node_modules/execa/lib/io/input-sync.js
+var addInputOptionsSync = (fileDescriptors, options) => {
+  for (const fdNumber of getInputFdNumbers(fileDescriptors)) {
+    addInputOptionSync(fileDescriptors, fdNumber, options);
+  }
+};
+var getInputFdNumbers = (fileDescriptors) => new Set(Object.entries(fileDescriptors).filter(([, { direction }]) => direction === "input").map(([fdNumber]) => Number(fdNumber)));
+var addInputOptionSync = (fileDescriptors, fdNumber, options) => {
+  const { stdioItems } = fileDescriptors[fdNumber];
+  const allStdioItems = stdioItems.filter(({ contents }) => contents !== void 0);
+  if (allStdioItems.length === 0 && stdioItems.every(({ type }) => type !== "generator")) {
+    return;
+  }
+  if (fdNumber !== 0) {
+    const [{ type, optionName }] = allStdioItems;
+    throw new TypeError(`Only the \`stdin\` option, not \`${optionName}\`, can be ${TYPE_TO_MESSAGE[type]} with synchronous methods.`);
+  }
+  const chunks = allStdioItems.flatMap(({ type, contents }) => getChunks(type, typeof contents === "function" ? contents() : contents));
+  options.input = applyInputGeneratorsSync(chunks, stdioItems, options.encoding);
+};
+var getChunks = (type, chunks) => type === "iterable" ? chunks : chunks.filter((chunk) => chunk.length > 0);
+var applyInputGeneratorsSync = (chunks, stdioItems, encoding) => {
+  const newContents = runGeneratorsSync(chunks, stdioItems, getInputEncoding(encoding), true);
+  validateSerializable(newContents);
+  return joinToUint8Array(newContents);
+};
+var validateSerializable = (newContents) => {
+  const invalidItem = newContents.find((item) => !isSerializableInput(item));
+  if (invalidItem !== void 0) {
+    throwOnSerializableInput("stdin", invalidItem);
+  }
+};
+var isSerializableInput = (item) => typeof item === "string" || isUint8Array(item);
+var throwOnSerializableInput = (optionName, invalidItem) => {
+  throw new TypeError(`The \`${optionName}\` option is invalid: when passing objects as input, a transform must be used to serialize them to strings or Uint8Arrays: ${invalidItem}.`);
+};
+
+// node_modules/execa/lib/io/output-sync.js
+import { writeFileSync, appendFileSync } from "node:fs";
+
+// node_modules/execa/lib/verbose/output.js
+var shouldLogOutput = ({ stdioItems, encoding, verboseInfo, fdNumber }) => fdNumber !== "all" && isFullVerbose(verboseInfo, fdNumber) && !BINARY_ENCODINGS.has(encoding) && isFdVerbose(fdNumber) && (stdioItems.some(({ type, value }) => type === "native" && PIPED_STDIO_VALUES.has(value)) || stdioItems.every(({ type }) => TRANSFORM_TYPES.has(type)));
+var isFdVerbose = (fdNumber) => fdNumber === 1 || fdNumber === 2;
+var PIPED_STDIO_VALUES = /* @__PURE__ */ new Set(["pipe", "overlapped"]);
+var logLines = async (linesIterable, stream, fdNumber, verboseInfo) => {
+  for await (const line of linesIterable) {
+    if (!isPipingStream(stream)) {
+      logLine(line, fdNumber, verboseInfo);
+    }
+  }
+};
+var logLinesSync = (linesArray, fdNumber, verboseInfo) => {
+  for (const line of linesArray) {
+    logLine(line, fdNumber, verboseInfo);
+  }
+};
+var isPipingStream = (stream) => stream._readableState.pipes.some((pipe) => !isAllStream(pipe) || isPipingStream(pipe));
+var logLine = (line, fdNumber, verboseInfo) => {
+  const verboseMessage = serializeVerboseMessage(line);
+  verboseLog({
+    type: "output",
+    verboseMessage,
+    fdNumber,
+    verboseInfo
+  });
+};
+
+// node_modules/execa/lib/io/output-sync.js
+var transformOutputSync = ({ fileDescriptors, syncResult, options, verboseInfo }) => {
+  const output = syncResult.output ?? getSpawnFailureOutput(options);
+  const outputFiles = /* @__PURE__ */ new Set();
+  const errors = [];
+  const transformedOutput = output.map((result, fdNumber) => transformOutputResultSync({
+    result,
+    fileDescriptors,
+    fdNumber,
+    errors,
+    outputFiles,
+    verboseInfo
+  }, options));
+  return { output: transformedOutput, error: errors.find((error) => error !== void 0) };
+};
+var getSpawnFailureOutput = ({ stdio }) => stdio.map((stdioOption, fdNumber) => fdNumber !== 0 && stdioOption === "pipe" ? new Uint8Array() : null);
+var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
+  if (result === null) {
+    return;
+  }
+  const truncatedResult = truncateMaxBufferSync(result, fdNumber, { maxBuffer, buffer });
+  const uint8ArrayResult = bufferToUint8Array(truncatedResult);
+  const { stdioItems, objectMode } = fileDescriptors[fdNumber];
+  const { chunks, error: transformError } = runOutputGeneratorsSync(uint8ArrayResult.length === 0 ? [] : [uint8ArrayResult], stdioItems, encoding);
+  const { serializedResult, finalResult } = serializeChunks({
+    chunks,
+    objectMode,
+    encoding,
+    lines,
+    stripFinalNewline: stripFinalNewline2,
+    fdNumber
+  });
+  const logError2 = logOutputSync({
+    serializedResult,
+    fdNumber,
+    verboseInfo,
+    encoding,
+    stdioItems,
+    objectMode
+  });
+  const error = transformError ?? logError2;
+  errors.push(error);
+  const returnedResult = buffer[fdNumber] ? finalResult : void 0;
+  try {
+    if (error === void 0) {
+      writeToFiles(chunks, stdioItems, outputFiles);
+    }
+    return returnedResult;
+  } catch (writeError) {
+    errors.push(writeError);
+    return returnedResult;
+  }
+};
+var runOutputGeneratorsSync = (chunks, stdioItems, encoding) => {
+  try {
+    return { chunks: runGeneratorsSync(chunks, stdioItems, encoding, false), error: void 0 };
+  } catch (error) {
+    return { chunks: [], error };
+  }
+};
+var serializeChunks = ({ chunks, objectMode, encoding, lines, stripFinalNewline: stripFinalNewline2, fdNumber }) => {
+  if (objectMode) {
+    return { serializedResult: chunks, finalResult: chunks };
+  }
+  if (encoding === "buffer") {
+    const serializedResult2 = joinToUint8Array(chunks);
+    return { serializedResult: serializedResult2, finalResult: serializedResult2 };
+  }
+  const serializedResult = joinToString(chunks, encoding);
+  const finalResult = lines[fdNumber] ? splitLinesSync(serializedResult, !stripFinalNewline2[fdNumber], objectMode) : serializedResult;
+  return { serializedResult, finalResult };
+};
+var logOutputSync = ({ serializedResult, fdNumber, verboseInfo, encoding, stdioItems, objectMode }) => {
+  if (!shouldLogOutput({
+    stdioItems,
+    encoding,
+    verboseInfo,
+    fdNumber
+  })) {
+    return;
+  }
+  const linesArray = splitLinesSync(serializedResult, false, objectMode);
+  try {
+    logLinesSync(linesArray, fdNumber, verboseInfo);
+  } catch (error) {
+    return error;
+  }
+};
+var writeToFiles = (chunks, stdioItems, outputFiles) => {
+  const fileItems = stdioItems.filter(({ type }) => FILE_TYPES.has(type));
+  if (fileItems.length === 0) {
+    return;
+  }
+  const contents = joinToUint8Array(chunks);
+  const writtenPaths = /* @__PURE__ */ new Set();
+  for (const stdioItem of fileItems) {
+    const { type, append } = stdioItem;
+    const path10 = type === "fileNumber" ? stdioItem.path : getFileTarget(stdioItem);
+    if (writtenPaths.has(path10)) {
+      continue;
+    }
+    writtenPaths.add(path10);
+    if (append || outputFiles.has(path10)) {
+      appendFileSync(path10, contents);
+    } else {
+      writeFileSync(path10, contents);
+    }
+    outputFiles.add(path10);
+  }
+};
+
+// node_modules/execa/lib/resolve/exit-async.js
+import { once as once4 } from "node:events";
+var waitForExit = async (subprocess, context) => {
+  const [exitCode, signal] = await waitForExitOrError(subprocess);
+  context.isForcefullyTerminated ??= false;
+  return [exitCode, signal];
+};
+var waitForExitOrError = async (subprocess) => {
+  const [spawnPayload, exitPayload] = await Promise.allSettled([
+    once4(subprocess, "spawn"),
+    once4(subprocess, "exit")
+  ]);
+  if (spawnPayload.status === "rejected") {
+    return [];
+  }
+  return exitPayload.status === "rejected" ? waitForSubprocessExit(subprocess) : exitPayload.value;
+};
+var waitForSubprocessExit = async (subprocess) => {
+  try {
+    return await once4(subprocess, "exit");
+  } catch {
+    return waitForSubprocessExit(subprocess);
+  }
+};
+var waitForSuccessfulExit = async (exitPromise) => {
+  const [exitCode, signal] = await exitPromise;
+  if (!isSubprocessErrorExit(exitCode, signal) && isFailedExit(exitCode, signal)) {
+    throw new DiscardedError();
+  }
+  return [exitCode, signal];
+};
+var isSubprocessErrorExit = (exitCode, signal) => exitCode === void 0 && signal === void 0;
+var isFailedExit = (exitCode, signal) => exitCode !== 0 || signal !== null;
+
+// node_modules/execa/lib/resolve/exit-sync.js
+var getExitResultSync = ({ error, status: exitCode, signal, output }, { maxBuffer, buffer }) => {
+  const initialError = getResultError(error, exitCode, signal);
+  const isTimedOut = initialError?.code === "ETIMEDOUT";
+  const { resultError, isMaxBuffer } = isTimedOut ? { resultError: initialError, isMaxBuffer: false } : handleMaxBufferSync({
+    resultError: initialError,
+    output,
+    maxBuffer,
+    buffer
+  });
+  return {
+    resultError,
+    exitCode,
+    signal,
+    timedOut: isTimedOut,
+    isMaxBuffer
+  };
+};
+var getResultError = (error, exitCode, signal) => {
+  if (error !== void 0) {
+    return error;
+  }
+  return isFailedExit(exitCode, signal) ? new DiscardedError() : void 0;
+};
+
+// node_modules/execa/lib/methods/main-sync.js
+var execaCoreSync = (rawFile, rawArguments, rawOptions) => {
+  const { file, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleSyncArguments(rawFile, rawArguments, rawOptions);
+  const result = spawnSubprocessSync({
+    file,
+    commandArguments,
+    options,
+    command: command2,
+    escapedCommand,
+    verboseInfo,
+    fileDescriptors,
+    startTime
+  });
+  return handleResult(result, verboseInfo, options);
+};
+var handleSyncArguments = (rawFile, rawArguments, rawOptions) => {
+  const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
+  const syncOptions = normalizeSyncOptions(rawOptions);
+  const { file, commandArguments, options } = normalizeOptions(rawFile, rawArguments, syncOptions);
+  validateSyncOptions(options);
+  const fileDescriptors = handleStdioSync(options, verboseInfo);
+  return {
+    file,
+    commandArguments,
+    command: command2,
+    escapedCommand,
+    startTime,
+    verboseInfo,
+    options,
+    fileDescriptors
+  };
+};
+var normalizeSyncOptions = (options) => options.node && !options.ipc ? { ...options, ipc: false } : options;
+var validateSyncOptions = ({ ipc, ipcInput, detached, cancelSignal, killDescendants }) => {
+  if (ipcInput !== void 0) {
+    throwInvalidSyncOption("ipcInput");
+  }
+  if (ipc) {
+    throwInvalidSyncOption("ipc: true");
+  }
+  if (detached) {
+    throwInvalidSyncOption("detached: true");
+  }
+  if (killDescendants) {
+    throwInvalidSyncOption("killDescendants: true");
+  }
+  if (cancelSignal) {
+    throwInvalidSyncOption("cancelSignal");
+  }
+};
+var throwInvalidSyncOption = (value) => {
+  throw new TypeError(`The "${value}" option cannot be used with synchronous methods.`);
+};
+var spawnSubprocessSync = ({ file, commandArguments, options, command: command2, escapedCommand, verboseInfo, fileDescriptors, startTime }) => {
+  const syncResult = runSubprocessSync({
+    file,
+    commandArguments,
+    options,
+    command: command2,
+    escapedCommand,
+    fileDescriptors,
+    startTime
+  });
+  if (syncResult.failed) {
+    return syncResult;
+  }
+  const { resultError, exitCode, signal, timedOut, isMaxBuffer } = getExitResultSync(syncResult, options);
+  const { output, error = resultError } = transformOutputSync({
+    fileDescriptors,
+    syncResult,
+    options,
+    verboseInfo
+  });
+  const stdio = output.map((stdioOutput, fdNumber) => stripNewline(stdioOutput, options, fdNumber));
+  const allFds = getAllSyncFds(output);
+  const all = stripNewline(getAllSync(output, allFds, options), options, "all", allFds);
+  return getSyncResult({
+    error,
+    exitCode,
+    signal,
+    timedOut,
+    isMaxBuffer,
+    stdio,
+    all,
+    options,
+    command: command2,
+    escapedCommand,
+    startTime
+  });
+};
+var runSubprocessSync = ({ file, commandArguments, options, command: command2, escapedCommand, fileDescriptors, startTime }) => {
+  try {
+    addInputOptionsSync(fileDescriptors, options);
+    const normalizedOptions = normalizeSpawnSyncOptions(options);
+    return { __proto__: null, ...spawnSync(...concatenateShell(file, commandArguments, normalizedOptions)) };
+  } catch (error) {
+    return makeEarlyError({
+      error,
+      command: command2,
+      escapedCommand,
+      fileDescriptors,
+      options,
+      startTime,
+      isSync: true,
+      ...getEarlyErrorOutput(fileDescriptors, options)
+    });
+  }
+};
+var normalizeSpawnSyncOptions = ({ encoding, maxBuffer, ...options }) => ({ ...options, encoding: "buffer", maxBuffer: getMaxBufferSync(maxBuffer) });
+var getSyncResult = ({ error, exitCode, signal, timedOut, isMaxBuffer, stdio, all, options, command: command2, escapedCommand, startTime }) => error === void 0 ? makeSuccessResult({
+  command: command2,
+  escapedCommand,
+  stdio,
+  all,
+  ipcOutput: [],
+  options,
+  startTime
+}) : makeError({
+  error,
+  command: command2,
+  escapedCommand,
+  timedOut,
+  isCanceled: false,
+  isGracefullyCanceled: false,
+  isMaxBuffer,
+  isForcefullyTerminated: false,
+  exitCode,
+  signal,
+  stdio,
+  all,
+  ipcOutput: [],
+  options,
+  startTime,
+  isSync: true
+});
+
+// node_modules/execa/lib/methods/main-async.js
+import { setMaxListeners, once as once9 } from "node:events";
+import { spawn } from "node:child_process";
+
+// node_modules/execa/lib/ipc/methods.js
+import process11 from "node:process";
+
+// node_modules/execa/lib/ipc/get-one.js
+import { once as once5, on as on2 } from "node:events";
+var internalGetOneMessageOptions = /* @__PURE__ */ Symbol("internalGetOneMessageOptions");
+var getOneMessage = ({ anyProcess, channel, isSubprocess, ipc }, rawOptions) => {
+  const options = copyOptions(rawOptions);
+  const { reference = true, filter } = options;
+  const { signal } = options[internalGetOneMessageOptions] ?? {};
+  validateIpcMethod({
+    methodName: "getOneMessage",
+    isSubprocess,
+    ipc,
+    isConnected: isConnected(anyProcess)
+  });
+  return getOneMessageAsync({
+    anyProcess,
+    channel,
+    isSubprocess,
+    filter,
+    reference,
+    signal
+  });
+};
+var getOneMessageAsync = async ({ anyProcess, channel, isSubprocess, filter, reference, signal }) => {
+  addReference(channel, reference);
+  const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+  const controller = new AbortController();
+  stopOnAbort(signal, controller);
+  try {
+    return await Promise.race([
+      getMessage(ipcEmitter, filter, controller),
+      throwOnDisconnect2(ipcEmitter, isSubprocess, controller),
+      throwOnStrictError(ipcEmitter, isSubprocess, controller)
+    ]);
+  } catch (error) {
+    if (!signal?.aborted) {
+      disconnect(anyProcess);
+    }
+    throw error;
+  } finally {
+    controller.abort();
+    removeReference(channel, reference);
+  }
+};
+var stopOnAbort = (signal, controller) => {
+  if (signal === void 0) {
+    return;
+  }
+  if (signal.aborted) {
+    controller.abort();
+    return;
+  }
+  signal.addEventListener("abort", () => {
+    controller.abort();
+  }, { once: true, signal: controller.signal });
+};
+var getMessage = async (ipcEmitter, filter, { signal }) => {
+  if (filter === void 0) {
+    const [message] = await once5(ipcEmitter, "message", { signal });
+    return message;
+  }
+  for await (const [message] of on2(ipcEmitter, "message", { signal })) {
+    if (filter(message)) {
+      return message;
+    }
+  }
+};
+var throwOnDisconnect2 = async (ipcEmitter, isSubprocess, { signal }) => {
+  await once5(ipcEmitter, "disconnect", { signal });
+  throwOnEarlyDisconnect(isSubprocess);
+};
+var throwOnStrictError = async (ipcEmitter, isSubprocess, { signal }) => {
+  const [error] = await once5(ipcEmitter, "strict:error", { signal });
+  throw getStrictResponseError(error, isSubprocess);
+};
+
+// node_modules/execa/lib/ipc/get-each.js
+import { once as once6, on as on3 } from "node:events";
+var internalGetEachMessageOptions = /* @__PURE__ */ Symbol("internalGetEachMessageOptions");
+var getEachMessage = (subprocessInfo, rawOptions) => {
+  const options = copyOptions(rawOptions);
+  const { reference = true } = options;
+  const { signal, shouldAwait = !subprocessInfo.isSubprocess } = options[internalGetEachMessageOptions] ?? {};
+  return loopOnMessages({
+    ...subprocessInfo,
+    shouldAwait,
+    reference,
+    signal
+  });
+};
+var loopOnMessages = ({ anyProcess, waitProcess = anyProcess, channel, isSubprocess, ipc, shouldAwait, reference, signal }) => {
+  validateIpcMethod({
+    methodName: "getEachMessage",
+    isSubprocess,
+    ipc,
+    isConnected: isConnected(anyProcess)
+  });
+  addReference(channel, reference);
+  const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+  const controller = new AbortController();
+  const state = {};
+  stopOnAbort2(signal, controller);
+  stopOnDisconnect(anyProcess, ipcEmitter, controller);
+  abortOnStrictError({
+    ipcEmitter,
+    isSubprocess,
+    controller,
+    state
+  });
+  return iterateOnMessages({
+    anyProcess,
+    waitProcess,
+    channel,
+    ipcEmitter,
+    isSubprocess,
+    shouldAwait,
+    controller,
+    state,
+    reference,
+    signal
+  });
+};
+var stopOnAbort2 = (signal, controller) => {
+  if (signal === void 0) {
+    return;
+  }
+  if (signal.aborted) {
+    controller.abort();
+    return;
+  }
+  signal.addEventListener("abort", () => {
+    controller.abort();
+  }, { once: true, signal: controller.signal });
+};
+var stopOnDisconnect = async (anyProcess, ipcEmitter, controller) => {
+  try {
+    await once6(ipcEmitter, "disconnect", { signal: controller.signal });
+    controller.abort();
+  } catch {
+  }
+};
+var abortOnStrictError = async ({ ipcEmitter, isSubprocess, controller, state }) => {
+  try {
+    const [error] = await once6(ipcEmitter, "strict:error", { signal: controller.signal });
+    state.error = getStrictResponseError(error, isSubprocess);
+    controller.abort();
+  } catch {
+  }
+};
+var iterateOnMessages = async function* ({ anyProcess, waitProcess, channel, ipcEmitter, isSubprocess, shouldAwait, controller, state, reference, signal }) {
+  try {
+    for await (const [message] of on3(ipcEmitter, "message", { signal: controller.signal })) {
+      throwIfStrictError(state);
+      yield message;
+    }
+  } catch {
+    throwIfStrictError(state);
+  } finally {
+    controller.abort();
+    removeReference(channel, reference);
+    if (!isSubprocess && !signal?.aborted) {
+      disconnect(anyProcess);
+    }
+    if (shouldAwait) {
+      await waitProcess;
+    }
+  }
+};
+var throwIfStrictError = ({ error }) => {
+  if (error) {
+    throw error;
+  }
+};
+
+// node_modules/execa/lib/ipc/methods.js
+var addIpcMethods = (target, subprocess, { ipc }) => {
+  Object.assign(target, getIpcMethods(subprocess, false, ipc, target));
+};
+var getIpcExport = () => {
+  const anyProcess = process11;
+  const isSubprocess = true;
+  const isIpc = process11.channel !== void 0;
+  return {
+    ...getIpcMethods(anyProcess, isSubprocess, isIpc),
+    getCancelSignal: getCancelSignal.bind(void 0, {
+      anyProcess,
+      channel: anyProcess.channel,
+      isSubprocess,
+      ipc: isIpc
+    })
+  };
+};
+var getIpcMethods = (anyProcess, isSubprocess, ipc, waitProcess = anyProcess) => ({
+  sendMessage: sendMessage.bind(void 0, {
+    anyProcess,
+    channel: anyProcess.channel,
+    isSubprocess,
+    ipc
+  }),
+  getOneMessage: getOneMessage.bind(void 0, {
+    anyProcess,
+    channel: anyProcess.channel,
+    isSubprocess,
+    ipc
+  }),
+  getEachMessage: getEachMessage.bind(void 0, {
+    anyProcess,
+    channel: anyProcess.channel,
+    isSubprocess,
+    ipc,
+    waitProcess
+  })
+});
+
+// node_modules/execa/lib/return/early-error.js
+import { ChildProcess as ChildProcess2 } from "node:child_process";
+import { callbackify as callbackify2 } from "node:util";
+import {
+  PassThrough,
+  Readable,
+  Writable,
+  Duplex
+} from "node:stream";
+var handleEarlyError = ({ error, command: command2, escapedCommand, fileDescriptors, options, startTime, verboseInfo }) => {
+  cleanupCustomStreams(fileDescriptors);
+  const subprocess = new ChildProcess2();
+  subprocess.kill = () => false;
+  const all = createDummyStreams(subprocess, fileDescriptors);
+  const promise = handleDummyPromise({
+    error,
+    command: command2,
+    escapedCommand,
+    fileDescriptors,
+    options,
+    startTime,
+    verboseInfo
+  });
+  return {
+    subprocess,
+    promise,
+    all: options.all ? all : void 0,
+    convertedStreams: getConvertedStreams(promise)
+  };
+};
+var createDummyStreams = (subprocess, fileDescriptors) => {
+  const stdin = createDummyStream();
+  const stdout = createDummyStream();
+  const stderr = createDummyStream();
+  const extraStdio = Array.from({ length: fileDescriptors.length - 3 }, createDummyStream);
+  const all = createDummyStream();
+  const stdio = [stdin, stdout, stderr, ...extraStdio];
+  Object.assign(subprocess, {
+    stdin,
+    stdout,
+    stderr,
+    stdio
+  });
+  return all;
+};
+var createDummyStream = () => {
+  const stream = new PassThrough();
+  stream.on("error", () => {
+  });
+  stream.end();
+  return stream;
+};
+var getConvertedStreams = (promise) => {
+  const waitForPromise = async () => {
+    await promise;
+  };
+  const endReadable = function() {
+    callbackify2(waitForPromise)((error) => {
+      if (error) {
+        this.destroy(error);
+      } else {
+        this.push(null);
+      }
+    });
+  };
+  const endWritable = callbackify2(waitForPromise);
+  const writeWritable = (chunk, encoding, done) => {
+    endWritable(done);
+  };
+  const readable = () => new Readable({ read: endReadable });
+  const writable = () => new Writable({ write: writeWritable, final: endWritable });
+  const duplex = () => new Duplex({ read: endReadable, write: writeWritable, final: endWritable });
+  const iterable = () => readable()[Symbol.asyncIterator]();
+  return {
+    readable,
+    writable,
+    duplex,
+    readableStream: () => Readable.toWeb(readable()),
+    writableStream: () => Writable.toWeb(writable()),
+    transformStream: () => Duplex.toWeb(duplex()),
+    iterable,
+    [Symbol.asyncIterator]: iterable
+  };
+};
+var handleDummyPromise = async ({ error, command: command2, escapedCommand, fileDescriptors, options, startTime, verboseInfo }) => {
+  const earlyError = makeEarlyError({
+    error: await error,
+    command: command2,
+    escapedCommand,
+    fileDescriptors,
+    options,
+    startTime,
+    isSync: false,
+    ...getEarlyErrorOutput(fileDescriptors, options)
+  });
+  return handleResult(earlyError, verboseInfo, options);
+};
+
+// node_modules/execa/lib/stdio/handle-async.js
+import { createReadStream, createWriteStream } from "node:fs";
+import { Buffer as Buffer7 } from "node:buffer";
+import { Readable as Readable2, Writable as Writable2, Duplex as Duplex2 } from "node:stream";
+var handleStdioAsync = (options, verboseInfo) => handleStdio(addPropertiesAsync, options, verboseInfo, false);
+var forbiddenIfAsync = ({ type, optionName }) => {
+  throw new TypeError(`The \`${optionName}\` option cannot be ${TYPE_TO_MESSAGE[type]}.`);
+};
+var addProperties2 = {
+  fileNumber: forbiddenIfAsync,
+  generator: generatorToStream,
+  asyncGenerator: generatorToStream,
+  nodeStream: ({ value }) => ({ stream: value }),
+  // `Duplex.fromWeb()` uses the same `objectMode` for both sides
+  webTransform: ({ value: { transform, writableObjectMode, readableObjectMode } }) => ({
+    stream: Duplex2.from({
+      writable: Writable2.fromWeb(transform.writable, { objectMode: writableObjectMode }),
+      readable: Readable2.fromWeb(transform.readable, { objectMode: readableObjectMode })
+    })
+  }),
+  duplex: ({ value: { transform } }) => ({ stream: transform }),
+  native() {
+  }
+};
+var validateIterable = function* (iterable, optionName) {
+  for (const value of iterable) {
+    validateIterableValue(value, optionName);
+    yield value;
+  }
+};
+var validateAsyncIterable = async function* (iterable, optionName) {
+  for await (const value of iterable) {
+    validateIterableValue(value, optionName);
+    yield value;
+  }
+};
+var validateIterableValue = (value, optionName) => {
+  if (!isSerializableInput(value)) {
+    throwOnSerializableInput(optionName, value);
+  }
+};
+var readableFromChunk = (chunk) => Readable2.from(chunk.length === 0 ? [] : [chunk]);
+var generatorToInputStream = (stdioItem, { encoding }) => generatorToStream(stdioItem, { encoding: getInputEncoding(encoding) });
+var addPropertiesAsync = {
+  input: {
+    ...addProperties2,
+    generator: generatorToInputStream,
+    asyncGenerator: generatorToInputStream,
+    fileUrl: ({ value }) => ({ stream: createReadStream(value) }),
+    filePath: ({ value: { file } }) => ({ stream: createReadStream(file) }),
+    webStream: ({ value }, options, objectMode) => ({ stream: Readable2.fromWeb(value, { objectMode }) }),
+    iterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable2.from(objectMode ? value : validateIterable(value, optionName)) }),
+    asyncIterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable2.from(objectMode ? value : validateAsyncIterable(value, optionName)) }),
+    string: ({ value }) => ({ stream: readableFromChunk(value) }),
+    uint8Array: ({ value }) => ({ stream: readableFromChunk(Buffer7.from(value)) })
+  },
+  output: {
+    ...addProperties2,
+    fileUrl: ({ value }) => ({ stream: createWriteStream(value) }),
+    filePath: ({ value: { file, append } }) => ({ stream: createWriteStream(file, append ? { flags: "a" } : {}) }),
+    // Web writers accept arbitrary chunks, including when a shared writer receives both bytes and objects.
+    webStream: ({ value }) => ({ stream: Writable2.fromWeb(value, { objectMode: true }) }),
+    iterable: forbiddenIfAsync,
+    asyncIterable: forbiddenIfAsync,
+    string: forbiddenIfAsync,
+    uint8Array: forbiddenIfAsync
+  }
+};
+
+// node_modules/@sindresorhus/merge-streams/index.js
+import { on as on4, once as once7 } from "node:events";
+import { PassThrough as PassThroughStream, getDefaultHighWaterMark as getDefaultHighWaterMark2 } from "node:stream";
+import { finished as finished2 } from "node:stream/promises";
+function mergeStreams(streams) {
+  if (!Array.isArray(streams)) {
+    throw new TypeError(`Expected an array, got \`${typeof streams}\`.`);
+  }
+  for (const stream of streams) {
+    validateStream(stream);
+  }
+  const objectMode = streams.some(({ readableObjectMode }) => readableObjectMode);
+  const highWaterMark = getHighWaterMark(streams, objectMode);
+  const passThroughStream = new MergedStream({
+    objectMode,
+    writableHighWaterMark: highWaterMark,
+    readableHighWaterMark: highWaterMark
+  });
+  for (const stream of streams) {
+    passThroughStream.add(stream);
+  }
+  return passThroughStream;
+}
+var getHighWaterMark = (streams, objectMode) => {
+  if (streams.length === 0) {
+    return getDefaultHighWaterMark2(objectMode);
+  }
+  const highWaterMarks = streams.filter(({ readableObjectMode }) => readableObjectMode === objectMode).map(({ readableHighWaterMark }) => readableHighWaterMark);
+  return Math.max(...highWaterMarks);
+};
+var MergedStream = class extends PassThroughStream {
+  #streams = /* @__PURE__ */ new Set([]);
+  #ended = /* @__PURE__ */ new Set([]);
+  #aborted = /* @__PURE__ */ new Set([]);
+  #onFinished;
+  #unpipeEvent = /* @__PURE__ */ Symbol("unpipe");
+  #streamPromises = /* @__PURE__ */ new WeakMap();
+  add(stream) {
+    validateStream(stream);
+    if (this.#streams.has(stream)) {
+      return;
+    }
+    this.#streams.add(stream);
+    this.#onFinished ??= onMergedStreamFinished(this, this.#streams, this.#unpipeEvent);
+    const streamPromise = endWhenStreamsDone({
+      passThroughStream: this,
+      stream,
+      streams: this.#streams,
+      ended: this.#ended,
+      aborted: this.#aborted,
+      onFinished: this.#onFinished,
+      unpipeEvent: this.#unpipeEvent
+    });
+    this.#streamPromises.set(stream, streamPromise);
+    stream.pipe(this, { end: false });
+  }
+  async remove(stream) {
+    validateStream(stream);
+    if (!this.#streams.has(stream)) {
+      return false;
+    }
+    const streamPromise = this.#streamPromises.get(stream);
+    if (streamPromise === void 0) {
+      return false;
+    }
+    this.#streamPromises.delete(stream);
+    stream.unpipe(this);
+    await streamPromise;
+    return true;
+  }
+};
+var onMergedStreamFinished = async (passThroughStream, streams, unpipeEvent) => {
+  updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_COUNT);
+  const controller = new AbortController();
+  try {
+    await Promise.race([
+      onMergedStreamEnd(passThroughStream, controller),
+      onInputStreamsUnpipe(passThroughStream, streams, unpipeEvent, controller)
+    ]);
+  } finally {
+    controller.abort();
+    updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_COUNT);
+  }
+};
+var onMergedStreamEnd = async (passThroughStream, { signal }) => {
+  try {
+    await finished2(passThroughStream, { signal, cleanup: true });
+  } catch (error) {
+    errorOrAbortStream(passThroughStream, error);
+    throw error;
+  }
+};
+var onInputStreamsUnpipe = async (passThroughStream, streams, unpipeEvent, { signal }) => {
+  for await (const [unpipedStream] of on4(passThroughStream, "unpipe", { signal })) {
+    if (streams.has(unpipedStream)) {
+      unpipedStream.emit(unpipeEvent);
+    }
+  }
+};
+var validateStream = (stream) => {
+  if (typeof stream?.pipe !== "function") {
+    throw new TypeError(`Expected a readable stream, got: \`${typeof stream}\`.`);
+  }
+};
+var endWhenStreamsDone = async ({ passThroughStream, stream, streams, ended, aborted: aborted2, onFinished, unpipeEvent }) => {
+  updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_PER_STREAM);
+  const controller = new AbortController();
+  try {
+    await Promise.race([
+      afterMergedStreamFinished(onFinished, stream, controller),
+      onInputStreamEnd({
+        passThroughStream,
+        stream,
+        streams,
+        ended,
+        aborted: aborted2,
+        controller
+      }),
+      onInputStreamUnpipe({
+        stream,
+        streams,
+        ended,
+        aborted: aborted2,
+        unpipeEvent,
+        controller
+      })
+    ]);
+  } finally {
+    controller.abort();
+    updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_PER_STREAM);
+  }
+  if (streams.size > 0 && streams.size === ended.size + aborted2.size) {
+    if (ended.size === 0 && aborted2.size > 0) {
+      abortStream(passThroughStream);
+    } else {
+      endStream(passThroughStream);
+    }
+  }
+};
+var afterMergedStreamFinished = async (onFinished, stream, { signal }) => {
+  try {
+    await onFinished;
+    if (!signal.aborted) {
+      abortStream(stream);
+    }
+  } catch (error) {
+    if (!signal.aborted) {
+      errorOrAbortStream(stream, error);
+    }
+  }
+};
+var onInputStreamEnd = async ({ passThroughStream, stream, streams, ended, aborted: aborted2, controller: { signal } }) => {
+  try {
+    await finished2(stream, {
+      signal,
+      cleanup: true,
+      readable: true,
+      writable: false
+    });
+    if (streams.has(stream)) {
+      ended.add(stream);
+    }
+  } catch (error) {
+    if (signal.aborted || !streams.has(stream)) {
+      return;
+    }
+    if (isAbortError(error)) {
+      aborted2.add(stream);
+    } else {
+      errorStream(passThroughStream, error);
+    }
+  }
+};
+var onInputStreamUnpipe = async ({ stream, streams, ended, aborted: aborted2, unpipeEvent, controller: { signal } }) => {
+  await once7(stream, unpipeEvent, { signal });
+  if (!stream.readable) {
+    return once7(signal, "abort", { signal });
+  }
+  streams.delete(stream);
+  ended.delete(stream);
+  aborted2.delete(stream);
+};
+var endStream = (stream) => {
+  if (stream.writable) {
+    stream.end();
+  }
+};
+var errorOrAbortStream = (stream, error) => {
+  if (isAbortError(error)) {
+    abortStream(stream);
+  } else {
+    errorStream(stream, error);
+  }
+};
+var isAbortError = (error) => error?.code === "ERR_STREAM_PREMATURE_CLOSE";
+var abortStream = (stream) => {
+  if (stream.readable || stream.writable) {
+    stream.destroy();
+  }
+};
+var errorStream = (stream, error) => {
+  if (!stream.destroyed) {
+    stream.once("error", noop2);
+    stream.destroy(error);
+  }
+};
+var noop2 = () => {
+};
+var updateMaxListeners = (passThroughStream, increment2) => {
+  const maxListeners = passThroughStream.getMaxListeners();
+  if (maxListeners !== 0 && maxListeners !== Number.POSITIVE_INFINITY) {
+    passThroughStream.setMaxListeners(maxListeners + increment2);
+  }
+};
+var PASSTHROUGH_LISTENERS_COUNT = 2;
+var PASSTHROUGH_LISTENERS_PER_STREAM = 1;
+
+// node_modules/execa/lib/io/pipeline.js
+import { finished as finished3 } from "node:stream/promises";
+var pipeStreams = (source, destination, onDestinationEnd) => {
+  source.pipe(destination);
+  onSourceFinish(source, destination);
+  onDestinationFinish(source, destination, onDestinationEnd);
+};
+var onSourceFinish = async (source, destination) => {
+  if (isStandardStream(source) || isStandardStream(destination)) {
+    return;
+  }
+  try {
+    await finished3(source, { cleanup: true, readable: true, writable: false });
+  } catch {
+  }
+  endDestinationStream(destination);
+};
+var endDestinationStream = (destination) => {
+  if (destination.writable) {
+    destination.end();
+  }
+};
+var onDestinationFinish = async (source, destination, onDestinationEnd) => {
+  if (isStandardStream(source) || isStandardStream(destination)) {
+    return;
+  }
+  try {
+    await finished3(destination, { cleanup: true, readable: false, writable: true });
+  } catch {
+  }
+  if (onDestinationEnd !== void 0) {
+    await onDestinationEnd();
+  }
+  abortSourceStream(source);
+};
+var abortSourceStream = (source) => {
+  if (source.readable) {
+    source.destroy();
+  }
+};
+
+// node_modules/execa/lib/io/output-async.js
+var pipeOutputAsync = (subprocess, fileDescriptors, controller) => {
+  const pipeGroups = /* @__PURE__ */ new Map();
+  for (const [fdNumber, { stdioItems, direction }] of Object.entries(fileDescriptors)) {
+    const transformItems = stdioItems.filter(({ type }) => TRANSFORM_TYPES.has(type));
+    for (const { stream } of transformItems) {
+      pipeTransform(subprocess, stream, direction, fdNumber);
+    }
+    const nonTransformItems = stdioItems.filter(({ type }) => !TRANSFORM_TYPES.has(type));
+    for (const { stream } of nonTransformItems) {
+      pipeStdioItem({
+        subprocess,
+        stream,
+        direction,
+        fdNumber,
+        pipeGroups,
+        controller
+      });
+    }
+  }
+  for (const [outputStream, inputStreams] of pipeGroups) {
+    const inputStream = inputStreams.length === 1 ? inputStreams[0] : mergeStreams(inputStreams);
+    pipeStreams(inputStream, outputStream);
+  }
+};
+var pipeTransform = (subprocess, stream, direction, fdNumber) => {
+  if (direction === "output") {
+    pipeStreams(subprocess.stdio[fdNumber], stream);
+  } else {
+    pipeStreams(stream, subprocess.stdio[fdNumber]);
+  }
+  const streamProperty = SUBPROCESS_STREAM_PROPERTIES[fdNumber];
+  if (streamProperty !== void 0) {
+    subprocess[streamProperty] = stream;
+  }
+  subprocess.stdio[fdNumber] = stream;
+};
+var SUBPROCESS_STREAM_PROPERTIES = ["stdin", "stdout", "stderr"];
+var pipeStdioItem = ({ subprocess, stream, direction, fdNumber, pipeGroups, controller }) => {
+  if (stream === void 0) {
+    return;
+  }
+  setStandardStreamMaxListeners(stream, controller);
+  const [inputStream, outputStream] = direction === "output" ? [stream, subprocess.stdio[fdNumber]] : [subprocess.stdio[fdNumber], stream];
+  const outputStreams = pipeGroups.get(inputStream) ?? [];
+  pipeGroups.set(inputStream, [...outputStreams, outputStream]);
+};
+var setStandardStreamMaxListeners = (stream, { signal }) => {
+  if (isStandardStream(stream)) {
+    incrementMaxListeners(stream, MAX_LISTENERS_INCREMENT, signal);
+  }
+};
+var MAX_LISTENERS_INCREMENT = 2;
+
+// node_modules/execa/lib/terminate/kill-descendants.js
+import process12 from "node:process";
 import { execFile } from "node:child_process";
+import path9 from "node:path/win32";
+var isWindows2 = process12.platform === "win32";
+var getSpawnOptions = (options) => !isWindows2 && options.killDescendants ? { ...options, detached: true } : options;
+var getKillFunction = (subprocess, { killDescendants }) => {
+  if (!killDescendants) {
+    const killSubprocess = subprocess.kill.bind(subprocess);
+    return (...arguments_) => subprocess.pid === void 0 ? false : killSubprocess(...arguments_);
+  }
+  const killDescendantsFunction = isWindows2 ? killDescendantsWindows : killDescendantsUnix;
+  return killDescendantsFunction.bind(void 0, subprocess);
+};
+var isAbandoned = (subprocess) => subprocess.pid === void 0 || isWindows2 && hasExited(subprocess);
+var hasExited = ({ exitCode, signalCode }) => exitCode !== null || signalCode !== null;
+var killDescendantsUnix = (subprocess, signal) => {
+  if (isAbandoned(subprocess)) {
+    return false;
+  }
+  try {
+    return process12.kill(-subprocess.pid, signal);
+  } catch {
+    return subprocess.kill(signal);
+  }
+};
+var killDescendantsWindows = (subprocess, signal) => {
+  if (isAbandoned(subprocess)) {
+    return false;
+  }
+  const taskkillFile = getTaskkillFile();
+  if (taskkillFile === void 0) {
+    return subprocess.kill(signal);
+  }
+  execFile(taskkillFile, ["/pid", `${subprocess.pid}`, "/T", "/F"], (error) => {
+    if (error) {
+      subprocess.kill(signal);
+    }
+  });
+  return true;
+};
+var getTaskkillFile = () => {
+  const windowsDirectory = [process12.env.SystemRoot, process12.env.windir].find((directory) => directory && isWindowsDriveAbsolutePath(directory));
+  return windowsDirectory === void 0 ? void 0 : path9.join(windowsDirectory, "System32", "taskkill.exe");
+};
+var isWindowsDriveAbsolutePath = (directory) => {
+  const { root } = path9.parse(directory);
+  return /^[a-z]:[/\\]/i.test(root);
+};
+
+// node_modules/execa/lib/terminate/cleanup.js
+import { addAbortListener as addAbortListener4 } from "node:events";
+
+// node_modules/signal-exit/dist/mjs/signals.js
+var signals = [];
+signals.push("SIGHUP", "SIGINT", "SIGTERM");
+if (process.platform !== "win32") {
+  signals.push(
+    "SIGALRM",
+    "SIGABRT",
+    "SIGVTALRM",
+    "SIGXCPU",
+    "SIGXFSZ",
+    "SIGUSR2",
+    "SIGTRAP",
+    "SIGSYS",
+    "SIGQUIT",
+    "SIGIOT"
+    // should detect profiler and enable/disable accordingly.
+    // see #21
+    // 'SIGPROF'
+  );
+}
+if (process.platform === "linux") {
+  signals.push("SIGIO", "SIGPOLL", "SIGPWR", "SIGSTKFLT");
+}
+
+// node_modules/signal-exit/dist/mjs/index.js
+var processOk = (process14) => !!process14 && typeof process14 === "object" && typeof process14.removeListener === "function" && typeof process14.emit === "function" && typeof process14.reallyExit === "function" && typeof process14.listeners === "function" && typeof process14.kill === "function" && typeof process14.pid === "number" && typeof process14.on === "function";
+var kExitEmitter = /* @__PURE__ */ Symbol.for("signal-exit emitter");
+var global = globalThis;
+var ObjectDefineProperty = Object.defineProperty.bind(Object);
+var Emitter = class {
+  emitted = {
+    afterExit: false,
+    exit: false
+  };
+  listeners = {
+    afterExit: [],
+    exit: []
+  };
+  count = 0;
+  id = Math.random();
+  constructor() {
+    if (global[kExitEmitter]) {
+      return global[kExitEmitter];
+    }
+    ObjectDefineProperty(global, kExitEmitter, {
+      value: this,
+      writable: false,
+      enumerable: false,
+      configurable: false
+    });
+  }
+  on(ev, fn2) {
+    this.listeners[ev].push(fn2);
+  }
+  removeListener(ev, fn2) {
+    const list2 = this.listeners[ev];
+    const i3 = list2.indexOf(fn2);
+    if (i3 === -1) {
+      return;
+    }
+    if (i3 === 0 && list2.length === 1) {
+      list2.length = 0;
+    } else {
+      list2.splice(i3, 1);
+    }
+  }
+  emit(ev, code, signal) {
+    if (this.emitted[ev]) {
+      return false;
+    }
+    this.emitted[ev] = true;
+    let ret = false;
+    for (const fn2 of this.listeners[ev]) {
+      ret = fn2(code, signal) === true || ret;
+    }
+    if (ev === "exit") {
+      ret = this.emit("afterExit", code, signal) || ret;
+    }
+    return ret;
+  }
+};
+var SignalExitBase = class {
+};
+var signalExitWrap = (handler) => {
+  return {
+    onExit(cb, opts) {
+      return handler.onExit(cb, opts);
+    },
+    load() {
+      return handler.load();
+    },
+    unload() {
+      return handler.unload();
+    }
+  };
+};
+var SignalExitFallback = class extends SignalExitBase {
+  onExit() {
+    return () => {
+    };
+  }
+  load() {
+  }
+  unload() {
+  }
+};
+var SignalExit = class extends SignalExitBase {
+  // "SIGHUP" throws an `ENOSYS` error on Windows,
+  // so use a supported signal instead
+  /* c8 ignore start */
+  #hupSig = process13.platform === "win32" ? "SIGINT" : "SIGHUP";
+  /* c8 ignore stop */
+  #emitter = new Emitter();
+  #process;
+  #originalProcessEmit;
+  #originalProcessReallyExit;
+  #sigListeners = {};
+  #loaded = false;
+  constructor(process14) {
+    super();
+    this.#process = process14;
+    this.#sigListeners = {};
+    for (const sig of signals) {
+      this.#sigListeners[sig] = () => {
+        const listeners = this.#process.listeners(sig);
+        let { count: count2 } = this.#emitter;
+        const p2 = process14;
+        if (typeof p2.__signal_exit_emitter__ === "object" && typeof p2.__signal_exit_emitter__.count === "number") {
+          count2 += p2.__signal_exit_emitter__.count;
+        }
+        if (listeners.length === count2) {
+          this.unload();
+          const ret = this.#emitter.emit("exit", null, sig);
+          const s2 = sig === "SIGHUP" ? this.#hupSig : sig;
+          if (!ret)
+            process14.kill(process14.pid, s2);
+        }
+      };
+    }
+    this.#originalProcessReallyExit = process14.reallyExit;
+    this.#originalProcessEmit = process14.emit;
+  }
+  onExit(cb, opts) {
+    if (!processOk(this.#process)) {
+      return () => {
+      };
+    }
+    if (this.#loaded === false) {
+      this.load();
+    }
+    const ev = opts?.alwaysLast ? "afterExit" : "exit";
+    this.#emitter.on(ev, cb);
+    return () => {
+      this.#emitter.removeListener(ev, cb);
+      if (this.#emitter.listeners["exit"].length === 0 && this.#emitter.listeners["afterExit"].length === 0) {
+        this.unload();
+      }
+    };
+  }
+  load() {
+    if (this.#loaded) {
+      return;
+    }
+    this.#loaded = true;
+    this.#emitter.count += 1;
+    for (const sig of signals) {
+      try {
+        const fn2 = this.#sigListeners[sig];
+        if (fn2)
+          this.#process.on(sig, fn2);
+      } catch (_2) {
+      }
+    }
+    this.#process.emit = (ev, ...a3) => {
+      return this.#processEmit(ev, ...a3);
+    };
+    this.#process.reallyExit = (code) => {
+      return this.#processReallyExit(code);
+    };
+  }
+  unload() {
+    if (!this.#loaded) {
+      return;
+    }
+    this.#loaded = false;
+    signals.forEach((sig) => {
+      const listener = this.#sigListeners[sig];
+      if (!listener) {
+        throw new Error("Listener not defined for signal: " + sig);
+      }
+      try {
+        this.#process.removeListener(sig, listener);
+      } catch (_2) {
+      }
+    });
+    this.#process.emit = this.#originalProcessEmit;
+    this.#process.reallyExit = this.#originalProcessReallyExit;
+    this.#emitter.count -= 1;
+  }
+  #processReallyExit(code) {
+    if (!processOk(this.#process)) {
+      return 0;
+    }
+    this.#process.exitCode = code || 0;
+    this.#emitter.emit("exit", this.#process.exitCode, null);
+    return this.#originalProcessReallyExit.call(this.#process, this.#process.exitCode);
+  }
+  #processEmit(ev, ...args) {
+    const og = this.#originalProcessEmit;
+    if (ev === "exit" && processOk(this.#process)) {
+      if (typeof args[0] === "number") {
+        this.#process.exitCode = args[0];
+      }
+      const ret = og.call(this.#process, ev, ...args);
+      this.#emitter.emit("exit", this.#process.exitCode, null);
+      return ret;
+    } else {
+      return og.call(this.#process, ev, ...args);
+    }
+  }
+};
+var process13 = globalThis.process;
+var {
+  /**
+   * Called when the process is exiting, whether via signal, explicit
+   * exit, or running out of stuff to do.
+   *
+   * If the global process object is not suitable for instrumentation,
+   * then this will be a no-op.
+   *
+   * Returns a function that may be used to unload signal-exit.
+   */
+  onExit,
+  /**
+   * Load the listeners.  Likely you never need to call this, unless
+   * doing a rather deep integration with signal-exit functionality.
+   * Mostly exposed for the benefit of testing.
+   *
+   * @internal
+   */
+  load,
+  /**
+   * Unload the listeners.  Likely you never need to call this, unless
+   * doing a rather deep integration with signal-exit functionality.
+   * Mostly exposed for the benefit of testing.
+   *
+   * @internal
+   */
+  unload
+} = signalExitWrap(processOk(process13) ? new SignalExit(process13) : new SignalExitFallback());
+
+// node_modules/execa/lib/terminate/cleanup.js
+var cleanupOnExit = (kill, { cleanup, detached }, { signal }) => {
+  if (!cleanup || detached) {
+    return;
+  }
+  const removeExitHandler = onExit(() => {
+    kill();
+  });
+  addAbortListener4(signal, () => {
+    removeExitHandler();
+  });
+};
+
+// node_modules/execa/lib/convert/concurrent.js
+var initializeConcurrentStreams = () => ({
+  readableDestroy: /* @__PURE__ */ new WeakMap(),
+  writableFinal: /* @__PURE__ */ new WeakMap(),
+  writableDestroy: /* @__PURE__ */ new WeakMap()
+});
+var addConcurrentStream = (concurrentStreams, stream, waitName) => {
+  const weakMap = concurrentStreams[waitName];
+  if (!weakMap.has(stream)) {
+    weakMap.set(stream, []);
+  }
+  const promises = weakMap.get(stream);
+  const promise = createDeferred();
+  promises.push(promise);
+  const resolve2 = promise.resolve.bind(promise);
+  return { resolve: resolve2, promises };
+};
+var waitForConcurrentStreams = async ({ resolve: resolve2, promises }, subprocess) => {
+  resolve2();
+  const [isSubprocessExit] = await Promise.race([
+    Promise.allSettled([true, subprocess]),
+    Promise.all([false, ...promises])
+  ]);
+  return !isSubprocessExit;
+};
+
+// node_modules/execa/lib/io/iterate.js
+import { on as on5 } from "node:events";
+import { getDefaultHighWaterMark as getDefaultHighWaterMark3 } from "node:stream";
+var iterateOnSubprocessStream = ({ subprocessStdout, subprocess, binary, shouldEncode, encoding, preserveNewlines }) => {
+  const controller = new AbortController();
+  stopReadingOnExit(subprocess, controller);
+  return iterateOnStream({
+    stream: subprocessStdout,
+    controller,
+    binary,
+    shouldEncode: !subprocessStdout.readableObjectMode && shouldEncode,
+    encoding,
+    shouldSplit: !subprocessStdout.readableObjectMode,
+    preserveNewlines
+  });
+};
+var stopReadingOnExit = async (subprocess, controller) => {
+  try {
+    await subprocess;
+  } catch {
+  } finally {
+    controller.abort();
+  }
+};
+var iterateForResult = ({ stream, onStreamEnd, lines, encoding, stripFinalNewline: stripFinalNewline2, allMixed }) => {
+  const controller = new AbortController();
+  stopReadingOnStreamEnd(onStreamEnd, controller, stream);
+  const objectMode = stream.readableObjectMode && !allMixed;
+  return iterateOnStream({
+    stream,
+    controller,
+    binary: encoding === "buffer",
+    shouldEncode: !objectMode,
+    encoding,
+    shouldSplit: !objectMode && lines,
+    preserveNewlines: !stripFinalNewline2
+  });
+};
+var stopReadingOnStreamEnd = async (onStreamEnd, controller, stream) => {
+  try {
+    await onStreamEnd;
+  } catch {
+    stream.destroy();
+  } finally {
+    controller.abort();
+  }
+};
+var iterateOnStream = ({ stream, controller, binary, shouldEncode, encoding, shouldSplit, preserveNewlines }) => {
+  const onStdoutChunk = on5(stream, "data", {
+    signal: controller.signal,
+    highWaterMark: HIGH_WATER_MARK,
+    // Backward compatibility with older name for this option
+    // See https://github.com/nodejs/node/pull/52080#discussion_r1525227861
+    // @todo Remove after removing support for Node 21
+    highWatermark: HIGH_WATER_MARK
+  });
+  return iterateOnData({
+    onStdoutChunk,
+    controller,
+    binary,
+    shouldEncode,
+    encoding,
+    shouldSplit,
+    preserveNewlines
+  });
+};
+var DEFAULT_OBJECT_HIGH_WATER_MARK = getDefaultHighWaterMark3(true);
+var HIGH_WATER_MARK = DEFAULT_OBJECT_HIGH_WATER_MARK;
+var iterateOnData = async function* ({ onStdoutChunk, controller, binary, shouldEncode, encoding, shouldSplit, preserveNewlines }) {
+  const generators = getGenerators({
+    binary,
+    shouldEncode,
+    encoding,
+    shouldSplit,
+    preserveNewlines
+  });
+  try {
+    for await (const [chunk] of onStdoutChunk) {
+      yield* transformChunkSync(chunk, generators, 0);
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      throw error;
+    }
+  } finally {
+    yield* finalChunksSync(generators);
+  }
+};
+var getGenerators = ({ binary, shouldEncode, encoding, shouldSplit, preserveNewlines }) => [
+  getEncodingTransformGenerator(binary, encoding, !shouldEncode),
+  getSplitLinesGenerator(binary, preserveNewlines, !shouldSplit, {})
+].filter(Boolean);
+
+// node_modules/execa/lib/convert/iterable.js
+var createIterable = (subprocess, encoding, options) => {
+  const { from, binary: binaryOption = false, preserveNewlines = false } = copyOptions(options);
+  checkBooleanOption(binaryOption, "binary");
+  checkBooleanOption(preserveNewlines, "preserveNewlines");
+  const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
+  const subprocessStdout = getFromStream(subprocess, from);
+  const onStdoutData = iterateOnSubprocessStream({
+    subprocessStdout,
+    subprocess,
+    binary,
+    shouldEncode: true,
+    encoding,
+    preserveNewlines
+  });
+  return iterateOnStdoutData(onStdoutData, subprocessStdout, subprocess);
+};
+var iterateOnStdoutData = async function* (onStdoutData, subprocessStdout, subprocess) {
+  try {
+    yield* onStdoutData;
+  } finally {
+    if (subprocessStdout.readable) {
+      subprocessStdout.destroy();
+    }
+    await subprocess;
+  }
+};
+
+// node_modules/execa/lib/convert/readable.js
+import { Readable as Readable3 } from "node:stream";
+import { callbackify as callbackify3 } from "node:util";
+
+// node_modules/execa/lib/convert/shared.js
+import { finished as finished5 } from "node:stream/promises";
+
+// node_modules/execa/lib/resolve/wait-stream.js
+import { finished as finished4 } from "node:stream/promises";
+var waitForStream = async (stream, fdNumber, streamInfo, {
+  isSameDirection,
+  stopOnExit = false,
+  readable = true,
+  writable = true
+} = {}) => {
+  const state = handleStdinDestroy(stream, streamInfo);
+  const abortController = new AbortController();
+  try {
+    await Promise.race([
+      ...stopOnExit ? [streamInfo.exitPromise] : [],
+      finished4(stream, {
+        cleanup: true,
+        signal: abortController.signal,
+        readable,
+        writable
+      })
+    ]);
+  } catch (error) {
+    if (!state.stdinCleanedUp && !isInputTransformAbort(stream, fdNumber, streamInfo, error)) {
+      handleStreamError(error, fdNumber, streamInfo, isSameDirection);
+    }
+  } finally {
+    abortController.abort();
+  }
+};
+var handleStdinDestroy = (stream, { originalStreams, subprocess }) => {
+  const [originalStdin] = originalStreams;
+  const state = { stdinCleanedUp: false };
+  if (stream === originalStdin || stream === subprocess.stdin) {
+    spyOnStdinDestroy(stream, subprocess, state);
+  }
+  return state;
+};
+var spyOnStdinDestroy = (subprocessStdin, subprocess, state) => {
+  const { _destroy } = subprocessStdin;
+  subprocessStdin._destroy = (...destroyArguments) => {
+    setStdinCleanedUp(subprocess, state);
+    _destroy.call(subprocessStdin, ...destroyArguments);
+  };
+};
+var setStdinCleanedUp = ({ exitCode, signalCode }, state) => {
+  if (exitCode !== null || signalCode !== null) {
+    state.stdinCleanedUp = true;
+  }
+};
+var isInputTransformAbort = (stream, fdNumber, streamInfo, error) => {
+  const originalStream = streamInfo.originalStreams[fdNumber];
+  return stream !== originalStream && isInputFileDescriptor(streamInfo, fdNumber) && originalStream?.destroyed === true && (isStreamAbort(error) || error?.code === "ABORT_ERR");
+};
+var handleStreamError = (error, fdNumber, streamInfo, isSameDirection) => {
+  if (!shouldIgnoreStreamError(error, fdNumber, streamInfo, isSameDirection)) {
+    throw error;
+  }
+};
+var shouldIgnoreStreamError = (error, fdNumber, streamInfo, isSameDirection = true) => {
+  if (streamInfo.propagating) {
+    return isStreamEpipe(error) || isStreamAbort(error);
+  }
+  streamInfo.propagating = true;
+  return isInputFileDescriptor(streamInfo, fdNumber) === isSameDirection ? isStreamEpipe(error) : isStreamAbort(error);
+};
+var isInputFileDescriptor = ({ fileDescriptors }, fdNumber) => fdNumber !== "all" && fileDescriptors[fdNumber].direction === "input";
+var isStreamAbort = (error) => error?.code === "ERR_STREAM_PREMATURE_CLOSE";
+var isStreamEpipe = (error) => error?.code === "EPIPE";
+
+// node_modules/execa/lib/convert/shared.js
+var safeWaitForSubprocessStdin = async (subprocessStdin) => {
+  if (subprocessStdin === void 0) {
+    return;
+  }
+  try {
+    await waitForSubprocessStdin(subprocessStdin);
+  } catch {
+  }
+};
+var safeWaitForSubprocessStdout = async (subprocessStdout) => {
+  if (subprocessStdout === void 0) {
+    return;
+  }
+  try {
+    await waitForSubprocessStdout(subprocessStdout);
+  } catch {
+  }
+};
+var waitForSubprocessStdin = async (subprocessStdin) => {
+  await finished5(subprocessStdin, { cleanup: true, readable: false, writable: true });
+};
+var waitForSubprocessStdout = async (subprocessStdout) => {
+  await finished5(subprocessStdout, { cleanup: true, readable: true, writable: false });
+};
+var throwDestroyError = (error) => {
+  if (error) {
+    throw error;
+  }
+};
+var destroyOtherStream = (stream, isOpen, error) => {
+  if (error && !isStreamAbort(error)) {
+    stream.destroy(error);
+  } else if (isOpen) {
+    stream.destroy();
+  }
+};
+
+// node_modules/execa/lib/convert/readable.js
+var createReadable = ({ subprocess, concurrentStreams, encoding }, options) => {
+  const { from, binary: binaryOption = true, preserveNewlines = true } = copyOptions(options);
+  checkBooleanOption(binaryOption, "binary");
+  checkBooleanOption(preserveNewlines, "preserveNewlines");
+  const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
+  const subprocessStdout = getFromStream(subprocess, from);
+  const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
+  const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary);
+  const { read, onStdoutDataDone } = getReadableMethods({
+    subprocessStdout,
+    subprocess,
+    binary,
+    encoding,
+    preserveNewlines
+  });
+  const readable = new Readable3({
+    read,
+    destroy: callbackify3(onReadableDestroy.bind(void 0, { subprocessStdout, subprocess, waitReadableDestroy })),
+    highWaterMark: readableHighWaterMark,
+    objectMode: readableObjectMode,
+    encoding: readableEncoding
+  });
+  onStdoutFinished({
+    subprocessStdout,
+    onStdoutDataDone,
+    readable,
+    subprocess
+  });
+  return readable;
+};
+var getReadableOptions = ({ readableEncoding, readableObjectMode, readableHighWaterMark }, binary) => binary ? { readableEncoding, readableObjectMode, readableHighWaterMark } : { readableEncoding, readableObjectMode: true, readableHighWaterMark: DEFAULT_OBJECT_HIGH_WATER_MARK };
+var getReadableMethods = ({ subprocessStdout, subprocess, binary, encoding, preserveNewlines }) => {
+  const onStdoutDataDone = createDeferred();
+  const onStdoutData = iterateOnSubprocessStream({
+    subprocessStdout,
+    subprocess,
+    binary,
+    shouldEncode: !binary,
+    encoding,
+    preserveNewlines
+  });
+  return {
+    read() {
+      onRead(this, onStdoutData, onStdoutDataDone);
+    },
+    onStdoutDataDone
+  };
+};
+var onRead = async (readable, onStdoutData, onStdoutDataDone) => {
+  try {
+    const { value, done } = await onStdoutData.next();
+    if (done) {
+      onStdoutDataDone.resolve();
+    } else {
+      readable.push(value);
+    }
+  } catch {
+  }
+};
+var onStdoutFinished = async ({ subprocessStdout, onStdoutDataDone, readable, subprocess, subprocessStdin }) => {
+  try {
+    await waitForSubprocessStdout(subprocessStdout);
+    await subprocess;
+    await safeWaitForSubprocessStdin(subprocessStdin);
+    await onStdoutDataDone;
+    if (readable.readable) {
+      readable.push(null);
+    }
+  } catch (error) {
+    await safeWaitForSubprocessStdin(subprocessStdin);
+    destroyOtherReadable(readable, await getPrematureCloseError(subprocess, error));
+  }
+};
+var getPrematureCloseError = async (subprocess, error) => {
+  if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+    return error;
+  }
+  try {
+    await subprocess;
+  } catch (subprocessError) {
+    return subprocessError;
+  }
+  return error;
+};
+var onReadableDestroy = async ({ subprocessStdout, subprocess, waitReadableDestroy }, error) => {
+  if (await waitForConcurrentStreams(waitReadableDestroy, subprocess)) {
+    destroyOtherReadable(subprocessStdout, error?.code === "ABORT_ERR" ? void 0 : error);
+    await subprocess;
+  }
+  throwDestroyError(error);
+};
+var destroyOtherReadable = (stream, error) => {
+  destroyOtherStream(stream, stream.readable, error);
+};
+
+// node_modules/execa/lib/convert/web.js
+import { Readable as Readable4, Writable as Writable3, Duplex as Duplex3 } from "node:stream";
+var createReadableStream = (subprocess, readableOptions) => Readable4.toWeb(subprocess.readable(readableOptions));
+var createWritableStream = (subprocess, writableOptions) => Writable3.toWeb(subprocess.writable(writableOptions));
+var createTransformStream = (subprocess, duplexOptions) => Duplex3.toWeb(subprocess.duplex(duplexOptions));
+
+// node_modules/execa/lib/pipe/pipe-arguments.js
+var normalizePipeArguments = ({ source, sourcePromise, boundOptions, createNested }, ...pipeArguments) => {
+  const startTime = getStartTime();
+  const {
+    destination,
+    destinationStream,
+    destinationError,
+    from,
+    unpipeSignal
+  } = getDestinationStream(boundOptions, createNested, pipeArguments);
+  const { sourceStream, sourceError } = getSourceStream(source, from);
+  const { options: sourceOptions, fileDescriptors } = SUBPROCESS_OPTIONS.get(source);
+  return {
+    source,
+    sourcePromise,
+    sourceStream,
+    sourceOptions,
+    sourceError,
+    destination,
+    destinationStream,
+    destinationError,
+    unpipeSignal,
+    fileDescriptors,
+    startTime
+  };
+};
+var getDestinationStream = (boundOptions, createNested, pipeArguments) => {
+  let destinationInfo;
+  try {
+    destinationInfo = getDestination(boundOptions, createNested, ...pipeArguments);
+  } catch (error) {
+    return { destinationError: error };
+  }
+  const { destination, pipeOptions } = destinationInfo;
+  try {
+    const { from, to: to2, unpipeSignal } = copyOptions(pipeOptions);
+    validateAbortSignal(unpipeSignal, "unpipeSignal");
+    const destinationStream = getToStream(destination, to2);
+    return {
+      destination,
+      destinationStream,
+      from,
+      unpipeSignal
+    };
+  } catch (error) {
+    abortDestination(destination, pipeArguments[0]);
+    return { destinationError: error };
+  }
+};
+var abortDestination = (destination, firstArgument) => {
+  if (destination !== firstArgument) {
+    destination.kill();
+  }
+  destination.catch(() => {
+  });
+};
+var getDestination = (boundOptions, createNested, firstArgument, ...pipeArguments) => {
+  if (Array.isArray(firstArgument)) {
+    const destination = createNested(mapDestinationArguments, boundOptions)(firstArgument, ...pipeArguments);
+    return { destination, pipeOptions: boundOptions };
+  }
+  if (typeof firstArgument === "string" || firstArgument instanceof URL || isDenoExecPath(firstArgument)) {
+    if (Object.keys(boundOptions).length > 0) {
+      throw new TypeError('Please use .pipe("file", ..., options) or .pipe(execa("file", ..., options)) instead of .pipe(options)("file", ...).');
+    }
+    const [rawFile, rawArguments, rawOptions] = normalizeParameters(firstArgument, ...pipeArguments);
+    const destination = createNested(mapDestinationArguments)(rawFile, rawArguments, rawOptions);
+    return { destination, pipeOptions: rawOptions };
+  }
+  if (SUBPROCESS_OPTIONS.has(firstArgument)) {
+    if (Object.keys(boundOptions).length > 0) {
+      throw new TypeError("Please use .pipe(options)`command` or .pipe($(options)`command`) instead of .pipe(options)($`command`).");
+    }
+    return { destination: firstArgument, pipeOptions: pipeArguments[0] };
+  }
+  throw new TypeError(`The first argument must be a template string, an options object, or an Execa subprocess: ${firstArgument}`);
+};
+var mapDestinationArguments = ({ options }) => ({
+  options: {
+    __proto__: null,
+    ...options,
+    // Piping writes to the destination's `stdin`, which is forced even if the user set another value.
+    // However, `stdin` cannot be combined with `stdio`, which is needed for `to: 'fd3'` and higher.
+    ...options.stdio === void 0 && { stdin: "pipe" },
+    piped: true
+  }
+});
+var getSourceStream = (source, from) => {
+  try {
+    const sourceStream = getFromStream(source, from);
+    return { sourceStream };
+  } catch (error) {
+    return { sourceError: error };
+  }
+};
+
+// node_modules/execa/lib/pipe/throw.js
+var handlePipeArgumentsError = ({
+  sourceStream,
+  sourceError,
+  destinationStream,
+  destinationError,
+  fileDescriptors,
+  sourceOptions,
+  startTime
+}) => {
+  const error = getPipeArgumentsError({
+    sourceStream,
+    sourceError,
+    destinationStream,
+    destinationError
+  });
+  if (error !== void 0) {
+    throw createNonCommandError({
+      error,
+      fileDescriptors,
+      sourceOptions,
+      startTime
+    });
+  }
+};
+var getPipeArgumentsError = ({ sourceStream, sourceError, destinationStream, destinationError }) => {
+  if (sourceError !== void 0 && destinationError !== void 0) {
+    return destinationError;
+  }
+  if (destinationError !== void 0) {
+    abortSourceStream(sourceStream);
+    return destinationError;
+  }
+  if (sourceError === void 0) {
+    return;
+  }
+  endDestinationStream(destinationStream);
+  return sourceError;
+};
+var createNonCommandError = ({ error, fileDescriptors, sourceOptions, startTime }) => makeEarlyError({
+  error,
+  command: PIPE_COMMAND_MESSAGE,
+  escapedCommand: PIPE_COMMAND_MESSAGE,
+  fileDescriptors,
+  options: sourceOptions,
+  startTime,
+  isSync: false
+});
+var PIPE_COMMAND_MESSAGE = "source.pipe(destination)";
+
+// node_modules/execa/lib/pipe/sequence.js
+var waitForBothSubprocesses = async (subprocessPromises) => {
+  const [
+    { status: sourceStatus, reason: sourceReason, value: sourceResult = sourceReason },
+    { status: destinationStatus, reason: destinationReason, value: destinationResult = destinationReason },
+    { reason: pipedFromReason, value: pipedFromResult = pipedFromReason }
+  ] = await subprocessPromises;
+  if (!destinationResult.pipedFrom.includes(pipedFromResult)) {
+    destinationResult.pipedFrom.push(pipedFromResult);
+  }
+  if (destinationStatus === "rejected") {
+    throw destinationResult;
+  }
+  if (sourceStatus === "rejected") {
+    throw sourceResult;
+  }
+  return destinationResult;
+};
+
+// node_modules/execa/lib/pipe/streaming.js
+import { finished as finished6 } from "node:stream/promises";
+var pipeSubprocessStream = (sourceStream, destinationStream, maxListenersController) => {
+  const mergedStream = MERGED_STREAMS.has(destinationStream) ? pipeMoreSubprocessStream(sourceStream, destinationStream) : pipeFirstSubprocessStream(sourceStream, destinationStream);
+  incrementMaxListeners(sourceStream, SOURCE_LISTENERS_PER_PIPE, maxListenersController.signal);
+  incrementMaxListeners(destinationStream, DESTINATION_LISTENERS_PER_PIPE, maxListenersController.signal);
+  cleanupMergedStreamsMap(destinationStream);
+  return mergedStream;
+};
+var pipeFirstSubprocessStream = (sourceStream, destinationStream) => {
+  const mergedStream = mergeStreams([sourceStream]);
+  addMergeSource(mergedStream, sourceStream);
+  pipeStreams(mergedStream, destinationStream, () => unpipeSourcesOnDestinationEnd(mergedStream));
+  MERGED_STREAMS.set(destinationStream, mergedStream);
+  return mergedStream;
+};
+var pipeMoreSubprocessStream = (sourceStream, destinationStream) => {
+  const mergedStream = MERGED_STREAMS.get(destinationStream);
+  mergedStream.add(sourceStream);
+  addMergeSource(mergedStream, sourceStream);
+  return mergedStream;
+};
+var MERGE_SOURCES = /* @__PURE__ */ new WeakMap();
+var SOURCE_MERGES = /* @__PURE__ */ new WeakMap();
+var addMergeSource = (mergedStream, sourceStream) => {
+  addToSetMap(MERGE_SOURCES, mergedStream, sourceStream);
+  addToSetMap(SOURCE_MERGES, sourceStream, mergedStream);
+};
+var addToSetMap = (map, key, value) => {
+  if (!map.has(key)) {
+    map.set(key, /* @__PURE__ */ new Set());
+  }
+  map.get(key).add(value);
+};
+var unpipeSubprocessStream = async (mergedStream, sourceStream) => {
+  MERGE_SOURCES.get(mergedStream)?.delete(sourceStream);
+  SOURCE_MERGES.get(sourceStream)?.delete(mergedStream);
+  await mergedStream.remove(sourceStream);
+};
+var unpipeSourcesOnDestinationEnd = async (mergedStream) => {
+  for (const sourceStream of MERGE_SOURCES.get(mergedStream)) {
+    const mergedStreams = SOURCE_MERGES.get(sourceStream);
+    mergedStreams.delete(mergedStream);
+    if (mergedStreams.size > 0) {
+      await mergedStream.remove(sourceStream);
+    }
+  }
+};
+var cleanupMergedStreamsMap = async (destinationStream) => {
+  try {
+    await finished6(destinationStream, { cleanup: true, readable: false, writable: true });
+  } catch {
+  }
+  MERGED_STREAMS.delete(destinationStream);
+};
+var MERGED_STREAMS = /* @__PURE__ */ new WeakMap();
+var SOURCE_LISTENERS_PER_PIPE = 2;
+var DESTINATION_LISTENERS_PER_PIPE = 1;
+
+// node_modules/execa/lib/pipe/abort.js
+import { aborted } from "node:util";
+var unpipeOnAbort = (unpipeSignal, unpipeContext) => unpipeSignal === void 0 ? [] : [unpipeOnSignalAbort(unpipeSignal, unpipeContext)];
+var unpipeOnSignalAbort = async (unpipeSignal, { sourceStream, mergedStream, fileDescriptors, sourceOptions, startTime }) => {
+  await aborted(unpipeSignal, sourceStream);
+  await unpipeSubprocessStream(mergedStream, sourceStream);
+  const error = new Error("Pipe canceled by `unpipeSignal` option.");
+  throw createNonCommandError({
+    error,
+    fileDescriptors,
+    sourceOptions,
+    startTime
+  });
+};
+
+// node_modules/execa/lib/pipe/setup.js
+var pipeToSubprocess = (sourceInfo, ...pipeArguments) => {
+  if (isPlainObject(pipeArguments[0])) {
+    return pipeToSubprocess.bind(void 0, {
+      ...sourceInfo,
+      boundOptions: { ...sourceInfo.boundOptions, ...pipeArguments[0] }
+    });
+  }
+  if (sourceInfo.source === void 0) {
+    return sourceInfo.sourcePromise;
+  }
+  const { destination, ...normalizedInfo } = normalizePipeArguments(sourceInfo, ...pipeArguments);
+  const pipeFailureController = new AbortController();
+  const promise = handlePipePromise({ ...normalizedInfo, destination, pipeFailureController });
+  promise.pipe = pipeToSubprocess.bind(void 0, {
+    ...sourceInfo,
+    source: destination,
+    sourcePromise: promise,
+    boundOptions: {}
+  });
+  forwardDestinationMethods(promise, destination, pipeFailureController.signal);
+  return promise;
+};
+var forwardDestinationMethods = (promise, destination, pipeFailureSignal) => {
+  if (destination === void 0) {
+    return;
+  }
+  forwardReadableMethods(promise, destination);
+  forwardIpcMethods(promise, destination, pipeFailureSignal);
+};
+var forwardReadableMethods = (promise, destination) => {
+  const subprocessOptions = SUBPROCESS_OPTIONS.get(destination);
+  SUBPROCESS_OPTIONS.set(promise, subprocessOptions);
+  promise.stdio = destination.stdio;
+  promise.all = destination.all;
+  const { options: { encoding } } = subprocessOptions;
+  const concurrentStreams = initializeConcurrentStreams();
+  promise[Symbol.asyncIterator] = createIterable.bind(void 0, promise, encoding, {});
+  promise.iterable = createIterable.bind(void 0, promise, encoding);
+  promise.readable = createPipeReadable.bind(void 0, promise, {
+    subprocess: promise,
+    concurrentStreams,
+    encoding
+  });
+  promise.readableStream = createReadableStream.bind(void 0, promise);
+  forwardAll(promise, destination);
+};
+var forwardAll = (promise, destination) => {
+  if (destination.all === void 0) {
+    promise.all = void 0;
+    return;
+  }
+  Object.defineProperty(promise, "all", {
+    get() {
+      setAllProperty(promise, destination.all);
+      const all = promise.readable({ from: "all" });
+      all.on("error", () => {
+      });
+      setAllProperty(promise, all);
+      return all;
+    },
+    enumerable: true,
+    configurable: true
+  });
+};
+var setAllProperty = (promise, value) => {
+  Object.defineProperty(promise, "all", {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  });
+};
+var createPipeReadable = (promise, readableOptions, ...arguments_) => {
+  const readable = createReadable(readableOptions, ...arguments_);
+  destroyOnPipeFailure(promise, readable);
+  return readable;
+};
+var destroyOnPipeFailure = async (promise, readable) => {
+  try {
+    await promise;
+  } catch (error) {
+    readable.destroy(error);
+  }
+};
+var forwardIpcMethods = (promise, destination, pipeFailureSignal) => {
+  promise.sendMessage = destination.sendMessage;
+  promise.getOneMessage = getOnePipeMessage.bind(void 0, destination, pipeFailureSignal);
+  promise.getEachMessage = getEachPipeMessage.bind(void 0, promise, destination, pipeFailureSignal);
+};
+var getOnePipeMessage = (destination, pipeFailureSignal, ...arguments_) => {
+  const controller = new AbortController();
+  const messagePromise = destination.getOneMessage(...addPipeOptions(arguments_, controller.signal, internalGetOneMessageOptions));
+  return waitForOnePipeMessage(pipeFailureSignal, messagePromise, controller);
+};
+var waitForOnePipeMessage = async (pipeFailureSignal, messagePromise, controller) => {
+  try {
+    return await Promise.race([messagePromise, getSignalRejection(pipeFailureSignal, controller.signal)]);
+  } finally {
+    controller.abort();
+  }
+};
+var getSignalRejection = (signal, listenerSignal) => new Promise((_2, reject) => {
+  if (signal.aborted) {
+    reject(signal.reason);
+    return;
+  }
+  signal.addEventListener("abort", () => {
+    reject(signal.reason);
+  }, { once: true, signal: listenerSignal });
+});
+var getEachPipeMessage = (promise, destination, pipeFailureSignal, ...arguments_) => {
+  const controller = new AbortController();
+  const iterator = destination.getEachMessage(...addPipeOptions(arguments_, controller.signal, internalGetEachMessageOptions));
+  abortOnSignal(pipeFailureSignal, controller);
+  return iterateOnPipeMessages(promise, iterator, controller);
+};
+var iterateOnPipeMessages = async function* (promise, iterator, controller) {
+  try {
+    yield* iterator;
+  } finally {
+    controller.abort();
+    await promise;
+  }
+};
+var addPipeOptions = (arguments_, signal, internalOptionsSymbol) => {
+  if (arguments_[0] === null) {
+    return arguments_;
+  }
+  const [options] = arguments_;
+  return [{ ...options, [internalOptionsSymbol]: { signal, shouldAwait: false } }];
+};
+var abortOnSignal = (signal, controller) => {
+  if (signal.aborted) {
+    controller.abort();
+    return;
+  }
+  signal.addEventListener("abort", () => {
+    controller.abort();
+  }, { once: true, signal: controller.signal });
+};
+var handlePipePromise = async ({
+  source,
+  sourcePromise,
+  sourceStream,
+  sourceOptions,
+  sourceError,
+  destination,
+  destinationStream,
+  destinationError,
+  unpipeSignal,
+  fileDescriptors,
+  startTime,
+  pipeFailureController
+}) => {
+  const maxListenersController = new AbortController();
+  try {
+    const subprocessPromises = getSubprocessPromises(sourcePromise, destination, source);
+    handlePipeArgumentsError({
+      sourceStream,
+      sourceError,
+      destinationStream,
+      destinationError,
+      fileDescriptors,
+      sourceOptions,
+      startTime
+    });
+    const mergedStream = pipeSubprocessStream(sourceStream, destinationStream, maxListenersController);
+    return await Promise.race([
+      waitForBothSubprocesses(subprocessPromises),
+      ...unpipeOnAbort(unpipeSignal, {
+        sourceStream,
+        mergedStream,
+        sourceOptions,
+        fileDescriptors,
+        startTime
+      })
+    ]);
+  } catch (error) {
+    pipeFailureController.abort(error);
+    throw error;
+  } finally {
+    maxListenersController.abort();
+  }
+};
+var getSubprocessPromises = (sourcePromise, destination, source) => Promise.allSettled([sourcePromise, destination, source]);
+
+// node_modules/execa/lib/io/contents.js
+import { setImmediate } from "node:timers/promises";
+var getStreamOutput = async ({ stream, onStreamEnd, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline2, allFds, verboseInfo, streamInfo }) => {
+  const logPromise = logOutputAsync({
+    stream,
+    onStreamEnd,
+    fdNumber,
+    encoding,
+    allMixed,
+    verboseInfo,
+    streamInfo
+  });
+  if (!buffer) {
+    await Promise.all([resumeStream(stream), logPromise]);
+    return;
+  }
+  const stripFinalNewlineValue = getStripFinalNewline(stripFinalNewline2, fdNumber, allFds);
+  const iterable = iterateForResult({
+    stream,
+    onStreamEnd,
+    lines,
+    encoding,
+    stripFinalNewline: stripFinalNewlineValue,
+    allMixed
+  });
+  const [output] = await Promise.all([
+    getStreamContents2({
+      stream,
+      iterable,
+      fdNumber,
+      encoding,
+      maxBuffer,
+      lines
+    }),
+    logPromise
+  ]);
+  return output;
+};
+var logOutputAsync = async ({ stream, onStreamEnd, fdNumber, encoding, allMixed, verboseInfo, streamInfo: { fileDescriptors } }) => {
+  if (!shouldLogOutput({
+    stdioItems: fileDescriptors[fdNumber]?.stdioItems,
+    encoding,
+    verboseInfo,
+    fdNumber
+  })) {
+    return;
+  }
+  const linesIterable = iterateForResult({
+    stream,
+    onStreamEnd,
+    lines: true,
+    encoding,
+    stripFinalNewline: true,
+    allMixed
+  });
+  await logLines(linesIterable, stream, fdNumber, verboseInfo);
+};
+var resumeStream = async (stream) => {
+  await setImmediate();
+  if (stream.readableFlowing === null) {
+    stream.resume();
+  }
+};
+var getStreamContents2 = async ({ stream, stream: { readableObjectMode }, iterable, fdNumber, encoding, maxBuffer, lines }) => {
+  try {
+    if (readableObjectMode || lines) {
+      return await getStreamAsArray(iterable, { maxBuffer });
+    }
+    return encoding === "buffer" ? new Uint8Array(await getStreamAsArrayBuffer(iterable, { maxBuffer })) : await getStreamAsString(iterable, { maxBuffer });
+  } catch (error) {
+    return handleBufferedData(handleMaxBuffer({
+      error,
+      stream,
+      readableObjectMode,
+      lines,
+      encoding,
+      fdNumber
+    }));
+  }
+};
+var getBufferedData = async (streamPromise) => {
+  try {
+    return await streamPromise;
+  } catch (error) {
+    return handleBufferedData(error);
+  }
+};
+var handleBufferedData = (error) => isArrayBuffer(error?.bufferedData) ? new Uint8Array(error.bufferedData) : error?.bufferedData;
+
+// node_modules/execa/lib/resolve/stdio.js
+var waitForStdioStreams = ({ subprocess, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline2, verboseInfo, streamInfo }) => subprocess.stdio.map((stream, fdNumber) => waitForSubprocessStream({
+  stream,
+  fdNumber,
+  encoding,
+  buffer: buffer[fdNumber],
+  maxBuffer: maxBuffer[fdNumber],
+  lines: lines[fdNumber],
+  allMixed: false,
+  stripFinalNewline: stripFinalNewline2,
+  verboseInfo,
+  streamInfo
+}));
+var waitForSubprocessStream = async ({ stream, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline2, allFds, verboseInfo, streamInfo }) => {
+  if (!stream) {
+    return;
+  }
+  const onStreamEnd = waitForStream(stream, fdNumber, streamInfo);
+  if (isInputFileDescriptor(streamInfo, fdNumber)) {
+    await onStreamEnd;
+    return;
+  }
+  const [output] = await Promise.all([
+    getStreamOutput({
+      stream,
+      onStreamEnd,
+      fdNumber,
+      encoding,
+      buffer,
+      maxBuffer,
+      lines,
+      allMixed,
+      stripFinalNewline: stripFinalNewline2,
+      allFds,
+      verboseInfo,
+      streamInfo
+    }),
+    onStreamEnd
+  ]);
+  return output;
+};
+
+// node_modules/execa/lib/resolve/all-async.js
+var makeAllStream = ({ stdout, stderr }, { all }) => {
+  if (!all) {
+    return;
+  }
+  const fileDescriptors = [[stdout, 1], [stderr, 2]].filter(([stream]) => stream);
+  return fileDescriptors.length === 0 ? void 0 : setAllStream(mergeStreams(fileDescriptors.map(([stream]) => stream)));
+};
+var getAllFds = ({ stdout, stderr }, [, bufferStdout, bufferStderr]) => [
+  ...stdout !== null && bufferStdout ? [1] : [],
+  ...stderr !== null && bufferStderr ? [2] : []
+];
+var waitForAllStream = ({ subprocess, all, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline2, verboseInfo, streamInfo }) => {
+  const { stream, buffer: bufferAll, drainedStream } = getAllStream(subprocess, all, buffer);
+  return Promise.all([
+    waitForSubprocessStream({
+      stream,
+      buffer: bufferAll,
+      fdNumber: "all",
+      encoding,
+      maxBuffer: maxBuffer[1] + maxBuffer[2],
+      lines: lines[1] || lines[2],
+      allFds: getAllFds(subprocess, buffer),
+      // A single buffered descriptor keeps its own object mode, even when the merged stream has mixed modes.
+      allMixed: stream === all && getAllMixed(subprocess, all),
+      stripFinalNewline: stripFinalNewline2,
+      verboseInfo,
+      streamInfo
+    }),
+    // When only one of the two file descriptors is buffered, its stream is read instead of the merged one.
+    // The merged one is then drained, otherwise it would apply backpressure on that file descriptor and hang the subprocess.
+    drainedStream === void 0 ? void 0 : resumeStream(drainedStream)
+  ]).then(([output]) => output);
+};
+var getAllStream = ({ stdout, stderr }, all, [, bufferStdout, bufferStderr]) => {
+  const buffer = bufferStdout || bufferStderr;
+  if (!buffer) {
+    return { stream: all, buffer };
+  }
+  if (!all) {
+    return { stream: void 0, buffer };
+  }
+  if (!bufferStdout) {
+    return { stream: stderr, buffer, drainedStream: all };
+  }
+  return bufferStderr ? { stream: all, buffer } : { stream: stdout, buffer, drainedStream: all };
+};
+var getAllMixed = ({ stdout, stderr }, all) => all && stdout && stderr && stdout.readableObjectMode !== stderr.readableObjectMode;
+
+// node_modules/execa/lib/resolve/wait-subprocess.js
+import { once as once8 } from "node:events";
+
+// node_modules/execa/lib/verbose/ipc.js
+var shouldLogIpc = (verboseInfo) => isFullVerbose(verboseInfo, "ipc");
+var logIpcOutput = (message, verboseInfo) => {
+  const verboseMessage = serializeVerboseMessage(message);
+  verboseLog({
+    type: "ipc",
+    verboseMessage,
+    fdNumber: "ipc",
+    verboseInfo
+  });
+};
+
+// node_modules/execa/lib/ipc/buffer-messages.js
+var waitForIpcOutput = async ({
+  subprocess,
+  buffer: bufferArray,
+  maxBuffer: maxBufferArray,
+  ipc,
+  ipcOutput,
+  verboseInfo
+}) => {
+  if (!ipc) {
+    return ipcOutput;
+  }
+  const isVerbose2 = shouldLogIpc(verboseInfo);
+  const buffer = getFdSpecificValue(bufferArray, "ipc");
+  const maxBuffer = getFdSpecificValue(maxBufferArray, "ipc");
+  const logErrors = [];
+  for await (const message of loopOnMessages({
+    anyProcess: subprocess,
+    channel: subprocess.channel,
+    isSubprocess: false,
+    ipc,
+    shouldAwait: false,
+    reference: true
+  })) {
+    if (buffer) {
+      checkIpcMaxBuffer(ipcOutput, maxBuffer);
+      ipcOutput.push(message);
+    }
+    if (isVerbose2) {
+      try {
+        logIpcOutput(message, verboseInfo);
+      } catch (error) {
+        logErrors.push(error);
+      }
+    }
+  }
+  if (logErrors.length > 0) {
+    throw logErrors[0];
+  }
+  return ipcOutput;
+};
+var getBufferedIpcOutput = async (ipcOutputPromise, ipcOutput) => {
+  await Promise.allSettled([ipcOutputPromise]);
+  return ipcOutput;
+};
+
+// node_modules/execa/lib/resolve/wait-subprocess.js
+var waitForSubprocessResult = async ({
+  subprocess,
+  kill,
+  all,
+  options: {
+    encoding,
+    buffer,
+    maxBuffer,
+    lines,
+    timeoutDuration: timeout2,
+    cancelSignal,
+    gracefulCancel,
+    forceKillAfterDelay,
+    stripFinalNewline: stripFinalNewline2,
+    ipc,
+    ipcInput
+  },
+  context,
+  verboseInfo,
+  fileDescriptors,
+  originalStreams,
+  onInternalError,
+  controller
+}) => {
+  const exitPromise = waitForExit(subprocess, context);
+  const streamInfo = {
+    originalStreams,
+    fileDescriptors,
+    subprocess,
+    exitPromise,
+    propagating: false
+  };
+  const stdioPromises = waitForStdioStreams({
+    subprocess,
+    encoding,
+    buffer,
+    maxBuffer,
+    lines,
+    stripFinalNewline: stripFinalNewline2,
+    verboseInfo,
+    streamInfo
+  });
+  const allPromise = waitForAllStream({
+    subprocess,
+    all,
+    encoding,
+    buffer,
+    maxBuffer,
+    lines,
+    stripFinalNewline: stripFinalNewline2,
+    verboseInfo,
+    streamInfo
+  });
+  const ipcOutput = [];
+  const ipcOutputPromise = waitForIpcOutput({
+    subprocess,
+    buffer,
+    maxBuffer,
+    ipc,
+    ipcOutput,
+    verboseInfo
+  });
+  const originalPromises = waitForOriginalStreams(originalStreams, subprocess, streamInfo);
+  const customStreamsEndPromises = waitForCustomStreamsEnd(fileDescriptors, streamInfo);
+  try {
+    return await Promise.race([
+      Promise.all([
+        {},
+        waitForSuccessfulExit(exitPromise),
+        Promise.all(stdioPromises),
+        allPromise,
+        ipcOutputPromise,
+        sendIpcInput(subprocess, ipcInput, ipc),
+        ...originalPromises,
+        ...customStreamsEndPromises
+      ]),
+      onInternalError,
+      throwOnSubprocessError(subprocess, controller),
+      ...throwOnTimeout(kill, timeout2, context, controller),
+      ...throwOnCancel({
+        kill,
+        cancelSignal,
+        gracefulCancel,
+        context,
+        controller
+      }),
+      ...throwOnGracefulCancel({
+        subprocess,
+        kill,
+        cancelSignal,
+        gracefulCancel,
+        forceKillAfterDelay,
+        context,
+        controller
+      })
+    ]);
+  } catch (error) {
+    context.terminationReason ??= "other";
+    if (error instanceof MaxBufferError) {
+      kill();
+    }
+    return Promise.all([
+      { error },
+      exitPromise,
+      Promise.all(stdioPromises.map((stdioPromise) => getBufferedData(stdioPromise))),
+      getBufferedData(allPromise),
+      getBufferedIpcOutput(ipcOutputPromise, ipcOutput),
+      Promise.allSettled(originalPromises),
+      Promise.allSettled(customStreamsEndPromises)
+    ]);
+  }
+};
+var waitForOriginalStreams = (originalStreams, subprocess, streamInfo) => originalStreams.map((stream, fdNumber) => stream === subprocess.stdio[fdNumber] ? void 0 : waitForStream(stream, fdNumber, streamInfo));
+var waitForCustomStreamsEnd = (fileDescriptors, streamInfo) => fileDescriptors.flatMap(({ stdioItems, direction }, fdNumber) => stdioItems.filter(({ value, stream = value }) => isStream(stream, { checkOpen: false }) && !isStandardStream(stream)).map(({ type, value, stream = value }) => waitForStream(stream, fdNumber, streamInfo, {
+  isSameDirection: TRANSFORM_TYPES.has(type),
+  stopOnExit: type === "native",
+  // Output streams are destinations which are handed back to the user: waiting for their readable side would mean waiting for the user to consume them.
+  readable: direction !== "output" || TRANSFORM_TYPES.has(type)
+})));
+var throwOnSubprocessError = async (subprocess, { signal }) => {
+  const [error] = await once8(subprocess, "error", { signal });
+  throw error;
+};
+
+// node_modules/execa/lib/convert/writable.js
+import { Writable as Writable4 } from "node:stream";
+import { callbackify as callbackify4 } from "node:util";
+var createWritable = ({ subprocess, concurrentStreams }, options) => {
+  const { to: to2 } = copyOptions(options);
+  const subprocessStdin = getToStream(subprocess, to2);
+  const { waitWritableFinal, waitWritableDestroy } = addWritableConcurrentStreams(concurrentStreams, subprocessStdin);
+  const writable = new Writable4({
+    ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
+    destroy: callbackify4(onWritableDestroy.bind(void 0, {
+      subprocessStdin,
+      subprocess,
+      waitWritableFinal,
+      waitWritableDestroy
+    })),
+    highWaterMark: subprocessStdin.writableHighWaterMark,
+    objectMode: subprocessStdin.writableObjectMode
+  });
+  onStdinFinished(subprocessStdin, writable, void 0, subprocess);
+  return writable;
+};
+var addWritableConcurrentStreams = (concurrentStreams, subprocessStdin) => {
+  const waitWritableFinal = addConcurrentStream(concurrentStreams, subprocessStdin, "writableFinal");
+  const waitWritableDestroy = addConcurrentStream(concurrentStreams, subprocessStdin, "writableDestroy");
+  return { waitWritableFinal, waitWritableDestroy };
+};
+var getWritableMethods = (subprocessStdin, subprocess, waitWritableFinal) => ({
+  write: onWrite.bind(void 0, subprocessStdin),
+  final: callbackify4(onWritableFinal.bind(void 0, subprocessStdin, subprocess, waitWritableFinal))
+});
+var onWrite = (subprocessStdin, chunk, encoding, done) => {
+  if (subprocessStdin.write(chunk, encoding)) {
+    done();
+  } else {
+    subprocessStdin.once("drain", done);
+  }
+};
+var onWritableFinal = async (subprocessStdin, subprocess, waitWritableFinal) => {
+  if (!await waitForConcurrentStreams(waitWritableFinal, subprocess)) {
+    return;
+  }
+  if (subprocessStdin.writable) {
+    subprocessStdin.end();
+  }
+  await subprocess;
+};
+var onStdinFinished = async (subprocessStdin, writable, subprocessStdout, subprocess) => {
+  try {
+    await waitForSubprocessStdin(subprocessStdin);
+    await subprocess;
+    if (writable.writable) {
+      writable.end();
+    }
+  } catch (error) {
+    await safeWaitForSubprocessStdout(subprocessStdout);
+    destroyOtherStream(writable, !writable.writableFinished, await getSubprocessError(subprocess, error));
+  }
+};
+var getSubprocessError = async (subprocess, error) => {
+  if (!shouldUseSubprocessError(error)) {
+    return error;
+  }
+  try {
+    await subprocess;
+  } catch (subprocessError) {
+    return subprocessError;
+  }
+  return error;
+};
+var shouldUseSubprocessError = (error) => error === void 0 || isStreamAbort(error) || error.code === "EPIPE";
+var onWritableDestroy = async ({ subprocessStdin, subprocess, waitWritableFinal, waitWritableDestroy }, error) => {
+  await waitForConcurrentStreams(waitWritableFinal, subprocess);
+  if (await waitForConcurrentStreams(waitWritableDestroy, subprocess)) {
+    destroyOtherWritable(subprocessStdin, error);
+    await subprocess;
+  }
+  throwDestroyError(error);
+};
+var destroyOtherWritable = (stream, error) => {
+  destroyOtherStream(stream, stream.writable, error);
+};
+
+// node_modules/execa/lib/convert/duplex.js
+import { Duplex as Duplex4 } from "node:stream";
+import { callbackify as callbackify5 } from "node:util";
+var createDuplex = ({ subprocess, concurrentStreams, encoding }, options) => {
+  const { from, to: to2, binary: binaryOption = true, preserveNewlines = true } = copyOptions(options);
+  checkBooleanOption(binaryOption, "binary");
+  checkBooleanOption(preserveNewlines, "preserveNewlines");
+  const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
+  const subprocessStdout = getFromStream(subprocess, from);
+  const subprocessStdin = getToStream(subprocess, to2);
+  const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
+  const { waitWritableFinal, waitWritableDestroy } = addWritableConcurrentStreams(concurrentStreams, subprocessStdin);
+  const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary);
+  const { read, onStdoutDataDone } = getReadableMethods({
+    subprocessStdout,
+    subprocess,
+    binary,
+    encoding,
+    preserveNewlines
+  });
+  const duplex = new Duplex4({
+    read,
+    ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
+    destroy: callbackify5(onDuplexDestroy.bind(void 0, {
+      subprocessStdout,
+      subprocessStdin,
+      subprocess,
+      waitReadableDestroy,
+      waitWritableFinal,
+      waitWritableDestroy
+    })),
+    readableHighWaterMark,
+    writableHighWaterMark: subprocessStdin.writableHighWaterMark,
+    readableObjectMode,
+    writableObjectMode: subprocessStdin.writableObjectMode,
+    encoding: readableEncoding
+  });
+  onStdoutFinished({
+    subprocessStdout,
+    onStdoutDataDone,
+    readable: duplex,
+    subprocess,
+    subprocessStdin
+  });
+  onStdinFinished(subprocessStdin, duplex, subprocessStdout, subprocess);
+  return duplex;
+};
+var onDuplexDestroy = async ({ subprocessStdout, subprocessStdin, subprocess, waitReadableDestroy, waitWritableFinal, waitWritableDestroy }, error) => {
+  await Promise.all([
+    onReadableDestroy({ subprocessStdout, subprocess, waitReadableDestroy }, error),
+    onWritableDestroy({
+      subprocessStdin,
+      subprocess,
+      waitWritableFinal,
+      waitWritableDestroy
+    }, error)
+  ]);
+};
+
+// node_modules/execa/lib/convert/add.js
+var addConvertedStreams = (subprocess, { encoding }) => {
+  const concurrentStreams = initializeConcurrentStreams();
+  subprocess.readable = createReadable.bind(void 0, { subprocess, concurrentStreams, encoding });
+  subprocess.writable = createWritable.bind(void 0, { subprocess, concurrentStreams });
+  subprocess.duplex = createDuplex.bind(void 0, { subprocess, concurrentStreams, encoding });
+  subprocess.readableStream = createReadableStream.bind(void 0, subprocess);
+  subprocess.writableStream = createWritableStream.bind(void 0, subprocess);
+  subprocess.transformStream = createTransformStream.bind(void 0, subprocess);
+  subprocess.iterable = createIterable.bind(void 0, subprocess, encoding);
+  subprocess[Symbol.asyncIterator] = createIterable.bind(void 0, subprocess, encoding, {});
+};
+
+// node_modules/execa/lib/methods/promise.js
+var mergePromise = (promise, properties) => Object.assign(promise, properties);
+
+// node_modules/execa/lib/methods/main-async.js
+var execaCoreAsync = (rawFile, rawArguments, rawOptions, createNested) => {
+  const { file, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleAsyncArguments(rawFile, rawArguments, rawOptions);
+  const { subprocess: nodeChildProcess, promise, kill, all, convertedStreams } = spawnSubprocessAsync({
+    file,
+    commandArguments,
+    options,
+    startTime,
+    verboseInfo,
+    command: command2,
+    escapedCommand,
+    fileDescriptors
+  });
+  const subprocess = getSubprocessPromise({
+    promise,
+    nodeChildProcess,
+    kill,
+    all,
+    convertedStreams,
+    options
+  });
+  subprocess.pipe = pipeToSubprocess.bind(void 0, {
+    source: subprocess,
+    sourcePromise: promise,
+    boundOptions: {},
+    createNested
+  });
+  SUBPROCESS_OPTIONS.set(subprocess, { options, fileDescriptors });
+  return subprocess;
+};
+var handleAsyncArguments = (rawFile, rawArguments, rawOptions) => {
+  const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
+  const { file, commandArguments, options: normalizedOptions } = normalizeOptions(rawFile, rawArguments, rawOptions);
+  const options = handleAsyncOptions(normalizedOptions);
+  const fileDescriptors = handleStdioAsync(options, verboseInfo);
+  return {
+    file,
+    commandArguments,
+    command: command2,
+    escapedCommand,
+    startTime,
+    verboseInfo,
+    options,
+    fileDescriptors
+  };
+};
+var handleAsyncOptions = ({ timeout: timeout2, signal, ...options }) => ({ __proto__: null, ...options, timeoutDuration: timeout2 });
+var spawnSubprocessAsync = ({ file, commandArguments, options, startTime, verboseInfo, command: command2, escapedCommand, fileDescriptors }) => {
+  let subprocess;
+  try {
+    subprocess = spawn(...concatenateShell(file, commandArguments, getSpawnOptions(options)));
+  } catch (error) {
+    return handleEarlyError({
+      error,
+      command: command2,
+      escapedCommand,
+      fileDescriptors,
+      options,
+      startTime,
+      verboseInfo
+    });
+  }
+  if (subprocess.stdio === void 0) {
+    return handleEarlyError({
+      error: once9(subprocess, "error").then(([error]) => error),
+      command: command2,
+      escapedCommand,
+      fileDescriptors,
+      options,
+      startTime,
+      verboseInfo
+    });
+  }
+  const controller = new AbortController();
+  setMaxListeners(Infinity, controller.signal);
+  const originalStreams = [...subprocess.stdio];
+  pipeOutputAsync(subprocess, fileDescriptors, controller);
+  setIpcSubprocessOptions(subprocess, options);
+  const context = {};
+  const onInternalError = createDeferred();
+  const kill = subprocessKill.bind(void 0, {
+    kill: getKillFunction(subprocess, options),
+    options,
+    onInternalError,
+    context,
+    controller
+  });
+  cleanupOnExit(kill, options, controller);
+  const all = makeAllStream(subprocess, options);
+  const promise = handlePromise({
+    subprocess,
+    kill,
+    all,
+    options,
+    startTime,
+    verboseInfo,
+    fileDescriptors,
+    originalStreams,
+    command: command2,
+    escapedCommand,
+    context,
+    onInternalError,
+    controller
+  });
+  return {
+    subprocess,
+    promise,
+    kill,
+    all
+  };
+};
+var getSubprocessPromise = ({ promise, nodeChildProcess, kill, all, convertedStreams, options }) => {
+  const subprocess = mergePromise(promise, getSubprocessProperties(nodeChildProcess, all));
+  subprocess.kill = kill ?? subprocess.kill;
+  if (convertedStreams === void 0) {
+    addConvertedStreams(subprocess, options);
+  } else {
+    Object.assign(subprocess, convertedStreams);
+  }
+  addIpcMethods(subprocess, nodeChildProcess, options);
+  return subprocess;
+};
+var getSubprocessProperties = (nodeChildProcess, all) => ({
+  nodeChildProcess,
+  pid: nodeChildProcess.pid,
+  stdin: nodeChildProcess.stdin,
+  stdout: nodeChildProcess.stdout,
+  stderr: nodeChildProcess.stderr,
+  stdio: nodeChildProcess.stdio,
+  all,
+  kill: nodeChildProcess.kill.bind(nodeChildProcess)
+});
+var handlePromise = async ({ subprocess, kill, all: allStream, options, startTime, verboseInfo, fileDescriptors, originalStreams, command: command2, escapedCommand, context, onInternalError, controller }) => {
+  const [
+    errorInfo,
+    [exitCode, signal],
+    stdioResults,
+    allResult,
+    ipcOutput
+  ] = await waitForSubprocessResult({
+    subprocess,
+    kill,
+    all: allStream,
+    options,
+    context,
+    verboseInfo,
+    fileDescriptors,
+    originalStreams,
+    onInternalError,
+    controller
+  });
+  controller.abort();
+  onInternalError.resolve();
+  const stdio = stdioResults.map((stdioResult, fdNumber) => stripNewline(stdioResult, options, fdNumber));
+  const all = stripNewline(allResult, options, "all", getAllFds(subprocess, options.buffer));
+  const result = getAsyncResult({
+    errorInfo,
+    exitCode,
+    signal,
+    stdio,
+    all,
+    ipcOutput,
+    context,
+    options,
+    command: command2,
+    escapedCommand,
+    startTime
+  });
+  return handleResult(result, verboseInfo, options);
+};
+var getAsyncResult = ({ errorInfo, exitCode, signal, stdio, all, ipcOutput, context, options, command: command2, escapedCommand, startTime }) => Object.hasOwn(errorInfo, "error") ? makeError({
+  error: errorInfo.error,
+  command: command2,
+  escapedCommand,
+  timedOut: context.terminationReason === "timeout",
+  isCanceled: context.terminationReason === "cancel" || context.terminationReason === "gracefulCancel",
+  isGracefullyCanceled: context.terminationReason === "gracefulCancel",
+  isMaxBuffer: errorInfo.error instanceof MaxBufferError,
+  isForcefullyTerminated: context.isForcefullyTerminated,
+  exitCode,
+  signal,
+  stdio,
+  all,
+  ipcOutput,
+  options,
+  startTime,
+  isSync: false
+}) : makeSuccessResult({
+  command: command2,
+  escapedCommand,
+  stdio,
+  all,
+  ipcOutput,
+  options,
+  startTime
+});
+
+// node_modules/execa/lib/methods/bind.js
+var mergeOptions = (boundOptions, options) => {
+  const safeBoundOptions = { __proto__: null, ...boundOptions };
+  const mergedOptions = Object.fromEntries(Object.entries(options).map(([optionName, optionValue]) => [
+    optionName,
+    mergeOption(optionName, safeBoundOptions[optionName], optionValue)
+  ]));
+  return { __proto__: null, ...safeBoundOptions, ...mergedOptions };
+};
+var mergeOption = (optionName, boundOptionValue, optionValue) => DEEP_OPTIONS.has(optionName) && isPlainObject(boundOptionValue) && isPlainObject(optionValue) ? { ...boundOptionValue, ...optionValue } : optionValue;
+var DEEP_OPTIONS = /* @__PURE__ */ new Set(["env", ...FD_SPECIFIC_OPTIONS]);
+
+// node_modules/execa/lib/methods/create.js
+var createExeca = (mapArguments, boundOptions, deepOptions, setBoundExeca) => {
+  const createNested = (mapArguments2, boundOptions2, setBoundExeca2) => createExeca(mapArguments2, boundOptions2, deepOptions, setBoundExeca2);
+  const boundExeca = (...execaArguments) => callBoundExeca({
+    mapArguments,
+    deepOptions,
+    boundOptions,
+    setBoundExeca,
+    createNested
+  }, ...execaArguments);
+  if (setBoundExeca !== void 0) {
+    setBoundExeca(boundExeca, createNested, boundOptions);
+  }
+  return boundExeca;
+};
+var callBoundExeca = ({ mapArguments, deepOptions = {}, boundOptions = {}, setBoundExeca, createNested }, firstArgument, ...nextArguments) => {
+  if (isPlainObject(firstArgument)) {
+    return createNested(mapArguments, mergeOptions(boundOptions, firstArgument), setBoundExeca);
+  }
+  const { file, commandArguments, options, isSync } = parseArguments({
+    mapArguments,
+    firstArgument,
+    nextArguments,
+    deepOptions,
+    boundOptions
+  });
+  return isSync ? execaCoreSync(file, commandArguments, options) : execaCoreAsync(file, commandArguments, options, createNested);
+};
+var parseArguments = ({ mapArguments, firstArgument, nextArguments, deepOptions, boundOptions }) => {
+  const callArguments = isTemplateString(firstArgument) ? parseTemplates(firstArgument, nextArguments) : [firstArgument, ...nextArguments];
+  const [initialFile, initialArguments, initialOptions] = normalizeParameters(...callArguments);
+  const mergedOptions = mergeOptions(mergeOptions(deepOptions, boundOptions), initialOptions);
+  for (const [optionName, optionValue] of Object.entries(deepOptions)) {
+    if (mergedOptions[optionName] === void 0) {
+      mergedOptions[optionName] = optionValue;
+    }
+  }
+  const {
+    options = mergedOptions,
+    isSync = false
+  } = { __proto__: null, ...mapArguments({ options: mergedOptions }) };
+  return {
+    file: initialFile,
+    commandArguments: initialArguments,
+    options,
+    isSync
+  };
+};
+
+// node_modules/execa/lib/methods/script.js
+var setScriptSync = (boundExeca, createNested, boundOptions) => {
+  boundExeca.sync = createNested(mapScriptSync, boundOptions);
+  boundExeca.s = boundExeca.sync;
+};
+var mapScriptAsync = ({ options }) => getScriptOptions(options);
+var mapScriptSync = ({ options }) => ({ ...getScriptOptions(options), isSync: true });
+var getScriptOptions = (options) => ({ options: { __proto__: null, ...options, ...getScriptStdinOption(options) } });
+var getScriptStdinOption = ({ stdin = "inherit", input, inputFile, stdio }) => input === void 0 && inputFile === void 0 && stdio === void 0 ? { stdin } : {};
+var deepScriptOptions = { preferLocal: true };
+
+// node_modules/execa/index.js
+var execa = createExeca(() => ({}));
+var execaSync = createExeca(() => ({ isSync: true }));
+var execaNode = createExeca(mapNode);
+var $ = createExeca(mapScriptAsync, {}, deepScriptOptions, setScriptSync);
+var {
+  sendMessage: sendMessage2,
+  getOneMessage: getOneMessage2,
+  getEachMessage: getEachMessage2,
+  getCancelSignal: getCancelSignal2
+} = getIpcExport();
+
+// node_modules/@zukhruf/process/dist/error-code.js
+function errorCode(error) {
+  return Reflect.get(Object(error), "code");
+}
+
+// node_modules/@zukhruf/process/dist/file.js
+import { constants as constants4 } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { delimiter, join as join2, resolve } from "node:path";
+async function findFile(file, env, cwd) {
+  if (file.includes("/")) {
+    const path10 = resolve(cwd, file);
+    await executable(path10);
+    return path10;
+  }
+  let refused;
+  for (const folder of (env["PATH"] ?? "").split(delimiter)) {
+    if (folder === "")
+      continue;
+    const path10 = join2(folder, file);
+    try {
+      await executable(path10);
+      return path10;
+    } catch (error) {
+      const failure = errorCode(error);
+      if (failure === "EACCES" && Error.isError(error))
+        refused ??= error;
+      else if (failure !== "ENOENT" && failure !== "ENOTDIR")
+        throw error;
+    }
+  }
+  throw refused ?? Object.assign(new Error(`${file} is not on the PATH of the environment`), {
+    code: "ENOENT"
+  });
+}
+async function executable(path10) {
+  await access(path10, constants4.X_OK);
+  if (!(await stat(path10)).isFile())
+    throw Object.assign(new Error(`${path10} is not a file`), {
+      code: "EACCES"
+    });
+}
+
+// node_modules/@zukhruf/process/dist/keeper.js
+var KEEPER = `
+kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; exit 126; }
+grace=$1; shift
+( (
+  trap '' TERM
+  exec /bin/sh -c '
+    while read -r _; do :; done <&3
+    kill -0 "$1" 2>/dev/null || exit 0
+    kill -TERM -"$1"; sleep "$2"; kill -KILL -"$1"
+  ' keeper-watcher "$$" "$grace"
+) </dev/null >/dev/null 2>&1 4>&- & )
+exec 3<&-
+exec "$@"
+`;
+var SHELL_VARIABLES = ["PWD", "SHLVL", "OLDPWD", "_"];
+function environmentFixes(env) {
+  const given = SHELL_VARIABLES.filter((name) => name in env);
+  return [
+    ...SHELL_VARIABLES.filter((name) => !(name in env)).flatMap((name) => [
+      "-u",
+      name
+    ]),
+    ...given.map((name) => `${name}=${env[name]}`)
+  ];
+}
+
+// node_modules/@zukhruf/process/dist/start-error.js
+var StartError = class extends Error {
+  name = "StartError";
+};
+
+// node_modules/@zukhruf/process/dist/started-process.js
+import { createInterface } from "node:readline";
+
+// node_modules/@zukhruf/process/dist/process-ended-error.js
+var ProcessEndedError = class extends Error {
+  name = "ProcessEndedError";
+  end;
+  /** The stderr tail of the process. */
+  stderr;
+  /** `before` says what the caller waited for, such as "it was ready". */
+  constructor(process14, end, stderr, before) {
+    const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
+    super(`${process14} ended (${how}) before ${before}${stderr === "" ? "" : `: ${stderr}`}`);
+    this.end = end;
+    this.stderr = stderr;
+  }
+};
+
+// node_modules/@zukhruf/process/dist/started-process.js
+var TAIL = 16 * 1024;
+var Output = class {
+  #lines;
+  #seen = [];
+  #reading = new Lock();
+  #stderr = "";
+  constructor(stdout, stderr) {
+    this.#lines = stdout ? createInterface({ input: stdout, crlfDelay: Infinity })[Symbol.asyncIterator]() : void 0;
+    stderr?.setEncoding("utf8");
+    stderr?.on("data", (chunk) => {
+      this.#stderr = (this.#stderr + chunk).slice(-TAIL);
+    });
+  }
+  async *lines() {
+    for (let next = 0; ; next++) {
+      const line = this.#seen[next] ?? await this.#readTo(next);
+      if (line === void 0)
+        return;
+      yield line;
+    }
+  }
+  stderrTail() {
+    return this.#stderr;
+  }
+  /**
+   * The line at `index`, undefined at the end of stdout. One reader at a time
+   * reads stdout, and a reader that waited finds the line that the reader
+   * before it read, so each line is read once and every reader gets it.
+   */
+  #readTo(index) {
+    return this.#reading.run(async () => {
+      while (this.#seen.length <= index) {
+        const next = await this.#lines?.next();
+        if (next === void 0 || next.done === true)
+          return void 0;
+        this.#seen.push(next.value);
+      }
+      return this.#seen[index];
+    }, { signal: void 0 });
+  }
+};
+var StartedProcess = class {
+  name;
+  pid;
+  stdin;
+  stdout;
+  stderr;
+  #end = new Latch();
+  #stop;
+  #output;
+  #signal;
+  constructor(child, ended, { name, stop }) {
+    this.name = name;
+    this.pid = child.pid;
+    this.stdin = child.stdin;
+    this.stdout = child.stdout;
+    this.stderr = child.stderr;
+    this.#output = child.output;
+    this.#signal = child.signal;
+    void ended.then((end) => this.#end.open(end));
+    this.#stop = stop;
+  }
+  get ended() {
+    return this.#end.wait();
+  }
+  lines() {
+    return this.#output.lines();
+  }
+  /** Resolves at the first line that `line` names; rejects when the process ends first. */
+  async ready(line) {
+    const matches = typeof line === "string" ? (seen) => seen === line : (seen) => line.test(seen);
+    for await (const seen of this.lines())
+      if (matches(seen))
+        return;
+    throw new ProcessEndedError(this.name, await this.ended, this.stderrTail(), "it was ready");
+  }
+  stderrTail() {
+    return this.#output.stderrTail();
+  }
+  signal(name, { to: to2 = "program" } = {}) {
+    return this.#signal(name, to2);
+  }
+  async stop() {
+    await this.#stop();
+    return this.ended;
+  }
+  async [Symbol.asyncDispose]() {
+    await this.stop();
+  }
+};
+
+// node_modules/@zukhruf/process/dist/stop.js
+async function stopGroup(pgid, programEnded, { grace, clock }) {
+  signalGroup(pgid, "SIGTERM");
+  signalGroup(pgid, "SIGCONT");
+  const killed = Promise.withResolvers();
+  const timer = clock.setTimeout(() => {
+    signalGroup(pgid, "SIGKILL");
+    killed.resolve();
+  }, grace);
+  const settled = new AbortController();
+  try {
+    const killedFirst = await Promise.race([
+      programEnded.then(() => false),
+      killed.promise.then(() => true)
+    ]);
+    if (killedFirst)
+      return;
+    const emptied = poll(async () => groupIsEmpty(pgid) ? true : void 0, {
+      interval: 10,
+      clock,
+      signal: settled.signal
+    }).catch((error) => {
+      if (!settled.signal.aborted)
+        throw error;
+    });
+    await Promise.race([killed.promise, emptied]);
+  } finally {
+    settled.abort();
+    clock.clearTimeout(timer);
+  }
+}
+function signalGroup(pgid, signal) {
+  try {
+    process.kill(-pgid, signal);
+    return true;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== "ESRCH" && code !== "EPERM")
+      throw error;
+    return false;
+  }
+}
+function groupIsEmpty(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return false;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "EPERM")
+      return false;
+    if (code === "ESRCH")
+      return true;
+    throw error;
+  }
+}
+
+// node_modules/@zukhruf/process/dist/launch.js
+async function runUnderKeeper(target, { input, signal, ipc }) {
+  signal?.throwIfAborted();
+  if (process.platform === "win32")
+    return runOnWindows(target, { input, signal, ipc });
+  const { subprocess } = await spawnUnderKeeper(target, signal, {
+    stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
+    ...input === void 0 ? {} : { input },
+    ipc,
+    all: true,
+    stripFinalNewline: false,
+    maxBuffer: Infinity
+  });
+  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, subprocess, signal);
+  const result = await subprocess;
+  if (signal?.aborted) {
+    await stopped?.promise;
+    throw signal.reason;
+  }
+  stopped?.[Symbol.dispose]();
+  return completedFrom(result);
+}
+async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
+  signal?.throwIfAborted();
+  const { subprocess } = await spawnUnderKeeper(target, signal, {
+    stdio: [
+      stdin,
+      stdout === "stream" ? "pipe" : stdout,
+      stderr === "stream" ? "pipe" : stderr,
+      "pipe"
+    ],
+    ipc: channel !== void 0,
+    buffer: false
+  });
+  const pid = subprocess.pid;
+  if (pid === void 0)
+    throw new StartError(`${target.name} could not start`, {
+      cause: (await subprocess).cause
+    });
+  const stop = () => stopGroup(pid, subprocess, { grace: target.grace, clock: target.clock });
+  const piped = (stream) => stream instanceof Readable5 ? stream : null;
+  const output = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
+  const kept = (stream) => stream instanceof Readable5 ? stream.pipe(new PassThrough2()) : null;
+  const streams = {
+    stdout: stdout === "stream" ? kept(subprocess.stdout) : null,
+    stderr: stderr === "stream" ? kept(subprocess.stderr) : null
+  };
+  try {
+    channel?.(subprocess.nodeChildProcess);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  const started = new StartedProcess({
+    pid,
+    stdin: subprocess.stdin instanceof Writable5 ? subprocess.stdin : null,
+    output,
+    ...streams,
+    // Node's own kill: false once Node reaped the program, and no SIGKILL
+    // timer, which execa's kill adds after a SIGTERM.
+    signal: (name, to2) => to2 === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name)
+  }, subprocess.then(endFrom), { name: target.name, stop });
+  if (signal !== void 0) {
+    const onAbort = () => void started.stop();
+    signal.addEventListener("abort", onAbort, { once: true });
+    void started.ended.then(() => signal.removeEventListener("abort", onAbort));
+  }
+  if (ready === void 0) {
+    if (signal?.aborted === true) {
+      await started.stop();
+      throw signal.reason;
+    }
+    return started;
+  }
+  try {
+    await untilAborted(ready(started), signal);
+  } catch (error) {
+    await started.stop();
+    throw signal?.aborted === true ? signal.reason : error;
+  }
+  return started;
+}
+async function spawnUnderKeeper(target, signal, options) {
+  const env = definedEnvironment(target.env);
+  const cwd = target.cwd ?? process.cwd();
+  let path10;
+  try {
+    path10 = await findFile(target.file, env, cwd);
+  } catch (cause) {
+    throw new StartError(`${target.name} could not start`, { cause });
+  }
+  signal?.throwIfAborted();
+  const subprocess = execa("/bin/sh", [
+    "-c",
+    KEEPER,
+    "keeper",
+    String(target.grace / 1e3),
+    "/usr/bin/env",
+    ...environmentFixes(env),
+    path10,
+    ...target.args
+  ], {
+    ...options,
+    env,
+    extendEnv: false,
+    cwd,
+    detached: true,
+    cleanup: false,
+    reject: false
+  });
+  subprocess.nodeChildProcess.once("exit", () => {
+    subprocess.stdio[3]?.destroy();
+  });
+  return { subprocess };
+}
+function definedEnvironment(env) {
+  return Object.fromEntries(Object.entries(env).filter((entry) => entry[1] !== void 0));
+}
+async function runOnWindows(target, { input, signal, ipc }) {
+  const result = await execa(target.file, target.args, {
+    env: definedEnvironment(target.env),
+    extendEnv: false,
+    cwd: target.cwd ?? process.cwd(),
+    stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
+    ...input === void 0 ? {} : { input },
+    ...signal === void 0 ? {} : { cancelSignal: signal },
+    ipc,
+    forceKillAfterDelay: target.grace,
+    killDescendants: true,
+    reject: false,
+    all: true,
+    stripFinalNewline: false,
+    maxBuffer: Infinity
+  });
+  if (signal?.aborted)
+    throw signal.reason;
+  const code = errorCode(result.cause);
+  if (result.failed && (code === "ENOENT" || code === "EACCES"))
+    throw new StartError(`${target.name} could not start`, {
+      cause: result.cause
+    });
+  return completedFrom(result);
+}
+function stopOnAbort3(target, pgid, programEnded, signal) {
+  const stop = Promise.withResolvers();
+  const listening = addAbortListener5(signal, () => {
+    stopGroup(pgid, programEnded, {
+      grace: target.grace,
+      clock: target.clock
+    }).then(stop.resolve, stop.reject);
+  });
+  return {
+    promise: stop.promise,
+    [Symbol.dispose]: () => listening[Symbol.dispose]()
+  };
+}
+function completedFrom(result) {
+  return {
+    ...endFrom(result),
+    stdout: result.stdout,
+    stderr: result.stderr,
+    output: result.all
+  };
+}
+function endFrom(result) {
+  return result.signal === void 0 ? { exitCode: result.exitCode ?? 0 } : { signal: result.signal };
+}
+
+// node_modules/@zukhruf/process/dist/command.js
+var Command = class {
+  file;
+  args;
+  #target;
+  constructor(file, args, options) {
+    this.file = file;
+    this.args = args;
+    this.#target = targetOf(file, args, options);
+  }
+  /** Runs the command to its end, and gives its end and its output. */
+  run({ input, signal } = {}) {
+    return runUnderKeeper(this.#target, { input, signal, ipc: false });
+  }
+  // The signature above ties the type to the options, which no runtime value proves.
+  start(options = {}) {
+    const { ready } = options;
+    return startUnderKeeper(this.#target, {
+      stdin: options.stdin ?? "pipe",
+      stdout: options.stdout ?? "pipe",
+      stderr: options.stderr ?? "pipe",
+      signal: options.signal,
+      ready: ready === void 0 ? void 0 : (started) => started.ready(ready.line),
+      channel: void 0
+    });
+  }
+};
+function targetOf(file, args, options) {
+  return {
+    file,
+    args,
+    env: options.env,
+    clock: options.clock,
+    cwd: options.cwd,
+    grace: options.grace ?? 5e3,
+    name: options.name ?? file
+  };
+}
+
+// node_modules/@zukhruf/process/dist/exit-error.js
+var ExitError = class extends Error {
+  name = "ExitError";
+  end;
+  /** The stderr tail of the run. */
+  stderr;
+  constructor(process14, ended) {
+    const end = ended.signal === void 0 ? { exitCode: ended.exitCode } : { signal: ended.signal };
+    const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
+    const stderr = (ended.stderr ?? "").slice(-TAIL);
+    super(`${process14} ended (${how})${stderr === "" ? "" : `: ${stderr}`}`);
+    this.end = end;
+    this.stderr = stderr;
+  }
+};
+
+// node_modules/@zukhruf/launchd/dist/launchctl/launchctl.js
 var NOT_PERMITTED = 1;
 var NO_SUCH_PROCESS = 3;
 var IN_PROGRESS = 36;
@@ -18461,18 +26842,21 @@ var Launchctl = class {
   // A cancel stops the wait, not the subcommand, as a cancel of the bootout
   // wait leaves launchd to finish the bootout (ADR 0004).
   #run(args, signal) {
-    const { promise, resolve, reject } = Promise.withResolvers();
-    execFile("/bin/launchctl", args, { encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error === null)
-        resolve({ exitCode: 0, stdout, stderr });
-      else if (typeof error.code === "number") {
-        resolve({ exitCode: error.code, stdout, stderr });
-      } else if (isErrno(error, "ENOENT")) {
-        reject(new LaunchdUnavailableError(error));
-      } else
-        reject(error);
+    return untilAborted(this.#answer(args), signal);
+  }
+  async #answer(args) {
+    const launchctl = new Command("/bin/launchctl", args, {
+      env: {},
+      clock: globalThis
     });
-    return untilAborted(promise, signal);
+    const run = await launchctl.run().catch((error) => {
+      if (error instanceof StartError && isErrno(error.cause, "ENOENT"))
+        throw new LaunchdUnavailableError(error);
+      throw error;
+    });
+    if (run.exitCode === void 0)
+      throw new ExitError("launchctl", run);
+    return { exitCode: run.exitCode, stdout: run.stdout, stderr: run.stderr };
   }
 };
 
@@ -18547,8 +26931,8 @@ var Launchd = class _Launchd {
   /** This user's agents: gui/<uid> when this uid owns /dev/console, else user/<uid>. The folder is Library/LaunchAgents under $HOME (ADR 0005). */
   static agents({ clock }) {
     const { uid } = userInfo();
-    const atConsole = statSync("/dev/console").uid === uid;
-    return new _Launchd(atConsole ? `gui/${uid}` : `user/${uid}`, join2(homedir(), "Library", "LaunchAgents"), clock);
+    const atConsole = statSync2("/dev/console").uid === uid;
+    return new _Launchd(atConsole ? `gui/${uid}` : `user/${uid}`, join3(homedir(), "Library", "LaunchAgents"), clock);
   }
   /** The daemons of the system domain, in /Library/LaunchDaemons. A change needs root. */
   static daemons({ clock }) {
@@ -18585,32 +26969,32 @@ var Launchd = class _Launchd {
   }
 };
 
-// node_modules/rrule-temporal/dist/src-DOMrjyRf.js
+// node_modules/rrule-temporal/dist/src-IhLL05ky.js
 var e = (e3, t2) => `Non-positive ${e3}: ${t2}`;
 var t = (e3, t2) => `Non-finite ${e3}: ${t2}`;
-var n = (e3) => `Cannot convert bigint to ${e3}`;
-var r = (e3, t2, n2, r2) => i(e3, t2) + `; must be between ${n2}-${r2}`;
-var i = (e3, t2) => `Invalid ${e3}: ${t2}`;
-function a(e3) {
+var n2 = (e3) => `Cannot convert bigint to ${e3}`;
+var r = (e3, t2, n3, r2) => i2(e3, t2) + `; must be between ${n3}-${r2}`;
+var i2 = (e3, t2) => `Invalid ${e3}: ${t2}`;
+function a2(e3) {
   return e3 === void 0 ? /* @__PURE__ */ Object.create(null) : f(e3);
 }
-function o(e3, r2 = `number`) {
-  if (typeof e3 == `bigint`) throw TypeError(n(r2));
+function o2(e3, r2 = `number`) {
+  if (typeof e3 == `bigint`) throw TypeError(n2(r2));
   if (e3 = Number(e3), !Number.isFinite(e3)) throw RangeError(t(r2, e3));
   return e3;
 }
 function s(e3, t2) {
-  return Math.trunc(o(e3, t2)) || 0;
+  return Math.trunc(o2(e3, t2)) || 0;
 }
-function c(e3, t2) {
+function c3(e3, t2) {
   return l(s(e3, t2), t2);
 }
-function l(t2, n2 = `number`) {
-  if (t2 <= 0) throw RangeError(e(n2, t2));
+function l(t2, n3 = `number`) {
+  if (t2 <= 0) throw RangeError(e(n3, t2));
   return t2;
 }
-function u(e3, t2, n2) {
-  return Math.min(Math.max(e3, t2), n2);
+function u2(e3, t2, n3) {
+  return Math.min(Math.max(e3, t2), n3);
 }
 function d(e3) {
   return e3 !== null && (typeof e3 == `object` || typeof e3 == `function`);
@@ -18619,17 +27003,17 @@ function f(e3) {
   if (!d(e3)) throw TypeError(`Invalid object`);
   return e3;
 }
-var p = i;
+var p = i2;
 var m = (e3) => `Missing ${e3}`;
-var h = (e3) => `No valid fields: ` + e3.join();
-var g = (e3, t2, n2) => i(e3, t2) + `; must be ` + Object.keys(n2).join();
+var h2 = (e3) => `No valid fields: ` + e3.join();
+var g = (e3, t2, n3) => i2(e3, t2) + `; must be ` + Object.keys(n3).join();
 var _ = (e3) => `Missing year` + (e3 ? `/era/eraYear` : ``);
 var v = `Invalid leap month`;
-var ee = (e3) => i(`Calendar`, e3);
-var te = (e3) => i(`TimeZone`, e3);
+var ee = (e3) => i2(`Calendar`, e3);
+var te = (e3) => i2(`TimeZone`, e3);
 var ne = (e3) => `Cannot parse: ${e3}`;
 var re = (e3) => `Invalid substring: ${e3}`;
-var ie = u;
+var ie = u2;
 var y = d;
 function b(e3) {
   throw RangeError(e3);
@@ -18637,57 +27021,57 @@ function b(e3) {
 function x(e3) {
   throw TypeError(e3);
 }
-function ae(e3, t2, n2, r2, i2) {
+function ae(e3, t2, n3, r2, i3) {
   return oe(t2, ((e4, t3) => {
-    let n3 = e4[t3];
-    return n3 === void 0 && x(m(t3)), n3;
-  })(e3, t2), n2, r2, i2);
+    let n4 = e4[t3];
+    return n4 === void 0 && x(m(t3)), n4;
+  })(e3, t2), n3, r2, i3);
 }
-function oe(e3, t2, n2, i2, a2, o2) {
-  let s2 = ie(t2, n2, i2);
-  return a2 && t2 !== s2 && b(((e4, t3, n3, i3, a3) => a3 ? r(e4, a3[t3], a3[n3], a3[i3]) : r(e4, t3, n3, i3))(e3, t2, n2, i2, o2)), s2;
+function oe(e3, t2, n3, i3, a3, o3) {
+  let s2 = ie(t2, n3, i3);
+  return a3 && t2 !== s2 && b(((e4, t3, n4, i4, a4) => a4 ? r(e4, a4[t3], a4[n4], a4[i4]) : r(e4, t3, n4, i4))(e3, t2, n3, i3, o3)), s2;
 }
 function se(e3, t2 = Map) {
-  let n2 = new t2();
+  let n3 = new t2();
   return (t3, ...r2) => {
-    if (n2.has(t3)) return n2.get(t3);
-    let i2 = e3(t3, ...r2);
-    return n2.set(t3, i2), i2;
+    if (n3.has(t3)) return n3.get(t3);
+    let i3 = e3(t3, ...r2);
+    return n3.set(t3, i3), i3;
   };
 }
 var ce = (e3) => le({ name: e3 }, 1);
 var le = (e3, t2) => de((e4) => ({ value: e4, configurable: 1, writable: !t2 }), e3);
 var ue = (e3) => ({ [Symbol.toStringTag]: { value: e3, configurable: 1 } });
 function de(e3, t2) {
-  let n2 = {};
-  for (let r2 in t2) n2[r2] = e3(t2[r2], r2);
-  return n2;
+  let n3 = {};
+  for (let r2 in t2) n3[r2] = e3(t2[r2], r2);
+  return n3;
 }
 function fe(e3, t2) {
-  let n2 = {};
-  for (let r2 of e3) n2[r2] = t2;
-  return n2;
+  let n3 = {};
+  for (let r2 of e3) n3[r2] = t2;
+  return n3;
 }
 function pe(e3) {
   let t2 = {};
-  for (let n2 of e3) t2[n2] = (e4) => e4[n2];
+  for (let n3 of e3) t2[n3] = (e4) => e4[n3];
   return t2;
 }
-function S(e3, t2, n2 = /* @__PURE__ */ Object.create(null)) {
-  for (let r2 of e3) n2[r2] = t2[r2];
-  return n2;
+function S(e3, t2, n3 = /* @__PURE__ */ Object.create(null)) {
+  for (let r2 of e3) n3[r2] = t2[r2];
+  return n3;
 }
-function me(e3, t2, n2) {
-  for (let r2 of e3) if (t2[r2] !== n2[r2]) return 0;
+function me(e3, t2, n3) {
+  for (let r2 of e3) if (t2[r2] !== n3[r2]) return 0;
   return 1;
 }
-function he(e3, t2, n2) {
-  let r2 = { ...n2 };
-  for (let n3 = 0; n3 < t2; n3++) r2[e3[n3]] = 0;
+function he(e3, t2, n3) {
+  let r2 = { ...n3 };
+  for (let n4 = 0; n4 < t2; n4++) r2[e3[n4]] = 0;
   return r2;
 }
 function C(e3, ...t2) {
-  return (...n2) => e3(...t2, ...n2);
+  return (...n3) => e3(...t2, ...n3);
 }
 function ge() {
 }
@@ -18720,12 +27104,12 @@ function E(e3, t2) {
   return e3 < t2 ? -1 : e3 > t2 ? 1 : 0;
 }
 function we(e3, t2) {
-  let n2 = e3 / t2;
-  return e3 % t2 < 0n ? n2 - 1n : n2;
+  let n3 = e3 / t2;
+  return e3 % t2 < 0n ? n3 - 1n : n3;
 }
 function Te(e3, t2) {
-  let n2 = we(e3, t2);
-  return [n2, e3 - n2 * t2];
+  let n3 = we(e3, t2);
+  return [n3, e3 - n3 * t2];
 }
 function Ee(e3, t2) {
   return [Math.floor(e3 / t2), De(e3, t2)];
@@ -18761,8 +27145,8 @@ function Ie(e3) {
 function Le(e3, t2) {
   return `M` + Ce(e3) + (t2 ? `L` : ``);
 }
-function Re(e3, t2, n2) {
-  return e3 + (t2 || n2 && e3 >= n2 ? 1 : 0);
+function Re(e3, t2, n3) {
+  return e3 + (t2 || n3 && e3 >= n3 ? 1 : 0);
 }
 function ze(e3, t2) {
   return e3 - (t2 && e3 >= t2 ? 1 : 0);
@@ -18784,8 +27168,8 @@ var $e = BigInt(Ke);
 var et = BigInt(qe);
 var D = BigInt(Je);
 function tt(e3, t2) {
-  let n2 = Number(e3 / D), r2 = Number(e3 % D);
-  return Je / t2 * n2 + (Math.trunc(r2 / t2) + r2 % t2 / t2);
+  let n3 = Number(e3 / D), r2 = Number(e3 % D);
+  return Je / t2 * n3 + (Math.trunc(r2 / t2) + r2 % t2 / t2);
 }
 var O = Ve.slice(0, 6);
 var nt = pe(O);
@@ -18821,85 +27205,85 @@ function At(e3) {
 }
 var jt = { hour: 23, minute: 59, second: 59 };
 function Mt(e3, t2) {
-  let n2 = {};
-  for (let r2 of O) n2[r2] = oe(r2, e3[r2], 0, jt[r2] || 999, t2);
-  return n2;
+  let n3 = {};
+  for (let r2 of O) n3[r2] = oe(r2, e3[r2], 0, jt[r2] || 999, t2);
+  return n3;
+}
+function k(e3) {
+  return Pt(e3) * Ge + Ft(e3);
 }
 function Nt(e3) {
-  return Ft(e3) * Ge + It(e3);
+  return 1e3 * Pt(e3) + e3.millisecond;
 }
 function Pt(e3) {
-  return 1e3 * Ft(e3) + e3.millisecond;
-}
-function Ft(e3) {
   return 3600 * e3.hour + 60 * e3.minute + e3.second;
 }
-function It(e3) {
+function Ft(e3) {
   return e3.millisecond * We + e3.microsecond * Ue + e3.nanosecond;
 }
+function It(e3) {
+  let [t2, n3] = Ee(e3, Je);
+  return [Lt(n3), t2];
+}
 function Lt(e3) {
-  let [t2, n2] = Ee(e3, Je);
-  return [Rt(n2), t2];
+  let [t2, n3] = Ee(e3, We), [r2, i3] = Ee(n3, Ue);
+  return Rt(t2, r2, i3);
 }
-function Rt(e3) {
-  let [t2, n2] = Ee(e3, We), [r2, i2] = Ee(n2, Ue);
-  return zt(t2, r2, i2);
+function Rt(e3, t2 = 0, n3 = 0) {
+  let [r2, i3] = Ee(e3, 36e5), [a3, o3] = Ee(i3, 6e4), [s2, c4] = Ee(o3, 1e3);
+  return { hour: r2, minute: a3, second: s2, millisecond: c4, microsecond: t2, nanosecond: n3 };
 }
-function zt(e3, t2 = 0, n2 = 0) {
-  let [r2, i2] = Ee(e3, 36e5), [a2, o2] = Ee(i2, 6e4), [s2, c2] = Ee(o2, 1e3);
-  return { hour: r2, minute: a2, second: s2, millisecond: c2, microsecond: t2, nanosecond: n2 };
+function zt(e3) {
+  let [t2, n3] = Te(e3, Qe);
+  return [Number(t2), Number(n3)];
 }
 function Bt(e3) {
-  let [t2, n2] = Te(e3, Qe);
-  return [Number(t2), Number(n2)];
+  return Ht(e3) + BigInt(k(e3));
 }
 function Vt(e3) {
-  return Ut(e3) + BigInt(Nt(e3));
+  return Ut(e3) + Nt(e3);
 }
 function Ht(e3) {
-  return Wt(e3) + Pt(e3);
+  return BigInt(Wt(e3)) * D;
 }
 function Ut(e3) {
-  return BigInt(Gt(e3)) * D;
+  return 864e5 * Wt(e3);
 }
 function Wt(e3) {
-  return 864e5 * Gt(e3);
+  return Gt(e3.year, e3.month, e3.day);
 }
-function Gt(e3) {
-  return Kt(e3.year, e3.month, e3.day);
-}
-function Kt(e3, t2 = 1, n2 = 1) {
+function Gt(e3, t2 = 1, n3 = 1) {
   let r2 = t2 - 1;
-  return e3 += Math.floor(r2 / 12), t2 = De(r2, 12), Date.UTC(e3 % 400 - 400, t2, 0) / 864e5 + 146097 * (Oe(e3, 400) + 1) + n2;
+  return e3 += Math.floor(r2 / 12), t2 = De(r2, 12), Date.UTC(e3 % 400 - 400, t2, 0) / 864e5 + 146097 * (Oe(e3, 400) + 1) + n3;
 }
-function qt(e3) {
-  let [t2, n2] = Te(e3, D);
-  return { ...Yt(Number(t2)), ...Rt(Number(n2)) };
+function Kt(e3) {
+  let [t2, n3] = Te(e3, D);
+  return { ...Jt(Number(t2)), ...Lt(Number(n3)) };
 }
-function Jt(e3, t2 = 0, n2 = 0) {
-  let [r2, i2] = Ee(e3, 864e5);
-  return { ...Yt(r2), ...zt(i2, t2, n2) };
+function qt(e3, t2 = 0, n3 = 0) {
+  let [r2, i3] = Ee(e3, 864e5);
+  return { ...Jt(r2), ...Rt(i3, t2, n3) };
 }
-function Yt(e3) {
+function Jt(e3) {
   let t2 = new Date(864e5 * De(e3, 146097));
   return { year: t2.getUTCFullYear() + 400 * Math.floor(e3 / 146097), month: t2.getUTCMonth() + 1, day: t2.getUTCDate() };
 }
-function Xt(e3, t2) {
+function Yt(e3, t2) {
   return Math.trunc((t2 - e3) / 864e5);
 }
-function Zt(e3) {
+function Xt(e3) {
   return [e3, 0];
 }
-function Qt(e3, t2) {
+function Zt(e3, t2) {
   if (!t2) return { year: 1972, month: e3 };
 }
-function $t(e3, t2, n2) {
-  return { year: e3, month: t2, day: n2 };
+function Qt(e3, t2, n3) {
+  return { year: e3, month: t2, day: n3 };
 }
-function en(e3, t2) {
+function $t(e3, t2) {
   switch (t2) {
     case 2:
-      return nn(e3) ? 29 : 28;
+      return tn(e3) ? 29 : 28;
     case 4:
     case 6:
     case 9:
@@ -18908,1568 +27292,1568 @@ function en(e3, t2) {
   }
   return 31;
 }
-function tn(e3) {
-  return nn(e3) ? 366 : 365;
+function en(e3) {
+  return tn(e3) ? 366 : 365;
 }
-function nn(e3) {
+function tn(e3) {
   return e3 % 4 == 0 && (e3 % 100 != 0 || e3 % 400 == 0);
 }
-function rn(e3, t2, n2) {
-  return e3 += Oe(n2, 12), (t2 += ke(n2, 12)) < 1 ? (e3--, t2 += 12) : t2 > 12 && (e3++, t2 -= 12), { year: e3, month: t2 };
+function nn(e3, t2, n3) {
+  return e3 += Oe(n3, 12), (t2 += ke(n3, 12)) < 1 ? (e3--, t2 += 12) : t2 > 12 && (e3++, t2 -= 12), { year: e3, month: t2 };
 }
-function an(e3, t2, n2, r2) {
-  return 12 * (n2 - e3) + r2 - t2;
+function rn(e3, t2, n3, r2) {
+  return 12 * (n3 - e3) + r2 - t2;
 }
-function on(e3) {
-  return De(Kt(e3.year, e3.month, e3.day) + 4, 7) || 7;
+function an(e3) {
+  return De(Gt(e3.year, e3.month, e3.day) + 4, 7) || 7;
+}
+function on6(e3) {
+  return Gt(e3.year, e3.month, e3.day) - Gt(e3.year) + 1;
 }
 function sn(e3) {
-  return Kt(e3.year, e3.month, e3.day) - Kt(e3.year) + 1;
+  let t2 = e3.year, n3 = Math.floor((on6(e3) - an(e3) + 10) / 7), r2 = cn(t2);
+  return n3 < 1 ? n3 = r2 = cn(--t2) : n3 > r2 && (n3 = 1, r2 = cn(++t2)), { weekOfYear: n3, yearOfWeek: t2, Ie: r2 };
 }
 function cn(e3) {
-  let t2 = e3.year, n2 = Math.floor((sn(e3) - on(e3) + 10) / 7), r2 = ln(t2);
-  return n2 < 1 ? n2 = r2 = ln(--t2) : n2 > r2 && (n2 = 1, r2 = ln(++t2)), { weekOfYear: n2, yearOfWeek: t2, Ie: r2 };
+  let t2 = an({ year: e3, month: 1, day: 1 });
+  return t2 === 4 || t2 === 3 && tn(e3) ? 53 : 52;
 }
-function ln(e3) {
-  let t2 = on({ year: e3, month: 1, day: 1 });
-  return t2 === 4 || t2 === 3 && nn(e3) ? 53 : 52;
-}
-function un({ year: e3 }) {
+function ln({ year: e3 }) {
   return e3 < 1 ? { era: `bce`, eraYear: 1 - e3 } : { era: `ce`, eraYear: e3 };
 }
+function un(e3) {
+  return dn(e3), At(e3);
+}
 function dn(e3) {
-  return fn(e3), At(e3);
+  return pn(e3, 1), e3;
 }
 function fn(e3) {
-  return mn(e3, 1), e3;
+  return me(at, e3, pn(e3));
 }
-function pn(e3) {
-  return me(at, e3, mn(e3));
+function pn(e3, t2) {
+  let { year: n3 } = e3, r2 = ae(e3, `month`, 1, 12, t2);
+  return { year: n3, month: r2, day: ae(e3, `day`, 1, $t(n3, r2), t2) };
 }
-function mn(e3, t2) {
-  let { year: n2 } = e3, r2 = ae(e3, `month`, 1, 12, t2);
-  return { year: n2, month: r2, day: ae(e3, `day`, 1, en(n2, r2), t2) };
-}
-function k(e3, t2) {
+function A(e3, t2) {
   return e3 ? e3.ie(t2) : t2;
 }
-function hn(e3, t2, n2) {
-  return e3 ? e3.O(t2, n2) : Zt(n2);
+function mn(e3, t2, n3) {
+  return e3 ? e3.O(t2, n3) : Xt(n3);
 }
-function gn(e3, t2) {
-  return e3 === 0 ? un(t2) : e3 ? e3.h(t2) : {};
+function hn(e3, t2) {
+  return e3 === 0 ? ln(t2) : e3 ? e3.h(t2) : {};
 }
-function _n(e3, t2, n2, r2) {
-  return e3 ? e3.je(t2, n2, r2) : $t(t2, n2, r2);
+function gn(e3, t2, n3, r2) {
+  return e3 ? e3.je(t2, n3, r2) : Qt(t2, n3, r2);
 }
-function vn(e3, t2) {
+function _n(e3, t2) {
   return e3 ? e3.k(t2) : 12;
 }
-function yn(e3, t2, n2) {
-  return e3 ? e3.p(t2, n2) : en(t2, n2);
+function vn(e3, t2, n3) {
+  return e3 ? e3.p(t2, n3) : $t(t2, n3);
+}
+function yn(e3, t2) {
+  let { year: n3, month: r2 } = A(e3, t2), [i3, a3] = mn(e3, n3, r2);
+  return Le(i3, a3);
 }
 function bn(e3, t2) {
-  let { year: n2, month: r2 } = k(e3, t2), [i2, a2] = hn(e3, n2, r2);
-  return Le(i2, a2);
+  let { year: n3 } = A(e3, t2);
+  return e3 ? e3.u(n3) : tn(n3);
 }
 function xn(e3, t2) {
-  let { year: n2 } = k(e3, t2);
-  return e3 ? e3.u(n2) : nn(n2);
+  let { year: n3 } = A(e3, t2);
+  return _n(e3, n3);
 }
 function Sn(e3, t2) {
-  let { year: n2 } = k(e3, t2);
-  return vn(e3, n2);
+  let { year: n3, month: r2 } = A(e3, t2);
+  return vn(e3, n3, r2);
 }
 function Cn(e3, t2) {
-  let { year: n2, month: r2 } = k(e3, t2);
-  return yn(e3, n2, r2);
+  let { year: n3 } = A(e3, t2);
+  return e3 ? e3.j(n3) : en(n3);
 }
 function wn(e3, t2) {
-  let { year: n2 } = k(e3, t2);
-  return e3 ? e3.j(n2) : tn(n2);
+  if (!e3) return on6(t2);
+  let { year: n3 } = A(e3, t2), r2 = gn(e3, n3, 1, 1);
+  return Wt(t2) - Wt(r2) + 1;
 }
 function Tn(e3, t2) {
-  if (!e3) return sn(t2);
-  let { year: n2 } = k(e3, t2), r2 = _n(e3, n2, 1, 1);
-  return Gt(t2) - Gt(r2) + 1;
+  return e3 === void 0 ? sn(t2).weekOfYear : void 0;
 }
 function En(e3, t2) {
-  return e3 === void 0 ? cn(t2).weekOfYear : void 0;
+  return e3 === void 0 ? sn(t2).yearOfWeek : void 0;
 }
-function Dn(e3, t2) {
-  return e3 === void 0 ? cn(t2).yearOfWeek : void 0;
-}
-var A = Ve.map((e3) => e3 + `s`);
-var On = pe(A);
-var kn = w(A);
-var An = A.slice(0, 6);
-var jn = A.slice(6);
-var Mn = jn.slice(1);
-var Nn = A.reduce((e3, t2, n2) => (e3[t2] = n2, e3), {});
-var j = fe(A, 0);
-var Pn = fe(An, 0);
-var Fn = C(he, A);
-function In(e3, t2) {
+var j = Ve.map((e3) => e3 + `s`);
+var Dn = pe(j);
+var On = w(j);
+var kn = j.slice(0, 6);
+var An = j.slice(6);
+var jn = An.slice(1);
+var Mn = j.reduce((e3, t2, n3) => (e3[t2] = n3, e3), {});
+var M = fe(j, 0);
+var Nn = fe(kn, 0);
+var Pn = C(he, j);
+function Fn(e3, t2) {
   return t2 ?? b(m(e3)), t2;
 }
-var M = C(Ln, `string`);
-function Ln(e3, t2, n2 = e3) {
-  return typeof t2 !== e3 && x(p(n2, t2)), t2;
+var N = C(In, `string`);
+function In(e3, t2, n3 = e3) {
+  return typeof t2 !== e3 && x(p(n3, t2)), t2;
 }
-function Rn(e3, t2 = `number`) {
+function Ln(e3, t2 = `number`) {
   return Number.isInteger(e3) || b(((e4, t3) => `Non-integer ${e4}: ${t3}`)(t2, e3)), e3 || 0;
 }
-function zn(e3) {
+function Rn(e3) {
   return typeof e3 == `symbol` && x(`Cannot convert Symbol to string`), String(e3);
 }
-function Bn(e3, t2) {
-  return d(e3) ? String(e3) : M(e3, t2);
+function zn(e3, t2) {
+  return d(e3) ? String(e3) : N(e3, t2);
 }
-function Vn(e3) {
+function Bn(e3) {
   return typeof e3 == `boolean` ? BigInt(e3 ? 1 : 0) : typeof e3 == `string` ? BigInt(e3) : (typeof e3 != `bigint` && x(`Invalid bigint: ${e3}`), e3);
 }
-function Hn(e3, t2) {
-  return Rn(o(e3, t2), t2);
+function Vn(e3, t2) {
+  return Ln(o2(e3, t2), t2);
 }
-function Un(e3, t2) {
+function Hn(e3, t2) {
   return typeof e3 == `string` ? ((e4, t3) => {
-    let n2 = /* @__PURE__ */ Object.create(null);
-    return n2[e4] = t3, n2;
+    let n3 = /* @__PURE__ */ Object.create(null);
+    return n3[e4] = t3, n3;
   })(t2, e3) : f(e3);
 }
-var Wn = `smallestUnit`;
-var Gn = { constrain: 0, reject: 1 };
-var Kn = { compatible: 0, reject: 1, earlier: 2, later: 3 };
-var qn = { reject: 0, use: 1, prefer: 2, ignore: 3 };
-var Jn = { auto: 0, never: 1, critical: 2, always: 3 };
-var Yn = { auto: 0, never: 1, critical: 2 };
-var Xn = { auto: 0, never: 1 };
-var Zn = { floor: 0, halfFloor: 1, ceil: 2, halfCeil: 3, trunc: 4, halfTrunc: 5, expand: 6, halfExpand: 7, halfEven: 8 };
-var Qn = [Math.floor, (e3) => je(e3) ? Math.floor(e3) : Math.round(e3), Math.ceil, (e3) => je(e3) ? Math.ceil(e3) : Math.round(e3), Math.trunc, (e3) => je(e3) ? Math.trunc(e3) || 0 : Math.round(e3), (e3) => e3 < 0 ? Math.floor(e3) : Math.ceil(e3), (e3) => Math.sign(e3) * Math.round(Math.abs(e3)) || 0, (e3) => je(e3) ? (e3 = Math.trunc(e3) || 0) + e3 % 2 : Math.round(e3)];
-var $n = { previous: -1, next: 1 };
-function er(e3) {
+var Un = `smallestUnit`;
+var Wn = { constrain: 0, reject: 1 };
+var Gn = { compatible: 0, reject: 1, earlier: 2, later: 3 };
+var Kn = { reject: 0, use: 1, prefer: 2, ignore: 3 };
+var qn = { auto: 0, never: 1, critical: 2, always: 3 };
+var Jn = { auto: 0, never: 1, critical: 2 };
+var Yn = { auto: 0, never: 1 };
+var Xn = { floor: 0, halfFloor: 1, ceil: 2, halfCeil: 3, trunc: 4, halfTrunc: 5, expand: 6, halfExpand: 7, halfEven: 8 };
+var Zn = [Math.floor, (e3) => je(e3) ? Math.floor(e3) : Math.round(e3), Math.ceil, (e3) => je(e3) ? Math.ceil(e3) : Math.round(e3), Math.trunc, (e3) => je(e3) ? Math.trunc(e3) || 0 : Math.round(e3), (e3) => e3 < 0 ? Math.floor(e3) : Math.ceil(e3), (e3) => Math.sign(e3) * Math.round(Math.abs(e3)) || 0, (e3) => je(e3) ? (e3 = Math.trunc(e3) || 0) + e3 % 2 : Math.round(e3)];
+var Qn = { previous: -1, next: 1 };
+function $n(e3) {
   let t2 = e3.roundingIncrement;
   return t2 === void 0 ? 1 : s(t2, `roundingIncrement`);
 }
-function tr(e3) {
+function er(e3) {
   let t2 = e3.fractionalSecondDigits;
   if (t2 !== void 0) {
     if (typeof t2 != `number`) {
-      if (zn(t2) === `auto`) return;
+      if (Rn(t2) === `auto`) return;
       b(p(`fractionalSecondDigits`, t2));
     }
     t2 = oe(`fractionalSecondDigits`, Math.floor(t2), 0, 9, 1);
   }
   return t2;
 }
-function nr(e3, t2, n2 = 0, r2) {
-  let i2 = t2[e3];
-  if (i2 === void 0) return r2 ? n2 : void 0;
-  if (i2 = zn(i2), i2 === `auto`) return r2 ? n2 : null;
-  let a2 = Be[i2];
-  return a2 === void 0 && (a2 = Nn[i2]), a2 === void 0 && b(g(e3, i2, Be)), a2;
+function tr(e3, t2, n3 = 0, r2) {
+  let i3 = t2[e3];
+  if (i3 === void 0) return r2 ? n3 : void 0;
+  if (i3 = Rn(i3), i3 === `auto`) return r2 ? n3 : null;
+  let a3 = Be[i3];
+  return a3 === void 0 && (a3 = Mn[i3]), a3 === void 0 && b(g(e3, i3, Be)), a3;
 }
-function rr(e3, t2, n2, r2 = 0) {
-  let i2 = n2[e3];
-  if (i2 === void 0) return r2;
-  let a2 = zn(i2), o2 = t2[a2];
-  return o2 === void 0 && b(g(e3, a2, t2)), o2;
+function nr(e3, t2, n3, r2 = 0) {
+  let i3 = n3[e3];
+  if (i3 === void 0) return r2;
+  let a3 = Rn(i3), o3 = t2[a3];
+  return o3 === void 0 && b(g(e3, a3, t2)), o3;
 }
-var ir = C(nr, Wn);
-var ar = C(nr, `largestUnit`);
-var or = C(nr, `unit`);
-var sr = C(rr, `overflow`, Gn);
-var cr = C(rr, `disambiguation`, Kn);
-var lr = C(rr, `offset`, qn);
-var ur = C(rr, `calendarName`, Jn);
-var dr = C(rr, `timeZoneName`, Yn);
-var fr = C(rr, `offset`, Xn);
-var pr = C(rr, `roundingMode`, Zn);
-var mr = C(rr, `direction`, $n);
-function hr(e3, t2, n2, r2) {
-  let i2 = r2 ? Je : Ye[t2 + 1];
-  if (i2) {
-    let n3 = Ye[t2];
-    i2 % ((e3 = oe(`roundingIncrement`, e3, 1, i2 / n3 - (r2 ? 0 : 1), 1)) * n3) && b(p(`roundingIncrement`, e3));
-  } else e3 = oe(`roundingIncrement`, e3, 1, n2 ? 10 ** 9 : 1, 1);
+var rr = C(tr, Un);
+var ir = C(tr, `largestUnit`);
+var ar = C(tr, `unit`);
+var or = C(nr, `overflow`, Wn);
+var sr = C(nr, `disambiguation`, Gn);
+var cr = C(nr, `offset`, Kn);
+var lr = C(nr, `calendarName`, qn);
+var ur = C(nr, `timeZoneName`, Jn);
+var dr = C(nr, `offset`, Yn);
+var fr = C(nr, `roundingMode`, Xn);
+var pr = C(nr, `direction`, Qn);
+function mr(e3, t2, n3, r2) {
+  let i3 = r2 ? Je : Ye[t2 + 1];
+  if (i3) {
+    let n4 = Ye[t2];
+    i3 % ((e3 = oe(`roundingIncrement`, e3, 1, i3 / n4 - (r2 ? 0 : 1), 1)) * n4) && b(p(`roundingIncrement`, e3));
+  } else e3 = oe(`roundingIncrement`, e3, 1, n3 ? 10 ** 9 : 1, 1);
   return e3;
 }
-function gr(e3, t2, n2, r2) {
-  return t2 != null && oe(e3, t2, n2, r2, 1, Ve), t2;
+function hr(e3, t2, n3, r2) {
+  return t2 != null && oe(e3, t2, n3, r2, 1, Ve), t2;
 }
-function _r(e3, t2) {
+function gr(e3, t2) {
   t2 > e3 && b(`smallestUnit > largestUnit`);
 }
-function vr(e3, t2, n2, r2 = 9, i2 = 0, o2 = 4) {
-  t2 = a(t2);
-  let s2 = ar(t2, i2), c2 = er(t2), l2 = pr(t2, o2), u2 = ir(t2, i2, 1);
-  return s2 = gr(`largestUnit`, s2, i2, r2), u2 = gr(Wn, u2, i2, r2), s2 == null ? s2 = Math.max(n2, u2) : _r(s2, u2), c2 = hr(c2, u2, 1), e3 && (l2 = ((e4) => e4 < 4 ? (e4 + 2) % 4 : e4)(l2)), [s2, u2, c2, l2];
+function _r(e3, t2, n3, r2 = 9, i3 = 0, o3 = 4) {
+  t2 = a2(t2);
+  let s2 = ir(t2, i3), c4 = $n(t2), l2 = fr(t2, o3), u3 = rr(t2, i3, 1);
+  return s2 = hr(`largestUnit`, s2, i3, r2), u3 = hr(Un, u3, i3, r2), s2 == null ? s2 = Math.max(n3, u3) : gr(s2, u3), c4 = mr(c4, u3, 1), e3 && (l2 = ((e4) => e4 < 4 ? (e4 + 2) % 4 : e4)(l2)), [s2, u3, c4, l2];
 }
-function yr(e3, t2 = 6, n2) {
-  let r2 = er(e3 = Un(e3, Wn)), i2 = pr(e3, 7), a2 = ir(e3);
-  return a2 = In(Wn, a2), a2 = gr(Wn, a2, 0, t2), r2 = hr(r2, a2, void 0, n2), [a2, r2, i2];
+function vr(e3, t2 = 6, n3) {
+  let r2 = $n(e3 = Hn(e3, Un)), i3 = fr(e3, 7), a3 = rr(e3);
+  return a3 = Fn(Un, a3), a3 = hr(Un, a3, 0, t2), r2 = mr(r2, a3, void 0, n3), [a3, r2, i3];
 }
-function N(e3, t2) {
+function P(e3, t2) {
   return S(at, e3, S(O, t2));
 }
-function P(e3) {
-  return e3 === void 0 ? 0 : sr(f(e3));
+function F(e3) {
+  return e3 === void 0 ? 0 : or(f(e3));
 }
-function br(e3, t2 = 0) {
-  e3 = a(e3);
-  let n2 = cr(e3), r2 = lr(e3, t2);
-  return [sr(e3), r2, n2];
+function yr(e3, t2 = 0) {
+  e3 = a2(e3);
+  let n3 = sr(e3), r2 = cr(e3, t2);
+  return [or(e3), r2, n3];
 }
-var xr = BigInt(1e8) * D;
-var Sr = BigInt(-1e8) * D;
-var Cr = Sr - D;
-var wr = -3261848;
-function Tr(e3) {
+var br = BigInt(1e8) * D;
+var xr = BigInt(-1e8) * D;
+var Sr = xr - D;
+var Cr = -3261848;
+function wr(e3) {
   let t2 = 12 * e3.year + e3.month;
-  return (t2 < wr || t2 > 3309129) && b(`Out-of-bounds date`), e3;
+  return (t2 < Cr || t2 > 3309129) && b(`Out-of-bounds date`), e3;
 }
-function Er(e3, t2 = 1) {
-  return Or(Ut(e3), t2), e3;
+function Tr(e3, t2 = 1) {
+  return Dr(Ht(e3), t2), e3;
 }
-function Dr(e3) {
-  let t2 = Ut(e3);
-  return Or(t2), t2 !== Cr || Nt(e3) || b(`Out-of-bounds date`), e3;
+function Er(e3) {
+  let t2 = Ht(e3);
+  return Dr(t2), t2 !== Sr || k(e3) || b(`Out-of-bounds date`), e3;
 }
-function Or(e3, t2 = 1) {
-  (e3 < (t2 ? Cr : Sr) || e3 > xr) && b(`Out-of-bounds date`);
+function Dr(e3, t2 = 1) {
+  (e3 < (t2 ? Sr : xr) || e3 > br) && b(`Out-of-bounds date`);
 }
-function kr(e3) {
-  return (e3 < Sr || e3 > xr) && b(`Out-of-bounds date`), e3;
+function Or(e3) {
+  return (e3 < xr || e3 > br) && b(`Out-of-bounds date`), e3;
 }
-function Ar(e3, t2) {
-  return kr(Ut(e3) + BigInt(Nt(e3) - t2));
+function kr(e3, t2) {
+  return Or(Ht(e3) + BigInt(k(e3) - t2));
 }
-function jr(e3) {
+function Ar(e3) {
   return { epochNanoseconds: e3 };
 }
-function Mr(e3, t2, n2) {
-  return { calendar: n2, timeZone: t2, epochNanoseconds: e3 };
+function jr(e3, t2, n3) {
+  return { calendar: n3, timeZone: t2, epochNanoseconds: e3 };
 }
-function Nr(e3, t2) {
-  return S(O, e3, F(e3, t2));
+function Mr(e3, t2) {
+  return S(O, e3, I(e3, t2));
 }
-function F(e3, t2) {
+function I(e3, t2) {
   return S(at, e3, { calendar: t2 });
 }
-function Pr(e3) {
+function Nr(e3) {
   return S(O, e3);
 }
-function I(e3) {
-  return S(A, e3, { sign: na(e3) });
+function L(e3) {
+  return S(j, e3, { sign: ta(e3) });
 }
-function Fr(e3) {
+function Pr(e3) {
   return t2 = e3.epochNanoseconds, Number(we(t2, Ze));
   var t2;
 }
-function Ir(e3) {
+function Fr(e3) {
   return e3.epochNanoseconds;
 }
-function Lr(e3, t2, n2) {
-  let r2 = da(t2), [i2, a2] = ((e4, t3) => {
-    let n3 = t3((e4 = Un(e4, `unit`)).relativeTo), r3 = or(e4);
-    return r3 = In(`unit`, r3), [r3, n3];
-  })(n2, e3);
-  if (!a2 && Ji(Math.max(i2, r2), a2)) return zr(t2, i2);
-  if (a2 || b(`Missing relativeTo`), !t2.sign && Ji(i2, a2)) return 0;
-  let o2 = Hi(a2), s2 = o2.G(o2.i, t2);
-  Gi(o2, s2);
-  let c2 = o2.re(o2.i, s2, i2);
-  return Ji(i2, a2) ? zr(c2, i2) : Rr(c2, o2.V(s2), i2, o2);
+function Ir(e3, t2, n3) {
+  let r2 = ua(t2), [i3, a3] = ((e4, t3) => {
+    let n4 = t3((e4 = Hn(e4, `unit`)).relativeTo), r3 = ar(e4);
+    return r3 = Fn(`unit`, r3), [r3, n4];
+  })(n3, e3);
+  if (!a3 && qi(Math.max(i3, r2), a3)) return Rr(t2, i3);
+  if (a3 || b(`Missing relativeTo`), !t2.sign && qi(i3, a3)) return 0;
+  let o3 = Vi(a3), s2 = o3.G(o3.i, t2);
+  Wi(o3, s2);
+  let c4 = o3.re(o3.i, s2, i3);
+  return qi(i3, a3) ? Rr(c4, i3) : Lr(c4, o3.V(s2), i3, o3);
 }
-function Rr(e3, t2, n2, r2) {
-  let i2 = na(e3) || 1, a2 = Br(Fn(n2, e3), n2, i2, r2, t2), o2 = a2.ae, s2 = a2.de, c2 = Number(s2 - o2), l2 = Number(t2 - o2);
-  return a2.ye[A[n2]] + l2 / c2 * i2;
+function Lr(e3, t2, n3, r2) {
+  let i3 = ta(e3) || 1, a3 = zr(Pn(n3, e3), n3, i3, r2, t2), o3 = a3.ae, s2 = a3.de, c4 = Number(s2 - o3), l2 = Number(t2 - o3);
+  return a3.ye[j[n3]] + l2 / c4 * i3;
 }
-function zr(e3, t2) {
-  return tt(aa(e3), Ye[t2]);
+function Rr(e3, t2) {
+  return tt(ia(e3), Ye[t2]);
 }
-function Br(e3, t2, n2, r2, i2) {
-  let a2 = A[t2], o2 = e3, s2 = 0, c2 = Vr(o2, a2, n2, r2);
-  return i2 && !((e4, t3, n3, r3) => r3 > 0 ? E(t3, e4) <= 0 && E(e4, n3) <= 0 : E(n3, e4) <= 0 && E(e4, t3) <= 0)(i2, c2.ae, c2.de, Math.sign(n2)) && (o2 = { ...e3, [a2]: e3[a2] + n2 }, s2 = 1, c2 = Vr(o2, a2, n2, r2)), { ...c2, ye: o2, He: s2 };
+function zr(e3, t2, n3, r2, i3) {
+  let a3 = j[t2], o3 = e3, s2 = 0, c4 = Br(o3, a3, n3, r2);
+  return i3 && !((e4, t3, n4, r3) => r3 > 0 ? E(t3, e4) <= 0 && E(e4, n4) <= 0 : E(n4, e4) <= 0 && E(e4, t3) <= 0)(i3, c4.ae, c4.de, Math.sign(n3)) && (o3 = { ...e3, [a3]: e3[a3] + n3 }, s2 = 1, c4 = Br(o3, a3, n3, r2)), { ...c4, ye: o3, He: s2 };
 }
-function Vr(e3, t2, n2, r2) {
-  let i2 = { ...e3, [t2]: e3[t2] + n2 };
-  return { ae: Ui(r2, e3), de: Ui(r2, i2), Ae: i2 };
+function Br(e3, t2, n3, r2) {
+  let i3 = { ...e3, [t2]: e3[t2] + n3 };
+  return { ae: Hi(r2, e3), de: Hi(r2, i3), Ae: i3 };
 }
-function Hr(e3, t2, n2) {
-  let r2 = n2 - t2, i2 = e3 - t2;
-  if (!i2) return 0;
-  let a2 = i2 < 0n ? -i2 : i2, o2 = r2 < 0n ? -r2 : r2, s2 = E(i2, 0n) === E(r2, 0n) ? 1 : -1;
-  return E(a2, o2) <= 0 ? a2 === o2 ? s2 : Ae(E(2n * a2, o2), s2) : Number(i2) / Number(r2);
+function Vr(e3, t2, n3) {
+  let r2 = n3 - t2, i3 = e3 - t2;
+  if (!i3) return 0;
+  let a3 = i3 < 0n ? -i3 : i3, o3 = r2 < 0n ? -r2 : r2, s2 = E(i3, 0n) === E(r2, 0n) ? 1 : -1;
+  return E(a3, o3) <= 0 ? a3 === o3 ? s2 : Ae(E(2n * a3, o3), s2) : Number(i3) / Number(r2);
 }
-function Ur(e3, t2, n2, r2) {
-  let { epochNanoseconds: i2 } = e3, { timeZone: a2, calendar: o2 } = e3;
-  if (t2 === 0 && n2 === 1) return { epochNanoseconds: i2, timeZone: a2, calendar: o2 };
+function Hr(e3, t2, n3, r2) {
+  let { epochNanoseconds: i3 } = e3, { timeZone: a3, calendar: o3 } = e3;
+  if (t2 === 0 && n3 === 1) return { epochNanoseconds: i3, timeZone: a3, calendar: o3 };
   if (t2 === 6) {
-    let t3 = N(L(e3), kt), n3 = N(yi(t3, 1), kt), o3 = di(a2, t3), s2 = di(a2, n3);
-    i2 = ri(Hr(i2, o3, s2), r2) ? s2 : o3;
+    let t3 = P(R(e3), kt), n4 = P(vi(t3, 1), kt), o4 = ui(a3, t3), s2 = ui(a3, n4);
+    i3 = ni(Vr(i3, o4, s2), r2) ? s2 : o4;
   } else {
-    let o3 = L(e3), s2 = o3.offsetNanoseconds;
-    i2 = li(a2, Kr(o3, Yr(t2, n2), r2), s2, 2, 0, 1);
+    let o4 = R(e3), s2 = o4.offsetNanoseconds;
+    i3 = ci(a3, Gr(o4, Jr(t2, n3), r2), s2, 2, 0, 1);
   }
-  return { epochNanoseconds: i2, timeZone: a2, calendar: o2 };
+  return { epochNanoseconds: i3, timeZone: a3, calendar: o3 };
+}
+function Ur(e3) {
+  let { timeZone: t2 } = e3, n3 = P(R(e3), kt), r2 = P(vi(n3, 1), kt), i3 = ui(t2, n3);
+  return tt(ui(t2, r2) - i3, qe);
 }
 function Wr(e3) {
-  let { timeZone: t2 } = e3, n2 = N(L(e3), kt), r2 = N(yi(n2, 1), kt), i2 = di(t2, n2);
-  return tt(di(t2, r2) - i2, qe);
+  let { timeZone: t2, calendar: n3 } = e3;
+  return jr(ui(t2, P(R(e3), kt)), t2, n3);
 }
-function Gr(e3) {
-  let { timeZone: t2, calendar: n2 } = e3;
-  return Mr(di(t2, N(L(e3), kt)), t2, n2);
+function Gr(e3, t2, n3) {
+  let [r2, i3] = Kr(e3, t2, n3), a3 = P(vi(e3, i3), r2);
+  return Er(a3), a3;
 }
-function Kr(e3, t2, n2) {
-  let [r2, i2] = qr(e3, t2, n2), a2 = N(yi(e3, i2), r2);
-  return Dr(a2), a2;
+function Kr(e3, t2, n3) {
+  return It(ti(k(e3), t2, n3));
 }
-function qr(e3, t2, n2) {
-  return Lt(ni(Nt(e3), t2, n2));
+function qr(e3) {
+  return ti(e3, Ke, 7);
 }
-function Jr(e3) {
-  return ni(e3, Ke, 7);
-}
-function Yr(e3, t2) {
+function Jr(e3, t2) {
   return Ye[e3] * t2;
 }
-function Xr(e3, t2) {
+function Yr(e3, t2) {
   return BigInt(Ye[e3]) * BigInt(t2);
 }
-function Zr(e3, t2, n2) {
-  let r2 = Math.min(da(e3), 6);
-  return ca($r(aa(e3), BigInt(t2), n2), r2);
+function Xr(e3, t2, n3) {
+  let r2 = Math.min(ua(e3), 6);
+  return sa(Qr(ia(e3), BigInt(t2), n3), r2);
 }
-function Qr(e3, t2, n2, r2, i2, a2, o2) {
-  if (r2 === 0 && i2 === 1) return e3;
-  let s2 = na(e3) || 1, [c2, l2, u2] = (Ji(r2, o2.i) ? Wi(o2.i) && r2 < 6 && n2 >= 6 ? ai : ii : oi)(s2, e3, t2, n2, r2, i2, a2, o2);
-  return u2 && r2 !== 7 && (c2 = ((e4, t3, n3, r3, i3, a3) => {
-    for (let o3 = r3 + 1; o3 <= n3; o3++) {
-      if (o3 === 7 && n3 !== 7) continue;
-      let r4 = Fn(o3, e4);
-      r4[A[o3]] += i3;
-      let s3 = E(t3, Ui(a3, r4));
-      if (s3 && s3 !== i3) break;
+function Zr(e3, t2, n3, r2, i3, a3, o3) {
+  if (r2 === 0 && i3 === 1) return e3;
+  let s2 = ta(e3) || 1, [c4, l2, u3] = (qi(r2, o3.i) ? Ui(o3.i) && r2 < 6 && n3 >= 6 ? ii : ri : ai)(s2, e3, t2, n3, r2, i3, a3, o3);
+  return u3 && r2 !== 7 && (c4 = ((e4, t3, n4, r3, i4, a4) => {
+    for (let o4 = r3 + 1; o4 <= n4; o4++) {
+      if (o4 === 7 && n4 !== 7) continue;
+      let r4 = Pn(o4, e4);
+      r4[j[o4]] += i4;
+      let s3 = E(t3, Hi(a4, r4));
+      if (s3 && s3 !== i4) break;
       e4 = r4;
     }
     return e4;
-  })(c2, l2, n2, Math.max(6, r2), s2, o2)), c2;
+  })(c4, l2, n3, Math.max(6, r2), s2, o3)), c4;
 }
-function $r(e3, t2, n2) {
-  return ti(e3, t2, n2, e3 / t2 % 2n);
+function Qr(e3, t2, n3) {
+  return ei(e3, t2, n3, e3 / t2 % 2n);
 }
-function ei(e3, t2, n2) {
-  let [r2, i2] = Te(e3, D), a2 = r2 * D;
-  return a2 + ti(i2, t2, n2, (a2 / t2 + i2 / t2) % 2n);
+function $r(e3, t2, n3) {
+  let [r2, i3] = Te(e3, D), a3 = r2 * D;
+  return a3 + ei(i3, t2, n3, (a3 / t2 + i3 / t2) % 2n);
 }
-function ti(e3, t2, n2, r2) {
-  let i2 = e3 / t2, a2 = e3 % t2, o2 = 0;
-  a2 && (o2 = Ae(E(2n * (a2 < 0n ? -a2 : a2), t2), Math.sign(Number(a2))));
-  let s2 = ri(Number(r2) + o2, n2);
-  return (i2 - r2 + BigInt(s2)) * t2;
+function ei(e3, t2, n3, r2) {
+  let i3 = e3 / t2, a3 = e3 % t2, o3 = 0;
+  a3 && (o3 = Ae(E(2n * (a3 < 0n ? -a3 : a3), t2), Math.sign(Number(a3))));
+  let s2 = ni(Number(r2) + o3, n3);
+  return (i3 - r2 + BigInt(s2)) * t2;
 }
-function ni(e3, t2, n2) {
-  return ri(e3 / t2, n2) * t2;
+function ti(e3, t2, n3) {
+  return ni(e3 / t2, n3) * t2;
 }
-function ri(e3, t2) {
-  return Qn[t2](e3);
+function ni(e3, t2) {
+  return Zn[t2](e3);
 }
-function ii(e3, t2, n2, r2, i2, a2, o2) {
-  let s2 = aa(t2), c2 = $r(s2, Xr(i2, a2), o2), l2 = c2 - s2, u2 = Math.sign(Number(c2 / D) - Number(s2 / D)) === e3, d2 = ca(c2, Math.min(r2, 6));
-  return [{ ...t2, ...d2 }, n2 + l2, u2];
+function ri(e3, t2, n3, r2, i3, a3, o3) {
+  let s2 = ia(t2), c4 = Qr(s2, Yr(i3, a3), o3), l2 = c4 - s2, u3 = Math.sign(Number(c4 / D) - Number(s2 / D)) === e3, d2 = sa(c4, Math.min(r2, 6));
+  return [{ ...t2, ...d2 }, n3 + l2, u3];
 }
-function ai(e3, t2, n2, r2, i2, a2, o2, s2) {
-  let c2 = Number(oa(t2)), l2 = Yr(i2, a2), u2 = ni(c2, l2, o2), d2 = Br({ ...t2, ...Pn }, 6, e3, s2, n2), f2 = d2.ae, p2 = d2.de, m2 = u2 - Number(p2 - f2), h2 = 0;
-  m2 && Math.sign(m2) !== e3 ? n2 = f2 + BigInt(u2) : (h2 += e3, u2 = ni(m2, l2, o2), n2 = p2 + BigInt(u2));
-  let g2 = la(u2);
-  return [{ ...t2, ...g2, days: t2.days + h2 }, n2, !!h2];
+function ii(e3, t2, n3, r2, i3, a3, o3, s2) {
+  let c4 = Number(aa(t2)), l2 = Jr(i3, a3), u3 = ti(c4, l2, o3), d2 = zr({ ...t2, ...Nn }, 6, e3, s2, n3), f2 = d2.ae, p2 = d2.de, m2 = u3 - Number(p2 - f2), h3 = 0;
+  m2 && Math.sign(m2) !== e3 ? n3 = f2 + BigInt(u3) : (h3 += e3, u3 = ti(m2, l2, o3), n3 = p2 + BigInt(u3));
+  let g2 = ca(u3);
+  return [{ ...t2, ...g2, days: t2.days + h3 }, n3, !!h3];
 }
-function oi(e3, t2, n2, r2, i2, a2, o2, s2) {
-  let c2 = A[i2], l2 = Fn(i2, t2);
-  i2 === 7 && (t2 = { ...t2, weeks: t2.weeks + Math.trunc(t2.days / 7) }), l2[c2] = Oe(t2[c2], a2) * a2;
-  let u2 = Br(l2, i2, a2 * e3, s2, n2), d2 = u2.ae, f2 = u2.de, p2 = Hr(n2, d2, f2), m2 = u2.ye[c2], h2 = u2.Ae[c2], g2 = ni(m2 + p2 * e3 * a2, a2, o2), _2 = g2 === h2;
-  return l2[c2] = g2, [l2, _2 ? f2 : d2, u2.He || _2];
+function ai(e3, t2, n3, r2, i3, a3, o3, s2) {
+  let c4 = j[i3], l2 = Pn(i3, t2);
+  i3 === 7 && (t2 = { ...t2, weeks: t2.weeks + Math.trunc(t2.days / 7) }), l2[c4] = Oe(t2[c4], a3) * a3;
+  let u3 = zr(l2, i3, a3 * e3, s2, n3), d2 = u3.ae, f2 = u3.de, p2 = Vr(n3, d2, f2), m2 = u3.ye[c4], h3 = u3.Ae[c4], g2 = ti(m2 + p2 * e3 * a3, a3, o3), _2 = g2 === h3;
+  return l2[c4] = g2, [l2, _2 ? f2 : d2, u3.He || _2];
 }
-function si(e3, t2) {
+function oi(e3, t2) {
   return e3.timeZone.U(e3.epochNanoseconds, ((e4) => {
-    let t3 = mr(Un(e4, `direction`), 0);
+    let t3 = pr(Hn(e4, `direction`), 0);
     return t3 || b(p(`direction`, t3)), t3;
   })(t2));
 }
-var L = se(ci, WeakMap);
-function ci(e3) {
-  let { epochNanoseconds: t2, timeZone: n2 } = e3, r2 = n2.C(t2);
-  return { ...qt(t2 + BigInt(r2)), offsetNanoseconds: r2 };
+var R = se(si, WeakMap);
+function si(e3) {
+  let { epochNanoseconds: t2, timeZone: n3 } = e3, r2 = n3.C(t2);
+  return { ...Kt(t2 + BigInt(r2)), offsetNanoseconds: r2 };
 }
-function li(e3, t2, n2, r2 = 0, i2 = 0, a2, o2) {
-  if (n2 !== void 0 && r2 === 1 && (r2 === 1 || o2)) return Ar(t2, n2);
-  r2 !== 2 && r2 !== 0 || Er(t2, 0);
+function ci(e3, t2, n3, r2 = 0, i3 = 0, a3, o3) {
+  if (n3 !== void 0 && r2 === 1 && (r2 === 1 || o3)) return kr(t2, n3);
+  r2 !== 2 && r2 !== 0 || Tr(t2, 0);
   let s2 = e3.R(t2);
-  if (n2 !== void 0 && r2 !== 3) {
-    let e4 = ((e5, t3, n3, r3) => {
-      let i3 = Vt(t3);
-      r3 && (n3 = Jr(n3));
+  if (n3 !== void 0 && r2 !== 3) {
+    let e4 = ((e5, t3, n4, r3) => {
+      let i4 = Bt(t3);
+      r3 && (n4 = qr(n4));
       for (let t4 of e5) {
-        let e6 = Number(i3 - t4);
-        if (r3 && (e6 = Jr(e6)), e6 === n3) return t4;
+        let e6 = Number(i4 - t4);
+        if (r3 && (e6 = qr(e6)), e6 === n4) return t4;
       }
-    })(s2, t2, n2, a2);
+    })(s2, t2, n3, a3);
     if (e4 !== void 0) return e4;
     r2 === 0 && b(`Invalid TimeZone offset`);
   }
-  return o2 ? Vt(t2) : ui(e3, t2, i2, s2);
+  return o3 ? Bt(t2) : li(e3, t2, i3, s2);
 }
-function ui(e3, t2, n2 = 0, r2 = e3.R(t2)) {
+function li(e3, t2, n3 = 0, r2 = e3.R(t2)) {
   if (r2.length === 1) return r2[0];
-  if (n2 === 1 && b(`Ambiguous offset`), r2.length) return r2[n2 === 3 ? 1 : 0];
-  let i2 = Vt(t2), a2 = ((e4, t3) => {
-    let n3 = e4.C(t3 - D);
-    return ((e5) => (e5 > 864e11 && b(`Out-of-bounds TimeZone gap`), e5))(e4.C(t3 + D) - n3);
-  })(e3, i2), o2 = qt(i2 + BigInt(a2 * (n2 === 2 ? -1 : 1)));
-  return (r2 = e3.R(o2))[n2 === 2 ? 0 : r2.length - 1];
+  if (n3 === 1 && b(`Ambiguous offset`), r2.length) return r2[n3 === 3 ? 1 : 0];
+  let i3 = Bt(t2), a3 = ((e4, t3) => {
+    let n4 = e4.C(t3 - D);
+    return ((e5) => (e5 > 864e11 && b(`Out-of-bounds TimeZone gap`), e5))(e4.C(t3 + D) - n4);
+  })(e3, i3), o3 = Kt(i3 + BigInt(a3 * (n3 === 2 ? -1 : 1)));
+  return (r2 = e3.R(o3))[n3 === 2 ? 0 : r2.length - 1];
 }
-function di(e3, t2) {
-  let n2 = e3.R(t2);
-  if (n2.length) return n2[0];
-  let r2 = Vt(t2) - D;
+function ui(e3, t2) {
+  let n3 = e3.R(t2);
+  if (n3.length) return n3[0];
+  let r2 = Bt(t2) - D;
   return e3.U(r2, 1);
 }
-function fi(e3, t2, n2, r2, i2) {
-  let a2 = P(i2);
-  return r2.sign && da(r2) < 8 && b(`Cannot use small units`), _i(t2, bi(t2, Er(_i(t2, n2)), e3 ? R(r2) : r2, a2));
+function di(e3, t2, n3, r2, i3) {
+  let a3 = F(i3);
+  return r2.sign && ua(r2) < 8 && b(`Cannot use small units`), gi(t2, yi(t2, Tr(gi(t2, n3)), e3 ? z(r2) : r2, a3));
 }
-function pi(e3, t2) {
-  return kr(e3 + (ua(n2 = t2) && b(`Cannot use large units`), oa(n2)));
-  var n2;
+function fi(e3, t2) {
+  return Or(e3 + (la(n3 = t2) && b(`Cannot use large units`), aa(n3)));
+  var n3;
 }
-function mi(e3, t2, n2) {
-  let { calendar: r2, epochNanoseconds: i2, timeZone: a2 } = e3, o2 = oa(t2), s2 = i2;
-  if (ua(t2)) {
-    let i3 = L(e3);
-    s2 = ui(a2, N(gi(r2, i3, { ...t2, ...Pn }, n2), i3)) + o2;
-  } else s2 += o2, P(n2);
-  return { ...e3, epochNanoseconds: kr(s2) };
+function pi(e3, t2, n3) {
+  let { calendar: r2, epochNanoseconds: i3, timeZone: a3 } = e3, o3 = aa(t2), s2 = i3;
+  if (la(t2)) {
+    let i4 = R(e3);
+    s2 = li(a3, P(hi(r2, i4, { ...t2, ...Nn }, n3), i4)) + o3;
+  } else s2 += o3, F(n3);
+  return { ...e3, epochNanoseconds: Or(s2) };
 }
-function hi(e3, t2, n2, r2) {
-  let [i2, a2] = vi(t2, n2), o2 = N(gi(e3, t2, { ...n2, ...Pn, days: n2.days + a2 }, r2), i2);
-  return Dr(o2), o2;
+function mi(e3, t2, n3, r2) {
+  let [i3, a3] = _i(t2, n3), o3 = P(hi(e3, t2, { ...n3, ...Nn, days: n3.days + a3 }, r2), i3);
+  return Er(o3), o3;
 }
-function gi(e3, t2, n2, r2) {
-  if (n2.years || n2.months || n2.weeks) return bi(e3, t2, n2, P(r2));
-  P(r2);
-  let i2 = n2.days + Number(oa(n2) / D);
-  return i2 ? Er(yi(t2, i2)) : t2;
+function hi(e3, t2, n3, r2) {
+  if (n3.years || n3.months || n3.weeks) return yi(e3, t2, n3, F(r2));
+  F(r2);
+  let i3 = n3.days + Number(aa(n3) / D);
+  return i3 ? Tr(vi(t2, i3)) : t2;
+}
+function gi(e3, t2) {
+  return vi(t2, 1 - A(e3, t2).day);
 }
 function _i(e3, t2) {
-  return yi(t2, 1 - k(e3, t2).day);
+  let n3 = aa(t2), r2 = Number(n3 / D), i3 = Number(n3 % D), [a3, o3] = It(k(e3) + i3);
+  return [a3, r2 + o3];
 }
 function vi(e3, t2) {
-  let n2 = oa(t2), r2 = Number(n2 / D), i2 = Number(n2 % D), [a2, o2] = Lt(Nt(e3) + i2);
-  return [a2, r2 + o2];
+  return t2 ? Jt(Wt(e3) + t2) : e3;
 }
-function yi(e3, t2) {
-  return t2 ? Yt(Gt(e3) + t2) : e3;
-}
-function bi(e3, t2, n2, r2) {
-  let { years: i2, months: a2, weeks: o2, days: s2 } = n2, c2;
-  if (s2 += Number(oa(n2) / D), i2 || a2) c2 = xi(e3, t2, i2, a2, r2);
+function yi(e3, t2, n3, r2) {
+  let { years: i3, months: a3, weeks: o3, days: s2 } = n3, c4;
+  if (s2 += Number(aa(n3) / D), i3 || a3) c4 = bi(e3, t2, i3, a3, r2);
   else {
-    if (!o2 && !s2) return t2;
-    c2 = t2;
+    if (!o3 && !s2) return t2;
+    c4 = t2;
   }
-  return (o2 || s2) && (c2 = yi(c2, 7 * o2 + s2)), Er(c2);
+  return (o3 || s2) && (c4 = vi(c4, 7 * o3 + s2)), Tr(c4);
 }
-function xi(e3, t2, n2, r2, i2) {
-  let { year: a2, month: o2, day: s2 } = k(e3, t2);
-  if (n2) {
-    let [t3, r3] = hn(e3, a2, o2);
-    a2 += n2, o2 = Si(e3, t3, r3, e3 ? e3.q(a2) : void 0, i2), o2 = oe(`month`, o2, 1, vn(e3, a2), i2);
+function bi(e3, t2, n3, r2, i3) {
+  let { year: a3, month: o3, day: s2 } = A(e3, t2);
+  if (n3) {
+    let [t3, r3] = mn(e3, a3, o3);
+    a3 += n3, o3 = xi(e3, t3, r3, e3 ? e3.q(a3) : void 0, i3), o3 = oe(`month`, o3, 1, _n(e3, a3), i3);
   }
   if (r2) {
-    let t3 = e3 ? e3.N(a2, o2, r2) : rn(a2, o2, r2);
-    ({ year: a2, month: o2 } = t3);
+    let t3 = e3 ? e3.N(a3, o3, r2) : nn(a3, o3, r2);
+    ({ year: a3, month: o3 } = t3);
   }
-  return s2 = oe(`day`, s2, 1, yn(e3, a2, o2), i2), _n(e3, a2, o2, s2);
+  return s2 = oe(`day`, s2, 1, vn(e3, a3, o3), i3), gn(e3, a3, o3, s2);
 }
-function Si(e3, t2, n2, r2, i2) {
-  if (n2) {
-    let n3 = e3 ? e3.m : void 0;
-    return r2 !== void 0 && (n3 < 0 || r2 === t2 + 1) ? r2 : (i2 === 1 && b(v), n3 < 0 ? -n3 : t2);
+function xi(e3, t2, n3, r2, i3) {
+  if (n3) {
+    let n4 = e3 ? e3.m : void 0;
+    return r2 !== void 0 && (n4 < 0 || r2 === t2 + 1) ? r2 : (i3 === 1 && b(v), n4 < 0 ? -n4 : t2);
   }
   return Re(t2, 0, r2);
 }
-function Ci(e3, t2) {
+function Si(e3, t2) {
   return Pe(e3) !== Pe(t2) && b(`Mismatching Calendars`), e3;
 }
-function wi(e3, t2) {
+function Ci(e3, t2) {
   return e3.o !== t2.o && b(`Mismatching TimeZones`), e3;
 }
-function Ti(e3) {
+function wi(e3) {
   return e3.timeZone.id;
 }
-function Ei(e3, t2, n2, r2) {
-  let [i2, a2, o2, s2] = vr(e3, r2, 3, 5), c2 = zi(t2.epochNanoseconds, n2.epochNanoseconds, i2, a2, o2, s2);
-  return I(e3 ? R(c2) : c2);
+function Ti(e3, t2, n3, r2) {
+  let [i3, a3, o3, s2] = _r(e3, r2, 3, 5), c4 = Ri(t2.epochNanoseconds, n3.epochNanoseconds, i3, a3, o3, s2);
+  return L(e3 ? z(c4) : c4);
 }
-function Di(e3, t2, n2, r2, i2) {
-  let [a2, o2, s2, c2] = vr(e3, i2, 5), l2 = n2.epochNanoseconds, u2 = r2.epochNanoseconds, d2;
-  return E(u2, l2) ? a2 < 6 ? d2 = zi(l2, u2, a2, o2, s2, c2) : (d2 = Ni(wi(n2.timeZone, r2.timeZone), t2, n2, r2, a2), d2 = Qr(d2, u2, a2, o2, s2, c2, Vi(n2, Ir, mi))) : d2 = j, I(e3 ? R(d2) : d2);
+function Ei(e3, t2, n3, r2, i3) {
+  let [a3, o3, s2, c4] = _r(e3, i3, 5), l2 = n3.epochNanoseconds, u3 = r2.epochNanoseconds, d2;
+  return E(u3, l2) ? a3 < 6 ? d2 = Ri(l2, u3, a3, o3, s2, c4) : (d2 = Mi(Ci(n3.timeZone, r2.timeZone), t2, n3, r2, a3), d2 = Zr(d2, u3, a3, o3, s2, c4, Bi(n3, Fr, pi))) : d2 = M, L(e3 ? z(d2) : d2);
 }
-function Oi(e3, t2, n2, r2, i2) {
-  let [a2, o2, s2, c2] = vr(e3, i2, 6), l2 = Vt(n2), u2 = Vt(r2), d2 = E(u2, l2), f2;
-  return d2 ? a2 <= 6 ? f2 = zi(l2, u2, a2, o2, s2, c2) : (f2 = Fi(t2, n2, r2, d2, a2), f2 = Qr(f2, u2, a2, o2, s2, c2, Vi(n2, Vt, C(hi, t2)))) : f2 = j, I(e3 ? R(f2) : f2);
+function Di(e3, t2, n3, r2, i3) {
+  let [a3, o3, s2, c4] = _r(e3, i3, 6), l2 = Bt(n3), u3 = Bt(r2), d2 = E(u3, l2), f2;
+  return d2 ? a3 <= 6 ? f2 = Ri(l2, u3, a3, o3, s2, c4) : (f2 = Pi(t2, n3, r2, d2, a3), f2 = Zr(f2, u3, a3, o3, s2, c4, Bi(n3, Bt, C(mi, t2)))) : f2 = M, L(e3 ? z(f2) : f2);
 }
-function ki(e3, t2, n2, r2, i2) {
-  let [a2, o2, s2, c2] = vr(e3, i2, 6, 9, 6);
-  return ji(e3, t2, n2, r2, a2, o2, s2, c2);
+function Oi(e3, t2, n3, r2, i3) {
+  let [a3, o3, s2, c4] = _r(e3, i3, 6, 9, 6);
+  return Ai(e3, t2, n3, r2, a3, o3, s2, c4);
 }
-function Ai(e3, t2, n2, r2, i2) {
-  let [a2, o2, s2, c2] = vr(e3, i2, 9, 9, 8), l2 = _i(t2, n2), u2 = _i(t2, r2);
-  return Li(l2, u2) ? ji(e3, t2, Er(l2), Er(u2), a2, o2, s2, c2, 8) : I(j);
+function ki(e3, t2, n3, r2, i3) {
+  let [a3, o3, s2, c4] = _r(e3, i3, 9, 9, 8), l2 = gi(t2, n3), u3 = gi(t2, r2);
+  return Ii(l2, u3) ? Ai(e3, t2, Tr(l2), Tr(u3), a3, o3, s2, c4, 8) : L(M);
 }
-function ji(e3, t2, n2, r2, i2, a2, o2, s2, c2 = 6) {
-  let l2 = Ut(n2), u2 = Ut(r2), d2;
-  return E(u2, l2) ? i2 === 6 ? d2 = zi(l2, u2, i2, a2, o2, s2) : (d2 = Ii(t2, n2, r2, i2), a2 === c2 && o2 === 1 || (d2 = Qr(d2, u2, i2, a2, o2, s2, Vi(n2, Ut, C(gi, t2))))) : d2 = j, I(e3 ? R(d2) : d2);
+function Ai(e3, t2, n3, r2, i3, a3, o3, s2, c4 = 6) {
+  let l2 = Ht(n3), u3 = Ht(r2), d2;
+  return E(u3, l2) ? i3 === 6 ? d2 = Ri(l2, u3, i3, a3, o3, s2) : (d2 = Fi(t2, n3, r2, i3), a3 === c4 && o3 === 1 || (d2 = Zr(d2, u3, i3, a3, o3, s2, Bi(n3, Ht, C(hi, t2))))) : d2 = M, L(e3 ? z(d2) : d2);
 }
-function Mi(e3, t2, n2, r2) {
-  let [i2, a2, o2, s2] = vr(e3, r2, 5, 5), c2 = ni(Nt(n2) - Nt(t2), Yr(a2, o2), s2), l2 = { ...j, ...la(c2, i2) };
-  return I(e3 ? R(l2) : l2);
+function ji(e3, t2, n3, r2) {
+  let [i3, a3, o3, s2] = _r(e3, r2, 5, 5), c4 = ti(k(n3) - k(t2), Jr(a3, o3), s2), l2 = { ...M, ...ca(c4, i3) };
+  return L(e3 ? z(l2) : l2);
 }
-function Ni(e3, t2, n2, r2, i2) {
-  let a2 = E(r2.epochNanoseconds, n2.epochNanoseconds);
-  if (!a2) return j;
-  if (i2 < 6) return { ...j, ...ca(r2.epochNanoseconds - n2.epochNanoseconds, i2) };
-  if (!Li(L(n2), L(r2))) return { ...j, ...ca(r2.epochNanoseconds - n2.epochNanoseconds, 5) };
-  let [o2, s2, c2] = Ri(e3, n2, r2, a2);
-  return { ...i2 === 6 ? { ...j, days: Bi(o2, s2) } : Ii(t2, o2, s2, i2), ...la(c2) };
+function Mi(e3, t2, n3, r2, i3) {
+  let a3 = E(r2.epochNanoseconds, n3.epochNanoseconds);
+  if (!a3) return M;
+  if (i3 < 6) return { ...M, ...sa(r2.epochNanoseconds - n3.epochNanoseconds, i3) };
+  if (!Ii(R(n3), R(r2))) return { ...M, ...sa(r2.epochNanoseconds - n3.epochNanoseconds, 5) };
+  let [o3, s2, c4] = Li(e3, n3, r2, a3);
+  return { ...i3 === 6 ? { ...M, days: zi(o3, s2) } : Fi(t2, o3, s2, i3), ...ca(c4) };
 }
-function Pi(e3, t2, n2, r2) {
-  let i2 = Vt(t2), a2 = Vt(n2), o2 = E(a2, i2);
-  return o2 ? r2 <= 6 ? { ...j, ...ca(a2 - i2, r2) } : Fi(e3, t2, n2, o2, r2) : j;
+function Ni(e3, t2, n3, r2) {
+  let i3 = Bt(t2), a3 = Bt(n3), o3 = E(a3, i3);
+  return o3 ? r2 <= 6 ? { ...M, ...sa(a3 - i3, r2) } : Pi(e3, t2, n3, o3, r2) : M;
 }
-function Fi(e3, t2, n2, r2, i2) {
-  let a2 = n2, o2 = Nt(n2) - Nt(t2);
-  return Math.sign(o2) === -r2 && (a2 = yi(n2, -r2), o2 += 864e11 * r2), { ...Ii(e3, t2, a2, i2), ...la(o2) };
+function Pi(e3, t2, n3, r2, i3) {
+  let a3 = n3, o3 = k(n3) - k(t2);
+  return Math.sign(o3) === -r2 && (a3 = vi(n3, -r2), o3 += 864e11 * r2), { ...Fi(e3, t2, a3, i3), ...ca(o3) };
 }
-function Ii(e3, t2, n2, r2) {
+function Fi(e3, t2, n3, r2) {
   if (r2 <= 7) {
-    let e4 = Bi(t2, n2);
-    return r2 === 7 ? { ...j, weeks: Oe(e4, 7), days: ke(e4, 7) } : { ...j, days: e4 };
+    let e4 = zi(t2, n3);
+    return r2 === 7 ? { ...M, weeks: Oe(e4, 7), days: ke(e4, 7) } : { ...M, days: e4 };
   }
-  let i2 = k(e3, t2), a2 = k(e3, n2);
+  let i3 = A(e3, t2), a3 = A(e3, n3);
   if (r2 === 8) {
-    let { year: r3, month: o3, day: s3 } = i2, { year: c3, month: l3, day: u3 } = a2, d3 = Math.sign(T(c3, r3) || T(l3, o3) || Bi(t2, n2)), f3 = 0, p3 = 0;
+    let { year: r3, month: o4, day: s3 } = i3, { year: c5, month: l3, day: u4 } = a3, d3 = Math.sign(T(c5, r3) || T(l3, o4) || zi(t2, n3)), f3 = 0, p3 = 0;
     if (d3) {
-      f3 = e3 ? e3.ne(r3, o3, c3, l3) : an(r3, o3, c3, l3);
-      let i3 = xi(e3, t2, 0, f3, 0);
-      d3 * T(s3, u3) > 0 && (f3 -= d3, i3 = xi(e3, t2, 0, f3, 0)), p3 = Bi(i3, n2);
+      f3 = e3 ? e3.ne(r3, o4, c5, l3) : rn(r3, o4, c5, l3);
+      let i4 = bi(e3, t2, 0, f3, 0);
+      d3 * T(s3, u4) > 0 && (f3 -= d3, i4 = bi(e3, t2, 0, f3, 0)), p3 = zi(i4, n3);
     }
-    return { ...j, months: f3, days: p3 };
+    return { ...M, months: f3, days: p3 };
   }
-  let { year: o2, month: s2, day: c2 } = i2, { year: l2, month: u2, day: d2 } = a2, f2 = l2 - o2, p2 = u2 - s2, m2 = d2 - c2;
+  let { year: o3, month: s2, day: c4 } = i3, { year: l2, month: u3, day: d2 } = a3, f2 = l2 - o3, p2 = u3 - s2, m2 = d2 - c4;
   if (f2 || p2) {
-    let t3 = Math.sign(f2 || p2), n3 = yn(e3, l2, u2), r3 = 0;
-    if (Math.sign(d2 - c2) === -t3) {
-      let i3 = n3, a3 = e3 ? e3.N(l2, u2, -t3) : rn(l2, u2, -t3);
-      ({ year: l2, month: u2 } = a3), f2 = l2 - o2, p2 = u2 - s2, n3 = yn(e3, l2, u2), r3 = t3 < 0 ? -i3 : n3;
+    let t3 = Math.sign(f2 || p2), n4 = vn(e3, l2, u3), r3 = 0;
+    if (Math.sign(d2 - c4) === -t3) {
+      let i4 = n4, a4 = e3 ? e3.N(l2, u3, -t3) : nn(l2, u3, -t3);
+      ({ year: l2, month: u3 } = a4), f2 = l2 - o3, p2 = u3 - s2, n4 = vn(e3, l2, u3), r3 = t3 < 0 ? -i4 : n4;
     }
-    if (m2 = d2 - Math.min(c2, n3) + r3, f2) {
-      let [n4, r4] = hn(e3, o2, s2), [i3, a3] = hn(e3, l2, u2), c3 = e3 ? e3.m : void 0;
-      if (p2 = c3 !== void 0 && r4 && !a3 && (c3 < 0 ? t3 > 0 && i3 === -c3 : t3 < 0 && i3 === n4) ? 0 : i3 - n4 || Number(a3) - Number(r4), Math.sign(p2) === -t3) {
-        let i4 = t3 < 0 && -vn(e3, l2);
-        l2 -= t3, f2 = l2 - o2, p2 = u2 - Si(e3, n4, r4, e3 ? e3.q(l2) : void 0, 0) + (i4 || vn(e3, l2));
+    if (m2 = d2 - Math.min(c4, n4) + r3, f2) {
+      let [n5, r4] = mn(e3, o3, s2), [i4, a4] = mn(e3, l2, u3), c5 = e3 ? e3.m : void 0;
+      if (p2 = c5 !== void 0 && r4 && !a4 && (c5 < 0 ? t3 > 0 && i4 === -c5 : t3 < 0 && i4 === n5) ? 0 : i4 - n5 || Number(a4) - Number(r4), Math.sign(p2) === -t3) {
+        let i5 = t3 < 0 && -_n(e3, l2);
+        l2 -= t3, f2 = l2 - o3, p2 = u3 - xi(e3, n5, r4, e3 ? e3.q(l2) : void 0, 0) + (i5 || _n(e3, l2));
       } else if (e3) {
-        let t4 = Si(e3, n4, r4, e3.q(l2), 0);
-        p2 = e3.ne(l2, t4, l2, u2);
+        let t4 = xi(e3, n5, r4, e3.q(l2), 0);
+        p2 = e3.ne(l2, t4, l2, u3);
       }
     }
   }
-  return { ...j, years: f2, months: p2, days: m2 };
+  return { ...M, years: f2, months: p2, days: m2 };
 }
-function Li(e3, t2) {
+function Ii(e3, t2) {
   return T(e3.year, t2.year) || T(e3.month, t2.month) || T(e3.day, t2.day);
 }
-function Ri(e3, t2, n2, r2) {
-  let i2 = L(t2), a2 = L(n2), o2 = n2.epochNanoseconds, s2 = 0, c2 = Nt(a2) - Nt(i2);
-  Math.sign(c2) === -r2 && s2++;
+function Li(e3, t2, n3, r2) {
+  let i3 = R(t2), a3 = R(n3), o3 = n3.epochNanoseconds, s2 = 0, c4 = k(a3) - k(i3);
+  Math.sign(c4) === -r2 && s2++;
   let l2 = s2 + (r2 > 0 ? 1 : 0);
   for (; s2 <= l2; s2++) {
-    let t3 = yi(a2, s2 * -r2), n3 = ui(e3, N(t3, i2));
-    if (E(o2, n3) !== -r2) return [i2, t3, Number(o2 - n3)];
+    let t3 = vi(a3, s2 * -r2), n4 = li(e3, P(t3, i3));
+    if (E(o3, n4) !== -r2) return [i3, t3, Number(o3 - n4)];
   }
 }
-function zi(e3, t2, n2, r2, i2, a2) {
-  return { ...j, ...ca($r(t2 - e3, Xr(r2, i2), a2), n2) };
+function Ri(e3, t2, n3, r2, i3, a3) {
+  return { ...M, ...sa(Qr(t2 - e3, Yr(r2, i3), a3), n3) };
 }
-function Bi(e3, t2) {
-  return Gt(t2) - Gt(e3);
+function zi(e3, t2) {
+  return Wt(t2) - Wt(e3);
 }
-function Vi(e3, t2, n2) {
-  return { i: e3, V: t2, G: n2 };
+function Bi(e3, t2, n3) {
+  return { i: e3, V: t2, G: n3 };
 }
-function Hi(e3) {
+function Vi(e3) {
   let { calendar: t2 } = e3;
-  if (Wi(e3)) {
-    let { timeZone: n2 } = e3;
-    return { i: e3, V: Ir, G: mi, re: C(Ni, n2, t2) };
+  if (Ui(e3)) {
+    let { timeZone: n3 } = e3;
+    return { i: e3, V: Fr, G: pi, re: C(Mi, n3, t2) };
   }
-  return { i: Ki(e3), V: Vt, G: C(hi, t2), re: C(Pi, t2) };
+  return { i: Gi(e3), V: Bt, G: C(mi, t2), re: C(Ni, t2) };
 }
-function Ui(e3, t2) {
+function Hi(e3, t2) {
   return e3.V(e3.G(e3.i, t2));
 }
-function Wi(e3) {
+function Ui(e3) {
   return `timeZone` in e3;
 }
-function Gi(e3, t2) {
-  Wi(e3.i) || (qi(e3.i), qi(t2));
+function Wi(e3, t2) {
+  Ui(e3.i) || (Ki(e3.i), Ki(t2));
+}
+function Gi(e3) {
+  return P(e3, `hour` in e3 ? e3 : kt);
 }
 function Ki(e3) {
-  return N(e3, `hour` in e3 ? e3 : kt);
+  Er(Gi(e3));
 }
-function qi(e3) {
-  Dr(Ki(e3));
+function qi(e3, t2) {
+  return e3 <= 6 - (t2 && Ui(t2) ? 1 : 0);
 }
-function Ji(e3, t2) {
-  return e3 <= 6 - (t2 && Wi(t2) ? 1 : 0);
-}
-function Yi(e3, t2, n2) {
+function Ji(e3, t2, n3) {
   let r2 = {};
-  for (let i2 = t2; i2 >= 0; i2--) {
-    let t3 = Ye[i2];
-    r2[n2[i2]] = Oe(e3, t3), e3 = ke(e3, t3);
+  for (let i3 = t2; i3 >= 0; i3--) {
+    let t3 = Ye[i3];
+    r2[n3[i3]] = Oe(e3, t3), e3 = ke(e3, t3);
   }
   return r2;
 }
-var Xi = 2 ** 53;
-function Zi(e3, t2, n2, r2, i2) {
-  let o2 = e3(a(i2).relativeTo), s2 = Math.max(da(n2), da(r2));
-  if (Ji(s2, o2)) return Qi(t2, n2, r2, s2);
-  o2 || b(`Missing relativeTo`), t2 && (r2 = R(r2));
-  let c2 = Hi(o2), l2 = c2.G(c2.i, n2), u2 = c2.G(l2, r2);
-  return I(c2.re(c2.i, u2, s2));
+var Yi = 2 ** 53;
+function Xi(e3, t2, n3, r2, i3) {
+  let o3 = e3(a2(i3).relativeTo), s2 = Math.max(ua(n3), ua(r2));
+  if (qi(s2, o3)) return Zi(t2, n3, r2, s2);
+  o3 || b(`Missing relativeTo`), t2 && (r2 = z(r2));
+  let c4 = Vi(o3), l2 = c4.G(c4.i, n3), u3 = c4.G(l2, r2);
+  return L(c4.re(c4.i, u3, s2));
 }
-function Qi(e3, t2, n2, r2) {
-  return I(ra(((e4, t3, n3, r3) => {
-    let i2 = aa(e4) + aa(t3) * BigInt(r3 ? -1 : 1);
-    return Number.isFinite(Number(i2 / D)) || b(`Out-of-bounds date`), { ...j, ...ca(i2, n3) };
-  })(t2, n2, r2, e3)));
+function Zi(e3, t2, n3, r2) {
+  return L(na(((e4, t3, n4, r3) => {
+    let i3 = ia(e4) + ia(t3) * BigInt(r3 ? -1 : 1);
+    return Number.isFinite(Number(i3 / D)) || b(`Out-of-bounds date`), { ...M, ...sa(i3, n4) };
+  })(t2, n3, r2, e3)));
 }
-function $i(e3, t2, n2) {
-  let r2 = da(t2), [i2, a2, o2, s2, c2] = ((e4, t3, n3) => {
-    e4 = Un(e4, Wn);
-    let r3 = ar(e4), i3 = n3(e4.relativeTo), a3 = er(e4), o3 = pr(e4, 7), s3 = ir(e4);
-    return r3 === void 0 && s3 === void 0 && b(`Required smallestUnit or largestUnit`), s3 ??= 0, r3 ??= Math.max(s3, t3), _r(r3, s3), a3 = hr(a3, s3, 1), a3 > 1 && s3 > 5 && r3 !== s3 && b(`For calendar units with roundingIncrement > 1, use largestUnit = smallestUnit`), [r3, s3, a3, o3, i3];
-  })(n2, r2, e3);
-  if (!c2 && Math.max(r2, i2) <= 6) return I(ra(((e4, t3, n3, r3, i3) => {
-    let a3 = $r(aa(e4), Xr(n3, r3), i3);
-    return { ...j, ...ca(a3, t3) };
-  })(t2, i2, a2, o2, s2)));
-  let l2 = c2 && Wi(c2) && i2 >= 6 && a2 < 6;
+function Qi(e3, t2, n3) {
+  let r2 = ua(t2), [i3, a3, o3, s2, c4] = ((e4, t3, n4) => {
+    e4 = Hn(e4, Un);
+    let r3 = ir(e4), i4 = n4(e4.relativeTo), a4 = $n(e4), o4 = fr(e4, 7), s3 = rr(e4);
+    return r3 === void 0 && s3 === void 0 && b(`Required smallestUnit or largestUnit`), s3 ??= 0, r3 ??= Math.max(s3, t3), gr(r3, s3), a4 = mr(a4, s3, 1), a4 > 1 && s3 > 5 && r3 !== s3 && b(`For calendar units with roundingIncrement > 1, use largestUnit = smallestUnit`), [r3, s3, a4, o4, i4];
+  })(n3, r2, e3);
+  if (!c4 && Math.max(r2, i3) <= 6) return L(na(((e4, t3, n4, r3, i4) => {
+    let a4 = Qr(ia(e4), Yr(n4, r3), i4);
+    return { ...M, ...sa(a4, t3) };
+  })(t2, i3, a3, o3, s2)));
+  let l2 = c4 && Ui(c4) && i3 >= 6 && a3 < 6;
   if (!t2.sign && !l2) return t2;
-  c2 || b(`Missing relativeTo`);
-  let u2 = Hi(c2), d2 = u2.G(u2.i, t2);
-  Gi(u2, d2);
-  let f2 = u2.re(u2.i, d2, i2);
-  return f2 = Qr(f2, u2.V(d2), i2, a2, o2, s2, u2), I(f2);
+  c4 || b(`Missing relativeTo`);
+  let u3 = Vi(c4), d2 = u3.G(u3.i, t2);
+  Wi(u3, d2);
+  let f2 = u3.re(u3.i, d2, i3);
+  return f2 = Zr(f2, u3.V(d2), i3, a3, o3, s2, u3), L(f2);
+}
+function $i(e3) {
+  return e3.sign === -1 ? ea(e3) : e3;
 }
 function ea(e3) {
-  return e3.sign === -1 ? ta(e3) : e3;
+  return L(z(e3));
 }
-function ta(e3) {
-  return I(R(e3));
-}
-function R(e3) {
+function z(e3) {
   let t2 = {};
-  for (let n2 of A) t2[n2] = -1 * e3[n2] || 0;
+  for (let n3 of j) t2[n3] = -1 * e3[n3] || 0;
   return t2;
 }
-function na(e3, t2 = A) {
-  let n2 = 0;
+function ta(e3, t2 = j) {
+  let n3 = 0;
   for (let r2 of t2) {
     let t3 = Math.sign(e3[r2]);
-    t3 && (n2 && n2 !== t3 && b(`Cannot mix duration signs`), n2 = t3);
+    t3 && (n3 && n3 !== t3 && b(`Cannot mix duration signs`), n3 = t3);
   }
-  return n2;
+  return n3;
+}
+function na(e3) {
+  for (let t3 of jn) oe(t3, e3[t3], -4294967295, 4294967295, 1);
+  let t2 = ia(e3);
+  return ra(Number(t2 / Qe)), e3;
 }
 function ra(e3) {
-  for (let t3 of Mn) oe(t3, e3[t3], -4294967295, 4294967295, 1);
-  let t2 = aa(e3);
-  return ia(Number(t2 / Qe)), e3;
-}
-function ia(e3) {
   Number.isSafeInteger(e3) || b(`Out-of-bounds duration`);
 }
+function ia(e3) {
+  return BigInt(e3.days) * D + aa(e3);
+}
 function aa(e3) {
-  return BigInt(e3.days) * D + oa(e3);
+  return BigInt(e3.hours) * et + BigInt(e3.minutes) * $e + oa(e3);
 }
 function oa(e3) {
-  return BigInt(e3.hours) * et + BigInt(e3.minutes) * $e + sa(e3);
-}
-function sa(e3) {
   return BigInt(e3.seconds) * Qe + BigInt(e3.milliseconds) * Ze + BigInt(e3.microseconds) * Xe + BigInt(e3.nanoseconds);
 }
-function ca(e3, t2 = 6) {
-  let n2 = Number(e3 / D), r2 = Number(e3 % D), i2 = Ye[t2], a2 = t2 <= 3 ? Number(e3 / BigInt(i2)) : Je / i2 * n2 + Oe(r2, i2);
-  Number.isFinite(a2) || b(`Out-of-bounds date`), t2 <= 3 && Math.abs(a2) / (Ge / Ye[t2]) >= Xi && b(`Out-of-bounds date`);
-  let o2 = Yi(r2, t2, A);
-  return o2[A[t2]] = a2, o2;
+function sa(e3, t2 = 6) {
+  let n3 = Number(e3 / D), r2 = Number(e3 % D), i3 = Ye[t2], a3 = t2 <= 3 ? Number(e3 / BigInt(i3)) : Je / i3 * n3 + Oe(r2, i3);
+  Number.isFinite(a3) || b(`Out-of-bounds date`), t2 <= 3 && Math.abs(a3) / (Ge / Ye[t2]) >= Yi && b(`Out-of-bounds date`);
+  let o3 = Ji(r2, t2, j);
+  return o3[j[t2]] = a3, o3;
 }
-function la(e3, t2 = 5) {
-  return Yi(e3, t2, A);
+function ca(e3, t2 = 5) {
+  return Ji(e3, t2, j);
+}
+function la(e3) {
+  return !!ta(e3, An);
 }
 function ua(e3) {
-  return !!na(e3, jn);
-}
-function da(e3) {
   let t2 = 9;
-  for (; t2 > 0 && !e3[A[t2]]; t2--) ;
+  for (; t2 > 0 && !e3[j[t2]]; t2--) ;
   return t2;
+}
+function da(e3, t2) {
+  return E(e3.epochNanoseconds, t2.epochNanoseconds);
 }
 function fa(e3, t2) {
   return E(e3.epochNanoseconds, t2.epochNanoseconds);
 }
-function pa(e3, t2) {
-  return E(e3.epochNanoseconds, t2.epochNanoseconds);
+function pa(e3, t2, n3, r2) {
+  let i3 = e3(a2(r2).relativeTo), o3 = Math.max(ua(t2), ua(n3));
+  if (me(j, t2, n3)) return 0;
+  if (qi(o3, i3)) return E(ia(t2), ia(n3));
+  i3 || b(`Missing relativeTo`);
+  let s2 = Vi(i3);
+  return E(Hi(s2, t2), Hi(s2, n3));
 }
-function ma(e3, t2, n2, r2) {
-  let i2 = e3(a(r2).relativeTo), o2 = Math.max(da(t2), da(n2));
-  if (me(A, t2, n2)) return 0;
-  if (Ji(o2, i2)) return E(aa(t2), aa(n2));
-  i2 || b(`Missing relativeTo`);
-  let s2 = Hi(i2);
-  return E(Ui(s2, t2), Ui(s2, n2));
+function ma(e3, t2) {
+  return ha(e3, t2) || ga(e3, t2);
 }
 function ha(e3, t2) {
-  return ga(e3, t2) || _a(e3, t2);
+  return T(Wt(e3), Wt(t2));
 }
 function ga(e3, t2) {
-  return T(Gt(e3), Gt(t2));
+  return T(k(e3), k(t2));
 }
 function _a(e3, t2) {
-  return T(Nt(e3), Nt(t2));
+  return !da(e3, t2);
 }
 function va(e3, t2) {
-  return !fa(e3, t2);
+  return !fa(e3, t2) && e3.timeZone.o === t2.timeZone.o && e3.calendar === t2.calendar;
 }
 function ya(e3, t2) {
-  return !pa(e3, t2) && e3.timeZone.o === t2.timeZone.o && e3.calendar === t2.calendar;
+  return !ma(e3, t2) && e3.calendar === t2.calendar;
 }
 function ba(e3, t2) {
   return !ha(e3, t2) && e3.calendar === t2.calendar;
 }
 function xa(e3, t2) {
-  return !ga(e3, t2) && e3.calendar === t2.calendar;
+  return !ha(e3, t2) && e3.calendar === t2.calendar;
 }
 function Sa(e3, t2) {
-  return !ga(e3, t2) && e3.calendar === t2.calendar;
+  return !ha(e3, t2) && e3.calendar === t2.calendar;
 }
 function Ca(e3, t2) {
-  return !ga(e3, t2) && e3.calendar === t2.calendar;
+  return !ga(e3, t2);
 }
-function wa(e3, t2) {
-  return !_a(e3, t2);
-}
-function Ta(e3) {
+function wa(e3) {
   return e3 === 0 ? Me : e3 ? e3.l : void 0;
 }
-function z(e3, t2, n2 = t2) {
-  return Ta(e3) ? n2 : t2;
+function B(e3, t2, n3 = t2) {
+  return wa(e3) ? n3 : t2;
 }
-function Ea(e3, t2) {
-  let n2 = e3 || void 0, r2 = Ta(e3), { era: i2, eraYear: a2, year: o2 } = t2;
-  if (o2 !== void 0 && (o2 = s(o2, `year`)), a2 !== void 0 && (a2 = s(a2, `eraYear`)), i2 !== void 0 || a2 !== void 0) {
-    i2 !== void 0 && a2 !== void 0 || x(`Mismatching era/eraYear`), r2 || b(`Forbidden era/eraYear`);
-    let e4 = Ne(i2), t3 = r2[e4];
-    t3 === void 0 && b(((e5) => `Invalid era: ${e5}`)(i2));
-    let s2 = n2?.te ? n2.te(a2, e4, t3) : ka(a2, t3);
-    o2 !== void 0 && o2 !== s2 && b(`Mismatching year/eraYear`), o2 = s2;
-  } else o2 === void 0 && x(_(r2));
-  return o2;
+function Ta(e3, t2) {
+  let n3 = e3 || void 0, r2 = wa(e3), { era: i3, eraYear: a3, year: o3 } = t2;
+  if (o3 !== void 0 && (o3 = s(o3, `year`)), a3 !== void 0 && (a3 = s(a3, `eraYear`)), i3 !== void 0 || a3 !== void 0) {
+    i3 !== void 0 && a3 !== void 0 || x(`Mismatching era/eraYear`), r2 || b(`Forbidden era/eraYear`);
+    let e4 = Ne(i3), t3 = r2[e4];
+    t3 === void 0 && b(((e5) => `Invalid era: ${e5}`)(i3));
+    let s2 = n3?.te ? n3.te(a3, e4, t3) : Oa(a3, t3);
+    o3 !== void 0 && o3 !== s2 && b(`Mismatching year/eraYear`), o3 = s2;
+  } else o3 === void 0 && x(_(r2));
+  return o3;
 }
-function Da(e3, t2, n2, r2, i2) {
-  let { month: a2, monthCode: o2 } = t2;
-  if (o2 !== void 0) {
-    let t3 = ((e4, t4, n3, r3, i3 = Ie(t4)) => {
-      let a3 = e4 ? e4.q(n3) : void 0, [o3, s2] = i3, c2 = Re(o3, s2, a3);
+function Ea(e3, t2, n3, r2, i3) {
+  let { month: a3, monthCode: o3 } = t2;
+  if (o3 !== void 0) {
+    let t3 = ((e4, t4, n4, r3, i4 = Ie(t4)) => {
+      let a4 = e4 ? e4.q(n4) : void 0, [o4, s2] = i4, c4 = Re(o4, s2, a4);
       if (s2) {
         let t5 = e4 ? e4.m : void 0;
-        t5 === void 0 && b(v), t5 > 0 ? (c2 > t5 && b(v), a3 !== c2 && (r3 === 1 && b(v), c2 = Re(o3, 0, a3))) : (c2 !== -t5 && b(v), a3 === void 0 && r3 === 1 && b(v));
+        t5 === void 0 && b(v), t5 > 0 ? (c4 > t5 && b(v), a4 !== c4 && (r3 === 1 && b(v), c4 = Re(o4, 0, a4))) : (c4 !== -t5 && b(v), a4 === void 0 && r3 === 1 && b(v));
       }
-      return c2;
-    })(e3, o2, n2, r2, i2);
-    a2 !== void 0 && a2 !== t3 && b(`Mismatching month/monthCode`), a2 = t3, r2 = 1;
-  } else a2 === void 0 && x(`Missing month/monthCode`);
-  return oe(`month`, a2, 1, vn(e3, n2), r2);
+      return c4;
+    })(e3, o3, n3, r2, i3);
+    a3 !== void 0 && a3 !== t3 && b(`Mismatching month/monthCode`), a3 = t3, r2 = 1;
+  } else a3 === void 0 && x(`Missing month/monthCode`);
+  return oe(`month`, a3, 1, _n(e3, n3), r2);
 }
-function Oa(e3, t2, n2, r2, i2) {
-  return ae(t2, `day`, 1, yn(e3, r2, n2), i2);
+function Da(e3, t2, n3, r2, i3) {
+  return ae(t2, `day`, 1, vn(e3, r2, n3), i3);
 }
-function ka(e3, t2) {
+function Oa(e3, t2) {
   return (t2 + e3) * (Math.sign(t2) || 1) || 0;
 }
-function Aa(e3, t2) {
+function ka(e3, t2) {
   return Mt(S(O, { ...kt, ...e3 }), t2);
 }
-var ja = ve(`([+-])(\\d{2})(?::?(\\d{2})(?::?(\\d{2})(?:[.,](\\d{1,9}))?)?)?`);
-function Ma(e3) {
-  let t2 = Na(e3);
+var Aa = ve(`([+-])(\\d{2})(?::?(\\d{2})(?::?(\\d{2})(?:[.,](\\d{1,9}))?)?)?`);
+function ja(e3) {
+  let t2 = Ma(e3);
   return t2 === void 0 && b(ne(e3)), t2;
 }
-function Na(e3, t2) {
-  let n2 = ja.exec(e3);
-  if (n2 && ((e4) => ((e5) => {
+function Ma(e3, t2) {
+  let n3 = Aa.exec(e3);
+  if (n3 && ((e4) => ((e5) => {
     e5[0] !== `T` && e5[0] !== `t` || (e5 = e5.slice(1));
-    let t3 = e5.search(/[.,]/), n3 = t3 < 0 ? e5 : e5.slice(0, t3), r2 = n3.split(`:`);
-    return r2.length === 1 ? /^(?:\d{2}|\d{4}|\d{6})$/i.test(n3) : (r2.length === 2 || r2.length === 3) && r2.every((e6) => e6.length === 2 && /^\d{2}$/i.test(e6));
-  })(e4.slice(1)))(n2[0])) return ((e4, t3) => {
-    let n3 = e4[4] || e4[5];
-    return t3 && n3 && b(re(n3)), r2 = (xe(e4[2]) * qe + xe(e4[3]) * Ke + xe(e4[4]) * Ge + ye(e4[5] || ``)) * be(e4[1]), Math.abs(r2) >= 864e11 && b(`Out-of-bounds offset`), r2;
+    let t3 = e5.search(/[.,]/), n4 = t3 < 0 ? e5 : e5.slice(0, t3), r2 = n4.split(`:`);
+    return r2.length === 1 ? /^(?:\d{2}|\d{4}|\d{6})$/i.test(n4) : (r2.length === 2 || r2.length === 3) && r2.every((e6) => e6.length === 2 && /^\d{2}$/i.test(e6));
+  })(e4.slice(1)))(n3[0])) return ((e4, t3) => {
+    let n4 = e4[4] || e4[5];
+    return t3 && n4 && b(re(n4)), r2 = (xe(e4[2]) * qe + xe(e4[3]) * Ke + xe(e4[4]) * Ge + ye(e4[5] || ``)) * be(e4[1]), Math.abs(r2) >= 864e11 && b(`Out-of-bounds offset`), r2;
     var r2;
-  })(n2, t2);
+  })(n3, t2);
 }
-var Pa = { era: Bn, month: c, monthCode(e3, t2 = `monthCode`) {
+var Na = { era: zn, month: c3, monthCode(e3, t2 = `monthCode`) {
   return ((e4, t3) => {
     if (typeof e4 == `string`) return e4;
     if (e4 && typeof e4 == `object`) {
-      let n2 = e4.toString;
-      if (typeof n2 == `function`) return M(n2.call(e4), t3);
+      let n3 = e4.toString;
+      if (typeof n3 == `function`) return N(n3.call(e4), t3);
     }
-    return M(e4, t3);
+    return N(e4, t3);
   })(e3, t2);
-}, day: c };
-var Fa = fe(O, s);
-var Ia = fe(A, Hn);
-var La = { offset(e3) {
-  return Ma(Bn(e3));
+}, day: c3 };
+var Pa = fe(O, s);
+var Fa = fe(j, Vn);
+var Ia = { offset(e3) {
+  return ja(zn(e3));
 } };
-var Ra = Object.assign({}, Pa, Fa);
-var za = Object.assign({}, Ra, La);
-function B(e3, t2, n2, r2, i2 = !r2) {
-  let a2 = {}, o2 = 0;
-  for (let i3 of t2) {
-    let t3 = e3[i3];
+var La = Object.assign({}, Na, Pa);
+var Ra = Object.assign({}, La, Ia);
+function V(e3, t2, n3, r2, i3 = !r2) {
+  let a3 = {}, o3 = 0;
+  for (let i4 of t2) {
+    let t3 = e3[i4];
     if (t3 !== void 0) {
-      o2 = 1;
-      let e4 = n2[i3];
-      e4 && (t3 = e4(t3, i3)), a2[i3] = t3;
-    } else r2 && r2.includes(i3) && x(m(i3));
+      o3 = 1;
+      let e4 = n3[i4];
+      e4 && (t3 = e4(t3, i4)), a3[i4] = t3;
+    } else r2 && r2.includes(i4) && x(m(i4));
   }
-  return i2 && !o2 && x(h(t2)), a2;
+  return i3 && !o3 && x(h2(t2)), a3;
 }
-function Ba(e3, t2 = kt, n2) {
-  let r2 = N(e3, t2);
-  return Dr(r2), Nr(r2, n2);
+function za(e3, t2 = kt, n3) {
+  let r2 = P(e3, t2);
+  return Er(r2), Mr(r2, n3);
 }
-function Va(e3, t2, n2) {
-  return Ua(e3, t2, Ga(e3, t2), P(n2));
+function Ba(e3, t2, n3) {
+  return Ha(e3, t2, Wa(e3, t2), F(n3));
 }
-function Ha(e3, t2, n2) {
-  let r2 = Ga(e3, t2), i2 = n2();
-  return [Ua(e3, t2, r2, i2[0]), ...i2];
+function Va(e3, t2, n3) {
+  let r2 = Wa(e3, t2), i3 = n3();
+  return [Ha(e3, t2, r2, i3[0]), ...i3];
 }
-function Ua(e3, t2, n2, r2) {
-  let i2 = n2[1], a2 = Da(e3, t2, i2, r2, n2[0]);
-  return F(Er(_n(e3, i2, a2, Oa(e3, t2, a2, i2, r2))), e3);
+function Ha(e3, t2, n3, r2) {
+  let i3 = n3[1], a3 = Ea(e3, t2, i3, r2, n3[0]);
+  return I(Tr(gn(e3, i3, a3, Da(e3, t2, a3, i3, r2))), e3);
 }
-function Wa(e3) {
+function Ua(e3) {
   if (e3.monthCode !== void 0) return Ie(e3.monthCode);
 }
-function Ga(e3, t2) {
-  let n2 = Ta(e3);
-  return t2.year !== void 0 || t2.era !== void 0 && t2.eraYear !== void 0 || x(_(n2)), t2.monthCode === void 0 && t2.month === void 0 && x(`Missing month/monthCode`), t2.day === void 0 && x(m(`day`)), [Wa(t2), Ea(e3, t2)];
+function Wa(e3, t2) {
+  let n3 = wa(e3);
+  return t2.year !== void 0 || t2.era !== void 0 && t2.eraYear !== void 0 || x(_(n3)), t2.monthCode === void 0 && t2.month === void 0 && x(`Missing month/monthCode`), t2.day === void 0 && x(m(`day`)), [Ua(t2), Ta(e3, t2)];
 }
-function Ka(e3, t2, n2) {
-  let r2 = Ta(e3);
+function Ga(e3, t2, n3) {
+  let r2 = wa(e3);
   t2.year !== void 0 || t2.era !== void 0 && t2.eraYear !== void 0 || x(_(r2)), t2.monthCode === void 0 && t2.month === void 0 && x(`Missing month/monthCode`);
-  let i2 = Wa(t2), a2 = Ea(e3, t2);
-  return F(Tr(_n(e3, a2, Da(e3, t2, a2, P(n2), i2), 1)), e3);
+  let i3 = Ua(t2), a3 = Ta(e3, t2);
+  return I(wr(gn(e3, a3, Ea(e3, t2, a3, F(n3), i3), 1)), e3);
 }
-function qa(e3, t2, n2) {
-  let r2 = e3 === void 0, i2 = Ta(e3);
-  t2.day === void 0 && x(m(`day`)), r2 || t2.month === void 0 || t2.year !== void 0 || t2.era !== void 0 && t2.eraYear !== void 0 || x(_(i2));
-  let a2 = Wa(t2), o2 = t2.eraYear !== void 0 || t2.year !== void 0 ? Ea(e3, t2) : void 0, s2 = P(n2), c2, l2, u2;
-  if (o2 === void 0 && r2 && (o2 = 1972), o2 !== void 0) {
-    r2 || Er(_n(e3, o2, 1, 1));
-    let n3 = Da(e3, t2, o2, s2, a2);
-    c2 = Oa(e3, t2, n3, o2, s2), [l2, u2] = hn(e3, o2, n3);
+function Ka(e3, t2, n3) {
+  let r2 = e3 === void 0, i3 = wa(e3);
+  t2.day === void 0 && x(m(`day`)), r2 || t2.month === void 0 || t2.year !== void 0 || t2.era !== void 0 && t2.eraYear !== void 0 || x(_(i3));
+  let a3 = Ua(t2), o3 = t2.eraYear !== void 0 || t2.year !== void 0 ? Ta(e3, t2) : void 0, s2 = F(n3), c4, l2, u3;
+  if (o3 === void 0 && r2 && (o3 = 1972), o3 !== void 0) {
+    r2 || Tr(gn(e3, o3, 1, 1));
+    let n4 = Ea(e3, t2, o3, s2, a3);
+    c4 = Da(e3, t2, n4, o3, s2), [l2, u3] = mn(e3, o3, n4);
   } else {
-    t2.monthCode === void 0 && x(`Missing month/monthCode`), [l2, u2] = a2;
-    let n3 = e3 ? e3.ge : 1972;
-    if (n3 !== void 0) c2 = Oa(e3, t2, Da(e3, t2, n3, s2, a2), n3, s2);
+    t2.monthCode === void 0 && x(`Missing month/monthCode`), [l2, u3] = a3;
+    let n4 = e3 ? e3.ge : 1972;
+    if (n4 !== void 0) c4 = Da(e3, t2, Ea(e3, t2, n4, s2, a3), n4, s2);
     else {
-      let n4 = s2 === 0 && e3 ? e3.ke?.(l2, u2, t2.day) : void 0;
-      c2 = n4 === void 0 ? t2.day : n4;
+      let n5 = s2 === 0 && e3 ? e3.ke?.(l2, u3, t2.day) : void 0;
+      c4 = n5 === void 0 ? t2.day : n5;
     }
   }
-  u2 && ((e3 && e3.Z?.[l2]) ?? 1 / 0) < t2.day && (s2 === 1 && b(v), u2 = 0, c2 = ie(t2.day, 1, (e3 && e3.X) ?? 1 / 0));
-  let d2 = e3 ? e3.v(l2, !!u2, c2) : Qt(l2, !!u2);
-  for (; !d2 && s2 === 0 && c2 > 1; ) c2--, d2 = e3 ? e3.v(l2, !!u2, c2) : Qt(l2, !!u2);
+  u3 && ((e3 && e3.Z?.[l2]) ?? 1 / 0) < t2.day && (s2 === 1 && b(v), u3 = 0, c4 = ie(t2.day, 1, (e3 && e3.X) ?? 1 / 0));
+  let d2 = e3 ? e3.v(l2, !!u3, c4) : Zt(l2, !!u3);
+  for (; !d2 && s2 === 0 && c4 > 1; ) c4--, d2 = e3 ? e3.v(l2, !!u3, c4) : Zt(l2, !!u3);
   d2 || b(`Cannot guess year`);
   let { year: f2, month: p2 } = d2;
-  return F(Er(_n(e3, f2, p2, c2)), e3);
+  return I(Tr(gn(e3, f2, p2, c4)), e3);
 }
-var Ja = Intl.DateTimeFormat;
-function Ya(e3, t2) {
+var qa = Intl.DateTimeFormat;
+function Ja(e3, t2) {
   t2 < -864e13 && b(`Out-of-bounds date`);
-  let n2 = e3.formatToParts(t2), r2 = {};
-  for (let e4 of n2) r2[e4.type] = e4.value;
+  let n3 = e3.formatToParts(t2), r2 = {};
+  for (let e4 of n3) r2[e4.type] = e4.value;
   return r2;
 }
-var Xa = { El_Aaiun: 17, Tucuman: 12, Tirane: 11, Riga: 10, Simferopol: 9, Vienna: 9, Tunis: 8, Boa_Vista: 6, Fortaleza: 6, Maceio: 6, Noronha: 6, Recife: 6, Gaza: 6, Hebron: 6, DeNoronha: 6 };
-var Za = -388152e4;
-function Qa(e3, t2 = 4) {
-  let n2 = tr(e3);
-  return [pr(e3, 4), ...to(gr(Wn, ir(e3), 0, t2), n2)];
+var Ya = { El_Aaiun: 17, Tucuman: 12, Tirane: 11, Riga: 10, Simferopol: 9, Vienna: 9, Tunis: 8, Boa_Vista: 6, Fortaleza: 6, Maceio: 6, Noronha: 6, Recife: 6, Gaza: 6, Hebron: 6, DeNoronha: 6 };
+var Xa = -388152e4;
+function Za(e3, t2 = 4) {
+  let n3 = er(e3);
+  return [fr(e3, 4), ...eo(hr(Un, rr(e3), 0, t2), n3)];
 }
-function $a(e3) {
-  return ur(a(e3));
+function Qa(e3) {
+  return lr(a2(e3));
+}
+function $a(e3, t2) {
+  return Za(a2(e3), t2);
 }
 function eo(e3, t2) {
-  return Qa(a(e3), t2);
-}
-function to(e3, t2) {
   return e3 == null ? [t2 === void 0 ? 1 : 10 ** (9 - t2), t2] : [Ye[e3], e3 < 4 ? 9 - 3 * e3 : -1];
 }
-function no(e3, t2, n2) {
-  let [r2, i2, o2, s2] = ((e4) => {
-    let t3 = tr(e4 = a(e4)), n3 = pr(e4, 4), r3 = ir(e4);
-    return [e4.timeZone, n3, ...to(gr(Wn, r3, 0, 4), t3)];
-  })(n2), c2 = r2 !== void 0;
-  return ((e4, t3, n3, r3, i3, a2) => {
-    n3 = ei(n3, BigInt(i3), r3);
-    let o3 = t3.C(n3);
-    return ho(qt(n3 + BigInt(o3)), a2) + (e4 ? bo(Jr(o3)) : `Z`);
-  })(c2, Po(c2 ? e3(r2) : `UTC`), t2.epochNanoseconds, i2, o2, s2);
+function to(e3, t2, n3) {
+  let [r2, i3, o3, s2] = ((e4) => {
+    let t3 = er(e4 = a2(e4)), n4 = fr(e4, 4), r3 = rr(e4);
+    return [e4.timeZone, n4, ...eo(hr(Un, r3, 0, 4), t3)];
+  })(n3), c4 = r2 !== void 0;
+  return ((e4, t3, n4, r3, i4, a3) => {
+    n4 = $r(n4, BigInt(i4), r3);
+    let o4 = t3.C(n4);
+    return mo(Kt(n4 + BigInt(o4)), a3) + (e4 ? yo(qr(o4)) : `Z`);
+  })(c4, No(c4 ? e3(r2) : `UTC`), t2.epochNanoseconds, i3, o3, s2);
+}
+function no(e3, t2) {
+  let n3 = ((e4) => {
+    e4 = a2(e4);
+    let t3 = lr(e4), n4 = er(e4), r2 = dr(e4), i3 = fr(e4, 4), o3 = rr(e4);
+    return [t3, ur(e4), r2, i3, ...eo(hr(Un, o3, 0, 4), n4)];
+  })(t2);
+  return ((e4, t3, n4, r2, i3, a3, o3, s2, c4, l2) => {
+    r2 = $r(r2, BigInt(c4), s2);
+    let u3 = n4.C(r2);
+    return mo(Kt(r2 + BigInt(u3)), l2) + yo(qr(u3), o3) + bo(t3, a3) + xo(e4, i3);
+  })(e3.calendar, e3.timeZone.id, e3.timeZone, e3.epochNanoseconds, ...n3);
 }
 function ro(e3, t2) {
-  let n2 = ((e4) => {
-    e4 = a(e4);
-    let t3 = ur(e4), n3 = tr(e4), r2 = fr(e4), i2 = pr(e4, 4), o2 = ir(e4);
-    return [t3, dr(e4), r2, i2, ...to(gr(Wn, o2, 0, 4), n3)];
-  })(t2);
-  return ((e4, t3, n3, r2, i2, a2, o2, s2, c2, l2) => {
-    r2 = ei(r2, BigInt(c2), s2);
-    let u2 = n3.C(r2);
-    return ho(qt(r2 + BigInt(u2)), l2) + bo(Jr(u2), o2) + xo(t3, a2) + So(e4, i2);
-  })(e3.calendar, e3.timeZone.id, e3.timeZone, e3.epochNanoseconds, ...n2);
+  let n3 = ((e4) => (e4 = a2(e4), [lr(e4), ...Za(e4)]))(t2);
+  return ((e4, t3, n4, r2, i3, a3) => mo(Gr(t3, i3, r2), a3) + xo(e4, n4))(e3.calendar, e3, ...n3);
 }
 function io(e3, t2) {
-  let n2 = ((e4) => (e4 = a(e4), [ur(e4), ...Qa(e4)]))(t2);
-  return ((e4, t3, n3, r2, i2, a2) => ho(Kr(t3, i2, r2), a2) + So(e4, n3))(e3.calendar, e3, ...n2);
+  return n3 = e3.calendar, r2 = e3, i3 = Qa(t2), ho(r2) + xo(n3, i3);
+  var n3, r2, i3;
 }
 function ao(e3, t2) {
-  return n2 = e3.calendar, r2 = e3, i2 = $a(t2), go(r2) + So(n2, i2);
-  var n2, r2, i2;
+  return so(e3.calendar, go, e3, Qa(t2));
 }
 function oo(e3, t2) {
-  return co(e3.calendar, _o, e3, $a(t2));
+  return so(e3.calendar, _o, e3, Qa(t2));
 }
-function so(e3, t2) {
-  return co(e3.calendar, vo, e3, $a(t2));
+function so(e3, t2, n3, r2) {
+  return r2 === 1 ? e3 === void 0 ? t2(n3) : ho(n3) : r2 > 1 || r2 === 0 && e3 !== void 0 ? ho(n3) + So(Pe(e3), r2 === 2) : t2(n3);
 }
-function co(e3, t2, n2, r2) {
-  return r2 === 1 ? e3 === void 0 ? t2(n2) : go(n2) : r2 > 1 || r2 === 0 && e3 !== void 0 ? go(n2) + Co(Pe(e3), r2 === 2) : t2(n2);
+function co(e3, t2) {
+  return ((e4, t3, n3, r2) => vo(Kr(e4, n3, t3)[0], r2))(e3, ...$a(t2));
 }
 function lo(e3, t2) {
-  return ((e4, t3, n2, r2) => yo(qr(e4, n2, t3)[0], r2))(e3, ...eo(t2));
+  let [n3, r2, i3] = $a(t2, 3);
+  return r2 > 1 && na(e3 = { ...e3, ...Xr(e3, r2, n3) }), uo(e3, i3);
 }
 function uo(e3, t2) {
-  let [n2, r2, i2] = eo(t2, 3);
-  return r2 > 1 && ra(e3 = { ...e3, ...Zr(e3, r2, n2) }), fo(e3, i2);
+  let { sign: n3 } = e3, r2 = n3 === -1 ? z(e3) : e3, { hours: i3, minutes: a3 } = r2, o3 = oa(r2), s2 = Number(o3 / Qe), c4 = Number(o3 % Qe);
+  ra(s2);
+  let l2 = wo(c4, t2), u3 = t2 >= 0 || !n3 || l2;
+  return (n3 < 0 ? `-` : ``) + `P` + fo({ Y: po(r2.years), M: po(r2.months), W: po(r2.weeks), D: po(r2.days) }) + (i3 || a3 || s2 || u3 ? `T` + fo({ H: po(i3), M: po(a3), S: po(s2, u3) + l2 }) : ``);
 }
-function fo(e3, t2) {
-  let { sign: n2 } = e3, r2 = n2 === -1 ? R(e3) : e3, { hours: i2, minutes: a2 } = r2, o2 = sa(r2), s2 = Number(o2 / Qe), c2 = Number(o2 % Qe);
-  ia(s2);
-  let l2 = To(c2, t2), u2 = t2 >= 0 || !n2 || l2;
-  return (n2 < 0 ? `-` : ``) + `P` + po({ Y: mo(r2.years), M: mo(r2.months), W: mo(r2.weeks), D: mo(r2.days) }) + (i2 || a2 || s2 || u2 ? `T` + po({ H: mo(i2), M: mo(a2), S: mo(s2, u2) + l2 }) : ``);
-}
-function po(e3) {
+function fo(e3) {
   let t2 = [];
-  for (let n2 in e3) {
-    let r2 = e3[n2];
-    r2 && t2.push(r2, n2);
+  for (let n3 in e3) {
+    let r2 = e3[n3];
+    r2 && t2.push(r2, n3);
   }
   return t2.join(``);
 }
-function mo(e3, t2) {
+function po(e3, t2) {
   if (!e3 && !t2) return ``;
-  let n2 = /* @__PURE__ */ Object.create(null);
-  return n2.useGrouping = 0, e3.toLocaleString(`fullwide`, n2);
+  let n3 = /* @__PURE__ */ Object.create(null);
+  return n3.useGrouping = 0, e3.toLocaleString(`fullwide`, n3);
 }
-function ho(e3, t2) {
-  return go(e3) + `T` + yo(e3, t2);
+function mo(e3, t2) {
+  return ho(e3) + `T` + vo(e3, t2);
+}
+function ho(e3) {
+  return go(e3) + `-` + Ce(e3.day);
 }
 function go(e3) {
-  return _o(e3) + `-` + Ce(e3.day);
+  let { year: t2 } = e3;
+  return (t2 < 0 || t2 > 9999 ? To(t2) + Se(6, Math.abs(t2)) : Se(4, t2)) + `-` + Ce(e3.month);
 }
 function _o(e3) {
-  let { year: t2 } = e3;
-  return (t2 < 0 || t2 > 9999 ? Eo(t2) + Se(6, Math.abs(t2)) : Se(4, t2)) + `-` + Ce(e3.month);
-}
-function vo(e3) {
   return Ce(e3.month) + `-` + Ce(e3.day);
 }
-function yo(e3, t2) {
-  let n2 = [Ce(e3.hour), Ce(e3.minute)];
-  return t2 !== -1 && n2.push(Ce(e3.second) + ((e4, t3, n3, r2) => To(e4 * We + t3 * Ue + n3, r2))(e3.millisecond, e3.microsecond, e3.nanosecond, t2)), n2.join(`:`);
+function vo(e3, t2) {
+  let n3 = [Ce(e3.hour), Ce(e3.minute)];
+  return t2 !== -1 && n3.push(Ce(e3.second) + ((e4, t3, n4, r2) => wo(e4 * We + t3 * Ue + n4, r2))(e3.millisecond, e3.microsecond, e3.nanosecond, t2)), n3.join(`:`);
 }
-function bo(e3, t2 = 0) {
+function yo(e3, t2 = 0) {
   if (t2 === 1) return ``;
-  let [n2, r2] = Ee(Math.abs(e3), qe), [i2, a2] = Ee(r2, Ke), [o2, s2] = Ee(a2, Ge);
-  return Eo(e3) + Ce(n2) + `:` + Ce(i2) + (o2 || s2 ? `:` + Ce(o2) + To(s2) : ``);
+  let [n3, r2] = Ee(Math.abs(e3), qe), [i3, a3] = Ee(r2, Ke), [o3, s2] = Ee(a3, Ge);
+  return To(e3) + Ce(n3) + `:` + Ce(i3) + (o3 || s2 ? `:` + Ce(o3) + wo(s2) : ``);
 }
-function xo(e3, t2) {
+function bo(e3, t2) {
   return t2 === 1 ? `` : `[` + (t2 === 2 ? `!` : ``) + e3 + `]`;
 }
-function So(e3, t2) {
-  return t2 > 1 || t2 === 0 && e3 !== void 0 ? Co(Pe(e3), t2 === 2) : ``;
+function xo(e3, t2) {
+  return t2 > 1 || t2 === 0 && e3 !== void 0 ? So(Pe(e3), t2 === 2) : ``;
 }
-function Co(e3, t2) {
+function So(e3, t2) {
   return `[` + (t2 ? `!` : ``) + `u-ca=` + e3 + `]`;
 }
-var wo = /0+$/;
-function To(e3, t2) {
-  let n2 = Se(9, e3);
-  return n2 = t2 === void 0 ? n2.replace(wo, ``) : n2.slice(0, t2), n2 ? `.` + n2 : ``;
+var Co = /0+$/;
+function wo(e3, t2) {
+  let n3 = Se(9, e3);
+  return n3 = t2 === void 0 ? n3.replace(Co, ``) : n3.slice(0, t2), n3 ? `.` + n3 : ``;
 }
-function Eo(e3) {
+function To(e3) {
   return e3 < 0 ? `-` : `+`;
 }
-var Do = /^(AC|AE|AG|AR|AS|BE|BS|CA|CN|CS|CT|EA|EC|IE|IS|JS|MI|NE|NS|PL|PN|PR|PS|SS|VS)T$/;
-var Oo = /[^\w\/:+-]+/;
+var Eo = /^(AC|AE|AG|AR|AS|BE|BS|CA|CN|CS|CT|EA|EC|IE|IS|JS|MI|NE|NS|PL|PN|PR|PS|SS|VS)T$/;
+var Do = /[^\w\/:+-]+/;
+function Oo(e3) {
+  return ko(N(e3));
+}
 function ko(e3) {
-  return Ao(M(e3));
+  return Ao(e3).id;
 }
 function Ao(e3) {
-  return jo(e3).id;
-}
-function jo(e3) {
-  let t2 = e3.toUpperCase(), n2 = ((e4) => {
-    let t3 = Na(e4, 1);
-    if (t3 !== void 0) return { id: bo(t3), _: t3, o: t3 };
+  let t2 = e3.toUpperCase(), n3 = ((e4) => {
+    let t3 = Ma(e4, 1);
+    if (t3 !== void 0) return { id: yo(t3), _: t3, o: t3 };
   })(t2);
-  return n2 ? { kind: `fixed`, ...n2 } : Mo(t2 === `UTC` ? `UTC` : ((e4) => (Oo.test(e4) && b(te(e4)), Do.test(e4) && b(`Forbidden ICU TimeZone`), e4.toLowerCase().split(`/`).map((e5, t3) => (e5.length <= 3 || /\d/.test(e5)) && !/etc|yap/.test(e5) ? e5.toUpperCase() : e5.replace(/baja|dumont|[a-z]+/g, (e6, n3) => e6.length <= 2 && !t3 || e6 === `in` || e6 === `chat` ? e6.toUpperCase() : e6.length > 2 || !n3 ? _e(e6).replace(/island|noronha|murdo|rivadavia|urville/, _e) : e6)).join(`/`)))(e3));
+  return n3 ? { kind: `fixed`, ...n3 } : jo(t2 === `UTC` ? `UTC` : ((e4) => (Do.test(e4) && b(te(e4)), Eo.test(e4) && b(`Forbidden ICU TimeZone`), e4.toLowerCase().split(`/`).map((e5, t3) => (e5.length <= 3 || /\d/.test(e5)) && !/etc|yap/.test(e5) ? e5.toUpperCase() : e5.replace(/baja|dumont|[a-z]+/g, (e6, n4) => e6.length <= 2 && !t3 || e6 === `in` || e6 === `chat` ? e6.toUpperCase() : e6.length > 2 || !n4 ? _e(e6).replace(/island|noronha|murdo|rivadavia|urville/, _e) : e6)).join(`/`)))(e3));
 }
-var Mo = se((e3) => {
+var jo = se((e3) => {
   if (e3 === `UTC`) return { kind: `utc`, id: e3, o: e3 };
-  let t2 = No(e3.toUpperCase());
+  let t2 = Mo(e3.toUpperCase());
   return { kind: `named`, id: e3, format: t2, o: t2.resolvedOptions().timeZone };
 });
-var No = se((e3) => new Ja(`en-u-hc-h23`, { calendar: `iso8601`, timeZone: e3, era: `short`, year: `numeric`, month: `numeric`, day: `numeric`, hour: `numeric`, minute: `numeric`, second: `numeric` }));
-function Po(e3) {
-  let t2 = jo(e3);
-  return Fo(t2.id, t2);
+var Mo = se((e3) => new qa(`en-u-hc-h23`, { calendar: `iso8601`, timeZone: e3, era: `short`, year: `numeric`, month: `numeric`, day: `numeric`, hour: `numeric`, minute: `numeric`, second: `numeric` }));
+function No(e3) {
+  let t2 = Ao(e3);
+  return Po(t2.id, t2);
 }
-var Fo = se((e3, t2) => t2.kind === `named` ? new Lo(e3, t2.o, t2.format) : new Io(e3, t2.o, t2.kind === `fixed` ? t2._ : 0));
-var Io = class {
-  constructor(e3, t2, n2) {
-    this.id = e3, this.o = t2, this._ = n2;
+var Po = se((e3, t2) => t2.kind === `named` ? new Io(e3, t2.o, t2.format) : new Fo(e3, t2.o, t2.kind === `fixed` ? t2._ : 0));
+var Fo = class {
+  constructor(e3, t2, n3) {
+    this.id = e3, this.o = t2, this._ = n3;
   }
   C() {
     return this._;
   }
   R(e3) {
-    return [Ar(e3, this._)];
+    return [kr(e3, this._)];
   }
   U() {
   }
 };
-var Lo = class {
-  constructor(e3, t2, n2) {
+var Io = class {
+  constructor(e3, t2, n3) {
     this.id = e3, this.o = t2, this.qe = ((e4, t3) => {
-      let n3 = se(e4), r2 = se(zo), i2 = 86400 * t3;
-      function a2(e5) {
-        let [t4, a3] = Bo(e5, i2), s2 = Vo(t4), c2 = Vo(a3), l2 = n3(s2), u2 = n3(c2);
-        return l2 === u2 ? l2 : o2(r2(s2, c2), l2, u2, e5);
+      let n4 = se(e4), r2 = se(Ro), i3 = 86400 * t3;
+      function a3(e5) {
+        let [t4, a4] = zo(e5, i3), s2 = Bo(t4), c4 = Bo(a4), l2 = n4(s2), u3 = n4(c4);
+        return l2 === u3 ? l2 : o3(r2(s2, c4), l2, u3, e5);
       }
-      function o2(t4, n4, r3, i3) {
-        let a3, o3;
-        for (; (i3 === void 0 || (a3 = i3 < t4[0] ? n4 : i3 >= t4[1] ? r3 : void 0) === void 0) && (o3 = t4[1] - t4[0]); ) {
-          let n5 = t4[0] + Math.floor(o3 / 2);
-          e4(n5) === r3 ? t4[1] = n5 : t4[0] = n5 + 1;
+      function o3(t4, n5, r3, i4) {
+        let a4, o4;
+        for (; (i4 === void 0 || (a4 = i4 < t4[0] ? n5 : i4 >= t4[1] ? r3 : void 0) === void 0) && (o4 = t4[1] - t4[0]); ) {
+          let n6 = t4[0] + Math.floor(o4 / 2);
+          e4(n6) === r3 ? t4[1] = n6 : t4[0] = n6 + 1;
         }
-        return a3;
+        return a4;
       }
       return { Ee(e5) {
-        let t4 = a2(e5 - 86400), n4 = a2(e5 + 86400), r3 = e5 - t4, i3 = e5 - n4;
-        if (t4 === n4) return [r3];
-        let o3 = a2(r3);
-        return o3 === a2(i3) ? [e5 - o3] : t4 > n4 ? [r3, i3] : [];
-      }, De: a2, U: function e5(t4, a3) {
-        if (a3 > 0 && t4 >= 864e10) return;
-        if (a3 < 0) {
-          if (t4 <= Za) return;
-          let n4 = Ro() + 94867200;
-          if (t4 > n4) return e5(n4, -1);
+        let t4 = a3(e5 - 86400), n5 = a3(e5 + 86400), r3 = e5 - t4, i4 = e5 - n5;
+        if (t4 === n5) return [r3];
+        let o4 = a3(r3);
+        return o4 === a3(i4) ? [e5 - o4] : t4 > n5 ? [r3, i4] : [];
+      }, De: a3, U: function e5(t4, a4) {
+        if (a4 > 0 && t4 >= 864e10) return;
+        if (a4 < 0) {
+          if (t4 <= Xa) return;
+          let n5 = Lo() + 94867200;
+          if (t4 > n5) return e5(n5, -1);
         }
-        let [s2, c2] = Bo(a3 > 0 ? Math.max(t4, Za) : t4, i2), l2 = i2 * a3, u2 = a3 > 0 ? Math.max(t4, Ro()) + 94867200 : Za, d2 = () => a3 < 0 ? c2 > u2 : s2 < u2;
+        let [s2, c4] = zo(a4 > 0 ? Math.max(t4, Xa) : t4, i3), l2 = i3 * a4, u3 = a4 > 0 ? Math.max(t4, Lo()) + 94867200 : Xa, d2 = () => a4 < 0 ? c4 > u3 : s2 < u3;
         for (; d2(); ) {
-          let e6 = Vo(s2), i3 = Vo(c2), u3 = n3(e6), d3 = n3(i3);
-          if (u3 !== d3) {
-            let n4 = r2(e6, i3);
-            o2(n4, u3, d3);
-            let s3 = n4[0];
-            if ((T(s3, t4) || 1) === a3) return s3;
+          let e6 = Bo(s2), i4 = Bo(c4), u4 = n4(e6), d3 = n4(i4);
+          if (u4 !== d3) {
+            let n5 = r2(e6, i4);
+            o3(n5, u4, d3);
+            let s3 = n5[0];
+            if ((T(s3, t4) || 1) === a4) return s3;
           }
-          s2 += l2, c2 += l2;
+          s2 += l2, c4 += l2;
         }
       } };
     })(/* @__PURE__ */ ((e4) => (t3) => {
-      let n3 = Ya(e4, 1e3 * t3);
-      return 86400 * Kt(((e5) => {
+      let n4 = Ja(e4, 1e3 * t3);
+      return 86400 * Gt(((e5) => {
         let t4 = e5.relatedYear;
         if (t4 !== void 0) return parseInt(t4);
-        let n4 = parseInt(e5.year);
-        return e5.era !== void 0 && Ne(e5.era) === `bce` ? 1 - n4 : n4;
-      })(n3), parseInt(n3.month), parseInt(n3.day)) + 3600 * parseInt(n3.hour) + 60 * parseInt(n3.minute) + parseInt(n3.second) - t3;
-    })(n2), ((e4) => Xa[e4.split(`/`).pop()] || 60)(e3));
+        let n5 = parseInt(e5.year);
+        return e5.era !== void 0 && Ne(e5.era) === `bce` ? 1 - n5 : n5;
+      })(n4), parseInt(n4.month), parseInt(n4.day)) + 3600 * parseInt(n4.hour) + 60 * parseInt(n4.minute) + parseInt(n4.second) - t3;
+    })(n3), ((e4) => Ya[e4.split(`/`).pop()] || 60)(e3));
   }
   C(e3) {
-    return this.qe.De(((e4) => Bt(e4)[0])(e3)) * Ge;
+    return this.qe.De(((e4) => zt(e4)[0])(e3)) * Ge;
   }
   R(e3) {
-    let t2 = 86400 * Gt(e3) + Ft(e3), n2 = It(e3);
-    return this.qe.Ee(t2).map((e4) => kr(BigInt(e4) * Qe + BigInt(n2)));
+    let t2 = 86400 * Wt(e3) + Pt(e3), n3 = Ft(e3);
+    return this.qe.Ee(t2).map((e4) => Or(BigInt(e4) * Qe + BigInt(n3)));
   }
   U(e3, t2) {
-    let [n2, r2] = Bt(e3), i2 = this.qe.U(n2 + (t2 > 0 || r2 ? 1 : 0), t2);
-    if (i2 !== void 0) return BigInt(i2) * Qe;
+    let [n3, r2] = zt(e3), i3 = this.qe.U(n3 + (t2 > 0 || r2 ? 1 : 0), t2);
+    if (i3 !== void 0) return BigInt(i3) * Qe;
   }
 };
-function Ro() {
+function Lo() {
   return Math.floor(Date.now() / 1e3);
 }
-function zo(e3, t2) {
+function Ro(e3, t2) {
   return [e3, t2];
 }
-function Bo(e3, t2) {
-  let n2 = Math.floor(e3 / t2) * t2;
-  return [n2, n2 + t2];
+function zo(e3, t2) {
+  let n3 = Math.floor(e3 / t2) * t2;
+  return [n3, n3 + t2];
 }
-function Vo(e3) {
+function Bo(e3) {
   return ie(e3, -1e10, 864e10);
 }
-function Ho(e3, t2, n2) {
-  let r2 = B(n2, z(t2, Tt, Et), za, [], 0);
+function Vo(e3, t2, n3) {
+  let r2 = V(n3, B(t2, Tt, Et), Ra, [], 0);
   if (r2.timeZone !== void 0) {
-    let n3 = Va(t2, r2), i2 = Aa(r2), a2 = Po(e3(r2.timeZone));
-    return { epochNanoseconds: li(a2, N(n3, i2), r2.offset), timeZone: a2, calendar: t2 };
+    let n4 = Ba(t2, r2), i3 = ka(r2), a3 = No(e3(r2.timeZone));
+    return { epochNanoseconds: ci(a3, P(n4, i3), r2.offset), timeZone: a3, calendar: t2 };
   }
-  return Va(t2, r2);
+  return Ba(t2, r2);
 }
-function Uo(e3, t2, n2, r2) {
-  let i2 = B(n2, z(t2, Tt, Et), za, st, 0), a2 = e3(i2.timeZone), [o2, s2, c2, l2] = Ha(t2, i2, () => br(r2)), u2 = Aa(i2, s2), d2 = Po(a2);
-  return Mr(li(d2, N(o2, u2), i2.offset, c2, l2), d2, t2);
+function Ho(e3, t2, n3, r2) {
+  let i3 = V(n3, B(t2, Tt, Et), Ra, st, 0), a3 = e3(i3.timeZone), [o3, s2, c4, l2] = Va(t2, i3, () => yr(r2)), u3 = ka(i3, s2), d2 = No(a3);
+  return jr(ci(d2, P(o3, u3), i3.offset, c4, l2), d2, t2);
 }
-function Wo(e3, t2, n2) {
-  let r2 = B(t2, z(e3, xt, St), Ra, [], 0), [i2, a2] = Ha(e3, r2, () => [P(n2)]);
-  return Ba(i2, Aa(r2, a2), e3);
+function Uo(e3, t2, n3) {
+  let r2 = V(t2, B(e3, xt, St), La, [], 0), [i3, a3] = Va(e3, r2, () => [F(n3)]);
+  return za(i3, ka(r2, a3), e3);
 }
-function Go(e3, t2, n2, r2 = []) {
-  return Va(e3, B(t2, z(e3, yt, bt), Pa, r2), n2);
+function Wo(e3, t2, n3, r2 = []) {
+  return Ba(e3, V(t2, B(e3, yt, bt), Na, r2), n3);
 }
-function Ko(e3, t2, n2, r2) {
-  return Ka(e3, B(t2, z(e3, mt, ht), Pa, r2), n2);
+function Go(e3, t2, n3, r2) {
+  return Ga(e3, V(t2, B(e3, mt, ht), Na, r2), n3);
 }
-function qo(e3, t2, n2, r2) {
-  let i2 = B(n2, z(e3, yt, bt), Pa, it, 0);
-  return t2 && i2.month !== void 0 && i2.monthCode === void 0 && i2.year === void 0 && (i2.year = 1972), qa(e3, i2, r2);
+function Ko(e3, t2, n3, r2) {
+  let i3 = V(n3, B(e3, yt, bt), Na, it, 0);
+  return t2 && i3.month !== void 0 && i3.monthCode === void 0 && i3.year === void 0 && (i3.year = 1972), Ka(e3, i3, r2);
 }
-function Jo(e3, t2) {
-  return Aa(B(e3, ft, Fa, [], 1), P(t2));
+function qo(e3, t2) {
+  return ka(V(e3, ft, Pa, [], 1), F(t2));
+}
+function Jo(e3) {
+  let t2 = V(e3, On, Fa);
+  return L(na({ ...M, ...t2 }));
 }
 function Yo(e3) {
-  let t2 = B(e3, kn, Ia);
-  return I(ra({ ...j, ...t2 }));
-}
-function Xo(e3) {
   b(ne(e3));
 }
-function Zo(e3) {
-  let t2 = Ts(e3 = Bn(e3)), n2;
-  return t2 || Xo(e3), t2.F ? n2 = 0 : t2.offset ? n2 = Ma(t2.offset) : Xo(e3), t2.timeZoneId && Na(t2.timeZoneId, 1), dn(t2), jr(Ar(t2, n2));
+function Xo(e3) {
+  let t2 = ws(e3 = zn(e3)), n3;
+  return t2 || Yo(e3), t2.F ? n3 = 0 : t2.offset ? n3 = ja(t2.offset) : Yo(e3), t2.timeZoneId && Ma(t2.timeZoneId, 1), un(t2), Ar(kr(t2, n3));
 }
-function Qo(e3, t2) {
-  let n2 = Ts(M(e3));
-  return n2 || Xo(e3), n2.timeZoneId ? ps(n2, t2, void 0) : (n2.F && Xo(e3), hs(n2, t2));
+function Zo(e3, t2) {
+  let n3 = ws(N(e3));
+  return n3 || Yo(e3), n3.timeZoneId ? fs2(n3, t2, void 0) : (n3.F && Yo(e3), ms(n3, t2));
 }
-function $o(e3, t2, n2) {
-  let r2 = Ts(M(e3));
-  return r2 && r2.timeZoneId || Xo(e3), ps(r2, t2, n2);
+function Qo(e3, t2, n3) {
+  let r2 = ws(N(e3));
+  return r2 && r2.timeZoneId || Yo(e3), fs2(r2, t2, n3);
+}
+function $o(e3, t2) {
+  let n3 = ws(N(e3));
+  return n3 && !n3.F || Yo(e3), ps(n3, t2);
 }
 function es(e3, t2) {
-  let n2 = Ts(M(e3));
-  return n2 && !n2.F || Xo(e3), ms(n2, t2);
+  let n3 = ls(cs(N(e3)), void 0, t2);
+  return I(n3, n3.calendar);
 }
 function ts(e3, t2) {
-  let n2 = us(ls(M(e3)), void 0, t2);
-  return F(n2, n2.calendar);
+  let n3 = Ts(N(e3));
+  if (n3) return ns(n3), I(wr(dn(n3)), t2(n3.calendarId));
+  let r2 = ls(cs(e3), us, t2), { calendar: i3 } = r2;
+  return I(gi(i3, r2), i3);
 }
-function ns(e3, t2) {
-  let n2 = Es(M(e3));
-  if (n2) return rs(n2), F(Tr(fn(n2)), t2(n2.calendarId));
-  let r2 = us(ls(e3), ds, t2), { calendar: i2 } = r2;
-  return F(_i(i2, r2), i2);
-}
-function rs(e3) {
+function ns(e3) {
   e3.calendarId !== `iso8601` && b(re(e3.calendarId));
 }
-function is(e3, t2) {
-  let n2 = Ds(M(e3));
-  if (n2) return rs(n2), F(fn(n2), t2(n2.calendarId));
-  let r2 = us(ls(e3), fs, t2), { calendar: i2 } = r2, { year: a2, month: o2, day: s2 } = k(i2, r2), [c2, l2] = hn(i2, a2, o2), { year: u2, month: d2 } = ((e4, t3, n3, r3) => {
-    let i3 = e4 ? e4.v(t3, n3, r3) : Qt(t3, n3);
-    return i3 || b(`Cannot guess year`), i3;
-  })(i2, c2, l2, s2);
-  return F(Er(_n(i2, u2, d2, s2)), i2);
+function rs(e3, t2) {
+  let n3 = Es(N(e3));
+  if (n3) return ns(n3), I(dn(n3), t2(n3.calendarId));
+  let r2 = ls(cs(e3), ds, t2), { calendar: i3 } = r2, { year: a3, month: o3, day: s2 } = A(i3, r2), [c4, l2] = mn(i3, a3, o3), { year: u3, month: d2 } = ((e4, t3, n4, r3) => {
+    let i4 = e4 ? e4.v(t3, n4, r3) : Zt(t3, n4);
+    return i4 || b(`Cannot guess year`), i4;
+  })(i3, c4, l2, s2);
+  return I(Tr(gn(i3, u3, d2, s2)), i3);
+}
+function is(e3) {
+  let t2 = ((e4) => {
+    let t3 = Ds(e4);
+    return t3 ? (As(t3[13]), Os(t3, 1)) : void 0;
+  })(e3 = N(e3)), n3;
+  return t2 || (t2 = ws(e3), t2 ? (t2.fe || Yo(e3), t2.F && b(re(`Z`)), ns(t2)) : Yo(e3)), (n3 = Ts(e3)) && fn(n3) && Yo(e3), (n3 = Es(e3)) && fn(n3) && Yo(e3), Nr(At(t2));
 }
 function as(e3) {
   let t2 = ((e4) => {
-    let t3 = Os(e4);
-    return t3 ? (js(t3[13]), ks(t3, 1)) : void 0;
-  })(e3 = M(e3)), n2;
-  return t2 || (t2 = Ts(e3), t2 ? (t2.fe || Xo(e3), t2.F && b(re(`Z`)), rs(t2)) : Xo(e3)), (n2 = Es(e3)) && pn(n2) && Xo(e3), (n2 = Ds(e3)) && pn(n2) && Xo(e3), Pr(At(t2));
-}
-function os(e3) {
-  let t2 = ((e4) => {
-    let t3 = ws.exec(e4);
+    let t3 = Cs.exec(e4);
     return t3 ? ((e5) => {
-      let t4 = 0, n2 = 0, r2 = 0, i2 = { years: a2(e5[2]), months: a2(e5[3]), weeks: a2(e5[4]), days: a2(e5[5]), hours: a2(e5[6], e5[7], 5), minutes: a2(e5[8], e5[9], 4), seconds: a2(e5[10], e5[11], 3), ...Yi(r2, 2, A) };
-      return t4 || b(h(A)), be(e5[1]) < 0 && (i2 = R(i2)), i2;
-      function a2(e6, i3, a3) {
-        let o2 = 0, s2 = 0;
-        return a3 && ([o2, r2] = Ee(r2, Ye[a3])), e6 !== void 0 && (n2 && b(re(e6)), s2 = ((e7) => {
+      let t4 = 0, n3 = 0, r2 = 0, i3 = { years: a3(e5[2]), months: a3(e5[3]), weeks: a3(e5[4]), days: a3(e5[5]), hours: a3(e5[6], e5[7], 5), minutes: a3(e5[8], e5[9], 4), seconds: a3(e5[10], e5[11], 3), ...Ji(r2, 2, j) };
+      return t4 || b(h2(j)), be(e5[1]) < 0 && (i3 = z(i3)), i3;
+      function a3(e6, i4, a4) {
+        let o3 = 0, s2 = 0;
+        return a4 && ([o3, r2] = Ee(r2, Ye[a4])), e6 !== void 0 && (n3 && b(re(e6)), s2 = ((e7) => {
           let t5 = parseInt(e7);
           return Number.isFinite(t5) || b(re(e7)), t5;
-        })(e6), t4 = 1, i3 && (r2 = ye(i3) * (Ye[a3] / Ge), n2 = 1)), o2 + s2;
+        })(e6), t4 = 1, i4 && (r2 = ye(i4) * (Ye[a4] / Ge), n3 = 1)), o3 + s2;
       }
     })(t3) : void 0;
-  })(M(e3));
-  return t2 || Xo(e3), I(ra(t2));
+  })(N(e3));
+  return t2 || Yo(e3), L(na(t2));
+}
+function os(e3) {
+  let t2 = ws(e3) || Ts(e3) || Es(e3);
+  if (t2) return t2.calendarId;
+  let n3 = Ds(e3);
+  return n3 ? As(n3[13]).calendarId : e3;
 }
 function ss(e3) {
-  let t2 = Ts(e3) || Es(e3) || Ds(e3);
-  if (t2) return t2.calendarId;
-  let n2 = Os(e3);
-  return n2 ? js(n2[13]).calendarId : e3;
-}
-function cs(e3) {
-  let t2 = Ts(e3);
+  let t2 = ws(e3);
   return t2 && (t2.timeZoneId || t2.F && `UTC` || t2.offset) || e3;
 }
-function ls(e3) {
-  let t2 = Ts(e3);
-  return t2 && !t2.F || Xo(e3), t2;
+function cs(e3) {
+  let t2 = ws(e3);
+  return t2 && !t2.F || Yo(e3), t2;
 }
-function us(e3, t2, n2) {
-  return t2 && e3.calendarId === `iso8601` ? (fn(e3), e3.fe && At(e3), hs(t2(e3), n2)) : e3.fe ? ms(e3, n2) : hs(e3, n2);
+function ls(e3, t2, n3) {
+  return t2 && e3.calendarId === `iso8601` ? (dn(e3), e3.fe && At(e3), ms(t2(e3), n3)) : e3.fe ? ps(e3, n3) : ms(e3, n3);
 }
-function ds(e3) {
-  let t2 = 12 * e3.year + e3.month === wr ? 20 : 1;
+function us(e3) {
+  let t2 = 12 * e3.year + e3.month === Cr ? 20 : 1;
   return { ...e3, day: t2 };
 }
-function fs(e3) {
+function ds(e3) {
   return { ...e3, year: 1972 };
 }
-function ps(e3, t2, n2) {
-  let r2 = Po(Ao(e3.timeZoneId)), i2;
-  if (dn(e3), e3.fe) {
-    let t3 = e3.offset ? Ma(e3.offset) : void 0, [, o2, s2] = br(n2);
-    i2 = li(r2, e3, t3, o2, s2, !(r2._ || e3.offset === void 0 || (a2 = e3.offset, a2.replace(/\D/g, ``).length > 4)), e3.F);
-  } else br(n2), i2 = di(r2, e3);
-  var a2;
-  return kr(i2), Mr(i2, r2, t2(e3.calendarId));
+function fs2(e3, t2, n3) {
+  let r2 = No(ko(e3.timeZoneId)), i3;
+  if (un(e3), e3.fe) {
+    let t3 = e3.offset ? ja(e3.offset) : void 0, [, o3, s2] = yr(n3);
+    i3 = ci(r2, e3, t3, o3, s2, !(r2._ || e3.offset === void 0 || (a3 = e3.offset, a3.replace(/\D/g, ``).length > 4)), e3.F);
+  } else yr(n3), i3 = ui(r2, e3);
+  var a3;
+  return Or(i3), jr(i3, r2, t2(e3.calendarId));
+}
+function ps(e3, t2) {
+  return un(e3), Er(e3), { ...P(e3, e3), calendar: t2(e3.calendarId) };
 }
 function ms(e3, t2) {
-  return dn(e3), Dr(e3), { ...N(e3, e3), calendar: t2(e3.calendarId) };
+  return dn(e3), Tr(e3), { calendar: t2(e3.calendarId), year: e3.year, month: e3.month, day: e3.day };
 }
-function hs(e3, t2) {
-  return fn(e3), Er(e3), { calendar: t2(e3.calendarId), year: e3.year, month: e3.month, day: e3.day };
-}
-function gs(e3) {
+function hs(e3) {
   return `(\\d{2})(?:(:?)(\\d{2})(?:\\${e3}(\\d{2})(?:[.,](\\d{1,9}))?)?)?`;
 }
-function _s(e3) {
-  return `([+-])` + gs(e3);
+function gs(e3) {
+  return `([+-])` + hs(e3);
 }
-var vs = `(?:(?:([+-])(\\d{6}))|(\\d{4}))(-?)(\\d{2})\\4(\\d{2})(?:[T ]` + gs(8) + `(Z|` + _s(15) + `)?)?`;
-var ys = ve(`(?:(?:([+-])(\\d{6}))|(\\d{4}))-?(\\d{2})((?:\\[(!?)([^\\]]*)\\]){0,9})`);
-var bs = ve(`(?:--)?(\\d{2})-?(\\d{2})((?:\\[(!?)([^\\]]*)\\]){0,9})`);
-var xs = ve(vs + `((?:\\[(!?)([^\\]]*)\\]){0,9})`);
-var Ss = ve(`T?` + gs(2) + `(${_s(9)})?((?:\\[(!?)([^\\]]*)\\]){0,9})`);
-var Cs = RegExp(`\\[(!?)([^\\]]*)\\]`, `g`);
-var ws = ve(`([+-])?P(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(?:T(?:(\\d+)(?:[.,](\\d{1,9}))?H)?(?:(\\d+)(?:[.,](\\d{1,9}))?M)?(?:(\\d+)(?:[.,](\\d{1,9}))?S)?)?`);
-function Ts(e3) {
-  let t2 = xs.exec(e3);
+var _s = `(?:(?:([+-])(\\d{6}))|(\\d{4}))(-?)(\\d{2})\\4(\\d{2})(?:[T ]` + hs(8) + `(Z|` + gs(15) + `)?)?`;
+var vs = ve(`(?:(?:([+-])(\\d{6}))|(\\d{4}))-?(\\d{2})((?:\\[(!?)([^\\]]*)\\]){0,9})`);
+var ys = ve(`(?:--)?(\\d{2})-?(\\d{2})((?:\\[(!?)([^\\]]*)\\]){0,9})`);
+var bs = ve(_s + `((?:\\[(!?)([^\\]]*)\\]){0,9})`);
+var xs = ve(`T?` + hs(2) + `(${gs(9)})?((?:\\[(!?)([^\\]]*)\\]){0,9})`);
+var Ss = RegExp(`\\[(!?)([^\\]]*)\\]`, `g`);
+var Cs = ve(`([+-])?P(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(?:T(?:(\\d+)(?:[.,](\\d{1,9}))?H)?(?:(\\d+)(?:[.,](\\d{1,9}))?M)?(?:(\\d+)(?:[.,](\\d{1,9}))?S)?)?`);
+function ws(e3) {
+  let t2 = bs.exec(e3);
   return t2 ? ((e4) => {
-    let t3 = e4[12], n2 = (t3 || ``).toUpperCase() === `Z`;
-    return { year: As(e4), month: parseInt(e4[5]), day: parseInt(e4[6]), ...ks(e4, 7), ...js(e4[19]), fe: !!e4[7], F: n2, offset: n2 ? void 0 : t3 };
+    let t3 = e4[12], n3 = (t3 || ``).toUpperCase() === `Z`;
+    return { year: ks(e4), month: parseInt(e4[5]), day: parseInt(e4[6]), ...Os(e4, 7), ...As(e4[19]), fe: !!e4[7], F: n3, offset: n3 ? void 0 : t3 };
   })(t2) : void 0;
+}
+function Ts(e3) {
+  let t2 = vs.exec(e3);
+  if (t2) return ((e4) => ({ year: ks(e4), month: parseInt(e4[4]), day: 1, ...As(e4[5]) }))(t2);
 }
 function Es(e3) {
   let t2 = ys.exec(e3);
-  if (t2) return ((e4) => ({ year: As(e4), month: parseInt(e4[4]), day: 1, ...js(e4[5]) }))(t2);
+  return t2 ? ((e4) => ({ year: 1972, month: parseInt(e4[1]), day: parseInt(e4[2]), ...As(e4[3]) }))(t2) : void 0;
 }
 function Ds(e3) {
-  let t2 = bs.exec(e3);
-  return t2 ? ((e4) => ({ year: 1972, month: parseInt(e4[1]), day: parseInt(e4[2]), ...js(e4[3]) }))(t2) : void 0;
+  let t2 = xs.exec(e3);
+  if (t2) return t2[6] && ja(t2[6]), t2;
 }
-function Os(e3) {
-  let t2 = Ss.exec(e3);
-  if (t2) return t2[6] && Ma(t2[6]), t2;
+function Os(e3, t2) {
+  let n3 = xe(e3[t2 + 3]);
+  return { ...It(ye(e3[t2 + 4] || ``))[0], hour: xe(e3[t2]), minute: xe(e3[t2 + 2]), second: n3 === 60 ? 59 : n3 };
 }
-function ks(e3, t2) {
-  let n2 = xe(e3[t2 + 3]);
-  return { ...Lt(ye(e3[t2 + 4] || ``))[0], hour: xe(e3[t2]), minute: xe(e3[t2 + 2]), second: n2 === 60 ? 59 : n2 };
+function ks(e3) {
+  let t2 = be(e3[1]), n3 = parseInt(e3[2] || e3[3]);
+  return t2 < 0 && !n3 && b(re(-0)), t2 * n3;
 }
 function As(e3) {
-  let t2 = be(e3[1]), n2 = parseInt(e3[2] || e3[3]);
-  return t2 < 0 && !n2 && b(re(-0)), t2 * n2;
+  let t2, n3, r2 = [];
+  return e3.replace(Ss, (e4, i3, a3) => {
+    let o3 = !!i3, [s2, c4] = a3.split(`=`).reverse();
+    return c4 ? c4 === `u-ca` ? (r2.push(s2.toLowerCase()), t2 ||= o3) : (o3 || /[A-Z]/.test(c4)) && b(re(e4)) : (n3 && b(re(e4)), n3 = s2), ``;
+  }), r2.length > 1 && t2 && b(re(e3)), { timeZoneId: n3, calendarId: r2[0] || `iso8601` };
 }
-function js(e3) {
-  let t2, n2, r2 = [];
-  return e3.replace(Cs, (e4, i2, a2) => {
-    let o2 = !!i2, [s2, c2] = a2.split(`=`).reverse();
-    return c2 ? c2 === `u-ca` ? (r2.push(s2.toLowerCase()), t2 ||= o2) : (o2 || /[A-Z]/.test(c2)) && b(re(e4)) : (n2 && b(re(e4)), n2 = s2), ``;
-  }), r2.length > 1 && t2 && b(re(e3)), { timeZoneId: n2, calendarId: r2[0] || `iso8601` };
-}
-function Ms(e3, t2, n2) {
+function js(e3, t2, n3) {
   let r2 = Object.assign(/* @__PURE__ */ Object.create(null), t2);
-  return Ns(r2, n2, ut), Ta(e3) && (Ns(r2, n2, lt), e3 && e3.le && Ns(r2, n2, dt, ct)), r2;
+  return Ms(r2, n3, ut), wa(e3) && (Ms(r2, n3, lt), e3 && e3.le && Ms(r2, n3, dt, ct)), r2;
 }
-function Ns(e3, t2, n2, r2) {
-  let i2 = 0, a2 = [];
-  for (let e4 of n2) t2[e4] === void 0 ? a2.push(e4) : i2 = 1;
-  if (Object.assign(e3, t2), i2) for (let t3 of r2 || a2) delete e3[t3];
+function Ms(e3, t2, n3, r2) {
+  let i3 = 0, a3 = [];
+  for (let e4 of n3) t2[e4] === void 0 ? a3.push(e4) : i3 = 1;
+  if (Object.assign(e3, t2), i3) for (let t3 of r2 || a3) delete e3[t3];
 }
-function Ps(e3, t2, n2) {
-  let { calendar: r2, timeZone: i2 } = e3, a2 = z(r2, Ct, wt), o2 = L(e3), { year: s2, month: c2, day: l2 } = k(r2, o2), u2 = { year: s2, monthCode: Vs(r2, s2, c2), day: l2, hour: o2.hour, minute: o2.minute, second: o2.second, millisecond: o2.millisecond, microsecond: o2.microsecond, nanosecond: o2.nanosecond, offset: o2.offsetNanoseconds }, d2 = B(t2, a2, za), f2 = Ms(r2, u2, d2), p2 = { ...u2, ...d2 }, [m2, h2, g2, _2] = Ha(r2, f2, () => br(n2, 2));
-  return Mr(li(i2, N(m2, Mt(p2, h2)), p2.offset, g2, _2), i2, r2);
+function Ns(e3, t2, n3) {
+  let { calendar: r2, timeZone: i3 } = e3, a3 = B(r2, Ct, wt), o3 = R(e3), { year: s2, month: c4, day: l2 } = A(r2, o3), u3 = { year: s2, monthCode: Bs(r2, s2, c4), day: l2, hour: o3.hour, minute: o3.minute, second: o3.second, millisecond: o3.millisecond, microsecond: o3.microsecond, nanosecond: o3.nanosecond, offset: o3.offsetNanoseconds }, d2 = V(t2, a3, Ra), f2 = js(r2, u3, d2), p2 = { ...u3, ...d2 }, [m2, h3, g2, _2] = Va(r2, f2, () => yr(n3, 2));
+  return jr(ci(i3, P(m2, Mt(p2, h3)), p2.offset, g2, _2), i3, r2);
 }
-function Fs(e3, t2, n2) {
-  let { calendar: r2 } = e3, i2 = z(r2, xt, St), { year: a2, month: o2, day: s2 } = k(r2, e3), c2 = { year: a2, monthCode: Vs(r2, a2, o2), day: s2, hour: e3.hour, minute: e3.minute, second: e3.second, millisecond: e3.millisecond, microsecond: e3.microsecond, nanosecond: e3.nanosecond }, l2 = B(t2, i2, Ra), u2 = Ms(r2, c2, l2), d2 = { ...c2, ...l2 }, [f2, p2] = Ha(r2, u2, () => [P(n2)]);
-  return Ba(f2, Mt(d2, p2), r2);
+function Ps(e3, t2, n3) {
+  let { calendar: r2 } = e3, i3 = B(r2, xt, St), { year: a3, month: o3, day: s2 } = A(r2, e3), c4 = { year: a3, monthCode: Bs(r2, a3, o3), day: s2, hour: e3.hour, minute: e3.minute, second: e3.second, millisecond: e3.millisecond, microsecond: e3.microsecond, nanosecond: e3.nanosecond }, l2 = V(t2, i3, La), u3 = js(r2, c4, l2), d2 = { ...c4, ...l2 }, [f2, p2] = Va(r2, u3, () => [F(n3)]);
+  return za(f2, Mt(d2, p2), r2);
 }
-function Is(e3, t2, n2) {
-  let { calendar: r2 } = e3, i2 = z(r2, yt, bt), { year: a2, month: o2, day: s2 } = k(r2, e3);
-  return Va(r2, Ms(r2, { year: a2, monthCode: Vs(r2, a2, o2), day: s2 }, B(t2, i2, Pa)), n2);
+function Fs(e3, t2, n3) {
+  let { calendar: r2 } = e3, i3 = B(r2, yt, bt), { year: a3, month: o3, day: s2 } = A(r2, e3);
+  return Ba(r2, js(r2, { year: a3, monthCode: Bs(r2, a3, o3), day: s2 }, V(t2, i3, Na)), n3);
 }
-function Ls(e3, t2, n2) {
-  let { calendar: r2 } = e3, i2 = z(r2, mt, ht), { year: a2, month: o2 } = k(r2, e3);
-  return Ka(r2, Ms(r2, { year: a2, monthCode: Vs(r2, a2, o2) }, B(t2, i2, Pa)), n2);
+function Is(e3, t2, n3) {
+  let { calendar: r2 } = e3, i3 = B(r2, mt, ht), { year: a3, month: o3 } = A(r2, e3);
+  return Ga(r2, js(r2, { year: a3, monthCode: Bs(r2, a3, o3) }, V(t2, i3, Na)), n3);
 }
-function Rs(e3, t2, n2) {
-  let { calendar: r2 } = e3, i2 = z(r2, yt, bt), { year: a2, month: o2, day: s2 } = k(r2, e3);
-  return qa(r2, Ms(r2, { monthCode: Vs(r2, a2, o2), day: s2 }, B(t2, i2, Pa)), n2);
+function Ls(e3, t2, n3) {
+  let { calendar: r2 } = e3, i3 = B(r2, yt, bt), { year: a3, month: o3, day: s2 } = A(r2, e3);
+  return Ka(r2, js(r2, { monthCode: Bs(r2, a3, o3), day: s2 }, V(t2, i3, Na)), n3);
 }
-function zs(e3, t2, n2) {
-  return ((e4, t3, n3) => Aa({ ...S(ft, e4), ...B(t3, ft, Fa) }, P(n3)))(e3, t2, n2);
+function Rs(e3, t2, n3) {
+  return ((e4, t3, n4) => ka({ ...S(ft, e4), ...V(t3, ft, Pa) }, F(n4)))(e3, t2, n3);
 }
-function Bs(e3, t2) {
-  return I((n2 = e3, r2 = t2, ra({ ...n2, ...B(r2, kn, Ia) })));
-  var n2, r2;
+function zs(e3, t2) {
+  return L((n3 = e3, r2 = t2, na({ ...n3, ...V(r2, On, Fa) })));
+  var n3, r2;
 }
-function Vs(e3, t2, n2) {
-  let [r2, i2] = hn(e3, t2, n2);
-  return Le(r2, i2);
+function Bs(e3, t2, n3) {
+  let [r2, i3] = mn(e3, t2, n3);
+  return Le(r2, i3);
 }
-function Hs(e3, t2, n2) {
-  return Mr(e3.epochNanoseconds, t2, n2);
+function Vs(e3, t2, n3) {
+  return jr(e3.epochNanoseconds, t2, n3);
+}
+function Hs(e3) {
+  return Ar(e3.epochNanoseconds);
 }
 function Us(e3) {
-  return jr(e3.epochNanoseconds);
+  return Mr(R(e3), e3.calendar);
 }
 function Ws(e3) {
-  return Nr(L(e3), e3.calendar);
+  return I(R(e3), e3.calendar);
 }
 function Gs(e3) {
-  return F(L(e3), e3.calendar);
+  return Nr(R(e3));
 }
-function Ks(e3) {
-  return Pr(L(e3));
+function Ks(e3, t2, n3) {
+  return jr(Or(((e4, t3, n4) => li(e4, t3, ((e5) => sr(a2(e5)))(n4)))(t2, e3, n3)), t2, e3.calendar);
 }
-function qs(e3, t2, n2) {
-  return Mr(kr(((e4, t3, n3) => ui(e4, t3, ((e5) => cr(a(e5)))(n3)))(t2, e3, n2)), t2, e3.calendar);
+function qs(e3, t2, n3, r2) {
+  let i3 = e3(r2.timeZone), a3 = r2.plainTime, o3 = a3 === void 0 ? void 0 : t2(a3), s2 = No(i3), c4;
+  return c4 = o3 ? li(s2, P(n3, o3)) : ui(s2, P(n3, kt)), jr(c4, s2, n3.calendar);
 }
-function Js(e3, t2, n2, r2) {
-  let i2 = e3(r2.timeZone), a2 = r2.plainTime, o2 = a2 === void 0 ? void 0 : t2(a2), s2 = Po(i2), c2;
-  return c2 = o2 ? ui(s2, N(n2, o2)) : di(s2, N(n2, kt)), Mr(c2, s2, n2.calendar);
+function Js(e3, t2, n3) {
+  return Qs(e3, S(B(e3, gt, _t), t2), V(f(n3), it, Na, []));
 }
-function Ys(e3, t2, n2) {
-  return $s(e3, S(z(e3, gt, _t), t2), B(f(n2), it, Pa, []));
+function Ys(e3, t2, n3) {
+  let r2 = B(e3, rt, pt);
+  return Qs(e3, S(vt, t2), V(f(n3), r2, Na, []));
 }
-function Xs(e3, t2, n2) {
-  let r2 = z(e3, rt, pt);
-  return $s(e3, S(vt, t2), B(f(n2), r2, Pa, []));
+function Xs(e3, t2) {
+  return Ka(e3, V(t2, vt, Na));
 }
-function Zs(e3, t2) {
-  return qa(e3, B(t2, vt, Pa));
+function Zs(e3, t2, n3) {
+  return Ga(e3, V(t2, B(e3, gt, _t), Na), n3);
 }
-function Qs(e3, t2, n2) {
-  return Ka(e3, B(t2, z(e3, gt, _t), Pa), n2);
+function Qs(e3, t2, n3) {
+  let r2 = B(e3, Dt, Ot), i3 = js(e3, t2, n3);
+  return i3 = V(i3, r2, Na, []), Ba(e3, i3);
 }
-function $s(e3, t2, n2) {
-  let r2 = z(e3, Dt, Ot), i2 = Ms(e3, t2, n2);
-  return i2 = B(i2, r2, Pa, []), Va(e3, i2);
+function $s(e3) {
+  return Ar(Or(BigInt(Vn(e3)) * Ze));
 }
 function ec(e3) {
-  return jr(kr(BigInt(Hn(e3)) * Ze));
+  return Ar(Or(Bn(e3)));
 }
 function tc(e3) {
-  return jr(kr(Vn(e3)));
-}
-function nc(e3) {
   return e3.timeZone = `UTC`, [`full`, `long`].includes(e3.timeStyle) && (e3.timeStyle = `medium`), e3;
 }
-function rc(e3, t2) {
+function nc(e3, t2) {
   return e3.timeZone !== void 0 && x(`Cannot specify TimeZone`), e3.timeZone = t2, e3;
 }
-function ic(e3, t2, n2) {
+function rc(e3, t2, n3) {
   let r2 = e3.resolvedOptions().calendar;
-  !n2 && t2.calendar === void 0 || Pe(t2.calendar) === r2 || b(`Mismatching Calendars`);
+  !n3 && t2.calendar === void 0 || Pe(t2.calendar) === r2 || b(`Mismatching Calendars`);
 }
-function ac(e3, t2, n2, r2, i2) {
-  let a2 = new Set(e3), o2 = new Set(t2), s2 = new Set(n2);
+function ic(e3, t2, n3, r2, i3) {
+  let a3 = new Set(e3), o3 = new Set(t2), s2 = new Set(n3);
   return (e4, t3) => {
-    let n3 = ((e5, t4, n4, r3) => {
-      let i3 = { dateStyle: void 0, timeStyle: void 0, me: {}, pe: {}, xe: {}, oe: 0, ue: 0 };
-      for (let a3 of Object.keys(e5)) {
-        let o3 = e5[a3];
-        o3 === void 0 || r3.has(a3) || (t4.has(a3) ? a3 === `dateStyle` ? i3.dateStyle = o3 : a3 === `timeStyle` ? i3.timeStyle = o3 : i3.me[a3] = o3 : a3 === `era` ? i3.pe[a3] = o3 : n4.has(a3) ? a3 === `dateStyle` || a3 === `timeStyle` ? i3.ue = 1 : i3.oe = 1 : i3.xe[a3] = o3);
+    let n4 = ((e5, t4, n5, r3) => {
+      let i4 = { dateStyle: void 0, timeStyle: void 0, me: {}, pe: {}, xe: {}, oe: 0, ue: 0 };
+      for (let a4 of Object.keys(e5)) {
+        let o4 = e5[a4];
+        o4 === void 0 || r3.has(a4) || (t4.has(a4) ? a4 === `dateStyle` ? i4.dateStyle = o4 : a4 === `timeStyle` ? i4.timeStyle = o4 : i4.me[a4] = o4 : a4 === `era` ? i4.pe[a4] = o4 : n5.has(a4) ? a4 === `dateStyle` || a4 === `timeStyle` ? i4.ue = 1 : i4.oe = 1 : i4.xe[a4] = o4);
       }
-      return i3;
-    })(e4, a2, o2, s2), c2 = n3.dateStyle !== void 0, l2 = n3.timeStyle !== void 0, u2 = c2 || l2, d2 = Object.keys(n3.me).length > 0, f2 = n3.oe || n3.ue, p2 = d2 || c2 || l2, m2 = Object.keys(n3.pe).length > 0, h2 = d2 || m2 || n3.oe;
-    (!t3 && f2 || t3 && f2 && !p2 || u2 && h2) && x(`Invalid formatting options`);
+      return i4;
+    })(e4, a3, o3, s2), c4 = n4.dateStyle !== void 0, l2 = n4.timeStyle !== void 0, u3 = c4 || l2, d2 = Object.keys(n4.me).length > 0, f2 = n4.oe || n4.ue, p2 = d2 || c4 || l2, m2 = Object.keys(n4.pe).length > 0, h3 = d2 || m2 || n4.oe;
+    (!t3 && f2 || t3 && f2 && !p2 || u3 && h3) && x(`Invalid formatting options`);
     let g2 = {};
-    return u2 || p2 || Object.assign(g2, r2), Object.assign(g2, n3.me, n3.pe, n3.xe), c2 && (i2 ? Object.assign(g2, i2[n3.dateStyle]) : g2.dateStyle = n3.dateStyle), l2 && (g2.timeStyle = n3.timeStyle), g2;
+    return u3 || p2 || Object.assign(g2, r2), Object.assign(g2, n4.me, n4.pe, n4.xe), c4 && (i3 ? Object.assign(g2, i3[n4.dateStyle]) : g2.dateStyle = n4.dateStyle), l2 && (g2.timeStyle = n4.timeStyle), g2;
   };
 }
-var oc = { year: `numeric`, month: `numeric`, day: `numeric` };
-var sc = { hour: `numeric`, minute: `numeric`, second: `numeric` };
-var cc = Object.assign({}, oc, sc);
-var lc = Object.assign({}, cc, { timeZoneName: `short` });
-var uc = { year: `numeric`, month: `numeric` };
-var dc = { month: `numeric`, day: `numeric` };
-var fc = [`weekday`, `year`, `month`, `day`, `dateStyle`];
-var pc = [`dayPeriod`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `timeStyle`];
-var mc = fc.concat(pc);
-var hc = [`weekday`, `day`].concat(pc);
-var gc = [`weekday`, `year`].concat(pc);
-var _c = ac(mc, [], [], cc);
-var vc = ac(mc, [], [], lc);
-var yc = ac(mc, [], [`timeZoneName`], cc);
-var bc = ac(fc, pc, [`timeZoneName`], oc);
-var xc = ac(pc, fc, [`timeZoneName`, `era`], sc);
-var Sc = ac([`year`, `month`, `dateStyle`], hc, [`timeZoneName`], uc, { full: { year: `numeric`, month: `long` }, long: { year: `numeric`, month: `long` }, medium: { year: `numeric`, month: `short` }, short: { year: `2-digit`, month: `numeric` } });
-var Cc = ac([`month`, `day`, `dateStyle`], gc, [`timeZoneName`, `era`], dc, { full: { month: `long`, day: `numeric` }, long: { month: `long`, day: `numeric` }, medium: { month: `short`, day: `numeric` }, short: { month: `numeric`, day: `numeric` } });
-function wc(e3, t2) {
-  let { timeZone: n2 } = e3, r2 = L(e3), { offsetNanoseconds: i2 } = r2, a2 = t2 || kt, o2;
-  return o2 = t2 ? li(n2, N(r2, a2), i2, 2) : di(n2, N(r2, a2)), Mr(o2, n2, e3.calendar);
+var ac = { year: `numeric`, month: `numeric`, day: `numeric` };
+var oc = { hour: `numeric`, minute: `numeric`, second: `numeric` };
+var sc = Object.assign({}, ac, oc);
+var cc = Object.assign({}, sc, { timeZoneName: `short` });
+var lc = { year: `numeric`, month: `numeric` };
+var uc = { month: `numeric`, day: `numeric` };
+var dc = [`weekday`, `year`, `month`, `day`, `dateStyle`];
+var fc = [`dayPeriod`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `timeStyle`];
+var pc = dc.concat(fc);
+var mc = [`weekday`, `day`].concat(fc);
+var hc = [`weekday`, `year`].concat(fc);
+var gc = ic(pc, [], [], sc);
+var _c = ic(pc, [], [], cc);
+var vc = ic(pc, [], [`timeZoneName`], sc);
+var yc = ic(dc, fc, [`timeZoneName`], ac);
+var bc = ic(fc, dc, [`timeZoneName`, `era`], oc);
+var xc = ic([`year`, `month`, `dateStyle`], mc, [`timeZoneName`], lc, { full: { year: `numeric`, month: `long` }, long: { year: `numeric`, month: `long` }, medium: { year: `numeric`, month: `short` }, short: { year: `2-digit`, month: `numeric` } });
+var Sc = ic([`month`, `day`, `dateStyle`], hc, [`timeZoneName`, `era`], uc, { full: { month: `long`, day: `numeric` }, long: { month: `long`, day: `numeric` }, medium: { month: `short`, day: `numeric` }, short: { month: `numeric`, day: `numeric` } });
+function Cc(e3, t2) {
+  let { timeZone: n3 } = e3, r2 = R(e3), { offsetNanoseconds: i3 } = r2, a3 = t2 || kt, o3;
+  return o3 = t2 ? ci(n3, P(r2, a3), i3, 2) : ui(n3, P(r2, a3)), jr(o3, n3, e3.calendar);
 }
-function Tc(e3) {
-  let t2 = Ec(), n2 = e3.C(t2);
-  return qt(t2 + BigInt(n2));
+function wc(e3) {
+  let t2 = Tc(), n3 = e3.C(t2);
+  return Kt(t2 + BigInt(n3));
 }
-function Ec() {
+function Tc() {
   return BigInt(Date.now()) * Ze;
 }
-function Dc() {
-  return new Ja().resolvedOptions().timeZone;
+function Ec() {
+  return new qa().resolvedOptions().timeZone;
 }
-var Oc = `PlainYearMonth`;
-var kc = `PlainMonthDay`;
-var Ac = `PlainDate`;
-var jc = `PlainDateTime`;
-var Mc = `PlainTime`;
-var Nc = `ZonedDateTime`;
-var Pc = `Instant`;
-var Fc = `Duration`;
-function Ic(e3, t2, n2, ...r2) {
+var Dc = `PlainYearMonth`;
+var Oc = `PlainMonthDay`;
+var kc = `PlainDate`;
+var Ac = `PlainDateTime`;
+var jc = `PlainTime`;
+var Mc = `ZonedDateTime`;
+var Nc = `Instant`;
+var Pc = `Duration`;
+function Fc(e3, t2, n3, ...r2) {
   Object.defineProperties(t2, ce(e3)), Object.defineProperties(t2.prototype, ue(`Temporal.` + e3));
-  for (let e4 of r2) Lc(t2.prototype, n2, e4);
+  for (let e4 of r2) Ic(t2.prototype, n3, e4);
   return t2;
 }
-function Lc(e3, t2, n2) {
+function Ic(e3, t2, n3) {
   Object.defineProperties(e3, de((e4) => ({ get() {
     return e4(t2(this));
-  }, configurable: 1 }), n2));
+  }, configurable: 1 }), n3));
 }
-var Rc = ge.name === `noop` ? (e3) => {
+var Lc = ge.name === `noop` ? (e3) => {
   Object.defineProperty(e3, `_str_`, { value: e3.toJSON() });
 } : ge;
-function zc() {
+function Rc() {
   x(`Invalid calling context`);
 }
-function Bc() {
+function zc() {
   x(`Cannot use valueOf`);
 }
+var Bc = { era(e3) {
+  return hn(e3.calendar, e3).era;
+}, eraYear(e3) {
+  return hn(e3.calendar, e3).eraYear;
+}, year(e3) {
+  return A(e3.calendar, e3).year;
+}, month(e3) {
+  return A(e3.calendar, e3).month;
+}, monthCode(e3) {
+  return yn(e3.calendar, e3);
+} };
 var Vc = { era(e3) {
-  return gn(e3.calendar, e3).era;
+  return hn(e3.calendar, e3).era;
 }, eraYear(e3) {
-  return gn(e3.calendar, e3).eraYear;
+  return hn(e3.calendar, e3).eraYear;
 }, year(e3) {
-  return k(e3.calendar, e3).year;
+  return A(e3.calendar, e3).year;
 }, month(e3) {
-  return k(e3.calendar, e3).month;
+  return A(e3.calendar, e3).month;
 }, monthCode(e3) {
-  return bn(e3.calendar, e3);
-} };
-var Hc = { era(e3) {
-  return gn(e3.calendar, e3).era;
-}, eraYear(e3) {
-  return gn(e3.calendar, e3).eraYear;
-}, year(e3) {
-  return k(e3.calendar, e3).year;
-}, month(e3) {
-  return k(e3.calendar, e3).month;
-}, monthCode(e3) {
-  return bn(e3.calendar, e3);
+  return yn(e3.calendar, e3);
 }, day(e3) {
-  return k(e3.calendar, e3).day;
+  return A(e3.calendar, e3).day;
 } };
-var Uc = { monthCode(e3) {
-  return bn(e3.calendar, e3);
+var Hc = { monthCode(e3) {
+  return yn(e3.calendar, e3);
 }, day(e3) {
-  return k(e3.calendar, e3).day;
+  return A(e3.calendar, e3).day;
 } };
-var Wc = { daysInMonth(e3) {
-  return Cn(e3.calendar, e3);
-}, daysInYear(e3) {
-  return wn(e3.calendar, e3);
-}, monthsInYear(e3) {
+var Uc = { daysInMonth(e3) {
   return Sn(e3.calendar, e3);
-}, inLeapYear(e3) {
+}, daysInYear(e3) {
+  return Cn(e3.calendar, e3);
+}, monthsInYear(e3) {
   return xn(e3.calendar, e3);
+}, inLeapYear(e3) {
+  return bn(e3.calendar, e3);
 } };
-var Gc = { dayOfWeek(e3) {
-  return on(e3);
+var Wc = { dayOfWeek(e3) {
+  return an(e3);
 }, dayOfYear(e3) {
-  return Tn(e3.calendar, e3);
+  return wn(e3.calendar, e3);
 }, weekOfYear(e3) {
-  return En(e3.calendar, e3);
+  return Tn(e3.calendar, e3);
 }, yearOfWeek(e3) {
-  return Dn(e3.calendar, e3);
+  return En(e3.calendar, e3);
 }, daysInWeek() {
   return 7;
 }, daysInMonth(e3) {
-  return Cn(e3.calendar, e3);
-}, daysInYear(e3) {
-  return wn(e3.calendar, e3);
-}, monthsInYear(e3) {
   return Sn(e3.calendar, e3);
-}, inLeapYear(e3) {
+}, daysInYear(e3) {
+  return Cn(e3.calendar, e3);
+}, monthsInYear(e3) {
   return xn(e3.calendar, e3);
+}, inLeapYear(e3) {
+  return bn(e3.calendar, e3);
 } };
-function Kc(e3) {
+function Gc(e3) {
   return pe(Object.keys(e3));
 }
-Kc(Wc), Kc(Gc);
-function qc(e3) {
+Gc(Uc), Gc(Wc);
+function Kc(e3) {
   let t2 = e3.ve || 0;
-  function n2(e4) {
+  function n3(e4) {
     return e4 - t2;
   }
   function r2(e4) {
@@ -20478,367 +28862,367 @@ function qc(e3) {
   return { l: e3.l, ge: 1972 + t2, le: e3.le, ie(e4) {
     return { ...e4, year: r2(e4.year) };
   }, je(e4, t3, r3) {
-    return $t(n2(e4), t3, r3);
+    return Qt(n3(e4), t3, r3);
   }, se(e4, t3, r3) {
-    return Kt(n2(e4), t3, r3) * He;
+    return Gt(n3(e4), t3, r3) * He;
   }, O(e4, t3) {
-    return Zt(t3);
+    return Xt(t3);
   }, v(e4, t3) {
-    let n3 = Qt(e4, t3);
-    return n3 && { year: r2(n3.year), month: n3.month };
+    let n4 = Zt(e4, t3);
+    return n4 && { year: r2(n4.year), month: n4.month };
   }, u(e4) {
-    return nn(n2(e4));
+    return tn(n3(e4));
   }, k() {
     return 12;
   }, p(e4, t3) {
-    return en(n2(e4), t3);
+    return $t(n3(e4), t3);
   }, j(e4) {
-    return tn(n2(e4));
+    return en(n3(e4));
   }, q() {
   }, h(t3) {
     return e3.h?.(t3, r2(t3.year)) || {};
-  }, N(e4, t3, i2) {
-    let a2 = rn(n2(e4), t3, i2);
-    return { year: r2(a2.year), month: a2.month };
-  }, ne(e4, t3, r3, i2) {
-    return an(n2(e4), t3, n2(r3), i2);
+  }, N(e4, t3, i3) {
+    let a3 = nn(n3(e4), t3, i3);
+    return { year: r2(a3.year), month: a3.month };
+  }, ne(e4, t3, r3, i3) {
+    return rn(n3(e4), t3, n3(r3), i3);
   } };
 }
-function Jc(e3, t2) {
-  let n2 = Yc(e3);
-  return { m: t2.m, Z: t2.Z, X: t2.X, ie: n2.he, je: C(Zc, n2), se: C(Qc, n2), O: C($c, n2, t2.m), v: C(ol, n2, t2.m, t2.Ce), u: C(tl, n2, t2.m), k: C(il, n2), p: C(rl, n2), j: C(nl, n2), q: C(el, n2, t2.m), h: C(al, n2), N: C(sl, n2), ne: C(cl, n2) };
+function qc(e3, t2) {
+  let n3 = Jc(e3);
+  return { m: t2.m, Z: t2.Z, X: t2.X, ie: n3.he, je: C(Xc, n3), se: C(Zc, n3), O: C(Qc, n3, t2.m), v: C(al, n3, t2.m, t2.Ce), u: C(el, n3, t2.m), k: C(rl, n3), p: C(nl, n3), j: C(tl, n3), q: C($c, n3, t2.m), h: C(il, n3), N: C(ol, n3), ne: C(sl, n3) };
 }
-function Yc(e3) {
-  let t2 = ((e4) => new Ja(`en-u-hc-h23`, { calendar: e4, timeZone: `UTC`, era: `short`, year: `numeric`, month: `short`, day: `numeric` }))(e3);
-  function n2(e4) {
-    return { ...Xc(n3 = Ya(t2, e4)), month: 0, Fe: n3.month, day: parseInt(n3.day) };
-    var n3;
+function Jc(e3) {
+  let t2 = ((e4) => new qa(`en-u-hc-h23`, { calendar: e4, timeZone: `UTC`, era: `short`, year: `numeric`, month: `short`, day: `numeric` }))(e3);
+  function n3(e4) {
+    return { ...Yc(n4 = Ja(t2, e4)), month: 0, Fe: n4.month, day: parseInt(n4.day) };
+    var n4;
   }
   let r2 = ((e4) => {
     let t3 = e4(0).year - 1970;
-    return se(function(n3) {
-      let r3 = Kt(n3 - t3) * He, i2, a2 = 0, o2 = [], s2 = [];
+    return se(function(n4) {
+      let r3 = Gt(n4 - t3) * He, i3, a3 = 0, o3 = [], s2 = [];
       do
         r3 += 400 * He;
-      while ((i2 = e4(r3)).year <= n3);
+      while ((i3 = e4(r3)).year <= n4);
       do
-        r3 += (1 - i2.day) * He, i2.year === n3 && (o2.push(r3), s2.push(i2.Fe)), r3 -= He, (++a2 > 500 || r3 < -864e13) && b();
-      while ((i2 = e4(r3)).year >= n3);
-      return { $: o2.reverse(), we: s2.reverse() };
+        r3 += (1 - i3.day) * He, i3.year === n4 && (o3.push(r3), s2.push(i3.Fe)), r3 -= He, (++a3 > 500 || r3 < -864e13) && b();
+      while ((i3 = e4(r3)).year >= n4);
+      return { $: o3.reverse(), we: s2.reverse() };
     });
-  })(n2);
-  return { he: ((e4, t3) => se((n3) => {
-    let r3 = Wt(n3), i2 = e4(r3);
-    return { ...i2, month: ll(t3, i2.year, r3) };
-  }, WeakMap))(n2, r2), K: r2 };
+  })(n3);
+  return { he: ((e4, t3) => se((n4) => {
+    let r3 = Ut(n4), i3 = e4(r3);
+    return { ...i3, month: cl(t3, i3.year, r3) };
+  }, WeakMap))(n3, r2), K: r2 };
 }
-function Xc(e3) {
+function Yc(e3) {
   return { era: void 0, eraYear: void 0, year: parseInt(e3.relatedYear || e3.year) };
 }
-function Zc(e3, t2, n2, r2) {
-  return Jt(Qc(e3, t2, n2, r2));
+function Xc(e3, t2, n3, r2) {
+  return qt(Zc(e3, t2, n3, r2));
 }
-function Qc(e3, t2, n2 = 1, r2 = 1) {
-  return e3.K(t2).$[n2 - 1] + (r2 - 1) * He;
+function Zc(e3, t2, n3 = 1, r2 = 1) {
+  return e3.K(t2).$[n3 - 1] + (r2 - 1) * He;
 }
-function $c(e3, t2, n2, r2) {
-  let i2 = el(e3, t2, n2);
-  return [ze(r2, i2), i2 === r2];
+function Qc(e3, t2, n3, r2) {
+  let i3 = $c(e3, t2, n3);
+  return [ze(r2, i3), i3 === r2];
 }
-function el(e3, t2, n2) {
+function $c(e3, t2, n3) {
   if (t2 === void 0) return;
-  let r2 = e3.K(n2).we;
+  let r2 = e3.K(n3).we;
   if (r2.length <= 12) return;
   if (t2 < 0) return -t2;
   for (let e4 = 1; e4 < r2.length; e4++) if (r2[e4] === r2[e4 - 1]) return e4 + 1;
   for (let e4 = 0; e4 < r2.length; e4++) if (/bis$/i.test(r2[e4])) return e4 + 1;
-  let i2 = e3.K(n2 - 1).we;
-  for (let e4 = 0; e4 < r2.length; e4++) if (r2[e4] !== i2[e4]) return e4 + 1;
+  let i3 = e3.K(n3 - 1).we;
+  for (let e4 = 0; e4 < r2.length; e4++) if (r2[e4] !== i3[e4]) return e4 + 1;
 }
-function tl(e3, t2, n2) {
-  if (t2 !== void 0) return il(e3, n2) > 12;
-  let r2 = nl(e3, n2);
-  return r2 > nl(e3, n2 - 1) || r2 > nl(e3, n2 + 1);
+function el(e3, t2, n3) {
+  if (t2 !== void 0) return rl(e3, n3) > 12;
+  let r2 = tl(e3, n3);
+  return r2 > tl(e3, n3 - 1) || r2 > tl(e3, n3 + 1);
 }
-function nl(e3, t2) {
-  return Xt(Qc(e3, t2), Qc(e3, t2 + 1));
+function tl(e3, t2) {
+  return Yt(Zc(e3, t2), Zc(e3, t2 + 1));
 }
-function rl(e3, t2, n2) {
-  let { $: r2 } = e3.K(t2), i2 = n2 + 1, a2 = r2;
-  return i2 > r2.length && (i2 = 1, a2 = e3.K(t2 + 1).$), Xt(r2[n2 - 1], a2[i2 - 1]);
+function nl(e3, t2, n3) {
+  let { $: r2 } = e3.K(t2), i3 = n3 + 1, a3 = r2;
+  return i3 > r2.length && (i3 = 1, a3 = e3.K(t2 + 1).$), Yt(r2[n3 - 1], a3[i3 - 1]);
 }
-function il(e3, t2) {
+function rl(e3, t2) {
   return e3.K(t2).$.length;
 }
-function al(e3, t2) {
-  let n2 = e3.he(t2);
-  return { era: n2.era, eraYear: n2.eraYear };
+function il(e3, t2) {
+  let n3 = e3.he(t2);
+  return { era: n3.era, eraYear: n3.eraYear };
 }
-function ol(e3, t2, n2, r2, i2, a2) {
-  let o2 = n2?.(r2, i2, a2) || 1972, { year: s2, month: c2, day: l2 } = e3.he({ year: o2, month: 12, day: 31 }), u2 = el(e3, t2, s2), d2 = ze(c2, u2), f2 = c2 === u2;
-  (T(r2, d2) || T(Number(i2), Number(f2)) || T(a2, l2)) === 1 && s2--;
-  for (let n3 = 0; n3 < 100; n3++) {
-    let o3 = s2 - n3, c3 = el(e3, t2, o3), l3 = Re(r2, i2, c3);
-    if (i2 === (l3 === c3) && a2 <= rl(e3, o3, l3)) return { year: o3, month: l3 };
+function al(e3, t2, n3, r2, i3, a3) {
+  let o3 = n3?.(r2, i3, a3) || 1972, { year: s2, month: c4, day: l2 } = e3.he({ year: o3, month: 12, day: 31 }), u3 = $c(e3, t2, s2), d2 = ze(c4, u3), f2 = c4 === u3;
+  (T(r2, d2) || T(Number(i3), Number(f2)) || T(a3, l2)) === 1 && s2--;
+  for (let n4 = 0; n4 < 100; n4++) {
+    let o4 = s2 - n4, c5 = $c(e3, t2, o4), l3 = Re(r2, i3, c5);
+    if (i3 === (l3 === c5) && a3 <= nl(e3, o4, l3)) return { year: o4, month: l3 };
   }
 }
-function sl(e3, t2, n2, r2) {
-  if (r2) if (Number.isSafeInteger(n2 += r2) || b(`Out-of-bounds date`), r2 < 0) for (; n2 < 1; ) n2 += il(e3, --t2);
+function ol(e3, t2, n3, r2) {
+  if (r2) if (Number.isSafeInteger(n3 += r2) || b(`Out-of-bounds date`), r2 < 0) for (; n3 < 1; ) n3 += rl(e3, --t2);
   else {
     let r3;
-    for (; n2 > (r3 = il(e3, t2)); ) n2 -= r3, t2++;
+    for (; n3 > (r3 = rl(e3, t2)); ) n3 -= r3, t2++;
   }
-  return { year: t2, month: n2 };
+  return { year: t2, month: n3 };
 }
-function cl(e3, t2, n2, r2, i2) {
-  let a2 = T(t2, r2) || T(n2, i2);
-  if (!a2) return 0;
-  if (t2 === r2) return i2 - n2;
-  if (a2 < 0) {
-    let a3 = il(e3, t2) - n2 + i2;
-    for (let n3 = t2 + 1; n3 < r2; n3++) a3 += il(e3, n3);
-    return a3;
+function sl(e3, t2, n3, r2, i3) {
+  let a3 = T(t2, r2) || T(n3, i3);
+  if (!a3) return 0;
+  if (t2 === r2) return i3 - n3;
+  if (a3 < 0) {
+    let a4 = rl(e3, t2) - n3 + i3;
+    for (let n4 = t2 + 1; n4 < r2; n4++) a4 += rl(e3, n4);
+    return a4;
   }
-  return -cl(e3, r2, i2, t2, n2);
+  return -sl(e3, r2, i3, t2, n3);
 }
-function ll(e3, t2, n2) {
+function cl(e3, t2, n3) {
   let { $: r2 } = e3(t2);
-  for (let e4 = r2.length - 1; e4 >= 0; e4--) if (n2 >= r2[e4]) return e4 + 1;
+  for (let e4 = r2.length - 1; e4 >= 0; e4--) if (n3 >= r2[e4]) return e4 + 1;
   b();
 }
-var ul = 2440588;
-function dl(e3) {
-  let t2 = e3.J(2441683), n2 = se((t3) => e3.J(Gt(t3) + 2440588), WeakMap);
-  function r2(t3, n3) {
+var ll = 2440588;
+function ul(e3) {
+  let t2 = e3.J(2441683), n3 = se((t3) => e3.J(Wt(t3) + 2440588), WeakMap);
+  function r2(t3, n4) {
     let r3 = e3.q?.(t3);
-    return [ze(n3, r3), n3 === r3];
+    return [ze(n4, r3), n4 === r3];
   }
-  return { l: e3.l, m: e3.m, Z: e3.Z, X: e3.X, ge: e3.ge, te: e3.te, ke: e3.ke, ie: n2, je(t3, n3, r3) {
-    return Yt(e3.L(t3, n3, r3) - 2440588);
-  }, se(t3, n3 = 1, r3 = 1) {
-    return (e3.L(t3, n3, r3) - 2440588) * He;
-  }, O(t3, n3) {
-    return (e3.O || r2)(t3, n3);
-  }, v(n3, i2, a2) {
-    return e3.v?.(n3, i2, a2) || ((n4, i3, a3) => {
-      i3 = !!i3;
-      let o2 = e3.ge || t2.year, [s2, c2] = r2(t2.year, t2.month);
-      (T(n4, s2) || T(Number(i3), Number(c2)) || T(a3, t2.day)) === 1 && o2--;
-      for (let t3 = 0; t3 < 100; t3++) for (let r3 of [o2 - t3, o2 + t3]) {
-        let t4 = e3.q?.(r3), o3 = Re(n4, i3, t4);
-        if (o3 <= e3.k(r3) && i3 === (o3 === t4) && a3 <= e3.p(r3, o3)) return { year: r3, month: o3 };
+  return { l: e3.l, m: e3.m, Z: e3.Z, X: e3.X, ge: e3.ge, te: e3.te, ke: e3.ke, ie: n3, je(t3, n4, r3) {
+    return Jt(e3.L(t3, n4, r3) - 2440588);
+  }, se(t3, n4 = 1, r3 = 1) {
+    return (e3.L(t3, n4, r3) - 2440588) * He;
+  }, O(t3, n4) {
+    return (e3.O || r2)(t3, n4);
+  }, v(n4, i3, a3) {
+    return e3.v?.(n4, i3, a3) || ((n5, i4, a4) => {
+      i4 = !!i4;
+      let o3 = e3.ge || t2.year, [s2, c4] = r2(t2.year, t2.month);
+      (T(n5, s2) || T(Number(i4), Number(c4)) || T(a4, t2.day)) === 1 && o3--;
+      for (let t3 = 0; t3 < 100; t3++) for (let r3 of [o3 - t3, o3 + t3]) {
+        let t4 = e3.q?.(r3), o4 = Re(n5, i4, t4);
+        if (o4 <= e3.k(r3) && i4 === (o4 === t4) && a4 <= e3.p(r3, o4)) return { year: r3, month: o4 };
       }
-    })(n3, i2, a2);
+    })(n4, i3, a3);
   }, u: e3.u, k: e3.k, p: e3.p, j: e3.j, q: e3.q || ge, h(t3) {
-    let r3 = n2(t3);
+    let r3 = n3(t3);
     return e3.h ? e3.h(r3) : { era: r3.era, eraYear: r3.eraYear };
-  }, N(t3, n3, r3) {
-    return ((e4, t4, n4, r4) => {
-      if (r4) if (Number.isSafeInteger(n4 += r4) || b(`Out-of-bounds date`), r4 < 0) for (; n4 < 1; ) n4 += e4(--t4);
+  }, N(t3, n4, r3) {
+    return ((e4, t4, n5, r4) => {
+      if (r4) if (Number.isSafeInteger(n5 += r4) || b(`Out-of-bounds date`), r4 < 0) for (; n5 < 1; ) n5 += e4(--t4);
       else {
         let r5;
-        for (; n4 > (r5 = e4(t4)); ) n4 -= r5, t4++;
+        for (; n5 > (r5 = e4(t4)); ) n5 -= r5, t4++;
       }
-      return { year: t4, month: n4 };
-    })(e3.k, t3, n3, r3);
-  }, ne(t3, n3, r3, i2) {
-    return fl(e3.k, t3, n3, r3, i2);
+      return { year: t4, month: n5 };
+    })(e3.k, t3, n4, r3);
+  }, ne(t3, n4, r3, i3) {
+    return dl(e3.k, t3, n4, r3, i3);
   } };
 }
-function fl(e3, t2, n2, r2, i2) {
-  let a2 = T(t2, r2) || T(n2, i2);
-  if (!a2) return 0;
-  if (t2 === r2) return i2 - n2;
-  if (a2 < 0) {
-    let a3 = e3(t2) - n2 + i2;
-    for (let n3 = t2 + 1; n3 < r2; n3++) a3 += e3(n3);
-    return a3;
+function dl(e3, t2, n3, r2, i3) {
+  let a3 = T(t2, r2) || T(n3, i3);
+  if (!a3) return 0;
+  if (t2 === r2) return i3 - n3;
+  if (a3 < 0) {
+    let a4 = e3(t2) - n3 + i3;
+    for (let n4 = t2 + 1; n4 < r2; n4++) a4 += e3(n4);
+    return a4;
   }
-  return -fl(e3, r2, i2, t2, n2);
+  return -dl(e3, r2, i3, t2, n3);
 }
-var pl = { be: 0 };
-var ml = { m: 13, Z: { 1: 0, 2: 29, 8: 29, 9: 29, 10: 29, 11: 29, 12: 0 }, X: 30, Ce(e3, t2, n2) {
+var fl = { be: 0 };
+var pl = { m: 13, Z: { 1: 0, 2: 29, 8: 29, 9: 29, 10: 29, 11: 29, 12: 0 }, X: 30, Ce(e3, t2, n3) {
   if (t2) switch (e3) {
     case 1:
       return 1651;
     case 2:
-      return n2 < 30 ? 1947 : 1765;
+      return n3 < 30 ? 1947 : 1765;
     case 3:
-      return n2 < 30 ? 1966 : 1955;
+      return n3 < 30 ? 1966 : 1955;
     case 4:
-      return n2 < 30 ? 1963 : 1944;
+      return n3 < 30 ? 1963 : 1944;
     case 5:
-      return n2 < 30 ? 1971 : 1952;
+      return n3 < 30 ? 1971 : 1952;
     case 6:
-      return n2 < 30 ? 1960 : 1941;
+      return n3 < 30 ? 1960 : 1941;
     case 7:
-      return n2 < 30 ? 1968 : 1938;
+      return n3 < 30 ? 1968 : 1938;
     case 8:
-      return n2 < 30 ? 1957 : 1718;
+      return n3 < 30 ? 1957 : 1718;
     case 9:
       return 2014;
     case 10:
       return 1984;
     case 11:
-      return n2 < 29 ? 2033 : 2034;
+      return n3 < 29 ? 2033 : 2034;
     case 12:
       return 1890;
   }
   return 1972;
 } };
-function hl(e3) {
-  return Jc(e3, ml);
+function ml(e3) {
+  return qc(e3, pl);
 }
-var gl = { am: 0 };
-var _l = { am: 0, aa: 0 };
-var vl = { aa: 0 };
-function yl(e3, t2, n2 = 0, r2 = 0) {
-  return dl({ l: t2, te(e4, t3, n3) {
-    return t3 === `aa` && r2 ? e4 - 5500 : ka(e4, n3);
-  }, ke(e4, t3, n3) {
-    return ie(n3, 1, t3 || e4 !== 13 ? 30 : 6);
+var hl = { am: 0 };
+var gl = { am: 0, aa: 0 };
+var _l = { aa: 0 };
+function vl(e3, t2, n3 = 0, r2 = 0) {
+  return ul({ l: t2, te(e4, t3, n4) {
+    return t3 === `aa` && r2 ? e4 - 5500 : Oa(e4, n4);
+  }, ke(e4, t3, n4) {
+    return ie(n4, 1, t3 || e4 !== 13 ? 30 : 6);
   }, J(t3) {
-    let [r3, i2, a2] = ((e4, t4) => {
-      let n3 = Math.floor((4 * (t4 - e4) + 3) / 1461), r4 = 1 + Math.floor((t4 - bl(e4, n3, 1, 1)) / 30);
-      return [n3, r4, t4 + 1 - bl(e4, n3, r4, 1)];
+    let [r3, i3, a3] = ((e4, t4) => {
+      let n4 = Math.floor((4 * (t4 - e4) + 3) / 1461), r4 = 1 + Math.floor((t4 - yl(e4, n4, 1, 1)) / 30);
+      return [n4, r4, t4 + 1 - yl(e4, n4, r4, 1)];
     })(e3, t3);
-    return { year: r3 + n2, month: i2, day: a2 };
-  }, L(t3, r3, i2) {
-    return bl(e3, t3 - n2, r3, i2);
+    return { year: r3 + n3, month: i3, day: a3 };
+  }, L(t3, r3, i3) {
+    return yl(e3, t3 - n3, r3, i3);
   }, p(e4, t3) {
-    return ((e5, t4) => t4 % 13 == 0 ? xl(e5) + 5 : 30)(e4 - n2, t3);
+    return ((e5, t4) => t4 % 13 == 0 ? bl(e5) + 5 : 30)(e4 - n3, t3);
   }, j(e4) {
-    return 365 + xl(e4 - n2);
+    return 365 + bl(e4 - n3);
   }, k() {
     return 13;
   }, u(e4) {
     return this.j(e4) > 365;
   }, h({ year: e4 }) {
-    return n2 ? { era: `aa`, eraYear: e4 } : r2 && e4 <= 0 ? { era: `aa`, eraYear: e4 + 5500 } : { era: `am`, eraYear: e4 };
+    return n3 ? { era: `aa`, eraYear: e4 } : r2 && e4 <= 0 ? { era: `aa`, eraYear: e4 + 5500 } : { era: `am`, eraYear: e4 };
   } });
 }
-function bl(e3, t2, n2, r2) {
-  return e3 + 365 * t2 + Math.floor(t2 / 4) + 30 * (n2 - 1) + r2 - 1;
+function yl(e3, t2, n3, r2) {
+  return e3 + 365 * t2 + Math.floor(t2 / 4) + 30 * (n3 - 1) + r2 - 1;
 }
-function xl(e3) {
+function bl(e3) {
   return Math.floor(De(e3, 4) / 3);
 }
-var Sl = { am: 0 };
-function Cl(e3) {
+var xl = { am: 0 };
+function Sl(e3) {
   return De(7 * e3 + 1, 19) < 7;
 }
+function Cl(e3) {
+  let t2 = Math.floor((235 * e3 - 234) / 19), n3 = 29 * t2 + Math.floor((12084 + 13753 * t2) / 25920);
+  return De(3 * (n3 + 1), 7) < 3 && (n3 += 1), n3;
+}
 function wl(e3) {
-  let t2 = Math.floor((235 * e3 - 234) / 19), n2 = 29 * t2 + Math.floor((12084 + 13753 * t2) / 25920);
-  return De(3 * (n2 + 1), 7) < 3 && (n2 += 1), n2;
+  return Cl(e3) + ((e4) => {
+    let t2 = Cl(e4 - 1), n3 = Cl(e4);
+    return Cl(e4 + 1) - n3 === 356 ? 2 : n3 - t2 === 382 ? 1 : 0;
+  })(e3);
 }
 function Tl(e3) {
-  return wl(e3) + ((e4) => {
-    let t2 = wl(e4 - 1), n2 = wl(e4);
-    return wl(e4 + 1) - n2 === 356 ? 2 : n2 - t2 === 382 ? 1 : 0;
-  })(e3);
+  return wl(e3 + 1) - wl(e3);
 }
-function El(e3) {
-  return Tl(e3 + 1) - Tl(e3);
-}
-function Dl(e3, t2) {
-  let n2 = t2 >= 6 && !Cl(e3) ? t2 + 1 : t2;
-  if (n2 === 4 || n2 === 7 || n2 === 9 || n2 === 11 || n2 === 13) return 29;
+function El(e3, t2) {
+  let n3 = t2 >= 6 && !Sl(e3) ? t2 + 1 : t2;
+  if (n3 === 4 || n3 === 7 || n3 === 9 || n3 === 11 || n3 === 13) return 29;
   let r2 = ((e4) => {
-    let t3 = El(e4);
+    let t3 = Tl(e4);
     return t3 > 380 && (t3 -= 30), t3 === 353 ? 0 : t3 === 354 ? 1 : 2;
   })(e3);
-  return n2 === 2 ? r2 === 2 ? 30 : 29 : n2 === 3 ? r2 === 0 ? 29 : 30 : n2 === 6 ? Cl(e3) ? 30 : 0 : 30;
+  return n3 === 2 ? r2 === 2 ? 30 : 29 : n3 === 3 ? r2 === 0 ? 29 : 30 : n3 === 6 ? Sl(e3) ? 30 : 0 : 30;
 }
-var Ol = { shaka: 0 };
-var kl = [1392, 1390, 1391, 1392, 1391, 1392, 1389, 1392, 1392, 1390, 1391, 1390];
-function Al(e3, t2, n2) {
-  return dl({ l: { bh: -1, ah: 0 }, J: e3, L: t2, p(e4, t3) {
-    return n2 && Pl(e4) ? rl(n2, e4, t3) : ((e5, t4) => 29 + t4 % 2 + (t4 === 12 && Nl(e5) ? 1 : 0))(e4, t3);
+var Dl = { shaka: 0 };
+var Ol = [1392, 1390, 1391, 1392, 1391, 1392, 1389, 1392, 1392, 1390, 1391, 1390];
+function kl(e3, t2, n3) {
+  return ul({ l: { bh: -1, ah: 0 }, J: e3, L: t2, p(e4, t3) {
+    return n3 && Nl(e4) ? nl(n3, e4, t3) : ((e5, t4) => 29 + t4 % 2 + (t4 === 12 && Ml(e5) ? 1 : 0))(e4, t3);
   }, j(e4) {
-    return n2 && Pl(e4) ? nl(n2, e4) : Nl(e4) ? 355 : 354;
+    return n3 && Nl(e4) ? tl(n3, e4) : Ml(e4) ? 355 : 354;
   }, k() {
     return 12;
   }, u(e4) {
     return this.j(e4) > 354;
   }, v(e4, t3, r2) {
-    let i2 = n2 && !t3 && r2 === 30 && kl[e4 - 1];
-    return n2 && i2 ? { year: i2, month: e4 } : void 0;
+    let i3 = n3 && !t3 && r2 === 30 && Ol[e4 - 1];
+    return n3 && i3 ? { year: i3, month: e4 } : void 0;
   }, h({ year: e4 }) {
     return e4 < 1 ? { era: `bh`, eraYear: 1 - e4 } : { era: `ah`, eraYear: e4 };
   } });
 }
-function jl(e3, t2, n2, r2) {
-  return r2 + Math.ceil(29.5 * (n2 - 1)) + 354 * (t2 - 1) + Math.floor((3 + 11 * t2) / 30) + e3 - 1;
+function Al(e3, t2, n3, r2) {
+  return r2 + Math.ceil(29.5 * (n3 - 1)) + 354 * (t2 - 1) + Math.floor((3 + 11 * t2) / 30) + e3 - 1;
 }
-function Ml(e3, t2) {
-  let n2 = Math.floor((30 * (t2 - e3) + 10646) / 10631), r2 = Math.min(12, Math.ceil((t2 - (29 + jl(e3, n2, 1, 1))) / 29.5) + 1);
-  return { year: n2, month: r2, day: t2 - jl(e3, n2, r2, 1) + 1 };
+function jl(e3, t2) {
+  let n3 = Math.floor((30 * (t2 - e3) + 10646) / 10631), r2 = Math.min(12, Math.ceil((t2 - (29 + Al(e3, n3, 1, 1))) / 29.5) + 1);
+  return { year: n3, month: r2, day: t2 - Al(e3, n3, r2, 1) + 1 };
 }
-function Nl(e3) {
+function Ml(e3) {
   return De(14 + 11 * e3, 30) < 11;
 }
-function Pl(e3) {
+function Nl(e3) {
   return e3 >= 1300 && e3 <= 1600;
 }
-function Fl(e3, t2) {
-  let n2 = t2 - 1948440;
-  if (n2 < 460322 || n2 >= 566987) return Ml(1948440, t2);
-  let { year: r2, month: i2, day: a2 } = e3.he(Yt(t2 - ul));
-  return { year: r2, month: i2, day: a2 };
+function Pl(e3, t2) {
+  let n3 = t2 - 1948440;
+  if (n3 < 460322 || n3 >= 566987) return jl(1948440, t2);
+  let { year: r2, month: i3, day: a3 } = e3.he(Jt(t2 - ll));
+  return { year: r2, month: i3, day: a3 };
 }
-function Il(e3, t2, n2, r2) {
-  return Pl(t2) ? Qc(e3, t2, n2, r2) / He + ul : jl(1948440, t2, n2, r2);
+function Fl(e3, t2, n3, r2) {
+  return Nl(t2) ? Zc(e3, t2, n3, r2) / He + ll : Al(1948440, t2, n3, r2);
 }
-var Ll = Object.assign({}, Me, { meiji: 1867, taisho: 1911, showa: 1925, heisei: 1988, reiwa: 2018 });
-function Rl(e3) {
-  let t2 = Gt(e3), n2 = t2 >= 18017 ? `reiwa` : t2 >= 6947 ? `heisei` : t2 >= -15713 ? `showa` : t2 >= -20974 ? `taisho` : t2 >= -35428 ? `meiji` : void 0;
-  return n2 ? { era: n2, eraYear: e3.year - Ll[n2] } : un(e3);
+var Il = Object.assign({}, Me, { meiji: 1867, taisho: 1911, showa: 1925, heisei: 1988, reiwa: 2018 });
+function Ll(e3) {
+  let t2 = Wt(e3), n3 = t2 >= 18017 ? `reiwa` : t2 >= 6947 ? `heisei` : t2 >= -15713 ? `showa` : t2 >= -20974 ? `taisho` : t2 >= -35428 ? `meiji` : void 0;
+  return n3 ? { era: n3, eraYear: e3.year - Il[n3] } : ln(e3);
 }
-var zl = { ap: 0 };
-var Bl = [0, 31, 62, 93, 124, 155, 186, 216, 246, 276, 306, 336];
-function Vl(e3) {
+var Rl = { ap: 0 };
+var zl = [0, 31, 62, 93, 124, 155, 186, 216, 246, 276, 306, 336];
+function Bl(e3) {
   return De(25 * e3 + 11, 33) < 8;
 }
-var Hl = { broc: -1, roc: 0 };
-var Ul = [`buddhist`, () => qc({ ve: 543, l: pl, h(e3, t2) {
+var Vl = { broc: -1, roc: 0 };
+var Hl = [`buddhist`, () => Kc({ ve: 543, l: fl, h(e3, t2) {
   return { era: `be`, eraYear: t2 };
 } })];
-var Wl = [`chinese`, hl];
-var Gl = [`coptic`, () => yl(1824665, gl)];
-var Kl = [`dangi`, hl];
-var ql = new Map([Ul, Wl, Gl, Kl, [`ethiopic`, () => yl(1723856, _l, 0, 1)], [`ethioaa`, () => yl(1723856, vl, 5500)], [`hebrew`, () => dl({ l: Sl, m: -6, J(e3) {
-  let t2 = e3 - 347997, n2 = Math.floor((25920 * t2 / 765433 * 19 + 234) / 235) + 1, r2 = Tl(n2), i2 = Math.floor(t2 - r2);
-  for (; i2 < 1; ) n2--, r2 = Tl(n2), i2 = Math.floor(t2 - r2);
-  let a2 = 1, o2 = 0;
-  for (; o2 < i2; ) o2 += Dl(n2, a2), a2++;
-  return a2--, o2 -= Dl(n2, a2), { year: n2, month: a2, day: i2 - o2 };
-}, L(e3, t2, n2) {
-  let r2 = Tl(e3);
-  for (let n3 = 1; n3 < t2; n3++) r2 += Dl(e3, n3);
-  return r2 + n2 + 347997;
-}, p: Dl, j: El, k(e3) {
-  return Cl(e3) ? 13 : 12;
-}, u: Cl, q(e3) {
-  return Cl(e3) ? 6 : void 0;
+var Ul = [`chinese`, ml];
+var Wl = [`coptic`, () => vl(1824665, hl)];
+var Gl = [`dangi`, ml];
+var Kl = new Map([Hl, Ul, Wl, Gl, [`ethiopic`, () => vl(1723856, gl, 0, 1)], [`ethioaa`, () => vl(1723856, _l, 5500)], [`hebrew`, () => ul({ l: xl, m: -6, J(e3) {
+  let t2 = e3 - 347997, n3 = Math.floor((25920 * t2 / 765433 * 19 + 234) / 235) + 1, r2 = wl(n3), i3 = Math.floor(t2 - r2);
+  for (; i3 < 1; ) n3--, r2 = wl(n3), i3 = Math.floor(t2 - r2);
+  let a3 = 1, o3 = 0;
+  for (; o3 < i3; ) o3 += El(n3, a3), a3++;
+  return a3--, o3 -= El(n3, a3), { year: n3, month: a3, day: i3 - o3 };
+}, L(e3, t2, n3) {
+  let r2 = wl(e3);
+  for (let n4 = 1; n4 < t2; n4++) r2 += El(e3, n4);
+  return r2 + n3 + 347997;
+}, p: El, j: Tl, k(e3) {
+  return Sl(e3) ? 13 : 12;
+}, u: Sl, q(e3) {
+  return Sl(e3) ? 6 : void 0;
 }, O(e3, t2) {
-  return Cl(e3) && t2 === 6 ? [5, 1] : [t2 - (Cl(e3) && t2 > 6 ? 1 : 0), 0];
-}, v(e3, t2, n2) {
-  return t2 && e3 === 5 && n2 <= 30 ? { year: 5730, month: 6 } : void 0;
+  return Sl(e3) && t2 === 6 ? [5, 1] : [t2 - (Sl(e3) && t2 > 6 ? 1 : 0), 0];
+}, v(e3, t2, n3) {
+  return t2 && e3 === 5 && n3 <= 30 ? { year: 5730, month: 6 } : void 0;
 }, h({ year: e3 }) {
   return { era: `am`, eraYear: e3 };
 } })], [`indian`, function() {
-  return dl({ l: Ol, J(e3) {
-    let t2 = Yt(e3 - ul), n2 = t2.year - 78, r2 = e3 - (Kt(t2.year, 1, 1) + ul), i2;
-    if (r2 < 80 ? (n2--, i2 = nn(t2.year - 1) ? 31 : 30, r2 += i2 + 155 + 90 + 10) : (i2 = nn(t2.year) ? 31 : 30, r2 -= 80), r2 < i2) return { year: n2, month: 1, day: r2 + 1 };
-    let a2 = r2 - i2;
-    return a2 < 155 ? { year: n2, month: Math.floor(a2 / 31) + 2, day: a2 % 31 + 1 } : (a2 -= 155, { year: n2, month: Math.floor(a2 / 30) + 7, day: a2 % 30 + 1 });
-  }, L(e3, t2, n2) {
-    let r2 = e3 + 78, i2, a2;
-    return nn(r2) ? (i2 = 31, a2 = Kt(r2, 3, 21) + ul) : (i2 = 30, a2 = Kt(r2, 3, 22) + ul), t2 === 1 || (a2 += i2 + 31 * Math.min(t2 - 2, 5), t2 >= 8 && (a2 += 30 * (t2 - 7))), a2 + n2 - 1;
+  return ul({ l: Dl, J(e3) {
+    let t2 = Jt(e3 - ll), n3 = t2.year - 78, r2 = e3 - (Gt(t2.year, 1, 1) + ll), i3;
+    if (r2 < 80 ? (n3--, i3 = tn(t2.year - 1) ? 31 : 30, r2 += i3 + 155 + 90 + 10) : (i3 = tn(t2.year) ? 31 : 30, r2 -= 80), r2 < i3) return { year: n3, month: 1, day: r2 + 1 };
+    let a3 = r2 - i3;
+    return a3 < 155 ? { year: n3, month: Math.floor(a3 / 31) + 2, day: a3 % 31 + 1 } : (a3 -= 155, { year: n3, month: Math.floor(a3 / 30) + 7, day: a3 % 30 + 1 });
+  }, L(e3, t2, n3) {
+    let r2 = e3 + 78, i3, a3;
+    return tn(r2) ? (i3 = 31, a3 = Gt(r2, 3, 21) + ll) : (i3 = 30, a3 = Gt(r2, 3, 22) + ll), t2 === 1 || (a3 += i3 + 31 * Math.min(t2 - 2, 5), t2 >= 8 && (a3 += 30 * (t2 - 7))), a3 + n3 - 1;
   }, p(e3, t2) {
-    return t2 === 1 && nn(e3 + 78) || t2 >= 2 && t2 <= 6 ? 31 : 30;
+    return t2 === 1 && tn(e3 + 78) || t2 >= 2 && t2 <= 6 ? 31 : 30;
   }, j(e3) {
-    return nn(e3 + 78) ? 366 : 365;
+    return tn(e3 + 78) ? 366 : 365;
   }, k() {
     return 12;
   }, u(e3) {
@@ -20846,799 +29230,799 @@ var ql = new Map([Ul, Wl, Gl, Kl, [`ethiopic`, () => yl(1723856, _l, 0, 1)], [`e
   }, h({ year: e3 }) {
     return { era: `shaka`, eraYear: e3 };
   } });
-}], [`japanese`, () => qc({ l: Ll, le: 1, h: Rl })], [`islamic-civil`, () => Al(C(Ml, 1948440), C(jl, 1948440))], [`islamic-tbla`, () => Al(C(Ml, 1948439), C(jl, 1948439))], [`islamic-umalqura`, (e3) => {
-  let t2 = Yc(e3);
-  return Al(C(Fl, t2), C(Il, t2), t2);
-}], [`persian`, () => dl({ l: zl, J(e3) {
-  let t2 = e3 - 1948320, n2 = 1 + Math.floor((33 * t2 + 3) / 12053), r2 = t2 - (365 * (n2 - 1) + Math.floor((8 * n2 + 21) / 33)), i2 = Math.floor(r2 < 216 ? r2 / 31 : (r2 - 6) / 30);
-  return { year: n2, month: i2 + 1, day: r2 - Bl[i2] + 1 };
-}, L(e3, t2, n2) {
-  return 1948319 + 365 * (e3 - 1) + Math.floor((8 * e3 + 21) / 33) + Bl[t2 - 1] + n2;
+}], [`japanese`, () => Kc({ l: Il, le: 1, h: Ll })], [`islamic-civil`, () => kl(C(jl, 1948440), C(Al, 1948440))], [`islamic-tbla`, () => kl(C(jl, 1948439), C(Al, 1948439))], [`islamic-umalqura`, (e3) => {
+  let t2 = Jc(e3);
+  return kl(C(Pl, t2), C(Fl, t2), t2);
+}], [`persian`, () => ul({ l: Rl, J(e3) {
+  let t2 = e3 - 1948320, n3 = 1 + Math.floor((33 * t2 + 3) / 12053), r2 = t2 - (365 * (n3 - 1) + Math.floor((8 * n3 + 21) / 33)), i3 = Math.floor(r2 < 216 ? r2 / 31 : (r2 - 6) / 30);
+  return { year: n3, month: i3 + 1, day: r2 - zl[i3] + 1 };
+}, L(e3, t2, n3) {
+  return 1948319 + 365 * (e3 - 1) + Math.floor((8 * e3 + 21) / 33) + zl[t2 - 1] + n3;
 }, p(e3, t2) {
-  return t2 <= 6 ? 31 : t2 <= 11 || Vl(e3) ? 30 : 29;
+  return t2 <= 6 ? 31 : t2 <= 11 || Bl(e3) ? 30 : 29;
 }, j(e3) {
-  return Vl(e3) ? 366 : 365;
+  return Bl(e3) ? 366 : 365;
 }, k() {
   return 12;
-}, u: Vl, h({ year: e3 }) {
+}, u: Bl, h({ year: e3 }) {
   return { era: `ap`, eraYear: e3 };
-} })], [`roc`, () => qc({ ve: -1911, l: Hl, h(e3, t2) {
+} })], [`roc`, () => Kc({ ve: -1911, l: Vl, h(e3, t2) {
   return t2 < 1 ? { era: `broc`, eraYear: 1 - t2 } : { era: `roc`, eraYear: t2 };
 } })]]);
-var Jl = { islamic: 1, "islamic-rgsa": 1 };
-var Yl = { "ethiopic-amete-alem": `ethioaa`, islamicc: `islamic-civil` };
-var Xl = se((e3, t2) => {
-  let n2 = t2(e3);
-  return n2.id = e3, n2;
+var ql = { islamic: 1, "islamic-rgsa": 1 };
+var Jl = { "ethiopic-amete-alem": `ethioaa`, islamicc: `islamic-civil` };
+var Yl = se((e3, t2) => {
+  let n3 = t2(e3);
+  return n3.id = e3, n3;
 });
+function Xl(e3) {
+  let t2 = Zl(e3);
+  return t2 || b(ee(e3)), Yl(...t2);
+}
 function Zl(e3) {
-  let t2 = Ql(e3);
-  return t2 || b(ee(e3)), Xl(...t2);
+  ql[e3] && b(ee(e3));
+  let t2 = Jl[e3] || e3, n3 = Kl.get(t2);
+  return n3 && [t2, n3];
 }
 function Ql(e3) {
-  Jl[e3] && b(ee(e3));
-  let t2 = Yl[e3] || e3, n2 = ql.get(t2);
-  return n2 && [t2, n2];
+  let t2 = N(e3).toLowerCase();
+  return t2 === `iso8601` ? void 0 : t2 === `gregory` ? 0 : Xl(t2);
 }
-function $l(e3) {
-  let t2 = M(e3).toLowerCase();
-  return t2 === `iso8601` ? void 0 : t2 === `gregory` ? 0 : Zl(t2);
+function $l(e3 = `iso8601`) {
+  return Ql(e3);
 }
-function eu(e3 = `iso8601`) {
-  return $l(e3);
-}
-var tu = /* @__PURE__ */ new WeakMap();
-var nu = Ic(Nc, class {
-  constructor(e3, t2, n2 = void 0) {
-    let r2 = kr(Vn(e3)), i2 = Po(ko(t2)), a2 = eu(n2);
-    ou(this, Mr(r2, i2, a2));
+var eu = /* @__PURE__ */ new WeakMap();
+var tu = Fc(Mc, class {
+  constructor(e3, t2, n3 = void 0) {
+    let r2 = Or(Bn(e3)), i3 = No(Oo(t2)), a3 = $l(n3);
+    au(this, jr(r2, i3, a3));
   }
   static from(e3, t2 = void 0) {
-    return V(au(e3, t2));
+    return H(iu(e3, t2));
   }
   static compare(e3, t2) {
-    return pa(au(e3), au(t2));
-  }
-  get calendarId() {
-    return Pe(H(this).calendar);
-  }
-  get timeZoneId() {
-    return H(this).timeZone.id;
-  }
-  get epochMilliseconds() {
-    return Fr(H(this));
-  }
-  get epochNanoseconds() {
-    return Ir(H(this));
-  }
-  get offset() {
-    return bo(L(H(this)).offsetNanoseconds);
-  }
-  get offsetNanoseconds() {
-    return L(H(this)).offsetNanoseconds;
-  }
-  get hoursInDay() {
-    return Wr(H(this));
-  }
-  with(e3, t2 = void 0) {
-    return V(Ps(H(this), ju(e3), t2));
-  }
-  withCalendar(e3) {
-    return V({ ...H(this), calendar: ed(e3) });
-  }
-  withTimeZone(e3) {
-    return V({ ...H(this), timeZone: Po(su(e3)) });
-  }
-  withPlainTime(e3 = void 0) {
-    return V(wc(H(this), Ru(e3)));
-  }
-  add(e3, t2 = void 0) {
-    return V(mi(H(this), K(e3), t2));
-  }
-  subtract(e3, t2 = void 0) {
-    return V(mi(H(this), R(K(e3)), t2));
-  }
-  until(e3, t2 = void 0) {
-    let n2 = H(this), r2 = au(e3);
-    return G(I(Di(0, Ci(n2.calendar, r2.calendar), n2, r2, t2)));
-  }
-  since(e3, t2 = void 0) {
-    let n2 = H(this), r2 = au(e3);
-    return G(I(Di(1, Ci(n2.calendar, r2.calendar), n2, r2, t2)));
-  }
-  round(e3) {
-    let t2 = H(this), [n2, r2, i2] = yr(e3);
-    return V(Ur(t2, n2, r2, i2));
-  }
-  startOfDay() {
-    return V(Gr(H(this)));
-  }
-  equals(e3) {
-    return ya(H(this), au(e3));
-  }
-  toInstant() {
-    return uu(Us(H(this)));
-  }
-  toPlainDateTime() {
-    return Hu(Ws(H(this)));
-  }
-  toPlainDate() {
-    return Ju(Gs(H(this)));
-  }
-  toPlainTime() {
-    return Pu(Ks(H(this)));
-  }
-  toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = H(this), r2 = new Ja(e3, rc(vc(t2), Ti(n2)));
-    return ic(r2, n2), r2.format(Fr(n2));
-  }
-  toString(e3 = void 0) {
-    return ro(H(this), e3);
-  }
-  toJSON() {
-    return ro(H(this));
-  }
-  getTimeZoneTransition(e3) {
-    let t2 = H(this), n2 = si(t2, e3);
-    return n2 ? V({ ...t2, epochNanoseconds: n2 }) : null;
-  }
-  valueOf() {
-    return Bc();
-  }
-}, ru, Hc, Gc, nt);
-function V(e3) {
-  return ou(Object.create(nu.prototype), e3);
-}
-function H(e3) {
-  return iu(e3) || zc();
-}
-function ru(e3) {
-  let t2 = H(e3);
-  return { ...L(t2), calendar: t2.calendar };
-}
-function iu(e3) {
-  return tu.get(e3);
-}
-function au(e3, t2) {
-  if (y(e3)) {
-    let n2 = iu(e3);
-    return n2 ? (br(t2), n2) : Uo(su, Qu(e3), e3, t2);
-  }
-  return $o(e3, $l, t2);
-}
-function ou(e3, t2) {
-  return tu.set(e3, t2), Rc(e3), e3;
-}
-function su(e3) {
-  if (y(e3)) {
-    let t2 = iu(e3);
-    return t2 || x(te(e3)), t2.timeZone.id;
-  }
-  return ((e4) => Ao(cs(M(e4))))(e3);
-}
-var cu = /* @__PURE__ */ new WeakMap();
-var lu = Ic(Pc, class {
-  constructor(e3) {
-    let t2 = kr(Vn(e3));
-    hu(this, jr(t2));
-  }
-  static from(e3) {
-    return uu(pu(e3));
-  }
-  static fromEpochMilliseconds(e3) {
-    return uu(ec(e3));
-  }
-  static fromEpochNanoseconds(e3) {
-    return uu(tc(e3));
-  }
-  static compare(e3, t2) {
-    return fa(pu(e3), pu(t2));
-  }
-  get epochMilliseconds() {
-    return Fr(du(this));
-  }
-  get epochNanoseconds() {
-    return Ir(du(this));
-  }
-  add(e3) {
-    return uu(jr(pi(du(this).epochNanoseconds, K(e3))));
-  }
-  subtract(e3) {
-    return uu(jr(pi(du(this).epochNanoseconds, R(K(e3)))));
-  }
-  until(e3, t2 = void 0) {
-    return G(Ei(0, du(this), pu(e3), t2));
-  }
-  since(e3, t2 = void 0) {
-    return G(Ei(1, du(this), pu(e3), t2));
-  }
-  round(e3) {
-    let t2 = du(this), [n2, r2, i2] = yr(e3, 5, 1);
-    return uu(jr(ei(t2.epochNanoseconds, Xr(n2, r2), i2)));
-  }
-  equals(e3) {
-    return va(du(this), pu(e3));
-  }
-  toZonedDateTimeISO(e3) {
-    return V(Hs(du(this), Po(su(e3))));
-  }
-  toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = du(this);
-    return new Ja(e3, _c(t2)).format(Fr(n2));
-  }
-  toString(e3 = void 0) {
-    return no(su, du(this), e3);
-  }
-  toJSON() {
-    return no(su, du(this));
-  }
-  valueOf() {
-    return Bc();
-  }
-});
-function uu(e3) {
-  return hu(Object.create(lu.prototype), e3);
-}
-function du(e3) {
-  return fu(e3) || zc();
-}
-function fu(e3) {
-  return cu.get(e3);
-}
-function pu(e3) {
-  if (y(e3)) {
-    let t2 = fu(e3);
-    if (t2) return t2;
-    let n2 = iu(e3);
-    if (n2) return jr(n2.epochNanoseconds);
-  }
-  return Zo(e3);
-}
-var { toTemporalInstant: mu } = { toTemporalInstant() {
-  let e3 = Date.prototype.valueOf.call(this);
-  return uu(jr(BigInt(Rn(e3)) * Ze));
-} };
-function hu(e3, t2) {
-  return cu.set(e3, t2), Rc(e3), e3;
-}
-var gu = /* @__PURE__ */ new WeakMap();
-var _u = Ic(kc, class {
-  constructor(e3, t2, n2 = void 0, r2) {
-    let i2 = s(e3), a2 = s(t2), o2 = eu(n2), c2 = Er(fn({ year: s(r2 ?? 1972), month: i2, day: a2 }));
-    Su(this, F(c2, o2));
-  }
-  static from(e3, t2 = void 0) {
-    return vu(xu(e3, t2));
-  }
-  get calendarId() {
-    return Pe(yu(this).calendar);
-  }
-  with(e3, t2 = void 0) {
-    return vu(Rs(yu(this), ju(e3), t2));
-  }
-  equals(e3) {
-    return Ca(yu(this), xu(e3));
-  }
-  toPlainDate(e3) {
-    return Ju(Xs(yu(this).calendar, this, e3));
-  }
-  toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = yu(this), r2 = new Ja(e3, nc(Cc(t2)));
-    return ic(r2, n2, 1), r2.format(Wt(n2));
-  }
-  toString(e3 = void 0) {
-    return so(yu(this), e3);
-  }
-  toJSON() {
-    return so(yu(this));
-  }
-  valueOf() {
-    return Bc();
-  }
-}, yu, Uc);
-function vu(e3) {
-  return Su(Object.create(_u.prototype), e3);
-}
-function yu(e3) {
-  return bu(e3) || zc();
-}
-function bu(e3) {
-  return gu.get(e3);
-}
-function xu(e3, t2) {
-  if (y(e3)) {
-    let n3 = bu(e3);
-    if (n3) return P(t2), n3;
-    let r2 = $u(e3);
-    return qo(r2 === void 0 ? void 0 : r2, r2 === void 0, e3, t2);
-  }
-  let n2 = is(e3, $l);
-  return P(t2), n2;
-}
-function Su(e3, t2) {
-  return gu.set(e3, t2), Rc(e3), e3;
-}
-var Cu = /* @__PURE__ */ new WeakMap();
-var wu = Ic(Oc, class {
-  constructor(e3, t2, n2 = void 0, r2) {
-    let i2 = s(e3), a2 = s(t2), o2 = eu(n2), c2 = Tr(fn({ year: i2, month: a2, day: s(r2 ?? 1) }));
-    ku(this, F(c2, o2));
-  }
-  static from(e3, t2 = void 0) {
-    return Tu(Ou(e3, t2));
-  }
-  static compare(e3, t2) {
-    return ga(Ou(e3), Ou(t2));
-  }
-  get calendarId() {
-    return Pe(Eu(this).calendar);
-  }
-  with(e3, t2 = void 0) {
-    return Tu(Ls(Eu(this), ju(e3), t2));
-  }
-  add(e3, t2 = void 0) {
-    let n2 = Eu(this);
-    return Tu(F(fi(0, n2.calendar, n2, K(e3), t2), n2.calendar));
-  }
-  subtract(e3, t2 = void 0) {
-    let n2 = Eu(this);
-    return Tu(F(fi(1, n2.calendar, n2, K(e3), t2), n2.calendar));
-  }
-  until(e3, t2 = void 0) {
-    let n2 = Eu(this), r2 = Ou(e3);
-    return G(Ai(0, Ci(n2.calendar, r2.calendar), n2, r2, t2));
-  }
-  since(e3, t2 = void 0) {
-    let n2 = Eu(this), r2 = Ou(e3);
-    return G(Ai(1, Ci(n2.calendar, r2.calendar), n2, r2, t2));
-  }
-  equals(e3) {
-    return Sa(Eu(this), Ou(e3));
-  }
-  toPlainDate(e3) {
-    return Ju(Ys(Eu(this).calendar, this, e3));
-  }
-  toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = Eu(this), r2 = new Ja(e3, nc(Sc(t2)));
-    return ic(r2, n2, 1), r2.format(Wt(n2));
-  }
-  toString(e3 = void 0) {
-    return oo(Eu(this), e3);
-  }
-  toJSON() {
-    return oo(Eu(this));
-  }
-  valueOf() {
-    return Bc();
-  }
-}, Eu, Vc, Wc);
-function Tu(e3) {
-  return ku(Object.create(wu.prototype), e3);
-}
-function Eu(e3) {
-  return Du(e3) || zc();
-}
-function Du(e3) {
-  return Cu.get(e3);
-}
-function Ou(e3, t2) {
-  if (y(e3)) {
-    let n3 = Du(e3);
-    return n3 ? (P(t2), n3) : Ko(Qu(e3), e3, t2);
-  }
-  let n2 = ns(e3, $l);
-  return P(t2), n2;
-}
-function ku(e3, t2) {
-  return Cu.set(e3, t2), Rc(e3), e3;
-}
-function Au(e3) {
-  if (!y(e3)) return;
-  let t2 = fu(e3);
-  return t2 ? [Pc, t2] : (t2 = iu(e3), t2 ? [Nc, t2] : (t2 = Uu(e3), t2 ? [jc, t2] : (t2 = Yu(e3), t2 ? [Ac, t2] : (t2 = Iu(e3), t2 ? [Mc, t2] : (t2 = Du(e3), t2 ? [Oc, t2] : (t2 = bu(e3), t2 ? [kc, t2] : (t2 = id(e3), t2 ? [Fc, t2] : void 0)))))));
-}
-function ju(e3) {
-  return (Au(e3) || e3.calendar !== void 0 || e3.timeZone !== void 0) && x(`Invalid bag`), e3;
-}
-var Mu = /* @__PURE__ */ new WeakMap();
-var Nu = Ic(Mc, class {
-  constructor(e3 = 0, t2 = 0, n2 = 0, r2 = 0, i2 = 0, a2 = 0) {
-    zu(this, At(de(s, { hour: e3, minute: t2, second: n2, millisecond: r2, microsecond: i2, nanosecond: a2 })));
-  }
-  static from(e3, t2 = void 0) {
-    return Pu(Lu(e3, t2));
-  }
-  static compare(e3, t2) {
-    return _a(Lu(e3), Lu(t2));
-  }
-  with(e3, t2 = void 0) {
-    return Pu(zs(Fu(this), ju(e3), t2));
-  }
-  add(e3) {
-    return Pu(vi(Fu(this), K(e3))[0]);
-  }
-  subtract(e3) {
-    return Pu(vi(Fu(this), R(K(e3)))[0]);
-  }
-  until(e3, t2 = void 0) {
-    return G(Mi(0, Fu(this), Lu(e3), t2));
-  }
-  since(e3, t2 = void 0) {
-    return G(Mi(1, Fu(this), Lu(e3), t2));
-  }
-  round(e3) {
-    let t2 = Fu(this), [n2, r2, i2] = yr(e3, 5);
-    return Pu(qr(t2, Yr(n2, r2), i2)[0]);
-  }
-  equals(e3) {
-    return wa(Fu(this), Lu(e3));
-  }
-  toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = Fu(this);
-    return new Ja(e3, nc(xc(t2))).format(Pt(n2));
-  }
-  toString(e3 = void 0) {
-    return lo(Fu(this), e3);
-  }
-  toJSON() {
-    return lo(Fu(this));
-  }
-  valueOf() {
-    return Bc();
-  }
-}, Fu, nt);
-function Pu(e3) {
-  return zu(Object.create(Nu.prototype), e3);
-}
-function Fu(e3) {
-  return Iu(e3) || zc();
-}
-function Iu(e3) {
-  return Mu.get(e3);
-}
-function Lu(e3, t2) {
-  if (y(e3)) {
-    let n3 = Iu(e3);
-    if (n3) return P(t2), n3;
-    let r2 = Uu(e3);
-    if (r2) return P(t2), Pr(r2);
-    let i2 = iu(e3);
-    return i2 ? (P(t2), Ks(i2)) : Jo(e3, t2);
-  }
-  let n2 = as(e3);
-  return P(t2), n2;
-}
-function Ru(e3) {
-  return e3 === void 0 ? void 0 : Lu(e3);
-}
-function zu(e3, t2) {
-  return Mu.set(e3, t2), Rc(e3), e3;
-}
-var Bu = /* @__PURE__ */ new WeakMap();
-var Vu = Ic(jc, class {
-  constructor(e3, t2, n2, r2 = 0, i2 = 0, a2 = 0, o2 = 0, c2 = 0, l2 = 0, u2 = void 0) {
-    let d2 = Dr(dn(de(s, { year: e3, month: t2, day: n2, hour: r2, minute: i2, second: a2, millisecond: o2, microsecond: c2, nanosecond: l2 }))), f2 = eu(u2);
-    Gu(this, Nr(d2, f2));
-  }
-  static from(e3, t2 = void 0) {
-    return Hu(Wu(e3, t2));
-  }
-  static compare(e3, t2) {
-    return ha(Wu(e3), Wu(t2));
+    return fa(iu(e3), iu(t2));
   }
   get calendarId() {
     return Pe(U(this).calendar);
   }
+  get timeZoneId() {
+    return U(this).timeZone.id;
+  }
+  get epochMilliseconds() {
+    return Pr(U(this));
+  }
+  get epochNanoseconds() {
+    return Fr(U(this));
+  }
+  get offset() {
+    return yo(R(U(this)).offsetNanoseconds);
+  }
+  get offsetNanoseconds() {
+    return R(U(this)).offsetNanoseconds;
+  }
+  get hoursInDay() {
+    return Ur(U(this));
+  }
   with(e3, t2 = void 0) {
-    return Hu(Fs(U(this), ju(e3), t2));
+    return H(Ns(U(this), Au(e3), t2));
   }
   withCalendar(e3) {
-    return Hu(Nr(U(this), ed(e3)));
+    return H({ ...U(this), calendar: $u(e3) });
+  }
+  withTimeZone(e3) {
+    return H({ ...U(this), timeZone: No(ou(e3)) });
   }
   withPlainTime(e3 = void 0) {
-    let t2 = U(this);
-    return Hu(Ba(t2, Ru(e3), t2.calendar));
+    return H(Cc(U(this), Lu(e3)));
   }
   add(e3, t2 = void 0) {
-    let n2 = U(this);
-    return Hu(Nr(hi(n2.calendar, n2, K(e3), t2), n2.calendar));
+    return H(pi(U(this), q(e3), t2));
   }
   subtract(e3, t2 = void 0) {
-    let n2 = U(this);
-    return Hu(Nr(hi(n2.calendar, n2, R(K(e3)), t2), n2.calendar));
+    return H(pi(U(this), z(q(e3)), t2));
   }
   until(e3, t2 = void 0) {
-    let n2 = U(this), r2 = Wu(e3);
-    return G(Oi(0, Ci(n2.calendar, r2.calendar), n2, r2, t2));
+    let n3 = U(this), r2 = iu(e3);
+    return K(L(Ei(0, Si(n3.calendar, r2.calendar), n3, r2, t2)));
   }
   since(e3, t2 = void 0) {
-    let n2 = U(this), r2 = Wu(e3);
-    return G(Oi(1, Ci(n2.calendar, r2.calendar), n2, r2, t2));
+    let n3 = U(this), r2 = iu(e3);
+    return K(L(Ei(1, Si(n3.calendar, r2.calendar), n3, r2, t2)));
   }
   round(e3) {
-    let t2 = U(this), [n2, r2, i2] = yr(e3);
-    return Hu(Nr(Kr(t2, Yr(n2, r2), i2), t2.calendar));
+    let t2 = U(this), [n3, r2, i3] = vr(e3);
+    return H(Hr(t2, n3, r2, i3));
+  }
+  startOfDay() {
+    return H(Wr(U(this)));
   }
   equals(e3) {
-    return ba(U(this), Wu(e3));
+    return va(U(this), iu(e3));
   }
-  toZonedDateTime(e3, t2 = void 0) {
-    return V(qs(U(this), Po(su(e3)), t2));
+  toInstant() {
+    return lu(Hs(U(this)));
+  }
+  toPlainDateTime() {
+    return Vu(Us(U(this)));
   }
   toPlainDate() {
-    let e3 = U(this);
-    return Ju(F(e3, e3.calendar));
+    return qu(Ws(U(this)));
   }
   toPlainTime() {
-    return Pu(Pr(U(this)));
+    return Nu(Gs(U(this)));
   }
   toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = U(this), r2 = new Ja(e3, nc(yc(t2)));
-    return ic(r2, n2), r2.format(Ht(n2));
+    let n3 = U(this), r2 = new qa(e3, nc(_c(t2), wi(n3)));
+    return rc(r2, n3), r2.format(Pr(n3));
   }
   toString(e3 = void 0) {
-    return io(U(this), e3);
+    return no(U(this), e3);
   }
   toJSON() {
-    return io(U(this));
+    return no(U(this));
+  }
+  getTimeZoneTransition(e3) {
+    let t2 = U(this), n3 = oi(t2, e3);
+    return n3 ? H({ ...t2, epochNanoseconds: n3 }) : null;
   }
   valueOf() {
-    return Bc();
+    return zc();
   }
-}, U, Hc, Gc, nt);
-function Hu(e3) {
-  return Gu(Object.create(Vu.prototype), e3);
+}, nu, Vc, Wc, nt);
+function H(e3) {
+  return au(Object.create(tu.prototype), e3);
 }
 function U(e3) {
-  return Uu(e3) || zc();
+  return ru(e3) || Rc();
 }
-function Uu(e3) {
-  return Bu.get(e3);
+function nu(e3) {
+  let t2 = U(e3);
+  return { ...R(t2), calendar: t2.calendar };
 }
-function Wu(e3, t2) {
+function ru(e3) {
+  return eu.get(e3);
+}
+function iu(e3, t2) {
   if (y(e3)) {
-    let n3 = Uu(e3);
-    if (n3) return P(t2), n3;
-    let r2 = Yu(e3);
-    if (r2) return P(t2), Nr(N(r2, kt), r2.calendar);
-    let i2 = iu(e3);
-    return i2 ? (P(t2), Ws(i2)) : Wo(Qu(e3), e3, t2);
+    let n3 = ru(e3);
+    return n3 ? (yr(t2), n3) : Ho(ou, Zu(e3), e3, t2);
   }
-  let n2 = es(e3, $l);
-  return P(t2), n2;
+  return Qo(e3, Ql, t2);
 }
-function Gu(e3, t2) {
-  return Bu.set(e3, t2), Rc(e3), e3;
+function au(e3, t2) {
+  return eu.set(e3, t2), Lc(e3), e3;
 }
-var Ku = /* @__PURE__ */ new WeakMap();
-var qu = Ic(Ac, class {
-  constructor(e3, t2, n2, r2 = void 0) {
-    let i2 = Er(fn(de(s, { year: e3, month: t2, day: n2 }))), a2 = eu(r2);
-    Zu(this, F(i2, a2));
+function ou(e3) {
+  if (y(e3)) {
+    let t2 = ru(e3);
+    return t2 || x(te(e3)), t2.timeZone.id;
   }
-  static from(e3, t2 = void 0) {
-    return Ju(Xu(e3, t2));
+  return ((e4) => ko(ss(N(e4))))(e3);
+}
+var su = /* @__PURE__ */ new WeakMap();
+var cu = Fc(Nc, class {
+  constructor(e3) {
+    let t2 = Or(Bn(e3));
+    mu(this, Ar(t2));
+  }
+  static from(e3) {
+    return lu(fu(e3));
+  }
+  static fromEpochMilliseconds(e3) {
+    return lu($s(e3));
+  }
+  static fromEpochNanoseconds(e3) {
+    return lu(ec(e3));
   }
   static compare(e3, t2) {
-    return ga(Xu(e3), Xu(t2));
+    return da(fu(e3), fu(t2));
+  }
+  get epochMilliseconds() {
+    return Pr(uu(this));
+  }
+  get epochNanoseconds() {
+    return Fr(uu(this));
+  }
+  add(e3) {
+    return lu(Ar(fi(uu(this).epochNanoseconds, q(e3))));
+  }
+  subtract(e3) {
+    return lu(Ar(fi(uu(this).epochNanoseconds, z(q(e3)))));
+  }
+  until(e3, t2 = void 0) {
+    return K(Ti(0, uu(this), fu(e3), t2));
+  }
+  since(e3, t2 = void 0) {
+    return K(Ti(1, uu(this), fu(e3), t2));
+  }
+  round(e3) {
+    let t2 = uu(this), [n3, r2, i3] = vr(e3, 5, 1);
+    return lu(Ar($r(t2.epochNanoseconds, Yr(n3, r2), i3)));
+  }
+  equals(e3) {
+    return _a(uu(this), fu(e3));
+  }
+  toZonedDateTimeISO(e3) {
+    return H(Vs(uu(this), No(ou(e3))));
+  }
+  toLocaleString(e3 = void 0, t2 = {}) {
+    let n3 = uu(this);
+    return new qa(e3, gc(t2)).format(Pr(n3));
+  }
+  toString(e3 = void 0) {
+    return to(ou, uu(this), e3);
+  }
+  toJSON() {
+    return to(ou, uu(this));
+  }
+  valueOf() {
+    return zc();
+  }
+});
+function lu(e3) {
+  return mu(Object.create(cu.prototype), e3);
+}
+function uu(e3) {
+  return du(e3) || Rc();
+}
+function du(e3) {
+  return su.get(e3);
+}
+function fu(e3) {
+  if (y(e3)) {
+    let t2 = du(e3);
+    if (t2) return t2;
+    let n3 = ru(e3);
+    if (n3) return Ar(n3.epochNanoseconds);
+  }
+  return Xo(e3);
+}
+var { toTemporalInstant: pu } = { toTemporalInstant() {
+  let e3 = Date.prototype.valueOf.call(this);
+  return lu(Ar(BigInt(Ln(e3)) * Ze));
+} };
+function mu(e3, t2) {
+  return su.set(e3, t2), Lc(e3), e3;
+}
+var hu = /* @__PURE__ */ new WeakMap();
+var gu = Fc(Oc, class {
+  constructor(e3, t2, n3 = void 0, r2) {
+    let i3 = s(e3), a3 = s(t2), o3 = $l(n3), c4 = Tr(dn({ year: s(r2 ?? 1972), month: i3, day: a3 }));
+    xu(this, I(c4, o3));
+  }
+  static from(e3, t2 = void 0) {
+    return _u(bu(e3, t2));
+  }
+  get calendarId() {
+    return Pe(vu(this).calendar);
+  }
+  with(e3, t2 = void 0) {
+    return _u(Ls(vu(this), Au(e3), t2));
+  }
+  equals(e3) {
+    return Sa(vu(this), bu(e3));
+  }
+  toPlainDate(e3) {
+    return qu(Ys(vu(this).calendar, this, e3));
+  }
+  toLocaleString(e3 = void 0, t2 = {}) {
+    let n3 = vu(this), r2 = new qa(e3, tc(Sc(t2)));
+    return rc(r2, n3, 1), r2.format(Ut(n3));
+  }
+  toString(e3 = void 0) {
+    return oo(vu(this), e3);
+  }
+  toJSON() {
+    return oo(vu(this));
+  }
+  valueOf() {
+    return zc();
+  }
+}, vu, Hc);
+function _u(e3) {
+  return xu(Object.create(gu.prototype), e3);
+}
+function vu(e3) {
+  return yu(e3) || Rc();
+}
+function yu(e3) {
+  return hu.get(e3);
+}
+function bu(e3, t2) {
+  if (y(e3)) {
+    let n4 = yu(e3);
+    if (n4) return F(t2), n4;
+    let r2 = Qu(e3);
+    return Ko(r2 === void 0 ? void 0 : r2, r2 === void 0, e3, t2);
+  }
+  let n3 = rs(e3, Ql);
+  return F(t2), n3;
+}
+function xu(e3, t2) {
+  return hu.set(e3, t2), Lc(e3), e3;
+}
+var Su = /* @__PURE__ */ new WeakMap();
+var Cu = Fc(Dc, class {
+  constructor(e3, t2, n3 = void 0, r2) {
+    let i3 = s(e3), a3 = s(t2), o3 = $l(n3), c4 = wr(dn({ year: i3, month: a3, day: s(r2 ?? 1) }));
+    Ou(this, I(c4, o3));
+  }
+  static from(e3, t2 = void 0) {
+    return wu(Du(e3, t2));
+  }
+  static compare(e3, t2) {
+    return ha(Du(e3), Du(t2));
+  }
+  get calendarId() {
+    return Pe(Tu(this).calendar);
+  }
+  with(e3, t2 = void 0) {
+    return wu(Is(Tu(this), Au(e3), t2));
+  }
+  add(e3, t2 = void 0) {
+    let n3 = Tu(this);
+    return wu(I(di(0, n3.calendar, n3, q(e3), t2), n3.calendar));
+  }
+  subtract(e3, t2 = void 0) {
+    let n3 = Tu(this);
+    return wu(I(di(1, n3.calendar, n3, q(e3), t2), n3.calendar));
+  }
+  until(e3, t2 = void 0) {
+    let n3 = Tu(this), r2 = Du(e3);
+    return K(ki(0, Si(n3.calendar, r2.calendar), n3, r2, t2));
+  }
+  since(e3, t2 = void 0) {
+    let n3 = Tu(this), r2 = Du(e3);
+    return K(ki(1, Si(n3.calendar, r2.calendar), n3, r2, t2));
+  }
+  equals(e3) {
+    return xa(Tu(this), Du(e3));
+  }
+  toPlainDate(e3) {
+    return qu(Js(Tu(this).calendar, this, e3));
+  }
+  toLocaleString(e3 = void 0, t2 = {}) {
+    let n3 = Tu(this), r2 = new qa(e3, tc(xc(t2)));
+    return rc(r2, n3, 1), r2.format(Ut(n3));
+  }
+  toString(e3 = void 0) {
+    return ao(Tu(this), e3);
+  }
+  toJSON() {
+    return ao(Tu(this));
+  }
+  valueOf() {
+    return zc();
+  }
+}, Tu, Bc, Uc);
+function wu(e3) {
+  return Ou(Object.create(Cu.prototype), e3);
+}
+function Tu(e3) {
+  return Eu(e3) || Rc();
+}
+function Eu(e3) {
+  return Su.get(e3);
+}
+function Du(e3, t2) {
+  if (y(e3)) {
+    let n4 = Eu(e3);
+    return n4 ? (F(t2), n4) : Go(Zu(e3), e3, t2);
+  }
+  let n3 = ts(e3, Ql);
+  return F(t2), n3;
+}
+function Ou(e3, t2) {
+  return Su.set(e3, t2), Lc(e3), e3;
+}
+function ku(e3) {
+  if (!y(e3)) return;
+  let t2 = du(e3);
+  return t2 ? [Nc, t2] : (t2 = ru(e3), t2 ? [Mc, t2] : (t2 = Hu(e3), t2 ? [Ac, t2] : (t2 = Ju(e3), t2 ? [kc, t2] : (t2 = Fu(e3), t2 ? [jc, t2] : (t2 = Eu(e3), t2 ? [Dc, t2] : (t2 = yu(e3), t2 ? [Oc, t2] : (t2 = rd(e3), t2 ? [Pc, t2] : void 0)))))));
+}
+function Au(e3) {
+  return (ku(e3) || e3.calendar !== void 0 || e3.timeZone !== void 0) && x(`Invalid bag`), e3;
+}
+var ju = /* @__PURE__ */ new WeakMap();
+var Mu = Fc(jc, class {
+  constructor(e3 = 0, t2 = 0, n3 = 0, r2 = 0, i3 = 0, a3 = 0) {
+    Ru(this, At(de(s, { hour: e3, minute: t2, second: n3, millisecond: r2, microsecond: i3, nanosecond: a3 })));
+  }
+  static from(e3, t2 = void 0) {
+    return Nu(Iu(e3, t2));
+  }
+  static compare(e3, t2) {
+    return ga(Iu(e3), Iu(t2));
+  }
+  with(e3, t2 = void 0) {
+    return Nu(Rs(Pu(this), Au(e3), t2));
+  }
+  add(e3) {
+    return Nu(_i(Pu(this), q(e3))[0]);
+  }
+  subtract(e3) {
+    return Nu(_i(Pu(this), z(q(e3)))[0]);
+  }
+  until(e3, t2 = void 0) {
+    return K(ji(0, Pu(this), Iu(e3), t2));
+  }
+  since(e3, t2 = void 0) {
+    return K(ji(1, Pu(this), Iu(e3), t2));
+  }
+  round(e3) {
+    let t2 = Pu(this), [n3, r2, i3] = vr(e3, 5);
+    return Nu(Kr(t2, Jr(n3, r2), i3)[0]);
+  }
+  equals(e3) {
+    return Ca(Pu(this), Iu(e3));
+  }
+  toLocaleString(e3 = void 0, t2 = {}) {
+    let n3 = Pu(this);
+    return new qa(e3, tc(bc(t2))).format(Nt(n3));
+  }
+  toString(e3 = void 0) {
+    return co(Pu(this), e3);
+  }
+  toJSON() {
+    return co(Pu(this));
+  }
+  valueOf() {
+    return zc();
+  }
+}, Pu, nt);
+function Nu(e3) {
+  return Ru(Object.create(Mu.prototype), e3);
+}
+function Pu(e3) {
+  return Fu(e3) || Rc();
+}
+function Fu(e3) {
+  return ju.get(e3);
+}
+function Iu(e3, t2) {
+  if (y(e3)) {
+    let n4 = Fu(e3);
+    if (n4) return F(t2), n4;
+    let r2 = Hu(e3);
+    if (r2) return F(t2), Nr(r2);
+    let i3 = ru(e3);
+    return i3 ? (F(t2), Gs(i3)) : qo(e3, t2);
+  }
+  let n3 = is(e3);
+  return F(t2), n3;
+}
+function Lu(e3) {
+  return e3 === void 0 ? void 0 : Iu(e3);
+}
+function Ru(e3, t2) {
+  return ju.set(e3, t2), Lc(e3), e3;
+}
+var zu = /* @__PURE__ */ new WeakMap();
+var Bu = Fc(Ac, class {
+  constructor(e3, t2, n3, r2 = 0, i3 = 0, a3 = 0, o3 = 0, c4 = 0, l2 = 0, u3 = void 0) {
+    let d2 = Er(un(de(s, { year: e3, month: t2, day: n3, hour: r2, minute: i3, second: a3, millisecond: o3, microsecond: c4, nanosecond: l2 }))), f2 = $l(u3);
+    Wu(this, Mr(d2, f2));
+  }
+  static from(e3, t2 = void 0) {
+    return Vu(Uu(e3, t2));
+  }
+  static compare(e3, t2) {
+    return ma(Uu(e3), Uu(t2));
   }
   get calendarId() {
     return Pe(W(this).calendar);
   }
   with(e3, t2 = void 0) {
-    return Ju(Is(W(this), ju(e3), t2));
+    return Vu(Ps(W(this), Au(e3), t2));
   }
   withCalendar(e3) {
-    return Ju(F(W(this), ed(e3)));
+    return Vu(Mr(W(this), $u(e3)));
+  }
+  withPlainTime(e3 = void 0) {
+    let t2 = W(this);
+    return Vu(za(t2, Lu(e3), t2.calendar));
   }
   add(e3, t2 = void 0) {
-    let n2 = W(this);
-    return Ju(F(gi(n2.calendar, n2, K(e3), t2), n2.calendar));
+    let n3 = W(this);
+    return Vu(Mr(mi(n3.calendar, n3, q(e3), t2), n3.calendar));
   }
   subtract(e3, t2 = void 0) {
-    let n2 = W(this);
-    return Ju(F(gi(n2.calendar, n2, R(K(e3)), t2), n2.calendar));
+    let n3 = W(this);
+    return Vu(Mr(mi(n3.calendar, n3, z(q(e3)), t2), n3.calendar));
   }
   until(e3, t2 = void 0) {
-    let n2 = W(this), r2 = Xu(e3);
-    return G(ki(0, Ci(n2.calendar, r2.calendar), n2, r2, t2));
+    let n3 = W(this), r2 = Uu(e3);
+    return K(Di(0, Si(n3.calendar, r2.calendar), n3, r2, t2));
   }
   since(e3, t2 = void 0) {
-    let n2 = W(this), r2 = Xu(e3);
-    return G(ki(1, Ci(n2.calendar, r2.calendar), n2, r2, t2));
+    let n3 = W(this), r2 = Uu(e3);
+    return K(Di(1, Si(n3.calendar, r2.calendar), n3, r2, t2));
+  }
+  round(e3) {
+    let t2 = W(this), [n3, r2, i3] = vr(e3);
+    return Vu(Mr(Gr(t2, Jr(n3, r2), i3), t2.calendar));
   }
   equals(e3) {
-    return xa(W(this), Xu(e3));
+    return ya(W(this), Uu(e3));
+  }
+  toZonedDateTime(e3, t2 = void 0) {
+    return H(Ks(W(this), No(ou(e3)), t2));
+  }
+  toPlainDate() {
+    let e3 = W(this);
+    return qu(I(e3, e3.calendar));
+  }
+  toPlainTime() {
+    return Nu(Nr(W(this)));
+  }
+  toLocaleString(e3 = void 0, t2 = {}) {
+    let n3 = W(this), r2 = new qa(e3, tc(vc(t2)));
+    return rc(r2, n3), r2.format(Vt(n3));
+  }
+  toString(e3 = void 0) {
+    return ro(W(this), e3);
+  }
+  toJSON() {
+    return ro(W(this));
+  }
+  valueOf() {
+    return zc();
+  }
+}, W, Vc, Wc, nt);
+function Vu(e3) {
+  return Wu(Object.create(Bu.prototype), e3);
+}
+function W(e3) {
+  return Hu(e3) || Rc();
+}
+function Hu(e3) {
+  return zu.get(e3);
+}
+function Uu(e3, t2) {
+  if (y(e3)) {
+    let n4 = Hu(e3);
+    if (n4) return F(t2), n4;
+    let r2 = Ju(e3);
+    if (r2) return F(t2), Mr(P(r2, kt), r2.calendar);
+    let i3 = ru(e3);
+    return i3 ? (F(t2), Us(i3)) : Uo(Zu(e3), e3, t2);
+  }
+  let n3 = $o(e3, Ql);
+  return F(t2), n3;
+}
+function Wu(e3, t2) {
+  return zu.set(e3, t2), Lc(e3), e3;
+}
+var Gu = /* @__PURE__ */ new WeakMap();
+var Ku = Fc(kc, class {
+  constructor(e3, t2, n3, r2 = void 0) {
+    let i3 = Tr(dn(de(s, { year: e3, month: t2, day: n3 }))), a3 = $l(r2);
+    Xu(this, I(i3, a3));
+  }
+  static from(e3, t2 = void 0) {
+    return qu(Yu(e3, t2));
+  }
+  static compare(e3, t2) {
+    return ha(Yu(e3), Yu(t2));
+  }
+  get calendarId() {
+    return Pe(G(this).calendar);
+  }
+  with(e3, t2 = void 0) {
+    return qu(Fs(G(this), Au(e3), t2));
+  }
+  withCalendar(e3) {
+    return qu(I(G(this), $u(e3)));
+  }
+  add(e3, t2 = void 0) {
+    let n3 = G(this);
+    return qu(I(hi(n3.calendar, n3, q(e3), t2), n3.calendar));
+  }
+  subtract(e3, t2 = void 0) {
+    let n3 = G(this);
+    return qu(I(hi(n3.calendar, n3, z(q(e3)), t2), n3.calendar));
+  }
+  until(e3, t2 = void 0) {
+    let n3 = G(this), r2 = Yu(e3);
+    return K(Oi(0, Si(n3.calendar, r2.calendar), n3, r2, t2));
+  }
+  since(e3, t2 = void 0) {
+    let n3 = G(this), r2 = Yu(e3);
+    return K(Oi(1, Si(n3.calendar, r2.calendar), n3, r2, t2));
+  }
+  equals(e3) {
+    return ba(G(this), Yu(e3));
   }
   toZonedDateTime(e3) {
     let t2 = y(e3) ? { timeZone: e3.timeZone, plainTime: e3.plainTime } : { timeZone: e3 };
-    return V(Js(su, Lu, W(this), t2));
+    return H(qs(ou, Iu, G(this), t2));
   }
   toPlainDateTime(e3 = void 0) {
-    let t2 = W(this);
-    return Hu(Ba(t2, Ru(e3), t2.calendar));
+    let t2 = G(this);
+    return Vu(za(t2, Lu(e3), t2.calendar));
   }
   toPlainYearMonth() {
-    return Tu(Qs(W(this).calendar, this));
+    return wu(Zs(G(this).calendar, this));
   }
   toPlainMonthDay() {
-    return vu(Zs(W(this).calendar, this));
+    return _u(Xs(G(this).calendar, this));
   }
   toLocaleString(e3 = void 0, t2 = {}) {
-    let n2 = W(this), r2 = new Ja(e3, nc(bc(t2)));
-    return ic(r2, n2), r2.format(Wt(n2));
+    let n3 = G(this), r2 = new qa(e3, tc(yc(t2)));
+    return rc(r2, n3), r2.format(Ut(n3));
   }
   toString(e3 = void 0) {
-    return ao(W(this), e3);
+    return io(G(this), e3);
   }
   toJSON() {
-    return ao(W(this));
+    return io(G(this));
   }
   valueOf() {
-    return Bc();
+    return zc();
   }
-}, W, Hc, Gc);
+}, G, Vc, Wc);
+function qu(e3) {
+  return Xu(Object.create(Ku.prototype), e3);
+}
+function G(e3) {
+  return Ju(e3) || Rc();
+}
 function Ju(e3) {
-  return Zu(Object.create(qu.prototype), e3);
+  return Gu.get(e3);
 }
-function W(e3) {
-  return Yu(e3) || zc();
-}
-function Yu(e3) {
-  return Ku.get(e3);
+function Yu(e3, t2) {
+  if (y(e3)) {
+    let n4 = Ju(e3);
+    if (n4) return F(t2), n4;
+    let r2 = Hu(e3);
+    if (r2) return F(t2), I(r2, r2.calendar);
+    let i3 = ru(e3);
+    return i3 ? (F(t2), Ws(i3)) : Wo(Zu(e3), e3, t2);
+  }
+  let n3 = es(e3, Ql);
+  return F(t2), n3;
 }
 function Xu(e3, t2) {
-  if (y(e3)) {
-    let n3 = Yu(e3);
-    if (n3) return P(t2), n3;
-    let r2 = Uu(e3);
-    if (r2) return P(t2), F(r2, r2.calendar);
-    let i2 = iu(e3);
-    return i2 ? (P(t2), Gs(i2)) : Go(Qu(e3), e3, t2);
-  }
-  let n2 = ts(e3, $l);
-  return P(t2), n2;
+  return Gu.set(e3, t2), Lc(e3), e3;
 }
-function Zu(e3, t2) {
-  return Ku.set(e3, t2), Rc(e3), e3;
-}
-function Qu(e3) {
-  let t2 = $u(e3);
+function Zu(e3) {
+  let t2 = Qu(e3);
   return t2 === void 0 ? void 0 : t2;
 }
-function $u(e3) {
+function Qu(e3) {
   let { calendar: t2 } = e3;
-  if (t2 !== void 0) return ed(t2);
+  if (t2 !== void 0) return $u(t2);
 }
-function ed(e3) {
+function $u(e3) {
   if (y(e3)) {
-    let t2 = Yu(e3) || Uu(e3) || iu(e3) || bu(e3) || Du(e3);
+    let t2 = Ju(e3) || Hu(e3) || ru(e3) || yu(e3) || Eu(e3);
     return t2 || x(ee(e3)), t2.calendar;
   }
-  return ((e4) => $l(ss(M(e4))))(e3);
+  return ((e4) => Ql(os(N(e4))))(e3);
 }
-var td = /* @__PURE__ */ new WeakMap();
-var nd = Ic(Fc, class {
-  constructor(e3 = 0, t2 = 0, n2 = 0, r2 = 0, i2 = 0, a2 = 0, o2 = 0, s2 = 0, c2 = 0, l2 = 0) {
-    let u2 = ra(de(Hn, { years: e3, months: t2, weeks: n2, days: r2, hours: i2, minutes: a2, seconds: o2, milliseconds: s2, microseconds: c2, nanoseconds: l2 }));
-    od(this, I(u2));
+var ed = /* @__PURE__ */ new WeakMap();
+var td = Fc(Pc, class {
+  constructor(e3 = 0, t2 = 0, n3 = 0, r2 = 0, i3 = 0, a3 = 0, o3 = 0, s2 = 0, c4 = 0, l2 = 0) {
+    let u3 = na(de(Vn, { years: e3, months: t2, weeks: n3, days: r2, hours: i3, minutes: a3, seconds: o3, milliseconds: s2, microseconds: c4, nanoseconds: l2 }));
+    ad(this, L(u3));
   }
   static from(e3) {
-    return G(K(e3));
+    return K(q(e3));
   }
-  static compare(e3, t2, n2 = void 0) {
-    return ma(ad, K(e3), K(t2), n2);
+  static compare(e3, t2, n3 = void 0) {
+    return pa(id, q(e3), q(t2), n3);
   }
   get sign() {
-    return rd(this).sign;
+    return nd(this).sign;
   }
   get blank() {
-    return !rd(this).sign;
+    return !nd(this).sign;
   }
   with(e3) {
-    return G(Bs(rd(this), e3));
+    return K(zs(nd(this), e3));
   }
   negated() {
-    return G(ta(rd(this)));
+    return K(ea(nd(this)));
   }
   abs() {
-    return G(ea(rd(this)));
+    return K($i(nd(this)));
   }
   add(e3, t2 = void 0) {
-    return G(Zi(ad, 0, rd(this), K(e3), t2));
+    return K(Xi(id, 0, nd(this), q(e3), t2));
   }
   subtract(e3, t2 = void 0) {
-    return G(Zi(ad, 1, rd(this), K(e3), t2));
+    return K(Xi(id, 1, nd(this), q(e3), t2));
   }
   round(e3) {
-    return G($i(ad, rd(this), e3));
+    return K(Qi(id, nd(this), e3));
   }
   total(e3) {
-    return Lr(ad, rd(this), e3);
+    return Ir(id, nd(this), e3);
   }
   toLocaleString(e3 = void 0, t2) {
-    let n2 = rd(this);
-    return Intl.DurationFormat ? new Intl.DurationFormat(e3, t2).format(n2) : uo(n2, t2);
+    let n3 = nd(this);
+    return Intl.DurationFormat ? new Intl.DurationFormat(e3, t2).format(n3) : lo(n3, t2);
   }
   toString(e3 = void 0) {
-    return uo(rd(this), e3);
+    return lo(nd(this), e3);
   }
   toJSON() {
-    return uo(rd(this));
+    return lo(nd(this));
   }
   valueOf() {
-    return Bc();
+    return zc();
   }
-}, rd, On);
-function G(e3) {
-  return od(Object.create(nd.prototype), e3);
+}, nd, Dn);
+function K(e3) {
+  return ad(Object.create(td.prototype), e3);
+}
+function nd(e3) {
+  return rd(e3) || Rc();
 }
 function rd(e3) {
-  return id(e3) || zc();
+  return ed.get(e3);
+}
+function q(e3) {
+  return y(e3) ? rd(e3) || Jo(e3) : as(e3);
 }
 function id(e3) {
-  return td.get(e3);
-}
-function K(e3) {
-  return y(e3) ? id(e3) || Yo(e3) : os(e3);
-}
-function ad(e3) {
   if (e3 !== void 0) {
     if (y(e3)) {
-      let t2 = iu(e3);
+      let t2 = ru(e3);
       if (t2) return t2;
-      let n2 = Yu(e3);
-      if (n2) return n2;
-      let r2 = Uu(e3);
-      return r2 ? F(r2, r2.calendar) : Ho(su, Qu(e3), e3);
+      let n3 = Ju(e3);
+      if (n3) return n3;
+      let r2 = Hu(e3);
+      return r2 ? I(r2, r2.calendar) : Vo(ou, Zu(e3), e3);
     }
-    return Qo(e3, $l);
+    return Zo(e3, Ql);
   }
 }
-function od(e3, t2) {
-  return td.set(e3, t2), Rc(e3), e3;
+function ad(e3, t2) {
+  return ed.set(e3, t2), Lc(e3), e3;
 }
-var sd = Object.defineProperties({}, { ...ue(`Temporal.Now`), ...le({ timeZoneId() {
-  return Dc();
+var od = Object.defineProperties({}, { ...ue(`Temporal.Now`), ...le({ timeZoneId() {
+  return Ec();
 }, instant() {
-  return uu(jr(Ec()));
-}, zonedDateTimeISO(e3 = Dc()) {
-  let t2 = Po(su(e3));
-  return V(Mr(Ec(), t2));
-}, plainDateTimeISO(e3 = Dc()) {
-  return Hu(Nr(Tc(Po(su(e3)))));
-}, plainDateISO(e3 = Dc()) {
-  return Ju(F(Tc(Po(su(e3)))));
-}, plainTimeISO(e3 = Dc()) {
-  return Pu(Pr(Tc(Po(su(e3)))));
+  return lu(Ar(Tc()));
+}, zonedDateTimeISO(e3 = Ec()) {
+  let t2 = No(ou(e3));
+  return H(jr(Tc(), t2));
+}, plainDateTimeISO(e3 = Ec()) {
+  return Vu(Mr(wc(No(ou(e3)))));
+}, plainDateISO(e3 = Ec()) {
+  return qu(I(wc(No(ou(e3)))));
+}, plainTimeISO(e3 = Ec()) {
+  return Nu(Nr(wc(No(ou(e3)))));
 } }) });
-var cd = Object.defineProperties({}, { ...ue(`Temporal`), ...le({ PlainYearMonth: wu, PlainMonthDay: _u, PlainDate: qu, PlainTime: Nu, PlainDateTime: Vu, ZonedDateTime: nu, Instant: lu, Duration: nd, Now: sd }) });
-var q = globalThis.Temporal ?? cd;
-var ld = q !== cd;
-var ud = 1e3;
-var dd = 864e5;
-180 * dd;
-var fd = 400 * dd;
-var pd = 30 * 36e5;
-var md = 864e13;
-function hd(e3) {
+var sd = Object.defineProperties({}, { ...ue(`Temporal`), ...le({ PlainYearMonth: Cu, PlainMonthDay: gu, PlainDate: Ku, PlainTime: Mu, PlainDateTime: Bu, ZonedDateTime: tu, Instant: cu, Duration: td, Now: od }) });
+var J = globalThis.Temporal ?? sd;
+var cd = J !== sd;
+var ld = 1e3;
+var ud = 864e5;
+180 * ud;
+var dd = 400 * ud;
+var fd = 30 * 36e5;
+var pd = 864e13;
+function md(e3) {
   if (e3 === `UTC` || e3 === `Etc/UTC` || e3 === `Etc/GMT`) return 0;
   let t2 = /^([+-])(\d{2}):?(\d{2})(?::?(\d{2}))?$/.exec(e3);
-  return t2 ? (t2[1] === `-` ? -1 : 1) * ((Number(t2[2]) * 60 + Number(t2[3])) * 60 + Number(t2[4] ?? 0)) * ud : null;
+  return t2 ? (t2[1] === `-` ? -1 : 1) * ((Number(t2[2]) * 60 + Number(t2[3])) * 60 + Number(t2[4] ?? 0)) * ld : null;
 }
-var gd = class {
+var hd = class {
   constructor(e3) {
-    this.tzid = e3, this.transitions = [], this.offsets = [], this.coverStart = 0, this.coverEnd = 0, this.covered = false, this.fixedOffsetMs = hd(e3);
+    this.tzid = e3, this.transitions = [], this.offsets = [], this.coverStart = 0, this.coverEnd = 0, this.covered = false, this.fixedOffsetMs = md(e3);
   }
   zonedAt(e3) {
-    return new q.ZonedDateTime(BigInt(e3) * 1000000n, this.tzid);
+    return new J.ZonedDateTime(BigInt(e3) * 1000000n, this.tzid);
   }
   ensureCoverage(e3, t2) {
     if (this.fixedOffsetMs !== null || this.covered && e3 >= this.coverStart && t2 <= this.coverEnd) return;
-    let n2 = !this.covered || e3 < this.coverStart ? e3 - fd : this.coverStart, r2 = !this.covered || t2 > this.coverEnd ? t2 + fd : this.coverEnd;
-    if (n2 = Math.max(n2, Math.min(e3, -md)), r2 = Math.min(r2, Math.max(t2, md)), n2 = Math.floor(n2 / ud) * ud, r2 = Math.ceil(r2 / ud) * ud, this.covered) {
-      if (n2 < this.coverStart) {
-        let e4 = this.scan(n2, this.coverStart);
+    let n3 = !this.covered || e3 < this.coverStart ? e3 - dd : this.coverStart, r2 = !this.covered || t2 > this.coverEnd ? t2 + dd : this.coverEnd;
+    if (n3 = Math.max(n3, Math.min(e3, -pd)), r2 = Math.min(r2, Math.max(t2, pd)), n3 = Math.floor(n3 / ld) * ld, r2 = Math.ceil(r2 / ld) * ld, this.covered) {
+      if (n3 < this.coverStart) {
+        let e4 = this.scan(n3, this.coverStart);
         this.transitions = e4.transitions.concat(this.transitions), this.offsets = e4.offsets.concat(this.offsets.slice(1));
       }
       if (r2 > this.coverEnd) {
@@ -21646,168 +30030,168 @@ var gd = class {
         this.transitions = this.transitions.concat(e4.transitions), this.offsets = this.offsets.concat(e4.offsets.slice(1));
       }
     } else {
-      let e4 = this.scan(n2, r2);
+      let e4 = this.scan(n3, r2);
       this.transitions = e4.transitions, this.offsets = e4.offsets;
     }
-    this.coverStart = n2, this.coverEnd = r2, this.covered = true;
+    this.coverStart = n3, this.coverEnd = r2, this.covered = true;
   }
   scan(e3, t2) {
-    let n2 = this.zonedAt(e3), r2 = [], i2 = [n2.offsetNanoseconds / 1e6];
+    let n3 = this.zonedAt(e3), r2 = [], i3 = [n3.offsetNanoseconds / 1e6];
     for (; ; ) {
-      let e4 = n2.getTimeZoneTransition(`next`);
+      let e4 = n3.getTimeZoneTransition(`next`);
       if (e4) {
         if (e4.epochMilliseconds > t2) break;
-        r2.push(e4.epochMilliseconds), i2.push(e4.offsetNanoseconds / 1e6), n2 = e4;
+        r2.push(e4.epochMilliseconds), i3.push(e4.offsetNanoseconds / 1e6), n3 = e4;
         continue;
       }
-      if (ld) break;
-      let a2 = Math.ceil((Math.max(n2.epochMilliseconds, Date.now()) + 15552e6) / ud) * ud;
-      if (a2 >= t2 || a2 > md) break;
-      let o2 = this.zonedAt(a2), s2 = i2[i2.length - 1];
-      if (o2.offsetNanoseconds / 1e6 !== s2) {
-        let e5 = n2.epochMilliseconds, t3 = a2;
-        for (; t3 - e5 > ud; ) {
-          let n3 = e5 + Math.floor((t3 - e5) / 2 / ud) * ud;
-          n3 <= e5 && (n3 = e5 + ud), this.zonedAt(n3).offsetNanoseconds / 1e6 === s2 ? e5 = n3 : t3 = n3;
+      if (cd) break;
+      let a3 = Math.ceil((Math.max(n3.epochMilliseconds, Date.now()) + 15552e6) / ld) * ld;
+      if (a3 >= t2 || a3 > pd) break;
+      let o3 = this.zonedAt(a3), s2 = i3[i3.length - 1];
+      if (o3.offsetNanoseconds / 1e6 !== s2) {
+        let e5 = n3.epochMilliseconds, t3 = a3;
+        for (; t3 - e5 > ld; ) {
+          let n4 = e5 + Math.floor((t3 - e5) / 2 / ld) * ld;
+          n4 <= e5 && (n4 = e5 + ld), this.zonedAt(n4).offsetNanoseconds / 1e6 === s2 ? e5 = n4 : t3 = n4;
         }
-        r2.push(t3), i2.push(this.zonedAt(t3).offsetNanoseconds / 1e6);
+        r2.push(t3), i3.push(this.zonedAt(t3).offsetNanoseconds / 1e6);
       }
-      n2 = o2;
+      n3 = o3;
     }
-    return { transitions: r2, offsets: i2 };
+    return { transitions: r2, offsets: i3 };
   }
   offsetMsAt(e3) {
     if (this.fixedOffsetMs !== null) return this.fixedOffsetMs;
     this.ensureCoverage(e3, e3);
-    let t2 = this.transitions, n2 = 0, r2 = t2.length;
-    for (; n2 < r2; ) {
-      let i2 = n2 + r2 >> 1;
-      t2[i2] <= e3 ? n2 = i2 + 1 : r2 = i2;
+    let t2 = this.transitions, n3 = 0, r2 = t2.length;
+    for (; n3 < r2; ) {
+      let i3 = n3 + r2 >> 1;
+      t2[i3] <= e3 ? n3 = i3 + 1 : r2 = i3;
     }
-    return this.offsets[n2];
+    return this.offsets[n3];
   }
   nextTransitionAfter(e3, t2) {
     if (this.fixedOffsetMs !== null) return;
     this.ensureCoverage(e3, t2);
-    let n2 = this.transitions, r2 = 0, i2 = n2.length;
-    for (; r2 < i2; ) {
-      let t3 = r2 + i2 >> 1;
-      n2[t3] <= e3 ? r2 = t3 + 1 : i2 = t3;
+    let n3 = this.transitions, r2 = 0, i3 = n3.length;
+    for (; r2 < i3; ) {
+      let t3 = r2 + i3 >> 1;
+      n3[t3] <= e3 ? r2 = t3 + 1 : i3 = t3;
     }
-    let a2 = n2[r2];
-    return a2 !== void 0 && a2 <= t2 ? a2 : void 0;
+    let a3 = n3[r2];
+    return a3 !== void 0 && a3 <= t2 ? a3 : void 0;
   }
   epochMsForWall(e3) {
     if (this.fixedOffsetMs !== null) return { epochMs: e3 - this.fixedOffsetMs, pushed: false };
-    this.ensureCoverage(e3 - pd, e3 + pd);
-    let t2 = this.offsetMsAt(e3 - pd), n2 = e3 - t2;
-    if (this.offsetMsAt(n2) === t2) return { epochMs: n2, pushed: false };
-    let r2 = this.offsetMsAt(e3 + pd), i2 = e3 - r2;
-    return this.offsetMsAt(i2) === r2 ? { epochMs: i2, pushed: false } : { epochMs: n2, pushed: true };
+    this.ensureCoverage(e3 - fd, e3 + fd);
+    let t2 = this.offsetMsAt(e3 - fd), n3 = e3 - t2;
+    if (this.offsetMsAt(n3) === t2) return { epochMs: n3, pushed: false };
+    let r2 = this.offsetMsAt(e3 + fd), i3 = e3 - r2;
+    return this.offsetMsAt(i3) === r2 ? { epochMs: i3, pushed: false } : { epochMs: n3, pushed: true };
   }
-  timeOfDayMayHitGap(e3, t2, n2) {
+  timeOfDayMayHitGap(e3, t2, n3) {
     if (this.fixedOffsetMs !== null) return false;
-    this.ensureCoverage(t2, n2);
-    let r2 = this.transitions, i2 = 0, a2 = r2.length;
-    for (; i2 < a2; ) {
-      let e4 = i2 + a2 >> 1;
-      r2[e4] < t2 ? i2 = e4 + 1 : a2 = e4;
+    this.ensureCoverage(t2, n3);
+    let r2 = this.transitions, i3 = 0, a3 = r2.length;
+    for (; i3 < a3; ) {
+      let e4 = i3 + a3 >> 1;
+      r2[e4] < t2 ? i3 = e4 + 1 : a3 = e4;
     }
-    for (let t3 = i2; t3 < r2.length && r2[t3] <= n2; t3++) {
-      let n3 = r2[t3], i3 = this.offsets[t3], a3 = this.offsets[t3 + 1] - i3;
-      if (a3 <= 0) continue;
-      let o2 = e3 - ((n3 + i3) % dd + dd) % dd;
-      if (o2 >= 0 ? o2 < a3 : o2 + dd < a3) return true;
+    for (let t3 = i3; t3 < r2.length && r2[t3] <= n3; t3++) {
+      let n4 = r2[t3], i4 = this.offsets[t3], a4 = this.offsets[t3 + 1] - i4;
+      if (a4 <= 0) continue;
+      let o3 = e3 - ((n4 + i4) % ud + ud) % ud;
+      if (o3 >= 0 ? o3 < a4 : o3 + ud < a4) return true;
     }
     return false;
   }
 };
-var _d = /* @__PURE__ */ new Map();
-function vd(e3) {
-  let t2 = _d.get(e3);
-  return t2 || (t2 = new gd(e3), _d.set(e3, t2)), t2;
+var gd = /* @__PURE__ */ new Map();
+function _d(e3) {
+  let t2 = gd.get(e3);
+  return t2 || (t2 = new hd(e3), gd.set(e3, t2)), t2;
 }
-var yd = [`YEARLY`, `MONTHLY`, `WEEKLY`, `DAILY`, `HOURLY`, `MINUTELY`, `SECONDLY`];
-var bd = [`MO`, `TU`, `WE`, `TH`, `FR`, `SA`, `SU`];
-var J = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 7 };
+var vd = [`YEARLY`, `MONTHLY`, `WEEKLY`, `DAILY`, `HOURLY`, `MINUTELY`, `SECONDLY`];
+var yd = [`MO`, `TU`, `WE`, `TH`, `FR`, `SA`, `SU`];
+var Y = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 7 };
+var bd = new Set(vd);
 var xd = new Set(yd);
-var Sd = new Set(bd);
-var Cd = RegExp(`^([+-]?\\d{1,2})?(${bd.join(`|`)})$`);
-var wd = RegExp(`(${bd.join(`|`)})$`);
-var Td = 1e3;
+var Sd = RegExp(`^([+-]?\\d{1,2})?(${yd.join(`|`)})$`);
+var Cd = RegExp(`(${yd.join(`|`)})$`);
+var wd = 1e3;
+var Td = 60 * wd;
 var Ed = 60 * Td;
-var Dd = 60 * Ed;
-var Y = 24 * Dd;
-var Od = 7 * Y;
-var kd = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-var Ad = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
-var X = BigInt(1e6);
-var jd = BigInt(1e9);
+var X = 24 * Ed;
+var Dd = 7 * X;
+var Od = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+var kd = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+var Z = BigInt(1e6);
+var Ad = BigInt(1e9);
+var jd = BigInt(60) * Ad;
 var Md = BigInt(60) * jd;
-var Nd = BigInt(60) * Md;
-var Pd = BigInt(24) * Nd;
-var Fd = BigInt(7) * Pd;
-var Id = 864e13;
-var Ld = 1e3;
-function Rd(e3, t2) {
-  let n2 = Math.abs(e3), r2 = Math.abs(t2);
+var Nd = BigInt(24) * Md;
+var Pd = BigInt(7) * Nd;
+var Fd = 864e13;
+var Id = 1e3;
+function Ld(e3, t2) {
+  let n3 = Math.abs(e3), r2 = Math.abs(t2);
   for (; r2 !== 0; ) {
-    let e4 = n2 % r2;
-    n2 = r2, r2 = e4;
+    let e4 = n3 % r2;
+    n3 = r2, r2 = e4;
   }
-  return n2;
+  return n3;
 }
-function zd(e3) {
+function Rd(e3) {
   for (let t2 = 1; t2 < e3.length; t2++) if (!(e3[t2] > e3[t2 - 1])) return false;
   return true;
 }
-function Bd(e3) {
+function zd(e3) {
   let t2 = 0;
-  for (let n2 of e3 ?? []) t2 |= 1 << n2 - 1;
+  for (let n3 of e3 ?? []) t2 |= 1 << n3 - 1;
   return t2;
 }
-function Vd(e3, t2) {
+function Bd(e3, t2) {
   return e3 === 0 || (e3 & 1 << t2 - 1) != 0;
 }
+function Vd(e3, t2) {
+  let n3 = e3 / t2;
+  return e3 % t2 < 0n ? n3 - 1n : n3;
+}
 function Hd(e3, t2) {
-  let n2 = e3 / t2;
-  return e3 % t2 < 0n ? n2 - 1n : n2;
+  return -Vd(-e3, t2);
 }
 function Ud(e3, t2) {
-  return -Hd(-e3, t2);
+  return Number(t2 ? Vd(e3, Z) + 1n : Hd(e3, Z));
 }
 function Wd(e3, t2) {
-  return Number(t2 ? Hd(e3, X) + 1n : Ud(e3, X));
+  return Number(t2 ? Hd(e3, Z) - 1n : Vd(e3, Z));
 }
-function Gd(e3, t2) {
-  return Number(t2 ? Ud(e3, X) - 1n : Hd(e3, X));
+function Q(e3) {
+  return Number.isSafeInteger(e3) && e3 >= -Fd && e3 <= Fd;
 }
-function Z(e3) {
-  return Number.isSafeInteger(e3) && e3 >= -Id && e3 <= Id;
+function Gd(e3, t2, n3) {
+  let r2 = e3 - (t2 <= 2 ? 1 : 0), i3 = Math.floor(r2 / 400), a3 = r2 - i3 * 400, o3 = t2 + (t2 > 2 ? -3 : 9), s2 = Math.floor((153 * o3 + 2) / 5) + n3 - 1, c4 = a3 * 365 + Math.floor(a3 / 4) - Math.floor(a3 / 100) + s2;
+  return i3 * 146097 + c4 - 719468;
 }
-function Kd(e3, t2, n2) {
-  let r2 = e3 - (t2 <= 2 ? 1 : 0), i2 = Math.floor(r2 / 400), a2 = r2 - i2 * 400, o2 = t2 + (t2 > 2 ? -3 : 9), s2 = Math.floor((153 * o2 + 2) / 5) + n2 - 1, c2 = a2 * 365 + Math.floor(a2 / 4) - Math.floor(a2 / 100) + s2;
-  return i2 * 146097 + c2 - 719468;
+function Kd(e3) {
+  let t2 = e3 + 719468, n3 = Math.floor(t2 / 146097), r2 = t2 - n3 * 146097, i3 = Math.floor((r2 - Math.floor(r2 / 1460) + Math.floor(r2 / 36524) - Math.floor(r2 / 146096)) / 365), a3 = r2 - (365 * i3 + Math.floor(i3 / 4) - Math.floor(i3 / 100)), o3 = Math.floor((5 * a3 + 2) / 153), s2 = o3 + (o3 < 10 ? 3 : -9);
+  return { year: i3 + n3 * 400 + (s2 <= 2 ? 1 : 0), month: s2 };
 }
 function qd(e3) {
-  let t2 = e3 + 719468, n2 = Math.floor(t2 / 146097), r2 = t2 - n2 * 146097, i2 = Math.floor((r2 - Math.floor(r2 / 1460) + Math.floor(r2 / 36524) - Math.floor(r2 / 146096)) / 365), a2 = r2 - (365 * i2 + Math.floor(i2 / 4) - Math.floor(i2 / 100)), o2 = Math.floor((5 * a2 + 2) / 153), s2 = o2 + (o2 < 10 ? 3 : -9);
-  return { year: i2 + n2 * 400 + (s2 <= 2 ? 1 : 0), month: s2 };
-}
-function Jd(e3) {
   return ((e3 + 3) % 7 + 7) % 7 + 1;
 }
-function Q(e3, t2) {
+function $2(e3, t2) {
   return (e3 - 1 + t2 % 7 + 7) % 7 + 1;
 }
-function $(e3) {
-  let t2 = e3.toUpperCase().match(wd)?.[1];
-  return !t2 || !Sd.has(t2) ? null : t2;
+function Jd(e3) {
+  let t2 = e3.toUpperCase().match(Cd)?.[1];
+  return !t2 || !xd.has(t2) ? null : t2;
 }
 function Yd(e3) {
-  let t2 = e3.toUpperCase().match(Cd);
+  let t2 = e3.toUpperCase().match(Sd);
   if (!t2) return null;
-  let n2 = t2[1] ? parseInt(t2[1], 10) : 0, r2 = t2[2];
-  return !r2 || !Sd.has(r2) ? null : { ord: n2, weekday: r2 };
+  let n3 = t2[1] ? parseInt(t2[1], 10) : 0, r2 = t2[2];
+  return !r2 || !xd.has(r2) ? null : { ord: n3, weekday: r2 };
 }
 function Xd(e3) {
   return typeof e3 == `object` && !!e3 && typeof e3.timeZoneId == `string` && typeof e3.toString == `function`;
@@ -21818,14 +30202,14 @@ function Zd(e3) {
 }
 function Qd(e3, t2) {
   if (!Xd(e3)) throw Error(`${t2} must be a ZonedDateTime`);
-  if (e3 instanceof q.ZonedDateTime) return e3;
+  if (e3 instanceof J.ZonedDateTime) return e3;
   try {
     let t3 = Zd(e3);
     if (t3 !== void 0) {
-      let n2 = e3.calendarId;
-      return new q.ZonedDateTime(t3, e3.timeZoneId, typeof n2 == `string` ? n2 : `iso8601`);
+      let n3 = e3.calendarId;
+      return new J.ZonedDateTime(t3, e3.timeZoneId, typeof n3 == `string` ? n3 : `iso8601`);
     }
-    return q.ZonedDateTime.from(e3.toString());
+    return J.ZonedDateTime.from(e3.toString());
   } catch {
     throw Error(`${t2} must be a ZonedDateTime`);
   }
@@ -21833,7 +30217,7 @@ function Qd(e3, t2) {
 function $d(e3, t2) {
   if (e3 instanceof Date) {
     let t3 = e3.getTime();
-    return Number.isFinite(t3) || e3.toISOString(), BigInt(t3) * X;
+    return Number.isFinite(t3) || e3.toISOString(), BigInt(t3) * Z;
   }
   if (!Xd(e3)) throw Error(`${t2} must be a ZonedDateTime`);
   return Zd(e3) ?? Qd(e3, t2).epochNanoseconds;
@@ -21845,146 +30229,149 @@ function tf(e3) {
   return typeof e3.rruleString == `string`;
 }
 function nf(e3, t2) {
-  let n2 = [...e3 ?? [], ...ef(t2, `Manual date`) ?? []];
-  return n2.length > 0 ? n2 : void 0;
+  let n3 = [...e3 ?? [], ...ef(t2, `Manual date`) ?? []];
+  return n3.length > 0 ? n3 : void 0;
 }
 function rf(e3) {
   return e3.replace(/\r?\n[ \t]/g, ``);
 }
-function af(e3, t2, n2) {
-  let r2 = n2 === `DATE` || !e3.includes(`T`), i2 = `${e3.slice(0, 4)}-${e3.slice(4, 6)}-${e3.slice(6, 8)}`;
-  if (r2) return q.PlainDate.from(i2).toZonedDateTime({ timeZone: t2 });
+function af(e3, t2, n3) {
+  let r2 = n3 === `DATE` || !e3.includes(`T`), i3 = `${e3.slice(0, 4)}-${e3.slice(4, 6)}-${e3.slice(6, 8)}`;
+  if (r2) return J.PlainDate.from(i3).toZonedDateTime({ timeZone: t2 });
   if (e3.endsWith(`Z`)) {
-    let n3 = `${i2}T${e3.slice(9, 15)}Z`;
-    return q.Instant.from(n3).toZonedDateTimeISO(t2 || `UTC`);
+    let n4 = `${i3}T${e3.slice(9, 15)}Z`;
+    return J.Instant.from(n4).toZonedDateTimeISO(t2 || `UTC`);
   } else {
-    let n3 = `${i2}T${e3.slice(9)}`;
-    return q.PlainDateTime.from(n3).toZonedDateTime(t2);
+    let n4 = `${i3}T${e3.slice(9)}`;
+    return J.PlainDateTime.from(n4).toZonedDateTime(t2);
   }
 }
-function of(e3, t2, n2) {
-  let r2 = [];
-  for (let i2 of e3) {
-    let e4 = sf(i2, t2);
+function of(e3, t2, n3, r2) {
+  let i3 = [];
+  for (let a3 of e3) {
+    let e4 = sf(a3, t2);
     if (!e4) continue;
-    let a2 = e4.tzid || n2, o2 = e4.value.split(`,`);
-    r2.push(...o2.map((t3) => af(t3, a2, e4.valueType)));
+    let o3 = e4.tzid || n3;
+    for (let t3 of e4.value.split(`,`)) {
+      let n4 = af(t3, o3, e4.valueType);
+      e4.valueType !== `DATE` && t3.includes(`T`) && r2.add(n4.epochNanoseconds), i3.push(n4);
+    }
   }
-  return r2;
+  return i3;
 }
 function sf(e3, t2) {
-  let n2 = e3.indexOf(`:`);
-  if (n2 === -1) return null;
-  let r2 = e3.slice(0, n2), i2 = e3.slice(n2 + 1), [a2, ...o2] = r2.split(`;`);
-  if (a2?.toUpperCase() !== t2) return null;
-  let s2, c2;
-  for (let e4 of o2) {
+  let n3 = e3.indexOf(`:`);
+  if (n3 === -1) return null;
+  let r2 = e3.slice(0, n3), i3 = e3.slice(n3 + 1), [a3, ...o3] = r2.split(`;`);
+  if (a3?.toUpperCase() !== t2) return null;
+  let s2, c4;
+  for (let e4 of o3) {
     let t3 = e4.indexOf(`=`);
     if (t3 === -1) continue;
-    let n3 = e4.slice(0, t3).toUpperCase(), r3 = e4.slice(t3 + 1), i3 = r3.startsWith(`"`) && r3.endsWith(`"`) ? r3.slice(1, -1) : r3;
-    n3 === `VALUE` ? s2 = i3.toUpperCase() : n3 === `TZID` && (c2 = i3);
+    let n4 = e4.slice(0, t3).toUpperCase(), r3 = e4.slice(t3 + 1), i4 = r3.startsWith(`"`) && r3.endsWith(`"`) ? r3.slice(1, -1) : r3;
+    n4 === `VALUE` ? s2 = i4.toUpperCase() : n4 === `TZID` && (c4 = i4);
   }
-  return { valueType: s2, tzid: c2, value: i2 };
+  return { valueType: s2, tzid: c4, value: i3 };
 }
-function cf(e3, t2, n2) {
+function cf(e3, t2, n3) {
   let r2 = e3.trim();
-  if (n2 && !/^[+-]?\d+$/.test(r2)) throw Error(`Invalid ${t2} value: ${e3}`);
+  if (n3 && !/^[+-]?\d+$/.test(r2)) throw Error(`Invalid ${t2} value: ${e3}`);
   return parseInt(r2, 10);
 }
-function lf(e3, t2 = false, n2 = false, r2 = `number`) {
-  let i2 = e3.split(`,`).map((e4) => cf(e4, r2, n2));
-  return t2 ? i2.sort((e4, t3) => e4 - t3) : i2;
+function lf(e3, t2 = false, n3 = false, r2 = `number`) {
+  let i3 = e3.split(`,`).map((e4) => cf(e4, r2, n3));
+  return t2 ? i3.sort((e4, t3) => e4 - t3) : i3;
 }
 function uf(e3, t2 = false) {
   return e3.split(`,`).map((e4) => {
-    let n2 = e4.trim();
-    if (/^\d+L$/i.test(n2)) return n2.toUpperCase();
-    let r2 = cf(n2, `BYMONTH`, t2);
-    return /^M\d{2}L?$/i.test(n2) ? n2 : r2;
+    let n3 = e4.trim();
+    if (/^\d+L$/i.test(n3)) return n3.toUpperCase();
+    let r2 = cf(n3, `BYMONTH`, t2);
+    return /^M\d{2}L?$/i.test(n3) ? n3 : r2;
   });
 }
-function df(e3, t2, n2, r2 = false) {
-  let i2 = rf(e3).trim(), a2, o2 = t2, s2 = `DATE-TIME`, c2 = false, l2 = false, u2, d2 = [], f2 = [];
-  if (/^DTSTART/im.test(i2)) {
-    let e4 = i2.split(/\s+/), n3 = e4.find((e5) => e5.match(/^DTSTART/i)), r3 = e4.find((e5) => e5.match(/^RRULE:/i)), p3 = e4.filter((e5) => e5.match(/^EXDATE/i)), m3 = e4.filter((e5) => e5.match(/^RDATE/i)), h3 = sf(n3, `DTSTART`);
-    if (!h3) throw Error(`Invalid DTSTART in ICS snippet`);
-    let { valueType: g2, tzid: _2, value: v2 } = h3;
-    s2 = (g2 || (v2?.includes(`T`) ? `DATE-TIME` : `DATE`)).toUpperCase() === `DATE` ? `DATE` : `DATE-TIME`, c2 = !!_2, l2 = !!v2?.endsWith(`Z`), a2 = af(v2, _2 ?? t2 ?? o2 ?? `UTC`, s2), o2 = _2 ?? a2.timeZoneId ?? t2 ?? o2 ?? `UTC`, u2 = r3, d2 = of(p3, `EXDATE`, o2 ?? `UTC`), f2 = of(m3, `RDATE`, o2 ?? `UTC`);
-  } else a2 = n2 ? Qd(n2, `dtstart`) : void 0, u2 = i2, a2 && (o2 = a2.timeZoneId, s2 = `DATE-TIME`, c2 = true, l2 = a2.timeZoneId === `UTC`);
-  let p2 = u2 ? u2.replace(/^RRULE:/i, ``).split(`;`) : [], m2 = { dtstart: a2, tzid: o2, exDate: d2.length > 0 ? d2 : void 0, rDate: f2.length > 0 ? f2 : void 0 }, h2;
-  for (let e4 of p2) {
-    let [t3, n3] = e4.split(`=`);
+function df(e3, t2, n3, r2 = false) {
+  let i3 = rf(e3).trim(), a3, o3 = t2, s2 = `DATE-TIME`, c4 = false, l2 = false, u3, d2 = [], f2 = [], p2 = /* @__PURE__ */ new Set();
+  if (/^DTSTART/im.test(i3)) {
+    let e4 = i3.split(/\s+/), n4 = e4.find((e5) => e5.match(/^DTSTART/i)), r3 = e4.find((e5) => e5.match(/^RRULE:/i)), m3 = e4.filter((e5) => e5.match(/^EXDATE/i)), h4 = e4.filter((e5) => e5.match(/^RDATE/i)), g3 = sf(n4, `DTSTART`);
+    if (!g3) throw Error(`Invalid DTSTART in ICS snippet`);
+    let { valueType: _2, tzid: v2, value: ee2 } = g3;
+    s2 = (_2 || (ee2?.includes(`T`) ? `DATE-TIME` : `DATE`)).toUpperCase() === `DATE` ? `DATE` : `DATE-TIME`, c4 = !!v2, l2 = !!ee2?.endsWith(`Z`), a3 = af(ee2, v2 ?? t2 ?? o3 ?? `UTC`, s2), o3 = v2 ?? a3.timeZoneId ?? t2 ?? o3 ?? `UTC`, u3 = r3, d2 = of(m3, `EXDATE`, o3 ?? `UTC`, p2), f2 = of(h4, `RDATE`, o3 ?? `UTC`, p2);
+  } else a3 = n3 ? Qd(n3, `dtstart`) : void 0, u3 = i3, a3 && (o3 = a3.timeZoneId, s2 = `DATE-TIME`, c4 = true, l2 = a3.timeZoneId === `UTC`);
+  let m2 = u3 ? u3.replace(/^RRULE:/i, ``).split(`;`) : [], h3 = { dtstart: a3, tzid: o3, exDate: d2.length > 0 ? d2 : void 0, rDate: f2.length > 0 ? f2 : void 0 }, g2;
+  for (let e4 of m2) {
+    let [t3, n4] = e4.split(`=`);
     if (t3) switch (t3.toUpperCase()) {
       case `RSCALE`:
-        n3 && (m2.rscale = n3.toUpperCase(), h2 && !m2.skip && (m2.skip = h2, h2 = void 0));
+        n4 && (h3.rscale = n4.toUpperCase(), g2 && !h3.skip && (h3.skip = g2, g2 = void 0));
         break;
       case `SKIP`: {
-        let e5 = (n3 || ``).toUpperCase();
-        if (![`OMIT`, `BACKWARD`, `FORWARD`].includes(e5)) throw Error(`Invalid SKIP value: ${n3}`);
-        m2.rscale ? m2.skip = e5 : h2 = e5;
+        let e5 = (n4 || ``).toUpperCase();
+        if (![`OMIT`, `BACKWARD`, `FORWARD`].includes(e5)) throw Error(`Invalid SKIP value: ${n4}`);
+        h3.rscale ? h3.skip = e5 : g2 = e5;
         break;
       }
       case `FREQ`:
-        m2.freq = n3.toUpperCase();
+        h3.freq = n4.toUpperCase();
         break;
       case `INTERVAL`:
-        m2.interval = cf(n3, `INTERVAL`, r2);
+        h3.interval = cf(n4, `INTERVAL`, r2);
         break;
       case `COUNT`:
-        if (!r2 && /^\+?infinity$/i.test(n3.trim())) break;
-        m2.count = cf(n3, `COUNT`, r2);
+        if (!r2 && /^\+?infinity$/i.test(n4.trim())) break;
+        h3.count = cf(n4, `COUNT`, r2);
         break;
       case `UNTIL`: {
-        let e5 = n3.includes(`T`);
+        let e5 = n4.includes(`T`);
         if (s2 === `DATE`) {
           if (e5) throw Error(`UNTIL rule part MUST have the same value type as DTSTART`);
-          m2.until = af(n3, o2 || `UTC`, `DATE`);
+          h3.until = af(n4, o3 || `UTC`, `DATE`);
           break;
         }
         if (!e5) {
           if (r2) throw Error(`UNTIL rule part MUST have the same value type as DTSTART`);
-          let e6 = af(n3, o2 || `UTC`, `DATE`).with({ hour: 23, minute: 59, second: 59, millisecond: 0, microsecond: 0, nanosecond: 0 });
-          m2.until = c2 || l2 ? e6.withTimeZone(`UTC`) : e6;
+          let e6 = af(n4, o3 || `UTC`, `DATE`).with({ hour: 23, minute: 59, second: 59, millisecond: 0, microsecond: 0, nanosecond: 0 });
+          h3.until = c4 || l2 ? e6.withTimeZone(`UTC`) : e6;
           break;
         }
-        if ((c2 || l2) && !n3.endsWith(`Z`)) throw Error(`UNTIL rule part MUST always be specified as a date with UTC time`);
-        m2.until = af(n3, o2 || `UTC`, `DATE-TIME`);
+        if ((c4 || l2) && !n4.endsWith(`Z`)) throw Error(`UNTIL rule part MUST always be specified as a date with UTC time`);
+        h3.until = af(n4, o3 || `UTC`, `DATE-TIME`);
         break;
       }
       case `BYHOUR`:
-        m2.byHour = lf(n3, true, r2, `BYHOUR`);
+        h3.byHour = lf(n4, true, r2, `BYHOUR`);
         break;
       case `BYMINUTE`:
-        m2.byMinute = lf(n3, true, r2, `BYMINUTE`);
+        h3.byMinute = lf(n4, true, r2, `BYMINUTE`);
         break;
       case `BYSECOND`:
-        m2.bySecond = lf(n3, true, r2, `BYSECOND`);
+        h3.bySecond = lf(n4, true, r2, `BYSECOND`);
         break;
       case `BYDAY`:
-        m2.byDay = n3.split(`,`).map((e5) => e5.toUpperCase());
+        h3.byDay = n4.split(`,`).map((e5) => e5.toUpperCase());
         break;
       case `BYMONTH`:
-        m2.byMonth = uf(n3, r2);
+        h3.byMonth = uf(n4, r2);
         break;
       case `BYMONTHDAY`:
-        m2.byMonthDay = lf(n3, false, r2, `BYMONTHDAY`);
+        h3.byMonthDay = lf(n4, false, r2, `BYMONTHDAY`);
         break;
       case `BYYEARDAY`:
-        m2.byYearDay = lf(n3, false, r2, `BYYEARDAY`);
+        h3.byYearDay = lf(n4, false, r2, `BYYEARDAY`);
         break;
       case `BYWEEKNO`:
-        m2.byWeekNo = lf(n3, false, r2, `BYWEEKNO`);
+        h3.byWeekNo = lf(n4, false, r2, `BYWEEKNO`);
         break;
       case `BYSETPOS`:
-        m2.bySetPos = lf(n3, false, r2, `BYSETPOS`);
+        h3.bySetPos = lf(n4, false, r2, `BYSETPOS`);
         break;
       case `WKST`:
-        m2.wkst = n3?.toUpperCase();
+        h3.wkst = n4?.toUpperCase();
         break;
     }
   }
-  if (h2 && !m2.rscale) throw Error(`SKIP MUST NOT be present unless RSCALE is present`);
-  return h2 && m2.rscale && !m2.skip && (m2.skip = h2), m2;
+  if (g2 && !h3.rscale) throw Error(`SKIP MUST NOT be present unless RSCALE is present`);
+  return g2 && h3.rscale && !h3.skip && (h3.skip = g2), { opts: h3, dtstartIsDate: s2 === `DATE`, dateTimes: p2 };
 }
 var ff = class e2 {
   static {
@@ -21996,63 +30383,65 @@ var ff = class e2 {
   toPublicDate(e3) {
     if (!e3) return null;
     let t2 = this.outputTemporal?.ZonedDateTime;
-    if (!t2 || t2 === q.ZonedDateTime) return e3;
+    if (!t2 || t2 === J.ZonedDateTime) return e3;
     if (this.outputConstructorFastPathAvailable !== false) try {
-      let n2 = new t2(e3.epochNanoseconds, e3.timeZoneId, e3.calendarId);
-      return this.outputConstructorFastPathAvailable = true, n2;
+      let n3 = new t2(e3.epochNanoseconds, e3.timeZoneId, e3.calendarId);
+      return this.outputConstructorFastPathAvailable = true, n3;
     } catch {
       this.outputConstructorFastPathAvailable = false;
     }
     return t2.from(e3.toString());
   }
   toPublicDates(e3) {
-    return !this.outputTemporal || this.outputTemporal.ZonedDateTime === q.ZonedDateTime ? e3 : e3.map((e4) => this.toPublicDate(e4));
+    return !this.outputTemporal || this.outputTemporal.ZonedDateTime === J.ZonedDateTime ? e3 : e3.map((e4) => this.toPublicDate(e4));
   }
   constructor(t2) {
     this.outputTemporal = t2.temporal;
-    let n2;
+    let n3;
     if (tf(t2)) {
-      let r2 = df(t2.rruleString, t2.tzid, t2.dtstart, t2.strict ?? false);
+      let { opts: r2, dtstartIsDate: i3, dateTimes: a3 } = df(t2.rruleString, t2.tzid, t2.dtstart, t2.strict ?? false);
+      i3 && a3.size > 0 && (this.readDateTimes = a3);
+      let o3 = t2.allDay ?? (i3 ? true : void 0);
       if (!r2.dtstart) throw Error(`dtstart is required - provide it either in rruleString or as a separate parameter`);
-      let i2 = e2.normalizeToPolyfill(r2.dtstart);
-      this.tzid = r2.tzid ?? t2.tzid ?? `UTC`, this.originalDtstart = i2, n2 = { ...r2, dtstart: i2, rDate: nf(r2.rDate, t2.rDate), exDate: nf(r2.exDate, t2.exDate), count: t2.count ?? r2.count, until: t2.until ? e2.normalizeToPolyfill(t2.until) : r2.until, strict: t2.strict, maxIterations: t2.maxIterations, maxCandidateEvaluations: t2.maxCandidateEvaluations, includeDtstart: t2.includeDtstart, cache: t2.cache, temporal: t2.temporal, tzid: this.tzid };
+      let s2 = e2.normalizeToPolyfill(r2.dtstart);
+      this.tzid = r2.tzid ?? t2.tzid ?? `UTC`, this.originalDtstart = s2, n3 = { ...r2, dtstart: s2, rDate: nf(r2.rDate, t2.rDate), exDate: nf(r2.exDate, t2.exDate), count: t2.count ?? r2.count, until: t2.until ? e2.normalizeToPolyfill(t2.until) : r2.until, strict: t2.strict, maxIterations: t2.maxIterations, maxCandidateEvaluations: t2.maxCandidateEvaluations, includeDtstart: t2.includeDtstart, cache: t2.cache, temporal: t2.temporal, tzid: this.tzid, ...o3 === void 0 ? {} : { allDay: o3 } };
     } else {
       let e3 = Qd(t2.dtstart, `Manual dtstart`);
-      n2 = { ...t2, dtstart: e3, until: t2.until ? Qd(t2.until, `Manual until`) : void 0, rDate: ef(t2.rDate, `Manual rDate`), exDate: ef(t2.exDate, `Manual exDate`) }, n2.tzid = n2.tzid || e3.timeZoneId, this.tzid = n2.tzid, this.originalDtstart = e3;
+      n3 = { ...t2, dtstart: e3, until: t2.until ? Qd(t2.until, `Manual until`) : void 0, rDate: ef(t2.rDate, `Manual rDate`), exDate: ef(t2.exDate, `Manual exDate`) }, n3.tzid = n3.tzid || e3.timeZoneId, this.tzid = n3.tzid, this.originalDtstart = e3;
     }
-    if (!n2.freq) throw Error(`RRULE must include FREQ`);
-    if (n2.interval = n2.interval ?? 1, !(n2.interval > 0)) throw Error(`Cannot create RRule: interval must be greater than 0`);
-    if (!Number.isInteger(Number(n2.interval))) throw Error(`Cannot create RRule: interval must be an integer`);
-    if (n2.count === null && (n2.count = void 0), n2.count !== void 0 && Number.isNaN(Number(n2.count))) throw Error(`Cannot create RRule: count must be a number`);
-    if (this.opts = this.sanitizeOpts(n2), this.maxIterations = n2.maxIterations ?? 1e4, this.maxCandidateEvaluations = n2.maxCandidateEvaluations ?? 1e6, !Number.isSafeInteger(this.maxCandidateEvaluations) || this.maxCandidateEvaluations <= 0) throw Error(`maxCandidateEvaluations must be a positive safe integer`);
-    this.includeDtstart = n2.includeDtstart ?? false, this.parsedByDayTokens = this.buildParsedByDayTokens(this.opts.byDay), this.simpleByDayIsoDays = this.buildByDayIsoDays(this.parsedByDayTokens, false), this.allByDayIsoDays = this.buildByDayIsoDays(this.parsedByDayTokens, true), this.hasOrdinalByDay = this.parsedByDayTokens?.some((e3) => e3.ord !== 0) ?? false, this.canUseEpochMillisecondsPrecisionFlag = this.originalDtstart.microsecond === 0 && this.originalDtstart.nanosecond === 0 && (!this.opts.until || this.opts.until.microsecond === 0 && this.opts.until.nanosecond === 0), this.timeSlotOffsetsMs = this.buildTimeSlotOffsetsMs(), this.hasUniqueTimeSlotOffsets = this.timeSlotOffsetsMs === void 0 || new Set(this.timeSlotOffsetsMs).size === this.timeSlotOffsetsMs.length, this.numericByMonths = this.opts.byMonth?.filter((e3) => typeof e3 == `number`);
+    if (!n3.freq) throw Error(`RRULE must include FREQ`);
+    if (n3.interval = n3.interval ?? 1, !(n3.interval > 0)) throw Error(`Cannot create RRule: interval must be greater than 0`);
+    if (!Number.isInteger(Number(n3.interval))) throw Error(`Cannot create RRule: interval must be an integer`);
+    if (n3.count === null && (n3.count = void 0), n3.count !== void 0 && Number.isNaN(Number(n3.count))) throw Error(`Cannot create RRule: count must be a number`);
+    if (this.opts = this.sanitizeOpts(n3), this.maxIterations = n3.maxIterations ?? 1e4, this.maxCandidateEvaluations = n3.maxCandidateEvaluations ?? 1e6, !Number.isSafeInteger(this.maxCandidateEvaluations) || this.maxCandidateEvaluations <= 0) throw Error(`maxCandidateEvaluations must be a positive safe integer`);
+    this.includeDtstart = n3.includeDtstart ?? false, this.parsedByDayTokens = this.buildParsedByDayTokens(this.opts.byDay), this.simpleByDayIsoDays = this.buildByDayIsoDays(this.parsedByDayTokens, false), this.allByDayIsoDays = this.buildByDayIsoDays(this.parsedByDayTokens, true), this.hasOrdinalByDay = this.parsedByDayTokens?.some((e3) => e3.ord !== 0) ?? false, this.canUseEpochMillisecondsPrecisionFlag = this.originalDtstart.microsecond === 0 && this.originalDtstart.nanosecond === 0 && (!this.opts.until || this.opts.until.microsecond === 0 && this.opts.until.nanosecond === 0), this.timeSlotOffsetsMs = this.buildTimeSlotOffsetsMs(), this.hasUniqueTimeSlotOffsets = this.timeSlotOffsetsMs === void 0 || new Set(this.timeSlotOffsetsMs).size === this.timeSlotOffsetsMs.length, this.numericByMonths = this.opts.byMonth?.filter((e3) => typeof e3 == `number`);
   }
   buildParsedByDayTokens(e3) {
     if (!e3?.length) return;
     let t2 = e3.map((e4) => {
       let t3 = Yd(e4);
-      return t3 ? { ord: t3.ord, weekday: t3.weekday, isoDay: J[t3.weekday] } : null;
+      return t3 ? { ord: t3.ord, weekday: t3.weekday, isoDay: Y[t3.weekday] } : null;
     }).filter((e4) => e4 !== null);
     return t2.length > 0 ? t2 : void 0;
   }
   buildByDayIsoDays(e3, t2) {
     if (!e3?.length) return;
-    let n2 = e3.filter((e4) => t2 || e4.ord === 0).map((e4) => e4.isoDay);
-    if (n2.length) return [...new Set(n2)].sort((e4, t3) => e4 - t3);
+    let n3 = e3.filter((e4) => t2 || e4.ord === 0).map((e4) => e4.isoDay);
+    if (n3.length) return [...new Set(n3)].sort((e4, t3) => e4 - t3);
   }
-  sanitizeNumericArray(e3, t2, n2, r2 = false, i2 = false) {
+  sanitizeNumericArray(e3, t2, n3, r2 = false, i3 = false) {
     if (!e3) return;
-    let a2 = [], o2 = /* @__PURE__ */ new Set();
-    for (let i3 of e3) Number.isInteger(i3) && i3 >= t2 && i3 <= n2 && (r2 || i3 !== 0) && !o2.has(i3) && (o2.add(i3), a2.push(i3));
-    if (a2.length !== 0) return i2 ? a2.sort((e4, t3) => e4 - t3) : a2;
+    let a3 = [], o3 = /* @__PURE__ */ new Set();
+    for (let i4 of e3) Number.isInteger(i4) && i4 >= t2 && i4 <= n3 && (r2 || i4 !== 0) && !o3.has(i4) && (o3.add(i4), a3.push(i4));
+    if (a3.length !== 0) return i3 ? a3.sort((e4, t3) => e4 - t3) : a3;
   }
   sanitizeByDay(e3) {
-    let t2 = [], n2 = /* @__PURE__ */ new Set();
+    let t2 = [], n3 = /* @__PURE__ */ new Set();
     for (let r2 of e3 ?? []) {
       if (!r2 || typeof r2 != `string`) continue;
-      let e4 = r2.toUpperCase(), i2 = Yd(e4);
-      if (!i2 || i2.ord === 0 && /^[+-]?\d/.test(e4)) throw Error(`Invalid BYDAY value: ${r2}`);
-      n2.has(e4) || (n2.add(e4), t2.push(e4));
+      let e4 = r2.toUpperCase(), i3 = Yd(e4);
+      if (!i3 || i3.ord === 0 && /^[+-]?\d/.test(e4)) throw Error(`Invalid BYDAY value: ${r2}`);
+      n3.has(e4) || (n3.add(e4), t2.push(e4));
     }
     return t2.length > 0 ? t2 : void 0;
   }
@@ -22063,22 +30452,22 @@ var ff = class e2 {
     if (e3.byWeekNo && t2 !== `YEARLY`) throw Error(`BYWEEKNO MUST NOT be used unless FREQ=YEARLY`);
     if (e3.byYearDay && [`DAILY`, `WEEKLY`, `MONTHLY`].includes(t2)) throw Error(`BYYEARDAY MUST NOT be used when FREQ is DAILY, WEEKLY, or MONTHLY`);
     if (e3.byMonthDay && t2 === `WEEKLY`) throw Error(`BYMONTHDAY MUST NOT be used when FREQ is WEEKLY`);
-    let n2 = (e3.byDay ?? []).some((e4) => /^[+-]?\d/.test(e4));
-    if (n2 && ![`MONTHLY`, `YEARLY`].includes(t2)) throw Error(`BYDAY with numeric value MUST NOT be used unless FREQ is MONTHLY or YEARLY`);
-    if (n2 && t2 === `YEARLY` && e3.byWeekNo) throw Error(`BYDAY with numeric value MUST NOT be used with FREQ=YEARLY when BYWEEKNO is present`);
+    let n3 = (e3.byDay ?? []).some((e4) => /^[+-]?\d/.test(e4));
+    if (n3 && ![`MONTHLY`, `YEARLY`].includes(t2)) throw Error(`BYDAY with numeric value MUST NOT be used unless FREQ is MONTHLY or YEARLY`);
+    if (n3 && t2 === `YEARLY` && e3.byWeekNo) throw Error(`BYDAY with numeric value MUST NOT be used with FREQ=YEARLY when BYWEEKNO is present`);
     let r2 = !!(e3.byDay || e3.byMonth || e3.byMonthDay || e3.byYearDay || e3.byWeekNo || e3.byHour || e3.byMinute || e3.bySecond);
     if (e3.bySetPos && !r2) throw Error(`BYSETPOS MUST be used with another BYxxx rule part`);
   }
   sanitizeOpts(e3) {
-    if (!xd.has(e3.freq)) throw Error(`Invalid FREQ value: ${e3.freq}`);
+    if (!bd.has(e3.freq)) throw Error(`Invalid FREQ value: ${e3.freq}`);
     if (e3.byDay = this.sanitizeByDay(e3.byDay), e3.wkst) {
       let t2 = e3.wkst.toUpperCase();
-      if (!Sd.has(t2)) throw Error(`Invalid WKST value: ${e3.wkst}`);
+      if (!xd.has(t2)) throw Error(`Invalid WKST value: ${e3.wkst}`);
       e3.wkst = t2;
     }
     if (e3.byMonth) {
-      let t2 = e3.byMonth.filter((e4) => typeof e4 == `number`), n2 = e3.byMonth.filter((e4) => typeof e4 == `string`).map((e4) => e4.toUpperCase()), r2 = this.sanitizeNumericArray(t2, 1, 12, false, false) ?? [], i2 = [.../* @__PURE__ */ new Set([...r2, ...n2])];
-      e3.byMonth = i2.length > 0 ? i2 : void 0;
+      let t2 = e3.byMonth.filter((e4) => typeof e4 == `number`), n3 = e3.byMonth.filter((e4) => typeof e4 == `string`).map((e4) => e4.toUpperCase()), r2 = this.sanitizeNumericArray(t2, 1, 12, false, false) ?? [], i3 = [.../* @__PURE__ */ new Set([...r2, ...n3])];
+      e3.byMonth = i3.length > 0 ? i3 : void 0;
     }
     if (e3.rscale && !e3.skip && (e3.skip = `OMIT`), e3.byMonthDay = this.sanitizeNumericArray(e3.byMonthDay, -31, 31, false, false), e3.byYearDay = this.sanitizeNumericArray(e3.byYearDay, -366, 366, false, false), e3.byWeekNo = this.sanitizeNumericArray(e3.byWeekNo, -53, 53, false, false), e3.byHour = this.sanitizeNumericArray(e3.byHour, 0, 23, true, true), e3.byMinute = this.sanitizeNumericArray(e3.byMinute, 0, 59, true, true), e3.bySecond = this.sanitizeNumericArray(e3.bySecond, 0, 59, true, true), e3.bySetPos) {
       if (e3.bySetPos.some((e4) => e4 === 0)) throw Error(`bySetPos may not contain 0`);
@@ -22087,62 +30476,62 @@ var ff = class e2 {
     return this.enforceStrictRfc(e3), e3;
   }
   rawAdvance(e3) {
-    let { freq: t2, interval: n2 } = this.opts;
+    let { freq: t2, interval: n3 } = this.opts;
     switch (t2) {
       case `DAILY`:
-        return e3.add({ days: n2 });
+        return e3.add({ days: n3 });
       case `WEEKLY`:
-        return e3.add({ weeks: n2 });
+        return e3.add({ weeks: n3 });
       case `MONTHLY`:
-        return e3.add({ months: n2 });
+        return e3.add({ months: n3 });
       case `YEARLY`:
-        return e3.add({ years: n2 });
+        return e3.add({ years: n3 });
       case `HOURLY`: {
-        let t3 = e3.hour, r2 = e3.add({ hours: n2 });
-        return r2.hour === t3 && n2 === 1 && (r2 = r2.add({ hours: n2 })), r2;
+        let t3 = e3.hour, r2 = e3.add({ hours: n3 });
+        return r2.hour === t3 && n3 === 1 && (r2 = r2.add({ hours: n3 })), r2;
       }
       case `MINUTELY`:
-        return e3.add({ minutes: n2 });
+        return e3.add({ minutes: n3 });
       case `SECONDLY`:
-        return e3.add({ seconds: n2 });
+        return e3.add({ seconds: n3 });
       default:
         throw Error(`Unsupported FREQ: ${t2}`);
     }
   }
   expandByTime(e3) {
     if (!this.opts.byHour && !this.opts.byMinute && !this.opts.bySecond) return [e3];
-    let t2 = this.opts.byHour ?? [e3.hour], n2 = this.opts.byMinute ?? [e3.minute], r2 = this.opts.bySecond ?? [e3.second];
-    if (t2.length === 1 && n2.length === 1 && r2.length === 1) {
-      let i3 = t2[0], a2 = n2[0], o2 = r2[0];
-      if (i3 === e3.hour && a2 === e3.minute && o2 === e3.second) return [e3];
-      let s2 = this.resolveGeneratedTime(e3.toPlainDateTime().with({ hour: i3, minute: a2, second: o2 }));
+    let t2 = this.opts.byHour ?? [e3.hour], n3 = this.opts.byMinute ?? [e3.minute], r2 = this.opts.bySecond ?? [e3.second];
+    if (t2.length === 1 && n3.length === 1 && r2.length === 1) {
+      let i4 = t2[0], a3 = n3[0], o3 = r2[0];
+      if (i4 === e3.hour && a3 === e3.minute && o3 === e3.second) return [e3];
+      let s2 = this.resolveGeneratedTime(e3.toPlainDateTime().with({ hour: i4, minute: a3, second: o3 }));
       return s2 ? [s2] : [];
     }
-    let i2 = [];
-    for (let a2 of t2) for (let t3 of n2) for (let n3 of r2) {
-      let r3 = this.resolveGeneratedTime(e3.toPlainDateTime().with({ hour: a2, minute: t3, second: n3 }));
-      r3 && i2.push(r3);
+    let i3 = [];
+    for (let a3 of t2) for (let t3 of n3) for (let n4 of r2) {
+      let r3 = this.resolveGeneratedTime(e3.toPlainDateTime().with({ hour: a3, minute: t3, second: n4 }));
+      r3 && i3.push(r3);
     }
-    return i2.sort((e4, t3) => q.ZonedDateTime.compare(e4, t3));
+    return i3.sort((e4, t3) => J.ZonedDateTime.compare(e4, t3));
   }
   localDateKey(e3) {
     return `${e3.calendarId}:${e3.year}:${e3.month}:${e3.day}`;
   }
   sortedUniqueDateCandidates(e3) {
     let t2 = /* @__PURE__ */ new Map();
-    for (let n2 of e3) {
-      let e4 = this.localDateKey(n2);
-      t2.has(e4) || t2.set(e4, n2);
+    for (let n3 of e3) {
+      let e4 = this.localDateKey(n3);
+      t2.has(e4) || t2.set(e4, n3);
     }
-    return [...t2.values()].sort((e4, t3) => q.PlainDate.compare(e4, t3));
+    return [...t2.values()].sort((e4, t3) => J.PlainDate.compare(e4, t3));
   }
   resolveGeneratedTime(e3) {
-    let t2 = this.originalDtstart, n2 = this.originalPlainDtstart ??= t2.toPlainDateTime();
-    if (t2.timeZoneId === this.generationTimeZone && e3.equals(n2)) return t2;
+    let t2 = this.originalDtstart, n3 = this.originalPlainDtstart ??= t2.toPlainDateTime();
+    if (t2.timeZoneId === this.generationTimeZone && e3.equals(n3)) return t2;
     let r2 = t2.timeZoneId === this.generationTimeZone ? t2 : t2.withTimeZone(this.generationTimeZone);
     r2.calendarId !== e3.calendarId && (r2 = r2.withCalendar(e3.calendarId));
-    let i2 = r2.with({ year: e3.year, month: e3.month, day: e3.day, hour: e3.hour, minute: e3.minute, second: e3.second, millisecond: e3.millisecond, microsecond: e3.microsecond, nanosecond: e3.nanosecond }, { offset: `ignore`, overflow: `reject` });
-    return i2.toPlainDateTime().equals(e3) ? i2 : null;
+    let i3 = r2.with({ year: e3.year, month: e3.month, day: e3.day, hour: e3.hour, minute: e3.minute, second: e3.second, millisecond: e3.millisecond, microsecond: e3.microsecond, nanosecond: e3.nanosecond }, { offset: `ignore`, overflow: `reject` });
+    return i3.toPlainDateTime().equals(e3) ? i3 : null;
   }
   get generationTimeZone() {
     return this.opts.rscale && [`CHINESE`, `HEBREW`, `INDIAN`].includes(this.opts.rscale) ? this.tzid : this.originalDtstart.timeZoneId;
@@ -22150,8 +30539,8 @@ var ff = class e2 {
   timeOfDayNanoseconds(e3) {
     return ((e3.hour * 60 * 60 + e3.minute * 60 + e3.second) * 1e3 + e3.millisecond) * 1e6 + e3.microsecond * 1e3 + e3.nanosecond;
   }
-  timeSlotNanoseconds(e3, t2, n2, r2) {
-    return ((t2 * 60 * 60 + n2 * 60 + r2) * 1e3 + e3.millisecond) * 1e6 + e3.microsecond * 1e3 + e3.nanosecond;
+  timeSlotNanoseconds(e3, t2, n3, r2) {
+    return ((t2 * 60 * 60 + n3 * 60 + r2) * 1e3 + e3.millisecond) * 1e6 + e3.microsecond * 1e3 + e3.nanosecond;
   }
   needsSortedTimeFallback(e3) {
     try {
@@ -22173,270 +30562,270 @@ var ff = class e2 {
   assertCandidateBudget(e3) {
     if (e3 > this.maxCandidateEvaluations) throw Error(`Maximum candidate evaluations (${this.maxCandidateEvaluations}) exceeded in all()`);
   }
-  visitTimeSlots(e3, t2, n2, r2, i2, a2 = this.createCandidateWorkBudget()) {
-    let o2 = this.opts.byHour ?? [this.originalDtstart.hour], s2 = this.opts.byMinute ?? [this.originalDtstart.minute], c2 = this.opts.bySecond ?? [this.originalDtstart.second], l2 = e3.toPlainDateTime(this.originalDtstart.toPlainTime()), u2 = (e4, t3, n3) => this.resolveGeneratedTime(l2.with({ hour: e4, minute: t3, second: n3 }));
-    if (o2.length === 1 && s2.length === 1 && c2.length === 1) {
-      this.recordCandidateEvaluation(a2);
-      let e4 = u2(o2[0], s2[0], c2[0]);
-      return !e4 || r2 && q.ZonedDateTime.compare(e4, r2) < 0 || i2 && q.ZonedDateTime.compare(e4, i2) > 0 ? true : n2(e4);
+  visitTimeSlots(e3, t2, n3, r2, i3, a3 = this.createCandidateWorkBudget()) {
+    let o3 = this.opts.byHour ?? [this.originalDtstart.hour], s2 = this.opts.byMinute ?? [this.originalDtstart.minute], c4 = this.opts.bySecond ?? [this.originalDtstart.second], l2 = e3.toPlainDateTime(this.originalDtstart.toPlainTime()), u3 = (e4, t3, n4) => this.resolveGeneratedTime(l2.with({ hour: e4, minute: t3, second: n4 }));
+    if (o3.length === 1 && s2.length === 1 && c4.length === 1) {
+      this.recordCandidateEvaluation(a3);
+      let e4 = u3(o3[0], s2[0], c4[0]);
+      return !e4 || r2 && J.ZonedDateTime.compare(e4, r2) < 0 || i3 && J.ZonedDateTime.compare(e4, i3) > 0 ? true : n3(e4);
     }
     if (this.needsSortedTimeFallback(l2.toZonedDateTime(this.generationTimeZone))) {
       let e4 = [];
-      for (let t3 of o2) for (let n3 of s2) for (let o3 of c2) {
-        this.recordCandidateEvaluation(a2);
-        let s3 = u2(t3, n3, o3);
-        s3 && (r2 && q.ZonedDateTime.compare(s3, r2) < 0 || i2 && q.ZonedDateTime.compare(s3, i2) > 0 || e4.push(s3));
+      for (let t3 of o3) for (let n4 of s2) for (let o4 of c4) {
+        this.recordCandidateEvaluation(a3);
+        let s3 = u3(t3, n4, o4);
+        s3 && (r2 && J.ZonedDateTime.compare(s3, r2) < 0 || i3 && J.ZonedDateTime.compare(s3, i3) > 0 || e4.push(s3));
       }
-      e4.sort((e5, t3) => q.ZonedDateTime.compare(e5, t3));
+      e4.sort((e5, t3) => J.ZonedDateTime.compare(e5, t3));
       let l3, d3 = t2 === 1 ? 0 : e4.length - 1, f3 = t2 === 1 ? e4.length : -1;
       for (let r3 = d3; r3 !== f3; r3 += t2) {
         let t3 = e4[r3];
-        if (t3.epochNanoseconds !== l3 && (l3 = t3.epochNanoseconds, !n2(t3))) return false;
+        if (t3.epochNanoseconds !== l3 && (l3 = t3.epochNanoseconds, !n3(t3))) return false;
       }
       return true;
     }
-    let d2 = r2 ? this.timeOfDayNanoseconds(r2) : void 0, f2 = i2 ? this.timeOfDayNanoseconds(i2) : void 0, p2 = t2 === 1 ? 0 : o2.length - 1, m2 = t2 === 1 ? o2.length : -1;
+    let d2 = r2 ? this.timeOfDayNanoseconds(r2) : void 0, f2 = i3 ? this.timeOfDayNanoseconds(i3) : void 0, p2 = t2 === 1 ? 0 : o3.length - 1, m2 = t2 === 1 ? o3.length : -1;
     for (let e4 = p2; e4 !== m2; e4 += t2) {
-      let r3 = o2[e4], i3 = t2 === 1 ? 0 : s2.length - 1, l3 = t2 === 1 ? s2.length : -1;
-      for (let e5 = i3; e5 !== l3; e5 += t2) {
-        let i4 = s2[e5], o3 = t2 === 1 ? 0 : c2.length - 1, l4 = t2 === 1 ? c2.length : -1;
-        for (let e6 = o3; e6 !== l4; e6 += t2) {
-          let t3 = c2[e6], o4 = this.timeSlotNanoseconds(this.originalDtstart, r3, i4, t3);
-          if (d2 !== void 0 && o4 < d2 || f2 !== void 0 && o4 > f2) continue;
-          this.recordCandidateEvaluation(a2);
-          let s3 = u2(r3, i4, t3);
-          if (s3 && !n2(s3)) return false;
+      let r3 = o3[e4], i4 = t2 === 1 ? 0 : s2.length - 1, l3 = t2 === 1 ? s2.length : -1;
+      for (let e5 = i4; e5 !== l3; e5 += t2) {
+        let i5 = s2[e5], o4 = t2 === 1 ? 0 : c4.length - 1, l4 = t2 === 1 ? c4.length : -1;
+        for (let e6 = o4; e6 !== l4; e6 += t2) {
+          let t3 = c4[e6], o5 = this.timeSlotNanoseconds(this.originalDtstart, r3, i5, t3);
+          if (d2 !== void 0 && o5 < d2 || f2 !== void 0 && o5 > f2) continue;
+          this.recordCandidateEvaluation(a3);
+          let s3 = u3(r3, i5, t3);
+          if (s3 && !n3(s3)) return false;
         }
       }
     }
     return true;
   }
-  visitDateTimeCandidates(e3, t2, n2, r2, i2, a2 = this.createCandidateWorkBudget()) {
-    let o2 = this.sortedUniqueDateCandidates(e3);
-    if (!o2.length) return true;
-    let s2 = o2[0], c2 = r2?.withTimeZone(this.generationTimeZone).withCalendar(s2.calendarId), l2 = i2?.withTimeZone(this.generationTimeZone).withCalendar(s2.calendarId), u2 = c2?.toPlainDate(), d2 = l2?.toPlainDate(), f2 = t2 === 1 ? 0 : o2.length - 1, p2 = t2 === 1 ? o2.length : -1, m2;
+  visitDateTimeCandidates(e3, t2, n3, r2, i3, a3 = this.createCandidateWorkBudget()) {
+    let o3 = this.sortedUniqueDateCandidates(e3);
+    if (!o3.length) return true;
+    let s2 = o3[0], c4 = r2?.withTimeZone(this.generationTimeZone).withCalendar(s2.calendarId), l2 = i3?.withTimeZone(this.generationTimeZone).withCalendar(s2.calendarId), u3 = c4?.toPlainDate(), d2 = l2?.toPlainDate(), f2 = t2 === 1 ? 0 : o3.length - 1, p2 = t2 === 1 ? o3.length : -1, m2;
     for (let e4 = f2; e4 !== p2; e4 += t2) {
-      let r3 = o2[e4], i3 = r3;
-      if (u2 && q.PlainDate.compare(i3, u2) < 0 || d2 && q.PlainDate.compare(i3, d2) > 0) continue;
-      let s3 = u2 && q.PlainDate.compare(i3, u2) === 0, f3 = d2 && q.PlainDate.compare(i3, d2) === 0;
-      if (!this.visitTimeSlots(r3, t2, (e5) => e5.epochNanoseconds === m2 ? true : (m2 = e5.epochNanoseconds, n2(e5)), s3 ? c2 : void 0, f3 ? l2 : void 0, a2)) return false;
+      let r3 = o3[e4], i4 = r3;
+      if (u3 && J.PlainDate.compare(i4, u3) < 0 || d2 && J.PlainDate.compare(i4, d2) > 0) continue;
+      let s3 = u3 && J.PlainDate.compare(i4, u3) === 0, f3 = d2 && J.PlainDate.compare(i4, d2) === 0;
+      if (!this.visitTimeSlots(r3, t2, (e5) => e5.epochNanoseconds === m2 ? true : (m2 = e5.epochNanoseconds, n3(e5)), s3 ? c4 : void 0, f3 ? l2 : void 0, a3)) return false;
     }
     return true;
   }
-  visitPeriodCandidates(e3, t2, n2, r2, i2 = this.createCandidateWorkBudget()) {
-    let a2 = this.opts.bySetPos;
-    if (!a2?.length) return this.visitDateTimeCandidates(e3, 1, t2, n2, r2, i2);
-    let o2 = new Set(a2.filter((e4) => e4 > 0)), s2 = new Set(a2.filter((e4) => e4 < 0).map((e4) => -e4)), c2 = /* @__PURE__ */ new Map();
-    if (o2.size > 0) {
+  visitPeriodCandidates(e3, t2, n3, r2, i3 = this.createCandidateWorkBudget()) {
+    let a3 = this.opts.bySetPos;
+    if (!a3?.length) return this.visitDateTimeCandidates(e3, 1, t2, n3, r2, i3);
+    let o3 = new Set(a3.filter((e4) => e4 > 0)), s2 = new Set(a3.filter((e4) => e4 < 0).map((e4) => -e4)), c4 = /* @__PURE__ */ new Map();
+    if (o3.size > 0) {
       let t3 = 0;
-      for (let e4 of o2) t3 = Math.max(t3, e4);
-      let n3 = 0;
-      this.visitDateTimeCandidates(e3, 1, (e4) => (n3 += 1, o2.has(n3) && c2.set(e4.epochNanoseconds, e4), n3 < t3), void 0, void 0, i2);
+      for (let e4 of o3) t3 = Math.max(t3, e4);
+      let n4 = 0;
+      this.visitDateTimeCandidates(e3, 1, (e4) => (n4 += 1, o3.has(n4) && c4.set(e4.epochNanoseconds, e4), n4 < t3), void 0, void 0, i3);
     }
     if (s2.size > 0) {
       let t3 = 0;
       for (let e4 of s2) t3 = Math.max(t3, e4);
-      let n3 = 0;
-      this.visitDateTimeCandidates(e3, -1, (e4) => (n3 += 1, s2.has(n3) && c2.set(e4.epochNanoseconds, e4), n3 < t3), void 0, void 0, i2);
+      let n4 = 0;
+      this.visitDateTimeCandidates(e3, -1, (e4) => (n4 += 1, s2.has(n4) && c4.set(e4.epochNanoseconds, e4), n4 < t3), void 0, void 0, i3);
     }
-    let l2 = [...c2.values()].sort((e4, t3) => q.ZonedDateTime.compare(e4, t3));
-    for (let e4 of l2) if (!(n2 && q.ZonedDateTime.compare(e4, n2) < 0) && !(r2 && q.ZonedDateTime.compare(e4, r2) > 0) && !t2(e4)) return false;
+    let l2 = [...c4.values()].sort((e4, t3) => J.ZonedDateTime.compare(e4, t3));
+    for (let e4 of l2) if (!(n3 && J.ZonedDateTime.compare(e4, n3) < 0) && !(r2 && J.ZonedDateTime.compare(e4, r2) > 0) && !t2(e4)) return false;
     return true;
   }
-  visitUtcPeriodCandidates(e3, t2, n2, r2, i2) {
-    let a2 = this.timeSlotOffsetsMs;
-    if (this.tzid !== `UTC` || this.originalDtstart.timeZoneId !== `UTC` || ![`iso8601`, `gregory`].includes(e3.calendarId) || this.opts.rscale !== void 0 || this.opts.byYearDay || this.opts.byWeekNo || this.opts.byMonth?.some((e4) => typeof e4 != `number`) || !a2?.length || !this.hasUniqueTimeSlotOffsets || !Number.isSafeInteger(this.opts.interval) || e3.year <= -271821 || e3.year >= 275760 || !(this.opts.byDay || this.opts.byMonthDay)) return null;
-    let o2;
+  visitUtcPeriodCandidates(e3, t2, n3, r2, i3) {
+    let a3 = this.timeSlotOffsetsMs;
+    if (this.tzid !== `UTC` || this.originalDtstart.timeZoneId !== `UTC` || ![`iso8601`, `gregory`].includes(e3.calendarId) || this.opts.rscale !== void 0 || this.opts.byYearDay || this.opts.byWeekNo || this.opts.byMonth?.some((e4) => typeof e4 != `number`) || !a3?.length || !this.hasUniqueTimeSlotOffsets || !Number.isSafeInteger(this.opts.interval) || e3.year <= -271821 || e3.year >= 275760 || !(this.opts.byDay || this.opts.byMonthDay)) return null;
+    let o3;
     if (this.opts.freq === `MONTHLY`) {
-      let t3 = Kd(e3.year, e3.month, 1);
-      o2 = this.generateMonthlyOccurrenceDaysUtc(e3.year, e3.month).map((e4) => t3 + e4 - 1);
+      let t3 = Gd(e3.year, e3.month, 1);
+      o3 = this.generateMonthlyOccurrenceDaysUtc(e3.year, e3.month).map((e4) => t3 + e4 - 1);
     } else if (this.opts.freq === `YEARLY`) {
       if (this.hasOrdinalByDay && !this.numericByMonths?.length && (this.opts.byMonthDay || this.parsedByDayTokens?.some((e4) => e4.ord === 0 || Math.abs(e4.ord) > 52))) return null;
-      o2 = this.generateYearlyOccurrenceDaysUtc(e3.year);
+      o3 = this.generateYearlyOccurrenceDaysUtc(e3.year);
     } else return null;
-    let s2 = o2.length * a2.length, c2 = (e4) => o2[Math.floor(e4 / a2.length)] * Y + a2[e4 % a2.length], l2 = (e4) => {
-      let t3 = 0, n3 = s2;
-      for (; t3 < n3; ) {
-        let r3 = t3 + Math.floor((n3 - t3) / 2);
-        c2(r3) < e4 ? t3 = r3 + 1 : n3 = r3;
+    let s2 = o3.length * a3.length, c4 = (e4) => o3[Math.floor(e4 / a3.length)] * X + a3[e4 % a3.length], l2 = (e4) => {
+      let t3 = 0, n4 = s2;
+      for (; t3 < n4; ) {
+        let r3 = t3 + Math.floor((n4 - t3) / 2);
+        c4(r3) < e4 ? t3 = r3 + 1 : n4 = r3;
       }
       return t3;
-    }, u2 = n2 ? l2(Number(Ud(n2.epochNanoseconds, X))) : 0, d2 = r2 ? l2(Number(Hd(r2.epochNanoseconds, X)) + 1) : s2, f2 = (n3) => t2(new q.ZonedDateTime(BigInt(c2(n3)) * X, `UTC`, e3.calendarId)), p2 = this.opts.bySetPos;
+    }, u3 = n3 ? l2(Number(Hd(n3.epochNanoseconds, Z))) : 0, d2 = r2 ? l2(Number(Vd(r2.epochNanoseconds, Z)) + 1) : s2, f2 = (n4) => t2(new J.ZonedDateTime(BigInt(c4(n4)) * Z, `UTC`, e3.calendarId)), p2 = this.opts.bySetPos;
     if (p2?.length) {
-      let e4 = 0, t3 = 0, n3 = /* @__PURE__ */ new Set();
+      let e4 = 0, t3 = 0, n4 = /* @__PURE__ */ new Set();
       for (let r3 of p2) {
         r3 > 0 ? e4 = Math.max(e4, r3) : t3 = Math.max(t3, -r3);
-        let i3 = r3 > 0 ? r3 - 1 : s2 + r3;
-        i3 >= 0 && i3 < s2 && n3.add(i3);
+        let i4 = r3 > 0 ? r3 - 1 : s2 + r3;
+        i4 >= 0 && i4 < s2 && n4.add(i4);
       }
-      this.recordCandidateEvaluation(i2, Math.min(s2, e4) + Math.min(s2, t3));
-      for (let e5 of [...n3].sort((e6, t4) => e6 - t4)) if (e5 >= u2 && e5 < d2 && !f2(e5)) return false;
-    } else for (let e4 = u2; e4 < d2; e4++) if (this.recordCandidateEvaluation(i2), !f2(e4)) return false;
+      this.recordCandidateEvaluation(i3, Math.min(s2, e4) + Math.min(s2, t3));
+      for (let e5 of [...n4].sort((e6, t4) => e6 - t4)) if (e5 >= u3 && e5 < d2 && !f2(e5)) return false;
+    } else for (let e4 = u3; e4 < d2; e4++) if (this.recordCandidateEvaluation(i3), !f2(e4)) return false;
     return true;
   }
   nextCandidateSameDate(e3) {
-    let { freq: t2, interval: n2 = 1, byHour: r2, byMinute: i2, bySecond: a2 } = this.opts;
+    let { freq: t2, interval: n3 = 1, byHour: r2, byMinute: i3, bySecond: a3 } = this.opts;
     if (r2?.length && !r2.includes(e3.hour)) {
-      let n3 = r2.find((t3) => t3 > e3.hour);
-      return (n3 === void 0 ? e3.add({ days: 1 }) : e3).with({ hour: n3 ?? r2[0], minute: i2?.[0] ?? (t2 === `HOURLY` ? this.originalDtstart.minute : 0), second: a2?.[0] ?? (t2 === `SECONDLY` ? 0 : this.originalDtstart.second) });
+      let n4 = r2.find((t3) => t3 > e3.hour);
+      return (n4 === void 0 ? e3.add({ days: 1 }) : e3).with({ hour: n4 ?? r2[0], minute: i3?.[0] ?? (t2 === `HOURLY` ? this.originalDtstart.minute : 0), second: a3?.[0] ?? (t2 === `SECONDLY` ? 0 : this.originalDtstart.second) });
     }
-    if (t2 === `HOURLY` && r2 && r2.length === 1) return this.applyTimeOverride(e3.add({ days: n2 }));
-    if (t2 === `MINUTELY` && i2 && i2.length === 1) {
-      let t3 = e3.add({ hours: n2 });
-      return r2?.length && !r2.includes(t3.hour) ? this.nextCandidateSameDate(t3) : t3.with({ minute: i2[0], second: a2?.[0] ?? t3.second });
+    if (t2 === `HOURLY` && r2 && r2.length === 1) return this.applyTimeOverride(e3.add({ days: n3 }));
+    if (t2 === `MINUTELY` && i3 && i3.length === 1) {
+      let t3 = e3.add({ hours: n3 });
+      return r2?.length && !r2.includes(t3.hour) ? this.nextCandidateSameDate(t3) : t3.with({ minute: i3[0], second: a3?.[0] ?? t3.second });
     }
-    if (a2 && a2.length > 1) {
-      let t3 = a2.indexOf(e3.second);
-      if (t3 !== -1 && t3 < a2.length - 1) return e3.with({ second: a2[t3 + 1] });
+    if (a3 && a3.length > 1) {
+      let t3 = a3.indexOf(e3.second);
+      if (t3 !== -1 && t3 < a3.length - 1) return e3.with({ second: a3[t3 + 1] });
     }
-    if (t2 === `MINUTELY` && r2 && r2.length > 1 && !i2) {
-      let t3 = e3.add({ minutes: n2 });
-      if (r2.includes(t3.hour)) return t3.with({ second: a2 ? a2[0] : e3.second });
-      let i3 = r2.find((t4) => t4 > e3.hour) || r2[0];
-      return i3 && i3 > e3.hour ? e3.with({ hour: i3, minute: 0, second: a2 ? a2[0] : e3.second }) : this.applyTimeOverride(e3.add({ days: 1 }));
+    if (t2 === `MINUTELY` && r2 && r2.length > 1 && !i3) {
+      let t3 = e3.add({ minutes: n3 });
+      if (r2.includes(t3.hour)) return t3.with({ second: a3 ? a3[0] : e3.second });
+      let i4 = r2.find((t4) => t4 > e3.hour) || r2[0];
+      return i4 && i4 > e3.hour ? e3.with({ hour: i4, minute: 0, second: a3 ? a3[0] : e3.second }) : this.applyTimeOverride(e3.add({ days: 1 }));
     }
     if (t2 === `SECONDLY`) {
       let t3 = e3;
-      if (a2 && a2.length > 0) {
-        let e4 = a2.find((e5) => e5 > t3.second);
+      if (a3 && a3.length > 0) {
+        let e4 = a3.find((e5) => e5 > t3.second);
         if (e4 !== void 0) return t3.with({ second: e4 });
-        t3 = t3.with({ second: a2[0] }).add({ minutes: 1 });
-      } else t3 = t3.add({ seconds: n2 });
-      if (i2 && i2.length > 0 && (!i2.includes(t3.minute) || t3.minute === e3.minute && t3.second < e3.second)) {
-        let e4 = i2.find((e5) => e5 > t3.minute);
-        if (e4 !== void 0) return t3.with({ minute: e4, second: a2 ? a2[0] : 0 });
-        t3 = t3.with({ minute: i2[0], second: a2 ? a2[0] : 0 }).add({ hours: 1 });
+        t3 = t3.with({ second: a3[0] }).add({ minutes: 1 });
+      } else t3 = t3.add({ seconds: n3 });
+      if (i3 && i3.length > 0 && (!i3.includes(t3.minute) || t3.minute === e3.minute && t3.second < e3.second)) {
+        let e4 = i3.find((e5) => e5 > t3.minute);
+        if (e4 !== void 0) return t3.with({ minute: e4, second: a3 ? a3[0] : 0 });
+        t3 = t3.with({ minute: i3[0], second: a3 ? a3[0] : 0 }).add({ hours: 1 });
       }
       if (r2 && r2.length > 0 && (!r2.includes(t3.hour) || t3.hour === e3.hour && t3.minute < e3.minute)) {
         let e4 = r2.find((e5) => e5 > t3.hour);
-        if (e4 !== void 0) return t3.with({ hour: e4, minute: i2 ? i2[0] : 0, second: a2 ? a2[0] : 0 });
-        t3 = t3.with({ hour: r2[0], minute: i2 ? i2[0] : 0, second: a2 ? a2[0] : 0 }).add({ days: 1 });
+        if (e4 !== void 0) return t3.with({ hour: e4, minute: i3 ? i3[0] : 0, second: a3 ? a3[0] : 0 });
+        t3 = t3.with({ hour: r2[0], minute: i3 ? i3[0] : 0, second: a3 ? a3[0] : 0 }).add({ days: 1 });
       }
       return t3;
     }
-    if (i2 && i2.length > 1) {
-      let o2 = i2.indexOf(e3.minute);
-      if (o2 !== -1 && o2 < i2.length - 1) return e3.with({ minute: i2[o2 + 1], second: a2 ? a2[0] : e3.second });
-      if (t2 === `MINUTELY` && o2 === i2.length - 1) {
+    if (i3 && i3.length > 1) {
+      let o3 = i3.indexOf(e3.minute);
+      if (o3 !== -1 && o3 < i3.length - 1) return e3.with({ minute: i3[o3 + 1], second: a3 ? a3[0] : e3.second });
+      if (t2 === `MINUTELY` && o3 === i3.length - 1) {
         if (r2 && r2.length > 0) {
           let t3 = r2.indexOf(e3.hour);
-          return t3 !== -1 && t3 < r2.length - 1 ? e3.with({ hour: r2[t3 + 1], minute: i2[0], second: a2 ? a2[0] : e3.second }) : this.applyTimeOverride(e3.add({ days: 1 }));
+          return t3 !== -1 && t3 < r2.length - 1 ? e3.with({ hour: r2[t3 + 1], minute: i3[0], second: a3 ? a3[0] : e3.second }) : this.applyTimeOverride(e3.add({ days: 1 }));
         }
-        return e3.add({ hours: n2 }).with({ minute: i2[0], second: a2 ? a2[0] : e3.second });
+        return e3.add({ hours: n3 }).with({ minute: i3[0], second: a3 ? a3[0] : e3.second });
       }
     }
     if (r2 && r2.length > 1) {
       let t3 = r2.find((t4) => t4 > e3.hour);
-      if (t3 !== void 0) return e3.with({ hour: t3, minute: i2 ? i2[0] : e3.minute, second: a2 ? a2[0] : e3.second });
+      if (t3 !== void 0) return e3.with({ hour: t3, minute: i3 ? i3[0] : e3.minute, second: a3 ? a3[0] : e3.second });
     }
     return t2 === `HOURLY` && r2 && r2.length > 1 ? this.applyTimeOverride(e3.add({ days: 1 })) : this.applyTimeOverride(this.rawAdvance(e3));
   }
   applyTimeOverride(e3) {
-    let { freq: t2, byHour: n2, byMinute: r2, bySecond: i2 } = this.opts, a2 = t2 === `DAILY` || t2 === `WEEKLY` || t2 === `MONTHLY` || t2 === `YEARLY`;
-    if (!n2 && !r2 && !i2 && !a2) return e3;
-    let o2 = {};
-    return n2 ? o2.hour = n2[0] : a2 && (o2.hour = this.originalDtstart.hour), r2 ? o2.minute = r2[0] : a2 && (o2.minute = this.originalDtstart.minute), i2 ? o2.second = i2[0] : a2 && (o2.second = this.originalDtstart.second), a2 && o2.hour === e3.hour && o2.minute === e3.minute && o2.second === e3.second ? e3 : e3.with(o2);
+    let { freq: t2, byHour: n3, byMinute: r2, bySecond: i3 } = this.opts, a3 = t2 === `DAILY` || t2 === `WEEKLY` || t2 === `MONTHLY` || t2 === `YEARLY`;
+    if (!n3 && !r2 && !i3 && !a3) return e3;
+    let o3 = {};
+    return n3 ? o3.hour = n3[0] : a3 && (o3.hour = this.originalDtstart.hour), r2 ? o3.minute = r2[0] : a3 && (o3.minute = this.originalDtstart.minute), i3 ? o3.second = i3[0] : a3 && (o3.second = this.originalDtstart.second), a3 && o3.hour === e3.hour && o3.minute === e3.minute && o3.second === e3.second ? e3 : e3.with(o3);
   }
   computeFirst() {
     let e3 = this.originalDtstart;
     if (this.opts.byWeekNo?.length && [`DAILY`, `HOURLY`, `MINUTELY`, `SECONDLY`].includes(this.opts.freq)) {
-      let t3 = this.opts.byWeekNo[0], n3 = e3.year;
-      for (; n3 <= e3.year + 10; ) {
-        let r3 = e3.with({ year: n3, month: 1, day: 1 }), i2 = e3.with({ year: n3, month: 12, day: 31 }), a2 = false;
+      let t3 = this.opts.byWeekNo[0], n4 = e3.year;
+      for (; n4 <= e3.year + 10; ) {
+        let r3 = e3.with({ year: n4, month: 1, day: 1 }), i3 = e3.with({ year: n4, month: 12, day: 31 }), a3 = false;
         if (t3 > 0) {
           let e4 = 52;
-          (r3.dayOfWeek === 4 || i2.dayOfWeek === 4) && (e4 = 53), a2 = t3 <= e4;
+          (r3.dayOfWeek === 4 || i3.dayOfWeek === 4) && (e4 = 53), a3 = t3 <= e4;
         } else {
           let e4 = 52;
-          (r3.dayOfWeek === 4 || i2.dayOfWeek === 4) && (e4 = 53), a2 = -t3 <= e4;
+          (r3.dayOfWeek === 4 || i3.dayOfWeek === 4) && (e4 = 53), a3 = -t3 <= e4;
         }
-        if (a2) {
-          let n4 = r3.add({ days: (4 - r3.dayOfWeek + 7) % 7 }), a3;
-          if (t3 > 0) a3 = n4.subtract({ days: 3 }).add({ weeks: t3 - 1 });
+        if (a3) {
+          let n5 = r3.add({ days: (4 - r3.dayOfWeek + 7) % 7 }), a4;
+          if (t3 > 0) a4 = n5.subtract({ days: 3 }).add({ weeks: t3 - 1 });
           else {
-            let e4 = r3.dayOfWeek === 4 || i2.dayOfWeek === 4 ? 53 : 52;
-            a3 = n4.subtract({ days: 3 }).add({ weeks: e4 + t3 });
+            let e4 = r3.dayOfWeek === 4 || i3.dayOfWeek === 4 ? 53 : 52;
+            a4 = n5.subtract({ days: 3 }).add({ weeks: e4 + t3 });
           }
           if (this.opts.byDay?.length) {
-            let t4 = J, n5 = this.opts.byDay.map((e4) => $(e4)).filter((e4) => e4 !== null).map((e4) => t4[e4]).filter(Boolean);
-            if (n5.length) {
-              let t5 = n5.map((e4) => {
-                let t6 = (e4 - a3.dayOfWeek + 7) % 7;
-                return a3.add({ days: t6 });
-              }).sort((e4, t6) => q.ZonedDateTime.compare(e4, t6))[0];
-              if (t5 && q.ZonedDateTime.compare(t5, this.originalDtstart) >= 0) {
+            let t4 = Y, n6 = this.opts.byDay.map((e4) => Jd(e4)).filter((e4) => e4 !== null).map((e4) => t4[e4]).filter(Boolean);
+            if (n6.length) {
+              let t5 = n6.map((e4) => {
+                let t6 = (e4 - a4.dayOfWeek + 7) % 7;
+                return a4.add({ days: t6 });
+              }).sort((e4, t6) => J.ZonedDateTime.compare(e4, t6))[0];
+              if (t5 && J.ZonedDateTime.compare(t5, this.originalDtstart) >= 0) {
                 e3 = t5;
                 break;
               }
             }
-          } else if (q.ZonedDateTime.compare(a3, this.originalDtstart) >= 0) {
-            e3 = a3;
+          } else if (J.ZonedDateTime.compare(a4, this.originalDtstart) >= 0) {
+            e3 = a4;
             break;
           }
         }
-        n3++;
+        n4++;
       }
     }
     if (this.opts.byDay?.length && !this.opts.byWeekNo) {
-      let t3 = J;
+      let t3 = Y;
       if (this.opts.byDay.some((e4) => /^[+-]?\d/.test(e4)) && this.opts.byMonth && (this.opts.freq === `MINUTELY` || this.opts.freq === `SECONDLY`)) {
-        let t4 = this.opts.byMonth.filter((e4) => typeof e4 == `number`).sort((e4, t5) => e4 - t5), n3 = false;
-        for (let r3 = e3.year; r3 <= e3.year + 10 && !n3; r3++) for (let i2 of t4) {
-          if (r3 === e3.year && i2 < e3.month) continue;
-          let t5 = e3.with({ year: r3, month: i2, day: 1 }), a2 = this.generateMonthlyOccurrences(t5);
-          for (let t6 of a2) if (q.ZonedDateTime.compare(t6, e3) >= 0) {
-            e3 = t6.toPlainDate().equals(e3.toPlainDate()) ? t6 : this.applyTimeOverride(t6.with({ hour: 0, minute: 0, second: 0 })), n3 = true;
+        let t4 = this.opts.byMonth.filter((e4) => typeof e4 == `number`).sort((e4, t5) => e4 - t5), n4 = false;
+        for (let r3 = e3.year; r3 <= e3.year + 10 && !n4; r3++) for (let i3 of t4) {
+          if (r3 === e3.year && i3 < e3.month) continue;
+          let t5 = e3.with({ year: r3, month: i3, day: 1 }), a3 = this.generateMonthlyOccurrences(t5);
+          for (let t6 of a3) if (J.ZonedDateTime.compare(t6, e3) >= 0) {
+            e3 = t6.toPlainDate().equals(e3.toPlainDate()) ? t6 : this.applyTimeOverride(t6.with({ hour: 0, minute: 0, second: 0 })), n4 = true;
             break;
           }
-          if (n3) break;
+          if (n4) break;
         }
       } else {
-        let n3, r3 = this.opts.byDay.map((e4) => $(e4)).filter((e4) => e4 !== null);
+        let n4, r3 = this.opts.byDay.map((e4) => Jd(e4)).filter((e4) => e4 !== null);
         if (this.opts.freq === `DAILY` && r3.length === this.opts.byDay.length) {
-          let i2 = this.findFirstMatchingDailyStep(e3.dayOfWeek, this.opts.interval, r3.map((e4) => t3[e4]));
-          n3 = i2 === null ? [] : [i2 * this.opts.interval];
-        } else n3 = r3.map((n4) => (t3[n4] - e3.dayOfWeek + 7) % 7);
-        n3.length && (e3 = e3.add({ days: Math.min(...n3) }));
+          let i3 = this.findFirstMatchingDailyStep(e3.dayOfWeek, this.opts.interval, r3.map((e4) => t3[e4]));
+          n4 = i3 === null ? [] : [i3 * this.opts.interval];
+        } else n4 = r3.map((n5) => (t3[n5] - e3.dayOfWeek + 7) % 7);
+        n4.length && (e3 = e3.add({ days: Math.min(...n4) }));
       }
     }
-    let { byHour: t2, byMinute: n2, bySecond: r2 } = this.opts;
-    if (this.opts.freq === `HOURLY` && !t2 && q.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), this.opts.freq === `MINUTELY` && !n2 && q.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), this.opts.freq === `SECONDLY` && this.opts.byWeekNo?.length && !r2 && q.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), t2 || n2 || r2) {
+    let { byHour: t2, byMinute: n3, bySecond: r2 } = this.opts;
+    if (this.opts.freq === `HOURLY` && !t2 && J.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), this.opts.freq === `MINUTELY` && !n3 && J.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), this.opts.freq === `SECONDLY` && this.opts.byWeekNo?.length && !r2 && J.ZonedDateTime.compare(e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), this.originalDtstart) > 0 && (e3 = e3.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 })), t2 || n3 || r2) {
       let t3 = this.expandByTime(e3);
-      for (let e4 of t3) if (q.ZonedDateTime.compare(e4, this.originalDtstart) >= 0) return e4;
+      for (let e4 of t3) if (J.ZonedDateTime.compare(e4, this.originalDtstart) >= 0) return e4;
       e3 = this.applyTimeOverride(this.rawAdvance(e3));
     }
     return e3;
   }
   matchesByDay(e3) {
-    let { byDay: t2, freq: n2 } = this.opts;
+    let { byDay: t2, freq: n3 } = this.opts;
     if (!t2) return true;
     if (!this.hasOrdinalByDay) return this.simpleByDayIsoDays?.includes(e3.dayOfWeek) ?? false;
     for (let t3 of this.parsedByDayTokens ?? []) {
-      if (n2 === `DAILY` && e3.dayOfWeek === t3.isoDay) return true;
+      if (n3 === `DAILY` && e3.dayOfWeek === t3.isoDay) return true;
       if (t3.ord === 0) {
         if (e3.dayOfWeek === t3.isoDay) return true;
         continue;
       }
-      let r2 = e3.month, i2 = e3.with({ day: 1 }), a2 = [];
-      for (; i2.month === r2; ) i2.dayOfWeek === t3.isoDay && a2.push(i2.day), i2 = i2.add({ days: 1 });
-      if (a2[t3.ord > 0 ? t3.ord - 1 : a2.length + t3.ord] === e3.day) return true;
+      let r2 = e3.month, i3 = e3.with({ day: 1 }), a3 = [];
+      for (; i3.month === r2; ) i3.dayOfWeek === t3.isoDay && a3.push(i3.day), i3 = i3.add({ days: 1 });
+      if (a3[t3.ord > 0 ? t3.ord - 1 : a3.length + t3.ord] === e3.day) return true;
     }
     return false;
   }
   matchesByMonth(e3) {
     let { byMonth: t2 } = this.opts;
     if (!t2) return true;
-    let n2 = t2.filter((e4) => typeof e4 == `number`);
-    return n2.length === 0 ? true : n2.includes(e3.month);
+    let n3 = t2.filter((e4) => typeof e4 == `number`);
+    return n3.length === 0 ? true : n3.includes(e3.month);
   }
-  matchesNumericConstraint(e3, t2, n2) {
-    return t2.some((t3) => e3 === (t3 > 0 ? t3 : n2 + t3 + 1));
+  matchesNumericConstraint(e3, t2, n3) {
+    return t2.some((t3) => e3 === (t3 > 0 ? t3 : n3 + t3 + 1));
   }
   matchesByMonthDay(e3) {
     let { byMonthDay: t2 } = this.opts;
     if (!t2) return true;
-    let n2 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day;
-    return this.matchesNumericConstraint(e3.day, t2, n2);
+    let n3 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day;
+    return this.matchesNumericConstraint(e3.day, t2, n3);
   }
   matchesByHour(e3) {
     return !this.opts.byHour || this.opts.byHour.includes(e3.hour);
@@ -22455,29 +30844,29 @@ var ff = class e2 {
   matchesByYearDay(e3) {
     let { byYearDay: t2 } = this.opts;
     if (!t2) return true;
-    let n2 = e3.dayOfYear, r2 = this.lastByYearDay(e3);
-    return this.matchesNumericConstraint(n2, t2, r2);
+    let n3 = e3.dayOfYear, r2 = this.lastByYearDay(e3);
+    return this.matchesNumericConstraint(n3, t2, r2);
   }
   lastByYearDay(e3) {
     return e3.with({ month: 12, day: 31 }).dayOfYear;
   }
   getIsoWeekInfo(e3) {
-    let t2 = `toPlainDate` in e3 ? e3.toPlainDate() : e3, n2 = t2.add({ days: 4 - t2.dayOfWeek }), r2 = n2.year, i2 = t2.with({ year: r2, month: 1, day: 1 }), a2 = i2.add({ days: (4 - i2.dayOfWeek + 7) % 7 }), o2 = n2.since(a2).days;
-    return { week: Math.floor(o2 / 7) + 1, year: r2 };
+    let t2 = `toPlainDate` in e3 ? e3.toPlainDate() : e3, n3 = t2.add({ days: 4 - t2.dayOfWeek }), r2 = n3.year, i3 = t2.with({ year: r2, month: 1, day: 1 }), a3 = i3.add({ days: (4 - i3.dayOfWeek + 7) % 7 }), o3 = n3.since(a3).days;
+    return { week: Math.floor(o3 / 7) + 1, year: r2 };
   }
   matchesByWeekNo(e3) {
     let { byWeekNo: t2 } = this.opts;
     if (!t2) return true;
-    let { week: n2, year: r2 } = this.getIsoWeekInfo(e3), i2 = e3.with({ year: r2, month: 1, day: 1 }), a2 = i2.inLeapYear, o2 = i2.dayOfWeek === 4 || a2 && i2.dayOfWeek === 3 ? 53 : 52;
-    return t2.some((e4) => e4 > 0 ? n2 === e4 : n2 === o2 + e4 + 1);
+    let { week: n3, year: r2 } = this.getIsoWeekInfo(e3), i3 = e3.with({ year: r2, month: 1, day: 1 }), a3 = i3.inLeapYear, o3 = i3.dayOfWeek === 4 || a3 && i3.dayOfWeek === 3 ? 53 : 52;
+    return t2.some((e4) => e4 > 0 ? n3 === e4 : n3 === o3 + e4 + 1);
   }
   hasPossibleYearDayWeekNoCombination() {
     if (!this.opts.byYearDay || !this.opts.byWeekNo) return true;
     let e3 = this.originalDtstart.with({ year: 2e3, month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0, nanosecond: 0 });
     for (let t2 = 0; t2 < 400; t2++) {
       let t3 = e3.daysInYear;
-      for (let n2 of this.opts.byYearDay) {
-        let r2 = n2 > 0 ? n2 : t3 + n2 + 1;
+      for (let n3 of this.opts.byYearDay) {
+        let r2 = n3 > 0 ? n3 : t3 + n3 + 1;
         if (r2 >= 1 && r2 <= t3 && this.matchesByWeekNo(e3.add({ days: r2 - 1 }))) return true;
       }
       e3 = e3.add({ years: 1 });
@@ -22485,42 +30874,50 @@ var ff = class e2 {
     return false;
   }
   yearlyDaysNeverMatch() {
-    let { freq: e3, byYearDay: t2, byWeekNo: n2, byDay: r2, byMonthDay: i2, byMonth: a2, bySetPos: o2, interval: s2 = 1 } = this.opts;
-    if (e3 !== `YEARLY` || n2 || !(r2 || i2) || ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId) || !t2 && !(this.hasOrdinalByDay && !a2)) return false;
+    let { freq: e3, byYearDay: t2, byWeekNo: n3, byDay: r2, byMonthDay: i3, byMonth: a3, bySetPos: o3, interval: s2 = 1 } = this.opts;
+    if (e3 !== `YEARLY` || ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId)) return false;
+    if (n3) {
+      if (!i3 && !t2) return false;
+    } else if (!(r2 || i3) || !t2 && !(this.hasOrdinalByDay && !a3)) return false;
     if (this.yearlyDaysNeverMatchCache === void 0) {
-      let { byHour: e4, byMinute: t3, bySecond: n3 } = this.opts, r3 = (e4?.length || 1) * (t3?.length || 1) * (n3?.length || 1), i3 = o2?.length ? Math.min(...o2.map((e5) => Math.abs(e5))) : 1, a3 = true;
+      let { byHour: e4, byMinute: t3, bySecond: n4 } = this.opts, r3 = (e4?.length || 1) * (t3?.length || 1) * (n4?.length || 1), i4 = o3?.length ? Math.min(...o3.map((e5) => Math.abs(e5))) : 1, a4 = true;
       try {
         let e5 = this.originalDtstart.toPlainDate().with({ month: 1, day: 1 });
-        for (let t4 = 0; a3 && t4 < 400; t4++) a3 = this.generateYearlyDateCandidates(e5.add({ years: t4 * s2 })).length * r3 < i3;
+        for (let t4 = 0; a4 && t4 < 400; t4++) a4 = this.generateYearlyDateCandidates(e5.add({ years: t4 * s2 })).length * r3 < i4;
       } catch {
-        a3 = false;
+        a4 = false;
       }
-      this.yearlyDaysNeverMatchCache = a3;
+      this.yearlyDaysNeverMatchCache = a4;
     }
     return this.yearlyDaysNeverMatchCache;
   }
   options() {
-    let { dtstart: e3, until: t2, rDate: n2, exDate: r2, temporal: i2, ...a2 } = this.cloneOptions();
-    return { ...a2, ...this.outputTemporal ? { temporal: this.outputTemporal } : {}, dtstart: this.toPublicDate(e3), until: t2 ? this.toPublicDate(t2) : void 0, rDate: n2 ? this.toPublicDates(n2) : void 0, exDate: r2 ? this.toPublicDates(r2) : void 0 };
+    let { dtstart: e3, until: t2, rDate: n3, exDate: r2, temporal: i3, ...a3 } = this.cloneOptions();
+    return { ...a3, ...this.outputTemporal ? { temporal: this.outputTemporal } : {}, dtstart: this.toPublicDate(e3), until: t2 ? this.toPublicDate(t2) : void 0, rDate: n3 ? this.toPublicDates(n3) : void 0, exDate: r2 ? this.toPublicDates(r2) : void 0 };
   }
   cloneOptions() {
-    let { byHour: e3, byMinute: t2, bySecond: n2, byDay: r2, byMonth: i2, byMonthDay: a2, byYearDay: o2, byWeekNo: s2, bySetPos: c2, rDate: l2, exDate: u2, ...d2 } = this.opts;
-    return { ...d2, byHour: e3 ? [...e3] : void 0, byMinute: t2 ? [...t2] : void 0, bySecond: n2 ? [...n2] : void 0, byDay: r2 ? [...r2] : void 0, byMonth: i2 ? [...i2] : void 0, byMonthDay: a2 ? [...a2] : void 0, byYearDay: o2 ? [...o2] : void 0, byWeekNo: s2 ? [...s2] : void 0, bySetPos: c2 ? [...c2] : void 0, rDate: l2 ? [...l2] : void 0, exDate: u2 ? [...u2] : void 0 };
+    let { byHour: e3, byMinute: t2, bySecond: n3, byDay: r2, byMonth: i3, byMonthDay: a3, byYearDay: o3, byWeekNo: s2, bySetPos: c4, rDate: l2, exDate: u3, ...d2 } = this.opts;
+    return { ...d2, byHour: e3 ? [...e3] : void 0, byMinute: t2 ? [...t2] : void 0, bySecond: n3 ? [...n3] : void 0, byDay: r2 ? [...r2] : void 0, byMonth: i3 ? [...i3] : void 0, byMonthDay: a3 ? [...a3] : void 0, byYearDay: o3 ? [...o3] : void 0, byWeekNo: s2 ? [...s2] : void 0, bySetPos: c4 ? [...c4] : void 0, rDate: l2 ? [...l2] : void 0, exDate: u3 ? [...u3] : void 0 };
   }
   cloneUpdateOptions(e3) {
     let t2 = {};
     return Object.prototype.hasOwnProperty.call(e3, `byHour`) && (t2.byHour = Array.isArray(e3.byHour) ? [...e3.byHour] : e3.byHour), Object.prototype.hasOwnProperty.call(e3, `byMinute`) && (t2.byMinute = Array.isArray(e3.byMinute) ? [...e3.byMinute] : e3.byMinute), Object.prototype.hasOwnProperty.call(e3, `bySecond`) && (t2.bySecond = Array.isArray(e3.bySecond) ? [...e3.bySecond] : e3.bySecond), Object.prototype.hasOwnProperty.call(e3, `byDay`) && (t2.byDay = Array.isArray(e3.byDay) ? [...e3.byDay] : e3.byDay), Object.prototype.hasOwnProperty.call(e3, `byMonth`) && (t2.byMonth = Array.isArray(e3.byMonth) ? [...e3.byMonth] : e3.byMonth), Object.prototype.hasOwnProperty.call(e3, `byMonthDay`) && (t2.byMonthDay = Array.isArray(e3.byMonthDay) ? [...e3.byMonthDay] : e3.byMonthDay), Object.prototype.hasOwnProperty.call(e3, `byYearDay`) && (t2.byYearDay = Array.isArray(e3.byYearDay) ? [...e3.byYearDay] : e3.byYearDay), Object.prototype.hasOwnProperty.call(e3, `byWeekNo`) && (t2.byWeekNo = Array.isArray(e3.byWeekNo) ? [...e3.byWeekNo] : e3.byWeekNo), Object.prototype.hasOwnProperty.call(e3, `bySetPos`) && (t2.bySetPos = Array.isArray(e3.bySetPos) ? [...e3.bySetPos] : e3.bySetPos), Object.prototype.hasOwnProperty.call(e3, `rDate`) && (t2.rDate = Array.isArray(e3.rDate) ? [...e3.rDate] : e3.rDate), Object.prototype.hasOwnProperty.call(e3, `exDate`) && (t2.exDate = Array.isArray(e3.exDate) ? [...e3.exDate] : e3.exDate), t2;
   }
   with(t2) {
-    return new e2({ ...this.cloneOptions(), ...t2, ...this.cloneUpdateOptions(t2), tzid: t2.tzid ?? this.opts.tzid, dtstart: t2.dtstart ?? this.opts.dtstart });
+    let n3 = { ...this.cloneOptions(), ...t2, ...this.cloneUpdateOptions(t2), tzid: t2.tzid ?? this.opts.tzid, dtstart: t2.dtstart ?? this.opts.dtstart }, r2 = new e2(n3);
+    if (r2.opts.allDay && t2.dtstart && t2.allDay === void 0 && !r2.hasDateValues()) {
+      let { allDay: t3, ...r3 } = n3;
+      return new e2(r3);
+    }
+    return r2.readDateTimes = this.readDateTimes, r2;
   }
   dtstartIsOccurrence() {
     if (this.dtstartIsOccurrenceCache !== void 0) return this.dtstartIsOccurrenceCache;
     let t2 = this.matchesAll(this.originalDtstart);
     if (t2 && this.opts.bySetPos?.length) {
-      let n2 = new e2({ ...this.opts, temporal: this.outputTemporal, dtstart: this.originalDtstart, includeDtstart: false, rDate: void 0, exDate: void 0 }), r2;
+      let n3 = new e2({ ...this.opts, temporal: this.outputTemporal, dtstart: this.originalDtstart, includeDtstart: false, rDate: void 0, exDate: void 0 }), r2;
       try {
-        n2.allInternal((e3) => (r2 = e3.epochNanoseconds, false));
+        n3.allInternal((e3) => (r2 = e3.epochNanoseconds, false));
       } catch {
       }
       t2 = r2 === this.originalDtstart.epochNanoseconds;
@@ -22554,10 +30951,10 @@ var ff = class e2 {
     return !e3 && this.canUseUtcCalendarFastPaths() && this.opts.freq === `MONTHLY` && !this.opts.rscale && !this.opts.byYearDay && !this.opts.byWeekNo && this.canUseEpochMillisecondsPrecisionFlag && this.hasSingleExpandedTimeSlot() && !!(this.opts.byDay || this.opts.byMonthDay);
   }
   utcZdtFromEpochNanoseconds(e3) {
-    return new q.ZonedDateTime(e3, `UTC`, this.originalDtstart.calendarId);
+    return new J.ZonedDateTime(e3, `UTC`, this.originalDtstart.calendarId);
   }
   utcZdtFromEpochMilliseconds(e3) {
-    return this.utcZdtFromEpochNanoseconds(BigInt(e3) * X);
+    return this.utcZdtFromEpochNanoseconds(BigInt(e3) * Z);
   }
   canUseUtcCalendarFastPaths() {
     return this.tzid === `UTC` && this.originalDtstart.timeZoneId === this.tzid && [`iso8601`, `gregory`].includes(this.originalDtstart.calendarId);
@@ -22567,150 +30964,150 @@ var ff = class e2 {
   }
   buildTimeSlotOffsetsMs() {
     if (!this.canUseEpochMillisecondsPrecisionFlag) return;
-    let e3 = this.opts.byHour ?? [this.originalDtstart.hour], t2 = this.opts.byMinute ?? [this.originalDtstart.minute], n2 = this.opts.bySecond ?? [this.originalDtstart.second], r2 = this.originalDtstart.millisecond, i2 = [];
-    for (let a2 of e3) for (let e4 of t2) for (let t3 of n2) i2.push(((a2 * 60 + e4) * 60 + t3) * Td + r2);
-    return i2;
+    let e3 = this.opts.byHour ?? [this.originalDtstart.hour], t2 = this.opts.byMinute ?? [this.originalDtstart.minute], n3 = this.opts.bySecond ?? [this.originalDtstart.second], r2 = this.originalDtstart.millisecond, i3 = [];
+    for (let a3 of e3) for (let e4 of t2) for (let t3 of n3) i3.push(((a3 * 60 + e4) * 60 + t3) * wd + r2);
+    return i3;
   }
-  createNumericQueryPlan(e3, t2, n2, r2) {
-    let i2 = n2(0), a2 = n2(t2 - 1);
-    if (!i2 || !a2 || !Z(i2.epochMilliseconds) || !Z(a2.epochMilliseconds) || i2.epochMilliseconds > a2.epochMilliseconds) return null;
-    let o2 = (e4, t3, i3) => {
-      if (r2) return Math.max(0, Math.min(i3, r2(e4, t3)));
-      let a3 = 0, o3 = i3;
-      for (; a3 < o3; ) {
-        let r3 = a3 + Math.floor((o3 - a3) / 2), i4 = n2(r3);
-        if (!i4) {
-          o3 = r3;
+  createNumericQueryPlan(e3, t2, n3, r2) {
+    let i3 = n3(0), a3 = n3(t2 - 1);
+    if (!i3 || !a3 || !Q(i3.epochMilliseconds) || !Q(a3.epochMilliseconds) || i3.epochMilliseconds > a3.epochMilliseconds) return null;
+    let o3 = (e4, t3, i4) => {
+      if (r2) return Math.max(0, Math.min(i4, r2(e4, t3)));
+      let a4 = 0, o4 = i4;
+      for (; a4 < o4; ) {
+        let r3 = a4 + Math.floor((o4 - a4) / 2), i5 = n3(r3);
+        if (!i5) {
+          o4 = r3;
           continue;
         }
-        let s3 = BigInt(i4.epochMilliseconds) * X;
-        (t3 ? s3 > e4 : s3 >= e4) ? o3 = r3 : a3 = r3 + 1;
+        let s3 = BigInt(i5.epochMilliseconds) * Z;
+        (t3 ? s3 > e4 : s3 >= e4) ? o4 = r3 : a4 = r3 + 1;
       }
-      return a3;
-    }, s2 = this.opts.until?.epochNanoseconds, c2 = s2 === void 0 ? t2 : o2(s2, true, t2);
-    return { kind: e3, count: c2, maximumCount: t2, select: (e4) => !Number.isSafeInteger(e4) || e4 < 0 || e4 >= t2 ? null : n2(e4), lowerBound: (e4, t3) => o2(e4, t3, c2) };
+      return a4;
+    }, s2 = this.opts.until?.epochNanoseconds, c4 = s2 === void 0 ? t2 : o3(s2, true, t2);
+    return { kind: e3, count: c4, maximumCount: t2, select: (e4) => !Number.isSafeInteger(e4) || e4 < 0 || e4 >= t2 ? null : n3(e4), lowerBound: (e4, t3) => o3(e4, t3, c4) };
   }
   buildFixedStepNumericQueryPlan(e3) {
     let t2;
     switch (this.opts.freq) {
       case `HOURLY`:
-        t2 = Dd;
-        break;
-      case `MINUTELY`:
         t2 = Ed;
         break;
-      case `SECONDLY`:
+      case `MINUTELY`:
         t2 = Td;
+        break;
+      case `SECONDLY`:
+        t2 = wd;
         break;
       default:
         return null;
     }
     if (![`UTC`, `Etc/UTC`, `Etc/GMT`].includes(this.tzid) && !/^[-+]\d{2}:?\d{2}(?::?\d{2})?$/.test(this.tzid) && this.opts.freq === `HOURLY` && this.opts.interval === 1) return null;
-    let n2 = this.originalDtstart.epochMilliseconds, r2 = t2 * this.opts.interval;
+    let n3 = this.originalDtstart.epochMilliseconds, r2 = t2 * this.opts.interval;
     if (!Number.isSafeInteger(r2) || r2 <= 0) return null;
-    let i2 = (e4) => {
-      let t3 = n2 + e4 * r2;
-      return Z(t3) ? { epochMilliseconds: t3, periodIndex: e4, occurrenceIndex: e4 } : null;
-    }, a2 = BigInt(n2) * X, o2 = BigInt(r2) * X, s2 = BigInt(e3);
-    return this.createNumericQueryPlan(`fixed-step`, e3, i2, (t3, n3) => {
-      let r3 = t3 - a2, i3 = n3 ? Hd(r3, o2) + 1n : Ud(r3, o2);
-      return i3 <= 0n ? 0 : i3 >= s2 ? e3 : Number(i3);
+    let i3 = (e4) => {
+      let t3 = n3 + e4 * r2;
+      return Q(t3) ? { epochMilliseconds: t3, periodIndex: e4, occurrenceIndex: e4 } : null;
+    }, a3 = BigInt(n3) * Z, o3 = BigInt(r2) * Z, s2 = BigInt(e3);
+    return this.createNumericQueryPlan(`fixed-step`, e3, i3, (t3, n4) => {
+      let r3 = t3 - a3, i4 = n4 ? Vd(r3, o3) + 1n : Hd(r3, o3);
+      return i4 <= 0n ? 0 : i4 >= s2 ? e3 : Number(i4);
     });
   }
   resolveNumericWallMilliseconds(e3) {
-    if (!Z(e3)) return null;
+    if (!Q(e3)) return null;
     if (this.tzid === `UTC`) return e3;
     let t2 = this.getZoneResolver().epochMsForWall(e3);
-    return t2.pushed || !Z(t2.epochMs) ? null : t2.epochMs;
+    return t2.pushed || !Q(t2.epochMs) ? null : t2.epochMs;
   }
   numericQueryGapHazard(e3, t2) {
     if (this.tzid === `UTC`) return false;
-    let n2 = this.originalDtstart.epochMilliseconds;
-    return 200 * 366 * Y, t2 - n2 > 632448e7 ? true : this.getZoneResolver().timeOfDayMayHitGap(e3, n2 - Y, t2 + Y);
+    let n3 = this.originalDtstart.epochMilliseconds;
+    return 200 * 366 * X, t2 - n3 > 632448e7 ? true : this.getZoneResolver().timeOfDayMayHitGap(e3, n3 - X, t2 + X);
   }
   buildDailyNumericQueryPlan(e3) {
-    let t2 = this.opts.interval, n2 = this.originalDtstart.epochMilliseconds, r2 = this.tzid === `UTC` ? n2 : this.wallMsOf(this.originalDtstart), i2 = Math.floor(r2 / Y), a2 = Jd(i2), o2 = Bd(this.simpleByDayIsoDays);
+    let t2 = this.opts.interval, n3 = this.originalDtstart.epochMilliseconds, r2 = this.tzid === `UTC` ? n3 : this.wallMsOf(this.originalDtstart), i3 = Math.floor(r2 / X), a3 = qd(i3), o3 = zd(this.simpleByDayIsoDays);
     if (!(this.opts.byHour || this.opts.byMinute || this.opts.bySecond)) {
-      let n3 = r2 - i2 * Y, s3 = this.simpleByDayIsoDays?.length ? this.findFirstMatchingDailyStep(a2, t2, this.simpleByDayIsoDays) : 0;
+      let n4 = r2 - i3 * X, s3 = this.simpleByDayIsoDays?.length ? this.findFirstMatchingDailyStep(a3, t2, this.simpleByDayIsoDays) : 0;
       if (s3 === null) return null;
-      let c3 = 7 / Rd(t2, 7), l3 = [];
-      for (let e4 = 0; e4 < c3; e4++) Vd(o2, Q(a2, (s3 + e4) * t2)) && l3.push(e4);
+      let c5 = 7 / Ld(t2, 7), l3 = [];
+      for (let e4 = 0; e4 < c5; e4++) Bd(o3, $2(a3, (s3 + e4) * t2)) && l3.push(e4);
       if (l3.length === 0) return null;
-      let u3 = this.createNumericQueryPlan(`daily`, e3, (e4) => {
-        let n4 = Math.floor(e4 / l3.length), i3 = e4 % l3.length, a3 = n4 * c3 + l3[i3], o3 = (s3 + a3) * t2;
-        if (!Number.isSafeInteger(a3) || !Number.isSafeInteger(o3)) return null;
-        let u4 = r2 + o3 * Y, d4 = this.resolveNumericWallMilliseconds(u4);
-        return d4 === null ? null : { epochMilliseconds: d4, periodIndex: a3, occurrenceIndex: e4 };
-      }), d3 = u3?.select(e3 - 1);
-      return d3 && this.numericQueryGapHazard(n3, d3.epochMilliseconds) ? null : u3;
+      let u4 = this.createNumericQueryPlan(`daily`, e3, (e4) => {
+        let n5 = Math.floor(e4 / l3.length), i4 = e4 % l3.length, a4 = n5 * c5 + l3[i4], o4 = (s3 + a4) * t2;
+        if (!Number.isSafeInteger(a4) || !Number.isSafeInteger(o4)) return null;
+        let u5 = r2 + o4 * X, d4 = this.resolveNumericWallMilliseconds(u5);
+        return d4 === null ? null : { epochMilliseconds: d4, periodIndex: a4, occurrenceIndex: e4 };
+      }), d3 = u4?.select(e3 - 1);
+      return d3 && this.numericQueryGapHazard(n4, d3.epochMilliseconds) ? null : u4;
     }
     let s2 = this.timeSlotOffsetsMs;
-    if (!s2?.length || !this.hasUniqueTimeSlotOffsets || !zd(s2)) return null;
-    let c2 = s2.length, l2 = this.simpleByDayIsoDays?.length ? this.findFirstMatchingDailyStep(a2, t2, this.simpleByDayIsoDays) : 0;
+    if (!s2?.length || !this.hasUniqueTimeSlotOffsets || !Rd(s2)) return null;
+    let c4 = s2.length, l2 = this.simpleByDayIsoDays?.length ? this.findFirstMatchingDailyStep(a3, t2, this.simpleByDayIsoDays) : 0;
     if (l2 === null) return null;
-    let u2 = l2 * t2, d2 = i2 + u2, f2 = Q(a2, u2), p2 = 7 / Rd(t2, 7), m2 = c2;
-    if (Vd(o2, f2)) {
-      let e4 = this.numericFirstPeriodSkip(c2, (e5) => d2 * Y + s2[e5]);
+    let u3 = l2 * t2, d2 = i3 + u3, f2 = $2(a3, u3), p2 = 7 / Ld(t2, 7), m2 = c4;
+    if (Bd(o3, f2)) {
+      let e4 = this.numericFirstPeriodSkip(c4, (e5) => d2 * X + s2[e5]);
       if (e4 === null) return null;
       m2 = e4;
     }
-    let h2 = c2 - m2, g2 = [];
-    for (let e4 = 0; e4 < p2; e4++) Vd(o2, Q(f2, (1 + e4) * t2)) && g2.push(e4);
-    let _2 = g2.length * c2;
-    if (h2 === 0 && _2 === 0) return null;
+    let h3 = c4 - m2, g2 = [];
+    for (let e4 = 0; e4 < p2; e4++) Bd(o3, $2(f2, (1 + e4) * t2)) && g2.push(e4);
+    let _2 = g2.length * c4;
+    if (h3 === 0 && _2 === 0) return null;
     let v2 = this.createNumericQueryPlan(`daily`, e3, (e4) => {
-      if (e4 < h2) {
-        let t3 = this.resolveNumericWallMilliseconds(d2 * Y + s2[m2 + e4]);
+      if (e4 < h3) {
+        let t3 = this.resolveNumericWallMilliseconds(d2 * X + s2[m2 + e4]);
         return t3 === null ? null : { epochMilliseconds: t3, periodIndex: 0, occurrenceIndex: e4 };
       }
       if (_2 === 0) return null;
-      let n3 = e4 - h2, r3 = Math.floor(n3 / _2), a3 = n3 % _2, o3 = g2[Math.floor(a3 / c2)], l3 = 1 + r3 * p2 + o3, f3 = u2 + l3 * t2;
+      let n4 = e4 - h3, r3 = Math.floor(n4 / _2), a4 = n4 % _2, o4 = g2[Math.floor(a4 / c4)], l3 = 1 + r3 * p2 + o4, f3 = u3 + l3 * t2;
       if (!Number.isSafeInteger(l3) || !Number.isSafeInteger(f3)) return null;
-      let v3 = (i2 + f3) * Y + s2[a3 % c2], ee3 = this.resolveNumericWallMilliseconds(v3);
+      let v3 = (i3 + f3) * X + s2[a4 % c4], ee3 = this.resolveNumericWallMilliseconds(v3);
       return ee3 === null ? null : { epochMilliseconds: ee3, periodIndex: l3, occurrenceIndex: e4 };
     }), ee2 = v2?.select(e3 - 1);
     return ee2 && s2.some((e4) => this.numericQueryGapHazard(e4, ee2.epochMilliseconds)) ? null : v2;
   }
   buildWeeklyNumericQueryPlan(e3) {
     let t2 = this.timeSlotOffsetsMs;
-    if (!t2?.length || !this.hasUniqueTimeSlotOffsets || !zd(t2)) return null;
-    let n2 = t2.length, r2 = this.originalDtstart.epochMilliseconds, i2 = this.tzid === `UTC` ? r2 : this.wallMsOf(this.originalDtstart), a2 = Math.floor(i2 / Y), o2 = Jd(a2), s2 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, c2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [o2]).map((e4) => (e4 - s2 + 7) % 7).sort((e4, t3) => e4 - t3);
-    if (c2.length === 0 || !zd(c2)) return null;
-    let l2 = a2 - (o2 - s2 + 7) % 7, u2 = c2.length * n2, d2 = (e4, r3) => (e4 + c2[Math.floor(r3 / n2)]) * Y + t2[r3 % n2], f2 = this.numericFirstPeriodSkip(u2, (e4) => d2(l2, e4));
+    if (!t2?.length || !this.hasUniqueTimeSlotOffsets || !Rd(t2)) return null;
+    let n3 = t2.length, r2 = this.originalDtstart.epochMilliseconds, i3 = this.tzid === `UTC` ? r2 : this.wallMsOf(this.originalDtstart), a3 = Math.floor(i3 / X), o3 = qd(a3), s2 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, c4 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [o3]).map((e4) => (e4 - s2 + 7) % 7).sort((e4, t3) => e4 - t3);
+    if (c4.length === 0 || !Rd(c4)) return null;
+    let l2 = a3 - (o3 - s2 + 7) % 7, u3 = c4.length * n3, d2 = (e4, r3) => (e4 + c4[Math.floor(r3 / n3)]) * X + t2[r3 % n3], f2 = this.numericFirstPeriodSkip(u3, (e4) => d2(l2, e4));
     if (f2 === null) return null;
-    let p2 = u2 - f2, m2 = this.createNumericQueryPlan(`weekly`, e3, (e4) => {
+    let p2 = u3 - f2, m2 = this.createNumericQueryPlan(`weekly`, e3, (e4) => {
       if (e4 < p2) {
         let t4 = this.resolveNumericWallMilliseconds(d2(l2, f2 + e4));
         return t4 === null ? null : { epochMilliseconds: t4, periodIndex: 0, occurrenceIndex: e4 };
       }
-      let t3 = e4 - p2, n3 = 1 + Math.floor(t3 / u2), r3 = n3 * this.opts.interval * 7;
-      if (!Number.isSafeInteger(n3) || !Number.isSafeInteger(r3)) return null;
-      let i3 = d2(l2 + r3, t3 % u2), a3 = this.resolveNumericWallMilliseconds(i3);
-      return a3 === null ? null : { epochMilliseconds: a3, periodIndex: n3, occurrenceIndex: e4 };
-    }), h2 = m2?.select(e3 - 1);
-    return h2 && t2.some((e4) => this.numericQueryGapHazard(e4, h2.epochMilliseconds)) ? null : m2;
+      let t3 = e4 - p2, n4 = 1 + Math.floor(t3 / u3), r3 = n4 * this.opts.interval * 7;
+      if (!Number.isSafeInteger(n4) || !Number.isSafeInteger(r3)) return null;
+      let i4 = d2(l2 + r3, t3 % u3), a4 = this.resolveNumericWallMilliseconds(i4);
+      return a4 === null ? null : { epochMilliseconds: a4, periodIndex: n4, occurrenceIndex: e4 };
+    }), h3 = m2?.select(e3 - 1);
+    return h3 && t2.some((e4) => this.numericQueryGapHazard(e4, h3.epochMilliseconds)) ? null : m2;
   }
   buildMonthlyNumericQueryPlan(e3) {
     let t2 = this.opts.interval;
     if (!this.timeSlotOffsetsMs?.length || !this.hasUniqueTimeSlotOffsets || this.opts.byMonth?.some((e4) => typeof e4 != `number`) || this.opts.bySetPos && new Set(this.opts.bySetPos).size !== this.opts.bySetPos.length) return null;
-    let n2 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1);
-    return this.buildCalendarNumericQueryPlan(`monthly`, e3, 4800 / Rd(t2, 4800), (e4) => {
-      let r2 = e4 * t2, i2 = n2 + r2;
-      if (!Number.isSafeInteger(r2) || !Number.isSafeInteger(i2)) return null;
-      let { year: a2, month: o2 } = this.monthIndexToYearMonth(i2), s2 = this.generateMonthlyOccurrenceDaysUtc(a2, o2);
+    let n3 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1);
+    return this.buildCalendarNumericQueryPlan(`monthly`, e3, 4800 / Ld(t2, 4800), (e4) => {
+      let r2 = e4 * t2, i3 = n3 + r2;
+      if (!Number.isSafeInteger(r2) || !Number.isSafeInteger(i3)) return null;
+      let { year: a3, month: o3 } = this.monthIndexToYearMonth(i3), s2 = this.generateMonthlyOccurrenceDaysUtc(a3, o3);
       if (s2.length === 0) return s2;
-      let c2 = Kd(a2, o2, 1);
-      return Z(c2 * Y) ? s2.map((e5) => c2 + e5 - 1) : [];
+      let c4 = Gd(a3, o3, 1);
+      return Q(c4 * X) ? s2.map((e5) => c4 + e5 - 1) : [];
     });
   }
   numericPeriodShape(e3) {
-    if (!e3 || !zd(e3)) return null;
-    let t2 = e3.length * this.timeSlotOffsetsMs.length, n2 = this.opts.bySetPos;
-    if (!n2?.length || t2 === 0) return { days: e3, candidates: t2, count: t2 };
+    if (!e3 || !Rd(e3)) return null;
+    let t2 = e3.length * this.timeSlotOffsetsMs.length, n3 = this.opts.bySetPos;
+    if (!n3?.length || t2 === 0) return { days: e3, candidates: t2, count: t2 };
     let r2 = [];
-    for (let e4 of n2) {
-      let n3 = e4 > 0 ? e4 - 1 : t2 + e4;
-      n3 >= 0 && n3 < t2 && r2.push(n3);
+    for (let e4 of n3) {
+      let n4 = e4 > 0 ? e4 - 1 : t2 + e4;
+      n4 >= 0 && n4 < t2 && r2.push(n4);
     }
     if (r2.length > 1) {
       r2.sort((e5, t3) => e5 - t3);
@@ -22721,151 +31118,151 @@ var ff = class e2 {
     return { days: e3, candidates: t2, count: r2.length, selected: r2 };
   }
   numericPeriodWall(e3, t2) {
-    let n2 = this.timeSlotOffsetsMs, r2 = e3.selected ? e3.selected[t2] : t2;
-    return e3.days[Math.floor(r2 / n2.length)] * Y + n2[r2 % n2.length];
+    let n3 = this.timeSlotOffsetsMs, r2 = e3.selected ? e3.selected[t2] : t2;
+    return e3.days[Math.floor(r2 / n3.length)] * X + n3[r2 % n3.length];
   }
   numericFirstPeriodSkip(e3, t2) {
-    let n2 = this.originalDtstart.epochMilliseconds;
+    let n3 = this.originalDtstart.epochMilliseconds;
     if (e3 === 0) return 0;
     if (this.tzid === `UTC`) {
-      if (!Z(t2(0)) || !Z(t2(e3 - 1))) return null;
-      let r3 = 0, i2 = e3;
-      for (; r3 < i2; ) {
-        let e4 = r3 + Math.floor((i2 - r3) / 2);
-        t2(e4) >= n2 ? i2 = e4 : r3 = e4 + 1;
+      if (!Q(t2(0)) || !Q(t2(e3 - 1))) return null;
+      let r3 = 0, i3 = e3;
+      for (; r3 < i3; ) {
+        let e4 = r3 + Math.floor((i3 - r3) / 2);
+        t2(e4) >= n3 ? i3 = e4 : r3 = e4 + 1;
       }
       return r3;
     }
     let r2 = e3;
-    for (let i2 = 0; i2 < e3; i2++) {
-      let a2 = this.resolveNumericWallMilliseconds(t2(i2));
-      if (a2 === null) return null;
-      if (a2 >= n2) r2 === e3 && (r2 = i2);
+    for (let i3 = 0; i3 < e3; i3++) {
+      let a3 = this.resolveNumericWallMilliseconds(t2(i3));
+      if (a3 === null) return null;
+      if (a3 >= n3) r2 === e3 && (r2 = i3);
       else if (r2 !== e3) return null;
     }
     return r2;
   }
-  buildCalendarNumericQueryPlan(e3, t2, n2, r2, i2 = false) {
-    let a2 = this.timeSlotOffsetsMs;
-    if (!zd(a2)) return null;
-    let o2, s2 = (e4) => {
-      if (o2?.periodIndex === e4) return o2.shape;
+  buildCalendarNumericQueryPlan(e3, t2, n3, r2, i3 = false) {
+    let a3 = this.timeSlotOffsetsMs;
+    if (!Rd(a3)) return null;
+    let o3, s2 = (e4) => {
+      if (o3?.periodIndex === e4) return o3.shape;
       let t3 = this.numericPeriodShape(r2(e4));
-      return t3 && (o2 = { periodIndex: e4, shape: t3 }), t3;
-    }, c2 = s2(0);
-    if (!c2 || i2 && this.yearlyCandidateEvaluationCount(c2.candidates) > this.maxCandidateEvaluations) return null;
-    let l2 = this.numericFirstPeriodSkip(c2.count, (e4) => this.numericPeriodWall(c2, e4));
+      return t3 && (o3 = { periodIndex: e4, shape: t3 }), t3;
+    }, c4 = s2(0);
+    if (!c4 || i3 && this.yearlyCandidateEvaluationCount(c4.candidates) > this.maxCandidateEvaluations) return null;
+    let l2 = this.numericFirstPeriodSkip(c4.count, (e4) => this.numericPeriodWall(c4, e4));
     if (l2 === null) return null;
-    let u2 = c2.count - l2, d2 = Math.max(0, t2 - u2), f2 = [0], p2 = [0];
-    for (let e4 = 0; e4 < n2 && f2.at(-1) < d2; e4++) {
+    let u3 = c4.count - l2, d2 = Math.max(0, t2 - u3), f2 = [0], p2 = [0];
+    for (let e4 = 0; e4 < n3 && f2.at(-1) < d2; e4++) {
       let t3 = s2(1 + e4);
       if (!t3) return null;
-      f2.push(f2[e4] + t3.count), i2 && p2.push(p2[e4] + this.yearlyCandidateEvaluationCount(t3.candidates));
+      f2.push(f2[e4] + t3.count), i3 && p2.push(p2[e4] + this.yearlyCandidateEvaluationCount(t3.candidates));
     }
-    let m2 = f2.length - 1 === n2, h2 = f2.at(-1);
-    if (h2 === 0 && u2 < t2) return null;
-    if (i2) {
-      let e4 = this.yearlyCandidateEvaluationCount(c2.candidates);
+    let m2 = f2.length - 1 === n3, h3 = f2.at(-1);
+    if (h3 === 0 && u3 < t2) return null;
+    if (i3) {
+      let e4 = this.yearlyCandidateEvaluationCount(c4.candidates);
       if (m2 && d2 > 0) {
-        let t3 = Math.floor(d2 / h2), n3 = d2 % h2;
-        if (e4 += t3 * p2.at(-1), n3 > 0) {
+        let t3 = Math.floor(d2 / h3), n4 = d2 % h3;
+        if (e4 += t3 * p2.at(-1), n4 > 0) {
           let t4 = 1;
-          for (; f2[t4] < n3; ) t4 += 1;
+          for (; f2[t4] < n4; ) t4 += 1;
           e4 += p2[t4];
         }
       } else e4 += p2.at(-1);
       if (e4 > this.maxCandidateEvaluations) return null;
     }
     let g2 = this.createNumericQueryPlan(e3, t2, (e4) => {
-      let t3 = 0, r3 = c2, i3 = l2 + e4;
-      if (e4 >= u2) {
-        if (h2 === 0) return null;
-        let a4 = e4 - u2, o3 = m2 ? Math.floor(a4 / h2) : 0, c3 = m2 ? a4 % h2 : a4;
-        if (c3 >= h2) return null;
+      let t3 = 0, r3 = c4, i4 = l2 + e4;
+      if (e4 >= u3) {
+        if (h3 === 0) return null;
+        let a5 = e4 - u3, o4 = m2 ? Math.floor(a5 / h3) : 0, c5 = m2 ? a5 % h3 : a5;
+        if (c5 >= h3) return null;
         let l3 = 1, d3 = f2.length - 1;
         for (; l3 < d3; ) {
           let e5 = l3 + Math.floor((d3 - l3) / 2);
-          f2[e5] > c3 ? d3 = e5 : l3 = e5 + 1;
+          f2[e5] > c5 ? d3 = e5 : l3 = e5 + 1;
         }
         let p3 = l3 - 1;
-        if (t3 = 1 + o3 * n2 + p3, !Number.isSafeInteger(t3)) return null;
+        if (t3 = 1 + o4 * n3 + p3, !Number.isSafeInteger(t3)) return null;
         let g3 = s2(t3);
-        if (!g3 || (r3 = g3, i3 = c3 - f2[p3], i3 >= r3.count)) return null;
+        if (!g3 || (r3 = g3, i4 = c5 - f2[p3], i4 >= r3.count)) return null;
       }
-      let a3 = this.resolveNumericWallMilliseconds(this.numericPeriodWall(r3, i3));
-      return a3 === null ? null : { epochMilliseconds: a3, periodIndex: t3, occurrenceIndex: e4 };
+      let a4 = this.resolveNumericWallMilliseconds(this.numericPeriodWall(r3, i4));
+      return a4 === null ? null : { epochMilliseconds: a4, periodIndex: t3, occurrenceIndex: e4 };
     }), _2 = g2?.select(t2 - 1);
-    return _2 && a2.some((e4) => this.numericQueryGapHazard(e4, _2.epochMilliseconds)) ? null : g2;
+    return _2 && a3.some((e4) => this.numericQueryGapHazard(e4, _2.epochMilliseconds)) ? null : g2;
   }
   generateYearlyOccurrenceDaysUtc(e3) {
     let t2 = !!(this.opts.byDay || this.opts.byMonthDay);
     this.numericByMonths?.length;
-    let n2 = this.numericByMonths?.length ? [...this.numericByMonths].sort((e4, t3) => e4 - t3) : t2 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [this.originalDtstart.month], r2 = [];
+    let n3 = this.numericByMonths?.length ? [...this.numericByMonths].sort((e4, t3) => e4 - t3) : t2 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [this.originalDtstart.month], r2 = [];
     if (this.hasOrdinalByDay && !this.numericByMonths?.length) {
-      let t3 = this.isGregorianLeapYear(e3) ? 366 : 365, n3 = this.gregorianIsoDayOfWeek(e3, 1, 1), i2 = Q(n3, t3 - 1), a2 = /* @__PURE__ */ new Set();
+      let t3 = this.isGregorianLeapYear(e3) ? 366 : 365, n4 = this.gregorianIsoDayOfWeek(e3, 1, 1), i3 = $2(n4, t3 - 1), a3 = /* @__PURE__ */ new Set();
       for (let e4 of this.parsedByDayTokens ?? []) {
         if (e4.ord === 0) continue;
-        let r3 = e4.ord > 0 ? 1 + (e4.isoDay - n3 + 7) % 7 + 7 * (e4.ord - 1) : t3 - (i2 - e4.isoDay + 7) % 7 + 7 * (e4.ord + 1);
-        r3 >= 1 && r3 <= t3 && a2.add(r3);
+        let r3 = e4.ord > 0 ? 1 + (e4.isoDay - n4 + 7) % 7 + 7 * (e4.ord - 1) : t3 - (i3 - e4.isoDay + 7) % 7 + 7 * (e4.ord + 1);
+        r3 >= 1 && r3 <= t3 && a3.add(r3);
       }
-      for (let t4 of [...a2].sort((e4, t5) => e4 - t5)) {
-        let n4 = t4, i3 = 1;
-        for (; n4 > this.daysInGregorianMonth(e3, i3); ) n4 -= this.daysInGregorianMonth(e3, i3), i3 += 1;
-        r2.push({ month: i3, day: n4 });
+      for (let t4 of [...a3].sort((e4, t5) => e4 - t5)) {
+        let n5 = t4, i4 = 1;
+        for (; n5 > this.daysInGregorianMonth(e3, i4); ) n5 -= this.daysInGregorianMonth(e3, i4), i4 += 1;
+        r2.push({ month: i4, day: n5 });
       }
-    } else for (let i2 of n2) {
-      let n3;
-      n3 = t2 ? this.generateMonthlyOccurrenceDaysUtc(e3, i2) : this.originalDtstart.day <= this.daysInGregorianMonth(e3, i2) ? [this.originalDtstart.day] : [];
-      for (let e4 of n3) r2.push({ month: i2, day: e4 });
+    } else for (let i3 of n3) {
+      let n4;
+      n4 = t2 ? this.generateMonthlyOccurrenceDaysUtc(e3, i3) : this.originalDtstart.day <= this.daysInGregorianMonth(e3, i3) ? [this.originalDtstart.day] : [];
+      for (let e4 of n4) r2.push({ month: i3, day: e4 });
     }
-    return r2.map(({ month: t3, day: n3 }) => Kd(e3, t3, n3));
+    return r2.map(({ month: t3, day: n4 }) => Gd(e3, t3, n4));
   }
   generateYearlyOccurrenceEpochsUtc(e3) {
     let t2 = this.timeSlotOffsetsMs;
     if (!t2?.length) return [];
-    let n2 = [];
+    let n3 = [];
     for (let r3 of this.generateYearlyOccurrenceDaysUtc(e3)) {
-      let e4 = r3 * Y;
-      if (!Z(e4)) return [];
-      for (let r4 of t2) n2.push(e4 + r4);
+      let e4 = r3 * X;
+      if (!Q(e4)) return [];
+      for (let r4 of t2) n3.push(e4 + r4);
     }
-    if (n2.sort((e4, t3) => e4 - t3), !this.opts.bySetPos?.length) return n2;
-    let r2 = this.applyBySetPosToSortedList(n2).sort((e4, t3) => e4 - t3);
+    if (n3.sort((e4, t3) => e4 - t3), !this.opts.bySetPos?.length) return n3;
+    let r2 = this.applyBySetPosToSortedList(n3).sort((e4, t3) => e4 - t3);
     return r2.filter((e4, t3) => t3 === 0 || e4 !== r2[t3 - 1]);
   }
   yearlyCandidateEvaluationCount(e3) {
     let t2 = this.opts.bySetPos;
     if (!t2?.length) return e3;
-    let n2 = 0, r2 = 0;
-    for (let e4 of t2) e4 > 0 ? n2 = Math.max(n2, e4) : r2 = Math.max(r2, -e4);
-    return Math.min(e3, n2) + Math.min(e3, r2);
+    let n3 = 0, r2 = 0;
+    for (let e4 of t2) e4 > 0 ? n3 = Math.max(n3, e4) : r2 = Math.max(r2, -e4);
+    return Math.min(e3, n3) + Math.min(e3, r2);
   }
   buildYearlyNumericQueryPlan(e3) {
-    let t2 = this.opts.interval, n2 = this.timeSlotOffsetsMs;
-    if (!n2?.length || !this.hasUniqueTimeSlotOffsets || this.opts.byMonth?.some((e4) => typeof e4 != `number`) || this.opts.byYearDay || this.opts.byWeekNo) return null;
-    let r2 = !!(this.opts.byDay || this.opts.byMonthDay), i2 = !!this.opts.byMonth && !r2;
-    if (!this.opts.byMonth && !r2 && n2.length !== 1 || i2 && (n2.length !== 1 || this.opts.bySetPos) || this.hasOrdinalByDay && !this.numericByMonths?.length && (this.opts.byMonthDay || this.parsedByDayTokens?.some((e4) => e4.ord === 0))) return null;
-    let a2 = this.originalDtstart.year;
-    return this.buildCalendarNumericQueryPlan(`yearly`, e3, 400 / Rd(t2, 400), (e4) => {
-      let n3 = e4 * t2, r3 = a2 + n3;
-      if (!Number.isSafeInteger(n3) || !Number.isSafeInteger(r3)) return null;
-      let i3 = this.generateYearlyOccurrenceDaysUtc(r3);
-      return i3.every((e5) => Z(e5 * Y)) ? i3 : [];
+    let t2 = this.opts.interval, n3 = this.timeSlotOffsetsMs;
+    if (!n3?.length || !this.hasUniqueTimeSlotOffsets || this.opts.byMonth?.some((e4) => typeof e4 != `number`) || this.opts.byYearDay || this.opts.byWeekNo) return null;
+    let r2 = !!(this.opts.byDay || this.opts.byMonthDay), i3 = !!this.opts.byMonth && !r2;
+    if (!this.opts.byMonth && !r2 && n3.length !== 1 || i3 && (n3.length !== 1 || this.opts.bySetPos) || this.hasOrdinalByDay && !this.numericByMonths?.length && (this.opts.byMonthDay || this.parsedByDayTokens?.some((e4) => e4.ord === 0))) return null;
+    let a3 = this.originalDtstart.year;
+    return this.buildCalendarNumericQueryPlan(`yearly`, e3, 400 / Ld(t2, 400), (e4) => {
+      let n4 = e4 * t2, r3 = a3 + n4;
+      if (!Number.isSafeInteger(n4) || !Number.isSafeInteger(r3)) return null;
+      let i4 = this.generateYearlyOccurrenceDaysUtc(r3);
+      return i4.every((e5) => Q(e5 * X)) ? i4 : [];
     }, r2);
   }
   buildNumericQueryPlan() {
     let e3 = this.opts.count, t2 = this.opts.interval;
     if (e3 === void 0 || !Number.isSafeInteger(e3) || e3 <= 0 || !Number.isSafeInteger(t2) || t2 <= 0 || !Number.isSafeInteger(this.maxIterations) || this.maxIterations <= 0 || this.maxCandidateEvaluations !== 1e6 || this.includeDtstart || this.opts.rscale !== void 0 || !this.canUseEpochMillisecondsPrecisionFlag || this.originalDtstart.timeZoneId !== this.tzid || ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId)) return null;
-    let n2 = !!(this.opts.byMonth || this.opts.byMonthDay || this.opts.byYearDay || this.opts.byWeekNo || this.opts.bySetPos);
+    let n3 = !!(this.opts.byMonth || this.opts.byMonthDay || this.opts.byYearDay || this.opts.byWeekNo || this.opts.bySetPos);
     switch (this.opts.freq) {
       case `HOURLY`:
       case `MINUTELY`:
       case `SECONDLY`:
-        return n2 || this.opts.byDay || this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? null : this.buildFixedStepNumericQueryPlan(e3);
+        return n3 || this.opts.byDay || this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? null : this.buildFixedStepNumericQueryPlan(e3);
       case `DAILY`:
-        return n2 || this.hasOrdinalByDay || !this.hasUniqueTimeSlotOffsets ? null : this.buildDailyNumericQueryPlan(e3);
+        return n3 || this.hasOrdinalByDay || !this.hasUniqueTimeSlotOffsets ? null : this.buildDailyNumericQueryPlan(e3);
       case `WEEKLY`:
-        return n2 || this.hasOrdinalByDay || !this.hasUniqueTimeSlotOffsets ? null : this.buildWeeklyNumericQueryPlan(e3);
+        return n3 || this.hasOrdinalByDay || !this.hasUniqueTimeSlotOffsets ? null : this.buildWeeklyNumericQueryPlan(e3);
       case `MONTHLY`:
         return this.opts.byYearDay || this.opts.byWeekNo || !(this.opts.byDay || this.opts.byMonthDay) || !this.hasUniqueTimeSlotOffsets ? null : this.buildMonthlyNumericQueryPlan(e3);
       case `YEARLY`:
@@ -22886,68 +31283,68 @@ var ff = class e2 {
   buildPeriodQueryPlan() {
     let e3 = this.opts.interval;
     if (this.opts.count !== void 0 || !Number.isSafeInteger(e3) || e3 <= 0 || !Number.isSafeInteger(this.maxIterations) || this.maxIterations <= 32 || this.maxCandidateEvaluations !== 1e6 || this.includeDtstart || this.opts.rscale !== void 0 || !this.canUseEpochMillisecondsPrecisionFlag || this.originalDtstart.timeZoneId !== this.tzid || ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId)) return null;
-    let { freq: t2, byDay: n2, byMonth: r2, byMonthDay: i2, byYearDay: a2, byWeekNo: o2, bySetPos: s2 } = this.opts, c2 = !!(r2 || i2 || a2 || o2 || s2), l2 = !!(this.opts.byHour || this.opts.byMinute || this.opts.bySecond), u2 = this.tzid === `UTC` ? this.originalDtstart.epochMilliseconds : this.wallMsOf(this.originalDtstart), d2 = Math.floor(u2 / Y), f2 = this.timeSlotOffsetsMs;
+    let { freq: t2, byDay: n3, byMonth: r2, byMonthDay: i3, byYearDay: a3, byWeekNo: o3, bySetPos: s2 } = this.opts, c4 = !!(r2 || i3 || a3 || o3 || s2), l2 = !!(this.opts.byHour || this.opts.byMinute || this.opts.bySecond), u3 = this.tzid === `UTC` ? this.originalDtstart.epochMilliseconds : this.wallMsOf(this.originalDtstart), d2 = Math.floor(u3 / X), f2 = this.timeSlotOffsetsMs;
     switch (t2) {
       case `HOURLY`:
       case `MINUTELY`:
       case `SECONDLY`: {
-        if (c2 || n2 || l2 || ![`UTC`, `Etc/UTC`, `Etc/GMT`].includes(this.tzid) && !/^[-+]\d{2}:?\d{2}(?::?\d{2})?$/.test(this.tzid) && t2 === `HOURLY` && e3 === 1) return null;
-        let r3 = (t2 === `HOURLY` ? Dd : t2 === `MINUTELY` ? Ed : Td) * e3;
+        if (c4 || n3 || l2 || ![`UTC`, `Etc/UTC`, `Etc/GMT`].includes(this.tzid) && !/^[-+]\d{2}:?\d{2}(?::?\d{2})?$/.test(this.tzid) && t2 === `HOURLY` && e3 === 1) return null;
+        let r3 = (t2 === `HOURLY` ? Ed : t2 === `MINUTELY` ? Td : wd) * e3;
         return Number.isSafeInteger(r3) ? { stepMilliseconds: r3, candidatesPerPeriod: 1, periodOfWall: () => 0, wallsForPeriod: () => null } : null;
       }
       case `DAILY`: {
-        if (c2 || this.hasOrdinalByDay || !f2?.length || !this.hasUniqueTimeSlotOffsets) return null;
+        if (c4 || this.hasOrdinalByDay || !f2?.length || !this.hasUniqueTimeSlotOffsets) return null;
         let t3 = this.simpleByDayIsoDays;
-        if (t3?.length && this.findFirstMatchingDailyStep(Jd(d2), e3, t3) === null) return null;
-        let n3 = Bd(t3);
-        return { candidatesPerPeriod: f2.length, periodOfWall: (t4) => Math.floor((Math.floor(t4 / Y) - d2) / e3), wallsForPeriod: (t4) => {
+        if (t3?.length && this.findFirstMatchingDailyStep(qd(d2), e3, t3) === null) return null;
+        let n4 = zd(t3);
+        return { candidatesPerPeriod: f2.length, periodOfWall: (t4) => Math.floor((Math.floor(t4 / X) - d2) / e3), wallsForPeriod: (t4) => {
           let r3 = d2 + t4 * e3;
-          return Number.isSafeInteger(r3) ? Vd(n3, Jd(r3)) ? f2.map((e4) => r3 * Y + e4) : [] : null;
+          return Number.isSafeInteger(r3) ? Bd(n4, qd(r3)) ? f2.map((e4) => r3 * X + e4) : [] : null;
         } };
       }
       case `WEEKLY`: {
-        if (c2 || this.hasOrdinalByDay || !f2?.length || !this.hasUniqueTimeSlotOffsets) return null;
-        let t3 = Jd(d2), r3 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, i3 = (n2 ? [...this.allByDayIsoDays ?? []] : [t3]).map((e4) => (e4 - r3 + 7) % 7).sort((e4, t4) => e4 - t4);
-        if (i3.length === 0) return null;
-        let a3 = i3.flatMap((e4) => f2.map((t4) => e4 * Y + t4)), o3 = d2 - (t3 - r3 + 7) % 7, s3 = 7 * e3;
-        return { candidatesPerPeriod: a3.length, periodOfWall: (e4) => Math.floor((Math.floor(e4 / Y) - o3) / s3), wallsForPeriod: (e4) => {
-          let t4 = o3 + e4 * s3;
-          return Number.isSafeInteger(t4) ? a3.map((e5) => t4 * Y + e5) : null;
+        if (c4 || this.hasOrdinalByDay || !f2?.length || !this.hasUniqueTimeSlotOffsets) return null;
+        let t3 = qd(d2), r3 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, i4 = (n3 ? [...this.allByDayIsoDays ?? []] : [t3]).map((e4) => (e4 - r3 + 7) % 7).sort((e4, t4) => e4 - t4);
+        if (i4.length === 0) return null;
+        let a4 = i4.flatMap((e4) => f2.map((t4) => e4 * X + t4)), o4 = d2 - (t3 - r3 + 7) % 7, s3 = 7 * e3;
+        return { candidatesPerPeriod: a4.length, periodOfWall: (e4) => Math.floor((Math.floor(e4 / X) - o4) / s3), wallsForPeriod: (e4) => {
+          let t4 = o4 + e4 * s3;
+          return Number.isSafeInteger(t4) ? a4.map((e5) => t4 * X + e5) : null;
         } };
       }
       case `MONTHLY`: {
-        if (a2 || o2 || !f2?.length || !this.hasUniqueTimeSlotOffsets || r2?.some((e4) => typeof e4 != `number`)) return null;
-        let t3 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1), n3 = (n4) => {
-          let r3 = t3 + n4 * e3;
+        if (a3 || o3 || !f2?.length || !this.hasUniqueTimeSlotOffsets || r2?.some((e4) => typeof e4 != `number`)) return null;
+        let t3 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1), n4 = (n5) => {
+          let r3 = t3 + n5 * e3;
           if (!Number.isSafeInteger(r3)) return null;
-          let i3 = this.monthIndexToYearMonth(r3);
-          return Z(Kd(i3.year, i3.month, 1) * Y) ? i3 : null;
+          let i4 = this.monthIndexToYearMonth(r3);
+          return Q(Gd(i4.year, i4.month, 1) * X) ? i4 : null;
         };
-        return { candidatesPerPeriod: 62 * f2.length, periodOfWall: (n4) => {
-          let { year: r3, month: i3 } = qd(Math.floor(n4 / Y));
-          return Math.floor((r3 * 12 + i3 - 1 - t3) / e3);
+        return { candidatesPerPeriod: 62 * f2.length, periodOfWall: (n5) => {
+          let { year: r3, month: i4 } = Kd(Math.floor(n5 / X));
+          return Math.floor((r3 * 12 + i4 - 1 - t3) / e3);
         }, wallsForPeriod: (e4) => {
-          let t4 = n3(e4);
+          let t4 = n4(e4);
           return t4 && this.generateMonthlyOccurrenceEpochsUtc(t4.year, t4.month);
         }, rankedPeriodWallSpan: s2 ? (e4) => {
-          let t4 = n3(e4);
+          let t4 = n4(e4);
           if (!t4) return null;
-          let r3 = Kd(t4.year, t4.month, 1) * Y;
-          return [r3, r3 + this.daysInGregorianMonth(t4.year, t4.month) * Y];
+          let r3 = Gd(t4.year, t4.month, 1) * X;
+          return [r3, r3 + this.daysInGregorianMonth(t4.year, t4.month) * X];
         } : void 0 };
       }
       case `YEARLY`: {
-        if (a2 || o2 || !f2?.length || !this.hasUniqueTimeSlotOffsets || r2?.some((e4) => typeof e4 != `number`) || !(n2 || i2) && (f2.length !== 1 || r2 && s2) || this.hasOrdinalByDay && !this.numericByMonths?.length && (i2 || this.parsedByDayTokens?.some((e4) => e4.ord === 0 || Math.abs(e4.ord) > 52))) return null;
-        let t3 = this.originalDtstart.year, c3 = (n3) => {
-          let r3 = t3 + n3 * e3;
+        if (a3 || o3 || !f2?.length || !this.hasUniqueTimeSlotOffsets || r2?.some((e4) => typeof e4 != `number`) || !(n3 || i3) && (f2.length !== 1 || r2 && s2) || this.hasOrdinalByDay && !this.numericByMonths?.length && (i3 || this.parsedByDayTokens?.some((e4) => e4.ord === 0 || Math.abs(e4.ord) > 52))) return null;
+        let t3 = this.originalDtstart.year, c5 = (n4) => {
+          let r3 = t3 + n4 * e3;
           return Number.isSafeInteger(r3) && r3 > -271821 && r3 < 275760 ? r3 : null;
         };
-        return { candidatesPerPeriod: 2 * 366 * f2.length, periodOfWall: (n3) => Math.floor((qd(Math.floor(n3 / Y)).year - t3) / e3), wallsForPeriod: (e4) => {
-          let t4 = c3(e4);
+        return { candidatesPerPeriod: 2 * 366 * f2.length, periodOfWall: (n4) => Math.floor((Kd(Math.floor(n4 / X)).year - t3) / e3), wallsForPeriod: (e4) => {
+          let t4 = c5(e4);
           return t4 === null ? null : this.generateYearlyOccurrenceEpochsUtc(t4);
         }, rankedPeriodWallSpan: s2 ? (e4) => {
-          let t4 = c3(e4);
-          return t4 === null ? null : [Kd(t4, 1, 1) * Y, Kd(t4 + 1, 1, 1) * Y];
+          let t4 = c5(e4);
+          return t4 === null ? null : [Gd(t4, 1, 1) * X, Gd(t4 + 1, 1, 1) * X];
         } : void 0 };
       }
     }
@@ -22962,11 +31359,11 @@ var ff = class e2 {
     }
     return this.periodQueryPlanCache;
   }
-  findFirstMatchingDailyStep(e3, t2, n2) {
+  findFirstMatchingDailyStep(e3, t2, n3) {
     let r2 = e3;
     for (let e4 = 0; e4 < 7; e4++) {
-      if (n2.includes(r2)) return e4;
-      r2 = Q(r2, t2);
+      if (n3.includes(r2)) return e4;
+      r2 = $2(r2, t2);
     }
     return null;
   }
@@ -22979,31 +31376,31 @@ var ff = class e2 {
       case `DAILY`:
         return this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? this.hasUniqueTimeSlotOffsets ? this._allUtcDailyExpanded(t2) : null : this._allUtcDailySimple();
       case `HOURLY`:
-        return this._allUtcFixedStepSimple(Nd * BigInt(this.opts.interval));
-      case `MINUTELY`:
         return this._allUtcFixedStepSimple(Md * BigInt(this.opts.interval));
-      case `SECONDLY`:
+      case `MINUTELY`:
         return this._allUtcFixedStepSimple(jd * BigInt(this.opts.interval));
+      case `SECONDLY`:
+        return this._allUtcFixedStepSimple(Ad * BigInt(this.opts.interval));
     }
     return this.canUseUtcMonthlyFastPath(e3) ? this._allUtcMonthlyByDayOrMonthDay() : this.canUseUtcWeeklyFastPath(e3) ? this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? this.hasUniqueTimeSlotOffsets ? this._allUtcWeeklyExpanded(t2) : null : this._allUtcWeeklySimple() : null;
   }
   _allUtcFixedStepSimple(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = 0;
+    let n3 = 0;
     if (this.canUseUtcEpochMillisecondsPrecision()) {
-      let r3 = this.originalDtstart.epochMilliseconds, i3 = Number(e3 / X), a2 = this.opts.until?.epochMilliseconds;
+      let r3 = this.originalDtstart.epochMilliseconds, i4 = Number(e3 / Z), a3 = this.opts.until?.epochMilliseconds;
       for (; ; ) {
-        if (++n2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        if (a2 !== void 0 && r3 > a2 || (t2.push(this.utcZdtFromEpochMilliseconds(r3)), this.shouldBreakForCountLimit(t2.length))) break;
-        r3 += i3;
+        if (++n3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        if (a3 !== void 0 && r3 > a3 || (t2.push(this.utcZdtFromEpochMilliseconds(r3)), this.shouldBreakForCountLimit(t2.length))) break;
+        r3 += i4;
       }
       return t2;
     }
-    let r2 = this.originalDtstart.epochNanoseconds, i2 = this.opts.until?.epochNanoseconds;
+    let r2 = this.originalDtstart.epochNanoseconds, i3 = this.opts.until?.epochNanoseconds;
     for (; ; ) {
-      if (++n2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (i2 !== void 0 && r2 > i2 || (t2.push(this.utcZdtFromEpochNanoseconds(r2)), this.shouldBreakForCountLimit(t2.length))) break;
+      if (++n3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      if (i3 !== void 0 && r2 > i3 || (t2.push(this.utcZdtFromEpochNanoseconds(r2)), this.shouldBreakForCountLimit(t2.length))) break;
       r2 += e3;
     }
     return t2;
@@ -23011,93 +31408,93 @@ var ff = class e2 {
   _allUtcDailySimple() {
     let e3 = [];
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let t2 = this.opts.interval, n2 = this.simpleByDayIsoDays, r2 = 0;
+    let t2 = this.opts.interval, n3 = this.simpleByDayIsoDays, r2 = 0;
     if (this.canUseUtcEpochMillisecondsPrecision()) {
-      let i3 = t2 * Y, a3 = this.opts.until?.epochMilliseconds, o3 = this.originalDtstart.epochMilliseconds, s3 = this.originalDtstart.dayOfWeek;
-      if (n2?.length) {
-        let r3 = this.findFirstMatchingDailyStep(s3, t2, n2);
+      let i4 = t2 * X, a4 = this.opts.until?.epochMilliseconds, o4 = this.originalDtstart.epochMilliseconds, s3 = this.originalDtstart.dayOfWeek;
+      if (n3?.length) {
+        let r3 = this.findFirstMatchingDailyStep(s3, t2, n3);
         if (r3 === null) return e3;
-        o3 += r3 * i3, s3 = Q(s3, r3 * t2);
+        o4 += r3 * i4, s3 = $2(s3, r3 * t2);
       }
       for (; ; ) {
         if (++r2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        if (a3 !== void 0 && o3 > a3 || (!n2 || n2.includes(s3)) && (e3.push(this.utcZdtFromEpochMilliseconds(o3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
-        o3 += i3, s3 = Q(s3, t2);
+        if (a4 !== void 0 && o4 > a4 || (!n3 || n3.includes(s3)) && (e3.push(this.utcZdtFromEpochMilliseconds(o4)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
+        o4 += i4, s3 = $2(s3, t2);
       }
       return e3;
     }
-    let i2 = BigInt(t2) * Pd, a2 = this.opts.until?.epochNanoseconds, o2 = this.originalDtstart.epochNanoseconds, s2 = this.originalDtstart.dayOfWeek;
-    if (n2?.length) {
-      let r3 = this.findFirstMatchingDailyStep(s2, t2, n2);
+    let i3 = BigInt(t2) * Nd, a3 = this.opts.until?.epochNanoseconds, o3 = this.originalDtstart.epochNanoseconds, s2 = this.originalDtstart.dayOfWeek;
+    if (n3?.length) {
+      let r3 = this.findFirstMatchingDailyStep(s2, t2, n3);
       if (r3 === null) return e3;
-      o2 += BigInt(r3) * i2, s2 = Q(s2, r3 * t2);
+      o3 += BigInt(r3) * i3, s2 = $2(s2, r3 * t2);
     }
     for (; ; ) {
       if (++r2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (a2 !== void 0 && o2 > a2 || (!n2 || n2.includes(s2)) && (e3.push(this.utcZdtFromEpochNanoseconds(o2)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
-      o2 += i2, s2 = Q(s2, t2);
+      if (a3 !== void 0 && o3 > a3 || (!n3 || n3.includes(s2)) && (e3.push(this.utcZdtFromEpochNanoseconds(o3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
+      o3 += i3, s2 = $2(s2, t2);
     }
     return e3;
   }
   _allUtcDailyExpanded(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = this.timeSlotOffsetsMs, r2 = this.originalDtstart.epochMilliseconds, i2 = this.firstExpandedEpochMs(e3), a2 = this.opts.until?.epochMilliseconds, o2 = this.opts.interval, s2 = this.simpleByDayIsoDays, c2 = Math.floor(r2 / Y), l2 = this.originalDtstart.dayOfWeek;
+    let n3 = this.timeSlotOffsetsMs, r2 = this.originalDtstart.epochMilliseconds, i3 = this.firstExpandedEpochMs(e3), a3 = this.opts.until?.epochMilliseconds, o3 = this.opts.interval, s2 = this.simpleByDayIsoDays, c4 = Math.floor(r2 / X), l2 = this.originalDtstart.dayOfWeek;
     if (s2?.length) {
-      let e4 = this.findFirstMatchingDailyStep(l2, o2, s2);
+      let e4 = this.findFirstMatchingDailyStep(l2, o3, s2);
       if (e4 === null) return t2;
-      let n3 = e4 * o2;
-      c2 += n3, l2 = Q(l2, n3);
+      let n4 = e4 * o3;
+      c4 += n4, l2 = $2(l2, n4);
     }
-    let u2 = 0;
+    let u3 = 0;
     for (; ; ) {
-      if (++u2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      if (++u3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
       if (!s2 || s2.includes(l2)) {
-        let e4 = c2 * Y;
-        for (let r3 of n2) {
-          let n3 = e4 + r3;
-          if (!(n3 < i2) && (a2 !== void 0 && n3 > a2 || (t2.push(this.utcZdtFromEpochMilliseconds(n3)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
+        let e4 = c4 * X;
+        for (let r3 of n3) {
+          let n4 = e4 + r3;
+          if (!(n4 < i3) && (a3 !== void 0 && n4 > a3 || (t2.push(this.utcZdtFromEpochMilliseconds(n4)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
         }
       }
-      c2 += o2, l2 = Q(l2, o2);
+      c4 += o3, l2 = $2(l2, o3);
     }
   }
   _allUtcWeeklySimple() {
     let e3 = [];
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let t2 = this.originalDtstart, n2 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, r2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [t2.dayOfWeek]).map((e4) => (e4 - n2 + 7) % 7).sort((e4, t3) => e4 - t3), i2 = (t2.dayOfWeek - n2 + 7) % 7, a2 = 0;
+    let t2 = this.originalDtstart, n3 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, r2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [t2.dayOfWeek]).map((e4) => (e4 - n3 + 7) % 7).sort((e4, t3) => e4 - t3), i3 = (t2.dayOfWeek - n3 + 7) % 7, a3 = 0;
     if (this.canUseUtcEpochMillisecondsPrecision()) {
-      let n3 = t2.epochMilliseconds, o3 = this.opts.until?.epochMilliseconds, s3 = this.opts.interval * Od, c3 = n3 - i2 * Y;
+      let n4 = t2.epochMilliseconds, o4 = this.opts.until?.epochMilliseconds, s3 = this.opts.interval * Dd, c5 = n4 - i3 * X;
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
         for (let t3 of r2) {
-          let r3 = c3 + t3 * Y;
-          if (!(r3 < n3) && (o3 !== void 0 && r3 > o3 || (e3.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
+          let r3 = c5 + t3 * X;
+          if (!(r3 < n4) && (o4 !== void 0 && r3 > o4 || (e3.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
         }
-        c3 += s3;
+        c5 += s3;
       }
     }
-    let o2 = t2.epochNanoseconds, s2 = this.opts.until?.epochNanoseconds, c2 = BigInt(this.opts.interval) * Fd, l2 = o2 - BigInt(i2) * Pd;
+    let o3 = t2.epochNanoseconds, s2 = this.opts.until?.epochNanoseconds, c4 = BigInt(this.opts.interval) * Pd, l2 = o3 - BigInt(i3) * Nd;
     for (; ; ) {
-      if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
       for (let t3 of r2) {
-        let n3 = l2 + BigInt(t3) * Pd;
-        if (!(n3 < o2) && (s2 !== void 0 && n3 > s2 || (e3.push(this.utcZdtFromEpochNanoseconds(n3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
+        let n4 = l2 + BigInt(t3) * Nd;
+        if (!(n4 < o3) && (s2 !== void 0 && n4 > s2 || (e3.push(this.utcZdtFromEpochNanoseconds(n4)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
       }
-      l2 += c2;
+      l2 += c4;
     }
   }
   _allUtcWeeklyExpanded(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = this.originalDtstart, r2 = n2.epochMilliseconds, i2 = this.firstExpandedEpochMs(e3), a2 = Math.floor(r2 / Y), o2 = this.opts.until?.epochMilliseconds, s2 = this.timeSlotOffsetsMs, c2 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [n2.dayOfWeek]).map((e4) => (e4 - c2 + 7) % 7).sort((e4, t3) => e4 - t3), u2 = (n2.dayOfWeek - c2 + 7) % 7, d2 = this.opts.interval * 7, f2 = a2 - u2, p2 = 0;
+    let n3 = this.originalDtstart, r2 = n3.epochMilliseconds, i3 = this.firstExpandedEpochMs(e3), a3 = Math.floor(r2 / X), o3 = this.opts.until?.epochMilliseconds, s2 = this.timeSlotOffsetsMs, c4 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [n3.dayOfWeek]).map((e4) => (e4 - c4 + 7) % 7).sort((e4, t3) => e4 - t3), u3 = (n3.dayOfWeek - c4 + 7) % 7, d2 = this.opts.interval * 7, f2 = a3 - u3, p2 = 0;
     for (; ; ) {
       if (++p2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
       for (let e4 of l2) {
-        let n3 = (f2 + e4) * Y;
+        let n4 = (f2 + e4) * X;
         for (let e5 of s2) {
-          let r3 = n3 + e5;
-          if (!(r3 < i2) && (o2 !== void 0 && r3 > o2 || (t2.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
+          let r3 = n4 + e5;
+          if (!(r3 < i3) && (o3 !== void 0 && r3 > o3 || (t2.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
         }
       }
       f2 += d2;
@@ -23105,43 +31502,43 @@ var ff = class e2 {
   }
   hasSingleExpandedTimeSlot() {
     if (this.timeSlotOffsetsMs) return this.timeSlotOffsetsMs.length === 1;
-    let e3 = this.opts.byHour ?? [this.originalDtstart.hour], t2 = this.opts.byMinute ?? [this.originalDtstart.minute], n2 = this.opts.bySecond ?? [this.originalDtstart.second];
-    return e3.length === 1 && t2.length === 1 && n2.length === 1;
+    let e3 = this.opts.byHour ?? [this.originalDtstart.hour], t2 = this.opts.byMinute ?? [this.originalDtstart.minute], n3 = this.opts.bySecond ?? [this.originalDtstart.second];
+    return e3.length === 1 && t2.length === 1 && n3.length === 1;
   }
   buildMonthlyOccurrenceOnDay(e3, t2) {
-    let n2 = e3.day === t2 ? e3 : e3.with({ day: t2 });
-    return this.applyTimeOverride(n2);
+    let n3 = e3.day === t2 ? e3 : e3.with({ day: t2 });
+    return this.applyTimeOverride(n3);
   }
   applyBySetPosToSortedList(e3) {
     let { bySetPos: t2 } = this.opts;
     if (!t2 || !t2.length || e3.length === 0) return e3;
-    let n2 = [], r2 = e3.length;
-    for (let i2 of t2) {
-      let t3 = i2 > 0 ? i2 - 1 : r2 + i2;
-      t3 >= 0 && t3 < r2 && n2.push(e3[t3]);
+    let n3 = [], r2 = e3.length;
+    for (let i3 of t2) {
+      let t3 = i3 > 0 ? i3 - 1 : r2 + i3;
+      t3 >= 0 && t3 < r2 && n3.push(e3[t3]);
     }
-    return n2;
+    return n3;
   }
   generateMonthlyOccurrenceDays(e3) {
-    let { byDay: t2, byMonth: n2, byMonthDay: r2 } = this.opts, i2 = e3.day === 1 ? e3 : e3.with({ day: 1 });
-    if (n2 && !n2.includes(e3.month)) return [];
-    let a2 = i2.add({ months: 1 }).subtract({ days: 1 }).day, o2 = [];
-    if (r2 && r2.length > 0 && (o2 = r2.map((e4) => e4 > 0 ? e4 : a2 + e4 + 1).filter((e4) => e4 >= 1 && e4 <= a2), o2 = [...new Set(o2)].sort((e4, t3) => e4 - t3)), !t2 && r2 && r2.length > 0) return o2;
+    let { byDay: t2, byMonth: n3, byMonthDay: r2 } = this.opts, i3 = e3.day === 1 ? e3 : e3.with({ day: 1 });
+    if (n3 && !n3.includes(e3.month)) return [];
+    let a3 = i3.add({ months: 1 }).subtract({ days: 1 }).day, o3 = [];
+    if (r2 && r2.length > 0 && (o3 = r2.map((e4) => e4 > 0 ? e4 : a3 + e4 + 1).filter((e4) => e4 >= 1 && e4 <= a3), o3 = [...new Set(o3)].sort((e4, t3) => e4 - t3)), !t2 && r2 && r2.length > 0) return o3;
     if (!t2) return [e3.day];
     let s2 = this.parsedByDayTokens;
     if (!s2?.length) return [];
-    let c2 = i2.dayOfWeek, l2 = (c2 - 1 + a2 - 1) % 7 + 1, u2 = /* @__PURE__ */ new Set();
+    let c4 = i3.dayOfWeek, l2 = (c4 - 1 + a3 - 1) % 7 + 1, u3 = /* @__PURE__ */ new Set();
     for (let { ord: e4, isoDay: t3 } of s2) if (e4 === 0) {
-      let e5 = 1 + (t3 - c2 + 7) % 7;
-      for (; e5 <= a2; ) u2.add(e5), e5 += 7;
+      let e5 = 1 + (t3 - c4 + 7) % 7;
+      for (; e5 <= a3; ) u3.add(e5), e5 += 7;
     } else {
-      let n3;
-      n3 = e4 > 0 ? 1 + (t3 - c2 + 7) % 7 + 7 * (e4 - 1) : a2 - (l2 - t3 + 7) % 7 + 7 * (e4 + 1), n3 >= 1 && n3 <= a2 && u2.add(n3);
+      let n4;
+      n4 = e4 > 0 ? 1 + (t3 - c4 + 7) % 7 + 7 * (e4 - 1) : a3 - (l2 - t3 + 7) % 7 + 7 * (e4 + 1), n4 >= 1 && n4 <= a3 && u3.add(n4);
     }
-    let d2 = [...u2].sort((e4, t3) => e4 - t3);
+    let d2 = [...u3].sort((e4, t3) => e4 - t3);
     if (r2 && r2.length > 0) {
-      if (o2.length === 0) return [];
-      let e4 = new Set(o2);
+      if (o3.length === 0) return [];
+      let e4 = new Set(o3);
       d2 = d2.filter((t3) => e4.has(t3));
     }
     return d2;
@@ -23150,13 +31547,13 @@ var ff = class e2 {
     return e3 % 4 == 0 && (e3 % 100 != 0 || e3 % 400 == 0);
   }
   daysInGregorianMonth(e3, t2) {
-    return t2 === 2 && this.isGregorianLeapYear(e3) ? 29 : kd[t2 - 1];
+    return t2 === 2 && this.isGregorianLeapYear(e3) ? 29 : Od[t2 - 1];
   }
-  gregorianIsoDayOfWeek(e3, t2, n2) {
+  gregorianIsoDayOfWeek(e3, t2, n3) {
     let r2 = e3;
     t2 < 3 && --r2;
-    let i2 = ((r2 + Math.floor(r2 / 4) - Math.floor(r2 / 100) + Math.floor(r2 / 400) + Ad[t2 - 1] + n2) % 7 + 7) % 7;
-    return i2 === 0 ? 7 : i2;
+    let i3 = ((r2 + Math.floor(r2 / 4) - Math.floor(r2 / 100) + Math.floor(r2 / 400) + kd[t2 - 1] + n3) % 7 + 7) % 7;
+    return i3 === 0 ? 7 : i3;
   }
   monthIndexToYearMonth(e3) {
     let t2 = Math.floor(e3 / 12);
@@ -23164,75 +31561,75 @@ var ff = class e2 {
   }
   generateMonthlyOccurrenceDaysUtc(e3, t2) {
     if (this.numericByMonths && this.numericByMonths.length > 0 && !this.numericByMonths.includes(t2)) return [];
-    let n2 = this.opts.byMonthDay, r2 = this.opts.byDay, i2 = this.daysInGregorianMonth(e3, t2), a2 = [];
-    if (n2 && n2.length > 0 && (a2 = n2.map((e4) => e4 > 0 ? e4 : i2 + e4 + 1).filter((e4) => e4 >= 1 && e4 <= i2), a2 = [...new Set(a2)].sort((e4, t3) => e4 - t3)), !r2 && n2 && n2.length > 0) return a2;
+    let n3 = this.opts.byMonthDay, r2 = this.opts.byDay, i3 = this.daysInGregorianMonth(e3, t2), a3 = [];
+    if (n3 && n3.length > 0 && (a3 = n3.map((e4) => e4 > 0 ? e4 : i3 + e4 + 1).filter((e4) => e4 >= 1 && e4 <= i3), a3 = [...new Set(a3)].sort((e4, t3) => e4 - t3)), !r2 && n3 && n3.length > 0) return a3;
     if (!r2) {
       let e4 = this.originalDtstart.day;
-      return e4 >= 1 && e4 <= i2 ? [e4] : [];
+      return e4 >= 1 && e4 <= i3 ? [e4] : [];
     }
-    let o2 = this.parsedByDayTokens;
-    if (!o2?.length) return [];
-    let s2 = this.gregorianIsoDayOfWeek(e3, t2, 1), c2 = Q(s2, i2 - 1), l2 = /* @__PURE__ */ new Set();
-    for (let { ord: e4, isoDay: t3 } of o2) if (e4 === 0) {
+    let o3 = this.parsedByDayTokens;
+    if (!o3?.length) return [];
+    let s2 = this.gregorianIsoDayOfWeek(e3, t2, 1), c4 = $2(s2, i3 - 1), l2 = /* @__PURE__ */ new Set();
+    for (let { ord: e4, isoDay: t3 } of o3) if (e4 === 0) {
       let e5 = 1 + (t3 - s2 + 7) % 7;
-      for (; e5 <= i2; ) l2.add(e5), e5 += 7;
+      for (; e5 <= i3; ) l2.add(e5), e5 += 7;
     } else {
-      let n3;
-      n3 = e4 > 0 ? 1 + (t3 - s2 + 7) % 7 + 7 * (e4 - 1) : i2 - (c2 - t3 + 7) % 7 + 7 * (e4 + 1), n3 >= 1 && n3 <= i2 && l2.add(n3);
+      let n4;
+      n4 = e4 > 0 ? 1 + (t3 - s2 + 7) % 7 + 7 * (e4 - 1) : i3 - (c4 - t3 + 7) % 7 + 7 * (e4 + 1), n4 >= 1 && n4 <= i3 && l2.add(n4);
     }
-    let u2 = [...l2].sort((e4, t3) => e4 - t3);
-    if (n2 && n2.length > 0) {
-      if (a2.length === 0) return [];
-      let e4 = new Set(a2);
-      u2 = u2.filter((t3) => e4.has(t3));
+    let u3 = [...l2].sort((e4, t3) => e4 - t3);
+    if (n3 && n3.length > 0) {
+      if (a3.length === 0) return [];
+      let e4 = new Set(a3);
+      u3 = u3.filter((t3) => e4.has(t3));
     }
-    return u2;
+    return u3;
   }
   generateMonthlyOccurrenceEpochsUtc(e3, t2) {
-    let n2 = this.generateMonthlyOccurrenceDaysUtc(e3, t2);
-    if (n2.length === 0) return [];
-    let r2 = Kd(e3, t2, 1) * Y;
-    if (!Z(r2)) return [];
-    let i2 = this.timeSlotOffsetsMs ?? [0];
+    let n3 = this.generateMonthlyOccurrenceDaysUtc(e3, t2);
+    if (n3.length === 0) return [];
+    let r2 = Gd(e3, t2, 1) * X;
+    if (!Q(r2)) return [];
+    let i3 = this.timeSlotOffsetsMs ?? [0];
     if (this.opts.bySetPos && this.opts.bySetPos.length > 0) {
-      if (i2.length === 1) {
-        let e5 = this.applyBySetPosToSortedList(n2).sort((e6, t5) => e6 - t5), t4 = i2[0];
-        return e5.filter((t5, n3) => n3 === 0 || t5 !== e5[n3 - 1]).map((e6) => r2 + (e6 - 1) * Y + t4);
+      if (i3.length === 1) {
+        let e5 = this.applyBySetPosToSortedList(n3).sort((e6, t5) => e6 - t5), t4 = i3[0];
+        return e5.filter((t5, n4) => n4 === 0 || t5 !== e5[n4 - 1]).map((e6) => r2 + (e6 - 1) * X + t4);
       }
       let e4 = [];
-      for (let t4 of n2) {
-        let n3 = r2 + (t4 - 1) * Y;
-        for (let t5 of i2) e4.push(n3 + t5);
+      for (let t4 of n3) {
+        let n4 = r2 + (t4 - 1) * X;
+        for (let t5 of i3) e4.push(n4 + t5);
       }
       let t3 = this.applyBySetPosToSortedList(e4).sort((e5, t4) => e5 - t4);
-      return t3.filter((e5, n3) => n3 === 0 || e5 !== t3[n3 - 1]);
+      return t3.filter((e5, n4) => n4 === 0 || e5 !== t3[n4 - 1]);
     }
-    let a2 = [];
-    for (let e4 of n2) {
-      let t3 = r2 + (e4 - 1) * Y;
-      for (let e5 of i2) a2.push(t3 + e5);
+    let a3 = [];
+    for (let e4 of n3) {
+      let t3 = r2 + (e4 - 1) * X;
+      for (let e5 of i3) a3.push(t3 + e5);
     }
-    return a2;
+    return a3;
   }
   _allUtcMonthlyByDayOrMonthDay() {
-    let e3 = [], t2 = this.originalDtstart.epochMilliseconds, n2 = this.opts.until?.epochMilliseconds, r2 = 0;
+    let e3 = [], t2 = this.originalDtstart.epochMilliseconds, n3 = this.opts.until?.epochMilliseconds, r2 = 0;
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let i2 = this.opts.until?.withTimeZone(this.tzid).withCalendar(`iso8601`), a2 = i2 ? i2.year * 12 + i2.month - 1 : void 0, o2 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1);
+    let i3 = this.opts.until?.withTimeZone(this.tzid).withCalendar(`iso8601`), a3 = i3 ? i3.year * 12 + i3.month - 1 : void 0, o3 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1);
     for (; ; ) {
-      if (a2 !== void 0 && o2 > a2) return e3;
+      if (a3 !== void 0 && o3 > a3) return e3;
       if (++r2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let { year: i3, month: s2 } = this.monthIndexToYearMonth(o2), c2 = this.generateMonthlyOccurrenceEpochsUtc(i3, s2);
-      for (let r3 of c2) if (!(r3 < t2) && (n2 !== void 0 && r3 > n2 || (e3.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
-      o2 += this.opts.interval;
+      let { year: i4, month: s2 } = this.monthIndexToYearMonth(o3), c4 = this.generateMonthlyOccurrenceEpochsUtc(i4, s2);
+      for (let r3 of c4) if (!(r3 < t2) && (n3 !== void 0 && r3 > n3 || (e3.push(this.utcZdtFromEpochMilliseconds(r3)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
+      o3 += this.opts.interval;
     }
   }
   getZoneResolver() {
-    return this.zoneResolver ??= vd(this.tzid);
+    return this.zoneResolver ??= _d(this.tzid);
   }
   zdtFromEpochMs(e3) {
-    if (ld || this.tzid === `UTC`) return new q.ZonedDateTime(BigInt(e3) * X, this.tzid, this.originalDtstart.calendarId);
+    if (cd || this.tzid === `UTC`) return new J.ZonedDateTime(BigInt(e3) * Z, this.tzid, this.originalDtstart.calendarId);
     let t2 = this.emitAnchorZdt;
-    return t2 ? t2.add({ milliseconds: e3 - t2.epochMilliseconds }) : (t2 = this.emitAnchorZdt = new q.ZonedDateTime(BigInt(e3) * X, this.tzid, this.originalDtstart.calendarId), t2);
+    return t2 ? t2.add({ milliseconds: e3 - t2.epochMilliseconds }) : (t2 = this.emitAnchorZdt = new J.ZonedDateTime(BigInt(e3) * Z, this.tzid, this.originalDtstart.calendarId), t2);
   }
   wallMsOf(e3) {
     return e3.epochMilliseconds + e3.offsetNanoseconds / 1e6;
@@ -23241,38 +31638,38 @@ var ff = class e2 {
     return !(e3 || this.tzid === `UTC` || this.originalDtstart.timeZoneId !== this.tzid || this.opts.freq === `YEARLY` || this.opts.rscale || ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId) || !this.canUseEpochMillisecondsPrecisionFlag || this.resolveNumericWallMilliseconds(this.wallMsOf(this.originalDtstart)) !== this.originalDtstart.epochMilliseconds);
   }
   tzFastPathGapHazard(e3) {
-    let t2 = this.originalDtstart.epochMilliseconds, n2;
-    if (this.opts.until) n2 = this.opts.until.epochMilliseconds;
+    let t2 = this.originalDtstart.epochMilliseconds, n3;
+    if (this.opts.until) n3 = this.opts.until.epochMilliseconds;
     else if (this.opts.count !== void 0) {
       let e4 = this.tzFastPathCountSpanMs(this.opts.count);
       if (e4 === void 0) return true;
-      n2 = t2 + e4 + 30 * Y;
+      n3 = t2 + e4 + 30 * X;
     } else return true;
-    return 150 * 366 * Y, n2 - t2 > 474336e7 ? true : this.getZoneResolver().timeOfDayMayHitGap(e3, t2 - Y, n2 + Y);
+    return 150 * 366 * X, n3 - t2 > 474336e7 ? true : this.getZoneResolver().timeOfDayMayHitGap(e3, t2 - X, n3 + X);
   }
   tzFastPathCountSpanMs(e3) {
-    let t2 = this.opts.interval, n2 = this.timeSlotOffsetsMs?.length ?? 1, r2 = this.wallMsOf(this.originalDtstart);
+    let t2 = this.opts.interval, n3 = this.timeSlotOffsetsMs?.length ?? 1, r2 = this.wallMsOf(this.originalDtstart);
     switch (this.opts.freq) {
       case `DAILY`: {
-        let i2 = this.simpleByDayIsoDays, a2 = i2?.length ? 7 / Rd(t2, 7) : 1, o2 = a2;
-        if (i2?.length) {
-          let e4 = Jd(Math.floor(r2 / Y));
-          o2 = 0;
-          for (let n3 = 0; n3 < a2; n3++) i2.includes(Q(e4, n3 * t2)) && o2++;
-          if (o2 === 0) return 0;
+        let i3 = this.simpleByDayIsoDays, a3 = i3?.length ? 7 / Ld(t2, 7) : 1, o3 = a3;
+        if (i3?.length) {
+          let e4 = qd(Math.floor(r2 / X));
+          o3 = 0;
+          for (let n4 = 0; n4 < a3; n4++) i3.includes($2(e4, n4 * t2)) && o3++;
+          if (o3 === 0) return 0;
         }
-        return (Math.ceil(e3 / (o2 * n2)) + 1) * a2 * t2 * Y;
+        return (Math.ceil(e3 / (o3 * n3)) + 1) * a3 * t2 * X;
       }
       case `WEEKLY`: {
         let r3 = this.opts.byDay ? this.allByDayIsoDays?.length ?? 0 : 1;
-        return r3 === 0 ? 0 : (Math.ceil(e3 / (r3 * n2)) + 1) * t2 * Od;
+        return r3 === 0 ? 0 : (Math.ceil(e3 / (r3 * n3)) + 1) * t2 * Dd;
       }
     }
   }
   allTzEpochFastPath(e3, t2) {
     if (!this.canUseTzEpochFastPaths(e3)) return null;
-    let n2 = !this.opts.byMonth && !this.opts.byMonthDay && !this.opts.byYearDay && !this.opts.byWeekNo && !this.opts.bySetPos;
-    if (n2) switch (this.opts.freq) {
+    let n3 = !this.opts.byMonth && !this.opts.byMonthDay && !this.opts.byYearDay && !this.opts.byWeekNo && !this.opts.bySetPos;
+    if (n3) switch (this.opts.freq) {
       case `DAILY`:
         if (!this.hasOrdinalByDay) return this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? this.hasUniqueTimeSlotOffsets ? this._allTzDailyExpanded(t2) : null : this._allTzDailySimple();
         break;
@@ -23280,89 +31677,89 @@ var ff = class e2 {
       case `MINUTELY`:
       case `SECONDLY`:
         if (!this.opts.byDay && !this.opts.byHour && !this.opts.byMinute && !this.opts.bySecond) {
-          let e4 = this.opts.freq === `HOURLY` ? Dd : this.opts.freq === `MINUTELY` ? Ed : Td;
+          let e4 = this.opts.freq === `HOURLY` ? Ed : this.opts.freq === `MINUTELY` ? Td : wd;
           return this._allTzFixedStepSimple(e4 * this.opts.interval);
         }
         break;
     }
-    return this.opts.freq === `MONTHLY` && !this.opts.byYearDay && !this.opts.byWeekNo && this.hasSingleExpandedTimeSlot() && (this.opts.byDay || this.opts.byMonthDay) ? this._allTzMonthlyByDayOrMonthDay() : this.opts.freq === `WEEKLY` && n2 && !this.hasOrdinalByDay && this.hasUniqueTimeSlotOffsets ? this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? this._allTzWeeklyExpanded(t2) : this._allTzWeeklySimple() : null;
+    return this.opts.freq === `MONTHLY` && !this.opts.byYearDay && !this.opts.byWeekNo && this.hasSingleExpandedTimeSlot() && (this.opts.byDay || this.opts.byMonthDay) ? this._allTzMonthlyByDayOrMonthDay() : this.opts.freq === `WEEKLY` && n3 && !this.hasOrdinalByDay && this.hasUniqueTimeSlotOffsets ? this.opts.byHour || this.opts.byMinute || this.opts.bySecond ? this._allTzWeeklyExpanded(t2) : this._allTzWeeklySimple() : null;
   }
   _allTzDailySimple() {
     let e3 = [];
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let t2 = this.getZoneResolver(), n2 = this.wallMsOf(this.originalDtstart), r2 = Math.floor(n2 / Y), i2 = n2 - r2 * Y;
-    if (this.tzFastPathGapHazard(i2)) return null;
-    let a2 = this.opts.interval, o2 = this.simpleByDayIsoDays, s2 = this.opts.until?.epochMilliseconds, c2 = Jd(r2);
-    if (o2?.length) {
-      let t3 = this.findFirstMatchingDailyStep(c2, a2, o2);
+    let t2 = this.getZoneResolver(), n3 = this.wallMsOf(this.originalDtstart), r2 = Math.floor(n3 / X), i3 = n3 - r2 * X;
+    if (this.tzFastPathGapHazard(i3)) return null;
+    let a3 = this.opts.interval, o3 = this.simpleByDayIsoDays, s2 = this.opts.until?.epochMilliseconds, c4 = qd(r2);
+    if (o3?.length) {
+      let t3 = this.findFirstMatchingDailyStep(c4, a3, o3);
       if (t3 === null) return e3;
-      r2 += t3 * a2, c2 = Q(c2, t3 * a2);
+      r2 += t3 * a3, c4 = $2(c4, t3 * a3);
     }
     let l2 = 0;
     for (; ; ) {
       if (++l2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (!o2 || o2.includes(c2)) {
-        let n3 = t2.epochMsForWall(r2 * Y + i2);
-        if (n3.pushed) return null;
-        if (s2 !== void 0 && n3.epochMs > s2 || (e3.push(this.zdtFromEpochMs(n3.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
+      if (!o3 || o3.includes(c4)) {
+        let n4 = t2.epochMsForWall(r2 * X + i3);
+        if (n4.pushed) return null;
+        if (s2 !== void 0 && n4.epochMs > s2 || (e3.push(this.zdtFromEpochMs(n4.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length))) break;
       }
-      r2 += a2, c2 = Q(c2, a2);
+      r2 += a3, c4 = $2(c4, a3);
     }
     return e3;
   }
   _allTzDailyExpanded(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = this.getZoneResolver(), r2 = this.firstExpandedEpochMs(e3), i2 = this.wallMsOf(this.originalDtstart), a2 = this.timeSlotOffsetsMs;
-    for (let e4 of a2) if (this.tzFastPathGapHazard(e4)) return null;
-    let o2 = this.opts.interval, s2 = this.simpleByDayIsoDays, c2 = this.opts.until?.epochMilliseconds, l2 = Math.floor(i2 / Y), u2 = Jd(l2);
+    let n3 = this.getZoneResolver(), r2 = this.firstExpandedEpochMs(e3), i3 = this.wallMsOf(this.originalDtstart), a3 = this.timeSlotOffsetsMs;
+    for (let e4 of a3) if (this.tzFastPathGapHazard(e4)) return null;
+    let o3 = this.opts.interval, s2 = this.simpleByDayIsoDays, c4 = this.opts.until?.epochMilliseconds, l2 = Math.floor(i3 / X), u3 = qd(l2);
     if (s2?.length) {
-      let e4 = this.findFirstMatchingDailyStep(u2, o2, s2);
+      let e4 = this.findFirstMatchingDailyStep(u3, o3, s2);
       if (e4 === null) return t2;
-      let n3 = e4 * o2;
-      l2 += n3, u2 = Q(u2, n3);
+      let n4 = e4 * o3;
+      l2 += n4, u3 = $2(u3, n4);
     }
     let d2 = 0;
     for (; ; ) {
       if (++d2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (!s2 || s2.includes(u2)) {
-        let e4 = l2 * Y;
-        for (let i3 of a2) {
-          let a3 = n2.epochMsForWall(e4 + i3);
-          if (a3.pushed) return null;
-          if (!(a3.epochMs < r2) && (c2 !== void 0 && a3.epochMs > c2 || (t2.push(this.zdtFromEpochMs(a3.epochMs)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
+      if (!s2 || s2.includes(u3)) {
+        let e4 = l2 * X;
+        for (let i4 of a3) {
+          let a4 = n3.epochMsForWall(e4 + i4);
+          if (a4.pushed) return null;
+          if (!(a4.epochMs < r2) && (c4 !== void 0 && a4.epochMs > c4 || (t2.push(this.zdtFromEpochMs(a4.epochMs)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
         }
       }
-      l2 += o2, u2 = Q(u2, o2);
+      l2 += o3, u3 = $2(u3, o3);
     }
   }
   _allTzFixedStepSimple(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = this.getZoneResolver(), r2 = this.opts.until?.epochMilliseconds, i2 = this.opts.freq === `HOURLY` && this.opts.interval === 1, a2 = (e4) => {
-      let t3 = e4 + n2.offsetMsAt(e4);
-      return Math.floor((t3 % Y + Y) % Y / Dd);
-    }, o2 = this.originalDtstart.epochMilliseconds, s2 = 0;
+    let n3 = this.getZoneResolver(), r2 = this.opts.until?.epochMilliseconds, i3 = this.opts.freq === `HOURLY` && this.opts.interval === 1, a3 = (e4) => {
+      let t3 = e4 + n3.offsetMsAt(e4);
+      return Math.floor((t3 % X + X) % X / Ed);
+    }, o3 = this.originalDtstart.epochMilliseconds, s2 = 0;
     for (; ; ) {
       if (++s2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (r2 !== void 0 && o2 > r2 || (t2.push(this.zdtFromEpochMs(o2)), this.shouldBreakForCountLimit(t2.length))) break;
-      let n3 = o2 + e3;
-      i2 && a2(n3) === a2(o2) && (n3 += e3), o2 = n3;
+      if (r2 !== void 0 && o3 > r2 || (t2.push(this.zdtFromEpochMs(o3)), this.shouldBreakForCountLimit(t2.length))) break;
+      let n4 = o3 + e3;
+      i3 && a3(n4) === a3(o3) && (n4 += e3), o3 = n4;
     }
     return t2;
   }
   _allTzWeeklySimple() {
     let e3 = [];
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let t2 = this.getZoneResolver(), n2 = this.originalDtstart, r2 = n2.epochMilliseconds, i2 = this.wallMsOf(n2), a2 = Math.floor(i2 / Y), o2 = i2 - a2 * Y;
-    if (this.tzFastPathGapHazard(o2)) return null;
-    let s2 = Jd(a2), c2 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [s2]).map((e4) => (e4 - c2 + 7) % 7).sort((e4, t3) => e4 - t3), u2 = (s2 - c2 + 7) % 7, d2 = this.opts.until?.epochMilliseconds, f2 = this.opts.interval * 7, p2 = a2 - u2, m2 = 0;
+    let t2 = this.getZoneResolver(), n3 = this.originalDtstart, r2 = n3.epochMilliseconds, i3 = this.wallMsOf(n3), a3 = Math.floor(i3 / X), o3 = i3 - a3 * X;
+    if (this.tzFastPathGapHazard(o3)) return null;
+    let s2 = qd(a3), c4 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [s2]).map((e4) => (e4 - c4 + 7) % 7).sort((e4, t3) => e4 - t3), u3 = (s2 - c4 + 7) % 7, d2 = this.opts.until?.epochMilliseconds, f2 = this.opts.interval * 7, p2 = a3 - u3, m2 = 0;
     for (; ; ) {
       if (++m2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      for (let n3 of l2) {
-        let i3 = t2.epochMsForWall((p2 + n3) * Y + o2);
-        if (i3.pushed) return null;
-        if (!(i3.epochMs < r2) && (d2 !== void 0 && i3.epochMs > d2 || (e3.push(this.zdtFromEpochMs(i3.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
+      for (let n4 of l2) {
+        let i4 = t2.epochMsForWall((p2 + n4) * X + o3);
+        if (i4.pushed) return null;
+        if (!(i4.epochMs < r2) && (d2 !== void 0 && i4.epochMs > d2 || (e3.push(this.zdtFromEpochMs(i4.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
       }
       p2 += f2;
     }
@@ -23370,17 +31767,17 @@ var ff = class e2 {
   _allTzWeeklyExpanded(e3) {
     let t2 = [];
     if (!this.addDtstartIfNeeded(t2)) return t2;
-    let n2 = this.getZoneResolver(), r2 = this.originalDtstart, i2 = this.firstExpandedEpochMs(e3), a2 = this.wallMsOf(r2), o2 = Math.floor(a2 / Y), s2 = this.timeSlotOffsetsMs;
+    let n3 = this.getZoneResolver(), r2 = this.originalDtstart, i3 = this.firstExpandedEpochMs(e3), a3 = this.wallMsOf(r2), o3 = Math.floor(a3 / X), s2 = this.timeSlotOffsetsMs;
     for (let e4 of s2) if (this.tzFastPathGapHazard(e4)) return null;
-    let c2 = Jd(o2), l2 = J[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, u2 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [c2]).map((e4) => (e4 - l2 + 7) % 7).sort((e4, t3) => e4 - t3), d2 = (c2 - l2 + 7) % 7, f2 = this.opts.until?.epochMilliseconds, p2 = this.opts.interval * 7, m2 = o2 - d2, h2 = 0;
+    let c4 = qd(o3), l2 = Y[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, u3 = (this.opts.byDay ? [...this.allByDayIsoDays ?? []] : [c4]).map((e4) => (e4 - l2 + 7) % 7).sort((e4, t3) => e4 - t3), d2 = (c4 - l2 + 7) % 7, f2 = this.opts.until?.epochMilliseconds, p2 = this.opts.interval * 7, m2 = o3 - d2, h3 = 0;
     for (; ; ) {
-      if (++h2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      for (let e4 of u2) {
-        let r3 = (m2 + e4) * Y;
+      if (++h3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      for (let e4 of u3) {
+        let r3 = (m2 + e4) * X;
         for (let e5 of s2) {
-          let a3 = n2.epochMsForWall(r3 + e5);
-          if (a3.pushed) return null;
-          if (!(a3.epochMs < i2) && (f2 !== void 0 && a3.epochMs > f2 || (t2.push(this.zdtFromEpochMs(a3.epochMs)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
+          let a4 = n3.epochMsForWall(r3 + e5);
+          if (a4.pushed) return null;
+          if (!(a4.epochMs < i3) && (f2 !== void 0 && a4.epochMs > f2 || (t2.push(this.zdtFromEpochMs(a4.epochMs)), this.assertFastPathBudget(t2), this.shouldBreakForCountLimit(t2.length)))) return t2;
         }
       }
       m2 += p2;
@@ -23389,103 +31786,103 @@ var ff = class e2 {
   _allTzMonthlyByDayOrMonthDay() {
     let e3 = [];
     if (!this.addDtstartIfNeeded(e3)) return e3;
-    let t2 = this.getZoneResolver(), n2 = this.originalDtstart.epochMilliseconds, r2 = this.opts.until?.epochMilliseconds, i2 = this.opts.bySetPos ? this.timeSlotOffsetsMs[0] : void 0, a2 = this.opts.until?.withTimeZone(this.tzid).withCalendar(`iso8601`), o2 = a2 ? a2.year * 12 + a2.month - 1 : void 0, s2 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1), c2 = 0;
+    let t2 = this.getZoneResolver(), n3 = this.originalDtstart.epochMilliseconds, r2 = this.opts.until?.epochMilliseconds, i3 = this.opts.bySetPos ? this.timeSlotOffsetsMs[0] : void 0, a3 = this.opts.until?.withTimeZone(this.tzid).withCalendar(`iso8601`), o3 = a3 ? a3.year * 12 + a3.month - 1 : void 0, s2 = this.originalDtstart.year * 12 + (this.originalDtstart.month - 1), c4 = 0;
     for (; ; ) {
-      if (o2 !== void 0 && s2 > o2) return e3;
-      if (++c2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let { year: a3, month: l2 } = this.monthIndexToYearMonth(s2);
-      if (i2 !== void 0) {
-        let e4 = Kd(a3, l2, 1) * Y, n3 = e4 + this.daysInGregorianMonth(a3, l2) * Y;
-        if (t2.timeOfDayMayHitGap(i2, e4 - Y, n3 + Y)) return null;
+      if (o3 !== void 0 && s2 > o3) return e3;
+      if (++c4 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let { year: a4, month: l2 } = this.monthIndexToYearMonth(s2);
+      if (i3 !== void 0) {
+        let e4 = Gd(a4, l2, 1) * X, n4 = e4 + this.daysInGregorianMonth(a4, l2) * X;
+        if (t2.timeOfDayMayHitGap(i3, e4 - X, n4 + X)) return null;
       }
-      for (let i3 of this.generateMonthlyOccurrenceEpochsUtc(a3, l2)) {
-        let a4 = t2.epochMsForWall(i3);
-        if (a4.pushed) return null;
-        if (!(a4.epochMs < n2) && (r2 !== void 0 && a4.epochMs > r2 || (e3.push(this.zdtFromEpochMs(a4.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
+      for (let i4 of this.generateMonthlyOccurrenceEpochsUtc(a4, l2)) {
+        let a5 = t2.epochMsForWall(i4);
+        if (a5.pushed) return null;
+        if (!(a5.epochMs < n3) && (r2 !== void 0 && a5.epochMs > r2 || (e3.push(this.zdtFromEpochMs(a5.epochMs)), this.assertFastPathBudget(e3), this.shouldBreakForCountLimit(e3.length)))) return e3;
       }
       s2 += this.opts.interval;
     }
   }
-  processOccurrences(e3, t2, n2, r2, i2) {
-    for (let a2 of e3) if (!this.processOccurrence(a2, t2, n2, r2, i2)) return { shouldBreak: true };
+  processOccurrences(e3, t2, n3, r2, i3) {
+    for (let a3 of e3) if (!this.processOccurrence(a3, t2, n3, r2, i3)) return { shouldBreak: true };
     return { shouldBreak: false };
   }
-  processOccurrence(e3, t2, n2, r2, i2, a2) {
-    if (a2) {
-      if (a2.seenOccurrences.size === 0 && t2.length > 0) for (let e4 of t2) a2.seenOccurrences.add(e4.epochNanoseconds);
-      if (a2.seenOccurrences.has(e3.epochNanoseconds)) return true;
-      a2.seenOccurrences.add(e3.epochNanoseconds);
+  processOccurrence(e3, t2, n3, r2, i3, a3) {
+    if (a3) {
+      if (a3.seenOccurrences.size === 0 && t2.length > 0) for (let e4 of t2) a3.seenOccurrences.add(e4.epochNanoseconds);
+      if (a3.seenOccurrences.has(e3.epochNanoseconds)) return true;
+      a3.seenOccurrences.add(e3.epochNanoseconds);
     }
-    return q.ZonedDateTime.compare(e3, n2) < 0 ? true : this.opts.until && q.ZonedDateTime.compare(e3, this.opts.until) > 0 ? false : i2 && !i2(e3) || r2 && this.isExcluded(e3) ? true : r2 && !r2(e3, t2.length) ? false : (t2.push(e3), !this.shouldBreakForCountLimit(t2.length));
+    return J.ZonedDateTime.compare(e3, n3) < 0 ? true : this.opts.until && J.ZonedDateTime.compare(e3, this.opts.until) > 0 ? false : i3 && !i3(e3) || r2 && this.isExcluded(e3) ? true : r2 && !r2(e3, t2.length) ? false : (t2.push(e3), !this.shouldBreakForCountLimit(t2.length));
   }
   _allMonthlyByDayOrMonthDay(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = 0, a2 = this.originalDtstart;
-    if (!this.addDtstartIfNeeded(n2, e3)) return this.applyCountLimitAndMergeRDates(n2, e3);
-    let o2 = a2.toPlainDate().with({ day: 1 });
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = 0, a3 = this.originalDtstart;
+    if (!this.addDtstartIfNeeded(n3, e3)) return this.applyCountLimitAndMergeRDates(n3, e3);
+    let o3 = a3.toPlainDate().with({ day: 1 });
     for (; ; ) {
-      if (++i2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let s2 = (t3) => this.processOccurrence(t3, n2, a2, e3, void 0, r2);
-      if (!(this.visitUtcPeriodCandidates(o2, s2, t2 ?? a2, this.opts.until, r2) ?? this.visitPeriodCandidates(this.generateMonthlyDateCandidates(o2), s2, t2 ?? a2, this.opts.until, r2))) break;
+      if (++i3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let s2 = (t3) => this.processOccurrence(t3, n3, a3, e3, void 0, r2);
+      if (!(this.visitUtcPeriodCandidates(o3, s2, t2 ?? a3, this.opts.until, r2) ?? this.visitPeriodCandidates(this.generateMonthlyDateCandidates(o3), s2, t2 ?? a3, this.opts.until, r2))) break;
       try {
-        o2 = o2.add({ months: this.opts.interval });
+        o3 = o3.add({ months: this.opts.interval });
       } catch {
         break;
       }
       if (this.opts.until) {
-        let e4 = this.opts.until.withTimeZone(a2.timeZoneId).withCalendar(a2.calendarId);
-        if (o2.year * 12 + o2.month > e4.year * 12 + e4.month) break;
+        let e4 = this.opts.until.withTimeZone(a3.timeZoneId).withCalendar(a3.calendarId);
+        if (o3.year * 12 + o3.month > e4.year * 12 + e4.month) break;
       }
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   _allWeekly(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = 0, a2 = this.originalDtstart;
-    if (!this.addDtstartIfNeeded(n2, e3)) return this.applyCountLimitAndMergeRDates(n2, e3);
-    let o2 = J, s2 = this.opts.byDay ? [...this.allByDayIsoDays ?? []] : this.opts.byMonthDay && this.opts.byMonthDay.length > 0 ? [...Object.values(o2)] : [a2.dayOfWeek], c2 = o2[$(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (a2.dayOfWeek - c2 + 7) % 7, u2 = a2.toPlainDate().subtract({ days: l2 });
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = 0, a3 = this.originalDtstart;
+    if (!this.addDtstartIfNeeded(n3, e3)) return this.applyCountLimitAndMergeRDates(n3, e3);
+    let o3 = Y, s2 = this.opts.byDay ? [...this.allByDayIsoDays ?? []] : this.opts.byMonthDay && this.opts.byMonthDay.length > 0 ? [...Object.values(o3)] : [a3.dayOfWeek], c4 = o3[Jd(this.opts.wkst || `MO`) ?? `MO`] ?? 1, l2 = (a3.dayOfWeek - c4 + 7) % 7, u3 = a3.toPlainDate().subtract({ days: l2 });
     for (; ; ) {
-      if (++i2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let o3 = s2.map((e4) => {
-        let t3 = (e4 - c2 + 7) % 7;
-        return u2.add({ days: t3 });
+      if (++i3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let o4 = s2.map((e4) => {
+        let t3 = (e4 - c4 + 7) % 7;
+        return u3.add({ days: t3 });
       }).filter((e4) => this.matchesByMonth(e4) && this.matchesByMonthDay(e4));
-      if (!this.visitPeriodCandidates(o3, (t3) => this.processOccurrence(t3, n2, a2, e3, void 0, r2), t2 ?? a2, this.opts.until, r2)) break;
+      if (!this.visitPeriodCandidates(o4, (t3) => this.processOccurrence(t3, n3, a3, e3, void 0, r2), t2 ?? a3, this.opts.until, r2)) break;
       try {
-        u2 = u2.add({ weeks: this.opts.interval });
+        u3 = u3.add({ weeks: this.opts.interval });
       } catch {
         break;
       }
       if (this.opts.until) {
-        let e4 = this.opts.until.withTimeZone(a2.timeZoneId).withCalendar(a2.calendarId);
-        if (q.PlainDate.compare(u2, e4.toPlainDate()) > 0) break;
+        let e4 = this.opts.until.withTimeZone(a3.timeZoneId).withCalendar(a3.calendarId);
+        if (J.PlainDate.compare(u3, e4.toPlainDate()) > 0) break;
       }
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   _allYearlyComplex(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = 0, a2 = this.originalDtstart;
-    if (!this.addDtstartIfNeeded(n2, e3) || this.opts.until && q.ZonedDateTime.compare(this.opts.until, a2) < 0) return this.applyCountLimitAndMergeRDates(n2, e3);
-    let o2 = a2.toPlainDate().with({ month: 1, day: 1 }), s2 = this.opts.until ? this.opts.until.withTimeZone(a2.timeZoneId).withCalendar(a2.calendarId).year + (this.opts.byWeekNo ? 1 : 0) : void 0;
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = 0, a3 = this.originalDtstart;
+    if (!this.addDtstartIfNeeded(n3, e3) || this.opts.until && J.ZonedDateTime.compare(this.opts.until, a3) < 0) return this.applyCountLimitAndMergeRDates(n3, e3);
+    let o3 = a3.toPlainDate().with({ month: 1, day: 1 }), s2 = this.opts.until ? this.opts.until.withTimeZone(a3.timeZoneId).withCalendar(a3.calendarId).year + (this.opts.byWeekNo ? 1 : 0) : void 0;
     for (; ; ) {
-      if (++i2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let c2 = (t3) => this.processOccurrence(t3, n2, a2, e3, void 0, r2);
-      if (!(this.visitUtcPeriodCandidates(o2, c2, t2 ?? a2, this.opts.until, r2) ?? this.visitPeriodCandidates(this.generateYearlyDateCandidates(o2), c2, t2 ?? a2, this.opts.until, r2))) break;
+      if (++i3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let c4 = (t3) => this.processOccurrence(t3, n3, a3, e3, void 0, r2);
+      if (!(this.visitUtcPeriodCandidates(o3, c4, t2 ?? a3, this.opts.until, r2) ?? this.visitPeriodCandidates(this.generateYearlyDateCandidates(o3), c4, t2 ?? a3, this.opts.until, r2))) break;
       let l2 = this.opts.freq === `WEEKLY` ? 1 : this.opts.interval;
       try {
-        o2 = o2.add({ years: l2 });
+        o3 = o3.add({ years: l2 });
       } catch {
         break;
       }
-      if (s2 !== void 0 && o2.year > s2) break;
+      if (s2 !== void 0 && o3.year > s2) break;
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   _allMinutelySecondlyComplex(e3) {
-    let t2 = [], n2 = 0;
+    let t2 = [], n3 = 0;
     if (!this.addDtstartIfNeeded(t2, e3)) return this.applyCountLimitAndMergeRDates(t2, e3);
     let r2 = this.computeFirst();
     for (; ; ) {
-      if (++n2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (this.opts.until && q.ZonedDateTime.compare(r2, this.opts.until) > 0) break;
+      if (++n3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      if (this.opts.until && J.ZonedDateTime.compare(r2, this.opts.until) > 0) break;
       if (this.matchesAll(r2)) {
         if (e3 && this.isExcluded(r2)) {
           r2 = this.nextCandidateSameDate(r2);
@@ -23498,145 +31895,145 @@ var ff = class e2 {
     return this.applyCountLimitAndMergeRDates(t2, e3);
   }
   _allMonthlyByWeekNo(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = 0, a2 = this.originalDtstart;
-    if (!this.addDtstartIfNeeded(n2, e3)) return this.applyCountLimitAndMergeRDates(n2, e3);
-    let o2 = a2, s2 = [...this.opts.byWeekNo].sort((e4, t3) => e4 - t3), c2 = this.opts.interval, l2 = this.opts.until ? this.opts.until.withTimeZone(a2.timeZoneId).withCalendar(a2.calendarId).year + 1 : void 0, u2 = 0, d2 = -1;
-    outer_loop: for (; !this.shouldBreakForCountLimit(n2.length); ) {
-      if (++i2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let f2 = o2.year;
-      if (f2 !== d2 && o2.month >= a2.month) {
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = 0, a3 = this.originalDtstart;
+    if (!this.addDtstartIfNeeded(n3, e3)) return this.applyCountLimitAndMergeRDates(n3, e3);
+    let o3 = a3, s2 = [...this.opts.byWeekNo].sort((e4, t3) => e4 - t3), c4 = this.opts.interval, l2 = this.opts.until ? this.opts.until.withTimeZone(a3.timeZoneId).withCalendar(a3.calendarId).year + 1 : void 0, u3 = 0, d2 = -1;
+    outer_loop: for (; !this.shouldBreakForCountLimit(n3.length); ) {
+      if (++i3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let f2 = o3.year;
+      if (f2 !== d2 && o3.month >= a3.month) {
         d2 = f2;
-        let i3 = s2.flatMap((e4) => this.generateDateCandidatesForWeekInYear(f2, e4));
-        if (!this.visitDateTimeCandidates(i3, 1, (t3) => this.processOccurrence(t3, n2, a2, e3, void 0, r2), t2 ?? a2, this.opts.until, r2)) break outer_loop;
+        let i4 = s2.flatMap((e4) => this.generateDateCandidatesForWeekInYear(f2, e4));
+        if (!this.visitDateTimeCandidates(i4, 1, (t3) => this.processOccurrence(t3, n3, a3, e3, void 0, r2), t2 ?? a3, this.opts.until, r2)) break outer_loop;
       }
-      if (u2 += c2, o2 = a2.add({ months: u2 }), l2 !== void 0 && o2.year > l2) break;
+      if (u3 += c4, o3 = a3.add({ months: u3 }), l2 !== void 0 && o3.year > l2) break;
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   _allMonthlyByYearDay(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = 0, a2 = this.originalDtstart;
-    if (!this.addDtstartIfNeeded(n2, e3)) return this.applyCountLimitAndMergeRDates(n2, e3);
-    let o2 = a2.year, s2 = [...this.opts.byYearDay].sort((e4, t3) => e4 - t3), c2 = this.opts.interval, l2 = a2.year * 12 + a2.month;
-    outer_loop: for (; !this.shouldBreakForCountLimit(n2.length); ) {
-      if (++i2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let u2 = a2.toPlainDate().with({ year: o2, month: 1, day: 1 }), d2 = u2.with({ month: 12, day: 31 }).dayOfYear, f2 = [];
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = 0, a3 = this.originalDtstart;
+    if (!this.addDtstartIfNeeded(n3, e3)) return this.applyCountLimitAndMergeRDates(n3, e3);
+    let o3 = a3.year, s2 = [...this.opts.byYearDay].sort((e4, t3) => e4 - t3), c4 = this.opts.interval, l2 = a3.year * 12 + a3.month;
+    outer_loop: for (; !this.shouldBreakForCountLimit(n3.length); ) {
+      if (++i3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let u3 = a3.toPlainDate().with({ year: o3, month: 1, day: 1 }), d2 = u3.with({ month: 12, day: 31 }).dayOfYear, f2 = [];
       for (let e4 of s2) {
         let t3 = e4 > 0 ? e4 : d2 + e4 + 1;
-        t3 <= 0 || t3 > d2 || f2.push(u2.add({ days: t3 - 1 }));
+        t3 <= 0 || t3 > d2 || f2.push(u3.add({ days: t3 - 1 }));
       }
-      if (!this.visitDateTimeCandidates(f2, 1, (t3) => (t3.year * 12 + t3.month - l2) % c2 !== 0 || !this.matchesByMonth(t3) ? true : this.processOccurrence(t3, n2, a2, e3, void 0, r2), t2 ?? a2, this.opts.until, r2)) break outer_loop;
-      if (o2++, this.opts.until && o2 > this.opts.until.year + 2) break;
+      if (!this.visitDateTimeCandidates(f2, 1, (t3) => (t3.year * 12 + t3.month - l2) % c4 !== 0 || !this.matchesByMonth(t3) ? true : this.processOccurrence(t3, n3, a3, e3, void 0, r2), t2 ?? a3, this.opts.until, r2)) break outer_loop;
+      if (o3++, this.opts.until && o3 > this.opts.until.year + 2) break;
       if (!this.opts.until && this.opts.count) {
-        let e4 = Math.ceil(this.opts.count / (this.opts.byYearDay.length || 1)) * c2 + 5;
-        if (o2 > a2.year + e4) break;
+        let e4 = Math.ceil(this.opts.count / (this.opts.byYearDay.length || 1)) * c4 + 5;
+        if (o3 > a3.year + e4) break;
       }
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   _allDailyMinutelyHourlyWithBySetPos(e3) {
-    let t2 = [], n2 = 0, r2 = this.originalDtstart;
+    let t2 = [], n3 = 0, r2 = this.originalDtstart;
     if (!this.addDtstartIfNeeded(t2, e3)) return this.applyCountLimitAndMergeRDates(t2, e3);
-    let i2, a2;
+    let i3, a3;
     switch (this.opts.freq) {
       case `MINUTELY`:
-        i2 = r2.with({ second: 0, microsecond: 0, nanosecond: 0 }), a2 = { minutes: this.opts.interval };
+        i3 = r2.with({ second: 0, microsecond: 0, nanosecond: 0 }), a3 = { minutes: this.opts.interval };
         break;
       case `HOURLY`:
-        i2 = r2.with({ minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), a2 = { hours: this.opts.interval };
+        i3 = r2.with({ minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), a3 = { hours: this.opts.interval };
         break;
       case `DAILY`:
-        i2 = r2.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), a2 = { days: this.opts.interval };
+        i3 = r2.with({ hour: 0, minute: 0, second: 0, microsecond: 0, nanosecond: 0 }), a3 = { days: this.opts.interval };
         break;
       default:
         return this.applyCountLimitAndMergeRDates(t2, e3);
     }
     for (; ; ) {
-      if (++n2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let o2 = this.expandByTime(i2);
-      o2 = o2.filter((e4) => this.matchesAll(e4)), o2 = this.applyBySetPos(o2);
-      let { shouldBreak: s2 } = this.processOccurrences(o2, t2, r2, e3);
-      if (s2 || (i2 = i2.add(a2), this.opts.until && q.ZonedDateTime.compare(i2, this.opts.until) > 0)) break;
+      if (++n3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      let o3 = this.expandByTime(i3);
+      o3 = o3.filter((e4) => this.matchesAll(e4)), o3 = this.applyBySetPos(o3);
+      let { shouldBreak: s2 } = this.processOccurrences(o3, t2, r2, e3);
+      if (s2 || (i3 = i3.add(a3), this.opts.until && J.ZonedDateTime.compare(i3, this.opts.until) > 0)) break;
     }
     return this.applyCountLimitAndMergeRDates(t2, e3);
   }
   _allFallback(e3) {
-    let t2 = [], n2 = 0, r2 = this.computeFirst();
-    if (this.includeDtstart && q.ZonedDateTime.compare(r2, this.originalDtstart) > 0 && !(e3 && this.isExcluded(this.originalDtstart)) && (e3 && !e3(this.originalDtstart, t2.length) || (t2.push(this.originalDtstart), this.shouldBreakForCountLimit(t2.length)))) return this.applyCountLimitAndMergeRDates(t2, e3);
+    let t2 = [], n3 = 0, r2 = this.computeFirst();
+    if (this.includeDtstart && J.ZonedDateTime.compare(r2, this.originalDtstart) > 0 && !(e3 && this.isExcluded(this.originalDtstart)) && (e3 && !e3(this.originalDtstart, t2.length) || (t2.push(this.originalDtstart), this.shouldBreakForCountLimit(t2.length)))) return this.applyCountLimitAndMergeRDates(t2, e3);
     for (; ; ) {
-      if (++n2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      if (this.opts.until && q.ZonedDateTime.compare(r2, this.opts.until) > 0 || this.matchesAll(r2) && !(e3 && this.isExcluded(r2)) && (e3 && !e3(r2, t2.length) || (t2.push(r2), this.shouldBreakForCountLimit(t2.length)))) break;
+      if (++n3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+      if (this.opts.until && J.ZonedDateTime.compare(r2, this.opts.until) > 0 || this.matchesAll(r2) && !(e3 && this.isExcluded(r2)) && (e3 && !e3(r2, t2.length) || (t2.push(r2), this.shouldBreakForCountLimit(t2.length)))) break;
       r2 = this.nextCandidateSameDate(r2);
     }
     return this.applyCountLimitAndMergeRDates(t2, e3);
   }
   _allSubDailyPeriods(e3) {
-    let t2 = [], n2 = this.createCandidateWorkBudget(), r2 = this.originalDtstart;
+    let t2 = [], n3 = this.createCandidateWorkBudget(), r2 = this.originalDtstart;
     if (!this.addDtstartIfNeeded(t2, e3)) return this.applyCountLimitAndMergeRDates(t2, e3);
-    let { freq: i2, byHour: a2, byMinute: o2, bySecond: s2, bySetPos: c2 } = this.opts, l2 = r2.timeZoneId, u2 = r2.calendarId, d2 = vd(l2), f2 = i2 === `HOURLY` ? Nd : i2 === `MINUTELY` ? Md : jd, p2 = f2 * BigInt(this.opts.interval), m2 = r2.epochNanoseconds, h2 = this.opts.until?.epochNanoseconds, g2 = i2 === `HOURLY` && this.opts.interval === 1, _2 = i2 === `HOURLY` ? void 0 : o2, v2 = i2 === `SECONDLY` ? s2 : void 0, ee2 = i2 === `HOURLY` ? o2 : void 0, te2 = i2 === `SECONDLY` ? void 0 : s2, ne2 = BigInt(r2.millisecond * 1e6 + r2.microsecond * 1e3 + r2.nanosecond), re2 = (e4) => Number(Hd(e4, X)), ie2 = (e4, t3) => {
-      let n3 = d2.nextTransitionAfter(re2(e4), Number(Ud(t3, X)));
-      if (n3 === void 0) return;
-      let r3 = BigInt(n3) * X;
+    let { freq: i3, byHour: a3, byMinute: o3, bySecond: s2, bySetPos: c4 } = this.opts, l2 = r2.timeZoneId, u3 = r2.calendarId, d2 = _d(l2), f2 = i3 === `HOURLY` ? Md : i3 === `MINUTELY` ? jd : Ad, p2 = f2 * BigInt(this.opts.interval), m2 = r2.epochNanoseconds, h3 = this.opts.until?.epochNanoseconds, g2 = i3 === `HOURLY` && this.opts.interval === 1, _2 = i3 === `HOURLY` ? void 0 : o3, v2 = i3 === `SECONDLY` ? s2 : void 0, ee2 = i3 === `HOURLY` ? o3 : void 0, te2 = i3 === `SECONDLY` ? void 0 : s2, ne2 = BigInt(r2.millisecond * 1e6 + r2.microsecond * 1e3 + r2.nanosecond), re2 = (e4) => Number(Vd(e4, Z)), ie2 = (e4, t3) => {
+      let n4 = d2.nextTransitionAfter(re2(e4), Number(Hd(t3, Z)));
+      if (n4 === void 0) return;
+      let r3 = BigInt(n4) * Z;
       return r3 > e4 && r3 <= t3 ? r3 : void 0;
     }, y2, b2 = (e4) => {
-      if (ld || l2 === `UTC`) return new q.ZonedDateTime(e4, l2, u2);
-      y2 ??= new q.ZonedDateTime(e4, l2, u2);
-      let t3 = e4 - y2.epochNanoseconds, n3 = Hd(t3, X);
-      return y2.add({ milliseconds: Number(n3), nanoseconds: Number(t3 - n3 * X) });
+      if (cd || l2 === `UTC`) return new J.ZonedDateTime(e4, l2, u3);
+      y2 ??= new J.ZonedDateTime(e4, l2, u3);
+      let t3 = e4 - y2.epochNanoseconds, n4 = Vd(t3, Z);
+      return y2.add({ milliseconds: Number(n4), nanoseconds: Number(t3 - n4 * Z) });
     }, x2 = (e4) => e4.toZonedDateTime(l2).epochNanoseconds, ae2 = (e4, t3) => ie2(e4, e4 + t3 - 1n) ?? e4 + t3, oe2, se2, ce2 = false, le2 = 0n, ue2 = 0;
     for (; ; ) {
       if (++ue2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-      let i3 = m2 + le2 * p2;
-      if (h2 !== void 0 && i3 - 2n * f2 > h2) break;
-      let o3 = re2(i3), s3 = o3 + d2.offsetMsAt(o3), l3 = Math.floor(s3 / Y), y3 = s3 - l3 * Y, de2 = Math.floor(y3 / Dd), fe2 = Math.floor(y3 / Ed) % 60, pe2 = Math.floor(y3 / Td) % 60;
+      let i4 = m2 + le2 * p2;
+      if (h3 !== void 0 && i4 - 2n * f2 > h3) break;
+      let o4 = re2(i4), s3 = o4 + d2.offsetMsAt(o4), l3 = Math.floor(s3 / X), y3 = s3 - l3 * X, de2 = Math.floor(y3 / Ed), fe2 = Math.floor(y3 / Td) % 60, pe2 = Math.floor(y3 / wd) % 60;
       if (g2 && le2 > 0n) {
-        let e4 = i3 - Nd;
-        if (ie2(e4, i3) !== void 0) {
-          let t3 = re2(e4), n3 = t3 + d2.offsetMsAt(t3);
-          if (Math.floor(n3 / Dd) === Math.floor(s3 / Dd)) {
+        let e4 = i4 - Md;
+        if (ie2(e4, i4) !== void 0) {
+          let t3 = re2(e4), n4 = t3 + d2.offsetMsAt(t3);
+          if (Math.floor(n4 / Ed) === Math.floor(s3 / Ed)) {
             le2 += 1n;
             continue;
           }
         }
       }
       if (l3 !== oe2) {
-        let { year: e4, month: t3 } = qd(l3);
-        oe2 = l3, se2 = new q.PlainDate(e4, t3, l3 - Kd(e4, t3, 1) + 1, u2), ce2 = this.matchesSubDailyDate(se2);
+        let { year: e4, month: t3 } = Kd(l3);
+        oe2 = l3, se2 = new J.PlainDate(e4, t3, l3 - Gd(e4, t3, 1) + 1, u3), ce2 = this.matchesSubDailyDate(se2);
       }
       let S2;
       if (!ce2) S2 = x2(this.nextSubDailyDateCandidate(se2));
-      else if (a2 && !a2.includes(de2)) {
-        let e4 = a2.find((e5) => e5 > de2) ?? 24, t3 = BigInt((fe2 * 60 + pe2) * 1e3) * X + ne2;
-        S2 = ae2(i3, BigInt(e4 - de2) * Nd - t3);
+      else if (a3 && !a3.includes(de2)) {
+        let e4 = a3.find((e5) => e5 > de2) ?? 24, t3 = BigInt((fe2 * 60 + pe2) * 1e3) * Z + ne2;
+        S2 = ae2(i4, BigInt(e4 - de2) * Md - t3);
       } else if (_2 && !_2.includes(fe2)) {
-        let e4 = _2.find((e5) => e5 > fe2) ?? 60, t3 = BigInt(pe2 * 1e3) * X + ne2;
-        S2 = ae2(i3, BigInt(e4 - fe2) * Md - t3);
+        let e4 = _2.find((e5) => e5 > fe2) ?? 60, t3 = BigInt(pe2 * 1e3) * Z + ne2;
+        S2 = ae2(i4, BigInt(e4 - fe2) * jd - t3);
       } else if (v2 && !v2.includes(pe2)) {
         let e4 = v2.find((e5) => e5 > pe2) ?? 60;
-        S2 = ae2(i3, BigInt(e4 - pe2) * jd - ne2);
+        S2 = ae2(i4, BigInt(e4 - pe2) * Ad - ne2);
       }
       if (S2 !== void 0) {
-        if (h2 !== void 0 && S2 > h2) break;
-        let e4 = S2 - m2, t3 = e4 <= 0n ? 0n : Ud(e4, p2);
+        if (h3 !== void 0 && S2 > h3) break;
+        let e4 = S2 - m2, t3 = e4 <= 0n ? 0n : Hd(e4, p2);
         le2 = t3 > le2 ? t3 : le2 + 1n;
         continue;
       }
       let me2 = [], he2;
       for (let e4 of ee2 ?? [fe2]) for (let t3 of te2 ?? [pe2]) {
-        this.recordCandidateEvaluation(n2);
-        let r3 = BigInt((e4 - fe2) * 60 + (t3 - pe2)) * jd, a3 = i3 + r3;
-        if (r3 === 0n || ie2(r3 < 0n ? a3 : i3, r3 < 0n ? i3 : a3) === void 0) {
-          me2.push(a3);
+        this.recordCandidateEvaluation(n3);
+        let r3 = BigInt((e4 - fe2) * 60 + (t3 - pe2)) * Ad, a4 = i4 + r3;
+        if (r3 === 0n || ie2(r3 < 0n ? a4 : i4, r3 < 0n ? i4 : a4) === void 0) {
+          me2.push(a4);
           continue;
         }
-        he2 ??= b2(i3);
-        let o4 = he2.with({ minute: e4, second: t3 });
-        o4.hour === de2 && o4.minute === e4 && o4.second === t3 && me2.push(o4.epochNanoseconds);
+        he2 ??= b2(i4);
+        let o5 = he2.with({ minute: e4, second: t3 });
+        o5.hour === de2 && o5.minute === e4 && o5.second === t3 && me2.push(o5.epochNanoseconds);
       }
       me2.sort((e4, t3) => e4 < t3 ? -1 : e4 > t3 ? 1 : 0);
-      let C2 = c2?.length ? this.applyBySetPosToSortedList(me2).sort((e4, t3) => e4 < t3 ? -1 : e4 > t3 ? 1 : 0) : me2;
-      for (let i4 = 0; i4 < C2.length; i4++) {
-        let a3 = C2[i4];
-        if (!(a3 < m2 || i4 > 0 && a3 === C2[i4 - 1]) && !this.processOccurrence(b2(a3), t2, r2, e3, void 0, n2)) return this.applyCountLimitAndMergeRDates(t2, e3);
+      let C2 = c4?.length ? this.applyBySetPosToSortedList(me2).sort((e4, t3) => e4 < t3 ? -1 : e4 > t3 ? 1 : 0) : me2;
+      for (let i5 = 0; i5 < C2.length; i5++) {
+        let a4 = C2[i5];
+        if (!(a4 < m2 || i5 > 0 && a4 === C2[i5 - 1]) && !this.processOccurrence(b2(a4), t2, r2, e3, void 0, n3)) return this.applyCountLimitAndMergeRDates(t2, e3);
       }
       le2 += 1n;
     }
@@ -23648,17 +32045,17 @@ var ff = class e2 {
   nextSubDailyDateCandidate(e3) {
     let t2 = this.numericByMonths;
     if (t2?.length && !t2.includes(e3.month)) {
-      let n2 = [...t2].sort((e4, t3) => e4 - t3), r2 = n2.find((t3) => t3 > e3.month);
-      return r2 === void 0 ? e3.with({ month: 1, day: 1 }).add({ years: 1 }).with({ month: n2[0] }) : e3.with({ month: r2, day: 1 });
+      let n3 = [...t2].sort((e4, t3) => e4 - t3), r2 = n3.find((t3) => t3 > e3.month);
+      return r2 === void 0 ? e3.with({ month: 1, day: 1 }).add({ years: 1 }).with({ month: n3[0] }) : e3.with({ month: r2, day: 1 });
     }
     if (!this.matchesByWeekNo(e3)) return e3.add({ days: 8 - e3.dayOfWeek });
     if (!this.matchesByYearDay(e3)) {
-      let t3 = e3.daysInYear, n2 = this.lastByYearDay(e3), r2 = this.opts.byYearDay.map((e4) => e4 > 0 ? e4 : n2 + e4 + 1).filter((n3) => n3 > e3.dayOfYear && n3 <= t3);
+      let t3 = e3.daysInYear, n3 = this.lastByYearDay(e3), r2 = this.opts.byYearDay.map((e4) => e4 > 0 ? e4 : n3 + e4 + 1).filter((n4) => n4 > e3.dayOfYear && n4 <= t3);
       return r2.length ? e3.add({ days: Math.min(...r2) - e3.dayOfYear }) : e3.with({ month: 1, day: 1 }).add({ years: 1 });
     }
     if (!this.matchesByMonthDay(e3)) {
-      let t3 = e3.daysInMonth, n2 = this.opts.byMonthDay.map((e4) => e4 > 0 ? e4 : t3 + e4 + 1).filter((n3) => n3 > e3.day && n3 <= t3);
-      return n2.length ? e3.with({ day: Math.min(...n2) }) : e3.with({ day: 1 }).add({ months: 1 });
+      let t3 = e3.daysInMonth, n3 = this.opts.byMonthDay.map((e4) => e4 > 0 ? e4 : t3 + e4 + 1).filter((n4) => n4 > e3.day && n4 <= t3);
+      return n3.length ? e3.with({ day: Math.min(...n3) }) : e3.with({ day: 1 }).add({ months: 1 });
     }
     if (!this.hasOrdinalByDay && this.simpleByDayIsoDays?.length) {
       let t3 = this.simpleByDayIsoDays.map((t4) => (t4 - e3.dayOfWeek + 6) % 7 + 1);
@@ -23667,44 +32064,44 @@ var ff = class e2 {
     return e3.add({ days: 1 });
   }
   _allCalendarPeriods(e3, t2) {
-    let n2 = [], r2 = this.createCandidateWorkBudget(), i2 = this.originalDtstart, { freq: a2, interval: o2 = 1 } = this.opts, s2 = i2.toPlainDate(), c2 = this.opts.until?.withTimeZone(i2.timeZoneId).withCalendar(i2.calendarId).toPlainDate(), l2 = a2 === `DAILY` ? s2 : s2.with({ day: 1 });
-    a2 === `YEARLY` && (l2 = l2.with({ month: 1 }));
-    let u2 = a2 === `YEARLY` ? { years: o2 } : a2 === `MONTHLY` ? { months: o2 } : { days: o2 };
-    if (!this.addDtstartIfNeeded(n2, e3)) return this.applyCountLimitAndMergeRDates(n2, e3);
-    if (a2 === `DAILY` && this.simpleByDayIsoDays?.length) {
-      let t3 = this.findFirstMatchingDailyStep(l2.dayOfWeek, o2, this.simpleByDayIsoDays);
-      if (t3 === null) return this.applyCountLimitAndMergeRDates(n2, e3);
-      l2 = l2.add({ days: t3 * o2 });
+    let n3 = [], r2 = this.createCandidateWorkBudget(), i3 = this.originalDtstart, { freq: a3, interval: o3 = 1 } = this.opts, s2 = i3.toPlainDate(), c4 = this.opts.until?.withTimeZone(i3.timeZoneId).withCalendar(i3.calendarId).toPlainDate(), l2 = a3 === `DAILY` ? s2 : s2.with({ day: 1 });
+    a3 === `YEARLY` && (l2 = l2.with({ month: 1 }));
+    let u3 = a3 === `YEARLY` ? { years: o3 } : a3 === `MONTHLY` ? { months: o3 } : { days: o3 };
+    if (!this.addDtstartIfNeeded(n3, e3)) return this.applyCountLimitAndMergeRDates(n3, e3);
+    if (a3 === `DAILY` && this.simpleByDayIsoDays?.length) {
+      let t3 = this.findFirstMatchingDailyStep(l2.dayOfWeek, o3, this.simpleByDayIsoDays);
+      if (t3 === null) return this.applyCountLimitAndMergeRDates(n3, e3);
+      l2 = l2.add({ days: t3 * o3 });
     }
-    for (let o3 = 0; !(c2 && q.PlainDate.compare(l2, c2) > 0); o3++) {
-      if (o3 >= this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+    for (let o4 = 0; !(c4 && J.PlainDate.compare(l2, c4) > 0); o4++) {
+      if (o4 >= this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
       let s3 = [];
-      if (a2 === `DAILY`) this.matchesByMonth(l2) && this.matchesByMonthDay(l2) && this.matchesByDay(l2) && this.matchesByYearDay(l2) && this.matchesByWeekNo(l2) && s3.push(l2);
+      if (a3 === `DAILY`) this.matchesByMonth(l2) && this.matchesByMonthDay(l2) && this.matchesByDay(l2) && this.matchesByYearDay(l2) && this.matchesByWeekNo(l2) && s3.push(l2);
       else {
-        let e4 = a2 === `YEARLY` ? this.opts.byMonth ?? [i2.monthCode] : [l2.month];
+        let e4 = a3 === `YEARLY` ? this.opts.byMonth ?? [i3.monthCode] : [l2.month];
         for (let t3 of e4) {
-          if (a2 === `MONTHLY` && !this.matchesByMonth(l2)) continue;
+          if (a3 === `MONTHLY` && !this.matchesByMonth(l2)) continue;
           let e5;
           try {
             e5 = l2.with(typeof t3 == `number` ? { month: t3 } : { monthCode: t3 }, { overflow: `reject` });
           } catch {
             continue;
           }
-          let n3 = this.applySkipForDay(i2.calendarId, l2.year, e5, i2.day);
-          n3 && s3.push(n3);
+          let n4 = this.applySkipForDay(i3.calendarId, l2.year, e5, i3.day);
+          n4 && s3.push(n4);
         }
       }
-      if (!this.visitPeriodCandidates(s3, (t3) => this.processOccurrence(t3, n2, i2, e3, void 0, r2), t2 ?? i2, this.opts.until, r2)) break;
-      l2 = l2.add(u2);
+      if (!this.visitPeriodCandidates(s3, (t3) => this.processOccurrence(t3, n3, i3, e3, void 0, r2), t2 ?? i3, this.opts.until, r2)) break;
+      l2 = l2.add(u3);
     }
-    return this.applyCountLimitAndMergeRDates(n2, e3);
+    return this.applyCountLimitAndMergeRDates(n3, e3);
   }
   all(e3) {
     if (e3) {
       let t2 = [];
-      return this.allInternal((n2, r2) => {
-        let i2 = this.toPublicDate(n2);
-        return e3(i2, r2) ? (t2.push(i2), true) : false;
+      return this.allInternal((n3, r2) => {
+        let i3 = this.toPublicDate(n3);
+        return e3(i3, r2) ? (t2.push(i3), true) : false;
       }), t2;
     }
     return !e3 && this.opts.cache !== false ? (this.allResultCache ||= this.allInternal(), this.publicAllResultCache ||= this.toPublicDates(this.allResultCache), this.publicAllResultCache.slice()) : this.toPublicDates(this.allInternal());
@@ -23713,7 +32110,7 @@ var ff = class e2 {
     if (this.opts.count === void 0 && !this.opts.until && !e3) throw Error(`all() requires iterator when no COUNT/UNTIL`);
     if (e3 && (this.opts.rDate || this.opts.exDate)) return this.iterateRecurrenceSet(e3);
     if (this.opts.count === 0) return this.applyCountLimitAndMergeRDates([], e3);
-    if (this.opts.until && q.ZonedDateTime.compare(this.opts.until, this.originalDtstart) < 0) {
+    if (this.opts.until && J.ZonedDateTime.compare(this.opts.until, this.originalDtstart) < 0) {
       let t3 = [];
       return this.addDtstartIfNeeded(t3, e3), this.applyCountLimitAndMergeRDates(t3, e3);
     }
@@ -23722,21 +32119,21 @@ var ff = class e2 {
       let t3 = [];
       return this.addDtstartIfNeeded(t3, e3), this.applyCountLimitAndMergeRDates(t3, e3);
     }
-    let n2 = this.allUtcFastPath(e3, t2);
-    if (n2) return this.opts.rDate || this.opts.exDate ? this.applyCountLimitAndMergeRDates(n2) : n2;
+    let n3 = this.allUtcFastPath(e3, t2);
+    if (n3) return this.opts.rDate || this.opts.exDate ? this.applyCountLimitAndMergeRDates(n3) : n3;
     let r2 = this.allTzEpochFastPath(e3, t2);
     return r2 ? this.opts.rDate || this.opts.exDate ? this.applyCountLimitAndMergeRDates(r2) : r2 : this.opts.freq === `DAILY` || [`MONTHLY`, `YEARLY`].includes(this.opts.freq) && !this.opts.byDay && !this.opts.byMonthDay && !this.opts.byYearDay && !this.opts.byWeekNo ? this._allCalendarPeriods(e3, t2) : this.opts.freq === `MONTHLY` && (this.opts.byDay || this.opts.byMonthDay) && !this.opts.byWeekNo ? this._allMonthlyByDayOrMonthDay(e3, t2) : this.opts.freq === `WEEKLY` && !(this.opts.byYearDay && this.opts.byYearDay.length > 0) && !(this.opts.byWeekNo && this.opts.byWeekNo.length > 0) ? this._allWeekly(e3, t2) : this.opts.freq === `YEARLY` && (this.opts.byDay || this.opts.byMonthDay || this.opts.byYearDay || this.opts.byWeekNo) || this.opts.freq === `WEEKLY` && this.opts.byYearDay && this.opts.byYearDay.length > 0 || this.opts.freq === `WEEKLY` && this.opts.byWeekNo && this.opts.byWeekNo.length > 0 ? this._allYearlyComplex(e3, t2) : [`HOURLY`, `MINUTELY`, `SECONDLY`].includes(this.opts.freq) && !this.opts.rscale && (this.opts.byMonth || this.opts.byWeekNo || this.opts.byYearDay || this.opts.byMonthDay || this.opts.byDay || this.opts.byHour || this.opts.byMinute || this.opts.bySecond || this.opts.bySetPos) ? this._allSubDailyPeriods(e3) : (this.opts.freq === `MINUTELY` || this.opts.freq === `SECONDLY`) && (this.opts.byMonth || this.opts.byWeekNo || this.opts.byYearDay || this.opts.byMonthDay || this.opts.byDay) ? this._allMinutelySecondlyComplex(e3) : this.opts.freq === `MONTHLY` && this.opts.byWeekNo && this.opts.byWeekNo.length > 0 ? this._allMonthlyByWeekNo(e3, t2) : this.opts.freq === `MONTHLY` && this.opts.byYearDay && this.opts.byYearDay.length > 0 && !this.opts.byDay && !this.opts.byMonthDay ? this._allMonthlyByYearDay(e3, t2) : (this.opts.freq === `MINUTELY` || this.opts.freq === `HOURLY`) && this.opts.bySetPos ? this._allDailyMinutelyHourlyWithBySetPos(e3) : this._allFallback(e3);
   }
   mergeAndDeduplicateRDates(e3) {
     this.opts.rDate && e3.push(...this.opts.rDate);
-    let t2 = e3.map((e4) => e4.epochNanoseconds), n2 = true;
+    let t2 = e3.map((e4) => e4.epochNanoseconds), n3 = true;
     for (let e4 = 1; e4 < t2.length; e4++) if (t2[e4 - 1] > t2[e4]) {
-      n2 = false;
+      n3 = false;
       break;
     }
-    n2 || (e3 = e3.map((e4, t3) => t3).sort((e4, n3) => t2[e4] < t2[n3] ? -1 : t2[e4] > t2[n3] ? 1 : 0).map((t3) => e3[t3]), t2.sort((e4, t3) => e4 < t3 ? -1 : e4 > t3 ? 1 : 0));
+    n3 || (e3 = e3.map((e4, t3) => t3).sort((e4, n4) => t2[e4] < t2[n4] ? -1 : t2[e4] > t2[n4] ? 1 : 0).map((t3) => e3[t3]), t2.sort((e4, t3) => e4 < t3 ? -1 : e4 > t3 ? 1 : 0));
     let r2 = [];
-    for (let n3 = 0; n3 < e3.length; n3++) (n3 === 0 || t2[n3] !== t2[n3 - 1]) && r2.push(e3[n3]);
+    for (let n4 = 0; n4 < e3.length; n4++) (n4 === 0 || t2[n4] !== t2[n4 - 1]) && r2.push(e3[n4]);
     return r2;
   }
   isExcluded(e3) {
@@ -23747,15 +32144,15 @@ var ff = class e2 {
   }
   getNumericRDates() {
     if (this.numericRDatesCache) return this.numericRDatesCache;
-    let e3 = [...this.opts.rDate ?? []].sort((e4, t3) => e4.epochNanoseconds < t3.epochNanoseconds ? -1 : e4.epochNanoseconds > t3.epochNanoseconds ? 1 : 0), t2 = [], n2;
-    for (let r2 of e3) r2.epochNanoseconds !== n2 && (n2 = r2.epochNanoseconds, this.isExcludedEpoch(n2) || t2.push(r2));
+    let e3 = [...this.opts.rDate ?? []].sort((e4, t3) => e4.epochNanoseconds < t3.epochNanoseconds ? -1 : e4.epochNanoseconds > t3.epochNanoseconds ? 1 : 0), t2 = [], n3;
+    for (let r2 of e3) r2.epochNanoseconds !== n3 && (n3 = r2.epochNanoseconds, this.isExcludedEpoch(n3) || t2.push(r2));
     return this.numericRDatesCache = t2;
   }
   numericRDateLowerBound(e3, t2) {
-    let n2 = this.getNumericRDates(), r2 = 0, i2 = n2.length;
-    for (; r2 < i2; ) {
-      let a2 = r2 + Math.floor((i2 - r2) / 2), o2 = n2[a2].epochNanoseconds;
-      (t2 ? o2 > e3 : o2 >= e3) ? i2 = a2 : r2 = a2 + 1;
+    let n3 = this.getNumericRDates(), r2 = 0, i3 = n3.length;
+    for (; r2 < i3; ) {
+      let a3 = r2 + Math.floor((i3 - r2) / 2), o3 = n3[a3].epochNanoseconds;
+      (t2 ? o3 > e3 : o3 >= e3) ? i3 = a3 : r2 = a3 + 1;
     }
     return r2;
   }
@@ -23763,41 +32160,41 @@ var ff = class e2 {
     return !this.opts.exDate || this.opts.exDate.length === 0 ? e3 : e3.filter((e4) => !this.isExcluded(e4));
   }
   applyCountLimitAndMergeRDates(e3, t2) {
-    let n2 = this.opts.count === void 0 ? e3 : e3.slice(0, Math.max(this.opts.count, 0)), r2 = this.mergeAndDeduplicateRDates(n2), i2 = this.excludeExDates(r2);
-    return !t2 || !this.opts.rDate && !this.opts.exDate ? i2 : this.applyIterator(i2, t2);
+    let n3 = this.opts.count === void 0 ? e3 : e3.slice(0, Math.max(this.opts.count, 0)), r2 = this.mergeAndDeduplicateRDates(n3), i3 = this.excludeExDates(r2);
+    return !t2 || !this.opts.rDate && !this.opts.exDate ? i3 : this.applyIterator(i3, t2);
   }
   iterateRecurrenceSet(t2) {
-    let n2 = [], r2 = [...this.opts.rDate ?? []].sort((e3, t3) => q.ZonedDateTime.compare(e3, t3)), i2 = 0, a2, o2 = false, s2 = (e3) => {
+    let n3 = [], r2 = [...this.opts.rDate ?? []].sort((e3, t3) => J.ZonedDateTime.compare(e3, t3)), i3 = 0, a3, o3 = false, s2 = (e3) => {
       let r3 = e3.epochNanoseconds;
-      return a2 === r3 || (a2 = r3, this.isExcluded(e3)) ? true : t2(e3, n2.length) ? (n2.push(e3), true) : (o2 = true, false);
-    }, c2 = (e3) => {
-      for (; i2 < r2.length && r2[i2].epochNanoseconds < e3; ) if (!s2(r2[i2++])) return false;
+      return a3 === r3 || (a3 = r3, this.isExcluded(e3)) ? true : t2(e3, n3.length) ? (n3.push(e3), true) : (o3 = true, false);
+    }, c4 = (e3) => {
+      for (; i3 < r2.length && r2[i3].epochNanoseconds < e3; ) if (!s2(r2[i3++])) return false;
       return true;
     }, l2 = (e3) => {
-      if (!c2(e3.epochNanoseconds) || !s2(e3)) return false;
-      for (; i2 < r2.length && r2[i2].epochNanoseconds === e3.epochNanoseconds; ) i2++;
+      if (!c4(e3.epochNanoseconds) || !s2(e3)) return false;
+      for (; i3 < r2.length && r2[i3].epochNanoseconds === e3.epochNanoseconds; ) i3++;
       return true;
     };
-    for ((this.opts.count === void 0 || this.opts.count > 0) && new e2({ ...this.cloneOptions(), rDate: void 0, exDate: void 0, cache: false }).allInternal(l2); !o2 && i2 < r2.length && s2(r2[i2++]); ) ;
-    return n2;
+    for ((this.opts.count === void 0 || this.opts.count > 0) && new e2({ ...this.cloneOptions(), rDate: void 0, exDate: void 0, cache: false }).allInternal(l2); !o3 && i3 < r2.length && s2(r2[i3++]); ) ;
+    return n3;
   }
   applyIterator(e3, t2) {
-    let n2 = [];
+    let n3 = [];
     for (let r2 of e3) {
-      if (!t2(r2, n2.length)) break;
-      n2.push(r2);
+      if (!t2(r2, n3.length)) break;
+      n3.push(r2);
     }
-    return n2;
+    return n3;
   }
   shouldBreakForCountLimit(e3) {
     return this.opts.count === void 0 ? false : e3 >= this.opts.count;
   }
   hasTimeOfDayBetween(e3, t2) {
-    if (q.PlainTime.compare(e3, t2) >= 0) return false;
-    let n2 = this.originalDtstart, r2 = this.opts.byHour ?? [n2.hour], i2 = this.opts.byMinute ?? [n2.minute], a2 = this.opts.bySecond ?? [n2.second];
-    for (let o2 of r2) for (let r3 of i2) for (let i3 of a2) {
-      let a3 = q.PlainTime.from({ hour: o2, minute: r3, second: i3, millisecond: n2.millisecond, microsecond: n2.microsecond, nanosecond: n2.nanosecond });
-      if (q.PlainTime.compare(a3, e3) >= 0 && q.PlainTime.compare(a3, t2) < 0) return true;
+    if (J.PlainTime.compare(e3, t2) >= 0) return false;
+    let n3 = this.originalDtstart, r2 = this.opts.byHour ?? [n3.hour], i3 = this.opts.byMinute ?? [n3.minute], a3 = this.opts.bySecond ?? [n3.second];
+    for (let o3 of r2) for (let r3 of i3) for (let i4 of a3) {
+      let a4 = J.PlainTime.from({ hour: o3, minute: r3, second: i4, millisecond: n3.millisecond, microsecond: n3.microsecond, nanosecond: n3.nanosecond });
+      if (J.PlainTime.compare(a4, e3) >= 0 && J.PlainTime.compare(a4, t2) < 0) return true;
     }
     return false;
   }
@@ -23808,243 +32205,243 @@ var ff = class e2 {
     return e3.count < e3.maximumCount ? e3.select(e3.count) : e3.count > 0 ? e3.select(e3.count - 1) : null;
   }
   tryNumericNext(e3, t2) {
-    let n2 = this.getNumericQueryPlan();
-    if (!n2) return { handled: false };
-    let r2 = n2.lowerBound(e3, !t2);
+    let n3 = this.getNumericQueryPlan();
+    if (!n3) return { handled: false };
+    let r2 = n3.lowerBound(e3, !t2);
     if (!this.opts.rDate && !this.opts.exDate) {
-      if (r2 >= n2.count) return this.assertNumericCandidateReachable(this.numericExhaustionCandidate(n2)), { handled: true, value: null };
-      let e4 = n2.select(r2);
+      if (r2 >= n3.count) return this.assertNumericCandidateReachable(this.numericExhaustionCandidate(n3)), { handled: true, value: null };
+      let e4 = n3.select(r2);
       return e4 ? (this.assertNumericCandidateReachable(e4), { handled: true, value: this.zdtFromEpochMs(e4.epochMilliseconds) }) : { handled: false };
     }
-    let i2 = this.getNumericRDates()[this.numericRDateLowerBound(e3, !t2)];
-    for (; r2 < n2.count; ) {
-      let e4 = n2.select(r2);
+    let i3 = this.getNumericRDates()[this.numericRDateLowerBound(e3, !t2)];
+    for (; r2 < n3.count; ) {
+      let e4 = n3.select(r2);
       if (!e4) return { handled: false };
-      let t3 = BigInt(e4.epochMilliseconds) * X;
-      if (this.assertNumericCandidateReachable(e4), i2 && i2.epochNanoseconds < t3) return { handled: true, value: i2 };
+      let t3 = BigInt(e4.epochMilliseconds) * Z;
+      if (this.assertNumericCandidateReachable(e4), i3 && i3.epochNanoseconds < t3) return { handled: true, value: i3 };
       if (!this.isExcludedEpoch(t3)) return { handled: true, value: this.zdtFromEpochMs(e4.epochMilliseconds) };
       r2 += 1;
     }
-    let a2 = this.numericExhaustionCandidate(n2);
-    return this.assertNumericCandidateReachable(a2), { handled: true, value: i2 ?? null };
+    let a3 = this.numericExhaustionCandidate(n3);
+    return this.assertNumericCandidateReachable(a3), { handled: true, value: i3 ?? null };
   }
   tryNumericPrevious(e3, t2) {
-    let n2 = this.getNumericQueryPlan();
-    if (!n2) return { handled: false };
-    let r2 = n2.lowerBound(e3, t2), i2 = r2 < n2.count ? n2.select(r2) : this.numericExhaustionCandidate(n2);
-    this.assertNumericCandidateReachable(i2);
-    let a2 = r2 - 1;
+    let n3 = this.getNumericQueryPlan();
+    if (!n3) return { handled: false };
+    let r2 = n3.lowerBound(e3, t2), i3 = r2 < n3.count ? n3.select(r2) : this.numericExhaustionCandidate(n3);
+    this.assertNumericCandidateReachable(i3);
+    let a3 = r2 - 1;
     if (!this.opts.rDate && !this.opts.exDate) {
-      if (a2 < 0) return { handled: true, value: null };
-      let e4 = n2.select(a2);
+      if (a3 < 0) return { handled: true, value: null };
+      let e4 = n3.select(a3);
       return e4 ? { handled: true, value: this.zdtFromEpochMs(e4.epochMilliseconds) } : { handled: false };
     }
-    let o2 = null;
-    for (; a2 >= 0; ) {
-      let e4 = n2.select(a2);
+    let o3 = null;
+    for (; a3 >= 0; ) {
+      let e4 = n3.select(a3);
       if (!e4) return { handled: false };
-      if (!this.isExcludedEpoch(BigInt(e4.epochMilliseconds) * X)) {
-        o2 = e4;
+      if (!this.isExcludedEpoch(BigInt(e4.epochMilliseconds) * Z)) {
+        o3 = e4;
         break;
       }
-      --a2;
+      --a3;
     }
-    let s2 = this.getNumericRDates(), c2 = this.numericRDateLowerBound(e3, t2) - 1, l2 = c2 >= 0 ? s2[c2] : null;
-    return !o2 || l2 && l2.epochNanoseconds > BigInt(o2.epochMilliseconds) * X ? { handled: true, value: l2 } : { handled: true, value: this.zdtFromEpochMs(o2.epochMilliseconds) };
+    let s2 = this.getNumericRDates(), c4 = this.numericRDateLowerBound(e3, t2) - 1, l2 = c4 >= 0 ? s2[c4] : null;
+    return !o3 || l2 && l2.epochNanoseconds > BigInt(o3.epochMilliseconds) * Z ? { handled: true, value: l2 } : { handled: true, value: this.zdtFromEpochMs(o3.epochMilliseconds) };
   }
-  tryNumericBetween(e3, t2, n2) {
+  tryNumericBetween(e3, t2, n3) {
     if (e3 > t2) return { handled: false };
     let r2 = this.getNumericQueryPlan();
     if (!r2) return { handled: false };
-    let i2 = r2.lowerBound(e3, !n2), a2 = r2.lowerBound(t2, n2), o2 = r2.lowerBound(t2, true), s2 = o2 < r2.count ? r2.select(o2) : this.numericExhaustionCandidate(r2);
-    if (this.assertNumericCandidateReachable(s2), i2 >= a2 && !this.opts.rDate) return { handled: true, value: [] };
-    if (r2.kind !== `fixed-step` && this.assertCandidateBudget(a2 - i2), !this.opts.rDate && !this.opts.exDate) {
-      let e4 = Array(a2 - i2);
-      for (let t3 = i2; t3 < a2; t3++) {
-        let n3 = r2.select(t3);
-        if (!n3) return { handled: false };
-        e4[t3 - i2] = this.zdtFromEpochMs(n3.epochMilliseconds);
+    let i3 = r2.lowerBound(e3, !n3), a3 = r2.lowerBound(t2, n3), o3 = r2.lowerBound(t2, true), s2 = o3 < r2.count ? r2.select(o3) : this.numericExhaustionCandidate(r2);
+    if (this.assertNumericCandidateReachable(s2), i3 >= a3 && !this.opts.rDate) return { handled: true, value: [] };
+    if (r2.kind !== `fixed-step` && this.assertCandidateBudget(a3 - i3), !this.opts.rDate && !this.opts.exDate) {
+      let e4 = Array(a3 - i3);
+      for (let t3 = i3; t3 < a3; t3++) {
+        let n4 = r2.select(t3);
+        if (!n4) return { handled: false };
+        e4[t3 - i3] = this.zdtFromEpochMs(n4.epochMilliseconds);
       }
       return { handled: true, value: e4 };
     }
-    let c2 = [];
-    for (let e4 = i2; e4 < a2; e4++) {
+    let c4 = [];
+    for (let e4 = i3; e4 < a3; e4++) {
       let t3 = r2.select(e4);
       if (!t3) return { handled: false };
-      let n3 = BigInt(t3.epochMilliseconds) * X;
-      this.isExcludedEpoch(n3) || c2.push(this.zdtFromEpochMs(t3.epochMilliseconds));
+      let n4 = BigInt(t3.epochMilliseconds) * Z;
+      this.isExcludedEpoch(n4) || c4.push(this.zdtFromEpochMs(t3.epochMilliseconds));
     }
-    let l2 = this.getNumericRDates(), u2 = this.numericRDateLowerBound(e3, !n2), d2 = this.numericRDateLowerBound(t2, n2), f2 = [], p2 = 0, m2 = u2;
-    for (; p2 < c2.length || m2 < d2; ) {
-      let e4 = c2[p2], t3 = l2[m2];
+    let l2 = this.getNumericRDates(), u3 = this.numericRDateLowerBound(e3, !n3), d2 = this.numericRDateLowerBound(t2, n3), f2 = [], p2 = 0, m2 = u3;
+    for (; p2 < c4.length || m2 < d2; ) {
+      let e4 = c4[p2], t3 = l2[m2];
       !t3 || e4 && e4.epochNanoseconds <= t3.epochNanoseconds ? (f2.push(e4), p2 += 1, t3 && t3.epochNanoseconds === e4.epochNanoseconds && (m2 += 1)) : (f2.push(t3), m2 += 1);
     }
     return { handled: true, value: f2 };
   }
-  periodScanBudget(e3, t2, n2) {
-    let r2 = Math.floor((this.maxIterations - 16) / t2), i2 = Math.floor(this.maxCandidateEvaluations / (e3.candidatesPerPeriod * t2)) - 16;
-    return Math.min(n2, r2, i2);
+  periodScanBudget(e3, t2, n3) {
+    let r2 = Math.floor((this.maxIterations - 16) / t2), i3 = Math.floor(this.maxCandidateEvaluations / (e3.candidatesPerPeriod * t2)) - 16;
+    return Math.min(n3, r2, i3);
   }
   resolvePeriodEpochs(e3, t2) {
     if (e3.rankedPeriodWallSpan && this.tzid !== `UTC`) {
-      let n3 = e3.rankedPeriodWallSpan(t2);
-      if (!n3) return null;
+      let n4 = e3.rankedPeriodWallSpan(t2);
+      if (!n4) return null;
       let r3 = this.getZoneResolver();
-      if (this.timeSlotOffsetsMs.some((e4) => r3.timeOfDayMayHitGap(e4, n3[0] - Y, n3[1] + Y))) return null;
+      if (this.timeSlotOffsetsMs.some((e4) => r3.timeOfDayMayHitGap(e4, n4[0] - X, n4[1] + X))) return null;
     }
-    let n2 = e3.wallsForPeriod(t2);
-    if (!n2) return null;
-    let r2 = Array(n2.length);
-    for (let e4 = 0; e4 < n2.length; e4++) {
-      let t3 = this.resolveNumericWallMilliseconds(n2[e4]);
+    let n3 = e3.wallsForPeriod(t2);
+    if (!n3) return null;
+    let r2 = Array(n3.length);
+    for (let e4 = 0; e4 < n3.length; e4++) {
+      let t3 = this.resolveNumericWallMilliseconds(n3[e4]);
       if (t3 === null) return null;
       r2[e4] = t3;
     }
     return r2;
   }
   isExcludedEpochMilliseconds(e3) {
-    return !!this.opts.exDate?.length && this.isExcludedEpoch(BigInt(e3) * X);
+    return !!this.opts.exDate?.length && this.isExcludedEpoch(BigInt(e3) * Z);
   }
-  periodScanForward(e3, t2, n2, r2 = 1) {
-    let i2 = this.originalDtstart.epochMilliseconds, a2 = this.opts.until?.epochMilliseconds, o2 = Math.max(t2, i2);
-    if (a2 !== void 0 && o2 > a2) return null;
-    let s2 = this.periodScanBudget(e3, r2, Ld), c2 = (e4) => a2 !== void 0 && e4 > a2 ? null : n2 !== void 0 && e4 > n2 ? e4 : this.isExcludedEpochMilliseconds(e4) ? void 0 : e4, l2 = e3.stepMilliseconds;
+  periodScanForward(e3, t2, n3, r2 = 1) {
+    let i3 = this.originalDtstart.epochMilliseconds, a3 = this.opts.until?.epochMilliseconds, o3 = Math.max(t2, i3);
+    if (a3 !== void 0 && o3 > a3) return null;
+    let s2 = this.periodScanBudget(e3, r2, Id), c4 = (e4) => a3 !== void 0 && e4 > a3 ? null : n3 !== void 0 && e4 > n3 ? e4 : this.isExcludedEpochMilliseconds(e4) ? void 0 : e4, l2 = e3.stepMilliseconds;
     if (l2 !== void 0) {
-      let e4 = i2 + Math.ceil((o2 - i2) / l2) * l2;
-      e4 < o2 ? e4 += l2 : e4 - l2 >= o2 && (e4 -= l2);
+      let e4 = i3 + Math.ceil((o3 - i3) / l2) * l2;
+      e4 < o3 ? e4 += l2 : e4 - l2 >= o3 && (e4 -= l2);
       for (let t3 = 0; t3 < s2; t3++, e4 += l2) {
-        if (!Z(e4)) return;
-        let t4 = c2(e4);
+        if (!Q(e4)) return;
+        let t4 = c4(e4);
         if (t4 !== void 0) return t4;
       }
       return;
     }
-    let u2 = Math.max(0, e3.periodOfWall(this.tzid === `UTC` ? o2 : o2 - Y));
-    for (let t3 = 0; t3 < s2; t3++, u2++) {
-      let t4 = this.resolvePeriodEpochs(e3, u2);
+    let u3 = Math.max(0, e3.periodOfWall(this.tzid === `UTC` ? o3 : o3 - X));
+    for (let t3 = 0; t3 < s2; t3++, u3++) {
+      let t4 = this.resolvePeriodEpochs(e3, u3);
       if (!t4) return;
       for (let e4 of t4) {
-        if (e4 < o2) continue;
-        let t5 = c2(e4);
+        if (e4 < o3) continue;
+        let t5 = c4(e4);
         if (t5 !== void 0) return t5;
       }
     }
   }
-  periodScanBackward(e3, t2, n2) {
-    let r2 = this.originalDtstart.epochMilliseconds, i2 = this.opts.until?.epochMilliseconds, a2 = i2 === void 0 ? t2 : Math.min(t2, i2);
-    if (a2 < r2) return null;
-    let o2 = this.periodScanBudget(e3, 8, Ld), s2 = (e4) => e4 < r2 ? null : n2 !== void 0 && e4 < n2 ? e4 : this.isExcludedEpochMilliseconds(e4) ? void 0 : e4, c2 = e3.stepMilliseconds;
-    if (c2 !== void 0) {
-      let e4 = r2 + Math.floor((a2 - r2) / c2) * c2;
-      e4 > a2 ? e4 -= c2 : e4 + c2 <= a2 && (e4 += c2);
-      for (let t3 = 0; t3 < o2; t3++, e4 -= c2) {
+  periodScanBackward(e3, t2, n3) {
+    let r2 = this.originalDtstart.epochMilliseconds, i3 = this.opts.until?.epochMilliseconds, a3 = i3 === void 0 ? t2 : Math.min(t2, i3);
+    if (a3 < r2) return null;
+    let o3 = this.periodScanBudget(e3, 8, Id), s2 = (e4) => e4 < r2 ? null : n3 !== void 0 && e4 < n3 ? e4 : this.isExcludedEpochMilliseconds(e4) ? void 0 : e4, c4 = e3.stepMilliseconds;
+    if (c4 !== void 0) {
+      let e4 = r2 + Math.floor((a3 - r2) / c4) * c4;
+      e4 > a3 ? e4 -= c4 : e4 + c4 <= a3 && (e4 += c4);
+      for (let t3 = 0; t3 < o3; t3++, e4 -= c4) {
         let t4 = s2(e4);
         if (t4 !== void 0) return t4;
       }
       return;
     }
-    let l2 = e3.periodOfWall(this.tzid === `UTC` ? a2 : a2 + Y);
-    for (let t3 = 0; t3 < o2; t3++, l2--) {
+    let l2 = e3.periodOfWall(this.tzid === `UTC` ? a3 : a3 + X);
+    for (let t3 = 0; t3 < o3; t3++, l2--) {
       if (l2 < 0) return null;
       let t4 = this.resolvePeriodEpochs(e3, l2);
       if (!t4) return;
       for (let e4 = t4.length - 1; e4 >= 0; e4--) {
-        let n3 = t4[e4];
-        if (n3 > a2) continue;
-        let r3 = s2(n3);
+        let n4 = t4[e4];
+        if (n4 > a3) continue;
+        let r3 = s2(n4);
         if (r3 !== void 0) return r3;
       }
     }
   }
-  periodEpochsBetween(e3, t2, n2) {
-    let r2 = this.originalDtstart.epochMilliseconds, i2 = this.opts.until?.epochMilliseconds, a2 = Math.max(t2, r2), o2 = i2 === void 0 ? n2 : Math.min(n2, i2), s2 = [];
-    if (a2 > o2) return s2;
-    let c2 = this.periodScanBudget(e3, 1, 1 / 0), l2 = e3.stepMilliseconds;
+  periodEpochsBetween(e3, t2, n3) {
+    let r2 = this.originalDtstart.epochMilliseconds, i3 = this.opts.until?.epochMilliseconds, a3 = Math.max(t2, r2), o3 = i3 === void 0 ? n3 : Math.min(n3, i3), s2 = [];
+    if (a3 > o3) return s2;
+    let c4 = this.periodScanBudget(e3, 1, 1 / 0), l2 = e3.stepMilliseconds;
     if (l2 !== void 0) {
-      let e4 = r2 + Math.ceil((a2 - r2) / l2) * l2;
-      if (e4 < a2 ? e4 += l2 : e4 - l2 >= a2 && (e4 -= l2), (o2 - e4) / l2 >= c2) return null;
-      for (let t3 = e4; t3 <= o2; t3 += l2) {
-        if (!Z(t3)) return null;
+      let e4 = r2 + Math.ceil((a3 - r2) / l2) * l2;
+      if (e4 < a3 ? e4 += l2 : e4 - l2 >= a3 && (e4 -= l2), (o3 - e4) / l2 >= c4) return null;
+      for (let t3 = e4; t3 <= o3; t3 += l2) {
+        if (!Q(t3)) return null;
         this.isExcludedEpochMilliseconds(t3) || s2.push(t3);
       }
       return s2;
     }
-    let u2 = this.tzid === `UTC`, d2 = Math.max(0, e3.periodOfWall(u2 ? a2 : a2 - Y)), f2 = e3.periodOfWall(u2 ? o2 : o2 + Y);
-    if (f2 - d2 >= c2) return null;
+    let u3 = this.tzid === `UTC`, d2 = Math.max(0, e3.periodOfWall(u3 ? a3 : a3 - X)), f2 = e3.periodOfWall(u3 ? o3 : o3 + X);
+    if (f2 - d2 >= c4) return null;
     for (let t3 = d2; t3 <= f2; t3++) {
-      let n3 = this.resolvePeriodEpochs(e3, t3);
-      if (!n3) return null;
-      for (let e4 of n3) e4 < a2 || e4 > o2 || this.isExcludedEpochMilliseconds(e4) || s2.push(e4);
+      let n4 = this.resolvePeriodEpochs(e3, t3);
+      if (!n4) return null;
+      for (let e4 of n4) e4 < a3 || e4 > o3 || this.isExcludedEpochMilliseconds(e4) || s2.push(e4);
     }
     return s2;
   }
   tryPeriodNext(e3, t2) {
-    let n2 = this.getPeriodQueryPlan();
-    if (!n2) return { handled: false };
-    let r2 = this.opts.rDate ? this.getNumericRDates()[this.numericRDateLowerBound(e3, !t2)] : void 0, i2 = this.periodScanForward(n2, Wd(e3, !t2), r2 ? Gd(r2.epochNanoseconds, false) : void 0);
-    return i2 === void 0 ? { handled: false } : r2 && (i2 === null || BigInt(i2) * X > r2.epochNanoseconds) ? { handled: true, value: r2 } : { handled: true, value: i2 === null ? null : this.zdtFromEpochMs(i2) };
+    let n3 = this.getPeriodQueryPlan();
+    if (!n3) return { handled: false };
+    let r2 = this.opts.rDate ? this.getNumericRDates()[this.numericRDateLowerBound(e3, !t2)] : void 0, i3 = this.periodScanForward(n3, Ud(e3, !t2), r2 ? Wd(r2.epochNanoseconds, false) : void 0);
+    return i3 === void 0 ? { handled: false } : r2 && (i3 === null || BigInt(i3) * Z > r2.epochNanoseconds) ? { handled: true, value: r2 } : { handled: true, value: i3 === null ? null : this.zdtFromEpochMs(i3) };
   }
   tryPeriodPrevious(e3, t2) {
-    let n2 = this.getPeriodQueryPlan();
-    if (!n2) return { handled: false };
-    let r2 = this.opts.rDate ? this.numericRDateLowerBound(e3, t2) - 1 : -1, i2 = r2 >= 0 ? this.getNumericRDates()[r2] : null, a2 = this.periodScanBackward(n2, Gd(e3, !t2), i2 ? Wd(i2.epochNanoseconds, false) : void 0);
-    return a2 === void 0 || this.periodScanForward(n2, Wd(e3, t2), void 0, 2) === void 0 ? { handled: false } : i2 && (a2 === null || BigInt(a2) * X < i2.epochNanoseconds) ? { handled: true, value: i2 } : { handled: true, value: a2 === null ? null : this.zdtFromEpochMs(a2) };
+    let n3 = this.getPeriodQueryPlan();
+    if (!n3) return { handled: false };
+    let r2 = this.opts.rDate ? this.numericRDateLowerBound(e3, t2) - 1 : -1, i3 = r2 >= 0 ? this.getNumericRDates()[r2] : null, a3 = this.periodScanBackward(n3, Wd(e3, !t2), i3 ? Ud(i3.epochNanoseconds, false) : void 0);
+    return a3 === void 0 || this.periodScanForward(n3, Ud(e3, t2), void 0, 2) === void 0 ? { handled: false } : i3 && (a3 === null || BigInt(a3) * Z < i3.epochNanoseconds) ? { handled: true, value: i3 } : { handled: true, value: a3 === null ? null : this.zdtFromEpochMs(a3) };
   }
-  tryPeriodBetween(e3, t2, n2) {
+  tryPeriodBetween(e3, t2, n3) {
     if (e3 > t2) return { handled: false };
     let r2 = this.getPeriodQueryPlan();
     if (!r2) return { handled: false };
-    let i2 = this.periodEpochsBetween(r2, Wd(e3, !n2), Gd(t2, !n2));
-    if (!i2) return { handled: false };
-    let a2 = i2.map((e4) => this.zdtFromEpochMs(e4));
-    if (!this.opts.rDate) return { handled: true, value: a2 };
-    let o2 = this.getNumericRDates(), s2 = this.numericRDateLowerBound(t2, n2), c2 = [], l2 = 0, u2 = this.numericRDateLowerBound(e3, !n2);
-    for (; l2 < a2.length || u2 < s2; ) {
-      let e4 = a2[l2], t3 = u2 < s2 ? o2[u2] : void 0;
-      !t3 || e4 && e4.epochNanoseconds <= t3.epochNanoseconds ? (c2.push(e4), l2 += 1, t3 && t3.epochNanoseconds === e4.epochNanoseconds && (u2 += 1)) : (c2.push(t3), u2 += 1);
+    let i3 = this.periodEpochsBetween(r2, Ud(e3, !n3), Wd(t2, !n3));
+    if (!i3) return { handled: false };
+    let a3 = i3.map((e4) => this.zdtFromEpochMs(e4));
+    if (!this.opts.rDate) return { handled: true, value: a3 };
+    let o3 = this.getNumericRDates(), s2 = this.numericRDateLowerBound(t2, n3), c4 = [], l2 = 0, u3 = this.numericRDateLowerBound(e3, !n3);
+    for (; l2 < a3.length || u3 < s2; ) {
+      let e4 = a3[l2], t3 = u3 < s2 ? o3[u3] : void 0;
+      !t3 || e4 && e4.epochNanoseconds <= t3.epochNanoseconds ? (c4.push(e4), l2 += 1, t3 && t3.epochNanoseconds === e4.epochNanoseconds && (u3 += 1)) : (c4.push(t3), u3 += 1);
     }
-    return { handled: true, value: c2 };
+    return { handled: true, value: c4 };
   }
-  between(t2, n2, r2 = false) {
-    let i2 = $d(t2, `after`), a2 = $d(n2, `before`), o2 = this.tryNumericBetween(i2, a2, r2);
-    if (o2.handled) return this.toPublicDates(o2.value);
-    let s2 = this.tryPeriodBetween(i2, a2, r2);
+  between(t2, n3, r2 = false) {
+    let i3 = $d(t2, `after`), a3 = $d(n3, `before`), o3 = this.tryNumericBetween(i3, a3, r2);
+    if (o3.handled) return this.toPublicDates(o3.value);
+    let s2 = this.tryPeriodBetween(i3, a3, r2);
     if (s2.handled) return this.toPublicDates(s2.value);
-    let c2 = new q.ZonedDateTime(i2, this.tzid, this.originalDtstart.calendarId), l2 = new q.ZonedDateTime(a2, this.tzid, this.originalDtstart.calendarId), u2 = { ...this.opts };
-    (!u2.until || q.ZonedDateTime.compare(l2, u2.until) < 0) && (u2.until = l2), u2.count === void 0 && Object.assign(u2, this.alignedQueryStart(c2));
-    let d2 = new e2({ ...u2, strict: u2.count === void 0 ? u2.strict : false, temporal: this.outputTemporal }).allInternal(void 0, u2.count === void 0 ? c2 : void 0);
+    let c4 = new J.ZonedDateTime(i3, this.tzid, this.originalDtstart.calendarId), l2 = new J.ZonedDateTime(a3, this.tzid, this.originalDtstart.calendarId), u3 = { ...this.opts };
+    (!u3.until || J.ZonedDateTime.compare(l2, u3.until) < 0) && (u3.until = l2), u3.count === void 0 && Object.assign(u3, this.alignedQueryStart(c4));
+    let d2 = new e2({ ...u3, strict: u3.count === void 0 ? u3.strict : false, temporal: this.outputTemporal }).allInternal(void 0, u3.count === void 0 ? c4 : void 0);
     return this.toPublicDates(d2.filter((e3) => {
-      let t3 = r2 ? e3.epochNanoseconds >= i2 : e3.epochNanoseconds > i2, n3 = r2 ? e3.epochNanoseconds <= a2 : e3.epochNanoseconds < a2;
-      return t3 && n3;
+      let t3 = r2 ? e3.epochNanoseconds >= i3 : e3.epochNanoseconds > i3, n4 = r2 ? e3.epochNanoseconds <= a3 : e3.epochNanoseconds < a3;
+      return t3 && n4;
     }));
   }
   jumpAlignedDtstart(t2) {
     if (t2 = t2.withTimeZone(this.originalDtstart.timeZoneId).withCalendar(this.originalDtstart.calendarId), t2.epochNanoseconds <= this.originalDtstart.epochNanoseconds || this.opts.rscale || this.originalDtstart.timeZoneId !== this.tzid || this.opts.freq === `MONTHLY` && this.opts.byWeekNo || [`MONTHLY`, `YEARLY`].includes(this.opts.freq) && ![`iso8601`, `gregory`].includes(this.originalDtstart.calendarId)) return this.originalDtstart;
-    let n2 = this.opts.interval ?? 1, r2 = t2.withPlainTime(this.originalDtstart.toPlainTime()), i2;
+    let n3 = this.opts.interval ?? 1, r2 = t2.withPlainTime(this.originalDtstart.toPlainTime()), i3;
     switch (this.opts.freq) {
       case `YEARLY`:
-        i2 = `years`;
+        i3 = `years`;
         break;
       case `MONTHLY`:
-        i2 = `months`;
+        i3 = `months`;
         break;
       case `WEEKLY`:
-        i2 = `weeks`;
+        i3 = `weeks`;
         break;
       case `DAILY`:
-        i2 = `days`;
+        i3 = `days`;
         break;
       case `HOURLY`:
-        i2 = `hours`;
+        i3 = `hours`;
         break;
       case `MINUTELY`:
-        i2 = `minutes`;
+        i3 = `minutes`;
         break;
       default:
-        i2 = `seconds`;
+        i3 = `seconds`;
     }
-    let a2 = e2.normalizeToPolyfill(this.opts.dtstart), o2 = e2.normalizeToPolyfill(t2).withTimeZone(a2.timeZoneId), s2 = e2.normalizeToPolyfill(r2.withPlainTime(this.originalDtstart.toPlainTime())).withTimeZone(a2.timeZoneId), c2 = [`hours`, `minutes`, `seconds`].includes(i2) ? o2 : s2, l2 = a2.until(c2, { largestUnit: i2 })[i2], u2 = Math.floor(l2 / n2), d2 = (e3) => {
-      switch (i2) {
+    let a3 = e2.normalizeToPolyfill(this.opts.dtstart), o3 = e2.normalizeToPolyfill(t2).withTimeZone(a3.timeZoneId), s2 = e2.normalizeToPolyfill(r2.withPlainTime(this.originalDtstart.toPlainTime())).withTimeZone(a3.timeZoneId), c4 = [`hours`, `minutes`, `seconds`].includes(i3) ? o3 : s2, l2 = a3.until(c4, { largestUnit: i3 })[i3], u3 = Math.floor(l2 / n3), d2 = (e3) => {
+      switch (i3) {
         case `years`:
           return { years: e3 };
         case `months`:
@@ -24060,80 +32457,80 @@ var ff = class e2 {
         default:
           return { seconds: e3 };
       }
-    }, f2 = [`years`, `months`, `weeks`, `days`].includes(i2), p2 = () => {
-      for (; u2 > 0; ) {
-        if (!f2) return a2.add(d2(u2 * n2));
+    }, f2 = [`years`, `months`, `weeks`, `days`].includes(i3), p2 = () => {
+      for (; u3 > 0; ) {
+        if (!f2) return a3.add(d2(u3 * n3));
         try {
-          let e3 = this.originalDtstart.toPlainDateTime().add(d2(u2 * n2), { overflow: `reject` }), t3 = this.resolveGeneratedTime(e3);
+          let e3 = this.originalDtstart.toPlainDateTime().add(d2(u3 * n3), { overflow: `reject` }), t3 = this.resolveGeneratedTime(e3);
           if (t3) return t3;
         } catch {
         }
-        --u2;
+        --u3;
       }
       return this.originalDtstart;
     }, m2 = p2();
-    this.opts.freq === `HOURLY` && n2 === 1 && u2 > 0 && m2.subtract({ hours: 1 }).hour === m2.hour && (--u2, m2 = p2()), u2 > 0 && [`years`, `months`, `weeks`, `days`].includes(i2) && m2.toPlainDate().equals(o2.toPlainDate()) && q.ZonedDateTime.compare(m2, o2) > 0 && this.hasTimeOfDayBetween(o2.toPlainTime(), m2.toPlainTime()) && (--u2, m2 = p2());
-    let h2 = e2.normalizeToPolyfill(this.opts.dtstart);
-    return q.ZonedDateTime.compare(m2, h2) < 0 && (m2 = h2), m2;
+    this.opts.freq === `HOURLY` && n3 === 1 && u3 > 0 && m2.subtract({ hours: 1 }).hour === m2.hour && (--u3, m2 = p2()), u3 > 0 && [`years`, `months`, `weeks`, `days`].includes(i3) && m2.toPlainDate().equals(o3.toPlainDate()) && J.ZonedDateTime.compare(m2, o3) > 0 && this.hasTimeOfDayBetween(o3.toPlainTime(), m2.toPlainTime()) && (--u3, m2 = p2());
+    let h3 = e2.normalizeToPolyfill(this.opts.dtstart);
+    return J.ZonedDateTime.compare(m2, h3) < 0 && (m2 = h3), m2;
   }
   matches(e3) {
     let t2 = $d(e3, `date`);
     return this.nextInternal(t2, true)?.epochNanoseconds === t2;
   }
   occursOn(e3) {
-    let t2 = q.PlainDate.from(e3.toString()), n2 = t2.toZonedDateTime({ timeZone: this.tzid, plainTime: q.PlainTime.from(`00:00`) });
-    if (!n2.toPlainDate().equals(t2)) return false;
-    let r2 = t2.add({ days: 1 }).toZonedDateTime({ timeZone: this.tzid, plainTime: q.PlainTime.from(`00:00`) }), i2 = this.nextInternal(n2.epochNanoseconds, true);
-    return i2 !== null && i2.epochNanoseconds < r2.epochNanoseconds;
+    let t2 = J.PlainDate.from(e3.toString()), n3 = t2.toZonedDateTime({ timeZone: this.tzid, plainTime: J.PlainTime.from(`00:00`) });
+    if (!n3.toPlainDate().equals(t2)) return false;
+    let r2 = t2.add({ days: 1 }).toZonedDateTime({ timeZone: this.tzid, plainTime: J.PlainTime.from(`00:00`) }), i3 = this.nextInternal(n3.epochNanoseconds, true);
+    return i3 !== null && i3.epochNanoseconds < r2.epochNanoseconds;
   }
   nextInternal(e3, t2) {
-    let n2 = this.tryNumericNext(e3, t2);
-    if (n2.handled) return n2.value;
+    let n3 = this.tryNumericNext(e3, t2);
+    if (n3.handled) return n3.value;
     let r2 = this.tryPeriodNext(e3, t2);
     if (r2.handled) return r2.value;
-    let i2 = null, a2 = (n3) => {
-      n3.allInternal((n4) => (t2 ? n4.epochNanoseconds >= e3 : n4.epochNanoseconds > e3) ? ((!i2 || n4.epochNanoseconds < i2.epochNanoseconds) && (i2 = n4), false) : true);
+    let i3 = null, a3 = (n4) => {
+      n4.allInternal((n5) => (t2 ? n5.epochNanoseconds >= e3 : n5.epochNanoseconds > e3) ? ((!i3 || n5.epochNanoseconds < i3.epochNanoseconds) && (i3 = n5), false) : true);
     };
-    return this.opts.count === void 0 ? a2(this.ruleFromAlignedDtstart(new q.ZonedDateTime(e3, this.tzid))) : a2(this), i2;
+    return this.opts.count === void 0 ? a3(this.ruleFromAlignedDtstart(new J.ZonedDateTime(e3, this.tzid))) : a3(this), i3;
   }
   next(e3 = /* @__PURE__ */ new Date(), t2 = false) {
     return this.toPublicDate(this.nextInternal($d(e3, `after`), t2));
   }
   alignedQueryStart(e3) {
-    let t2 = this.jumpAlignedDtstart(e3);
-    return { dtstart: t2, includeDtstart: this.includeDtstart && t2.epochNanoseconds === this.originalDtstart.epochNanoseconds };
+    let t2 = this.jumpAlignedDtstart(e3), n3 = t2.epochNanoseconds !== this.originalDtstart.epochNanoseconds, { freq: r2, byWeekNo: i3, byDay: a3, byMonthDay: o3, byYearDay: s2 } = this.opts, c4 = n3 && r2 === `YEARLY` && i3 && !a3 && !o3 && !s2;
+    return { dtstart: t2, includeDtstart: this.includeDtstart && !n3, ...c4 ? { byDay: [yd.find((e4) => Y[e4] === this.originalDtstart.dayOfWeek)] } : {} };
   }
   ruleFromAlignedDtstart(t2) {
-    let n2 = this.alignedQueryStart(t2);
-    return n2.dtstart.epochNanoseconds === this.originalDtstart.epochNanoseconds ? this : new e2({ ...this.opts, temporal: this.outputTemporal, ...n2 });
+    let n3 = this.alignedQueryStart(t2);
+    return n3.dtstart.epochNanoseconds === this.originalDtstart.epochNanoseconds ? this : new e2({ ...this.opts, temporal: this.outputTemporal, ...n3 });
   }
   previous(e3 = /* @__PURE__ */ new Date(), t2 = false) {
-    let n2 = $d(e3, `before`), r2 = this.tryNumericPrevious(n2, t2);
+    let n3 = $d(e3, `before`), r2 = this.tryNumericPrevious(n3, t2);
     if (r2.handled) return this.toPublicDate(r2.value);
-    let i2 = this.tryPeriodPrevious(n2, t2);
-    if (i2.handled) return this.toPublicDate(i2.value);
-    let a2 = null;
+    let i3 = this.tryPeriodPrevious(n3, t2);
+    if (i3.handled) return this.toPublicDate(i3.value);
+    let a3 = null;
     if (this.opts.rDate?.length) {
-      let e4 = this.numericRDateLowerBound(n2, t2) - 1;
-      a2 = e4 >= 0 ? this.getNumericRDates()[e4] : null;
+      let e4 = this.numericRDateLowerBound(n3, t2) - 1;
+      a3 = e4 >= 0 ? this.getNumericRDates()[e4] : null;
     }
-    let o2 = this.previousFromRule(n2, t2, a2?.epochNanoseconds);
-    return !o2 || a2 && a2.epochNanoseconds > o2.epochNanoseconds ? this.toPublicDate(a2) : this.toPublicDate(o2);
+    let o3 = this.previousFromRule(n3, t2, a3?.epochNanoseconds);
+    return !o3 || a3 && a3.epochNanoseconds > o3.epochNanoseconds ? this.toPublicDate(a3) : this.toPublicDate(o3);
   }
-  previousFromRule(t2, n2, r2) {
-    let i2 = this.opts.rDate && this.opts.rDate.length > 0 ? new e2({ ...this.opts, temporal: this.outputTemporal, rDate: void 0 }) : this, a2 = (e3) => {
+  previousFromRule(t2, n3, r2) {
+    let i3 = this.opts.rDate && this.opts.rDate.length > 0 ? new e2({ ...this.opts, temporal: this.outputTemporal, rDate: void 0 }) : this, a3 = (e3) => {
       let r3 = null;
-      return e3.allInternal((e4) => (n2 ? e4.epochNanoseconds > t2 : e4.epochNanoseconds >= t2) ? false : (r3 = e4, true)), r3;
+      return e3.allInternal((e4) => (n3 ? e4.epochNanoseconds > t2 : e4.epochNanoseconds >= t2) ? false : (r3 = e4, true)), r3;
     };
-    if (i2.opts.count !== void 0) return a2(i2);
-    let o2 = i2.opts.until?.epochNanoseconds, s2 = new q.ZonedDateTime(o2 !== void 0 && o2 < t2 ? o2 : t2, i2.tzid, i2.originalDtstart.calendarId), c2 = i2.opts.interval ?? 1;
+    if (i3.opts.count !== void 0) return a3(i3);
+    let o3 = i3.opts.until?.epochNanoseconds, s2 = new J.ZonedDateTime(o3 !== void 0 && o3 < t2 ? o3 : t2, i3.tzid, i3.originalDtstart.calendarId), c4 = i3.opts.interval ?? 1;
     for (let e3 = 0; e3 < 16; e3++) {
-      let t3 = e3 === 0 ? s2 : s2.subtract(i2.freqDuration(c2 * 4 ** e3)), n3 = r2 !== void 0 && t3.epochNanoseconds <= r2;
-      n3 && (t3 = new q.ZonedDateTime(r2, i2.tzid, i2.originalDtstart.calendarId));
-      let o3 = i2.ruleFromAlignedDtstart(t3), l2 = a2(o3);
-      if (l2 || o3 === i2 || n3) return l2;
+      let t3 = e3 === 0 ? s2 : s2.subtract(i3.freqDuration(c4 * 4 ** e3)), n4 = r2 !== void 0 && t3.epochNanoseconds <= r2;
+      n4 && (t3 = new J.ZonedDateTime(r2, i3.tzid, i3.originalDtstart.calendarId));
+      let o4 = i3.ruleFromAlignedDtstart(t3), l2 = a3(o4);
+      if (l2 || o4 === i3 || n4) return l2;
     }
-    return a2(i2);
+    return a3(i3);
   }
   freqDuration(e3) {
     switch (this.opts.freq) {
@@ -24154,11 +32551,28 @@ var ff = class e2 {
     }
   }
   toString() {
-    let e3 = this.originalDtstart.toString({ smallestUnit: `second` }).replace(/[-:]/g, ``), t2 = `DTSTART;TZID=${this.tzid}:${e3.slice(0, 15)}`, n2 = [], { freq: r2, interval: i2, count: a2, until: o2, byHour: s2, byMinute: c2, bySecond: l2, byDay: u2, byMonth: d2, byMonthDay: f2, bySetPos: p2, byWeekNo: m2, byYearDay: h2, wkst: g2, rDate: _2, exDate: v2 } = this.opts;
-    this.opts.rscale && n2.push(`RSCALE=${this.opts.rscale}`), this.opts.rscale && this.opts.skip && n2.push(`SKIP=${this.opts.skip}`), n2.push(`FREQ=${r2}`), i2 !== 1 && n2.push(`INTERVAL=${i2}`), a2 !== void 0 && a2 !== 1 / 0 && n2.push(`COUNT=${a2}`), o2 && n2.push(`UNTIL=${this.formatIcsDateTime(o2)}`), s2 && n2.push(`BYHOUR=${s2.join(`,`)}`), c2 && n2.push(`BYMINUTE=${c2.join(`,`)}`), l2 && n2.push(`BYSECOND=${l2.join(`,`)}`), u2 && n2.push(`BYDAY=${u2.join(`,`)}`), d2 && n2.push(`BYMONTH=${d2.join(`,`)}`), f2 && n2.push(`BYMONTHDAY=${f2.join(`,`)}`), p2 && n2.push(`BYSETPOS=${p2.join(`,`)}`), m2 && n2.push(`BYWEEKNO=${m2.join(`,`)}`), h2 && n2.push(`BYYEARDAY=${h2.join(`,`)}`), g2 && n2.push(`WKST=${g2}`);
-    let ee2 = [t2, `RRULE:${n2.join(`;`)}`];
-    return _2 && ee2.push(`RDATE:${this.joinDates(_2)}`), v2 && ee2.push(`EXDATE:${this.joinDates(v2)}`), ee2.join(`
+    let e3 = this.hasDateValues(), t2 = this.originalDtstart.toString({ smallestUnit: `second` }).replace(/[-:]/g, ``), n3 = e3 ? `DTSTART;VALUE=DATE:${t2.slice(0, 8)}` : `DTSTART;TZID=${this.tzid}:${t2.slice(0, 15)}`, r2 = [], { freq: i3, interval: a3, count: o3, until: s2, byHour: c4, byMinute: l2, bySecond: u3, byDay: d2, byMonth: f2, byMonthDay: p2, bySetPos: m2, byWeekNo: h3, byYearDay: g2, wkst: _2, rDate: v2, exDate: ee2 } = this.opts;
+    this.opts.rscale && r2.push(`RSCALE=${this.opts.rscale}`), this.opts.rscale && this.opts.skip && r2.push(`SKIP=${this.opts.skip}`), r2.push(`FREQ=${i3}`), a3 !== 1 && r2.push(`INTERVAL=${a3}`), o3 !== void 0 && o3 !== 1 / 0 && r2.push(`COUNT=${o3}`), s2 && r2.push(`UNTIL=${e3 ? this.formatIcsDate(s2) : this.formatIcsDateTime(s2)}`), c4 && r2.push(`BYHOUR=${c4.join(`,`)}`), l2 && r2.push(`BYMINUTE=${l2.join(`,`)}`), u3 && r2.push(`BYSECOND=${u3.join(`,`)}`), d2 && r2.push(`BYDAY=${d2.join(`,`)}`), f2 && r2.push(`BYMONTH=${f2.join(`,`)}`), p2 && r2.push(`BYMONTHDAY=${p2.join(`,`)}`), m2 && r2.push(`BYSETPOS=${m2.join(`,`)}`), h3 && r2.push(`BYWEEKNO=${h3.join(`,`)}`), g2 && r2.push(`BYYEARDAY=${g2.join(`,`)}`), _2 && r2.push(`WKST=${_2}`);
+    let te2 = [n3, `RRULE:${r2.join(`;`)}`];
+    return v2 && te2.push(...this.formatDateLines(`RDATE`, v2, e3)), ee2 && te2.push(...this.formatDateLines(`EXDATE`, ee2, e3)), te2.join(`
 `);
+  }
+  formatDateLines(e3, t2, n3) {
+    if (!n3) return [`${e3}:${this.joinDates(t2)}`];
+    let r2 = [], i3 = [];
+    for (let e4 of t2) this.isStartOfDay(e4) && !this.readDateTimes?.has(e4.epochNanoseconds) ? r2.push(this.formatIcsDate(e4)) : i3.push(e4);
+    let a3 = [];
+    return r2.length && a3.push(`${e3};VALUE=DATE:${r2.join(`,`)}`), i3.length && a3.push(`${e3}:${this.joinDates(i3)}`), a3;
+  }
+  hasDateValues() {
+    return this.opts.allDay === true && this.isStartOfDay(this.originalDtstart);
+  }
+  isStartOfDay(e3) {
+    let t2 = e3.withTimeZone(this.tzid);
+    return t2.toPlainDate().toZonedDateTime({ timeZone: this.tzid }).epochNanoseconds === t2.epochNanoseconds;
+  }
+  formatIcsDate(e3) {
+    return e3.withTimeZone(this.tzid).toString().slice(0, 10).replace(/-/g, ``);
   }
   formatIcsDateTime(e3) {
     return e3.toInstant().toString().replace(/[-:]/g, ``).slice(0, 15) + `Z`;
@@ -24169,139 +32583,140 @@ var ff = class e2 {
   generateMonthlyDateCandidates(e3) {
     let t2 = e3.day === 1 ? e3 : e3.with({ day: 1 });
     if (!this.opts.byDay && !this.opts.byMonthDay) return [e3];
-    let n2 = this.generateMonthlyOccurrenceDays(t2);
-    return n2.length === 0 ? [] : n2.map((e4) => t2.with({ day: e4 }));
+    let n3 = this.generateMonthlyOccurrenceDays(t2);
+    return n3.length === 0 ? [] : n3.map((e4) => t2.with({ day: e4 }));
   }
   generateMonthlyOccurrences(e3) {
     let t2 = [];
     return this.visitDateTimeCandidates(this.generateMonthlyDateCandidates(e3.toPlainDate()), 1, (e4) => (t2.push(e4), true)), t2;
   }
   generateYearlyDateCandidates(e3) {
-    let t2 = this.opts.byMonth ? this.opts.byMonth.filter((e4) => typeof e4 == `number`).sort((e4, t3) => e4 - t3) : this.opts.byMonthDay || this.opts.byDay ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [this.originalDtstart.month], n2 = [], r2 = this.opts.byDay && this.opts.byDay.some((e4) => /^[+-]?\d/.test(e4)), i2 = this.opts.freq === `YEARLY` && !this.opts.byWeekNo, a2 = i2 && !!this.opts.byYearDay;
-    if (r2 && !this.opts.byMonth && !a2) {
-      let t3 = J;
+    let t2 = this.opts.byMonth ? this.opts.byMonth.filter((e4) => typeof e4 == `number`).sort((e4, t3) => e4 - t3) : this.opts.byMonthDay || this.opts.byDay ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [this.originalDtstart.month], n3 = [], r2 = this.opts.byDay && this.opts.byDay.some((e4) => /^[+-]?\d/.test(e4)), i3 = this.opts.freq === `YEARLY` && !this.opts.byWeekNo, a3 = i3 && !!this.opts.byYearDay, o3 = this.opts.freq === `YEARLY` && !!this.opts.byWeekNo && !!(this.opts.byMonthDay || this.opts.byYearDay);
+    if (r2 && !this.opts.byMonth && !a3) {
+      let t3 = Y;
       for (let r3 of this.opts.byDay) {
-        let i3 = Yd(r3);
-        if (!i3 || i3.ord === 0) continue;
-        let a3 = i3.ord, o2 = t3[i3.weekday], s2;
-        if (a3 > 0) {
-          let t4 = e3.with({ month: 1, day: 1 }), n3 = (o2 - t4.dayOfWeek + 7) % 7;
-          s2 = t4.add({ days: n3 + 7 * (a3 - 1) });
+        let i4 = Yd(r3);
+        if (!i4 || i4.ord === 0) continue;
+        let a4 = i4.ord, o4 = t3[i4.weekday], s2;
+        if (a4 > 0) {
+          let t4 = e3.with({ month: 1, day: 1 }), n4 = (o4 - t4.dayOfWeek + 7) % 7;
+          s2 = t4.add({ days: n4 + 7 * (a4 - 1) });
         } else {
-          let t4 = e3.with({ month: 12, day: 31 }), n3 = (t4.dayOfWeek - o2 + 7) % 7;
-          s2 = t4.subtract({ days: n3 + 7 * (-a3 - 1) });
+          let t4 = e3.with({ month: 12, day: 31 }), n4 = (t4.dayOfWeek - o4 + 7) % 7;
+          s2 = t4.subtract({ days: n4 + 7 * (-a4 - 1) });
         }
-        s2.year === e3.year && n2.push(s2);
+        s2.year === e3.year && n3.push(s2);
       }
-      if (i2) {
+      if (i3) {
         let r3 = e3.with({ month: 1, day: 1 });
         for (let e4 of this.opts.byDay) {
-          let i3 = Yd(e4);
-          if (!i3 || i3.ord !== 0) continue;
-          let a3 = r3.add({ days: (t3[i3.weekday] - r3.dayOfWeek + 7) % 7 });
-          for (; a3.year === r3.year; a3 = a3.add({ days: 7 })) n2.push(a3);
+          let i4 = Yd(e4);
+          if (!i4 || i4.ord !== 0) continue;
+          let a4 = r3.add({ days: (t3[i4.weekday] - r3.dayOfWeek + 7) % 7 });
+          for (; a4.year === r3.year; a4 = a4.add({ days: 7 })) n3.push(a4);
         }
-        this.opts.byMonthDay && (n2 = n2.filter((e4) => this.matchesByMonthDay(e4)));
+        this.opts.byMonthDay && (n3 = n3.filter((e4) => this.matchesByMonthDay(e4)));
       }
     } else if (!this.opts.byYearDay && !this.opts.byWeekNo) {
-      n2 = [];
+      n3 = [];
       for (let r3 of t2) {
-        let t3 = e3.with({ month: r3, day: 1 }), i3 = this.generateMonthlyDateCandidates(t3);
-        if (i3.length === 0 && this.opts.rscale && this.opts.byMonthDay && this.opts.byMonthDay.length > 0) {
-          let e4 = t3.add({ months: 1 }).subtract({ days: 1 }).day, r4 = this.opts.byMonthDay[0], i4 = r4 > 0 ? r4 : e4 + r4 + 1;
-          if (i4 > e4 || i4 <= 0) {
+        let t3 = e3.with({ month: r3, day: 1 }), i4 = this.generateMonthlyDateCandidates(t3);
+        if (i4.length === 0 && this.opts.rscale && this.opts.byMonthDay && this.opts.byMonthDay.length > 0) {
+          let e4 = t3.add({ months: 1 }).subtract({ days: 1 }).day, r4 = this.opts.byMonthDay[0], i5 = r4 > 0 ? r4 : e4 + r4 + 1;
+          if (i5 > e4 || i5 <= 0) {
             let r5 = this.opts.skip || `OMIT`;
-            if (r5 === `BACKWARD`) n2.push(t3.with({ day: e4 }));
+            if (r5 === `BACKWARD`) n3.push(t3.with({ day: e4 }));
             else if (r5 === `FORWARD`) {
               let e5 = t3.add({ months: 1 }).with({ day: 1 });
-              n2.push(e5);
+              n3.push(e5);
             }
           }
-        } else n2.push(...i3);
+        } else n3.push(...i4);
       }
     }
-    if (this.opts.byYearDay) {
+    if (this.opts.byYearDay && !o3) {
       let t3 = e3.with({ month: 12, day: 31 }).dayOfYear;
       for (let r3 of this.opts.byYearDay) {
-        let i3 = r3 > 0 ? r3 : t3 + r3 + 1;
-        if (i3 <= 0 || i3 > t3) continue;
-        let o2 = (this.opts.freq, e3.with({ month: 1, day: 1 }).add({ days: i3 - 1 }));
-        (!this.opts.byMonth || this.opts.byMonth.includes(o2.month)) && (!a2 || this.matchesByMonthDay(o2) && this.matchesYearlyByDay(o2)) && n2.push(o2);
+        let i4 = r3 > 0 ? r3 : t3 + r3 + 1;
+        if (i4 <= 0 || i4 > t3) continue;
+        let o4 = (this.opts.freq, e3.with({ month: 1, day: 1 }).add({ days: i4 - 1 }));
+        (!this.opts.byMonth || this.opts.byMonth.includes(o4.month)) && (!a3 || this.matchesByMonthDay(o4) && this.matchesYearlyByDay(o4)) && n3.push(o4);
       }
     }
     if (this.opts.byWeekNo) {
-      let { lastWeek: t3, firstWeekStart: r3, tokens: i3 } = this.isoWeekByDay(e3);
+      let { lastWeek: t3, firstWeekStart: r3, tokens: i4 } = this.isoWeekByDay(e3), a4 = o3 && !this.opts.byDay?.length ? Object.keys(Y) : i4;
       for (let e4 of this.opts.byWeekNo) {
         if (e4 > 0 && e4 > t3 || e4 < 0 && -e4 > t3) continue;
-        let a3 = e4 > 0 ? e4 - 1 : t3 + e4, o2 = r3.add({ weeks: a3 });
-        n2.push(...this.addByDayDates(i3, o2));
+        let i5 = e4 > 0 ? e4 - 1 : t3 + e4, o4 = r3.add({ weeks: i5 });
+        n3.push(...this.addByDayDates(a4, o4));
       }
+      o3 && (n3 = n3.filter((e4) => this.matchesByMonthDay(e4) && this.matchesByYearDay(e4)));
     }
-    return this.sortedUniqueDateCandidates(n2);
+    return this.sortedUniqueDateCandidates(n3);
   }
   matchesYearlyByDay(e3) {
     if (!this.opts.byDay) return true;
     for (let t2 of this.parsedByDayTokens ?? []) {
       if (e3.dayOfWeek !== t2.isoDay) continue;
       if (t2.ord === 0) return true;
-      let n2 = this.opts.byMonth ? e3.day : e3.dayOfYear, r2 = this.opts.byMonth ? e3.daysInMonth : e3.daysInYear;
-      if ((t2.ord > 0 ? Math.ceil(n2 / 7) : -Math.ceil((r2 - n2 + 1) / 7)) === t2.ord) return true;
+      let n3 = this.opts.byMonth ? e3.day : e3.dayOfYear, r2 = this.opts.byMonth ? e3.daysInMonth : e3.daysInYear;
+      if ((t2.ord > 0 ? Math.ceil(n3 / 7) : -Math.ceil((r2 - n3 + 1) / 7)) === t2.ord) return true;
     }
     return false;
   }
   addByDayDates(e3, t2) {
-    let n2 = J, r2 = n2[this.opts.wkst || `MO`], i2 = [];
-    for (let a2 of e3) {
-      if (!a2) continue;
-      let e4 = n2[a2], o2 = t2.add({ days: (e4 - r2 + 7) % 7 });
-      (!this.opts.byMonth || this.opts.byMonth.includes(o2.month)) && i2.push(o2);
+    let n3 = Y, r2 = n3[this.opts.wkst || `MO`], i3 = [];
+    for (let a3 of e3) {
+      if (!a3) continue;
+      let e4 = n3[a3], o3 = t2.add({ days: (e4 - r2 + 7) % 7 });
+      (!this.opts.byMonth || this.opts.byMonth.includes(o3.month)) && i3.push(o3);
     }
-    return this.sortedUniqueDateCandidates(i2);
+    return this.sortedUniqueDateCandidates(i3);
   }
-  findNextValidValue(e3, t2, n2) {
-    return t2.find((t3) => n2(t3, e3) > 0) || null;
+  findNextValidValue(e3, t2, n3) {
+    return t2.find((t3) => n3(t3, e3) > 0) || null;
   }
   findNextValidDate(e3) {
     if (this.opts.byWeekNo && this.opts.byYearDay) {
-      let t2 = e3.with({ month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0 }), n2 = this.opts.byYearDay.map((e4) => {
-        let n3 = t2.with({ month: 12, day: 31 }).dayOfYear;
-        return e4 > 0 ? e4 : n3 + e4 + 1;
+      let t2 = e3.with({ month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0 }), n3 = this.opts.byYearDay.map((e4) => {
+        let n4 = t2.with({ month: 12, day: 31 }).dayOfYear;
+        return e4 > 0 ? e4 : n4 + e4 + 1;
       });
-      for (let e4 of n2) {
-        let n3 = t2.add({ days: e4 - 1 });
-        if (this.matchesByWeekNo(n3)) break;
+      for (let e4 of n3) {
+        let n4 = t2.add({ days: e4 - 1 });
+        if (this.matchesByWeekNo(n4)) break;
       }
     }
     if (this.opts.byMonth) {
       let t2 = this.opts.byMonth.filter((e4) => typeof e4 == `number`);
       if (t2.length && !t2.includes(e3.month)) {
-        let n2 = [...t2].sort((e4, t3) => e4 - t3), r2 = this.findNextValidValue(e3.month, n2, (e4, t3) => e4 - t3);
-        return e3 = r2 ? e3.with({ month: r2, day: 1, hour: 0, minute: 0, second: 0 }) : e3.add({ years: 1 }).with({ month: n2[0], day: 1, hour: 0, minute: 0, second: 0 }), e3 = this.applyTimeOverride(e3), e3;
+        let n3 = [...t2].sort((e4, t3) => e4 - t3), r2 = this.findNextValidValue(e3.month, n3, (e4, t3) => e4 - t3);
+        return e3 = r2 ? e3.with({ month: r2, day: 1, hour: 0, minute: 0, second: 0 }) : e3.add({ years: 1 }).with({ month: n3[0], day: 1, hour: 0, minute: 0, second: 0 }), e3 = this.applyTimeOverride(e3), e3;
       }
     }
     if (this.opts.byWeekNo && !this.matchesByWeekNo(e3)) return e3 = e3.add({ weeks: 1 }).with({ hour: 0, minute: 0, second: 0 }), e3 = this.applyTimeOverride(e3), e3;
     if (this.opts.byYearDay && !this.matchesByYearDay(e3)) {
-      let t2 = [...this.opts.byYearDay].sort((e4, t3) => e4 - t3), n2 = e3.dayOfYear, r2 = e3.with({ month: 12, day: 31 }).dayOfYear, i2 = t2.find((e4) => (e4 > 0 ? e4 : r2 + e4 + 1) > n2);
-      if (i2) {
-        let t3 = i2 > 0 ? i2 : r2 + i2 + 1;
+      let t2 = [...this.opts.byYearDay].sort((e4, t3) => e4 - t3), n3 = e3.dayOfYear, r2 = e3.with({ month: 12, day: 31 }).dayOfYear, i3 = t2.find((e4) => (e4 > 0 ? e4 : r2 + e4 + 1) > n3);
+      if (i3) {
+        let t3 = i3 > 0 ? i3 : r2 + i3 + 1;
         e3 = this.opts.freq === `MINUTELY` || this.opts.freq === `SECONDLY` ? e3.with({ month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0 }).add({ days: t3 - 1 }) : e3.with({ month: 1, day: 1 }).add({ days: t3 - 1 });
       } else {
-        let n3 = e3.add({ years: 1 }), r3 = n3.with({ month: 12, day: 31 }).dayOfYear, i3 = t2[0];
-        if (i3 !== void 0) {
-          let t3 = i3 > 0 ? i3 : r3 + i3 + 1;
-          e3 = this.opts.freq === `MINUTELY` || this.opts.freq === `SECONDLY` ? n3.with({ month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0 }).add({ days: t3 - 1 }) : n3.with({ month: 1, day: 1 }).add({ days: t3 - 1 });
+        let n4 = e3.add({ years: 1 }), r3 = n4.with({ month: 12, day: 31 }).dayOfYear, i4 = t2[0];
+        if (i4 !== void 0) {
+          let t3 = i4 > 0 ? i4 : r3 + i4 + 1;
+          e3 = this.opts.freq === `MINUTELY` || this.opts.freq === `SECONDLY` ? n4.with({ month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0 }).add({ days: t3 - 1 }) : n4.with({ month: 1, day: 1 }).add({ days: t3 - 1 });
         }
       }
       return e3 = this.applyTimeOverride(e3), e3;
     }
     if (this.opts.byMonthDay && !this.matchesByMonthDay(e3)) {
-      let t2 = [...this.opts.byMonthDay].sort((e4, t3) => e4 - t3), n2 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day, r2 = e3.day, i2 = t2.map((e4) => e4 > 0 ? e4 : n2 + e4 + 1).filter((e4) => e4 > 0 && e4 <= n2).sort((e4, t3) => e4 - t3), a2 = this.findNextValidValue(r2, i2, (e4, t3) => e4 - t3);
-      if (a2) e3 = e3.with({ day: a2, hour: 0, minute: 0, second: 0 });
+      let t2 = [...this.opts.byMonthDay].sort((e4, t3) => e4 - t3), n3 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day, r2 = e3.day, i3 = t2.map((e4) => e4 > 0 ? e4 : n3 + e4 + 1).filter((e4) => e4 > 0 && e4 <= n3).sort((e4, t3) => e4 - t3), a3 = this.findNextValidValue(r2, i3, (e4, t3) => e4 - t3);
+      if (a3) e3 = e3.with({ day: a3, hour: 0, minute: 0, second: 0 });
       else {
-        let n3 = e3.add({ months: 1 }).with({ day: 1 }), r3 = n3.add({ months: 1 }).subtract({ days: 1 }).day, i3 = t2[0];
-        if (i3 !== void 0) {
-          let t3 = i3 > 0 ? i3 : r3 + i3 + 1;
-          e3 = n3.with({ day: Math.max(1, Math.min(t3, r3)), hour: 0, minute: 0, second: 0 });
+        let n4 = e3.add({ months: 1 }).with({ day: 1 }), r3 = n4.add({ months: 1 }).subtract({ days: 1 }).day, i4 = t2[0];
+        if (i4 !== void 0) {
+          let t3 = i4 > 0 ? i4 : r3 + i4 + 1;
+          e3 = n4.with({ day: Math.max(1, Math.min(t3, r3)), hour: 0, minute: 0, second: 0 });
         } else e3 = e3.add({ months: 1 }).with({ day: 1, hour: 0, minute: 0, second: 0 });
       }
       return e3 = this.applyTimeOverride(e3), e3;
@@ -24309,13 +32724,13 @@ var ff = class e2 {
     if (this.opts.byDay && !this.matchesByDay(e3)) {
       let t2 = this.allByDayIsoDays;
       if (!t2?.length) return this.applyTimeOverride(e3.add({ days: 1 }).with({ hour: 0, minute: 0, second: 0 }));
-      let n2 = this.findNextValidValue(e3.dayOfWeek, t2, (e4, t3) => e4 - t3);
-      if (n2) {
-        let t3 = (n2 - e3.dayOfWeek + 7) % 7;
+      let n3 = this.findNextValidValue(e3.dayOfWeek, t2, (e4, t3) => e4 - t3);
+      if (n3) {
+        let t3 = (n3 - e3.dayOfWeek + 7) % 7;
         e3 = e3.add({ days: t3 }).with({ hour: 0, minute: 0, second: 0 });
       } else {
-        let n3 = (t2[0] - e3.dayOfWeek + 7) % 7;
-        e3 = e3.add({ days: n3 + 7 }).with({ hour: 0, minute: 0, second: 0 });
+        let n4 = (t2[0] - e3.dayOfWeek + 7) % 7;
+        e3 = e3.add({ days: n4 + 7 }).with({ hour: 0, minute: 0, second: 0 });
       }
       return e3 = this.applyTimeOverride(e3), e3;
     }
@@ -24341,30 +32756,30 @@ var ff = class e2 {
   applyBySetPos(e3) {
     let { bySetPos: t2 } = this.opts;
     if (!t2 || !t2.length) return e3;
-    let n2 = [...e3].sort((e4, t3) => q.ZonedDateTime.compare(e4, t3));
-    return this.applyBySetPosToSortedList(n2).sort((e4, t3) => q.ZonedDateTime.compare(e4, t3));
+    let n3 = [...e3].sort((e4, t3) => J.ZonedDateTime.compare(e4, t3));
+    return this.applyBySetPosToSortedList(n3).sort((e4, t3) => J.ZonedDateTime.compare(e4, t3));
   }
   isoWeekByDay(e3) {
-    let t2 = J, n2 = t2[this.opts.wkst || `MO`], r2 = e3.with({ month: 1, day: 4 }), i2 = (r2.dayOfWeek - n2 + 7) % 7, a2 = r2.subtract({ days: i2 }), o2 = r2.add({ years: 1 }).with({ month: 1, day: 4 }), s2 = o2.subtract({ days: (o2.dayOfWeek - n2 + 7) % 7 });
-    return { lastWeek: a2.until(s2, { largestUnit: `days` }).days / 7, firstWeekStart: a2, tokens: this.opts.byDay?.length ? this.opts.byDay.map((e4) => $(e4)).filter((e4) => e4 !== null) : [Object.entries(t2).find(([, e4]) => e4 === this.originalDtstart.dayOfWeek)[0]] };
+    let t2 = Y, n3 = t2[this.opts.wkst || `MO`], r2 = e3.with({ month: 1, day: 4 }), i3 = (r2.dayOfWeek - n3 + 7) % 7, a3 = r2.subtract({ days: i3 }), o3 = r2.add({ years: 1 }).with({ month: 1, day: 4 }), s2 = o3.subtract({ days: (o3.dayOfWeek - n3 + 7) % 7 });
+    return { lastWeek: a3.until(s2, { largestUnit: `days` }).days / 7, firstWeekStart: a3, tokens: this.opts.byDay?.length ? this.opts.byDay.map((e4) => Jd(e4)).filter((e4) => e4 !== null) : [Object.entries(t2).find(([, e4]) => e4 === this.originalDtstart.dayOfWeek)[0]] };
   }
   generateDateCandidatesForWeekInYear(e3, t2) {
-    let n2 = [], r2 = this.originalDtstart.toPlainDate().with({ year: e3, month: 1, day: 1 }), { lastWeek: i2, firstWeekStart: a2, tokens: o2 } = this.isoWeekByDay(r2);
-    if (t2 > 0 && t2 > i2 || t2 < 0 && -t2 > i2) return n2;
-    let s2 = t2 > 0 ? t2 - 1 : i2 + t2, c2 = a2.add({ weeks: s2 });
-    return n2.push(...this.addByDayDates(o2, c2)), this.sortedUniqueDateCandidates(n2);
+    let n3 = [], r2 = this.originalDtstart.toPlainDate().with({ year: e3, month: 1, day: 1 }), { lastWeek: i3, firstWeekStart: a3, tokens: o3 } = this.isoWeekByDay(r2);
+    if (t2 > 0 && t2 > i3 || t2 < 0 && -t2 > i3) return n3;
+    let s2 = t2 > 0 ? t2 - 1 : i3 + t2, c4 = a3.add({ weeks: s2 });
+    return n3.push(...this.addByDayDates(o3, c4)), this.sortedUniqueDateCandidates(n3);
   }
   getRscaleCalendarId() {
     return { GREGORIAN: `gregory`, CHINESE: `chinese`, HEBREW: `hebrew`, INDIAN: `indian` }[this.opts.rscale?.toUpperCase() || ``] || null;
   }
   assertRscaleCalendarSupported(t2) {
     if (t2 === `gregory` || t2 === `iso8601`) return;
-    let n2 = e2.rscaleCalendarSupport[t2];
-    if (n2 === true) return;
-    if (n2 === false) throw Error(`RSCALE=${this.opts.rscale} is not supported by the current Temporal/Intl implementation`);
+    let n3 = e2.rscaleCalendarSupport[t2];
+    if (n3 === true) return;
+    if (n3 === false) throw Error(`RSCALE=${this.opts.rscale} is not supported by the current Temporal/Intl implementation`);
     let r2 = true;
     try {
-      let e3 = cd.ZonedDateTime.from(`2000-01-01T00:00:00+00:00[UTC]`).withCalendar(t2);
+      let e3 = sd.ZonedDateTime.from(`2000-01-01T00:00:00+00:00[UTC]`).withCalendar(t2);
       e3.year, e3.monthCode, e3.day;
     } catch {
       r2 = false;
@@ -24377,144 +32792,144 @@ var ff = class e2 {
   monthMatchesToken(e3, t2) {
     if (typeof t2 == `number`) return e3 === `M${this.pad2(t2)}`;
     if (/^\d+L$/i.test(t2)) {
-      let n2 = parseInt(t2, 10);
-      return e3 === `M${this.pad2(n2)}L`;
+      let n3 = parseInt(t2, 10);
+      return e3 === `M${this.pad2(n3)}L`;
     }
     return false;
   }
   monthsOfYear(e3, t2) {
-    let n2 = [];
+    let n3 = [];
     for (let r2 = 1; r2 <= 20; r2++) try {
-      let i2 = cd.PlainDate.from({ calendar: e3, year: t2, month: r2, day: 1 }, { overflow: `reject` });
-      n2.push(i2);
+      let i3 = sd.PlainDate.from({ calendar: e3, year: t2, month: r2, day: 1 }, { overflow: `reject` });
+      n3.push(i3);
     } catch {
       break;
     }
-    return n2;
+    return n3;
   }
-  rscaleMonth(e3, t2, n2, r2) {
-    return r2.find((e4) => e4.monthCode === n2) || (this.opts.skip === `BACKWARD` ? r2.slice().reverse().find((e4) => e4.monthCode < n2) ?? this.startOfYear(e3, t2).subtract({ months: 1 }) : this.opts.skip === `FORWARD` ? r2.find((e4) => e4.monthCode > n2) ?? this.startOfYear(e3, t2 + 1) : null);
+  rscaleMonth(e3, t2, n3, r2) {
+    return r2.find((e4) => e4.monthCode === n3) || (this.opts.skip === `BACKWARD` ? r2.slice().reverse().find((e4) => e4.monthCode < n3) ?? this.startOfYear(e3, t2).subtract({ months: 1 }) : this.opts.skip === `FORWARD` ? r2.find((e4) => e4.monthCode > n3) ?? this.startOfYear(e3, t2 + 1) : null);
   }
   startOfYear(e3, t2) {
-    return cd.PlainDate.from({ calendar: e3, year: t2, month: 1, day: 1 });
+    return sd.PlainDate.from({ calendar: e3, year: t2, month: 1, day: 1 });
   }
   endOfYear(e3, t2) {
     return this.startOfYear(e3, t2 + 1).subtract({ days: 1 });
   }
-  rscaleFirstWeekStart(e3, t2, n2) {
-    let r2 = cd.PlainDate.from({ calendar: e3, year: t2, month: 1, day: 4 }), i2 = (r2.dayOfWeek - n2 + 7) % 7;
-    return r2.subtract({ days: i2 });
+  rscaleFirstWeekStart(e3, t2, n3) {
+    let r2 = sd.PlainDate.from({ calendar: e3, year: t2, month: 1, day: 4 }), i3 = (r2.dayOfWeek - n3 + 7) % 7;
+    return r2.subtract({ days: i3 });
   }
-  rscaleLastWeekCount(e3, t2, n2) {
-    let r2 = this.rscaleFirstWeekStart(e3, t2, n2), i2 = this.endOfYear(e3, t2).since(r2).days;
-    return Math.floor(i2 / 7) + 1;
+  rscaleLastWeekCount(e3, t2, n3) {
+    let r2 = this.rscaleFirstWeekStart(e3, t2, n3), i3 = this.endOfYear(e3, t2).since(r2).days;
+    return Math.floor(i3 / 7) + 1;
   }
   lastDayOfMonth(e3) {
     return e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day;
   }
   toRscaleZdt(e3) {
-    return cd.ZonedDateTime.from(e3.toString());
+    return sd.ZonedDateTime.from(e3.toString());
   }
   rscaleDate(e3) {
-    return q.PlainDate.from(e3.withCalendar(`iso8601`).toString());
+    return J.PlainDate.from(e3.withCalendar(`iso8601`).toString());
   }
   rscaleDateAfterUntil(e3) {
     if (!this.opts.until) return false;
     let t2 = this.opts.until.withTimeZone(this.generationTimeZone).toPlainDate().withCalendar(`iso8601`);
-    return q.PlainDate.compare(this.rscaleDate(e3), t2) > 0;
+    return J.PlainDate.compare(this.rscaleDate(e3), t2) > 0;
   }
   rscaleMatchesByYearDay(e3, t2) {
-    let n2 = this.opts.byYearDay;
-    if (!n2 || n2.length === 0) return true;
+    let n3 = this.opts.byYearDay;
+    if (!n3 || n3.length === 0) return true;
     let r2 = this.endOfYear(e3, t2.year).dayOfYear;
-    return n2.some((e4) => e4 > 0 ? t2.dayOfYear === e4 : t2.dayOfYear === r2 + e4 + 1);
+    return n3.some((e4) => e4 > 0 ? t2.dayOfYear === e4 : t2.dayOfYear === r2 + e4 + 1);
   }
   rscaleMatchesByWeekNo(e3, t2) {
-    let n2 = this.opts.byWeekNo;
-    if (!n2 || n2.length === 0) return true;
-    let r2 = J[this.opts.wkst || `MO`], i2 = t2.subtract({ days: (t2.dayOfWeek - r2 + 7) % 7 }).add({ days: (4 - r2 + 7) % 7 }).year, a2 = this.rscaleFirstWeekStart(e3, i2, r2), o2 = this.rscaleLastWeekCount(e3, i2, r2), s2 = Math.floor(t2.since(a2).days / 7) + 1;
-    return n2.some((e4) => e4 > 0 ? s2 === e4 : s2 === o2 + e4 + 1);
+    let n3 = this.opts.byWeekNo;
+    if (!n3 || n3.length === 0) return true;
+    let r2 = Y[this.opts.wkst || `MO`], i3 = t2.subtract({ days: (t2.dayOfWeek - r2 + 7) % 7 }).add({ days: (4 - r2 + 7) % 7 }).year, a3 = this.rscaleFirstWeekStart(e3, i3, r2), o3 = this.rscaleLastWeekCount(e3, i3, r2), s2 = Math.floor(t2.since(a3).days / 7) + 1;
+    return n3.some((e4) => e4 > 0 ? s2 === e4 : s2 === o3 + e4 + 1);
   }
   rscaleMatchesByMonth(e3, t2) {
-    let n2 = this.opts.byMonth;
-    return !n2 || n2.length === 0 ? true : n2.some((e4) => this.monthMatchesToken(t2.monthCode, e4));
+    let n3 = this.opts.byMonth;
+    return !n3 || n3.length === 0 ? true : n3.some((e4) => this.monthMatchesToken(t2.monthCode, e4));
   }
   rscaleMatchesByMonthDay(e3) {
     let t2 = this.opts.byMonthDay;
     if (!t2 || t2.length === 0) return true;
-    let n2 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day, r2 = e3.day;
-    return t2.some((e4) => e4 > 0 ? r2 === e4 : r2 === n2 + e4 + 1);
+    let n3 = e3.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).day, r2 = e3.day;
+    return t2.some((e4) => e4 > 0 ? r2 === e4 : r2 === n3 + e4 + 1);
   }
   rscaleMatchesByDayBasic(e3) {
     let t2 = this.opts.byDay;
     if (!t2 || t2.length === 0) return true;
-    let n2 = J, r2 = t2.map((e4) => $(e4)).filter((e4) => e4 !== null);
-    return r2.length === 0 ? true : r2.some((t3) => n2[t3] === e3.dayOfWeek);
+    let n3 = Y, r2 = t2.map((e4) => Jd(e4)).filter((e4) => e4 !== null);
+    return r2.length === 0 ? true : r2.some((t3) => n3[t3] === e3.dayOfWeek);
   }
   rscaleDateMatches(e3, t2) {
     return this.rscaleMatchesByMonth(e3, t2) && this.rscaleMatchesByYearDay(e3, t2) && this.rscaleMatchesByWeekNo(e3, t2) && this.rscaleMatchesByMonthDay(t2) && this.rscaleMatchesByDayBasic(t2);
   }
-  applySkipForDay(e3, t2, n2, r2) {
-    let i2 = this.lastDayOfMonth(n2), a2 = this.opts.skip || `OMIT`;
-    return r2 >= 1 && r2 <= i2 ? n2.with({ day: r2 }) : a2 === `BACKWARD` ? n2.with({ day: i2 }) : a2 === `FORWARD` ? n2.add({ months: 1 }).with({ day: 1 }) : null;
+  applySkipForDay(e3, t2, n3, r2) {
+    let i3 = this.lastDayOfMonth(n3), a3 = this.opts.skip || `OMIT`;
+    return r2 >= 1 && r2 <= i3 ? n3.with({ day: r2 }) : a3 === `BACKWARD` ? n3.with({ day: i3 }) : a3 === `FORWARD` ? n3.add({ months: 1 }).with({ day: 1 }) : null;
   }
-  generateMonthlyOccurrencesRscale(e3, t2, n2) {
-    let r2 = [], i2 = this.opts.byMonthDay, a2 = this.opts.byDay;
-    if (!a2 && !i2) {
-      let i3 = this.toRscaleZdt(this.originalDtstart).withCalendar(e3).day, a3 = this.applySkipForDay(e3, t2, n2, i3);
-      return a3 && r2.push(this.rscaleDate(a3)), r2;
+  generateMonthlyOccurrencesRscale(e3, t2, n3) {
+    let r2 = [], i3 = this.opts.byMonthDay, a3 = this.opts.byDay;
+    if (!a3 && !i3) {
+      let i4 = this.toRscaleZdt(this.originalDtstart).withCalendar(e3).day, a4 = this.applySkipForDay(e3, t2, n3, i4);
+      return a4 && r2.push(this.rscaleDate(a4)), r2;
     }
-    let o2 = (e4) => {
+    let o3 = (e4) => {
       r2.push(this.rscaleDate(e4));
-    }, s2 = this.lastDayOfMonth(n2), c2 = (e4) => e4 > 0 ? e4 : s2 + e4 + 1;
-    if (i2 && i2.length > 0) for (let r3 of i2) {
-      let i3 = c2(r3), a3 = this.applySkipForDay(e3, t2, n2, i3);
-      a3 && o2(a3);
+    }, s2 = this.lastDayOfMonth(n3), c4 = (e4) => e4 > 0 ? e4 : s2 + e4 + 1;
+    if (i3 && i3.length > 0) for (let r3 of i3) {
+      let i4 = c4(r3), a4 = this.applySkipForDay(e3, t2, n3, i4);
+      a4 && o3(a4);
     }
-    if (a2 && a2.length > 0) {
-      let e4 = J, t3 = {}, r3 = n2;
-      for (; r3.month === n2.month && r3.year === n2.year; ) {
+    if (a3 && a3.length > 0) {
+      let e4 = Y, t3 = {}, r3 = n3;
+      for (; r3.month === n3.month && r3.year === n3.year; ) {
         let e5 = r3.dayOfWeek;
         (t3[e5] ||= []).push(r3), r3 = r3.add({ days: 1 });
       }
-      for (let n3 of a2) {
-        let r4 = Yd(n3);
+      for (let n4 of a3) {
+        let r4 = Yd(n4);
         if (!r4) continue;
-        let i3 = r4.ord, a3 = t3[e4[r4.weekday]] || [];
-        if (a3.length !== 0) if (i3 === 0) for (let e5 of a3) o2(e5);
+        let i4 = r4.ord, a4 = t3[e4[r4.weekday]] || [];
+        if (a4.length !== 0) if (i4 === 0) for (let e5 of a4) o3(e5);
         else {
-          let e5 = a3[i3 > 0 ? i3 - 1 : a3.length + i3];
-          e5 && o2(e5);
+          let e5 = a4[i4 > 0 ? i4 - 1 : a4.length + i4];
+          e5 && o3(e5);
         }
       }
     }
     return this.sortedUniqueDateCandidates(r2);
   }
   _allRscaleNonGregorian(e3, t2) {
-    let n2 = this.getRscaleCalendarId();
-    if (!n2) return this._allFallback(e3);
-    this.assertRscaleCalendarSupported(n2);
-    let r2 = [], i2 = this.createCandidateWorkBudget(), a2 = 0, o2 = this.originalDtstart, s2 = this.toRscaleZdt(o2).withCalendar(n2), c2 = this.opts.interval ?? 1;
+    let n3 = this.getRscaleCalendarId();
+    if (!n3) return this._allFallback(e3);
+    this.assertRscaleCalendarSupported(n3);
+    let r2 = [], i3 = this.createCandidateWorkBudget(), a3 = 0, o3 = this.originalDtstart, s2 = this.toRscaleZdt(o3).withCalendar(n3), c4 = this.opts.interval ?? 1;
     if (!this.addDtstartIfNeeded(r2, e3)) return this.applyCountLimitAndMergeRDates(r2, e3);
     if (this.opts.freq === `YEARLY`) {
       let l2 = 0;
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        let u2 = s2.year + l2 * c2, d2 = [], f2 = this.opts.byMonth, p2 = this.monthsOfYear(n2, u2), m2 = J, h2 = m2[this.opts.wkst || `MO`];
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        let u3 = s2.year + l2 * c4, d2 = [], f2 = this.opts.byMonth, p2 = this.monthsOfYear(n3, u3), m2 = Y, h3 = m2[this.opts.wkst || `MO`];
         if (this.opts.byWeekNo && this.opts.byWeekNo.length > 0) {
-          let e4 = this.rscaleFirstWeekStart(n2, u2, h2), t3 = this.rscaleLastWeekCount(n2, u2, h2), r3 = this.opts.byDay?.length ? this.opts.byDay.map((e5) => $(e5)).filter((e5) => e5 !== null) : [Object.entries(m2).find(([, e5]) => e5 === this.originalDtstart.dayOfWeek)[0]];
-          for (let i3 of this.opts.byWeekNo) {
-            let a3 = i3 > 0 ? i3 - 1 : t3 + i3;
-            if (a3 < 0 || a3 >= t3) continue;
-            let o3 = e4.add({ weeks: a3 });
+          let e4 = this.rscaleFirstWeekStart(n3, u3, h3), t3 = this.rscaleLastWeekCount(n3, u3, h3), r3 = this.opts.byDay?.length ? this.opts.byDay.map((e5) => Jd(e5)).filter((e5) => e5 !== null) : [Object.entries(m2).find(([, e5]) => e5 === this.originalDtstart.dayOfWeek)[0]];
+          for (let i4 of this.opts.byWeekNo) {
+            let a4 = i4 > 0 ? i4 - 1 : t3 + i4;
+            if (a4 < 0 || a4 >= t3) continue;
+            let o4 = e4.add({ weeks: a4 });
             for (let e5 of r3) {
-              let t4 = m2[e5], r4 = o3.add({ days: (t4 - h2 + 7) % 7 });
+              let t4 = m2[e5], r4 = o4.add({ days: (t4 - h3 + 7) % 7 });
               if (!(f2 && f2.length > 0 && !f2.some((e6) => this.monthMatchesToken(r4.monthCode, e6)))) {
                 if (this.opts.byYearDay && this.opts.byYearDay.length > 0) {
-                  let e6 = this.endOfYear(n2, u2).dayOfYear;
+                  let e6 = this.endOfYear(n3, u3).dayOfYear;
                   if (!this.opts.byYearDay.some((t5) => {
-                    let n3 = t5 > 0 ? t5 : e6 + t5 + 1;
-                    return r4.dayOfYear === n3;
+                    let n4 = t5 > 0 ? t5 : e6 + t5 + 1;
+                    return r4.dayOfYear === n4;
                   })) continue;
                 }
                 d2.push(this.rscaleDate(r4));
@@ -24522,85 +32937,85 @@ var ff = class e2 {
             }
           }
         } else if (this.opts.byYearDay && this.opts.byYearDay.length > 0) {
-          let e4 = this.startOfYear(n2, u2), t3 = this.endOfYear(n2, u2).dayOfYear;
-          for (let n3 of this.opts.byYearDay) {
-            let r3 = n3 > 0 ? n3 : t3 + n3 + 1;
+          let e4 = this.startOfYear(n3, u3), t3 = this.endOfYear(n3, u3).dayOfYear;
+          for (let n4 of this.opts.byYearDay) {
+            let r3 = n4 > 0 ? n4 : t3 + n4 + 1;
             if (r3 < 1 || r3 > t3) continue;
-            let i3 = e4.add({ days: r3 - 1 });
-            f2 && f2.length > 0 && !f2.some((e5) => this.monthMatchesToken(i3.monthCode, e5)) || d2.push(this.rscaleDate(i3));
+            let i4 = e4.add({ days: r3 - 1 });
+            f2 && f2.length > 0 && !f2.some((e5) => this.monthMatchesToken(i4.monthCode, e5)) || d2.push(this.rscaleDate(i4));
           }
         } else if (!f2 || f2.length === 0) {
-          let e4 = this.rscaleMonth(n2, u2, s2.monthCode, p2), t3 = e4 ? this.applySkipForDay(n2, u2, e4, s2.day) : null;
+          let e4 = this.rscaleMonth(n3, u3, s2.monthCode, p2), t3 = e4 ? this.applySkipForDay(n3, u3, e4, s2.day) : null;
           t3 && d2.push(this.rscaleDate(t3));
         } else for (let e4 of f2) {
-          let t3 = typeof e4 == `number` ? `M${this.pad2(e4)}` : `M${this.pad2(parseInt(e4, 10))}L`, r3 = this.rscaleMonth(n2, u2, t3, p2);
-          r3 && d2.push(...this.generateMonthlyOccurrencesRscale(n2, u2, r3));
+          let t3 = typeof e4 == `number` ? `M${this.pad2(e4)}` : `M${this.pad2(parseInt(e4, 10))}L`, r3 = this.rscaleMonth(n3, u3, t3, p2);
+          r3 && d2.push(...this.generateMonthlyOccurrencesRscale(n3, u3, r3));
         }
-        if (d2.length > 0 && !this.visitPeriodCandidates(d2, (t3) => this.processOccurrence(t3, r2, o2, e3, void 0, i2), t2 ?? o2, this.opts.until, i2) || (l2++, this.opts.until && u2 > this.toRscaleZdt(this.opts.until).withCalendar(n2).year)) break;
+        if (d2.length > 0 && !this.visitPeriodCandidates(d2, (t3) => this.processOccurrence(t3, r2, o3, e3, void 0, i3), t2 ?? o3, this.opts.until, i3) || (l2++, this.opts.until && u3 > this.toRscaleZdt(this.opts.until).withCalendar(n3).year)) break;
       }
       return this.applyCountLimitAndMergeRDates(r2, e3);
     }
     if (this.opts.freq === `WEEKLY`) {
-      let c3 = J, l2 = c3[this.opts.wkst || `MO`], u2 = this.opts.byDay?.length ? this.opts.byDay.map((e4) => $(e4)).filter((e4) => e4 !== null) : [Object.entries(c3).find(([, e4]) => e4 === this.originalDtstart.dayOfWeek)[0]], d2 = s2.toPlainDate().subtract({ days: (s2.dayOfWeek - l2 + 7) % 7 });
+      let c5 = Y, l2 = c5[this.opts.wkst || `MO`], u3 = this.opts.byDay?.length ? this.opts.byDay.map((e4) => Jd(e4)).filter((e4) => e4 !== null) : [Object.entries(c5).find(([, e4]) => e4 === this.originalDtstart.dayOfWeek)[0]], d2 = s2.toPlainDate().subtract({ days: (s2.dayOfWeek - l2 + 7) % 7 });
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
         let s3 = [];
-        for (let e4 of u2) {
-          let t3 = c3[e4], r3 = d2.add({ days: (t3 - l2 + 7) % 7 });
+        for (let e4 of u3) {
+          let t3 = c5[e4], r3 = d2.add({ days: (t3 - l2 + 7) % 7 });
           if (this.opts.byWeekNo && this.opts.byWeekNo.length > 0) {
-            let e5 = d2.add({ days: (4 - l2 + 7) % 7 }).year, t4 = this.rscaleFirstWeekStart(n2, e5, l2), i4 = this.rscaleLastWeekCount(n2, e5, l2), a3 = Math.floor(r3.since(t4).days / 7) + 1;
-            if (!this.opts.byWeekNo.some((e6) => e6 > 0 ? a3 === e6 : a3 === i4 + e6 + 1)) continue;
+            let e5 = d2.add({ days: (4 - l2 + 7) % 7 }).year, t4 = this.rscaleFirstWeekStart(n3, e5, l2), i5 = this.rscaleLastWeekCount(n3, e5, l2), a4 = Math.floor(r3.since(t4).days / 7) + 1;
+            if (!this.opts.byWeekNo.some((e6) => e6 > 0 ? a4 === e6 : a4 === i5 + e6 + 1)) continue;
           }
           if (this.opts.byYearDay && this.opts.byYearDay.length > 0) {
-            let e5 = this.endOfYear(n2, r3.year).dayOfYear;
+            let e5 = this.endOfYear(n3, r3.year).dayOfYear;
             if (!this.opts.byYearDay.some((t4) => t4 > 0 ? r3.dayOfYear === t4 : r3.dayOfYear === e5 + t4 + 1)) continue;
           }
-          let i3 = this.opts.byMonth;
-          i3 && i3.length > 0 && !i3.some((e5) => this.monthMatchesToken(r3.monthCode, e5)) || s3.push(this.rscaleDate(r3));
+          let i4 = this.opts.byMonth;
+          i4 && i4.length > 0 && !i4.some((e5) => this.monthMatchesToken(r3.monthCode, e5)) || s3.push(this.rscaleDate(r3));
         }
-        if (s3.length && !this.visitPeriodCandidates(s3, (t3) => this.processOccurrence(t3, r2, o2, e3, void 0, i2), t2 ?? o2, this.opts.until, i2)) return this.applyCountLimitAndMergeRDates(r2, e3);
+        if (s3.length && !this.visitPeriodCandidates(s3, (t3) => this.processOccurrence(t3, r2, o3, e3, void 0, i3), t2 ?? o3, this.opts.until, i3)) return this.applyCountLimitAndMergeRDates(r2, e3);
         if (d2 = d2.add({ weeks: this.opts.interval ?? 1 }), this.rscaleDateAfterUntil(d2)) break;
       }
       return this.applyCountLimitAndMergeRDates(r2, e3);
     }
     if (this.opts.freq === `MONTHLY`) {
-      let c3 = s2.toPlainDate().with({ day: 1 });
+      let c5 = s2.toPlainDate().with({ day: 1 });
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        let s3 = c3.year, l2 = c3, u2 = true, d2 = this.opts.byMonth;
-        if (d2 && d2.length > 0 && (u2 = d2.some((e4) => this.monthMatchesToken(l2.monthCode, e4))), u2) {
-          let a3 = this.generateMonthlyOccurrencesRscale(n2, s3, l2);
-          if (!this.visitPeriodCandidates(a3, (t3) => this.processOccurrence(t3, r2, o2, e3, void 0, i2), t2 ?? o2, this.opts.until, i2)) break;
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        let s3 = c5.year, l2 = c5, u3 = true, d2 = this.opts.byMonth;
+        if (d2 && d2.length > 0 && (u3 = d2.some((e4) => this.monthMatchesToken(l2.monthCode, e4))), u3) {
+          let a4 = this.generateMonthlyOccurrencesRscale(n3, s3, l2);
+          if (!this.visitPeriodCandidates(a4, (t3) => this.processOccurrence(t3, r2, o3, e3, void 0, i3), t2 ?? o3, this.opts.until, i3)) break;
         }
-        if (c3 = c3.add({ months: this.opts.interval ?? 1 }), this.rscaleDateAfterUntil(c3)) break;
+        if (c5 = c5.add({ months: this.opts.interval ?? 1 }), this.rscaleDateAfterUntil(c5)) break;
       }
       return this.applyCountLimitAndMergeRDates(r2, e3);
     }
     if (this.opts.freq === `DAILY`) {
-      let c3 = s2.toPlainDate();
+      let c5 = s2.toPlainDate();
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        if (this.rscaleDateMatches(n2, c3)) {
-          let n3 = this.rscaleDate(c3);
-          if (!this.visitPeriodCandidates([n3], (t3) => this.processOccurrence(t3, r2, o2, e3, void 0, i2), t2 ?? o2, this.opts.until, i2)) break;
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        if (this.rscaleDateMatches(n3, c5)) {
+          let n4 = this.rscaleDate(c5);
+          if (!this.visitPeriodCandidates([n4], (t3) => this.processOccurrence(t3, r2, o3, e3, void 0, i3), t2 ?? o3, this.opts.until, i3)) break;
         }
-        if (c3 = c3.add({ days: this.opts.interval ?? 1 }), this.rscaleDateAfterUntil(c3)) break;
+        if (c5 = c5.add({ days: this.opts.interval ?? 1 }), this.rscaleDateAfterUntil(c5)) break;
       }
       return this.applyCountLimitAndMergeRDates(r2, e3);
     }
     if (this.opts.freq === `HOURLY` || this.opts.freq === `MINUTELY`) {
       this.opts.freq;
-      let c3 = this.opts.freq === `HOURLY` ? 36e5 : 6e4, l2 = this.opts.interval ?? 1, u2 = s2.toPlainDate(), d2 = this.originalDtstart.toInstant().epochMilliseconds;
+      let c5 = this.opts.freq === `HOURLY` ? 36e5 : 6e4, l2 = this.opts.interval ?? 1, u3 = s2.toPlainDate(), d2 = this.originalDtstart.toInstant().epochMilliseconds;
       for (; ; ) {
-        if (++a2 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
-        if (this.rscaleDateMatches(n2, u2)) {
-          let n3 = this.rscaleDate(u2);
-          if (!this.visitPeriodCandidates([n3], (t3) => {
-            let n4 = t3.toInstant().epochMilliseconds - d2;
-            return Math.floor(n4 / c3) % l2 === 0 ? this.processOccurrence(t3, r2, o2, e3, void 0, i2) : true;
-          }, t2 ?? o2, this.opts.until, i2)) break;
+        if (++a3 > this.maxIterations) throw Error(`Maximum iterations (${this.maxIterations}) exceeded in all()`);
+        if (this.rscaleDateMatches(n3, u3)) {
+          let n4 = this.rscaleDate(u3);
+          if (!this.visitPeriodCandidates([n4], (t3) => {
+            let n5 = t3.toInstant().epochMilliseconds - d2;
+            return Math.floor(n5 / c5) % l2 === 0 ? this.processOccurrence(t3, r2, o3, e3, void 0, i3) : true;
+          }, t2 ?? o3, this.opts.until, i3)) break;
         }
-        if (u2 = u2.add({ days: 1 }), this.rscaleDateAfterUntil(u2)) break;
+        if (u3 = u3.add({ days: 1 }), this.rscaleDateAfterUntil(u3)) break;
       }
       return this.applyCountLimitAndMergeRDates(r2, e3);
     }
@@ -24610,18 +33025,12 @@ var ff = class e2 {
 
 // automations.ts
 var import_yaml = __toESM(require_dist(), 1);
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { access, readdir as readdir2, readFile as readFile2 } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
-import { dirname, isAbsolute, join as join3 } from "node:path";
-import { parseArgs } from "node:util";
 var HOME = homedir2();
-var AUTOMATIONS = join3(HOME, ".claude/automations");
-var RUNNER = join3(AUTOMATIONS, "runner.mjs");
-var BUNDLE = import.meta.filename.endsWith(".ts") ? join3(import.meta.dirname, "dist/automations.mjs") : import.meta.filename;
+var AUTOMATIONS = join4(HOME, ".claude/automations");
+var RUNNER = join4(AUTOMATIONS, "runner.mjs");
+var BUNDLE = import.meta.filename.endsWith(".ts") ? join4(import.meta.dirname, "dist/automations.mjs") : import.meta.filename;
 var LABEL_PREFIX = "com.ezzabuzaid.automations.";
-var CLAUDE = join3(HOME, ".local/bin/claude");
+var CLAUDE = join4(HOME, ".local/bin/claude");
 var CMUX = "/Applications/cmux.app/Contents/Resources/bin/cmux";
 var DEFAULT_TIMEOUT = "PT2H";
 var UNATTENDED = "A standing instruction from the user, the person you are working for. It is about how your turns end. A message with no tool call in it ends your turn, and the work stops there until you are asked to continue. The user has seen you end turns in four ways while work they asked for was still owed, and does not want any of them. One: a long summary of what was done that closes by announcing the next step and has no tool call, so the next thing never starts. Two: an offer to carry on with something unless the user would prefer otherwise, which stops to wait for an answer the user was not going to give. Three: a list of decisions for the user when, by your own account, none of them blocks the rest of the work. Four: deciding that this is a good place to report, because the turn has been long or a milestone is done. Status notes are welcome, and so are your recommendations on open decisions, but put them in the same message as your next tool call and carry on with whatever does not depend on the user's answer. If you notice yourself inviting the user to redirect you or offering to wait, delete it and do the next thing. The stops the user does want are the ones where nothing can move without them, or where the thing blocking you is deliberately protected from you. This does not override the need for confirmation on risky or destructive actions.";
@@ -24640,20 +33049,29 @@ var Schedule = class _Schedule {
   isDue(since, now) {
     const { dtstart } = this.#rule.options();
     const start = since?.toZonedDateTimeISO(dtstart.timeZoneId) ?? dtstart;
-    return this.#rule.between(start, now.toZonedDateTimeISO(dtstart.timeZoneId), true).some((time) => since === void 0 || Temporal.Instant.compare(time.toInstant(), since) > 0);
+    return this.#rule.between(start, now.toZonedDateTimeISO(dtstart.timeZoneId), true).some(
+      (time) => since === void 0 || Temporal.Instant.compare(time.toInstant(), since) > 0
+    );
   }
   next(now) {
-    return this.#rule.next(now.toZonedDateTimeISO(this.#rule.options().dtstart.timeZoneId));
+    return this.#rule.next(
+      now.toZonedDateTimeISO(this.#rule.options().dtstart.timeZoneId)
+    );
   }
   /** When launchd checks the schedule: each hour at the minutes of the rule, or each minute for a finer rule. */
   calendar() {
     const { freq, byMinute, dtstart } = this.#rule.options();
     if (freq === "SECONDLY" || freq === "MINUTELY") return {};
     const shift = dtstart.withTimeZone(Temporal.Now.timeZoneId()).minute - dtstart.minute;
-    return (byMinute ?? [dtstart.minute]).map((minute) => ({ Minute: _Schedule.#minute(minute + shift) }));
+    return (byMinute ?? [dtstart.minute]).map((minute) => ({
+      Minute: _Schedule.#minute(minute + shift)
+    }));
   }
   static #minute(value) {
-    return (value % 60 + 60) % 60;
+    const minute = (value % 60 + 60) % 60;
+    if (!isMinute(minute))
+      throw new RangeError(`${value} is not a whole minute`);
+    return minute;
   }
 };
 var Automation = class _Automation {
@@ -24672,20 +33090,29 @@ var Automation = class _Automation {
   resume;
   constructor(id3, frontmatter, prompt) {
     this.id = id3;
-    this.folder = join3(AUTOMATIONS, id3);
+    this.folder = join4(AUTOMATIONS, id3);
     this.prompt = prompt;
     this.name = _Automation.#text(id3, frontmatter, "name");
     try {
-      this.schedule = new Schedule(_Automation.#text(id3, frontmatter, "schedule"));
+      this.schedule = new Schedule(
+        _Automation.#text(id3, frontmatter, "schedule")
+      );
     } catch (error) {
       if (error instanceof AutomationError) throw error;
       throw new AutomationError(id3, `schedule: ${messageOf(error)}`);
     }
     this.cwd = _Automation.#text(id3, frontmatter, "cwd");
-    if (!isAbsolute(this.cwd)) throw new AutomationError(id3, `cwd: ${this.cwd} is not an absolute folder`);
+    if (!isAbsolute(this.cwd))
+      throw new AutomationError(
+        id3,
+        `cwd: ${this.cwd} is not an absolute folder`
+      );
     const status = frontmatter.status;
     if (status !== "active" && status !== "paused") {
-      throw new AutomationError(id3, `status: must be active or paused, not ${String(status)}`);
+      throw new AutomationError(
+        id3,
+        `status: must be active or paused, not ${String(status)}`
+      );
     }
     this.status = status;
     this.model = _Automation.#optionalText(id3, frontmatter, "model");
@@ -24693,34 +33120,47 @@ var Automation = class _Automation {
     this.timeout = _Automation.#optionalText(id3, frontmatter, "timeout") ?? DEFAULT_TIMEOUT;
     this.timeoutMs = _Automation.#milliseconds(id3, this.timeout);
     const requiresAcPower = frontmatter.requiresAcPower ?? false;
-    if (typeof requiresAcPower !== "boolean") throw new AutomationError(id3, "requiresAcPower: must be true or false");
+    if (typeof requiresAcPower !== "boolean")
+      throw new AutomationError(id3, "requiresAcPower: must be true or false");
     this.requiresAcPower = requiresAcPower;
     this.resume = _Automation.#resume(id3, frontmatter.resume);
   }
   static async read(id3) {
     if (!/^[a-z0-9-]+$/.test(id3)) {
-      throw new AutomationError(id3, "the id (the folder name) may have only the characters a-z0-9 and -");
+      throw new AutomationError(
+        id3,
+        "the id (the folder name) may have only the characters a-z0-9 and -"
+      );
     }
     let text;
     try {
-      text = await readFile2(join3(AUTOMATIONS, id3, "automation.md"), "utf8");
+      text = await readFile2(join4(AUTOMATIONS, id3, "automation.md"), "utf8");
     } catch (error) {
-      if (isErrno(error, "ENOENT")) throw new AutomationError(id3, "the folder has no automation.md");
+      if (isErrno(error, "ENOENT"))
+        throw new AutomationError(id3, "the folder has no automation.md");
       throw error;
     }
     const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
-    if (match === null) throw new AutomationError(id3, "automation.md must start with a --- frontmatter block");
+    if (match === null)
+      throw new AutomationError(
+        id3,
+        "automation.md must start with a --- frontmatter block"
+      );
     let frontmatter;
     try {
       frontmatter = (0, import_yaml.parse)(match[1] ?? "");
     } catch (error) {
       throw new AutomationError(id3, `frontmatter: ${messageOf(error)}`);
     }
-    if (typeof frontmatter !== "object" || frontmatter === null || Array.isArray(frontmatter)) {
+    if (!isMapping(frontmatter)) {
       throw new AutomationError(id3, "frontmatter: must be a YAML mapping");
     }
     const prompt = (match[2] ?? "").trim();
-    if (prompt === "") throw new AutomationError(id3, "the prompt (the text after the frontmatter) is empty");
+    if (prompt === "")
+      throw new AutomationError(
+        id3,
+        "the prompt (the text after the frontmatter) is empty"
+      );
     return new _Automation(id3, frontmatter, prompt);
   }
   /** Every automation under ~/.claude/automations, and the reason of each one that cannot run. */
@@ -24747,54 +33187,77 @@ var Automation = class _Automation {
   }
   static #text(id3, frontmatter, key) {
     const value = _Automation.#optionalText(id3, frontmatter, key);
-    if (value === void 0) throw new AutomationError(id3, `${key}: is required`);
+    if (value === void 0)
+      throw new AutomationError(id3, `${key}: is required`);
     return value;
   }
   static #optionalText(id3, frontmatter, key) {
     const value = frontmatter[key];
     if (value === void 0 || value === null) return void 0;
-    if (typeof value !== "string" || value.trim() === "") throw new AutomationError(id3, `${key}: must be text`);
+    if (typeof value !== "string" || value.trim() === "")
+      throw new AutomationError(id3, `${key}: must be text`);
     return value;
   }
   static #milliseconds(id3, timeout2) {
     let milliseconds2;
     try {
-      milliseconds2 = Temporal.Duration.from(timeout2).total({ unit: "milliseconds" });
+      milliseconds2 = Temporal.Duration.from(timeout2).total({
+        unit: "milliseconds"
+      });
     } catch {
-      throw new AutomationError(id3, `timeout: ${timeout2} is not an ISO 8601 duration such as PT75M`);
+      throw new AutomationError(
+        id3,
+        `timeout: ${timeout2} is not an ISO 8601 duration such as PT75M`
+      );
     }
-    if (!(milliseconds2 > 0)) throw new AutomationError(id3, `timeout: ${timeout2} is not longer than zero`);
+    if (!(milliseconds2 > 0))
+      throw new AutomationError(
+        id3,
+        `timeout: ${timeout2} is not longer than zero`
+      );
     return milliseconds2;
   }
   static #resume(id3, value) {
     if (value === void 0 || value === null) return void 0;
-    if (typeof value !== "object" || Array.isArray(value)) {
-      throw new AutomationError(id3, "resume: must be a mapping with times, while and prompt");
+    if (!isMapping(value)) {
+      throw new AutomationError(
+        id3,
+        "resume: must be a mapping with times, while and prompt"
+      );
     }
     const fields = value;
     const times = fields.times;
     if (typeof times !== "number" || !Number.isInteger(times) || times < 1) {
-      throw new AutomationError(id3, "resume.times: must be a whole number of 1 or more");
+      throw new AutomationError(
+        id3,
+        "resume.times: must be a whole number of 1 or more"
+      );
     }
     const check = fields.while;
     const prompt = fields.prompt;
-    if (typeof check !== "string" || check.trim() === "") throw new AutomationError(id3, "resume.while: must be a shell command");
-    if (typeof prompt !== "string" || prompt.trim() === "") throw new AutomationError(id3, "resume.prompt: must be text");
+    if (typeof check !== "string" || check.trim() === "")
+      throw new AutomationError(id3, "resume.while: must be a shell command");
+    if (typeof prompt !== "string" || prompt.trim() === "")
+      throw new AutomationError(id3, "resume.prompt: must be text");
     return { times, while: check, prompt };
   }
 };
 var StateFile = class {
   static async read(folder) {
     try {
-      return JSON.parse(await readFile2(join3(folder, "state.json"), "utf8"));
+      return JSON.parse(await readFile2(join4(folder, "state.json"), "utf8"));
     } catch (error) {
       if (isErrno(error, "ENOENT")) return void 0;
       throw error;
     }
   }
   static async write(folder, state) {
-    await atomicWrite(join3(folder, "state.json"), `${JSON.stringify(state, null, 2)}
-`, { clock: globalThis });
+    await atomicWrite(
+      join4(folder, "state.json"),
+      `${JSON.stringify(state, null, 2)}
+`,
+      { clock: globalThis }
+    );
   }
 };
 var Runner = class _Runner {
@@ -24815,9 +33278,13 @@ var Runner = class _Runner {
         return 0;
       }
     }
-    spawn("caffeinate", ["-is", "-w", String(process.pid)], { stdio: "ignore" }).unref();
+    spawn2("caffeinate", ["-is", "-w", String(process.pid)], {
+      stdio: "ignore"
+    }).unref();
     this.#log("starts");
-    const outcome = await this.#session(AbortSignal.timeout(automation.timeoutMs));
+    const outcome = await this.#session(
+      AbortSignal.timeout(automation.timeoutMs)
+    );
     const exitCode = _Runner.#exitCode(outcome);
     await StateFile.write(automation.folder, {
       lastRunAt: now.toString(),
@@ -24825,7 +33292,9 @@ var Runner = class _Runner {
       ...outcome.sessionId === void 0 ? {} : { sessionId: outcome.sessionId }
     });
     await this.#notify(outcome);
-    this.#log(`ends: ${outcome.kind}${outcome.sessionId === void 0 ? "" : `, session ${outcome.sessionId}`}`);
+    this.#log(
+      `ends: ${outcome.kind}${outcome.sessionId === void 0 ? "" : `, session ${outcome.sessionId}`}`
+    );
     return exitCode;
   }
   static #exitCode(outcome) {
@@ -24841,17 +33310,29 @@ var Runner = class _Runner {
   async #session(signal) {
     const { prompt, resume } = this.#automation;
     let outcome = await this.#claude(prompt, void 0, signal);
-    for (let count = 0; resume !== void 0 && count < resume.times && outcome.kind === "done"; count++) {
+    for (let count2 = 0; resume !== void 0 && count2 < resume.times && outcome.kind === "done"; count2++) {
       const check = await this.#spawn("/bin/sh", ["-c", resume.while], signal);
-      if (check.timedOut) return { kind: "timed out", sessionId: outcome.sessionId };
+      if (check.timedOut)
+        return { kind: "timed out", sessionId: outcome.sessionId };
       if (check.exitCode !== 0) break;
-      outcome = await this.#claude(resume.prompt.replaceAll("{stdout}", check.stdout.trim()), outcome.sessionId, signal);
+      outcome = await this.#claude(
+        resume.prompt.replaceAll("{stdout}", check.stdout.trim()),
+        outcome.sessionId,
+        signal
+      );
     }
     return outcome;
   }
   async #claude(prompt, sessionId, signal) {
     const { model, effort } = this.#automation;
-    const args = ["-p", prompt, "--output-format", "json", "--permission-prompts", "none"];
+    const args = [
+      "-p",
+      prompt,
+      "--output-format",
+      "json",
+      "--permission-prompts",
+      "none"
+    ];
     args.push("--append-system-prompt", this.#systemPrompt());
     if (model !== void 0) args.push("--model", model);
     if (effort !== void 0) args.push("--effort", effort);
@@ -24860,18 +33341,32 @@ var Runner = class _Runner {
     try {
       run = await this.#spawn(CLAUDE, args, signal);
     } catch (error) {
-      return { kind: "failed", exitCode: 127, result: `claude did not start: ${messageOf(error)}`, sessionId };
+      return {
+        kind: "failed",
+        exitCode: 127,
+        result: `claude did not start: ${messageOf(error)}`,
+        sessionId
+      };
     }
     if (run.timedOut) return { kind: "timed out", sessionId };
     const reply = _Runner.#reply(run.stdout);
     if (run.exitCode === 0 && reply !== void 0 && !reply.isError) {
       return { kind: "done", result: reply.result, sessionId: reply.sessionId };
     }
+    const exitCode = run.exitCode === 0 ? 1 : run.exitCode;
+    if (reply === void 0) {
+      return {
+        kind: "failed",
+        exitCode,
+        result: `claude exited ${run.exitCode} with no JSON reply`,
+        sessionId
+      };
+    }
     return {
       kind: "failed",
-      exitCode: run.exitCode === 0 ? 1 : run.exitCode,
-      result: reply?.result ?? `claude exited ${run.exitCode} with no JSON reply`,
-      sessionId: reply?.sessionId ?? sessionId
+      exitCode,
+      result: reply.result,
+      sessionId: reply.sessionId
     };
   }
   // The same text on each resume: a changed system prompt invalidates the earlier thinking blocks.
@@ -24879,7 +33374,7 @@ var Runner = class _Runner {
     const { id: id3, name, folder } = this.#automation;
     return [
       `This is an unattended run of the scheduled automation "${name}" (${id3}).`,
-      `Its memory file is ${join3(folder, "memory.md")}. Read it first when it exists. Before you finish, append to it what the next run needs to know.`,
+      `Its memory file is ${join4(folder, "memory.md")}. Read it first when it exists. Before you finish, append to it what the next run needs to know.`,
       "",
       UNATTENDED
     ].join("\n");
@@ -24889,7 +33384,11 @@ var Runner = class _Runner {
     if (signal.aborted) return { exitCode: 124, stdout: "", timedOut: true };
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY;
-    const child = spawn(file, args, { cwd: this.#automation.cwd, env, stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn2(file, args, {
+      cwd: this.#automation.cwd,
+      env,
+      stdio: ["ignore", "pipe", "inherit"]
+    });
     const stop = () => {
       child.kill("SIGTERM");
       setTimeout(() => child.kill("SIGKILL"), 1e4).unref();
@@ -24898,8 +33397,12 @@ var Runner = class _Runner {
     let stdout = "";
     child.stdout.setEncoding("utf8").on("data", (chunk) => stdout += chunk);
     try {
-      const [code] = await once(child, "close");
-      return { exitCode: code ?? 1, stdout, timedOut: signal.aborted };
+      await once10(child, "close");
+      return {
+        exitCode: child.exitCode ?? 1,
+        stdout,
+        timedOut: signal.aborted
+      };
     } finally {
       signal.removeEventListener("abort", stop);
     }
@@ -24911,39 +33414,66 @@ var Runner = class _Runner {
     } catch {
       return void 0;
     }
-    if (typeof value !== "object" || value === null) return void 0;
+    if (!isMapping(value)) return void 0;
     const { result, session_id: sessionId, is_error: isError } = value;
-    if (typeof sessionId !== "string" || typeof isError !== "boolean") return void 0;
-    return { result: typeof result === "string" ? result : "", sessionId, isError };
+    if (typeof sessionId !== "string" || typeof isError !== "boolean")
+      return void 0;
+    return {
+      result: typeof result === "string" ? result : "",
+      sessionId,
+      isError
+    };
   }
   async #notify(outcome) {
     const { id: id3, name, cwd, timeout: timeout2 } = this.#automation;
     const subtitle = outcome.kind === "failed" ? `failed (exit ${outcome.exitCode})` : outcome.kind;
-    const message = outcome.kind === "timed out" ? `stopped after ${timeout2}` : outcome.result.trim().split("\n")[0] ?? "";
-    const text = message || "(no reply)";
+    const message = outcome.kind === "timed out" ? `stopped after ${timeout2}` : outcome.result.trim().replace(/\n[\s\S]*/, "");
+    const text = message === "" ? "(no reply)" : message;
     try {
-      const args = ["-title", name, "-subtitle", subtitle, "-message", text, "-group", LABEL_PREFIX + id3];
+      const args = [
+        "-title",
+        name,
+        "-subtitle",
+        subtitle,
+        "-message",
+        text,
+        "-group",
+        LABEL_PREFIX + id3
+      ];
       if (outcome.sessionId !== void 0 && await _Runner.#installed(CMUX)) {
         const resume = `claude --resume ${outcome.sessionId}`;
-        args.push("-execute", `${CMUX} workspace create --name ${quote(name)} --cwd ${quote(cwd)} --command ${quote(resume)}`);
+        args.push(
+          "-execute",
+          `${CMUX} workspace create --name ${quote(name)} --cwd ${quote(cwd)} --command ${quote(resume)}`
+        );
       }
       try {
         await _Runner.#tool("terminal-notifier", args);
       } catch (error) {
         if (!isErrno(error, "ENOENT")) throw error;
         const show = "display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)";
-        await _Runner.#tool("osascript", ["-e", "on run argv", "-e", show, "-e", "end run", name, subtitle, text]);
+        await _Runner.#tool("osascript", [
+          "-e",
+          "on run argv",
+          "-e",
+          show,
+          "-e",
+          "end run",
+          name,
+          subtitle,
+          text
+        ]);
       }
     } catch (error) {
       this.#log(`no notification: ${messageOf(error)}`);
     }
   }
   static async #tool(file, args) {
-    await once(spawn(file, args, { stdio: "ignore" }), "close");
+    await once10(spawn2(file, args, { stdio: "ignore" }), "close");
   }
-  static async #installed(path) {
+  static async #installed(path10) {
     try {
-      await access(path);
+      await access2(path10);
       return true;
     } catch (error) {
       if (isErrno(error, "ENOENT")) return false;
@@ -24951,18 +33481,28 @@ var Runner = class _Runner {
     }
   }
   async #onBattery() {
-    const pmset = spawn("pmset", ["-g", "batt"], { stdio: ["ignore", "pipe", "ignore"] });
+    const pmset = spawn2("pmset", ["-g", "batt"], {
+      stdio: ["ignore", "pipe", "ignore"]
+    });
     let stdout = "";
     pmset.stdout.setEncoding("utf8").on("data", (chunk) => stdout += chunk);
-    await once(pmset, "close");
+    await once10(pmset, "close");
     return stdout.includes("'Battery Power'");
   }
   #log(message) {
-    console.log(`${(/* @__PURE__ */ new Date()).toISOString()} ${this.#automation.id}: ${message}`);
+    console.log(
+      `${(/* @__PURE__ */ new Date()).toISOString()} ${this.#automation.id}: ${message}`
+    );
   }
 };
 function messageOf(error) {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
+}
+function isMapping(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isMinute(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 59;
 }
 function quote(text) {
   return `'${text.replaceAll("'", `'\\''`)}'`;
@@ -24973,36 +33513,53 @@ var Sync = class {
     const { automations, errors } = await Automation.readAll();
     if (errors.length > 0) {
       for (const error of errors) console.error(error.message);
-      console.error("Nothing was installed. Fix these automations, then run sync again.");
+      console.error(
+        "Nothing was installed. Fix these automations, then run sync again."
+      );
       return 1;
     }
     const now = Temporal.Now.instant();
     const scheduled = [];
-    for (const automation of automations) if (await hasTimeLeft(automation, now)) scheduled.push(automation);
-    if (scheduled.length > 0) await atomicWrite(RUNNER, await readFile2(BUNDLE), { clock: globalThis });
+    for (const automation of automations)
+      if (await hasTimeLeft(automation, now)) scheduled.push(automation);
+    if (scheduled.length > 0)
+      await atomicWrite(RUNNER, await readFile2(BUNDLE), { clock: globalThis });
     for (const automation of scheduled) {
       const service = await this.#launchd.install(this.#job(automation));
       console.log(`installed ${service.label}`);
     }
-    const keep = new Set(scheduled.map((automation) => LABEL_PREFIX + automation.id));
+    const keep = new Set(
+      scheduled.map((automation) => LABEL_PREFIX + automation.id)
+    );
     for (const service of await this.#launchd.installed()) {
-      if (!service.label.startsWith(LABEL_PREFIX) || keep.has(service.label)) continue;
+      if (!service.label.startsWith(LABEL_PREFIX) || keep.has(service.label))
+        continue;
       await service.uninstall({ signal: AbortSignal.timeout(3e4) });
       console.log(`removed ${service.label}`);
     }
     return 0;
   }
   #job(automation) {
-    const log = join3(automation.folder, "run.log");
+    const log = join4(automation.folder, "run.log");
     const node = process.execPath;
-    if (!isAbsolutePath(log) || !isAbsolutePath(node)) throw new Error(`${log} or ${node} is not absolute`);
+    if (!isAbsolutePath(log) || !isAbsolutePath(node))
+      throw new Error(`${log} or ${node} is not absolute`);
     return {
       Label: LABEL_PREFIX + automation.id,
       ProgramArguments: [node, RUNNER, "run", automation.id, "--if-due"],
       EnvironmentVariables: {
         HOME,
         // node first: the hooks of the user's settings run a bare `node`.
-        PATH: [dirname(node), join3(HOME, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":")
+        PATH: [
+          dirname(node),
+          join4(HOME, ".local/bin"),
+          "/opt/homebrew/bin",
+          "/usr/local/bin",
+          "/usr/bin",
+          "/bin",
+          "/usr/sbin",
+          "/sbin"
+        ].join(":")
       },
       StartCalendarInterval: automation.schedule.calendar(),
       StandardOutPath: log,
@@ -25014,7 +33571,10 @@ async function hasTimeLeft(automation, now) {
   if (automation.status !== "active") return false;
   if (automation.schedule.next(now) !== null) return true;
   const state = await StateFile.read(automation.folder);
-  return automation.schedule.isDue(state === void 0 ? void 0 : Temporal.Instant.from(state.lastRunAt), now);
+  return automation.schedule.isDue(
+    state === void 0 ? void 0 : Temporal.Instant.from(state.lastRunAt),
+    now
+  );
 }
 async function list({ json }) {
   const { automations, errors } = await Automation.readAll();
@@ -25037,7 +33597,13 @@ async function list({ json }) {
     })
   );
   if (json) {
-    console.log(JSON.stringify({ automations: rows, errors: errors.map((error) => error.message) }, null, 2));
+    console.log(
+      JSON.stringify(
+        { automations: rows, errors: errors.map((error) => error.message) },
+        null,
+        2
+      )
+    );
     return;
   }
   for (const row of rows) {
@@ -25049,14 +33615,19 @@ async function list({ json }) {
 }
 var { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { "if-due": { type: "boolean", default: false }, json: { type: "boolean", default: false } }
+  options: {
+    "if-due": { type: "boolean", default: false },
+    json: { type: "boolean", default: false }
+  }
 });
 var [command, id2] = positionals;
 if (command === "sync") {
   process.exitCode = await new Sync().run();
 } else if (command === "run" && id2 !== void 0) {
   try {
-    process.exitCode = await new Runner(await Automation.read(id2)).fire({ ifDue: values["if-due"] });
+    process.exitCode = await new Runner(await Automation.read(id2)).fire({
+      ifDue: values["if-due"]
+    });
   } catch (error) {
     if (!(error instanceof AutomationError)) throw error;
     console.error(error.message);
@@ -25065,6 +33636,8 @@ if (command === "sync") {
 } else if (command === "list") {
   await list({ json: values.json });
 } else {
-  console.error("usage: node automations.ts sync | run <id> [--if-due] | list [--json]");
+  console.error(
+    "usage: node automations.ts sync | run <id> [--if-due] | list [--json]"
+  );
   process.exitCode = 2;
 }

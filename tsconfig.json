@@ -38,6 +38,15 @@
     },
     {
       "path": "./hooks/ezzs-way-of-coding"
+    },
+    {
+      "path": "./coding/skills/automations/scripts"
+    },
+    {
+      "path": "./coding/skills/update-docs/scripts"
+    },
+    {
+      "path": "./coding/skills/write-test"
     }
   ]
 }

@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { waitFor } from '@zukhruf/testing/async';
 import { build } from 'esbuild';
 
 import { options } from './build.ts';
@@ -14,18 +23,28 @@ const CLI = new URL('./automations.ts', import.meta.url).pathname;
 const BUNDLE = new URL('./dist/automations.mjs', import.meta.url).pathname;
 
 // The runner finds `claude` at $HOME/.local/bin and the other tools on PATH, as under launchd.
-function cli(home: string, args: string[], extraEnv: Record<string, string> = {}) {
+function cli(
+  home: string,
+  args: string[],
+  extraEnv: Record<string, string> = {},
+) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     encoding: 'utf8',
     env: {
       HOME: home,
       PATH: `${join(home, '.local/bin')}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
       // NODE_OPTIONS carries a write-test mutation run's --import carrier to the CLI.
-      ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS }),
+      ...(process.env.NODE_OPTIONS === undefined
+        ? {}
+        : { NODE_OPTIONS: process.env.NODE_OPTIONS }),
       ...extraEnv,
     },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 function writeAutomation(home: string, id: string, text: string) {
@@ -41,7 +60,11 @@ function writeExecutable(path: string, text: string) {
 }
 
 // Stands in for `claude -p --output-format json`: records what it was given, then prints `reply`.
-function writeFakeClaude(home: string, reply: object, { exitCode = 0, before = '' } = {}) {
+function writeFakeClaude(
+  home: string,
+  reply: object,
+  { exitCode = 0, before = '' } = {},
+) {
   writeExecutable(
     join(home, '.local/bin/claude'),
     `#!/usr/bin/env node
@@ -54,10 +77,18 @@ process.exitCode = ${exitCode};
   );
 }
 
-function claudeCalls(home: string): { argv: string[]; cwd: string; apiKey: string | null; caffeinated?: boolean }[] {
+function claudeCalls(home: string): {
+  argv: string[];
+  cwd: string;
+  apiKey: string | null;
+  caffeinated?: boolean;
+}[] {
   const file = join(home, 'claude-calls.jsonl');
   if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  return readFileSync(file, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
 }
 
 function writeFakeNotifier(home: string) {
@@ -72,7 +103,10 @@ require('node:fs').appendFileSync(process.env.HOME + '/notifications.jsonl', JSO
 function notifications(home: string): string[][] {
   const file = join(home, 'notifications.jsonl');
   if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  return readFileSync(file, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
 }
 
 function option(argv: string[] | undefined, flag: string): string | undefined {
@@ -82,7 +116,11 @@ function option(argv: string[] | undefined, flag: string): string | undefined {
 
 // An RFC 5545 local date-time in UTC, such as 20261116T090000.
 function icsTime(time: Temporal.ZonedDateTime): string {
-  return time.toPlainDateTime().round({ smallestUnit: 'second' }).toString().replaceAll(/[-:]/g, '');
+  return time
+    .toPlainDateTime()
+    .round({ smallestUnit: 'second' })
+    .toString()
+    .replaceAll(/[-:]/g, '');
 }
 
 // Rules here repeat on the hour, so 30 minutes past keeps every time of a rule half an hour away from now.
@@ -142,7 +180,10 @@ test('sync names each automation it rejects with the reason, and installs no job
     const agents = join(home.path, 'Library/LaunchAgents');
     assert.deepEqual(existsSync(agents) ? readdirSync(agents) : [], []);
   } finally {
-    spawnSync('launchctl', ['bootout', `gui/${process.getuid?.()}/com.ezzabuzaid.automations.${valid}`]);
+    spawnSync('launchctl', [
+      'bootout',
+      `gui/${process.getuid?.()}/com.ezzabuzaid.automations.${valid}`,
+    ]);
   }
 });
 
@@ -174,7 +215,10 @@ test('a run whose claude fails is notified as failed with the first line of its 
   assert.equal(result.status, 1);
   const [notification] = notifications(home.path);
   assert.equal(option(notification, '-subtitle'), 'failed (exit 1)');
-  assert.match(option(notification, '-message') ?? '', /^There's an issue with the selected model \(not-a-real-model\)/);
+  assert.match(
+    option(notification, '-message') ?? '',
+    /^There's an issue with the selected model \(not-a-real-model\)/,
+  );
   assert.equal(claudeCalls(home.path).length, 1);
 });
 
@@ -185,13 +229,20 @@ test('a run that outlives its timeout is stopped, notified as timed out, and run
     'slow',
     `---\nname: Slow\nschedule: |\n  DTSTART;TZID=UTC:20261117T090000\n  RRULE:FREQ=DAILY\ncwd: ${home.path}\nstatus: active\ntimeout: PT1S\n---\nhello\n`,
   );
-  writeFakeClaude(home.path, OK_REPLY, { before: 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);' });
+  writeFakeClaude(home.path, OK_REPLY, {
+    before:
+      'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);',
+  });
   writeFakeNotifier(home.path);
-  const started = performance.now();
 
   const result = cli(home.path, ['run', 'slow']);
 
-  assert.ok(performance.now() - started < 15_000, 'the run was not stopped at its timeout');
+  // The fake records its call only after its 30 s wait, so a run that waited for it has a call.
+  assert.deepEqual(
+    claudeCalls(home.path),
+    [],
+    'the run was not stopped at its timeout',
+  );
   assert.equal(result.status, 124);
   const [notification] = notifications(home.path);
   assert.equal(option(notification, '-subtitle'), 'timed out');
@@ -205,28 +256,30 @@ test('the timeout bounds the whole run, resumes included', () => {
     'long-resume',
     `---\nname: Long resume\nschedule: |\n  DTSTART;TZID=UTC:20261117T090000\n  RRULE:FREQ=DAILY\ncwd: ${home.path}\nstatus: active\ntimeout: PT4S\nresume:\n  times: 2\n  while: echo open\n  prompt: Continue.\n---\nstart\n`,
   );
-  // The first call takes 3 s and a resume 30 s: a deadline for the whole run stops the resume at about 4 s,
-  // a fresh deadline for each call at about 7 s.
+  // Each call takes 3 s: a deadline for the whole run stops the resume at about 4 s, before it finishes;
+  // a fresh deadline for each call lets it finish.
   writeExecutable(
     join(home.path, '.local/bin/claude'),
     `#!/usr/bin/env node
 const fs = require('node:fs');
 const calls = process.env.HOME + '/claude-calls.jsonl';
-const first = !fs.existsSync(calls);
 fs.appendFileSync(calls, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), apiKey: null }) + '\\n');
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, first ? 3_000 : 30_000);
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3_000);
+fs.appendFileSync(process.env.HOME + '/claude-finished.txt', 'finished\\n');
 process.stdout.write(JSON.stringify(${JSON.stringify(OK_REPLY)}));
 `,
   );
   writeFakeNotifier(home.path);
-  const started = performance.now();
 
   const result = cli(home.path, ['run', 'long-resume']);
 
-  const elapsed = performance.now() - started;
   assert.equal(result.status, 124);
   assert.equal(claudeCalls(home.path).length, 2);
-  assert.ok(elapsed < 5_500, `the run took ${Math.round(elapsed)} ms: the resume got a deadline of its own`);
+  assert.equal(
+    readFileSync(join(home.path, 'claude-finished.txt'), 'utf8'),
+    'finished\n',
+    'the resume finished: it got a deadline of its own',
+  );
   assert.equal(option(notifications(home.path)[0], '-subtitle'), 'timed out');
 });
 
@@ -272,7 +325,10 @@ process.exitCode = first ? 0 : 1;
 
   assert.equal(result.status, 1);
   assert.equal(claudeCalls(home.path).length, 2);
-  assert.equal(option(notifications(home.path)[0], '-subtitle'), 'failed (exit 1)');
+  assert.equal(
+    option(notifications(home.path)[0], '-subtitle'),
+    'failed (exit 1)',
+  );
 });
 
 test('a paused automation does not run when its time is due', () => {
@@ -339,7 +395,10 @@ test('an automation that requires AC power waits on battery and runs at the next
   writeFakeClaude(home.path, OK_REPLY);
   writeFakeNotifier(home.path);
   // Stands in for `pmset -g batt`; the lines are the real output of macOS 27.2, captured 2026-11-16.
-  writeExecutable(join(home.path, '.local/bin/pmset'), '#!/bin/sh\ncat "$HOME/power"\n');
+  writeExecutable(
+    join(home.path, '.local/bin/pmset'),
+    '#!/bin/sh\ncat "$HOME/power"\n',
+  );
   writeFileSync(
     join(home.path, 'power'),
     "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=23461987)\t87%; discharging; 4:10 remaining present: true\n",
@@ -371,7 +430,10 @@ test('claude runs from ~/.local/bin in the cwd with the prompt, the options and 
   writeFakeClaude(home.path, OK_REPLY);
   writeFakeNotifier(home.path);
   // A `claude` earlier on PATH, as a terminal's shim is; the runner must not start it.
-  writeExecutable(join(home.path, 'shim/claude'), '#!/bin/sh\ntouch "$HOME/shim-started"\n');
+  writeExecutable(
+    join(home.path, 'shim/claude'),
+    '#!/bin/sh\ntouch "$HOME/shim-started"\n',
+  );
 
   const result = cli(home.path, ['run', 'docs'], {
     ANTHROPIC_API_KEY: 'sk-ant-test',
@@ -389,8 +451,16 @@ test('claude runs from ~/.local/bin in the cwd with the prompt, the options and 
   assert.equal(option(call?.argv, '--permission-prompts'), 'none');
   assert.equal(call?.argv.includes('--bare'), false);
   const system = option(call?.argv, '--append-system-prompt') ?? '';
-  assert.ok(system.includes(join(home.path, '.claude/automations/docs/memory.md')), system);
-  assert.ok(system.includes('A standing instruction from the user, the person you are working for.'), system);
+  assert.ok(
+    system.includes(join(home.path, '.claude/automations/docs/memory.md')),
+    system,
+  );
+  assert.ok(
+    system.includes(
+      'A standing instruction from the user, the person you are working for.',
+    ),
+    system,
+  );
 });
 
 test('resume continues the same session with the open items while its check says work is open, at most its times', () => {
@@ -413,11 +483,17 @@ test('resume continues the same session with the open items while its check says
   assert.equal(option(calls[0]?.argv, '--resume'), undefined);
   for (const call of calls.slice(1)) {
     assert.equal(option(call.argv, '--resume'), OK_REPLY.session_id);
-    assert.equal(option(call.argv, '-p'), 'Open items:\nledger-work\nContinue with them.');
+    assert.equal(
+      option(call.argv, '-p'),
+      'Open items:\nledger-work\nContinue with them.',
+    );
     assert.equal(option(call.argv, '--model'), 'sonnet');
     assert.equal(option(call.argv, '--effort'), 'low');
     assert.equal(option(call.argv, '--permission-prompts'), 'none');
-    assert.equal(option(call.argv, '--append-system-prompt'), option(calls[0]?.argv, '--append-system-prompt'));
+    assert.equal(
+      option(call.argv, '--append-system-prompt'),
+      option(calls[0]?.argv, '--append-system-prompt'),
+    );
   }
 });
 
@@ -446,7 +522,10 @@ test('the notification of a run names it, gives the first line of the reply, and
     'digest',
     `---\nname: Ezz's digest\nschedule: |\n  DTSTART;TZID=UTC:20261117T090000\n  RRULE:FREQ=WEEKLY\ncwd: ${work}\nstatus: active\n---\nwrite the digest\n`,
   );
-  writeFakeClaude(home.path, { ...OK_REPLY, result: 'The digest is in digest.md.\n\nDetails follow.' });
+  writeFakeClaude(home.path, {
+    ...OK_REPLY,
+    result: 'The digest is in digest.md.\n\nDetails follow.',
+  });
   writeFakeNotifier(home.path);
 
   const result = cli(home.path, ['run', 'digest']);
@@ -458,7 +537,11 @@ test('the notification of a run names it, gives the first line of the reply, and
   assert.equal(option(notification, '-message'), 'The digest is in digest.md.');
   // terminal-notifier runs the click command with /bin/sh; printf in place of cmux shows the words cmux gets.
   const click = option(notification, '-execute') ?? '';
-  const words = execFileSync('/bin/sh', ['-c', click.replace(/^\S+/, "printf '%s\\n'")], { encoding: 'utf8' });
+  const words = execFileSync(
+    '/bin/sh',
+    ['-c', click.replace(/^\S+/, "printf '%s\\n'")],
+    { encoding: 'utf8' },
+  );
   assert.deepEqual(words.trimEnd().split('\n'), [
     'workspace',
     'create',
@@ -478,7 +561,10 @@ test('with no terminal-notifier, the notification of a run comes from the osascr
     'digest',
     `---\nname: Ezz's "digest"\nschedule: |\n  DTSTART;TZID=UTC:20261117T090000\n  RRULE:FREQ=WEEKLY\ncwd: ${home.path}\nstatus: active\n---\nwrite the digest\n`,
   );
-  writeFakeClaude(home.path, { ...OK_REPLY, result: 'The digest is in digest.md.\n\nDetails follow.' });
+  writeFakeClaude(home.path, {
+    ...OK_REPLY,
+    result: 'The digest is in digest.md.\n\nDetails follow.',
+  });
   writeExecutable(
     join(home.path, '.local/bin/osascript'),
     `#!/usr/bin/env node
@@ -491,11 +577,24 @@ require('node:fs').appendFileSync(process.env.HOME + '/notifications.jsonl', JSO
   assert.equal(result.status, 0);
   const [argv = []] = notifications(home.path);
   // osascript takes the script lines after -e and gives the words after them to `on run argv`.
-  const script = argv.flatMap((word, index) => (argv[index - 1] === '-e' ? ['-e', word] : []));
+  const script = argv.flatMap((word, index) =>
+    argv[index - 1] === '-e' ? ['-e', word] : [],
+  );
   const values = argv.slice(argv.lastIndexOf('-e') + 2);
-  assert.deepEqual(values, [`Ezz's "digest"`, 'done', 'The digest is in digest.md.']);
+  assert.deepEqual(values, [
+    `Ezz's "digest"`,
+    'done',
+    'The digest is in digest.md.',
+  ]);
   // osacompile checks the script the way osascript reads it, with no notification shown.
-  assert.equal(spawnSync('/usr/bin/osacompile', ['-o', join(home.path, 'notify.scpt'), ...script]).status, 0);
+  assert.equal(
+    spawnSync('/usr/bin/osacompile', [
+      '-o',
+      join(home.path, 'notify.scpt'),
+      ...script,
+    ]).status,
+    0,
+  );
 });
 
 test('the Mac is held awake while claude runs', () => {
@@ -528,7 +627,10 @@ globalThis.extra = { caffeinated };`,
 test('list gives the next time of an every-3-days rule and the last run', () => {
   using home = new TemporaryFiles().directorySync('automations-');
   const id = `t${process.pid}x${Date.now().toString(36)}-every-three`;
-  const start = minutesAgo(24 * 60).round({ smallestUnit: 'second', roundingMode: 'floor' });
+  const start = minutesAgo(24 * 60).round({
+    smallestUnit: 'second',
+    roundingMode: 'floor',
+  });
   writeAutomation(
     home.path,
     id,
@@ -547,30 +649,66 @@ test('list gives the next time of an every-3-days rule and the last run', () => 
   assert.equal(row.timeout, 'PT2H');
   assert.equal(row.next, start.add({ days: 3 }).toString());
   assert.equal(row.lastExit, 0);
-  assert.ok(Temporal.Instant.compare(Temporal.Instant.from(row.lastRunAt), start.toInstant()) > 0);
+  assert.ok(
+    Temporal.Instant.compare(
+      Temporal.Instant.from(row.lastRunAt),
+      start.toInstant(),
+    ) > 0,
+  );
   assert.equal(row.installed, false);
 });
 
-test('sync installs a launchd job for each active automation, launchd runs it through the job environment only when due, and sync removes the jobs of paused and deleted automations and no other', async () => {
+test('sync installs a launchd job for each active automation, launchd runs it through the job environment only when due, and sync removes the jobs of paused and deleted automations and no other', async (t) => {
   using home = new TemporaryFiles().directorySync('automations-');
   const unique = `t${process.pid}x${Date.now().toString(36)}`;
-  const [due, half, minutely, zoned] = [`${unique}-due`, `${unique}-half`, `${unique}-minutely`, `${unique}-zoned`];
-  const target = (id: string) => `gui/${process.getuid?.()}/com.ezzabuzaid.automations.${id}`;
-  const jobFile = (id: string) => join(home.path, 'Library/LaunchAgents', `com.ezzabuzaid.automations.${id}.plist`);
-  const job = (id: string) => JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', jobFile(id)], { encoding: 'utf8' }));
-  const loaded = (id: string) => spawnSync('launchctl', ['print', target(id)]).status === 0;
-  const listed = (id: string) => JSON.parse(cli(home.path, ['list', '--json']).stdout).automations.find((row: { id: string }) => row.id === id);
+  const [due, half, minutely, zoned] = [
+    `${unique}-due`,
+    `${unique}-half`,
+    `${unique}-minutely`,
+    `${unique}-zoned`,
+  ];
+  const target = (id: string) =>
+    `gui/${process.getuid?.()}/com.ezzabuzaid.automations.${id}`;
+  const jobFile = (id: string) =>
+    join(
+      home.path,
+      'Library/LaunchAgents',
+      `com.ezzabuzaid.automations.${id}.plist`,
+    );
+  const job = (id: string) =>
+    JSON.parse(
+      execFileSync('plutil', ['-convert', 'json', '-o', '-', jobFile(id)], {
+        encoding: 'utf8',
+      }),
+    );
+  const loaded = (id: string) =>
+    spawnSync('launchctl', ['print', target(id)]).status === 0;
+  const listed = (id: string) =>
+    JSON.parse(cli(home.path, ['list', '--json']).stdout).automations.find(
+      (row: { id: string }) => row.id === id,
+    );
   const finished = (id: string) => {
-    const printed = spawnSync('launchctl', ['print', target(id)], { encoding: 'utf8' }).stdout;
-    return /^\truns = [1-9]/m.test(printed) && /^\tstate = not running/m.test(printed);
+    const printed = spawnSync('launchctl', ['print', target(id)], {
+      encoding: 'utf8',
+    }).stdout;
+    return (
+      /^\truns = [1-9]/m.test(printed) &&
+      /^\tstate = not running/m.test(printed)
+    );
   };
   // launchd counts in the zone of the Mac, so these rules are written in it.
   const zone = Temporal.Now.timeZoneId();
-  const start = Temporal.Now.zonedDateTimeISO(zone).subtract({ minutes: 210 }).round({ smallestUnit: 'second', roundingMode: 'floor' });
+  const start = Temporal.Now.zonedDateTimeISO(zone)
+    .subtract({ minutes: 210 })
+    .round({ smallestUnit: 'second', roundingMode: 'floor' });
   const future = Temporal.Now.zonedDateTimeISO(zone).add({ days: 7 });
   // A zone whose offset has other minutes than the Mac's: launchd must get the minute of the Mac's clock.
-  const otherZone = Temporal.Now.zonedDateTimeISO(zone).offset.endsWith(':45') ? 'Asia/Kolkata' : 'Asia/Kathmandu';
-  const zonedStart = Temporal.Now.zonedDateTimeISO(otherZone).add({ days: 7 }).round({ smallestUnit: 'second', roundingMode: 'floor' });
+  const otherZone = Temporal.Now.zonedDateTimeISO(zone).offset.endsWith(':45')
+    ? 'Asia/Kolkata'
+    : 'Asia/Kathmandu';
+  const zonedStart = Temporal.Now.zonedDateTimeISO(otherZone)
+    .add({ days: 7 })
+    .round({ smallestUnit: 'second', roundingMode: 'floor' });
   try {
     writeAutomation(
       home.path,
@@ -598,16 +736,26 @@ test('sync installs a launchd job for each active automation, launchd runs it th
     const installed = cli(home.path, ['sync']);
 
     assert.equal(installed.status, 0, installed.stderr);
-    assert.deepEqual(job(due).StartCalendarInterval, [{ Minute: start.minute }]);
-    assert.deepEqual(job(half).StartCalendarInterval, [{ Minute: 0 }, { Minute: 30 }]);
+    assert.deepEqual(job(due).StartCalendarInterval, [
+      { Minute: start.minute },
+    ]);
+    assert.deepEqual(job(half).StartCalendarInterval, [
+      { Minute: 0 },
+      { Minute: 30 },
+    ]);
     assert.deepEqual(job(minutely).StartCalendarInterval, {});
-    assert.deepEqual(job(zoned).StartCalendarInterval, [{ Minute: zonedStart.withTimeZone(zone).minute }]);
+    assert.deepEqual(job(zoned).StartCalendarInterval, [
+      { Minute: zonedStart.withTimeZone(zone).minute },
+    ]);
     // A plugin keeps each version in its own folder: the job runs a copy of the bundle that the next sync replaces.
     const runner = join(home.path, '.claude/automations/runner.mjs');
     assert.equal(job(due).ProgramArguments[1], runner);
     assert.equal(readFileSync(runner, 'utf8'), readFileSync(BUNDLE, 'utf8'));
     // The hooks of the user's settings run a bare `node`: the job finds the node that installed it first.
-    assert.equal(job(due).EnvironmentVariables.PATH.split(':')[0], dirname(process.execPath));
+    assert.equal(
+      job(due).EnvironmentVariables.PATH.split(':')[0],
+      dirname(process.execPath),
+    );
     assert.equal(listed(due).installed, true);
 
     // A change to the prompt applies at the next run, with no sync.
@@ -618,16 +766,19 @@ test('sync installs a launchd job for each active automation, launchd runs it th
     );
     execFileSync('launchctl', ['kickstart', target(due)]);
     const log = join(home.path, '.claude/automations', due, 'run.log');
-    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(250)) {
-      if (existsSync(log) && readFileSync(log, 'utf8').includes('ends:')) break;
-    }
-    assert.match(readFileSync(log, 'utf8'), /ends: done/);
-    assert.equal(option(claudeCalls(home.path)[0]?.argv, '-p'), 'hello after an edit');
+    await waitFor(() => assert.match(readFileSync(log, 'utf8'), /ends: done/), {
+      signal: t.signal,
+    });
+    assert.equal(
+      option(claudeCalls(home.path)[0]?.argv, '-p'),
+      'hello after an edit',
+    );
     assert.equal(notifications(home.path).length, 1);
 
     execFileSync('launchctl', ['kickstart', target(half)]);
-    for (const deadline = Date.now() + 30_000; Date.now() < deadline && !finished(half); ) await sleep(250);
-    assert.equal(finished(half), true);
+    await waitFor(() => assert.equal(finished(half), true), {
+      signal: t.signal,
+    });
     assert.equal(claudeCalls(home.path).length, 1);
 
     writeAutomation(
@@ -635,9 +786,14 @@ test('sync installs a launchd job for each active automation, launchd runs it th
       half,
       `---\nname: Half\nschedule: |\n  DTSTART;TZID=${zone}:${icsTime(future)}\n  RRULE:FREQ=WEEKLY;BYMINUTE=0,30\ncwd: ${home.path}\nstatus: paused\n---\nhello\n`,
     );
-    rmSync(join(home.path, '.claude/automations', minutely), { recursive: true });
+    rmSync(join(home.path, '.claude/automations', minutely), {
+      recursive: true,
+    });
     // Another program's agent in the same folder.
-    const foreign = join(home.path, 'Library/LaunchAgents/com.example.other.plist');
+    const foreign = join(
+      home.path,
+      'Library/LaunchAgents/com.example.other.plist',
+    );
     writeFileSync(
       foreign,
       '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>com.example.other</string><key>Program</key><string>/usr/bin/true</string></dict></plist>\n',
@@ -652,11 +808,14 @@ test('sync installs a launchd job for each active automation, launchd runs it th
     assert.equal(existsSync(jobFile(minutely)), false);
     assert.equal(existsSync(foreign), true);
     assert.deepEqual(
-      (({ status, next, installed }) => ({ status, next, installed }))(listed(half)),
+      (({ status, next, installed }) => ({ status, next, installed }))(
+        listed(half),
+      ),
       { status: 'paused', next: null, installed: false },
     );
   } finally {
-    for (const id of [due, half, minutely, zoned]) spawnSync('launchctl', ['bootout', target(id)]);
+    for (const id of [due, half, minutely, zoned])
+      spawnSync('launchctl', ['bootout', target(id)]);
   }
 });
 
@@ -664,8 +823,13 @@ test('sync keeps the job of a once-only automation whose time passed until it ha
   using home = new TemporaryFiles().directorySync('automations-');
   const id = `t${process.pid}x${Date.now().toString(36)}-once`;
   const target = `gui/${process.getuid?.()}/com.ezzabuzaid.automations.${id}`;
-  const jobFile = join(home.path, 'Library/LaunchAgents', `com.ezzabuzaid.automations.${id}.plist`);
-  const listed = () => JSON.parse(cli(home.path, ['list', '--json']).stdout).automations[0];
+  const jobFile = join(
+    home.path,
+    'Library/LaunchAgents',
+    `com.ezzabuzaid.automations.${id}.plist`,
+  );
+  const listed = () =>
+    JSON.parse(cli(home.path, ['list', '--json']).stdout).automations[0];
   writeAutomation(
     home.path,
     id,
@@ -686,16 +850,27 @@ test('sync keeps the job of a once-only automation whose time passed until it ha
 
     assert.equal(spent.status, 0, spent.stderr);
     assert.equal(existsSync(jobFile), false);
-    assert.deepEqual((({ status, installed }) => ({ status, installed }))(listed()), { status: 'finished', installed: false });
+    assert.deepEqual(
+      (({ status, installed }) => ({ status, installed }))(listed()),
+      { status: 'finished', installed: false },
+    );
   } finally {
     spawnSync('launchctl', ['bootout', target]);
   }
 });
 
 test('the committed bundle is what build.ts makes of the source', async () => {
-  const { outputFiles } = await build({ ...options, write: false, logLevel: 'silent' });
+  const { outputFiles } = await build({
+    ...options,
+    write: false,
+    logLevel: 'silent',
+  });
 
-  assert.equal(outputFiles[0]?.text, readFileSync(BUNDLE, 'utf8'), 'dist/automations.mjs is stale: run npm run build');
+  assert.equal(
+    outputFiles[0]?.text,
+    readFileSync(BUNDLE, 'utf8'),
+    'dist/automations.mjs is stale: run npm run build',
+  );
 });
 
 test('the bundle runs alone, with no node_modules beside it, as the plugin installs it', () => {
@@ -709,7 +884,11 @@ test('the bundle runs alone, with no node_modules beside it, as the plugin insta
     `---\nname: Digest\nschedule: |\n  DTSTART;TZID=UTC:20261117T090000\n  RRULE:FREQ=WEEKLY\ncwd: ${home.path}\nstatus: paused\n---\nwrite the digest\n`,
   );
 
-  const result = spawnSync(process.execPath, [alone, 'list', '--json'], { cwd: dirname(alone), encoding: 'utf8', env: { HOME: home.path, PATH: '/usr/bin:/bin' } });
+  const result = spawnSync(process.execPath, [alone, 'list', '--json'], {
+    cwd: dirname(alone),
+    encoding: 'utf8',
+    env: { HOME: home.path, PATH: '/usr/bin:/bin' },
+  });
 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).automations[0].status, 'paused');

@@ -31,21 +31,24 @@ const failures = [];
 let asserted = 0;
 
 // Also vitest-run.mjs's definition of `asserted`.
-export const isAssertion = (error) => error?.code === 'ERR_ASSERTION' || error?.name === 'AssertionError';
+export const isAssertion = (error) =>
+  error?.code === 'ERR_ASSERTION' || error?.name === 'AssertionError';
 
 // Also vitest-run.mjs's entry of `failures`.
 export function failureLine(error) {
   const message = String(error?.message ?? error).split('\n', 1)[0];
-  const head = typeof error === 'object' && error !== null
-    ? `${error.name ?? 'Error'}${error.code === undefined ? '' : ` [${error.code}]`}: `
-    : '';
+  const head =
+    typeof error === 'object' && error !== null
+      ? `${error.name ?? 'Error'}${error.code === undefined ? '' : ` [${error.code}]`}: `
+      : '';
   return `${head}${message}`.slice(0, MAX_LINE);
 }
 
 function failureOf({ file, details: { error } }) {
   if (error.failureType === 'subtestsFailed') return undefined;
   if ('exitCode' in error) {
-    return (stderr.get(file) ?? '').split('\n')
+    return (stderr.get(file) ?? '')
+      .split('\n')
       .filter((line) => line.trim() !== '' && !/^\s+at /.test(line))
       .slice(0, 10)
       .map((line) => line.slice(0, MAX_LINE))
@@ -57,7 +60,11 @@ function failureOf({ file, details: { error } }) {
 export default new Transform({
   writableObjectMode: true,
   transform({ type, data }, _encoding, callback) {
-    if (type === 'test:stderr') stderr.set(data.entryFile, (stderr.get(data.entryFile) ?? '') + data.message);
+    if (type === 'test:stderr')
+      stderr.set(
+        data.entryFile,
+        (stderr.get(data.entryFile) ?? '') + data.message,
+      );
     if (type === 'test:fail' && data.todo === undefined) {
       if (isAssertion(data.details.error.cause)) asserted += 1;
       const entry = failureOf(data);
@@ -76,6 +83,9 @@ export default new Transform({
       counts.cancelled += summary.cancelled;
     }
     const evidence = { ...counts, failures: failures.slice(0, MAX_FAILURES) };
-    callback(null, `write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(evidence)}\n`);
+    callback(
+      null,
+      `write-test:${process.env.WRITE_TEST_REPORT_ID}:${JSON.stringify(evidence)}\n`,
+    );
   },
 });

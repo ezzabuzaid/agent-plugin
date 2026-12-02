@@ -93,6 +93,7 @@ Every gate question and gotcha in [SKILL.md](../SKILL.md) comes from a correctio
 Ezz asked which problems the agents that ran this skill hit, and whether repeated work needed scripts. Ten sessions (2026-10-01 → 10-05) and their 55 subagent runs were mined. The full account is in `~/.claude/skills-reflections/2026-10-05-write-test.md`. Sessions are cited by id prefix and repo. Across all ten, a user corrected test content once (_Discoverer checks the repo's mock package_, below). The rules held; cost and process didn't.
 
 **Scripts.** Every prover run (29 of 29) rebuilt the scratch copy by hand, and 22 of 29 wrote a throwaway mutate harness (`mut.py` alone was rewritten at least seven times). The hand-built versions failed the same ways:
+
 - openrsync aborted on a tracked dangling symlink, in every prover in `4bda8a77`/`a6aad900` text2sql
 - a BSD `sed -i` call never applied its edit, so the test "passed" (`1a3ed83b`)
 - ignored `dist` was missing, giving `ERR_MODULE_NOT_FOUND` (`4bda8a77`)
@@ -104,11 +105,13 @@ Ezz asked which problems the agents that ran this skill hit, and whether repeate
 Ezz chose two bundled scripts on 2026-10-05: `scratch-copy.mjs` and `mutate.mjs`. Their tests were written with this skill, in the skill's own `scripts/`. `scratch-copy.mjs` and `mutate.mjs`'s copy mode were removed on 2026-11-26 (#4478, Ezz: "Remove"), ten days after his ruling under _Type claims are proven in place_.
 
 **Proof stays with the prover or the scripts.** Three sessions proved tests elsewhere:
+
 - A general-purpose phase agent ran mutations inline and killed the user's ChatGPT `eventkit watch` helpers (`kill 34453 34454`, `1a3ed83b`).
 - In-tree mutations landed while another session was refactoring the same files (`d2b9b92d`).
 - Eleven slices were proven by implement agents that carried a hand-written harness in their prompts (`2e1080fc`).
 
 **Briefs carry claims, not mutations.**
+
 - A brief prescribed a mutation that didn't produce its own claim, so it came back SURVIVED and cost an extra build cycle (`d2b9b92d`).
 - A brief listed mutations only, so the dedup and grace-window claims never got one (`fd86eac7`).
 
@@ -117,12 +120,14 @@ V3 already said to pass each test with its claim. The mechanism is pasting the l
 **Re-prove after a change.** After the stub layer of two suites was rewritten twice (`globalThis.fetch` → msw → nock), 6 of 35 mutations were re-run (`98942228`). Fixes were re-proved by hand in the original tree (`d2b9b92d`). Three sessions (`a6aad900`, `4bda8a77`, `fd86eac7`) re-proved their survivors without being asked, which is the codification signal.
 
 **Ticks carry evidence; findings get a disposition.**
+
 - "test-discoverer map in hand" was ticked with no discoverer run (`a6aad900`).
 - "every finding fixed or answered" was ticked while two reviewer sub-points and a prover Gap were never mentioned (`d2b9b92d`).
 - A reviewer-flagged missing test went unanswered (`98942228`).
 - A final report had no test section at all, and agents installed mid-session were replaced inline without saying so (`573a64d0`).
 
 **The skill loads with test work, not only test requests.** Three sessions wrote tests without loading it:
+
 - inside "complete the file store", about 35 test-file edits (`fd86eac7`)
 - inside fixes from a backlog review (`c55bb178`)
 - when resuming a parity plan from an earlier transcript (`2e1080fc`)
@@ -138,6 +143,7 @@ V3 already said to pass each test with its claim. The mechanism is pasting the l
 **The spec goes in on stdin.** A prover's `cd` into a glob that matched several sessions' scratchpads failed, and the lines after it wrote `spec.json` and `out.txt` by relative path into the user's repo, where its shell was (`44dc6cfe` context-compiler, 2026-10-06). Its brief already said to write the spec in its scratch area. `mutate.mjs` now reads the spec on stdin, reports only on stdout, and refuses a relative `cwd`, so no run depends on the shell's working directory: the agent says what to break, and the script decides where.
 
 **Mutants live in memory.** _"can we do what it do today but with less time? ... I don't want to lose any goodies"_, then, before any option was chosen: _"you need to prove it actualy imprve perfoermance"_ (2026-11-02). Two weeks of transcripts showed that the mutation runs were cheap (1,412 mutants, median 3.6 s each). The cost was around them: the scratch copy, a rebuild and restore per mutant, Nx argument quoting, and, in repos that forbid copies, in-place mutation windows that told peer sessions to hold their builds and tests. `mutate.mjs` now keeps each mutant in the Node processes of its own run, through a load hook on `NODE_OPTIONS`, so nothing is written to disk; a mutated file that no process loaded is INVALID. A/B runs with the same claims and identical verdicts:
+
 - zukhruf, copy route, 9 claims: 259 s → 84 s per proof, 17 → 8 requests, −40% tokens;
 - elt, in-place route, 7 claims: 166 s → 62 s, 15 → 6 requests, −49% tokens, and no window.
 

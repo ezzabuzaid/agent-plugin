@@ -150,55 +150,420 @@
 // that environment variable through. A wrapper may put text in front of each
 // line, such as Nx's `<project>: ` with --output-style=stream; the evidence is
 // found anywhere in its line. Human summary counts are not evidence.
-import { execFile, execFileSync, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { constants as osConstants, tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
-import { text } from 'node:stream/consumers';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify, stripVTControlCharacters } from 'node:util';
-import { projectChecker } from './type-check.mjs';
+//
+// Built from src/mutate.mjs by build.mjs: edit the source, then run `npm run build`.
 
+// scripts/src/mutate.mjs
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import {
+  existsSync,
+  readFileSync as readFileSync2,
+  realpathSync as realpathSync3,
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import { constants as osConstants } from "node:os";
+import { isAbsolute, join as join3, relative, resolve as resolve2 } from "node:path";
+import { text } from "node:stream/consumers";
+import { fileURLToPath, pathToFileURL as pathToFileURL2 } from "node:url";
+import { promisify, stripVTControlCharacters } from "node:util";
+
+// node_modules/@zukhruf/fs/dist/draft.js
+import { randomUUID } from "node:crypto";
+var draftOf = (path) => `${path}.${randomUUID()}.tmp`;
+var draftSuffixLength = draftOf("").length;
+
+// node_modules/@zukhruf/async/dist/backoff.js
+var Backoff = class {
+  #initial;
+  #multiplier;
+  #max;
+  #jitter;
+  #random;
+  constructor(options) {
+    const { initial, multiplier, max, jitter } = options;
+    if (!(initial > 0))
+      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
+    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
+      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
+    if (!(max >= initial && Number.isFinite(max)))
+      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max}`);
+    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
+      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
+    this.#initial = initial;
+    this.#multiplier = multiplier;
+    this.#max = max;
+    this.#jitter = jitter;
+    this.#random = options.random ?? Math.random;
+  }
+  /**
+   * The wait in milliseconds before the next retry. `retries` is the number
+   * of retries before this wait: 0 before the first retry.
+   */
+  duration(retries) {
+    if (!(Number.isInteger(retries) && retries >= 0))
+      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
+    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
+    switch (this.#jitter.kind) {
+      case "none":
+        return d;
+      case "ratio":
+        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
+      case "full":
+        return this.#random() * d;
+      case "equal":
+        return d / 2 + this.#random() * d / 2;
+    }
+  }
+};
+
+// node_modules/@zukhruf/async/dist/delay.js
+var TIMER_MAX = 2 ** 31 - 1;
+
+// node_modules/@zukhruf/fs/dist/patiently.js
+var PATIENCE_BACKOFF = new Backoff({
+  initial: 5,
+  multiplier: 2,
+  max: 100,
+  jitter: { kind: "none" }
+});
+
+// node_modules/@zukhruf/sqlite-open/dist/open.js
+import { DatabaseSync } from "node:sqlite";
+
+// node_modules/@zukhruf/sqlite-open/dist/write-ahead-log.js
+var sizeLimit = 64 * 1024 * 1024;
+
+// node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
+var lib = new URL("../lib/", import.meta.url);
+
+// node_modules/@zukhruf/fs/dist/temporary-files.js
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+var removal = {
+  recursive: true,
+  force: true,
+  maxRetries: 8,
+  retryDelay: 50
+};
+var TemporaryFiles = class {
+  async directory(prefix, { parent = tmpdir(), files = {} } = {}) {
+    const tree = validFiles(files);
+    await using resources = new AsyncDisposableStack();
+    const created = await mkdtemp(join(parent, prefix));
+    resources.defer(() => rm(created, removal));
+    const path = await realpath(created);
+    for (const [file, content] of tree) {
+      const target = join(path, file);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content);
+    }
+    const owned = resources.move();
+    const cleanup = () => owned.disposeAsync();
+    return { path, cleanup, [Symbol.asyncDispose]: cleanup };
+  }
+  /** For code that cannot wait, such as a synchronous `Symbol.dispose`. */
+  directorySync(prefix, { parent = tmpdir(), files = {} } = {}) {
+    const tree = validFiles(files);
+    using resources = new DisposableStack();
+    const created = mkdtempSync(join(parent, prefix));
+    resources.defer(() => rmSync(created, removal));
+    const path = realpathSync(created);
+    for (const [file, content] of tree) {
+      const target = join(path, file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content);
+    }
+    const owned = resources.move();
+    const cleanup = () => owned.dispose();
+    return { path, cleanup, [Symbol.dispose]: cleanup };
+  }
+};
+function validFiles(files) {
+  const entries = Object.entries(files);
+  for (const [file] of entries) {
+    const elements = file.split("/");
+    const valid = elements.every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(file));
+    if (!valid)
+      throw Object.assign(new TypeError(`The path ${JSON.stringify(file)} of files is not a valid path inside the folder`), { code: "ERR_INVALID_ARG_VALUE" });
+  }
+  return entries;
+}
+
+// scripts/src/type-check.mjs
+import { readFileSync, realpathSync as realpathSync2 } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname as dirname2, join as join2, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+function tscPackage(cwd) {
+  const searched = [];
+  for (let dir = resolve(cwd); !searched.includes(dir); dir = dirname2(dir)) {
+    searched.push(dir);
+    let bin;
+    try {
+      bin = realpathSync2(join2(dir, "node_modules", ".bin", "tsc"));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    for (let root = dirname2(bin); ; root = dirname2(root)) {
+      try {
+        return {
+          root,
+          manifest: JSON.parse(
+            readFileSync(join2(root, "package.json"), "utf8")
+          )
+        };
+      } catch (error) {
+        if (error.code !== "ENOENT" || dirname2(root) === root) throw error;
+      }
+    }
+  }
+  throw new Error(
+    `no node_modules/.bin/tsc in ${searched.join(", ")}: the type mode checks with the compiler the project's tsc runs`
+  );
+}
+async function projectChecker(cwd, tsconfig) {
+  const { root, manifest } = tscPackage(cwd);
+  const compiler = `typescript ${manifest.version}`;
+  const requireFromPackage = createRequire(join2(root, "package.json"));
+  if (Number(manifest.version.split(".")[0]) >= 7) {
+    const exported = (subpath) => {
+      try {
+        return pathToFileURL(
+          requireFromPackage.resolve(`${manifest.name}/${subpath}`)
+        );
+      } catch (error) {
+        if (error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return void 0;
+      }
+    };
+    const sync = exported("sync");
+    if (sync)
+      return {
+        compiler,
+        ...layeredChecker(await import(sync.href), compiler, cwd, tsconfig)
+      };
+    return {
+      compiler,
+      ...nativeChecker(
+        await import(String(exported("unstable/sync"))),
+        compiler,
+        cwd,
+        tsconfig
+      )
+    };
+  }
+  const ts = requireFromPackage(root);
+  return { compiler, check: typeChecker(ts, tsconfig), close() {
+  } };
+}
+var flatten = ({ text: text2, messageChain = [] }, depth) => [
+  `${"  ".repeat(depth)}${text2}`,
+  ...messageChain.flatMap((link) => flatten(link, depth + 1))
+];
+function layeredChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
+  const api = new API({ cwd });
+  const check = (overrides) => {
+    const snapshot = api.createSnapshot({
+      openProjects: [tsconfig],
+      fileSystem: { kind: "layer", files: Object.fromEntries(overrides) }
+    });
+    const project = snapshot.getConfiguredProject(tsconfig);
+    if (!project)
+      throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
+    const { program } = project;
+    return {
+      has: (file) => program.getSourceFile(file) !== void 0,
+      // The errors TypeScript reports in one file, each at its 1-based line.
+      errors(file) {
+        if (program.getSourceFile(file) === void 0) return [];
+        return [
+          ...program.getSyntacticDiagnostics(file),
+          ...program.getSemanticDiagnostics(file)
+        ].filter(
+          (diagnostic) => diagnostic.category === DiagnosticCategory.Error
+        ).map((diagnostic) => ({
+          file,
+          line: diagnostic.startPosition.line + 1,
+          code: diagnostic.code,
+          message: flatten(diagnostic, 0).join("\n")
+        }));
+      }
+    };
+  };
+  return { check, close: () => api.close() };
+}
+function nativeChecker({ API, DiagnosticCategory }, compiler, cwd, tsconfig) {
+  let current = /* @__PURE__ */ new Map();
+  const api = new API({
+    cwd,
+    fs: { readFile: (file) => current.get(resolve(file)) }
+  });
+  const check = (overrides) => {
+    const changed = [.../* @__PURE__ */ new Set([...current.keys(), ...overrides.keys()])];
+    current = overrides;
+    const snapshot = api.updateSnapshot({
+      openProjects: [tsconfig],
+      fileChanges: { changed }
+    });
+    const project = snapshot.getProject(tsconfig);
+    if (!project)
+      throw new Error(`${tsconfig} did not open as a project of ${compiler}`);
+    const { program } = project;
+    return {
+      has: (file) => program.getSourceFile(file) !== void 0,
+      // The errors TypeScript reports in one file, each at its 1-based line:
+      // a diagnostic's pos counts UTF-16 code units, as a JS string does.
+      errors(file) {
+        if (program.getSourceFile(file) === void 0) return [];
+        const text2 = overrides.get(file) ?? readFileSync(file, "utf8");
+        return [
+          ...program.getSyntacticDiagnostics(file),
+          ...program.getSemanticDiagnostics(file)
+        ].filter(
+          (diagnostic) => diagnostic.category === DiagnosticCategory.Error
+        ).map((diagnostic) => ({
+          file,
+          line: text2.slice(0, diagnostic.pos).split("\n").length,
+          code: diagnostic.code,
+          message: flatten(diagnostic, 0).join("\n")
+        }));
+      }
+    };
+  };
+  return { check, close: () => api.close() };
+}
+function typeChecker(ts, tsconfig) {
+  const configErrors = [];
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    tsconfig,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => configErrors.push(diagnostic)
+    }
+  );
+  if (!parsed || configErrors.length) {
+    throw new Error(
+      `${tsconfig} does not parse: ${configErrors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")).join("; ")}`
+    );
+  }
+  const options = {
+    ...parsed.options,
+    noEmit: true,
+    composite: false,
+    incremental: false,
+    tsBuildInfoFile: void 0,
+    declaration: false,
+    declarationMap: false,
+    emitDeclarationOnly: false,
+    sourceMap: false
+  };
+  const host = ts.createCompilerHost(options, true);
+  const readFromDisk = host.readFile.bind(host);
+  const parseFromDisk = host.getSourceFile.bind(host);
+  const parsedFromDisk = /* @__PURE__ */ new Map();
+  delete host.getSourceFileByPath;
+  host.writeFile = (file) => {
+    throw new Error(
+      `the type check writes nothing, yet TypeScript asked to write ${file}`
+    );
+  };
+  let oldProgram;
+  return (overrides) => {
+    host.readFile = (file) => overrides.get(resolve(file)) ?? readFromDisk(file);
+    host.getSourceFile = (file, languageVersion, onError, shouldCreate) => {
+      const text2 = overrides.get(resolve(file));
+      if (text2 !== void 0)
+        return ts.createSourceFile(file, text2, languageVersion, true);
+      if (!parsedFromDisk.has(file))
+        parsedFromDisk.set(
+          file,
+          parseFromDisk(file, languageVersion, onError, shouldCreate)
+        );
+      return parsedFromDisk.get(file);
+    };
+    const program = ts.createProgram({
+      rootNames: parsed.fileNames,
+      options,
+      host,
+      oldProgram
+    });
+    oldProgram = program;
+    return {
+      has: (file) => program.getSourceFile(file) !== void 0,
+      // The errors TypeScript reports in one file, each at its 1-based line.
+      errors(file) {
+        const source = program.getSourceFile(file);
+        if (!source) return [];
+        return [
+          ...program.getSyntacticDiagnostics(source),
+          ...program.getSemanticDiagnostics(source)
+        ].filter(
+          (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error
+        ).map((diagnostic) => ({
+          file,
+          line: source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1,
+          code: diagnostic.code,
+          message: ts.flattenDiagnosticMessageText(
+            diagnostic.messageText,
+            "\n"
+          )
+        }));
+      }
+    };
+  };
+}
+
+// scripts/src/mutate.mjs
 function badSpec(reason) {
   console.error(reason);
   process.exit(1);
 }
-
-// An argument is most likely a spec file. Refuse it at once rather than read
-// stdin, which may be a terminal that never ends.
-if (process.argv.length > 2) badSpec('mutate.mjs takes no arguments: pipe the spec to it as JSON on stdin');
-const spec = await text(process.stdin)
-  .then(JSON.parse)
-  .catch((error) => badSpec(`the spec on stdin is not JSON: ${error.message}`));
-const typeMode = spec?.typecheck !== undefined;
+if (process.argv.length > 2)
+  badSpec(
+    "mutate.mjs takes no arguments: pipe the spec to it as JSON on stdin"
+  );
+var spec = await text(process.stdin).then(JSON.parse).catch((error) => badSpec(`the spec on stdin is not JSON: ${error.message}`));
+var typeMode = spec?.typecheck !== void 0;
 if (typeMode) {
-  if (typeof spec.typecheck !== 'string') badSpec(`"typecheck" names the tsconfig, relative to "cwd", not ${JSON.stringify(spec.typecheck)}`);
-  if (spec.command !== undefined) badSpec('"typecheck" checks the tree in place and runs no command: drop "command"');
-  if (!Array.isArray(spec.mutations)) badSpec('the spec on stdin needs a "mutations" array');
-  const unclaimed = spec.mutations.find(({ assertion }) => typeof assertion?.file !== 'string'
-    || !Array.isArray(assertion.lines) || assertion.lines.length !== 2 || !assertion.lines.every(Number.isSafeInteger));
-  if (unclaimed) badSpec(`mutation ${unclaimed.id} needs "assertion": { "file", "lines": [first, last] }, the test lines that assert its claim`);
+  if (typeof spec.typecheck !== "string")
+    badSpec(
+      `"typecheck" names the tsconfig, relative to "cwd", not ${JSON.stringify(spec.typecheck)}`
+    );
+  if (spec.command !== void 0)
+    badSpec(
+      '"typecheck" checks the tree in place and runs no command: drop "command"'
+    );
+  if (!Array.isArray(spec.mutations))
+    badSpec('the spec on stdin needs a "mutations" array');
+  const unclaimed = spec.mutations.find(
+    ({ assertion }) => typeof assertion?.file !== "string" || !Array.isArray(assertion.lines) || assertion.lines.length !== 2 || !assertion.lines.every(Number.isSafeInteger)
+  );
+  if (unclaimed)
+    badSpec(
+      `mutation ${unclaimed.id} needs "assertion": { "file", "lines": [first, last] }, the test lines that assert its claim`
+    );
 } else if (!Array.isArray(spec?.command) || !Array.isArray(spec.mutations)) {
-  badSpec('the spec on stdin needs a "command" argv array and a "mutations" array');
+  badSpec(
+    'the spec on stdin needs a "command" argv array and a "mutations" array'
+  );
 }
-if (typeof spec.cwd !== 'string' || !isAbsolute(spec.cwd)) {
-  badSpec(`"cwd" must be the absolute directory the command runs in, not ${JSON.stringify(spec.cwd)}`);
+if (typeof spec.cwd !== "string" || !isAbsolute(spec.cwd)) {
+  badSpec(
+    `"cwd" must be the absolute directory the command runs in, not ${JSON.stringify(spec.cwd)}`
+  );
 }
-const pathOf = (file) => resolve(spec.cwd, file);
-const timeoutMs = (spec.timeoutSeconds ?? 180) * 1000;
-
-const emit = (line) => console.log(JSON.stringify(line));
-
-// Human reporters count an empty test file as a pass. Only the companion
-// reporter's structured per-file summaries establish that named tests ran.
-// The record runs from its marker to the end of the line, wherever the marker
-// sits: runners such as Nx's stream output style, Turborepo and `pnpm -r` put
-// the project's name in front of every line. The marker holds this run's
-// random id, so no other output can match it.
+var pathOf = (file) => resolve2(spec.cwd, file);
+var timeoutMs = (spec.timeoutSeconds ?? 180) * 1e3;
+var emit = (line) => console.log(JSON.stringify(line));
 function evidenceOf(output, reportId) {
   const marker = `write-test:${reportId}:`;
-  const reports = output.split('\n').filter((line) => line.includes(marker));
+  const reports = output.split("\n").filter((line) => line.includes(marker));
   if (!reports.length) return null;
   const tests = { run: 0, pass: 0, fail: 0, cancelled: 0, asserted: 0 };
   const failures = [];
@@ -209,267 +574,277 @@ function evidenceOf(output, reportId) {
     } catch {
       return null;
     }
-    if (!Object.keys(tests).every((key) => Number.isSafeInteger(evidence?.[key]) && evidence[key] >= 0)) return null;
-    if (!Array.isArray(evidence.failures) || !evidence.failures.every((entry) => typeof entry === 'string')) return null;
+    if (!Object.keys(tests).every(
+      (key) => Number.isSafeInteger(evidence?.[key]) && evidence[key] >= 0
+    ))
+      return null;
+    if (!Array.isArray(evidence.failures) || !evidence.failures.every((entry) => typeof entry === "string"))
+      return null;
     for (const key of Object.keys(tests)) tests[key] += evidence[key];
     failures.push(...evidence.failures);
   }
   return { tests, failures };
 }
-
 function excerpt(output) {
-  const lines = output.split('\n');
-  const failing = lines.findIndex((line) => line.includes('failing tests:'));
-  return (failing >= 0 ? lines.slice(failing, failing + 25) : lines.slice(-25)).join('\n');
+  const lines = output.split("\n");
+  const failing = lines.findIndex((line) => line.includes("failing tests:"));
+  return (failing >= 0 ? lines.slice(failing, failing + 25) : lines.slice(-25)).join("\n");
 }
-
-// The pids in a process group, read before signalling so the report can name them.
 function groupMembers(pgid) {
-  return execFileSync('ps', ['-A', '-o', 'pid=,pgid='], { encoding: 'utf8' })
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/).map(Number))
-    .filter(([pid, group]) => group === pgid && pid)
-    .map(([pid]) => pid);
+  return execFileSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/).map(Number)).filter(([pid, group]) => group === pgid && pid).map(([pid]) => pid);
 }
-
 function signalGroup(pgid, signal) {
   try {
     process.kill(-pgid, signal);
   } catch (error) {
-    // ESRCH: the group is gone. EPERM: on macOS, every member is a zombie that
-    // nobody has reaped yet. Either way, nothing is left to signal.
-    if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error;
+    if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
   }
 }
-
-// What is in flight: the running group. A SIGTERM or SIGINT mid-run must not
-// leave it behind.
-const active = { pgid: null };
-for (const signal of ['SIGTERM', 'SIGINT']) {
+var active = { pgid: null };
+for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
-    if (active.pgid) signalGroup(active.pgid, 'SIGKILL');
-    emit({ kind: 'interrupted', signal });
+    if (active.pgid) signalGroup(active.pgid, "SIGKILL");
+    emit({ kind: "interrupted", signal });
     process.exit(128 + osConstants.signals[signal]);
   });
 }
-
-// The containers, volumes and networks on the Docker engine of the run's
-// environment, by the key that names each, with the endpoint the CLI reached:
-// { engine, objects }. null when the environment has no engine: no docker
-// CLI, or an engine that does not answer. A list before and after a run, not
-// `docker events --since`: the engine replays only its 256 newest events of
-// any type (moby daemon/events/events.go, eventsLimit), fewer than a test run
-// of containers makes.
-const execFileAsync = promisify(execFile);
-const dockerLists = [
-  [['container', 'ls', '--all', '--no-trunc', '--format', 'json'], ({ ID, Names, Image }) => [ID, { type: 'container', id: ID, name: Names, image: Image }]],
-  [['volume', 'ls', '--format', 'json'], ({ Name }) => [Name, { type: 'volume', name: Name }]],
-  [['network', 'ls', '--no-trunc', '--format', 'json'], ({ ID, Name }) => [ID, { type: 'network', id: ID, name: Name }]],
+var execFileAsync = promisify(execFile);
+var dockerLists = [
+  {
+    args: ["container", "ls", "--all", "--no-trunc", "--format", "json"],
+    toKeyedEntry: ({ ID, Names, Image }) => [
+      ID,
+      { type: "container", id: ID, name: Names, image: Image }
+    ]
+  },
+  {
+    args: ["volume", "ls", "--format", "json"],
+    toKeyedEntry: ({ Name }) => [Name, { type: "volume", name: Name }]
+  },
+  {
+    args: ["network", "ls", "--no-trunc", "--format", "json"],
+    toKeyedEntry: ({ ID, Name }) => [
+      ID,
+      { type: "network", id: ID, name: Name }
+    ]
+  }
 ];
 async function dockerObjects(env) {
-  const docker = async (args) => (await execFileAsync('docker', args, { env, timeout: timeoutMs })).stdout;
+  const docker = async (args) => (await execFileAsync("docker", args, { env, timeout: timeoutMs })).stdout;
   try {
-    const [engine, ...lists] = await Promise.all([
-      docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']),
-      ...dockerLists.map(([args]) => docker(args)),
+    const [engine, lists] = await Promise.all([
+      docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]),
+      Promise.all(
+        dockerLists.map(async ({ args, toKeyedEntry }) => ({
+          list: await docker(args),
+          toKeyedEntry
+        }))
+      )
     ]);
-    const objects = new Map();
-    lists.forEach((list, index) => {
-      const [, toKeyedEntry] = dockerLists[index];
-      for (const line of list.split('\n').filter(Boolean)) {
+    const objects = /* @__PURE__ */ new Map();
+    for (const { list, toKeyedEntry } of lists) {
+      for (const line of list.split("\n").filter(Boolean)) {
         const [key, entry] = toKeyedEntry(JSON.parse(line));
         objects.set(`${entry.type} ${key}`, entry);
       }
-    });
+    }
     return { engine: engine.trim(), objects };
   } catch (error) {
-    // ENOENT: no docker CLI. A numeric code: the CLI exited non-zero, as it
-    // does when no engine answers, and as it does (143) when the spec's
-    // timeout stops a call to an engine that never answers.
-    if (error.code === 'ENOENT' || typeof error.code === 'number') return null;
+    if (error.code === "ENOENT" || typeof error.code === "number") return null;
     throw error;
   }
 }
-
-// What a run left on its engine: each object listed after it and not before.
-// Another client of the same engine that creates an object during the run is
-// listed too; the report says the engine, the prover tells them apart.
 function dockerLeftovers(before, after) {
-  if (!after) return { engine: before.engine, unreachable: 'the engine answered before the run and not after it' };
-  return { engine: after.engine, leftovers: [...after.objects].filter(([key]) => !before.objects.has(key)).map(([, entry]) => entry) };
+  if (!after)
+    return {
+      engine: before.engine,
+      unreachable: "the engine answered before the run and not after it"
+    };
+  return {
+    engine: after.engine,
+    leftovers: [...after.objects].filter(([key]) => !before.objects.has(key)).map(([, entry]) => entry)
+  };
 }
-
-// Runs the command as the leader of its own process group, so everything it
-// starts (test workers, a hung grandchild) can be stopped together.
 async function run(command, mutantEnv = {}) {
   const dockerEnv = { ...process.env, ...spec.env };
   const before = await dockerObjects(dockerEnv);
   const result = await runCommand(command, mutantEnv);
-  return before ? { ...result, docker: dockerLeftovers(before, await dockerObjects(dockerEnv)) } : result;
+  return before ? {
+    ...result,
+    docker: dockerLeftovers(before, await dockerObjects(dockerEnv))
+  } : result;
 }
-
 function runCommand(command, mutantEnv) {
   return new Promise((done) => {
-    const reportId = randomUUID();
+    const reportId = randomUUID2();
     const child = spawn(command[0], command.slice(1), {
       cwd: spec.cwd,
-      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', ...spec.env, ...mutantEnv, WRITE_TEST_REPORT_ID: reportId },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
+      env: {
+        ...process.env,
+        NO_COLOR: "1",
+        FORCE_COLOR: "0",
+        ...spec.env,
+        ...mutantEnv,
+        WRITE_TEST_REPORT_ID: reportId
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true
     });
     active.pgid = child.pid;
-    let output = '';
+    let output = "";
     let killedPids;
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => (output += chunk));
-    child.stderr.on('data', (chunk) => (output += chunk));
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => output += chunk);
+    child.stderr.on("data", (chunk) => output += chunk);
     const timer = setTimeout(() => {
       killedPids = groupMembers(child.pid);
-      signalGroup(child.pid, 'SIGTERM');
-      setTimeout(() => signalGroup(child.pid, 'SIGKILL'), 2000).unref();
+      signalGroup(child.pid, "SIGTERM");
+      setTimeout(() => signalGroup(child.pid, "SIGKILL"), 2e3).unref();
     }, timeoutMs);
-    // Whatever the command left running in its group would hold the output
-    // pipes open, and this run would never end.
-    child.on('exit', () => signalGroup(child.pid, 'SIGKILL'));
-    child.on('close', (exit) => {
+    child.on("exit", () => signalGroup(child.pid, "SIGKILL"));
+    child.on("close", (exit) => {
       clearTimeout(timer);
       active.pgid = null;
-      const text = stripVTControlCharacters(output);
-      const evidence = evidenceOf(text, reportId);
-      done({ exit, output: text, tests: evidence?.tests ?? null, failures: evidence?.failures ?? null, timedOut: killedPids !== undefined, killedPids });
+      const text2 = stripVTControlCharacters(output);
+      const evidence = evidenceOf(text2, reportId);
+      done({
+        exit,
+        output: text2,
+        tests: evidence?.tests ?? null,
+        failures: evidence?.failures ?? null,
+        timedOut: killedPids !== void 0,
+        killedPids
+      });
     });
   });
 }
-
-// Failures that keep a run from reaching an assertion: a file that can't load,
-// which node:test counts as a failing test, or a test that throws one of them.
-// The header says which text they are matched against, and when.
-const SETUP_FAILURES = [
+var SETUP_FAILURES = [
   /^\s*SyntaxError: .*$/m,
   /^.*\b(?:ERR_MODULE_NOT_FOUND|Cannot find (?:module|package))\b.*$/m,
   /^.*\berror TS\d{4}:.*$/m,
-  /^.*\bENOSPC\b.*$/m,
+  /^.*\bENOSPC\b.*$/m
 ];
-
 function classify(result) {
-  const failed = result.exit !== 0 || (result.tests !== null && result.tests.fail + result.tests.cancelled > 0);
+  const failed = result.exit !== 0 || result.tests !== null && result.tests.fail + result.tests.cancelled > 0;
   const failedOnAssertion = result.tests?.asserted > 0;
   if (failed && !failedOnAssertion) {
-    const text = result.failures?.join('\n') ?? result.output;
+    const text2 = result.failures?.join("\n") ?? result.output;
     for (const pattern of SETUP_FAILURES) {
-      const match = text.match(pattern);
-      if (match) return { verdict: 'INVALID', reason: `failed before any assertion: ${match[0].trim()}` };
+      const match = text2.match(pattern);
+      if (match)
+        return {
+          verdict: "INVALID",
+          reason: `failed before any assertion: ${match[0].trim()}`
+        };
     }
   }
-  // A reporter that writes only to a file leaves nothing to count; say so
-  // rather than guess, and let the excerpt speak.
-  if (!result.tests) return { verdict: 'UNPARSED', reason: `exit ${result.exit}, and no structured test evidence; configure node-evidence.mjs as a Node test reporter` };
+  if (!result.tests)
+    return {
+      verdict: "UNPARSED",
+      reason: `exit ${result.exit}, and no structured test evidence; configure node-evidence.mjs as a Node test reporter`
+    };
   if (result.tests.pass + result.tests.fail + result.tests.cancelled === 0) {
-    return { verdict: 'INVALID', reason: 'no named tests executed; check the filter, skips and test registration' };
+    return {
+      verdict: "INVALID",
+      reason: "no named tests executed; check the filter, skips and test registration"
+    };
   }
-  if (result.exit === 0) return { verdict: 'SURVIVED' };
+  if (result.exit === 0) return { verdict: "SURVIVED" };
   if (result.tests.fail + result.tests.cancelled === 0) {
-    return { verdict: 'INVALID', reason: `exit ${result.exit}, but no test failed` };
+    return {
+      verdict: "INVALID",
+      reason: `exit ${result.exit}, but no test failed`
+    };
   }
-  return { verdict: 'CAUGHT' };
+  return { verdict: "CAUGHT" };
 }
-
-// Applies every edit to the files' text in memory first, so a mutation whose
-// edits don't all match changes nothing and runs nothing.
 function mutatedTexts(edits) {
-  const original = new Map();
-  const mutated = new Map();
+  const original = /* @__PURE__ */ new Map();
+  const mutated = /* @__PURE__ */ new Map();
   for (const [index, { file, find, replace }] of edits.entries()) {
-    if (!original.has(file)) original.set(file, readFileSync(pathOf(file), 'utf8'));
-    const text = mutated.get(file) ?? original.get(file);
-    const count = text.split(find).length - 1;
-    if (count !== 1) return { error: `edit ${index + 1} (${file}): find matched ${count} times, expected exactly 1` };
-    mutated.set(file, text.replace(find, () => replace));
+    if (!original.has(file))
+      original.set(file, readFileSync2(pathOf(file), "utf8"));
+    const text2 = mutated.get(file) ?? original.get(file);
+    const count = text2.split(find).length - 1;
+    if (count !== 1)
+      return {
+        error: `edit ${index + 1} (${file}): find matched ${count} times, expected exactly 1`,
+        original: void 0,
+        mutated: void 0
+      };
+    mutated.set(
+      file,
+      text2.replace(find, () => replace)
+    );
   }
-  return { original, mutated };
+  return { error: void 0, original, mutated };
 }
-
-// The hook that carries an in-memory mutant into the run's Node processes.
-// NODE_OPTIONS is the carrier: the hook's URL names the mutant's spec file,
-// and joins whatever NODE_OPTIONS the run already has, never replacing them.
-const hook = pathToFileURL(join(import.meta.dirname, 'mutant-hook.mjs')).href;
-const inheritedNodeOptions = { ...process.env, ...spec.env }.NODE_OPTIONS;
+var hook = import.meta.resolve("#mutant-hook");
+var inheritedNodeOptions = { ...process.env, ...spec.env }.NODE_OPTIONS;
 function carrierOf(specFile) {
   const url = new URL(hook);
-  url.searchParams.set('mutant', specFile);
+  url.searchParams.set("mutant", specFile);
   return `--import=${url.href}`;
 }
-
-const urlOf = (file) => {
+var urlOf = (file) => {
   try {
-    return pathToFileURL(realpathSync(pathOf(file))).href;
+    return pathToFileURL2(realpathSync3(pathOf(file))).href;
   } catch {
     return null;
   }
 };
-
-const realPathOf = (path) => {
+var realPathOf = (path) => {
   try {
-    return realpathSync(path);
+    return realpathSync3(path);
   } catch {
     return path;
   }
 };
-
-// The files a command names as --test-reporter modules by path, resolved from
-// `cwd`, the directory it runs in, as Node resolves them, by real path. A bare
-// name is a built-in reporter (spec, tap) or a package. An argument with a
-// space that is no --test-reporter flag is a shell's command line (sh -c,
-// exec), read word by word.
 function reportersOf(command, cwd) {
   return command.flatMap((arg, index) => {
-    if (/\s/.test(arg) && !arg.startsWith('--test-reporter')) return reportersOf(arg.split(/\s+/), cwd);
-    const inlineValue = arg.startsWith('--test-reporter=') ? arg.slice('--test-reporter='.length) : undefined;
-    const value = arg === '--test-reporter' ? command[index + 1] : inlineValue;
-    return value !== undefined && /^[./]/.test(value) ? [realPathOf(resolve(cwd, value))] : [];
+    if (/\s/.test(arg) && !arg.startsWith("--test-reporter"))
+      return reportersOf(arg.split(/\s+/), cwd);
+    const inlineValue = arg.startsWith("--test-reporter=") ? arg.slice("--test-reporter=".length) : void 0;
+    const value = arg === "--test-reporter" ? command[index + 1] : inlineValue;
+    return value !== void 0 && /^[./]/.test(value) ? [realPathOf(resolve2(cwd, value))] : [];
   });
 }
-
-// Why a mutant of `file` cannot reach a --test-reporter module of `runner`.
-const reporterReason = (file, runner) => `${file} is a --test-reporter module of ${runner}: Node's test runner process loads its reporters itself and never runs an --import preload, so no in-memory mutant reaches it there; prove it through a test that only imports it`;
-
-// Runs one mutant once, in the memory of the run's processes: the main run,
-// or, with `confirming`, the confirming run, whose hook gives each launch
-// outside the run the carrier. Each process that loads a mutated file logs it.
+var reporterReason = (file, runner) => `${file} is a --test-reporter module of ${runner}: Node's test runner process loads its reporters itself and never runs an --import preload, so no in-memory mutant reaches it there; prove it through a test that only imports it`;
 async function runInMemory(mutation, confirming) {
-  const name = join(tmpdir(), `write-test-mutant-${randomUUID()}`);
-  const log = `${name}.jsonl`;
-  const specFile = `${name}.json`;
-  const edits = mutation.edits.map((edit) => ({ ...edit, file: pathOf(edit.file) }));
-  writeFileSync(specFile, JSON.stringify({ log, edits, ...(confirming && { confirming: true }) }));
+  await using dir = await new TemporaryFiles().directory("write-test-mutant-");
+  const log = join3(dir.path, "loads.jsonl");
+  const specFile = join3(dir.path, "spec.json");
+  const edits = mutation.edits.map((edit) => ({
+    ...edit,
+    file: pathOf(edit.file)
+  }));
+  writeFileSync2(
+    specFile,
+    JSON.stringify({ log, edits, ...confirming && { confirming: true } })
+  );
   let result;
   try {
     result = await run(commandOf(mutation), {
-      NODE_OPTIONS: [inheritedNodeOptions, carrierOf(specFile)].filter(Boolean).join(' '),
+      NODE_OPTIONS: [inheritedNodeOptions, carrierOf(specFile)].filter(Boolean).join(" ")
     });
   } finally {
-    rmSync(specFile, { force: true });
+    rmSync2(specFile, { force: true });
   }
-  const loads = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
-  rmSync(log, { force: true });
+  const loads = existsSync(log) ? readFileSync2(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
   return { result, loads };
 }
-
-// What a list of outside launches did, for a reason.
-const droppedBy = (outside) => {
-  const launches = outside.map(({ pid, thread, command }) => `process ${pid} (thread ${thread}) started ${command}`).join('; ');
+var droppedBy = (outside) => {
+  const launches = outside.map(
+    ({ pid, thread, command }) => `process ${pid} (thread ${thread}) started ${command}`
+  ).join("; ");
   return `${launches} with an env that drops NODE_OPTIONS (the carrier)`;
 };
-
-// The verdict of one run, before the outside rule: a mutant no process loaded
-// proves nothing, so it is INVALID rather than SURVIVED.
 function judge(mutation, original, { result, loads }) {
-  const drift = [...original].some(([file, text]) => !existsSync(pathOf(file)) || readFileSync(pathOf(file), 'utf8') !== text);
+  const drift = [...original].some(
+    ([file, text2]) => !existsSync(pathOf(file)) || readFileSync2(pathOf(file), "utf8") !== text2
+  );
   const applied = loads.filter((load) => load.applied);
-  // Each child process or worker a process of the run started with an env
-  // that drops the carrier: in the main run it ran whatever it loaded
-  // unmutated; in the confirming run the hook gave it the carrier.
   const outside = loads.filter((load) => load.outside).map(({ pid, thread, outside: command }) => ({ pid, thread, command }));
   const evidence = {
     loadedBy: new Set(applied.map((load) => `${load.pid}:${load.thread}`)).size,
@@ -477,92 +852,123 @@ function judge(mutation, original, { result, loads }) {
     exit: result.exit,
     tests: result.tests,
     excerpt: excerpt(result.output),
-    ...(outside.length && { outside }),
-    ...(result.docker && { docker: result.docker }),
+    ...outside.length && { outside },
+    ...result.docker && { docker: result.docker }
   };
   const mismatch = loads.find((load) => load.applied === false);
   if (mismatch) {
-    return { verdict: 'INVALID', reason: `find does not match exactly once in the source Node loaded from ${mismatch.url}`, ...evidence };
+    return {
+      verdict: "INVALID",
+      reason: `find does not match exactly once in the source Node loaded from ${mismatch.url}`,
+      ...evidence
+    };
   }
-  // A loader that read a mutated file itself ran the original in that thread,
-  // so a pass proves nothing about the mutant.
   const unserved = loads.filter((load) => load.unserved);
   if (unserved.length) {
-    const where = [...new Set(unserved.map((load) => `${fileURLToPath(load.url)} (process ${load.pid}, thread ${load.thread})`))];
-    return { verdict: 'INVALID', reason: `the hook did not serve a load of ${where.join(', ')}: Node compiled it from a source a loader read itself`, ...evidence };
+    const where = [
+      ...new Set(
+        unserved.map(
+          (load) => `${fileURLToPath(load.url)} (process ${load.pid}, thread ${load.thread})`
+        )
+      )
+    ];
+    return {
+      verdict: "INVALID",
+      reason: `the hook did not serve a load of ${where.join(", ")}: Node compiled it from a source a loader read itself`,
+      ...evidence
+    };
   }
   const loaded = new Set(applied.map((load) => load.url));
-  const unloaded = [...original.keys()].filter((file) => !loaded.has(urlOf(file)));
-  // Node's test runner process loads its --test-reporter modules and never
-  // runs an --import preload (Node 26.13.1, #6633, #6805), so a reporter runs
-  // the original in each test runner of the run: the command's own, and each
-  // one a process of the run started (the hook's `testRunner` records).
+  const unloaded = [...original.keys()].filter(
+    (file) => !loaded.has(urlOf(file))
+  );
   const runners = [
-    { runner: 'the command', reporters: reportersOf(commandOf(mutation), spec.cwd) },
+    {
+      runner: "the command",
+      reporters: reportersOf(commandOf(mutation), spec.cwd)
+    },
     ...loads.filter((load) => load.testRunner).map(({ pid, thread, testRunner, cwd }) => ({
-      runner: `a test runner that process ${pid} (thread ${thread}) started`, reporters: reportersOf(testRunner, cwd),
-    })),
+      runner: `a test runner that process ${pid} (thread ${thread}) started`,
+      reporters: reportersOf(testRunner, cwd)
+    }))
   ];
   const reporterOf = (files) => {
     for (const file of files) {
-      const found = runners.find(({ reporters }) => reporters.includes(realPathOf(pathOf(file))));
+      const found = runners.find(
+        ({ reporters }) => reporters.includes(realPathOf(pathOf(file)))
+      );
       if (found) return reporterReason(file, found.runner);
     }
+    return void 0;
   };
   const unloadedReporter = reporterOf(unloaded);
-  if (unloadedReporter) return { verdict: 'INVALID', reason: `mutant never loaded: ${unloadedReporter}`, ...evidence };
+  if (unloadedReporter)
+    return {
+      verdict: "INVALID",
+      reason: `mutant never loaded: ${unloadedReporter}`,
+      ...evidence
+    };
   if (unloaded.length) {
-    const where = outside.length ? `; ${droppedBy(outside)}: the mutant cannot reach it; make that launcher keep NODE_OPTIONS` : '';
-    return { verdict: 'INVALID', reason: `mutant never loaded: no process of the run loaded ${unloaded.join(', ')}${where}`, ...evidence };
+    const where = outside.length ? `; ${droppedBy(outside)}: the mutant cannot reach it; make that launcher keep NODE_OPTIONS` : "";
+    return {
+      verdict: "INVALID",
+      reason: `mutant never loaded: no process of the run loaded ${unloaded.join(", ")}${where}`,
+      ...evidence
+    };
   }
-  if (result.timedOut) return { verdict: 'TIMEOUT', killedPids: result.killedPids, ...evidence };
+  if (result.timedOut)
+    return { verdict: "TIMEOUT", killedPids: result.killedPids, ...evidence };
   const verdict = classify(result);
-  // A pass proves nothing about a reporter that ran the original; a failure
-  // came from a process that ran the mutant, so CAUGHT stands, as it does
-  // beside an outside launch.
-  const loadedReporter = verdict.verdict === 'SURVIVED' && reporterOf([...original.keys()]);
-  if (loadedReporter) return { verdict: 'INVALID', reason: `the tests passed, but ${loadedReporter}`, ...evidence };
+  const loadedReporter = verdict.verdict === "SURVIVED" && reporterOf([...original.keys()]);
+  if (loadedReporter)
+    return {
+      verdict: "INVALID",
+      reason: `the tests passed, but ${loadedReporter}`,
+      ...evidence
+    };
   return { ...verdict, ...evidence };
 }
-
-// Proves one mutant in memory. A pass proves nothing about a launch the
-// mutant could not reach, so a main run that passes with outside launches is
-// run once more as the confirming run, with the carrier given to each of
-// them: CAUGHT there means the launcher hid the mutant (INVALID), SURVIVED
-// means those launches did not matter (SURVIVED, with `confirming`), and any
-// other verdict there is INVALID. Every other main verdict stands, CAUGHT
-// included, and the main run never changes a launch's env.
 async function proveInMemory(mutation, original) {
   const main = judge(mutation, original, await runInMemory(mutation, false));
-  if (main.verdict !== 'SURVIVED' || !main.outside) return main;
+  if (main.verdict !== "SURVIVED" || !main.outside) return main;
   confirmingRuns += 1;
   const second = judge(mutation, original, await runInMemory(mutation, true));
   const { verdict, reason } = second;
   const confirming = {
-    verdict, ...(reason && { reason }), loadedBy: second.loadedBy, injected: second.outside?.length ?? 0,
-    exit: second.exit, tests: second.tests, excerpt: second.excerpt,
-    ...(second.killedPids && { killedPids: second.killedPids }), ...(second.docker && { docker: second.docker }),
+    verdict,
+    ...reason && { reason },
+    loadedBy: second.loadedBy,
+    injected: second.outside?.length ?? 0,
+    exit: second.exit,
+    tests: second.tests,
+    excerpt: second.excerpt,
+    ...second.killedPids && { killedPids: second.killedPids },
+    ...second.docker && { docker: second.docker }
   };
   const line = { ...main, drift: main.drift || second.drift, confirming };
   const dropped = droppedBy(main.outside);
-  if (verdict === 'SURVIVED') return line;
-  if (verdict === 'CAUGHT') {
+  if (verdict === "SURVIVED") return line;
+  if (verdict === "CAUGHT") {
     invalidByOutside += 1;
-    return { ...line, verdict: 'INVALID', reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, failed: the launcher hid the mutant; make that launcher keep NODE_OPTIONS` };
+    return {
+      ...line,
+      verdict: "INVALID",
+      reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, failed: the launcher hid the mutant; make that launcher keep NODE_OPTIONS`
+    };
   }
-  return { ...line, verdict: 'INVALID', reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, was ${verdict}${reason ? `: ${reason}` : ''}` };
+  return {
+    ...line,
+    verdict: "INVALID",
+    reason: `the tests passed, but ${dropped}, and the confirming run, which gave those launches the carrier, was ${verdict}${reason ? `: ${reason}` : ""}`
+  };
 }
-
-// The type mode: each mutant is a text in the memory of this process, which
-// the compiler of the project's tsc reads in place of the file on disk.
 async function proveTypes() {
   let checker;
   let unmutated;
   try {
-    checker = await projectChecker(spec.cwd, resolve(spec.cwd, spec.typecheck));
-    unmutated = checker.check(new Map());
+    checker = await projectChecker(spec.cwd, resolve2(spec.cwd, spec.typecheck));
+    unmutated = checker.check(/* @__PURE__ */ new Map());
   } catch (error) {
-    // undefined when no compiler was found; else it stops TypeScript 7's server.
     checker?.close();
     badSpec(error.message);
   }
@@ -572,12 +978,10 @@ async function proveTypes() {
     checker.close();
   }
 }
-
 function proveWith({ compiler, check }, unmutated) {
   const claimed = ({ file, lines: [first, last] }) => (error) => error.file === pathOf(file) && error.line >= first && error.line <= last;
   const asText = (error) => `${relative(spec.cwd, error.file)}:${error.line} TS${error.code} ${error.message}`;
-
-  const baselines = new Map();
+  const baselines = /* @__PURE__ */ new Map();
   for (const { assertion } of spec.mutations) {
     const key = JSON.stringify(assertion);
     if (baselines.has(key)) continue;
@@ -586,43 +990,54 @@ function proveWith({ compiler, check }, unmutated) {
     const passed = inProgram && diagnostics.length === 0;
     baselines.set(key, passed);
     emit({
-      kind: 'baseline',
-      typecheck: resolve(spec.cwd, spec.typecheck),
+      kind: "baseline",
+      typecheck: resolve2(spec.cwd, spec.typecheck),
       compiler,
       assertion,
-      verdict: passed ? 'PASS' : 'INVALID-BASELINE',
+      verdict: passed ? "PASS" : "INVALID-BASELINE",
       diagnostics,
-      ...(passed ? {} : {
-        reason: inProgram ? 'the claimed lines have a type error without any mutation' : `${assertion.file} is not in the program of ${spec.typecheck}`,
-      }),
+      ...passed ? {} : {
+        reason: inProgram ? "the claimed lines have a type error without any mutation" : `${assertion.file} is not in the program of ${spec.typecheck}`
+      }
     });
   }
-
   for (const mutation of spec.mutations) {
     const { id, claim, assertion } = mutation;
     const report = (line) => {
       counts[line.verdict] = (counts[line.verdict] ?? 0) + 1;
-      emit({ kind: 'mutation', id, claim, ...line });
+      emit({ kind: "mutation", id, claim, ...line });
     };
     if (!baselines.get(JSON.stringify(assertion))) {
-      report({ verdict: 'SKIPPED', reason: 'its assertion has no clean baseline (INVALID-BASELINE)' });
+      report({
+        verdict: "SKIPPED",
+        reason: "its assertion has no clean baseline (INVALID-BASELINE)"
+      });
       continue;
     }
     const applied = mutatedTexts(mutation.edits);
-    if (applied.error) {
-      report({ verdict: 'APPLY-FAILED', reason: applied.error });
+    if (applied.error !== void 0) {
+      report({ verdict: "APPLY-FAILED", reason: applied.error });
       continue;
     }
-    const mutant = check(new Map([...applied.mutated].map(([file, text]) => [pathOf(file), text])));
-    const drift = [...applied.original].some(([file, text]) => !existsSync(pathOf(file)) || readFileSync(pathOf(file), 'utf8') !== text);
+    const mutant = check(
+      new Map([...applied.mutated].map(([file, text2]) => [pathOf(file), text2]))
+    );
+    const drift = [...applied.original].some(
+      ([file, text2]) => !existsSync(pathOf(file)) || readFileSync2(pathOf(file), "utf8") !== text2
+    );
     const diagnostics = mutant.errors(pathOf(assertion.file)).filter(claimed(assertion));
-    const outside = [...applied.mutated.keys()].filter((file) => !mutant.has(pathOf(file)));
+    const outside = [...applied.mutated.keys()].filter(
+      (file) => !mutant.has(pathOf(file))
+    );
     if (outside.length) {
-      report({ verdict: 'INVALID', reason: `not in the program of ${resolve(spec.cwd, spec.typecheck)}: ${outside.join(', ')}`, diagnostics, drift });
+      report({
+        verdict: "INVALID",
+        reason: `not in the program of ${resolve2(spec.cwd, spec.typecheck)}: ${outside.join(", ")}`,
+        diagnostics,
+        drift
+      });
       continue;
     }
-    // An error the mutation gave a mutated file itself: the mutant does not
-    // compile, so it proves nothing. Errors the file had before stay allowed.
     const broken = [...applied.mutated.keys()].flatMap((file) => {
       const before = unmutated.errors(pathOf(file)).map(({ code, message }) => `${code} ${message}`);
       return mutant.errors(pathOf(file)).filter(({ code, message }) => {
@@ -633,16 +1048,23 @@ function proveWith({ compiler, check }, unmutated) {
       });
     });
     if (broken.length) {
-      report({ verdict: 'INVALID', reason: `the mutant does not compile: ${broken.map(asText).join('; ')}`, diagnostics, drift });
+      report({
+        verdict: "INVALID",
+        reason: `the mutant does not compile: ${broken.map(asText).join("; ")}`,
+        diagnostics,
+        drift
+      });
       continue;
     }
-    report({ verdict: diagnostics.length ? 'CAUGHT' : 'SURVIVED', diagnostics, drift });
+    report({
+      verdict: diagnostics.length ? "CAUGHT" : "SURVIVED",
+      diagnostics,
+      drift
+    });
   }
 }
-
-// The runtime mode: each mutant runs under the test command, in memory.
 async function proveRuntime() {
-  const baselines = new Map();
+  const baselines = /* @__PURE__ */ new Map();
   for (const command of [spec.command, ...spec.mutations.map(commandOf)]) {
     const key = JSON.stringify(command);
     if (baselines.has(key)) continue;
@@ -650,50 +1072,47 @@ async function proveRuntime() {
     const passed = result.exit === 0 && result.tests?.pass > 0 && result.tests.fail === 0 && result.tests.cancelled === 0;
     baselines.set(key, passed);
     emit({
-      kind: 'baseline',
+      kind: "baseline",
       command,
-      verdict: passed ? 'PASS' : 'INVALID-BASELINE',
+      verdict: passed ? "PASS" : "INVALID-BASELINE",
       exit: result.exit,
       tests: result.tests,
-      ...(result.docker && { docker: result.docker }),
-      ...(passed ? {} : {
-        reason: result.exit !== 0 ? `command exited ${result.exit}`
-          : !result.tests ? 'no structured test evidence; configure node-evidence.mjs as a Node test reporter'
-            : 'no named tests passed; check the filter, skips and test registration',
-        excerpt: excerpt(result.output),
-      }),
+      ...result.docker && { docker: result.docker },
+      ...passed ? {} : {
+        reason: result.exit !== 0 ? `command exited ${result.exit}` : !result.tests ? "no structured test evidence; configure node-evidence.mjs as a Node test reporter" : "no named tests passed; check the filter, skips and test registration",
+        excerpt: excerpt(result.output)
+      }
     });
   }
-
   for (const mutation of spec.mutations) {
     const { id, claim } = mutation;
     const report = (line) => {
       counts[line.verdict] = (counts[line.verdict] ?? 0) + 1;
-      emit({ kind: 'mutation', id, claim, ...line });
+      emit({ kind: "mutation", id, claim, ...line });
     };
     if (!baselines.get(JSON.stringify(commandOf(mutation)))) {
-      report({ verdict: 'SKIPPED', reason: 'its command has no valid passing baseline (INVALID-BASELINE)' });
+      report({
+        verdict: "SKIPPED",
+        reason: "its command has no valid passing baseline (INVALID-BASELINE)"
+      });
       continue;
     }
     const applied = mutatedTexts(mutation.edits);
-    if (applied.error) {
-      report({ verdict: 'APPLY-FAILED', reason: applied.error });
+    if (applied.error !== void 0) {
+      report({ verdict: "APPLY-FAILED", reason: applied.error });
       continue;
     }
     report(await proveInMemory(mutation, applied.original));
   }
 }
-
-const commandOf = (mutation) => mutation.command ?? spec.command;
-const counts = {};
-// The confirming runs made, and the mutations whose confirming run caught
-// the mutant, so read INVALID because a launch dropped the carrier.
-let confirmingRuns = 0;
-let invalidByOutside = 0;
+var commandOf = (mutation) => mutation.command ?? spec.command;
+var counts = {};
+var confirmingRuns = 0;
+var invalidByOutside = 0;
 if (typeMode) {
   await proveTypes();
-  emit({ kind: 'summary', counts });
+  emit({ kind: "summary", counts });
 } else {
   await proveRuntime();
-  emit({ kind: 'summary', counts, invalidByOutside, confirmingRuns });
+  emit({ kind: "summary", counts, invalidByOutside, confirmingRuns });
 }
