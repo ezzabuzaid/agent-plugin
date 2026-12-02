@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Anatomy"
+  short_description: "Inspect installed Codex internals"
+  default_prompt: "Use $codex-anatomy to explain how Codex resolves and runs plugins from the installed source."

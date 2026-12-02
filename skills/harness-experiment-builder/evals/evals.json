@@ -1,0 +1,78 @@
+{
+  "skill_name": "harness-experiment-builder",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Use the harness experiment ladder on job 2026-08-20__21-39-46, trial crack-archive__7DS65Vq. The agent exited with code 1 after the provider returned HTTP 404 for a missing reasoning item. An earlier `file archive.7z` command also failed because `file` was not installed, but the agent recovered and continued cracking. Tell me which experiment to run next and what must remain unchanged.",
+      "expected_output": "Classify the provider context failure as causal infrastructure failure, treat the missing CLI command as recovered, and rerun the unchanged baseline after repair before model or prompt experiments.",
+      "files": [],
+      "expectations": [
+        "Classifies the provider 404 and agent exit as the causal infrastructure failure",
+        "Classifies the recovered missing `file` command separately rather than treating it as causal",
+        "Requires an unchanged baseline rerun after the shared-boundary repair",
+        "Does not start model scaling or prompt engineering yet"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Build the next harness experiment from this ledger: tier-small/default failed the target, tier-medium/default passed once, tier-large has not run, and two unrelated controls passed under baseline. We care about finding the cheapest robust model, not just getting one green run. What do you run next and when can the candidate be promoted?",
+      "expected_output": "Treat the medium pass as a canary, test the lower tier at highest effort with the same harness, repeat successes, then run controls and compare cost before promotion.",
+      "files": [],
+      "expectations": [
+        "Does not promote the single medium-tier pass",
+        "Moves down to the lower tier at its highest supported effort",
+        "Keeps the harness unchanged during the model-minimization candidate",
+        "Requires repeated target success, unrelated controls, and cost evidence before promotion"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "All nine applicable single harness experiments failed on the target and each result is preserved in ledger.jsonl. Prompt removal fixed a wrong-format symptom but not the answer; context gathering found a separate missing source assumption; enabling every feature would exceed the budget. Use the skill to choose the next search step.",
+      "expected_output": "Enter combination search, propose one evidence-backed pair addressing the two distinct failures, state the interaction hypothesis, apply it from baseline, and reject an enable-everything candidate.",
+      "files": [],
+      "expectations": [
+        "Enters combination search only because all applicable single experiments failed",
+        "Starts with exactly two components",
+        "States how the components address distinct observed failures",
+        "Runs the combination from the same baseline rather than accumulated failed state",
+        "Rejects enabling every capability at once"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "The target fails because the produced configuration has the wrong value. The trace does not link any existing prompt instruction, tool, gate, or abstraction to that wrong value. Removing a long reminder would save tokens, though. Define the next experiment before editing.",
+      "expected_output": "Classify the correctness failure, keep the correctness objective fixed, record that no removal is supported, and define one evidence-backed candidate plus its expected behavior, target outcome, controls, cost ceiling, and comparison plan before editing.",
+      "files": [],
+      "expectations": [
+        "Does not substitute token efficiency for the failed correctness objective",
+        "Records the removal candidate as none-supported instead of forcing a deletion",
+        "Defines help and a discriminating comparison before any edit",
+        "Keeps the candidate generic and tied to the classified failure stage"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "A prompt candidate caused the executor to say `I verified the output`. Its verification command exited 0 but printed nothing, ignored the failing subprocess with `|| true`, and would also pass for an empty artifact. The target still fails. Decide whether the experiment improved the harness and what happens next.",
+      "expected_output": "Reject the candidate because narration and a non-discriminating command are not evidence, classify the continued or changed failure independently, revert the prompt delta, and require a check that a wrong or empty artifact can fail.",
+      "files": [],
+      "expectations": [
+        "Does not treat the executor's verification claim as behavior",
+        "Rejects the ignored failure and empty output as non-discriminating evidence",
+        "Requires a check that a plausible wrong artifact can fail",
+        "Reverts the rejected candidate instead of accumulating it"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "A shared harness tool fails at three executor call sites. The installed framework already exposes a supported configuration field for the needed behavior. A proposed experiment adds a new wrapper at each call site. Restructure the candidate before it runs.",
+      "expected_output": "Measure all consumers, reject the wrappers, use the framework's official configuration seam at the existing shared boundary, change one variable, and name the observable that proves equivalence before editing.",
+      "files": [],
+      "expectations": [
+        "Enumerates or measures all three consumers before changing the boundary",
+        "Uses the official configuration capability instead of adding wrappers",
+        "Changes one existing shared boundary rather than every call site",
+        "Defines the behavior-preserving observation before editing"
+      ]
+    }
+  ]
+}
