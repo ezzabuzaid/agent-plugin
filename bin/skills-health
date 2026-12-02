@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# skills-health — verify the shared skill store invariant:
+#   content lives in ~/.agents/skills; ~/.claude/skills is a symlink view of it.
+# Usage: skills-health [--fix]
+#   --fix  create missing ~/.claude links (never moves, deletes, or rewrites content)
+set -uo pipefail
+
+AGENTS="${SKILLS_AGENTS_HOME:-$HOME/.agents/skills}"
+CLAUDE="${SKILLS_CLAUDE_HOME:-$HOME/.claude/skills}"
+FIX=0
+[ "${1:-}" = "--fix" ] && FIX=1
+
+say() { printf '%s\n' "$*"; }
+is_skill() { [ -d "$1" ] && [ -f "$1/SKILL.md" ]; }
+AGENTS_REAL="$(cd "$AGENTS" 2>/dev/null && pwd -P)" || { say "no shared store at $AGENTS"; exit 2; }
+
+ok=0; broken=0; dup=0; orphan=0; missing=0; external=0; fixed=0
+
+for entry in "$CLAUDE"/*; do
+  [ -e "$entry" ] || [ -L "$entry" ] || continue
+  name="$(basename "$entry")"
+  case "$name" in .*|synced) continue ;; esac   # synced is reserved by Claude Code
+  if [ -L "$entry" ]; then
+    if [ ! -e "$entry" ]; then say "BROKEN    $name (dangling symlink)"; broken=$((broken+1)); continue; fi
+    is_skill "$entry" || continue
+    resolved="$(cd "$entry" && pwd -P)"
+    case "$resolved" in
+      "$AGENTS_REAL"/*) ok=$((ok+1)) ;;
+      *) external=$((external+1)); say "EXTERNAL  $name -> $(readlink "$entry")" ;;
+    esac
+    continue
+  fi
+  is_skill "$entry" || continue
+  if is_skill "$AGENTS/$name"; then
+    say "DUPLICATE $name (real copy here shadows the shared one)"; dup=$((dup+1))
+  else
+    say "ORPHAN    $name (content lives only in $CLAUDE)"; orphan=$((orphan+1))
+  fi
+done
+
+for entry in "$AGENTS"/*; do
+  [ -e "$entry" ] || continue
+  name="$(basename "$entry")"
+  case "$name" in .*) continue ;; esac
+  is_skill "$entry" || continue
+  link="$CLAUDE/$name"
+  if [ -L "$link" ] && [ -e "$link" ]; then continue; fi
+  if [ -e "$link" ]; then say "DUPLICATE $name (real copy in the view)"; dup=$((dup+1)); continue; fi
+  if [ "$FIX" = 1 ]; then
+    if ln -s "../../.agents/skills/$name" "$link" 2>/dev/null; then say "LINKED    $name"; fixed=$((fixed+1)); continue; fi
+  fi
+  say "MISSING   $name (no view link)"; missing=$((missing+1))
+done
+
+total=0
+for entry in "$AGENTS"/*; do [ -e "$entry" ] || continue; case "$(basename "$entry")" in .*) continue ;; esac; is_skill "$entry" && total=$((total+1)); done
+
+say ""
+say "shared store: $total skills | view: $ok linked, $external external, $broken broken"
+say "drift: $orphan orphan, $dup duplicate, $missing unlinked${fixed:+, $fixed fixed}"
+[ $((broken+dup+orphan+missing)) -eq 0 ] && say "OK — invariant holds" || say "DRIFT — fix with: skills-health --fix (orphans need a manual move into the shared store)"
+exit $([ $((broken+dup+orphan+missing)) -eq 0 ] && echo 0 || echo 1)

@@ -1,0 +1,48 @@
+{
+  "$schema": "../references/artifacts.md#experiment-set",
+  "version": 1,
+  "modelPolicy": {
+    "variable": "executor",
+    "fixedReviewer": "gpt-5.6-sol"
+  },
+  "target": {
+    "task": "<task-name>",
+    "baselineJob": "<job-name>",
+    "baselineTrial": "<trial-name>",
+    "failureStage": "<task-understanding|exploration|implementation|verification|infrastructure>",
+    "objective": "<unchanged-objective>",
+    "targetOutcome": "<observable-success-outcome>"
+  },
+  "controls": ["<unrelated-passing-task>"],
+  "budget": {
+    "maxCandidates": "<positive-integer>",
+    "repeatsOnPass": "<positive-integer>",
+    "maxTokensPerCandidate": "<positive-integer>",
+    "maxRuntimeMinutesPerCandidate": "<positive-integer>"
+  },
+  "modelLadder": [
+    {
+      "model": "<lowest-supported-model>",
+      "efforts": ["<default-effort>", "<highest-supported-effort>"]
+    },
+    {
+      "model": "<next-supported-model>",
+      "efforts": ["<default-effort>", "<highest-supported-effort>"]
+    }
+  ],
+  "experiments": [
+    { "id": "repair-causal-failure", "enabled": true },
+    { "id": "model-upgrade", "enabled": true },
+    { "id": "prompt-removal-first", "enabled": true },
+    { "id": "model-minimization", "enabled": true },
+    { "id": "context-engineering", "enabled": true },
+    { "id": "specialized-subagents", "enabled": true },
+    { "id": "advisor", "enabled": true },
+    { "id": "fresh-verification-turn", "enabled": true },
+    { "id": "adversarial-review", "enabled": true }
+  ],
+  "combination": {
+    "enabledAfterAllApplicableSinglesFail": true,
+    "maxInitialComponents": 2
+  }
+}
