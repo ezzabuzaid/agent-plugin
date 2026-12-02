@@ -3,5 +3,33 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "coding/skills/automations/scripts",
   "projectType": "application",
-  "tags": ["scope:tools"]
+  "tags": ["scope:tools"],
+  "targets": {
+    "install": {
+      "command": "npm ci --no-audit --no-fund",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "cache": false
+    },
+    "build": {
+      "dependsOn": ["install", "generate", "^sdk", "..."]
+    },
+    "test": {
+      "dependsOn": ["install", "generate", "^sdk", "..."]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "install",
+        "lint",
+        "format:check",
+        "...",
+        "generate",
+        "^sdk"
+      ]
+    },
+    "lint": {
+      "dependsOn": ["install", "generate", "^sdk", "^build", "..."]
+    }
+  }
 }
