@@ -1,0 +1,30 @@
+{
+  "name": "google-tasks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "google-tasks": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@eltjs/elt": "^0.13.32",
+    "@eltjs/elt-sqlite": "^0.13.32",
+    "@eltjs/vectorizer": "^0.13.32",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@zukhruf/retrieval": "^0.8.291",
+    "@zukhruf/sqlite-open": "^0.8.291",
+    "@zukhruf/sqlite-transaction": "^0.8.291",
+    "@zukhruf/vectors": "^0.8.291",
+    "ai": "^7.0.187",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "cli": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.291",
+    "@zukhruf/testing": "^0.8.291",
+    "msw": "^3.0.8"
+  }
+}

@@ -355,8 +355,8 @@ test('one item longer than every provider takes fails alone, and its neighbours 
         database
           .prepare(
             `SELECT length(t.text) AS length, v.status, v.error
-             FROM backlog_chunk_vectors AS v
-             JOIN backlog_chunk_texts AS t ON t.id = v.id
+             FROM backlog_embeddings AS v
+             JOIN backlog_passage_texts AS t ON t.id = v.id
              WHERE v.status <> 'computed'`,
           )
           .all()
