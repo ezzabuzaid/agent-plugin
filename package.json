@@ -8,9 +8,7 @@
     "tools/agent-backlog",
     "tools/claude-pool",
     "tools/explore-agents-md",
-    "tools/google-tasks",
-    "skills/housekeeping",
-    "skills/memory-curator"
+    "tools/google-tasks"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",

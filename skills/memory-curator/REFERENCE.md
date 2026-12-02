@@ -2,7 +2,7 @@
 
 ## Reading the corpus (the only entry point)
 
-`~/.claude/skills/memory-curator/memory/cli.ts` (run via `node`, no build, works from any cwd — the CLI is bundled with this skill; its dependencies come from `npm install` at the agent-plugin root, where this skill is a workspace). Relevant commands:
+`~/.claude/skills/memory-curator/memory/cli.ts` (run via `node`, no build, works from any cwd — the CLI and its deps are bundled with this skill: `npm install --prefix ~/.agents/skills/memory-curator` installs them in its own `node_modules`). Relevant commands:
 
 | Command               | Use                                                                                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
