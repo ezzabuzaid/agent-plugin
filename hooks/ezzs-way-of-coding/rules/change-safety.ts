@@ -1,7 +1,7 @@
 import {
+  type ReminderRule,
   and,
   contentPattern,
-  type ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 import { promptEvents } from './events.ts';

@@ -1,10 +1,10 @@
 import { stripVTControlCharacters } from 'node:util';
 
 import {
-  always,
   type ClaudeHookInput,
   type HookPredicate,
   type ReminderRule,
+  always,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 // PostToolBatch entries carry no structured error marker: the CLI drops the
@@ -108,7 +108,8 @@ const streamsOf = (response: unknown): { stdout: string; stderr: string } => {
   if (typeof response === 'string') return { stdout: response, stderr: '' };
   if (typeof response !== 'object' || response === null)
     return { stdout: '', stderr: '' };
-  const { stdout, stderr } = response as Record<string, unknown>;
+  const stdout = 'stdout' in response ? response.stdout : undefined;
+  const stderr = 'stderr' in response ? response.stderr : undefined;
   return {
     stdout: typeof stdout === 'string' ? stdout : '',
     stderr: typeof stderr === 'string' ? stderr : '',

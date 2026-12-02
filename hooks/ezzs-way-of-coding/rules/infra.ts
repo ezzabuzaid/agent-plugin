@@ -1,7 +1,7 @@
 import {
+  type ReminderRule,
   and,
   contentPattern,
-  type ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 import { promptEvents } from './events.ts';
@@ -15,7 +15,9 @@ export const infraRules: ReminderRule[] = [
     events: promptEvents,
     when: and(
       typedByUser,
-      contentPattern(/\b(infra|infrastructure|terraform|pulumi|provision|deploy(?:ment)?)\b/i),
+      contentPattern(
+        /\b(infra|infrastructure|terraform|pulumi|provision|deploy(?:ment)?)\b/i,
+      ),
       contentPattern(
         /\b(cloud|gcp|gcloud|aws|azure|resources?|buckets?|vms?|clusters?|iam|service accounts?)\b/i,
       ),

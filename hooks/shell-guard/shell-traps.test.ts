@@ -1,4 +1,3 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,22 +5,31 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
 
 // GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
 const SCRIPT =
-  process.env.GIT_GUARD_SCRIPT ?? new URL('./block-git-mutation.ts', import.meta.url).pathname;
+  process.env.GIT_GUARD_SCRIPT ??
+  new URL('./block-git-mutation.ts', import.meta.url).pathname;
 
-function decide(command: string, { tool = 'Bash', background = false, cwd = process.cwd() } = {}): string | null {
+function decide(
+  command: string,
+  { tool = 'Bash', background = false, cwd = process.cwd() } = {},
+): string | null {
   const result = spawnSync('node', [SCRIPT], {
     input: JSON.stringify({
       tool_name: tool,
       cwd,
-      tool_input: background ? { command, run_in_background: true } : { command },
+      tool_input: background
+        ? { command, run_in_background: true }
+        : { command },
     }),
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  return result.stdout
+    ? JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason
+    : null;
 }
 
 function assertDenied(command: string, reason: RegExp, options = {}) {
@@ -31,7 +39,11 @@ function assertDenied(command: string, reason: RegExp, options = {}) {
 }
 
 function assertAllowed(command: string, options = {}) {
-  assert.equal(decide(command, options), null, `expected allow for: ${command}`);
+  assert.equal(
+    decide(command, options),
+    null,
+    `expected allow for: ${command}`,
+  );
 }
 
 const BT = '`';
@@ -41,16 +53,23 @@ const BT = '`';
 test('denies a backtick that zsh would run: inside double quotes and in an unquoted heredoc', () => {
   const quotes = /inside double quotes zsh runs each/;
   const heredoc = /in an unquoted heredoc/;
-  assertDenied(`agent-backlog add -d "run ${BT}npx nx lint x${BT} first"`, quotes);
+  assertDenied(
+    `agent-backlog add -d "run ${BT}npx nx lint x${BT} first"`,
+    quotes,
+  );
   assertDenied(`x="a $(echo "${BT}b${BT}")"`, quotes);
   assertDenied(`cat > f <<EOF\nrun ${BT}ls${BT}\nEOF`, heredoc);
   assertDenied(`cat <<-EOF\n\t${BT}x${BT}\n\tEOF`, heredoc);
-  assertDenied(`agent-backlog add -d "run ${BT}ls${BT}"`, quotes, { tool: 'Monitor' });
+  assertDenied(`agent-backlog add -d "run ${BT}ls${BT}"`, quotes, {
+    tool: 'Monitor',
+  });
   assertDenied(`cat <<-'EOF'\n\tx\n\tEOF\necho "${BT}ls${BT}"`, quotes);
 });
 
 test('allows a backtick that stays text: single quotes, escapes and a quoted heredoc', () => {
-  assertAllowed(`agent-backlog add -d "$(cat <<'EOF'\nrun ${BT}npx nx lint x${BT} first, don't\nEOF\n)"`);
+  assertAllowed(
+    `agent-backlog add -d "$(cat <<'EOF'\nrun ${BT}npx nx lint x${BT} first, don't\nEOF\n)"`,
+  );
   assertAllowed(`echo "a \\${BT}b\\${BT} c"`);
   assertAllowed(`echo 'a ${BT}b${BT}'`);
   assertAllowed(`cat > f <<'EOF'\n${BT}ls${BT}\nEOF`);
@@ -63,10 +82,20 @@ test('allows a backtick that stays text: single quotes, escapes and a quoted her
 // for 28 hours. The tool and the background flag do not matter, so neither limits the check.
 test('denies a loop that waits on a pgrep -f pattern matching its own text, in any tool', () => {
   const watcher = /waits on a `pgrep -f` pattern that matches its own text/;
-  assertDenied('until ! pgrep -f "nx run a:test" >/dev/null; do sleep 5; done', watcher);
-  assertDenied('while pgrep -f "nx run a:test"; do sleep 5; done', watcher, { background: true });
-  assertDenied('until ! pgrep -f "nx run a:test"; do sleep 5; done', watcher, { tool: 'Monitor' });
-  assertDenied('P="nx run a"; until ! pgrep -f "$P"; do sleep 5; done', watcher);
+  assertDenied(
+    'until ! pgrep -f "nx run a:test" >/dev/null; do sleep 5; done',
+    watcher,
+  );
+  assertDenied('while pgrep -f "nx run a:test"; do sleep 5; done', watcher, {
+    background: true,
+  });
+  assertDenied('until ! pgrep -f "nx run a:test"; do sleep 5; done', watcher, {
+    tool: 'Monitor',
+  });
+  assertDenied(
+    'P="nx run a"; until ! pgrep -f "$P"; do sleep 5; done',
+    watcher,
+  );
   assertDenied('until ! pgrep -u me -f "nx run a"; do sleep 5; done', watcher);
 });
 
@@ -75,10 +104,14 @@ test('allows the watchers that cannot hold each other: a bracket, a PID, an exac
   assertAllowed('while kill -0 123 2>/dev/null; do sleep 5; done');
   assertAllowed('while pgrep -x node; do sleep 5; done');
   assertAllowed('pgrep -fl "nx run a:test"');
-  assertAllowed(`cat <<'EOF'\nuntil ! pgrep -f "nx run a"; do sleep 5; done\nEOF`);
+  assertAllowed(
+    `cat <<'EOF'\nuntil ! pgrep -f "nx run a"; do sleep 5; done\nEOF`,
+  );
   assertAllowed('until ! pgrep -f "$UNSET"; do sleep 5; done');
   assertAllowed('for p in $(pgrep -f x); do echo $p; done');
-  assertAllowed('for i in 1 2 3; do pgrep -f "nx run a" > /dev/null; sleep 1; done');
+  assertAllowed(
+    'for i in 1 2 3; do pgrep -f "nx run a" > /dev/null; sleep 1; done',
+  );
   assertAllowed('until ! pgrep -f "a(b"; do sleep 5; done');
 });
 
@@ -94,16 +127,41 @@ test('denies a loop or watch that polls npm for a zukhruf release, in any tool',
   const decision = decide(command);
   assert.ok(decision);
   assert.doesNotMatch(decision, /npm pack|tarball|npm link/);
-  assertDenied('until v=$(npm view @zukhruf/eslint version 2>/dev/null) && [ "$v" != "0.8.43" ]; do sleep 60; done', wait);
-  assertDenied('deadline=$((SECONDS+1800)); until [ "$(npm view @zukhruf/shadcn version)" = 0.8.44 ] || [ $SECONDS -gt $deadline ]; do sleep 30; done', wait);
-  assertDenied('while true; do npm view @zukhruf/nx version; sleep 60; done', wait);
+  assertDenied(
+    'until v=$(npm view @zukhruf/eslint version 2>/dev/null) && [ "$v" != "0.8.43" ]; do sleep 60; done',
+    wait,
+  );
+  assertDenied(
+    'deadline=$((SECONDS+1800)); until [ "$(npm view @zukhruf/shadcn version)" = 0.8.44 ] || [ $SECONDS -gt $deadline ]; do sleep 30; done',
+    wait,
+  );
+  assertDenied(
+    'while true; do npm view @zukhruf/nx version; sleep 60; done',
+    wait,
+  );
   assertDenied('watch -n 60 npm view @zukhruf/eslint version', wait);
   assertDenied(`watch -n 60 'npm view @zukhruf/eslint version'`, wait);
-  assertDenied('until npm info --json @zukhruf/fs@0.8.23 >/dev/null 2>&1; do sleep 60; done', wait);
-  assertDenied('while ! npm v "@zukhruf/fs@>=0.8.23" version | grep -q .; do sleep 60; done', wait);
-  assertDenied('for i in $(seq 30); do npm show @zukhruf/nx dist-tags.latest && break; sleep 60; done', wait);
-  assertDenied('P=@zukhruf/eslint; until npm view $P version | grep -q 0.8.44; do sleep 60; done', wait);
-  assertDenied('until npm view @zukhruf/eslint version | grep -q 0.8.44; do sleep 60; done', wait, { tool: 'Monitor' });
+  assertDenied(
+    'until npm info --json @zukhruf/fs@0.8.23 >/dev/null 2>&1; do sleep 60; done',
+    wait,
+  );
+  assertDenied(
+    'while ! npm v "@zukhruf/fs@>=0.8.23" version | grep -q .; do sleep 60; done',
+    wait,
+  );
+  assertDenied(
+    'for i in $(seq 30); do npm show @zukhruf/nx dist-tags.latest && break; sleep 60; done',
+    wait,
+  );
+  assertDenied(
+    'P=@zukhruf/eslint; until npm view $P version | grep -q 0.8.44; do sleep 60; done',
+    wait,
+  );
+  assertDenied(
+    'until npm view @zukhruf/eslint version | grep -q 0.8.44; do sleep 60; done',
+    wait,
+    { tool: 'Monitor' },
+  );
 });
 
 test('allows a single registry read, a loop over another package, and a loop that never calls npm', () => {
@@ -111,19 +169,33 @@ test('allows a single registry read, a loop over another package, and a loop tha
   assertAllowed('npm view @zukhruf/eslint versions --json');
   assertAllowed('until npm view react version; do sleep 60; done');
   assertAllowed('for f in packages/*/package.json; do jq -r .name $f; done');
-  assertAllowed('for p in eslint shadcn nx; do npm view @zukhruf/$p version; done');
-  assertAllowed('npm view @zukhruf/eslint versions --json | while read -r v; do echo $v; done');
+  assertAllowed(
+    'for p in eslint shadcn nx; do npm view @zukhruf/$p version; done',
+  );
+  assertAllowed(
+    'npm view @zukhruf/eslint versions --json | while read -r v; do echo $v; done',
+  );
   assertAllowed('until npm install @zukhruf/eslint; do sleep 5; done');
-  assertAllowed(`cat <<'EOF'\nuntil npm view @zukhruf/eslint version; do sleep 60; done\nEOF`);
-  assertAllowed(`echo 'until npm view @zukhruf/eslint version; do sleep 60; done'`);
+  assertAllowed(
+    `cat <<'EOF'\nuntil npm view @zukhruf/eslint version; do sleep 60; done\nEOF`,
+  );
+  assertAllowed(
+    `echo 'until npm view @zukhruf/eslint version; do sleep 60; done'`,
+  );
 });
 
 test('denies a later && step that depends on a piped test or build', () => {
   const gated = /a pipe after a test or build hides its exit status/;
   assertDenied('nx run a:test 2>&1 | tail -3 && git push', gated);
   assertDenied('nx sync:check | tail -1 && git commit -m x -- a', gated);
-  assertDenied('caffeinate -dimsu NX_DAEMON=false npx nx run a:test | tail -1 && next', gated);
-  assertDenied('nx run a:build | grep -E "error|fail" | head -3 && node --test x', gated);
+  assertDenied(
+    'caffeinate -dimsu NX_DAEMON=false npx nx run a:test | tail -1 && next',
+    gated,
+  );
+  assertDenied(
+    'nx run a:build | grep -E "error|fail" | head -3 && node --test x',
+    gated,
+  );
   assertDenied('node --test x.mjs | tail && next', gated);
   assertDenied('timeout 60 nx run a:t | tail && next', gated);
   assertDenied('gtimeout -s KILL 120 nx run a:t | tail && next', gated);
@@ -137,22 +209,31 @@ test('allows a pipe nothing depends on, and a filter that is itself the gate', (
   assertAllowed('nx run a:test 2>&1 | tail -40');
   assertAllowed('nx run a:test | tail -40; echo finished');
   assertAllowed('set -o pipefail; nx run a:test | tail -1 && next');
-  assertAllowed(`nx sync:check 2>&1 | grep -q 'up to date' && git commit -m x -- a`);
+  assertAllowed(
+    `nx sync:check 2>&1 | grep -q 'up to date' && git commit -m x -- a`,
+  );
   assertAllowed('nx run a:test | grep Successfully && next');
   assertAllowed('nx run a:test > log 2>&1 && next');
   assertAllowed('ls | wc -l && echo done');
   assertAllowed('nx run a:t | tail -1; test ${pipestatus[1]} = 0 && git push');
-  assertAllowed('nx run a:t | tail -1 && test ${pipestatus[1]} = 0 && git push');
+  assertAllowed(
+    'nx run a:t | tail -1 && test ${pipestatus[1]} = 0 && git push',
+  );
   assertAllowed('nx run a:test --help | head && next');
   assertAllowed('nx run a:t | grep -q error && next');
   assertAllowed('# nx run a:t | tail && x\nls');
 });
 
 test('denies a piped gh run watch --exit-status, whose only output is its exit code', () => {
-  assertDenied('gh run watch 1 --exit-status | tail', /`--exit-status` exists only for its exit code/);
+  assertDenied(
+    'gh run watch 1 --exit-status | tail',
+    /`--exit-status` exists only for its exit code/,
+  );
   assertAllowed('gh run watch 1 --exit-status');
   assertAllowed('gh run watch 1 | tail');
-  assertAllowed('gh run watch 1 --exit-status | tail; gh run view 1 --json conclusion');
+  assertAllowed(
+    'gh run watch 1 --exit-status | tail; gh run view 1 --json conclusion',
+  );
 });
 
 // 2026-10-26: the push failed, `| tail` hid it and `echo pushed` printed anyway.
@@ -166,8 +247,14 @@ test('denies a later change or success claim that depends on a piped git change'
   assertDenied('git push | tail && npm publish', gated);
   assertDenied('git push | tail && agent-backlog done 1', gated);
   assertDenied('git push | tail && echo landed', gated);
-  assertDenied('npm publish | tail && echo done', /the pipe hides the exit status of `npm publish`/);
-  assertDenied('gcloud run deploy x | tail && echo deployed', /the pipe hides the exit status of `gcloud`/);
+  assertDenied(
+    'npm publish | tail && echo done',
+    /the pipe hides the exit status of `npm publish`/,
+  );
+  assertDenied(
+    'gcloud run deploy x | tail && echo deployed',
+    /the pipe hides the exit status of `gcloud`/,
+  );
   assertAllowed('git push origin main | tail -1 && git log -1');
   assertAllowed('set -o pipefail; git push | tail -1 && echo pushed');
   assertAllowed('git push && echo pushed');
@@ -177,7 +264,10 @@ test('denies a later change or success claim that depends on a piped git change'
 });
 
 test('leaves a piped git commit before && to the reason of the git guard', () => {
-  assertDenied('git commit -m x -- a.ts | tail -1 && echo done', /A pipe after git commit hides its exit status/);
+  assertDenied(
+    'git commit -m x -- a.ts | tail -1 && echo done',
+    /A pipe after git commit hides its exit status/,
+  );
 });
 
 // 2026-11-03: dependents landed before their base, and history cannot be reordered.
@@ -196,8 +286,14 @@ test('denies a commit chained with ; into another change', () => {
 // 2026-11-08: a commit ran after a forced typecheck exited 1.
 test('denies a commit that a verification only precedes with ;', () => {
   const unguarded = /a verification followed by `;` does not stop the commit/;
-  assertDenied('nx run-many -t typecheck --args=--force; git commit -m x -- a', unguarded);
-  assertDenied('nx run a:test > f 2>&1; echo $?; git commit -m x -- a', unguarded);
+  assertDenied(
+    'nx run-many -t typecheck --args=--force; git commit -m x -- a',
+    unguarded,
+  );
+  assertDenied(
+    'nx run a:test > f 2>&1; echo $?; git commit -m x -- a',
+    unguarded,
+  );
   assertDenied('tsc --noEmit; git commit -m x -- a', unguarded);
   assertDenied('eslint .; git commit -m x -- a', unguarded);
   assertDenied('prettier --check .; git commit -m x -- a', unguarded);
@@ -208,7 +304,9 @@ test('denies a commit that a verification only precedes with ;', () => {
   assertAllowed('prettier --write a; git commit -m x -- a');
   assertAllowed('(nx run a:t > l 2>&1) &\ngit commit -m x -- a');
   assertAllowed('nx run a:t > l 2>&1 &\necho started\ngit commit -m x -- a');
-  assertAllowed('(nx run a:t > l 2>&1; echo "exit $?" >> l) >/dev/null 2>&1 &\ngit commit -m x -- a');
+  assertAllowed(
+    '(nx run a:t > l 2>&1; echo "exit $?" >> l) >/dev/null 2>&1 &\ngit commit -m x -- a',
+  );
 });
 
 // Whether a background failure stays visible depends on what the output prints, so no text check
@@ -217,7 +315,10 @@ test('leaves a background run to the agent, whatever it does with the exit code'
   const background = { background: true };
   assertAllowed('nx run a:e2e > log 2>&1; echo "e2e exit: $?"', background);
   assertAllowed('cargo check | tail -40', background);
-  assertAllowed('nx run a:t > l 2>&1; grep -E "fail|pass" l | head', background);
+  assertAllowed(
+    'nx run a:t > l 2>&1; grep -E "fail|pass" l | head',
+    background,
+  );
 });
 
 test('denies $? read straight after a pipe, and allows the forms that read the run', () => {
@@ -243,7 +344,8 @@ test('denies PIPESTATUS where zsh expands it, and allows it where bash does', ()
 });
 
 test('denies BSD sed -i with no suffix argument, and allows it with one or on another host', () => {
-  const suffix = /sed here is BSD, and -i takes the next word as the backup suffix/;
+  const suffix =
+    /sed here is BSD, and -i takes the next word as the backup suffix/;
   assertDenied(`sed -i 's/a/b/' f`, suffix);
   assertDenied(`sed -Ei 's/a/b/' f`, suffix);
   assertDenied(`sed -i -e 's/a/b/' f`, suffix);
@@ -292,24 +394,45 @@ test('denies a symbolic link that ln makes in the node_modules of a checkout, in
     decide(command, { cwd }),
     `Blocked: this ${BT}ln -s${BT} makes a link by hand in /Users/me/code/mutex/node_modules/@zukhruf; npm never records it and the next ${BT}npm install${BT} deletes it. Run ${BT}npm install${BT} at the repo root for this repo's own workspaces, and ${BT}npm rebuild <pkg>${BT} for a ${BT}.bin${BT} link. For another checkout's package, push the package (a push to its main releases it), then ${BT}npm install${BT} the published version (${BT}npm view <pkg> version${BT} shows when npm has it). Links in a scratch folder are allowed. Command: ${command}`,
   );
-  const scoped = /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules\/@z; /;
-  const top = /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
+  const scoped =
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules\/@z; /;
+  const top =
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
   assertDenied('ln --symbolic ../p node_modules/@z/p', scoped, { cwd });
   assertDenied('ln -sfn ../p node_modules/@z/p', scoped, { cwd });
   assertDenied('ln -f -s ../p node_modules/@z/p', scoped, { cwd });
   assertDenied('ln -s -t node_modules/@z ../../packages/p', scoped, { cwd });
   assertDenied('ln -st node_modules/@z ../../packages/p', scoped, { cwd });
-  assertDenied('ln -s --target-directory=node_modules/@z ../p', scoped, { cwd });
-  assertDenied('ln -s --target-directory node_modules/@z ../p', scoped, { cwd });
+  assertDenied('ln -s --target-directory=node_modules/@z ../p', scoped, {
+    cwd,
+  });
+  assertDenied('ln -s --target-directory node_modules/@z ../p', scoped, {
+    cwd,
+  });
   assertDenied('ln -s ../a ../b node_modules/@z', scoped, { cwd });
   assertDenied('ln -s ../p node_modules/', top, { cwd });
   assertDenied('ln -s -S .bak ../p node_modules/p', top, { cwd });
   assertDenied('ln -s --suffix .bak ../p node_modules/p', top, { cwd });
   assertDenied('ln -sf ../p node_modules/p 2>/dev/null || true', top, { cwd });
-  assertDenied('sudo ln -s ../p /Users/me/code/app/node_modules/p', /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /, { cwd });
-  assertDenied(`ln -s ../p '/Users/me/code/app/node_modules/p'`, /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /, { cwd });
-  assertDenied('ln -s ../p /Users/me/code/my\\ app/node_modules/p', /makes a link by hand in \/Users\/me\/code\/my app\/node_modules; /, { cwd });
-  assertDenied('ln -s ../p node_modules/@z/p', scoped, { cwd, tool: 'Monitor' });
+  assertDenied(
+    'sudo ln -s ../p /Users/me/code/app/node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /,
+    { cwd },
+  );
+  assertDenied(
+    `ln -s ../p '/Users/me/code/app/node_modules/p'`,
+    /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /,
+    { cwd },
+  );
+  assertDenied(
+    'ln -s ../p /Users/me/code/my\\ app/node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/my app\/node_modules; /,
+    { cwd },
+  );
+  assertDenied('ln -s ../p node_modules/@z/p', scoped, {
+    cwd,
+    tool: 'Monitor',
+  });
 });
 
 // A judge of 33 real refusals, 2026-11-16: about half linked the repo's own workspace
@@ -317,8 +440,18 @@ test('denies a symbolic link that ln makes in the node_modules of a checkout, in
 test('the refusal of a node_modules link names npm install at the repo root, the release route for another checkout and the scratch exemption', () => {
   const cwd = '/Users/me/code/mutex';
   const command = 'ln -s ../../packages/pipes node_modules/@zukhruf/pipes';
-  assertDenied(command, new RegExp(`${BT}npm install${BT} at the repo root for this repo's own workspaces,`), { cwd });
-  assertDenied(command, /For another checkout's package, push the package \(a push to its main releases it\)/, { cwd });
+  assertDenied(
+    command,
+    new RegExp(
+      `${BT}npm install${BT} at the repo root for this repo's own workspaces,`,
+    ),
+    { cwd },
+  );
+  assertDenied(
+    command,
+    /For another checkout's package, push the package \(a push to its main releases it\)/,
+    { cwd },
+  );
   const decision = decide(command, { cwd });
   assert.ok(decision);
   assert.doesNotMatch(decision, /npm link|file:|overrides/);
@@ -329,29 +462,76 @@ test('denies a link that an earlier cd, a variable, ~, $HOME or $PWD puts in the
   const cwd = '/Users/me/code/mutex';
   const scratch = '/private/tmp/x';
   const app = /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /;
-  const home = new RegExp(`makes a link by hand in ${RegExp.escape(homedir())}/code/app/node_modules; `);
-  assertDenied('cd packages/x && ln -s ../../../packages/pipes node_modules/@zukhruf/pipes', /makes a link by hand in \/Users\/me\/code\/mutex\/packages\/x\/node_modules\/@zukhruf; /, { cwd });
-  assertDenied('cd /Users/me/code/app; ln -s ../p node_modules/p', app, { cwd });
-  assertDenied('cd /Users/me/code/app && ln -s ../p node_modules/p', app, { cwd: scratch });
-  assertDenied('cd /private/tmp/x && cd /Users/me/code/app && ln -s ../p node_modules/p', app, { cwd });
-  assertDenied('cd /Users/me/code && cd app && ln -s ../p node_modules/p', app, { cwd: scratch });
-  assertDenied('cd /Users/me/code && cd -P app && ln -s ../p node_modules/p', app, { cwd: scratch });
-  assertDenied('cd node_modules && ln -s ../p p', /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /, { cwd });
-  assertDenied('cd && ln -s ../p code/app/node_modules/p', home, { cwd: scratch });
-  assertDenied('D=/Users/me/code/app/node_modules; ln -s ../p $D/p', app, { cwd });
-  assertDenied('cd /Users/me/code/app && D="$PWD/node_modules" && ln -s ../p "$D/p"', app, { cwd: scratch });
-  assertDenied('cd /Users/me/code/app && ln -s ../p $PWD/node_modules/p', app, { cwd: scratch });
+  const home = new RegExp(
+    `makes a link by hand in ${RegExp.escape(homedir())}/code/app/node_modules; `,
+  );
+  assertDenied(
+    'cd packages/x && ln -s ../../../packages/pipes node_modules/@zukhruf/pipes',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/packages\/x\/node_modules\/@zukhruf; /,
+    { cwd },
+  );
+  assertDenied('cd /Users/me/code/app; ln -s ../p node_modules/p', app, {
+    cwd,
+  });
+  assertDenied('cd /Users/me/code/app && ln -s ../p node_modules/p', app, {
+    cwd: scratch,
+  });
+  assertDenied(
+    'cd /private/tmp/x && cd /Users/me/code/app && ln -s ../p node_modules/p',
+    app,
+    { cwd },
+  );
+  assertDenied(
+    'cd /Users/me/code && cd app && ln -s ../p node_modules/p',
+    app,
+    { cwd: scratch },
+  );
+  assertDenied(
+    'cd /Users/me/code && cd -P app && ln -s ../p node_modules/p',
+    app,
+    { cwd: scratch },
+  );
+  assertDenied(
+    'cd node_modules && ln -s ../p p',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
+  assertDenied('cd && ln -s ../p code/app/node_modules/p', home, {
+    cwd: scratch,
+  });
+  assertDenied('D=/Users/me/code/app/node_modules; ln -s ../p $D/p', app, {
+    cwd,
+  });
+  assertDenied(
+    'cd /Users/me/code/app && D="$PWD/node_modules" && ln -s ../p "$D/p"',
+    app,
+    { cwd: scratch },
+  );
+  assertDenied('cd /Users/me/code/app && ln -s ../p $PWD/node_modules/p', app, {
+    cwd: scratch,
+  });
   assertDenied('ln -s ../p ~/code/app/node_modules/p', home, { cwd });
   assertDenied('ln -s ../p $HOME/code/app/node_modules/p', home, { cwd });
   assertDenied('ln -s ../p "${HOME}/code/app/node_modules/p"', home, { cwd });
   // A cd in a subshell or a $( ) does not move the commands after it.
-  assertDenied('(cd /private/tmp/x && ls); ln -s ../p node_modules/p', /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /, { cwd });
-  assertDenied('X=$(cd /private/tmp/x && pwd); ln -s ../p node_modules/p', /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /, { cwd });
+  assertDenied(
+    '(cd /private/tmp/x && ls); ln -s ../p node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
+  assertDenied(
+    'X=$(cd /private/tmp/x && pwd); ln -s ../p node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
 });
 
 test('allows a link in the node_modules of a scratch folder', () => {
   const cwd = '/Users/me/code/mutex';
-  assertAllowed('ln -sfn /Users/me/code/mutex/node_modules /private/tmp/x/node_modules', { cwd });
+  assertAllowed(
+    'ln -sfn /Users/me/code/mutex/node_modules /private/tmp/x/node_modules',
+    { cwd },
+  );
   assertAllowed('ln -s ../p /private/tmp/x/node_modules/p', { cwd });
   assertAllowed('ln -s ../p /tmp/x/node_modules/p', { cwd });
   assertAllowed('ln -s ../p /var/folders/ab/T/x/node_modules/p', { cwd });
@@ -368,7 +548,10 @@ const UNRELEASED = `Blocked: this consumes an unreleased package from another ch
 
 test('denies npm link of a package or a path, in each form npm and the shell take', () => {
   const cwd = '/Users/me/code/mutex';
-  assert.equal(decide('npm link @zukhruf/nx', { cwd }), `${UNRELEASED} Command: npm link @zukhruf/nx`);
+  assert.equal(
+    decide('npm link @zukhruf/nx', { cwd }),
+    `${UNRELEASED} Command: npm link @zukhruf/nx`,
+  );
   const unreleased = new RegExp(RegExp.escape(UNRELEASED));
   assertDenied('npm link ../mutex/packages/nx', unreleased, { cwd });
   assertDenied('npm ln @zukhruf/nx', unreleased, { cwd });
@@ -410,7 +593,9 @@ test('denies npm install of a path outside the repo the command runs in', () => 
   assertDenied('npm i @zukhruf/nx ../other', unreleased, { cwd });
   assertDenied('npm i ./packages/../../other', unreleased, { cwd });
   assertDenied('cd packages/a && npm i ../../../other', unreleased, { cwd });
-  assertDenied('npm i ../../../../other', unreleased, { cwd: join(cwd, 'packages/a/src') });
+  assertDenied('npm i ../../../../other', unreleased, {
+    cwd: join(cwd, 'packages/a/src'),
+  });
   assertDenied('npm --prefix packages/a i ../other', unreleased, { cwd });
 });
 
@@ -448,7 +633,10 @@ test('allows a link whose destination the command text does not hold', () => {
   assertAllowed('ln -s ../p "$(pwd)/node_modules/p"', { cwd });
   assertAllowed(`ln -s ../p node_modules/${BT}echo x${BT}`, { cwd });
   assertAllowed(`D=${BT}pwd${BT}; ln -s ../p $D/node_modules/p`, { cwd });
-  assertAllowed(`cd ${BT}echo /private/tmp/x${BT} && ln -s ../p node_modules/p`, { cwd });
+  assertAllowed(
+    `cd ${BT}echo /private/tmp/x${BT} && ln -s ../p node_modules/p`,
+    { cwd },
+  );
   assertAllowed('ln -s ../p $DEST/node_modules/p', { cwd });
   assertAllowed('D=$(pwd); ln -s ../p $D/node_modules/p', { cwd });
   assertAllowed('for p in a b; do ln -s ../$p node_modules/$p; done', { cwd });
@@ -462,7 +650,8 @@ test('allows a link whose destination the command text does not hold', () => {
 test('finds a command at the start, after a shell keyword, an assignment or a plain prefix word', () => {
   const cwd = '/Users/me/code/mutex';
   const unreleased = new RegExp(RegExp.escape(UNRELEASED));
-  const top = /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
+  const top =
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
   assertDenied('if true; then npm link @a/b; fi', unreleased, { cwd });
   assertDenied('X=1 npm link @a/b', unreleased, { cwd });
   assertDenied('nohup npm link @a/b', unreleased, { cwd });
@@ -471,11 +660,18 @@ test('finds a command at the start, after a shell keyword, an assignment or a pl
   assertDenied('X=$(npm link @a/b)', unreleased, { cwd });
   assertDenied('{ ln -s ../p node_modules/p; }', top, { cwd });
   assertDenied('time ln -s ../p node_modules/p', top, { cwd });
-  assertDenied('while true; do kill $(pgrep -f x); sleep 1; done', /this kill picks targets by a pattern/);
+  assertDenied(
+    'while true; do kill $(pgrep -f x); sleep 1; done',
+    /this kill picks targets by a pattern/,
+  );
   assertAllowed('echo npm link @a/b', { cwd });
   assertAllowed('command -v npm', { cwd });
-  assertAllowed('builtin cd /private/tmp/x && ln -s ../p node_modules/p', { cwd });
-  assertAllowed('command cd /private/tmp/x && ln -s ../p node_modules/p', { cwd });
+  assertAllowed('builtin cd /private/tmp/x && ln -s ../p node_modules/p', {
+    cwd,
+  });
+  assertAllowed('command cd /private/tmp/x && ln -s ../p node_modules/p', {
+    cwd,
+  });
 });
 
 // 2026-11: `timeout 600 npm link ../mutex/packages/docker` ran four times in deepagents and
@@ -483,26 +679,57 @@ test('finds a command at the start, after a shell keyword, an assignment or a pl
 test('denies each refusal behind a wrapper that takes its own options: timeout, gtimeout, nice, env, caffeinate, sudo, time', () => {
   const cwd = '/Users/me/code/mutex';
   const unreleased = new RegExp(RegExp.escape(UNRELEASED));
-  const link = /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
+  const link =
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /;
   assertDenied('timeout 600 npm link ../x', unreleased, { cwd });
   assertDenied('gtimeout -s KILL 30 npm link @a/b', unreleased, { cwd });
   assertDenied('gtimeout -sKILL -k5 1.5m npm link @a/b', unreleased, { cwd });
-  assertDenied('gtimeout --signal=KILL --kill-after=5 --preserve-status 30 npm link @a/b', unreleased, { cwd });
-  assertDenied('gtimeout --signal KILL -- 30 npm link @a/b', unreleased, { cwd });
+  assertDenied(
+    'gtimeout --signal=KILL --kill-after=5 --preserve-status 30 npm link @a/b',
+    unreleased,
+    { cwd },
+  );
+  assertDenied('gtimeout --signal KILL -- 30 npm link @a/b', unreleased, {
+    cwd,
+  });
   assertDenied('T=30; timeout $T npm link @a/b', unreleased, { cwd });
-  assertDenied('nice -n 15 caffeinate -dimsu npm link @a/b', unreleased, { cwd });
-  assertDenied('caffeinate -i -t 600 -w 123 npm link @a/b', unreleased, { cwd });
-  assertDenied('env -u NODE_ENV timeout 600 npm link @a/b', unreleased, { cwd });
+  assertDenied('nice -n 15 caffeinate -dimsu npm link @a/b', unreleased, {
+    cwd,
+  });
+  assertDenied('caffeinate -i -t 600 -w 123 npm link @a/b', unreleased, {
+    cwd,
+  });
+  assertDenied('env -u NODE_ENV timeout 600 npm link @a/b', unreleased, {
+    cwd,
+  });
   assertDenied('env -i A=1 "B=x y" npm link @a/b', unreleased, { cwd });
   assertDenied('sudo -u me -E npm link @a/b', unreleased, { cwd });
   assertDenied('/usr/bin/time -p npm link @a/b', unreleased, { cwd });
-  assertDenied('NX_DAEMON=false caffeinate -dimsu gtimeout -s KILL 560 npm link @a/b', unreleased, { cwd });
+  assertDenied(
+    'NX_DAEMON=false caffeinate -dimsu gtimeout -s KILL 560 npm link @a/b',
+    unreleased,
+    { cwd },
+  );
   assertDenied('timeout 5 ln -s ../x node_modules/y', link, { cwd });
-  assertDenied('kill 1; gtimeout -s KILL 5 ln -sfn ../x node_modules/y', link, { cwd });
-  assertDenied('timeout 5 kill $(pgrep -f x)', /this kill picks targets by a pattern/);
-  assertDenied('until ! timeout 5 pgrep -f "nx run a:test"; do sleep 5; done', /waits on a `pgrep -f` pattern that matches its own text/);
-  assertDenied('until gtimeout 30 npm view @zukhruf/pool version | grep -q 0.8.9; do sleep 60; done', /this polls npm for a zukhruf release/);
-  assertDenied('for i in $(seq 30); do npm view @zukhruf/nx version && break; caffeinate -i sleep 60; done', /this polls npm for a zukhruf release/);
+  assertDenied('kill 1; gtimeout -s KILL 5 ln -sfn ../x node_modules/y', link, {
+    cwd,
+  });
+  assertDenied(
+    'timeout 5 kill $(pgrep -f x)',
+    /this kill picks targets by a pattern/,
+  );
+  assertDenied(
+    'until ! timeout 5 pgrep -f "nx run a:test"; do sleep 5; done',
+    /waits on a `pgrep -f` pattern that matches its own text/,
+  );
+  assertDenied(
+    'until gtimeout 30 npm view @zukhruf/pool version | grep -q 0.8.9; do sleep 60; done',
+    /this polls npm for a zukhruf release/,
+  );
+  assertDenied(
+    'for i in $(seq 30); do npm view @zukhruf/nx version && break; caffeinate -i sleep 60; done',
+    /this polls npm for a zukhruf release/,
+  );
 });
 
 test('denies npm install of a path outside the repo behind a wrapper', () => {
@@ -511,7 +738,9 @@ test('denies npm install of a path outside the repo behind a wrapper', () => {
   mkdirSync(join(cwd, '.git'));
   const unreleased = new RegExp(RegExp.escape(UNRELEASED));
   assertDenied('timeout 600 npm i ../other/pkg', unreleased, { cwd });
-  assertDenied('caffeinate -dimsu npm install ../other/pkg', unreleased, { cwd });
+  assertDenied('caffeinate -dimsu npm install ../other/pkg', unreleased, {
+    cwd,
+  });
 });
 
 test('allows an allowed command behind a wrapper, text that only names one, and a wrapper that does not run the command', () => {
@@ -527,8 +756,16 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
   assertAllowed('command -v npm link', { cwd });
   // A wrapper runs cd in a child process, so the shell stays in its folder.
   assertAllowed('ln -s ../p node_modules/p', { cwd: '/private/tmp/x' });
-  assertDenied('nohup cd /private/tmp/x && ln -s ../p node_modules/p', /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /, { cwd });
-  assertDenied('timeout 5 cd /private/tmp/x && ln -s ../p node_modules/p', /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /, { cwd });
+  assertDenied(
+    'nohup cd /private/tmp/x && ln -s ../p node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
+  assertDenied(
+    'timeout 5 cd /private/tmp/x && ln -s ../p node_modules/p',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
 });
 
 test('denies a bare glob qualifier, and allows it once the option is on', () => {
@@ -552,65 +789,106 @@ test('denies a bare glob qualifier, and allows it once the option is on', () => 
 
 test('leaves Monitor pipelines alone, because a Monitor streams through a filter by design', () => {
   const monitor = { tool: 'Monitor' };
-  assertDenied(`echo "${BT}ls${BT}"`, /inside double quotes zsh runs each/, monitor);
+  assertDenied(
+    `echo "${BT}ls${BT}"`,
+    /inside double quotes zsh runs each/,
+    monitor,
+  );
   assertAllowed('nx run a:test 2>&1 | tail -3 && next', monitor);
   assertAllowed('git push | tail -1 && echo pushed', monitor);
   assertAllowed('nx run a:t | tail; echo $?', monitor);
-  assertAllowed('nx run a:e2e > log; echo $?', { tool: 'Monitor', background: true });
+  assertAllowed('nx run a:e2e > log; echo $?', {
+    tool: 'Monitor',
+    background: true,
+  });
 });
 
 test('leaves other tools alone', () => {
-  assertAllowed('until ! pgrep -f "nx run a"; do sleep 5; done', { tool: 'Read' });
+  assertAllowed('until ! pgrep -f "nx run a"; do sleep 5; done', {
+    tool: 'Read',
+  });
 });
 
 // A copy of the real entry beside a file that is broken on purpose. HOME is the child's input, so
 // the error goes to a log this test can read and the real log stays clean.
-function withBrokenFile(file: string, source: string | null, run: (decide: (command: string) => { status: number | null; denied: boolean }, log: () => string) => void) {
+function withBrokenFile(
+  file: string,
+  source: string | null,
+  run: (
+    decide: (command: string) => { status: number | null; denied: boolean },
+    log: () => string,
+  ) => void,
+) {
   using folder = new TemporaryFiles().directorySync('broken-hook-');
   const dir = folder.path;
   const home = join(dir, 'home');
   mkdirSync(join(home, '.claude/hooks'), { recursive: true });
-  for (const name of ['block-git-mutation.ts', 'shell-lex.ts', 'shell-traps.ts']) {
-    if (name !== file) copyFileSync(join(dirname(SCRIPT), name), join(dir, name));
+  for (const name of [
+    'block-git-mutation.ts',
+    'shell-lex.ts',
+    'shell-traps.ts',
+  ]) {
+    if (name !== file)
+      copyFileSync(join(dirname(SCRIPT), name), join(dir, name));
   }
   if (source !== null) writeFileSync(join(dir, file), source);
   const decide = (command: string) => {
     const result = spawnSync('node', [join(dir, 'block-git-mutation.ts')], {
-      input: JSON.stringify({ tool_name: 'Bash', cwd: dir, tool_input: { command } }),
+      input: JSON.stringify({
+        tool_name: 'Bash',
+        cwd: dir,
+        tool_input: { command },
+      }),
       encoding: 'utf8',
       env: { ...process.env, HOME: home },
     });
     return { status: result.status, denied: result.stdout.includes('"deny"') };
   };
-  run(decide, () => readFileSync(join(home, '.claude/hooks/block-git-mutation.log'), 'utf8'));
+  run(decide, () =>
+    readFileSync(join(home, '.claude/hooks/block-git-mutation.log'), 'utf8'),
+  );
 }
 
 const BROKEN_CHECKS: [string, string | null][] = [
-  ['throws when called', "export function shellTrap() { throw new Error('boom'); }\n"],
+  [
+    'throws when called',
+    "export function shellTrap() { throw new Error('boom'); }\n",
+  ],
   ['has a syntax error', 'export function shellTrap( {\n'],
-  ['throws while loading', "throw new Error('boom');\nexport function shellTrap() { return null; }\n"],
+  [
+    'throws while loading',
+    "throw new Error('boom');\nexport function shellTrap() { return null; }\n",
+  ],
   ['is missing', null],
 ];
 
-for (const [name, source] of BROKEN_CHECKS) {
+void test.each(BROKEN_CHECKS, ([name, source]) =>
   test(`keeps the git guard, runs a good command and logs it when shell-traps.ts ${name}`, () => {
     withBrokenFile('shell-traps.ts', source, (decide, log) => {
       assert.deepEqual(decide('git reset --hard'), { status: 0, denied: true });
       assert.deepEqual(decide('ls'), { status: 0, denied: false });
       assert.match(log(), /stage=shell-traps/);
     });
-  });
-}
+  }),
+);
 
-for (const [name, source] of [['has a syntax error', 'export function tokenizeSegment( {\n'], ['is missing', null]] as [string, string | null][]) {
+const BROKEN_LEXERS: [string, string | null][] = [
+  ['has a syntax error', 'export function tokenizeSegment( {\n'],
+  ['is missing', null],
+];
+
+void test.each(BROKEN_LEXERS, ([name, source]) =>
   test(`blocks every command and logs it when shell-lex.ts ${name}, because the guard cannot read them`, () => {
     withBrokenFile('shell-lex.ts', source, (decide, log) => {
-      assert.deepEqual(decide('git reset --hard'), { status: 2, denied: false });
+      assert.deepEqual(decide('git reset --hard'), {
+        status: 2,
+        denied: false,
+      });
       assert.deepEqual(decide('ls'), { status: 2, denied: false });
       assert.match(log(), /stage=shell-lex/);
     });
-  });
-}
+  }),
+);
 
 test('leaves = words to the shell, which reads them as text', () => {
   assertAllowed('echo ====');
@@ -634,42 +912,98 @@ test('the real agent shell splits a list and keeps unmatched globs and = words a
     '[ a == a ] && echo equal',
     'echo reached-the-end',
   ].join('\n');
-  const result = spawnSync('zsh', ['-c', script], { cwd: dir, encoding: 'utf8' });
+  const result = spawnSync('zsh', ['-c', script], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
   assert.equal(result.stderr, '');
-  assert.equal(result.stdout, ['2', 'zz*.none', '=====', '=ls', 'equal', 'reached-the-end', ''].join('\n'));
+  assert.equal(
+    result.stdout,
+    ['2', 'zz*.none', '=====', '=ls', 'equal', 'reached-the-end', ''].join(
+      '\n',
+    ),
+  );
 });
 
 // The hook only decides, so a test can name a tracked file of this checkout, this test
 // file, and nothing is copied. Temp folders count as scratch, so a fixture repo there
 // shows only the scratch exception.
 const HERE = new URL('.', import.meta.url).pathname;
-const BACKUP_OF_TRACKED = /a file git tracks, to rewrite it in place[\s\S]*mutate\.mjs/;
+const BACKUP_OF_TRACKED =
+  /a file git tracks, to rewrite it in place[\s\S]*mutate\.mjs/;
 
 // 2026-11-11: a break-it loop that backed up offers' src/task.ts left its mutant there
 // when a full disk failed the restore (#6711).
 test('denies a cp or mv of a tracked file onto a .bak, .orig or .keep name, however its paths are spelled', () => {
   const cwd = HERE;
   assertDenied('cp shell-traps.test.ts /tmp/x.bak', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('cp -p shell-traps.test.ts /tmp/x.ts.orig', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('mv shell-traps.test.ts shell-traps.test.ts.keep', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('S=/tmp/s; cp shell-traps.test.ts $S/x.bak && sed -i "" "s/a/b/" shell-traps.test.ts', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('cd .. && cp shell-guard/shell-traps.test.ts /tmp/x.orig', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('B=/tmp/x.bak; cp shell-traps.test.ts $B', BACKUP_OF_TRACKED, { cwd });
-  assertDenied(`cp "${join(HERE, 'shell-traps.test.ts')}" /tmp/x.keep`, BACKUP_OF_TRACKED, { cwd: '/' });
+  assertDenied('cp -p shell-traps.test.ts /tmp/x.ts.orig', BACKUP_OF_TRACKED, {
+    cwd,
+  });
+  assertDenied(
+    'mv shell-traps.test.ts shell-traps.test.ts.keep',
+    BACKUP_OF_TRACKED,
+    { cwd },
+  );
+  assertDenied(
+    'S=/tmp/s; cp shell-traps.test.ts $S/x.bak && sed -i "" "s/a/b/" shell-traps.test.ts',
+    BACKUP_OF_TRACKED,
+    { cwd },
+  );
+  assertDenied(
+    'cd .. && cp shell-guard/shell-traps.test.ts /tmp/x.orig',
+    BACKUP_OF_TRACKED,
+    { cwd },
+  );
+  assertDenied('B=/tmp/x.bak; cp shell-traps.test.ts $B', BACKUP_OF_TRACKED, {
+    cwd,
+  });
+  assertDenied(
+    `cp "${join(HERE, 'shell-traps.test.ts')}" /tmp/x.keep`,
+    BACKUP_OF_TRACKED,
+    { cwd: '/' },
+  );
 });
 
 test('allows a backup of an untracked, ignored or outside file, a copy onto any other name, a restore, and a backup in a scratch folder', () => {
   const cwd = HERE;
   assertAllowed('cp no-such-file.ts /tmp/n.bak', { cwd });
   assertAllowed('cp node_modules/@zukhruf/fs/package.json /tmp/p.bak', { cwd });
-  assertAllowed('cp shell-traps.test.ts /tmp/copy.ts && ls /tmp/old.bak', { cwd });
+  assertAllowed('cp shell-traps.test.ts /tmp/copy.ts && ls /tmp/old.bak', {
+    cwd,
+  });
   assertAllowed('cp /tmp/x.bak shell-traps.test.ts', { cwd });
   assertAllowed('cp /etc/hosts /tmp/hosts.bak', { cwd });
   using scratch = new TemporaryFiles().directorySync('scratch-');
   writeFileSync(join(scratch.path, 'x.ts'), 'export const x = 1;\n');
-  assert.equal(spawnSync('git', ['init', '-q'], { cwd: scratch.path }).status, 0);
-  assert.equal(spawnSync('git', ['add', '--', 'x.ts'], { cwd: scratch.path }).status, 0);
-  assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--only', '-m', 'x', '--', 'x.ts'], { cwd: scratch.path }).status, 0);
+  assert.equal(
+    spawnSync('git', ['init', '-q'], { cwd: scratch.path }).status,
+    0,
+  );
+  assert.equal(
+    spawnSync('git', ['add', '--', 'x.ts'], { cwd: scratch.path }).status,
+    0,
+  );
+  assert.equal(
+    spawnSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@t',
+        'commit',
+        '-q',
+        '--only',
+        '-m',
+        'x',
+        '--',
+        'x.ts',
+      ],
+      { cwd: scratch.path },
+    ).status,
+    0,
+  );
   assertAllowed('cp x.ts x.ts.bak', { cwd: scratch.path });
 });
 
@@ -677,18 +1011,37 @@ test('allows a backup of an untracked, ignored or outside file, a copy onto any 
 // failures: every git process the tests start inherits the variable, also the git init
 // repos in their temp folders. A whole gate runs on the normal index; only the one test
 // that must read the private index gets it.
-const PRIVATE_INDEX_GATE = /GIT_INDEX_FILE reaches a whole-suite test run[\s\S]*nx run <project>:test -- <file>/;
+const PRIVATE_INDEX_GATE =
+  /GIT_INDEX_FILE reaches a whole-suite test run[\s\S]*nx run <project>:test -- <file>/;
 
 test('denies GIT_INDEX_FILE set on, or exported before, an nx affected or run-many test run', () => {
-  assertDenied('GIT_INDEX_FILE=$I NX_DAEMON=false npx nx affected -t test --base=release/0.8.206', PRIVATE_INDEX_GATE);
-  assertDenied('GIT_INDEX_FILE=$D/idx NX_DAEMON=false exec gtimeout -s KILL 5400 npx nx affected -t test --skip-nx-cache', PRIVATE_INDEX_GATE);
-  assertDenied('export GIT_INDEX_FILE=$S/idx && git read-tree HEAD && npx nx run-many -t lint,test', PRIVATE_INDEX_GATE);
-  assertDenied('GIT_INDEX_FILE=$I nx affected --target=test', PRIVATE_INDEX_GATE);
+  assertDenied(
+    'GIT_INDEX_FILE=$I NX_DAEMON=false npx nx affected -t test --base=release/0.8.206',
+    PRIVATE_INDEX_GATE,
+  );
+  assertDenied(
+    'GIT_INDEX_FILE=$D/idx NX_DAEMON=false exec gtimeout -s KILL 5400 npx nx affected -t test --skip-nx-cache',
+    PRIVATE_INDEX_GATE,
+  );
+  assertDenied(
+    'export GIT_INDEX_FILE=$S/idx && git read-tree HEAD && npx nx run-many -t lint,test',
+    PRIVATE_INDEX_GATE,
+  );
+  assertDenied(
+    'GIT_INDEX_FILE=$I nx affected --target=test',
+    PRIVATE_INDEX_GATE,
+  );
 });
 
 test('allows GIT_INDEX_FILE on one test file, on git commands before a gate, and after it is unset', () => {
-  assertAllowed('GIT_INDEX_FILE=$I NX_DAEMON=false npx nx run nx:test -- src/migrations/migrations.test.ts');
-  assertAllowed('GIT_INDEX_FILE=$I git add -- a.ts && GIT_INDEX_FILE=$I git commit -m x && npx nx affected -t test');
-  assertAllowed('export GIT_INDEX_FILE=$S/idx; git read-tree HEAD; unset GIT_INDEX_FILE; npx nx affected -t test');
+  assertAllowed(
+    'GIT_INDEX_FILE=$I NX_DAEMON=false npx nx run nx:test -- src/migrations/migrations.test.ts',
+  );
+  assertAllowed(
+    'GIT_INDEX_FILE=$I git add -- a.ts && GIT_INDEX_FILE=$I git commit -m x && npx nx affected -t test',
+  );
+  assertAllowed(
+    'export GIT_INDEX_FILE=$S/idx; git read-tree HEAD; unset GIT_INDEX_FILE; npx nx affected -t test',
+  );
   assertAllowed('GIT_INDEX_FILE=$I npx nx affected -t build');
 });

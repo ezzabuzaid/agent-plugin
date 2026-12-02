@@ -1,9 +1,9 @@
 import {
+  type ReminderRule,
   always,
   and,
   contentPattern,
   or,
-  type ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 import { promptEvents } from './events.ts';
@@ -16,7 +16,9 @@ export const collaborationRules: ReminderRule[] = [
     events: promptEvents,
     when: and(
       typedByUser,
-      contentPattern(/\b(product|architecture|design|concept|proposal|plan)\b/i),
+      contentPattern(
+        /\b(product|architecture|design|concept|proposal|plan)\b/i,
+      ),
       contentPattern(
         /\b(discuss|talk|evaluate|review|envision|picture|make sense|what do you think|finalize)\b/i,
       ),
@@ -42,7 +44,11 @@ export const collaborationRules: ReminderRule[] = [
     id: 'answer-first',
     target: 'prompt',
     events: promptEvents,
-    when: and(typedByUser, (input) => typeof input.prompt === 'string' && asksAQuestion(input.prompt)),
+    when: and(
+      typedByUser,
+      (input) =>
+        typeof input.prompt === 'string' && asksAQuestion(input.prompt),
+    ),
     message:
       'The prompt asks a question. Answer it first, in the chat, before other work: run only the reads the answer needs, then answer, then go on. A question he types as the answer to a dialog is not consent: leave the decision pending and do not re-ask it.',
   },

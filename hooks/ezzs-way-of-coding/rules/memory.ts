@@ -1,5 +1,6 @@
-import type { GuardRule } from '@deepagents/experimental/coding-agent-reminders';
 import { readFile } from 'node:fs/promises';
+
+import type { GuardRule } from '@deepagents/experimental/coding-agent-reminders';
 
 // Claude Code's own notice ("Rewrite it to under 17.1KB now") is not the
 // user's consent: he answers a compaction offer with "Leave it"
@@ -22,10 +23,16 @@ const SHRINKS_MEMORY = new RegExp(
 );
 const SIZE = String.raw`\b(?:under|below|to|within|at most|about|~)\s*~?\d+(?:\.\d+)?\s*`;
 const FILE_SIZE = new RegExp(String.raw`${SIZE}(?:KB|kB|K|KiB|bytes)\b`, 'i');
-const SIZE_TARGET = new RegExp(String.raw`${SIZE}(?:KB|kB|K|KiB|bytes|lines|chars|characters)\b`, 'i');
+const SIZE_TARGET = new RegExp(
+  String.raw`${SIZE}(?:KB|kB|K|KiB|bytes|lines|chars|characters)\b`,
+  'i',
+);
 
 function ordersAShrink(sentence: string): boolean {
-  return (SHRINK_VERB.test(sentence) && FILE_SIZE.test(sentence)) || (SHRINKS_MEMORY.test(sentence) && SIZE_TARGET.test(sentence));
+  return (
+    (SHRINK_VERB.test(sentence) && FILE_SIZE.test(sentence)) ||
+    (SHRINKS_MEMORY.test(sentence) && SIZE_TARGET.test(sentence))
+  );
 }
 
 // A quoted order that a framing phrase gives as an example or a test case is
@@ -69,7 +76,10 @@ function dropsIndexLines(before: string, after: string): boolean {
 
 // The index on disk against the file the call leaves. A missing file is a new
 // index, which drops nothing.
-async function dropsIndexLinesOnDisk(filePath: string, after: (before: string) => string): Promise<boolean> {
+async function dropsIndexLinesOnDisk(
+  filePath: string,
+  after: (before: string) => string,
+): Promise<boolean> {
   let before: string;
   try {
     before = await readFile(filePath, 'utf8');
@@ -82,8 +92,15 @@ async function dropsIndexLinesOnDisk(filePath: string, after: (before: string) =
 // The file an Edit leaves. The replacement is a function, so a `$&` in
 // new_string is inserted as written, as the Edit tool does; an old_string that
 // is not in the file leaves it unchanged (the Edit tool then fails on its own).
-function edited(before: string, oldString: string, newString: string, replaceAll: unknown): string {
-  return replaceAll === true ? before.replaceAll(oldString, () => newString) : before.replace(oldString, () => newString);
+function edited(
+  before: string,
+  oldString: string,
+  newString: string,
+  replaceAll: unknown,
+): string {
+  return replaceAll === true
+    ? before.replaceAll(oldString, () => newString)
+    : before.replace(oldString, () => newString);
 }
 
 export const memoryGuards: GuardRule[] = [
@@ -94,7 +111,9 @@ export const memoryGuards: GuardRule[] = [
       try {
         const tool = input.tool_input;
         if (input.tool_name === 'Agent') {
-          return typeof tool?.prompt === 'string' && briefsACompaction(tool.prompt);
+          return (
+            typeof tool?.prompt === 'string' && briefsACompaction(tool.prompt)
+          );
         }
         if (input.tool_name === 'Write') {
           const { file_path: filePath, content } = tool ?? {};
@@ -106,13 +125,20 @@ export const memoryGuards: GuardRule[] = [
           );
         }
         if (input.tool_name === 'Edit') {
-          const { file_path: filePath, old_string: oldString, new_string: newString, replace_all: replaceAll } = tool ?? {};
+          const {
+            file_path: filePath,
+            old_string: oldString,
+            new_string: newString,
+            replace_all: replaceAll,
+          } = tool ?? {};
           return (
             typeof filePath === 'string' &&
             typeof oldString === 'string' &&
             typeof newString === 'string' &&
             MEMORY_INDEX.test(filePath) &&
-            (await dropsIndexLinesOnDisk(filePath, (before) => edited(before, oldString, newString, replaceAll)))
+            (await dropsIndexLinesOnDisk(filePath, (before) =>
+              edited(before, oldString, newString, replaceAll),
+            ))
           );
         }
         return false;

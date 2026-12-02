@@ -1,7 +1,7 @@
 import {
+  type ReminderRule,
   and,
   contentPattern,
-  type ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 import { promptEvents } from './events.ts';
@@ -14,7 +14,9 @@ export const testingRules: ReminderRule[] = [
     events: promptEvents,
     when: and(
       typedByUser,
-      contentPattern(/\b(refactor|migrate|migration|move|restructure|rewrite)\b/i),
+      contentPattern(
+        /\b(refactor|migrate|migration|move|restructure|rewrite)\b/i,
+      ),
       contentPattern(
         /\b(existing|behavior|flow|interaction|component|system|architecture)\b/i,
       ),

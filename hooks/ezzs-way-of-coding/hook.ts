@@ -1,8 +1,8 @@
 import {
   type ClaudeHookInput,
+  type ReminderHookConfig,
   evaluateReminderHook,
   readStdin,
-  type ReminderHookConfig,
   writeOutput,
 } from '@deepagents/experimental/coding-agent-reminders';
 
@@ -14,7 +14,7 @@ async function rulesConfig(): Promise<ReminderHookConfig | undefined> {
     return (await import('./rules/index.ts')).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
-      `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${error instanceof Error ? error.message : String(error)}\n`,
+      `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}\n`,
     );
     return undefined;
   }
@@ -23,11 +23,14 @@ async function rulesConfig(): Promise<ReminderHookConfig | undefined> {
 const raw = await readStdin();
 const config = await rulesConfig();
 if (raw.trim().length !== 0 && config) {
-  // Claude Code names how it started (terminal or `claude -p`) only in its
-  // environment; the rules read it from the input, so a test can state it.
+  // Claude Code names how it started (terminal or `claude -p`) only in the
+  // environment of its hooks; settings.json passes it as the first argument, so
+  // the hook reads no environment and loads no schema. The rules read it from
+  // the input, so a test can state it.
+  const parsed: ClaudeHookInput = JSON.parse(raw);
   const input = {
-    ...(JSON.parse(raw) as ClaudeHookInput),
-    claude_code_entrypoint: process.env['CLAUDE_CODE_ENTRYPOINT'],
+    ...parsed,
+    claude_code_entrypoint: process.argv[2] || undefined,
   };
   const output = await evaluateReminderHook(input, config);
   if (output) writeOutput(output);

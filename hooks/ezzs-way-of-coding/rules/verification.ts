@@ -1,10 +1,15 @@
+import { join } from 'node:path';
+
 import type {
   ClaudeHookInput,
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
-import { ClaudeCodeSession, ClaudeCodeSubagent, type Step } from '@deepagents/trajectory';
-import { join } from 'node:path';
+import {
+  ClaudeCodeSession,
+  ClaudeCodeSubagent,
+  type Step,
+} from '@deepagents/trajectory';
 
 import { stopEvents } from './events.ts';
 import {
@@ -32,7 +37,10 @@ export function prose(text: string): string {
       ' ',
     )
     .replaceAll(/`[^`]*`/g, ' ')
-    .replaceAll(/"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?<![\w'])'[^'\n]+'(?![\w'])/g, ' ');
+    .replaceAll(
+      /"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?<![\w'])'[^'\n]+'(?![\w'])/g,
+      ' ',
+    );
 }
 
 export async function finalAssistantText(
@@ -43,14 +51,20 @@ export async function finalAssistantText(
   // On SubagentStop, transcript_path is the parent session's; the subagent's own
   // transcript is agent_transcript_path.
   const subagentStop = input.hook_event_name === 'SubagentStop';
-  const path = subagentStop ? input.agent_transcript_path : input.transcript_path;
+  const path = subagentStop
+    ? input.agent_transcript_path
+    : input.transcript_path;
   if (typeof path !== 'string' || !path) return '';
   const session = subagentStop
     ? ClaudeCodeSubagent.fromTranscriptPath(path)
     : ClaudeCodeSession.fromTranscriptPath(path);
   let last = '';
   for (const step of await transcriptSteps(session)) {
-    if (step.source === 'agent' && typeof step.message === 'string' && step.message)
+    if (
+      step.source === 'agent' &&
+      typeof step.message === 'string' &&
+      step.message
+    )
       last = step.message;
   }
   return prose(last);
@@ -61,7 +75,8 @@ export const verificationRules: ReminderRule[] = [
     id: 'live-verify-before-unverified',
     target: 'stop-feedback',
     events: stopEvents,
-    when: async (input) => unverifiedClaim.test(await finalAssistantText(input)),
+    when: async (input) =>
+      unverifiedClaim.test(await finalAssistantText(input)),
     message: [
       'Your final message reports something as unverified, untested live, or covered only by synthetic tests. Do not hand that gap to the user; close it before stopping.',
       '- Run the live check now: widen the probe to the full history instead of a sample window, create real objects in the real app (then delete them and confirm with a fresh read), and use earlier evidence that the data exists.',

@@ -5,8 +5,11 @@
 # never had.
 coding/
 hooks/*
+!hooks/compile-guard/
+!hooks/ezzs-way-of-coding/
 !hooks/push-guard/
 !hooks/session-ledger/
+!hooks/shell-guard/
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
