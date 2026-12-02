@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { poll } from '@zukhruf/async';
 import { atomicWrite } from '@zukhruf/fs';
 import { type AbsolutePath, Launchd, isAbsolutePath } from '@zukhruf/launchd';
+import { z } from 'zod';
 
 import { configPath, readConfig } from './config.ts';
 
@@ -29,13 +30,23 @@ function absolute(path: string): AbsolutePath {
 
 /** Claude Code's user settings: every session reads `env` from here, and a running session picks up a change. */
 function settingsPath(): string {
-  return join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'settings.json');
+  return join(
+    process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+    'settings.json',
+  );
 }
+
+/** Only `env` is read; every other key passes through as it is. */
+const claudeSettings = z.looseObject({
+  env: z.record(z.string(), z.string()).optional(),
+});
 
 /** Sets or removes `env.ANTHROPIC_BASE_URL` and nothing else; the file round-trips byte for byte otherwise. */
 async function setBaseUrl(url: string | undefined): Promise<void> {
   const path = settingsPath();
-  const settings = JSON.parse(await readFile(path, 'utf8')) as { env?: Record<string, string> };
+  const settings = claudeSettings.parse(
+    JSON.parse(await readFile(path, 'utf8')),
+  );
   if (url === undefined) {
     if (settings.env?.ANTHROPIC_BASE_URL === undefined) return;
     delete settings.env.ANTHROPIC_BASE_URL;
@@ -64,7 +75,11 @@ export async function install(): Promise<string> {
   const log = absolute(join(homedir(), 'Library', 'Logs', 'claude-pool.log'));
   await Launchd.agents({ clock: globalThis }).install({
     Label: label,
-    ProgramArguments: [node, fileURLToPath(new URL('./cli.ts', import.meta.url)), 'serve'],
+    ProgramArguments: [
+      node,
+      fileURLToPath(new URL('./cli.ts', import.meta.url)),
+      'serve',
+    ],
     EnvironmentVariables: { CLAUDE_POOL_CONFIG: config },
     WorkingDirectory: absolute(homedir()),
     KeepAlive: true,
@@ -83,7 +98,9 @@ export async function install(): Promise<string> {
     deadline: clock.performance.now() + 15_000,
   });
   if (!ready) {
-    throw new Error(`the pool did not answer on ${origin}; settings left unchanged (see ~/Library/Logs/claude-pool.log)`);
+    throw new Error(
+      `the pool did not answer on ${origin}; settings left unchanged (see ~/Library/Logs/claude-pool.log)`,
+    );
   }
   await setBaseUrl(origin);
   return origin;
@@ -92,5 +109,7 @@ export async function install(): Promise<string> {
 /** The reverse order: sessions stop using the pool first, then the pool stops. */
 export async function uninstall(): Promise<void> {
   await setBaseUrl(undefined);
-  await Launchd.agents({ clock: globalThis }).service(label).uninstall({ signal: AbortSignal.timeout(30_000) });
+  await Launchd.agents({ clock: globalThis })
+    .service(label)
+    .uninstall({ signal: AbortSignal.timeout(30_000) });
 }

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import './startup.ts';
+
 import { once } from 'node:events';
 import { parseArgs } from 'node:util';
 
@@ -8,8 +10,13 @@ import { add, exclude, include, remove } from './accounts.ts';
 import { configPath, readConfig } from './config.ts';
 import { install, stopGrace, uninstall } from './install.ts';
 import { keychain } from './keychain.ts';
-import { logOn, requestLogDirectory, requestLogFiles } from './logging.ts';
-import { type PoolStatus, startPool } from './pool.ts';
+import {
+  logOn,
+  messageOf,
+  requestLogDirectory,
+  requestLogFiles,
+} from './logging.ts';
+import { poolStatus, startPool } from './pool.ts';
 
 const usage = `usage: claude-pool <command>
   install                         run the pool under launchd, then point Claude Code's settings at it
@@ -29,13 +36,20 @@ const localTime = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 });
 
-const when = (iso: string | null | undefined) => (iso ? localTime.format(new Date(iso)) : '-');
+const when = (iso: string | null | undefined) =>
+  iso ? localTime.format(new Date(iso)) : '-';
 
 async function serve(): Promise<void> {
   using shutdown = new Shutdown();
   const log = logOn(Date.now);
   const drain = await requestLogFiles(requestLogDirectory, log);
-  await using pool = await startPool({ configPath: configPath(), tokens: keychain, now: Date.now, drain, stopGrace });
+  await using pool = await startPool({
+    configPath: configPath(),
+    tokens: keychain,
+    now: Date.now,
+    drain,
+    stopGrace,
+  });
   log(`claude-pool listening on ${pool.origin}`);
   // A signal that came while the pool started emits no 'abort' again (@zukhruf/shutdown README).
   if (!shutdown.signal.aborted) {
@@ -46,18 +60,27 @@ async function serve(): Promise<void> {
 async function status(): Promise<void> {
   const { port } = await readConfig(configPath());
   const response = await fetch(`http://127.0.0.1:${port}/_pool/status`);
-  const report = (await response.json()) as PoolStatus;
+  const report = poolStatus.parse(await response.json());
   const rows = report.accounts.map((account) => [
     account.alias,
     account.list,
-    account.state === 'parked' ? `parked until ${when(account.parkedUntil)} (${account.claim})` : account.state,
+    account.state === 'parked'
+      ? `parked until ${when(account.parkedUntil)} (${account.claim})`
+      : account.state,
     when(account.sevenDayReset),
     when(account.fiveHourReset),
   ]);
   const table = [['ACCOUNT', 'LIST', 'STATE', '7D RESET', '5H RESET'], ...rows];
-  const widths = table[0]!.map((_, column) => Math.max(...table.map((row) => row[column]!.length)));
+  const widths = table[0]!.map((_, column) =>
+    Math.max(...table.map((row) => row[column]!.length)),
+  );
   for (const row of table) {
-    console.log(row.map((cell, column) => cell.padEnd(widths[column]!)).join('  ').trimEnd());
+    console.log(
+      row
+        .map((cell, column) => cell.padEnd(widths[column]!))
+        .join('  ')
+        .trimEnd(),
+    );
   }
   console.log(`\n${report.pinnedSessions} pinned session(s)`);
 }
@@ -71,11 +94,15 @@ const [command, alias] = positionals;
 try {
   switch (command) {
     case 'install':
-      console.log(`claude-pool runs under launchd; Claude Code sends model requests to ${await install()}`);
+      console.log(
+        `claude-pool runs under launchd; Claude Code sends model requests to ${await install()}`,
+      );
       break;
     case 'uninstall':
       await uninstall();
-      console.log('claude-pool stopped; Claude Code talks to Anthropic directly again');
+      console.log(
+        'claude-pool stopped; Claude Code talks to Anthropic directly again',
+      );
       break;
     case 'serve':
       await serve();
@@ -92,7 +119,8 @@ try {
       break;
     }
     case 'add': {
-      if (!alias || !values.account) throw new Error('usage: claude-pool add <alias> --account <email>');
+      if (!alias || !values.account)
+        throw new Error('usage: claude-pool add <alias> --account <email>');
       await add(configPath(), { alias, email: values.account }, keychain);
       console.log(`added ${alias}`);
       break;
@@ -102,6 +130,6 @@ try {
       process.exitCode = 2;
   }
 } catch (error) {
-  console.error(`claude-pool: ${(error as Error).message}`);
+  console.error(`claude-pool: ${messageOf(error)}`);
   process.exitCode = 1;
 }

@@ -13,6 +13,9 @@
       "path": "./tools/google-tasks"
     },
     {
+      "path": "./tools/claude-pool"
+    },
+    {
       "path": "./tools/explore-agents-md"
     },
     {

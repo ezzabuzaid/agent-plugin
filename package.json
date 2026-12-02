@@ -6,6 +6,7 @@
     "hooks/push-guard",
     "hooks/session-ledger",
     "tools/agent-backlog",
+    "tools/claude-pool",
     "tools/explore-agents-md",
     "tools/google-tasks",
     "skills/housekeeping",
