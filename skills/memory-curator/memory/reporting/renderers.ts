@@ -4,7 +4,6 @@
  * One Renderer per mode; RendererFactory picks by mode. Replaces the old
  * `{summary,list,...}[mode]` dispatch object with explicit polymorphism.
  */
-
 import type { MemType, Memory, Project } from '../domain.ts';
 
 export type DiscoverMode = 'summary' | 'list' | 'search' | 'issues' | 'json';
@@ -25,11 +24,17 @@ const padl = (s: string | number, w: number) => String(s).padStart(w);
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 function filterMemories(memories: Memory[], opts: ReportOptions): Memory[] {
-  const staleBefore = opts.staleDays ? Date.now() - opts.staleDays * 86_400_000 : null;
+  const staleBefore = opts.staleDays
+    ? Date.now() - opts.staleDays * 86_400_000
+    : null;
   return memories.filter((m) => {
     if (opts.typeFilter && m.type !== opts.typeFilter) return false;
     if (staleBefore !== null && m.mtimeMs > staleBefore) return false;
-    if (opts.search && !opts.search.test(`${m.name}\n${m.description}\n${m.body}`)) return false;
+    if (
+      opts.search &&
+      !opts.search.test(`${m.name}\n${m.description}\n${m.body}`)
+    )
+      return false;
     return true;
   });
 }
@@ -43,15 +48,31 @@ class SummaryRenderer implements Renderer {
     );
     out.push('-'.repeat(labelW + 50));
 
-    const totals = { all: 0, user: 0, feedback: 0, project: 0, reference: 0, drift: 0, bad: 0 };
+    const totals = {
+      all: 0,
+      user: 0,
+      feedback: 0,
+      project: 0,
+      reference: 0,
+      drift: 0,
+      bad: 0,
+    };
     for (const p of projects) {
-      const c = { user: 0, feedback: 0, project: 0, reference: 0, drift: 0, bad: 0 };
+      const c = {
+        user: 0,
+        feedback: 0,
+        project: 0,
+        reference: 0,
+        drift: 0,
+        bad: 0,
+      };
       for (const m of p.memories) {
         if (m.type) c[m.type]++;
         if (m.isDrift) c.drift++;
         if (m.isMalformed) c.bad++;
       }
-      const active = p.memories.length ? day(p.memories[0].mtimeMs) : '—';
+      const [newest] = p.memories;
+      const active = newest ? day(newest.mtimeMs) : '—';
       out.push(
         `${pad(p.label, labelW)}  ${padl(p.memories.length, 4)} ${padl(c.user, 4)} ${padl(c.feedback, 4)} ${padl(c.project, 4)} ${padl(c.reference, 4)} ${padl(c.drift, 5)} ${padl(c.bad, 3)}  ${p.hasIndex ? ' ✓ ' : ' ✗ '}  ${active}`,
       );
@@ -82,10 +103,17 @@ class ListRenderer implements Renderer {
       for (const m of memories) {
         out.push(`  [${pad(m.type ?? '??', 9)}] ${m.name ?? m.file}`);
         if (m.description) out.push(`              ${m.description}`);
-        if (opts.print && m.body) out.push(m.body.split('\n').map((l) => `      | ${l}`).join('\n'));
+        if (opts.print && m.body)
+          out.push(
+            m.body
+              .split('\n')
+              .map((l) => `      | ${l}`)
+              .join('\n'),
+          );
       }
     }
-    return out.join('\n') || '(no memories matched the filters)';
+    if (out.length === 0) return '(no memories matched the filters)';
+    return out.join('\n');
   }
 }
 
@@ -98,7 +126,13 @@ class SearchRenderer implements Renderer {
         hits++;
         out.push(`${p.label}/${m.file}  —  ${m.name ?? ''}`);
         if (m.description) out.push(`    ${m.description}`);
-        if (opts.print && m.body) out.push(m.body.split('\n').map((l) => `    | ${l}`).join('\n'));
+        if (opts.print && m.body)
+          out.push(
+            m.body
+              .split('\n')
+              .map((l) => `    | ${l}`)
+              .join('\n'),
+          );
       }
     }
     out.unshift(`${hits} match(es) for /${opts.search?.source}/i\n`);
@@ -116,15 +150,19 @@ class IssuesRenderer implements Renderer {
       if (!drift.length && !bad.length && !noIndex) continue;
 
       out.push(`\n══ ${p.label}`);
-      if (noIndex) out.push(`  ⚠ ${p.memories.length} memories but no MEMORY.md index`);
+      if (noIndex)
+        out.push(`  ⚠ ${p.memories.length} memories but no MEMORY.md index`);
       for (const m of drift) {
-        out.push(`  ⤫ drift   ${m.file}  filename says "${m.prefixType}" but frontmatter says "${m.type}"`);
+        out.push(
+          `  ⤫ drift   ${m.file}  filename says "${m.prefixType}" but frontmatter says "${m.type}"`,
+        );
       }
       for (const m of bad) {
         out.push(`  ⨯ no-type ${m.file}  frontmatter has no parseable type:`);
       }
     }
-    return out.join('\n') || 'No integrity issues found across the corpus.';
+    if (out.length === 0) return 'No integrity issues found across the corpus.';
+    return out.join('\n');
   }
 }
 

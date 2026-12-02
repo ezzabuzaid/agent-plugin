@@ -4,10 +4,10 @@
  * Persists one vector per memory in an NDJSON file keyed by a content hash, so only
  * new/changed memories are re-embedded. Returns vectors aligned to the input order.
  */
-
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+
 import type { Memory } from '../domain.ts';
 import type { Embedder } from './embedder.ts';
 
@@ -36,38 +36,62 @@ export class VectorCache {
   }
 
   static hash(text: string): string {
-    return createHash('sha256').update(text).digest('hex');
+    return hash('sha256', text, 'hex');
   }
 
   async embed(memories: Memory[], rebuild = false): Promise<EmbedResult> {
     const cache = rebuild ? new Map<string, CacheEntry>() : await this.#load();
-    const texts = memories.map((m) => m.text());
-    const hashes = texts.map(VectorCache.hash);
     const need = memories
-      .map((m, i) => ({ m, i }))
-      .filter(({ m, i }) => cache.get(m.path)?.hash !== hashes[i]);
+      .map((m) => {
+        const text = m.text();
+        return { path: m.path, text, hash: VectorCache.hash(text) };
+      })
+      .filter(({ path, hash }) => cache.get(path)?.hash !== hash);
 
     if (need.length) {
-      const vectors = await this.#embedder.embedPassages(need.map(({ i }) => texts[i]));
-      need.forEach(({ m, i }, j) => cache.set(m.path, { hash: hashes[i], vector: vectors[j] }));
+      const vectors = await this.#embedder.embedPassages(
+        need.map(({ text }) => text),
+      );
+      need.forEach(({ path, hash }, j) => {
+        const vector = vectors[j];
+        if (vector === undefined)
+          throw new RangeError(
+            `the embedder gave ${vectors.length} vectors for ${need.length} passages`,
+          );
+        cache.set(path, { hash, vector });
+      });
       // Persist only when embeddings actually changed — a pure cache-hit run rewriting
       // the whole NDJSON every time is wasted I/O and widens the concurrent-write race.
       await this.#save(cache);
     }
-    return { vectors: memories.map((m) => cache.get(m.path)!.vector), embedded: need.length };
+    return {
+      vectors: memories.map((m) => cache.get(m.path)!.vector),
+      embedded: need.length,
+    };
   }
 
   async #load(): Promise<Map<string, CacheEntry>> {
     const map = new Map<string, CacheEntry>();
+    let raw: string;
     try {
-      const raw = await readFile(this.#path, 'utf8');
-      for (const line of raw.split('\n')) {
-        if (!line.trim()) continue;
-        const o = JSON.parse(line) as { path: string } & CacheEntry;
-        map.set(o.path, { hash: o.hash, vector: o.vector });
+      raw = await readFile(this.#path, 'utf8');
+    } catch (error) {
+      // No cache yet.
+      if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+        return map;
+      throw error;
+    }
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      let o: { path: string } & CacheEntry;
+      try {
+        o = JSON.parse(line);
+      } catch (error) {
+        // A line torn by a concurrent write: that memory is embedded again.
+        if (error instanceof SyntaxError) continue;
+        throw error;
       }
-    } catch {
-      /* no cache yet */
+      map.set(o.path, { hash: o.hash, vector: o.vector });
     }
     return map;
   }

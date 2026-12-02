@@ -1,0 +1,7 @@
+{
+  "name": "memory-curator",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "skills/memory-curator",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

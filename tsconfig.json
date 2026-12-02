@@ -20,6 +20,12 @@
     },
     {
       "path": "./hooks/push-guard"
+    },
+    {
+      "path": "./skills/housekeeping"
+    },
+    {
+      "path": "./skills/memory-curator"
     }
   ]
 }

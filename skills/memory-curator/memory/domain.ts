@@ -7,10 +7,15 @@
  * strip-only TS loader), and frontmatter is held behind a `#private` field.
  */
 
-export const KNOWN_TYPES = ['user', 'feedback', 'project', 'reference'] as const;
+export const KNOWN_TYPES = [
+  'user',
+  'feedback',
+  'project',
+  'reference',
+] as const;
 export type MemType = (typeof KNOWN_TYPES)[number];
 export const isType = (s: string | null): s is MemType =>
-  s !== null && (KNOWN_TYPES as readonly string[]).includes(s);
+  s !== null && KNOWN_TYPES.some((type) => type === s);
 
 export interface ParsedFrontmatter {
   name: string | null;
@@ -72,7 +77,11 @@ export class Memory {
 
   /** Filename prefix disagrees with the declared type. */
   get isDrift(): boolean {
-    return this.prefixType !== null && this.type !== null && this.prefixType !== this.type;
+    return (
+      this.prefixType !== null &&
+      this.type !== null &&
+      this.prefixType !== this.type
+    );
   }
 
   /** No parseable type in the frontmatter. */
@@ -82,7 +91,12 @@ export class Memory {
 
   /** Canonical text for embedding / lexical indexing. */
   text(): string {
-    return [this.type ? `[${this.type}]` : '', this.name ?? '', this.description ?? '', this.body]
+    return [
+      this.type ? `[${this.type}]` : '',
+      this.name ?? '',
+      this.description ?? '',
+      this.body,
+    ]
       .filter(Boolean)
       .join('\n')
       .trim();

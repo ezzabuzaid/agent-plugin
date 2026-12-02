@@ -4,10 +4,10 @@
  * Isolates "where memories live" (~/.claude/projects/<encoded>/memory/) from the logic
  * that uses them. Injectable root + parser for testability.
  */
-
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+
 import { Memory, Project } from '../domain.ts';
 import { FrontmatterParser } from './frontmatter.ts';
 
@@ -51,7 +51,13 @@ export class CorpusRepository {
       memories.sort((a, b) => b.mtimeMs - a.mtimeMs);
 
       projects.push(
-        new Project({ id: entry.name, label, dir: memDir, hasIndex: files.includes('MEMORY.md'), memories }),
+        new Project({
+          id: entry.name,
+          label,
+          dir: memDir,
+          hasIndex: files.includes('MEMORY.md'),
+          memories,
+        }),
       );
     }
 
@@ -62,7 +68,12 @@ export class CorpusRepository {
     return (await this.load(projectFilter)).flatMap((p) => p.memories);
   }
 
-  async #read(dir: string, file: string, project: string, projectLabel: string): Promise<Memory> {
+  async #read(
+    dir: string,
+    file: string,
+    project: string,
+    projectLabel: string,
+  ): Promise<Memory> {
     const path = join(dir, file);
     const [raw, st] = await Promise.all([readFile(path, 'utf8'), stat(path)]);
     return new Memory({

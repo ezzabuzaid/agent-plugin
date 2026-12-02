@@ -24,7 +24,9 @@ export class RrfFusion implements ScoreFusion {
   fuse(rankings: number[][], size: number): FusionResult[] {
     const score = new Map<number, number>();
     for (const order of rankings) {
-      order.forEach((idx, rank) => score.set(idx, (score.get(idx) ?? 0) + 1 / (this.#k + rank + 1)));
+      order.forEach((idx, rank) =>
+        score.set(idx, (score.get(idx) ?? 0) + 1 / (this.#k + rank + 1)),
+      );
     }
     // Enumerate only indices that actually appeared in some ranking — never 0..maxLen —
     // so a ranking shorter than the corpus can't emit phantom zero-score candidates.

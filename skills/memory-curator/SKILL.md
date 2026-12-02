@@ -9,11 +9,12 @@ description: >-
 Operates on the Claude Code auto-memory corpus (**every project by default**). Read it ONLY through `node ~/.claude/skills/memory-curator/memory/cli.ts` — never hand-scan `~/.claude`. The corpus is multi-writer; re-dump fresh every run. Pick the mode from the request.
 
 ## Mode A — Consolidate
-*(distill / clean up / curate / "turn memories into X" / find redundant|duplicate|obsolete)*
+
+_(distill / clean up / curate / "turn memories into X" / find redundant|duplicate|obsolete)_
 
 1. **Dump (compact, no bodies):** `node ~/.claude/skills/memory-curator/memory/cli.ts export` → JSON `[{id, label, dir, hasIndex, memories:[{file,project,projectLabel,name,description,bodyType,…}]}]`. Narrow with `--project <id>` / `--type <t>` only if the user scoped it. (`export` is already JSON — there is no `--json` flag; add `--print` for bodies.)
-2. **Cluster + classify (variance fan-out):** spawn one `memory-analyst` agent per *clustering variant* (REFERENCE → "Prompt-variance fan-out") in parallel — each pursues one lens (mechanism / topic / duplication / obsolescence). Then MERGE their clusters: union, dedupe by member slug, reconcile tags. Load `coding:guardrail` first and paste its `## The test` into the *Mechanism* prompt. Each cluster lands tagged `guardrail` | `skill` | `merge` | `obsolete` | `keep` per the rubric in [REFERENCE.md](REFERENCE.md). Default to `keep` when unsure.
-3. **Draft:** fan out ONE subagent per *actionable* cluster (Agent tool, in parallel). Each fetches member bodies (`node ~/.claude/skills/memory-curator/memory/cli.ts show <slug>`), re-confirms the tag, drafts the artifact, and lists the exact memory files it subsumes:
+2. **Cluster + classify (variance fan-out):** spawn one `memory-analyst` agent per _clustering variant_ (REFERENCE → "Prompt-variance fan-out") in parallel — each pursues one lens (mechanism / topic / duplication / obsolescence). Then MERGE their clusters: union, dedupe by member slug, reconcile tags. Load `coding:guardrail` first and paste its `## The test` into the _Mechanism_ prompt. Each cluster lands tagged `guardrail` | `skill` | `merge` | `obsolete` | `keep` per the rubric in [REFERENCE.md](REFERENCE.md). Default to `keep` when unsure.
+3. **Draft:** fan out ONE subagent per _actionable_ cluster (Agent tool, in parallel). Each fetches member bodies (`node ~/.claude/skills/memory-curator/memory/cli.ts show <slug>`), re-confirms the tag, drafts the artifact, and lists the exact memory files it subsumes:
    - `guardrail` → the drafter follows `coding:guardrail` and returns its `## Output` block, plus the exact memory files it subsumes. The drafter may not write, so its Output says `proof: not run`; step 5 writes the check and runs that proof.
    - `skill` → a new `.claude/skills/<name>/SKILL.md` (follow the write-a-skill structure).
    - `merge` → one canonical memory (keep the richest, fold in the rest, relink `[[wikilinks]]`).
@@ -29,13 +30,15 @@ Operates on the Claude Code auto-memory corpus (**every project by default**). R
 7. **Leave no trace in memory:** when a check or setting removes a trap, delete the text about it in the same step. Keep no dated "used to" note. Rename a memory whose name no longer says what it holds. Check that a memory's claims still hold against the code it names.
 
 ## Mode B — Insight (read-only)
-*("how do I work" / "my patterns / pain points" / "would tool X fit my workflow")*
+
+_("how do I work" / "my patterns / pain points" / "would tool X fit my workflow")_
 
 1. Pull memories: `node ~/.claude/skills/memory-curator/memory/cli.ts recall "<the question>" --json` (semantic) and/or `export` for breadth; add `--type feedback`/`user` for working-style signals.
-2. **Variance fan-out:** spawn one `memory-analyst` agent per *insight variant* (REFERENCE → "Prompt-variance fan-out") in parallel, then synthesize across them. One framing has blind spots; the variants triangulate.
+2. **Variance fan-out:** spawn one `memory-analyst` agent per _insight variant_ (REFERENCE → "Prompt-variance fan-out") in parallel, then synthesize across them. One framing has blind spots; the variants triangulate.
 3. Answer grounded in specific memories (cite `project/file`). Make NO corpus changes.
 
 ## Safety (both modes)
+
 - High-confidence only; a wrong consolidation permanently loses real context.
 - Never delete `user`/identity memories, or anything not fully subsumed by its artifact.
 - Exactly one human approval gate before any write or delete.

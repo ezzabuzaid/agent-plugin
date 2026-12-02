@@ -54,33 +54,59 @@
 //
 // Exit codes: 0 no stale mention outside ADRs, 1 a stale mention outside ADRs (or an unread backlog or ledger), 2
 // usage or read error.
-import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
 import { SessionReadError } from '@deepagents/trajectory';
-import { UsageError, NO_LEDGER, uncoveredLine, sessionChain, sessionLedger, repoRoot, git, firstLine } from './lib/session.mjs';
+
+import {
+  NO_LEDGER,
+  UsageError,
+  firstLine,
+  git,
+  repoRoot,
+  sessionChain,
+  sessionLedger,
+  uncoveredLine,
+} from './lib/session.mjs';
 
 async function main() {
   let options;
   try {
-    ({ values: options } = parseArgs({ options: { transcript: { type: 'string' }, repo: { type: 'string' }, since: { type: 'string' } } }));
+    ({ values: options } = parseArgs({
+      options: {
+        transcript: { type: 'string' },
+        repo: { type: 'string' },
+        since: { type: 'string' },
+      },
+    }));
   } catch (error) {
     throw new UsageError(error.message);
   }
-  if (Boolean(options.repo) !== Boolean(options.since)) throw new UsageError('--repo and --since go together');
+  if (Boolean(options.repo) !== Boolean(options.since))
+    throw new UsageError('--repo and --since go together');
 
   const commitsByRepo = new Map();
   let ledger;
   if (options.repo) {
     const repo = repoRoot(resolve(options.repo));
     if (!repo) throw new UsageError(`not a git repo: ${options.repo}`);
-    commitsByRepo.set(repo, gitOrUsage(repo, ['rev-list', `${options.since}..HEAD`]).split('\n').filter(Boolean));
+    commitsByRepo.set(
+      repo,
+      gitOrUsage(repo, ['rev-list', `${options.since}..HEAD`])
+        .split('\n')
+        .filter(Boolean),
+    );
   } else {
-    ledger = sessionLedger(await sessionChain(options.transcript, { subagents: false }));
+    ledger = sessionLedger(
+      await sessionChain(options.transcript, { subagents: false }),
+    );
     for (const { repo, sha } of ledger?.commits ?? []) {
-      if (existsSync(repo)) commitsByRepo.set(repo, [...(commitsByRepo.get(repo) ?? []), sha]);
+      if (existsSync(repo))
+        commitsByRepo.set(repo, [...(commitsByRepo.get(repo) ?? []), sha]);
     }
   }
 
@@ -91,9 +117,21 @@ async function main() {
     const stale = new Map(); // heading → what matches a mention (`test(text)`)
     const seen = new Set();
     for (const sha of shas) {
-      for (const line of gitOrUsage(repo, ['show', '--format=', '--name-status', '--diff-filter=DR', sha]).split('\n')) {
+      for (const line of gitOrUsage(repo, [
+        'show',
+        '--format=',
+        '--name-status',
+        '--diff-filter=DR',
+        sha,
+      ]).split('\n')) {
         const [status, path] = line.split('\t');
-        if (status && path) stale.set(path, new RegExp(String.raw`(?<![\w-]|[\w-][/.])${RegExp.escape(path)}(?![\w/-]|\.\w)`));
+        if (status && path)
+          stale.set(
+            path,
+            new RegExp(
+              String.raw`(?<![\w-]|[\w-][/.])${RegExp.escape(path)}(?![\w/-]|\.\w)`,
+            ),
+          );
       }
       for (const { kind, name, file } of removedIdentifiers(repo, sha)) {
         if (seen.has(`${kind} ${name}`)) continue;
@@ -104,7 +142,10 @@ async function main() {
     }
     if (stale.size === 0) continue;
     backlog ??= openBacklog();
-    const records = [...repoDocs(repo), ...memoryFiles(repo)].map((file) => ({ file, lines: readFileSync(file, 'utf8').split('\n') }));
+    const records = [...repoDocs(repo), ...memoryFiles(repo)].map((file) => ({
+      file,
+      lines: readFileSync(file, 'utf8').split('\n'),
+    }));
     for (const [heading, pattern] of stale) {
       const name = headingName(heading);
       const hits = [];
@@ -113,11 +154,14 @@ async function main() {
         lines.forEach((text, i) => {
           if (!pattern.test(text)) return;
           if (!adr) hits.push(`${file}:${i + 1}`);
-          else if (!decisions.get(file)?.includes(name)) decisions.set(file, [...(decisions.get(file) ?? []), name]);
+          else if (!decisions.get(file)?.includes(name))
+            decisions.set(file, [...(decisions.get(file) ?? []), name]);
         });
       }
       for (const item of backlog.items) {
-        for (const field of ['title', 'description']) if (pattern.test(item[field] ?? '')) hits.push(`#${item.id} ${field} (${item.repositoryName})`);
+        for (const field of ['title', 'description'])
+          if (pattern.test(item[field] ?? ''))
+            hits.push(`#${item.id} ${field} (${item.repositoryName})`);
       }
       if (hits.length === 0) continue;
       console.log(`${repo}: ${heading}`);
@@ -127,7 +171,8 @@ async function main() {
   }
   if (decisions.size > 0) {
     console.log(DECISIONS_HEADING);
-    for (const [file, names] of decisions) console.log(`  ${file}: ${names.join(', ')}`);
+    for (const [file, names] of decisions)
+      console.log(`  ${file}: ${names.join(', ')}`);
   }
   if (backlog?.error) {
     console.log(`could not read open backlog items: ${backlog.error}`);
@@ -147,7 +192,8 @@ async function main() {
 
 // An ADR file, as the header defines it.
 const ADR_FILE = /(?:^|\/)docs\/adr\/.+\.md$/;
-const DECISIONS_HEADING = 'In decisions (history: keep the text; add a status paragraph only if the decision changed)';
+const DECISIONS_HEADING =
+  'In decisions (history: keep the text; add a status paragraph only if the decision changed)';
 // The name of a heading: the path, or `<kind> <name>` without the file it was removed from.
 const headingName = (heading) => heading.replace(/ \([^()]*\)$/, '');
 
@@ -155,24 +201,31 @@ function gitOrUsage(repo, args) {
   try {
     return git(repo, args);
   } catch (error) {
-    throw new UsageError(`git ${args.join(' ')} in ${repo}: ${firstLine(error)}`);
+    throw new UsageError(
+      `git ${args.join(' ')} in ${repo}: ${firstLine(error)}`,
+    );
   }
 }
 
-const wordPattern = (name) => new RegExp(String.raw`(?<![\w$-])${RegExp.escape(name)}(?![\w$-])`);
+const wordPattern = (name) =>
+  new RegExp(String.raw`(?<![\w$-])${RegExp.escape(name)}(?![\w$-])`);
 
 // A name that reads as a plain word (`stop`, `Rerank`) is a mention only inside a code span, as a heading
 // "Rerank the results" is prose; any other name (`warehouseLogin`, `--since`, `kept-rule`) is a mention anywhere.
 function mentionOf(name) {
   const word = wordPattern(name);
   if (!/^[A-Za-z][a-z]*$/.test(name)) return word;
-  return { test: (text) => text.split('`').some((part, i) => i % 2 === 1 && word.test(part)) };
+  return {
+    test: (text) =>
+      text.split('`').some((part, i) => i % 2 === 1 && word.test(part)),
+  };
 }
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const RULES_FILE = /(?:^|[/._-])rules?(?:[/._-]|$)/i;
 const CLI_FILE = /^#!|\bparseArgs\b|\bprocess\.argv\b|\.option\(|\byargs\b/m;
-const USAGE_LINE = /^\s*(?:\/\/|\/?\*|#)|usage|options?\s*:|\.(?:required)?option\(|case\s+['"`]--|===\s*['"`]--/i;
+const USAGE_LINE =
+  /^\s*(?:\/\/|\/?\*|#)|usage|options?\s*:|\.(?:required)?option\(|case\s+['"`]--|===\s*['"`]--/i;
 const IDENTIFIER = String.raw`[A-Za-z_$][\w$]*`;
 
 // The identifiers each changed code file of the commit declares before it and no longer declares after it.
@@ -184,11 +237,28 @@ function removedIdentifiers(repo, sha) {
     return []; // a root commit removes nothing
   }
   const removed = [];
-  for (const line of gitOrUsage(repo, ['diff-tree', '-r', '-M', '--no-commit-id', '--name-status', sha]).split('\n')) {
+  for (const line of gitOrUsage(repo, [
+    'diff-tree',
+    '-r',
+    '-M',
+    '--no-commit-id',
+    '--name-status',
+    sha,
+  ]).split('\n')) {
     const [status, oldPath, newPath] = line.split('\t');
-    if (!status || status === 'A' || !CODE_FILE.test(oldPath)) continue;
-    const before = declarations(oldPath, gitOrUsage(repo, ['show', `${parent}:${oldPath}`]));
-    const after = status === 'D' ? new Set() : declarations(newPath ?? oldPath, gitOrUsage(repo, ['show', `${sha}:${newPath ?? oldPath}`]));
+    if (!status || !oldPath || status === 'A' || !CODE_FILE.test(oldPath))
+      continue;
+    const before = declarations(
+      oldPath,
+      gitOrUsage(repo, ['show', `${parent}:${oldPath}`]),
+    );
+    const after =
+      status === 'D'
+        ? new Set()
+        : declarations(
+            newPath ?? oldPath,
+            gitOrUsage(repo, ['show', `${sha}:${newPath ?? oldPath}`]),
+          );
     for (const key of before) {
       if (after.has(key)) continue;
       const [kind, name] = key.split('\0');
@@ -202,27 +272,55 @@ function removedIdentifiers(repo, sha) {
 function declarations(path, text) {
   const found = new Set();
   const add = (kind, name) => found.add(`${kind}\0${name}`);
-  for (const m of text.matchAll(new RegExp(String.raw`\bexport\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class|type|interface|enum|namespace)\s+(${IDENTIFIER})`, 'g'))) add('export', m[1]);
+  for (const m of text.matchAll(
+    new RegExp(
+      String.raw`\bexport\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class|type|interface|enum|namespace)\s+(${IDENTIFIER})`,
+      'g',
+    ),
+  ))
+    add('export', m[1]);
   for (const m of text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) {
     for (const part of m[1].split(',')) {
-      const name = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/).at(-1).trim();
+      const name = part
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/)
+        .at(-1)
+        .trim();
       if (name && name !== 'default') add('export', name);
     }
   }
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\w$.])(?:module\.)?exports\.(${IDENTIFIER})\s*=`, 'g'))) add('export', m[1]);
+  for (const m of text.matchAll(
+    new RegExp(
+      String.raw`(?<![\w$.])(?:module\.)?exports\.(${IDENTIFIER})\s*=`,
+      'g',
+    ),
+  ))
+    add('export', m[1]);
   for (const m of text.matchAll(/\bmodule\.exports\s*=\s*\{/g)) {
     for (const part of topLevelParts(text, m.index + m[0].length)) {
-      const key = part.match(new RegExp(String.raw`^\s*(?:async\s+)?\*?\s*(?:(['"])([^'"]+)\1|(${IDENTIFIER}))\s*(?:[:(]|$)`));
-      if (key && !part.trim().startsWith('...')) add('export', key[2] ?? key[3]);
+      const key = part.match(
+        new RegExp(
+          String.raw`^\s*(?:async\s+)?\*?\s*(?:(['"])([^'"]+)\1|(${IDENTIFIER}))\s*(?:[:(]|$)`,
+        ),
+      );
+      if (key && !part.trim().startsWith('...'))
+        add('export', key[2] ?? key[3]);
     }
   }
   if (RULES_FILE.test(path)) {
-    for (const m of text.matchAll(/(?<![\w$])id\s*:\s*(['"`])([^'"`\s]+)\1/g)) add('rule id', m[2]);
+    for (const m of text.matchAll(/(?<![\w$])id\s*:\s*(['"`])([^'"`\s]+)\1/g))
+      add('rule id', m[2]);
   }
   if (CLI_FILE.test(text)) {
-    for (const m of text.matchAll(/(['"]?)([A-Za-z][\w-]*)\1\s*:\s*\{\s*type\s*:\s*['"](?:string|boolean)['"]/g)) add('flag', `--${m[2]}`);
+    for (const m of text.matchAll(
+      /(['"]?)([A-Za-z][\w-]*)\1\s*:\s*\{\s*type\s*:\s*['"](?:string|boolean)['"]/g,
+    ))
+      add('flag', `--${m[2]}`);
     for (const line of text.split('\n')) {
-      if (USAGE_LINE.test(line)) for (const m of line.matchAll(/(?<![\w-])--[A-Za-z][\w-]*/g)) add('flag', m[0]);
+      if (USAGE_LINE.test(line))
+        for (const m of line.matchAll(/(?<![\w-])--[A-Za-z][\w-]*/g))
+          add('flag', m[0]);
     }
   }
   return found;
@@ -252,9 +350,21 @@ function topLevelParts(text, from) {
 
 // Whether a file other than Markdown names the identifier at HEAD, as a whole word (wordPattern's rule, in PCRE).
 function namedAtHead(repo, name) {
-  if (grepsAtHead(repo, String.raw`(?<![A-Za-z0-9_$-])${pcreLiteral(name)}(?![A-Za-z0-9_$-])`)) return true;
+  if (
+    grepsAtHead(
+      repo,
+      String.raw`(?<![A-Za-z0-9_$-])${pcreLiteral(name)}(?![A-Za-z0-9_$-])`,
+    )
+  )
+    return true;
   // A flag can live on as a parseArgs key alone (`since: { type: 'string' }`), which never spells `--since`.
-  return name.startsWith('--') && grepsAtHead(repo, String.raw`(['"]?)${pcreLiteral(name.slice(2))}\1\s*:\s*\{\s*type\s*:`);
+  return (
+    name.startsWith('--') &&
+    grepsAtHead(
+      repo,
+      String.raw`(['"]?)${pcreLiteral(name.slice(2))}\1\s*:\s*\{\s*type\s*:`,
+    )
+  );
 }
 
 // A yes/no question, so git answers it by its exit code alone: -q prints no line and stops at the first match. The
@@ -263,41 +373,89 @@ function namedAtHead(repo, name) {
 // ASCII, and git turns on PCRE's Unicode classes in a UTF-8 locale.
 function grepsAtHead(repo, pattern) {
   try {
-    git(repo, ['grep', '-q', '-I', '-P', '-e', pattern, 'HEAD', '--', '.', ':(exclude)*.md']);
+    git(repo, [
+      'grep',
+      '-q',
+      '-I',
+      '-P',
+      '-e',
+      pattern,
+      'HEAD',
+      '--',
+      '.',
+      ':(exclude)*.md',
+    ]);
     return true;
   } catch (error) {
     if (error.status === 1) return false; // git grep: no line matched
-    throw new UsageError(`git grep -P ${pattern} in ${repo}: ${firstLine(error)}`); // a git built without PCRE exits 128
+    throw new UsageError(
+      `git grep -P ${pattern} in ${repo}: ${firstLine(error)}`,
+    ); // a git built without PCRE exits 128
   }
 }
 
 // The text as a PCRE literal: a backslash before an ASCII character other than a letter, a digit or `_` always stands
 // for that character in PCRE (pcre2pattern, "Backslash"). RegExp.escape writes JavaScript's escapes, such as \x2d.
-const pcreLiteral = (text) => text.replace(/[\x20-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7e]/g, '\\$&');
+const pcreLiteral = (text) =>
+  text.replace(/[\x20-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7e]/g, '\\$&');
 
 function repoDocs(repo) {
-  const tracked = git(repo, ['ls-files', '-z', '*.md']).split('\0').filter(Boolean).map((p) => join(repo, p));
+  const tracked = git(repo, ['ls-files', '-z', '*.md'])
+    .split('\0')
+    .filter(Boolean)
+    .map((p) => join(repo, p));
   const agentFiles = ['AGENTS.md', 'CLAUDE.md'].map((p) => join(repo, p));
   return [...new Set([...tracked, ...agentFiles])].filter((f) => existsSync(f));
 }
 
 function memoryFiles(repo) {
-  const dir = join(homedir(), '.claude', 'projects', repo.replace(/[^A-Za-z0-9]/g, '-'), 'memory');
-  return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => join(dir, f)) : [];
+  const dir = join(
+    homedir(),
+    '.claude',
+    'projects',
+    repo.replace(/[^A-Za-z0-9]/g, '-'),
+    'memory',
+  );
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => join(dir, f))
+    : [];
 }
 
 function openBacklog() {
   try {
-    return { items: JSON.parse(execFileSync('agent-backlog', ['list', '--all-repos', '--status', 'open', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 })) };
+    return {
+      items: JSON.parse(
+        execFileSync(
+          'agent-backlog',
+          ['list', '--all-repos', '--status', 'open', '--json'],
+          {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            maxBuffer: 256 * 1024 * 1024,
+          },
+        ),
+      ),
+    };
   } catch (error) {
-    return { items: [], error: error.code === 'ENOENT' ? 'agent-backlog not found' : firstLine(error) };
+    return {
+      items: [],
+      error:
+        error.code === 'ENOENT' ? 'agent-backlog not found' : firstLine(error),
+    };
   }
 }
 
 try {
   process.exitCode = await main();
 } catch (error) {
-  if (!(error instanceof UsageError || error instanceof SessionReadError) && error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
+  if (
+    !(error instanceof UsageError || error instanceof SessionReadError) &&
+    error.code !== 'ENOENT' &&
+    error.code !== 'EACCES'
+  )
+    throw error;
   console.error(`records-check: ${error.message}`);
   process.exitCode = 2;
 }

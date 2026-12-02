@@ -11,8 +11,7 @@
  *
  *   node ~/.claude/skills/memory-curator/scripts/prune-memory.ts <abs-path-to-memory.md>
  */
-
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 const target = process.argv[2];
@@ -29,12 +28,16 @@ if (isIndex(file)) {
 }
 
 const folder = dirname(target);
-const name = /^name:\s*(.+)$/m.exec(await readFile(target, 'utf8'))?.[1]?.trim();
+const name = /^name:\s*(.+)$/m
+  .exec(await readFile(target, 'utf8'))?.[1]
+  ?.trim();
 await rm(target);
 
 const escaped = RegExp.escape(file);
 const anyLink = /\[[^\]]*\]\([^)\s]+\.md\)/g;
-const prunedLink = new RegExp(`\\[[^\\]]*\\]\\(${escaped}\\)(?: \\([^()]*\\))?`);
+const prunedLink = new RegExp(
+  `\\[[^\\]]*\\]\\(${escaped}\\)(?: \\([^()]*\\))?`,
+);
 const separator = /^(?:, |; | — )/;
 const trailingSeparator = /(?:, |; | — )$/;
 
@@ -42,10 +45,16 @@ function unlink(line: string): string | null {
   const links = line.match(anyLink) ?? [];
   if (links.every((link) => link.endsWith(`(${file})`))) return null;
   let rest = line;
-  for (let match = prunedLink.exec(rest); match; match = prunedLink.exec(rest)) {
+  for (
+    let match = prunedLink.exec(rest);
+    match;
+    match = prunedLink.exec(rest)
+  ) {
     const before = rest.slice(0, match.index);
     const after = rest.slice(match.index + match[0].length);
-    rest = separator.test(after) ? before + after.replace(separator, '') : before.replace(trailingSeparator, '') + after;
+    rest = separator.test(after)
+      ? before + after.replace(separator, '')
+      : before.replace(trailingSeparator, '') + after;
   }
   return rest.replace(/ \(\)/g, '');
 }
@@ -71,11 +80,25 @@ for (const index of names.filter(isIndex)) {
   report.push(...changes);
 }
 
-const slugs = new Set([file, file.replace(/\.md$/, ''), ...(name ? [name] : [])]);
+const slugs = new Set([
+  file,
+  file.replace(/\.md$/, ''),
+  ...(name ? [name] : []),
+]);
 for (const other of names.filter((n) => n.endsWith('.md') && n !== file)) {
-  const text = await readFile(join(folder, other), 'utf8').catch(() => '');
-  for (const [wikilink, slug] of text.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)) {
-    if (slugs.has(slug.trim())) report.push(`  dangling: ${other} links ${wikilink}`);
+  // A file another writer removed since the folder was listed links nothing.
+  const text = await readFile(join(folder, other), 'utf8').catch(
+    (error: unknown) => {
+      if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+        return '';
+      throw error;
+    },
+  );
+  for (const [wikilink, slug] of text.matchAll(
+    /\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g,
+  )) {
+    if (slug !== undefined && slugs.has(slug.trim()))
+      report.push(`  dangling: ${other} links ${wikilink}`);
   }
 }
 

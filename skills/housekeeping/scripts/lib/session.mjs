@@ -1,12 +1,18 @@
 // Reads what this session did from its Claude Code transcripts and its session ledger. Shared by close-check.mjs and
 // records-check.mjs; their header comments hold the contract. The transcripts are read through @deepagents/trajectory
 // (its README maps each Claude Code entry to an ATIF step), pinned in ../../package.json.
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudeCodeAdapter, ClaudeCodeSession, ClaudeCodeStore, SessionReadError } from '@deepagents/trajectory';
+
+import {
+  ClaudeCodeAdapter,
+  ClaudeCodeSession,
+  ClaudeCodeStore,
+  SessionReadError,
+} from '@deepagents/trajectory';
 
 export class UsageError extends Error {}
 
@@ -25,21 +31,50 @@ export async function sessionChain(transcriptOption, { subagents }) {
     session = ClaudeCodeSession.fromTranscriptPath(transcriptOption);
   } else {
     const id = process.env.CLAUDE_CODE_SESSION_ID;
-    if (!id) throw new UsageError('no session: CLAUDE_CODE_SESSION_ID is not set and no --transcript was given');
+    if (!id)
+      throw new UsageError(
+        'no session: CLAUDE_CODE_SESSION_ID is not set and no --transcript was given',
+      );
     session = await store.session(id);
-    if (!session) throw new UsageError(`no transcript for session ${id} under ${join(homedir(), '.claude', 'projects')}`);
+    if (!session)
+      throw new UsageError(
+        `no transcript for session ${id} under ${join(homedir(), '.claude', 'projects')}`,
+      );
   }
   const { sessions, missing } = await store.chain(session);
   const adapter = new ClaudeCodeAdapter();
   const trajectories = [];
   for (const segment of sessions) {
-    const { trajectory, diagnostics } = await adapter.read(segment, { subagents });
-    const unreadable = diagnostics.find((diagnostic) => diagnostic.code === 'unreadable_subagent');
-    if (unreadable) throw new SessionReadError(unreadable.path, 'could not read the subagent transcript');
+    const { trajectory, diagnostics } = await adapter.read(segment, {
+      subagents,
+    });
+    const unreadable = diagnostics.find(
+      (diagnostic) => diagnostic.code === 'unreadable_subagent',
+    );
+    if (unreadable)
+      throw new SessionReadError(
+        unreadable.path,
+        'could not read the subagent transcript',
+      );
     trajectories.push(trajectory);
   }
-  const started = new Map(sessions.map(({ sessionId }, k) => [sessionId, Date.parse(trajectories[k].steps.find((step) => step.timestamp)?.timestamp)]));
-  return { ids: [...sessions.map(({ sessionId }) => sessionId).toReversed(), ...missing], trajectories, missing, started };
+  const started = new Map(
+    sessions.map(({ sessionId }, k) => [
+      sessionId,
+      Date.parse(
+        trajectories[k].steps.find((step) => step.timestamp)?.timestamp,
+      ),
+    ]),
+  );
+  return {
+    ids: [
+      ...sessions.map(({ sessionId }) => sessionId).toReversed(),
+      ...missing,
+    ],
+    trajectories,
+    missing,
+    started,
+  };
 }
 
 // Every tool call that has its result, in transcript order: its name, input, the result's structured detail
@@ -49,14 +84,30 @@ export async function sessionChain(transcriptOption, { subagents }) {
 export function toolCalls(trajectories) {
   const calls = [];
   for (const trajectory of trajectories) {
-    const transcripts = [{ steps: trajectory.steps, main: true }, ...(trajectory.subagent_trajectories ?? []).map(({ steps }) => ({ steps, main: false }))];
+    const transcripts = [
+      { steps: trajectory.steps, main: true },
+      ...(trajectory.subagent_trajectories ?? []).map(({ steps }) => ({
+        steps,
+        main: false,
+      })),
+    ];
     for (const { steps, main } of transcripts) {
       for (const step of steps) {
         for (const call of step.tool_calls ?? []) {
-          const result = step.observation?.results.find((r) => r.source_call_id === call.tool_call_id);
+          const result = step.observation?.results.find(
+            (r) => r.source_call_id === call.tool_call_id,
+          );
           if (!result) continue;
           const back = result.extra.claude_code;
-          calls.push({ name: call.function_name, input: call.arguments, cwd: step.extra.claude_code.cwd, at: Date.parse(step.timestamp), done: Date.parse(back.timestamp), main, detail: back.tool_use_result });
+          calls.push({
+            name: call.function_name,
+            input: call.arguments,
+            cwd: step.extra.claude_code.cwd,
+            at: Date.parse(step.timestamp),
+            done: Date.parse(back.timestamp),
+            main,
+            detail: back.tool_use_result,
+          });
         }
       }
     }
@@ -67,8 +118,15 @@ export function toolCalls(trajectories) {
 // Every Bash call of `calls` (a toolCalls result) with its working directory and times, in transcript order.
 export function bashCalls(calls) {
   return calls
-    .filter((call) => call.name === 'Bash' && typeof call.input.command === 'string')
-    .map(({ input, cwd, at, done }) => ({ command: input.command, cwd, at, done }));
+    .filter(
+      (call) => call.name === 'Bash' && typeof call.input.command === 'string',
+    )
+    .map(({ input, cwd, at, done }) => ({
+      command: input.command,
+      cwd,
+      at,
+      done,
+    }));
 }
 
 // Where `text` next occurs at or after `from`, or the end of the line when it does not (an unclosed quote runs to the end).
@@ -77,7 +135,13 @@ const indexOrEnd = (line, text, from) => {
   return at < 0 ? line.length : at;
 };
 
-export const expand = (p, cwd) => (p === '~' ? homedir() : resolve(cwd ?? process.cwd(), p.startsWith('~/') ? join(homedir(), p.slice(2)) : p));
+export const expand = (p, cwd) =>
+  p === '~'
+    ? homedir()
+    : resolve(
+        cwd ?? process.cwd(),
+        p.startsWith('~/') ? join(homedir(), p.slice(2)) : p,
+      );
 
 // The simple commands of a shell command line, in the order bash runs them. Each is its words, quotes removed, with
 // redirections dropped. Heredoc bodies, comments, and quoted, $( ) and backtick text are never commands, so
@@ -86,13 +150,16 @@ function simpleCommands(line) {
   const commands = [];
   const heredocs = [];
   let words = [];
+  /** @type {string | null} */
   let word = null;
+  /** @type {string | null} */
   let target = null; // null, 'file' (the next word is a redirection target) or a heredoc kind ('<<' or '<<-')
   let i = 0;
   const endWord = () => {
     if (word === null) return;
     if (target === null) words.push(word);
-    else if (target !== 'file') heredocs.push({ delimiter: word, tabs: target === '<<-' });
+    else if (target !== 'file')
+      heredocs.push({ delimiter: word, tabs: target === '<<-' });
     target = null;
     word = null;
   };
@@ -116,8 +183,15 @@ function simpleCommands(line) {
       }
       continue;
     }
-    if (c === ' ' || c === '\t') { endWord(); i++; continue; }
-    if (c === '#' && word === null) { while (i < line.length && line[i] !== '\n') i++; continue; }
+    if (c === ' ' || c === '\t') {
+      endWord();
+      i++;
+      continue;
+    }
+    if (c === '#' && word === null) {
+      while (i < line.length && line[i] !== '\n') i++;
+      continue;
+    }
     if (c === '\\') {
       if (line[i + 1] !== '\n') word = (word ?? '') + (line[i + 1] ?? '');
       i += 2;
@@ -132,8 +206,10 @@ function simpleCommands(line) {
     if (c === '"') {
       let text = '';
       for (i++; i < line.length && line[i] !== '"'; i++) {
-        if (line[i] === '\\' && '"\\$`\n'.includes(line[i + 1] ?? '')) { if (line[i + 1] !== '\n') text += line[i + 1]; i++; }
-        else text += line[i];
+        if (line[i] === '\\' && '"\\$`\n'.includes(line[i + 1] ?? '')) {
+          if (line[i + 1] !== '\n') text += line[i + 1];
+          i++;
+        } else text += line[i];
       }
       word = (word ?? '') + text;
       i++;
@@ -156,12 +232,19 @@ function simpleCommands(line) {
       i = end + 1;
       continue;
     }
-    const redirect = line.slice(i).match(/^(?:&>>?|<<<|<<-|<<|>>|[<>]&[0-9-]|>\||<>|<|>)/);
+    const redirect = line
+      .slice(i)
+      .match(/^(?:&>>?|<<<|<<-|<<|>>|[<>]&[0-9-]|>\||<>|<|>)/);
     if (redirect) {
-      if (word !== null && /^\d+$/.test(word)) word = null; // the fd of `2>`
+      if (word !== null && /^\d+$/.test(word))
+        word = null; // the fd of `2>`
       else endWord();
       const op = redirect[0];
-      target = /^[<>]&[0-9-]$/.test(op) ? null : op === '<<' || op === '<<-' ? op : 'file';
+      target = /^[<>]&[0-9-]$/.test(op)
+        ? null
+        : op === '<<' || op === '<<-'
+          ? op
+          : 'file';
       i += op.length;
       continue;
     }
@@ -178,12 +261,33 @@ function simpleCommands(line) {
   return commands;
 }
 
-const LEADING = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}', 'time', 'fi', 'done', 'command', 'nohup', 'env']);
+const LEADING = new Set([
+  'if',
+  'then',
+  'else',
+  'elif',
+  'do',
+  'while',
+  'until',
+  '!',
+  '{',
+  '}',
+  'time',
+  'fi',
+  'done',
+  'command',
+  'nohup',
+  'env',
+]);
 
 // A simple command's words from the program on: reserved words, `env`-like wrappers and `NAME=value` dropped.
 function commandWords(words) {
   let k = 0;
-  while (k < words.length && (LEADING.has(words[k]) || /^[A-Za-z_]\w*=/.test(words[k]))) k++;
+  while (
+    k < words.length &&
+    (LEADING.has(words[k]) || /^[A-Za-z_]\w*=/.test(words[k]))
+  )
+    k++;
   return words.slice(k);
 }
 
@@ -194,7 +298,8 @@ export function commandsIn(command, cwd) {
   const commands = [];
   for (const words of simpleCommands(command)) {
     const program = commandWords(words);
-    if (program[0] === 'cd' && program[1] !== '-') dir = expand(program[1] ?? '~', dir);
+    if (program[0] === 'cd' && program[1] !== '-')
+      dir = expand(program[1] ?? '~', dir);
     commands.push({ words: program, dir });
   }
   return commands;
@@ -203,17 +308,26 @@ export function commandsIn(command, cwd) {
 // The top of the repo that holds dir, or null when dir is no repo (or is gone).
 export function repoRoot(dir) {
   try {
-    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
   } catch {
     return null;
   }
 }
 
 export function git(dir, args) {
-  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('git', ['-C', dir, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 }
 
-export const firstLine = (error) => String(error.stderr || error.message).trim().split('\n')[0];
+export const firstLine = (error) =>
+  String(error.stderr || error.message)
+    .trim()
+    .split('\n')[0];
 
 // The commits and pushes of the session (a sessionChain result), from the session ledger that git's own hooks write
 // when they happen (agent-plugin hooks/session-ledger/README.md): `~/.claude/ledger/<id>.jsonl`, one JSON line per fact.
@@ -233,23 +347,47 @@ export function sessionLedger({ ids, missing, started }) {
   for (const id of ids) {
     let text;
     try {
-      text = readFileSync(join(homedir(), '.claude', 'ledger', `${id}.jsonl`), 'utf8');
+      text = readFileSync(
+        join(homedir(), '.claude', 'ledger', `${id}.jsonl`),
+        'utf8',
+      );
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
     }
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
-      try { lines.push(JSON.parse(line)); } catch { /* a torn last line */ }
+      try {
+        lines.push(JSON.parse(line));
+      } catch (error) {
+        // A torn last line.
+        if (!(error instanceof SyntaxError)) throw error;
+      }
     }
   }
-  const once = (list, key) => [...new Map(list.map((fact) => [key(fact), fact])).values()];
-  const commits = once(lines.filter((l) => l.kind === 'commit').map(({ repo, sha, ref }) => ({ repo, sha, ref })), (c) => `${c.repo}\0${c.sha}`);
+  const once = (list, key) => [
+    ...new Map(list.map((fact) => [key(fact), fact])).values(),
+  ];
+  const commits = once(
+    lines
+      .filter((l) => l.kind === 'commit')
+      .map(({ repo, sha, ref }) => ({ repo, sha, ref })),
+    (c) => `${c.repo}\0${c.sha}`,
+  );
   const pushes = once(
-    lines.filter((l) => l.kind === 'ref' && l.by === 'push').map(({ repo, ref, new: sha }) => ({ repo, remote: ref.split('/')[2], branch: ref.split('/').slice(3).join('/'), sha })),
+    lines
+      .filter((l) => l.kind === 'ref' && l.by === 'push')
+      .map(({ repo, ref, new: sha }) => ({
+        repo,
+        remote: ref.split('/')[2],
+        branch: ref.split('/').slice(3).join('/'),
+        sha,
+      })),
     (p) => `${p.repo}\0${p.sha}`,
   );
-  const uncovered = ids.filter((id) => !missing.includes(id) && !(started.get(id) >= installedAt)).map((id) => ({ id, started: started.get(id) }));
+  const uncovered = ids
+    .filter((id) => !missing.includes(id) && !(started.get(id) >= installedAt))
+    .map((id) => ({ id, started: started.get(id) }));
   return { commits, pushes, uncovered, installedAt };
 }
 
@@ -257,7 +395,10 @@ export function sessionLedger({ ids, missing, started }) {
 function ledgerInstalledAt() {
   let marker;
   try {
-    marker = readFileSync(join(homedir(), '.claude', 'ledger', 'installed-at'), 'utf8');
+    marker = readFileSync(
+      join(homedir(), '.claude', 'ledger', 'installed-at'),
+      'utf8',
+    );
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -266,9 +407,14 @@ function ledgerInstalledAt() {
   if (Number.isNaN(at)) return null;
   // A predicting check: whether git runs the hooks can be learned only from a commit or a push the session makes, and
   // a check must not make one. So this reads git's config: the two keys the ledger's install.sh registers.
-  const registered = ['hook.session-ledger-commit.command', 'hook.session-ledger-ref.command'].every((key) => {
+  const registered = [
+    'hook.session-ledger-commit.command',
+    'hook.session-ledger-ref.command',
+  ].every((key) => {
     try {
-      execFileSync('git', ['config', '--global', '--get', key], { stdio: 'ignore' });
+      execFileSync('git', ['config', '--global', '--get', key], {
+        stdio: 'ignore',
+      });
       return true;
     } catch (error) {
       if (error.status === 1) return false; // git config: the key is not set
@@ -278,9 +424,12 @@ function ledgerInstalledAt() {
   return registered ? at : null;
 }
 
-const INSTALL = fileURLToPath(new URL('../../../../hooks/session-ledger/install.sh', import.meta.url));
+const INSTALL = fileURLToPath(
+  new URL('../../../../hooks/session-ledger/install.sh', import.meta.url),
+);
 export const NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: sh ${INSTALL}`;
-const iso = (ms) => (Number.isNaN(ms) ? 'at no known time' : new Date(ms).toISOString());
+const iso = (ms) =>
+  Number.isNaN(ms) ? 'at no known time' : new Date(ms).toISOString();
 // The line names the step it owes: with no ledger lines to list them, the agent lists those commits itself.
 export const uncoveredLine = ({ id, started }, installedAt) => {
   const since = Number.isNaN(started) ? '' : ` --since=${iso(started)}`;

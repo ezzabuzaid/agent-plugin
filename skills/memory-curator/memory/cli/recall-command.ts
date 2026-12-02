@@ -1,12 +1,21 @@
 /** recall-command.ts — `recall <query>`: hybrid RAG recall (the heavy command). */
-
 import type { CAC } from 'cac';
-import { type CommandContext, type GlobalCliOptions, type MemoryCommand, parseType } from './command.ts';
+
 import { RecallPresenter } from '../reporting/recall-presenter.ts';
 import { FastEmbedEmbedder } from '../retrieval/embedder.ts';
-import { CrossEncoderReranker, NoOpReranker, type Reranker } from '../retrieval/reranker.ts';
+import {
+  CrossEncoderReranker,
+  NoOpReranker,
+  type Reranker,
+} from '../retrieval/reranker.ts';
 import { HybridRetriever } from '../retrieval/retriever.ts';
 import { VectorCache } from '../retrieval/vector-cache.ts';
+import {
+  type CommandContext,
+  type GlobalCliOptions,
+  type MemoryCommand,
+  parseType,
+} from './command.ts';
 
 interface RecallCliOptions extends GlobalCliOptions {
   k: number;
@@ -19,16 +28,32 @@ interface RecallCliOptions extends GlobalCliOptions {
 export class RecallCommand implements MemoryCommand {
   register(cli: CAC, ctx: CommandContext): void {
     cli
-      .command('recall <...query>', 'Hybrid RAG recall over all memories (local, no API keys)')
+      .command(
+        'recall <...query>',
+        'Hybrid RAG recall over all memories (local, no API keys)',
+      )
       .option('--k <n>', 'Number of results to return', { default: 8 })
       .option('--candidates <n>', 'Fused candidates to rerank', { default: 40 })
-      .option('--rerank', 'Cross-encoder rerank (default on; use --no-rerank to disable)', { default: true })
-      .option('--rebuild', 'Force re-embed every memory (ignore the vector cache)')
+      .option(
+        '--rerank',
+        'Cross-encoder rerank (default on; use --no-rerank to disable)',
+        { default: true },
+      )
+      .option(
+        '--rebuild',
+        'Force re-embed every memory (ignore the vector cache)',
+      )
       .option('--json', 'Machine-readable output')
-      .action((query: string[], opts: RecallCliOptions) => this.#run(ctx, query, opts));
+      .action((query: string[], opts: RecallCliOptions) =>
+        this.#run(ctx, query, opts),
+      );
   }
 
-  async #run(ctx: CommandContext, query: string[], opts: RecallCliOptions): Promise<void> {
+  async #run(
+    ctx: CommandContext,
+    query: string[],
+    opts: RecallCliOptions,
+  ): Promise<void> {
     const q = query.join(' ').trim();
     if (!q) throw new Error('a query is required: memory recall "<query>"');
     const typeFilter = parseType(opts.type);
@@ -45,7 +70,10 @@ export class RecallCommand implements MemoryCommand {
     }
     log(`Loaded ${memories.length} memories from ${projects.length} projects.`);
 
-    const embedder = new FastEmbedEmbedder({ cacheDir: ctx.cache.fastembed, showProgress: !opts.json });
+    const embedder = new FastEmbedEmbedder({
+      cacheDir: ctx.cache.fastembed,
+      showProgress: !opts.json,
+    });
     const reranker: Reranker = opts.rerank
       ? new CrossEncoderReranker({ cacheDir: ctx.cache.transformers })
       : new NoOpReranker();
@@ -63,10 +91,14 @@ export class RecallCommand implements MemoryCommand {
       candidates: Number(opts.candidates),
       rebuild: Boolean(opts.rebuild),
     });
-    log(`Embedded ${result.embedded} new/changed (reused ${result.total - result.embedded} cached).`);
+    log(
+      `Embedded ${result.embedded} new/changed (reused ${result.total - result.embedded} cached).`,
+    );
 
     process.stdout.write(
-      (opts.json ? new RecallPresenter().json(result) : new RecallPresenter().text(result, q)) + '\n',
+      (opts.json
+        ? new RecallPresenter().json(result)
+        : new RecallPresenter().text(result, q)) + '\n',
     );
   }
 }

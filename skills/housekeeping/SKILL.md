@@ -16,23 +16,23 @@ A turn never ends to wait on the user: AskUserQuestion returns his answer inside
 
 Each script's header comment holds its full contract.
 
-| Script | Prints |
-|---|---|
-| `scripts/close-check.mjs` | The session's duty list from its own record: the chain of session ids across a `/clear` (each transcript's `derived-from`), commits and pushes from the session ledger (`~/.claude/ledger`, written by git itself) and their runs, items from the backlog's session events, each commit's stale records from its review, docs, tests, created files, folders a test run left, plan steps, requests, skills, promises. An `OPEN` line is not done; a `CHECK` line is yours to mark. Running work is not in it: take that from `ListAgents` and the Stop reminder. |
-| `scripts/records-check.mjs` | The paths, exported names, rule ids and flags this session's commits renamed or removed, and each doc, memory and open backlog line that still names them. |
+| Script                      | Prints                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/close-check.mjs`   | The session's duty list from its own record: the chain of session ids across a `/clear` (each transcript's `derived-from`), commits and pushes from the session ledger (`~/.claude/ledger`, written by git itself) and their runs, items from the backlog's session events, each commit's stale records from its review, docs, tests, created files, folders a test run left, plan steps, requests, skills, promises. An `OPEN` line is not done; a `CHECK` line is yours to mark. Running work is not in it: take that from `ListAgents` and the Stop reminder. |
+| `scripts/records-check.mjs` | The paths, exported names, rule ids and flags this session's commits renamed or removed, and each doc, memory and open backlog line that still names them.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-The scripts read the transcripts through `@deepagents/trajectory`, pinned in `package.json`: run `npm install --prefix ~/.agents/skills/housekeeping` once after a checkout or a pin change.
+The scripts read the transcripts through `@deepagents/trajectory`, pinned in `package.json`, a workspace of agent-plugin: run `npm install` at the agent-plugin root once after a checkout or a pin change.
 
 ## Modes
 
 Every mode has the same jobs. The mode sets their order.
 
-| Mode | When | Order |
-|---|---|---|
-| Asked | The user asks what you wait for, what you need or what remains | Ask first, act on the answers, then continue the work. |
-| Idle | Background work runs | Ask, then the jobs that do not touch what the running work uses, then start every item it does not block. A test run, CI run, push, deploy or a peer's optional result never holds the queue. |
-| Before done | You are about to report a task as done | Every job, for this task, before you write the report. |
-| Close-out | The user closes the session or leaves | Every job. |
+| Mode        | When                                                           | Order                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Asked       | The user asks what you wait for, what you need or what remains | Ask first, act on the answers, then continue the work.                                                                                                                                        |
+| Idle        | Background work runs                                           | Ask, then the jobs that do not touch what the running work uses, then start every item it does not block. A test run, CI run, push, deploy or a peer's optional result never holds the queue. |
+| Before done | You are about to report a task as done                         | Every job, for this task, before you write the report.                                                                                                                                        |
+| Close-out   | The user closes the session or leaves                          | Every job.                                                                                                                                                                                    |
 
 When the turn answered a question from the user, the sweep adds nothing after the answer: no dialog and no report. The answer is the last thing he sees.
 

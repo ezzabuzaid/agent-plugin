@@ -12,7 +12,9 @@ coding/
 hooks/*
 !hooks/push-guard/
 !hooks/session-ledger/
-skills/
+skills/*
+!skills/housekeeping/
+!skills/memory-curator/
 tools/claude-pool/
 setup.mjs
 README.md

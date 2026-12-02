@@ -5,8 +5,7 @@
  * canonical nested `metadata:\n  type:`. The line-based parse keys on `startsWith('type:')`,
  * which excludes `node_type:`.
  */
-
-import { isType, type ParsedFrontmatter } from '../domain.ts';
+import { type ParsedFrontmatter, isType } from '../domain.ts';
 
 export class FrontmatterParser {
   parse(raw: string): ParsedFrontmatter {
@@ -31,7 +30,10 @@ export class FrontmatterParser {
     if (!raw.startsWith('---')) return { fm: '', body: raw };
     const end = raw.indexOf('\n---', 3);
     if (end === -1) return { fm: '', body: raw };
-    return { fm: raw.slice(3, end), body: raw.slice(end + 4).replace(/^\n+/, '') };
+    return {
+      fm: raw.slice(3, end),
+      body: raw.slice(end + 4).replace(/^\n+/, ''),
+    };
   }
 
   #unquote(s: string): string {

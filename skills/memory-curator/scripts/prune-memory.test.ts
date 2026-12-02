@@ -3,19 +3,21 @@
 // MEMORY-*.md index), and reads back the folder and the script's output.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
+import { TemporaryFiles } from '@zukhruf/fs';
+
 const run = promisify(execFile);
 const script = join(import.meta.dirname, 'prune-memory.ts');
 
-const memory = (name: string, body: string) => `---\nname: ${name}\ndescription: d\ntype: feedback\n---\n${body}\n`;
+const memory = (name: string, body: string) =>
+  `---\nname: ${name}\ndescription: d\ntype: feedback\n---\n${body}\n`;
 
 test('a line that links only the pruned memory is removed, and the memory file with it', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'gone.md'), memory('gone', 'x'));
   await writeFile(join(dir.path, 'kept.md'), memory('kept', 'y'));
   await writeFile(
@@ -25,12 +27,15 @@ test('a line that links only the pruned memory is removed, and the memory file w
 
   await run(process.execPath, [script, join(dir.path, 'gone.md')]);
 
-  assert.equal(await readFile(join(dir.path, 'MEMORY.md'), 'utf8'), '- [Kept](kept.md) — another hook\n');
+  assert.equal(
+    await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
+    '- [Kept](kept.md) — another hook\n',
+  );
   await assert.rejects(access(join(dir.path, 'gone.md')), { code: 'ENOENT' });
 });
 
 test('a line that links several memories loses only the pruned link, its note and its separator', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'gone.md'), memory('gone', 'x'));
   await writeFile(
     join(dir.path, 'MEMORY.md'),
@@ -46,7 +51,7 @@ test('a line that links several memories loses only the pruned link, its note an
 });
 
 test('the last link of a list loses the separator before it', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'gone.md'), memory('gone', 'x'));
   await writeFile(
     join(dir.path, 'MEMORY.md'),
@@ -62,29 +67,62 @@ test('the last link of a list loses the separator before it', async () => {
 });
 
 test('every MEMORY*.md index in the folder loses the pruned link', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'gone.md'), memory('gone', 'x'));
-  await writeFile(join(dir.path, 'MEMORY.md'), '## User (hot set)\n- [Gone](gone.md) — hook\n');
-  await writeFile(join(dir.path, 'MEMORY-feedback.md'), '## Feedback\n- [Gone](gone.md) — hook\n- [Kept](kept.md)\n');
-  await writeFile(join(dir.path, 'MEMORY-project.md'), '## Project\n- [Kept](kept.md)');
+  await writeFile(
+    join(dir.path, 'MEMORY.md'),
+    '## User (hot set)\n- [Gone](gone.md) — hook\n',
+  );
+  await writeFile(
+    join(dir.path, 'MEMORY-feedback.md'),
+    '## Feedback\n- [Gone](gone.md) — hook\n- [Kept](kept.md)\n',
+  );
+  await writeFile(
+    join(dir.path, 'MEMORY-project.md'),
+    '## Project\n- [Kept](kept.md)',
+  );
 
   await run(process.execPath, [script, join(dir.path, 'gone.md')]);
 
-  assert.equal(await readFile(join(dir.path, 'MEMORY.md'), 'utf8'), '## User (hot set)\n');
-  assert.equal(await readFile(join(dir.path, 'MEMORY-feedback.md'), 'utf8'), '## Feedback\n- [Kept](kept.md)\n');
-  assert.equal(await readFile(join(dir.path, 'MEMORY-project.md'), 'utf8'), '## Project\n- [Kept](kept.md)');
+  assert.equal(
+    await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
+    '## User (hot set)\n',
+  );
+  assert.equal(
+    await readFile(join(dir.path, 'MEMORY-feedback.md'), 'utf8'),
+    '## Feedback\n- [Kept](kept.md)\n',
+  );
+  assert.equal(
+    await readFile(join(dir.path, 'MEMORY-project.md'), 'utf8'),
+    '## Project\n- [Kept](kept.md)',
+  );
 });
 
 test('a [[link]] to the pruned memory in another memory of the folder is reported as dangling', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'feedback_gone.md'), memory('gone-rule', 'x'));
-  await writeFile(join(dir.path, 'by-slug.md'), memory('by-slug', 'See [[feedback_gone]].'));
-  await writeFile(join(dir.path, 'by-name.md'), memory('by-name', 'See [[gone-rule]].'));
-  await writeFile(join(dir.path, 'by-alias.md'), memory('by-alias', 'See [[feedback_gone|the old rule]].'));
-  await writeFile(join(dir.path, 'unrelated.md'), memory('unrelated', 'See [[something-else]].'));
+  await writeFile(
+    join(dir.path, 'by-slug.md'),
+    memory('by-slug', 'See [[feedback_gone]].'),
+  );
+  await writeFile(
+    join(dir.path, 'by-name.md'),
+    memory('by-name', 'See [[gone-rule]].'),
+  );
+  await writeFile(
+    join(dir.path, 'by-alias.md'),
+    memory('by-alias', 'See [[feedback_gone|the old rule]].'),
+  );
+  await writeFile(
+    join(dir.path, 'unrelated.md'),
+    memory('unrelated', 'See [[something-else]].'),
+  );
   await writeFile(join(dir.path, 'MEMORY.md'), '- [Gone](feedback_gone.md)\n');
 
-  const { stdout } = await run(process.execPath, [script, join(dir.path, 'feedback_gone.md')]);
+  const { stdout } = await run(process.execPath, [
+    script,
+    join(dir.path, 'feedback_gone.md'),
+  ]);
 
   assert.match(stdout, /by-slug\.md.*\[\[feedback_gone\]\]/);
   assert.match(stdout, /by-name\.md.*\[\[gone-rule\]\]/);
@@ -93,13 +131,19 @@ test('a [[link]] to the pruned memory in another memory of the folder is reporte
 });
 
 test('an index file is refused as a target and left in place', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'prune-memory-'));
+  await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'MEMORY-feedback.md'), '- [Kept](kept.md)\n');
 
-  await assert.rejects(run(process.execPath, [script, join(dir.path, 'MEMORY-feedback.md')]), {
-    code: 1,
-    stderr: /refusing to prune the index MEMORY-feedback\.md/,
-  });
+  await assert.rejects(
+    run(process.execPath, [script, join(dir.path, 'MEMORY-feedback.md')]),
+    {
+      code: 1,
+      stderr: /refusing to prune the index MEMORY-feedback\.md/,
+    },
+  );
 
-  assert.equal(await readFile(join(dir.path, 'MEMORY-feedback.md'), 'utf8'), '- [Kept](kept.md)\n');
+  assert.equal(
+    await readFile(join(dir.path, 'MEMORY-feedback.md'), 'utf8'),
+    '- [Kept](kept.md)\n',
+  );
 });
