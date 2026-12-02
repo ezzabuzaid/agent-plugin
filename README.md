@@ -47,3 +47,18 @@ After installing, run `/reload-plugins`, then switch styles with `/output-style`
 2. Choose **Progressive Guardrails**.
 
 The choice persists per project and stays active until you pick another style.
+
+## The hub of agent tools
+
+Besides the plugin, this repository holds the tools that support coding agents on Ezz's Mac (#6873). It is an Nx workspace on the monorepo standard of `@zukhruf/nx`.
+
+| Folder | What lives there | How a session reaches it |
+| --- | --- | --- |
+| `tools/` | CLIs: `agent-backlog`, `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` |
+| `hooks/` | Claude Code hooks (`shell-guard`, `compile-guard`, `ezzs-way-of-coding`, `context-meter-statusline`) and git hooks (`push-guard`, `session-ledger`) | Claude hooks: `~/.claude/settings.json` runs each by its absolute path. Git hooks: global `git config hook.*` |
+| `skills/` | Standalone skills | `~/.agents/skills/<name>` links here, and `~/.claude/skills/<name>` links to that |
+| `bin/` | Shell commands | `~/.local/bin/<name>` links here |
+
+Each tool and hook is an Nx project: `npx nx run <project>:typecheck` (it runs format and lint first) and `npx nx run <project>:test`. The tools and the hooks are npm workspaces and install at the root. A skill keeps its dependencies inside itself (`npm install --prefix <skill folder>`), and so do the `coding` plugin's packages, because the plugin cache holds `coding/` alone. Folders that `.nxignore` lists are not on the standard yet.
+
+A Claude hook runs on every tool call of every session: edit it in a copy, check it, then move the copy over the file in one `mv`.
