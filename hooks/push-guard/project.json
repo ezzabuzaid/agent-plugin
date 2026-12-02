@@ -1,0 +1,7 @@
+{
+  "name": "push-guard",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "hooks/push-guard",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

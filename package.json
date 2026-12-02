@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "hooks/push-guard",
+    "hooks/session-ledger",
     "tools/agent-backlog",
     "tools/explore-agents-md",
     "tools/google-tasks"

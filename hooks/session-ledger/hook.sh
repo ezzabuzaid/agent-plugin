@@ -22,7 +22,7 @@ done
 ledger="$(dirname "$0")/ledger.ts"
 case "$1" in
 post-commit)
-	exec node "$ledger" post-commit
+	exec node "$ledger" post-commit "$CLAUDE_CODE_SESSION_ID"
 	;;
 reference-transaction)
 	# git runs this hook in states preparing, prepared and committed (or aborted)
@@ -30,6 +30,6 @@ reference-transaction)
 	[ "$2" = committed ] || exit 0
 	input=$(cat)
 	case "$input" in *' refs/remotes/'*) ;; *) exit 0 ;; esac
-	printf '%s\n' "$input" | exec node "$ledger" reference-transaction
+	printf '%s\n' "$input" | exec node "$ledger" reference-transaction "$CLAUDE_CODE_SESSION_ID"
 	;;
 esac

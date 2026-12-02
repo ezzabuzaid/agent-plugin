@@ -14,6 +14,12 @@
     },
     {
       "path": "./tools/explore-agents-md"
+    },
+    {
+      "path": "./hooks/session-ledger"
+    },
+    {
+      "path": "./hooks/push-guard"
     }
   ]
 }

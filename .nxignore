@@ -4,6 +4,8 @@
 # them out of the graph, so a push that touches them runs no check that they
 # never had.
 coding/
-hooks/
+hooks/*
+!hooks/push-guard/
+!hooks/session-ledger/
 skills/
 tools/claude-pool/

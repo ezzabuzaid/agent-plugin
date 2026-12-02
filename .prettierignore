@@ -9,7 +9,9 @@ package-lock.json
 
 # Not yet on the monorepo standard; backlog #6873 (see .nxignore).
 coding/
-hooks/
+hooks/*
+!hooks/push-guard/
+!hooks/session-ledger/
 skills/
 tools/claude-pool/
 setup.mjs

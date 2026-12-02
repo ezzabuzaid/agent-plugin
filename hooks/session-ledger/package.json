@@ -1,11 +1,10 @@
 {
-  "name": "session-ledger-hook",
+  "name": "session-ledger",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test": "node --test --no-warnings ledger.test.ts"
-  },
   "devDependencies": {
-    "@zukhruf/fs": "^0.8.144"
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.298"
   }
 }

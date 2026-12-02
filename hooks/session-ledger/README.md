@@ -62,8 +62,7 @@ rm ~/.claude/ledger/installed-at
 ## Test
 
 ```
-npm install --prefix hooks/session-ledger
-npm test --prefix hooks/session-ledger
+npx nx run session-ledger:test
 ```
 
 The tests run real git with a temporary `HOME` and `GIT_CONFIG_GLOBAL` in which `install.sh` registers the hooks, a `TMPDIR` of their own, a `node` on `PATH` that logs each start, and a temporary bare remote. They do not read your git config or your session id. The fixtures live in the runner's temp folder, so the tests need one outside `/tmp` (macOS gives `/var/folders/...`); on a runner whose temp folder is `/tmp` the hook skips every fixture.
