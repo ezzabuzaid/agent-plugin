@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { once } from 'node:events';
 import { type FSWatcher, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -15,8 +15,10 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { Lock } from '@zukhruf/async';
 import { atomicWrite } from '@zukhruf/fs';
 import { createRequestLogger } from 'evlog';
+import pMemoize from 'p-memoize';
 import { z } from 'zod';
 
 import {
@@ -27,7 +29,13 @@ import {
   defaultUpstream,
   readConfig,
 } from './config.ts';
-import { type Log, type RequestDrain, initRequestLog, logOn } from './logging.ts';
+import {
+  type Log,
+  type RequestDrain,
+  initRequestLog,
+  logOn,
+  messageOf,
+} from './logging.ts';
 
 /** `expiresAt` is in ms since the epoch; a setup token from the Keychain never expires (`Infinity`). */
 export interface Credential {
@@ -77,6 +85,13 @@ type Member =
   | { entry: KeychainAccount; credential: Credential | null }
   | { entry: NativeAccount; credential: Credential | null };
 
+/** Narrows the entry per branch, so each member pairs its credential with the kind of entry it came from. */
+const memberOf = (
+  entry: AccountEntry,
+  credential: Credential | null,
+): Member =>
+  entry.source === 'native' ? { entry, credential } : { entry, credential };
+
 interface Pin {
   alias: string;
   lastUsed: number;
@@ -89,7 +104,8 @@ interface BufferedResponse {
 }
 
 /** What one upstream call came to. `ok` is any answer below 400; `aborted` is a call the client's leaving ended. */
-type Outcome = 'ok' | 'quota-429' | 'rate-429' | '401' | 'upstream-error' | 'aborted';
+type Outcome =
+  'ok' | 'quota-429' | 'rate-429' | '401' | 'upstream-error' | 'aborted';
 
 interface Attempt {
   /** The account whose token went upstream; absent when a foreign token, or none, went as the client sent it. */
@@ -103,7 +119,8 @@ interface Attempt {
   error?: string;
 }
 
-type Caller = { kind: 'member'; account: string } | { kind: 'foreign' } | { kind: 'none' };
+type Caller =
+  { kind: 'member'; account: string } | { kind: 'foreign' } | { kind: 'none' };
 
 /** What a request did, for its wide event. It never holds a token, a header value other than the session id, or a body. */
 interface Trail {
@@ -146,8 +163,14 @@ const localTime = new Intl.DateTimeFormat('en-US', {
 });
 
 /** What a restart keeps: the pins and parks it cannot derive again. Broken and stale come back from the tokens. */
-const PoolState = z.strictObject({
-  pins: z.array(z.strictObject({ session: z.string(), alias: z.string(), lastUsed: z.number() })),
+const poolState = z.strictObject({
+  pins: z.array(
+    z.strictObject({
+      session: z.string(),
+      alias: z.string(),
+      lastUsed: z.number(),
+    }),
+  ),
   accounts: z.array(
     z.strictObject({
       alias: z.string(),
@@ -157,11 +180,11 @@ const PoolState = z.strictObject({
     }),
   ),
 });
-type PoolState = z.infer<typeof PoolState>;
+type PoolState = z.infer<typeof poolState>;
 
 async function readState(path: string, log: Log): Promise<PoolState> {
   try {
-    return PoolState.parse(JSON.parse(await readFile(path, 'utf8')));
+    return poolState.parse(JSON.parse(await readFile(path, 'utf8')));
   } catch (error) {
     log(`state: starting empty (${stateFailureReason(error)})`);
     return { pins: [], accounts: [] };
@@ -169,13 +192,13 @@ async function readState(path: string, log: Log): Promise<PoolState> {
 }
 
 function stateFailureReason(error: unknown): string {
-  if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+  if (Error.isError(error) && 'code' in error && error.code === 'ENOENT') {
     return 'no state file';
   }
   if (error instanceof SyntaxError || error instanceof z.ZodError) {
     return 'the state file does not parse';
   }
-  return (error as Error).message;
+  return messageOf(error);
 }
 
 function forwardableHeaders(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
@@ -201,15 +224,24 @@ function bearerOf(headers: IncomingHttpHeaders): string | null {
 
 function isInference(request: IncomingMessage): boolean {
   const path = new URL(request.url ?? '/', 'http://pool').pathname;
-  return request.method === 'POST' && (path === '/v1/messages' || path === '/v1/messages/count_tokens');
+  return (
+    request.method === 'POST' &&
+    (path === '/v1/messages' || path === '/v1/messages/count_tokens')
+  );
 }
 
-function header(headers: IncomingHttpHeaders, name: string): string | undefined {
+function header(
+  headers: IncomingHttpHeaders,
+  name: string,
+): string | undefined {
   const value = headers[name];
   return Array.isArray(value) ? value[0] : value;
 }
 
-function unixHeader(headers: IncomingHttpHeaders, name: string): number | undefined {
+function unixHeader(
+  headers: IncomingHttpHeaders,
+  name: string,
+): number | undefined {
   const value = Number(header(headers, name));
   return Number.isFinite(value) && value > 0 ? value * 1000 : undefined;
 }
@@ -217,7 +249,8 @@ function unixHeader(headers: IncomingHttpHeaders, name: string): number | undefi
 function isQuotaRejection(response: IncomingMessage): boolean {
   return (
     response.statusCode === 429 &&
-    header(response.headers, 'anthropic-ratelimit-unified-status') === 'rejected'
+    header(response.headers, 'anthropic-ratelimit-unified-status') ===
+      'rejected'
   );
 }
 
@@ -231,7 +264,11 @@ function outcomeOf(response: IncomingMessage): Outcome {
 
 async function buffer(response: IncomingMessage): Promise<BufferedResponse> {
   const chunks = await response.toArray();
-  return { status: response.statusCode ?? 502, headers: response.headers, body: Buffer.concat(chunks) };
+  return {
+    status: response.statusCode ?? 502,
+    headers: response.headers,
+    body: Buffer.concat(chunks),
+  };
 }
 
 class Pool {
@@ -243,15 +280,19 @@ class Pool {
   readonly #knowledge = new Map<string, Knowledge>();
   readonly #pins = new Map<string, Pin>();
   #nativeRereadAt = Number.NEGATIVE_INFINITY;
-  #nativeReread: Promise<void> | null = null;
   /** SHA-256 of each bearer found foreign → when it was last checked; the pool never keeps a foreign token itself. */
   readonly #foreignCheckedAt = new Map<string, number>();
-  readonly #brokenRechecks = new Map<string, Promise<void>>();
-  /** At most one state write runs; changes made while it runs ask for one more write after it. */
-  #saving: Promise<void> | null = null;
-  #saveAgain = false;
+  /** One state write at a time; a change counts up #changes, and a write records in #written the count it took in. */
+  readonly #writes = new Lock();
+  #changes = 0;
+  #written = 0;
 
-  constructor(options: PoolOptions, config: PoolConfig, statePath: string, log: Log) {
+  constructor(
+    options: PoolOptions,
+    config: PoolConfig,
+    statePath: string,
+    log: Log,
+  ) {
     this.#options = options;
     this.#config = config;
     this.#statePath = statePath;
@@ -261,9 +302,16 @@ class Pool {
   /** Takes back what the last run saved, before the first load: a park outlives the restart, an ended park does not. */
   restore(state: PoolState): void {
     const now = this.#options.now();
-    for (const { alias, park, sevenDayReset, fiveHourReset } of state.accounts) {
+    for (const {
+      alias,
+      park,
+      sevenDayReset,
+      fiveHourReset,
+    } of state.accounts) {
       const health: Health =
-        park !== undefined && park.until > now ? { state: 'parked', until: park.until, claim: park.claim } : { state: 'ok' };
+        park !== undefined && park.until > now
+          ? { state: 'parked', until: park.until, claim: park.claim }
+          : { state: 'ok' };
       this.#knowledge.set(alias, { health, sevenDayReset, fiveHourReset });
     }
     for (const { session, alias, lastUsed } of state.pins) {
@@ -275,46 +323,60 @@ class Pool {
 
   #snapshot(): PoolState {
     return {
-      pins: [...this.#pins].map(([session, { alias, lastUsed }]) => ({ session, alias, lastUsed })),
-      accounts: [...this.#knowledge].map(([alias, { health, sevenDayReset, fiveHourReset }]) => ({
+      pins: [...this.#pins].map(([session, { alias, lastUsed }]) => ({
+        session,
         alias,
-        ...(health.state === 'parked' ? { park: { until: health.until, claim: health.claim } } : {}),
-        sevenDayReset,
-        fiveHourReset,
+        lastUsed,
       })),
+      accounts: [...this.#knowledge].map(
+        ([alias, { health, sevenDayReset, fiveHourReset }]) => ({
+          alias,
+          ...(health.state === 'parked'
+            ? { park: { until: health.until, claim: health.claim } }
+            : {}),
+          sevenDayReset,
+          fiveHourReset,
+        }),
+      ),
     };
   }
 
   async #write(): Promise<void> {
     try {
-      await atomicWrite(this.#statePath, `${JSON.stringify(this.#snapshot())}\n`, { clock: globalThis, mode: 0o600 });
+      await atomicWrite(
+        this.#statePath,
+        `${JSON.stringify(this.#snapshot())}\n`,
+        { clock: globalThis, mode: 0o600 },
+      );
     } catch (error) {
-      this.#log(`state: not saved (${(error as Error).message})`);
+      this.#log(`state: not saved (${messageOf(error)})`);
     }
   }
 
   /** A burst of changes costs at most two writes: the one that runs and one more that takes in every change since. */
   #save(): void {
-    if (this.#saving) {
-      this.#saveAgain = true;
-      return;
-    }
-    this.#saving = (async () => {
-      try {
-        do {
-          this.#saveAgain = false;
-          await this.#write();
-        } while (this.#saveAgain);
-      } finally {
-        this.#saving = null;
-      }
-    })();
+    this.#changes += 1;
+    void this.#writeChanges(this.#changes);
+  }
+
+  async #writeChanges(change: number): Promise<void> {
+    await this.#writes.run(
+      async () => {
+        // A write that started after this change took it in already.
+        if (this.#written >= change) {
+          return;
+        }
+        const through = this.#changes;
+        await this.#write();
+        this.#written = through;
+      },
+      { signal: undefined },
+    );
   }
 
   /** The last write, on close: it also keeps each pin's last use, which alone never asks for a write. */
   async flush(): Promise<void> {
-    await this.#saving;
-    await this.#write();
+    await this.#writes.run(() => this.#write(), { signal: undefined });
   }
 
   get port(): number {
@@ -325,10 +387,12 @@ class Pool {
     const members = await Promise.all(
       config.rotation.map(async (entry): Promise<Member> => {
         try {
-          return { entry, credential: await this.#options.tokens.read(entry) } as Member;
+          return memberOf(entry, await this.#options.tokens.read(entry));
         } catch (error) {
-          this.#log(`account ${entry.alias}: token unavailable (${(error as Error).message})`);
-          return { entry, credential: null } as Member;
+          this.#log(
+            `account ${entry.alias}: token unavailable (${messageOf(error)})`,
+          );
+          return memberOf(entry, null);
         }
       }),
     );
@@ -360,7 +424,11 @@ class Pool {
   #knowledgeOf(alias: string): Knowledge {
     let known = this.#knowledge.get(alias);
     if (!known) {
-      known = { health: { state: 'ok' }, sevenDayReset: undefined, fiveHourReset: undefined };
+      known = {
+        health: { state: 'ok' },
+        sevenDayReset: undefined,
+        fiveHourReset: undefined,
+      };
       this.#knowledge.set(alias, known);
     }
     return known;
@@ -369,7 +437,10 @@ class Pool {
   /** The health at this moment: a park ends by itself when its reset time passes. */
   #healthOf(alias: string): Health {
     const known = this.#knowledgeOf(alias);
-    if (known.health.state === 'parked' && known.health.until <= this.#options.now()) {
+    if (
+      known.health.state === 'parked' &&
+      known.health.until <= this.#options.now()
+    ) {
       known.health = { state: 'ok' };
       this.#save();
     }
@@ -378,35 +449,41 @@ class Pool {
 
   #nativeMember(): Extract<Member, { entry: NativeAccount }> | undefined {
     return this.#members.find(
-      (member): member is Extract<Member, { entry: NativeAccount }> => member.entry.source === 'native',
+      (member): member is Extract<Member, { entry: NativeAccount }> =>
+        member.entry.source === 'native',
     );
   }
 
   /** Claude Code owns the native login and refreshes it; to recover a stale login the pool reads it again at most once per 30 s. */
   async #rereadNative(): Promise<void> {
-    if (this.#options.now() - this.#nativeRereadAt < nativeRereadInterval) {
-      return this.#nativeReread ?? undefined;
-    }
-    return this.#readNative();
+    return this.#nativeRead(true);
   }
 
   async #readNative(): Promise<void> {
-    if (this.#nativeReread) {
-      return this.#nativeReread;
-    }
-    const native = this.#nativeMember();
-    if (!native) {
-      return;
-    }
-    this.#nativeRereadAt = this.#options.now();
-    this.#nativeReread = (async () => {
+    return this.#nativeRead(false);
+  }
+
+  /** A call that comes while a read runs joins it (`cache: false` keeps p-memoize's dedupe of calls in flight and nothing else). */
+  readonly #nativeRead = pMemoize(
+    async (onlyWhenDue: boolean): Promise<void> => {
+      if (
+        onlyWhenDue &&
+        this.#options.now() - this.#nativeRereadAt < nativeRereadInterval
+      ) {
+        return;
+      }
+      const native = this.#nativeMember();
+      if (!native) {
+        return;
+      }
+      this.#nativeRereadAt = this.#options.now();
       try {
         native.credential = await this.#options.tokens.read(native.entry);
       } catch (error) {
-        this.#log(`account ${native.entry.alias}: token unavailable (${(error as Error).message})`);
+        this.#log(
+          `account ${native.entry.alias}: token unavailable (${messageOf(error)})`,
+        );
         return;
-      } finally {
-        this.#nativeReread = null;
       }
       const known = this.#knowledgeOf(native.entry.alias);
       const { credential } = native;
@@ -418,56 +495,73 @@ class Pool {
         known.health = { state: 'ok' };
         this.#log(`account ${native.entry.alias} recovered: new token`);
       }
-    })();
-    return this.#nativeReread;
-  }
+    },
+    { cache: false, cacheKey: () => 'native' },
+  );
 
-  /** A broken Keychain account is read again at most once per 60 s; a new token in its item brings it back. */
-  async #recheckBroken(member: Extract<Member, { entry: KeychainAccount }>): Promise<void> {
-    const { alias } = member.entry;
-    const running = this.#brokenRechecks.get(alias);
-    if (running) {
-      return running;
-    }
-    const known = this.#knowledgeOf(alias);
-    if (known.health.state !== 'broken' || this.#options.now() - known.health.checkedAt < brokenRecheckInterval) {
-      return;
-    }
-    const failedToken = known.health.failedToken;
-    known.health = { state: 'broken', failedToken, checkedAt: this.#options.now() };
-    const recheck = (async () => {
+  /**
+   * A broken Keychain account is read again at most once per 60 s; a new token in its item brings it back.
+   * A call for an account whose recheck runs joins it (`cache: false`: only the dedupe of calls in flight).
+   */
+  readonly #brokenRecheck = pMemoize(
+    async (member: Member, entry: KeychainAccount): Promise<void> => {
+      const { alias } = entry;
+      const known = this.#knowledgeOf(alias);
+      if (
+        known.health.state !== 'broken' ||
+        this.#options.now() - known.health.checkedAt < brokenRecheckInterval
+      ) {
+        return;
+      }
+      const failedToken = known.health.failedToken;
+      known.health = {
+        state: 'broken',
+        failedToken,
+        checkedAt: this.#options.now(),
+      };
       try {
-        const credential = await this.#options.tokens.read(member.entry);
-        if (credential.token !== failedToken && this.#members.includes(member)) {
+        const credential = await this.#options.tokens.read(entry);
+        if (
+          credential.token !== failedToken &&
+          this.#members.includes(member)
+        ) {
           member.credential = credential;
           known.health = { state: 'ok' };
           this.#log(`account ${alias} recovered: new token`);
         }
       } catch (error) {
-        this.#log(`account ${alias}: token unavailable (${(error as Error).message})`);
-      } finally {
-        this.#brokenRechecks.delete(alias);
+        this.#log(`account ${alias}: token unavailable (${messageOf(error)})`);
       }
-    })();
-    this.#brokenRechecks.set(alias, recheck);
-    return recheck;
-  }
+    },
+    { cache: false, cacheKey: ([, entry]) => entry.alias },
+  );
 
   /** Brings stale and broken accounts back when their token source holds a usable token again. */
   async #recover(member: Member): Promise<void> {
     if (member.entry.source === 'native') {
       const health = this.#healthOf(member.entry.alias);
-      const expired = member.credential !== null && member.credential.expiresAt <= this.#options.now();
+      const expired =
+        member.credential !== null &&
+        member.credential.expiresAt <= this.#options.now();
       if (health.state === 'stale' || (health.state === 'ok' && expired)) {
         await this.#rereadNative();
         const after = this.#knowledgeOf(member.entry.alias);
-        if (member.credential !== null && member.credential.expiresAt <= this.#options.now() && after.health.state === 'ok') {
-          after.health = { state: 'stale', failedToken: member.credential.token };
-          this.#log(`account ${member.entry.alias}: stale (token expired; waiting for Claude Code to refresh it)`);
+        if (
+          member.credential !== null &&
+          member.credential.expiresAt <= this.#options.now() &&
+          after.health.state === 'ok'
+        ) {
+          after.health = {
+            state: 'stale',
+            failedToken: member.credential.token,
+          };
+          this.#log(
+            `account ${member.entry.alias}: stale (token expired; waiting for Claude Code to refresh it)`,
+          );
         }
       }
     } else if (this.#healthOf(member.entry.alias).state === 'broken') {
-      await this.#recheckBroken(member as Extract<Member, { entry: KeychainAccount }>);
+      await this.#brokenRecheck(member, member.entry);
     }
   }
 
@@ -475,7 +569,8 @@ class Pool {
     if (bearer === null) {
       return undefined;
     }
-    const match = () => this.#members.find((member) => member.credential?.token === bearer);
+    const match = () =>
+      this.#members.find((member) => member.credential?.token === bearer);
     const found = match();
     if (found || !this.#nativeMember()) {
       return found;
@@ -484,7 +579,7 @@ class Pool {
     // foreign traffic (dclaude) must never delay recognising a refreshed native token, or that session's request
     // would go upstream on the native account alone and hit its limit.
     const now = this.#options.now();
-    const digest = createHash('sha256').update(bearer).digest('base64url');
+    const digest = hash('sha256', bearer, 'base64url');
     const checkedAt = this.#foreignCheckedAt.get(digest);
     if (checkedAt !== undefined && now - checkedAt < foreignRecheckInterval) {
       return undefined;
@@ -519,11 +614,19 @@ class Pool {
    * A session that moved stays on its new pin after its own account resets: moving back would rebuild its cache
    * for no limit.
    */
-  async #choose(session: string | undefined, caller: Member, attempted: ReadonlySet<string>): Promise<Member | undefined> {
-    const open = this.#members.filter((member) => !attempted.has(member.entry.alias));
+  async #choose(
+    session: string | undefined,
+    caller: Member,
+    attempted: ReadonlySet<string>,
+  ): Promise<Member | undefined> {
+    const open = this.#members.filter(
+      (member) => !attempted.has(member.entry.alias),
+    );
     await Promise.all(open.map((member) => this.#recover(member)));
     const usable = open.filter(
-      (member) => member.credential !== null && this.#healthOf(member.entry.alias).state === 'ok',
+      (member) =>
+        member.credential !== null &&
+        this.#healthOf(member.entry.alias).state === 'ok',
     );
     const pinned = session === undefined ? undefined : this.#pins.get(session);
     const stay =
@@ -533,7 +636,9 @@ class Pool {
       return stay;
     }
     // A session that must move spends the quota that resets soonest; accounts with no known reset follow in config order.
-    const reset = (member: Member) => this.#knowledgeOf(member.entry.alias).sevenDayReset ?? Number.POSITIVE_INFINITY;
+    const reset = (member: Member) =>
+      this.#knowledgeOf(member.entry.alias).sevenDayReset ??
+      Number.POSITIVE_INFINITY;
     return usable.toSorted((left, right) => reset(left) - reset(right))[0];
   }
 
@@ -550,8 +655,12 @@ class Pool {
 
   #observe(alias: string, response: IncomingMessage): void {
     const known = this.#knowledgeOf(alias);
-    known.sevenDayReset = unixHeader(response.headers, 'anthropic-ratelimit-unified-7d-reset') ?? known.sevenDayReset;
-    known.fiveHourReset = unixHeader(response.headers, 'anthropic-ratelimit-unified-5h-reset') ?? known.fiveHourReset;
+    known.sevenDayReset =
+      unixHeader(response.headers, 'anthropic-ratelimit-unified-7d-reset') ??
+      known.sevenDayReset;
+    known.fiveHourReset =
+      unixHeader(response.headers, 'anthropic-ratelimit-unified-5h-reset') ??
+      known.fiveHourReset;
     const status = response.statusCode ?? 0;
     if (known.health.state === 'parked' && status >= 200 && status < 300) {
       known.health = { state: 'ok' };
@@ -560,9 +669,14 @@ class Pool {
   }
 
   #park(alias: string, response: IncomingMessage, attempt: Attempt): void {
-    const claim = header(response.headers, 'anthropic-ratelimit-unified-representative-claim') ?? 'unknown';
+    const claim =
+      header(
+        response.headers,
+        'anthropic-ratelimit-unified-representative-claim',
+      ) ?? 'unknown';
     const until =
-      unixHeader(response.headers, 'anthropic-ratelimit-unified-reset') ?? this.#options.now() + unknownResetPark;
+      unixHeader(response.headers, 'anthropic-ratelimit-unified-reset') ??
+      this.#options.now() + unknownResetPark;
     this.#knowledgeOf(alias).health = { state: 'parked', until, claim };
     this.#save();
     this.#log(`parked ${alias} until ${localTime.format(until)} (${claim})`);
@@ -582,7 +696,12 @@ class Pool {
     const sentAt = this.#options.now();
     const accountField = account === undefined ? {} : { account };
     try {
-      const response = await this.#forward(request, body, authorization, signal);
+      const response = await this.#forward(
+        request,
+        body,
+        authorization,
+        signal,
+      );
       const attempt: Attempt = {
         ...accountField,
         outcome: outcomeOf(response),
@@ -595,7 +714,7 @@ class Pool {
       trail.attempts.push({
         ...accountField,
         outcome: signal.aborted ? 'aborted' : 'upstream-error',
-        error: (error as Error).message,
+        error: messageOf(error),
       });
       throw error;
     }
@@ -607,7 +726,10 @@ class Pool {
     authorization: string | undefined,
     signal: AbortSignal,
   ): Promise<IncomingMessage> {
-    const url = new URL(request.url ?? '/', this.#config.upstream ?? defaultUpstream);
+    const url = new URL(
+      request.url ?? '/',
+      this.#config.upstream ?? defaultUpstream,
+    );
     const headers = forwardableHeaders(request.headers);
     if (authorization === undefined) {
       delete headers.authorization;
@@ -619,15 +741,26 @@ class Pool {
     }
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
     // No timeout: an answer streams for as long as the model writes. The signal ends it when the client leaves.
-    const { promise, resolve, reject } = Promise.withResolvers<IncomingMessage>();
-    const outgoing = send(url, { method: request.method, headers, signal }, resolve);
+    const { promise, resolve, reject } =
+      Promise.withResolvers<IncomingMessage>();
+    const outgoing = send(
+      url,
+      { method: request.method, headers, signal },
+      resolve,
+    );
     outgoing.on('error', reject);
     outgoing.end(body);
     return promise;
   }
 
-  async #relay(response: IncomingMessage, client: ServerResponse): Promise<void> {
-    client.writeHead(response.statusCode ?? 502, forwardableHeaders(response.headers));
+  async #relay(
+    response: IncomingMessage,
+    client: ServerResponse,
+  ): Promise<void> {
+    client.writeHead(
+      response.statusCode ?? 502,
+      forwardableHeaders(response.headers),
+    );
     await pipeline(response, client);
   }
 
@@ -637,7 +770,10 @@ class Pool {
   }
 
   /** Answers one client request, and records it as one wide event unless it is the pool's own status endpoint. */
-  async handle(request: IncomingMessage, client: ServerResponse): Promise<void> {
+  async handle(
+    request: IncomingMessage,
+    client: ServerResponse,
+  ): Promise<void> {
     const path = new URL(request.url ?? '/', 'http://pool').pathname;
     if (request.method === 'GET' && path === '/_pool/status') {
       const status = await this.status();
@@ -647,7 +783,11 @@ class Pool {
     }
     const startedAt = this.#options.now();
     const event = createRequestLogger({ method: request.method, path });
-    const trail: Trail = { caller: { kind: 'none' }, inference: isInference(request), attempts: [] };
+    const trail: Trail = {
+      caller: { kind: 'none' },
+      inference: isInference(request),
+      attempts: [],
+    };
     const abort = new AbortController();
     client.on('close', () => {
       if (!client.writableFinished) {
@@ -658,31 +798,49 @@ class Pool {
       await this.#route(request, client, trail, abort.signal);
     } catch (error) {
       if (!abort.signal.aborted) {
-        event.error(error as Error);
+        event.error(Error.isError(error) ? error : new Error(String(error)));
       }
       if (client.headersSent) {
         client.destroy();
       } else {
         client.writeHead(502, { 'content-type': 'text/plain' });
-        client.end(`claude-pool: upstream unreachable (${(error as Error).message})\n`);
+        client.end(`claude-pool: upstream unreachable (${messageOf(error)})\n`);
       }
     } finally {
-      event.set({ ...trail, clientLeft: abort.signal.aborted, ...(client.headersSent ? { status: client.statusCode } : {}) });
+      event.set({
+        ...trail,
+        clientLeft: abort.signal.aborted,
+        ...(client.headersSent ? { status: client.statusCode } : {}),
+      });
       event.emit({ _durationMs: this.#options.now() - startedAt });
     }
   }
 
-  async #route(request: IncomingMessage, client: ServerResponse, trail: Trail, signal: AbortSignal): Promise<void> {
+  async #route(
+    request: IncomingMessage,
+    client: ServerResponse,
+    trail: Trail,
+    signal: AbortSignal,
+  ): Promise<void> {
     const body = Buffer.concat(await request.toArray());
     const bearer = bearerOf(request.headers);
     const caller = await this.#callerOf(bearer);
-    trail.caller = caller ? { kind: 'member', account: caller.entry.alias } : { kind: bearer === null ? 'none' : 'foreign' };
+    trail.caller = caller
+      ? { kind: 'member', account: caller.entry.alias }
+      : { kind: bearer === null ? 'none' : 'foreign' };
     const session = header(request.headers, 'x-claude-code-session-id');
     if (session !== undefined) {
       trail.session = session;
     }
     if (!caller || !trail.inference) {
-      const { response } = await this.#send(trail, caller?.entry.alias, request, body, request.headers.authorization, signal);
+      const { response } = await this.#send(
+        trail,
+        caller?.entry.alias,
+        request,
+        body,
+        request.headers.authorization,
+        signal,
+      );
       if (caller) {
         trail.answeredBy = caller.entry.alias;
       }
@@ -690,7 +848,8 @@ class Pool {
       return;
     }
     this.#prunePins();
-    const pinned = session === undefined ? undefined : this.#pins.get(session)?.alias;
+    const pinned =
+      session === undefined ? undefined : this.#pins.get(session)?.alias;
     const attempted = new Set<string>();
     // The account this session was on: its pin, or else the account of its own login.
     const movedFrom = pinned ?? caller.entry.alias;
@@ -698,12 +857,27 @@ class Pool {
     for (;;) {
       const target = await this.#choose(session, caller, attempted);
       if (!target?.credential) {
-        await this.#answerWhenNoneIsOpen(request, body, client, caller, rejections, trail, signal);
+        await this.#answerWhenNoneIsOpen(
+          request,
+          body,
+          client,
+          caller,
+          rejections,
+          trail,
+          signal,
+        );
         return;
       }
       const alias = target.entry.alias;
       attempted.add(alias);
-      const { response, attempt } = await this.#send(trail, alias, request, body, `Bearer ${target.credential.token}`, signal);
+      const { response, attempt } = await this.#send(
+        trail,
+        alias,
+        request,
+        body,
+        `Bearer ${target.credential.token}`,
+        signal,
+      );
       this.#observe(alias, response);
       if (isQuotaRejection(response)) {
         this.#park(alias, response, attempt);
@@ -718,14 +892,20 @@ class Pool {
           this.#log(`account ${alias}: stale (401 on its cached token)`);
           void this.#rereadNative();
         } else {
-          this.#knowledgeOf(alias).health = { state: 'broken', failedToken, checkedAt: Number.NEGATIVE_INFINITY };
+          this.#knowledgeOf(alias).health = {
+            state: 'broken',
+            failedToken,
+            checkedAt: Number.NEGATIVE_INFINITY,
+          };
           this.#log(`account ${alias}: broken (401)`);
         }
         continue;
       }
       if (movedFrom !== alias) {
         trail.moved = { from: movedFrom, to: alias };
-        this.#log(`session ${session?.slice(0, 8) ?? '(none)'} ${movedFrom} → ${alias} (${this.#why(movedFrom)})`);
+        this.#log(
+          `session ${session?.slice(0, 8) ?? '(none)'} ${movedFrom} → ${alias} (${this.#why(movedFrom)})`,
+        );
       }
       if (session !== undefined) {
         this.#pins.set(session, { alias, lastUsed: this.#options.now() });
@@ -755,13 +935,26 @@ class Pool {
   ): Promise<void> {
     const until = (member: Member) => {
       const health = this.#healthOf(member.entry.alias);
-      return health.state === 'parked' ? health.until : Number.POSITIVE_INFINITY;
+      return health.state === 'parked'
+        ? health.until
+        : Number.POSITIVE_INFINITY;
     };
     const soonest = this.#members
-      .filter((member) => member.credential !== null && until(member) !== Number.POSITIVE_INFINITY)
+      .filter(
+        (member) =>
+          member.credential !== null &&
+          until(member) !== Number.POSITIVE_INFINITY,
+      )
       .toSorted((left, right) => until(left) - until(right))[0];
     if (!soonest?.credential) {
-      const { response } = await this.#send(trail, caller.entry.alias, request, body, request.headers.authorization, signal);
+      const { response } = await this.#send(
+        trail,
+        caller.entry.alias,
+        request,
+        body,
+        request.headers.authorization,
+        signal,
+      );
       trail.answeredBy = caller.entry.alias;
       await this.#relay(response, client);
       return;
@@ -773,7 +966,14 @@ class Pool {
       this.#replay(rejection, client);
       return;
     }
-    const { response, attempt } = await this.#send(trail, alias, request, body, `Bearer ${soonest.credential.token}`, signal);
+    const { response, attempt } = await this.#send(
+      trail,
+      alias,
+      request,
+      body,
+      `Bearer ${soonest.credential.token}`,
+      signal,
+    );
     this.#observe(alias, response);
     if (isQuotaRejection(response)) {
       this.#park(alias, response, attempt);
@@ -781,21 +981,31 @@ class Pool {
     await this.#relay(response, client);
   }
 
-  async status() {
+  async status(): Promise<PoolStatus> {
     await Promise.all(this.#members.map((member) => this.#recover(member)));
     this.#prunePins();
-    const iso = (time: number | undefined) => (time === undefined ? null : new Date(time).toISOString());
-    const view = (entry: AccountEntry, list: 'rotation' | 'excluded') => {
+    const iso = (time: number | undefined) =>
+      time === undefined ? null : new Date(time).toISOString();
+    const view = (
+      entry: AccountEntry,
+      list: 'rotation' | 'excluded',
+    ): PoolStatus['accounts'][number] => {
       const known = this.#knowledgeOf(entry.alias);
       const health = this.#healthOf(entry.alias);
-      return {
+      const listed = {
         alias: entry.alias,
         list,
-        state: health.state,
-        ...(health.state === 'parked' ? { parkedUntil: iso(health.until), claim: health.claim } : {}),
         sevenDayReset: iso(known.sevenDayReset),
         fiveHourReset: iso(known.fiveHourReset),
       };
+      return health.state === 'parked'
+        ? {
+            ...listed,
+            state: health.state,
+            parkedUntil: new Date(health.until).toISOString(),
+            claim: health.claim,
+          }
+        : { ...listed, state: health.state };
     };
     return {
       accounts: [
@@ -807,7 +1017,33 @@ class Pool {
   }
 }
 
-export type PoolStatus = Awaited<ReturnType<Pool['status']>>;
+const resetTime = z.iso.datetime().nullable();
+const listedAccount = {
+  alias: z.string(),
+  list: z.enum(['rotation', 'excluded']),
+  sevenDayReset: resetTime,
+  fiveHourReset: resetTime,
+};
+
+/** The body of GET /_pool/status; the CLI and the menu parse it with this schema. */
+export const poolStatus = z.strictObject({
+  accounts: z.array(
+    z.discriminatedUnion('state', [
+      z.strictObject({
+        ...listedAccount,
+        state: z.literal('parked'),
+        parkedUntil: z.iso.datetime(),
+        claim: z.string(),
+      }),
+      z.strictObject({
+        ...listedAccount,
+        state: z.enum(['ok', 'broken', 'stale']),
+      }),
+    ]),
+  ),
+  pinnedSessions: z.int().min(0),
+});
+export type PoolStatus = z.infer<typeof poolStatus>;
 
 export async function startPool(options: PoolOptions): Promise<PoolHandle> {
   await using resources = new AsyncDisposableStack();
@@ -831,18 +1067,21 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
         await pool.load(await readConfig(options.configPath));
         log('config: reloaded');
       } catch (error) {
-        log(`config: kept the previous accounts (${(error as Error).message})`);
+        log(`config: kept the previous accounts (${messageOf(error)})`);
       }
     });
   };
   // The directory, not the file: an atomic write replaces the file, and a watch on the old file sees nothing after it.
   // The filter on the config's name keeps the pool's own state.json writes from reloading the config.
-  const watcher: FSWatcher = watch(dirname(options.configPath), (_event, file) => {
-    if (file === basename(options.configPath)) {
-      clearTimeout(debounce);
-      debounce = setTimeout(reload, 50);
-    }
-  });
+  const watcher: FSWatcher = watch(
+    dirname(options.configPath),
+    (_event, file) => {
+      if (file === basename(options.configPath)) {
+        clearTimeout(debounce);
+        debounce = setTimeout(reload, 50);
+      }
+    },
+  );
   resources.defer(async () => {
     watcher.close();
     clearTimeout(debounce);
@@ -874,14 +1113,26 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
     const closed = server[Symbol.asyncDispose]();
     server.closeIdleConnections();
     if (inFlight.size > 0) {
-      log(`stop: ${inFlight.size} request(s) in flight; waiting up to ${options.stopGrace / 1000} s`);
+      log(
+        `stop: ${inFlight.size} request(s) in flight; waiting up to ${options.stopGrace / 1000} s`,
+      );
       const grace = new AbortController();
       const finished = await Promise.race([
         allFinished.promise.then(() => true),
-        delay(options.stopGrace, false, { signal: grace.signal }).catch(() => false),
+        delay(options.stopGrace, false, { signal: grace.signal }).catch(
+          (error: unknown) => {
+            // The abort below ends the timer once every request finished; any other failure is real.
+            if (grace.signal.aborted) return false;
+            throw error;
+          },
+        ),
       ]);
       grace.abort();
-      log(finished ? 'stop: every request finished' : `stop: cut ${inFlight.size} request(s) at the grace limit`);
+      log(
+        finished
+          ? 'stop: every request finished'
+          : `stop: cut ${inFlight.size} request(s) at the grace limit`,
+      );
     }
     server.closeAllConnections();
     await closed;
@@ -893,5 +1144,9 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
 
   const owned = resources.move();
   const close = () => owned.disposeAsync();
-  return { origin: `http://127.0.0.1:${address.port}`, close, [Symbol.asyncDispose]: close };
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    close,
+    [Symbol.asyncDispose]: close,
+  };
 }
