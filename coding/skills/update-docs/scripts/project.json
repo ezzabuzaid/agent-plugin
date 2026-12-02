@@ -6,7 +6,7 @@
   "tags": ["scope:tools"],
   "targets": {
     "install": {
-      "command": "npm ci --no-audit --no-fund",
+      "command": "npm ci --include=dev --no-audit --no-fund",
       "options": {
         "cwd": "{projectRoot}"
       },
