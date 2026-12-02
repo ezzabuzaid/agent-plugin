@@ -1,15 +1,13 @@
 {
-  "name": "compile-guard-hook",
+  "name": "compile-guard",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test": "node --test --no-warnings compile-guard.test.ts"
+  "dependencies": {
+    "@deepagents/trajectory": "7.96.1"
   },
   "devDependencies": {
-    "@zukhruf/fs": "^0.8.22",
-    "typescript": "^7.0.2"
-  },
-  "dependencies": {
-    "@deepagents/trajectory": "7.58.1"
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.300"
   }
 }

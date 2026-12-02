@@ -1,0 +1,7 @@
+{
+  "name": "compile-guard",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "hooks/compile-guard",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

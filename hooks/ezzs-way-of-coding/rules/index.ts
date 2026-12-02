@@ -16,7 +16,7 @@ async function load<M>(
     return await importModule();
   } catch (error) {
     process.stderr.write(
-      `ezzs-way-of-coding: rules/${file} failed to load, its rules are off: ${error instanceof Error ? error.message : String(error)}\n`,
+      `ezzs-way-of-coding: rules/${file} failed to load, its rules are off: ${Error.isError(error) ? error.message : String(error)}\n`,
     );
     return undefined;
   }

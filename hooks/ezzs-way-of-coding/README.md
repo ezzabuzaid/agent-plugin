@@ -4,8 +4,8 @@ This is Ezz's global Claude Code application of
 `@deepagents/experimental/coding-agent-reminders`. Claude Code executes
 `hook.ts` directly with Node — wired by absolute path in
 `~/.claude/settings.json` — backed by the package version pinned in
-`package.json` and installed in this directory. It has no runtime dependency on a
-project checkout.
+`package.json`. It is a workspace of agent-plugin, so the root `npm install`
+installs that version. It has no runtime dependency on a project checkout.
 
 Per-turn session harvesting and the coding defaults also live in this rule
 set, so no separate `~/.claude/hooks/session-harvest.sh` copy is required. The
@@ -47,8 +47,8 @@ before).
 printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"Build a custom executor."}' \
   | node hook.ts
 
-npm test
-npm run typecheck
+npx nx run ezzs-way-of-coding:test
+npx nx run ezzs-way-of-coding:typecheck
 ```
 
 Every session on the machine runs `hook.ts`, so one broken rule file must not
@@ -61,7 +61,9 @@ module imports (for example `verification.ts`, which `stop.ts` imports) also
 turns off the modules that import it. Keep the order of the guards in
 `rules/index.ts`: the first guard that refuses a call gives the reason.
 
-Node strips the types when it runs `hook.ts` and the tests, and checks none of them. `npm run typecheck` is the only type check: run it with `npm test` after each change.
+Node strips the types when it runs `hook.ts` and the tests, and checks none of them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
+
+`hook.ts` imports `startup.ts` first. It checks the one key of `process.env` that the hook reads, `CLAUDE_CODE_ENTRYPOINT`, with a zod schema; the rules read that value from the input, so a test can state it.
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill

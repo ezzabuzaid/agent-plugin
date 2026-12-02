@@ -22,16 +22,20 @@ The hook fails open: when it cannot run, it writes the error to stderr and lets 
 
 ## Install
 
-The hook reads transcripts through `@deepagents/trajectory`, pinned in `package.json`, so install it first, and again after a pin change; without it the hook cannot load and guards nothing:
-
-```
-npm install --prefix hooks/compile-guard
-```
+The hook reads transcripts through `@deepagents/trajectory`, pinned in `package.json`. It is a workspace of agent-plugin, so the root `npm install` installs it; run it again after a pin change. Without it the hook cannot load and guards nothing.
 
 Then add this to `~/.claude/settings.json`, with your own path, once for `Stop` and once for `SubagentStop`:
 
 ```json
-{ "hooks": [{ "type": "command", "command": "node <repo>/hooks/compile-guard/compile-guard.ts", "timeout": 60 }] }
+{
+  "hooks": [
+    {
+      "type": "command",
+      "command": "node <repo>/hooks/compile-guard/compile-guard.ts",
+      "timeout": 60
+    }
+  ]
+}
 ```
 
 Then mark each shared checkout in its own `.claude/settings.json`:
@@ -45,8 +49,7 @@ A session reads its settings when it starts.
 ## Test
 
 ```
-npm install --prefix hooks/compile-guard
-npm test --prefix hooks/compile-guard
+npx nx run compile-guard:test
 ```
 
-The tests use the `tsc` of this folder's `typescript` dev dependency. Set `COMPILE_GUARD_SCRIPT` to run the suite against a scratch copy of the hook.
+The tests use the `tsc` of the workspace root. Set `COMPILE_GUARD_SCRIPT` to run the suite against a scratch copy of the hook.

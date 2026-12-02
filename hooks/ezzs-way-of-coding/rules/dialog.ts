@@ -14,7 +14,8 @@ function longerThan(value: unknown, limit: number): boolean {
 
 function overLimit(question: unknown): boolean {
   if (typeof question !== 'object' || question === null) return false;
-  if ('question' in question && longerThan(question.question, QUESTION_LIMIT)) return true;
+  if ('question' in question && longerThan(question.question, QUESTION_LIMIT))
+    return true;
   const options = 'options' in question ? question.options : undefined;
   return (
     Array.isArray(options) &&
@@ -35,7 +36,11 @@ export const dialogGuards: GuardRule[] = [
     when: (input) => {
       try {
         const questions = input.tool_input?.questions;
-        return input.tool_name === 'AskUserQuestion' && Array.isArray(questions) && questions.some(overLimit);
+        return (
+          input.tool_name === 'AskUserQuestion' &&
+          Array.isArray(questions) &&
+          questions.some(overLimit)
+        );
       } catch {
         return false;
       }

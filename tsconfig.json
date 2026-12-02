@@ -29,6 +29,15 @@
     },
     {
       "path": "./skills/memory-curator"
+    },
+    {
+      "path": "./hooks/shell-guard"
+    },
+    {
+      "path": "./hooks/compile-guard"
+    },
+    {
+      "path": "./hooks/ezzs-way-of-coding"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import {
-  always,
   type ReminderRule,
+  always,
 } from '@deepagents/experimental/coding-agent-reminders';
 
 export const scopeRules: ReminderRule[] = [

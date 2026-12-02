@@ -1,4 +1,3 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync } from 'node:fs';
@@ -6,10 +5,12 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
 
 // GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
 const SCRIPT =
-  process.env.GIT_GUARD_SCRIPT ?? new URL('./block-git-mutation.ts', import.meta.url).pathname;
+  process.env.GIT_GUARD_SCRIPT ??
+  new URL('./block-git-mutation.ts', import.meta.url).pathname;
 
 // Claude Code sends the session's working directory as `cwd` with every call.
 function runHook(command: string, cwd = process.cwd()) {
@@ -33,7 +34,12 @@ function assertBlocked(command: string, subcommand: string, reason?: RegExp) {
     output.hookSpecificOutput.permissionDecisionReason,
     new RegExp(`Blocked git ${subcommand}\\b`),
   );
-  if (reason) assert.match(output.hookSpecificOutput.permissionDecisionReason, reason, command);
+  if (reason)
+    assert.match(
+      output.hookSpecificOutput.permissionDecisionReason,
+      reason,
+      command,
+    );
 }
 
 const WHOLE_INDEX = /A commit without paths, or with -a or -i/;
@@ -52,19 +58,36 @@ test('checks a Monitor command as it checks a Bash command, and leaves other too
       encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
-    return result.stdout ? JSON.parse(result.stdout).hookSpecificOutput : undefined;
+    return result.stdout
+      ? JSON.parse(result.stdout).hookSpecificOutput
+      : undefined;
   };
-  const monitor = (command: string) => decide('Monitor', { description: 'deploy', timeout_ms: 300000, command });
-  assert.match(monitor('git reset --hard')?.permissionDecisionReason ?? '', /Blocked git reset/);
-  assert.match(monitor('while true; do status=$(curl -s x); sleep 30; done')?.permissionDecisionReason ?? '', /zsh keeps `status`/);
-  assert.equal(monitor('while kill -0 123 2>/dev/null; do sleep 5; done; echo done'), undefined);
-  assert.equal(decide('Read', { file_path: '/tmp/git reset --hard' }), undefined);
+  const monitor = (command: string) =>
+    decide('Monitor', { description: 'deploy', timeout_ms: 300000, command });
+  assert.match(
+    monitor('git reset --hard')?.permissionDecisionReason ?? '',
+    /Blocked git reset/,
+  );
+  assert.match(
+    monitor('while true; do status=$(curl -s x); sleep 30; done')
+      ?.permissionDecisionReason ?? '',
+    /zsh keeps `status`/,
+  );
+  assert.equal(
+    monitor('while kill -0 123 2>/dev/null; do sleep 5; done; echo done'),
+    undefined,
+  );
+  assert.equal(
+    decide('Read', { file_path: '/tmp/git reset --hard' }),
+    undefined,
+  );
 });
 
 test('hands the cwd of its input to the shell checks, so a relative link lands where the session runs', () => {
   const command = 'ln -s ../../packages/pipes node_modules/@zukhruf/pipes';
   assert.match(
-    runHook(command, '/Users/me/code/mutex')?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    runHook(command, '/Users/me/code/mutex')?.hookSpecificOutput
+      ?.permissionDecisionReason ?? '',
     /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules\/@zukhruf; /,
   );
   assert.equal(runHook(command, '/private/tmp/x'), null);
@@ -96,7 +119,11 @@ test('blocks a commit that takes the whole shared index', () => {
   assertBlocked('git commit --all -m x -- a.ts', 'commit', WHOLE_INDEX);
   assertBlocked('git commit -i -m x -- a.ts', 'commit', WHOLE_INDEX);
   assertBlocked('git commit --include -m x -- a.ts', 'commit', WHOLE_INDEX);
-  assertBlocked('GIT_INDEX_FILE=.git/index git commit -m x', 'commit', WHOLE_INDEX);
+  assertBlocked(
+    'GIT_INDEX_FILE=.git/index git commit -m x',
+    'commit',
+    WHOLE_INDEX,
+  );
   assertBlocked('git commit --amend -m x -- a.ts', 'commit', GUARD);
 });
 
@@ -111,40 +138,100 @@ test('allows a commit from a private index and a commit dry run', () => {
 test('blocks staging in the shared index that the same command does not commit', () => {
   assertBlocked('git add a.ts', 'add', SHARED_INDEX);
   assertBlocked('git add -A && git commit -m x', 'add', SHARED_INDEX);
-  assertBlocked('git add -A && git commit --only -m x -- a.ts', 'add', SHARED_INDEX);
-  assertBlocked('git add a.ts b.ts && git commit --only -m x -- a.ts', 'add', SHARED_INDEX);
-  assertBlocked('git commit --only -m x -- a.ts && git add a.ts', 'add', SHARED_INDEX);
-  assertBlocked('git add a.ts && git commit -m x -- a.ts.bak', 'add', SHARED_INDEX);
-  assertBlocked('git add a.ts && GIT_INDEX_FILE=/tmp/i git commit -m x -- a.ts', 'add', SHARED_INDEX);
-  assertBlocked('git add a.ts && git commit --dry-run -- a.ts', 'add', SHARED_INDEX);
+  assertBlocked(
+    'git add -A && git commit --only -m x -- a.ts',
+    'add',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git add a.ts b.ts && git commit --only -m x -- a.ts',
+    'add',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git commit --only -m x -- a.ts && git add a.ts',
+    'add',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git add a.ts && git commit -m x -- a.ts.bak',
+    'add',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git add a.ts && GIT_INDEX_FILE=/tmp/i git commit -m x -- a.ts',
+    'add',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git add a.ts && git commit --dry-run -- a.ts',
+    'add',
+    SHARED_INDEX,
+  );
   assertBlocked('git add a.ts && git commit -a -m x', 'add', SHARED_INDEX);
   assertBlocked('GIT_INDEX_FILE=.git/index git add a.ts', 'add', SHARED_INDEX);
-  assertBlocked('export GIT_INDEX_FILE=/tmp/i; unset GIT_INDEX_FILE; git add a.ts', 'add', SHARED_INDEX);
+  assertBlocked(
+    'export GIT_INDEX_FILE=/tmp/i; unset GIT_INDEX_FILE; git add a.ts',
+    'add',
+    SHARED_INDEX,
+  );
   assertBlocked('git rm old.ts', 'rm', SHARED_INDEX);
   assertBlocked('git mv a.ts b.ts', 'mv', SHARED_INDEX);
   assertBlocked('git apply --cached mine.patch', 'apply', SHARED_INDEX);
   // --3way implies --index unless --cached is given (git-apply(1)), so it stages (#6370).
   assertBlocked('git apply --3way mine.patch', 'apply', SHARED_INDEX);
-  assertBlocked('git apply -3 --exclude=package-lock.json mine.patch', 'apply', SHARED_INDEX);
-  assertBlocked('git diff --cached -- a.ts | git apply --cached', 'apply', SHARED_INDEX);
-  assertBlocked('git diff -R -- a.ts | git apply --cached', 'apply', SHARED_INDEX);
-  assertBlocked('git diff --cached -R -- a.ts | git apply --cached other.patch', 'apply', SHARED_INDEX);
-  assertBlocked('git update-index --cacheinfo 100644,abc,a.ts', 'update-index', SHARED_INDEX);
-  assertBlocked(`python3 -c "import subprocess; subprocess.run(['git', 'update-index', '--cacheinfo', f'100644,{b},a.ts'])"`, 'update-index', SHARED_INDEX);
+  assertBlocked(
+    'git apply -3 --exclude=package-lock.json mine.patch',
+    'apply',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git diff --cached -- a.ts | git apply --cached',
+    'apply',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git diff -R -- a.ts | git apply --cached',
+    'apply',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git diff --cached -R -- a.ts | git apply --cached other.patch',
+    'apply',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    'git update-index --cacheinfo 100644,abc,a.ts',
+    'update-index',
+    SHARED_INDEX,
+  );
+  assertBlocked(
+    `python3 -c "import subprocess; subprocess.run(['git', 'update-index', '--cacheinfo', f'100644,{b},a.ts'])"`,
+    'update-index',
+    SHARED_INDEX,
+  );
 });
 
 test('allows staging that the same command commits, staging in a private index, and the resync of the shared index', () => {
   assertAllowed('git add -- new.ts && git commit --only -m x -- new.ts');
-  assertAllowed('git add -- a.ts > /dev/null && git commit --only -m x -- a.ts 2>&1 | tail -1');
+  assertAllowed(
+    'git add -- a.ts > /dev/null && git commit --only -m x -- a.ts 2>&1 | tail -1',
+  );
   assertAllowed('git add src/a.ts && git commit -m x -- src');
   assertAllowed('git add src/a.ts && git commit -m x -- src/');
   assertAllowed('git add -A -- . && git commit -m base -- .');
   assertAllowed('git add src/a.ts && git commit -m x -- .');
-  assertAllowed('mv a.ts b.ts && git add -- a.ts b.ts && git commit --only -m x -- a.ts b.ts');
+  assertAllowed(
+    'mv a.ts b.ts && git add -- a.ts b.ts && git commit --only -m x -- a.ts b.ts',
+  );
   assertAllowed('git mv a.ts b.ts && git commit -m x -- a.ts b.ts');
-  assertAllowed('GIT_INDEX_FILE=$I git add a.ts && GIT_INDEX_FILE=$I git apply --cached mine.patch');
+  assertAllowed(
+    'GIT_INDEX_FILE=$I git add a.ts && GIT_INDEX_FILE=$I git apply --cached mine.patch',
+  );
   assertAllowed('export GIT_INDEX_FILE=/tmp/scratch/index; git add a.ts');
-  assertAllowed('git diff --cached -R --binary -- a.ts b.ts | git apply --cached');
+  assertAllowed(
+    'git diff --cached -R --binary -- a.ts b.ts | git apply --cached',
+  );
   assertAllowed('git apply --cached --check mine.patch');
   assertAllowed('GIT_INDEX_FILE=$I git apply --3way mine.patch');
   assertAllowed('git apply mine.patch');
@@ -152,36 +239,108 @@ test('allows staging that the same command commits, staging in a private index, 
 });
 
 test('allows a staging dry run, and reads a heredoc body as commands only when a shell runs it', () => {
-  assertAllowed('git add -n src && git rm -q --cached --dry-run a.ts && git mv -n a.ts b.ts');
+  assertAllowed(
+    'git add -n src && git rm -q --cached --dry-run a.ts && git mv -n a.ts b.ts',
+  );
   assertBlocked('git add -N a.ts', 'add', SHARED_INDEX);
-  assertAllowed(["cat > .husky/pre-commit <<'EOF'", 'nx run backend:build', 'git add openapi.json', 'EOF'].join('\n'));
-  assertAllowed(["git commit -F - -- a.ts <<'EOF'", 'fix: x', '', 'git reset was the cause', 'EOF'].join('\n'));
-  assertBlocked(["bash <<'EOF'", 'git reset --hard', 'EOF'].join('\n'), 'reset', GUARD);
-  assertBlocked(["/bin/sh -s <<'EOF'", 'git checkout .', 'EOF'].join('\n'), 'checkout', GUARD);
-  assertBlocked(["env FOO=1 zsh <<'EOF'", 'git rebase main', 'EOF'].join('\n'), 'rebase', GUARD);
-  assertBlocked(["ssh host <<'EOF'", 'git stash', 'EOF'].join('\n'), 'stash', GUARD);
+  assertAllowed(
+    [
+      "cat > .husky/pre-commit <<'EOF'",
+      'nx run backend:build',
+      'git add openapi.json',
+      'EOF',
+    ].join('\n'),
+  );
+  assertAllowed(
+    [
+      "git commit -F - -- a.ts <<'EOF'",
+      'fix: x',
+      '',
+      'git reset was the cause',
+      'EOF',
+    ].join('\n'),
+  );
+  assertBlocked(
+    ["bash <<'EOF'", 'git reset --hard', 'EOF'].join('\n'),
+    'reset',
+    GUARD,
+  );
+  assertBlocked(
+    ["/bin/sh -s <<'EOF'", 'git checkout .', 'EOF'].join('\n'),
+    'checkout',
+    GUARD,
+  );
+  assertBlocked(
+    ["env FOO=1 zsh <<'EOF'", 'git rebase main', 'EOF'].join('\n'),
+    'rebase',
+    GUARD,
+  );
+  assertBlocked(
+    ["ssh host <<'EOF'", 'git stash', 'EOF'].join('\n'),
+    'stash',
+    GUARD,
+  );
 });
 
-test('blocks a clone of a local checkout and allows a remote or bare repository', async () => {
+test('blocks a clone of a local checkout and allows a remote or bare repository', async (t) => {
   using folder = new TemporaryFiles().directorySync('git-guard-clone-');
   const dir = folder.path;
   assert.equal(spawnSync('git', ['init', '-q', join(dir, 'work')]).status, 0);
-  assert.equal(spawnSync('git', ['init', '-q', '--bare', join(dir, 'remote.git')]).status, 0);
-  const clone = (command: string, cwd = dir) => runHook(command, cwd)?.hookSpecificOutput;
-  for (const command of [`git clone ${join(dir, 'work')} /tmp/copy`, 'git clone --no-local -b main ./work copy', `git clone file://${join(dir, 'work')} copy`]) {
-    assert.match(clone(command)?.permissionDecisionReason ?? '', CHECKOUT_CLONE, command);
-  }
-  assert.match(clone('git clone . /tmp/copy', join(dir, 'work'))?.permissionDecisionReason ?? '', CHECKOUT_CLONE);
-  for (const command of [`git clone ${join(dir, 'remote.git')} work2`, 'git clone $SRC copy', 'git clone https://github.com/x/y.git', 'git clone ssh://host/x.git', 'git clone --depth 1 git@github.com:x/y.git /tmp/y']) {
-    assert.equal(clone(command), undefined, command);
-  }
+  assert.equal(
+    spawnSync('git', ['init', '-q', '--bare', join(dir, 'remote.git')]).status,
+    0,
+  );
+  const clone = (command: string, cwd = dir) =>
+    runHook(command, cwd)?.hookSpecificOutput;
+  await test.each(
+    [
+      `git clone ${join(dir, 'work')} /tmp/copy`,
+      'git clone --no-local -b main ./work copy',
+      `git clone file://${join(dir, 'work')} copy`,
+    ],
+    (command) =>
+      t.test(command, () => {
+        assert.match(
+          clone(command)?.permissionDecisionReason ?? '',
+          CHECKOUT_CLONE,
+        );
+      }),
+  );
+  assert.match(
+    clone('git clone . /tmp/copy', join(dir, 'work'))
+      ?.permissionDecisionReason ?? '',
+    CHECKOUT_CLONE,
+  );
+  await test.each(
+    [
+      `git clone ${join(dir, 'remote.git')} work2`,
+      'git clone $SRC copy',
+      'git clone https://github.com/x/y.git',
+      'git clone ssh://host/x.git',
+      'git clone --depth 1 git@github.com:x/y.git /tmp/y',
+    ],
+    (command) =>
+      t.test(command, () => {
+        assert.equal(clone(command), undefined);
+      }),
+  );
 });
 
 test('allows a clone by URL from a folder that is not a repository, even of a repository checked out elsewhere', () => {
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']).status, 0);
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/JanuaryLabs/zukhruf.git',
+    ]).status,
+    0,
+  );
   const command = `git clone https://github.com/JanuaryLabs/zukhruf.git ${join(dir.path, 'copy')}`;
   assert.equal(runHook(command, dir.path), null, command);
 });
@@ -190,8 +349,23 @@ test('allows a clone by URL of another repository from inside a checkout', () =>
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']).status, 0);
-  for (const url of ['https://github.com/JanuaryLabs/other.git', 'https://gitlab.com/JanuaryLabs/zukhruf.git', 'git@github.com:JanuaryLabs/zukhruf-docs.git', 'https://github.com/JanuaryLabs/zuk.git']) {
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/JanuaryLabs/zukhruf.git',
+    ]).status,
+    0,
+  );
+  for (const url of [
+    'https://github.com/JanuaryLabs/other.git',
+    'https://gitlab.com/JanuaryLabs/zukhruf.git',
+    'git@github.com:JanuaryLabs/zukhruf-docs.git',
+    'https://github.com/JanuaryLabs/zuk.git',
+  ]) {
     const command = `git clone ${url} ${join(dir.path, 'copy')}`;
     assert.equal(runHook(command, work), null, command);
   }
@@ -203,9 +377,20 @@ test('blocks a clone by URL of the repository checked out at the session cwd, an
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']).status, 0);
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/JanuaryLabs/zukhruf.git',
+    ]).status,
+    0,
+  );
   const command = `git clone --quiet --reference ${work} https://github.com/JanuaryLabs/zukhruf.git ${join(dir.path, 'scratch')}`;
-  const reason = runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+  const reason =
+    runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '';
   assert.match(reason, CHECKOUT_CLONE, command);
   assert.match(reason, /Every session shares one checkout/);
   assert.match(reason, /Build and test in the checkout/);
@@ -216,21 +401,50 @@ test('blocks a clone by URL of the repository checked out at the session cwd, an
 
 test('blocks a clone by URL of the checked-out repository in its https, ssh and scp spellings, with or without .git and in any case', () => {
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
-  const pairs = [
-    ['https://github.com/JanuaryLabs/zukhruf.git', 'git@github.com:JanuaryLabs/zukhruf.git'],
-    ['https://github.com/JanuaryLabs/zukhruf.git', 'git@github.com:JanuaryLabs/zukhruf'],
-    ['https://github.com/JanuaryLabs/zukhruf.git', 'ssh://git@github.com/JanuaryLabs/zukhruf'],
-    ['https://github.com/JanuaryLabs/zukhruf.git', 'https://github.com/JanuaryLabs/zukhruf/'],
-    ['https://github.com/JanuaryLabs/zukhruf.git', 'https://GitHub.com/januarylabs/Zukhruf.GIT'],
-    ['git@github.com:JanuaryLabs/zukhruf.git', 'https://github.com/JanuaryLabs/zukhruf'],
-    ['ssh://git@github.com:22/JanuaryLabs/zukhruf', 'https://github.com/JanuaryLabs/zukhruf.git'],
+  const pairs: [string, string][] = [
+    [
+      'https://github.com/JanuaryLabs/zukhruf.git',
+      'git@github.com:JanuaryLabs/zukhruf.git',
+    ],
+    [
+      'https://github.com/JanuaryLabs/zukhruf.git',
+      'git@github.com:JanuaryLabs/zukhruf',
+    ],
+    [
+      'https://github.com/JanuaryLabs/zukhruf.git',
+      'ssh://git@github.com/JanuaryLabs/zukhruf',
+    ],
+    [
+      'https://github.com/JanuaryLabs/zukhruf.git',
+      'https://github.com/JanuaryLabs/zukhruf/',
+    ],
+    [
+      'https://github.com/JanuaryLabs/zukhruf.git',
+      'https://GitHub.com/januarylabs/Zukhruf.GIT',
+    ],
+    [
+      'git@github.com:JanuaryLabs/zukhruf.git',
+      'https://github.com/JanuaryLabs/zukhruf',
+    ],
+    [
+      'ssh://git@github.com:22/JanuaryLabs/zukhruf',
+      'https://github.com/JanuaryLabs/zukhruf.git',
+    ],
   ];
   for (const [at, [origin, url]] of pairs.entries()) {
     const work = join(dir.path, `work-${at}`);
     assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-    assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', origin]).status, 0);
+    assert.equal(
+      spawnSync('git', ['-C', work, 'remote', 'add', 'origin', origin]).status,
+      0,
+    );
     const command = `git clone ${url} ${join(dir.path, 'copy')}`;
-    assert.match(runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '', CHECKOUT_CLONE, `origin ${origin}: ${command}`);
+    assert.match(
+      runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ??
+        '',
+      CHECKOUT_CLONE,
+      `origin ${origin}: ${command}`,
+    );
   }
 });
 
@@ -238,40 +452,87 @@ test('blocks a clone by URL of the repository that a remote other than origin na
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', 'https://github.com/me/zukhruf.git']).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'upstream', 'git@github.com:JanuaryLabs/zukhruf.git']).status, 0);
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/me/zukhruf.git',
+    ]).status,
+    0,
+  );
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'upstream',
+      'git@github.com:JanuaryLabs/zukhruf.git',
+    ]).status,
+    0,
+  );
   const command = `git clone https://github.com/JanuaryLabs/zukhruf ${join(dir.path, 'copy')}`;
-  assert.match(runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '', CHECKOUT_CLONE, command);
+  assert.match(
+    runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    CHECKOUT_CLONE,
+    command,
+  );
 });
 
 test('blocks a clone by URL from a folder inside the checkout', () => {
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']).status, 0);
+  assert.equal(
+    spawnSync('git', [
+      '-C',
+      work,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/JanuaryLabs/zukhruf.git',
+    ]).status,
+    0,
+  );
   const packages = join(work, 'packages', 'mutex');
   mkdirSync(packages, { recursive: true });
   const command = `git clone https://github.com/JanuaryLabs/zukhruf.git ${join(dir.path, 'copy')}`;
-  assert.match(runHook(command, packages)?.hookSpecificOutput?.permissionDecisionReason ?? '', CHECKOUT_CLONE, command);
+  assert.match(
+    runHook(command, packages)?.hookSpecificOutput?.permissionDecisionReason ??
+      '',
+    CHECKOUT_CLONE,
+    command,
+  );
 });
 
 // --shared takes no path: it shares the objects of the clone source, which the local-folder check reads.
-test('blocks a clone that borrows the objects of a checkout through --reference, whatever its URL, and allows a bare reference', () => {
+test('blocks a clone that borrows the objects of a checkout through --reference, whatever its URL, and allows a bare reference', async (t) => {
   using dir = new TemporaryFiles().directorySync('git-guard-url-clone-');
   const work = join(dir.path, 'work');
   const bare = join(dir.path, 'cache.git');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
   assert.equal(spawnSync('git', ['init', '-q', '--bare', bare]).status, 0);
   const copy = join(dir.path, 'copy');
-  for (const command of [
-    `git clone --reference ${work} https://github.com/x/unrelated.git ${copy}`,
-    `git clone --reference=${work} https://github.com/x/unrelated.git ${copy}`,
-    `git clone --reference-if-able ${work} git@github.com:x/unrelated.git ${copy}`,
-    `git clone --dissociate --reference-if-able=${work} https://github.com/x/unrelated.git ${copy}`,
-    `git clone --shared ${work} ${copy}`,
-  ]) {
-    assert.match(runHook(command, dir.path)?.hookSpecificOutput?.permissionDecisionReason ?? '', CHECKOUT_CLONE, command);
-  }
+  await test.each(
+    [
+      `git clone --reference ${work} https://github.com/x/unrelated.git ${copy}`,
+      `git clone --reference=${work} https://github.com/x/unrelated.git ${copy}`,
+      `git clone --reference-if-able ${work} git@github.com:x/unrelated.git ${copy}`,
+      `git clone --dissociate --reference-if-able=${work} https://github.com/x/unrelated.git ${copy}`,
+      `git clone --shared ${work} ${copy}`,
+    ],
+    (command) =>
+      t.test(command, () => {
+        assert.match(
+          runHook(command, dir.path)?.hookSpecificOutput
+            ?.permissionDecisionReason ?? '',
+          CHECKOUT_CLONE,
+        );
+      }),
+  );
   const command = `git clone --reference ${bare} https://github.com/x/unrelated.git ${copy}`;
   assert.equal(runHook(command, dir.path), null, command);
 });
@@ -282,7 +543,9 @@ const CLAUDE_TMP = join('/tmp', `claude-${process.getuid?.()}`);
 
 test('allows git tag in a scratchpad repo with no remote or with a bare remote in the scratchpad', () => {
   mkdirSync(CLAUDE_TMP, { recursive: true });
-  using project = new TemporaryFiles().directorySync('-git-guard-tag-', { parent: CLAUDE_TMP });
+  using project = new TemporaryFiles().directorySync('-git-guard-tag-', {
+    parent: CLAUDE_TMP,
+  });
   const pad = join(project.path, 'session', 'scratchpad');
   const lone = join(pad, 'lone');
   const work = join(pad, 'work');
@@ -290,13 +553,22 @@ test('allows git tag in a scratchpad repo with no remote or with a bare remote i
   assert.equal(spawnSync('git', ['init', '-q', lone]).status, 0);
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
   assert.equal(spawnSync('git', ['init', '-q', '--bare', bare]).status, 0);
-  assert.equal(spawnSync('git', ['-C', work, 'remote', 'add', 'origin', bare]).status, 0);
+  assert.equal(
+    spawnSync('git', ['-C', work, 'remote', 'add', 'origin', bare]).status,
+    0,
+  );
   mkdirSync(join(work, 'src'));
   const byFileUrl = join(pad, 'by-file-url');
   const byRelativePath = join(pad, 'by-relative-path');
-  for (const [repo, url] of [[byFileUrl, `file://${bare}`], [byRelativePath, '../remote.git']]) {
+  for (const [repo, url] of [
+    [byFileUrl, `file://${bare}`],
+    [byRelativePath, '../remote.git'],
+  ] satisfies [string, string][]) {
     assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
-    assert.equal(spawnSync('git', ['-C', repo, 'remote', 'add', 'origin', url]).status, 0);
+    assert.equal(
+      spawnSync('git', ['-C', repo, 'remote', 'add', 'origin', url]).status,
+      0,
+    );
   }
   using outside = new TemporaryFiles().directorySync('git-guard-tag-');
   for (const [command, cwd] of [
@@ -306,7 +578,7 @@ test('allows git tag in a scratchpad repo with no remote or with a bare remote i
     ['git tag v1', byFileUrl],
     ['git tag v1', byRelativePath],
     [`git -C ${work} tag v2`, outside.path],
-  ]) {
+  ] satisfies [string, string][]) {
     assert.equal(runHook(command, cwd), null, `${command} in ${cwd}`);
   }
 });
@@ -314,7 +586,9 @@ test('allows git tag in a scratchpad repo with no remote or with a bare remote i
 test('allows git tag in a repo under ~/.claude/scratch, also named by -C with a tilde', () => {
   const home = join(homedir(), '.claude', 'scratch');
   mkdirSync(home, { recursive: true });
-  using folder = new TemporaryFiles().directorySync('git-guard-tag-', { parent: home });
+  using folder = new TemporaryFiles().directorySync('git-guard-tag-', {
+    parent: home,
+  });
   const repo = join(folder.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
   assert.equal(runHook('git tag v1', repo), null, repo);
@@ -324,43 +598,97 @@ test('allows git tag in a repo under ~/.claude/scratch, also named by -C with a 
 
 test('blocks git tag in a scratchpad repo whose remote is a network URL, a checkout, or a bare repo outside the scratchpad', () => {
   mkdirSync(CLAUDE_TMP, { recursive: true });
-  using project = new TemporaryFiles().directorySync('-git-guard-tag-', { parent: CLAUDE_TMP });
+  using project = new TemporaryFiles().directorySync('-git-guard-tag-', {
+    parent: CLAUDE_TMP,
+  });
   using outside = new TemporaryFiles().directorySync('git-guard-tag-');
   const pad = join(project.path, 'session', 'scratchpad');
   const bare = join(pad, 'remote.git');
   const outsideBare = join(outside.path, 'remote.git');
   const checkout = join(pad, 'checkout');
-  for (const repo of [bare, outsideBare]) assert.equal(spawnSync('git', ['init', '-q', '--bare', repo]).status, 0);
+  for (const repo of [bare, outsideBare])
+    assert.equal(spawnSync('git', ['init', '-q', '--bare', repo]).status, 0);
   assert.equal(spawnSync('git', ['init', '-q', checkout]).status, 0);
   const remotes: [string, string[][]][] = [
-    ['github', [['remote', 'add', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']]],
-    ['scp', [['remote', 'add', 'origin', 'git@github.com:JanuaryLabs/zukhruf.git']]],
-    ['second', [['remote', 'add', 'origin', bare], ['remote', 'add', 'upstream', 'https://github.com/JanuaryLabs/zukhruf.git']]],
-    ['pushurl', [['remote', 'add', 'origin', bare], ['remote', 'set-url', '--push', 'origin', 'https://github.com/JanuaryLabs/zukhruf.git']]],
+    [
+      'github',
+      [
+        [
+          'remote',
+          'add',
+          'origin',
+          'https://github.com/JanuaryLabs/zukhruf.git',
+        ],
+      ],
+    ],
+    [
+      'scp',
+      [['remote', 'add', 'origin', 'git@github.com:JanuaryLabs/zukhruf.git']],
+    ],
+    [
+      'second',
+      [
+        ['remote', 'add', 'origin', bare],
+        [
+          'remote',
+          'add',
+          'upstream',
+          'https://github.com/JanuaryLabs/zukhruf.git',
+        ],
+      ],
+    ],
+    [
+      'pushurl',
+      [
+        ['remote', 'add', 'origin', bare],
+        [
+          'remote',
+          'set-url',
+          '--push',
+          'origin',
+          'https://github.com/JanuaryLabs/zukhruf.git',
+        ],
+      ],
+    ],
     ['checkout', [['remote', 'add', 'origin', checkout]]],
     ['outside', [['remote', 'add', 'origin', outsideBare]]],
   ];
   for (const [name, setup] of remotes) {
     const work = join(pad, name);
     assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-    for (const args of setup) assert.equal(spawnSync('git', ['-C', work, ...args]).status, 0);
+    for (const args of setup)
+      assert.equal(spawnSync('git', ['-C', work, ...args]).status, 0);
     // Git reads `git@github.com:…` as a host, even when a folder of that name exists.
-    if (name === 'scp') assert.equal(spawnSync('git', ['init', '-q', '--bare', join(work, 'git@github.com:JanuaryLabs', 'zukhruf.git')]).status, 0);
-    const reason = runHook('git tag v1', work)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+    if (name === 'scp')
+      assert.equal(
+        spawnSync('git', [
+          'init',
+          '-q',
+          '--bare',
+          join(work, 'git@github.com:JanuaryLabs', 'zukhruf.git'),
+        ]).status,
+        0,
+      );
+    const reason =
+      runHook('git tag v1', work)?.hookSpecificOutput
+        ?.permissionDecisionReason ?? '';
     assert.match(reason, /Blocked git tag\b/, name);
   }
 });
 
 test('blocks git tag in a repo outside the scratchpad, and on a repo that -C, GIT_DIR, cd or a script cwd names from a scratchpad', () => {
   mkdirSync(CLAUDE_TMP, { recursive: true });
-  using project = new TemporaryFiles().directorySync('-git-guard-tag-', { parent: CLAUDE_TMP });
+  using project = new TemporaryFiles().directorySync('-git-guard-tag-', {
+    parent: CLAUDE_TMP,
+  });
   using outside = new TemporaryFiles().directorySync('git-guard-tag-');
   const pad = join(project.path, 'session', 'scratchpad');
   const scratch = join(pad, 'work');
   const real = join(outside.path, 'work');
   const notScratchpad = join(project.path, 'session', 'other', 'work');
   const literalVariable = join(pad, '$REPO');
-  for (const repo of [scratch, real, notScratchpad, literalVariable]) assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+  for (const repo of [scratch, real, notScratchpad, literalVariable])
+    assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
   const link = join(pad, 'link');
   symlinkSync(real, link);
   for (const [command, cwd] of [
@@ -376,9 +704,13 @@ test('blocks git tag in a repo outside the scratchpad, and on a repo that -C, GI
     [`cd ${real} && git tag v1`, scratch],
     [`pushd ${real}; git tag v1`, scratch],
     [`cd ${real} && bash -c 'git tag v1'`, scratch],
-    [`node -e "require('child_process').execSync('git tag v1', { cwd: '${real}' })"`, scratch],
-  ]) {
-    const reason = runHook(command, cwd)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+    [
+      `node -e "require('child_process').execSync('git tag v1', { cwd: '${real}' })"`,
+      scratch,
+    ],
+  ] satisfies [string, string][]) {
+    const reason =
+      runHook(command, cwd)?.hookSpecificOutput?.permissionDecisionReason ?? '';
     assert.match(reason, /Blocked git tag\b/, `${command} in ${cwd}`);
   }
 });
@@ -511,7 +843,11 @@ test('blocks a refused git command behind a wrapper named by its path', () => {
 });
 
 test('reads a heredoc as commands when a wrapper with an option value runs a shell on it', () => {
-  assertBlocked(["env -C /tmp bash <<'EOF'", 'git reset --hard', 'EOF'].join('\n'), 'reset', GUARD);
+  assertBlocked(
+    ["env -C /tmp bash <<'EOF'", 'git reset --hard', 'EOF'].join('\n'),
+    'reset',
+    GUARD,
+  );
 });
 
 test('allows read-only git behind wrapper options, and git as an argument of the wrapped command', () => {
@@ -574,18 +910,35 @@ test('allows git stash show -p', () => {
 
 test('allows git interpret-trailers --parse, which only reads a message and prints its trailers', () => {
   assertAllowed('git interpret-trailers --parse < message.txt');
-  assertAllowed('printf "x\\n\\nCo-authored-by: a <a@b>\\n" | git interpret-trailers --parse');
+  assertAllowed(
+    'printf "x\\n\\nCo-authored-by: a <a@b>\\n" | git interpret-trailers --parse',
+  );
   assertAllowed('git interpret-trailers --parse message.txt');
 });
 
 test('blocks git interpret-trailers that writes a file or adds a trailer', () => {
-  assertBlocked('git interpret-trailers --parse --in-place message.txt', 'interpret-trailers', GUARD);
-  assertBlocked('git interpret-trailers --in-place --trailer "x: y" message.txt', 'interpret-trailers', GUARD);
-  assertBlocked('git interpret-trailers --trailer "x: y" message.txt', 'interpret-trailers', GUARD);
+  assertBlocked(
+    'git interpret-trailers --parse --in-place message.txt',
+    'interpret-trailers',
+    GUARD,
+  );
+  assertBlocked(
+    'git interpret-trailers --in-place --trailer "x: y" message.txt',
+    'interpret-trailers',
+    GUARD,
+  );
+  assertBlocked(
+    'git interpret-trailers --trailer "x: y" message.txt',
+    'interpret-trailers',
+    GUARD,
+  );
 });
 
 test('blocks the call when its input is not JSON', () => {
-  const result = spawnSync('node', [SCRIPT], { input: 'not json', encoding: 'utf8' });
+  const result = spawnSync('node', [SCRIPT], {
+    input: 'not json',
+    encoding: 'utf8',
+  });
   assert.equal(result.status, 2, result.stderr);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /could not read its input/);
@@ -594,16 +947,33 @@ test('blocks the call when its input is not JSON', () => {
 test('blocks git read-tree that would write the shared index or the working tree', () => {
   assertBlocked('git read-tree HEAD', 'read-tree');
   assertBlocked('GIT_INDEX_FILE=.git/index git read-tree HEAD', 'read-tree');
-  assertBlocked('GIT_INDEX_FILE="$PWD/.git/index" git read-tree HEAD', 'read-tree');
-  assertBlocked('GIT_INDEX_FILE=/Users/me/repo/.git/index git read-tree HEAD', 'read-tree');
-  assertBlocked('GIT_INDEX_FILE=/tmp/x/index git read-tree -u HEAD', 'read-tree');
-  assertBlocked('GIT_INDEX_FILE=/tmp/x/index git read-tree -m -u HEAD', 'read-tree');
-  assertBlocked('GIT_INDEX_FILE=/tmp/x/index git read-tree -mu HEAD', 'read-tree');
+  assertBlocked(
+    'GIT_INDEX_FILE="$PWD/.git/index" git read-tree HEAD',
+    'read-tree',
+  );
+  assertBlocked(
+    'GIT_INDEX_FILE=/Users/me/repo/.git/index git read-tree HEAD',
+    'read-tree',
+  );
+  assertBlocked(
+    'GIT_INDEX_FILE=/tmp/x/index git read-tree -u HEAD',
+    'read-tree',
+  );
+  assertBlocked(
+    'GIT_INDEX_FILE=/tmp/x/index git read-tree -m -u HEAD',
+    'read-tree',
+  );
+  assertBlocked(
+    'GIT_INDEX_FILE=/tmp/x/index git read-tree -mu HEAD',
+    'read-tree',
+  );
 });
 
 test('allows git read-tree into a private index named on the same command', () => {
   assertAllowed('GIT_INDEX_FILE=/tmp/scratch/index git read-tree HEAD');
-  assertAllowed('cd repo && GIT_INDEX_FILE="$I" git read-tree HEAD && GIT_INDEX_FILE="$I" git apply --cached my.patch');
+  assertAllowed(
+    'cd repo && GIT_INDEX_FILE="$I" git read-tree HEAD && GIT_INDEX_FILE="$I" git apply --cached my.patch',
+  );
 });
 
 test('blocks a commit or push that skips the repo hooks', () => {
@@ -611,72 +981,148 @@ test('blocks a commit or push that skips the repo hooks', () => {
   assertBlocked('git commit -n -m x -- a.ts', 'commit');
   assertBlocked('git commit -nm x -- a.ts', 'commit');
   assertBlocked('git commit --no-v -m x -- a.ts', 'commit');
-  assertBlocked('git add a.ts && git commit -m "fix" --no-verify -- a.ts', 'commit');
+  assertBlocked(
+    'git add a.ts && git commit -m "fix" --no-verify -- a.ts',
+    'commit',
+  );
   assertBlocked('git push --no-verify origin main', 'push');
 });
 
 test('allows a push dry run and a message that only mentions the flag', () => {
   assertAllowed('git push -n origin main');
   assertAllowed('git commit -mn -- a.ts');
-  assertAllowed('git commit -m "explain why -n and --no-verify are blocked" -- a.ts');
+  assertAllowed(
+    'git commit -m "explain why -n and --no-verify are blocked" -- a.ts',
+  );
 });
 
 test('allows --no-verify on a commit dry run, which runs no hook', () => {
   assertAllowed('git commit --dry-run --no-verify -- a.ts');
   assertAllowed('git commit --dry --no-verify');
-  assertAllowed('git commit --dry-run --porcelain --no-verify --pathspec-from-file=paths.txt');
+  assertAllowed(
+    'git commit --dry-run --porcelain --no-verify --pathspec-from-file=paths.txt',
+  );
   assertBlocked('git commit --no-verify -m x -- --dry-run', 'commit');
 });
 
 test('blocks git that a script runs where the Bash command does not show it', () => {
-  assertBlocked(`node -e "require('node:child_process').execSync('git reset --hard')"`, 'reset');
-  assertBlocked(`node --input-type=module --eval "import { execFileSync } from 'node:child_process'; execFileSync('git', ['rebase', 'main'])"`, 'rebase');
-  assertBlocked(`python3 -c "import subprocess; subprocess.run(['git', 'checkout', '.'])"`, 'checkout');
+  assertBlocked(
+    `node -e "require('node:child_process').execSync('git reset --hard')"`,
+    'reset',
+  );
+  assertBlocked(
+    `node --input-type=module --eval "import { execFileSync } from 'node:child_process'; execFileSync('git', ['rebase', 'main'])"`,
+    'rebase',
+  );
+  assertBlocked(
+    `python3 -c "import subprocess; subprocess.run(['git', 'checkout', '.'])"`,
+    'checkout',
+  );
   assertBlocked(`python -c "import os; os.system('git stash')"`, 'stash');
   assertBlocked(
-    ["node <<'EOF'", "const { execSync } = require('node:child_process');", "execSync('git restore src/a.ts');", 'EOF'].join('\n'),
+    [
+      "node <<'EOF'",
+      "const { execSync } = require('node:child_process');",
+      "execSync('git restore src/a.ts');",
+      'EOF',
+    ].join('\n'),
     'restore',
   );
-  assertBlocked(`bun -p "require('node:child_process').execSync('git switch main')"`, 'switch');
-  assertBlocked(`deno eval "import { execSync } from 'node:child_process'; execSync('git merge x')"`, 'merge');
-  assertBlocked(["tsx <<'EOF'", "import { execSync } from 'node:child_process';", "execSync('git stash');", 'EOF'].join('\n'), 'stash');
+  assertBlocked(
+    `bun -p "require('node:child_process').execSync('git switch main')"`,
+    'switch',
+  );
+  assertBlocked(
+    `deno eval "import { execSync } from 'node:child_process'; execSync('git merge x')"`,
+    'merge',
+  );
+  assertBlocked(
+    [
+      "tsx <<'EOF'",
+      "import { execSync } from 'node:child_process';",
+      "execSync('git stash');",
+      'EOF',
+    ].join('\n'),
+    'stash',
+  );
 });
 
 test('reads a git argument list past an item that is not a string literal', () => {
   assertAllowed(
-    ["python3 - <<'EOF'", 'import subprocess', "root = '/repo'", "subprocess.run(['git', '-C', root, 'show', 'HEAD:README.md'], check=True)", "subprocess.run(['git', '-C', root, 'log', '--format', f'%H,{fmt},%s'])", 'EOF'].join('\n'),
+    [
+      "python3 - <<'EOF'",
+      'import subprocess',
+      "root = '/repo'",
+      "subprocess.run(['git', '-C', root, 'show', 'HEAD:README.md'], check=True)",
+      "subprocess.run(['git', '-C', root, 'log', '--format', f'%H,{fmt},%s'])",
+      'EOF',
+    ].join('\n'),
   );
-  assertAllowed(`python3 -c "import subprocess; subprocess.run(['git', *args])"`);
-  assertBlocked(`python3 -c "import subprocess; subprocess.run(['git', '-C', root, 'reset', '--hard'])"`, 'reset');
-  assertBlocked(`python3 -c "import subprocess; subprocess.run(['git', '-C', os.path.join(a, b), 'checkout', '.'])"`, 'checkout');
+  assertAllowed(
+    `python3 -c "import subprocess; subprocess.run(['git', *args])"`,
+  );
+  assertBlocked(
+    `python3 -c "import subprocess; subprocess.run(['git', '-C', root, 'reset', '--hard'])"`,
+    'reset',
+  );
+  assertBlocked(
+    `python3 -c "import subprocess; subprocess.run(['git', '-C', os.path.join(a, b), 'checkout', '.'])"`,
+    'checkout',
+  );
 });
 
 test('allows a script that writes source code holding a git call, and still reads the code after a stray quote', () => {
   assertAllowed(
-    ["python3 - <<'EOF'", "p = 'src/push.test.ts'", 's = open(p).read()', 's = s.replace("""old""", """', "execFileSync('git', ['config', 'user.email', 'x@y.z'], { cwd: folder });", '""")', 'open(p, "w").write(s)', 'EOF'].join('\n'),
+    [
+      "python3 - <<'EOF'",
+      "p = 'src/push.test.ts'",
+      's = open(p).read()',
+      's = s.replace("""old""", """',
+      "execFileSync('git', ['config', 'user.email', 'x@y.z'], { cwd: folder });",
+      '""")',
+      'open(p, "w").write(s)',
+      'EOF',
+    ].join('\n'),
   );
   assertBlocked(
-    ["python3 - <<'EOF'", 'import subprocess', "# don't keep the edit", "subprocess.run(['git', 'checkout', '--', 'a.ts'])", 'EOF'].join('\n'),
+    [
+      "python3 - <<'EOF'",
+      'import subprocess',
+      "# don't keep the edit",
+      "subprocess.run(['git', 'checkout', '--', 'a.ts'])",
+      'EOF',
+    ].join('\n'),
     'checkout',
   );
 });
 
 test('allows a script that runs read-only git, or only mentions git', () => {
-  assertAllowed(`node -e "console.log(require('node:child_process').execSync('git status --short').toString())"`);
-  assertAllowed(`python3 -c "import subprocess; print(subprocess.run(['git', 'log', '-1']).returncode)"`);
+  assertAllowed(
+    `node -e "console.log(require('node:child_process').execSync('git status --short').toString())"`,
+  );
+  assertAllowed(
+    `python3 -c "import subprocess; print(subprocess.run(['git', 'log', '-1']).returncode)"`,
+  );
   assertAllowed(`node -e "console.log('git reset is blocked by the hook')"`);
   assertAllowed(`grep -n "execSync('git reset" src/*.ts`);
 });
 
 function assertDenied(command: string, reason: RegExp) {
   const output = runHook(command);
-  assert.equal(output?.hookSpecificOutput?.permissionDecision, 'deny', `expected deny for: ${command}`);
+  assert.equal(
+    output?.hookSpecificOutput?.permissionDecision,
+    'deny',
+    `expected deny for: ${command}`,
+  );
   assert.match(output.hookSpecificOutput.permissionDecisionReason, reason);
 }
 
 test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', () => {
   assertDenied('npx nx run $p:lint', /zsh/);
-  assertDenied('for p in a b; do npx nx run $p:typecheck; done', /\$\{p\}:typecheck/);
+  assertDenied(
+    'for p in a b; do npx nx run $p:typecheck; done',
+    /\$\{p\}:typecheck/,
+  );
   assertDenied('git show $P:libs/x.ts', /zsh/);
   assertDenied('echo "$dir:src"', /zsh/);
 });
@@ -687,7 +1133,9 @@ test('allows braced, single-quoted, escaped and non-modifier uses of a variable 
   assertAllowed('echo \\$p:lint');
   assertAllowed('curl http://$HOST:8080/health');
   assertAllowed('PATH=$PATH:/usr/local/bin node x.js');
-  assertAllowed(["cat > notes.md <<'EOF'", 'run nx run $p:lint', 'EOF'].join('\n'));
+  assertAllowed(
+    ["cat > notes.md <<'EOF'", 'run nx run $p:lint', 'EOF'].join('\n'),
+  );
 });
 
 test('allows a variable before a colon and a letter that zsh does not read as a modifier', () => {
@@ -703,7 +1151,9 @@ test('blocks a modifier that zsh reads through a g, f or w prefix or a substitut
 });
 
 test('reads quotes inside $( ) apart from the quotes around it, and skips comments', () => {
-  assertAllowed(`K="$(grep '^K=' .env | cut -d= -f2- | tr -d '"')" node -e 'const done = (why) => why'`);
+  assertAllowed(
+    `K="$(grep '^K=' .env | cut -d= -f2- | tr -d '"')" node -e 'const done = (why) => why'`,
+  );
   assertAllowed('echo "$s: $(grep -vE "function $s|const $s =" f | wc -l)"');
   assertAllowed("echo ok # $p:lint don't");
   assertDenied('echo "$(echo $p:lint)"', /`:l` modifier/);
@@ -713,13 +1163,23 @@ test('reads quotes inside $( ) apart from the quotes around it, and skips commen
 });
 
 test('blocks an assignment to the zsh names status and path', () => {
-  assertDenied('status=$(curl -s -o /dev/null -w "%{http_code}" x)', /zsh keeps `status`/);
+  assertDenied(
+    'status=$(curl -s -o /dev/null -w "%{http_code}" x)',
+    /zsh keeps `status`/,
+  );
   assertDenied('f() { local status=1; }', /zsh keeps `status`/);
   assertDenied('read -r id status <<< "1 ok"', /zsh keeps `status`/);
   assertDenied('for path in a b; do echo $path; done', /zsh ties `path`/);
   assertDenied('x=1; path=/tmp/x; ls', /zsh ties `path`/);
   assertDenied('if true; then status=1; fi', /zsh keeps `status`/);
-  for (const word of ['typeset', 'declare', 'export', 'readonly', 'integer', 'float']) {
+  for (const word of [
+    'typeset',
+    'declare',
+    'export',
+    'readonly',
+    'integer',
+    'float',
+  ]) {
     assertDenied(`${word} status=1`, /zsh keeps `status`/);
   }
   assertDenied('select path in a b; do break; done', /zsh ties `path`/);
@@ -733,7 +1193,9 @@ test('allows status and path as arguments, in quotes, in another shell or langua
   assertAllowed(`curl -w "status=%{http_code}" x && node -e "const path = 1"`);
   assertAllowed('STATUS=1 my_status=2 PATH_X=3 env');
   assertAllowed(`bash -c 'status=1; echo $status'`);
-  assertAllowed(['cat > run.sh <<EOF', 'status=1', 'path=/tmp', 'EOF'].join('\n'));
+  assertAllowed(
+    ['cat > run.sh <<EOF', 'status=1', 'path=/tmp', 'EOF'].join('\n'),
+  );
   assertAllowed('read -r run_state <<< ok');
   assertAllowed('read -r -d path line <<< x');
   assertAllowed('"status=1" env');
@@ -744,32 +1206,59 @@ test('blocks a commit whose message carries an attribution trailer', async () =>
   using folder = new TemporaryFiles().directorySync('git-guard-');
   const dir = folder.path;
   const message = join(dir, 'msg.txt');
-  writeFileSync(message, 'feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
-  assertBlocked('git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>" -- a.ts', 'commit');
-  assertBlocked(["git commit -F - -- a.ts <<'EOF'", 'feat: x', '', 'Claude-Session: 1234', 'EOF'].join('\n'), 'commit');
+  writeFileSync(
+    message,
+    'feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n',
+  );
+  assertBlocked(
+    'git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>" -- a.ts',
+    'commit',
+  );
+  assertBlocked(
+    [
+      "git commit -F - -- a.ts <<'EOF'",
+      'feat: x',
+      '',
+      'Claude-Session: 1234',
+      'EOF',
+    ].join('\n'),
+    'commit',
+  );
   assertBlocked(`git commit -F ${message} -- a.ts`, 'commit');
   assertBlocked(`git commit --file ${message} -- a.ts`, 'commit');
   assertBlocked(`git commit --file=${message} -- a.ts`, 'commit');
   assertBlocked(`git commit -F${message} -- a.ts`, 'commit');
-  const relative = runHook('git commit -F msg.txt -- a.ts', dir)?.hookSpecificOutput;
-  assert.equal(relative?.permissionDecision, 'deny', 'expected deny for a message file relative to the session cwd');
+  const relative = runHook(
+    'git commit -F msg.txt -- a.ts',
+    dir,
+  )?.hookSpecificOutput;
+  assert.equal(
+    relative?.permissionDecision,
+    'deny',
+    'expected deny for a message file relative to the session cwd',
+  );
 });
 
 test('allows a commit that only mentions Claude, and a log search for a trailer', () => {
-  assertAllowed('git commit -m "fix: drop the Claude attribution from the brief" -- a.ts');
+  assertAllowed(
+    'git commit -m "fix: drop the Claude attribution from the brief" -- a.ts',
+  );
   assertAllowed('git log --grep="Co-Authored-By:" --oneline');
 });
 
-test('a blocked git command names the routes that stay open', () => {
-  for (const command of ['git reset --hard HEAD~1', 'git checkout -b fix/x']) {
-    const reason = runHook(command)?.hookSpecificOutput?.permissionDecisionReason ?? '';
-    assert.match(reason, /git show HEAD:<path> > <path>/, command);
-    assert.match(reason, /git for-each-ref/, command);
-    assert.match(reason, /current branch/, command);
-    assert.match(reason, /fix forward/, command);
-    assert.match(reason, /`!`/, command);
-  }
-});
+void test.each(
+  ['git reset --hard HEAD~1', 'git checkout -b fix/x'],
+  (command) =>
+    test(`a blocked ${command} names the routes that stay open`, () => {
+      const reason =
+        runHook(command)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+      assert.match(reason, /git show HEAD:<path> > <path>/);
+      assert.match(reason, /git for-each-ref/);
+      assert.match(reason, /current branch/);
+      assert.match(reason, /fix forward/);
+      assert.match(reason, /`!`/);
+    }),
+);
 
 const PIPED_COMMIT = /A pipe after git commit hides its exit status/;
 
@@ -781,26 +1270,58 @@ test('blocks a piped git commit that a later && depends on, unless pipefail is s
     'commit',
     PIPED_COMMIT,
   );
-  assertBlocked('git commit --only -m x -- a.ts | grep -v notice && echo done', 'commit', PIPED_COMMIT);
-  assertBlocked('git commit --only -m x -- a.ts | head -3 | tail -1 && echo done', 'commit', PIPED_COMMIT);
+  assertBlocked(
+    'git commit --only -m x -- a.ts | grep -v notice && echo done',
+    'commit',
+    PIPED_COMMIT,
+  );
+  assertBlocked(
+    'git commit --only -m x -- a.ts | head -3 | tail -1 && echo done',
+    'commit',
+    PIPED_COMMIT,
+  );
   assertAllowed('git commit --only -m x -- a.ts 2>&1 | tail -1');
   assertAllowed('git commit --only -m x -- a.ts | tail -1; echo next');
   assertAllowed('git commit --only -m x -- a.ts && echo done');
-  assertAllowed('set -o pipefail; git commit --only -m x -- a.ts | tail -1 && echo done');
-  assertAllowed('setopt pipefail; git commit --only -m x -- a.ts | tail -1 && echo done');
+  assertAllowed(
+    'set -o pipefail; git commit --only -m x -- a.ts | tail -1 && echo done',
+  );
+  assertAllowed(
+    'setopt pipefail; git commit --only -m x -- a.ts | tail -1 && echo done',
+  );
   assertAllowed('git log --oneline | head -3 && echo done');
 });
 
 // 2026-11-09: a real commit in a shared tree used -c core.hooksPath=/nonexistent. It skips the same
 // hooks as --no-verify, which is already refused.
 test('blocks a commit or push that points core.hooksPath outside the repo', () => {
-  assertBlocked('git -c core.hooksPath=/dev/null commit -m x -- a.ts', 'commit', GUARD);
-  assertBlocked('git -c core.hooksPath=/nonexistent commit -q -m dbg --only -- a.ts', 'commit', GUARD);
-  assertBlocked('git -C ~/repo -c core.hooksPath=/var/empty commit -m x -- a.ts', 'commit', GUARD);
+  assertBlocked(
+    'git -c core.hooksPath=/dev/null commit -m x -- a.ts',
+    'commit',
+    GUARD,
+  );
+  assertBlocked(
+    'git -c core.hooksPath=/nonexistent commit -q -m dbg --only -- a.ts',
+    'commit',
+    GUARD,
+  );
+  assertBlocked(
+    'git -C ~/repo -c core.hooksPath=/var/empty commit -m x -- a.ts',
+    'commit',
+    GUARD,
+  );
   assertBlocked('git -c core.hooksPath=~/none push origin main', 'push', GUARD);
   assertBlocked('git -c core.hooksPath= commit -m x -- a.ts', 'commit', GUARD);
-  assertBlocked('git -ccore.hooksPath=/dev/null commit -m x -- a.ts', 'commit', GUARD);
-  assertBlocked('git -c CORE.HOOKSPATH=/dev/null commit -m x -- a.ts', 'commit', GUARD);
+  assertBlocked(
+    'git -ccore.hooksPath=/dev/null commit -m x -- a.ts',
+    'commit',
+    GUARD,
+  );
+  assertBlocked(
+    'git -c CORE.HOOKSPATH=/dev/null commit -m x -- a.ts',
+    'commit',
+    GUARD,
+  );
 });
 
 test('allows core.hooksPath pointed at the repo hook folder, and other -c values, on a commit or push', () => {
