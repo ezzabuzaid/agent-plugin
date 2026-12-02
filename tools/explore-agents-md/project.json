@@ -1,0 +1,7 @@
+{
+  "name": "explore-agents-md",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/explore-agents-md/src",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

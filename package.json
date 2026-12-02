@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "tools/agent-backlog",
+    "tools/explore-agents-md",
     "tools/google-tasks"
   ],
   "devDependencies": {

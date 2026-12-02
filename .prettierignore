@@ -12,7 +12,6 @@ coding/
 hooks/
 skills/
 tools/claude-pool/
-tools/explore-agents-md/
 setup.mjs
 README.md
 .claude-plugin/

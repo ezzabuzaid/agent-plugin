@@ -1,11 +1,20 @@
 {
   "name": "explore-agents-md",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "bin": {
-    "explore-agents-md": "./cli.ts"
+    "explore-agents-md": "./src/cli.ts"
   },
   "dependencies": {
-    "@clack/prompts": "^1.2.0"
+    "@clack/prompts": "^1.9.0",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "cli": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.295"
   }
 }

@@ -11,6 +11,9 @@
     },
     {
       "path": "./tools/google-tasks"
+    },
+    {
+      "path": "./tools/explore-agents-md"
     }
   ]
 }
