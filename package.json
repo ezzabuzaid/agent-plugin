@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "tools/agent-backlog"
+    "tools/agent-backlog",
+    "tools/google-tasks"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",

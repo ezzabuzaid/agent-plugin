@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Google Tasks Explorer</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --bg: #1a1a2e;
+        --surface: #16213e;
+        --surface2: #1a2744;
+        --border: #2a3a5c;
+        --text: #e0e0e0;
+        --text-muted: #8892a4;
+        --accent: #4fc3f7;
+        --accent2: #81c784;
+        --danger: #ef5350;
+        --chip-bg: #1e2d4a;
+        --chip-active: #2a4a7a;
+        --tag-wip: #ff9800;
+        --tag-board: #4fc3f7;
+        --tag-backlog: #8892a4;
+        --tag-reliability: #ef5350;
+      }
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        font-size: 14px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        height: 100dvh;
+      }
+      .sidebar {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .sidebar-header {
+        padding: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-header h1 {
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 12px;
+      }
+      .search-box {
+        width: 100%;
+        padding: 8px 12px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+      }
+      .search-box:focus {
+        border-color: var(--accent);
+      }
+      .search-box::placeholder {
+        color: var(--text-muted);
+      }
+      .sidebar-section {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-section h3 {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .chip {
+        padding: 4px 10px;
+        border-radius: 4px;
+        background: var(--chip-bg);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.1s;
+        white-space: nowrap;
+      }
+      .chip:hover {
+        border-color: var(--accent);
+        color: var(--text);
+      }
+      .chip.active {
+        background: var(--chip-active);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .status-toggles {
+        display: flex;
+        gap: 6px;
+      }
+      .status-toggles .chip {
+        flex: 1;
+        text-align: center;
+      }
+      .lists-scroll {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px 16px;
+      }
+      .list-item {
+        width: 100%;
+        padding: 6px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: none;
+        border: none;
+        text-align: left;
+      }
+      .list-item:hover {
+        background: var(--chip-bg);
+      }
+      .list-item.active {
+        background: var(--chip-active);
+        color: var(--accent);
+      }
+      .list-item .count {
+        color: var(--text-muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .sidebar-footer {
+        padding: 12px 16px;
+        border-top: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--text-muted);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .main {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .toolbar {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--surface);
+      }
+      .toolbar .result-count {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .toolbar .sort-select {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text);
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      .toolbar .view-toggles {
+        margin-left: auto;
+        display: flex;
+        gap: 4px;
+      }
+      .toolbar .view-btn {
+        padding: 4px 10px;
+        background: var(--chip-bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .toolbar .view-btn.active {
+        background: var(--chip-active);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .results {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 20px;
+      }
+      .task-card {
+        padding: 10px 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        margin-bottom: 6px;
+      }
+      .task-card:hover {
+        border-color: var(--accent);
+      }
+      .task-card.expanded .task-notes {
+        display: block;
+      }
+      .task-checkbox {
+        width: 16px;
+        height: 16px;
+        border-radius: 3px;
+        border: 1.5px solid var(--border);
+        background: transparent;
+        cursor: pointer;
+        flex-shrink: 0;
+        margin-top: 2px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: transparent;
+        font-size: 11px;
+        line-height: 1;
+        padding: 0;
+      }
+      .task-checkbox:hover {
+        border-color: var(--accent);
+      }
+      .task-checkbox.checked {
+        border-color: var(--accent2);
+        background: var(--accent2);
+        color: #000;
+      }
+      .task-card.completed .task-title {
+        text-decoration: line-through;
+        color: var(--text-muted);
+      }
+      .task-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .task-title {
+        flex: 1;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .task-title mark {
+        background: #4fc3f733;
+        color: var(--accent);
+        border-radius: 2px;
+        padding: 0 2px;
+      }
+      .task-list-tag {
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 3px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .tag-wip {
+        background: #ff980022;
+        color: var(--tag-wip);
+      }
+      .tag-board {
+        background: #4fc3f722;
+        color: var(--tag-board);
+      }
+      .tag-backlog {
+        background: #8892a422;
+        color: var(--tag-backlog);
+      }
+      .tag-reliability {
+        background: #ef535022;
+        color: var(--tag-reliability);
+      }
+      .task-notes {
+        display: none;
+        margin-top: 8px;
+        padding: 8px 10px;
+        background: var(--bg);
+        border-radius: 4px;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 200px;
+        overflow-y: auto;
+      }
+      .task-notes mark {
+        background: #4fc3f733;
+        color: var(--accent);
+        border-radius: 2px;
+        padding: 0 2px;
+      }
+      .task-meta {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+      .task-due {
+        color: var(--danger);
+      }
+      .has-notes-indicator {
+        color: var(--text-muted);
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      .subtask-indicator {
+        font-size: 11px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+      .tree {
+        font-family:
+          'SF Mono', 'Cascadia Code', 'Fira Code', ui-monospace, monospace;
+        font-size: 12.5px;
+      }
+      .tree-folder {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 5px 8px;
+        background: none;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        text-align: left;
+        font-weight: 600;
+      }
+      .tree-folder:hover {
+        background: var(--chip-bg);
+      }
+      .tree-folder .count {
+        margin-left: auto;
+        color: var(--text-muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tree-chevron {
+        width: 14px;
+        flex-shrink: 0;
+        color: var(--text-muted);
+        font-size: 10px;
+        text-align: center;
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+      }
+      button.tree-chevron:hover {
+        color: var(--accent);
+      }
+      .tree-children {
+        margin-left: 14px;
+        padding-left: 10px;
+        border-left: 1px solid var(--border);
+      }
+      .tree-row-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .tree-row-line:hover {
+        background: var(--chip-bg);
+      }
+      .tree-row-line .task-checkbox {
+        width: 14px;
+        height: 14px;
+        margin-top: 0;
+        font-size: 10px;
+      }
+      .tree-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tree-row.completed .tree-title {
+        text-decoration: line-through;
+        color: var(--text-muted);
+      }
+      .tree-badge {
+        color: var(--text-muted);
+        font-size: 10.5px;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .tree-delete {
+        margin-left: auto;
+        width: 18px;
+        flex-shrink: 0;
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--text-muted);
+        font-size: 11px;
+        cursor: pointer;
+        border-radius: 3px;
+        opacity: 0;
+      }
+      .tree-row-line:hover .tree-delete,
+      .tree-delete:focus-visible {
+        opacity: 1;
+      }
+      .tree-delete:hover {
+        color: var(--danger);
+      }
+      .tree-notes {
+        display: none;
+        margin: 2px 8px 6px 30px;
+        padding: 8px 10px;
+        background: var(--surface);
+        border-left: 2px solid var(--border);
+        border-radius: 0 4px 4px 0;
+        color: var(--text-muted);
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+      }
+      .tree-row.expanded .tree-notes {
+        display: block;
+      }
+      .group-header {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 12px 0 6px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .group-header:first-child {
+        padding-top: 0;
+      }
+      .sync-btn {
+        padding: 4px 12px;
+        background: var(--accent);
+        color: #000;
+        border: none;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .sync-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .sync-btn.syncing {
+        background: var(--tag-wip);
+      }
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--text-muted);
+        gap: 12px;
+      }
+      .empty-state h2 {
+        font-size: 18px;
+        color: var(--text);
+      }
+      .sign-in-btn {
+        padding: 10px 24px;
+        background: var(--accent);
+        color: #000;
+        border: none;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        padding: 10px 16px;
+        background: var(--danger);
+        color: #fff;
+        border-radius: 6px;
+        font-size: 13px;
+        z-index: 100;
+        opacity: 0;
+        transition: opacity 0.15s;
+        pointer-events: none;
+      }
+      .toast.visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      @media (max-width: 768px) {
+        .layout {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto 1fr;
+        }
+        .sidebar {
+          max-height: 40dvh;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <h1>Tasks Explorer</h1>
+          <label for="searchInput" class="sr-only">Search tasks</label>
+          <input
+            type="text"
+            class="search-box"
+            id="searchInput"
+            placeholder='Search... "exact phrase" or -exclude'
+            autofocus
+          />
+        </div>
+        <div class="sidebar-section">
+          <h3>Status</h3>
+          <div
+            class="status-toggles"
+            role="radiogroup"
+            aria-label="Filter by status"
+          >
+            <button
+              class="chip active"
+              data-status="needsAction"
+              role="radio"
+              aria-checked="true"
+            >
+              Pending
+            </button>
+            <button
+              class="chip"
+              data-status="completed"
+              role="radio"
+              aria-checked="false"
+            >
+              Completed
+            </button>
+            <button
+              class="chip"
+              data-status="all"
+              role="radio"
+              aria-checked="false"
+            >
+              All
+            </button>
+          </div>
+        </div>
+        <div class="sidebar-section">
+          <h3>Quick Filters</h3>
+          <div class="chips">
+            <button class="chip" data-filter="has-notes" aria-pressed="false">
+              Has Notes
+            </button>
+            <button class="chip" data-filter="has-due" aria-pressed="false">
+              Has Due Date
+            </button>
+            <button
+              class="chip"
+              data-filter="parents-only"
+              aria-pressed="false"
+            >
+              Top-Level Only
+            </button>
+            <button
+              class="chip"
+              data-filter="subtasks-only"
+              aria-pressed="false"
+            >
+              Subtasks Only
+            </button>
+          </div>
+        </div>
+        <div class="sidebar-section" style="padding-bottom: 8px">
+          <h3>Lists</h3>
+        </div>
+        <div class="lists-scroll" id="listsSidebar"></div>
+        <div class="sidebar-footer">
+          <span id="footerInfo">Not synced</span>
+          <button class="sync-btn" id="syncBtn">Sync</button>
+        </div>
+      </div>
+      <div class="main">
+        <div class="toolbar">
+          <span class="result-count" id="resultCount"></span>
+          <label for="sortSelect" class="sr-only">Sort tasks</label>
+          <select class="sort-select" id="sortSelect">
+            <option value="relevance">Sort: Relevance</option>
+            <option value="list">Sort: By List</option>
+            <option value="alpha">Sort: A-Z</option>
+          </select>
+          <div class="view-toggles" role="radiogroup" aria-label="View mode">
+            <button
+              class="view-btn"
+              data-view="flat"
+              role="radio"
+              aria-checked="false"
+            >
+              Flat
+            </button>
+            <button
+              class="view-btn"
+              data-view="grouped"
+              role="radio"
+              aria-checked="false"
+            >
+              Grouped
+            </button>
+            <button
+              class="view-btn active"
+              data-view="tree"
+              role="radio"
+              aria-checked="true"
+            >
+              Tree
+            </button>
+          </div>
+        </div>
+        <div class="results" id="results"></div>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="alert"></div>
+    <script>
+      var API = '/api/tasks';
+      var allTasks = [];
+      var allLists = [];
+      var expandedTasks = new Set();
+      var collapsedNodes = new Set();
+      var subtaskCounts = new Map();
+      var _searchTimer = null;
+      var _toastTimer = null;
+      var state = {
+        search: '',
+        status: 'needsAction',
+        lists: [],
+        filters: [],
+        sort: 'relevance',
+        view: 'tree',
+      };
+
+      function loadData() {
+        try {
+          var raw = localStorage.getItem('gtasks-data');
+          if (!raw) return false;
+          var d = JSON.parse(raw);
+          allTasks = d.tasks || [];
+          allLists = d.lists || [];
+          return true;
+        } catch (e) {
+          localStorage.removeItem('gtasks-data');
+          return false;
+        }
+      }
+      function saveData() {
+        localStorage.setItem(
+          'gtasks-data',
+          JSON.stringify({
+            tasks: allTasks,
+            lists: allLists,
+            syncedAt: new Date().toISOString(),
+          }),
+        );
+      }
+      function showToast(message) {
+        var el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('visible');
+        clearTimeout(_toastTimer);
+        _toastTimer = setTimeout(function () {
+          el.classList.remove('visible');
+        }, 3000);
+      }
+
+      async function fetchApi(url) {
+        var res = await fetch(url);
+        if (!res.ok) throw new Error('API ' + res.status);
+        return res.json();
+      }
+      async function patchApi(url, body) {
+        var res = await fetch(url, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error('API ' + res.status);
+        return res.json();
+      }
+
+      async function syncFromApi() {
+        var btn = document.getElementById('syncBtn');
+        var footer = document.getElementById('footerInfo');
+        btn.disabled = true;
+        btn.classList.add('syncing');
+        btn.textContent = 'Syncing...';
+        try {
+          var lr = await fetchApi(API + '/users/@me/lists');
+          var apiLists = lr.items || [];
+          allLists = apiLists.map(function (l, i) {
+            return {
+              id: l.id,
+              title: l.title,
+              updated: l.updated,
+              position: i,
+            };
+          });
+          allTasks = [];
+          for (var i = 0; i < apiLists.length; i++) {
+            footer.textContent = 'Syncing ' + (i + 1) + '/' + apiLists.length;
+            btn.textContent = i + 1 + '/' + apiLists.length;
+            var list = apiLists[i];
+            var pt = '';
+            do {
+              var url =
+                API +
+                '/lists/' +
+                list.id +
+                '/tasks?showCompleted=true&showHidden=true&maxResults=100';
+              if (pt) url += '&pageToken=' + pt;
+              var tr = await fetchApi(url);
+              var items = tr.items || [];
+              for (var j = 0; j < items.length; j++) {
+                var t = items[j];
+                allTasks.push({
+                  id: t.id,
+                  list_id: list.id,
+                  list_title: list.title,
+                  title: t.title || '',
+                  notes: t.notes || null,
+                  status: t.status,
+                  due: t.due || null,
+                  parent_id: t.parent || null,
+                });
+              }
+              pt = tr.nextPageToken || '';
+            } while (pt);
+          }
+          saveData();
+          updateAll();
+        } catch (err) {
+          footer.textContent = 'Sync failed: ' + err.message;
+          if (err.message.indexOf('401') >= 0)
+            showToast(
+              'ADC auth failed. Run: gcloud auth application-default login',
+            );
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove('syncing');
+          updateFooter();
+        }
+      }
+
+      async function deleteApi(url) {
+        var res = await fetch(url, { method: 'DELETE' });
+        if (!res.ok) throw new Error('API ' + res.status);
+      }
+      async function deleteTask(listId, taskId) {
+        var task = allTasks.find(function (t) {
+          return t.id === taskId;
+        });
+        if (!task) return;
+        var subs = allTasks.filter(function (s) {
+          return s.parent_id === taskId;
+        });
+        var msg =
+          'Delete "' +
+          task.title +
+          '"' +
+          (subs.length
+            ? ' and ' + subs.length + ' subtask' + (subs.length > 1 ? 's' : '')
+            : '') +
+          '?';
+        if (!confirm(msg)) return;
+        try {
+          await deleteApi(API + '/lists/' + listId + '/tasks/' + taskId);
+          var drop = new Set([taskId]);
+          subs.forEach(function (s) {
+            drop.add(s.id);
+          });
+          allTasks = allTasks.filter(function (t) {
+            return !drop.has(t.id);
+          });
+          saveData();
+          updateAll();
+          showToast('Deleted "' + task.title + '"');
+        } catch (err) {
+          showToast('Failed to delete task: ' + err.message);
+        }
+      }
+      async function toggleTaskStatus(listId, taskId) {
+        var task = allTasks.find(function (t) {
+          return t.id === taskId;
+        });
+        if (!task) return;
+        var newStatus =
+          task.status === 'completed' ? 'needsAction' : 'completed';
+        try {
+          await patchApi(API + '/lists/' + listId + '/tasks/' + taskId, {
+            status: newStatus,
+          });
+          task.status = newStatus;
+          saveData();
+          updateAll();
+        } catch (err) {
+          showToast('Failed to update task: ' + err.message);
+        }
+      }
+      function handleSync() {
+        syncFromApi();
+      }
+
+      function computeSubtaskCounts() {
+        subtaskCounts = new Map();
+        for (var i = 0; i < allTasks.length; i++) {
+          var pid = allTasks[i].parent_id;
+          if (pid) subtaskCounts.set(pid, (subtaskCounts.get(pid) || 0) + 1);
+        }
+      }
+      function parseSearch(q) {
+        if (!q.trim()) return [];
+        var t = [],
+          re = /"([^"]+)"|(\S+)/g,
+          m;
+        while ((m = re.exec(q))) t.push((m[1] || m[2]).toLowerCase());
+        return t;
+      }
+      function matchSearch(task, terms) {
+        if (!terms.length) return true;
+        var h = (
+          (task.title || '') +
+          ' ' +
+          (task.notes || '') +
+          ' ' +
+          (task.list_title || '')
+        ).toLowerCase();
+        return terms.every(function (t) {
+          if (t.charAt(0) === '-') {
+            var n = t.slice(1);
+            return n ? !h.includes(n) : true;
+          }
+          return h.includes(t);
+        });
+      }
+      function computeFiltered() {
+        var terms = parseSearch(state.search);
+        var baseFiltered = [];
+        for (var i = 0; i < allTasks.length; i++) {
+          var t = allTasks[i];
+          if (state.status !== 'all' && t.status !== state.status) continue;
+          if (state.filters.indexOf('has-notes') >= 0 && !t.notes) continue;
+          if (state.filters.indexOf('has-due') >= 0 && !t.due) continue;
+          if (state.filters.indexOf('parents-only') >= 0 && t.parent_id)
+            continue;
+          if (state.filters.indexOf('subtasks-only') >= 0 && !t.parent_id)
+            continue;
+          if (!matchSearch(t, terms)) continue;
+          baseFiltered.push(t);
+        }
+        var listCounts = {};
+        for (var i = 0; i < baseFiltered.length; i++) {
+          var lt = baseFiltered[i].list_title;
+          listCounts[lt] = (listCounts[lt] || 0) + 1;
+        }
+        var filtered = state.lists.length
+          ? baseFiltered.filter(function (t) {
+              return state.lists.indexOf(t.list_title) >= 0;
+            })
+          : baseFiltered;
+        return { filtered: filtered, listCounts: listCounts, terms: terms };
+      }
+      function sortTasks(tasks) {
+        var c = tasks.slice();
+        if (state.sort === 'alpha')
+          return c.sort(function (a, b) {
+            return a.title.localeCompare(b.title);
+          });
+        if (state.sort === 'list')
+          return c.sort(function (a, b) {
+            return a.list_title.localeCompare(b.list_title);
+          });
+        return c;
+      }
+      function escapeHtml(s) {
+        return s
+          ? s
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;')
+              .replace(/'/g, '&#39;')
+          : '';
+      }
+      function escapeRegex(s) {
+        return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+      function highlightText(text, terms) {
+        if (!terms.length || !text) return escapeHtml(text);
+        var r = escapeHtml(text);
+        terms.forEach(function (t) {
+          if (t.charAt(0) !== '-')
+            r = r.replace(new RegExp(escapeRegex(t), 'gi'), '<mark>$&</mark>');
+        });
+        return r;
+      }
+      function getListTagClass(l) {
+        if (l.indexOf('WIP') >= 0) return 'tag-wip';
+        if (l.indexOf('Reliability') >= 0) return 'tag-reliability';
+        if (l.indexOf('Backlog') >= 0) return 'tag-backlog';
+        return 'tag-board';
+      }
+
+      function renderLists(listCounts) {
+        var el = document.getElementById('listsSidebar');
+        var sorted = allLists.filter(function (l) {
+          return listCounts[l.title];
+        });
+        el.innerHTML = sorted
+          .map(function (l) {
+            var a = state.lists.indexOf(l.title) >= 0 ? ' active' : '';
+            return (
+              '<button class="list-item' +
+              a +
+              '" data-list="' +
+              escapeHtml(l.title) +
+              '"><span>' +
+              escapeHtml(l.title) +
+              '</span><span class="count">' +
+              (listCounts[l.title] || 0) +
+              '</span></button>'
+            );
+          })
+          .join('');
+      }
+      function renderTaskCard(task, terms) {
+        var tag = getListTagClass(task.list_title);
+        var short = task.list_title
+          .replace(/^Limerence - /, '')
+          .replace(/^January - /, '');
+        var ni = task.notes
+          ? '<span class="has-notes-indicator">notes</span>'
+          : '';
+        var sc = subtaskCounts.get(task.id) || 0;
+        var sb = sc
+          ? '<span class="subtask-indicator">' + sc + ' sub</span>'
+          : '';
+        var dm = task.due
+          ? '<div class="task-meta"><span class="task-due">Due: ' +
+            task.due.slice(0, 10) +
+            '</span></div>'
+          : '';
+        var nt = task.notes
+          ? task.notes.length > 500
+            ? task.notes.slice(0, 500) + '...'
+            : task.notes
+          : '';
+        var nh = nt
+          ? '<div class="task-notes">' + highlightText(nt, terms) + '</div>'
+          : '';
+        var done = task.status === 'completed';
+        var cbClass = 'task-checkbox' + (done ? ' checked' : '');
+        var cbLabel = done ? 'Mark as incomplete' : 'Mark as complete';
+        var cb =
+          '<button class="' +
+          cbClass +
+          '" data-action="toggle-status" data-list-id="' +
+          escapeHtml(task.list_id) +
+          '" data-task-id="' +
+          escapeHtml(task.id) +
+          '" aria-label="' +
+          cbLabel +
+          '">' +
+          (done ? '✓' : '') +
+          '</button>';
+        var isExpanded = expandedTasks.has(task.id);
+        var cardClass =
+          'task-card' +
+          (done ? ' completed' : '') +
+          (isExpanded ? ' expanded' : '');
+        return (
+          '<div class="' +
+          cardClass +
+          '" data-task-id="' +
+          escapeHtml(task.id) +
+          '"><div class="task-header" data-action="toggle-expand">' +
+          cb +
+          '<span class="task-title">' +
+          highlightText(task.title, terms) +
+          '</span>' +
+          ni +
+          sb +
+          '<span class="task-list-tag ' +
+          tag +
+          '">' +
+          escapeHtml(short) +
+          '</span></div>' +
+          nh +
+          dm +
+          '</div>'
+        );
+      }
+      function renderTree(sorted, terms) {
+        var byList = new Map();
+        sorted.forEach(function (t) {
+          if (!byList.has(t.list_title)) byList.set(t.list_title, []);
+          byList.get(t.list_title).push(t);
+        });
+        var html = '';
+        byList.forEach(function (tasks, listTitle) {
+          var ids = new Set(
+            tasks.map(function (t) {
+              return t.id;
+            }),
+          );
+          var roots = tasks.filter(function (t) {
+            return !t.parent_id || !ids.has(t.parent_id);
+          });
+          var key = 'list:' + listTitle;
+          var open = !collapsedNodes.has(key);
+          html +=
+            '<button class="tree-folder" data-action="toggle-collapse" data-node="' +
+            escapeHtml(key) +
+            '" aria-expanded="' +
+            open +
+            '">' +
+            '<span class="tree-chevron">' +
+            (open ? '▾' : '▸') +
+            '</span>' +
+            '<span>' +
+            escapeHtml(listTitle) +
+            '</span>' +
+            '<span class="count">' +
+            tasks.length +
+            '</span></button>';
+          if (open)
+            html +=
+              '<div class="tree-children">' +
+              roots
+                .map(function (t) {
+                  return renderTreeRow(t, tasks, terms);
+                })
+                .join('') +
+              '</div>';
+        });
+        return html;
+      }
+      function renderTreeRow(task, tasks, terms) {
+        var subs = tasks.filter(function (s) {
+          return s.parent_id === task.id;
+        });
+        var key = 'task:' + task.id;
+        var open = !collapsedNodes.has(key);
+        var done = task.status === 'completed';
+        var cbClass = 'task-checkbox' + (done ? ' checked' : '');
+        var cbLabel = done ? 'Mark as incomplete' : 'Mark as complete';
+        var cb =
+          '<button class="' +
+          cbClass +
+          '" data-action="toggle-status" data-list-id="' +
+          escapeHtml(task.list_id) +
+          '" data-task-id="' +
+          escapeHtml(task.id) +
+          '" aria-label="' +
+          cbLabel +
+          '">' +
+          (done ? '✓' : '') +
+          '</button>';
+        var chevron = subs.length
+          ? '<button class="tree-chevron" data-action="toggle-collapse" data-node="' +
+            escapeHtml(key) +
+            '" aria-expanded="' +
+            open +
+            '" aria-label="Toggle subtasks">' +
+            (open ? '▾' : '▸') +
+            '</button>'
+          : '<span class="tree-chevron"></span>';
+        var badges = '';
+        if (subs.length)
+          badges += '<span class="tree-badge">⧉' + subs.length + '</span>';
+        if (task.notes) badges += '<span class="tree-badge">notes</span>';
+        if (task.due)
+          badges +=
+            '<span class="tree-badge">' + task.due.slice(0, 10) + '</span>';
+        var nt = task.notes
+          ? task.notes.length > 500
+            ? task.notes.slice(0, 500) + '...'
+            : task.notes
+          : '';
+        var nh = nt
+          ? '<div class="tree-notes">' + highlightText(nt, terms) + '</div>'
+          : '';
+        var del =
+          '<button class="tree-delete" data-action="delete-task" data-list-id="' +
+          escapeHtml(task.list_id) +
+          '" data-task-id="' +
+          escapeHtml(task.id) +
+          '" aria-label="Delete task">✕</button>';
+        var rowClass =
+          'tree-row' +
+          (done ? ' completed' : '') +
+          (expandedTasks.has(task.id) ? ' expanded' : '');
+        var h =
+          '<div class="' +
+          rowClass +
+          '" data-task-id="' +
+          escapeHtml(task.id) +
+          '">' +
+          '<div class="tree-row-line" data-action="toggle-expand">' +
+          chevron +
+          cb +
+          '<span class="tree-title">' +
+          highlightText(task.title, terms) +
+          '</span>' +
+          badges +
+          del +
+          '</div>' +
+          nh +
+          '</div>';
+        if (subs.length && open)
+          h +=
+            '<div class="tree-children">' +
+            subs
+              .map(function (s) {
+                return renderTreeRow(s, tasks, terms);
+              })
+              .join('') +
+            '</div>';
+        return h;
+      }
+      function renderResults(sorted, terms) {
+        var el = document.getElementById('results');
+        document.getElementById('resultCount').textContent =
+          sorted.length + ' tasks';
+        if (!allTasks.length) {
+          el.innerHTML =
+            '<div class="empty-state"><h2>No tasks yet</h2><p>Click Sync to fetch tasks via ADC</p><button class="sign-in-btn" data-action="sign-in">Sync</button></div>';
+          return;
+        }
+        if (state.view === 'grouped') {
+          var g = {};
+          sorted.forEach(function (t) {
+            if (!g[t.list_title]) g[t.list_title] = [];
+            g[t.list_title].push(t);
+          });
+          el.innerHTML = Object.keys(g)
+            .map(function (k) {
+              return (
+                '<div class="group-header"><span>' +
+                escapeHtml(k) +
+                '</span><span>' +
+                g[k].length +
+                '</span></div>' +
+                g[k]
+                  .map(function (t) {
+                    return renderTaskCard(t, terms);
+                  })
+                  .join('')
+              );
+            })
+            .join('');
+        } else if (state.view === 'tree') {
+          el.innerHTML = sorted.length
+            ? '<div class="tree">' + renderTree(sorted, terms) + '</div>'
+            : '<div style="padding:40px;text-align:center;color:var(--text-muted)">No tasks match your filters</div>';
+        } else {
+          el.innerHTML = sorted.length
+            ? sorted
+                .map(function (t) {
+                  return renderTaskCard(t, terms);
+                })
+                .join('')
+            : '<div style="padding:40px;text-align:center;color:var(--text-muted)">No tasks match your filters</div>';
+        }
+      }
+      function updateFooter() {
+        var fi = document.getElementById('footerInfo');
+        var btn = document.getElementById('syncBtn');
+        try {
+          var raw = localStorage.getItem('gtasks-data');
+          if (raw) {
+            var d = JSON.parse(raw);
+            var ago = d.syncedAt ? timeSince(new Date(d.syncedAt)) : '';
+            fi.textContent =
+              allTasks.length + ' tasks' + (ago ? ' \u00b7 ' + ago : '');
+          } else {
+            fi.textContent = 'Not synced';
+          }
+        } catch (e) {
+          fi.textContent = 'Not synced';
+        }
+        btn.textContent = 'Sync';
+      }
+      function timeSince(d) {
+        var s = Math.floor((Date.now() - d.getTime()) / 1000);
+        if (s < 60) return 'just now';
+        if (s < 3600) return Math.floor(s / 60) + 'm ago';
+        if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+        return Math.floor(s / 86400) + 'd ago';
+      }
+      function syncUrl() {
+        var p = new URLSearchParams();
+        if (state.search) p.set('q', state.search);
+        if (state.status !== 'needsAction') p.set('status', state.status);
+        state.lists.forEach(function (l) {
+          p.append('list', l);
+        });
+        state.filters.forEach(function (f) {
+          p.append('filter', f);
+        });
+        if (state.sort !== 'relevance') p.set('sort', state.sort);
+        if (state.view !== 'tree') p.set('view', state.view);
+        var qs = p.toString();
+        try {
+          history.replaceState(null, '', qs ? '?' + qs : location.pathname);
+        } catch (e) {}
+      }
+      function restoreStateFromUrl() {
+        var p = new URLSearchParams(location.search);
+        var q = p.get('q');
+        if (q) state.search = q;
+        var status = p.get('status');
+        if (['needsAction', 'completed', 'all'].indexOf(status) >= 0)
+          state.status = status;
+        var lists = p.getAll('list');
+        if (lists.length) state.lists = lists;
+        var validFilters = [
+          'has-notes',
+          'has-due',
+          'parents-only',
+          'subtasks-only',
+        ];
+        var filters = p.getAll('filter').filter(function (f) {
+          return validFilters.indexOf(f) >= 0;
+        });
+        if (filters.length) state.filters = filters;
+        var sort = p.get('sort');
+        if (['relevance', 'list', 'alpha'].indexOf(sort) >= 0)
+          state.sort = sort;
+        var view = p.get('view');
+        if (['flat', 'grouped', 'tree'].indexOf(view) >= 0) state.view = view;
+
+        document.getElementById('searchInput').value = state.search;
+        document.getElementById('sortSelect').value = state.sort;
+        document.querySelectorAll('[data-status]').forEach(function (c) {
+          var on = c.dataset.status === state.status;
+          c.classList.toggle('active', on);
+          c.setAttribute('aria-checked', String(on));
+        });
+        document.querySelectorAll('[data-filter]').forEach(function (c) {
+          var on = state.filters.indexOf(c.dataset.filter) >= 0;
+          c.classList.toggle('active', on);
+          c.setAttribute('aria-pressed', String(on));
+        });
+        document.querySelectorAll('[data-view]').forEach(function (b) {
+          var on = b.dataset.view === state.view;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-checked', String(on));
+        });
+      }
+      function updateAll() {
+        computeSubtaskCounts();
+        var result = computeFiltered();
+        var sorted = sortTasks(result.filtered);
+        renderLists(result.listCounts);
+        renderResults(sorted, result.terms);
+        updateFooter();
+        syncUrl();
+      }
+
+      document
+        .getElementById('results')
+        .addEventListener('click', function (e) {
+          var statusBtn = e.target.closest('[data-action="toggle-status"]');
+          if (statusBtn) {
+            toggleTaskStatus(
+              statusBtn.dataset.listId,
+              statusBtn.dataset.taskId,
+            );
+            return;
+          }
+          var deleteBtn = e.target.closest('[data-action="delete-task"]');
+          if (deleteBtn) {
+            deleteTask(deleteBtn.dataset.listId, deleteBtn.dataset.taskId);
+            return;
+          }
+          var collapseBtn = e.target.closest('[data-action="toggle-collapse"]');
+          if (collapseBtn) {
+            var node = collapseBtn.dataset.node;
+            if (collapsedNodes.has(node)) collapsedNodes.delete(node);
+            else collapsedNodes.add(node);
+            updateAll();
+            return;
+          }
+          var header = e.target.closest('[data-action="toggle-expand"]');
+          if (header) {
+            var card = header.closest('.task-card, .tree-row');
+            if (card) {
+              var taskId = card.dataset.taskId;
+              if (expandedTasks.has(taskId)) expandedTasks.delete(taskId);
+              else expandedTasks.add(taskId);
+              card.classList.toggle('expanded');
+            }
+            return;
+          }
+          var signInBtn = e.target.closest('[data-action="sign-in"]');
+          if (signInBtn) {
+            handleSync();
+          }
+        });
+
+      document
+        .getElementById('listsSidebar')
+        .addEventListener('click', function (e) {
+          var item = e.target.closest('.list-item');
+          if (!item) return;
+          var list = item.dataset.list;
+          var idx = state.lists.indexOf(list);
+          if (idx >= 0) state.lists.splice(idx, 1);
+          else state.lists.push(list);
+          updateAll();
+        });
+
+      document
+        .getElementById('searchInput')
+        .addEventListener('input', function (e) {
+          clearTimeout(_searchTimer);
+          var val = e.target.value;
+          _searchTimer = setTimeout(function () {
+            state.search = val;
+            updateAll();
+          }, 150);
+        });
+      document
+        .getElementById('searchInput')
+        .addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            e.target.value = '';
+            state.search = '';
+            clearTimeout(_searchTimer);
+            updateAll();
+          }
+        });
+
+      document.querySelectorAll('[data-status]').forEach(function (c) {
+        c.addEventListener('click', function () {
+          document.querySelectorAll('[data-status]').forEach(function (x) {
+            x.classList.remove('active');
+            x.setAttribute('aria-checked', 'false');
+          });
+          c.classList.add('active');
+          c.setAttribute('aria-checked', 'true');
+          state.status = c.dataset.status;
+          updateAll();
+        });
+      });
+      document.querySelectorAll('[data-filter]').forEach(function (c) {
+        c.addEventListener('click', function () {
+          c.classList.toggle('active');
+          c.setAttribute(
+            'aria-pressed',
+            String(c.classList.contains('active')),
+          );
+          var f = c.dataset.filter,
+            i = state.filters.indexOf(f);
+          if (i >= 0) state.filters.splice(i, 1);
+          else state.filters.push(f);
+          updateAll();
+        });
+      });
+      document
+        .getElementById('sortSelect')
+        .addEventListener('change', function (e) {
+          state.sort = e.target.value;
+          updateAll();
+        });
+      document.querySelectorAll('[data-view]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          document.querySelectorAll('[data-view]').forEach(function (x) {
+            x.classList.remove('active');
+            x.setAttribute('aria-checked', 'false');
+          });
+          b.classList.add('active');
+          b.setAttribute('aria-checked', 'true');
+          state.view = b.dataset.view;
+          updateAll();
+        });
+      });
+      document.getElementById('syncBtn').addEventListener('click', handleSync);
+      document.addEventListener('keydown', function (e) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+          e.preventDefault();
+          var s = document.getElementById('searchInput');
+          s.focus();
+          s.select();
+        }
+      });
+
+      restoreStateFromUrl();
+      if (!loadData()) syncFromApi();
+      else updateAll();
+    </script>
+  </body>
+</html>

@@ -8,6 +8,9 @@
     },
     {
       "path": "./tools/agent-backlog"
+    },
+    {
+      "path": "./tools/google-tasks"
     }
   ]
 }

@@ -1,0 +1,8 @@
+import { getGoogleTasksDirectory } from './src/config/google-tasks-directory.ts';
+import { serve } from './src/explorer-server.ts';
+
+serve({
+  directory: getGoogleTasksDirectory(),
+  port: 8347,
+  onListening: (url) => console.log(`Tasks Explorer running at ${url}`),
+});
