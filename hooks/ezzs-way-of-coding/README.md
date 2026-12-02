@@ -63,7 +63,7 @@ turns off the modules that import it. Keep the order of the guards in
 
 Node strips the types when it runs `hook.ts` and the tests, and checks none of them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
 
-`hook.ts` imports `startup.ts` first. It checks the one key of `process.env` that the hook reads, `CLAUDE_CODE_ENTRYPOINT`, with a zod schema; the rules read that value from the input, so a test can state it.
+Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `~/.claude/settings.json` passes it to `hook.ts` as the first argument (`node …/hook.ts "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill

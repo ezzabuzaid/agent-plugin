@@ -96,7 +96,7 @@ that must fire it, and one near-miss that must not — the near-miss is what
 keeps patterns honest. Then:
 
 ```sh
-npm test --prefix ~/Desktop/January/agent-plugin/hooks/ezzs-way-of-coding
+cd ~/Desktop/January/agent-plugin && npx nx run ezzs-way-of-coding:test
 ```
 
 ### 6. Trim the sources
