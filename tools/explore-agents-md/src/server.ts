@@ -142,5 +142,5 @@ export function serve(options: ServeOptions): Server {
         res.destroy();
       }
     });
-  }).listen(port);
+  }).listen(port, '127.0.0.1');
 }

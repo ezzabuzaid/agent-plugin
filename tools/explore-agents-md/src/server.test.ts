@@ -225,3 +225,19 @@ test('the tree and file APIs serve a scanned folder and refuse a path outside ev
   assert.equal(content, '# Project agents\n');
   assert.equal(outside.status, 403);
 });
+
+test('serve listens on the loopback address only, so no other machine on the network reaches the files it shows', async () => {
+  await using tree = await new TemporaryFiles().directory('explore-');
+  await using server = serve({
+    port: 0,
+    home: tree.path,
+    cwd: tree.path,
+    roots: [tree.path],
+  });
+  await once(server, 'listening');
+
+  const address = server.address();
+
+  assert.ok(address && typeof address === 'object');
+  assert.equal(address.address, '127.0.0.1');
+});
