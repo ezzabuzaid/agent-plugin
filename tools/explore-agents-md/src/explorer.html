@@ -1,0 +1,1720 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Explorer</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --bg2: #161b22;
+        --bg3: #21262d;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --accent-dim: #1f6feb33;
+        --green: #3fb950;
+        --orange: #d29922;
+        --purple: #bc8cff;
+        --pink: #f778ba;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        height: 100dvh;
+        width: 100vw;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      header {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header h1 {
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .stats {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        gap: 14px;
+      }
+      .stats span {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .header-actions {
+        margin-left: auto;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .search-input {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        padding: 6px 12px;
+        font-size: 13px;
+        width: 260px;
+        outline: none;
+      }
+      .search-input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-dim);
+      }
+      .refresh-btn {
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        padding: 6px 14px;
+        font-size: 13px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transition: border-color 0.15s;
+      }
+      .refresh-btn:hover {
+        border-color: var(--accent);
+      }
+      .refresh-btn.loading {
+        opacity: 0.6;
+        pointer-events: none;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr) 380px;
+        overflow: hidden;
+      }
+      .sidebar {
+        border-right: 1px solid var(--border);
+        overflow-y: auto;
+        padding: 10px 0;
+      }
+      .tab-group {
+        display: flex;
+        gap: 4px;
+        padding: 0 10px 10px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 8px;
+      }
+      .tab-btn {
+        flex: 1;
+        padding: 7px 10px;
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 0.1s,
+          color 0.1s,
+          border-color 0.1s;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .tab-btn:hover {
+        color: var(--text);
+      }
+      .tab-btn.active {
+        background: var(--accent-dim);
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .sidebar button.source-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 7px 14px;
+        background: none;
+        border: none;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.1s;
+      }
+      .sidebar button.source-btn:hover {
+        background: var(--bg2);
+        color: var(--text);
+      }
+      .sidebar button.source-btn.active {
+        background: var(--accent-dim);
+        color: var(--accent);
+        border-right: 2px solid var(--accent);
+      }
+      .cat-count {
+        margin-left: auto;
+        font-size: 10px;
+        background: var(--bg3);
+        padding: 1px 5px;
+        border-radius: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .grid-area {
+        overflow-y: auto;
+        padding: 14px;
+        min-width: 0;
+      }
+      .grid-title {
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 10px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .skills-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 8px;
+      }
+      .item-card {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 12px;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+        position: relative;
+      }
+      .item-card:hover {
+        border-color: var(--accent);
+        background: var(--bg3);
+      }
+      .item-card.selected {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .card-name {
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 3px;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        color: var(--accent);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding-right: 60px;
+      }
+      .card-desc {
+        font-size: 11px;
+        color: var(--muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        line-height: 1.4;
+      }
+      .card-cmd {
+        font-size: 10.5px;
+        color: var(--muted);
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+      }
+      .card-matcher {
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: 4px;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+      }
+      .card-badge {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        font-size: 9px;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .badge-user {
+        background: #1f6feb33;
+        color: var(--accent);
+      }
+      .badge-agent {
+        background: #bc8cff33;
+        color: var(--purple);
+      }
+      .badge-rule {
+        background: #3fb95033;
+        color: var(--green);
+      }
+      .pill {
+        display: inline-block;
+        font-size: 9px;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+      }
+      .pill-claude {
+        background: #1f6feb33;
+        color: var(--accent);
+      }
+      .pill-agents {
+        background: #d2992233;
+        color: var(--orange);
+      }
+      .source-btn.missing-toggle {
+        border-top: 1px dashed var(--border);
+        margin-top: 4px;
+        padding-top: 8px;
+      }
+      .source-btn.missing-toggle.active {
+        color: #ff7b72;
+        background: #f8514922;
+      }
+      .badge-custom {
+        background: #23863633;
+        color: var(--green);
+      }
+      .badge-plugin {
+        background: #9e6a0333;
+        color: var(--orange);
+      }
+      .badge-project {
+        background: #8b5cf633;
+        color: var(--purple);
+      }
+      .card-warn {
+        display: inline-block;
+        font-size: 9px;
+        padding: 1px 4px;
+        margin-left: 4px;
+        background: #f8514933;
+        color: #ff7b72;
+        border-radius: 3px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      .card-vscode {
+        position: absolute;
+        bottom: 8px;
+        right: 8px;
+        background: none;
+        border: none;
+        color: var(--muted);
+        cursor: pointer;
+        padding: 2px;
+        border-radius: 3px;
+        opacity: 0;
+        transition:
+          opacity 0.15s,
+          color 0.15s;
+        line-height: 0;
+      }
+      .item-card:hover .card-vscode,
+      .item-card.selected .card-vscode {
+        opacity: 1;
+      }
+      .card-vscode:hover {
+        color: var(--accent);
+      }
+      .vscode-open-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        padding: 7px 12px;
+        font-size: 12px;
+        cursor: pointer;
+        text-decoration: none;
+        transition: border-color 0.15s;
+      }
+      .vscode-open-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .vscode-open-btn svg {
+        flex-shrink: 0;
+      }
+      .no-results {
+        grid-column: 1/-1;
+        text-align: center;
+        padding: 40px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .detail-panel {
+        border-left: 1px solid var(--border);
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 18px;
+        min-width: 0;
+      }
+      .detail-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--muted);
+        font-size: 12px;
+        text-align: center;
+        gap: 6px;
+      }
+      .detail-cmd {
+        font-size: 15px;
+        font-weight: 600;
+        margin-bottom: 4px;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        color: var(--accent);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .detail-meta {
+        display: flex;
+        gap: 6px;
+        margin: 6px 0 14px;
+        flex-wrap: wrap;
+      }
+      .tag {
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 3px;
+        background: var(--bg3);
+        color: var(--muted);
+        border: 1px solid var(--border);
+      }
+      .detail-section {
+        margin-bottom: 14px;
+      }
+      .detail-section h4 {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 6px;
+      }
+      .detail-section p {
+        font-size: 12px;
+        line-height: 1.6;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
+      .detail-path {
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        font-size: 11px;
+        color: var(--muted);
+        word-break: break-all;
+      }
+      .kv-row {
+        display: grid;
+        grid-template-columns: 78px 1fr;
+        gap: 8px;
+        font-size: 11.5px;
+        padding: 4px 0;
+        align-items: start;
+      }
+      .kv-row .k {
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: 10px;
+        padding-top: 2px;
+      }
+      .kv-row .v {
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        word-break: break-all;
+        color: var(--text);
+      }
+      .invoke-box {
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px;
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        font-size: 12px;
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .invoke-box span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .invoke-box button {
+        background: var(--accent);
+        color: var(--bg);
+        border: none;
+        border-radius: 4px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .invoke-box button:hover {
+        opacity: 0.85;
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .prompt-output {
+        flex: 1;
+        font-size: 12px;
+        color: var(--muted);
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .copy-btn {
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        padding: 5px 12px;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .copy-btn:hover {
+        border-color: var(--accent);
+      }
+      .file-tree {
+        margin-top: 8px;
+      }
+      .tree-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 6px;
+        font-size: 12px;
+        cursor: pointer;
+        border-radius: 4px;
+        transition: background 0.1s;
+        user-select: none;
+      }
+      .tree-item:hover {
+        background: var(--bg3);
+      }
+      .tree-item.active {
+        background: var(--accent-dim);
+        color: var(--accent);
+      }
+      .tree-dir-icon {
+        color: var(--orange);
+        font-size: 10px;
+        width: 14px;
+        text-align: center;
+        flex-shrink: 0;
+      }
+      .tree-file-icon {
+        color: var(--muted);
+        font-size: 10px;
+        width: 14px;
+        text-align: center;
+        flex-shrink: 0;
+      }
+      .tree-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tree-size {
+        margin-left: auto;
+        font-size: 10px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+      .tree-children {
+        padding-left: 14px;
+      }
+      .tree-children.collapsed {
+        display: none;
+      }
+      .file-viewer-wrap {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .file-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 0;
+        margin-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        flex-shrink: 0;
+      }
+      .file-breadcrumb button {
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text);
+        padding: 2px 8px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .file-breadcrumb button:hover {
+        border-color: var(--accent);
+      }
+      .file-viewer {
+        flex: 1;
+        overflow: auto;
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px;
+      }
+      .file-viewer pre {
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 0;
+        counter-reset: line;
+      }
+      .file-viewer .line {
+        display: block;
+      }
+      .file-viewer .line::before {
+        counter-increment: line;
+        content: counter(line);
+        display: inline-block;
+        width: 36px;
+        text-align: right;
+        margin-right: 12px;
+        color: var(--bg3);
+        font-size: 11px;
+        user-select: none;
+      }
+      .detail-header-compact {
+        margin-bottom: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .detail-header-compact .detail-cmd {
+        font-size: 14px;
+        margin-bottom: 2px;
+      }
+      .detail-header-compact .card-desc {
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      @media (max-width: 768px) {
+        header {
+          padding: 10px 14px;
+          gap: 8px;
+        }
+        .stats {
+          display: none;
+        }
+        .header-actions {
+          width: 100%;
+          margin-left: 0;
+        }
+        .search-input {
+          flex: 1;
+          width: auto;
+        }
+        main {
+          display: flex;
+          flex-direction: column;
+          overflow: auto;
+        }
+        .sidebar {
+          display: flex;
+          flex-direction: row;
+          overflow-x: auto;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+          padding: 6px 10px;
+          gap: 4px;
+          flex-shrink: 0;
+          align-items: center;
+        }
+        .tab-group {
+          padding: 0;
+          margin: 0 6px 0 0;
+          border-bottom: none;
+          flex-shrink: 0;
+        }
+        .sidebar button.source-btn {
+          width: auto;
+          white-space: nowrap;
+          padding: 5px 10px;
+          border-radius: 4px;
+          flex-shrink: 0;
+        }
+        .sidebar button.source-btn.active {
+          border-right: none;
+        }
+        .grid-area {
+          padding: 10px;
+        }
+        .skills-grid {
+          grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+          gap: 6px;
+        }
+        .detail-panel {
+          border-left: none;
+          border-top: 1px solid var(--border);
+          min-height: 300px;
+          padding: 14px;
+        }
+        .detail-empty {
+          min-height: 120px;
+          height: auto;
+        }
+        footer {
+          padding: 8px 14px;
+        }
+        .prompt-output {
+          font-size: 11px;
+        }
+      }
+      ::-webkit-scrollbar {
+        width: 5px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--bg3);
+        border-radius: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Claude Explorer</h1>
+      <div class="stats" id="stats"></div>
+      <div class="header-actions">
+        <input
+          type="text"
+          class="search-input"
+          id="search"
+          placeholder="Search... (Cmd+K)"
+          autocomplete="off"
+        />
+        <button class="refresh-btn" id="refreshBtn">&#x21bb; Refresh</button>
+      </div>
+    </header>
+    <main>
+      <nav class="sidebar" id="sidebar"></nav>
+      <section class="grid-area">
+        <div class="grid-title" id="gridTitle">All Skills</div>
+        <div class="skills-grid" id="itemsGrid"></div>
+      </section>
+      <aside class="detail-panel" id="detailPanel"></aside>
+    </main>
+    <footer>
+      <div class="prompt-output" id="promptOutput">Loading...</div>
+      <button class="copy-btn" id="copyBtn">Copy</button>
+    </footer>
+    <script>
+      let ALL_SKILLS = [];
+      let ALL_HOOKS = [];
+      let ALL_AGENTS = [];
+      let ALL_RULES = [];
+      let currentTab = 'skills'; // 'skills' | 'hooks' | 'agents' | 'rules'
+      let currentSource = 'All';
+      let searchQuery = '';
+      let showMissingOnly = false; // Hooks tab only
+      let selectedItem = null; // Skill | Hook | Agent | Rule | null
+      let viewingFile = null;
+      let treeCache = {};
+
+      function el(tag, attrs, children) {
+        const e = document.createElement(tag);
+        if (attrs)
+          Object.entries(attrs).forEach(([k, v]) => {
+            if (k === 'className') e.className = v;
+            else if (k.startsWith('on'))
+              e.addEventListener(k.slice(2).toLowerCase(), v);
+            else if (k === 'style' && typeof v === 'object')
+              Object.assign(e.style, v);
+            else e.setAttribute(k, v);
+          });
+        if (typeof children === 'string') e.textContent = children;
+        else if (Array.isArray(children))
+          children.forEach((c) => {
+            if (c) e.appendChild(c);
+          });
+        else if (children instanceof Node) e.appendChild(children);
+        return e;
+      }
+
+      function clear(id) {
+        const e = document.getElementById(id);
+        while (e.firstChild) e.removeChild(e.firstChild);
+        return e;
+      }
+
+      function vscodeIcon(size) {
+        const svg = document.createElementNS(
+          'http://www.w3.org/2000/svg',
+          'svg',
+        );
+        svg.setAttribute('width', String(size || 14));
+        svg.setAttribute('height', String(size || 14));
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        const path = document.createElementNS(
+          'http://www.w3.org/2000/svg',
+          'path',
+        );
+        path.setAttribute('d', 'M 2 16 L 9 9 L 2 2 M 10 20 H 22');
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function rootDirOf(item) {
+        return item.kind === 'agent' ? item.path : item.rootDir;
+      }
+
+      function openInVSCode(rootDir, e) {
+        if (e) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+        fetch('/api/open-vscode?path=' + encodeURIComponent(rootDir), {
+          method: 'POST',
+        });
+      }
+
+      function activeItems() {
+        if (currentTab === 'skills') return ALL_SKILLS;
+        if (currentTab === 'hooks') return ALL_HOOKS;
+        if (currentTab === 'agents') return ALL_AGENTS;
+        return ALL_RULES;
+      }
+
+      function getSourceCounts() {
+        const c = {};
+        activeItems().forEach((s) => (c[s.source] = (c[s.source] || 0) + 1));
+        return c;
+      }
+
+      function getFiltered() {
+        let list = activeItems();
+        if (currentSource !== 'All')
+          list = list.filter((s) => s.source === currentSource);
+        if (currentTab === 'hooks' && showMissingOnly) {
+          list = list.filter((s) => s.scriptPath && !s.scriptExists);
+        }
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          list = list.filter((s) => {
+            if (s.kind === 'skill') {
+              return (
+                s.name.toLowerCase().includes(q) ||
+                (s.description || '').toLowerCase().includes(q) ||
+                s.source.toLowerCase().includes(q) ||
+                s.sourceType.toLowerCase().includes(q) ||
+                (s.tools && s.tools.toLowerCase().includes(q))
+              );
+            }
+            if (s.kind === 'hook') {
+              return (
+                s.event.toLowerCase().includes(q) ||
+                s.command.toLowerCase().includes(q) ||
+                (s.description || '').toLowerCase().includes(q) ||
+                s.source.toLowerCase().includes(q) ||
+                s.matcher.toLowerCase().includes(q)
+              );
+            }
+            if (s.kind === 'agent') {
+              return (
+                s.relativePath.toLowerCase().includes(q) ||
+                s.path.toLowerCase().includes(q) ||
+                s.source.toLowerCase().includes(q)
+              );
+            }
+            // rule
+            return (
+              s.displayLabel.toLowerCase().includes(q) ||
+              s.absolutePath.toLowerCase().includes(q) ||
+              s.scope.toLowerCase().includes(q) ||
+              s.ruleType.toLowerCase().includes(q) ||
+              s.preview.some((line) => line.toLowerCase().includes(q))
+            );
+          });
+        }
+        return list;
+      }
+
+      function renderTabs() {
+        const wrap = el('div', { className: 'tab-group' });
+        const tabs = [
+          ['skills', ALL_SKILLS.length],
+          ['hooks', ALL_HOOKS.length],
+          ['agents', ALL_AGENTS.length],
+          ['rules', ALL_RULES.length],
+        ];
+        for (const [t, total] of tabs) {
+          wrap.appendChild(
+            el(
+              'button',
+              {
+                className: 'tab-btn' + (currentTab === t ? ' active' : ''),
+                onClick: () => {
+                  currentTab = t;
+                  currentSource = 'All';
+                  selectedItem = null;
+                  viewingFile = null;
+                  showMissingOnly = false;
+                  renderAll();
+                },
+              },
+              t.charAt(0).toUpperCase() + t.slice(1) + ' (' + total + ')',
+            ),
+          );
+        }
+        return wrap;
+      }
+
+      function renderSidebar() {
+        const sidebar = clear('sidebar');
+        sidebar.appendChild(renderTabs());
+        const counts = getSourceCounts();
+        const allBtn = el(
+          'button',
+          {
+            className:
+              'source-btn' + (currentSource === 'All' ? ' active' : ''),
+            onClick: () => {
+              currentSource = 'All';
+              selectedItem = null;
+              renderAll();
+            },
+          },
+          [
+            el('span', {}, 'All'),
+            el(
+              'span',
+              { className: 'cat-count' },
+              String(activeItems().length),
+            ),
+          ],
+        );
+        sidebar.appendChild(allBtn);
+
+        for (const [src, count] of Object.entries(counts).sort(
+          (a, b) => b[1] - a[1],
+        )) {
+          sidebar.appendChild(
+            el(
+              'button',
+              {
+                className:
+                  'source-btn' + (currentSource === src ? ' active' : ''),
+                onClick: () => {
+                  currentSource = src;
+                  selectedItem = null;
+                  renderAll();
+                },
+              },
+              [
+                el('span', {}, src),
+                el('span', { className: 'cat-count' }, String(count)),
+              ],
+            ),
+          );
+        }
+
+        // Hooks-tab-only filter: show only hooks whose script file is missing.
+        if (currentTab === 'hooks') {
+          const missingCount = ALL_HOOKS.filter(
+            (h) => h.scriptPath && !h.scriptExists,
+          ).length;
+          sidebar.appendChild(
+            el(
+              'button',
+              {
+                className:
+                  'source-btn missing-toggle' +
+                  (showMissingOnly ? ' active' : ''),
+                title: 'Show only hooks whose script file is not found on disk',
+                onClick: () => {
+                  showMissingOnly = !showMissingOnly;
+                  selectedItem = null;
+                  renderAll();
+                },
+              },
+              [
+                el(
+                  'span',
+                  {},
+                  (showMissingOnly ? '■ ' : '□ ') + 'missing only',
+                ),
+                el('span', { className: 'cat-count' }, String(missingCount)),
+              ],
+            ),
+          );
+        }
+      }
+
+      function renderSkillCard(s) {
+        const vsBtn = el('button', {
+          className: 'card-vscode',
+          title: 'Open in VS Code',
+          onClick: (e) => openInVSCode(s.rootDir, e),
+        });
+        vsBtn.appendChild(vscodeIcon(14));
+        return el(
+          'div',
+          {
+            className:
+              'item-card' +
+              (selectedItem &&
+              selectedItem.kind === 'skill' &&
+              selectedItem.name === s.name
+                ? ' selected'
+                : ''),
+            onClick: () => {
+              selectedItem = s;
+              viewingFile = null;
+              renderAll();
+            },
+          },
+          [
+            el(
+              'span',
+              { className: 'card-badge badge-' + s.sourceType },
+              s.sourceType,
+            ),
+            el('div', { className: 'card-name' }, s.name),
+            el('div', { className: 'card-desc' }, s.description || ''),
+            vsBtn,
+          ],
+        );
+      }
+
+      function renderHookCard(h) {
+        const vsBtn = el('button', {
+          className: 'card-vscode',
+          title: 'Open in VS Code',
+          onClick: (e) => openInVSCode(h.rootDir, e),
+        });
+        vsBtn.appendChild(vscodeIcon(14));
+        const nameEl = el('div', { className: 'card-name' });
+        nameEl.appendChild(document.createTextNode(h.event));
+        if (h.scriptPath && !h.scriptExists) {
+          nameEl.appendChild(
+            el(
+              'span',
+              {
+                className: 'card-warn',
+                title: 'Script file not found: ' + h.scriptPath,
+              },
+              'missing',
+            ),
+          );
+        }
+        const children = [
+          el(
+            'span',
+            { className: 'card-badge badge-' + h.sourceType },
+            h.sourceType,
+          ),
+          nameEl,
+          el('div', { className: 'card-cmd' }, h.command),
+        ];
+        if (h.matcher) {
+          children.push(
+            el('div', { className: 'card-matcher' }, 'matcher: ' + h.matcher),
+          );
+        }
+        children.push(vsBtn);
+        return el(
+          'div',
+          {
+            className:
+              'item-card' +
+              (selectedItem &&
+              selectedItem.kind === 'hook' &&
+              selectedItem.id === h.id
+                ? ' selected'
+                : ''),
+            onClick: () => {
+              selectedItem = h;
+              viewingFile = null;
+              renderAll();
+            },
+          },
+          children,
+        );
+      }
+
+      function renderAgentCard(a) {
+        const vsBtn = el('button', {
+          className: 'card-vscode',
+          title: 'Open in VS Code',
+          onClick: (e) => openInVSCode(a.path, e),
+        });
+        vsBtn.appendChild(vscodeIcon(14));
+        const flags = el('div', { className: 'card-cmd' });
+        if (a.hasClaude) {
+          flags.appendChild(
+            el('span', { className: 'pill pill-claude' }, 'CLAUDE.md'),
+          );
+          flags.appendChild(document.createTextNode(' '));
+        }
+        if (a.hasAgents) {
+          flags.appendChild(
+            el('span', { className: 'pill pill-agents' }, 'AGENTS.md'),
+          );
+        }
+        return el(
+          'div',
+          {
+            className:
+              'item-card' +
+              (selectedItem &&
+              selectedItem.kind === 'agent' &&
+              selectedItem.path === a.path
+                ? ' selected'
+                : ''),
+            onClick: () => {
+              selectedItem = a;
+              viewingFile = null;
+              renderAll();
+            },
+          },
+          [
+            el('span', { className: 'card-badge badge-agent' }, 'agent'),
+            el('div', { className: 'card-name' }, a.relativePath),
+            flags,
+            el('div', { className: 'card-matcher' }, a.source),
+            vsBtn,
+          ],
+        );
+      }
+
+      function renderRuleCard(r) {
+        const vsBtn = el('button', {
+          className: 'card-vscode',
+          title: 'Open in VS Code',
+          onClick: (e) => openInVSCode(r.rootDir, e),
+        });
+        vsBtn.appendChild(vscodeIcon(14));
+        const previewLine = (r.preview || []).join(' · ');
+        return el(
+          'div',
+          {
+            className:
+              'item-card' +
+              (selectedItem &&
+              selectedItem.kind === 'rule' &&
+              selectedItem.id === r.id
+                ? ' selected'
+                : ''),
+            onClick: () => {
+              selectedItem = r;
+              viewingFile = null;
+              renderAll();
+            },
+          },
+          [
+            el('span', { className: 'card-badge badge-rule' }, r.scope),
+            el('div', { className: 'card-name' }, r.displayLabel),
+            el('div', { className: 'card-desc' }, previewLine || '(empty)'),
+            el('div', { className: 'card-matcher' }, r.ruleType),
+            vsBtn,
+          ],
+        );
+      }
+
+      function renderGrid() {
+        const grid = clear('itemsGrid');
+        const titleEl = document.getElementById('gridTitle');
+        const filtered = getFiltered();
+        const labelMap = {
+          skills: 'Skills',
+          hooks: 'Hooks',
+          agents: 'Agents',
+          rules: 'Rules',
+        };
+        const label = labelMap[currentTab];
+
+        titleEl.textContent = searchQuery
+          ? filtered.length +
+            ' result' +
+            (filtered.length !== 1 ? 's' : '') +
+            ' for "' +
+            searchQuery +
+            '"'
+          : (currentSource === 'All' ? 'All ' + label : currentSource) +
+            ' (' +
+            filtered.length +
+            ')';
+
+        if (!filtered.length) {
+          grid.appendChild(
+            el(
+              'div',
+              { className: 'no-results' },
+              'No ' + label.toLowerCase() + ' match your search',
+            ),
+          );
+          return;
+        }
+
+        filtered.forEach((item) => {
+          let card;
+          if (item.kind === 'skill') card = renderSkillCard(item);
+          else if (item.kind === 'hook') card = renderHookCard(item);
+          else if (item.kind === 'agent') card = renderAgentCard(item);
+          else card = renderRuleCard(item);
+          grid.appendChild(card);
+        });
+      }
+
+      function formatSize(bytes) {
+        if (bytes == null) return '';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function buildTreeDOM(entries, rootDir) {
+        const container = el('div', { className: 'file-tree' });
+        for (const entry of entries) {
+          if (entry.type === 'dir') {
+            let collapsed = false;
+            const childrenDiv = el('div', { className: 'tree-children' });
+            if (entry.children && entry.children.length > 0) {
+              const subtree = buildTreeDOM(entry.children, rootDir);
+              while (subtree.firstChild)
+                childrenDiv.appendChild(subtree.firstChild);
+            }
+            const iconSpan = el('span', { className: 'tree-dir-icon' }, '▼');
+            const item = el('div', { className: 'tree-item' }, [
+              iconSpan,
+              el('span', { className: 'tree-name' }, entry.name),
+            ]);
+            item.addEventListener('click', () => {
+              collapsed = !collapsed;
+              childrenDiv.classList.toggle('collapsed', collapsed);
+              iconSpan.textContent = collapsed ? '▶' : '▼';
+            });
+            container.appendChild(item);
+            container.appendChild(childrenDiv);
+          } else {
+            const item = el('div', { className: 'tree-item' }, [
+              el('span', { className: 'tree-file-icon' }, '•'),
+              el('span', { className: 'tree-name' }, entry.name),
+              el('span', { className: 'tree-size' }, formatSize(entry.size)),
+            ]);
+            item.addEventListener('click', async () => {
+              try {
+                const res = await fetch(
+                  '/api/file?path=' + encodeURIComponent(entry.path),
+                );
+                if (!res.ok) throw new Error('Failed to load');
+                const content = await res.text();
+                const rel = entry.path.replace(rootDir + '/', '');
+                viewingFile = { path: entry.path, content, relativePath: rel };
+                renderDetail();
+              } catch (e) {
+                viewingFile = {
+                  path: entry.path,
+                  content: 'Error loading file: ' + e.message,
+                  relativePath: entry.name,
+                };
+                renderDetail();
+              }
+            });
+            container.appendChild(item);
+          }
+        }
+        return container;
+      }
+
+      async function loadTree(rootDir) {
+        if (treeCache[rootDir]) return treeCache[rootDir];
+        try {
+          const res = await fetch(
+            '/api/tree?root=' + encodeURIComponent(rootDir),
+          );
+          const tree = await res.json();
+          treeCache[rootDir] = tree;
+          return tree;
+        } catch {
+          return [];
+        }
+      }
+
+      function renderSkillDetail(s, panel) {
+        const header = el('div', { className: 'detail-header-compact' });
+        const cmdRow = el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px' },
+        });
+        cmdRow.appendChild(el('div', { className: 'detail-cmd' }, s.name));
+        cmdRow.appendChild(
+          el('span', { className: 'tag badge-' + s.sourceType }, s.sourceType),
+        );
+        header.appendChild(cmdRow);
+        if (s.description) {
+          header.appendChild(
+            el('div', { className: 'card-desc' }, s.description),
+          );
+        }
+
+        const invRow = el('div', {
+          className: 'invoke-box',
+          style: { marginTop: '8px' },
+        });
+        invRow.appendChild(el('span', {}, '/' + s.name));
+        const cpBtn = el(
+          'button',
+          {
+            onClick: () => {
+              navigator.clipboard.writeText('/' + s.name).then(() => {
+                cpBtn.textContent = 'Copied!';
+                setTimeout(() => (cpBtn.textContent = 'Copy'), 1200);
+              });
+            },
+          },
+          'Copy',
+        );
+        invRow.appendChild(cpBtn);
+        header.appendChild(invRow);
+
+        const vsOpenBtn = el('button', {
+          className: 'vscode-open-btn',
+          title: 'Open skill folder in VS Code',
+          onClick: (e) => openInVSCode(s.rootDir, e),
+        });
+        vsOpenBtn.appendChild(vscodeIcon(14));
+        vsOpenBtn.appendChild(document.createTextNode('Open in VS Code'));
+        header.appendChild(vsOpenBtn);
+        panel.appendChild(header);
+      }
+
+      function renderHookDetail(h, panel) {
+        const header = el('div', { className: 'detail-header-compact' });
+        const cmdRow = el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px' },
+        });
+        cmdRow.appendChild(el('div', { className: 'detail-cmd' }, h.event));
+        cmdRow.appendChild(
+          el('span', { className: 'tag badge-' + h.sourceType }, h.sourceType),
+        );
+        if (h.scriptPath && !h.scriptExists) {
+          cmdRow.appendChild(
+            el('span', { className: 'card-warn' }, 'missing script'),
+          );
+        }
+        header.appendChild(cmdRow);
+        if (h.description) {
+          header.appendChild(
+            el('div', { className: 'card-desc' }, h.description),
+          );
+        }
+
+        const meta = el('div', { style: { marginTop: '10px' } });
+        const rows = [
+          ['source', h.source],
+          ['matcher', h.matcher || '(any)'],
+          ['command', h.command],
+        ];
+        if (h.timeout != null) rows.push(['timeout', h.timeout + 's']);
+        if (h.scriptPath) rows.push(['script', h.scriptPath]);
+        rows.push(['config', h.configPath]);
+        for (const [k, v] of rows) {
+          const row = el('div', { className: 'kv-row' });
+          row.appendChild(el('span', { className: 'k' }, k));
+          row.appendChild(el('span', { className: 'v' }, String(v)));
+          meta.appendChild(row);
+        }
+        header.appendChild(meta);
+
+        const vsOpenBtn = el('button', {
+          className: 'vscode-open-btn',
+          title: 'Open hook directory in VS Code',
+          onClick: (e) => openInVSCode(h.rootDir, e),
+        });
+        vsOpenBtn.appendChild(vscodeIcon(14));
+        vsOpenBtn.appendChild(document.createTextNode('Open in VS Code'));
+        header.appendChild(vsOpenBtn);
+        panel.appendChild(header);
+      }
+
+      function renderAgentDetail(a, panel) {
+        const header = el('div', { className: 'detail-header-compact' });
+        const cmdRow = el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px' },
+        });
+        cmdRow.appendChild(
+          el('div', { className: 'detail-cmd' }, a.relativePath),
+        );
+        cmdRow.appendChild(
+          el('span', { className: 'tag badge-agent' }, 'agent'),
+        );
+        header.appendChild(cmdRow);
+
+        const meta = el('div', { style: { marginTop: '10px' } });
+        const rows = [
+          ['source', a.source],
+          ['path', a.path],
+        ];
+        if (a.hasClaude) {
+          rows.push([
+            'CLAUDE.md',
+            formatSize(a.claudeSize) +
+              (a.claudeModified ? ' · ' + a.claudeModified.slice(0, 10) : ''),
+          ]);
+        }
+        if (a.hasAgents) {
+          rows.push([
+            'AGENTS.md',
+            formatSize(a.agentsSize) +
+              (a.agentsModified ? ' · ' + a.agentsModified.slice(0, 10) : ''),
+          ]);
+        }
+        for (const [k, v] of rows) {
+          const row = el('div', { className: 'kv-row' });
+          row.appendChild(el('span', { className: 'k' }, k));
+          row.appendChild(el('span', { className: 'v' }, String(v)));
+          meta.appendChild(row);
+        }
+        header.appendChild(meta);
+
+        const vsOpenBtn = el('button', {
+          className: 'vscode-open-btn',
+          title: 'Open folder in VS Code',
+          onClick: (e) => openInVSCode(a.path, e),
+        });
+        vsOpenBtn.appendChild(vscodeIcon(14));
+        vsOpenBtn.appendChild(document.createTextNode('Open in VS Code'));
+        header.appendChild(vsOpenBtn);
+        panel.appendChild(header);
+      }
+
+      function renderRuleDetail(r, panel) {
+        const header = el('div', { className: 'detail-header-compact' });
+        const cmdRow = el('div', {
+          style: { display: 'flex', alignItems: 'center', gap: '8px' },
+        });
+        cmdRow.appendChild(
+          el('div', { className: 'detail-cmd' }, r.displayLabel),
+        );
+        cmdRow.appendChild(
+          el('span', { className: 'tag badge-rule' }, r.scope),
+        );
+        cmdRow.appendChild(el('span', { className: 'tag' }, r.ruleType));
+        header.appendChild(cmdRow);
+
+        if (r.preview && r.preview.length) {
+          const pv = el('div', {
+            className: 'detail-section',
+            style: { marginTop: '8px' },
+          });
+          pv.appendChild(el('h4', {}, 'Preview'));
+          for (const line of r.preview) {
+            pv.appendChild(el('p', {}, line));
+          }
+          header.appendChild(pv);
+        }
+
+        const meta = el('div', { style: { marginTop: '10px' } });
+        const rows = [
+          ['scope', r.scope],
+          ['type', r.ruleType],
+          ['path', r.absolutePath],
+        ];
+        for (const [k, v] of rows) {
+          const row = el('div', { className: 'kv-row' });
+          row.appendChild(el('span', { className: 'k' }, k));
+          row.appendChild(el('span', { className: 'v' }, String(v)));
+          meta.appendChild(row);
+        }
+        header.appendChild(meta);
+
+        const vsOpenBtn = el('button', {
+          className: 'vscode-open-btn',
+          title: 'Open file in VS Code',
+          onClick: (e) => openInVSCode(r.absolutePath, e),
+        });
+        vsOpenBtn.appendChild(vscodeIcon(14));
+        vsOpenBtn.appendChild(document.createTextNode('Open in VS Code'));
+        header.appendChild(vsOpenBtn);
+        panel.appendChild(header);
+      }
+
+      function renderDetail() {
+        const panel = clear('detailPanel');
+        if (!selectedItem) {
+          panel.appendChild(
+            el(
+              'div',
+              { className: 'detail-empty' },
+              'Select an item to view details',
+            ),
+          );
+          return;
+        }
+
+        if (selectedItem.kind === 'skill')
+          renderSkillDetail(selectedItem, panel);
+        else if (selectedItem.kind === 'hook')
+          renderHookDetail(selectedItem, panel);
+        else if (selectedItem.kind === 'agent')
+          renderAgentDetail(selectedItem, panel);
+        else renderRuleDetail(selectedItem, panel);
+
+        if (viewingFile) {
+          const wrap = el('div', { className: 'file-viewer-wrap' });
+          const breadcrumb = el('div', { className: 'file-breadcrumb' });
+          const backBtn = el(
+            'button',
+            {
+              onClick: () => {
+                viewingFile = null;
+                renderDetail();
+              },
+            },
+            '← Back',
+          );
+          breadcrumb.appendChild(backBtn);
+          breadcrumb.appendChild(el('span', {}, viewingFile.relativePath));
+          wrap.appendChild(breadcrumb);
+
+          const viewer = el('div', { className: 'file-viewer' });
+          const pre = el('pre');
+          const lines = viewingFile.content.split(String.fromCharCode(10));
+          for (const line of lines) {
+            const span = el('span', { className: 'line' }, line);
+            pre.appendChild(span);
+            pre.appendChild(document.createTextNode(String.fromCharCode(10)));
+          }
+          viewer.appendChild(pre);
+          wrap.appendChild(viewer);
+          panel.appendChild(wrap);
+          return;
+        }
+
+        const treeSec = el('div', { className: 'detail-section' });
+        treeSec.appendChild(el('h4', {}, 'Files'));
+        const treeContainer = el('div');
+        treeContainer.appendChild(
+          el('div', { className: 'tree-item' }, 'Loading...'),
+        );
+        treeSec.appendChild(treeContainer);
+        panel.appendChild(treeSec);
+
+        loadTree(rootDirOf(selectedItem)).then((tree) => {
+          while (treeContainer.firstChild)
+            treeContainer.removeChild(treeContainer.firstChild);
+          if (tree.length === 0) {
+            treeContainer.appendChild(
+              el(
+                'div',
+                {
+                  style: {
+                    fontSize: '12px',
+                    color: 'var(--muted)',
+                    padding: '8px',
+                  },
+                },
+                'No files found',
+              ),
+            );
+          } else {
+            const treeDOM = buildTreeDOM(tree, rootDirOf(selectedItem));
+            treeContainer.appendChild(treeDOM);
+          }
+        });
+      }
+
+      function renderStats() {
+        const stats = clear('stats');
+        const counts = [
+          ['var(--accent)', ALL_SKILLS.length + ' skills'],
+          ['var(--pink)', ALL_HOOKS.length + ' hooks'],
+          ['var(--purple)', ALL_AGENTS.length + ' agents'],
+          ['var(--green)', ALL_RULES.length + ' rules'],
+        ];
+        for (const [color, label] of counts) {
+          const s = el('span');
+          const d = el('span', { className: 'dot' });
+          d.style.background = color;
+          s.appendChild(d);
+          s.appendChild(document.createTextNode(label));
+          stats.appendChild(s);
+        }
+      }
+
+      function updatePrompt() {
+        const e = document.getElementById('promptOutput');
+        if (selectedItem) {
+          if (selectedItem.kind === 'skill') {
+            e.textContent =
+              '/' +
+              selectedItem.name +
+              (selectedItem.description
+                ? ' — ' + selectedItem.description
+                : '');
+          } else if (selectedItem.kind === 'hook') {
+            e.textContent = selectedItem.event + ' — ' + selectedItem.command;
+          } else if (selectedItem.kind === 'agent') {
+            e.textContent =
+              selectedItem.relativePath + ' — ' + selectedItem.path;
+          } else {
+            e.textContent =
+              selectedItem.displayLabel + ' — ' + selectedItem.absolutePath;
+          }
+        } else if (searchQuery) {
+          const c = getFiltered().length;
+          e.textContent =
+            'Found ' + c + ' ' + currentTab + ' matching "' + searchQuery + '"';
+        } else {
+          e.textContent =
+            ALL_SKILLS.length +
+            ' skills + ' +
+            ALL_HOOKS.length +
+            ' hooks + ' +
+            ALL_AGENTS.length +
+            ' agents + ' +
+            ALL_RULES.length +
+            ' rules indexed';
+        }
+      }
+
+      function renderAll() {
+        renderSidebar();
+        renderGrid();
+        renderDetail();
+        renderStats();
+        updatePrompt();
+      }
+
+      async function load() {
+        const btn = document.getElementById('refreshBtn');
+        btn.classList.add('loading');
+        btn.textContent = 'Indexing...';
+        try {
+          const [skillsRes, hooksRes, agentsRes, rulesRes] = await Promise.all([
+            fetch('/api/skills'),
+            fetch('/api/hooks'),
+            fetch('/api/agents'),
+            fetch('/api/rules'),
+          ]);
+          ALL_SKILLS = await skillsRes.json();
+          ALL_HOOKS = await hooksRes.json();
+          ALL_AGENTS = await agentsRes.json();
+          ALL_RULES = await rulesRes.json();
+          currentSource = 'All';
+          selectedItem = null;
+          viewingFile = null;
+          treeCache = {};
+          searchQuery = '';
+          showMissingOnly = false;
+          document.getElementById('search').value = '';
+          renderAll();
+        } catch (e) {
+          document.getElementById('promptOutput').textContent =
+            'Error refreshing: ' + e.message;
+        } finally {
+          btn.classList.remove('loading');
+          btn.textContent = String.fromCharCode(0x21bb) + ' Refresh';
+        }
+      }
+
+      document.getElementById('refreshBtn').addEventListener('click', load);
+
+      document.getElementById('search').addEventListener('input', function (e) {
+        searchQuery = e.target.value;
+        selectedItem = null;
+        renderAll();
+      });
+
+      document.getElementById('copyBtn').addEventListener('click', function () {
+        const text = document.getElementById('promptOutput').textContent;
+        navigator.clipboard.writeText(text).then(() => {
+          this.textContent = 'Copied!';
+          setTimeout(() => (this.textContent = 'Copy'), 1200);
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+          e.preventDefault();
+          document.getElementById('search').focus();
+        }
+        if (e.key === 'Escape') {
+          document.getElementById('search').blur();
+          searchQuery = '';
+          document.getElementById('search').value = '';
+          renderAll();
+        }
+      });
+
+      renderAll();
+      load();
+      document.getElementById('search').focus();
+    </script>
+  </body>
+</html>

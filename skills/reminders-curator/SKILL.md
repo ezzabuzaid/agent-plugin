@@ -18,7 +18,7 @@ more places.
   collaboration, frontend, infra, failures, defaults — assembled by
   `rules/index.ts`; `rules.test.ts` is the black-box suite; Claude Code
   executes `hook.ts` on its hook events)
-- Explorer CLI: `~/Desktop/January/agent-plugin/tools/explore-agents-md/cli.ts`
+- Explorer CLI: `~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts`
 - Predicate reference: the package types at
   `node_modules/@deepagents/experimental/dist/coding-agent-reminders/types.d.ts`
   and `predicates/*.d.ts` in that folder — read them before writing a `when`
@@ -28,7 +28,7 @@ more places.
 ### 1. Inventory
 
 ```sh
-node ~/Desktop/January/agent-plugin/tools/explore-agents-md/cli.ts --json
+node ~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts --json
 ```
 
 Returns every folder holding a CLAUDE.md/AGENTS.md with paths, sizes, and
