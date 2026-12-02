@@ -1,9 +1,9 @@
 /** recall-presenter.ts — formats recall results as text or JSON. */
-
 import type { Memory } from '../domain.ts';
 import type { RetrievalResult } from '../retrieval/retriever.ts';
 
-const snippet = (m: Memory, n = 220) => m.body.replace(/\s+/g, ' ').slice(0, n).trim();
+const snippet = (m: Memory, n = 220) =>
+  m.body.replace(/\s+/g, ' ').slice(0, n).trim();
 
 export class RecallPresenter {
   json(result: RetrievalResult): string {

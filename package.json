@@ -7,7 +7,9 @@
     "hooks/session-ledger",
     "tools/agent-backlog",
     "tools/explore-agents-md",
-    "tools/google-tasks"
+    "tools/google-tasks",
+    "skills/housekeeping",
+    "skills/memory-curator"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",
@@ -39,6 +41,8 @@
     "unrs-resolver": false,
     "ssh2": false,
     "cpu-features": false,
-    "fsevents": false
+    "fsevents": false,
+    "onnxruntime-node": false,
+    "protobufjs": false
   }
 }

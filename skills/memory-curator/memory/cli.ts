@@ -7,13 +7,14 @@
  *
  *   node ~/.claude/skills/memory-curator/memory/cli.ts <summary|list|search|issues|export|show|recall> [...]
  */
-
 import { join } from 'node:path';
+
 import { cac } from 'cac';
-import { CorpusRepository } from './corpus/repository.ts';
-import { KNOWN_TYPES } from './domain.ts';
+
 import type { CommandContext } from './cli/command.ts';
 import { buildCommands } from './cli/registry.ts';
+import { CorpusRepository } from './corpus/repository.ts';
+import { KNOWN_TYPES } from './domain.ts';
 
 const CACHE_DIR = join(import.meta.dirname, '.cache'); // models + vectors, colocated with the bundled CLI
 
@@ -31,7 +32,10 @@ const cli = cac('memory');
 // Shared filters as global options (apply where relevant, ignored elsewhere).
 cli.option('--project <substr>', 'Only projects whose id contains substr');
 cli.option('--type <t>', `Only memories of type: ${KNOWN_TYPES.join(' | ')}`);
-cli.option('--stale <days>', 'Only memories not modified within the last <days> days');
+cli.option(
+  '--stale <days>',
+  'Only memories not modified within the last <days> days',
+);
 cli.option('--print', 'Also print memory bodies (list / search / export)');
 
 for (const command of buildCommands()) command.register(cli, ctx);
@@ -40,13 +44,15 @@ cli.help();
 cli.version('1.0.0');
 cli.parse(process.argv, { run: false });
 
-const wantsMeta = process.argv.slice(2).some((a) => ['--help', '-h', '--version', '-v'].includes(a));
+const wantsMeta = process.argv
+  .slice(2)
+  .some((a) => ['--help', '-h', '--version', '-v'].includes(a));
 
 if (cli.matchedCommand) {
   try {
     await cli.runMatchedCommand();
   } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`${Error.isError(err) ? err.message : String(err)}\n`);
     process.exit(1);
   }
 } else if (!wantsMeta) {

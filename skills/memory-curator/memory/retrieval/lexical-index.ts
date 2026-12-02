@@ -2,23 +2,24 @@
 
 export class Bm25Index {
   readonly #docs: string[][];
-  readonly #tf: Map<string, number>[];
+  // The term frequencies and the length of each document, in document order.
+  readonly #stats: { tf: Map<string, number>; len: number }[];
   readonly #df = new Map<string, number>();
-  readonly #len: number[];
   readonly #avgdl: number;
   readonly #k1 = 1.5;
   readonly #b = 0.75;
 
   constructor(documents: string[]) {
     this.#docs = documents.map(Bm25Index.tokenize);
-    this.#len = this.#docs.map((d) => d.length);
-    this.#avgdl = this.#len.reduce((a, b) => a + b, 0) / (this.#docs.length || 1);
-    this.#tf = this.#docs.map((d) => {
-      const m = new Map<string, number>();
-      for (const t of d) m.set(t, (m.get(t) ?? 0) + 1);
-      return m;
+    this.#avgdl =
+      this.#docs.reduce((a, d) => a + d.length, 0) / (this.#docs.length || 1);
+    this.#stats = this.#docs.map((d) => {
+      const tf = new Map<string, number>();
+      for (const t of d) tf.set(t, (tf.get(t) ?? 0) + 1);
+      return { tf, len: d.length };
     });
-    for (const d of this.#docs) for (const t of new Set(d)) this.#df.set(t, (this.#df.get(t) ?? 0) + 1);
+    for (const d of this.#docs)
+      for (const t of new Set(d)) this.#df.set(t, (this.#df.get(t) ?? 0) + 1);
   }
 
   static tokenize(s: string): string[] {
@@ -28,7 +29,10 @@ export class Bm25Index {
   /** Indices sorted by descending BM25 relevance to the query. */
   rank(query: string): number[] {
     const q = Bm25Index.tokenize(query);
-    return this.#docs.map((_, i) => i).sort((a, b) => this.#score(q, b) - this.#score(q, a));
+    return this.#stats
+      .map((stats, index) => ({ index, score: this.#score(q, stats) }))
+      .sort((a, b) => b.score - a.score)
+      .map(({ index }) => index);
   }
 
   #idf(t: string): number {
@@ -36,12 +40,18 @@ export class Bm25Index {
     return Math.log(1 + (this.#docs.length - n + 0.5) / (n + 0.5));
   }
 
-  #score(qTokens: string[], i: number): number {
+  #score(
+    qTokens: string[],
+    { tf, len }: { tf: Map<string, number>; len: number },
+  ): number {
     let score = 0;
     for (const t of qTokens) {
-      const f = this.#tf[i].get(t);
+      const f = tf.get(t);
       if (!f) continue;
-      score += this.#idf(t) * ((f * (this.#k1 + 1)) / (f + this.#k1 * (1 - this.#b + (this.#b * this.#len[i]) / this.#avgdl)));
+      score +=
+        this.#idf(t) *
+        ((f * (this.#k1 + 1)) /
+          (f + this.#k1 * (1 - this.#b + (this.#b * len) / this.#avgdl)));
     }
     return score;
   }

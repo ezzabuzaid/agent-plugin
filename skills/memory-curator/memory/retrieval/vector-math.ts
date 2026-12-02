@@ -11,6 +11,11 @@ export function normalize(v: number[]): number[] {
 export function dot(a: number[], b: number[]): number {
   let s = 0;
   const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) s += a[i] * b[i];
+  for (let i = 0; i < n; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === undefined || y === undefined) break;
+    s += x * y;
+  }
   return s;
 }

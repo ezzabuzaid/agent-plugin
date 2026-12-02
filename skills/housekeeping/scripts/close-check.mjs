@@ -128,18 +128,42 @@
 // Exit codes: 0 nothing open, 1 something open, 2 usage or transcript read error.
 // Commands it runs: git (config, rev-parse, fetch, log, show, ls-files), gh, agent-backlog (list, show). Fetch and the
 // run log are its only writes.
-import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
+import { parseArgs } from 'node:util';
+
 import { SessionReadError } from '@deepagents/trajectory';
-import { UsageError, NO_LEDGER, uncoveredLine, sessionChain, sessionLedger, toolCalls, bashCalls, commandsIn, repoRoot, git, firstLine, expand } from './lib/session.mjs';
+
+import {
+  NO_LEDGER,
+  UsageError,
+  bashCalls,
+  commandsIn,
+  expand,
+  firstLine,
+  git,
+  repoRoot,
+  sessionChain,
+  sessionLedger,
+  toolCalls,
+  uncoveredLine,
+} from './lib/session.mjs';
 
 async function main() {
   let options;
   try {
-    ({ values: options } = parseArgs({ options: { transcript: { type: 'string' } } }));
+    ({ values: options } = parseArgs({
+      options: { transcript: { type: 'string' } },
+    }));
   } catch (error) {
     throw new UsageError(error.message);
   }
@@ -152,14 +176,25 @@ async function main() {
   const out = [];
   const print = (line) => out.push(line);
   // mark: true or 'open' → OPEN, 'check' → CHECK, false → a fact.
+  /** @type {(line: string, mark?: boolean | 'open' | 'check') => void} */
   const say = (line, mark = false) => {
-    const kind = mark === true || mark === 'open' ? 'OPEN ' : mark === 'check' ? 'CHECK ' : '';
+    const kind =
+      mark === true || mark === 'open'
+        ? 'OPEN '
+        : mark === 'check'
+          ? 'CHECK '
+          : '';
     if (kind === 'OPEN ') open++;
     if (kind === 'CHECK ') toMark++;
-    const [, indent, text] = line.match(/^(\s*)(.*)$/s);
+    // The pattern matches every string.
+    const [, indent, text] = /** @type {RegExpMatchArray} */ (
+      line.match(/^(\s*)(.*)$/s)
+    );
     print(`  ${indent}${kind}${text}`);
   };
-  const none = (list) => { if (list.length === 0) say('none'); };
+  const none = (list) => {
+    if (list.length === 0) say('none');
+  };
   // A section of `{ text, mark }` lines, or `none`.
   const sayLines = (lines) => {
     none(lines);
@@ -172,12 +207,20 @@ async function main() {
   };
 
   print('Session');
-  for (const id of ids) say(missing.includes(id) ? `${id}: no transcript found, its calls not read` : id, missing.includes(id));
+  for (const id of ids)
+    say(
+      missing.includes(id)
+        ? `${id}: no transcript found, its calls not read`
+        : id,
+      missing.includes(id),
+    );
 
   print('Pushes');
   const ledger = sessionLedger(chain);
   if (ledger === null) say(NO_LEDGER, true);
-  for (const gap of ledger?.uncovered ?? []) say(uncoveredLine(gap, ledger.installedAt), true);
+  else
+    for (const gap of ledger.uncovered)
+      say(uncoveredLine(gap, ledger.installedAt), true);
   const pushes = ledger?.pushes ?? [];
   if (ledger !== null) none(pushes);
   for (const push of pushes) {
@@ -188,7 +231,24 @@ async function main() {
     }
     let runs;
     try {
-      runs = JSON.parse(execFileSync('gh', ['run', 'list', '--commit', push.sha, '--json', 'name,status,conclusion,url'], { cwd: push.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      runs = JSON.parse(
+        execFileSync(
+          'gh',
+          [
+            'run',
+            'list',
+            '--commit',
+            push.sha,
+            '--json',
+            'name,status,conclusion,url',
+          ],
+          {
+            cwd: push.repo,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        ),
+      );
     } catch (error) {
       // gh failed: a remote that is a folder on disk has no CI at all, so that push owes no run.
       const url = remoteUrl(push);
@@ -196,32 +256,52 @@ async function main() {
         say(`  no CI: ${push.remote} is a local repository (${url})`);
         continue;
       }
-      say(`could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`, true);
+      say(
+        `could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+        true,
+      );
       continue;
     }
     if (runs.length === 0) say('  no runs');
     for (const run of runs) {
       const green = run.status === 'completed' && run.conclusion === 'success';
-      say(`  ${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ''} ${run.url}`, !green);
+      say(
+        `  ${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ''} ${run.url}`,
+        !green,
+      );
     }
   }
 
   print('Unpushed');
-  const commits = (ledger?.commits ?? []).filter((commit) => existsSync(commit.repo));
+  const commits = (ledger?.commits ?? []).filter((commit) =>
+    existsSync(commit.repo),
+  );
   const before = open;
-  const onBranch = commits.filter((commit) => commit.ref?.startsWith('refs/heads/'));
-  for (const [key, group] of Map.groupBy(onBranch, (commit) => `${commit.repo}\0${commit.ref.slice('refs/heads/'.length)}`)) {
+  const onBranch = commits.filter((commit) =>
+    commit.ref?.startsWith('refs/heads/'),
+  );
+  for (const [key, group] of Map.groupBy(
+    onBranch,
+    (commit) => `${commit.repo}\0${commit.ref.slice('refs/heads/'.length)}`,
+  )) {
     const [repo, branch] = key.split('\0');
     let listed;
     try {
       git(repo, ['fetch', '--quiet', 'origin', branch]);
-      listed = git(repo, ['log', '--format=%H %s', `refs/remotes/origin/${branch}..refs/heads/${branch}`]).split('\n').filter(Boolean);
+      listed = git(repo, [
+        'log',
+        '--format=%H %s',
+        `refs/remotes/origin/${branch}..refs/heads/${branch}`,
+      ])
+        .split('\n')
+        .filter(Boolean);
     } catch (error) {
       say(`could not check ${repo} ${branch}: ${firstLine(error)}`, true);
       continue;
     }
     for (const line of listed) {
-      if (group.some((c) => line.startsWith(c.sha))) say(`${repo} ${branch} ${line.slice(0, 12)}${line.slice(40)}`, true);
+      if (group.some((c) => line.startsWith(c.sha)))
+        say(`${repo} ${branch} ${line.slice(0, 12)}${line.slice(40)}`, true);
     }
   }
   if (ledger === null) say('not read: no session ledger');
@@ -231,25 +311,45 @@ async function main() {
   const items = new Map();
   for (const id of ids) {
     try {
-      for (const item of backlog(['list', '--session', id, '--all-repos', '--json'])) items.set(item.id, item);
+      for (const item of backlog([
+        'list',
+        '--session',
+        id,
+        '--all-repos',
+        '--json',
+      ]))
+        items.set(item.id, item);
     } catch (error) {
-      say(`could not read the backlog items of session ${id}: ${backlogFailure(error)}`, true);
+      say(
+        `could not read the backlog items of session ${id}: ${backlogFailure(error)}`,
+        true,
+      );
     }
   }
   const steps = [];
   const followUps = [];
-  for (const item of [...items.values()].filter((i) => i.readiness === 'ready')) {
+  for (const item of [...items.values()].filter(
+    (i) => i.readiness === 'ready',
+  )) {
     try {
-      (backlog(['show', String(item.id), '--json']).conditions.length > 0 ? steps : followUps).push(item);
+      (backlog(['show', String(item.id), '--json']).conditions.length > 0
+        ? steps
+        : followUps
+      ).push(item);
     } catch (error) {
-      say(`could not read the conditions of #${item.id}: ${backlogFailure(error)}`, true);
+      say(
+        `could not read the conditions of #${item.id}: ${backlogFailure(error)}`,
+        true,
+      );
     }
   }
   if (steps.length === 0) say('none');
-  for (const item of steps) say(`#${item.id} ${item.title} (${item.repositoryName})`, true);
+  for (const item of steps)
+    say(`#${item.id} ${item.title} (${item.repositoryName})`, true);
   print('Filed (yours: do it now, or say why it waits)');
   if (followUps.length === 0) say('none');
-  for (const item of followUps) say(`#${item.id} ${item.title} (${item.repositoryName})`, 'check');
+  for (const item of followUps)
+    say(`#${item.id} ${item.title} (${item.repositoryName})`, 'check');
 
   print('Docs of changed packages');
   sayLines(changedPackageDocs(commits));
@@ -279,11 +379,21 @@ async function main() {
   print('Promises');
   sayChecks([...ownPromises(main), ...dialogAnswers(tools)]);
 
-  const last = () => `${open === 0 ? 'Nothing open.' : `Open: ${open}`}${toMark > 0 ? ` To mark: ${toMark}` : ''}`;
-  const log = join(homedir(), '.claude', 'housekeeping', 'runs', `${ids[0]}.log`);
+  const last = () =>
+    `${open === 0 ? 'Nothing open.' : `Open: ${open}`}${toMark > 0 ? ` To mark: ${toMark}` : ''}`;
+  const log = join(
+    homedir(),
+    '.claude',
+    'housekeeping',
+    'runs',
+    `${ids[0]}.log`,
+  );
   try {
     mkdirSync(dirname(log), { recursive: true });
-    appendFileSync(log, `${[`=== ${new Date().toISOString()} close-check ${ids.join(',')}`, ...out, last()].join('\n')}\n`);
+    appendFileSync(
+      log,
+      `${[`=== ${new Date().toISOString()} close-check ${ids.join(',')}`, ...out, last()].join('\n')}\n`,
+    );
   } catch (error) {
     if (typeof error.code !== 'string') throw error; // only a file system failure is a failed write
     print('Run log');
@@ -294,14 +404,23 @@ async function main() {
   return open === 0 ? 0 : 1;
 }
 
-const backlog = (args) => JSON.parse(execFileSync('agent-backlog', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }));
-const backlogFailure = (error) => (error.code === 'ENOENT' ? 'agent-backlog not found' : firstLine(error));
+const backlog = (args) =>
+  JSON.parse(
+    execFileSync('agent-backlog', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
+    }),
+  );
+const backlogFailure = (error) =>
+  error.code === 'ENOENT' ? 'agent-backlog not found' : firstLine(error);
 
 const clip = (text) => {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > 160 ? `${line.slice(0, 159)}…` : line;
 };
-const inside = (path, dir) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+const inside = (path, dir) =>
+  path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 // The URL that the push's remote has in its repo now; null when git cannot read it.
 function remoteUrl(push) {
@@ -321,13 +440,23 @@ function isLocalPath(url) {
 // The nearest folder at or above `dir`, inside `repo`, with package.json or project.json; null when none.
 function packageOf(dir, repo) {
   for (let at = dir; inside(at, repo); at = dirname(at)) {
-    if (existsSync(join(at, 'package.json')) || existsSync(join(at, 'project.json'))) return at;
+    if (
+      existsSync(join(at, 'package.json')) ||
+      existsSync(join(at, 'project.json'))
+    )
+      return at;
     if (at === repo) break;
   }
   return null;
 }
 
-const PACKAGE_DOCS = ['README.md', 'AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'GLOSSARY.md'];
+const PACKAGE_DOCS = [
+  'README.md',
+  'AGENTS.md',
+  'CLAUDE.md',
+  'CONTEXT.md',
+  'GLOSSARY.md',
+];
 const REPO_DOCS = ['AGENTS.md', 'CLAUDE.md'];
 
 function changedPackageDocs(commits) {
@@ -336,9 +465,15 @@ function changedPackageDocs(commits) {
     const changed = new Set();
     for (const { sha } of group) {
       try {
-        for (const file of git(repo, ['show', '--name-only', '--format=', sha]).split('\n').filter(Boolean)) changed.add(file);
+        for (const file of git(repo, ['show', '--name-only', '--format=', sha])
+          .split('\n')
+          .filter(Boolean))
+          changed.add(file);
       } catch (error) {
-        lines.push({ text: `could not read commit ${sha} in ${repo}: ${firstLine(error)}`, mark: 'open' });
+        lines.push({
+          text: `could not read commit ${sha} in ${repo}: ${firstLine(error)}`,
+          mark: 'open',
+        });
       }
     }
     const packages = new Set();
@@ -349,19 +484,29 @@ function changedPackageDocs(commits) {
       if (pkg) packages.add(pkg);
     }
     if (packages.size === 0) continue;
-    const unchanged = (doc) => existsSync(doc) && !changed.has(relative(repo, doc));
+    const unchanged = (doc) =>
+      existsSync(doc) && !changed.has(relative(repo, doc));
     const marks = [];
     for (const pkg of [...packages].sort()) {
-      for (const name of PACKAGE_DOCS) if (unchanged(join(pkg, name))) marks.push(relative(repo, join(pkg, name)));
+      for (const name of PACKAGE_DOCS)
+        if (unchanged(join(pkg, name)))
+          marks.push(relative(repo, join(pkg, name)));
       // An accepted ADR is history: one line for the folder, not one per decision (docs guide, after Nygard).
       const adr = join(pkg, 'docs', 'adr');
-      const decisions = existsSync(adr) ? readdirSync(adr).filter((name) => name.endsWith('.md')) : [];
+      const decisions = existsSync(adr)
+        ? readdirSync(adr).filter((name) => name.endsWith('.md'))
+        : [];
       if (decisions.length === 0) continue;
-      const edited = decisions.filter((name) => changed.has(relative(repo, join(adr, name)))).length;
+      const edited = decisions.filter((name) =>
+        changed.has(relative(repo, join(adr, name))),
+      ).length;
       const count = `${decisions.length} decision${decisions.length === 1 ? '' : 's'}${edited > 0 ? `, ${edited} changed by this session` : ''}`;
-      marks.push(`${relative(repo, adr)} (${count}): a decision this change overturns gets a status paragraph`);
+      marks.push(
+        `${relative(repo, adr)} (${count}): a decision this change overturns gets a status paragraph`,
+      );
     }
-    for (const name of REPO_DOCS) if (unchanged(join(repo, name))) marks.push(name);
+    for (const name of REPO_DOCS)
+      if (unchanged(join(repo, name))) marks.push(name);
     if (marks.length === 0) continue;
     lines.push({ text: repo, mark: false });
     for (const text of marks) lines.push({ text: `  ${text}`, mark: 'check' });
@@ -374,22 +519,41 @@ function staleRecords(commits) {
   const lines = [];
   for (const { repo, sha } of commits) {
     const name = `${repo} ${sha.slice(0, 8)}`;
-    const file = join(homedir(), '.claude', 'housekeeping', 'reviews', `${sha}.md`);
+    const file = join(
+      homedir(),
+      '.claude',
+      'housekeeping',
+      'reviews',
+      `${sha}.md`,
+    );
     let text;
     try {
       text = readFileSync(file, 'utf8');
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      lines.push({ text: `${repo} ${sha}: not reviewed for stale records (run the record reviewer for this full sha, SKILL.md Finish)`, mark: 'open' });
+      lines.push({
+        text: `${repo} ${sha}: not reviewed for stale records (run the record reviewer for this full sha, SKILL.md Finish)`,
+        mark: 'open',
+      });
       continue;
     }
     const [first, ...body] = text.split('\n').map((line) => line.trimEnd());
     const stale = body.filter((line) => line.startsWith('STALE:'));
-    if (first !== `REVIEW ${sha}` || (stale.length === 0 && body.find(Boolean) !== 'none')) {
-      lines.push({ text: `${name}: unreadable review ${file}: it must start with "REVIEW ${sha}", then STALE lines or none`, mark: 'open' });
+    if (
+      first !== `REVIEW ${sha}` ||
+      (stale.length === 0 && body.find(Boolean) !== 'none')
+    ) {
+      lines.push({
+        text: `${name}: unreadable review ${file}: it must start with "REVIEW ${sha}", then STALE lines or none`,
+        mark: 'open',
+      });
       continue;
     }
-    for (const line of stale) lines.push({ text: `${name}: ${line.slice('STALE:'.length).trim()}`, mark: 'check' });
+    for (const line of stale)
+      lines.push({
+        text: `${name}: ${line.slice('STALE:'.length).trim()}`,
+        mark: 'check',
+      });
   }
   return lines;
 }
@@ -398,13 +562,24 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 const editedPath = (call) => call.input.file_path ?? call.input.notebook_path;
 
 function isTestCommand(words) {
-  const [first, ...rest] = words[0] && basename(words[0]) === 'npx' ? words.slice(1) : words;
+  const [first, ...rest] =
+    words[0] && basename(words[0]) === 'npx' ? words.slice(1) : words;
   if (!first) return false;
   const program = basename(first);
   if (['vitest', 'jest', 'mocha'].includes(program)) return true;
-  if (program === 'nx') return rest.some((w) => /(^|:)test(:|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w));
-  if (['npm', 'pnpm', 'yarn', 'bun'].includes(program)) return rest.includes('test');
-  if (program === 'node') return rest.some((w) => w === '--test' || w.startsWith('--test-') || /\.test\.[cm]?[jt]sx?$/.test(w));
+  if (program === 'nx')
+    return rest.some(
+      (w) => /(^|:)test(:|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w),
+    );
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(program))
+    return rest.includes('test');
+  if (program === 'node')
+    return rest.some(
+      (w) =>
+        w === '--test' ||
+        w.startsWith('--test-') ||
+        /\.test\.[cm]?[jt]sx?$/.test(w),
+    );
   return false;
 }
 
@@ -414,7 +589,11 @@ function packageNames(pkg) {
     try {
       const { name } = JSON.parse(readFileSync(join(pkg, file), 'utf8'));
       if (typeof name === 'string') names.add(name);
-    } catch { /* no such file, or not JSON */ }
+    } catch (error) {
+      // No such file, or not JSON.
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError))
+        throw error;
+    }
   }
   return names;
 }
@@ -423,15 +602,29 @@ function packageNames(pkg) {
 function testsPackage(words, dir, pkg, repo) {
   if (dir && inside(dir, pkg)) return true;
   const program = words.map((w) => basename(w));
-  if (dir && inside(dir, repo) && program.includes('nx') && (words.includes('affected') || words.includes('run-many'))) return true;
+  if (
+    dir &&
+    inside(dir, repo) &&
+    program.includes('nx') &&
+    (words.includes('affected') || words.includes('run-many'))
+  )
+    return true;
   const names = packageNames(pkg);
-  return words.slice(1).some((w) => names.has(w) || names.has(w.split(':')[0]) || (!w.startsWith('-') && dir && inside(expand(w, dir), pkg)));
+  return words
+    .slice(1)
+    .some(
+      (w) =>
+        names.has(w) ||
+        names.has(w.split(':')[0]) ||
+        (!w.startsWith('-') && dir && inside(expand(w, dir), pkg)),
+    );
 }
 
 function untestedPackages(tools, calls) {
   const touched = new Map(); // package → { repo, at, file }
   for (const call of tools) {
-    if (!EDIT_TOOLS.has(call.name) || typeof editedPath(call) !== 'string') continue;
+    if (!EDIT_TOOLS.has(call.name) || typeof editedPath(call) !== 'string')
+      continue;
     const file = expand(editedPath(call), call.cwd);
     let dir = dirname(file);
     while (!existsSync(dir) && dir !== dirname(dir)) dir = dirname(dir);
@@ -439,21 +632,37 @@ function untestedPackages(tools, calls) {
     const pkg = repo && packageOf(dir, repo);
     if (!pkg) continue;
     const last = touched.get(pkg);
-    if (!last || !(last.done > call.done)) touched.set(pkg, { repo, done: call.done, file });
+    if (!last || !(last.done > call.done))
+      touched.set(pkg, { repo, done: call.done, file });
   }
-  const runs = calls.flatMap((call) => commandsIn(call.command, call.cwd).filter((c) => isTestCommand(c.words)).map((c) => ({ ...c, done: call.done })));
+  const runs = calls.flatMap((call) =>
+    commandsIn(call.command, call.cwd)
+      .filter((c) => isTestCommand(c.words))
+      .map((c) => ({ ...c, done: call.done })),
+  );
   const lines = [];
-  for (const [pkg, { repo, done, file }] of [...touched].sort(([a], [b]) => a.localeCompare(b))) {
-    const ran = runs.some((run) => run.done > done && testsPackage(run.words, run.dir, pkg, repo));
-    lines.push(ran
-      ? { text: `${pkg}: a test ran after the last edit`, mark: false }
-      : { text: `${pkg}: no test ran after the last edit (${relative(pkg, file)})`, mark: 'open' });
+  for (const [pkg, { repo, done, file }] of [...touched].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const ran = runs.some(
+      (run) => run.done > done && testsPackage(run.words, run.dir, pkg, repo),
+    );
+    lines.push(
+      ran
+        ? { text: `${pkg}: a test ran after the last edit`, mark: false }
+        : {
+            text: `${pkg}: no test ran after the last edit (${relative(pkg, file)})`,
+            mark: 'open',
+          },
+    );
   }
   return lines;
 }
 
 function leftByTestRuns(tools, calls) {
-  const start = Math.min(...[...tools, ...calls].map((call) => call.at).filter(Number.isFinite));
+  const start = Math.min(
+    ...[...tools, ...calls].map((call) => call.at).filter(Number.isFinite),
+  );
   const repos = new Set();
   for (const call of calls) {
     for (const { words, dir } of commandsIn(call.command, call.cwd)) {
@@ -464,8 +673,19 @@ function leftByTestRuns(tools, calls) {
   const lines = [];
   for (const repo of [...repos].sort()) {
     let untracked;
-    try { untracked = git(repo, ['ls-files', '--others', '--directory', '--exclude-standard']).split('\n'); } catch { continue; }
-    const born = untracked.filter((path) => path.endsWith('/') && bornSince(join(repo, path), start));
+    try {
+      untracked = git(repo, [
+        'ls-files',
+        '--others',
+        '--directory',
+        '--exclude-standard',
+      ]).split('\n');
+    } catch {
+      continue;
+    }
+    const born = untracked.filter(
+      (path) => path.endsWith('/') && bornSince(join(repo, path), start),
+    );
     if (born.length === 0) continue;
     lines.push({ text: repo, mark: false });
     for (const path of born) lines.push({ text: `  ${path}`, mark: 'check' });
@@ -486,19 +706,30 @@ function bornSince(path, start) {
 // Under ~/.claude only scratch is clean-up; the rest (plans, memory, settings) are records.
 function outsideRepos(path) {
   const claude = join(homedir(), '.claude');
-  if (inside(path, claude) && !inside(path, join(claude, 'scratch'))) return false;
+  if (inside(path, claude) && !inside(path, join(claude, 'scratch')))
+    return false;
   if (!existsSync(path)) return false;
   return repoRoot(dirname(path)) === null;
 }
 
 function createdOutsideRepos(tools, calls) {
   const made = new Set();
-  for (const call of tools) if (call.name === 'Write' && typeof call.input.file_path === 'string') made.add(expand(call.input.file_path, call.cwd));
+  for (const call of tools)
+    if (call.name === 'Write' && typeof call.input.file_path === 'string')
+      made.add(expand(call.input.file_path, call.cwd));
   for (const call of calls) {
-    for (const { words: [name, ...args], dir } of commandsIn(call.command, call.cwd)) {
+    for (const {
+      words: [name, ...args],
+      dir,
+    } of commandsIn(call.command, call.cwd)) {
       if (name === undefined) continue;
-      const operands = (list) => list.filter((w, k) => !w.startsWith('-') && !['-m', '--mode'].includes(list[k - 1]));
-      if (basename(name) === 'mkdir') for (const w of operands(args)) made.add(expand(w, dir));
+      const operands = (list) =>
+        list.filter(
+          (w, k) =>
+            !w.startsWith('-') && !['-m', '--mode'].includes(list[k - 1]),
+        );
+      if (basename(name) === 'mkdir')
+        for (const w of operands(args)) made.add(expand(w, dir));
       if (basename(name) === 'git' && args[0] === 'clone') {
         const rest = operands(args.slice(1));
         if (rest.length >= 2) made.add(expand(rest.at(-1), dir));
@@ -506,23 +737,43 @@ function createdOutsideRepos(tools, calls) {
     }
   }
   const kept = [...made].filter(outsideRepos);
-  const tops = kept.filter((path) => !kept.some((other) => other !== path && inside(path, other))).sort();
+  const tops = kept
+    .filter(
+      (path) => !kept.some((other) => other !== path && inside(path, other)),
+    )
+    .sort();
   const home = homedir();
-  const bases = [join(home, '.claude', 'scratch'), '/private/tmp', '/tmp', '/private/var/folders', '/var/folders', home, sep];
+  const bases = [
+    join(home, '.claude', 'scratch'),
+    '/private/tmp',
+    '/tmp',
+    '/private/var/folders',
+    '/var/folders',
+    home,
+    sep,
+  ];
   // One line per folder two levels under the first base that holds the path (one level for a path one level deep).
   const folderOf = (path) => {
-    const base = bases.find((b) => inside(path, b) && path !== b);
+    // `sep` holds every path but itself.
+    const base = /** @type {string} */ (
+      bases.find((b) => inside(path, b) && path !== b)
+    );
     const parts = relative(base, path).split(sep);
     return join(base, ...parts.slice(0, Math.min(2, parts.length - 1)));
   };
-  return [...Map.groupBy(tops, folderOf)].map(([folder, group]) => clip(`${folder}/: ${group.map((path) => relative(folder, path)).join(', ')}`));
+  return [...Map.groupBy(tops, folderOf)].map(([folder, group]) =>
+    clip(
+      `${folder}/: ${group.map((path) => relative(folder, path)).join(', ')}`,
+    ),
+  );
 }
 
 function planLines(tools) {
   const plansDir = join(homedir(), '.claude', 'plans');
   const plans = new Set();
   for (const call of tools) {
-    if (!EDIT_TOOLS.has(call.name) || typeof call.input.file_path !== 'string') continue;
+    if (!EDIT_TOOLS.has(call.name) || typeof call.input.file_path !== 'string')
+      continue;
     const file = expand(call.input.file_path, call.cwd);
     if (dirname(file) === plansDir && file.endsWith('.md')) plans.add(file);
   }
@@ -537,8 +788,16 @@ function planLines(tools) {
       const step = line.match(/^(\d+)\.\s+(.*)$/);
       const box = line.match(/^\s*[-*] \[([ xX])\]\s+(.*)$/);
       const plain = (text) => text.replaceAll('**', '');
-      if (step) lines.push({ text: `  ${clip(`${step[1]}. ${plain(step[2])}`)}`, mark: 'check' });
-      else if (box) lines.push({ text: `  ${clip(`[${box[1] === ' ' ? ' ' : 'x'}] ${plain(box[2])}`)}`, mark: box[1] === ' ' ? 'open' : 'check' });
+      if (step)
+        lines.push({
+          text: `  ${clip(`${step[1]}. ${plain(step[2])}`)}`,
+          mark: 'check',
+        });
+      else if (box)
+        lines.push({
+          text: `  ${clip(`[${box[1] === ' ' ? ' ' : 'x'}] ${plain(box[2])}`)}`,
+          mark: box[1] === ' ' ? 'open' : 'check',
+        });
     }
   }
   return lines;
@@ -553,8 +812,14 @@ const fromUser = (step) => step.source === 'user' || isMeta(step);
 // A prompt typed while the agent worked is a user step too (a queued_command attachment), and an image's prompt keeps
 // its text; an image alone has none.
 function typedPrompts(main) {
-  return main.filter((step) => step.source === 'user' && step.extra.claude_code.origin === 'human')
-    .map((step) => step.message).filter((text) => text !== '' && !isCommand(text)).map(clip);
+  return main
+    .filter(
+      (step) =>
+        step.source === 'user' && step.extra.claude_code.origin === 'human',
+    )
+    .map((step) => step.message)
+    .filter((text) => text !== '' && !isCommand(text))
+    .map(clip);
 }
 
 function invokedSkills(main, tools) {
@@ -562,15 +827,30 @@ function invokedSkills(main, tools) {
   const said = main.filter(fromUser);
   said.forEach((step, k) => {
     if (isMeta(step)) return;
-    const name = step.message.match(/<command-name>\/?([^<\s]+)<\/command-name>/)?.[1];
+    const name = step.message.match(
+      /<command-name>\/?([^<\s]+)<\/command-name>/,
+    )?.[1];
     if (!name) return;
     const next = said[k + 1];
-    if (next && isMeta(next) && /^Base directory for this skill:/.test(next.message)) skills.set(name, `/${name} (you ran it)`);
+    if (
+      next &&
+      isMeta(next) &&
+      /^Base directory for this skill:/.test(next.message)
+    )
+      skills.set(name, `/${name} (you ran it)`);
   });
   for (const call of tools) {
-    if (call.main && call.name === 'Skill' && typeof call.input.skill === 'string' && !skills.has(call.input.skill)) skills.set(call.input.skill, `${call.input.skill} (loaded)`);
+    if (
+      call.main &&
+      call.name === 'Skill' &&
+      typeof call.input.skill === 'string' &&
+      !skills.has(call.input.skill)
+    )
+      skills.set(call.input.skill, `${call.input.skill} (loaded)`);
   }
-  return [...skills].filter(([name]) => name.split(':').at(-1) !== 'housekeeping').map(([, line]) => line);
+  return [...skills]
+    .filter(([name]) => name.split(':').at(-1) !== 'housekeeping')
+    .map(([, line]) => line);
 }
 
 const PROMISE = /\b(I['’]ll|I will|I promise)\b|\bnext,? I\b/i;
@@ -582,7 +862,9 @@ function ownPromises(main) {
   const found = new Set();
   let closing = [];
   const flush = () => {
-    for (const text of closing) for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) if (PROMISE.test(sentence)) found.add(clip(sentence));
+    for (const text of closing)
+      for (const sentence of text.split(/(?<=[.!?])\s+|\n+/))
+        if (PROMISE.test(sentence)) found.add(clip(sentence));
     closing = [];
   };
   for (const step of main) {
@@ -596,14 +878,27 @@ function ownPromises(main) {
 }
 
 function dialogAnswers(tools) {
-  return tools.filter((call) => call.main && call.name === 'AskUserQuestion' && call.detail?.answers)
-    .flatMap((call) => Object.entries(call.detail.answers).map(([question, answer]) => clip(`answer: ${question} → ${answer}`)));
+  return tools
+    .filter(
+      (call) =>
+        call.main && call.name === 'AskUserQuestion' && call.detail?.answers,
+    )
+    .flatMap((call) =>
+      Object.entries(call.detail.answers).map(([question, answer]) =>
+        clip(`answer: ${question} → ${answer}`),
+      ),
+    );
 }
 
 try {
   process.exitCode = await main();
 } catch (error) {
-  if (!(error instanceof UsageError || error instanceof SessionReadError) && error.code !== 'ENOENT' && error.code !== 'EACCES') throw error;
+  if (
+    !(error instanceof UsageError || error instanceof SessionReadError) &&
+    error.code !== 'ENOENT' &&
+    error.code !== 'EACCES'
+  )
+    throw error;
   console.error(`close-check: ${error.message}`);
   process.exitCode = 2;
 }
