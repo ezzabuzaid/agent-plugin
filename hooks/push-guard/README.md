@@ -41,6 +41,5 @@ The temp-folder skip in `hook.sh` and the shape of `install.sh` are copies of `.
 ## Test
 
 ```
-npm install --prefix hooks/push-guard
-npm test --prefix hooks/push-guard
+npx nx run push-guard:test
 ```
