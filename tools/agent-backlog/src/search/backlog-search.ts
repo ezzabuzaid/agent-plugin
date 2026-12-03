@@ -12,6 +12,8 @@ import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
+  openDestination,
+  warehouse,
 } from '@eltjs/elt-sqlite';
 import { Vectorizer } from '@eltjs/vectorizer/sqlite';
 import { Mutex } from '@zukhruf/mutex';
@@ -108,6 +110,13 @@ export class BacklogSearch {
     const destination = new SQLiteDestination({
       path: join(directory, 'search.sqlite'),
     });
+    // elt's load only checks the fixed objects of its file, so the search
+    // applies them first. The rows are kept: the backlog rebuilds the file,
+    // but every item it loaded again would be embedded again.
+    {
+      using database = openDestination(destination.path);
+      warehouse.apply(database, { rows: 'keep' });
+    }
     const items = destination.table('items');
     const source = new IterableSource({
       identity: 'agent-backlog',
