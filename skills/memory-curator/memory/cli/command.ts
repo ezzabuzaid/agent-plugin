@@ -2,16 +2,16 @@
  * command.ts — the Command pattern contract.
  *
  * Each subcommand is a self-registering object: it knows how to wire itself onto the cac
- * program and execute. `CommandContext` carries shared dependencies (one repository, the
+ * program and execute. `CommandContext` carries shared dependencies (one store, the
  * cache paths) so commands don't each reconstruct them.
  */
+import type { ClaudeCodeStore } from '@deepagents/trajectory';
 import type { CAC } from 'cac';
 
-import type { CorpusRepository } from '../corpus/repository.ts';
 import { KNOWN_TYPES, type MemType, isType } from '../domain.ts';
 
 export interface CommandContext {
-  repository: CorpusRepository;
+  store: ClaudeCodeStore;
   cache: {
     vectors: string;
     fastembed: string;

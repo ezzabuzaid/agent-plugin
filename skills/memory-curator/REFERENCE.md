@@ -11,7 +11,7 @@
 | `show <slug>`         | one memory in full (frontmatter + body) — per-cluster body fetch. A slug in several projects takes `Project/file.md`, as its ambiguous-match list prints |
 | `recall "<q>" --json` | semantic top-K — Insight mode + verifying a cluster theme                                                                                                |
 | `search "<regex>"`    | literal matches — find every memory mentioning a term                                                                                                    |
-| `issues`              | drift / malformed / missing-index — feeds `obsolete`/cleanup                                                                                             |
+| `issues`              | drift / unparseable files (diagnostic code and YAML error) / missing-index — feeds `obsolete`/cleanup                                                    |
 
 Filters compose: `--project <id>`, `--type user|feedback|project|reference`, `--stale <days>`.
 
@@ -33,7 +33,7 @@ Filters compose: `--project <id>`, `--type user|feedback|project|reference`, `--
 
 ## Memory mechanics + pruning
 
-Each memory is one `<type>_<slug>.md` under `~/.claude/projects/<encoded>/memory/`, linked from the folder's `MEMORY.md` index (some folders split it into more `MEMORY-*.md` files, and one index line can link several memories). Canonical frontmatter is `name` / `description` / `metadata:{node_type, type, …}` (the reader tolerates the older flat shape).
+Each memory is one `<type>_<slug>.md` under `~/.claude/projects/<encoded>/memory/`, linked from the folder's `MEMORY.md` index (some folders split it into more `MEMORY-*.md` files, and one index line can link several memories). Canonical frontmatter is `name` / `description` / `metadata:{node_type, type, …}` (`@deepagents/trajectory` reads both this and the older flat `type:` shape; a file whose frontmatter is not valid YAML, or lacks a name, description or one of the four types, is not a memory: `summary` counts it under `bad` and `issues` and `export` list it as a diagnostic).
 
 Prune with the helper. It deletes the file, removes its link from every `MEMORY*.md` index in the folder (a line that linked only that memory goes; a line that links others keeps them), and prints each edited index line and each `[[wikilink]]` to it that now dangles in the folder's other memories:
 

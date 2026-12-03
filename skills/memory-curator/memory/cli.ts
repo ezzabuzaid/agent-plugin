@@ -7,19 +7,20 @@
  *
  *   node ~/.claude/skills/memory-curator/memory/cli.ts <summary|list|search|issues|export|show|recall> [...]
  */
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { ClaudeCodeStore } from '@deepagents/trajectory';
 import { cac } from 'cac';
 
 import type { CommandContext } from './cli/command.ts';
 import { buildCommands } from './cli/registry.ts';
-import { CorpusRepository } from './corpus/repository.ts';
 import { KNOWN_TYPES } from './domain.ts';
 
 const CACHE_DIR = join(import.meta.dirname, '.cache'); // models + vectors, colocated with the bundled CLI
 
 const ctx: CommandContext = {
-  repository: new CorpusRepository(),
+  store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
   cache: {
     vectors: join(CACHE_DIR, 'memory-vectors.ndjson'),
     fastembed: join(CACHE_DIR, 'fastembed'),

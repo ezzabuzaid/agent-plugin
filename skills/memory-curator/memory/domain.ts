@@ -1,71 +1,72 @@
 /**
  * domain.ts — core value objects for the memory corpus.
  *
- * `Memory` is a rich domain object: derived facts (drift, malformed, embedding text)
- * are behavior on the object, not precomputed primitive flags. Fields are declared
- * explicitly (NOT via constructor parameter properties — those crash Node's
- * strip-only TS loader), and frontmatter is held behind a `#private` field.
+ * `@deepagents/trajectory` reads and validates each memory file (`ClaudeCodeMemory`); a file
+ * that does not parse is a `Diagnostic` of its folder, never a `Memory`. `Memory` adds the
+ * curation knowledge on top: the filename prefix, drift, and the embedding text. Fields are
+ * declared explicitly (NOT via constructor parameter properties — those crash Node's
+ * strip-only TS loader), and the package record is held behind a `#private` field.
  */
+import { basename } from 'node:path';
+
+import type {
+  ClaudeCodeMemory,
+  ClaudeCodeMemoryType,
+  Diagnostic,
+} from '@deepagents/trajectory';
 
 export const KNOWN_TYPES = [
   'user',
   'feedback',
   'project',
   'reference',
-] as const;
-export type MemType = (typeof KNOWN_TYPES)[number];
-export const isType = (s: string | null): s is MemType =>
-  s !== null && KNOWN_TYPES.some((type) => type === s);
-
-export interface ParsedFrontmatter {
-  name: string | null;
-  description: string | null;
-  type: MemType | null;
-  modern: boolean; // nested under metadata: (has node_type:)
-  body: string;
-}
+] as const satisfies readonly ClaudeCodeMemoryType[];
+export type MemType = ClaudeCodeMemoryType;
+export const isType = (s: string): s is MemType =>
+  KNOWN_TYPES.some((type) => type === s);
 
 export interface MemoryInit {
-  file: string;
-  path: string;
   project: string;
   projectLabel: string;
-  frontmatter: ParsedFrontmatter;
-  mtimeMs: number;
+  record: ClaudeCodeMemory;
 }
 
 export class Memory {
   readonly file: string;
-  readonly path: string;
   readonly project: string;
   readonly projectLabel: string;
-  readonly mtimeMs: number;
-  readonly #fm: ParsedFrontmatter;
+  readonly #record: ClaudeCodeMemory;
 
   constructor(init: MemoryInit) {
-    this.file = init.file;
-    this.path = init.path;
+    this.file = basename(init.record.path);
     this.project = init.project;
     this.projectLabel = init.projectLabel;
-    this.mtimeMs = init.mtimeMs;
-    this.#fm = init.frontmatter;
+    this.#record = init.record;
   }
 
-  get name(): string | null {
-    return this.#fm.name;
+  get path(): string {
+    return this.#record.path;
   }
-  get description(): string | null {
-    return this.#fm.description;
+  get name(): string {
+    return this.#record.name;
+  }
+  get description(): string {
+    return this.#record.description;
   }
   /** Type declared in the frontmatter (the source of truth). */
-  get type(): MemType | null {
-    return this.#fm.type;
+  get type(): MemType {
+    return this.#record.type;
   }
   get body(): string {
-    return this.#fm.body;
+    return this.#record.body;
   }
-  get modernFrontmatter(): boolean {
-    return this.#fm.modern;
+  /** `metadata` (nested `metadata.type`, the current template) or `flat` (top-level `type`). */
+  get layout(): 'metadata' | 'flat' {
+    return this.#record.layout;
+  }
+  /** The file's mtime. */
+  get mtimeMs(): number {
+    return this.#record.changed.getTime();
   }
 
   /** Type inferred from the filename prefix (e.g. `feedback_foo.md`). */
@@ -77,26 +78,12 @@ export class Memory {
 
   /** Filename prefix disagrees with the declared type. */
   get isDrift(): boolean {
-    return (
-      this.prefixType !== null &&
-      this.type !== null &&
-      this.prefixType !== this.type
-    );
-  }
-
-  /** No parseable type in the frontmatter. */
-  get isMalformed(): boolean {
-    return this.type === null;
+    return this.prefixType !== null && this.prefixType !== this.type;
   }
 
   /** Canonical text for embedding / lexical indexing. */
   text(): string {
-    return [
-      this.type ? `[${this.type}]` : '',
-      this.name ?? '',
-      this.description ?? '',
-      this.body,
-    ]
+    return [`[${this.type}]`, this.name, this.description, this.body]
       .filter(Boolean)
       .join('\n')
       .trim();
@@ -109,6 +96,7 @@ export interface ProjectInit {
   dir: string;
   hasIndex: boolean;
   memories: Memory[];
+  diagnostics: readonly Diagnostic[];
 }
 
 export class Project {
@@ -117,6 +105,8 @@ export class Project {
   readonly dir: string;
   readonly hasIndex: boolean;
   readonly memories: Memory[];
+  /** Files of the memory folder that do not parse as a memory. */
+  readonly diagnostics: readonly Diagnostic[];
 
   constructor(init: ProjectInit) {
     this.id = init.id;
@@ -124,5 +114,6 @@ export class Project {
     this.dir = init.dir;
     this.hasIndex = init.hasIndex;
     this.memories = init.memories;
+    this.diagnostics = init.diagnostics;
   }
 }

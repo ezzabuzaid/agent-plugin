@@ -1,6 +1,7 @@
 /** show-command.ts — `show <slug>`: print one memory in full. */
 import type { CAC } from 'cac';
 
+import { loadMemories } from '../projects.ts';
 import { ShowPresenter } from '../reporting/show-presenter.ts';
 import type {
   CommandContext,
@@ -16,7 +17,7 @@ export class ShowCommand implements MemoryCommand {
         'Print one memory in full, resolved by frontmatter name or filename slug',
       )
       .action(async (slug: string, opts: GlobalCliOptions) => {
-        const memories = await ctx.repository.loadMemories(opts.project);
+        const memories = await loadMemories(ctx.store, opts.project);
         process.stdout.write(
           new ShowPresenter().present(memories, slug) + '\n',
         );

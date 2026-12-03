@@ -1,9 +1,10 @@
 /**
  * renderers.ts — discover output (Strategy + Factory).
  *
- * One Renderer per mode; RendererFactory picks by mode. Replaces the old
- * `{summary,list,...}[mode]` dispatch object with explicit polymorphism.
+ * One Renderer per mode; RendererFactory picks by mode.
  */
+import { basename } from 'node:path';
+
 import type { MemType, Memory, Project } from '../domain.ts';
 
 export type DiscoverMode = 'summary' | 'list' | 'search' | 'issues' | 'json';
@@ -67,10 +68,10 @@ class SummaryRenderer implements Renderer {
         bad: 0,
       };
       for (const m of p.memories) {
-        if (m.type) c[m.type]++;
+        c[m.type]++;
         if (m.isDrift) c.drift++;
-        if (m.isMalformed) c.bad++;
       }
+      c.bad = p.diagnostics.length;
       const [newest] = p.memories;
       const active = newest ? day(newest.mtimeMs) : '—';
       out.push(
@@ -101,8 +102,8 @@ class ListRenderer implements Renderer {
       if (!memories.length) continue;
       out.push(`\n══ ${p.label}  (${memories.length})  ${p.dir}`);
       for (const m of memories) {
-        out.push(`  [${pad(m.type ?? '??', 9)}] ${m.name ?? m.file}`);
-        if (m.description) out.push(`              ${m.description}`);
+        out.push(`  [${pad(m.type, 9)}] ${m.name}`);
+        out.push(`              ${m.description}`);
         if (opts.print && m.body)
           out.push(
             m.body
@@ -124,8 +125,8 @@ class SearchRenderer implements Renderer {
     for (const p of projects) {
       for (const m of filterMemories(p.memories, opts)) {
         hits++;
-        out.push(`${p.label}/${m.file}  —  ${m.name ?? ''}`);
-        if (m.description) out.push(`    ${m.description}`);
+        out.push(`${p.label}/${m.file}  —  ${m.name}`);
+        out.push(`    ${m.description}`);
         if (opts.print && m.body)
           out.push(
             m.body
@@ -145,9 +146,8 @@ class IssuesRenderer implements Renderer {
     const out: string[] = [];
     for (const p of projects) {
       const drift = p.memories.filter((m) => m.isDrift);
-      const bad = p.memories.filter((m) => m.isMalformed);
       const noIndex = !p.hasIndex && p.memories.length > 0;
-      if (!drift.length && !bad.length && !noIndex) continue;
+      if (!drift.length && !p.diagnostics.length && !noIndex) continue;
 
       out.push(`\n══ ${p.label}`);
       if (noIndex)
@@ -157,8 +157,10 @@ class IssuesRenderer implements Renderer {
           `  ⤫ drift   ${m.file}  filename says "${m.prefixType}" but frontmatter says "${m.type}"`,
         );
       }
-      for (const m of bad) {
-        out.push(`  ⨯ no-type ${m.file}  frontmatter has no parseable type:`);
+      for (const d of p.diagnostics) {
+        out.push(`  ⨯ ${d.code}  ${basename(d.path)}`);
+        for (const line of d.message.split('\n'))
+          if (line.trim()) out.push(`      ${line}`);
       }
     }
     if (out.length === 0) return 'No integrity issues found across the corpus.';
@@ -183,10 +185,14 @@ class JsonRenderer implements Renderer {
         bodyType: m.type,
         prefixType: m.prefixType,
         drift: m.isDrift,
-        malformed: m.isMalformed,
-        modernFrontmatter: m.modernFrontmatter,
+        layout: m.layout,
         mtimeMs: m.mtimeMs,
         ...(opts.print ? { body: m.body } : {}),
+      })),
+      diagnostics: p.diagnostics.map(({ code, path, message }) => ({
+        code,
+        path,
+        message,
       })),
     }));
     return JSON.stringify(data, null, 2);

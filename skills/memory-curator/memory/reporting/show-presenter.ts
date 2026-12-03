@@ -10,10 +10,9 @@ export class ShowPresenter {
   present(memories: Memory[], slug: string): string {
     const norm = slug.toLowerCase().replace(/\.md$/, '');
     const keys = (m: Memory) => {
-      const ids = [
-        m.file.replace(/\.md$/, ''),
-        ...(m.name ? [m.name] : []),
-      ].map((id) => id.toLowerCase());
+      const ids = [m.file.replace(/\.md$/, ''), m.name].map((id) =>
+        id.toLowerCase(),
+      );
       return norm.includes('/')
         ? ids.map((id) => `${m.projectLabel.toLowerCase()}/${id}`)
         : ids;
@@ -27,9 +26,7 @@ export class ShowPresenter {
     if (matches.length > 1) {
       return [
         `${matches.length} memories match "${slug}" — be more specific:`,
-        ...matches.map(
-          (m) => `  ${m.projectLabel}/${m.file}  —  ${m.name ?? ''}`,
-        ),
+        ...matches.map((m) => `  ${m.projectLabel}/${m.file}  —  ${m.name}`),
       ].join('\n');
     }
 
@@ -39,8 +36,8 @@ export class ShowPresenter {
       `${m.projectLabel}/${m.file}`,
       m.path,
       '─'.repeat(60),
-      `[${m.type ?? '??'}]  ${m.name ?? ''}`,
-      ...(m.description ? [m.description] : []),
+      `[${m.type}]  ${m.name}`,
+      m.description,
       '',
       m.body,
     ].join('\n');

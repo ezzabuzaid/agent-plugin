@@ -7,6 +7,7 @@
  */
 import type { CAC } from 'cac';
 
+import { loadProjects } from '../projects.ts';
 import {
   type DiscoverMode,
   RendererFactory,
@@ -48,7 +49,7 @@ abstract class ReportCommand implements MemoryCommand {
     opts: GlobalCliOptions,
     searchSource?: string,
   ): Promise<void> {
-    const projects = await ctx.repository.load(opts.project);
+    const projects = await loadProjects(ctx.store, opts.project);
     const output = RendererFactory.create(this.mode).render(
       projects,
       buildReportOptions(opts, searchSource),
@@ -73,7 +74,7 @@ export class ListCommand extends ReportCommand {
 export class IssuesCommand extends ReportCommand {
   protected readonly usage = 'issues';
   protected readonly description =
-    'Integrity lint: type drift, missing type, missing index';
+    'Integrity lint: type drift, files that do not parse, missing index';
   protected readonly mode = 'issues';
 }
 
