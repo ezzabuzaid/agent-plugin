@@ -7,12 +7,15 @@ var raw = await text(process.stdin);
 if (raw.trim().length !== 0) {
   const input = JSON.parse(raw);
   if (input.agent_type === "coding:researcher") {
-    const [{ evaluateReminderHook, writeOutput }, { researcherGuards }] = await Promise.all([
+    const [
+      { evaluateReminderHook, writeOutput },
+      { researcherGuards, researcherReminders }
+    ] = await Promise.all([
       import("./chunks/coding-agent-reminders-XQAB73UY.mjs"),
-      import("./chunks/checks-JI7PPGHP.mjs")
+      import("./chunks/checks-IIR5BG47.mjs")
     ]);
     const output = await evaluateReminderHook(input, {
-      reminders: [],
+      reminders: researcherReminders,
       guards: researcherGuards
     });
     if (output) writeOutput(output);
