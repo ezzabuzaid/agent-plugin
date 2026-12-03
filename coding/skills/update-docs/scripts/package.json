@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.329",
+    "@zukhruf/fs": "^0.8.331",
     "esbuild": "^0.28.2"
   },
   "allowScripts": {
