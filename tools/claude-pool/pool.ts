@@ -28,6 +28,7 @@ import {
   type PoolConfig,
   defaultUpstream,
   readConfig,
+  sameEmail,
 } from './config.ts';
 import {
   type Log,
@@ -119,8 +120,74 @@ interface Attempt {
   error?: string;
 }
 
+/** Why a bearer that is no pool member goes upstream untouched. */
+type PassThrough =
+  | { reason: 'excluded'; account: string }
+  | { reason: 'not in config' }
+  | { reason: 'profile refused'; status: number }
+  | { reason: 'profile failed' };
+
+/** Who sent a request: a member by the token the pool holds for it, or by the account its token logs in to. */
+type Identity =
+  | { kind: 'member'; member: Member; via: 'token' | 'profile' }
+  | { kind: 'foreign'; passThrough: PassThrough }
+  | { kind: 'none' };
+
 type Caller =
-  { kind: 'member'; account: string } | { kind: 'foreign' } | { kind: 'none' };
+  | { kind: 'member'; account: string; via: 'token' | 'profile' }
+  | ({ kind: 'foreign' } & PassThrough)
+  | { kind: 'none' };
+
+const callerOf = (identity: Identity): Caller => {
+  switch (identity.kind) {
+    case 'member':
+      return {
+        kind: 'member',
+        account: identity.member.entry.alias,
+        via: identity.via,
+      };
+    case 'foreign':
+      return { kind: 'foreign', ...identity.passThrough };
+    case 'none':
+      return identity;
+  }
+};
+
+/** What GET /api/oauth/profile said of a bearer. A setup token lacks the scope it needs and gets a 403. */
+type Profile =
+  | { kind: 'account'; email: string }
+  | { kind: 'refused'; status: number }
+  | { kind: 'failed'; error: string };
+
+/** The answer for one bearer, cached under the bearer's SHA-256: the pool never keeps a token it does not hold. */
+interface ProfileLookup {
+  profile: Profile;
+  /** The last line logged for this bearer, so each kind of answer is logged once. */
+  logged: string | undefined;
+}
+
+/** The part of the profile that Claude Code validates; the rest of the body is ignored. */
+const oauthProfile = z.object({
+  account: z.object({ uuid: z.string(), email: z.string() }),
+  organization: z.object({ uuid: z.string() }),
+});
+
+/** The log line of a pass-through. It names the email of an account in no entry, so the owner can add it. */
+function passThroughLine(
+  { passThrough }: Extract<Identity, { kind: 'foreign' }>,
+  profile: Profile,
+): string {
+  switch (passThrough.reason) {
+    case 'excluded':
+      return `its account ${passThrough.account} is excluded`;
+    case 'not in config':
+      return `its account ${profile.kind === 'account' ? profile.email : '?'} is in no entry of the config`;
+    case 'profile refused':
+      return `the profile endpoint refused it (${passThrough.status})`;
+    case 'profile failed':
+      return `its profile could not be read (${profile.kind === 'failed' ? profile.error : '?'})`;
+  }
+}
 
 /** What a request did, for its wide event. It never holds a token, a header value other than the session id, or a body. */
 interface Trail {
@@ -133,8 +200,10 @@ interface Trail {
 }
 
 const nativeRereadInterval = 30_000;
-/** A bearer found foreign (dclaude, an unknown login) is checked against the native login again after this long. */
-const foreignRecheckInterval = 30_000;
+/** The account of a token never changes, so an answer lasts; the bound only drops the bearers of expired logins. */
+const profileLifetime = 24 * 60 * 60 * 1000;
+const failedProfileLifetime = 30_000;
+const profileTimeout = 10_000;
 const brokenRecheckInterval = 60_000;
 const pinIdleLimit = 24 * 60 * 60 * 1000;
 /** A quota 429 without a reset header parks the account this long. */
@@ -280,8 +349,10 @@ class Pool {
   readonly #knowledge = new Map<string, Knowledge>();
   readonly #pins = new Map<string, Pin>();
   #nativeRereadAt = Number.NEGATIVE_INFINITY;
-  /** SHA-256 of each bearer found foreign → when it was last checked; the pool never keeps a foreign token itself. */
-  readonly #foreignCheckedAt = new Map<string, number>();
+  readonly #profiles = new Map<
+    string,
+    { lookup: ProfileLookup; expiresAt: number }
+  >();
   /** One state write at a time; a change counts up #changes, and a write records in #written the count it took in. */
   readonly #writes = new Lock();
   #changes = 0;
@@ -454,22 +525,14 @@ class Pool {
     );
   }
 
-  /** Claude Code owns the native login and refreshes it; to recover a stale login the pool reads it again at most once per 30 s. */
-  async #rereadNative(): Promise<void> {
-    return this.#nativeRead(true);
-  }
-
-  async #readNative(): Promise<void> {
-    return this.#nativeRead(false);
-  }
-
-  /** A call that comes while a read runs joins it (`cache: false` keeps p-memoize's dedupe of calls in flight and nothing else). */
-  readonly #nativeRead = pMemoize(
-    async (onlyWhenDue: boolean): Promise<void> => {
-      if (
-        onlyWhenDue &&
-        this.#options.now() - this.#nativeRereadAt < nativeRereadInterval
-      ) {
+  /**
+   * Claude Code owns the native login and refreshes it; to recover a stale login the pool reads it again at most once
+   * per 30 s. A call that comes while a read runs joins it (`cache: false` keeps p-memoize's dedupe of calls in flight
+   * and nothing else).
+   */
+  readonly #rereadNative = pMemoize(
+    async (): Promise<void> => {
+      if (this.#options.now() - this.#nativeRereadAt < nativeRereadInterval) {
         return;
       }
       const native = this.#nativeMember();
@@ -565,39 +628,121 @@ class Pool {
     }
   }
 
-  async #callerOf(bearer: string | null): Promise<Member | undefined> {
+  /**
+   * A bearer the pool holds is that member. Any other bearer is known by the account it logs in to: the same account
+   * logs in with other tokens on other machines, and Claude Code refreshes its own login.
+   */
+  async #identify(bearer: string | null): Promise<Identity> {
     if (bearer === null) {
-      return undefined;
+      return { kind: 'none' };
     }
-    const match = () =>
-      this.#members.find((member) => member.credential?.token === bearer);
-    const found = match();
-    if (found || !this.#nativeMember()) {
-      return found;
+    const held = this.#members.find(
+      (member) => member.credential?.token === bearer,
+    );
+    if (held) {
+      return { kind: 'member', member: held, via: 'token' };
     }
-    // An unknown bearer may be the native login that Claude Code just refreshed. The throttle is per bearer: other
-    // foreign traffic (dclaude) must never delay recognising a refreshed native token, or that session's request
-    // would go upstream on the native account alone and hit its limit.
-    const now = this.#options.now();
-    const digest = hash('sha256', bearer, 'base64url');
-    const checkedAt = this.#foreignCheckedAt.get(digest);
-    if (checkedAt !== undefined && now - checkedAt < foreignRecheckInterval) {
-      return undefined;
+    const lookup = await this.#lookup(bearer);
+    const { profile } = lookup;
+    const identity = this.#identityOf(profile);
+    const line =
+      identity.kind === 'member'
+        ? `a login the pool holds no token of is account ${identity.member.entry.alias}`
+        : `a token passes through untouched: ${passThroughLine(identity, profile)}`;
+    if (lookup.logged !== line) {
+      lookup.logged = line;
+      this.#log(line);
     }
-    await this.#readNative();
-    const member = match();
+    return identity;
+  }
+
+  /** Matched on the config at hand, so a reload that moves an account takes effect at the next request. */
+  #identityOf(profile: Profile): Exclude<Identity, { kind: 'none' }> {
+    if (profile.kind === 'refused') {
+      return {
+        kind: 'foreign',
+        passThrough: { reason: 'profile refused', status: profile.status },
+      };
+    }
+    if (profile.kind === 'failed') {
+      return { kind: 'foreign', passThrough: { reason: 'profile failed' } };
+    }
+    const member = this.#members.find((candidate) =>
+      sameEmail(candidate.entry.email, profile.email),
+    );
     if (member) {
-      this.#foreignCheckedAt.delete(digest);
-      return member;
+      return { kind: 'member', member, via: 'profile' };
     }
-    if (checkedAt === undefined) {
-      this.#log('a token outside the rotation passes through untouched');
+    const excluded = this.#config.excluded.find((entry) =>
+      sameEmail(entry.email, profile.email),
+    );
+    return {
+      kind: 'foreign',
+      passThrough: excluded
+        ? { reason: 'excluded', account: excluded.alias }
+        : { reason: 'not in config' },
+    };
+  }
+
+  /**
+   * The profile of a bearer, asked once and kept for its lifetime; a call for a bearer whose lookup runs joins it.
+   * A failed lookup (no answer, a 5xx) is kept only briefly, so a blip never strands a member's login.
+   */
+  readonly #lookup = pMemoize(
+    async (bearer: string): Promise<ProfileLookup> => ({
+      profile: await this.#askProfile(bearer),
+      logged: undefined,
+    }),
+    {
+      cacheKey: ([bearer]) => hash('sha256', bearer, 'base64url'),
+      cache: {
+        has: (digest) =>
+          (this.#profiles.get(digest)?.expiresAt ?? 0) > this.#options.now(),
+        get: (digest) => this.#profiles.get(digest)?.lookup,
+        set: (digest, lookup) => {
+          const now = this.#options.now();
+          for (const [seen, { expiresAt }] of this.#profiles) {
+            if (expiresAt <= now) this.#profiles.delete(seen);
+          }
+          const lifetime =
+            lookup.profile.kind === 'failed'
+              ? failedProfileLifetime
+              : profileLifetime;
+          this.#profiles.set(digest, { lookup, expiresAt: now + lifetime });
+        },
+      },
+    },
+  );
+
+  /** Asks the upstream the pool sends every request to, with the headers Claude Code sends to this endpoint. */
+  async #askProfile(bearer: string): Promise<Profile> {
+    const url = new URL(
+      '/api/oauth/profile',
+      this.#config.upstream ?? defaultUpstream,
+    );
+    try {
+      const response = await fetch(url, {
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          'anthropic-beta': 'oauth-2025-04-20',
+        },
+        signal: AbortSignal.timeout(profileTimeout),
+      });
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        return { kind: 'refused', status: response.status };
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { kind: 'failed', error: `status ${response.status}` };
+      }
+      const parsed = oauthProfile.safeParse(await response.json());
+      return parsed.success
+        ? { kind: 'account', email: parsed.data.account.email }
+        : { kind: 'failed', error: 'the profile does not parse' };
+    } catch (error) {
+      return { kind: 'failed', error: messageOf(error) };
     }
-    this.#foreignCheckedAt.set(digest, now);
-    for (const [seen, at] of this.#foreignCheckedAt) {
-      if (now - at > pinIdleLimit) this.#foreignCheckedAt.delete(seen);
-    }
-    return undefined;
   }
 
   #prunePins(): void {
@@ -610,7 +755,7 @@ class Pool {
   }
 
   /**
-   * A session moves only when its account hits a limit: it stays on its pin, or else on the caller's own login.
+   * A session moves only when its account hits a limit: it stays on its pin, or else on the caller's own account.
    * A session that moved stays on its new pin after its own account resets: moving back would rebuild its cache
    * for no limit.
    */
@@ -823,11 +968,9 @@ class Pool {
     signal: AbortSignal,
   ): Promise<void> {
     const body = Buffer.concat(await request.toArray());
-    const bearer = bearerOf(request.headers);
-    const caller = await this.#callerOf(bearer);
-    trail.caller = caller
-      ? { kind: 'member', account: caller.entry.alias }
-      : { kind: bearer === null ? 'none' : 'foreign' };
+    const identity = await this.#identify(bearerOf(request.headers));
+    trail.caller = callerOf(identity);
+    const caller = identity.kind === 'member' ? identity.member : undefined;
     const session = header(request.headers, 'x-claude-code-session-id');
     if (session !== undefined) {
       trail.session = session;
@@ -870,12 +1013,15 @@ class Pool {
       }
       const alias = target.entry.alias;
       attempted.add(alias);
+      // On its own account a caller keeps its own token: it may be a login of that account the pool does not hold.
       const { response, attempt } = await this.#send(
         trail,
         alias,
         request,
         body,
-        `Bearer ${target.credential.token}`,
+        target === caller
+          ? request.headers.authorization
+          : `Bearer ${target.credential.token}`,
         signal,
       );
       this.#observe(alias, response);

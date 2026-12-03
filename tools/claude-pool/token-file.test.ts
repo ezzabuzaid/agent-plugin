@@ -14,6 +14,7 @@ import { tokenFile } from './token-file.ts';
 
 const keychainEntry = (alias: string): KeychainAccount => ({
   alias,
+  email: `${alias}@example.com`,
   source: 'keychain',
   service: `${alias}-oauth-token`,
   account: `${alias}@example.com`,
@@ -86,7 +87,11 @@ test("the native token and its expiry come from Claude Code's credentials file",
     piped(''),
   );
 
-  const credential = await store.read({ alias: 'claude', source: 'native' });
+  const credential = await store.read({
+    alias: 'claude',
+    email: 'claude@example.com',
+    source: 'native',
+  });
 
   assert.deepEqual(credential, {
     token: 'native-token',
@@ -115,7 +120,11 @@ test('the default paths follow CLAUDE_CONFIG_DIR and CLAUDE_POOL_TOKENS', async 
   const script = `
     import { tokenFile, tokenFilePaths } from ${JSON.stringify(module)};
     const store = tokenFile(tokenFilePaths(), process.stdin);
-    const native = await store.read({ alias: 'claude', source: 'native' });
+    const native = await store.read({
+    alias: 'claude',
+    email: 'claude@example.com',
+    source: 'native',
+  });
     const setup = await store.read(${JSON.stringify(keychainEntry('a'))});
     console.log(JSON.stringify([native.token, native.expiresAt, setup.token]));
   `;
