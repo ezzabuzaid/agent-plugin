@@ -143,6 +143,18 @@ The mods have their own tests: `claude plugin test coding/mods` from the repo ro
 `coding/mods`, not `coding`: the runner loads every `*.test.ts` under the folder, and the Node
 tests of the skills do not load there.
 
+## researcher agent
+
+[`agents/researcher.md`](./agents/researcher.md) (`coding:researcher`) answers one question that
+needs a wide or deep read: how the leading tools or Ezz's repos do something, what a dependency
+offers, prior art, or a map of a codebase. It writes a cited report to
+`~/.claude/scratch/research/<slug>.md`, marks each finding `probed`, `read` or `unproven`, and
+hands back at most 300 words. Quick lookups stay in the main session. It may write only files git
+cannot commit; the ezzs-way guard `researcher-writes-uncommittable-only` enforces that, because a
+plugin agent's own frontmatter hooks do not run. Its rules come from 816 November research runs and
+Ezz's corrections after them; the sourcing and the contract are in the study repo
+(`research/researcher-agent-sourcing-2026-12.md`, `research/researcher-agent-contract.md`).
+
 ## Install
 
 ```
