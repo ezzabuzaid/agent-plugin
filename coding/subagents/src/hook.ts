@@ -1,28 +1,44 @@
-// coding:researcher's enforcement: Claude Code runs this on the plugin's hooks
-// (coding/hooks/hooks.json): PreToolUse for every agent's Edit, Write,
-// NotebookEdit and SubagentHandback, and every SubagentStop. A call by any
-// other agent returns after reading its input, before anything else loads: the
-// rules and their packages are separate chunks of the bundle, so the hook stays
-// cheap for the sessions it does not judge.
+// The coding plugin's named-agent enforcement: Claude Code runs this on the
+// plugin's hooks (coding/hooks/hooks.json): PreToolUse for every agent's Edit,
+// Write, NotebookEdit, Bash and SubagentHandback, and every SubagentStop. A
+// call by an agent with no rules here returns after reading its input, before
+// anything else loads: each agent's rules and their packages are separate
+// chunks of the bundle, so the hook stays cheap for the sessions it does not judge.
 import { text } from 'node:stream/consumers';
 
-import type { ClaudeHookInput } from '@deepagents/experimental/coding-agent-reminders';
+import type {
+  ClaudeHookInput,
+  GuardRule,
+  ReminderRule,
+} from '@deepagents/experimental/coding-agent-reminders';
+
+const rulesOf: Record<
+  string,
+  () => Promise<{ guards: GuardRule[]; reminders: ReminderRule[] }>
+> = {
+  'coding:researcher': async () => {
+    const { researcherGuards, researcherReminders } =
+      await import('./researcher/checks.ts');
+    return { guards: researcherGuards, reminders: researcherReminders };
+  },
+  'coding:reviewer': async () => {
+    const { reviewerGuards, reviewerReminders } =
+      await import('./reviewer/checks.ts');
+    return { guards: reviewerGuards, reminders: reviewerReminders };
+  },
+};
 
 const raw = await text(process.stdin);
 if (raw.trim().length !== 0) {
   const input: ClaudeHookInput = JSON.parse(raw);
-  if (input.agent_type === 'coding:researcher') {
-    const [
-      { evaluateReminderHook, writeOutput },
-      { researcherGuards, researcherReminders },
-    ] = await Promise.all([
-      import('@deepagents/experimental/coding-agent-reminders'),
-      import('./researcher/checks.ts'),
-    ]);
-    const output = await evaluateReminderHook(input, {
-      reminders: researcherReminders,
-      guards: researcherGuards,
-    });
+  const rules = rulesOf[input.agent_type ?? ''];
+  if (rules) {
+    const [{ evaluateReminderHook, writeOutput }, { guards, reminders }] =
+      await Promise.all([
+        import('@deepagents/experimental/coding-agent-reminders'),
+        rules(),
+      ]);
+    const output = await evaluateReminderHook(input, { reminders, guards });
     if (output) writeOutput(output);
   }
 }

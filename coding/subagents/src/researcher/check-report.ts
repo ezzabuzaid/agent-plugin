@@ -1,4 +1,4 @@
-// coding:researcher's own tool: `node ${CLAUDE_PLUGIN_ROOT}/researcher/check-report.mjs <report.md>`
+// coding:researcher's own tool: `node ${CLAUDE_PLUGIN_ROOT}/subagents/bundle/researcher/check-report.mjs <report.md>`
 // prints what the report lacks, by the same report checks the hand-back runs,
 // so the agent fixes them while it works. Exit 0 when nothing is missing, 1
 // when something is, 2 on a usage error.

@@ -159,8 +159,8 @@ hands back at most 300 words. Quick lookups stay in the main session. Its rules 
 November research runs and Ezz's corrections after them; the sourcing, the contract and two blind
 tests are in the study repo (`research/researcher-agent-*.md`).
 
-The parts of its contract that code can check live in [`researcher/`](./researcher), its own Nx
-project, in two roles:
+The parts of its contract that code can check live in [`subagents/`](./subagents) (`src/researcher/`),
+the Nx project for the plugin's named agents, in two roles:
 
 - **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
   [`hooks/hooks.json`](./hooks/hooks.json) runs `subagents/bundle/hook.mjs` before every Edit,
@@ -176,10 +176,38 @@ project, in two roles:
   `${CLAUDE_PLUGIN_ROOT}/subagents/bundle/researcher/check-report.mjs`, which Claude Code fills in inside a
   plugin agent's prompt.
 
-Both entries call one module (`src/report.ts` for the report checks, `src/checks.ts` for the rest).
+Both entries call one module (`src/researcher/report.ts` for the report checks, `src/researcher/checks.ts` for the rest; the transcript readers, the write check and the hand-back length and path check are shared in `src/`).
 A plugin agent's own frontmatter `hooks:` do not run, so they are not used. `bundle/` is committed
 (the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`; a test fails
 when the bundle is stale.
+
+## reviewer agent
+
+[`agents/reviewer.md`](./agents/reviewer.md) (`coding:reviewer`) judges one change (a commit, a diff,
+a plan step) or one claim (a fix works, data or a doc matches its source) against its standard. It
+finds candidates from fixed angles (the diff line by line, deleted guards, callers, the repo's and
+Ezz's rules), checks each one fresh, and votes CONFIRMED (a quoted line and a triggering input) or
+PLAUSIBLE (real mechanism, uncertain trigger, with what would confirm it). It writes a report with a
+verdict line and findings in the shape of the built-in `/code-review` (file:line, failure scenario,
+severity important / pre_existing / nit) to `~/.claude/scratch/review/<slug>.md`, and hands back at
+most 300 words. It never fixes and never changes a repo. Not for grading, doc or design critique.
+The sourcing (163 November review runs), the prior art and the approved contract are in the study
+repo (`research/reviewer-agent-*.md`).
+
+Its checks live in [`subagents/`](./subagents) (`src/reviewer/`), run by the same hook entry (the
+hook also runs before every Bash call, and returns at once for other agents):
+
+- **Hooks.** `reviewer-read-only` refuses an Edit, Write or NotebookEdit of a file git could commit,
+  and a Bash command that changes a repo: git writes (add, commit, stash, checkout, reset, apply
+  without `--check`, …), package installs, `nx sync`/`format`/generators, `prettier --write`,
+  `eslint --fix`, and a `>` redirect into a committable file (parsed with shell-quote).
+  `reviewer-handback-evidence` refuses a hand-back once, and `reviewer-report-evidence` feeds back
+  once at SubagentStop, when the report lacks its verdict, Repo line or findings table, a finding lacks
+  a valid severity, vote or failure scenario, a file:line does not resolve at the Repo, a CONFIRMED
+  finding's quoted line is not at its file:line, or a PLAUSIBLE finding says nothing that would
+  confirm it.
+- **A script the agent runs.** `subagents/bundle/reviewer/check-report.mjs <report>` lists what the
+  report lacks, by the same report checks.
 
 ## Install
 

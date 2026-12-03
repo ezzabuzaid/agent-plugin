@@ -30,6 +30,12 @@ Both copies are in this package: `tools/agent-backlog/src/cli/add.test.ts` (`age
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
-Source: `hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/subagents/src/checks.ts`, made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
+Source: `hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/subagents/src/transcript.ts` (moved there from the researcher's checks.ts on 2026-12-04, so coding:researcher and coding:reviewer import one copy), made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
 
 The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.jsonl` beside the hook input's `transcript_path`), the whole-read through `@deepagents/trajectory` that gives up on an invalid JSON line, where a subagent turn starts, and "handed back earlier this turn" leaving out the call being judged. The different part: the copy takes the steps it already read instead of reading them again, and inlines `handbackIds`. Backlog #7110 holds the trigger, a third hook or script that reads a subagent's transcript.
+
+## C7: refuse a named agent's hand-back once, and feed back once at its stop
+
+Source: `coding/subagents/src/researcher/checks.ts` (`researcher-handback-evidence` guard, `researcher-report-evidence` stop reminder). Copy: `coding/subagents/src/reviewer/checks.ts` (`reviewer-handback-evidence`, `reviewer-report-evidence`), made 2026-12-04 for #7087.
+
+The same parts: act only on the agent's own `agent_type`; read its transcript; skip when it already handed back this turn (a second hand-back or a continued stop goes through); keep the problems found in `when()` in a WeakMap for `deny()`/`message()`; the deny and feedback texts. The different part: which problems (the researcher adds its run checks: memory recall, fetched URLs; the reviewer checks its review report). Interim rule: mirror every fix in both copies and name both files in the commit. The backlog item that waits for a third named agent holds the extraction.

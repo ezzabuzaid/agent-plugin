@@ -3,21 +3,26 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 
 // src/hook.ts
 import { text } from "node:stream/consumers";
+var rulesOf = {
+  "coding:researcher": async () => {
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-YKYIF5DD.mjs");
+    return { guards: researcherGuards, reminders: researcherReminders };
+  },
+  "coding:reviewer": async () => {
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-W2ZKFZUJ.mjs");
+    return { guards: reviewerGuards, reminders: reviewerReminders };
+  }
+};
 var raw = await text(process.stdin);
 if (raw.trim().length !== 0) {
   const input = JSON.parse(raw);
-  if (input.agent_type === "coding:researcher") {
-    const [
-      { evaluateReminderHook, writeOutput },
-      { researcherGuards, researcherReminders }
-    ] = await Promise.all([
+  const rules = rulesOf[input.agent_type ?? ""];
+  if (rules) {
+    const [{ evaluateReminderHook, writeOutput }, { guards, reminders }] = await Promise.all([
       import("./chunks/coding-agent-reminders-XQAB73UY.mjs"),
-      import("./chunks/checks-YDXJIMU4.mjs")
+      rules()
     ]);
-    const output = await evaluateReminderHook(input, {
-      reminders: researcherReminders,
-      guards: researcherGuards
-    });
+    const output = await evaluateReminderHook(input, { reminders, guards });
     if (output) writeOutput(output);
   }
 }
