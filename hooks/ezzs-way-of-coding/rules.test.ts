@@ -3192,7 +3192,7 @@ const refusal = async (tool_name: string, tool_input: unknown) => {
 // "Battery is at 39% (about 28 min). Plug the Mac in, or stop the Docker work
 // for now?".
 const DIALOG_ONLY_ASKS =
-  /^The dialog only asks: put the explanation in the chat, in plain words, then ask a one-line question with short labels \(your pick first\)\./;
+  /^\[guard:dialog-only-asks\]\nThe dialog only asks: put the explanation in the chat, in plain words, then ask a one-line question with short labels \(your pick first\)\./;
 const dialog = (
   question: string,
   descriptions: string[] = ['Push it.', 'Leave it unpushed.'],
@@ -3297,7 +3297,7 @@ test("a one-line question with short labels goes through, and a malformed dialog
 // MEMORY.md: the old rule refused 9, this one 5; the 4 it lets through are the
 // 5adf314a consolidation briefs whose report line counts "trimmed" entries.
 const COMPACTION_IS_THE_USERS =
-  "A MEMORY.md compaction is the user's to start (memory-compaction-needs-consent). Add your line above line ~190 and leave the rest.";
+  "[guard:memory-compaction-is-the-users]\nA MEMORY.md compaction is the user's to start (memory-compaction-needs-consent). Add your line above line ~190 and leave the rest.";
 const MUTEX_MEMORY =
   '/Users/ezzabuzaid/.claude/projects/-Users-ezzabuzaid-Desktop-experiments-mutex/memory/MEMORY.md';
 
@@ -3540,7 +3540,7 @@ test('an Edit of a MEMORY.md that changes, removes or adds one index line goes t
 // throwaway workspace in the scratchpad (259dc838:2260 and 4245) false; they
 // now go through.
 const RECORD_OUTLIVES_SESSION =
-  'A tracking record must outlive the session: move the file to ~/.claude/scratch/ or ~/.claude/plans/ and point there.';
+  '[guard:tracking-record-outside-the-scratchpad]\nA tracking record must outlive the session: move the file to ~/.claude/scratch/ or ~/.claude/plans/ and point there.';
 const SCRATCHPAD =
   '/private/tmp/claude-501/-Users-ezzabuzaid-Desktop-experiments-mutex/7bb55ec4-a068-4516-a90b-a25762fde657/scratchpad';
 
@@ -3840,7 +3840,7 @@ const LONG_QUESTION_DENIED = JSON.stringify({
     hookEventName: 'PreToolUse',
     permissionDecision: 'deny',
     permissionDecisionReason:
-      'The dialog only asks: put the explanation in the chat, in plain words, then ask a one-line question with short labels (your pick first). Limits: a question of 150 characters, an option description of 100.',
+      '[guard:dialog-only-asks]\nThe dialog only asks: put the explanation in the chat, in plain words, then ask a one-line question with short labels (your pick first). Limits: a question of 150 characters, an option description of 100.',
   },
 });
 const SAFE_TO_CLOSE_SENT_BACK = JSON.stringify({
