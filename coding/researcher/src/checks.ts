@@ -133,7 +133,8 @@ async function handbackProblems(
     problems.push(
       `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`,
     );
-  const path = message.match(/(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
+  // A path, not the tail of a URL (https://host/x.md): nothing word-like, a colon or a slash before it.
+  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
   const report = path ? await readText(expandHome(path)) : undefined;
   if (report === undefined)
     return [
