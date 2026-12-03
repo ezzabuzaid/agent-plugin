@@ -80,8 +80,9 @@ function runProblems(steps, report) {
     ...commands,
     ...toolArguments(steps, "WebFetch").map((args) => String(args.url ?? ""))
   ].join("\n").toLowerCase();
+  const prose = report.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm, " ");
   const unfetched = [
-    ...new Set(report.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [])
+    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [])
   ].filter((url) => !retrieved(url, evidence));
   if (unfetched.length > 0)
     problems.push(
