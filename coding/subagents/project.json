@@ -1,7 +1,7 @@
 {
-  "name": "coding-researcher",
+  "name": "coding-subagents",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/researcher/src",
+  "sourceRoot": "coding/subagents/src",
   "projectType": "application",
   "tags": ["scope:tools"],
   "targets": {

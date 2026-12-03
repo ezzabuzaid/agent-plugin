@@ -30,6 +30,6 @@ Both copies are in this package: `tools/agent-backlog/src/cli/add.test.ts` (`age
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
-Source: `hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/researcher/src/checks.ts`, made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
+Source: `hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/subagents/src/checks.ts`, made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
 
 The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.jsonl` beside the hook input's `transcript_path`), the whole-read through `@deepagents/trajectory` that gives up on an invalid JSON line, where a subagent turn starts, and "handed back earlier this turn" leaving out the call being judged. The different part: the copy takes the steps it already read instead of reading them again, and inlines `handbackIds`. Backlog #7110 holds the trigger, a third hook or script that reads a subagent's transcript.

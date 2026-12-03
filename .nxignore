@@ -5,7 +5,7 @@
 # never had.
 coding/*
 !coding/bundle/
-!coding/researcher/
+!coding/subagents/
 !coding/skills/
 coding/skills/*
 !coding/skills/automations/
