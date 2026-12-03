@@ -318,6 +318,80 @@ test('the agent’s check-report passes a complete report and exits 0', async ()
   assert.match(stdout, /The report passes its checks\./);
 });
 
+// A researcher's SubagentStop as Claude Code sends it (captured 2026-12-03 from
+// a plugin agent): no last message, so the hook reads the agent's transcript.
+async function stop(
+  folder: string,
+  entries: unknown[],
+  reply: string,
+  extra: Record<string, unknown> = {},
+): Promise<unknown> {
+  const session = join(folder, 'session.jsonl');
+  const agentPath = join(folder, 'session', 'subagents', 'agent-a1.jsonl');
+  await writeFile(session, `${JSON.stringify(brief)}\n`);
+  await mkdir(join(folder, 'session', 'subagents'), { recursive: true });
+  const last = { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: reply }] } };
+  await writeFile(agentPath, `${[brief, ...entries, last].map((entry) => JSON.stringify(entry)).join('\n')}\n`);
+  return hook({
+    hook_event_name: 'SubagentStop',
+    transcript_path: session,
+    agent_transcript_path: agentPath,
+    agent_id: 'a1',
+    agent_type: 'coding:researcher',
+    stop_hook_active: false,
+    ...extra,
+  });
+}
+const feedback = (output: unknown) => specific(output, 'additionalContext') ?? '';
+
+test('a researcher that stops with an incomplete report gets the checks as feedback', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const report = join(folder.path, 'report.md');
+  await writeFile(report, goodReport('n/a').replace('Verdict:', 'Answer:'));
+
+  const output = await stop(folder.path, [], `Done. Report: ${report}`);
+
+  assert.match(
+    feedback(output),
+    /\[stop-feedback:researcher-report-evidence\][\s\S]*no `Verdict:` line[\s\S]*own record was not searched[\s\S]*your next stop goes through/,
+  );
+});
+
+test('a researcher stop with nothing to fix, a continued stop, or a turn that handed back goes through', async (t) => {
+  await test.each(
+    [
+      ['a complete report with a recall', [recall], {}],
+      ['a continued stop', [], { stop_hook_active: true }],
+      [
+        'a turn that already handed back',
+        [
+          {
+            type: 'assistant',
+            message: {
+              role: 'assistant',
+              content: [{ type: 'tool_use', id: 'toolu_hb', name: 'SubagentHandback', input: { message: 'Done.' } }],
+            },
+          },
+        ],
+        {},
+      ],
+      ['another agent', [], { agent_type: 'general-purpose' }],
+    ] as const,
+    ([name, entries, extra]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('researcher-');
+        const cited = join(folder.path, 'x.ts');
+        await writeFile(cited, 'export const y = 1;\n');
+        const report = join(folder.path, 'report.md');
+        await writeFile(report, goodReport(`${cited}:1`));
+
+        const output = await stop(folder.path, [...entries], `Done. Report: ${report}`, { ...extra });
+
+        assert.equal(feedback(output), '');
+      }),
+  );
+});
+
 // bundle/ is what the plugin ships: it installs from git with no node_modules.
 // The tests above run src/ so that mutation proofs reach the code; these two
 // guard the bundle itself (the same pair as coding/skills/automations, #6989).

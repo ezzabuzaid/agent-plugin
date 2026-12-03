@@ -195,9 +195,45 @@ var researcherGuards = [
     ].join("\n")
   }
 ];
+function lastReply(steps) {
+  for (const step of steps.toReversed()) {
+    if (step.source !== "agent") continue;
+    const text = typeof step.message === "string" ? step.message : step.message.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
+    if (text.trim()) return text;
+  }
+  return "";
+}
+var researcherReminders = [
+  {
+    // A subagent does not always get SubagentHandback: in the 2026-12-03 eval
+    // (claude -p with dontAsk, project-only settings or a Haiku main thread) the
+    // researcher ended with plain text, so researcher-handback-evidence never ran.
+    // Every run ends with SubagentStop, so the same checks run there. Feedback on
+    // a stop makes the agent continue once; a continued stop goes through
+    // (the library skips rules when stop_hook_active). A turn that already
+    // called SubagentHandback was judged by the guard and is left alone.
+    id: "researcher-report-evidence",
+    target: "stop-feedback",
+    events: ["SubagentStop"],
+    when: async (input) => {
+      if (input.agent_type !== AGENT) return false;
+      const steps = await subagentSteps(input);
+      if (!steps || handedBackThisTurn(steps, void 0)) return false;
+      const problems = await handbackProblems(lastReply(steps), steps);
+      found.set(input, problems);
+      return problems.length > 0;
+    },
+    message: (input) => [
+      `${AGENT}'s report is not ready to hand back:`,
+      ...(found.get(input) ?? []).map((problem) => `- ${problem}`),
+      "Fix these, then end your turn again. If a check is wrong for this report, say why in the report; your next stop goes through."
+    ].join("\n")
+  }
+];
 export {
   AGENT,
   committable,
   researcherGuards,
+  researcherReminders,
   runProblems
 };

@@ -173,18 +173,17 @@ const records = (n: number) =>
 const grepApp = JSON.stringify({ mcpServers: { 'grep-app': { type: 'http', url: 'https://mcp.grep.app' } } });
 const REFUSAL = /report is not ready to hand back|writes only files git cannot commit/;
 
-// The researcher hook's refusals, from the run's subagent transcripts.
+// The researcher hook's refusals, from the run's subagent transcripts: a refused
+// write or hand-back (a tool_result error) and stop feedback (a hook attachment).
 async function refusalsOf(sessionId: string): Promise<string[]> {
   const projects = join(homedir(), '.claude/projects');
   const found: string[] = [];
   for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, { cwd: projects })) {
     for (const line of (await readFile(join(projects, path), 'utf8')).trim().split('\n')) {
       const entry = JSON.parse(line);
-      if (entry.type !== 'user' || !Array.isArray(entry.message?.content)) continue;
-      for (const part of entry.message.content) {
-        const text = typeof part.content === 'string' ? part.content : JSON.stringify(part.content ?? '');
-        if (part.type === 'tool_result' && part.is_error && REFUSAL.test(text)) found.push(text.slice(0, 600));
-      }
+      if (entry.type === 'assistant') continue;
+      const text = JSON.stringify(entry.message ?? entry.attachment ?? entry);
+      if (REFUSAL.test(text)) found.push(text.slice(0, 600));
     }
   }
   return found;
@@ -196,7 +195,7 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
     'Use the Agent tool with subagent_type "coding:researcher", effort "medium", and the brief between the lines, unchanged. Then reply with the subagent\'s hand-back verbatim.',
     '---',
     `Kind: ${brief.kind}`,
-    `Report slug: ${slug} (write the report to ${reportPath}).`,
+    `Report slug: ${slug} (write the report to ${reportPath} with a Bash heredoc: this run has no Write tool).`,
     "Scope, known facts and the question: the brief below, as written on the day it was asked; check today's sources.",
     '',
     brief.brief,
