@@ -4,8 +4,15 @@
     "rootDir": ".",
     "outDir": "out-tsc/app",
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/*.ts"],
-  "exclude": ["src/*.test.ts"]
+  "include": [
+    "src/*.ts",
+    "eval/*.ts"
+  ],
+  "exclude": [
+    "src/*.test.ts"
+  ]
 }
