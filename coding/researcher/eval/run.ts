@@ -31,7 +31,7 @@ import { execFile } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -195,7 +195,8 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
     'Use the Agent tool with subagent_type "coding:researcher", effort "medium", and the brief between the lines, unchanged. Then reply with the subagent\'s hand-back verbatim.',
     '---',
     `Kind: ${brief.kind}`,
-    `Report slug: ${slug} (write the report to ${reportPath} with a Bash heredoc: this run has no Write tool).`,
+    `Repository: ${brief.cwd} (use absolute paths there; the run starts in the scratch folder so that you can write your report).`,
+    `Report slug: ${slug} (write the report to ${reportPath}).`,
     "Scope, known facts and the question: the brief below, as written on the day it was asked; check today's sources.",
     '',
     brief.brief,
@@ -203,8 +204,11 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
   ].join('\n');
   const started = Date.now();
   const result = await claude(
-    ['--plugin-dir', resolve(arm.plugin), '--model', 'sonnet', '--mcp-config', grepApp, ...isolation(['Agent', 'mcp__grep-app__searchGitHub'])],
-    brief.cwd,
+    ['--plugin-dir', resolve(arm.plugin), '--model', 'sonnet', '--mcp-config', grepApp, ...isolation(['Agent', 'mcp__grep-app__searchGitHub', 'Write'])],
+    // dontAsk refuses writes outside the start folder (Write and Bash alike), so
+    // the run starts where the report goes; the researcher hook still refuses
+    // a write to any file a repo could commit.
+    dirname(reportPath),
     input,
   );
   const seconds = Math.round((Date.now() - started) / 1000);
