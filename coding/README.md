@@ -164,8 +164,8 @@ the Nx project for the plugin's named agents, in two roles:
 
 - **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
   [`hooks/hooks.json`](./hooks/hooks.json) runs `subagents/bundle/hook.mjs` before every Edit,
-  Write, NotebookEdit and SubagentHandback, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
-  and returns at once unless `agent_type` is `coding:researcher`. Then it refuses a write to a file git
+  Write, NotebookEdit, Bash and SubagentHandback, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
+  and returns at once unless `agent_type` is `coding:researcher` or `coding:reviewer` (`src/hook.ts` dispatches each to its own rules). For the researcher it refuses a write to a file git
   could commit (`researcher-writes-uncommittable-only`), and refuses a hand-back once when the report
   lacks its Verdict, Proof column or Searched section, claims an absence with no search list, cites a
   `path:line` that does not resolve or a URL the run never retrieved, or when the run never searched
