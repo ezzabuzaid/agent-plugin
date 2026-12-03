@@ -4,6 +4,7 @@
 # them out of the graph, so a push that touches them runs no check that they
 # never had.
 coding/*
+!coding/researcher/
 !coding/skills/
 coding/skills/*
 !coding/skills/automations/

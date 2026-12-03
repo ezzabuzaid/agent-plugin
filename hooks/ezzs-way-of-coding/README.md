@@ -160,10 +160,6 @@ Claude Code's `CLAUDE_CODE_ENTRYPOINT` (`cli` in a terminal, `sdk-cli` under
 
 PreToolUse guards refuse a call before it runs:
 `subagent-effort-named` refuses an Agent call that names no `effort`;
-`researcher-writes-uncommittable-only` refuses an Edit, Write or NotebookEdit
-by the `coding:researcher` subagent (the hook input's `agent_type`) of a path
-git could commit, found with `git check-ignore` from the path's nearest existing
-folder, because a plugin agent's own frontmatter hooks do not run;
 `dialog-only-asks` refuses an AskUserQuestion whose question is over 150
 characters or whose option description is over 100;
 `memory-compaction-is-the-users` refuses an Agent brief that names `MEMORY.md`
