@@ -23,7 +23,7 @@
     "@trivago/prettier-plugin-sort-imports": "6.0.2",
     "@typescript/native": "npm:typescript@7.0.2",
     "@zukhruf/eslint": "0.8.317",
-    "@zukhruf/git-hooks": "0.8.317",
+    "@zukhruf/git-hooks": "0.8.322",
     "@zukhruf/nx": "0.8.291",
     "eslint": "10.15.0",
     "eslint-plugin-functional": "10.0.1",
