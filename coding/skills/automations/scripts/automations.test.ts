@@ -15,7 +15,8 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { waitFor } from '@zukhruf/testing/async';
-import { build } from 'esbuild';
+
+import { staleFiles } from '@agent-plugin/coding-bundle';
 
 import { options } from './build.ts';
 
@@ -860,15 +861,9 @@ test('sync keeps the job of a once-only automation whose time passed until it ha
 });
 
 test('the committed bundle is what build.ts makes of the source', async () => {
-  const { outputFiles } = await build({
-    ...options,
-    write: false,
-    logLevel: 'silent',
-  });
-
-  assert.equal(
-    outputFiles[0]?.text,
-    readFileSync(BUNDLE, 'utf8'),
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
     'dist/automations.mjs is stale: run npm run build',
   );
 });

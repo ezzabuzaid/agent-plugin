@@ -20,7 +20,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { suite, test } from '@zukhruf/parameterized-test';
 import { waitFor } from '@zukhruf/testing/async';
-import { build } from 'esbuild';
+
+import { staleFiles } from '@agent-plugin/coding-bundle';
 
 import { options } from './build.mjs';
 
@@ -29,7 +30,6 @@ import { options } from './build.mjs';
 const mutateScript = fileURLToPath(
   new URL('./src/mutate.mjs', import.meta.url),
 );
-const bundle = new URL('./mutate.mjs', import.meta.url);
 const evidenceReporter = fileURLToPath(
   new URL('./node-evidence.mjs', import.meta.url),
 );
@@ -3909,15 +3909,9 @@ test("in a Vitest project, a mutant that makes the test throw a TypeError is CAU
 });
 
 test('the committed bundle is what build.mjs makes of the source', async () => {
-  const { outputFiles } = await build({
-    ...options,
-    write: false,
-    logLevel: 'silent',
-  });
-
-  assert.equal(
-    outputFiles[0]?.text,
-    readFileSync(bundle, 'utf8'),
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
     'scripts/mutate.mjs is stale: run npm run build',
   );
 });

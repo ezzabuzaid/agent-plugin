@@ -13,14 +13,15 @@
       "cache": false
     },
     "build": {
-      "dependsOn": ["install", "generate", "^sdk", "..."]
+      "dependsOn": ["install", "^install", "generate", "^sdk", "..."]
     },
     "test": {
-      "dependsOn": ["install", "generate", "^sdk", "..."]
+      "dependsOn": ["install", "^install", "generate", "^sdk", "..."]
     },
     "typecheck": {
       "dependsOn": [
         "install",
+        "^install",
         "lint",
         "format:check",
         "...",
@@ -29,7 +30,8 @@
       ]
     },
     "lint": {
-      "dependsOn": ["install", "generate", "^sdk", "^build", "..."]
+      "dependsOn": ["install", "^install", "generate", "^sdk", "^build", "..."]
     }
-  }
+  },
+  "implicitDependencies": ["coding-bundle"]
 }

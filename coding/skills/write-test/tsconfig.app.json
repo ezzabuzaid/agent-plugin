@@ -11,5 +11,10 @@
     "types": ["node"]
   },
   "include": ["scripts/**/*.mjs", "scripts/**/*.d.ts"],
-  "exclude": ["scripts/**/*.test.mjs", "scripts/mutate.mjs"]
+  "exclude": ["scripts/**/*.test.mjs", "scripts/mutate.mjs"],
+  "references": [
+    {
+      "path": "../../bundle/tsconfig.app.json"
+    }
+  ]
 }

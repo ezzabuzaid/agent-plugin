@@ -12,10 +12,10 @@
     "@zukhruf/fs": "^0.8.335"
   },
   "devDependencies": {
+    "@agent-plugin/coding-bundle": "file:../../bundle",
     "@types/node": "^26.6.11",
     "@zukhruf/parameterized-test": "^0.8.335",
     "@zukhruf/testing": "^0.8.335",
-    "esbuild": "^0.28.2",
     "tsx": "4.23.15"
   },
   "allowScripts": {

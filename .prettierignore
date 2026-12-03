@@ -9,6 +9,10 @@ package-lock.json
 
 # Not yet on the monorepo standard; backlog #6873 (see .nxignore).
 coding/*
+!coding/bundle/
+!coding/researcher/
+# The committed bundle that coding/researcher/build.ts makes of src/hook.ts and src/check-report.ts.
+coding/researcher/bundle/
 !coding/skills/
 coding/skills/*
 !coding/skills/automations/
