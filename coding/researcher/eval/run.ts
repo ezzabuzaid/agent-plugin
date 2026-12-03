@@ -23,8 +23,9 @@
 //   user settings' env, so ANTHROPIC_BASE_URL (claude-pool) is forwarded here;
 // - plain Bash plus git-write deny rules: a per-command allow-list refused
 //   compound commands, and block-git-mutation lets a commit with paths through;
-// - no Write: headless dontAsk refused every write outside the start folder, so
-//   the report comes back as the final reply;
+// - headless dontAsk refuses every write outside the start folder (Write and Bash
+//   redirects alike): an agents-mode run returns its report as the final reply,
+//   and a plugin-mode run starts in the report's scratch folder with Write allowed;
 // - a background job can wake the agent after its report, so the report is the
 //   last transcript reply that holds a Verdict, not the final reply.
 import { execFile } from 'node:child_process';
