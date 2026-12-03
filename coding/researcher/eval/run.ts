@@ -26,12 +26,17 @@
 // - headless dontAsk refuses every write outside the start folder (Write and Bash
 //   redirects alike): an agents-mode run returns its report as the final reply,
 //   and a plugin-mode run starts in the report's scratch folder with Write allowed;
+// - headless dontAsk also refuses Write anywhere under ~/.claude, even in the start
+//   folder with Write allowed (probe 2026-12-03), so a plugin-mode report goes to
+//   the system temp folder, which the brief names as the scratch path;
+// - one stop feedback lands as three transcript entries; only the hook's context
+//   attachment and refused tool results count as refusals;
 // - a background job can wake the agent after its report, so the report is the
 //   last transcript reply that holds a Verdict, not the final reply.
 import { execFile } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -175,14 +180,16 @@ const grepApp = JSON.stringify({ mcpServers: { 'grep-app': { type: 'http', url: 
 const REFUSAL = /report is not ready to hand back|writes only files git cannot commit/;
 
 // The researcher hook's refusals, from the run's subagent transcripts: a refused
-// write or hand-back (a tool_result error) and stop feedback (a hook attachment).
+// write or hand-back (a tool_result in a user entry) and stop feedback (its
+// hook_additional_context attachment; the hook_success attachment and the request
+// blob repeat the same feedback).
 async function refusalsOf(sessionId: string): Promise<string[]> {
   const projects = join(homedir(), '.claude/projects');
   const found: string[] = [];
   for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, { cwd: projects })) {
     for (const line of (await readFile(join(projects, path), 'utf8')).trim().split('\n')) {
       const entry = JSON.parse(line);
-      if (entry.type === 'assistant') continue;
+      if (entry.type !== 'user' && entry.attachment?.type !== 'hook_additional_context') continue;
       const text = JSON.stringify(entry.message ?? entry.attachment ?? entry);
       if (REFUSAL.test(text)) found.push(text.slice(0, 600));
     }
@@ -191,7 +198,8 @@ async function refusalsOf(sessionId: string): Promise<string[]> {
 }
 
 async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'plugin' }>, slug: string, file: string) {
-  const reportPath = join(homedir(), '.claude/scratch/research', `${slug}.md`);
+  const reportPath = join(tmpdir(), 'researcher-eval', `${slug}.md`);
+  await mkdir(dirname(reportPath), { recursive: true });
   const input = [
     'Use the Agent tool with subagent_type "coding:researcher", effort "medium", and the brief between the lines, unchanged. Then reply with the subagent\'s hand-back verbatim.',
     '---',
@@ -206,9 +214,10 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
   const started = Date.now();
   const result = await claude(
     ['--plugin-dir', resolve(arm.plugin), '--model', 'sonnet', '--mcp-config', grepApp, ...isolation(['Agent', 'mcp__grep-app__searchGitHub', 'Write'])],
-    // dontAsk refuses writes outside the start folder (Write and Bash alike), so
-    // the run starts where the report goes; the researcher hook still refuses
-    // a write to any file a repo could commit.
+    // dontAsk refuses writes outside the start folder (Write and Bash alike) and
+    // Write anywhere under ~/.claude, so the run starts where the report goes, in
+    // the temp folder; the researcher hook still refuses a write to any file a
+    // repo could commit.
     dirname(reportPath),
     input,
   );
