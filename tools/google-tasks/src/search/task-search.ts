@@ -6,6 +6,8 @@ import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
+  openDestination,
+  warehouse,
 } from '@eltjs/elt-sqlite';
 import { Vectorizer } from '@eltjs/vectorizer/sqlite';
 import {
@@ -150,6 +152,14 @@ export class TaskSearch {
    * count of the tasks with no vector.
    */
   async refresh(): Promise<{ readonly withoutVectors: number }> {
+    // elt's load only checks the fixed objects of its file, so the refresh
+    // applies them first, which also makes the file: until then a search
+    // finds no index. The rows are kept: the tasks rebuild the file, but
+    // every task it loaded again would be embedded again.
+    {
+      using database = openDestination(this.#path);
+      warehouse.apply(database, { rows: 'keep' });
+    }
     await this.#pipeline.run();
     using database = this.#open();
     return { withoutVectors: this.#withoutVectors(database) };
