@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
+
+import { staleFiles } from '@agent-plugin/coding-bundle';
+
+import { options } from '../build.ts';
 
 const run = promisify(execFile);
 const hookEntry = new URL('hook.ts', import.meta.url).pathname;
@@ -33,7 +37,9 @@ function specific(output: unknown, field: string): string | undefined {
   const fields = output.hookSpecificOutput;
   if (typeof fields !== 'object' || fields === null || !(field in fields))
     return undefined;
-  const value: unknown = Object.entries(fields).find(([key]) => key === field)?.[1];
+  const value: unknown = Object.entries(fields).find(
+    ([key]) => key === field,
+  )?.[1];
   return typeof value === 'string' ? value : undefined;
 }
 const decision = (output: unknown) => specific(output, 'permissionDecision');
@@ -168,17 +174,19 @@ test('other agents and the main session are not judged by the researcher hook', 
   await run('git', ['init', '-q'], { cwd: repo });
   await writeFile(join(repo, 'README.md'), '# repo\n');
 
-  await test.each([undefined, 'general-purpose', 'coding:docs-writer'], (agent_type) =>
-    t.test(String(agent_type), async () => {
-      const output = await hook({
-        hook_event_name: 'PreToolUse',
-        ...(agent_type === undefined ? {} : { agent_type }),
-        tool_name: 'Edit',
-        tool_input: { file_path: join(repo, 'README.md') },
-      });
+  await test.each(
+    [undefined, 'general-purpose', 'coding:docs-writer'],
+    (agent_type) =>
+      t.test(String(agent_type), async () => {
+        const output = await hook({
+          hook_event_name: 'PreToolUse',
+          ...(agent_type === undefined ? {} : { agent_type }),
+          tool_name: 'Edit',
+          tool_input: { file_path: join(repo, 'README.md') },
+        });
 
-      assert.equal(output, undefined);
-    }),
+        assert.equal(output, undefined);
+      }),
   );
 });
 
@@ -189,7 +197,11 @@ test('a researcher hand-back with a complete report and a recall goes through', 
   const report = join(folder.path, 'report.md');
   await writeFile(report, goodReport(`${cited}:1`));
 
-  const output = await handback(folder.path, [recall], `Done. Report: ${report}`);
+  const output = await handback(
+    folder.path,
+    [recall],
+    `Done. Report: ${report}`,
+  );
 
   assert.notEqual(decision(output), 'deny');
 });
@@ -197,7 +209,12 @@ test('a researcher hand-back with a complete report and a recall goes through', 
 test('a researcher hand-back is refused once for each missing piece of evidence', async (t) => {
   await test.each(
     [
-      ['no memory recall', [bash('toolu_log', 'git log --oneline -5')], (r: string) => r, /own record was not searched/],
+      [
+        'no memory recall',
+        [bash('toolu_log', 'git log --oneline -5')],
+        (r: string) => r,
+        /own record was not searched/,
+      ],
       [
         'a URL it never fetched',
         [recall],
@@ -237,17 +254,26 @@ test('a researcher hand-back is refused once for each missing piece of evidence'
     ] as const,
     ([name, entries, edit, expected]) =>
       t.test(name, async () => {
-        await using folder = await new TemporaryFiles().directory('researcher-');
+        await using folder = await new TemporaryFiles().directory(
+          'researcher-',
+        );
         const cited = join(folder.path, 'x.ts');
         await writeFile(cited, 'export const y = 1;\n');
         const report = join(folder.path, 'report.md');
         await writeFile(report, edit(goodReport(`${cited}:1`)));
 
-        const output = await handback(folder.path, [...entries], `Done. Report: ${report}`);
+        const output = await handback(
+          folder.path,
+          [...entries],
+          `Done. Report: ${report}`,
+        );
 
         assert.equal(decision(output), 'deny');
         assert.match(reason(output), expected);
-        assert.match(reason(output), /call SubagentHandback again; that call goes through/);
+        assert.match(
+          reason(output),
+          /call SubagentHandback again; that call goes through/,
+        );
       }),
   );
 });
@@ -268,7 +294,10 @@ test('a fetched URL and a read GitHub repo count as retrieved', async () => {
     [
       recall,
       webFetch('toolu_fetch', 'https://example.com/spec'),
-      bash('toolu_clone', 'git clone --depth 1 https://github.com/apache/nutch'),
+      bash(
+        'toolu_clone',
+        'git clone --depth 1 https://github.com/apache/nutch',
+      ),
     ],
     `Done. Report: ${report}`,
   );
@@ -315,7 +344,11 @@ tests: https://example.com/tests.csv
 `,
   );
 
-  const output = await handback(folder.path, [recall], `Done. Report: ${report}`);
+  const output = await handback(
+    folder.path,
+    [recall],
+    `Done. Report: ${report}`,
+  );
 
   assert.notEqual(decision(output), 'deny', reason(output));
 });
@@ -327,7 +360,12 @@ test('a second researcher hand-back in the same turn goes through', async () => 
     message: {
       role: 'assistant',
       content: [
-        { type: 'tool_use', id: 'toolu_first', name: 'SubagentHandback', input: { message: 'Done.' } },
+        {
+          type: 'tool_use',
+          id: 'toolu_first',
+          name: 'SubagentHandback',
+          input: { message: 'Done.' },
+        },
       ],
     },
   };
@@ -347,7 +385,10 @@ test('the agent’s check-report names what its report lacks and exits 1', async
   );
 
   assert.equal('code' in result ? result.code : 0, 1);
-  assert.match(result.stdout, /no `Verdict:` line[\s\S]*1 to fix\.[\s\S]*hand-back also checks/);
+  assert.match(
+    result.stdout,
+    /no `Verdict:` line[\s\S]*1 to fix\.[\s\S]*hand-back also checks/,
+  );
 });
 
 test('the agent’s check-report passes a complete report and exits 0', async () => {
@@ -374,8 +415,14 @@ async function stop(
   const agentPath = join(folder, 'session', 'subagents', 'agent-a1.jsonl');
   await writeFile(session, `${JSON.stringify(brief)}\n`);
   await mkdir(join(folder, 'session', 'subagents'), { recursive: true });
-  const last = { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: reply }] } };
-  await writeFile(agentPath, `${[brief, ...entries, last].map((entry) => JSON.stringify(entry)).join('\n')}\n`);
+  const last = {
+    type: 'assistant',
+    message: { role: 'assistant', content: [{ type: 'text', text: reply }] },
+  };
+  await writeFile(
+    agentPath,
+    `${[brief, ...entries, last].map((entry) => JSON.stringify(entry)).join('\n')}\n`,
+  );
   return hook({
     hook_event_name: 'SubagentStop',
     transcript_path: session,
@@ -386,7 +433,8 @@ async function stop(
     ...extra,
   });
 }
-const feedback = (output: unknown) => specific(output, 'additionalContext') ?? '';
+const feedback = (output: unknown) =>
+  specific(output, 'additionalContext') ?? '';
 
 test('a researcher that stops with an incomplete report gets the checks as feedback', async () => {
   await using folder = await new TemporaryFiles().directory('researcher-');
@@ -413,7 +461,14 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
             type: 'assistant',
             message: {
               role: 'assistant',
-              content: [{ type: 'tool_use', id: 'toolu_hb', name: 'SubagentHandback', input: { message: 'Done.' } }],
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_hb',
+                  name: 'SubagentHandback',
+                  input: { message: 'Done.' },
+                },
+              ],
             },
           },
         ],
@@ -423,13 +478,20 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
     ] as const,
     ([name, entries, extra]) =>
       t.test(name, async () => {
-        await using folder = await new TemporaryFiles().directory('researcher-');
+        await using folder = await new TemporaryFiles().directory(
+          'researcher-',
+        );
         const cited = join(folder.path, 'x.ts');
         await writeFile(cited, 'export const y = 1;\n');
         const report = join(folder.path, 'report.md');
         await writeFile(report, goodReport(`${cited}:1`));
 
-        const output = await stop(folder.path, [...entries], `Done. Report: ${report}`, { ...extra });
+        const output = await stop(
+          folder.path,
+          [...entries],
+          `Done. Report: ${report}`,
+          { ...extra },
+        );
 
         assert.equal(feedback(output), '');
       }),
@@ -438,28 +500,15 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
 
 // bundle/ is what the plugin ships: it installs from git with no node_modules.
 // The tests above run src/ so that mutation proofs reach the code; these two
-// guard the bundle itself (the same pair as coding/skills/automations, #6989).
+// guard the bundle itself (the same pair as coding/skills/automations; the build is coding/bundle's).
 const project = new URL('..', import.meta.url).pathname;
 
-test('the committed bundle is what npm run build makes of the source', async () => {
-  await using folder = await new TemporaryFiles().directory('researcher-build-');
-  const { scripts } = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
-  const command = String(scripts.build).replace('--outdir=bundle', `--outdir=${folder.path}`);
-
-  await run('sh', ['-c', command], {
-    cwd: project,
-    env: { ...process.env, PATH: `${join(project, 'node_modules/.bin')}:${process.env.PATH}` },
-  });
-  const fresh = await readdir(folder.path, { recursive: true });
-  const committed = await readdir(join(project, 'bundle'), { recursive: true });
-
-  assert.deepEqual(committed.toSorted(), fresh.toSorted(), 'bundle/ is stale: run npm run build');
-  for (const file of fresh.filter((name) => name.endsWith('.mjs')))
-    assert.equal(
-      await readFile(join(project, 'bundle', file), 'utf8'),
-      await readFile(join(folder.path, file), 'utf8'),
-      `bundle/${file} is stale: run npm run build`,
-    );
+test('the committed bundle is what build.ts makes of the source', async () => {
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
+    'bundle/ is stale: run npm run build',
+  );
 });
 
 // Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
@@ -472,10 +521,14 @@ test('the bundle runs alone, as the plugin installs it, and refuses a committabl
   await writeFile(join(repo, 'README.md'), '# repo\n');
   const report = join(repo, '.git', 'report.md');
   await writeFile(report, goodReport('n/a'));
-  await cp(join(project, 'bundle'), join(folder.path, 'plugin'), { recursive: true });
+  await cp(join(project, 'bundle'), join(folder.path, 'plugin'), {
+    recursive: true,
+  });
   const bundle = (name: string) => join(folder.path, 'plugin', name);
 
-  const child = spawn(process.execPath, [bundle('hook.mjs')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [bundle('hook.mjs')], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
   child.stdin.end(
     JSON.stringify({
       hook_event_name: 'PreToolUse',
@@ -485,7 +538,10 @@ test('the bundle runs alone, as the plugin installs it, and refuses a committabl
     }),
   );
   const output = JSON.parse(await text(child.stdout));
-  const { stdout } = await run(process.execPath, [bundle('check-report.mjs'), report]);
+  const { stdout } = await run(process.execPath, [
+    bundle('check-report.mjs'),
+    report,
+  ]);
 
   assert.equal(decision(output), 'deny');
   assert.match(stdout, /The report passes its checks\./);

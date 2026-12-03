@@ -4,15 +4,13 @@
     "rootDir": ".",
     "outDir": "out-tsc/app",
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "src/*.ts",
-    "eval/*.ts"
-  ],
-  "exclude": [
-    "src/*.test.ts"
+  "include": ["build.ts", "src/*.ts", "eval/*.ts"],
+  "exclude": ["src/*.test.ts"],
+  "references": [
+    {
+      "path": "../bundle/tsconfig.app.json"
+    }
   ]
 }

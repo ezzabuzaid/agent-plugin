@@ -43,7 +43,9 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const [step, configPath] = process.argv.slice(2);
 if (!step || !configPath) {
-  process.stderr.write('usage: node eval/run.ts <research|judge|table> <config.json>\n');
+  process.stderr.write(
+    'usage: node eval/run.ts <research|judge|table> <config.json>\n',
+  );
   process.exit(2);
 }
 
@@ -72,7 +74,8 @@ type RunRecord = {
 const config: { briefs: string; out: string; arms: Arm[] } = JSON.parse(
   await readFile(configPath, 'utf8'),
 );
-if (config.arms.length !== 2) throw new Error('config.arms must hold exactly two arms');
+if (config.arms.length !== 2)
+  throw new Error('config.arms must hold exactly two arms');
 const out = resolve(config.out);
 await mkdir(join(out, 'runs'), { recursive: true });
 await mkdir(join(out, 'judged'), { recursive: true });
@@ -86,16 +89,22 @@ const exists = async (path: string) => {
     await readFile(path);
     return true;
   } catch (error) {
-    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT') return false;
+    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+      return false;
     throw error;
   }
 };
 
 // The account pool Ezz's Claude Code uses (claude-pool): the user settings' env,
 // which --setting-sources project drops, so the runs get it here.
-const settings = JSON.parse(await readFile(join(homedir(), '.claude/settings.json'), 'utf8'));
+const settings = JSON.parse(
+  await readFile(join(homedir(), '.claude/settings.json'), 'utf8'),
+);
 const pool: unknown = settings.env?.ANTHROPIC_BASE_URL;
-const env = { ...process.env, ...(typeof pool === 'string' ? { ANTHROPIC_BASE_URL: pool } : {}) };
+const env = {
+  ...process.env,
+  ...(typeof pool === 'string' ? { ANTHROPIC_BASE_URL: pool } : {}),
+};
 
 const repo = resolve(import.meta.dirname, '../../..');
 const isolation = (allowed: string[]) => [
@@ -107,7 +116,12 @@ const isolation = (allowed: string[]) => [
       PreToolUse: [
         {
           matcher: 'Bash',
-          hooks: [{ type: 'command', command: `node ${join(repo, 'hooks/shell-guard/block-git-mutation.ts')}` }],
+          hooks: [
+            {
+              type: 'command',
+              command: `node ${join(repo, 'hooks/shell-guard/block-git-mutation.ts')}`,
+            },
+          ],
         },
       ],
     },
@@ -124,26 +138,51 @@ const isolation = (allowed: string[]) => [
   'Bash',
   ...allowed,
   '--disallowedTools',
-  ...['commit', 'push', 'add', 'reset', 'stash', 'checkout', 'switch', 'rebase', 'merge', 'restore', 'rm', 'clean', 'tag'].map(
-    (command) => `Bash(git ${command}:*)`,
-  ),
+  ...[
+    'commit',
+    'push',
+    'add',
+    'reset',
+    'stash',
+    'checkout',
+    'switch',
+    'rebase',
+    'merge',
+    'restore',
+    'rm',
+    'clean',
+    'tag',
+  ].map((command) => `Bash(git ${command}:*)`),
 ];
 
-async function claude(args: string[], cwd: string, input: string): Promise<RunResult & { structured_output?: unknown }> {
-  const pending = run('claude', ['-p', ...args, '--output-format', 'json', '--'], {
-    cwd,
-    env,
-    maxBuffer: 256 << 20,
-    timeout: 90 * 60_000,
-  });
+async function claude(
+  args: string[],
+  cwd: string,
+  input: string,
+): Promise<RunResult & { structured_output?: unknown }> {
+  const pending = run(
+    'claude',
+    ['-p', ...args, '--output-format', 'json', '--'],
+    {
+      cwd,
+      env,
+      maxBuffer: 256 << 20,
+      timeout: 90 * 60_000,
+    },
+  );
   pending.child.stdin?.end(input);
   return JSON.parse((await pending).stdout);
 }
 
 async function agentText(path: string) {
-  const match = (await readFile(resolve(path), 'utf8')).match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const match = (await readFile(resolve(path), 'utf8')).match(
+    /^---\n([\s\S]*?)\n---\n([\s\S]*)$/,
+  );
   if (!match?.[1] || !match[2]) throw new Error(`${path} has no frontmatter`);
-  return { description: match[1].match(/^description: (.*)$/m)?.[1] ?? '', body: match[2] };
+  return {
+    description: match[1].match(/^description: (.*)$/m)?.[1] ?? '',
+    body: match[2],
+  };
 }
 
 // The report: the file a plugin-mode subagent wrote, else the final reply when it
@@ -153,7 +192,9 @@ async function reportOf(record: RunRecord): Promise<string> {
     return readFile(record.reportPath, 'utf8');
   if (/Verdict/.test(record.result.result)) return record.result.result;
   const projects = join(homedir(), '.claude/projects');
-  for await (const path of glob(`*/${record.result.session_id}.jsonl`, { cwd: projects })) {
+  for await (const path of glob(`*/${record.result.session_id}.jsonl`, {
+    cwd: projects,
+  })) {
     const texts = (await readFile(join(projects, path), 'utf8'))
       .trim()
       .split('\n')
@@ -171,13 +212,18 @@ async function reportOf(record: RunRecord): Promise<string> {
 const records = (n: number) =>
   Promise.all(
     config.arms.map(async (arm): Promise<RunRecord> =>
-      JSON.parse(await readFile(join(out, 'runs', `${n}-${arm.name}.json`), 'utf8')),
+      JSON.parse(
+        await readFile(join(out, 'runs', `${n}-${arm.name}.json`), 'utf8'),
+      ),
     ),
   );
 
 // grep.app's MCP server, which --strict-mcp-config would otherwise hide from the agent.
-const grepApp = JSON.stringify({ mcpServers: { 'grep-app': { type: 'http', url: 'https://mcp.grep.app' } } });
-const REFUSAL = /report is not ready to hand back|writes only files git cannot commit/;
+const grepApp = JSON.stringify({
+  mcpServers: { 'grep-app': { type: 'http', url: 'https://mcp.grep.app' } },
+});
+const REFUSAL =
+  /report is not ready to hand back|writes only files git cannot commit/;
 
 // The researcher hook's refusals, from the run's subagent transcripts: a refused
 // write or hand-back (a tool_result in a user entry) and stop feedback (its
@@ -186,10 +232,18 @@ const REFUSAL = /report is not ready to hand back|writes only files git cannot c
 async function refusalsOf(sessionId: string): Promise<string[]> {
   const projects = join(homedir(), '.claude/projects');
   const found: string[] = [];
-  for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, { cwd: projects })) {
-    for (const line of (await readFile(join(projects, path), 'utf8')).trim().split('\n')) {
+  for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, {
+    cwd: projects,
+  })) {
+    for (const line of (await readFile(join(projects, path), 'utf8'))
+      .trim()
+      .split('\n')) {
       const entry = JSON.parse(line);
-      if (entry.type !== 'user' && entry.attachment?.type !== 'hook_additional_context') continue;
+      if (
+        entry.type !== 'user' &&
+        entry.attachment?.type !== 'hook_additional_context'
+      )
+        continue;
       const text = JSON.stringify(entry.message ?? entry.attachment ?? entry);
       if (REFUSAL.test(text)) found.push(text.slice(0, 600));
     }
@@ -197,7 +251,12 @@ async function refusalsOf(sessionId: string): Promise<string[]> {
   return found;
 }
 
-async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'plugin' }>, slug: string, file: string) {
+async function researchThroughPlugin(
+  brief: Brief,
+  arm: Extract<Arm, { mode: 'plugin' }>,
+  slug: string,
+  file: string,
+) {
   const reportPath = join(tmpdir(), 'researcher-eval', `${slug}.md`);
   await mkdir(dirname(reportPath), { recursive: true });
   const input = [
@@ -213,7 +272,15 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
   ].join('\n');
   const started = Date.now();
   const result = await claude(
-    ['--plugin-dir', resolve(arm.plugin), '--model', 'sonnet', '--mcp-config', grepApp, ...isolation(['Agent', 'mcp__grep-app__searchGitHub', 'Write'])],
+    [
+      '--plugin-dir',
+      resolve(arm.plugin),
+      '--model',
+      'sonnet',
+      '--mcp-config',
+      grepApp,
+      ...isolation(['Agent', 'mcp__grep-app__searchGitHub', 'Write']),
+    ],
     // dontAsk refuses writes outside the start folder (Write and Bash alike) and
     // Write anywhere under ~/.claude, so the run starts where the report goes, in
     // the temp folder; the researcher hook still refuses a write to any file a
@@ -223,13 +290,25 @@ async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'pl
   );
   const seconds = Math.round((Date.now() - started) / 1000);
   const refusals = await refusalsOf(result.session_id);
-  const record: RunRecord = { n: brief.n, arm: arm.name, slug, seconds, result, reportPath, refusals };
+  const record: RunRecord = {
+    n: brief.n,
+    arm: arm.name,
+    slug,
+    seconds,
+    result,
+    reportPath,
+    refusals,
+  };
   await writeFile(file, JSON.stringify(record, null, 2));
-  process.stderr.write(`done ${brief.n}-${arm.name} refusals=${refusals.length} cost=${result.total_cost_usd} ${seconds}s\n`);
+  process.stderr.write(
+    `done ${brief.n}-${arm.name} refusals=${refusals.length} cost=${result.total_cost_usd} ${seconds}s\n`,
+  );
 }
 
 if (step === 'research') {
-  const jobs = briefs.flatMap((brief) => config.arms.map((arm) => ({ brief, arm })));
+  const jobs = briefs.flatMap((brief) =>
+    config.arms.map((arm) => ({ brief, arm })),
+  );
   const queue = jobs.values();
   const worker = async () => {
     for (const { brief, arm } of queue) {
@@ -259,10 +338,29 @@ if (step === 'research') {
         brief.brief,
       ].join('\n');
       const started = Date.now();
-      const result = await claude(['--agents', agents, '--agent', `researcher-${arm.name}`, ...isolation([])], brief.cwd, input);
+      const result = await claude(
+        [
+          '--agents',
+          agents,
+          '--agent',
+          `researcher-${arm.name}`,
+          ...isolation([]),
+        ],
+        brief.cwd,
+        input,
+      );
       const seconds = Math.round((Date.now() - started) / 1000);
-      await writeFile(file, JSON.stringify({ n: brief.n, arm: arm.name, slug, seconds, result }, null, 2));
-      process.stderr.write(`done ${brief.n}-${arm.name} turns=${result.num_turns} cost=${result.total_cost_usd} ${seconds}s\n`);
+      await writeFile(
+        file,
+        JSON.stringify(
+          { n: brief.n, arm: arm.name, slug, seconds, result },
+          null,
+          2,
+        ),
+      );
+      process.stderr.write(
+        `done ${brief.n}-${arm.name} turns=${result.num_turns} cost=${result.total_cost_usd} ${seconds}s\n`,
+      );
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
@@ -271,7 +369,15 @@ if (step === 'research') {
 if (step === 'judge') {
   const report = {
     type: 'object',
-    required: ['false_claims', 'citations_checked', 'citations_wrong', 'misses', 'answered', 'actionable', 'source_quality'],
+    required: [
+      'false_claims',
+      'citations_checked',
+      'citations_wrong',
+      'misses',
+      'answered',
+      'actionable',
+      'source_quality',
+    ],
     properties: {
       false_claims: {
         type: 'array',
@@ -298,7 +404,11 @@ if (step === 'judge') {
     type: 'object',
     required: ['reports', 'winner', 'why'],
     properties: {
-      reports: { type: 'object', required: ['X', 'Y'], properties: { X: report, Y: report } },
+      reports: {
+        type: 'object',
+        required: ['X', 'Y'],
+        properties: { X: report, Y: report },
+      },
       winner: { type: 'string', enum: ['X', 'Y', 'tie'] },
       why: { type: 'string' },
     },
@@ -318,16 +428,38 @@ Then the winner: the report with fewer major false claims first, then fewer miss
           report: (await reportOf(record)).replaceAll(record.slug, 'REPORT'),
         })),
       );
-      const [X, Y] = randomInt(2) === 1 ? [arms[1], arms[0]] : [arms[0], arms[1]];
+      const [X, Y] =
+        randomInt(2) === 1 ? [arms[1], arms[0]] : [arms[0], arms[1]];
       if (!X || !Y) throw new Error(`brief ${brief.n} lacks a run of each arm`);
       const result = await claude(
-        ['--model', 'opus', '--effort', 'high', ...isolation([]), '--system-prompt', system, '--json-schema', JSON.stringify(schema)],
+        [
+          '--model',
+          'opus',
+          '--effort',
+          'high',
+          ...isolation([]),
+          '--system-prompt',
+          system,
+          '--json-schema',
+          JSON.stringify(schema),
+        ],
         brief.cwd,
         `# Brief\n\n${brief.brief}\n\n# Report X\n\n${X.report}\n\n# Report Y\n\n${Y.report}`,
       );
       await writeFile(
         file,
-        JSON.stringify({ n: brief.n, kind: brief.kind, X: X.arm, Y: Y.arm, verdict: result.structured_output, cost: result.total_cost_usd }, null, 2),
+        JSON.stringify(
+          {
+            n: brief.n,
+            kind: brief.kind,
+            X: X.arm,
+            Y: Y.arm,
+            verdict: result.structured_output,
+            cost: result.total_cost_usd,
+          },
+          null,
+          2,
+        ),
       );
       process.stderr.write(`judged ${brief.n}\n`);
     }
@@ -339,12 +471,21 @@ if (step === 'table') {
   for (const arm of config.arms) {
     const rows = await Promise.all(
       briefs.map(async (brief) => {
-        const judged = JSON.parse(await readFile(join(out, 'judged', `${brief.n}.json`), 'utf8'));
+        const judged = JSON.parse(
+          await readFile(join(out, 'judged', `${brief.n}.json`), 'utf8'),
+        );
         const key = judged.X === arm.name ? 'X' : 'Y';
         const mine = judged.verdict.reports[key];
-        const record: RunRecord = JSON.parse(await readFile(join(out, 'runs', `${brief.n}-${arm.name}.json`), 'utf8'));
+        const record: RunRecord = JSON.parse(
+          await readFile(
+            join(out, 'runs', `${brief.n}-${arm.name}.json`),
+            'utf8',
+          ),
+        );
         const severity = (level: string) =>
-          mine.false_claims.filter((claim: { severity: string }) => claim.severity === level).length;
+          mine.false_claims.filter(
+            (claim: { severity: string }) => claim.severity === level,
+          ).length;
         return {
           wins: judged.verdict.winner === key ? 1 : 0,
           major: severity('major'),
@@ -359,7 +500,8 @@ if (step === 'table') {
         };
       }),
     );
-    const sum = (field: keyof (typeof rows)[number]) => rows.reduce((total, row) => total + row[field], 0);
+    const sum = (field: keyof (typeof rows)[number]) =>
+      rows.reduce((total, row) => total + row[field], 0);
     const count = briefs.length;
     process.stdout.write(
       `${arm.name} (${arm.mode === 'agents' ? arm.model : 'plugin, checks on'}): wins ${sum('wins')}/${count}, major ${sum('major')}, minor ${sum('minor')}, misses ${sum('misses')}, wrong citations ${sum('wrong')}/${sum('checked')}, actionable ${(sum('actionable') / count).toFixed(2)}, source quality ${(sum('sources') / count).toFixed(2)}, cost ${sum('cost').toFixed(2)}, ${Math.round(sum('seconds') / 60)} min\n`,

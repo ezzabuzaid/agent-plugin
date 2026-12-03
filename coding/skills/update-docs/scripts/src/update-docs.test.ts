@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
-import { build } from 'esbuild';
+
+import { staleFiles } from '@agent-plugin/coding-bundle';
 
 import { options } from '../build.ts';
 import {
@@ -2286,15 +2287,9 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
 const BUNDLE = new URL('../dist/update-docs.mjs', import.meta.url).pathname;
 
 test('the committed bundle is what build.ts makes of the source', async () => {
-  const { outputFiles } = await build({
-    ...options,
-    write: false,
-    logLevel: 'silent',
-  });
-
-  assert.equal(
-    outputFiles[0]?.text,
-    await readFile(BUNDLE, 'utf8'),
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
     'dist/update-docs.mjs is stale: run npm run build',
   );
 });

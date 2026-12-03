@@ -23,6 +23,12 @@ is enabled, Claude Code resolves the chosen style into the system prompt nativel
 and can fully replace the base coding instructions with `keep-coding-instructions: false`
 (this one keeps it `true`, so the guardrails are additive).
 
+A plugin installs from git with no `node_modules`, so a script that needs npm packages ships as a
+committed esbuild bundle. [`bundle/src/bundle.ts`](./bundle/src/bundle.ts) makes its options,
+writes it, and lists its stale files; each project's build script and staleness test use it
+(automations, update-docs, write-test, researcher), and each project keeps its own test that the
+bundle runs alone.
+
 ## write-test skill
 
 [`skills/write-test`](./skills/write-test/SKILL.md) decides which tests are worth writing

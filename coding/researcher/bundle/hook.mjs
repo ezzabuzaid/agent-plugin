@@ -12,7 +12,7 @@ if (raw.trim().length !== 0) {
       { researcherGuards, researcherReminders }
     ] = await Promise.all([
       import("./chunks/coding-agent-reminders-XQAB73UY.mjs"),
-      import("./chunks/checks-TP5LALN3.mjs")
+      import("./chunks/checks-LXGRE33X.mjs")
     ]);
     const output = await evaluateReminderHook(input, {
       reminders: researcherReminders,

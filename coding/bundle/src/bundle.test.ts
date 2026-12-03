@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+import { TemporaryFiles } from '@zukhruf/fs';
+
+import {
+  REQUIRE_SHIM,
+  bundleOptions,
+  staleFiles,
+  writeBundle,
+} from './bundle.ts';
+
+const run = promisify(execFile);
+
+test('a written bundle is fresh, and a changed or missing bundle file is named stale', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  const entry = join(folder.path, 'main.ts');
+  await writeFile(entry, "console.log('one');\n");
+  const outfile = join(folder.path, 'dist/main.mjs');
+  const options = bundleOptions({ entry, outfile });
+  await writeBundle(options);
+
+  const fresh = await staleFiles(options);
+  await writeFile(entry, "console.log('two');\n");
+  const changed = await staleFiles(options);
+  await writeFile(entry, "console.log('one');\n");
+  await writeFile(outfile, '');
+  const edited = await staleFiles(options);
+
+  assert.deepEqual(fresh, []);
+  assert.deepEqual(changed, [outfile]);
+  assert.deepEqual(edited, [outfile]);
+});
+
+test('a split bundle names a chunk the build no longer makes, and a rewrite removes it', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await writeFile(join(folder.path, 'shared.ts'), 'export const shared = 1;\n');
+  const entries = ['a', 'b'].map((name) => join(folder.path, `${name}.ts`));
+  for (const entry of entries)
+    await writeFile(
+      entry,
+      "import { shared } from './shared.ts';\nconsole.log(shared);\n",
+    );
+  const outdir = join(folder.path, 'bundle');
+  const options = bundleOptions({ entries, outdir });
+  await writeBundle(options);
+  const left = join(outdir, 'chunks/old-chunk.mjs');
+  await writeFile(left, '');
+
+  const before = await staleFiles(options);
+  await writeBundle(options);
+  const after = await staleFiles(options);
+
+  assert.deepEqual(before, [left]);
+  assert.deepEqual(after, []);
+  assert.deepEqual((await readdir(outdir)).toSorted(), [
+    'a.mjs',
+    'b.mjs',
+    'chunks',
+  ]);
+});
+
+test('a bundle with the require shim runs a CommonJS dependency that requires a Node built-in', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await mkdir(join(folder.path, 'dep'));
+  await writeFile(
+    join(folder.path, 'dep/index.cjs'),
+    "const { sep } = require('node:path');\nmodule.exports = `sep:${sep}`;\n",
+  );
+  const entry = join(folder.path, 'main.ts');
+  await writeFile(
+    entry,
+    "import dep from './dep/index.cjs';\nconsole.log(dep);\n",
+  );
+  const outfile = join(folder.path, 'alone/main.mjs');
+  await writeBundle(
+    bundleOptions({ entry, outfile }, ['// Built by a test.', REQUIRE_SHIM]),
+  );
+
+  const { stdout } = await run(process.execPath, [outfile]);
+
+  assert.equal(stdout, 'sep:/\n');
+});
