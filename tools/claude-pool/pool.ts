@@ -43,7 +43,7 @@ export interface Credential {
   expiresAt: number;
 }
 
-/** Where account tokens live. `serve` wires it to the macOS Keychain. */
+/** Where account tokens live. `serve` wires it to the macOS Keychain or, on Linux, to files (platform.ts). */
 export interface TokenSource {
   read(entry: AccountEntry): Promise<Credential>;
 }

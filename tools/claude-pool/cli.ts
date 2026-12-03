@@ -9,13 +9,13 @@ import { Shutdown } from '@zukhruf/shutdown';
 import { add, exclude, include, remove } from './accounts.ts';
 import { configPath, readConfig } from './config.ts';
 import { install, stopGrace, uninstall } from './install.ts';
-import { keychain } from './keychain.ts';
 import {
   logOn,
   messageOf,
   requestLogDirectory,
   requestLogFiles,
 } from './logging.ts';
+import { tokenStore } from './platform.ts';
 import { poolStatus, startPool } from './pool.ts';
 
 const usage = `usage: claude-pool <command>
@@ -25,8 +25,9 @@ const usage = `usage: claude-pool <command>
   status                          show each account of the running pool
   exclude <alias>                 move an account out of the rotation
   include <alias>                 move an account back into the rotation
-  add <alias> --account <email>   store a setup token (security asks for it) and add the account to the rotation
-  remove <alias>                  drop an account from the config (its Keychain item stays)`;
+  add <alias> --account <email>   store a setup token and add the account to the rotation; macOS: security asks
+                                  for it, Linux: from stdin (a pipe, or the terminal with echo off)
+  remove <alias>                  drop an account from the config (its stored token stays)`;
 
 const localTime = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -45,7 +46,7 @@ async function serve(): Promise<void> {
   const drain = await requestLogFiles(requestLogDirectory, log);
   await using pool = await startPool({
     configPath: configPath(),
-    tokens: keychain,
+    tokens: tokenStore(),
     now: Date.now,
     drain,
     stopGrace,
@@ -121,7 +122,7 @@ try {
     case 'add': {
       if (!alias || !values.account)
         throw new Error('usage: claude-pool add <alias> --account <email>');
-      await add(configPath(), { alias, email: values.account }, keychain);
+      await add(configPath(), { alias, email: values.account }, tokenStore());
       console.log(`added ${alias}`);
       break;
     }

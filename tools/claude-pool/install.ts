@@ -68,8 +68,18 @@ async function answers(origin: string): Promise<true | undefined> {
   }
 }
 
+/** Elsewhere the OS config runs `claude-pool serve` (a systemd user service on Linux), so these commands change nothing. */
+function requireLaunchd(command: 'install' | 'uninstall'): void {
+  if (process.platform !== 'darwin') {
+    throw new Error(
+      `${command} drives launchd, which ${process.platform} does not have; there the OS config (systemd on Linux) manages the claude-pool service`,
+    );
+  }
+}
+
 /** Starts the pool under launchd, waits until it answers, and only then points Claude Code's settings at it. */
 export async function install(): Promise<string> {
+  requireLaunchd('install');
   const config = configPath();
   const { port } = await readConfig(config);
   const log = absolute(join(homedir(), 'Library', 'Logs', 'claude-pool.log'));
@@ -108,6 +118,7 @@ export async function install(): Promise<string> {
 
 /** The reverse order: sessions stop using the pool first, then the pool stops. */
 export async function uninstall(): Promise<void> {
+  requireLaunchd('uninstall');
   await setBaseUrl(undefined);
   await Launchd.agents({ clock: globalThis })
     .service(label)

@@ -4,7 +4,10 @@ import { z } from 'zod';
 const env = z.object({
   // The pool's config file; ~/.config/claude-pool/accounts.json when unset. The LaunchAgent sets it.
   CLAUDE_POOL_CONFIG: z.string().min(1).optional(),
-  // Claude Code's config directory, whose settings.json install and uninstall edit; ~/.claude when unset.
+  // The setup tokens on Linux; ~/.config/claude-pool/tokens.json when unset.
+  CLAUDE_POOL_TOKENS: z.string().min(1).optional(),
+  // Claude Code's config directory, whose settings.json install and uninstall edit and whose .credentials.json holds
+  // its login on Linux; ~/.claude when unset.
   CLAUDE_CONFIG_DIR: z.string().min(1).optional(),
 });
 

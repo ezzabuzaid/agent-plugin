@@ -1,5 +1,5 @@
 import { type KeychainAccount, readConfig, writeConfig } from './config.ts';
-import type { TokenStore } from './keychain.ts';
+import type { TokenStore } from './token-store.ts';
 
 type List = 'rotation' | 'excluded';
 
