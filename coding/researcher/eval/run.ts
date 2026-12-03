@@ -1,5 +1,5 @@
-// A blind A/B eval of coding:researcher: two arms (a model and an agent file
-// each) research the same real briefs, then a blind Opus judge checks both
+// A blind A/B eval of coding:researcher: two arms (each an agent text on a model
+// with the checks off, or the coding plugin with its hooks on) research the same real briefs, then a blind Opus judge checks both
 // reports against the sources. Usage, from coding/researcher:
 //
 //   node eval/run.ts research <config.json>   one run per brief and arm
