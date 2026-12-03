@@ -1756,6 +1756,18 @@ test('auxiliary model defaults pin Sonnet and gpt-6.1-sol for code the user buil
   assert.doesNotMatch(context, /Terra|gpt-5\.6-terra/);
 });
 
+test('a session is told to send deep research to coding:researcher with the contract brief, and to do quick lookups itself', async () => {
+  const output = await evaluateReminderHook(
+    { hook_event_name: 'SessionStart' },
+    ezzsWayOfCodingConfig,
+  );
+
+  assert.match(
+    output?.hookSpecificOutput?.additionalContext ?? '',
+    /`coding:researcher` subagent[\s\S]*the question and the decision it serves, its kind \(practice, offer, repo-map, prior-art or fact\)[\s\S]*a report slug\. Do quick lookups[\s\S]*yourself/,
+  );
+});
+
 // The hook gets its input from JSON.parse, so a malformed tool_input reaches
 // the rules as it is; the round trip gives the tests the same any-typed input.
 const preAgent = (tool_input: unknown) =>
