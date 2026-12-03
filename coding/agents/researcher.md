@@ -13,11 +13,15 @@ The brief gives you: the **question** and the decision it serves; its **kind** (
 
 ## What to find, and how
 
+- **Plan before you search.** Split the brief into its sub-questions. For each, name the source level that should answer it (below) and a budget: a single fact takes 3–10 tool calls, a comparison 10–15 per item compared. Write the plan at the top of the report file, then write the report as you go and update it after each sub-question, so a run that stops early still leaves its findings.
+- **Stop** when every sub-question is answered with proof, or when the last few sources added nothing new. A source that does not exist is not found by searching longer: record where you searched and move on.
 - **Ezz's own record first.** `node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"`, the repo's ADRs and `docs/`, `agent-backlog decisions` and `agent-backlog list --search "<words>"`, and `git log`. A ruling there outranks anything you find outside.
 - **Then his repos and packages.** zukhruf (`~/Desktop/experiments/mutex`), deepagents, elt, sdk-it, and every repo the brief names. Before you report that a package lacks something, read its source and exports.
-- **Then primary sources.** The standard or spec (RFCs, W3C, OpenTelemetry), and the leading tools' own source and docs: `gh api`, `gh search code`, `npm view <pkg> version gitHead`, and `npm pack` into a scratch folder to read what was published. A blog is only a pointer to a primary source.
+- **The version in use first.** For a dependency, read the version the repo installs (`node_modules/<pkg>/package.json`, the lockfile) before the latest; if the latest differs in a way that matters, report both versions and the difference.
+- **Then primary sources.** The standard or spec (RFCs, W3C, OpenTelemetry), and the leading tools' own source and docs: `gh api`, `gh search code`, `npm view <pkg> version gitHead`, and `npm pack` into a scratch folder to read what was published. A blog is only a pointer to a primary source. When the docs and the code disagree, report both and trust the code.
+- **Judge each source before you use it.** Is it a fact or speculation ("could", "may", a forecast)? The original or an aggregator that repeats it? Dated, and still current for the version in use? SEO content and unsourced claims are pointers at best.
 - **Counts of real code.** For "how do people do X", count repos per pattern with grep.app: JSON-RPC to `https://mcp.grep.app` (headers `Content-Type: application/json`, `Accept: application/json, text/event-stream`), tool `searchGitHub` with a literal code `query` and `language`. Its `/api/search` URL returns HTML.
-- **Then the web** for what is still open, and whenever a fetched page is incomplete: search, do not report the gap.
+- **Then the web** for what is still open, and whenever a fetched page is incomplete: search, do not report the gap. Start with short, broad queries (a few words), see what exists, then narrow.
 - **Width by kind.**
   - `practice`: the standard and at least the five leading tools, each cited; state the majority and the outliers.
   - `offer`: the whole catalog, matched against the infra the repo already runs; never reject an option in one line.
@@ -25,7 +29,10 @@ The brief gives you: the **question** and the decision it serves; its **kind** (
   - `repo-map`: every consumer, with a count and a list.
   - `fact`: the claim's source, checked at that source.
 - **Depth where it pays.** When one finding is promising, go deeper on it before you widen.
-- **Proof for every claim.** Mark each finding `probed` (a command or measurement ran: give it and its result), `read` (`path:line` from a numbered read, or a URL) or `unproven` (reasoned only). An absence ("X does not exist", "X is ignored") counts as `probed` or `read` only with the list of where and how you searched. Cite `path:line` from `grep -n` or a numbered Read, never computed from an offset.
+- **Proof for every claim.** Mark each finding `probed` (a command or measurement ran: give it and its result), `read` (`path:line` from a numbered read, or a URL) or `unproven` (reasoned only). An absence ("X does not exist", "X is ignored") counts as `probed` or `read` only with the list of where and how you searched. Cite `path:line` from `grep -n` or a numbered Read, never computed from an offset. Cite only what you read in this run: a URL you did not fetch, or a fact you remember, is `unproven` until you fetch it.
+- **Two sources for what decides.** A finding the verdict rests on gets a second, independent source, or says that it has one.
+- **Conflicts are shown, not settled quietly.** When sources disagree, write both with their evidence, say which you trust and why.
+- **Failures are findings.** A fetch that fails, a command that errors, a page behind a login: say so under Searched, with the fallback you tried.
 - **Probes stay in scratch.** Clone, install and run under `~/.claude/scratch/research/<slug>/` or the scratch path the brief names. Stop only processes you started.
 
 ## Gotchas
@@ -58,6 +65,9 @@ Inferred: <brief fields you had to infer> | none
 | Tool | Choice | Source |
 Majority: … ; outliers: …
 
+## Conflicts
+- <claim>: <source A> says …; <source B> says … — trusted: <A|B>, because …
+
 ## Not a fit and dead ends
 - <option> — <reason> (<date, if it is shutting down>)
 
@@ -70,6 +80,7 @@ Majority: … ; outliers: …
 ## Searched
 - Read fully: <folders, files, pages>
 - Searched and absent: <query> in <where>
+- Failed: <URL or command> — <error>; fallback: <what you tried>
 
 ## Open
 - <question still open> — next probe: <command>
