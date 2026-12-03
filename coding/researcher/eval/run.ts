@@ -7,7 +7,12 @@
 //   node eval/run.ts table <config.json>      the totals per arm
 //
 // config.json: { "briefs": "<jsonl path>", "out": "<folder>",
-//   "arms": [{ "name": "v1", "model": "opus", "agent": "<agent .md path>" }, { … }] }
+//   "arms": [two arms] }, each arm one of:
+//   { "name", "mode": "agents", "model", "agent": "<agent .md path>" }  the agent text as the main
+//     thread under the name researcher-<name>: the plugin's hooks do not act on it (checks off);
+//   { "name", "mode": "plugin", "plugin": "<coding plugin folder>" }  a short Sonnet main prompt calls
+//     coding:researcher from --plugin-dir, so its hooks run (checks on) and each run records the
+//     hook's refusals from the subagent transcript.
 // Each briefs line: { "n", "kind", "cwd", "brief" }. Ezz's briefs stay out of
 // this public repo (study research/researcher-eval/briefs.jsonl). Each step
 // skips what its out folder already holds, so a stopped run resumes.
@@ -36,7 +41,9 @@ if (!step || !configPath) {
   process.exit(2);
 }
 
-type Arm = { name: string; model: string; agent: string };
+type Arm =
+  | { name: string; mode: 'agents'; model: string; agent: string }
+  | { name: string; mode: 'plugin'; plugin: string };
 type Brief = { n: number; kind: string; cwd: string; brief: string };
 type RunResult = {
   result: string;
@@ -45,7 +52,16 @@ type RunResult = {
   total_cost_usd: number;
   is_error: boolean;
 };
-type RunRecord = { n: number; arm: string; slug: string; seconds: number; result: RunResult };
+type RunRecord = {
+  n: number;
+  arm: string;
+  slug: string;
+  seconds: number;
+  result: RunResult;
+  // plugin mode: where the subagent wrote its report, and what the researcher hook refused.
+  reportPath?: string;
+  refusals?: string[];
+};
 
 const config: { briefs: string; out: string; arms: Arm[] } = JSON.parse(
   await readFile(configPath, 'utf8'),
@@ -76,7 +92,7 @@ const pool: unknown = settings.env?.ANTHROPIC_BASE_URL;
 const env = { ...process.env, ...(typeof pool === 'string' ? { ANTHROPIC_BASE_URL: pool } : {}) };
 
 const repo = resolve(import.meta.dirname, '../../..');
-const isolation = [
+const isolation = (allowed: string[]) => [
   '--setting-sources',
   'project',
   '--settings',
@@ -100,6 +116,7 @@ const isolation = [
   'WebFetch',
   'WebSearch',
   'Bash',
+  ...allowed,
   '--disallowedTools',
   ...['commit', 'push', 'add', 'reset', 'stash', 'checkout', 'switch', 'rebase', 'merge', 'restore', 'rm', 'clean', 'tag'].map(
     (command) => `Bash(git ${command}:*)`,
@@ -123,8 +140,11 @@ async function agentText(path: string) {
   return { description: match[1].match(/^description: (.*)$/m)?.[1] ?? '', body: match[2] };
 }
 
-// The report: the final reply when it holds a Verdict, else the last transcript reply that does.
+// The report: the file a plugin-mode subagent wrote, else the final reply when it
+// holds a Verdict, else the last transcript reply that does.
 async function reportOf(record: RunRecord): Promise<string> {
+  if (record.reportPath && (await exists(record.reportPath)))
+    return readFile(record.reportPath, 'utf8');
   if (/Verdict/.test(record.result.result)) return record.result.result;
   const projects = join(homedir(), '.claude/projects');
   for await (const path of glob(`*/${record.result.session_id}.jsonl`, { cwd: projects })) {
@@ -149,6 +169,52 @@ const records = (n: number) =>
     ),
   );
 
+// grep.app's MCP server, which --strict-mcp-config would otherwise hide from the agent.
+const grepApp = JSON.stringify({ mcpServers: { 'grep-app': { type: 'http', url: 'https://mcp.grep.app' } } });
+const REFUSAL = /report is not ready to hand back|writes only files git cannot commit/;
+
+// The researcher hook's refusals, from the run's subagent transcripts.
+async function refusalsOf(sessionId: string): Promise<string[]> {
+  const projects = join(homedir(), '.claude/projects');
+  const found: string[] = [];
+  for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, { cwd: projects })) {
+    for (const line of (await readFile(join(projects, path), 'utf8')).trim().split('\n')) {
+      const entry = JSON.parse(line);
+      if (entry.type !== 'user' || !Array.isArray(entry.message?.content)) continue;
+      for (const part of entry.message.content) {
+        const text = typeof part.content === 'string' ? part.content : JSON.stringify(part.content ?? '');
+        if (part.type === 'tool_result' && part.is_error && REFUSAL.test(text)) found.push(text.slice(0, 600));
+      }
+    }
+  }
+  return found;
+}
+
+async function researchThroughPlugin(brief: Brief, arm: Extract<Arm, { mode: 'plugin' }>, slug: string, file: string) {
+  const reportPath = join(homedir(), '.claude/scratch/research', `${slug}.md`);
+  const input = [
+    'Use the Agent tool with subagent_type "coding:researcher", effort "medium", and the brief between the lines, unchanged. Then reply with the subagent\'s hand-back verbatim.',
+    '---',
+    `Kind: ${brief.kind}`,
+    `Report slug: ${slug} (write the report to ${reportPath}).`,
+    "Scope, known facts and the question: the brief below, as written on the day it was asked; check today's sources.",
+    '',
+    brief.brief,
+    '---',
+  ].join('\n');
+  const started = Date.now();
+  const result = await claude(
+    ['--plugin-dir', resolve(arm.plugin), '--model', 'sonnet', '--mcp-config', grepApp, ...isolation(['Agent', 'mcp__grep-app__searchGitHub'])],
+    brief.cwd,
+    input,
+  );
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const refusals = await refusalsOf(result.session_id);
+  const record: RunRecord = { n: brief.n, arm: arm.name, slug, seconds, result, reportPath, refusals };
+  await writeFile(file, JSON.stringify(record, null, 2));
+  process.stderr.write(`done ${brief.n}-${arm.name} refusals=${refusals.length} cost=${result.total_cost_usd} ${seconds}s\n`);
+}
+
 if (step === 'research') {
   const jobs = briefs.flatMap((brief) => config.arms.map((arm) => ({ brief, arm })));
   const queue = jobs.values();
@@ -157,6 +223,10 @@ if (step === 'research') {
       const file = join(out, 'runs', `${brief.n}-${arm.name}.json`);
       if (await exists(file)) continue;
       const slug = `eval-${randomUUID().slice(0, 8)}`;
+      if (arm.mode === 'plugin') {
+        await researchThroughPlugin(brief, arm, slug, file);
+        continue;
+      }
       const { description, body } = await agentText(arm.agent);
       const agents = JSON.stringify({
         [`researcher-${arm.name}`]: {
@@ -176,7 +246,7 @@ if (step === 'research') {
         brief.brief,
       ].join('\n');
       const started = Date.now();
-      const result = await claude(['--agents', agents, '--agent', `researcher-${arm.name}`, ...isolation], brief.cwd, input);
+      const result = await claude(['--agents', agents, '--agent', `researcher-${arm.name}`, ...isolation([])], brief.cwd, input);
       const seconds = Math.round((Date.now() - started) / 1000);
       await writeFile(file, JSON.stringify({ n: brief.n, arm: arm.name, slug, seconds, result }, null, 2));
       process.stderr.write(`done ${brief.n}-${arm.name} turns=${result.num_turns} cost=${result.total_cost_usd} ${seconds}s\n`);
@@ -238,7 +308,7 @@ Then the winner: the report with fewer major false claims first, then fewer miss
       const [X, Y] = randomInt(2) === 1 ? [arms[1], arms[0]] : [arms[0], arms[1]];
       if (!X || !Y) throw new Error(`brief ${brief.n} lacks a run of each arm`);
       const result = await claude(
-        ['--model', 'opus', '--effort', 'high', ...isolation, '--system-prompt', system, '--json-schema', JSON.stringify(schema)],
+        ['--model', 'opus', '--effort', 'high', ...isolation([]), '--system-prompt', system, '--json-schema', JSON.stringify(schema)],
         brief.cwd,
         `# Brief\n\n${brief.brief}\n\n# Report X\n\n${X.report}\n\n# Report Y\n\n${Y.report}`,
       );
@@ -279,7 +349,7 @@ if (step === 'table') {
     const sum = (field: keyof (typeof rows)[number]) => rows.reduce((total, row) => total + row[field], 0);
     const count = briefs.length;
     process.stdout.write(
-      `${arm.name} (${arm.model}): wins ${sum('wins')}/${count}, major ${sum('major')}, minor ${sum('minor')}, misses ${sum('misses')}, wrong citations ${sum('wrong')}/${sum('checked')}, actionable ${(sum('actionable') / count).toFixed(2)}, source quality ${(sum('sources') / count).toFixed(2)}, cost ${sum('cost').toFixed(2)}, ${Math.round(sum('seconds') / 60)} min\n`,
+      `${arm.name} (${arm.mode === 'agents' ? arm.model : 'plugin, checks on'}): wins ${sum('wins')}/${count}, major ${sum('major')}, minor ${sum('minor')}, misses ${sum('misses')}, wrong citations ${sum('wrong')}/${sum('checked')}, actionable ${(sum('actionable') / count).toFixed(2)}, source quality ${(sum('sources') / count).toFixed(2)}, cost ${sum('cost').toFixed(2)}, ${Math.round(sum('seconds') / 60)} min\n`,
     );
   }
 }
