@@ -149,11 +149,31 @@ tests of the skills do not load there.
 needs a wide or deep read: how the leading tools or Ezz's repos do something, what a dependency
 offers, prior art, or a map of a codebase. It writes a cited report to
 `~/.claude/scratch/research/<slug>.md`, marks each finding `probed`, `read` or `unproven`, and
-hands back at most 300 words. Quick lookups stay in the main session. It may write only files git
-cannot commit; the ezzs-way guard `researcher-writes-uncommittable-only` enforces that, because a
-plugin agent's own frontmatter hooks do not run. Its rules come from 816 November research runs and
-Ezz's corrections after them; the sourcing and the contract are in the study repo
-(`research/researcher-agent-sourcing-2026-12.md`, `research/researcher-agent-contract.md`).
+hands back at most 300 words. Quick lookups stay in the main session. Its rules come from 816
+November research runs and Ezz's corrections after them; the sourcing, the contract and two blind
+tests are in the study repo (`research/researcher-agent-*.md`).
+
+The parts of its contract that code can check live in [`researcher/`](./researcher), its own Nx
+project, in two roles:
+
+- **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
+  [`hooks/hooks.json`](./hooks/hooks.json) runs `researcher/bundle/hook.mjs` before every Edit,
+  Write, NotebookEdit and SubagentHandback. Plugin hooks see every agent's calls; it reads the input
+  and returns at once unless `agent_type` is `coding:researcher`. Then it refuses a write to a file git
+  could commit (`researcher-writes-uncommittable-only`), and refuses a hand-back once when the report
+  lacks its Verdict, Proof column or Searched section, claims an absence with no search list, cites a
+  `path:line` that does not resolve or a URL the run never retrieved, or when the run never searched
+  Ezz's memories (`researcher-handback-evidence`). A second hand-back in the same turn goes through.
+- **A script the agent runs** (capability: the agent chooses when, to see the state of its work).
+  `researcher/bundle/check-report.mjs <report>` lists what the report lacks, by the same report checks
+  the hand-back runs, so the agent fixes them while it works. The agent finds it at
+  `${CLAUDE_PLUGIN_ROOT}/researcher/bundle/check-report.mjs`, which Claude Code fills in inside a
+  plugin agent's prompt.
+
+Both entries call one module (`src/report.ts` for the report checks, `src/checks.ts` for the rest).
+A plugin agent's own frontmatter `hooks:` do not run, so they are not used. `bundle/` is committed
+(the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`; a test fails
+when the bundle is stale.
 
 ## Install
 

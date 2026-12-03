@@ -1,0 +1,44 @@
+{
+  "name": "coding-researcher",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "coding/researcher/src",
+  "projectType": "application",
+  "tags": [
+    "scope:tools"
+  ],
+  "targets": {
+    "install": {
+      "command": "npm ci --include=dev --no-audit --no-fund",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "cache": false
+    },
+    "build": {
+      "dependsOn": [
+        "install",
+        "..."
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "install",
+        "..."
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "install",
+        "lint",
+        "format:check",
+        "..."
+      ]
+    },
+    "lint": {
+      "dependsOn": [
+        "install",
+        "..."
+      ]
+    }
+  }
+}
