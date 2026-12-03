@@ -25,8 +25,12 @@ const usage = `usage: claude-pool <command>
   status                          show each account of the running pool
   exclude <alias>                 move an account out of the rotation
   include <alias>                 move an account back into the rotation
-  add <alias> --account <email>   store a setup token and add the account to the rotation; macOS: security asks
-                                  for it, Linux: from stdin (a pipe, or the terminal with echo off)
+  add <alias> --account <email>   store a setup token and add the account to the rotation; <email> is the Claude
+                                  account the token logs in to; macOS: security asks for the token, Linux: from
+                                  stdin (a pipe, or the terminal with echo off)
+
+Every entry of accounts.json names its account's email, the native one too:
+  { "alias": "claude", "email": "<the email Claude Code is logged in with>", "source": "native" }
   remove <alias>                  drop an account from the config (its stored token stays)`;
 
 const localTime = new Intl.DateTimeFormat('en-US', {

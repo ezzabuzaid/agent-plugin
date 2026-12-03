@@ -54,7 +54,7 @@ Besides the plugin, this repository holds the tools that support coding agents o
 
 | Folder | What lives there | How a session reaches it |
 | --- | --- | --- |
-| `tools/` | CLIs: `agent-backlog`, `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` |
+| `tools/` | CLIs: `agent-backlog`, `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` on the Mac, and on devbox (Linux) as ezz's systemd user service that follows `main` (machines `modules/claude-pool.nix`) |
 | `hooks/` | Claude Code hooks (`shell-guard`, `compile-guard`, `ezzs-way-of-coding`, `context-meter-statusline`) and git hooks (`push-guard`, `session-ledger`) | Claude hooks: `~/.claude/settings.json` runs each by its absolute path. Git hooks: global `git config hook.*` |
 | `skills/` | Standalone skills | `~/.agents/skills/<name>` links here, and `~/.claude/skills/<name>` links to that |
 | `bin/` | Shell commands | `~/.local/bin/<name>` links here |

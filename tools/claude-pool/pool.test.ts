@@ -43,8 +43,17 @@ interface Seen {
 
 type Answer = (seen: Seen, response: ServerResponse) => void | Promise<void>;
 
-/** Stands in for api.anthropic.com: a real HTTP server that records each request it receives. */
-async function fakeAnthropic(answer: Answer) {
+const profilePath = '/api/oauth/profile';
+
+/**
+ * Stands in for api.anthropic.com: a real HTTP server that records each request it receives. GET /api/oauth/profile
+ * answers as Anthropic does: the account of a login token in `logins` (token → email), and a 403 for any other token,
+ * as for a setup token, which lacks the scope.
+ */
+async function fakeAnthropic(
+  answer: Answer,
+  logins: ReadonlyMap<string, string> = new Map(),
+) {
   const seen: Seen[] = [];
   const server = await new HttpServer(
     async (request: IncomingMessage, response) => {
@@ -57,12 +66,43 @@ async function fakeAnthropic(answer: Answer) {
         body,
       };
       seen.push(record);
+      if (record.method === 'GET' && record.path === profilePath) {
+        const email = logins.get(
+          record.authorization?.slice('Bearer '.length) ?? '',
+        );
+        if (email === undefined) {
+          response.writeHead(403, { 'content-type': 'application/json' });
+          response.end(
+            '{"type":"error","error":{"type":"permission_error","message":"OAuth token does not meet scope requirement any_of(user:profile, user:office)"}}',
+          );
+        } else {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(
+            JSON.stringify({
+              account: { uuid: `uuid-${email}`, email },
+              organization: { uuid: 'organization-uuid' },
+            }),
+          );
+        }
+        return;
+      }
       await answer(record, response);
     },
   ).serve(new TcpEndpoint());
+  const isLookup = (record: Seen) =>
+    record.method === 'GET' && record.path === profilePath;
   return Object.assign(server, {
     seen,
-    tokens: () => seen.map((record) => record.authorization),
+    /** The token of each request other than a profile lookup. */
+    tokens: () =>
+      seen
+        .filter((record) => !isLookup(record))
+        .map((record) => record.authorization),
+    /** The token of each profile lookup. */
+    lookups: () =>
+      seen
+        .filter((record) => isLookup(record))
+        .map((record) => record.authorization),
   });
 }
 
@@ -114,6 +154,7 @@ function unauthorized(response: ServerResponse) {
 
 const keychainEntry = (alias: string): AccountEntry => ({
   alias,
+  email: `${alias}@example.com`,
   source: 'keychain',
   service: `${alias}-oauth-token`,
   account: `${alias}@example.com`,
@@ -121,6 +162,7 @@ const keychainEntry = (alias: string): AccountEntry => ({
 
 const nativeEntry = (alias: string): AccountEntry => ({
   alias,
+  email: `${alias}@example.com`,
   source: 'native',
 });
 
@@ -1035,35 +1077,268 @@ test('a 401 on a swapped-in native token makes it stale, never broken', async ()
   );
 });
 
-test('a native login that Claude Code refreshed is still recognised as a pool member', async () => {
+test('a login the pool holds no token of is routed as the member of its account: it stays there, and moves on a limit', async (t) => {
   const now = Date.now();
-  await using upstream = await fakeAnthropic((seen, response) => {
-    if (seen.authorization === 'Bearer native-new') {
-      rejected(response, '{}', {
-        claim: 'seven_day',
-        reset: now + day,
-        sevenDay: now + day,
-      });
-    } else {
-      allowed(response, 'b', { sevenDay: now + 2 * day, fiveHour: now + hour });
-    }
-  });
-  const tokens = new Map([
-    ['claude', { token: 'native-old', expiresAt: now + hour }],
-    ['b', setupToken('token-b')],
-  ]);
+  let claudeOut = false;
+  await using upstream = await fakeAnthropic(
+    (seen, response) => {
+      if (seen.authorization === 'Bearer mac-login' && claudeOut) {
+        rejected(response, '{"out":"claude"}', {
+          claim: 'seven_day',
+          reset: now + day,
+          sevenDay: now + day,
+        });
+      } else {
+        allowed(response, seen.authorization!, {
+          sevenDay: now + 2 * day,
+          fiveHour: now + hour,
+        });
+      }
+    },
+    new Map([['mac-login', 'Claude@Example.com']]),
+  );
   await using pool = await startTestPool({
     upstream: upstream.origin,
     rotation: [nativeEntry('claude'), keychainEntry('b')],
-    tokens,
+    tokens: new Map([
+      ['claude', { token: 'devbox-login', expiresAt: now + hour }],
+      ['b', setupToken('token-b')],
+    ]),
     now: () => now,
   });
-  tokens.set('claude', { token: 'native-new', expiresAt: now + 8 * hour });
 
-  const response = await message(pool.origin, 'native-new', session1);
+  const first = await (
+    await message(pool.origin, 'mac-login', session1)
+  ).text();
+  claudeOut = true;
+  const second = await (
+    await message(pool.origin, 'mac-login', session1, '{"second":true}')
+  ).text();
+  const third = await (
+    await message(pool.origin, 'mac-login', session1, '{"third":true}')
+  ).text();
+  const events = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 3);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
 
+  assert.equal(first, 'Bearer mac-login');
+  assert.equal(second, 'Bearer token-b');
+  assert.equal(third, 'Bearer token-b');
+  assert.deepEqual(upstream.tokens(), [
+    'Bearer mac-login',
+    'Bearer mac-login',
+    'Bearer token-b',
+    'Bearer token-b',
+  ]);
+  assert.deepEqual(upstream.lookups(), ['Bearer mac-login']);
+  assert.deepEqual(events[0]!.caller, {
+    kind: 'member',
+    account: 'claude',
+    via: 'profile',
+  });
+  assert.equal(
+    accountIn(await poolStatus(pool.origin), 'claude')?.state,
+    'parked',
+  );
+});
+
+test('a login whose account is an excluded entry goes upstream untouched', async (t) => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic(
+    (seen, response) => {
+      if (seen.authorization === 'Bearer token-a')
+        allowed(response, 'a', { sevenDay: now + day, fiveHour: now + hour });
+      else
+        rejected(response, '{"error":"d is out"}', {
+          claim: 'seven_day',
+          reset: now + day,
+          sevenDay: now + day,
+        });
+    },
+    new Map([['d-login', 'd@example.com']]),
+  );
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    excluded: [keychainEntry('d')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+
+  const response = await message(pool.origin, 'd-login', session1);
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 1);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+
+  assert.equal(response.status, 429);
+  assert.equal(await response.text(), '{"error":"d is out"}');
+  assert.deepEqual(upstream.tokens(), ['Bearer d-login']);
+  assert.deepEqual(event!.caller, {
+    kind: 'foreign',
+    reason: 'excluded',
+    account: 'd',
+  });
+});
+
+test('a login whose account is in no entry of the config goes upstream untouched', async (t) => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic(
+    (seen, response) => {
+      if (seen.authorization === 'Bearer token-a')
+        allowed(response, 'a', { sevenDay: now + day, fiveHour: now + hour });
+      else
+        rejected(response, '{"error":"stranger is out"}', {
+          claim: 'seven_day',
+          reset: now + day,
+          sevenDay: now + day,
+        });
+    },
+    new Map([['stranger-login', 'stranger@example.com']]),
+  );
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+
+  const response = await message(pool.origin, 'stranger-login', session1);
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 1);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+
+  assert.equal(response.status, 429);
+  assert.equal(await response.text(), '{"error":"stranger is out"}');
+  assert.deepEqual(upstream.tokens(), ['Bearer stranger-login']);
+  assert.deepEqual(event!.caller, { kind: 'foreign', reason: 'not in config' });
+});
+
+test('a setup token the pool does not hold passes through, and its profile is asked once, not per request', async () => {
+  let now = Date.now();
+  await using upstream = await fakeAnthropic((_seen, response) =>
+    rejected(response, '{"error":"out"}', {
+      claim: 'seven_day',
+      reset: now + day,
+      sevenDay: now + day,
+    }),
+  );
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+
+  const together = await Promise.all(
+    [session1, session2, session3].map(
+      async (session) =>
+        (await message(pool.origin, 'other-setup', session)).status,
+    ),
+  );
+  now += hour;
+  const later = (await message(pool.origin, 'other-setup', session1)).status;
+
+  assert.deepEqual(together, [429, 429, 429]);
+  assert.equal(later, 429);
+  assert.deepEqual(upstream.lookups(), ['Bearer other-setup']);
+  assert.deepEqual(upstream.tokens(), [
+    'Bearer other-setup',
+    'Bearer other-setup',
+    'Bearer other-setup',
+    'Bearer other-setup',
+  ]);
+});
+
+test('a native login that Claude Code refreshed is its member at once, with no re-read of the stored login', async () => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic(
+    (seen, response) => {
+      if (seen.authorization === 'Bearer native-new') {
+        rejected(response, '{}', {
+          claim: 'seven_day',
+          reset: now + day,
+          sevenDay: now + day,
+        });
+      } else {
+        allowed(response, seen.authorization!, {
+          sevenDay: now + 2 * day,
+          fiveHour: now + hour,
+        });
+      }
+    },
+    new Map([['native-new', 'claude@example.com']]),
+  );
+  const reads: string[] = [];
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [nativeEntry('claude'), keychainEntry('b')],
+    // The stored login stays the old one: the pool knows the new one by its account alone.
+    tokens: new Map([
+      ['claude', { token: 'native-old', expiresAt: now + hour }],
+      ['b', setupToken('token-b')],
+    ]),
+    reads,
+    now: () => now,
+  });
+  // Foreign traffic just before must not hold the refreshed login back.
+  await (await message(pool.origin, 'dclaude-setup', session1)).text();
+
+  const response = await message(pool.origin, 'native-new', session2);
+
+  // Passed through as foreign, the request would carry native-new upstream and the client would get its 429.
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'b');
+  assert.equal(await response.text(), 'Bearer token-b');
+  assert.deepEqual(reads.toSorted(), ['b', 'claude']);
+});
+
+test('a config whose entry has no email is refused with the file, the alias and the fix', async () => {
+  await using directory = await new TemporaryFiles().directory('claude-pool-');
+  const configPath = join(directory.path, 'accounts.json');
+  await writeFile(
+    configPath,
+    JSON.stringify({
+      port: 0,
+      rotation: [{ alias: 'claude', source: 'native' }],
+      excluded: [],
+    }),
+  );
+
+  await assert.rejects(readConfig(configPath), (error: Error) => {
+    assert.match(error.message, /account "claude" in rotation has no email/);
+    assert.ok(error.message.startsWith(`${configPath}: `));
+    assert.match(error.message, /add "email": /);
+    return true;
+  });
+});
+
+test('a config in which two entries have the same email, in any case, is refused', async () => {
+  await using directory = await new TemporaryFiles().directory('claude-pool-');
+  const configPath = join(directory.path, 'accounts.json');
+  await writeFile(
+    configPath,
+    JSON.stringify({
+      port: 0,
+      rotation: [nativeEntry('claude')],
+      excluded: [{ ...keychainEntry('d'), email: 'CLAUDE@example.com' }],
+    }),
+  );
+
+  await assert.rejects(
+    readConfig(configPath),
+    /accounts "claude" and "d" have the same email CLAUDE@example\.com/,
+  );
 });
 
 const cli = new URL('./cli.ts', import.meta.url).pathname;
@@ -1269,6 +1544,7 @@ test('an added account joins the rotation and serves once the pool reloads', asy
   const saved = JSON.parse(await readFile(pool.configPath, 'utf8'));
   assert.deepEqual(saved.rotation.at(-1), {
     alias: 'p',
+    email: 'p@example.com',
     source: 'keychain',
     service: 'p-oauth-token',
     account: 'p@example.com',
@@ -1286,6 +1562,22 @@ test('adding an alias that already exists fails and changes neither the config n
   await assert.rejects(
     add(configPath, { alias: 'd', email: 'd2@example.com' }, store),
     /d already exists/,
+  );
+
+  assert.equal(await readFile(configPath, 'utf8'), config);
+  assert.deepEqual(store.written, []);
+});
+
+test('adding an account whose email another entry has fails and changes neither the config nor the Keychain', async () => {
+  await using directory = await new TemporaryFiles().directory('claude-pool-');
+  const configPath = join(directory.path, 'accounts.json');
+  const config = `${JSON.stringify({ port: 0, rotation: [keychainEntry('a')], excluded: [keychainEntry('d')] })}\n`;
+  await writeFile(configPath, config);
+  const store = memoryStore(new Map());
+
+  await assert.rejects(
+    add(configPath, { alias: 'p', email: 'D@Example.com' }, store),
+    /D@Example\.com is already account d/,
   );
 
   assert.equal(await readFile(configPath, 'utf8'), config);
@@ -1501,73 +1793,6 @@ test('an account whose token cannot be read at start is broken, and the others s
 
   assert.equal(await response.text(), 'Bearer token-b');
   assert.equal(accountIn(await poolStatus(pool.origin), 'a')?.state, 'broken');
-});
-
-test('the same unknown bearer re-reads the native login at most once per 30 seconds', async () => {
-  let now = Date.now();
-  await using upstream = await fakeAnthropic((_seen, response) =>
-    allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }),
-  );
-  const reads: string[] = [];
-  const tokens = new Map([
-    ['claude', { token: 'native', expiresAt: now + hour }],
-  ]);
-  await using pool = await startTestPool({
-    upstream: upstream.origin,
-    rotation: [nativeEntry('claude')],
-    tokens,
-    reads,
-    now: () => now,
-  });
-
-  await (await message(pool.origin, 'stranger', session1)).text();
-  now += 5_000;
-  await (await message(pool.origin, 'stranger', session1)).text();
-  const withinWindow = reads.length;
-  now += 30_000;
-  await (await message(pool.origin, 'stranger', session1)).text();
-
-  // Each read is a Keychain access; the count is the only visible output of the throttle.
-  assert.equal(withinWindow, 2);
-  assert.equal(reads.length, 3);
-});
-
-test('foreign traffic never delays recognising a native login that Claude Code just refreshed', async () => {
-  let now = Date.now();
-  await using upstream = await fakeAnthropic((seen, response) => {
-    if (seen.authorization === 'Bearer native-new') {
-      rejected(response, '{}', {
-        claim: 'seven_day',
-        reset: now + day,
-        sevenDay: now + day,
-      });
-    } else {
-      allowed(
-        response,
-        seen.authorization === 'Bearer token-b' ? 'b' : 'foreign',
-        { sevenDay: now + 2 * day, fiveHour: now + hour },
-      );
-    }
-  });
-  const tokens = new Map([
-    ['claude', { token: 'native-old', expiresAt: now + hour }],
-    ['b', setupToken('token-b')],
-  ]);
-  await using pool = await startTestPool({
-    upstream: upstream.origin,
-    rotation: [nativeEntry('claude'), keychainEntry('b')],
-    tokens,
-    now: () => now,
-  });
-  await (await message(pool.origin, 'dclaude-token', session1)).text();
-  now += 5_000;
-  tokens.set('claude', { token: 'native-new', expiresAt: now + 8 * hour });
-
-  const response = await message(pool.origin, 'native-new', session2);
-
-  // Passed through as foreign, the request would carry native-new upstream and the client would get its 429.
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'b');
 });
 
 test('a client that leaves before the first byte ends the upstream request', async (t) => {
@@ -2034,7 +2259,11 @@ test("a foreign token's request is logged as foreign, and no part of the token i
     { signal: t.signal },
   );
 
-  assert.deepEqual(event!.caller, { kind: 'foreign' });
+  assert.deepEqual(event!.caller, {
+    kind: 'foreign',
+    reason: 'profile refused',
+    status: 403,
+  });
   assert.deepEqual(event!.attempts, [
     { outcome: 'ok', status: 200, firstByteMs: 0 },
   ]);
@@ -2189,7 +2418,7 @@ test('a request that moves after a quota 429 is one event with both attempts, th
     method: 'POST',
     path: '/v1/messages',
     session: session1,
-    caller: { kind: 'member', account: 'a' },
+    caller: { kind: 'member', account: 'a', via: 'token' },
     inference: true,
     attempts: [
       {

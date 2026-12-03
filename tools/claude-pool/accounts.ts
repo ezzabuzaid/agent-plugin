@@ -1,4 +1,9 @@
-import { type KeychainAccount, readConfig, writeConfig } from './config.ts';
+import {
+  type KeychainAccount,
+  readConfig,
+  sameEmail,
+  writeConfig,
+} from './config.ts';
 import type { TokenStore } from './token-store.ts';
 
 type List = 'rotation' | 'excluded';
@@ -35,15 +40,19 @@ export async function add(
   store: TokenStore,
 ): Promise<void> {
   const config = await readConfig(configPath);
-  if (
-    [...config.rotation, ...config.excluded].some(
-      (entry) => entry.alias === account.alias,
-    )
-  ) {
+  const entries = [...config.rotation, ...config.excluded];
+  if (entries.some((entry) => entry.alias === account.alias)) {
     throw new Error(`${account.alias} already exists`);
+  }
+  const sameAccount = entries.find((entry) =>
+    sameEmail(entry.email, account.email),
+  );
+  if (sameAccount) {
+    throw new Error(`${account.email} is already account ${sameAccount.alias}`);
   }
   const entry: KeychainAccount = {
     alias: account.alias,
+    email: account.email,
     source: 'keychain',
     service: `${account.alias}-oauth-token`,
     account: account.email,
