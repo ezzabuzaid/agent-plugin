@@ -295,6 +295,31 @@ test('a .md URL in the hand-back is not taken for the report path', async () => 
   assert.notEqual(decision(output), 'deny', reason(output));
 });
 
+// Runs 1 and 3 of the fourth checks-on eval (2026-12-03): URL templates and
+// values in code (`https://github.com/<repo>/blob/<SHA>/<path>`, a prefix a tool
+// accepts) were taken for citations. Like lychee without --include-verbatim, a
+// URL in inline code or a fenced block is not a citation.
+test('a URL in inline code or a fenced block is not taken for a citation', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(
+    report,
+    `${goodReport(`${cited}:1`)}
+Values: \`https://docs.google.com/spreadsheets/\` and \`https://github.com/<repo>/blob/<SHA>/<path>\`.
+
+\`\`\`yaml
+tests: https://example.com/tests.csv
+\`\`\`
+`,
+  );
+
+  const output = await handback(folder.path, [recall], `Done. Report: ${report}`);
+
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
 test('a second researcher hand-back in the same turn goes through', async () => {
   await using folder = await new TemporaryFiles().directory('researcher-');
   const earlier = {

@@ -113,8 +113,12 @@ export function runProblems(steps: Step[], report: string): string[] {
   ]
     .join('\n')
     .toLowerCase();
+  // A URL in a fenced block or inline code is a value or a template
+  // (`https://github.com/<repo>/blob/<SHA>`), not a citation: lychee too skips
+  // verbatim sections unless --include-verbatim.
+  const prose = report.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm, ' ');
   const unfetched = [
-    ...new Set(report.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? []),
+    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? []),
   ].filter((url) => !retrieved(url, evidence));
   if (unfetched.length > 0)
     problems.push(
