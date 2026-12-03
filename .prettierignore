@@ -11,7 +11,7 @@ package-lock.json
 coding/*
 !coding/bundle/
 !coding/subagents/
-# The committed bundle that coding/subagents/build.ts makes of src/hook.ts and src/check-report.ts.
+# The committed bundle that coding/subagents/build.ts makes of src/hook.ts, src/researcher/check-report.ts and src/reviewer/check-report.ts.
 coding/subagents/bundle/
 !coding/skills/
 coding/skills/*
