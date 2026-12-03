@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@deepagents/trajectory": "7.98.0",
+    "@deepagents/trajectory": "7.99.2",
     "@huggingface/transformers": "4.3.2",
     "cac": "7.1.1",
     "fastembed": "3.0.0"
