@@ -1,5 +1,5 @@
 {
-  "description": "coding:researcher's enforcement (coding/researcher): it writes only files git cannot commit, and its report must carry the evidence its contract asks for, checked at SubagentHandback and, for a run that ends without one, at SubagentStop. Plugin hooks see every agent's calls; the hook acts only on agent_type coding:researcher.",
+  "description": "coding:researcher's enforcement (coding/subagents): it writes only files git cannot commit, and its report must carry the evidence its contract asks for, checked at SubagentHandback and, for a run that ends without one, at SubagentStop. Plugin hooks see every agent's calls; the hook acts only on agent_type coding:researcher.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/researcher/bundle/hook.mjs\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/subagents/bundle/hook.mjs\""
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/researcher/bundle/hook.mjs\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/subagents/bundle/hook.mjs\""
           }
         ]
       }

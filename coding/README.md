@@ -163,7 +163,7 @@ The parts of its contract that code can check live in [`researcher/`](./research
 project, in two roles:
 
 - **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
-  [`hooks/hooks.json`](./hooks/hooks.json) runs `researcher/bundle/hook.mjs` before every Edit,
+  [`hooks/hooks.json`](./hooks/hooks.json) runs `subagents/bundle/hook.mjs` before every Edit,
   Write, NotebookEdit and SubagentHandback, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
   and returns at once unless `agent_type` is `coding:researcher`. Then it refuses a write to a file git
   could commit (`researcher-writes-uncommittable-only`), and refuses a hand-back once when the report
@@ -171,9 +171,9 @@ project, in two roles:
   `path:line` that does not resolve or a URL the run never retrieved, or when the run never searched
   Ezz's memories (`researcher-handback-evidence`). A second hand-back in the same turn goes through. A run does not always get the SubagentHandback tool (in `claude -p` with `dontAsk`, project-only settings or a Haiku main thread it ended with plain text), so the same checks also run on every SubagentStop (`researcher-report-evidence`): their feedback makes the agent continue once, and a turn that already handed back is left to the hand-back check.
 - **A script the agent runs** (capability: the agent chooses when, to see the state of its work).
-  `researcher/bundle/check-report.mjs <report>` lists what the report lacks, by the same report checks
+  `subagents/bundle/check-report.mjs <report>` lists what the report lacks, by the same report checks
   the hand-back runs, so the agent fixes them while it works. The agent finds it at
-  `${CLAUDE_PLUGIN_ROOT}/researcher/bundle/check-report.mjs`, which Claude Code fills in inside a
+  `${CLAUDE_PLUGIN_ROOT}/subagents/bundle/check-report.mjs`, which Claude Code fills in inside a
   plugin agent's prompt.
 
 Both entries call one module (`src/report.ts` for the report checks, `src/checks.ts` for the rest).

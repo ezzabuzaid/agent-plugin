@@ -1,7 +1,7 @@
 import type { GuardRule } from '@deepagents/experimental/coding-agent-reminders';
 
 // coding:researcher's own rules (uncommittable writes, hand-back evidence) ship
-// with the agent in the coding plugin: coding/researcher, run by the plugin's
+// with the agent in the coding plugin: coding/subagents, run by the plugin's
 // hooks/hooks.json (#7100).
 export const subagentGuards: GuardRule[] = [
   {
