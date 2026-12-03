@@ -276,6 +276,25 @@ test('a fetched URL and a read GitHub repo count as retrieved', async () => {
   assert.notEqual(decision(output), 'deny');
 });
 
+// Run 2 of the 2026-12-03 checks-on eval: a .md URL before the report path was
+// taken for the report, and a good hand-back was refused.
+test('a .md URL in the hand-back is not taken for the report path', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(report, goodReport(`${cited}:1`));
+  const url = 'https://raw.githubusercontent.com/o/r/main/docs/spans.md';
+
+  const output = await handback(
+    folder.path,
+    [recall, webFetch('toolu_fetch', url)],
+    `Done; the spec is ${url}. Report: ${report}`,
+  );
+
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
 test('a second researcher hand-back in the same turn goes through', async () => {
   await using folder = await new TemporaryFiles().directory('researcher-');
   const earlier = {
