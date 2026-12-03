@@ -630,7 +630,11 @@ var dockerLists = [
   }
 ];
 async function dockerObjects(env) {
-  const docker = async (args) => (await execFileAsync("docker", args, { env, timeout: timeoutMs })).stdout;
+  const docker = async (args) => (await execFileAsync("docker", args, {
+    env,
+    timeout: timeoutMs,
+    maxBuffer: Infinity
+  })).stdout;
   try {
     const [engine, lists] = await Promise.all([
       docker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]),

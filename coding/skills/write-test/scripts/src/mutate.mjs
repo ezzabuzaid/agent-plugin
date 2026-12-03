@@ -325,8 +325,16 @@ const dockerLists = [
   },
 ];
 async function dockerObjects(env) {
+  // No maxBuffer cap: a busy shared engine lists over Node's default 1 MiB of
+  // containers (1.1 MB measured, #6887), and the overflow aborted the run.
   const docker = async (args) =>
-    (await execFileAsync('docker', args, { env, timeout: timeoutMs })).stdout;
+    (
+      await execFileAsync('docker', args, {
+        env,
+        timeout: timeoutMs,
+        maxBuffer: Infinity,
+      })
+    ).stdout;
   try {
     const [engine, lists] = await Promise.all([
       docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']),

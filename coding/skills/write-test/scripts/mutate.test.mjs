@@ -1935,6 +1935,48 @@ test(
   },
 );
 
+// #6887: a busy shared engine (sessions' reapers and test containers) lists
+// over 1 MiB of containers, past execFile's default maxBuffer, and the run
+// aborted before its baseline.
+test('an engine that lists over 1 MiB of containers is read whole: the run goes on and reports no leftovers', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const containers = `for (let i = 0; i < 30000; i++) console.log(JSON.stringify({ ID: 'c' + i, Names: 'box-' + i, Image: 'alpine:3' }))`;
+  writeFileSync(
+    join(bin, 'docker'),
+    [
+      '#!/bin/sh',
+      'case "$1" in',
+      '  context) echo unix:///fake-engine.sock ;;',
+      `  container) exec '${process.execPath}' -e ${JSON.stringify(containers)} ;;`,
+      'esac',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  const tree = treeOf(root, {
+    'src/clamp.mjs': clampSource,
+    'src/clamp.test.mjs': clampTest,
+  });
+
+  const { status, stderr, lines } = await mutate(
+    t.signal,
+    root,
+    { cwd: tree, command: nodeTests(['src/']), mutations: [] },
+    { env: { PATH: `${bin}:${process.env.PATH}` } },
+  );
+
+  assert.equal(status, 0, stderr);
+  const baseline = lines.find((line) => line.kind === 'baseline');
+  assert.equal(baseline.verdict, 'PASS');
+  assert.deepEqual(baseline.docker, {
+    engine: 'unix:///fake-engine.sock',
+    leftovers: [],
+  });
+});
+
 test('an in-memory mutation reaches a Node process the test spawns, as a CLI or server test does', async (t) => {
   await using dir = await new TemporaryFiles().directory('wt-mutate-');
   const root = dir.path;
