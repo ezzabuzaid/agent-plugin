@@ -28,8 +28,8 @@ export class RecallPresenter {
     let out = `\nTop ${result.ranked.length} for: "${query}"\n\n`;
     for (const [i, { item, score }] of result.ranked.entries()) {
       out +=
-        `#${String(i + 1).padStart(2)}  ${score.toFixed(3)}  [${item.type ?? '??'}]  ${item.projectLabel}/${item.file}\n` +
-        `      ${item.name ?? ''}\n` +
+        `#${String(i + 1).padStart(2)}  ${score.toFixed(3)}  [${item.type}]  ${item.projectLabel}/${item.file}\n` +
+        `      ${item.name}\n` +
         (item.description ? `      ${item.description}\n` : '') +
         '\n';
     }

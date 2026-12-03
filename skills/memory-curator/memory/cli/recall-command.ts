@@ -1,6 +1,7 @@
 /** recall-command.ts — `recall <query>`: hybrid RAG recall (the heavy command). */
 import type { CAC } from 'cac';
 
+import { loadProjects } from '../projects.ts';
 import { RecallPresenter } from '../reporting/recall-presenter.ts';
 import { FastEmbedEmbedder } from '../retrieval/embedder.ts';
 import {
@@ -61,7 +62,7 @@ export class RecallCommand implements MemoryCommand {
       if (!opts.json) process.stderr.write(s + '\n');
     };
 
-    const projects = await ctx.repository.load(opts.project);
+    const projects = await loadProjects(ctx.store, opts.project);
     let memories = projects.flatMap((p) => p.memories);
     if (typeFilter) memories = memories.filter((m) => m.type === typeFilter);
     if (!memories.length) {
