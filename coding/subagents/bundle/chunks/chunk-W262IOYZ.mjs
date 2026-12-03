@@ -1,11 +1,9 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 
-// src/report.ts
+// src/files.ts
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-var PROOF_LEVELS = /* @__PURE__ */ new Set(["probed", "read", "unproven"]);
-var ABSENCE = /\b(?:does not exist|doesn't exist|do not exist|not supported|is ignored|are ignored|no (?:published |existing |maintained )?(?:package|library|tool|project)s? (?:that|which|keeps?|reads?|does))\b/i;
 var codeOf = (error) => Error.isError(error) && "code" in error ? error.code : void 0;
 var expandHome = (path) => path.startsWith("~/") ? `${homedir()}${path.slice(1)}` : path;
 async function readText(path) {
@@ -18,6 +16,10 @@ async function readText(path) {
     throw error;
   }
 }
+
+// src/researcher/report.ts
+var PROOF_LEVELS = /* @__PURE__ */ new Set(["probed", "read", "unproven"]);
+var ABSENCE = /\b(?:does not exist|doesn't exist|do not exist|not supported|is ignored|are ignored|no (?:published |existing |maintained )?(?:package|library|tool|project)s? (?:that|which|keeps?|reads?|does))\b/i;
 function proofCells(report) {
   const lines = report.split("\n");
   const header = lines.findIndex(

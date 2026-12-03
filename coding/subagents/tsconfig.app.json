@@ -6,8 +6,8 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["build.ts", "src/*.ts", "eval/*.ts"],
-  "exclude": ["src/*.test.ts"],
+  "include": ["build.ts", "src/**/*.ts", "eval/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
   "references": [
     {
       "path": "../bundle/tsconfig.app.json"

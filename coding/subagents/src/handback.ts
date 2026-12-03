@@ -1,0 +1,31 @@
+// The hand-back rules both named agents share: at most 300 words, and the path
+// of the report it names. No package import.
+import { expandHome, readText } from './files.ts';
+
+const HANDBACK_WORDS = 300;
+
+/**
+ * The hand-back's own problems and the report it names, read from disk.
+ * `report` is undefined when the hand-back names no report or the file is
+ * missing; the problems then say which.
+ */
+export async function handbackReport(
+  message: string,
+): Promise<{ problems: string[]; report: string | undefined }> {
+  const problems: string[] = [];
+  const words = message.split(/\s+/).filter(Boolean).length;
+  if (words > HANDBACK_WORDS)
+    problems.push(
+      `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`,
+    );
+  // A path, not the tail of a URL (https://host/x.md): nothing word-like, a colon or a slash before it.
+  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
+  const report = path ? await readText(expandHome(path)) : undefined;
+  if (report === undefined)
+    problems.push(
+      path
+        ? `The report ${path} does not exist; write it, then hand back its path.`
+        : 'The hand-back names no report file; write the report and name its path.',
+    );
+  return { problems, report };
+}

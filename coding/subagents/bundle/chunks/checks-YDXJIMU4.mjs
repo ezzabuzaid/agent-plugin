@@ -5,7 +5,7 @@ import {
   expandHome,
   readText,
   reportProblems
-} from "./chunk-ZJB77L2I.mjs";
+} from "./chunk-W262IOYZ.mjs";
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSubagent,
@@ -13,87 +13,12 @@ import {
 } from "./chunk-SYNYJSKD.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
-// src/checks.ts
-import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
-var AGENT = "coding:researcher";
+// src/researcher/checks.ts
+import { resolve } from "node:path";
+
+// src/handback.ts
 var HANDBACK_WORDS = 300;
-var MEMORY_RECALL = "memory-curator/memory/cli.ts recall";
-var WRITES = /* @__PURE__ */ new Set(["Edit", "Write", "NotebookEdit"]);
-var git = promisify(execFile);
-async function isFolder(path) {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === "ENOENT" || code === "ENOTDIR") return false;
-    throw error;
-  }
-}
-async function committable(path) {
-  let folder = dirname(path);
-  while (!await isFolder(folder)) {
-    if (dirname(folder) === folder) return false;
-    folder = dirname(folder);
-  }
-  try {
-    await git("git", ["-C", folder, "check-ignore", "-q", "--", path]);
-    return false;
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === 1) return true;
-    if (code === 128) return false;
-    throw error;
-  }
-}
-function toolArguments(steps, name) {
-  return steps.flatMap(
-    (step) => step.source === "agent" ? (step.tool_calls ?? []).filter((call) => call.function_name === name).map((call) => call.arguments) : []
-  );
-}
-function retrieved(url, evidence) {
-  const bare = url.replace(/[#?].*$/, "").replace(/\/+$/, "").toLowerCase();
-  if (evidence.includes(bare)) return true;
-  const repo = bare.match(
-    /^https?:\/\/(?:github\.com|raw\.githubusercontent\.com|api\.github\.com\/repos)\/([\w.-]+\/[\w.-]+)/
-  )?.[1];
-  if (repo) return evidence.includes(repo.replace(/\.git$/, ""));
-  const name = bare.match(
-    /^https?:\/\/(?:www\.)?npmjs\.com\/package\/((?:@[\w.-]+\/)?[\w.-]+)/
-  )?.[1];
-  if (name)
-    return new RegExp(
-      `npm (?:view|pack|info|show) ${name.replaceAll(".", "\\.")}\\b`
-    ).test(evidence);
-  return false;
-}
-function runProblems(steps, report) {
-  const problems = [];
-  const commands = toolArguments(steps, "Bash").map((args) => args.command).filter((command) => typeof command === "string");
-  if (!commands.some((command) => command.includes(MEMORY_RECALL)))
-    problems.push(
-      `Ezz's own record was not searched: run \`node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"\` before you hand back.`
-    );
-  const evidence = [
-    ...commands,
-    ...toolArguments(steps, "WebFetch").map((args) => String(args.url ?? ""))
-  ].join("\n").toLowerCase();
-  const prose = report.replace(
-    /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm,
-    " "
-  );
-  const unfetched = [
-    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [])
-  ].filter((url) => !retrieved(url, evidence));
-  if (unfetched.length > 0)
-    problems.push(
-      `These URLs were cited but never retrieved in this run; fetch them or mark the finding unproven: ${unfetched.slice(0, 10).join(" ")}`
-    );
-  return problems;
-}
-async function handbackProblems(message, steps) {
+async function handbackReport(message) {
   const problems = [];
   const words = message.split(/\s+/).filter(Boolean).length;
   if (words > HANDBACK_WORDS)
@@ -103,15 +28,18 @@ async function handbackProblems(message, steps) {
   const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
   const report = path ? await readText(expandHome(path)) : void 0;
   if (report === void 0)
-    return [
-      ...problems,
+    problems.push(
       path ? `The report ${path} does not exist; write it, then hand back its path.` : "The hand-back names no report file; write the report and name its path."
-    ];
-  return [
-    ...problems,
-    ...await reportProblems(report),
-    ...runProblems(steps, report)
-  ];
+    );
+  return { problems, report };
+}
+
+// src/transcript.ts
+import { join } from "node:path";
+function toolArguments(steps, name) {
+  return steps.flatMap(
+    (step) => step.source === "agent" ? (step.tool_calls ?? []).filter((call) => call.function_name === name).map((call) => call.arguments) : []
+  );
 }
 async function subagentSteps(input) {
   const { transcript_path: sessionPath, agent_id: agentId } = input;
@@ -153,6 +81,100 @@ function handedBackThisTurn(steps, toolUseId) {
       earlier = true;
   }
   return earlier;
+}
+function lastReply(steps) {
+  for (const step of steps.toReversed()) {
+    if (step.source !== "agent") continue;
+    const text = typeof step.message === "string" ? step.message : step.message.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
+    if (text.trim()) return text;
+  }
+  return "";
+}
+
+// src/writes.ts
+import { execFile } from "node:child_process";
+import { stat } from "node:fs/promises";
+import { dirname } from "node:path";
+import { promisify } from "node:util";
+var WRITES = /* @__PURE__ */ new Set(["Edit", "Write", "NotebookEdit"]);
+var git = promisify(execFile);
+async function isFolder(path) {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+async function committable(path) {
+  let folder = dirname(path);
+  while (!await isFolder(folder)) {
+    if (dirname(folder) === folder) return false;
+    folder = dirname(folder);
+  }
+  try {
+    await git("git", ["-C", folder, "check-ignore", "-q", "--", path]);
+    return false;
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 1) return true;
+    if (code === 128) return false;
+    throw error;
+  }
+}
+
+// src/researcher/checks.ts
+var AGENT = "coding:researcher";
+var MEMORY_RECALL = "memory-curator/memory/cli.ts recall";
+function retrieved(url, evidence) {
+  const bare = url.replace(/[#?].*$/, "").replace(/\/+$/, "").toLowerCase();
+  if (evidence.includes(bare)) return true;
+  const repo = bare.match(
+    /^https?:\/\/(?:github\.com|raw\.githubusercontent\.com|api\.github\.com\/repos)\/([\w.-]+\/[\w.-]+)/
+  )?.[1];
+  if (repo) return evidence.includes(repo.replace(/\.git$/, ""));
+  const name = bare.match(
+    /^https?:\/\/(?:www\.)?npmjs\.com\/package\/((?:@[\w.-]+\/)?[\w.-]+)/
+  )?.[1];
+  if (name)
+    return new RegExp(
+      `npm (?:view|pack|info|show) ${name.replaceAll(".", "\\.")}\\b`
+    ).test(evidence);
+  return false;
+}
+function runProblems(steps, report) {
+  const problems = [];
+  const commands = toolArguments(steps, "Bash").map((args) => args.command).filter((command) => typeof command === "string");
+  if (!commands.some((command) => command.includes(MEMORY_RECALL)))
+    problems.push(
+      `Ezz's own record was not searched: run \`node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"\` before you hand back.`
+    );
+  const evidence = [
+    ...commands,
+    ...toolArguments(steps, "WebFetch").map((args) => String(args.url ?? ""))
+  ].join("\n").toLowerCase();
+  const prose = report.replace(
+    /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm,
+    " "
+  );
+  const unfetched = [
+    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [])
+  ].filter((url) => !retrieved(url, evidence));
+  if (unfetched.length > 0)
+    problems.push(
+      `These URLs were cited but never retrieved in this run; fetch them or mark the finding unproven: ${unfetched.slice(0, 10).join(" ")}`
+    );
+  return problems;
+}
+async function handbackProblems(message, steps) {
+  const { problems, report } = await handbackReport(message);
+  if (report === void 0) return problems;
+  return [
+    ...problems,
+    ...await reportProblems(report),
+    ...runProblems(steps, report)
+  ];
 }
 var found = /* @__PURE__ */ new WeakMap();
 var researcherGuards = [
@@ -199,14 +221,6 @@ var researcherGuards = [
     ].join("\n")
   }
 ];
-function lastReply(steps) {
-  for (const step of steps.toReversed()) {
-    if (step.source !== "agent") continue;
-    const text = typeof step.message === "string" ? step.message : step.message.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
-    if (text.trim()) return text;
-  }
-  return "";
-}
 var researcherReminders = [
   {
     // A subagent does not always get SubagentHandback: in the 2026-12-03 eval
@@ -236,7 +250,6 @@ var researcherReminders = [
 ];
 export {
   AGENT,
-  committable,
   researcherGuards,
   researcherReminders,
   runProblems

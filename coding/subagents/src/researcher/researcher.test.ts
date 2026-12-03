@@ -10,10 +10,10 @@ import { test } from '@zukhruf/parameterized-test';
 
 import { staleFiles } from '@agent-plugin/coding-bundle';
 
-import { options } from '../build.ts';
+import { options } from '../../build.ts';
 
 const run = promisify(execFile);
-const hookEntry = new URL('hook.ts', import.meta.url).pathname;
+const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
 const scriptEntry = new URL('check-report.ts', import.meta.url).pathname;
 
 // The hook as Claude Code runs it: hook input on stdin, the decision on stdout.
@@ -501,7 +501,7 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
 // bundle/ is what the plugin ships: it installs from git with no node_modules.
 // The tests above run src/ so that mutation proofs reach the code; these two
 // guard the bundle itself (the same pair as coding/skills/automations; the build is coding/bundle's).
-const project = new URL('..', import.meta.url).pathname;
+const project = new URL('../..', import.meta.url).pathname;
 
 test('the committed bundle is what build.ts makes of the source', async () => {
   assert.deepEqual(
@@ -539,7 +539,7 @@ test('the bundle runs alone, as the plugin installs it, and refuses a committabl
   );
   const output = JSON.parse(await text(child.stdout));
   const { stdout } = await run(process.execPath, [
-    bundle('check-report.mjs'),
+    bundle('researcher/check-report.mjs'),
     report,
   ]);
 
