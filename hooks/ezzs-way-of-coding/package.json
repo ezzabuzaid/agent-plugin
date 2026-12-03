@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@deepagents/experimental": "7.96.1",
+    "@deepagents/experimental": "7.103.0",
     "@deepagents/trajectory": "7.96.1"
   },
   "devDependencies": {
