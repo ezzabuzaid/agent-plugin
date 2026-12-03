@@ -1835,6 +1835,110 @@ test('the effort guard fails open on a malformed Agent input and leaves other to
   assert.notEqual(bash?.hookSpecificOutput?.permissionDecision, 'deny');
 });
 
+const run = (command: string, args: string[], cwd: string) =>
+  new Promise<void>((done, fail) =>
+    execFile(command, args, { cwd }, (error) => (error ? fail(error) : done())),
+  );
+
+// A subagent's write as Claude Code sends it to a PreToolUse hook.
+const preWrite = (
+  agent_type: string | undefined,
+  tool_name: string,
+  tool_input: Record<string, unknown>,
+) =>
+  evaluateReminderHook(
+    {
+      hook_event_name: 'PreToolUse',
+      ...(agent_type === undefined ? {} : { agent_type }),
+      tool_name,
+      tool_input,
+    },
+    ezzsWayOfCodingConfig,
+  );
+
+test('the researcher is refused a write to a file its repo could commit', async (t) => {
+  await using folder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-researcher-',
+  );
+  const repo = folder.path;
+  await run('git', ['init', '-q'], repo);
+  await writeFile(join(repo, '.gitignore'), '.scratch/\n');
+  await writeFile(join(repo, 'README.md'), '# repo\n');
+
+  await test.each(
+    [
+      ['an existing file', 'Edit', { file_path: join(repo, 'README.md') }],
+      [
+        'a new file in a new folder',
+        'Write',
+        { file_path: join(repo, 'docs/new/notes.md') },
+      ],
+      [
+        'a notebook',
+        'NotebookEdit',
+        { notebook_path: join(repo, 'probe.ipynb') },
+      ],
+    ] as const,
+    ([name, tool_name, tool_input]) =>
+      t.test(name, async () => {
+        const output = await preWrite('coding:researcher', tool_name, {
+          ...tool_input,
+        });
+        assert.equal(output?.hookSpecificOutput?.permissionDecision, 'deny');
+        assert.match(
+          output?.hookSpecificOutput?.permissionDecisionReason ?? '',
+          /files git cannot commit[\s\S]*~\/\.claude\/scratch\/research\/<slug>\.md[\s\S]*main session copies/,
+        );
+      }),
+  );
+});
+
+test('the researcher writes a file git cannot commit', async (t) => {
+  await using repoFolder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-researcher-',
+  );
+  await using plainFolder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-researcher-plain-',
+  );
+  const repo = repoFolder.path;
+  await run('git', ['init', '-q'], repo);
+  await writeFile(join(repo, '.gitignore'), '.scratch/\n');
+
+  await test.each(
+    [
+      ['an ignored scratch path', join(repo, '.scratch/research/report.md')],
+      ['a folder outside any repo', join(plainFolder.path, 'report.md')],
+    ],
+    ([name, file_path]) =>
+      t.test(name, async () => {
+        const output = await preWrite('coding:researcher', 'Write', {
+          file_path,
+        });
+        assert.notEqual(output?.hookSpecificOutput?.permissionDecision, 'deny');
+      }),
+  );
+});
+
+test('a write by another agent or the main session is not the researcher rule', async (t) => {
+  await using folder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-researcher-',
+  );
+  const repo = folder.path;
+  await run('git', ['init', '-q'], repo);
+  await writeFile(join(repo, 'README.md'), '# repo\n');
+
+  await test.each(
+    [undefined, 'general-purpose', 'coding:docs-writer'],
+    (agent_type) =>
+      t.test(String(agent_type), async () => {
+        const output = await preWrite(agent_type, 'Edit', {
+          file_path: join(repo, 'README.md'),
+        });
+        assert.notEqual(output?.hookSpecificOutput?.permissionDecision, 'deny');
+      }),
+  );
+});
+
 // A Stop whose transcript, when given, is written as JSONL the way Claude Code
 // writes it.
 async function stopContext(input: Record<string, unknown>, entries?: object[]) {
