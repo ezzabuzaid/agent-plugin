@@ -11,10 +11,10 @@
     "@eltjs/elt-sqlite": "^0.13.32",
     "@eltjs/vectorizer": "^0.13.32",
     "@openrouter/ai-sdk-provider": "^3.1.0",
-    "@zukhruf/retrieval": "^0.8.291",
-    "@zukhruf/sqlite-open": "^0.8.291",
-    "@zukhruf/sqlite-transaction": "^0.8.291",
-    "@zukhruf/vectors": "^0.8.291",
+    "@zukhruf/retrieval": "^0.8.322",
+    "@zukhruf/sqlite-open": "^0.8.322",
+    "@zukhruf/sqlite-transaction": "^0.8.322",
+    "@zukhruf/vectors": "^0.8.322",
     "ai": "^7.0.187",
     "zod": "^4.6.7"
   },
@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.291",
-    "@zukhruf/testing": "^0.8.291",
+    "@zukhruf/fs": "^0.8.322",
+    "@zukhruf/testing": "^0.8.322",
     "msw": "^3.0.8"
   }
 }
