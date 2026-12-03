@@ -9,12 +9,12 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.329"
+    "@zukhruf/fs": "^0.8.331"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.329",
-    "@zukhruf/testing": "^0.8.329",
+    "@zukhruf/parameterized-test": "^0.8.331",
+    "@zukhruf/testing": "^0.8.331",
     "esbuild": "^0.28.2",
     "tsx": "4.23.15"
   },
