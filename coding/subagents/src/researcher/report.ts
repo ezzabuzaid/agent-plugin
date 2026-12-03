@@ -1,30 +1,11 @@
 // coding:researcher's report checks: they read only the report file, so the
 // hand-back hook (checks.ts) and the agent's own check-report.ts both run them.
 // No package import, so check-report.mjs bundles small.
-import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { expandHome, readText } from '../files.ts';
 
 const PROOF_LEVELS = new Set(['probed', 'read', 'unproven']);
 const ABSENCE =
   /\b(?:does not exist|doesn't exist|do not exist|not supported|is ignored|are ignored|no (?:published |existing |maintained )?(?:package|library|tool|project)s? (?:that|which|keeps?|reads?|does))\b/i;
-
-// The errno string of a failed fs call, or the exit code of a failed execFile.
-export const codeOf = (error: unknown): unknown =>
-  Error.isError(error) && 'code' in error ? error.code : undefined;
-
-export const expandHome = (path: string) =>
-  path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path;
-
-export async function readText(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, 'utf8');
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === 'ENOENT' || code === 'EISDIR' || code === 'ENOTDIR')
-      return undefined;
-    throw error;
-  }
-}
 
 // The Proof cell of each row of the report's first table that has a Proof column.
 function proofCells(report: string): string[] | undefined {

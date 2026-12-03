@@ -86,6 +86,6 @@ Majority: … ; outliers: …
 - <question still open> — next probe: <command>
 ```
 
-Before you hand back, run `node ${CLAUDE_PLUGIN_ROOT}/subagents/bundle/check-report.mjs <report path>` and fix what it lists.
+Before you hand back, run `node ${CLAUDE_PLUGIN_ROOT}/subagents/bundle/researcher/check-report.mjs <report path>` and fix what it lists.
 
 Then hand back at most 300 words: the verdict, the top findings each with its proof level, the `unproven` items, the gap candidates for the backlog, and the report's path. The hand-back is checked, and refused once when the report lacks its Verdict, Proof column or Searched section, claims an absence with no search list, cites a `path:line` that does not resolve or a URL this run never retrieved, or when you never ran the memory recall. If a check is wrong for your report, say why in the report and hand back again; that goes through.

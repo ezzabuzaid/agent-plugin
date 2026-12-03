@@ -6,75 +6,27 @@
 //   did it fetch what it cites), so only the hook can run them.
 // The judgment rules (plan first, go deep, judge sources) stay in
 // coding/agents/researcher.md.
-import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { resolve } from 'node:path';
 
 import type {
   ClaudeHookInput,
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
-import {
-  ClaudeCodeAdapter,
-  ClaudeCodeSubagent,
-  SessionReadError,
-  type Step,
-} from '@deepagents/trajectory';
+import type { Step } from '@deepagents/trajectory';
 
-import { codeOf, expandHome, readText, reportProblems } from './report.ts';
+import { handbackReport } from '../handback.ts';
+import {
+  handedBackThisTurn,
+  lastReply,
+  subagentSteps,
+  toolArguments,
+} from '../transcript.ts';
+import { WRITES, committable } from '../writes.ts';
+import { reportProblems } from './report.ts';
 
 export const AGENT = 'coding:researcher';
-const HANDBACK_WORDS = 300;
 const MEMORY_RECALL = 'memory-curator/memory/cli.ts recall';
-const WRITES = new Set(['Edit', 'Write', 'NotebookEdit']);
-
-const git = promisify(execFile);
-
-async function isFolder(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
-    throw error;
-  }
-}
-
-/**
- * A path git could commit: inside a work tree and not ignored there. A new
- * file's folder may not exist yet, so git runs from its nearest existing
- * ancestor; check-ignore exits 0 for an ignored path, 1 for a path git would
- * commit and 128 outside any work tree.
- */
-export async function committable(path: string): Promise<boolean> {
-  let folder = dirname(path);
-  while (!(await isFolder(folder))) {
-    if (dirname(folder) === folder) return false;
-    folder = dirname(folder);
-  }
-  try {
-    await git('git', ['-C', folder, 'check-ignore', '-q', '--', path]);
-    return false;
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === 1) return true;
-    if (code === 128) return false;
-    throw error;
-  }
-}
-
-function toolArguments(steps: Step[], name: string): Record<string, unknown>[] {
-  return steps.flatMap((step) =>
-    step.source === 'agent'
-      ? (step.tool_calls ?? [])
-          .filter((call) => call.function_name === name)
-          .map((call) => call.arguments)
-      : [],
-  );
-}
-
 // A URL counts as retrieved when this run fetched it, or read its GitHub repo
 // (clone, gh api, raw file) or npm package (npm view, npm pack) another way.
 function retrieved(url: string, evidence: string): boolean {
@@ -134,96 +86,13 @@ async function handbackProblems(
   message: string,
   steps: Step[],
 ): Promise<string[]> {
-  const problems: string[] = [];
-  const words = message.split(/\s+/).filter(Boolean).length;
-  if (words > HANDBACK_WORDS)
-    problems.push(
-      `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`,
-    );
-  // A path, not the tail of a URL (https://host/x.md): nothing word-like, a colon or a slash before it.
-  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
-  const report = path ? await readText(expandHome(path)) : undefined;
-  if (report === undefined)
-    return [
-      ...problems,
-      path
-        ? `The report ${path} does not exist; write it, then hand back its path.`
-        : 'The hand-back names no report file; write the report and name its path.',
-    ];
+  const { problems, report } = await handbackReport(message);
+  if (report === undefined) return problems;
   return [
     ...problems,
     ...(await reportProblems(report)),
     ...runProblems(steps, report),
   ];
-}
-
-// Copied from hooks/ezzs-way-of-coding/rules/transcript.ts (strike 2,
-// docs/copied-code.md): the plugin's bundle must not reach into Ezz's own hooks.
-async function subagentSteps(
-  input: ClaudeHookInput,
-): Promise<Step[] | undefined> {
-  const { transcript_path: sessionPath, agent_id: agentId } = input;
-  if (
-    typeof sessionPath !== 'string' ||
-    !sessionPath.endsWith('.jsonl') ||
-    typeof agentId !== 'string' ||
-    !agentId
-  )
-    return undefined;
-  try {
-    const { trajectory, diagnostics } = await new ClaudeCodeAdapter().read(
-      ClaudeCodeSubagent.fromTranscriptPath(
-        join(
-          sessionPath.slice(0, -'.jsonl'.length),
-          'subagents',
-          `agent-${agentId}.jsonl`,
-        ),
-      ),
-      { subagents: false },
-    );
-    return diagnostics.some(({ code }) => code === 'invalid_json_line')
-      ? undefined
-      : trajectory.steps;
-  } catch (error) {
-    if (error instanceof SessionReadError) return undefined;
-    throw error;
-  }
-}
-
-function claudeCode(
-  extra: Record<string, unknown> | null | undefined,
-): Record<string, unknown> {
-  const value = extra?.claude_code;
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
-}
-
-// Where a turn of a subagent starts: its brief, or a message its caller sent to
-// resume it; meta entries in the middle of a turn do not start one.
-function startsAgentTurn(step: Step): boolean {
-  if (step.source !== 'user' || typeof step.message !== 'string') return false;
-  const { is_meta: isMeta, origin } = claudeCode(step.extra);
-  return isMeta === true ? origin === 'coordinator' : step.message.length > 0;
-}
-
-// True when the subagent already tried to hand back earlier in its current
-// turn, leaving out the call being judged.
-function handedBackThisTurn(steps: Step[], toolUseId: unknown): boolean {
-  let earlier = false;
-  for (const step of steps) {
-    if (startsAgentTurn(step)) earlier = false;
-    else if (
-      step.source === 'agent' &&
-      (step.tool_calls ?? []).some(
-        (call) =>
-          call.function_name === 'SubagentHandback' &&
-          call.tool_call_id !== toolUseId,
-      )
-    )
-      earlier = true;
-  }
-  return earlier;
 }
 
 // when() finds the problems and deny() names them, for the same hook input.
@@ -279,22 +148,6 @@ export const researcherGuards: GuardRule[] = [
       ].join('\n'),
   },
 ];
-
-// The agent's last reply: what a subagent that ends without SubagentHandback
-// leaves its caller.
-function lastReply(steps: Step[]): string {
-  for (const step of steps.toReversed()) {
-    if (step.source !== 'agent') continue;
-    const text =
-      typeof step.message === 'string'
-        ? step.message
-        : step.message
-            .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-            .join('\n');
-    if (text.trim()) return text;
-  }
-  return '';
-}
 
 export const researcherReminders: ReminderRule[] = [
   {

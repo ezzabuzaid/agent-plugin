@@ -2,10 +2,10 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   reportProblems
-} from "./chunks/chunk-ZJB77L2I.mjs";
-import "./chunks/chunk-KTVEKAIS.mjs";
+} from "../chunks/chunk-W262IOYZ.mjs";
+import "../chunks/chunk-KTVEKAIS.mjs";
 
-// src/check-report.ts
+// src/researcher/check-report.ts
 import { readFile } from "node:fs/promises";
 var path = process.argv[2];
 if (!path) {

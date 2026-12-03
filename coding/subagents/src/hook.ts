@@ -17,7 +17,7 @@ if (raw.trim().length !== 0) {
       { researcherGuards, researcherReminders },
     ] = await Promise.all([
       import('@deepagents/experimental/coding-agent-reminders'),
-      import('./checks.ts'),
+      import('./researcher/checks.ts'),
     ]);
     const output = await evaluateReminderHook(input, {
       reminders: researcherReminders,
