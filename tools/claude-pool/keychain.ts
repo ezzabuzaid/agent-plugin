@@ -3,26 +3,12 @@ import { once } from 'node:events';
 import { userInfo } from 'node:os';
 import { promisify } from 'node:util';
 
-import { z } from 'zod';
-
 import type { AccountEntry, KeychainAccount } from './config.ts';
-import type { Credential, TokenSource } from './pool.ts';
+import type { Credential } from './pool.ts';
+import { type TokenStore, nativeCredential } from './token-store.ts';
 
 const run = promisify(execFile);
 const security = '/usr/bin/security';
-
-export interface TokenStore extends TokenSource {
-  /** Stores a new setup token for `entry`; resolves only once it is stored. */
-  add(entry: KeychainAccount): Promise<void>;
-}
-
-/** Claude Code's own login item: JSON whose `claudeAiOauth` holds the access token and its expiry in ms. */
-const NativeCredentials = z.object({
-  claudeAiOauth: z.object({
-    accessToken: z.string().min(1),
-    expiresAt: z.number(),
-  }),
-});
 
 async function findPassword(service: string, account: string): Promise<string> {
   const { stdout } = await run(security, [
@@ -44,15 +30,9 @@ export const keychain: TokenStore = {
         expiresAt: Number.POSITIVE_INFINITY,
       };
     }
-    const stored = NativeCredentials.parse(
-      JSON.parse(
-        await findPassword('Claude Code-credentials', userInfo().username),
-      ),
+    return nativeCredential(
+      await findPassword('Claude Code-credentials', userInfo().username),
     );
-    return {
-      token: stored.claudeAiOauth.accessToken,
-      expiresAt: stored.claudeAiOauth.expiresAt,
-    };
   },
 
   /**

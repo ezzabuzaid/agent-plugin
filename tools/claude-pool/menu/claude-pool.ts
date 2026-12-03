@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises';
 
 import { add, exclude, include, remove } from '../accounts.ts';
 import { configPath, readConfig } from '../config.ts';
-import { keychain } from '../keychain.ts';
+import { tokenStore } from '../platform.ts';
 import { type PoolStatus, poolStatus } from '../pool.ts';
 import '../startup.ts';
 
@@ -48,7 +48,7 @@ async function addAccount(): Promise<void> {
     email: await prompt.question('email: '),
   };
   prompt.close();
-  await add(configPath(), account, keychain);
+  await add(configPath(), account, tokenStore());
   console.log(`added ${account.alias}`);
 }
 
