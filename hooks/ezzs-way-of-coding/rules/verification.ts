@@ -1,22 +1,12 @@
-import { join } from 'node:path';
-
 import type {
   ClaudeHookInput,
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
-import {
-  ClaudeCodeSession,
-  ClaudeCodeSubagent,
-  type Step,
-} from '@deepagents/trajectory';
+import { ClaudeCodeSession, ClaudeCodeSubagent } from '@deepagents/trajectory';
 
 import { stopEvents } from './events.ts';
-import {
-  claudeCode,
-  transcriptSteps,
-  wholeTranscriptSteps,
-} from './transcript.ts';
+import { handedBackThisTurn, transcriptSteps } from './transcript.ts';
 
 // A final message that hands a verification gap to the user instead of closing it.
 // A bare "unverified" counts only as a standalone word: not inside a hyphenated
@@ -84,54 +74,6 @@ export const verificationRules: ReminderRule[] = [
     ].join('\n'),
   },
 ];
-
-// Where a turn of a subagent starts: its brief, or a message its caller sent to
-// resume it. Claude Code also writes meta user entries in the middle of a turn
-// (system reminders, task notifications, peer messages, the hand-back nudge
-// after a stop), and those do not start a turn.
-function startsAgentTurn(step: Step): boolean {
-  if (step.source !== 'user' || typeof step.message !== 'string') return false;
-  const { is_meta: isMeta, origin } = claudeCode(step.extra);
-  return isMeta === true ? origin === 'coordinator' : step.message.length > 0;
-}
-
-function handbackIds(step: Step): string[] {
-  if (step.source !== 'agent') return [];
-  return (step.tool_calls ?? [])
-    .filter((call) => call.function_name === 'SubagentHandback')
-    .map((call) => call.tool_call_id);
-}
-
-// True when the subagent already tried to hand back earlier in its current turn.
-// The call being judged is left out by its tool_use_id, because Claude Code may
-// or may not have written it to the transcript yet. Unknown means "yes", so a
-// missing or unreadable transcript never blocks a hand-back.
-async function handedBackThisTurn(input: ClaudeHookInput): Promise<boolean> {
-  const { transcript_path: sessionPath, agent_id: agentId } = input;
-  if (
-    typeof sessionPath !== 'string' ||
-    !sessionPath.endsWith('.jsonl') ||
-    typeof agentId !== 'string' ||
-    !agentId
-  )
-    return true;
-  const agentPath = join(
-    sessionPath.slice(0, -'.jsonl'.length),
-    'subagents',
-    `agent-${agentId}.jsonl`,
-  );
-  const steps = await wholeTranscriptSteps(
-    ClaudeCodeSubagent.fromTranscriptPath(agentPath),
-  );
-  if (!steps) return true;
-  let earlier = false;
-  for (const step of steps) {
-    if (startsAgentTurn(step)) earlier = false;
-    else if (handbackIds(step).some((id) => id !== input.tool_use_id))
-      earlier = true;
-  }
-  return earlier;
-}
 
 export const verificationGuards: GuardRule[] = [
   {
