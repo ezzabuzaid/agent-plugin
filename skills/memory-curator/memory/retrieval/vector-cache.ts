@@ -1,11 +1,12 @@
 /**
  * vector-cache.ts — VectorCache (Repository for embeddings).
  *
- * Persists one vector per memory in an NDJSON file keyed by a content hash, so only
- * new/changed memories are re-embedded. Returns vectors aligned to the input order.
+ * Persists one vector per memory in an NDJSON file keyed by a content hash and the embedder's
+ * id, so only new or changed memories, or every memory after a model change, are re-embedded.
+ * Returns vectors aligned to the input order.
  */
 import { hash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { Memory } from '../domain.ts';
@@ -13,6 +14,7 @@ import type { Embedder } from './embedder.ts';
 
 interface CacheEntry {
   hash: string;
+  model: string;
   vector: number[];
 }
 
@@ -39,14 +41,20 @@ export class VectorCache {
     return hash('sha256', text, 'hex');
   }
 
-  async embed(memories: Memory[], rebuild = false): Promise<EmbedResult> {
+  async embed(
+    memories: readonly Pick<Memory, 'path' | 'text'>[],
+    rebuild = false,
+  ): Promise<EmbedResult> {
     const cache = rebuild ? new Map<string, CacheEntry>() : await this.#load();
     const need = memories
       .map((m) => {
         const text = m.text();
         return { path: m.path, text, hash: VectorCache.hash(text) };
       })
-      .filter(({ path, hash }) => cache.get(path)?.hash !== hash);
+      .filter(({ path, hash }) => {
+        const entry = cache.get(path);
+        return entry?.hash !== hash || entry.model !== this.#embedder.id;
+      });
 
     if (need.length) {
       const vectors = await this.#embedder.embedPassages(
@@ -58,7 +66,7 @@ export class VectorCache {
           throw new RangeError(
             `the embedder gave ${vectors.length} vectors for ${need.length} passages`,
           );
-        cache.set(path, { hash, vector });
+        cache.set(path, { hash, model: this.#embedder.id, vector });
       });
       // Persist only when embeddings actually changed — a pure cache-hit run rewriting
       // the whole NDJSON every time is wasted I/O and widens the concurrent-write race.
@@ -91,7 +99,7 @@ export class VectorCache {
         if (error instanceof SyntaxError) continue;
         throw error;
       }
-      map.set(o.path, { hash: o.hash, vector: o.vector });
+      map.set(o.path, { hash: o.hash, model: o.model, vector: o.vector });
     }
     return map;
   }
@@ -100,9 +108,33 @@ export class VectorCache {
     await mkdir(dirname(this.#path), { recursive: true });
     // Persist the WHOLE cache, not just this call's memories — a filtered recall
     // (--type/--project) must not prune the vectors of memories it didn't touch.
-    // Stale entries for deleted memories linger harmlessly; --rebuild clears them.
-    const lines = [...cache].map(([path, e]) =>
-      JSON.stringify({ path, hash: e.hash, vector: e.vector }),
+    // An entry that can never be reused is dropped: one from another model or input
+    // format, and one whose memory file is gone (deleted memories, the temporary homes
+    // of tests), so neither grows the file.
+    const present = await Promise.all(
+      [...cache].map(async ([path, entry]) => {
+        if (entry.model !== this.#embedder.id) return [];
+        try {
+          await access(path);
+          return [[path, entry] as const];
+        } catch (error) {
+          if (
+            Error.isError(error) &&
+            'code' in error &&
+            error.code === 'ENOENT'
+          )
+            return [];
+          throw error;
+        }
+      }),
+    );
+    const lines = present.flat().map(([path, e]) =>
+      JSON.stringify({
+        path,
+        hash: e.hash,
+        model: e.model,
+        vector: e.vector,
+      }),
     );
     await writeFile(this.#path, lines.join('\n') + '\n');
   }

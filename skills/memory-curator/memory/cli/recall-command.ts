@@ -3,7 +3,7 @@ import type { CAC } from 'cac';
 
 import { loadProjects } from '../projects.ts';
 import { RecallPresenter } from '../reporting/recall-presenter.ts';
-import { FastEmbedEmbedder } from '../retrieval/embedder.ts';
+import { TransformersEmbedder } from '../retrieval/embedder.ts';
 import {
   CrossEncoderReranker,
   NoOpReranker,
@@ -71,9 +71,8 @@ export class RecallCommand implements MemoryCommand {
     }
     log(`Loaded ${memories.length} memories from ${projects.length} projects.`);
 
-    const embedder = new FastEmbedEmbedder({
-      cacheDir: ctx.cache.fastembed,
-      showProgress: !opts.json,
+    const embedder = new TransformersEmbedder({
+      cacheDir: ctx.cache.transformers,
     });
     const reranker: Reranker = opts.rerank
       ? new CrossEncoderReranker({ cacheDir: ctx.cache.transformers })

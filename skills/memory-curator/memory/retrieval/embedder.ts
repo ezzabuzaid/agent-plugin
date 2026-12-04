@@ -1,64 +1,132 @@
 /**
- * embedder.ts — Embedder strategy + FastEmbedEmbedder adapter.
+ * embedder.ts — Embedder strategy + TransformersEmbedder adapter.
  *
- * Wraps the `fastembed` library (local ONNX bge-small) behind our own interface so the
- * embedding backend is swappable. Model loads lazily on first use and is reused.
+ * Runs a local ONNX embedding model through transformers.js, the library the reranker
+ * already uses, so a recall process loads one onnxruntime-node. Two copies in one process
+ * (fastembed pinned its own) abort at exit on macOS: their native finalizers are weak
+ * symbols, and the first copy loaded frees the other copy's sessions (#5794).
  */
-import { EmbeddingModel, FlagEmbedding } from 'fastembed';
-
-import { normalize } from './vector-math.ts';
+import type {
+  DataType,
+  FeatureExtractionPipeline,
+} from '@huggingface/transformers';
 
 export interface Embedder {
+  /** Names the model and its input format; a vector is only reused under the same id. */
+  readonly id: string;
   embedPassages(texts: string[]): Promise<number[][]>;
   embedQuery(query: string): Promise<number[]>;
 }
 
-/** fastembed's standard `init` accepts every model except CUSTOM (which needs a local dir). */
-type StandardModel = Exclude<EmbeddingModel, EmbeddingModel.CUSTOM>;
-
-export interface FastEmbedOptions {
-  cacheDir: string;
-  model?: StandardModel;
-  maxLength?: number;
-  batchSize?: number;
-  showProgress?: boolean;
+/** A model and the input format its card documents. */
+export interface EmbeddingModelSpec {
+  model: string;
+  dtype: DataType;
+  pooling: 'mean' | 'cls' | 'last_token';
+  queryPrefix: string;
+  passagePrefix: string;
+  /** Drop a multimodal encoder's vision and audio sessions; text vectors stay the same. */
+  textOnly?: boolean;
 }
 
-export class FastEmbedEmbedder implements Embedder {
-  readonly #cacheDir: string;
-  readonly #model: StandardModel;
-  readonly #maxLength: number;
-  readonly #batchSize: number;
-  readonly #showProgress: boolean;
-  // Loads the model once, on the first call that needs it.
-  readonly #engine: () => Promise<FlagEmbedding>;
+/** bge-small-en-v1.5, with the query instruction its model card gives for short queries. */
+export const BGE_SMALL_EN_V15: EmbeddingModelSpec = {
+  model: 'Xenova/bge-small-en-v1.5',
+  dtype: 'q8',
+  pooling: 'cls',
+  queryPrefix: 'Represent this sentence for searching relevant passages: ',
+  passagePrefix: '',
+};
 
-  constructor(opts: FastEmbedOptions) {
+export interface TransformersEmbedderOptions {
+  cacheDir: string;
+  spec?: EmbeddingModelSpec;
+  batchSize?: number;
+}
+
+export class TransformersEmbedder implements Embedder {
+  readonly id: string;
+  readonly #spec: EmbeddingModelSpec;
+  readonly #cacheDir: string;
+  readonly #batchSize: number;
+  // Loads the library and the model once, on the first call that needs them.
+  readonly #extractor: () => Promise<FeatureExtractionPipeline>;
+
+  constructor(opts: TransformersEmbedderOptions) {
+    this.#spec = opts.spec ?? BGE_SMALL_EN_V15;
     this.#cacheDir = opts.cacheDir;
-    this.#model = opts.model ?? EmbeddingModel.BGESmallENV15;
-    this.#maxLength = opts.maxLength ?? 512;
-    this.#batchSize = opts.batchSize ?? 32;
-    this.#showProgress = opts.showProgress ?? false;
-    let engine: Promise<FlagEmbedding> | undefined;
-    this.#engine = () =>
-      (engine ??= FlagEmbedding.init({
-        model: this.#model,
-        maxLength: this.#maxLength,
-        cacheDir: this.#cacheDir,
-        showDownloadProgress: this.#showProgress,
-      }));
+    this.#batchSize = opts.batchSize ?? 8;
+    const { model, dtype, pooling, queryPrefix, passagePrefix } = this.#spec;
+    this.id = JSON.stringify({
+      model,
+      dtype,
+      pooling,
+      queryPrefix,
+      passagePrefix,
+    });
+    let extractor: Promise<FeatureExtractionPipeline> | undefined;
+    this.#extractor = () => (extractor ??= this.#load());
   }
 
+  async #load(): Promise<FeatureExtractionPipeline> {
+    const { AutoConfig, pipeline } = await import('@huggingface/transformers');
+    const config = await AutoConfig.from_pretrained(this.#spec.model, {
+      cache_dir: this.#cacheDir,
+    });
+    if (this.#spec.textOnly) {
+      Reflect.deleteProperty(config, 'vision_config');
+      Reflect.deleteProperty(config, 'audio_config');
+    }
+    return pipeline('feature-extraction', this.#spec.model, {
+      dtype: this.#spec.dtype,
+      cache_dir: this.#cacheDir,
+      config,
+    });
+  }
+
+  async #embed(texts: string[]): Promise<number[][]> {
+    const extractor = await this.#extractor();
+    const { data, dims } = await extractor(texts, {
+      pooling: this.#spec.pooling,
+      normalize: true,
+    });
+    if (!(data instanceof Float32Array))
+      throw new TypeError(
+        `the embedder got ${data.constructor.name} output, not Float32Array`,
+      );
+    const width = Number(dims.at(-1));
+    return texts.map((_, row) =>
+      Array.from(data.subarray(row * width, (row + 1) * width)),
+    );
+  }
+
+  /** Batches texts of similar length, so padding stays short, and returns vectors in input order. */
   async embedPassages(texts: string[]): Promise<number[][]> {
-    const engine = await this.#engine();
-    const out: number[][] = [];
-    for await (const batch of engine.passageEmbed(texts, this.#batchSize))
-      out.push(...batch);
-    return out.map(normalize);
+    const order = texts
+      .map((_, index) => index)
+      .sort((a, b) => (texts[a]?.length ?? 0) - (texts[b]?.length ?? 0));
+    const vectors: number[][] = new Array<number[]>(texts.length);
+    for (let start = 0; start < order.length; start += this.#batchSize) {
+      const batch = order.slice(start, start + this.#batchSize);
+      const embedded = await this.#embed(
+        batch.map((index) => this.#spec.passagePrefix + (texts[index] ?? '')),
+      );
+      batch.forEach((index, j) => {
+        const vector = embedded[j];
+        if (vector === undefined)
+          throw new RangeError(
+            `the model gave ${embedded.length} vectors for ${batch.length} passages`,
+          );
+        vectors[index] = vector;
+      });
+    }
+    return vectors;
   }
 
   async embedQuery(query: string): Promise<number[]> {
-    const engine = await this.#engine();
-    return normalize(await engine.queryEmbed(query));
+    const [vector] = await this.#embed([this.#spec.queryPrefix + query]);
+    if (vector === undefined)
+      throw new RangeError('the model gave no vector for the query');
+    return vector;
   }
 }
