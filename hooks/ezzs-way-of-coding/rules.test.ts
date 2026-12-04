@@ -421,7 +421,7 @@ test('root sessions receive out-of-scope capture guidance', async (t) => {
         assert.match(context, /agent-backlog/);
         assert.match(
           context,
-          /A problem in the user's own hooks, skills or plugins \(agent-plugin, `~\/\.claude\/hooks`, `~\/\.agents\/skills`\) is filed in agent-plugin: `agent-backlog add --repo agent-plugin`\./,
+          /A problem in the user's own hooks, skills or plugins \(agent-plugin, `~\/\.claude\/hooks`, `~\/\.agents\/skills`\) is filed in agent-plugin: `agent-backlog add --repo agent-plugin`; a problem in agent-backlog itself or its backlog-tickets mod is filed in `--repo agent-backlog`\./,
         );
         assert.match(
           context,
