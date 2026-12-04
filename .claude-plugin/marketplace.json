@@ -20,7 +20,7 @@
       "description": "Click a backlog ticket id like #7194 in a reply to read the ticket from agent-backlog: above the prompt, beside the chat, under the reply or over the whole window (/ticket-view).",
       "source": {
         "source": "git-subdir",
-        "url": "ezzabuzaid/agent-backlog",
+        "url": "https://github.com/ezzabuzaid/agent-backlog.git",
         "path": "backlog-tickets"
       },
       "version": "1.0.2",
