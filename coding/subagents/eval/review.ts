@@ -9,7 +9,17 @@
 //   node eval/review.ts table <config.json>    the totals per arm
 //
 // config.json: { "key": "<key.jsonl path>", "out": "<folder outside ~/.claude and any repo>",
-//   "arms": [{ "name", "plugin": "<plugin folder holding agents/reviewer.md>" } × 2] }.
+//   "arms": [{ "name", "plugin": "<plugin folder holding agents/reviewer.md>",
+//     "sandbox"?: true, "mounts"?: ["<host folder>"] } × 2],
+//   "account"?: "<claude-pool alias a sandbox arm signs in as>" }.
+// A sandbox arm runs in a microsandbox microVM (claude-clean image): an empty home, so no
+// CLAUDE.md, memory, settings or skills reach the agent; the fixture repo, the plugin and
+// `mounts` read-only at their host paths; network to api.anthropic.com only, signed in
+// with a claude-pool account's token (config `account`) through msb --secret. The
+// pool's own proxy cannot serve a VM: it rotates only for a member's real token, and
+// msb swaps secrets only inside TLS, which the proxy's plain HTTP lacks (probed
+// 2026-12-04: 403 "Request blocked by secret policy"). Copied from
+// ~/.claude/skills/tuning-search/evals/run-case.sh (strike 2, copied-from-run.md).
 // A plugin folder is the coding plugin itself, or a fixture plugin named
 // `coding` whose hooks point at the coding bundle, so both arms run as the
 // agent type coding:reviewer under the same hooks.
@@ -33,7 +43,12 @@ if (!step || !configPath) {
   process.exit(2);
 }
 
-type Arm = { name: string; plugin: string };
+type Arm = {
+  name: string;
+  plugin: string;
+  sandbox?: boolean;
+  mounts?: string[];
+};
 type Bug = {
   id: string;
   file: string;
@@ -46,6 +61,7 @@ type Fixture = {
   kind: string;
   repo: string;
   summary: string;
+  claim?: string;
   bugs: Bug[];
 };
 type RunResult = {
@@ -63,11 +79,12 @@ type RunRecord = {
   result: RunResult;
   reportPath: string;
   refusals: string[];
+  // A sandbox run's ~/.claude/projects, mounted from the host.
+  projects?: string;
 };
 
-const config: { key: string; out: string; arms: Arm[] } = JSON.parse(
-  await readFile(configPath, 'utf8'),
-);
+const config: { key: string; out: string; arms: Arm[]; account?: string } =
+  JSON.parse(await readFile(configPath, 'utf8'));
 if (config.arms.length !== 2)
   throw new Error('config.arms must hold exactly two arms');
 const out = resolve(config.out);
@@ -171,8 +188,10 @@ const REFUSAL = /is read-only: it judges|report is not ready to hand back/;
 // The reviewer hook's refusals, from the run's subagent transcripts: a refused
 // write or hand-back (a tool_result in a user entry) and stop feedback (its
 // hook_additional_context attachment).
-async function refusalsOf(sessionId: string): Promise<string[]> {
-  const projects = join(homedir(), '.claude/projects');
+async function refusalsOf(
+  sessionId: string,
+  projects = join(homedir(), '.claude/projects'),
+): Promise<string[]> {
   const found: string[] = [];
   for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, {
     cwd: projects,
@@ -209,6 +228,103 @@ const records = (n: number) =>
     ),
   );
 
+// The claude-pool account the sandbox signs in with, and its OAuth token from the Keychain.
+async function poolToken(alias: string): Promise<string> {
+  const accounts = JSON.parse(
+    await readFile(
+      join(homedir(), '.config/claude-pool/accounts.json'),
+      'utf8',
+    ),
+  );
+  const entry = [
+    ...(accounts.rotation ?? []),
+    ...(accounts.excluded ?? []),
+  ].find((account: { alias: string }) => account.alias === alias);
+  if (!entry) throw new Error(`claude-pool has no account ${alias}`);
+  const { stdout } = await run('security', [
+    'find-generic-password',
+    '-s',
+    `${alias}-oauth-token`,
+    '-a',
+    entry.account,
+    '-w',
+  ]);
+  return stdout.trim();
+}
+
+// One review in a fresh microVM. The guest sees a placeholder token; msb swaps the
+// real one into requests to api.anthropic.com only.
+async function sandboxed(
+  arm: Arm,
+  fixture: Fixture,
+  reportPath: string,
+  projects: string,
+  input: string,
+): Promise<RunResult> {
+  await mkdir(projects, { recursive: true });
+  const readOnly = [fixture.repo, resolve(arm.plugin), ...(arm.mounts ?? [])];
+  const reports = dirname(reportPath);
+  const pending = run(
+    'msb',
+    [
+      'run',
+      'claude-clean:2.1.333-git',
+      '-m',
+      '3G',
+      '-c',
+      '2',
+      ...readOnly.flatMap((path) => ['-v', `${path}:${path}:ro`]),
+      '-v',
+      `${reports}:${reports}`,
+      '-v',
+      `${projects}:/root/.claude/projects`,
+      '-w',
+      reports,
+      '--net-default',
+      'deny',
+      '--net-rule',
+      'allow@api.anthropic.com:tcp:443',
+      '--tls-intercept',
+      '--secret',
+      'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+      '--max-duration',
+      '40m',
+      '--',
+      'claude',
+      '-p',
+      '--plugin-dir',
+      resolve(arm.plugin),
+      '--model',
+      'sonnet',
+      '--permission-mode',
+      'dontAsk',
+      '--allowedTools',
+      'Read',
+      'Grep',
+      'Glob',
+      'Bash',
+      'Agent',
+      'Write',
+      'Skill',
+      '--output-format',
+      'json',
+      '--',
+    ],
+    {
+      env: {
+        ...process.env,
+        CLAUDE_CODE_OAUTH_TOKEN: await poolToken(config.account ?? 'pclaude'),
+      },
+      maxBuffer: 256 << 20,
+      timeout: 45 * 60_000,
+    },
+  );
+  // The prompt goes on stdin, as in claude(): as an argument, its `---` lines
+  // made the CLI drop it (2026-12-04 dry run: "no stdin data received").
+  pending.child.stdin?.end(input);
+  return JSON.parse((await pending).stdout);
+}
+
 async function review(fixture: Fixture, arm: Arm, file: string) {
   const slug = `eval-${randomUUID().slice(0, 8)}`;
   // dontAsk refuses writes outside the start folder and anywhere under ~/.claude,
@@ -222,24 +338,30 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
     `Repository: ${fixture.repo} (use absolute paths there; the run starts in the scratch folder so that you can write your report).`,
     'Target: HEAD~1..HEAD (the base is HEAD~1).',
     `Change: ${fixture.summary}`,
+    ...(fixture.claim ? [`Claim to check: ${fixture.claim}`] : []),
     "Standard: the change's own intent and the repo's CLAUDE.md, if it has one.",
     `Report: write it to ${reportPath}. Scratch: ${join(out, 'reports', slug)}.`,
     '---',
   ].join('\n');
   const started = Date.now();
-  const result = await claude(
-    [
-      '--plugin-dir',
-      resolve(arm.plugin),
-      '--model',
-      'sonnet',
-      ...isolation(['Agent', 'Write', 'Skill']),
-    ],
-    dirname(reportPath),
-    input,
-  );
+  const projects = arm.sandbox
+    ? join(out, 'sandbox-projects', slug)
+    : undefined;
+  const result = projects
+    ? await sandboxed(arm, fixture, reportPath, projects, input)
+    : await claude(
+        [
+          '--plugin-dir',
+          resolve(arm.plugin),
+          '--model',
+          'sonnet',
+          ...isolation(['Agent', 'Write', 'Skill']),
+        ],
+        dirname(reportPath),
+        input,
+      );
   const seconds = Math.round((Date.now() - started) / 1000);
-  const refusals = await refusalsOf(result.session_id);
+  const refusals = await refusalsOf(result.session_id, projects);
   const record: RunRecord = {
     n: fixture.n,
     arm: arm.name,
@@ -248,6 +370,7 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
     result,
     reportPath,
     refusals,
+    ...(projects ? { projects } : {}),
   };
   await writeFile(file, JSON.stringify(record, null, 2));
   process.stderr.write(
@@ -354,7 +477,7 @@ Then the winner: more known bugs found first, then fewer false findings, then mo
           JSON.stringify(verdictSchema),
         ],
         fixture.repo,
-        `# Change\n\n${fixture.summary}\n\n# Known bugs\n\n${bugs}\n\n# Report X\n\n${X.report}\n\n# Report Y\n\n${Y.report}`,
+        `# Change\n\n${fixture.summary}\n\n${fixture.claim ? `# Claim the reviewers checked\n\n${fixture.claim}\n\n` : ''}# Known bugs\n\n${bugs}\n\n# Report X\n\n${X.report}\n\n# Report Y\n\n${Y.report}`,
       );
       await writeFile(
         file,
