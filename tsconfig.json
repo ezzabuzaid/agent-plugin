@@ -53,6 +53,9 @@
     },
     {
       "path": "./hooks/memory-sync"
+    },
+    {
+      "path": "./tools/claude-repo-move"
     }
   ]
 }
