@@ -27,7 +27,13 @@ async function handbackReport(message) {
     problems.push(
       `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`
     );
-  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
+  const paths = [
+    ...message.matchAll(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/g)
+  ].map((match) => match[0]);
+  const labelled = message.match(
+    /^Report:\s*((?:~|\/)[^\s`'")\]]+\.md)\b/m
+  )?.[1];
+  const path = labelled ?? paths.at(-1);
   const report = path ? await readText(expandHome(path)) : void 0;
   if (report === void 0)
     problems.push(

@@ -499,3 +499,38 @@ test('the bundled reviewer check-report prints the hand-back', async () => {
     new RegExp(`^Report: ${report}$`, 'm'),
   );
 });
+
+test('a reviewer hand-back that names another .md file is judged by the report after "Report:", else by the last path', async (t) => {
+  await test.each(
+    [
+      [
+        'the other file first',
+        (other: string, report: string) =>
+          `Verdict: incorrect. The rule in ${other} applies.\nReport: ${report}`,
+      ],
+      [
+        'no Report: label, the other file first',
+        (other: string, report: string) =>
+          `Verdict: incorrect. The rule in ${other} applies; the review is ${report}`,
+      ],
+      [
+        'the other file last',
+        (other: string, report: string) =>
+          `Verdict: incorrect.\nReport: ${report}\nThe rule is in ${other}.`,
+      ],
+    ] as const,
+    ([name, message]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('reviewer-');
+        const repo = await repoWithSource(folder.path);
+        const report = join(folder.path, 'review.md');
+        await writeFile(report, goodReport(repo));
+        const other = join(folder.path, 'NOTES.md');
+        await writeFile(other, '# Notes\n');
+
+        const output = await handback(folder.path, message(other, report));
+
+        assert.notEqual(decision(output), 'deny', reason(output));
+      }),
+  );
+});
