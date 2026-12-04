@@ -138,7 +138,7 @@ test('in the band view, a click shows one line above the prompt and Dismiss clea
   await ui.press({ key: 'tickets', link: { href: HREF } });
   const row = await $.ui.mount(band);
   expect((await row.find({ type: 'Text', text: /#7194/ }))?.text).toBe(
-    `#7194 ${TICKET.title} · open · waiting `,
+    `#7194 · open · waiting · ${TICKET.title} `,
   );
 
   await row.press({ key: 'dismiss-ticket' });
@@ -316,7 +316,7 @@ test('before any /ticket-view, a click shows the ticket in the band above the pr
   await ui.press({ key: 'tickets', link: { href: HREF } });
   const row = await $.ui.mount(band);
   expect((await row.find({ type: 'Text', text: /#7194/ }))?.text).toBe(
-    `#7194 ${TICKET.title} · open · waiting `,
+    `#7194 · open · waiting · ${TICKET.title} `,
   );
   await row.unmount();
   await ui.unmount();
@@ -370,5 +370,31 @@ test('each kind of condition shows its own line', async ($, on) => {
     'waits: decision: Ship it?',
   ]);
   await shown.unmount();
+  await ui.unmount();
+});
+
+test('the band keeps a long title whole and its status before it, for the terminal to cut at the line end', async ($, on) => {
+  const title = `${'claude-pool: #forward and #askProfile repeat the upstream send '.repeat(3)}end`;
+  on('process.run', () => ({
+    value: {
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+      exitCode: 0,
+      stdout: JSON.stringify({ ...TICKET, title }),
+      stderr: '',
+    },
+  }));
+  on('command.register', () => ({ value: { command: 'ticket-view' } }));
+  on('store.get', () => ({ value: 'band' }));
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true });
+
+  const ui = await $.ui.mount(reply('See #7194.'));
+  await ui.press({ key: 'tickets', link: { href: HREF } });
+  const row = await $.ui.mount(band);
+  expect((await row.find({ type: 'Text', text: /#7194/ }))?.text).toBe(
+    `#7194 · open · waiting · ${title} `,
+  );
+  await row.unmount();
   await ui.unmount();
 });

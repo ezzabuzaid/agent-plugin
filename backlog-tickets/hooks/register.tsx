@@ -165,7 +165,8 @@ function bandLine(current: Shown): string {
   if (current.state === 'loading') return `#${current.id} loading…`;
   if (current.state === 'failed') return `#${current.id}: ${current.reason}`;
   const { ticket } = current;
-  return `#${ticket.id} ${ticket.title.slice(0, 80)} · ${ticket.status} · ${ticket.readiness}`;
+  // Status first: the terminal cuts the line's end (wrap="truncate"), so only the title shortens.
+  return `#${ticket.id} · ${ticket.status} · ${ticket.readiness} · ${ticket.title}`;
 }
 
 export const register: Register = (on) => {
