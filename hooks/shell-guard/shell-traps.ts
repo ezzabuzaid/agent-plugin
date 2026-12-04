@@ -835,6 +835,63 @@ function pgrepWatcher(command: string): string | null {
 const KILL_BY_PATTERN =
   "Blocked: this kill picks targets by a pattern, so it can hit other sessions' runs and any shell holding that text. List them with `pgrep -fl <pattern>`, then run `kill <pids you started>` in its own call (for children of your own PID use `pgrep -P <pid>`).";
 
+// `timeout -s KILL` signals its own process group, but nx starts a task's
+// test runner in a process group of its own, so the KILL leaves the test running
+// as an orphan: a 4.5-hour case on 2026-11-28, reproduced on 2026-12-04 with
+// `gtimeout -s KILL 15 npx nx run write-test-skill:test`. The default TERM
+// reaches nx, which stops its tasks (probed the same day). #7217.
+const KILL_TIMEOUT =
+  'Blocked: `timeout -s KILL` around nx leaves its test running: nx starts the test runner in a process group of its own, which the KILL never reaches, so it runs on as an orphan. Use the default signal (`gtimeout 900 npx nx run …`): nx stops its tasks on TERM. Add `-k 30` to kill what is left 30 s after the TERM.';
+// Programs that run nx for a command: `npx nx …`, `pnpm nx …`.
+const NX_LAUNCHERS = ['npx', 'pnpm', 'pnpx', 'yarn', 'bunx'];
+const KILL_SIGNAL = /^(?:SIG)?KILL$|^9$/;
+
+// True when the words in front of a program hold a timeout that sends KILL.
+function killTimeoutIn(words: string[]): boolean {
+  const at = words.findIndex((word) =>
+    /^g?timeout$/.test(word.split('/').at(-1) ?? ''),
+  );
+  if (at < 0) return false;
+  for (let i = at + 1; i < words.length && words[i]!.startsWith('-'); i += 1) {
+    const word = words[i]!;
+    if (word === '-s' || word === '--signal') {
+      if (KILL_SIGNAL.test(words[i + 1] ?? '')) return true;
+      i += 1;
+    } else if (word.startsWith('--signal='))
+      return KILL_SIGNAL.test(word.slice('--signal='.length));
+    else if (word.startsWith('-s') && KILL_SIGNAL.test(word.slice(2)))
+      return true;
+    else if (word === '-k' || word === '--kill-after') i += 1;
+  }
+  return false;
+}
+
+// Offsets where nx starts: `nx …` itself or a launcher running it (`npx nx …`).
+function nxStarts(text: string): number[] {
+  const throughLaunchers = NX_LAUNCHERS.flatMap((launcher) =>
+    commandPositions(text, launcher).filter((at) => {
+      const firstArgument = shellWords(simpleCommand(text, at))
+        .slice(1)
+        .map(unquote)
+        .find((word) => !word.startsWith('-'));
+      return firstArgument === 'nx';
+    }),
+  );
+  return [...commandPositions(text, 'nx'), ...throughLaunchers];
+}
+
+function killTimeoutAroundRunner(command: string): string | null {
+  const text = withoutDataHeredocs(command);
+  if (!text.includes('timeout')) return null;
+  for (const at of nxStarts(text)) {
+    let start = at;
+    while (start > 0 && !/[;&|(\n`]/.test(text[start - 1]!)) start -= 1;
+    const words = shellWords(text.slice(start, at)).map(unquote);
+    if (killTimeoutIn(words)) return KILL_TIMEOUT;
+  }
+  return null;
+}
+
 // kill -0 and kill -s 0 are probes.
 function killProbe(words: string[]): boolean {
   const [first, second] = words.slice(1).map(unquote);
@@ -1876,7 +1933,7 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
     const reason = check(command, cwd);
     if (reason) return reason;
   }
-  if (tool !== 'Bash') return null;
+  if (tool !== 'Bash') return killTimeoutAroundRunner(command);
   const inBash = [
     pipedWatch,
     gatedOnPipedRun,
@@ -1890,5 +1947,6 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
     const reason = check(command);
     if (reason) return reason;
   }
-  return null;
+  // Last, so a more specific refusal of the same command speaks first.
+  return killTimeoutAroundRunner(command);
 }
