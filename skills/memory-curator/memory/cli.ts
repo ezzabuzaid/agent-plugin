@@ -23,7 +23,6 @@ const ctx: CommandContext = {
   store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
   cache: {
     vectors: join(CACHE_DIR, 'memory-vectors.ndjson'),
-    fastembed: join(CACHE_DIR, 'fastembed'),
     transformers: join(CACHE_DIR, 'transformers'),
   },
 };

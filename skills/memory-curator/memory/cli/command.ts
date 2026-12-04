@@ -14,7 +14,6 @@ export interface CommandContext {
   store: ClaudeCodeStore;
   cache: {
     vectors: string;
-    fastembed: string;
     transformers: string;
   };
 }
