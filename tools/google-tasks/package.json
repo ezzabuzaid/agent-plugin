@@ -7,9 +7,9 @@
     "google-tasks": "./src/cli.ts"
   },
   "dependencies": {
-    "@eltjs/elt": "0.13.39",
-    "@eltjs/elt-sqlite": "0.13.39",
-    "@eltjs/vectorizer": "0.13.39",
+    "@eltjs/elt": "0.13.41",
+    "@eltjs/elt-sqlite": "0.13.41",
+    "@eltjs/vectorizer": "0.13.41",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "@zukhruf/retrieval": "^0.8.349",
     "@zukhruf/sqlite-open": "^0.8.349",
