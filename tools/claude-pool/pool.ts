@@ -16,7 +16,7 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { Lock } from '@zukhruf/async';
+import { Backoff, Lock } from '@zukhruf/async';
 import { atomicWrite } from '@zukhruf/fs';
 import { createRequestLogger } from 'evlog';
 import pMemoize from 'p-memoize';
@@ -64,6 +64,11 @@ export interface PoolOptions {
    * 2.1.332), so the stop must end well inside that window. The LaunchAgent's ExitTimeOut must exceed it.
    */
   stopGrace: number;
+  /**
+   * How long a request keeps sending again to an upstream it could not connect to, in ms, before the client gets the
+   * 502; `serve` passes connectRetryLimit.
+   */
+  connectRetryLimit: number;
 }
 
 export interface PoolHandle extends AsyncDisposable {
@@ -99,6 +104,14 @@ interface Pin {
   alias: string;
   lastUsed: number;
 }
+
+/**
+ * What one upstream send came to: an answer, or a failure on a socket that never connected, so no byte of the request
+ * reached the upstream and sending it again cannot charge or act twice. Any other failure rejects.
+ */
+type Forwarded =
+  | { kind: 'answered'; response: IncomingMessage }
+  | { kind: 'unconnected'; error: Error };
 
 interface BufferedResponse {
   status: number;
@@ -222,6 +235,19 @@ const upstreamAgentOptions = {
   timeout: 5_000,
   autoSelectFamilyAttemptTimeout: connectAttemptTimeout,
 } as const;
+/**
+ * A request whose connect fails is sent again for this long (ms), since no byte of it reached the upstream. Measured
+ * network drops lasted seconds to about 4 minutes (#6970: 67 EHOSTUNREACH 502s in 4 minutes killed two subagents);
+ * 60 s rides out a blip and still lets the client see an outage.
+ */
+export const connectRetryLimit = 60_000;
+/** 250 ms after the first failed connect, then doubling up to 4 s, so a long drop costs few connects. */
+const connectRetryBackoff = new Backoff({
+  initial: 250,
+  multiplier: 2,
+  max: 4_000,
+  jitter: { kind: 'none' },
+});
 
 const hopByHop = new Set([
   'connection',
@@ -867,7 +893,10 @@ class Pool implements Disposable {
     attempt.reset = new Date(until).toISOString();
   }
 
-  /** One upstream call, recorded on the request's trail. */
+  /**
+   * One upstream call on one account, recorded on the request's trail. A send that never connected goes again, on the
+   * same account, after a doubling wait, until connectRetryLimit; each send is an attempt on the trail.
+   */
   async #send(
     trail: Trail,
     account: string | undefined,
@@ -876,39 +905,57 @@ class Pool implements Disposable {
     authorization: string | undefined,
     signal: AbortSignal,
   ): Promise<{ response: IncomingMessage; attempt: Attempt }> {
-    const sentAt = this.#options.now();
     const accountField = account === undefined ? {} : { account };
-    try {
-      const response = await this.#forward(
-        request,
-        body,
-        authorization,
-        signal,
+    const failed = (error: unknown): Attempt => ({
+      ...accountField,
+      outcome: signal.aborted ? 'aborted' : 'upstream-error',
+      error: messageOf(error),
+    });
+    // The real clock, as the waits are real timers.
+    const giveUpAt = performance.now() + this.#options.connectRetryLimit;
+    for (let retries = 0; ; retries += 1) {
+      const sentAt = this.#options.now();
+      let forwarded: Forwarded;
+      try {
+        forwarded = await this.#forward(request, body, authorization, signal);
+      } catch (error) {
+        trail.attempts.push(failed(error));
+        throw error;
+      }
+      if (forwarded.kind === 'answered') {
+        const { response } = forwarded;
+        const attempt: Attempt = {
+          ...accountField,
+          outcome: outcomeOf(response),
+          status: response.statusCode ?? 0,
+          firstByteMs: this.#options.now() - sentAt,
+        };
+        trail.attempts.push(attempt);
+        return { response, attempt };
+      }
+      trail.attempts.push(failed(forwarded.error));
+      const wait = connectRetryBackoff.duration(retries);
+      if (signal.aborted || performance.now() + wait > giveUpAt) {
+        throw forwarded.error;
+      }
+      this.#log(
+        `upstream: connect failed (${messageOf(forwarded.error)}), retry ${retries + 1} in ${wait} ms`,
       );
-      const attempt: Attempt = {
-        ...accountField,
-        outcome: outcomeOf(response),
-        status: response.statusCode ?? 0,
-        firstByteMs: this.#options.now() - sentAt,
-      };
-      trail.attempts.push(attempt);
-      return { response, attempt };
-    } catch (error) {
-      trail.attempts.push({
-        ...accountField,
-        outcome: signal.aborted ? 'aborted' : 'upstream-error',
-        error: messageOf(error),
-      });
-      throw error;
+      // Rejects when the client leaves, which ends the request with no answer.
+      await delay(wait, undefined, { signal });
     }
   }
 
+  /**
+   * One send. It is `unconnected` only when it failed while the socket the agent gave it was still connecting; a
+   * kept-alive socket was connected before, so its failure rejects, as does one before any socket or after the connect.
+   */
   #forward(
     request: IncomingMessage,
     body: Buffer,
     authorization: string | undefined,
     signal: AbortSignal,
-  ): Promise<IncomingMessage> {
+  ): Promise<Forwarded> {
     const url = new URL(
       request.url ?? '/',
       this.#config.upstream ?? defaultUpstream,
@@ -927,14 +974,30 @@ class Pool implements Disposable {
         ? [httpsRequest, this.#httpsAgent]
         : [httpRequest, this.#httpAgent];
     // No timeout: an answer streams for as long as the model writes. The signal ends it when the client leaves.
-    const { promise, resolve, reject } =
-      Promise.withResolvers<IncomingMessage>();
+    const { promise, resolve, reject } = Promise.withResolvers<Forwarded>();
+    let socket: 'none' | 'connecting' | 'connected' = 'none';
     const outgoing = send(
       url,
       { method: request.method, headers, signal, agent },
-      resolve,
+      (response) => resolve({ kind: 'answered', response }),
     );
-    outgoing.on('error', reject);
+    outgoing.once('socket', (given) => {
+      if (given.connecting) {
+        socket = 'connecting';
+        given.once('connect', () => {
+          socket = 'connected';
+        });
+      } else {
+        socket = 'connected';
+      }
+    });
+    outgoing.on('error', (error) => {
+      if (socket === 'connecting') {
+        resolve({ kind: 'unconnected', error });
+      } else {
+        reject(error);
+      }
+    });
     outgoing.end(body);
     return promise;
   }
@@ -983,14 +1046,17 @@ class Pool implements Disposable {
     try {
       await this.#route(request, client, trail, abort.signal);
     } catch (error) {
+      // A client that left reads no answer, and its leaving is no error.
       if (!abort.signal.aborted) {
         event.error(Error.isError(error) ? error : new Error(String(error)));
-      }
-      if (client.headersSent) {
-        client.destroy();
-      } else {
-        client.writeHead(502, { 'content-type': 'text/plain' });
-        client.end(`claude-pool: upstream unreachable (${messageOf(error)})\n`);
+        if (client.headersSent) {
+          client.destroy();
+        } else {
+          client.writeHead(502, { 'content-type': 'text/plain' });
+          client.end(
+            `claude-pool: upstream unreachable (${messageOf(error)})\n`,
+          );
+        }
       }
     } finally {
       event.set({

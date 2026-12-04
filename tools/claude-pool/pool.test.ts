@@ -25,6 +25,7 @@ import {
 import {
   type Credential,
   type PoolStatus,
+  connectRetryLimit,
   startPool,
   poolStatus as statusSchema,
 } from './pool.ts';
@@ -53,6 +54,7 @@ const profilePath = '/api/oauth/profile';
 async function fakeAnthropic(
   answer: Answer,
   logins: ReadonlyMap<string, string> = new Map(),
+  endpoint = new TcpEndpoint(),
 ) {
   const seen: Seen[] = [];
   const server = await new HttpServer(
@@ -88,7 +90,7 @@ async function fakeAnthropic(
       }
       await answer(record, response);
     },
-  ).serve(new TcpEndpoint());
+  ).serve(endpoint);
   const isLookup = (record: Seen) =>
     record.method === 'GET' && record.path === profilePath;
   return Object.assign(server, {
@@ -198,6 +200,10 @@ async function startTestPool(setup: {
   directory?: string;
   /** How long close() waits for requests in flight; short here, so a test that leaves a stream open still ends fast. */
   stopGrace?: number;
+  /** How long a request whose connect fails is sent again; production's limit unless a test needs it shorter. */
+  connectRetryLimit?: number;
+  /** Sees each log line as the pool logs it, after it is collected, so a test can act at that exact point. */
+  onLog?: (line: string) => void;
 }) {
   await using resources = new AsyncDisposableStack();
   const directory =
@@ -222,8 +228,12 @@ async function startTestPool(setup: {
         configPath,
         now: setup.now,
         drain: routedDrain,
-        log: (line) => logLines.push(line),
+        log: (line) => {
+          logLines.push(line);
+          setup.onLog?.(line);
+        },
         stopGrace: setup.stopGrace ?? 200,
+        connectRetryLimit: setup.connectRetryLimit ?? connectRetryLimit,
         tokens: {
           async read(entry) {
             setup.reads?.push(entry.alias);
@@ -1751,7 +1761,7 @@ test('a config file that stops parsing leaves the pool routing on the accounts i
   assert.deepEqual(upstream.tokens(), ['Bearer token-a', 'Bearer token-b']);
 });
 
-test('an upstream that drops the connection before answering gives the client a 502', async () => {
+test('an upstream that drops a connection after it read the request gets it once, and the client gets a 502', async () => {
   await using upstream = await fakeAnthropic((_seen, response) => {
     response.socket?.destroy();
   });
@@ -1766,6 +1776,36 @@ test('an upstream that drops the connection before answering gives the client a 
 
   assert.equal(response.status, 502);
   assert.match(await response.text(), /upstream unreachable/);
+  assert.equal(upstream.seen.length, 1);
+});
+
+test('a kept-alive connection the upstream drops is not sent on again, since the request may have reached it', async () => {
+  const now = Date.now();
+  await using upstream = await fakeAnthropic((seen, response) => {
+    if (seen.body.includes('"first"')) {
+      allowed(response, 'first', { sevenDay: now + day, fiveHour: now + hour });
+    } else {
+      response.socket?.destroy();
+    }
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: () => now,
+  });
+  const first = await message(
+    pool.origin,
+    'token-a',
+    session1,
+    '{"first":true}',
+  );
+  assert.equal(await first.text(), 'first');
+
+  const second = await message(pool.origin, 'token-a', session1);
+
+  assert.equal(second.status, 502);
+  assert.equal(upstream.seen.length, 2);
 });
 
 test('an account whose token cannot be read at start is broken, and the others serve', async () => {
@@ -2204,13 +2244,7 @@ test('a menu exclude moves the account out of the rotation', async () => {
 test('the menu says the pool is down when nothing answers on its port', async () => {
   await using directory = await new TemporaryFiles().directory('claude-pool-');
   const configPath = join(directory.path, 'accounts.json');
-  let port: number;
-  {
-    await using closed = await new HttpServer(
-      (_request: IncomingMessage, response: ServerResponse) => response.end(),
-    ).serve(new TcpEndpoint());
-    port = Number(new URL(closed.origin).port);
-  }
+  const port = await closedPort();
   await writeFile(
     configPath,
     JSON.stringify({ port, rotation: [keychainEntry('a')], excluded: [] }),
@@ -2336,22 +2370,109 @@ test('an upstream that drops the connection is logged as a 502 with its error me
   assert.equal(event!.clientLeft, false);
 });
 
-test('an upstream that refuses the connection is a 502 whose attempt names the connect error', async (t) => {
-  const listener = await new HttpServer((_request, response) => {
-    response.end();
-  }).serve(new TcpEndpoint());
-  const upstream = new URL(listener.origin);
-  await listener[Symbol.asyncDispose]();
-  // localhost often resolves to 127.0.0.1 and ::1; Node then tries both and fails with an AggregateError of no message.
-  upstream.hostname = 'localhost';
+/** A port nothing listens on: a server took it and closed, so a connect to it is refused. */
+async function closedPort(): Promise<number> {
+  await using listener = await new HttpServer(
+    (_request: IncomingMessage, response: ServerResponse) => response.end(),
+  ).serve(new TcpEndpoint());
+  return Number(new URL(listener.origin).port);
+}
+
+const refusedAttempts = z.array(
+  z.strictObject({
+    account: z.literal('a'),
+    outcome: z.literal('upstream-error'),
+    error: z.string(),
+  }),
+);
+
+test(
+  'an upstream that keeps refusing the connection is a 502 once the retry limit passed, and each refused attempt names the connect error',
+  { timeout: 10_000 },
+  async (t) => {
+    const upstream = new URL(`http://localhost:${await closedPort()}`);
+    // localhost often resolves to 127.0.0.1 and ::1; Node then tries both and fails with an AggregateError of no message.
+    await using pool = await startTestPool({
+      upstream: upstream.origin,
+      rotation: [keychainEntry('a')],
+      tokens: new Map([['a', setupToken('token-a')]]),
+      now: Date.now,
+      connectRetryLimit: 1_000,
+    });
+
+    // The test's signal: a pool that never gives up still ends the request when the test times out.
+    const response = await message(
+      pool.origin,
+      'token-a',
+      session1,
+      undefined,
+      t.signal,
+    );
+    const body = await response.text();
+    const [event] = await waitFor(
+      () => {
+        assert.equal(pool.events.length, 1);
+        return pool.events;
+      },
+      { signal: t.signal },
+    );
+
+    assert.equal(response.status, 502);
+    const attempts = refusedAttempts.parse(event!.attempts);
+    assert.ok(attempts.length >= 2, `${attempts.length} attempt(s)`);
+    for (const attempt of attempts) {
+      assert.match(
+        attempt.error,
+        new RegExp(`ECONNREFUSED \\S+:${upstream.port}`),
+      );
+    }
+    assert.equal(
+      body,
+      `claude-pool: upstream unreachable (${attempts.at(-1)!.error})\n`,
+    );
+    assert.deepEqual(
+      pool.logLines.filter((line) => line.startsWith('upstream: ')),
+      attempts
+        .slice(0, -1)
+        .map(
+          ({ error }, retry) =>
+            `upstream: connect failed (${error}), retry ${retry + 1} in ${250 * 2 ** retry} ms`,
+        ),
+    );
+  },
+);
+
+test('an upstream that refuses connections and then accepts gets the request once, and its answer reaches the client', async (t) => {
+  const now = Date.now();
+  const port = await closedPort();
   await using pool = await startTestPool({
-    upstream: upstream.origin,
+    upstream: `http://127.0.0.1:${port}`,
     rotation: [keychainEntry('a')],
     tokens: new Map([['a', setupToken('token-a')]]),
-    now: Date.now,
+    now: () => now,
   });
 
-  const response = await message(pool.origin, 'token-a', session1);
+  const pending = message(pool.origin, 'token-a', session1);
+  // The upstream starts listening once the pool has had a connect refused and waits to try again.
+  await waitFor(
+    () =>
+      assert.ok(
+        pool.logLines.some((line) =>
+          line.startsWith('upstream: connect failed ('),
+        ),
+      ),
+    { signal: t.signal },
+  );
+  await using upstream = await fakeAnthropic(
+    (_seen, response) =>
+      allowed(response, 'from a', {
+        sevenDay: now + day,
+        fiveHour: now + hour,
+      }),
+    new Map(),
+    new TcpEndpoint({ port }),
+  );
+  const response = await pending;
   const body = await response.text();
   const [event] = await waitFor(
     () => {
@@ -2361,23 +2482,61 @@ test('an upstream that refuses the connection is a 502 whose attempt names the c
     { signal: t.signal },
   );
 
-  assert.equal(response.status, 502);
-  const [attempt] = z
-    .array(
-      z.strictObject({
-        account: z.string(),
-        outcome: z.string(),
-        error: z.string(),
-      }),
-    )
-    .length(1)
-    .parse(event!.attempts);
-  assert.equal(attempt!.outcome, 'upstream-error');
-  assert.match(
-    attempt!.error,
-    new RegExp(`ECONNREFUSED \\S+:${upstream.port}`),
+  assert.equal(response.status, 200);
+  assert.equal(body, 'from a');
+  assert.equal(upstream.seen.length, 1);
+  const attempts = z.array(z.unknown()).min(2).parse(event!.attempts);
+  assert.deepEqual(attempts.at(-1), {
+    account: 'a',
+    outcome: 'ok',
+    status: 200,
+    firstByteMs: 0,
+  });
+  for (const attempt of refusedAttempts.parse(attempts.slice(0, -1))) {
+    assert.match(attempt.error, new RegExp(`ECONNREFUSED \\S+:${port}`));
+  }
+  assert.equal(event!.answeredBy, 'a');
+});
+
+test('a client that leaves while the pool waits to connect again ends the request: no more attempts, and no answer written', async (t) => {
+  const abort = new AbortController();
+  const port = await closedPort();
+  await using pool = await startTestPool({
+    upstream: `http://127.0.0.1:${port}`,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+    // The pool logs each wait just before it starts it, so the client leaves inside the first wait.
+    onLog: (line) => {
+      if (line.startsWith('upstream: connect failed (')) abort.abort();
+    },
+  });
+
+  const pending = message(
+    pool.origin,
+    'token-a',
+    session1,
+    undefined,
+    abort.signal,
   );
-  assert.equal(body, `claude-pool: upstream unreachable (${attempt!.error})\n`);
+  await assert.rejects(pending, { name: 'AbortError' });
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 1);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+
+  assert.equal(event!.clientLeft, true);
+  assert.equal(event!.status, undefined);
+  assert.equal(event!.level, 'info');
+  const outcomes = z
+    .array(z.object({ outcome: z.string() }))
+    .min(1)
+    .parse(event!.attempts)
+    .map(({ outcome }) => outcome);
+  assert.deepEqual(new Set(outcomes), new Set(['upstream-error']));
 });
 
 test("the pool's upstream requests, its profile lookup too, keep their sockets alive and give each address 2.5 s to connect", async () => {
