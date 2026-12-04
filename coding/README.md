@@ -172,7 +172,9 @@ the Nx project for the plugin's named agents, in two roles:
   Ezz's memories (`researcher-handback-evidence`). A second hand-back in the same turn goes through. A run does not always get the SubagentHandback tool (in `claude -p` with `dontAsk`, project-only settings or a Haiku main thread it ended with plain text), so the same checks also run on every SubagentStop (`researcher-report-evidence`): their feedback makes the agent continue once, and a turn that already handed back is left to the hand-back check.
 - **A script the agent runs** (capability: the agent chooses when, to see the state of its work).
   `subagents/bundle/researcher/check-report.mjs <report>` lists what the report lacks, by the same report checks
-  the hand-back runs, so the agent fixes them while it works. The agent finds it at
+  the hand-back runs, so the agent fixes them while it works. When the report passes, it prints the hand-back
+  built from the report (the verdict, the `unproven` items and gap candidates that fit, the counts by proof
+  level, the path), cut to 300 words; the agent hands that back as it is, so it no longer overruns the limit. The agent finds it at
   `${CLAUDE_PLUGIN_ROOT}/subagents/bundle/researcher/check-report.mjs`, which Claude Code fills in inside a
   plugin agent's prompt.
 
@@ -181,16 +183,27 @@ A plugin agent's own frontmatter `hooks:` do not run, so they are not used. `bun
 (the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`; a test fails
 when the bundle is stale.
 
+## house-rules skill
+
+[`skills/house-rules`](./skills/house-rules) holds Ezz's 13 coding house rules (Rule of Three, Stable
+Dependencies, illegal states, EAFP, checks over prose, no taglines, UX/DX/AX, self-contained tests, no
+backward compatibility, newest stable release, his own packages first, maintained tools first, modern
+Node and TypeScript), each with why, when a change breaks it and when it does not, and one file per rule
+in `rules/` with an Incorrect/Correct pair and a look-alike that is fine. It is portable: it names no
+local path and needs no CLAUDE.md. Agents preload it with `skills: [coding:house-rules]` (coding:reviewer
+does). The rule text also stays in Ezz's `~/.claude/CLAUDE.md` (his ruling, 2026-12-04).
+
 ## reviewer agent
 
 [`agents/reviewer.md`](./agents/reviewer.md) (`coding:reviewer`) judges one change (a commit, a diff,
 a plan step) or one claim (a fix works, data or a doc matches its source) against its standard. It
 finds candidates from fixed angles (the diff line by line, deleted guards, callers, the repo's and
-Ezz's rules), checks each one fresh, and votes CONFIRMED (a quoted line and a triggering input) or
+Ezz's rules, the latter from the preloaded [`house-rules`](./skills/house-rules) skill), checks each one
+fresh, drops the noise kinds its text lists, and votes CONFIRMED (a quoted line and a triggering input) or
 PLAUSIBLE (real mechanism, uncertain trigger, with what would confirm it). It writes a report with a
 verdict line and findings in the shape of the built-in `/code-review` (file:line, failure scenario,
-severity important / pre_existing / nit) to `~/.claude/scratch/review/<slug>.md`, and hands back at
-most 300 words. It never fixes and never changes a repo. Not for grading, doc or design critique.
+severity important / pre_existing / nit) to `~/.claude/scratch/review/<slug>.md`, and hands back the
+text its check-report prints. It never fixes and never changes a repo. Not for grading, doc or design critique.
 The sourcing (163 November review runs), the prior art and the approved contract are in the study
 repo (`research/reviewer-agent-*.md`).
 
@@ -207,7 +220,11 @@ hook also runs before every Bash call, and returns at once for other agents):
   finding's quoted line is not at its file:line, or a PLAUSIBLE finding says nothing that would
   confirm it.
 - **A script the agent runs.** `subagents/bundle/reviewer/check-report.mjs <report>` lists what the
-  report lacks, by the same report checks.
+  report lacks, by the same report checks. When the report passes, it prints the hand-back built from
+  the report (the verdict, the important findings that fit, the counts, the path), cut to 300 words.
+
+The hand-back hook judges the report named after `Report:`, else the last `.md` path, so a hand-back
+that mentions another file first (such as `~/.claude/CLAUDE.md`) is not judged by that file.
 
 ## Install
 
