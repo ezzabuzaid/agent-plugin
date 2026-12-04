@@ -365,6 +365,26 @@ test('denies BSD sed -i with no suffix argument, and allows it with one or on an
   assertAllowed(`find . -name sed -i 's/a/b/'`);
 });
 
+// #7217: nx starts a test runner in its own process group, so a KILL from
+// timeout leaves it running (reproduced 2026-12-04); a TERM reaches it. Only nx
+// is proven, so a plain npm or npx call is left alone.
+test('denies a KILL timeout around nx, and allows the default TERM, another program or a plain npm call', () => {
+  const kill = /timeout -s KILL` around nx leaves its test running/;
+  assertDenied('gtimeout -s KILL 900 npx nx run p:test', kill);
+  assertDenied('timeout -s 9 600 nx run-many -t test', kill);
+  assertDenied(
+    'gtimeout --signal=KILL 300 env FOO=1 npx nx affected -t test',
+    kill,
+  );
+  assertDenied('cd /tmp/x && gtimeout -sKILL 60 pnpm nx run p:test', kill);
+  assertAllowed('gtimeout 900 npx nx run p:test');
+  assertAllowed('gtimeout -k 30 900 npx nx run p:test');
+  assertAllowed('gtimeout -s TERM 60 npx nx run p:test');
+  assertAllowed('gtimeout -s KILL 30 docker ps');
+  assertAllowed('gtimeout -s KILL 30 npm view @zukhruf/pool version');
+  assertAllowed('gtimeout -s KILL 60 npx vitest run');
+});
+
 test('denies a kill that picks targets by a pattern, and allows one that names them', () => {
   const pattern = /this kill picks targets by a pattern/;
   assertDenied('kill $(pgrep -f "node --test")', pattern);
