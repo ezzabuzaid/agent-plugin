@@ -6,23 +6,23 @@ google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-
 
 ## C4: the OpenRouter embedding model and the keywords-only warning of a search
 
-Source: agent-backlog `apps/cli/src/search/openrouter-embedding-model.ts` and agent-backlog `apps/cli/src/search/keywords-only-warning.ts`. Copy: `tools/google-tasks/src/search/openrouter-embedding-model.ts` and `tools/google-tasks/src/search/keywords-only-warning.ts`.
+Source: agent-backlog `packages/search/src/openrouter-embedding-model.ts` and agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `tools/google-tasks/src/search/openrouter-embedding-model.ts` and `tools/google-tasks/src/search/keywords-only-warning.ts`.
 
 The same parts: `openRouterApiKey` (`OPENROUTER_API_KEY`, else the macOS Keychain item of service `openrouter` and account `agent-backlog`), `openRouterEmbeddingModel` (Qwen3-Embedding-8B on DeepInfra alone at 1024 dimensions, requests of at most 72,000 characters, a refused request halved), and `KeywordsOnlyWarning`. The different parts: the import of `EMBEDDING_DIMENSIONS`, the command that `OpenRouterKeyMissingError` names (`--similar` in agent-backlog, `similar` in the copy), and the `code` of the warning (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
 
 ## C5: the query side of a Qwen3 search
 
-agent-backlog `apps/cli/src/search/backlog-search.ts` and `tools/google-tasks/src/search/task-search.ts`.
+agent-backlog `packages/search/src/backlog-search.ts` and `tools/google-tasks/src/search/task-search.ts`.
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
 
 ## M4: the stand-in for Qwen3-Embedding on OpenRouter
 
-agent-backlog `apps/cli/src/search/backlog-search.test.ts` and `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. This entry moves with C4.
+agent-backlog `packages/search/src/backlog-search.test.ts` and `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. This entry moves with C4.
 
 ## M5: the OpenRouter embeddings endpoint and the routing tests of the model
 
-agent-backlog `apps/cli/src/search/openrouter-embedding-model.test.ts` and `tools/google-tasks/src/search/openrouter-embedding-model.test.ts`: `openRouterEmbeddings()`, `boundedEmbeddings(limit)` and `indexWaitingForVectors`, through `Msw` of `@zukhruf/testing/msw`. These tests need `@zukhruf/testing` with #6881, because the test runner of `@zukhruf/nx` runs them at the same time. The test of a task or item longer than every provider reads the `<name>_embeddings` and `<name>_passage_texts` tables of the vectorizer, the names since elt 0.13.32 (before: `<name>_chunk_vectors` and `<name>_chunk_texts`).
+agent-backlog `packages/search/src/openrouter-embedding-model.test.ts` and `tools/google-tasks/src/search/openrouter-embedding-model.test.ts`: `openRouterEmbeddings()`, `boundedEmbeddings(limit)` and `indexWaitingForVectors`, through `Msw` of `@zukhruf/testing/msw`. These tests need `@zukhruf/testing` with #6881, because the test runner of `@zukhruf/nx` runs them at the same time. The test of a task or item longer than every provider reads the `<name>_embeddings` and `<name>_passage_texts` tables of the vectorizer, the names since elt 0.13.32 (before: `<name>_chunk_vectors` and `<name>_chunk_texts`).
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
