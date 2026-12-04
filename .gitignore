@@ -2,6 +2,8 @@
 node_modules
 coding/.claude-plugin/types/
 coding/tsconfig.json
+backlog-tickets/.claude-plugin/types/
+backlog-tickets/tsconfig.json
 __pycache__
 skills/memory-curator/memory/.cache/
 node_modules/

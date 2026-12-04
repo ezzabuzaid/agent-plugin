@@ -7,6 +7,7 @@ A Claude Code plugin marketplace by [@ezzabuzaid](https://github.com/ezzabuzaid)
 ```
 /plugin marketplace add ezzabuzaid/agent-plugin
 /plugin install coding@ezzabuzaid
+/plugin install backlog-tickets@ezzabuzaid
 ```
 
 (Private clone? Use `git@github.com:ezzabuzaid/agent-plugin.git` in place of the shorthand.)
@@ -38,6 +39,14 @@ a Mac, through launchd, and the **rollover** skill and mod, which give a session
 93% context use: the agent writes a continuation, the mod runs `/clear` and the session resumes from
 it. See
 [coding/README.md](./coding/README.md).
+
+### backlog-tickets
+
+A mod that makes each ticket id like `#7194` in Claude's replies a link. A click runs
+`agent-backlog show <id> --json` and shows the ticket. `/ticket-view` picks where: `band` (one
+line above the prompt, the default), `pane` (beside the chat), `inline` (a card under the reply)
+or `full` (over the whole window, Esc closes it). Ids in code are left as they are. Needs
+`agent-backlog` on the PATH. Tests: `claude plugin test backlog-tickets`.
 
 ## Selecting the style
 
