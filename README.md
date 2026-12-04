@@ -68,6 +68,6 @@ Besides the plugins, this repository holds the tools that support coding agents 
 | `skills/` | Standalone skills | `~/.agents/skills/<name>` links here, and `~/.claude/skills/<name>` links to that |
 | `bin/` | Shell commands | `~/.local/bin/<name>` links here |
 
-Each tool and hook is an Nx project: `npx nx run <project>:typecheck` (it runs format and lint first) and `npx nx run <project>:test`. The tools and the hooks are npm workspaces and install at the root. A skill keeps its dependencies inside itself (`npm install --prefix <skill folder>`), and so do the `coding` plugin's packages, because the plugin cache holds `coding/` alone. Folders that `.nxignore` lists are not on the standard yet.
+Each tool and hook is an Nx project: `npx nx run <project>:typecheck` (it runs format and lint first) and `npx nx run <project>:test`. The tools and the hooks are npm workspaces and install at the root. A skill keeps its dependencies inside itself (`npm install --prefix <skill folder>`), and so do the `coding` plugin's packages, because the plugin cache holds `coding/` alone. Folders that `.nxignore` lists are not on the standard yet, except `backlog-tickets/`: a mod plugin has no `package.json`, and `claude plugin test backlog-tickets` runs its tests.
 
 A Claude hook runs on every tool call of every session: edit it in a copy, check it, then move the copy over the file in one `mv`.
