@@ -1,0 +1,6 @@
+{
+  "name": "backlog-tickets",
+  "version": "1.0.0",
+  "description": "Click a backlog ticket id like #7194 in a reply to read the ticket above the prompt, beside the chat, under the reply or over the whole window (/ticket-view)",
+  "types": "./types/index.d.ts"
+}
