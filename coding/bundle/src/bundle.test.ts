@@ -21,7 +21,7 @@ test('a written bundle is fresh, and a changed or missing bundle file is named s
   const entry = join(folder.path, 'main.ts');
   await writeFile(entry, "console.log('one');\n");
   const outfile = join(folder.path, 'dist/main.mjs');
-  const options = bundleOptions({ entry, outfile });
+  const options = bundleOptions({ root: folder.path, entry, outfile });
   await writeBundle(options);
 
   const fresh = await staleFiles(options);
@@ -46,7 +46,7 @@ test('a split bundle names a chunk the build no longer makes, and a rewrite remo
       "import { shared } from './shared.ts';\nconsole.log(shared);\n",
     );
   const outdir = join(folder.path, 'bundle');
-  const options = bundleOptions({ entries, outdir });
+  const options = bundleOptions({ root: folder.path, entries, outdir });
   await writeBundle(options);
   const left = join(outdir, 'chunks/old-chunk.mjs');
   await writeFile(left, '');
@@ -64,6 +64,30 @@ test('a split bundle names a chunk the build no longer makes, and a rewrite remo
   ]);
 });
 
+// #7199: esbuild writes each module's path as a comment relative to its
+// working folder, so a staleness check run from another folder saw a fresh
+// bundle as stale. The spec's root pins that folder.
+test('a bundle written from one folder is fresh when checked from another', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await mkdir(join(folder.path, 'src'));
+  const entry = join(folder.path, 'src/main.ts');
+  await writeFile(entry, "console.log('one');\n");
+  const outfile = join(folder.path, 'dist/main.mjs');
+  const spec = { root: folder.path, entry, outfile };
+  await writeBundle(bundleOptions(spec));
+  const elsewhere = join(folder.path, 'src');
+  const check = `import { bundleOptions, staleFiles } from ${JSON.stringify(new URL('bundle.ts', import.meta.url).pathname)};
+process.stdout.write(JSON.stringify(await staleFiles(bundleOptions(${JSON.stringify(spec)}))));`;
+
+  const { stdout } = await run(
+    process.execPath,
+    ['--input-type=module', '-e', check],
+    { cwd: elsewhere },
+  );
+
+  assert.deepEqual(JSON.parse(stdout), []);
+});
+
 test('a bundle with the require shim runs a CommonJS dependency that requires a Node built-in', async () => {
   await using folder = await new TemporaryFiles().directory('bundle-');
   await mkdir(join(folder.path, 'dep'));
@@ -78,7 +102,10 @@ test('a bundle with the require shim runs a CommonJS dependency that requires a 
   );
   const outfile = join(folder.path, 'alone/main.mjs');
   await writeBundle(
-    bundleOptions({ entry, outfile }, ['// Built by a test.', REQUIRE_SHIM]),
+    bundleOptions({ root: folder.path, entry, outfile }, [
+      '// Built by a test.',
+      REQUIRE_SHIM,
+    ]),
   );
 
   const { stdout } = await run(process.execPath, [outfile]);

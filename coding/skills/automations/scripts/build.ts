@@ -9,6 +9,7 @@ import {
 // yaml, plist and @xmldom/xmldom are CommonJS and require Node built-ins.
 export const options = bundleOptions(
   {
+    root: import.meta.dirname,
     entry: new URL('./automations.ts', import.meta.url).pathname,
     outfile: new URL('./dist/automations.mjs', import.meta.url).pathname,
   },

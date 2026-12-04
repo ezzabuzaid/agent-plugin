@@ -9,6 +9,7 @@ import {
 // yaml, inside @deepagents/experimental, is CommonJS and requires Node built-ins.
 export const options = bundleOptions(
   {
+    root: import.meta.dirname,
     entries: [
       'hook.ts',
       'researcher/check-report.ts',

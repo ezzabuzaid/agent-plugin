@@ -10,6 +10,7 @@ import {
 // built-ins.
 export const options = bundleOptions(
   {
+    root: import.meta.dirname,
     entry: new URL('./src/main.ts', import.meta.url).pathname,
     outfile: new URL('./dist/update-docs.mjs', import.meta.url).pathname,
   },
