@@ -209,13 +209,13 @@ function sandbox({
     return file;
   };
   // A session commit of several files, each { path: content }: returns the real result text and the full sha.
-  const commitFiles = (files) => {
+  const commitFiles = (files, message = 'session change') => {
     for (const [path, content] of Object.entries(files)) {
       mkdirSync(dirname(join(work, path)), { recursive: true });
       writeFileSync(join(work, path), content);
     }
     run(work, 'add', '-A');
-    const result = run(work, 'commit', '-m', 'session change');
+    const result = run(work, 'commit', '-m', message);
     return { result, sha: run(work, 'rev-parse', 'HEAD').trim() };
   };
   // A transcript of events, each one second after the last; subagent events go to <id>/subagents/agent-1.jsonl.
@@ -656,6 +656,81 @@ test('a review whose first line is not REVIEW <its sha> is open as unreadable, a
     ].join('\n'),
   );
   assert.equal(lastLine(r.stdout), 'Open: 2');
+});
+
+test('a commit that answers a review and changes only the records its STALE lines name is not listed as not reviewed', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — still names a.txt's old name\nSTALE: ${join(s.work, 'AGENTS.md')}:1 — says a.txt is optional\nSTALE: #5831 — still says to add a.txt\n`,
+  );
+  const fix = s.commitFiles(
+    { 'docs/guide.md': 'new name\n', 'AGENTS.md': 'a.txt is required\n' },
+    `docs: fix the stale records\n\nAnswers-review: ${c.sha}`,
+  );
+  s.push();
+  s.ledger([s.committed(c.sha), s.committed(fix.sha)]);
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — still names a.txt's old name`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: ${join(s.work, 'AGENTS.md')}:1 — says a.txt is optional`,
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: #5831 — still says to add a.txt`,
+      `  ${s.work} ${fix.sha.slice(0, 8)}: answers a review and changes only the records its STALE lines name`,
+    ].join('\n'),
+  );
+});
+
+test('a commit that names a review but changes a file no STALE line of it names is open as not reviewed, with that file', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.review(
+    c.sha,
+    `REVIEW ${c.sha}\nSTALE: docs/guide.md:3 — still names a.txt's old name\n`,
+  );
+  const fix = s.commitFiles(
+    { 'docs/guide.md': 'new name\n', 'b.txt': 'more work\n' },
+    `docs: fix the stale records\n\nAnswers-review: ${c.sha}`,
+  );
+  s.push();
+  s.ledger([s.committed(c.sha), s.committed(fix.sha)]);
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    [
+      `  CHECK ${s.work} ${c.sha.slice(0, 8)}: docs/guide.md:3 — still names a.txt's old name`,
+      `  OPEN ${s.work} ${fix.sha}: not reviewed for stale records: it answers ${c.sha.slice(0, 8)}, but changes b.txt, which no STALE line of that review names (run the record reviewer for this full sha, SKILL.md Finish)`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 1 To mark: 1');
+});
+
+test('a commit whose Answers-review names a review with no STALE line is open as not reviewed', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.reviewed(c.sha);
+  const fix = s.commitFiles(
+    { 'docs/guide.md': 'new name\n' },
+    `docs: fix\n\nAnswers-review: ${c.sha}`,
+  );
+  s.push();
+  s.ledger([s.committed(c.sha), s.committed(fix.sha)]);
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Stale records'),
+    `  OPEN ${s.work} ${fix.sha}: not reviewed for stale records: its Answers-review ${c.sha} names no review with STALE lines (run the record reviewer for this full sha, SKILL.md Finish)`,
+  );
 });
 
 const runLog = (s, id) =>

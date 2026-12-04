@@ -28,4 +28,4 @@ REVIEW <full sha>
 STALE: <path:line, or #id> — <what in it is now wrong, and what this commit made true instead>
 ```
 
-One line per stale record, most certain first, naming the exact record and the exact wrong statement; a line that names only an area ("memory", "docs") is worth nothing. With none, write `REVIEW <full sha>` and `none`. Write nothing anywhere else: you only read. Then return only the word `done`.
+One line per stale record, most certain first, naming the exact record and the exact wrong statement; a line that names only an area ("memory", "docs") is worth nothing. Start each line with the record's path as `git grep -n` prints it (relative to the reviewed commit's repo), as an absolute or `~/` path when it is outside that repo, or `#id` for a backlog item: close-check reads that first word to tell whether a later commit that names this review in an `Answers-review: <full sha>` trailer changed only the records you named (SKILL.md, Finish). With none, write `REVIEW <full sha>` and `none`. Write nothing anywhere else: you only read. Then return only the word `done`.
