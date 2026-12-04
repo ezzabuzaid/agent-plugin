@@ -4,7 +4,6 @@
 # them out of the graph, so a push that touches them runs no check that they
 # never had.
 coding/*
-backlog-tickets/
 !coding/bundle/
 !coding/subagents/
 !coding/skills/
@@ -25,3 +24,6 @@ hooks/*
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
+# A mod plugin is no Nx project: it has no package.json, and `claude plugin test <folder>`
+# runs its tests.
+backlog-tickets/

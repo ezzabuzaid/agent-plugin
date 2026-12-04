@@ -59,7 +59,7 @@ The choice persists per project and stays active until you pick another style.
 
 ## The hub of agent tools
 
-Besides the plugin, this repository holds the tools that support coding agents on Ezz's Mac (#6873). It is an Nx workspace on the monorepo standard of `@zukhruf/nx`.
+Besides the plugins, this repository holds the tools that support coding agents on Ezz's Mac (#6873). It is an Nx workspace on the monorepo standard of `@zukhruf/nx`.
 
 | Folder | What lives there | How a session reaches it |
 | --- | --- | --- |
