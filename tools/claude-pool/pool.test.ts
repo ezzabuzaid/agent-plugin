@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
-import { watch } from 'node:fs';
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { ClientRequest, request as httpRequest } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -214,6 +213,8 @@ async function startTestPool(setup: {
   await writeFile(configPath, JSON.stringify(config));
   /** Each request's wide event as the drain receives it, in place of the NDJSON files. */
   const events: WideEvent[] = [];
+  /** Each line of the pool's text log, in place of stdout. */
+  const logLines: string[] = [];
   const pool = resources.use(
     // The server's requests run in the context its listen ran in, so the drain finds this pool's events there.
     await poolEvents.run(events, () =>
@@ -221,6 +222,7 @@ async function startTestPool(setup: {
         configPath,
         now: setup.now,
         drain: routedDrain,
+        log: (line) => logLines.push(line),
         stopGrace: setup.stopGrace ?? 200,
         tokens: {
           async read(entry) {
@@ -239,6 +241,7 @@ async function startTestPool(setup: {
     origin: pool.origin,
     configPath,
     events,
+    logLines,
     cleanup,
     [Symbol.asyncDispose]: cleanup,
   };
@@ -1986,45 +1989,29 @@ test('a burst of new sessions writes the state file a few times, not once per se
     ]),
     now: () => now,
   });
-  const statePath = join(dirname(pool.configPath), 'state.json');
-  let writes = 0;
-  let live = false;
-  const watcher = watch(dirname(pool.configPath), (_event, file) => {
-    if (file === 'state.json') writes++;
-    if (file === 'watch-probe') live = true;
-  });
-  try {
-    // A watch misses changes made before it runs; a file of its own, written until the watch sees it, shows it runs.
-    await waitFor(
-      async () => {
-        await writeFile(join(dirname(pool.configPath), 'watch-probe'), '');
-        assert.ok(live);
-      },
-      { signal: t.signal },
-    );
-    await Promise.all(
-      sessions.map(async (session) =>
-        (await message(pool.origin, 'token-a', session)).text(),
-      ),
-    );
-    await waitFor(
-      async () =>
-        assert.equal(
-          JSON.parse(await readFile(statePath, 'utf8')).pins.length,
-          sessions.length,
-        ),
-      { signal: t.signal },
-    );
-    await new Promise((resolve) => setTimeout(resolve, 200));
+  const savedLines = () =>
+    pool.logLines.filter((line) => line.startsWith('state: saved ('));
 
-    assert.ok(writes >= 1, `no write seen`);
-    assert.ok(
-      writes <= sessions.length / 4,
-      `${writes} writes for ${sessions.length} new sessions`,
-    );
-  } finally {
-    watcher.close();
-  }
+  await Promise.all(
+    sessions.map(async (session) =>
+      (await message(pool.origin, 'token-a', session)).text(),
+    ),
+  );
+  // A new pin is the only change here, so the write that holds every pin is the burst's last.
+  await waitFor(
+    () =>
+      assert.ok(
+        savedLines().some((line) => line.includes(`(${sessions.length} pins,`)),
+        `no write seen of all ${sessions.length} pins`,
+      ),
+    { signal: t.signal },
+  );
+
+  const writes = savedLines();
+  assert.ok(
+    writes.length <= sessions.length / 4,
+    `${writes.length} writes for ${sessions.length} new sessions:\n${writes.join('\n')}`,
+  );
 });
 
 test("the pool's own state writes never reload the config", async (t) => {
