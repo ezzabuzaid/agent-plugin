@@ -317,10 +317,13 @@ export function repoRoot(dir) {
   }
 }
 
+// A large buffer, as records-check's grep has (#5835): `git show` of a committed bundle over 1 MiB passed
+// execFileSync's default buffer and stopped the script with ENOBUFS (#6991).
 export function git(dir, args) {
   return execFileSync('git', ['-C', dir, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 256 * 1024 * 1024,
   });
 }
 
