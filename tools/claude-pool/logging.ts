@@ -44,7 +44,7 @@ function innerOf(error: unknown): string {
     : `${code} ${host}`;
 }
 
-/** The text log: ~/Library/Logs/claude-pool.log under launchd, which the SwiftBar menu's "Open log" opens. */
+/** The text log: ~/Library/Logs/claude-pool.log under launchd. */
 export const logOn =
   (now: () => number): Log =>
   (line) =>
