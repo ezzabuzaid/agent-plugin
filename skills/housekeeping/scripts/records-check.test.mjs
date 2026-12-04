@@ -247,6 +247,27 @@ test('the old path of a rename named in an open backlog item is listed, with --r
   assert.equal(r.status, 1, r.stderr);
 });
 
+// #6991: a commit that rebuilt a 1.25 MB bundle stopped the script with 'spawnSync git ENOBUFS'
+// (git show of the file past execFileSync's 1 MiB default buffer).
+test('a removed export of a file over 1 MiB still named in a doc is listed, exit 1', () => {
+  using s = sandbox();
+  const padding = '// padding line of a committed bundle\n'.repeat(40_000);
+  s.write('dist/bundle.mjs', `export const bundledLogin = 1;\n${padding}`);
+  s.write('AGENTS.md', '# Agents\n\nThe bundle exports `bundledLogin`.\n');
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'add bundle');
+  s.write('dist/bundle.mjs', `export const other = 1;\n${padding}`);
+  s.git('add', 'dist/bundle.mjs');
+  s.git('commit', '-q', '-m', 'rebuild bundle');
+  s.ledger(s.head());
+
+  const r = s.check('--transcript', s.transcript('ls', 'README.md'));
+
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /: export bundledLogin \(dist\/bundle\.mjs\)\n/);
+  assert.ok(r.stdout.includes(`${join(s.work, 'AGENTS.md')}:3`), r.stdout);
+});
+
 test('a removed export still named in a doc, a memory and an open backlog item is listed, exit 1', () => {
   using s = sandbox({
     backlog: [
