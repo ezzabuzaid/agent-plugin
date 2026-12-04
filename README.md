@@ -61,7 +61,7 @@ Besides the plugins, this repository holds the tools that support coding agents 
 
 | Folder | What lives there | How a session reaches it |
 | --- | --- | --- |
-| `tools/` | CLIs: `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` on the Mac, and on devbox (Linux) as ezz's systemd user service that follows `main` (machines `modules/claude-pool.nix`) |
+| `tools/` | CLIs: `google-tasks`, `explore-agents-md`, `claude-repo-move` (renames a checkout Claude Code uses and moves Claude's data for it), and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` on the Mac, and on devbox (Linux) as ezz's systemd user service that follows `main` (machines `modules/claude-pool.nix`) |
 | `hooks/` | Claude Code hooks (`shell-guard`, `compile-guard`, `ezzs-way-of-coding`, `memory-sync`, `context-meter-statusline`) and git hooks (`push-guard`, `session-ledger`) | Claude hooks: `~/.claude/settings.json` runs each by its absolute path. Git hooks: global `git config hook.*` |
 | `skills/` | Standalone skills | `~/.agents/skills/<name>` links here, and `~/.claude/skills/<name>` links to that |
 | `bin/` | Shell commands | `~/.local/bin/<name>` links here |
