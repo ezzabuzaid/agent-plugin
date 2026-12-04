@@ -15,6 +15,8 @@
 
 Filters compose: `--project <id>`, `--type user|feedback|project|reference`, `--stale <days>`.
 
+`recall` downloads its models (about 210 MB) from Hugging Face once, into `$XDG_CACHE_HOME/memory-curator/transformers` (`~/.cache/memory-curator/transformers` when unset), which every copy of the skill shares; offline with a model missing it exits 1 and names that folder.
+
 ## Classification rubric (per cluster)
 
 - **`guardrail`** — a cluster whose rules pass `coding:guardrail`'s `## The test`.

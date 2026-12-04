@@ -78,17 +78,19 @@ export class TransformersEmbedder implements Embedder {
   }
 
   async #load(): Promise<FeatureExtractionPipeline> {
-    const { AutoConfig, pipeline } = await import('@huggingface/transformers');
-    const config = await AutoConfig.from_pretrained(this.#spec.model, {
-      cache_dir: this.#cacheDir,
-    });
+    const { AutoConfig, env, pipeline } =
+      await import('@huggingface/transformers');
+    // The global cache folder, not a per-call cache_dir: the tokenizer's file check
+    // (get_tokenizer_files) drops the call's options and reads env.cacheDir, so a
+    // cache_dir alone leaves it asking the Hub every run (transformers.js 4.3.2).
+    env.cacheDir = this.#cacheDir;
+    const config = await AutoConfig.from_pretrained(this.#spec.model);
     if (this.#spec.textOnly) {
       Reflect.deleteProperty(config, 'vision_config');
       Reflect.deleteProperty(config, 'audio_config');
     }
     const extractor = await pipeline('feature-extraction', this.#spec.model, {
       dtype: this.#spec.dtype,
-      cache_dir: this.#cacheDir,
       config,
     });
     // The pipeline truncates at the tokenizer's model_max_length, a getter over its loaded
