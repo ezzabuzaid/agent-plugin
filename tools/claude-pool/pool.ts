@@ -35,7 +35,6 @@ import {
   type Log,
   type RequestDrain,
   initRequestLog,
-  logOn,
   messageOf,
 } from './logging.ts';
 
@@ -57,6 +56,8 @@ export interface PoolOptions {
   now: () => number;
   /** Takes one wide event per request; `serve` wires the NDJSON files. */
   drain: RequestDrain;
+  /** Takes one text line per thing the pool did; `serve` writes them to stdout. */
+  log: Log;
   /**
    * How long a stop waits for the requests in flight before it cuts them, in ms. The listener closes at once; a new
    * request meanwhile is refused, and Claude Code retries a refused connection for about 170 s (measured on CLI
@@ -428,12 +429,16 @@ class Pool implements Disposable {
     };
   }
 
+  /** Logs each write it makes, so the log shows what a burst of changes cost. */
   async #write(): Promise<void> {
+    const state = this.#snapshot();
     try {
-      await atomicWrite(
-        this.#statePath,
-        `${JSON.stringify(this.#snapshot())}\n`,
-        { clock: globalThis, mode: 0o600 },
+      await atomicWrite(this.#statePath, `${JSON.stringify(state)}\n`, {
+        clock: globalThis,
+        mode: 0o600,
+      });
+      this.#log(
+        `state: saved (${state.pins.length} pins, ${state.accounts.length} accounts)`,
       );
     } catch (error) {
       this.#log(`state: not saved (${messageOf(error)})`);
@@ -1229,7 +1234,7 @@ export type PoolStatus = z.infer<typeof poolStatus>;
 
 export async function startPool(options: PoolOptions): Promise<PoolHandle> {
   await using resources = new AsyncDisposableStack();
-  const log = logOn(options.now);
+  const { log } = options;
   initRequestLog(options.drain);
   // Disposed last: the requests the drain lets finish, and those it cuts, emit their events before this flush.
   resources.defer(() => options.drain.flush());

@@ -53,6 +53,7 @@ async function serve(): Promise<void> {
     tokens: tokenStore(),
     now: Date.now,
     drain,
+    log,
     stopGrace,
   });
   log(`claude-pool listening on ${pool.origin}`);
