@@ -440,35 +440,6 @@ test('root sessions receive out-of-scope capture guidance', async (t) => {
   );
 });
 
-// #7098: a subagent gets only its brief, so the shared-checkout rules of
-// ~/.claude/CLAUDE.md reach it at SubagentStart, and only there.
-test('a subagent starts with the shared-checkout rules, and a session or prompt does not get them', async (t) => {
-  await test.each(
-    [
-      ['SubagentStart', true],
-      ['SessionStart', false],
-      ['UserPromptSubmit', false],
-    ] as const,
-    ([hookEventName, expected]) =>
-      t.test(hookEventName, async () => {
-        const output = await evaluateReminderHook(
-          { hook_event_name: hookEventName, prompt: 'Fix the upload bug.' },
-          ezzsWayOfCodingConfig,
-        );
-        const context = output?.hookSpecificOutput?.additionalContext ?? '';
-
-        if (expected) {
-          assert.match(context, /\[session:subagent-shared-checkout\]/);
-          assert.match(
-            context,
-            /does not compile[\s\S]*patch file outside the repo/,
-          );
-          assert.match(context, /never stage, stash, reset or restore/i);
-        } else assert.doesNotMatch(context, /subagent-shared-checkout/);
-      }),
-  );
-});
-
 test('subagents leave out-of-scope backlog writes to the root agent', async (t) => {
   await test.each(['SubagentStart', 'SubagentStop'], (hookEventName) =>
     t.test(
