@@ -4,7 +4,7 @@
 // until every shared folder has pulled what the other machine changed.
 import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, join, matchesGlob } from 'node:path';
+import { dirname, join } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { text } from 'node:stream/consumers';
 import { setTimeout } from 'node:timers/promises';
@@ -37,7 +37,6 @@ const Connections = z.object({
   connections: z.record(z.string(), z.object({ connected: z.boolean() })),
 });
 const FolderStatus = z.object({ state: z.string(), needFiles: z.number() });
-type Folder = z.infer<typeof Folders>[number];
 
 function errorCode(error: unknown): string | undefined {
   return Error.isError(error) && 'code' in error && typeof error.code === 'string'
@@ -92,10 +91,8 @@ interface Pulling {
   needFiles: number;
 }
 
-// What the wait has learned so far, so a timeout can still name the shared folders and
-// what was left to pull.
+// What the wait has learned so far, so a timeout can still say what was left to pull.
 interface Seen {
-  folders: Folder[];
   pulling?: Pulling[];
 }
 
@@ -103,7 +100,6 @@ interface Seen {
 async function waitForPeers(api: Api, signal: AbortSignal, seen: Seen): Promise<string[]> {
   const { myID } = await get(api, '/rest/system/status', SystemStatus, signal);
   const folders = await get(api, '/rest/config/folders', Folders, signal);
-  seen.folders = folders;
   const { connections } = await get(api, '/rest/system/connections', Connections, signal);
   const shared = folders.filter((folder) =>
     folder.devices.some(
@@ -141,7 +137,8 @@ function connectionFailure(error: unknown): string | undefined {
   return error instanceof TypeError ? errorCode(error.cause) : undefined;
 }
 
-async function syncNotes(api: Api, seen: Seen): Promise<string[]> {
+async function syncNotes(api: Api): Promise<string[]> {
+  const seen: Seen = {};
   const deadline = AbortSignal.timeout(10_000);
   try {
     return await waitForPeers(api, deadline, seen);
@@ -206,63 +203,12 @@ function mergeIndexConflicts(home: string): string[] {
   );
 }
 
-// Where a folder's conflict copies can be: its .stignore names what it shares. A file
-// line (`!/settings.json`) has its copies beside it (settings.sync-conflict-*.json); a
-// folder line has them inside. A .stignore with no ! line shares everything but what
-// it names, so the whole folder is searched without those names.
-function conflictPatterns(ignores: string): { patterns: string[]; skip: string[] } {
-  const lines = ignores
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !line.startsWith('//') && !line.startsWith('#'));
-  const shared = lines.filter((line) => line.startsWith('!/')).map((line) => line.slice(2));
-  if (shared.length === 0) {
-    return { patterns: ['**/*.sync-conflict-*'], skip: lines };
-  }
-  return {
-    patterns: shared.flatMap((path) => {
-      const name = basename(path);
-      const extension = extname(name);
-      const stem = name.slice(0, name.length - extension.length);
-      return [
-        `${path}/**/*.sync-conflict-*`,
-        join(dirname(path), `${stem}.sync-conflict-*${extension}`),
-      ];
-    }),
-    skip: [],
-  };
-}
-
-function otherConflicts(folders: Folder[]): string[] {
-  const copies = folders.flatMap((folder) => {
-    let ignores = '';
-    try {
-      ignores = readFileSync(join(folder.path, '.stignore'), 'utf8');
-    } catch (error) {
-      if (errorCode(error) !== 'ENOENT') throw error;
-    }
-    const { patterns, skip } = conflictPatterns(ignores);
-    return globSync(patterns, {
-      cwd: folder.path,
-      exclude: (entry) => skip.some((name) => matchesGlob(basename(entry), name)),
-    }).map((copy) => join(folder.path, copy));
-  });
-  const unique = [...new Set(copies)];
-  return unique.length === 0
-    ? []
-    : [
-        `Memory sync: both machines changed these files before they synced, and Syncthing kept the other machine's version beside each one. Merge each copy into the file it is named after, then delete the copy:\n${unique.sort().join('\n')}`,
-      ];
-}
-
 await text(stdin);
 const home = homedir();
 const api = findApi(home);
-const seen: Seen = { folders: [] };
 const notes = [
-  ...(api ? await syncNotes(api, seen) : []),
+  ...(api ? await syncNotes(api) : []),
   ...mergeIndexConflicts(home),
-  ...otherConflicts(seen.folders),
 ];
 if (notes.length > 0) {
   stdout.write(

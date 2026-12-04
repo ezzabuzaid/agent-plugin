@@ -513,43 +513,9 @@ test('a MEMORY.md conflict copy in another project than the session is merged to
   assert.deepEqual(readdirSync(other), ['MEMORY.md']);
 });
 
-// The shipped .stignore of ~/.claude (machines repo, modules/syncthing/), in part.
-const CLAUDE_HOME_IGNORES = `// Only what is named with ! is shared.
-/hooks/*.log
-!/CLAUDE.md
-!/settings.json
-!/skills
-!/hooks
-!/plans
-!/projects/*/memory
-*
-`;
-
-// The shipped .stignore of ~/.agents.
-const AGENTS_IGNORES = `node_modules
-.cache
-*.log
-`;
-
-async function sharedFolders(root: string) {
-  write(join(root, '.claude/.stignore'), CLAUDE_HOME_IGNORES);
-  write(join(root, '.agents/.stignore'), AGENTS_IGNORES);
-  const fake = syncthing({
-    connected: true,
-    folders: [
-      { id: 'claude-home', path: join(root, '.claude') },
-      { id: 'agents', path: join(root, '.agents') },
-    ],
-  });
-  const syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
-  write(
-    join(root, '.config/syncthing/config.xml'),
-    configXml(new URL(syncthingApi.origin).host),
-  );
-  return syncthingApi;
-}
-
-const LISTED_CONFLICTS = [
+// Ezz (2026-12-04): no AI in conflict handling. The same repo never runs on both machines,
+// so a conflict copy of any file but MEMORY.md is left as Syncthing keeps it.
+const OTHER_CONFLICTS = [
   {
     kind: 'a memory topic file',
     path: '.claude/projects/-Users-ezz-repo/memory/design.sync-conflict-20261204-135219-RXV5VR6.md',
@@ -564,53 +530,43 @@ const LISTED_CONFLICTS = [
   },
 ];
 
-void test.each(LISTED_CONFLICTS, ({ kind, path }) =>
-  test(`a conflict copy of ${kind} is listed for Claude to merge, and kept`, async () => {
+void test.each(OTHER_CONFLICTS, ({ kind, path }) =>
+  test(`a conflict copy of ${kind} is left to Syncthing, with nothing said`, async () => {
     using home = new TemporaryFiles().directorySync('memory-sync-');
     const root = home.path;
-    await using _syncthingApi = await sharedFolders(root);
+    const fake = syncthing({
+      connected: true,
+      folders: [
+        { id: 'claude-home', path: join(root, '.claude') },
+        { id: 'agents', path: join(root, '.agents') },
+      ],
+    });
+    await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+    write(
+      join(root, '.config/syncthing/config.xml'),
+      configXml(new URL(syncthingApi.origin).host),
+    );
     write(join(root, path), "the other machine's version\n");
 
     const output = await sessionStart(root);
 
-    assert.ok(contextOf(output).includes(join(root, path)), contextOf(output));
-    assert.match(contextOf(output), /Merge each copy into the file it is named after, then delete the copy/);
-    assert.equal(readFileSync(join(root, path), 'utf8'), "the other machine's version\n");
-  }),
-);
-
-const UNSHARED_COPIES = [
-  {
-    kind: 'a transcript, which ~/.claude does not share',
-    path: '.claude/projects/-Users-ezz-repo/s1.sync-conflict-20261204-135219-RXV5VR6.jsonl',
-  },
-  {
-    kind: 'a file in node_modules of ~/.agents',
-    path: '.agents/skills/m/node_modules/p/i.sync-conflict-20261204-135219-RXV5VR6.js',
-  },
-  {
-    kind: 'a log, which ~/.agents does not share',
-    path: '.agents/skills/m/run.sync-conflict-20261204-135219-RXV5VR6.log',
-  },
-];
-
-void test.each(UNSHARED_COPIES, ({ kind, path }) =>
-  test(`a file named like a conflict copy in ${kind} is not listed`, async () => {
-    using home = new TemporaryFiles().directorySync('memory-sync-');
-    const root = home.path;
-    await using _syncthingApi = await sharedFolders(root);
-    write(join(root, path), 'not shared\n');
-
-    const output = await sessionStart(root);
-
     assert.equal(output, null);
+    assert.equal(readFileSync(join(root, path), 'utf8'), "the other machine's version\n");
   }),
 );
 
 test('a session in sync with no conflict copies gets no output', async () => {
   using home = new TemporaryFiles().directorySync('memory-sync-');
   const root = home.path;
-  await using _syncthingApi = await sharedFolders(root);
+  const fake = syncthing({
+    connected: true,
+    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
+  });
+  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+  write(
+    join(root, '.config/syncthing/config.xml'),
+    configXml(new URL(syncthingApi.origin).host),
+  );
   write(join(root, '.claude/projects/-Users-ezz-repo/memory/MEMORY.md'), '- [a](a.md) — a\n');
 
   const output = await sessionStart(root);
