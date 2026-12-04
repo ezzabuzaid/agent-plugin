@@ -7,6 +7,8 @@
  *
  *   node ~/.claude/skills/memory-curator/memory/cli.ts <summary|list|search|issues|export|show|recall> [...]
  */
+import './startup.ts';
+
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,14 +18,14 @@ import { cac } from 'cac';
 import type { CommandContext } from './cli/command.ts';
 import { buildCommands } from './cli/registry.ts';
 import { KNOWN_TYPES } from './domain.ts';
-
-const CACHE_DIR = join(import.meta.dirname, '.cache'); // models + vectors, colocated with the bundled CLI
+import { MODEL_CACHE_DIR } from './model-cache.ts';
 
 const ctx: CommandContext = {
   store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
   cache: {
-    vectors: join(CACHE_DIR, 'memory-vectors.ndjson'),
-    transformers: join(CACHE_DIR, 'transformers'),
+    // Only the models are shared by every copy of the skill; the vectors stay with this copy.
+    vectors: join(import.meta.dirname, '.cache', 'memory-vectors.ndjson'),
+    transformers: MODEL_CACHE_DIR,
   },
 };
 
@@ -52,7 +54,15 @@ if (cli.matchedCommand) {
   try {
     await cli.runMatchedCommand();
   } catch (err) {
-    process.stderr.write(`${Error.isError(err) ? err.message : String(err)}\n`);
+    // transformers.js downloads a model missing from the cache; offline its fetch fails.
+    if (err instanceof TypeError && err.message === 'fetch failed')
+      process.stderr.write(
+        `A model missing from ${MODEL_CACHE_DIR} could not be downloaded from Hugging Face: ${String(err.cause)}\n`,
+      );
+    else
+      process.stderr.write(
+        `${Error.isError(err) ? err.message : String(err)}\n`,
+      );
     process.exit(1);
   }
 } else if (!wantsMeta) {

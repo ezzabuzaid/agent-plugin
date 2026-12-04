@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { CACHE_HOME } from '../model-cache.ts';
+
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
@@ -32,7 +34,8 @@ test('recall with the reranker prints its results as JSON and exits 0', async ()
   const { stdout } = await run(
     process.execPath,
     [cli, 'recall', 'triage a bug before fixing it', '--json'],
-    { env: { ...process.env, HOME: home.path } },
+    // The temporary HOME would move ~/.cache too; the models stay in the shared cache.
+    { env: { ...process.env, HOME: home.path, XDG_CACHE_HOME: CACHE_HOME } },
   );
 
   const results = JSON.parse(stdout);
