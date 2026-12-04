@@ -45,6 +45,7 @@ function assertBlocked(command: string, subcommand: string, reason?: RegExp) {
 const WHOLE_INDEX = /A commit without paths, or with -a or -i/;
 const SHARED_INDEX = /Every session in a checkout shares \.git\/index/;
 const CHECKOUT_CLONE = /AGENTS\.md forbids a clone/;
+const CHECKOUT_COPY = /forbids a clone, worktree or other copy of it/;
 const GUARD = /User guardrail: agents may inspect git state/;
 
 function assertAllowed(command: string) {
@@ -322,6 +323,55 @@ test('blocks a clone of a local checkout and allows a remote or bare repository'
     (command) =>
       t.test(command, () => {
         assert.equal(clone(command), undefined);
+      }),
+  );
+});
+
+// #7216: CLAUDE.md forbids any other copy of a repo, not only a clone. Ezz
+// 2026-12-04: git archive of a commit is a read-only snapshot and stays open,
+// unless it writes its archive into a checkout.
+test('blocks a copy of a checkout made with cp, rsync, ditto or tar, and allows a file, a subfolder, a copy between other folders, an extract and git archive to scratch', async (t) => {
+  using folder = new TemporaryFiles().directorySync('git-guard-copy-');
+  const dir = folder.path;
+  const work = join(dir, 'work');
+  assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
+  mkdirSync(join(work, 'src'));
+  const copy = (command: string, cwd = dir) =>
+    runHook(command, cwd)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+  await test.each(
+    [
+      [`cp -R ${work} /tmp/copy`, dir],
+      ['cp -a ./work copy', dir],
+      ['cp -r . /tmp/copy', work],
+      [`rsync -a ${work}/ /tmp/copy`, dir],
+      [`ditto ${work} /tmp/copy`, dir],
+      [`tar -czf /tmp/w.tgz -C ${dir} work`, dir],
+      [`tar czf /tmp/w.tgz -C ${work} .`, dir],
+      [`mkdir -p /tmp/x && cp -R ${work} /tmp/x/`, dir],
+      ['git archive -o ./old.tar HEAD', work],
+    ] as const,
+    ([command, cwd]) =>
+      t.test(command, () => {
+        assert.match(copy(command, cwd), CHECKOUT_COPY);
+      }),
+  );
+  await test.each(
+    [
+      [`cp ${work}/README.md /tmp/readme.md`, dir],
+      [`cp -R ${work}/src /tmp/src`, dir],
+      ['rsync -a /tmp/a/ /tmp/b/', dir],
+      // A real command (2026-12-04 transcripts): --files-from copies only the listed files.
+      [
+        "find packages -name '*.d.ts' | rsync -a --files-from=- . /tmp/dts/",
+        work,
+      ],
+      [`git -C ${work} archive HEAD | tar -x -C /tmp/old`, dir],
+      [`git -C ${work} archive -o /tmp/old.tar HEAD`, dir],
+      ['tar -xzf /tmp/w.tgz -C /tmp/out', dir],
+    ] as const,
+    ([command, cwd]) =>
+      t.test(command, () => {
+        assert.equal(copy(command, cwd), '');
       }),
   );
 });
