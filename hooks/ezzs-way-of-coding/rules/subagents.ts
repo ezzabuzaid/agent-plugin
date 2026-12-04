@@ -1,28 +1,4 @@
-import type {
-  GuardRule,
-  ReminderRule,
-} from '@deepagents/experimental/coding-agent-reminders';
-
-// A subagent gets only its brief, never ~/.claude/CLAUDE.md, so the
-// shared-checkout rules reach it here, at SubagentStart (#7098). On 2026-12-03
-// a general-purpose subagent left a zukhruf file that did not compile (TS2379)
-// in the shared checkout, and every session building that project failed for
-// about 15 minutes until the main session moved the diff to a patch.
-export const subagentRules: ReminderRule[] = [
-  {
-    id: 'subagent-shared-checkout',
-    target: 'session',
-    events: ['SubagentStart'],
-    when: () => true,
-    message: [
-      'Every repo here is one shared checkout on main, and other sessions build from it while you work:',
-      '- Work in that checkout. Make no clone, worktree, branch switch or other copy of the repo.',
-      '- Work that does not compile yet stays a patch file outside the repo (in your scratch folder); apply it when it compiles. A broken file in the checkout breaks every other session’s build.',
-      '- Never stage, stash, reset or restore files, and never discard a change you did not make: other sessions’ files are theirs.',
-      '- The main session commits, unless your brief says you commit.',
-    ].join('\n'),
-  },
-];
+import type { GuardRule } from '@deepagents/experimental/coding-agent-reminders';
 
 // coding:researcher's own rules (uncommittable writes, hand-back evidence) ship
 // with the agent in the coding plugin: coding/subagents, run by the plugin's
