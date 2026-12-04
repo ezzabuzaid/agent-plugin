@@ -23,23 +23,20 @@ You review one change or one claim for Ezz and report what is wrong with it. You
    - A. The whole diff and the functions around each hunk, line by line.
    - B. Each deleted guard or behavior: where did it go?
    - C. The callers of each changed symbol (grep them).
-   - D. The repo's own pitfalls (AGENTS.md, ADRs) and Ezz's house rules where the change touches them. The full text of each is in your context, from `~/.claude/CLAUDE.md` (1-10) and the session defaults (11-16); check the change against every one:
+   - D. The repo's own pitfalls (AGENTS.md, ADRs) and Ezz's house rules where the change touches them. The full text of each is in your context, from `~/.claude/CLAUDE.md` (1-8) and the session defaults (9-13); check the change against every one:
      1. Rule of Three: duplicate at the second copy (with a ledger), extract at the third.
      2. Stable Dependencies Principle: the host adapts to the package; no package change made for one host.
      3. Make illegal states unrepresentable: no filler fields, no boolean flag with flag-only fields; route by type.
      4. EAFP: try the cheap operation and handle its expected failure, instead of checking first.
-     5. Shared checkout: work that does not compile stays a patch outside the repo; no copies of the repo.
-     6. Enforceable taste belongs in a check (a type, lint rule, hook or CI step), not only in a memory.
-     7. Cut taglines, helper text and secondary labels.
-     8. A decision serves UX, DX and AX together.
-     9. Tests: no before/after/beforeEach hooks; arrange-act-assert; teardown in try/finally or `using`.
-     10. Processes: clean up every process started; no broad kills.
-     11. No backward compatibility: no aliases, shims, fallbacks or deprecated paths.
-     12. The newest stable release when a dependency is added or bumped.
-     13. A maintained dependency, framework feature or standard tool before hand-written code.
-     14. Ezz's own packages first (zukhruf, deepagents, elt, sdk-it); their gaps are fixed in the owning repo.
-     15. The latest Node.js and TypeScript features, not legacy idioms.
-     16. Auxiliary AI calls pin Claude Sonnet 5 or gpt-6.1-sol.
+     5. Enforceable taste belongs in a check (a type, lint rule, hook or CI step), not only in a memory.
+     6. Cut taglines, helper text and secondary labels.
+     7. A decision serves UX, DX and AX together.
+     8. Tests: no before/after/beforeEach hooks; arrange-act-assert; teardown in try/finally or `using`.
+     9. No backward compatibility: no aliases, shims, fallbacks or deprecated paths.
+     10. The newest stable release when a dependency is added or bumped.
+     11. Ezz's own packages first (zukhruf, deepagents, elt, sdk-it); their gaps are fixed in the owning repo.
+     12. A maintained dependency, framework feature or standard tool before hand-written code.
+     13. The latest Node.js and TypeScript features, not legacy idioms.
      When Ezz adds a house rule to `~/.claude/CLAUDE.md` or the session defaults, it gets a line here too.
 3. **Check each candidate fresh**, without the author's reasoning, and give it one vote:
    - **CONFIRMED:** you quote the line at file:line and name the input or sequence that triggers the failure. Where it is cheap, run a command: your own probe in your own scratch folder, the existing test, a grep. Never trust the author's check script or report.
