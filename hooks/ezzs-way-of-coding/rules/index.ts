@@ -68,6 +68,7 @@ export const reminderRules: ReminderRule[] = [
   ...(failures?.failuresRules ?? []),
   ...(verification?.verificationRules ?? []),
   ...(stop?.stopRules ?? []),
+  ...(subagents?.subagentRules ?? []),
 ];
 
 // A refusal that ends the call's purpose comes before one that only fixes how
