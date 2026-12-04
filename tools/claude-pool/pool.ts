@@ -1278,7 +1278,7 @@ const listedAccount = {
   fiveHourReset: resetTime,
 };
 
-/** The body of GET /_pool/status; the CLI and the menu parse it with this schema. */
+/** The body of GET /_pool/status; the CLI parses it with this schema. */
 export const poolStatus = z.strictObject({
   accounts: z.array(
     z.discriminatedUnion('state', [

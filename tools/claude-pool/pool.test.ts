@@ -288,18 +288,15 @@ async function poolStatus(origin: string): Promise<PoolStatus> {
 const accountIn = (status: PoolStatus, alias: string) =>
   status.accounts.find((account) => account.alias === alias);
 
-/** `port` is the pool's real port when a reader of the config (the menu plugin) must reach the running test pool. */
 async function rewriteConfig(
   configPath: string,
   upstream: string,
   rotation: AccountEntry[],
-  excluded: AccountEntry[] = [],
-  port = 0,
 ) {
   const temporary = `${configPath}.test.tmp`;
   await writeFile(
     temporary,
-    JSON.stringify({ port, upstream, rotation, excluded }),
+    JSON.stringify({ port: 0, upstream, rotation, excluded: [] }),
   );
   await rename(temporary, configPath);
 }
@@ -1356,18 +1353,13 @@ test('a config in which two entries have the same email, in any case, is refused
 });
 
 const cli = new URL('./cli.ts', import.meta.url).pathname;
-const menu = new URL('./menu/claude-pool.ts', import.meta.url).pathname;
 
-/** Runs one of the pool's scripts (the CLI, the SwiftBar menu plugin) against the test's config file. */
-async function runScript(
-  script: string,
-  configPath: string,
-  ...args: string[]
-) {
+/** Runs the CLI against the test's config file. */
+async function runScript(configPath: string, ...args: string[]) {
   try {
     const { stdout, stderr } = await promisify(execFile)(
       process.execPath,
-      [script, ...args],
+      [cli, ...args],
       {
         env: { ...process.env, CLAUDE_POOL_CONFIG: configPath },
       },
@@ -1391,7 +1383,7 @@ async function runScript(
 }
 
 const claudePool = (configPath: string, ...args: string[]) =>
-  runScript(cli, configPath, ...args);
+  runScript(configPath, ...args);
 
 /**
  * Waits until the pool shows the config the CLI wrote. The pool's watch can miss a change made before it runs, so each
@@ -2178,87 +2170,6 @@ test('more requests of a pinned session on the same account leave the state file
   assert.equal((await stat(statePath)).ino, before.ino);
 });
 
-test('the menu lists each account with its state and offers the action that fits its list', async () => {
-  const now = Date.now();
-  await using upstream = await fakeAnthropic((_seen, response) =>
-    allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }),
-  );
-  const rotation = [keychainEntry('a'), keychainEntry('b')];
-  const excluded = [keychainEntry('d')];
-  await using pool = await startTestPool({
-    upstream: upstream.origin,
-    rotation,
-    excluded,
-    tokens: new Map([
-      ['a', setupToken('token-a')],
-      ['b', setupToken('token-b')],
-    ]),
-    now: () => now,
-  });
-  await rewriteConfig(
-    pool.configPath,
-    upstream.origin,
-    rotation,
-    excluded,
-    Number(new URL(pool.origin).port),
-  );
-
-  const result = await runScript(menu, pool.configPath);
-
-  assert.equal(result.code, 0, result.stderr);
-  const lines = result.stdout.split('\n');
-  assert.equal(lines[0], '2 | sfimage=person.2');
-  assert.ok(lines.includes('a  rotation  ok'), result.stdout);
-  assert.ok(lines.includes('d  excluded  ok'), result.stdout);
-  assert.match(result.stdout, /^--exclude \| .* param2=exclude param3=a /m);
-  assert.match(result.stdout, /^--include \| .* param2=include param3=d /m);
-  assert.match(result.stdout, /^Add account… \| .* param2=add terminal=true /m);
-});
-
-test('a menu exclude moves the account out of the rotation', async () => {
-  await using directory = await new TemporaryFiles().directory('claude-pool-');
-  const configPath = join(directory.path, 'accounts.json');
-  await writeFile(
-    configPath,
-    JSON.stringify({
-      port: 0,
-      rotation: [keychainEntry('a'), keychainEntry('b')],
-      excluded: [],
-    }),
-  );
-
-  const result = await runScript(menu, configPath, 'exclude', 'b');
-
-  assert.equal(result.code, 0, result.stderr);
-  const config = await readConfig(configPath);
-  assert.deepEqual(
-    config.rotation.map((entry) => entry.alias),
-    ['a'],
-  );
-  assert.deepEqual(
-    config.excluded.map((entry) => entry.alias),
-    ['b'],
-  );
-});
-
-test('the menu says the pool is down when nothing answers on its port', async () => {
-  await using directory = await new TemporaryFiles().directory('claude-pool-');
-  const configPath = join(directory.path, 'accounts.json');
-  const port = await closedPort();
-  await writeFile(
-    configPath,
-    JSON.stringify({ port, rotation: [keychainEntry('a')], excluded: [] }),
-  );
-
-  const result = await runScript(menu, configPath);
-
-  assert.equal(result.code, 0, result.stderr);
-  assert.equal(
-    result.stdout.split('\n')[0],
-    'pool down | sfimage=exclamationmark.triangle',
-  );
-});
-
 test("a foreign token's request is logged as foreign, and no part of the token is in its event", async (t) => {
   const now = Date.now();
   const foreignToken = 'foreign-login-7f3a9c41d2';
@@ -2595,7 +2506,7 @@ test("the pool's upstream requests, its profile lookup too, keep their sockets a
   }
 });
 
-test("the menu's GET /_pool/status is not logged, while the request after it is", async (t) => {
+test("the pool's own GET /_pool/status is not logged, while the request after it is", async (t) => {
   const now = Date.now();
   await using upstream = await fakeAnthropic((_seen, response) =>
     allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }),
