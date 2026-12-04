@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { type FSWatcher, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
+  Agent as HttpAgent,
   type IncomingHttpHeaders,
   type IncomingMessage,
   type OutgoingHttpHeaders,
@@ -10,7 +11,7 @@ import {
   createServer,
   request as httpRequest,
 } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -208,6 +209,18 @@ const brokenRecheckInterval = 60_000;
 const pinIdleLimit = 24 * 60 * 60 * 1000;
 /** A quota 429 without a reset header parks the account this long. */
 const unknownResetPark = 5 * 60 * 1000;
+/**
+ * Node abandons each address's connect at this limit (default 500 ms), and an IPv4 connect to api.anthropic.com, 12-33 ms,
+ * outlasts 500 ms when one SYN is lost and resent after about 1 s (#7181); a family with no route still fails at once.
+ */
+const connectAttemptTimeout = 2_500;
+/** Node's global agent's settings: `timeout` closes an idle kept-alive socket and never cuts an answer that streams. */
+const upstreamAgentOptions = {
+  keepAlive: true,
+  scheduling: 'lifo',
+  timeout: 5_000,
+  autoSelectFamilyAttemptTimeout: connectAttemptTimeout,
+} as const;
 
 const hopByHop = new Set([
   'connection',
@@ -340,7 +353,7 @@ async function buffer(response: IncomingMessage): Promise<BufferedResponse> {
   };
 }
 
-class Pool {
+class Pool implements Disposable {
   readonly #options: PoolOptions;
   readonly #log: Log;
   readonly #statePath: string;
@@ -357,6 +370,9 @@ class Pool {
   readonly #writes = new Lock();
   #changes = 0;
   #written = 0;
+  /** The upstream's sockets, one agent per scheme, since a config reload may change the upstream's. */
+  readonly #httpsAgent = new HttpsAgent(upstreamAgentOptions);
+  readonly #httpAgent = new HttpAgent(upstreamAgentOptions);
 
   constructor(
     options: PoolOptions,
@@ -448,6 +464,12 @@ class Pool {
   /** The last write, on close: it also keeps each pin's last use, which alone never asks for a write. */
   async flush(): Promise<void> {
     await this.#writes.run(() => this.#write(), { signal: undefined });
+  }
+
+  /** Closes the upstream sockets, on close, once the server let no request still use one. */
+  [Symbol.dispose](): void {
+    this.#httpsAgent.destroy();
+    this.#httpAgent.destroy();
   }
 
   get port(): number {
@@ -714,29 +736,40 @@ class Pool {
     },
   );
 
-  /** Asks the upstream the pool sends every request to, with the headers Claude Code sends to this endpoint. */
+  /**
+   * Asks the upstream the pool sends every request to, with the headers Claude Code sends to this endpoint, through the
+   * pool's agents, so a slow connect gets the same time as a forwarded request's.
+   */
   async #askProfile(bearer: string): Promise<Profile> {
     const url = new URL(
       '/api/oauth/profile',
       this.#config.upstream ?? defaultUpstream,
     );
+    const [send, agent] =
+      url.protocol === 'https:'
+        ? [httpsRequest, this.#httpsAgent]
+        : [httpRequest, this.#httpAgent];
     try {
-      const response = await fetch(url, {
-        headers: {
-          authorization: `Bearer ${bearer}`,
-          'anthropic-beta': 'oauth-2025-04-20',
-        },
-        signal: AbortSignal.timeout(profileTimeout),
-      });
-      if (response.status === 401 || response.status === 403) {
-        await response.body?.cancel();
-        return { kind: 'refused', status: response.status };
+      const { promise, resolve, reject } =
+        Promise.withResolvers<IncomingMessage>();
+      const headers = {
+        authorization: `Bearer ${bearer}`,
+        'anthropic-beta': 'oauth-2025-04-20',
+      };
+      // The timeout bounds the body too: the signal ends the response that is still arriving.
+      const signal = AbortSignal.timeout(profileTimeout);
+      send(url, { headers, signal, agent }, resolve).on('error', reject).end();
+      const response = await promise;
+      // Read whole, so the socket goes back to the agent and a failure mid-body lands in this catch.
+      const body = Buffer.concat(await response.toArray()).toString();
+      const status = response.statusCode ?? 0;
+      if (status === 401 || status === 403) {
+        return { kind: 'refused', status };
       }
-      if (!response.ok) {
-        await response.body?.cancel();
-        return { kind: 'failed', error: `status ${response.status}` };
+      if (status < 200 || status > 299) {
+        return { kind: 'failed', error: `status ${status}` };
       }
-      const parsed = oauthProfile.safeParse(await response.json());
+      const parsed = oauthProfile.safeParse(JSON.parse(body));
       return parsed.success
         ? { kind: 'account', email: parsed.data.account.email }
         : { kind: 'failed', error: 'the profile does not parse' };
@@ -884,13 +917,16 @@ class Pool {
     if (body.length > 0 || request.headers['content-length'] !== undefined) {
       headers['content-length'] = body.length;
     }
-    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const [send, agent] =
+      url.protocol === 'https:'
+        ? [httpsRequest, this.#httpsAgent]
+        : [httpRequest, this.#httpAgent];
     // No timeout: an answer streams for as long as the model writes. The signal ends it when the client leaves.
     const { promise, resolve, reject } =
       Promise.withResolvers<IncomingMessage>();
     const outgoing = send(
       url,
-      { method: request.method, headers, signal },
+      { method: request.method, headers, signal, agent },
       resolve,
     );
     outgoing.on('error', reject);
@@ -1199,7 +1235,8 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
   resources.defer(() => options.drain.flush());
   const config = await readConfig(options.configPath);
   const statePath = join(dirname(options.configPath), 'state.json');
-  const pool = new Pool(options, config, statePath, log);
+  // Disposed after the server closes and the state's last write, so no request still uses an upstream socket.
+  const pool = resources.use(new Pool(options, config, statePath, log));
   pool.restore(await readState(statePath, log));
   await pool.load(config);
   // Disposed after the server closes, so no request changes the state after its last write.
