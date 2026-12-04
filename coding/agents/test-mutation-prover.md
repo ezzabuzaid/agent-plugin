@@ -41,6 +41,8 @@ node ${CLAUDE_PLUGIN_ROOT}/skills/write-test/scripts/mutate.mjs <<'JSON'
 JSON
 ```
 
+Add `"docker": false` when the tests use no Docker (in an Nx repo: the project has no `test:docker` tag; elsewhere: no test starts a container). mutate then lists no engine before and after each run, which on a busy shared engine saves seconds per run, and no line has `docker`. Leave it out when the tests use Docker, so a broken cleanup still shows its leftovers.
+
 For a type-level claim, the spec names the tsconfig whose program holds the test file (for Nx, often `tsconfig.spec.json`), and each mutation names the test lines that assert its claim: the directive and every line its error can land on (for a function that is never called, its whole body):
 
 ```sh
