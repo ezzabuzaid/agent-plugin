@@ -16,7 +16,7 @@ import {
   requestLogFiles,
 } from './logging.ts';
 import { tokenStore } from './platform.ts';
-import { poolStatus, startPool } from './pool.ts';
+import { connectRetryLimit, poolStatus, startPool } from './pool.ts';
 
 const usage = `usage: claude-pool <command>
   install                         run the pool under launchd, then point Claude Code's settings at it
@@ -55,6 +55,7 @@ async function serve(): Promise<void> {
     drain,
     log,
     stopGrace,
+    connectRetryLimit,
   });
   log(`claude-pool listening on ${pool.origin}`);
   // A signal that came while the pool started emits no 'abort' again (@zukhruf/shutdown README).
