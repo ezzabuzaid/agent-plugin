@@ -1,8 +1,8 @@
-# These packages were in agent-plugin before it became an Nx workspace. They
-# have their own package.json and node_modules and are not yet on the monorepo
-# standard. Backlog #6873 decides which of them join it; until then Nx leaves
-# them out of the graph, so a push that touches them runs no check that they
-# never had.
+# Nx leaves these folders out of the graph: plugin content (skills, agents,
+# hooks as plain files) with no package of its own. Each project folder under
+# them has an allow-line (#6873). The pre-commit step NxSeesEachProject refuses
+# a package.json or project.json that a line here hides, and names the
+# allow-line to add (#7247).
 coding/*
 !coding/bundle/
 !coding/subagents/
