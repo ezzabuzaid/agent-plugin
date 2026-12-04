@@ -383,3 +383,119 @@ test('the reviewer’s check-report names what its report lacks and exits 1, and
   assert.equal('code' in failed ? failed.code : 0, 1);
   assert.match(failed.stdout, /no `Verdict:` line[\s\S]*1 to fix\./);
 });
+
+// The hand-back check-report prints after "between the lines", for a passing report.
+function printedHandback(stdout: string): string | undefined {
+  return stdout.match(/\n---\n([\s\S]*?)\n---\n/)?.[1];
+}
+
+test('the hand-back the reviewer’s check-report prints for a passing report goes through the hand-back hook', async () => {
+  await using folder = await new TemporaryFiles().directory('reviewer-');
+  const repo = await repoWithSource(folder.path);
+  const report = join(folder.path, 'review.md');
+  await writeFile(report, goodReport(repo));
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout);
+  const output = await handback(folder.path, message ?? '');
+
+  assert.ok(message, stdout);
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
+test('a reviewer report with many important findings still gets a hand-back of at most 300 words that says how many more are in the report', async () => {
+  await using folder = await new TemporaryFiles().directory('reviewer-');
+  const repo = await repoWithSource(folder.path);
+  const report = join(folder.path, 'review.md');
+  const rows = Array.from(
+    { length: 30 },
+    (_, i) =>
+      `| ${i + 1} | important | PLAUSIBLE | src/add.ts:2 | ${i === 0 ? 'the step is two where one was meant, '.repeat(6) : ''}the step is two where one was meant, so every sum drifts upward by one more each call | add(1) returns 3 | a run of add(1) | return n + 1 |`,
+  );
+  await writeFile(
+    report,
+    goodReport(repo).replace(
+      /\| 1 \| important[^\n]*\n\| 2 \| nit[^\n]*/,
+      rows.join('\n'),
+    ),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+  const words = message.split(/\s+/).filter(Boolean).length;
+
+  assert.ok(words > 0 && words <= 300, `${words} words:\n${message}`);
+  assert.match(message, /\+\d+ more important findings? in the report/);
+  assert.ok(
+    message
+      .split('\n')
+      .filter((line) => line.startsWith('- #'))
+      .every((line) => line.split(/\s+/).filter(Boolean).length <= 31),
+    message,
+  );
+  assert.match(message, new RegExp(`Report: ${report}`));
+});
+
+test('the reviewer’s printed hand-back names the verdict, each important finding, the counts and the report path', async () => {
+  await using folder = await new TemporaryFiles().directory('reviewer-');
+  const repo = await repoWithSource(folder.path);
+  const report = join(folder.path, 'review.md');
+  const more = [
+    '| 3 | pre_existing | PLAUSIBLE | src/add.ts:1 | an old overflow | add(2**53) loses precision | a run of add(2**53) | use bigint |',
+    '| 4 | pre_existing | PLAUSIBLE | src/add.ts:1 | an old name clash | an import named add shadows it | a grep for add | rename |',
+    '| 5 | nit | PLAUSIBLE | src/add.ts:1 | terse name | a reader guesses | a reader asks | rename |',
+    '| 6 | nit | PLAUSIBLE | src/add.ts:1 | no export doc | a reader guesses | a reader asks | add a doc |',
+  ];
+  await writeFile(
+    report,
+    goodReport(repo).replace(/(\| 2 \| nit[^\n]*)/, ['$1', ...more].join('\n')),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+
+  assert.match(message, /^Verdict: incorrect$/m);
+  assert.match(message, /^- #1 src\/add\.ts:2: adds 2, not 1$/m);
+  assert.doesNotMatch(message, /no doc comment|an old overflow/);
+  assert.match(
+    message,
+    /6 findings \(1 important, 2 pre_existing, 3 nit; 1 CONFIRMED, 5 PLAUSIBLE\)/,
+  );
+  assert.match(message, new RegExp(`^Report: ${report}$`, 'm'));
+});
+
+test('the reviewer’s check-report prints no hand-back for a report that fails its checks', async () => {
+  await using folder = await new TemporaryFiles().directory('reviewer-');
+  const repo = await repoWithSource(folder.path);
+  const report = join(folder.path, 'review.md');
+  await writeFile(
+    report,
+    goodReport(repo).replace('Verdict: incorrect', 'Answer: incorrect'),
+  );
+
+  const failed = await run(process.execPath, [scriptEntry, report]).catch(
+    (error: { code: number; stdout: string }) => error,
+  );
+
+  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(printedHandback(failed.stdout), undefined, failed.stdout);
+});
+
+// bundle/ is what the plugin ships; the agent runs its check-report.mjs.
+test('the bundled reviewer check-report prints the hand-back', async () => {
+  await using folder = await new TemporaryFiles().directory('reviewer-');
+  const repo = await repoWithSource(folder.path);
+  const report = join(folder.path, 'review.md');
+  await writeFile(report, goodReport(repo));
+  const bundled = new URL(
+    '../../bundle/reviewer/check-report.mjs',
+    import.meta.url,
+  ).pathname;
+
+  const { stdout } = await run(process.execPath, [bundled, report]);
+
+  assert.match(
+    printedHandback(stdout) ?? '',
+    new RegExp(`^Report: ${report}$`, 'm'),
+  );
+});

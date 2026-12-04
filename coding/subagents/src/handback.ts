@@ -2,7 +2,11 @@
 // of the report it names. No package import.
 import { expandHome, readText } from './files.ts';
 
-const HANDBACK_WORDS = 300;
+export const HANDBACK_WORDS = 300;
+
+/** Words as the hand-back check counts them: runs of non-space. */
+export const wordCount = (text: string) =>
+  text.split(/\s+/).filter(Boolean).length;
 
 /**
  * The hand-back's own problems and the report it names, read from disk.
@@ -13,7 +17,7 @@ export async function handbackReport(
   message: string,
 ): Promise<{ problems: string[]; report: string | undefined }> {
   const problems: string[] = [];
-  const words = message.split(/\s+/).filter(Boolean).length;
+  const words = wordCount(message);
   if (words > HANDBACK_WORDS)
     problems.push(
       `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`,

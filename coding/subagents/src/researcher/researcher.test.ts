@@ -545,4 +545,165 @@ test('the bundle runs alone, as the plugin installs it, and refuses a committabl
 
   assert.equal(decision(output), 'deny');
   assert.match(stdout, /The report passes its checks\./);
+  assert.match(
+    printedHandback(stdout) ?? '',
+    new RegExp(`^Report: ${report}$`, 'm'),
+  );
+});
+
+// The hand-back check-report prints after "between the lines", for a passing report.
+function printedHandback(stdout: string): string | undefined {
+  return stdout.match(/\n---\n([\s\S]*?)\n---\n/)?.[1];
+}
+
+test('the hand-back the researcher’s check-report prints for a passing report goes through the hand-back hook', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(report, goodReport(`${cited}:1`));
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout);
+  const output = await handback(folder.path, [recall], message ?? '');
+
+  assert.ok(message, stdout);
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
+test('a researcher report with a long Verdict still gets a hand-back of at most 300 words', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(
+    report,
+    goodReport(`${cited}:1`).replace(
+      'Verdict: Yes, X ships Y since 2.0.',
+      `Verdict: Yes, X ships Y since 2.0. ${'It does so under every flag the docs name and on every platform tested. '.repeat(40)}`,
+    ),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+  const words = message.split(/\s+/).filter(Boolean).length;
+
+  assert.ok(words > 0 && words <= 300, `${words} words:\n${message}`);
+  assert.match(message, /^Verdict: Yes, X ships Y since 2\.0\./m);
+  assert.match(message, /the rest is in the report/);
+  assert.match(message, new RegExp(`^Report: ${report}$`, 'm'));
+});
+
+test('the researcher’s printed hand-back names the verdict, the findings by proof level and the report path', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(
+    report,
+    goodReport(`${cited}:1`).replace(
+      '| Y works on Node 26 | ran `node -e …` | probed |',
+      '| Y works on Node 26 | ran `node -e …` | probed |\n| Y works on Node 24 | ran `node -e …` | probed |',
+    ),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+
+  assert.match(message, /^Verdict: Yes, X ships Y since 2\.0\.$/m);
+  assert.match(message, /Findings: 3 \(2 probed, 1 read, 0 unproven\)/);
+  assert.match(message, new RegExp(`^Report: ${report}$`, 'm'));
+});
+
+test('the researcher’s check-report prints no hand-back for a report that fails its checks', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const report = join(folder.path, 'report.md');
+  await writeFile(report, goodReport('n/a').replace('Verdict:', 'Answer:'));
+
+  const failed = await run(process.execPath, [scriptEntry, report]).catch(
+    (error: { code: number; stdout: string }) => error,
+  );
+
+  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(printedHandback(failed.stdout), undefined, failed.stdout);
+});
+
+test('the researcher’s printed hand-back lists each unproven finding and each gap candidate', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(
+    report,
+    goodReport(`${cited}:1`)
+      .replace(
+        '| Y works on Node 26 | ran `node -e …` | probed |',
+        '| Y works on Node 26 | ran `node -e …` | probed |\n| Y streams large files | no source found | unproven |',
+      )
+      .replace(
+        '## Searched',
+        "## Gaps in Ezz's packages\n- zukhruf fs: no streaming read — fs.ts:1; backlog: none\n\n## Searched",
+      ),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+
+  assert.match(message, /^- Y streams large files$/m);
+  assert.match(
+    message,
+    /^- zukhruf fs: no streaming read — fs\.ts:1; backlog: none$/m,
+  );
+  assert.doesNotMatch(message, /^- X exports Y$/m);
+});
+
+test('a researcher report with many unproven findings and gaps still gets a hand-back of at most 300 words that says how many more are in the report', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  const long =
+    'the claim holds only if every caller passes the flag, which no source we read shows either way, '.repeat(
+      3,
+    );
+  const unproven = Array.from(
+    { length: 25 },
+    (_, i) =>
+      `| Y claim ${i + 1}: ${i === 0 ? long : 'streams large files'} | no source found | unproven |`,
+  );
+  const gaps = Array.from(
+    { length: 10 },
+    (_, i) =>
+      `- zukhruf fs gap ${i + 1}: ${i === 0 ? long : ''}no streaming read — fs.ts:1; backlog: none`,
+  );
+  await writeFile(
+    report,
+    goodReport(`${cited}:1`)
+      .replace(
+        '| Y works on Node 26 | ran `node -e …` | probed |',
+        ['| Y works on Node 26 | ran `node -e …` | probed |', ...unproven].join(
+          '\n',
+        ),
+      )
+      .replace(
+        '## Searched',
+        `## Gaps in Ezz's packages\n${gaps.join('\n')}\n\n## Searched`,
+      ),
+  );
+
+  const { stdout } = await run(process.execPath, [scriptEntry, report]);
+  const message = printedHandback(stdout) ?? '';
+  const count = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+  assert.ok(count(message) <= 300, `${count(message)} words:\n${message}`);
+  assert.match(message, /^Unproven:$/m);
+  assert.match(message, /^Gaps in Ezz’s packages:$/m);
+  assert.match(message, /^\+\d+ more in the report\.$/m);
+  assert.ok(
+    message
+      .split('\n')
+      .filter((line) => line.startsWith('- '))
+      .every((line) => count(line) <= 31),
+    message,
+  );
 });

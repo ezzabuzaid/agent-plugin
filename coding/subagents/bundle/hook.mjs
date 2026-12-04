@@ -5,11 +5,11 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import { text } from "node:stream/consumers";
 var rulesOf = {
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-YKYIF5DD.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-TRHERDDS.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {
-    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-W2ZKFZUJ.mjs");
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-FSPHGWOK.mjs");
     return { guards: reviewerGuards, reminders: reviewerReminders };
   }
 };

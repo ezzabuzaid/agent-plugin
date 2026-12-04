@@ -1,9 +1,11 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  HANDBACK_WORDS,
   expandHome,
-  readText
-} from "./chunk-ARTAVHBN.mjs";
+  readText,
+  wordCount
+} from "./chunk-5PQTEMAB.mjs";
 
 // src/reviewer/report.ts
 import { isAbsolute, join } from "node:path";
@@ -24,6 +26,7 @@ function findings(report) {
       severity: column(/^severity$/),
       vote: column(/^verdict$/),
       cite: column(/^file:line$/),
+      summary: column(/^summary$/),
       scenario: column(/^failure[_ ]scenario$/),
       proof: column(/^proof\b/)
     };
@@ -39,6 +42,7 @@ function findings(report) {
         severity: value(at.severity).replaceAll("`", ""),
         vote: value(at.vote).replaceAll("`", ""),
         cite: value(at.cite).replaceAll("`", ""),
+        summary: value(at.summary),
         scenario: value(at.scenario),
         proof: value(at.proof)
       });
@@ -113,7 +117,43 @@ async function reviewProblems(report) {
     );
   return problems;
 }
+var verdictLine = (report) => {
+  const line = report.match(/^Verdict:.*$/m)?.[0];
+  if (line === void 0)
+    throw new Error("A hand-back needs a report that passes its checks.");
+  return line;
+};
+var cut = (line, words) => {
+  const parts = line.split(/\s+/).filter(Boolean);
+  return parts.length <= words ? line : `${parts.slice(0, words).join(" ")} \u2026`;
+};
+function reviewHandback(report, path) {
+  const verdict = cut(verdictLine(report), 40);
+  const rows = findings(report) ?? [];
+  const count = (pick, value) => rows.filter((row) => pick(row) === value).length;
+  const counts = `Counts: ${rows.length} findings (${count((row) => row.severity, "important")} important, ${count((row) => row.severity, "pre_existing")} pre_existing, ${count((row) => row.severity, "nit")} nit; ${count((row) => row.vote, "CONFIRMED")} CONFIRMED, ${count((row) => row.vote, "PLAUSIBLE")} PLAUSIBLE).`;
+  const where = `Report: ${path}`;
+  const important = rows.filter((row) => row.severity === "important").map((row) => cut(`- #${row.n} ${row.cite}: ${row.summary}`, 30));
+  const heading = "Important findings:";
+  const more = (n) => `+${n} more important finding${n === 1 ? "" : "s"} in the report.`;
+  let budget = HANDBACK_WORDS - wordCount([verdict, counts, where, heading].join(" ")) - wordCount(more(important.length));
+  const shown = [];
+  for (const line of important) {
+    if (wordCount(line) > budget) break;
+    shown.push(line);
+    budget -= wordCount(line);
+  }
+  const hidden = important.length - shown.length;
+  return [
+    verdict,
+    ...important.length > 0 ? [heading, ...shown] : [],
+    ...hidden > 0 ? [more(hidden)] : [],
+    counts,
+    where
+  ].join("\n");
+}
 
 export {
-  reviewProblems
+  reviewProblems,
+  reviewHandback
 };
