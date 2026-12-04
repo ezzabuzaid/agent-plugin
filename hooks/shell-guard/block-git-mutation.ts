@@ -7,7 +7,7 @@ import {
   realpathSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
@@ -551,6 +551,77 @@ function clonesCheckout(args: string[], cwd: string): boolean {
   );
 }
 
+// cp -r/-R/-a, rsync, ditto and tar -c copy a whole tree. A copy whose source is
+// a checkout (a folder that holds `.git`) is another copy of the repo, which
+// CLAUDE.md forbids as it forbids a clone (#7216). A file, a subfolder, a copy
+// between other folders and an extract stay open. tar resolves its sources
+// against the last -C folder, and the operand after its f flag names the archive.
+const TREE_COPIERS = new Set(['cp', 'rsync', 'ditto', 'tar']);
+
+function isCheckout(folder: string): boolean {
+  return existsSync(join(folder.replace(/\/+$/, ''), '.git'));
+}
+
+// `git archive` of a commit is a read-only snapshot (Ezz 2026-12-04, #7216):
+// it may go to a pipe or a scratch file, never into a checkout. The archive's
+// file is its -o/--output value; with none it goes to stdout.
+function archivesIntoCheckout(args: string[], cwd: string): boolean {
+  const at = args.findIndex((arg) => arg === '-o' || arg === '--output');
+  const output =
+    at >= 0
+      ? args[at + 1]
+      : args
+          .find((arg) => arg.startsWith('--output='))
+          ?.slice('--output='.length);
+  if (output === undefined) return false;
+  let folder = dirname(resolve(cwd, output.replace(/^~(?=\/|$)/, homedir())));
+  for (;;) {
+    if (isCheckout(folder)) return true;
+    const parent = dirname(folder);
+    if (parent === folder) return false;
+    folder = parent;
+  }
+}
+
+function copiesCheckout(tokens: string[], cwd: string): string | undefined {
+  const name = tokens[0]?.split('/').at(-1);
+  if (name === undefined || !TREE_COPIERS.has(name)) return undefined;
+  const args = tokens.slice(1);
+  const at = (path: string, base: string) =>
+    resolve(base, path.replace(/^~(?=\/|$)/, homedir()));
+  if (name === 'tar') {
+    const bundles = args.filter(
+      (arg) => /^-?[A-Za-z]+$/.test(arg) && !arg.startsWith('--'),
+    );
+    const creates =
+      args.includes('--create') ||
+      bundles.some(
+        (arg, i) => (i === 0 || arg.startsWith('-')) && arg.includes('c'),
+      );
+    if (!creates) return undefined;
+    let base = cwd;
+    const sources: string[] = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i] ?? '';
+      if (arg === '-C' || arg === '--directory')
+        base = at(args[(i += 1)] ?? '', cwd);
+      else if (/^-?[A-Za-z]*f[A-Za-z]*$/.test(arg) && !arg.startsWith('--'))
+        i += 1;
+      else if (!arg.startsWith('-')) sources.push(at(arg, base));
+    }
+    return sources.some(isCheckout) ? name : undefined;
+  }
+  // rsync --files-from copies only the files it lists, not the tree.
+  if (name === 'rsync' && args.some((arg) => arg.startsWith('--files-from')))
+    return undefined;
+  if (name === 'cp' && !args.some((arg) => /^-[A-Za-z]*[rRa]/.test(arg)))
+    return undefined;
+  const operands = args.filter((arg) => !arg.startsWith('-'));
+  return operands.slice(0, -1).some((source) => isCheckout(at(source, cwd)))
+    ? name
+    : undefined;
+}
+
 // The repository that a clone URL names, as `host/path` in lower case, so that
 // `https://github.com/O/R.git`, `ssh://git@github.com/O/R` and `git@github.com:O/R`
 // compare equal. Git reads a source with `://` as a URL, one with a colon before
@@ -849,7 +920,12 @@ function scriptGitCommands(script: string): string[] {
 
 // Why a git command is blocked; each reason has its own explanation.
 type Reason =
-  'guard' | 'shared-index' | 'whole-index' | 'checkout-clone' | 'piped-commit';
+  | 'guard'
+  | 'shared-index'
+  | 'whole-index'
+  | 'checkout-clone'
+  | 'checkout-copy'
+  | 'piped-commit';
 
 interface Blocked {
   subcommand: string;
@@ -942,7 +1018,11 @@ function blockedGitCommands(
     }
 
     const call = calls[at];
-    if (!call) continue;
+    if (!call) {
+      const copier = copiesCheckout(tokens, cwd);
+      if (copier) blocked.push({ subcommand: copier, reason: 'checkout-copy' });
+      continue;
+    }
     const { subcommand, args, isPrivate, globalOptions } = call;
     if (helpRequest(args)) continue;
 
@@ -1027,6 +1107,12 @@ function blockedGitCommands(
       continue;
     }
 
+    if (subcommand === 'archive') {
+      if (archivesIntoCheckout(args, cwd))
+        blocked.push({ subcommand: 'git archive', reason: 'checkout-copy' });
+      continue;
+    }
+
     if (subcommand === 'clone') {
       if (clonesCheckout(args, cwd))
         blocked.push({ subcommand, reason: 'checkout-clone' });
@@ -1092,10 +1178,18 @@ const REASONS: Record<Reason, string> = {
     "A pipe after git commit hides its exit status: the pipeline returns the last filter's status, so a later `&&` step runs even when the pre-commit hook refuses the commit. Drop the pipe (read the full commit output), or put `set -o pipefail;` first.",
   'checkout-clone':
     'Every session shares one checkout, and AGENTS.md forbids a clone, worktree or other copy of it, by its folder or its URL: a copy proves the copy, not what ships. Build and test in the checkout; the pre-push Build proves an exact commit in a snapshot. Read an old file with `git show <rev>:<path>`.',
+  'checkout-copy':
+    'Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.',
 };
 
 function block(command: string, blocked: Blocked[]) {
-  const gitText = `git ${[...new Set(blocked.map(({ subcommand }) => subcommand))].join('`, `git ')}`;
+  const gitText = [
+    ...new Set(
+      blocked.map(({ subcommand, reason }) =>
+        reason === 'checkout-copy' ? subcommand : `git ${subcommand}`,
+      ),
+    ),
+  ].join(', ');
   const reasons = [...new Set(blocked.map(({ reason }) => reason))].map(
     (reason) => REASONS[reason],
   );
@@ -1142,7 +1236,8 @@ try {
   logError('shell-traps', err);
 }
 
-if (!command.includes('git')) process.exit(0);
+// git calls, and the tree copiers that copiesCheckout reads (#7216).
+if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 
 const blocked = blockedGitCommands(command, cwd);
 
