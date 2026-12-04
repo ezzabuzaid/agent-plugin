@@ -26,6 +26,10 @@
 //     - flag: in a CLI (a file with a `#!` line, `parseArgs`, `process.argv`, `.option(` or `yargs`), a parseArgs
 //       option key (`name: { type: 'string' }`) as `--name`, and each `--name` on a usage line: a comment, a line
 //       that says usage or options, an `.option(` call or an argv comparison (`case '--x'`, `=== '--x'`).
+//   A file moved to another repo: with the ledger, a deleted file that a session commit of another repo adds (same
+//   blob, or same path after a moved prefix that a blob match proves; movedFiles) is moved, not removed. Its path is
+//   still stale and its heading is `<old path> -> <new repo>/<new path>`; an identifier the new file still declares
+//   is not stale. A commit outside the session's ledger is never read for a move.
 //   An identifier that any file but Markdown or a binary still names at HEAD (`git grep -q -P` with the word match
 //   below; a git built without PCRE is a read error) moved or stayed, so it is not stale.
 //   The records searched, per repo:
@@ -110,6 +114,9 @@ async function main() {
     }
   }
 
+  // Only the session's own commits can move a file between repos; --repo reads one repo, so it sees no move.
+  const added = options.repo ? null : addedFiles(commitsByRepo);
+
   let backlog;
   let count = 0;
   const decisions = new Map(); // ADR file → the names it mentions, in order
@@ -117,6 +124,7 @@ async function main() {
     const stale = new Map(); // heading → what matches a mention (`test(text)`)
     const seen = new Set();
     for (const sha of shas) {
+      const moves = added ? movedFiles(repo, sha, added) : new Map();
       for (const line of gitOrUsage(repo, [
         'show',
         '--format=',
@@ -125,15 +133,17 @@ async function main() {
         sha,
       ]).split('\n')) {
         const [status, path] = line.split('\t');
+        const move = status === 'D' ? moves.get(path) : undefined;
         if (status && path)
           stale.set(
-            path,
+            move ? `${path} -> ${join(move.repo, move.path)}` : path,
             new RegExp(
               String.raw`(?<![\w-]|[\w-][/.])${RegExp.escape(path)}(?![\w/-]|\.\w)`,
             ),
           );
       }
       for (const { kind, name, file } of removedIdentifiers(repo, sha)) {
+        if (moves.get(file)?.declares(`${kind}\0${name}`)) continue;
         if (seen.has(`${kind} ${name}`)) continue;
         seen.add(`${kind} ${name}`);
         if (namedAtHead(repo, name)) continue;
@@ -194,8 +204,9 @@ async function main() {
 const ADR_FILE = /(?:^|\/)docs\/adr\/.+\.md$/;
 const DECISIONS_HEADING =
   'In decisions (history: keep the text; add a status paragraph only if the decision changed)';
-// The name of a heading: the path, or `<kind> <name>` without the file it was removed from.
-const headingName = (heading) => heading.replace(/ \([^()]*\)$/, '');
+// The name of a heading: the path without where it moved to, or `<kind> <name>` without the file it was removed from.
+const headingName = (heading) =>
+  heading.replace(/ -> .*$/, '').replace(/ \([^()]*\)$/, '');
 
 function gitOrUsage(repo, args) {
   try {
@@ -220,6 +231,123 @@ function mentionOf(name) {
       text.split('`').some((part, i) => i % 2 === 1 && word.test(part)),
   };
 }
+
+// The files each commit of the session adds, by blob and by repo and path, from `git diff-tree --raw`.
+function addedFiles(commitsByRepo) {
+  const byBlob = new Map();
+  const byPath = new Map();
+  for (const [repo, shas] of commitsByRepo) {
+    for (const sha of shas) {
+      for (const { blob, path } of rawChanges(repo, sha, 'A')) {
+        const file = { repo, sha, path };
+        byBlob.set(blob, [...(byBlob.get(blob) ?? []), file]);
+        byPath.set(`${repo}\0${path}`, file);
+      }
+    }
+  }
+  return { byBlob, byPath };
+}
+
+// `{ blob, path }` of each file the commit changes with the status: the new blob for an add, the old one for a delete.
+function rawChanges(repo, sha, status) {
+  return gitOrUsage(repo, [
+    'diff-tree',
+    '-r',
+    '--root',
+    '-M',
+    '--raw',
+    '--no-abbrev',
+    '--no-commit-id',
+    `--diff-filter=${status}`,
+    sha,
+  ])
+    .split('\n')
+    .flatMap((line) => {
+      // `:<old mode> <new mode> <old blob> <new blob> <status>\t<path>`
+      const [, oldBlob, newBlob, path] =
+        line.match(/^:\S+ \S+ (\S+) (\S+) \S+\t(.+)$/) ?? [];
+      if (!oldBlob || !newBlob || !path) return [];
+      return [{ blob: status === 'A' ? newBlob : oldBlob, path }];
+    });
+}
+
+// Where each file the commit deletes went: a file that a session commit adds in another repo. Exact, from two proofs:
+//   - the same blob (of several, the one sharing the longest path suffix; a tie is no move);
+//   - the same path after the moved prefix, where the prefix pair (`tools/x/` -> `apps/cli/`) comes from a blob match
+//     of the same commit whose old and new paths share their last segments; the longest old prefix with an added
+//     file at the mapped path wins, and two such files are no move.
+// Each move answers whether its new file still declares a `<kind>\0<name>` key, as `declarations` writes it.
+function movedFiles(repo, sha, added) {
+  const deleted = rawChanges(repo, sha, 'D');
+  const moves = new Map();
+  const prefixes = new Map(); // old prefix → `<new repo>\0<new prefix>` of each blob match
+  for (const { blob, path } of deleted) {
+    const ranked = (added.byBlob.get(blob) ?? [])
+      .filter((file) => file.repo !== repo)
+      .map((file) => ({ file, shared: sharedSuffix(path, file.path) }))
+      .sort((a, b) => b.shared - a.shared);
+    if (ranked.length === 0 || ranked[1]?.shared === ranked[0].shared) continue;
+    const { file, shared } = ranked[0];
+    moves.set(path, file);
+    if (shared === 0) continue;
+    const oldPrefix = prefixOf(path, shared);
+    prefixes.set(oldPrefix, [
+      ...new Set([
+        ...(prefixes.get(oldPrefix) ?? []),
+        `${file.repo}\0${prefixOf(file.path, shared)}`,
+      ]),
+    ]);
+  }
+  const longestFirst = [...prefixes.keys()].sort((a, b) => b.length - a.length);
+  for (const { path } of deleted) {
+    if (moves.has(path)) continue;
+    for (const oldPrefix of longestFirst.filter((p) => path.startsWith(p))) {
+      const found = prefixes
+        .get(oldPrefix)
+        .map((target) => {
+          const [newRepo, newPrefix] = target.split('\0');
+          return added.byPath.get(
+            `${newRepo}\0${newPrefix}${path.slice(oldPrefix.length)}`,
+          );
+        })
+        .filter(Boolean);
+      if (found.length === 0) continue;
+      if (found.length === 1) moves.set(path, found[0]);
+      break;
+    }
+  }
+  for (const [path, file] of moves) {
+    let keys;
+    moves.set(path, {
+      ...file,
+      declares: (key) =>
+        (keys ??= CODE_FILE.test(file.path)
+          ? declarations(
+              file.path,
+              gitOrUsage(file.repo, ['show', `${file.sha}:${file.path}`]),
+            )
+          : new Set()).has(key),
+    });
+  }
+  return moves;
+}
+
+// How many last path segments two paths share.
+function sharedSuffix(a, b) {
+  const x = a.split('/').reverse();
+  const y = b.split('/').reverse();
+  let n = 0;
+  while (n < x.length && n < y.length && x[n] === y[n]) n++;
+  return n;
+}
+
+// The path without its last `segments` segments, with its trailing slash (`` for a path at the repo root).
+const prefixOf = (path, segments) =>
+  path
+    .split('/')
+    .slice(0, -segments)
+    .map((segment) => `${segment}/`)
+    .join('');
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const RULES_FILE = /(?:^|[/._-])rules?(?:[/._-]|$)/i;

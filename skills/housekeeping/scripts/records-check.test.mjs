@@ -141,19 +141,44 @@ function sandbox({ backlog = [], installed = true } = {}) {
     );
     return file;
   };
-  // The ledger line of each commit, as the session-ledger post-commit hook appends it.
-  const ledger = (...shas) => {
+  // The ledger line of each commit, as the session-ledger post-commit hook appends it: a sha of the work repo, or
+  // `{ repo, sha }` of another.
+  const ledger = (...commits) => {
     mkdirSync(join(home, '.claude', 'ledger'), { recursive: true });
     const at = '2026-11-26T10:00:00.000Z';
     writeFileSync(
       join(home, '.claude', 'ledger', 'session.jsonl'),
-      shas
+      commits
+        .map((commit) =>
+          typeof commit === 'string' ? { repo: work, sha: commit } : commit,
+        )
         .map(
-          (sha) =>
-            `${JSON.stringify({ session: 'session', kind: 'commit', repo: work, sha, ref: 'refs/heads/main', at })}\n`,
+          ({ repo, sha }) =>
+            `${JSON.stringify({ session: 'session', kind: 'commit', repo, sha, ref: 'refs/heads/main', at })}\n`,
         )
         .join(''),
     );
+  };
+  // Another repo beside the work repo, with no commit yet.
+  const repo = (name) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    const run = (...args) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+        { cwd: dir, env, encoding: 'utf8' },
+      );
+    run('init', '-q', '-b', 'main');
+    return {
+      dir,
+      git: run,
+      write: (path, text) => {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      },
+      head: () => run('rev-parse', 'HEAD').trim(),
+    };
   };
   const head = () => git('rev-parse', 'HEAD').trim();
   const check = (...args) =>
@@ -167,6 +192,7 @@ function sandbox({ backlog = [], installed = true } = {}) {
     memory,
     transcript,
     ledger,
+    repo,
     head,
     check,
     [Symbol.dispose]: () => owned.dispose(),
@@ -573,6 +599,100 @@ test('a flag that another CLI still declares only as a parseArgs key is not list
 
   assert.equal(r.stdout, 'No stale mention.\n');
   assert.equal(r.status, 0, r.stderr);
+});
+
+// A CLI folder that a session commit moves to another repo: the file kept as is (same blob) and one changed on the way.
+const MOVED_CLI =
+  "#!/usr/bin/env node\n// Usage: tool [--search <text>]\nimport { parseArgs } from 'node:util';\nexport function resolveId(id) { return id; }\nparseArgs({ options: { search: { type: 'string' } } });\n";
+const MOVED_NOTES = 'export function noteOf(id) { return id; }\n';
+const MOVED_README =
+  'Run `tool --search x`; `resolveId` and `noteOf` read ids.\nSee tools/cli/src/cli.mjs and tools/cli/src/notes.mjs.\n';
+
+test('a folder moved to another repo by a session commit lists no flag or export, and each old path with its new one', () => {
+  using s = sandbox();
+  s.write('tools/cli/src/cli.mjs', MOVED_CLI);
+  s.write('tools/cli/src/notes.mjs', MOVED_NOTES);
+  s.write('README.md', MOVED_README);
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'cli');
+  const other = s.repo('other');
+  other.write('apps/cli/src/cli.mjs', MOVED_CLI);
+  other.write('apps/cli/src/notes.mjs', `// Notes.\n${MOVED_NOTES}`);
+  other.git('add', '.');
+  other.git('commit', '-q', '-m', 'cli moves here');
+  s.git('rm', '-q', '-r', 'tools/cli');
+  s.git('commit', '-q', '-m', 'cli moves out');
+  s.ledger({ repo: other.dir, sha: other.head() }, s.head());
+
+  const r = s.check('--transcript', s.transcript('git commit', ''));
+
+  assert.ok(
+    r.stdout.includes(
+      `: tools/cli/src/cli.mjs -> ${join(other.dir, 'apps/cli/src/cli.mjs')}\n  ${join(s.work, 'README.md')}:2\n`,
+    ),
+    r.stdout,
+  );
+  assert.ok(
+    r.stdout.includes(
+      `: tools/cli/src/notes.mjs -> ${join(other.dir, 'apps/cli/src/notes.mjs')}\n  ${join(s.work, 'README.md')}:2\n`,
+    ),
+    r.stdout,
+  );
+  assert.doesNotMatch(r.stdout, /flag |export /);
+  assert.equal(lastLine(r.stdout), 'Stale mentions: 2');
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('a name the moved file no longer declares in the other repo is still listed', () => {
+  using s = sandbox();
+  s.write('tools/cli/src/cli.mjs', MOVED_CLI);
+  s.write('tools/cli/src/notes.mjs', MOVED_NOTES);
+  s.write('README.md', MOVED_README);
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'cli');
+  const other = s.repo('other');
+  other.write('apps/cli/src/cli.mjs', MOVED_CLI);
+  other.write(
+    'apps/cli/src/notes.mjs',
+    'export function noteFor(id) { return id; }\n',
+  );
+  other.git('add', '.');
+  other.git('commit', '-q', '-m', 'cli moves here');
+  s.git('rm', '-q', '-r', 'tools/cli');
+  s.git('commit', '-q', '-m', 'cli moves out');
+  s.ledger({ repo: other.dir, sha: other.head() }, s.head());
+
+  const r = s.check('--transcript', s.transcript('git commit', ''));
+
+  assert.match(
+    r.stdout,
+    /: export noteOf \(tools\/cli\/src\/notes\.mjs\)\n {2}\S+README\.md:1\n/,
+  );
+  assert.doesNotMatch(r.stdout, /flag --search|export resolveId/);
+  assert.equal(lastLine(r.stdout), 'Stale mentions: 3');
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('the same file added in another repo by a commit outside the session ledger is no move', () => {
+  using s = sandbox();
+  s.write('tools/cli/src/cli.mjs', MOVED_CLI);
+  s.write('README.md', MOVED_README);
+  s.git('add', '.');
+  s.git('commit', '-q', '-m', 'cli');
+  const other = s.repo('other');
+  other.write('apps/cli/src/cli.mjs', MOVED_CLI);
+  other.git('add', '.');
+  other.git('commit', '-q', '-m', 'an unrelated copy');
+  s.git('rm', '-q', '-r', 'tools/cli');
+  s.git('commit', '-q', '-m', 'cli goes');
+  s.ledger(s.head());
+
+  const r = s.check('--transcript', s.transcript('git commit', ''));
+
+  assert.match(r.stdout, /: tools\/cli\/src\/cli\.mjs\n/);
+  assert.match(r.stdout, /: flag --search \(tools\/cli\/src\/cli\.mjs\)\n/);
+  assert.match(r.stdout, /: export resolveId \(tools\/cli\/src\/cli\.mjs\)\n/);
+  assert.equal(r.status, 1, r.stderr);
 });
 
 const HISTORY =
