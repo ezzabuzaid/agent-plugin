@@ -3,7 +3,8 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "out-tsc",
-    "tsBuildInfoFile": "out-tsc/tsconfig.tsbuildinfo"
+    "tsBuildInfoFile": "out-tsc/tsconfig.tsbuildinfo",
+    "types": ["node"]
   },
   "include": ["*.ts"]
 }

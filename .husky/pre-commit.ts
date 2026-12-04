@@ -8,7 +8,8 @@
 // package linked from another checkout (npm link), a package with an install
 // script that allowScripts does not decide, a Dockerfile that installs
 // without the lockfile, a package.json that breaks the lint, and a workflow
-// or action under .github that breaks the lint.
+// or action under .github that breaks the lint. NxSeesEachProject, this repo's
+// own step, refuses a package.json or project.json that .nxignore hides from Nx.
 import {
   DependencyChecks,
   DockerfileInstallsFromLockfile,
@@ -24,6 +25,8 @@ import {
   preCommit,
 } from '@zukhruf/git-hooks';
 
+import { NxSeesEachProject } from './nx-sees-each-project.ts';
+
 await preCommit([
   new Sync({ stage: ['**/tsconfig*.json', '**/styles.css'] }),
   new Format(),
@@ -36,4 +39,5 @@ await preCommit([
   new DockerfileInstallsFromLockfile(),
   new DependencyChecks(),
   new WorkflowChecks(),
+  new NxSeesEachProject(),
 ]);
