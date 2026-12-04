@@ -81,6 +81,15 @@
 //                a Finish job that launched reviewers with an abbreviation got reviews this script never found
 //                (#5896). A file that does not start with `REVIEW <full sha>`, or has neither a STALE line nor `none`,
 //                is open as an unreadable review.
+//                A commit that fixes a review's STALE lines needs no review of its own, or the review loop never ends
+//                (#7235): with no file, a commit whose message has an `Answers-review: <full sha>` trailer for each
+//                review it answers, where each named review is readable and has STALE lines, and whose diff
+//                (`git show --name-only --no-renames`) touches only paths those STALE lines name, prints the fact
+//                "<repo> <sha8>: answers a review and changes only the records its STALE lines name", not open. The
+//                path of a STALE line is its first word without a `:<line>` suffix; `~/` is the home folder, and a
+//                relative path is relative to the reviewed commit's repo (the answering commit's repo when the
+//                reviewed commit is not in the ledger). Else it stays open as not reviewed, with the reason: the
+//                trailer names no review with STALE lines, or the file it changes that no STALE line names.
 //   Tests of touched packages
 //                for each package (as above, in a git repo) that holds a file the session's Edit, Write or
 //                NotebookEdit calls changed: OPEN when no test command ran for it after the last such change, by the
@@ -514,46 +523,122 @@ function changedPackageDocs(commits) {
   return lines;
 }
 
+// A review file as the record reviewer writes it (references/record-reviewer.md, Write): `missing` when there is
+// none, `unreadable` when it breaks the shape, else its STALE texts (none: an empty list).
+function readReview(sha) {
+  const file = join(
+    homedir(),
+    '.claude',
+    'housekeeping',
+    'reviews',
+    `${sha}.md`,
+  );
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return { file, state: 'missing' };
+  }
+  const [first, ...body] = text.split('\n').map((line) => line.trimEnd());
+  const stale = body
+    .filter((line) => line.startsWith('STALE:'))
+    .map((line) => line.slice('STALE:'.length).trim());
+  if (
+    first !== `REVIEW ${sha}` ||
+    (stale.length === 0 && body.find(Boolean) !== 'none')
+  )
+    return { file, state: 'unreadable' };
+  return { file, state: 'read', stale };
+}
+
+// The absolute path a STALE text names (its first word, `path:line`), or null for a backlog item (`#id`). A relative
+// path is relative to the repo of the reviewed commit.
+function stalePath(text, repo) {
+  const [word] = text.split(/\s/);
+  if (!word || word.startsWith('#')) return null;
+  return expand(word.replace(/:\d[\d,-]*$/, ''), repo);
+}
+
+// Why a commit without a review of its own still needs one, or null when it answers reviews: its message has an
+// `Answers-review: <full sha>` trailer for each review it answers, each of those reviews is read and has STALE lines,
+// and every file its diff touches is a path one of those STALE lines names (#7235).
+function unansweredReason(repo, sha, commits) {
+  const answered = git(repo, [
+    'show',
+    '-s',
+    '--format=%(trailers:key=Answers-review,valueonly)',
+    sha,
+  ])
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (answered.length === 0) return '';
+  const named = new Set();
+  for (const reviewed of answered) {
+    const review = /^[0-9a-f]{40}$/.test(reviewed)
+      ? readReview(reviewed)
+      : null;
+    if (review?.state !== 'read' || review.stale.length === 0)
+      return `: its Answers-review ${reviewed} names no review with STALE lines`;
+    const reviewedRepo =
+      commits.find((commit) => commit.sha === reviewed)?.repo ?? repo;
+    for (const text of review.stale) {
+      const path = stalePath(text, reviewedRepo);
+      if (path !== null) named.add(path);
+    }
+  }
+  const touched = git(repo, [
+    'show',
+    '--name-only',
+    '--no-renames',
+    '--format=',
+    sha,
+  ])
+    .split('\n')
+    .filter(Boolean);
+  const other = touched.find((file) => !named.has(join(repo, file)));
+  // A commit that changes no file makes no record stale, so it needs no review either.
+  if (other !== undefined)
+    return `: it answers ${answered.map((s) => s.slice(0, 8)).join(', ')}, but changes ${other}, which no STALE line of ${answered.length === 1 ? 'that review' : 'those reviews'} names`;
+  return null;
+}
+
 // The review of each commit, as the record reviewer writes it (references/record-reviewer.md, Write).
 function staleRecords(commits) {
   const lines = [];
   for (const { repo, sha } of commits) {
     const name = `${repo} ${sha.slice(0, 8)}`;
-    const file = join(
-      homedir(),
-      '.claude',
-      'housekeeping',
-      'reviews',
-      `${sha}.md`,
-    );
-    let text;
-    try {
-      text = readFileSync(file, 'utf8');
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+    const review = readReview(sha);
+    if (review.state === 'missing') {
+      let reason;
+      try {
+        reason = unansweredReason(repo, sha, commits);
+      } catch (error) {
+        reason = `: could not read the commit: ${firstLine(error)}`;
+      }
+      if (reason === null) {
+        lines.push({
+          text: `${name}: answers a review and changes only the records its STALE lines name`,
+          mark: false,
+        });
+        continue;
+      }
       lines.push({
-        text: `${repo} ${sha}: not reviewed for stale records (run the record reviewer for this full sha, SKILL.md Finish)`,
+        text: `${repo} ${sha}: not reviewed for stale records${reason} (run the record reviewer for this full sha, SKILL.md Finish)`,
         mark: 'open',
       });
       continue;
     }
-    const [first, ...body] = text.split('\n').map((line) => line.trimEnd());
-    const stale = body.filter((line) => line.startsWith('STALE:'));
-    if (
-      first !== `REVIEW ${sha}` ||
-      (stale.length === 0 && body.find(Boolean) !== 'none')
-    ) {
+    if (review.state === 'unreadable') {
       lines.push({
-        text: `${name}: unreadable review ${file}: it must start with "REVIEW ${sha}", then STALE lines or none`,
+        text: `${name}: unreadable review ${review.file}: it must start with "REVIEW ${sha}", then STALE lines or none`,
         mark: 'open',
       });
       continue;
     }
-    for (const line of stale)
-      lines.push({
-        text: `${name}: ${line.slice('STALE:'.length).trim()}`,
-        mark: 'check',
-      });
+    for (const text of review.stale)
+      lines.push({ text: `${name}: ${text}`, mark: 'check' });
   }
   return lines;
 }
