@@ -9,15 +9,15 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.335",
-    "@zukhruf/launchd": "^0.8.335",
+    "@zukhruf/fs": "^0.8.349",
+    "@zukhruf/launchd": "^0.8.349",
     "rrule-temporal": "^2.3.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "file:../../../bundle",
     "@types/node": "^26.6.11",
-    "@zukhruf/testing": "^0.8.335"
+    "@zukhruf/testing": "^0.8.349"
   },
   "allowScripts": {
     "ssh2": false,
