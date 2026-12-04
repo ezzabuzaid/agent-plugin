@@ -1,0 +1,7 @@
+{
+  "name": "claude-repo-move",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/claude-repo-move/src",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}
