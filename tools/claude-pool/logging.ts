@@ -1,4 +1,5 @@
 import { chmod, mkdir } from 'node:fs/promises';
+import { isIPv6 } from 'node:net';
 import { join } from 'node:path';
 
 import { type DrainContext, initLogger } from 'evlog';
@@ -7,9 +8,41 @@ import { createDrainPipeline } from 'evlog/pipeline';
 
 export type Log = (line: string) => void;
 
-/** The message of a caught value, which JavaScript lets be anything. */
-export const messageOf = (error: unknown): string =>
-  Error.isError(error) ? error.message : String(error);
+/**
+ * The message of a caught value, which JavaScript lets be anything. A connect that fails on every address of a host is
+ * an AggregateError with no message (#7181), so an error without one is named by its name, its code and the distinct
+ * codes and addresses of its inner errors: `AggregateError ETIMEDOUT (ETIMEDOUT 160.79.104.10:443)`.
+ */
+export function messageOf(error: unknown): string {
+  if (!Error.isError(error)) return String(error);
+  if (error.message !== '') return error.message;
+  const inner =
+    error instanceof AggregateError
+      ? [...new Set(error.errors.map((each: unknown) => innerOf(each)))]
+      : [];
+  return [
+    error.name,
+    codeOf(error),
+    inner.length > 0 ? `(${inner.join(', ')})` : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+}
+
+const codeOf = (error: Error): string | undefined =>
+  'code' in error && typeof error.code === 'string' ? error.code : undefined;
+
+/** An inner error of a failed connect: its code and the address it tried, as `ETIMEDOUT 160.79.104.10:443`. */
+function innerOf(error: unknown): string {
+  if (!Error.isError(error)) return String(error);
+  const code = codeOf(error);
+  if (code === undefined) return messageOf(error);
+  if (!('address' in error) || typeof error.address !== 'string') return code;
+  const host = isIPv6(error.address) ? `[${error.address}]` : error.address;
+  return 'port' in error && typeof error.port === 'number'
+    ? `${code} ${host}:${error.port}`
+    : `${code} ${host}`;
+}
 
 /** The text log: ~/Library/Logs/claude-pool.log under launchd, which the SwiftBar menu's "Open log" opens. */
 export const logOn =

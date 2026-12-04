@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { watch } from 'node:fs';
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
-import { request as httpRequest } from 'node:http';
+import { ClientRequest, request as httpRequest } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -2346,6 +2347,106 @@ test('an upstream that drops the connection is logged as a 502 with its error me
     { account: 'a', outcome: 'upstream-error', error },
   ]);
   assert.equal(event!.clientLeft, false);
+});
+
+test('an upstream that refuses the connection is a 502 whose attempt names the connect error', async (t) => {
+  const listener = await new HttpServer((_request, response) => {
+    response.end();
+  }).serve(new TcpEndpoint());
+  const upstream = new URL(listener.origin);
+  await listener[Symbol.asyncDispose]();
+  // localhost often resolves to 127.0.0.1 and ::1; Node then tries both and fails with an AggregateError of no message.
+  upstream.hostname = 'localhost';
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+  });
+
+  const response = await message(pool.origin, 'token-a', session1);
+  const body = await response.text();
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 1);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+
+  assert.equal(response.status, 502);
+  const [attempt] = z
+    .array(
+      z.strictObject({
+        account: z.string(),
+        outcome: z.string(),
+        error: z.string(),
+      }),
+    )
+    .length(1)
+    .parse(event!.attempts);
+  assert.equal(attempt!.outcome, 'upstream-error');
+  assert.match(
+    attempt!.error,
+    new RegExp(`ECONNREFUSED \\S+:${upstream.port}`),
+  );
+  assert.equal(body, `claude-pool: upstream unreachable (${attempt!.error})\n`);
+});
+
+test("the pool's upstream requests, its profile lookup too, keep their sockets alive and give each address 2.5 s to connect", async () => {
+  await using upstream = await fakeAnthropic((_seen, response) => {
+    response.end('ok');
+  });
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a')],
+    tokens: new Map([['a', setupToken('token-a')]]),
+    now: Date.now,
+  });
+  // Node announces each outgoing request on this channel; the pool's to the upstream carries the agent it went through.
+  const requests: ClientRequest[] = [];
+  const onStart = (started: unknown) => {
+    const { request } = z
+      .object({ request: z.instanceof(ClientRequest) })
+      .parse(started);
+    if (request.getHeader('host') === new URL(upstream.origin).host) {
+      requests.push(request);
+    }
+  };
+
+  subscribe('http.client.request.start', onStart);
+  try {
+    // A token the pool does not hold: the pool asks its profile, then passes the request through.
+    assert.equal(
+      await (await message(pool.origin, 'token-x', session1)).text(),
+      'ok',
+    );
+  } finally {
+    unsubscribe('http.client.request.start', onStart);
+  }
+
+  assert.deepEqual(
+    requests.map((request) => `${request.method} ${request.path}`),
+    ['GET /api/oauth/profile', 'POST /v1/messages?beta=true'],
+  );
+  const agents = z
+    .array(
+      z.object({
+        agent: z.object({
+          options: z.object({
+            keepAlive: z.boolean(),
+            autoSelectFamilyAttemptTimeout: z.number(),
+          }),
+        }),
+      }),
+    )
+    .parse(requests);
+  for (const { agent } of agents) {
+    assert.deepEqual(agent.options, {
+      keepAlive: true,
+      autoSelectFamilyAttemptTimeout: 2_500,
+    });
+  }
 });
 
 test("the menu's GET /_pool/status is not logged, while the request after it is", async (t) => {
