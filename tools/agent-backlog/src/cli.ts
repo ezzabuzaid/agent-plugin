@@ -75,9 +75,27 @@ Search by meaning (--similar):
   security add-generic-password -s openrouter -a agent-backlog -w <key>
 `;
 
+function messageOf(error: unknown): string {
+  return Error.isError(error) ? error.message : String(error);
+}
+
 async function main(): Promise<void> {
   const args = parseCliArguments(process.argv.slice(2));
+  const json = args.values.json ?? false;
+  try {
+    await run(args, json);
+  } catch (error) {
+    // A --json caller reads stderr as text: one plain line, no clack frame (#7228).
+    if (!json || error instanceof CliCancelledError) throw error;
+    process.stderr.write(`${messageOf(error)}\n`);
+    process.exitCode = 1;
+  }
+}
 
+async function run(
+  args: ReturnType<typeof parseCliArguments>,
+  json: boolean,
+): Promise<void> {
   if (args.values.help) {
     process.stdout.write(USAGE);
     return;
@@ -85,7 +103,6 @@ async function main(): Promise<void> {
 
   const directory = getBacklogDirectory();
   const command = await resolveCommand(args.command);
-  const json = args.values.json ?? false;
   const repository = new BacklogRepository(directory, {
     readOnly: command === 'doctor',
   });
@@ -109,7 +126,6 @@ main().catch((error: unknown) => {
     return;
   }
 
-  const message = Error.isError(error) ? error.message : String(error);
-  clack.log.error(message);
+  clack.log.error(messageOf(error));
   process.exitCode = 1;
 });

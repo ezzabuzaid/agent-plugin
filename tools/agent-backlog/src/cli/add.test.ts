@@ -24,7 +24,7 @@ function agentBacklog(
       ([name]) => name !== 'CLAUDE_CODE_SESSION_ID',
     ),
   );
-  const { status, stdout } = spawnSync(
+  const { status, stdout, stderr } = spawnSync(
     process.execPath,
     ['--no-warnings', CLI, ...args],
     {
@@ -37,7 +37,7 @@ function agentBacklog(
       encoding: 'utf8',
     },
   );
-  return { status, stdout };
+  return { status, stdout, stderr };
 }
 
 async function gitRepository(root: string, name: string) {
@@ -66,8 +66,11 @@ test('add --repo with an unknown repository fails and files nothing', async () =
     '--json',
   ]);
 
-  assert.equal(added.status, 1);
-  assert.match(added.stdout, /Repository "alpha" was not found\./);
+  assert.deepEqual(added, {
+    status: 1,
+    stdout: '',
+    stderr: 'Repository "alpha" was not found.\n',
+  });
   const items = agentBacklog(root, beta, ['list', '--all-repos', '--json']);
   assert.deepEqual(JSON.parse(items.stdout), []);
 });
@@ -311,4 +314,20 @@ test("an item that two sessions write is listed for each, with only that session
     [own, ['add']],
   ]);
   assert.deepEqual(listOf('session-b'), [[shared, ['done']]]);
+});
+
+test('a failed command with --json writes its error as one plain line on stderr and nothing on stdout', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+
+  const shown = agentBacklog(root, alpha, ['show', '424242', '--json']);
+
+  assert.deepEqual(shown, {
+    status: 1,
+    stdout: '',
+    stderr: 'Backlog item #424242 was not found.\n',
+  });
 });
