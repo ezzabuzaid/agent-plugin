@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { TransformersEmbedder } from './embedder.ts';
+import { BGE_SMALL_EN_V15, TransformersEmbedder } from './embedder.ts';
 
 // The model folder is left as the 2026-11-16 loss left the old one: the folder and its
 // config exist, but the ONNX model and the tokenizer files are gone.
@@ -23,4 +23,19 @@ test('an embedder whose model folder lost its files downloads them again and emb
   }).embedQuery('how are tests written');
 
   assert.equal(vector.length, 384);
+});
+
+test('an embedder reads a passage only up to its maxTokens', async () => {
+  const embedder = new TransformersEmbedder({
+    cacheDir: join(import.meta.dirname, '..', '.cache', 'transformers'),
+    spec: { ...BGE_SMALL_EN_V15, maxTokens: 64 },
+  });
+  const long = 'tests run through nx targets. '.repeat(40);
+
+  const [cut, extended] = await embedder.embedPassages([
+    long,
+    `${long} pumpkin soup with ginger and a long recipe for winter`,
+  ]);
+
+  assert.deepEqual(extended, cut);
 });
