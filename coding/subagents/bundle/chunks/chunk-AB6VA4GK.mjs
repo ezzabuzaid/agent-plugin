@@ -1,33 +1,13 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
-  codeOf,
-  expandHome,
-  readText
-} from "./chunk-ARTAVHBN.mjs";
+  codeOf
+} from "./chunk-5PQTEMAB.mjs";
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSubagent,
   SessionReadError
 } from "./chunk-SYNYJSKD.mjs";
-
-// src/handback.ts
-var HANDBACK_WORDS = 300;
-async function handbackReport(message) {
-  const problems = [];
-  const words = message.split(/\s+/).filter(Boolean).length;
-  if (words > HANDBACK_WORDS)
-    problems.push(
-      `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`
-    );
-  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
-  const report = path ? await readText(expandHome(path)) : void 0;
-  if (report === void 0)
-    problems.push(
-      path ? `The report ${path} does not exist; write it, then hand back its path.` : "The hand-back names no report file; write the report and name its path."
-    );
-  return { problems, report };
-}
 
 // src/transcript.ts
 import { join } from "node:path";
@@ -120,7 +100,6 @@ async function committable(path) {
 }
 
 export {
-  handbackReport,
   toolArguments,
   subagentSteps,
   handedBackThisTurn,

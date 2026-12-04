@@ -2,17 +2,18 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   reportProblems
-} from "./chunk-IQZ32DWF.mjs";
+} from "./chunk-EOWN4X64.mjs";
 import {
   WRITES,
   committable,
-  handbackReport,
   handedBackThisTurn,
   lastReply,
   subagentSteps,
   toolArguments
-} from "./chunk-HGDNPZLQ.mjs";
-import "./chunk-ARTAVHBN.mjs";
+} from "./chunk-AB6VA4GK.mjs";
+import {
+  handbackReport
+} from "./chunk-5PQTEMAB.mjs";
 import "./chunk-SYNYJSKD.mjs";
 import "./chunk-KTVEKAIS.mjs";
 

@@ -5,6 +5,7 @@
 import { isAbsolute, join } from 'node:path';
 
 import { expandHome, readText } from '../files.ts';
+import { HANDBACK_WORDS, wordCount } from '../handback.ts';
 
 const VERDICT =
   /^Verdict:\s*(?:correct|incorrect|needs-discussion|PASS|FAIL)\b/m;
@@ -19,6 +20,7 @@ type Finding = {
   severity: string;
   vote: string;
   cite: string;
+  summary: string;
   scenario: string;
   proof: string;
 };
@@ -44,6 +46,7 @@ function findings(report: string): Finding[] | undefined {
       severity: column(/^severity$/),
       vote: column(/^verdict$/),
       cite: column(/^file:line$/),
+      summary: column(/^summary$/),
       scenario: column(/^failure[_ ]scenario$/),
       proof: column(/^proof\b/),
     };
@@ -59,6 +62,7 @@ function findings(report: string): Finding[] | undefined {
         severity: value(at.severity).replaceAll('`', ''),
         vote: value(at.vote).replaceAll('`', ''),
         cite: value(at.cite).replaceAll('`', ''),
+        summary: value(at.summary),
         scenario: value(at.scenario),
         proof: value(at.proof),
       });
@@ -134,4 +138,57 @@ export async function reviewProblems(report: string): Promise<string[]> {
       `These file:line citations do not resolve at the Repo: ${[...new Set(unresolved)].slice(0, 10).join(' ')}`,
     );
   return problems;
+}
+
+// The report's Verdict line. Only a report that passes its checks gets a
+// hand-back, and those checks require the line, so its absence is a caller bug.
+const verdictLine = (report: string) => {
+  const line = report.match(/^Verdict:.*$/m)?.[0];
+  if (line === undefined)
+    throw new Error('A hand-back needs a report that passes its checks.');
+  return line;
+};
+
+// A line cut to `words` words, marked when cut.
+const cut = (line: string, words: number) => {
+  const parts = line.split(/\s+/).filter(Boolean);
+  return parts.length <= words ? line : `${parts.slice(0, words).join(' ')} …`;
+};
+
+/**
+ * The hand-back for a report that passes its checks: its Verdict line, the
+ * important findings that fit in HANDBACK_WORDS, the counts and the report's
+ * path. The agent hands it back as it is, so it never overruns the hook's limit.
+ */
+export function reviewHandback(report: string, path: string): string {
+  const verdict = cut(verdictLine(report), 40);
+  const rows = findings(report) ?? [];
+  const count = (pick: (row: Finding) => string, value: string) =>
+    rows.filter((row) => pick(row) === value).length;
+  const counts = `Counts: ${rows.length} findings (${count((row) => row.severity, 'important')} important, ${count((row) => row.severity, 'pre_existing')} pre_existing, ${count((row) => row.severity, 'nit')} nit; ${count((row) => row.vote, 'CONFIRMED')} CONFIRMED, ${count((row) => row.vote, 'PLAUSIBLE')} PLAUSIBLE).`;
+  const where = `Report: ${path}`;
+  const important = rows
+    .filter((row) => row.severity === 'important')
+    .map((row) => cut(`- #${row.n} ${row.cite}: ${row.summary}`, 30));
+  const heading = 'Important findings:';
+  const more = (n: number) =>
+    `+${n} more important finding${n === 1 ? '' : 's'} in the report.`;
+  let budget =
+    HANDBACK_WORDS -
+    wordCount([verdict, counts, where, heading].join(' ')) -
+    wordCount(more(important.length));
+  const shown: string[] = [];
+  for (const line of important) {
+    if (wordCount(line) > budget) break;
+    shown.push(line);
+    budget -= wordCount(line);
+  }
+  const hidden = important.length - shown.length;
+  return [
+    verdict,
+    ...(important.length > 0 ? [heading, ...shown] : []),
+    ...(hidden > 0 ? [more(hidden)] : []),
+    counts,
+    where,
+  ].join('\n');
 }
