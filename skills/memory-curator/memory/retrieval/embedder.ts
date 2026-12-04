@@ -25,6 +25,12 @@ export interface EmbeddingModelSpec {
   pooling: 'mean' | 'cls' | 'last_token';
   queryPrefix: string;
   passagePrefix: string;
+  /**
+   * The most tokens of one input the model reads; longer text is cut. Attention memory grows with
+   * the square of the length, so a long-context model needs a cap below its context (Qwen3 at a
+   * 7,500-token memory asked ONNX Runtime for a mask over 4 GB, 2026-12-04).
+   */
+  maxTokens: number;
   /** Drop a multimodal encoder's vision and audio sessions; text vectors stay the same. */
   textOnly?: boolean;
 }
@@ -36,6 +42,7 @@ export const BGE_SMALL_EN_V15: EmbeddingModelSpec = {
   pooling: 'cls',
   queryPrefix: 'Represent this sentence for searching relevant passages: ',
   passagePrefix: '',
+  maxTokens: 512,
 };
 
 export interface TransformersEmbedderOptions {
@@ -56,13 +63,15 @@ export class TransformersEmbedder implements Embedder {
     this.#spec = opts.spec ?? BGE_SMALL_EN_V15;
     this.#cacheDir = opts.cacheDir;
     this.#batchSize = opts.batchSize ?? 8;
-    const { model, dtype, pooling, queryPrefix, passagePrefix } = this.#spec;
+    const { model, dtype, pooling, queryPrefix, passagePrefix, maxTokens } =
+      this.#spec;
     this.id = JSON.stringify({
       model,
       dtype,
       pooling,
       queryPrefix,
       passagePrefix,
+      maxTokens,
     });
     let extractor: Promise<FeatureExtractionPipeline> | undefined;
     this.#extractor = () => (extractor ??= this.#load());
@@ -77,11 +86,16 @@ export class TransformersEmbedder implements Embedder {
       Reflect.deleteProperty(config, 'vision_config');
       Reflect.deleteProperty(config, 'audio_config');
     }
-    return pipeline('feature-extraction', this.#spec.model, {
+    const extractor = await pipeline('feature-extraction', this.#spec.model, {
       dtype: this.#spec.dtype,
       cache_dir: this.#cacheDir,
       config,
     });
+    // The pipeline truncates at the tokenizer's model_max_length, a getter over its loaded
+    // config, and takes no max_length of its own (transformers.js 4.3.2).
+    extractor.tokenizer._tokenizerConfig.model_max_length =
+      this.#spec.maxTokens;
+    return extractor;
   }
 
   async #embed(texts: string[]): Promise<number[][]> {
