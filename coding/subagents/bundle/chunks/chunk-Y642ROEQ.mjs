@@ -5,7 +5,7 @@ import {
   expandHome,
   readText,
   wordCount
-} from "./chunk-5PQTEMAB.mjs";
+} from "./chunk-K5L426HM.mjs";
 
 // src/reviewer/report.ts
 import { isAbsolute, join } from "node:path";

@@ -23,7 +23,15 @@ export async function handbackReport(
       `The hand-back has ${words} words; keep it to ${HANDBACK_WORDS} and leave the rest in the report.`,
     );
   // A path, not the tail of a URL (https://host/x.md): nothing word-like, a colon or a slash before it.
-  const path = message.match(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/)?.[0];
+  const paths = [
+    ...message.matchAll(/(?<![\w:/.~-])(?:~|\/)[^\s`'")\]]+\.md\b/g),
+  ].map((match) => match[0]);
+  // The report is the path after `Report:` (the line check-report prints), else
+  // the last path named: an earlier one is a file the hand-back talks about.
+  const labelled = message.match(
+    /^Report:\s*((?:~|\/)[^\s`'")\]]+\.md)\b/m,
+  )?.[1];
+  const path = labelled ?? paths.at(-1);
   const report = path ? await readText(expandHome(path)) : undefined;
   if (report === undefined)
     problems.push(
