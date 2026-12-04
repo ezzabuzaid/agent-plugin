@@ -24,6 +24,3 @@ hooks/*
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
-# A mod plugin is no Nx project: it has no package.json, and `claude plugin test <folder>`
-# runs its tests.
-backlog-tickets/

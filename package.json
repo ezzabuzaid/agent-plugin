@@ -8,7 +8,6 @@
     "hooks/push-guard",
     "hooks/session-ledger",
     "hooks/shell-guard",
-    "tools/agent-backlog",
     "tools/claude-pool",
     "tools/explore-agents-md",
     "tools/google-tasks"

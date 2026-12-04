@@ -42,11 +42,9 @@ it. See
 
 ### backlog-tickets
 
-A mod that makes each ticket id like `#7194` in Claude's replies a link. A click runs
-`agent-backlog show <id> --json` and shows the ticket. `/ticket-view` picks where: `band` (one
-line above the prompt, the default), `pane` (beside the chat), `inline` (a card under the reply)
-or `full` (over the whole window, Esc closes it). Ids in code are left as they are. Needs
-`agent-backlog` on the PATH. Tests: `claude plugin test backlog-tickets`.
+A mod that makes each ticket id like `#7194` in Claude's replies a link to its `agent-backlog` ticket.
+It lives with `agent-backlog` in [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog);
+this marketplace installs it from there.
 
 ## Selecting the style
 
@@ -63,11 +61,11 @@ Besides the plugins, this repository holds the tools that support coding agents 
 
 | Folder | What lives there | How a session reaches it |
 | --- | --- | --- |
-| `tools/` | CLIs: `agent-backlog`, `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` on the Mac, and on devbox (Linux) as ezz's systemd user service that follows `main` (machines `modules/claude-pool.nix`) |
+| `tools/` | CLIs: `google-tasks`, `explore-agents-md`, and `claude-pool`, the account pool | `npm link` from the tool's folder (with the nvm npm and with `/opt/homebrew/bin/npm`); `claude-pool` runs as the launchd job `com.ezzabuzaid.claude-pool` on the Mac, and on devbox (Linux) as ezz's systemd user service that follows `main` (machines `modules/claude-pool.nix`) |
 | `hooks/` | Claude Code hooks (`shell-guard`, `compile-guard`, `ezzs-way-of-coding`, `context-meter-statusline`) and git hooks (`push-guard`, `session-ledger`) | Claude hooks: `~/.claude/settings.json` runs each by its absolute path. Git hooks: global `git config hook.*` |
 | `skills/` | Standalone skills | `~/.agents/skills/<name>` links here, and `~/.claude/skills/<name>` links to that |
 | `bin/` | Shell commands | `~/.local/bin/<name>` links here |
 
-Each tool and hook is an Nx project: `npx nx run <project>:typecheck` (it runs format and lint first) and `npx nx run <project>:test`. The tools and the hooks are npm workspaces and install at the root. A skill keeps its dependencies inside itself (`npm install --prefix <skill folder>`), and so do the `coding` plugin's packages, because the plugin cache holds `coding/` alone. Folders that `.nxignore` lists are not on the standard yet, except `backlog-tickets/`: a mod plugin has no `package.json`, and `claude plugin test backlog-tickets` runs its tests.
+Each tool and hook is an Nx project: `npx nx run <project>:typecheck` (it runs format and lint first) and `npx nx run <project>:test`. The tools and the hooks are npm workspaces and install at the root. A skill keeps its dependencies inside itself (`npm install --prefix <skill folder>`), and so do the `coding` plugin's packages, because the plugin cache holds `coding/` alone. Folders that `.nxignore` lists are not on the standard yet. `agent-backlog` and its `backlog-tickets` mod moved to [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog) on 2026-12-04.
 
 A Claude hook runs on every tool call of every session: edit it in a copy, check it, then move the copy over the file in one `mv`.

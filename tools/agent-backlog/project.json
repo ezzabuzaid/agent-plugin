@@ -1,7 +1,0 @@
-{
-  "name": "agent-backlog",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "tools/agent-backlog/src",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}
