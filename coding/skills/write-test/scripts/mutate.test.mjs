@@ -1769,6 +1769,16 @@ test("a mutant that breaks a test's Docker cleanup is reported with the containe
       env: { ...process.env, ...dockerEnv },
       encoding: 'utf8',
     }).trim();
+  // The only test that needs a Docker engine: pushes run every test (Ezz, 2026-12-04), and a
+  // Mac often has Docker off. Asking the engine is the check; a stopped engine (non-zero exit)
+  // or no docker CLI (ENOENT) skips, any other error fails.
+  try {
+    docker('version', '--format', '{{.Server.Version}}');
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.status === undefined) throw error;
+    t.skip('no Docker engine answers');
+    return;
+  }
   try {
     const box = [
       "import { execFileSync } from 'node:child_process';",
