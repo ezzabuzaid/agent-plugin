@@ -52,6 +52,9 @@ agent-backlog list --kind defect --json
 agent-backlog done 1
 ```
 
+With `--json`, a failed command writes its error as one plain line to stderr, nothing to stdout,
+and exits 1.
+
 Every item is classified on two axes:
 
 - `--kind` — what the item **is** (Unicorn Project investment categories):
