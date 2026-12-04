@@ -11,9 +11,15 @@ import { type BuildOptions, build } from 'esbuild';
 /** esbuild's options, under a name consumers' declarations can reach through this package. */
 export interface BundleOptions extends BuildOptions {}
 
-/** One entry to one file, or several entries split into one folder with shared chunks. */
-export type BundleSpec =
-  { entry: string; outfile: string } | { entries: string[]; outdir: string };
+/**
+ * One entry to one file, or several entries split into one folder with shared
+ * chunks. `root` is the project folder: esbuild writes each module's path as a
+ * comment relative to it, so the same source makes the same bytes from any
+ * working folder (#7199).
+ */
+export type BundleSpec = { root: string } & (
+  { entry: string; outfile: string } | { entries: string[]; outdir: string }
+);
 
 /**
  * A banner line for a bundle with a CommonJS dependency that requires a Node
@@ -33,6 +39,7 @@ export function bundleOptions(
     format: 'esm',
     target: 'node26',
     logLevel: 'warning',
+    absWorkingDir: spec.root,
     ...(banner.length > 0 ? { banner: { js: banner.join('\n') } } : {}),
   } satisfies BuildOptions;
   return 'outfile' in spec

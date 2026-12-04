@@ -17,6 +17,8 @@ const header = lines.slice(
 
 export const options = bundleOptions(
   {
+    // The project root, where nx runs the build and its staleness test.
+    root: new URL('..', import.meta.url).pathname,
     entry: entry.pathname,
     outfile: new URL('mutate.mjs', import.meta.url).pathname,
   },
