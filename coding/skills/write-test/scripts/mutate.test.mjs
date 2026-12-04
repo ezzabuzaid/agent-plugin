@@ -309,126 +309,118 @@ test('a per-mutation command gets its own baseline, identical commands share one
   });
 });
 
-test(
-  'a mutation that makes the test hang is reported TIMEOUT and its whole process group is killed, even a grandchild that ignores SIGTERM',
-  { timeout: 30_000 },
-  async (t) => {
-    await using dir = await new TemporaryFiles().directory('wt-mutate-');
-    const root = dir.path;
-    const pidFile = join(root, 'grandchild.pid');
-    await using cleanup = new AsyncDisposableStack();
-    cleanup.defer(() => killPidOf(pidFile));
-    const hangTest = [
-      "import test from 'node:test';",
-      "import { spawn } from 'node:child_process';",
-      "import { writeFileSync } from 'node:fs';",
-      "import { hang } from './flag.mjs';",
-      "test('finishes', async () => {",
-      '  if (!hang) return;',
-      "  const stubborn = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)\"], { stdio: 'ignore' });",
-      `  writeFileSync(${JSON.stringify(pidFile)}, String(stubborn.pid));`,
-      '  await new Promise(() => {});',
-      '});',
-      '',
-    ].join('\n');
-    const tree = treeOf(root, {
-      'src/flag.mjs': 'export const hang = false;\n',
-      'src/hang.test.mjs': hangTest,
-    });
-    const { of } = await mutate(t.signal, root, {
-      cwd: tree,
-      command: nodeTests(['src/']),
-      timeoutSeconds: 3,
-      mutations: [
-        {
-          id: 'H1',
-          claim: 'the test finishes',
-          edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
-        },
-      ],
-    });
+test('a mutation that makes the test hang is reported TIMEOUT and its whole process group is killed, even a grandchild that ignores SIGTERM', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const pidFile = join(root, 'grandchild.pid');
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => killPidOf(pidFile));
+  const hangTest = [
+    "import test from 'node:test';",
+    "import { spawn } from 'node:child_process';",
+    "import { writeFileSync } from 'node:fs';",
+    "import { hang } from './flag.mjs';",
+    "test('finishes', async () => {",
+    '  if (!hang) return;',
+    "  const stubborn = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)\"], { stdio: 'ignore' });",
+    `  writeFileSync(${JSON.stringify(pidFile)}, String(stubborn.pid));`,
+    '  await new Promise(() => {});',
+    '});',
+    '',
+  ].join('\n');
+  const tree = treeOf(root, {
+    'src/flag.mjs': 'export const hang = false;\n',
+    'src/hang.test.mjs': hangTest,
+  });
+  const { of } = await mutate(t.signal, root, {
+    cwd: tree,
+    command: nodeTests(['src/']),
+    timeoutSeconds: 3,
+    mutations: [
+      {
+        id: 'H1',
+        claim: 'the test finishes',
+        edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
+      },
+    ],
+  });
 
-    const grandchild = Number(readFileSync(pidFile, 'utf8'));
-    assert.equal(of('H1').verdict, 'TIMEOUT');
-    assert.ok(
-      of('H1').killedPids.includes(grandchild),
-      `killed ${of('H1').killedPids}, grandchild ${grandchild}`,
-    );
-    // A killed process stays a zombie until it is reaped, so the kill takes effect a moment later.
-    await waitFor(
-      () => assert.throws(() => process.kill(grandchild, 0), { code: 'ESRCH' }),
-      { signal: t.signal },
-    );
-    assert.equal(
-      readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
-      'export const hang = false;\n',
-    );
-  },
-);
+  const grandchild = Number(readFileSync(pidFile, 'utf8'));
+  assert.equal(of('H1').verdict, 'TIMEOUT');
+  assert.ok(
+    of('H1').killedPids.includes(grandchild),
+    `killed ${of('H1').killedPids}, grandchild ${grandchild}`,
+  );
+  // A killed process stays a zombie until it is reaped, so the kill takes effect a moment later.
+  await waitFor(
+    () => assert.throws(() => process.kill(grandchild, 0), { code: 'ESRCH' }),
+    { signal: t.signal },
+  );
+  assert.equal(
+    readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
+    'export const hang = false;\n',
+  );
+});
 
 // macOS answers EPERM to kill(-pgid) when every member of the group is a zombie
 // that nobody has reaped. Mutate reads the group with a synchronous ps at the
 // timeout, so a leader that exits during that read is such a zombie. The slow ps
 // holds this window open; the race itself is real and only rarely this wide.
-test(
-  'a test run that exits just as its timeout fires is reported TIMEOUT, and mutate leaves the file unchanged instead of crashing',
-  { timeout: 30_000 },
-  async (t) => {
-    await using dir = await new TemporaryFiles().directory('wt-mutate-');
-    const root = dir.path;
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    const slowPs = join(bin, 'ps');
-    writeFileSync(slowPs, '#!/bin/sh\nsleep 3\nexec /bin/ps "$@"\n', {
-      mode: 0o755,
-    });
-    const lateTest = [
-      "import test from 'node:test';",
-      "import { setTimeout as wait } from 'node:timers/promises';",
-      "import { delay } from './flag.mjs';",
-      "test('finishes', async () => {",
-      '  await wait(delay);',
-      '});',
-      '',
-    ].join('\n');
-    const tree = treeOf(root, {
-      'src/flag.mjs': 'export const delay = 0;\n',
-      'src/late.test.mjs': lateTest,
-    });
+test('a test run that exits just as its timeout fires is reported TIMEOUT, and mutate leaves the file unchanged instead of crashing', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const slowPs = join(bin, 'ps');
+  writeFileSync(slowPs, '#!/bin/sh\nsleep 3\nexec /bin/ps "$@"\n', {
+    mode: 0o755,
+  });
+  const lateTest = [
+    "import test from 'node:test';",
+    "import { setTimeout as wait } from 'node:timers/promises';",
+    "import { delay } from './flag.mjs';",
+    "test('finishes', async () => {",
+    '  await wait(delay);',
+    '});',
+    '',
+  ].join('\n');
+  const tree = treeOf(root, {
+    'src/flag.mjs': 'export const delay = 0;\n',
+    'src/late.test.mjs': lateTest,
+  });
 
-    const { status, stderr, of } = await mutate(
-      t.signal,
-      root,
-      {
-        cwd: tree,
-        command: nodeTests(['src/']),
-        timeoutSeconds: 3,
-        mutations: [
-          {
-            id: 'L1',
-            claim: 'the test finishes at once',
-            edits: [
-              {
-                file: 'src/flag.mjs',
-                find: 'delay = 0',
-                replace: 'delay = 3500',
-              },
-            ],
-          },
-        ],
-      },
-      { env: { PATH: `${bin}:${process.env.PATH}` } },
-    );
+  const { status, stderr, of } = await mutate(
+    t.signal,
+    root,
+    {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 3,
+      mutations: [
+        {
+          id: 'L1',
+          claim: 'the test finishes at once',
+          edits: [
+            {
+              file: 'src/flag.mjs',
+              find: 'delay = 0',
+              replace: 'delay = 3500',
+            },
+          ],
+        },
+      ],
+    },
+    { env: { PATH: `${bin}:${process.env.PATH}` } },
+  );
 
-    assert.doesNotMatch(stderr, /EPERM/);
-    assert.equal(status, 0, stderr);
-    assert.equal(of('L1')?.verdict, 'TIMEOUT');
-    assert.equal(
-      readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
-      'export const delay = 0;\n',
-    );
-  },
-);
+  assert.doesNotMatch(stderr, /EPERM/);
+  assert.equal(status, 0, stderr);
+  assert.equal(of('L1')?.verdict, 'TIMEOUT');
+  assert.equal(
+    readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
+    'export const delay = 0;\n',
+  );
+});
 
 test('a mutation that breaks the import, or fails the run with no failing test, is reported INVALID rather than CAUGHT', async (t) => {
   await using dir = await new TemporaryFiles().directory('wt-mutate-');
@@ -557,76 +549,72 @@ test('a character split across two chunks of output stays whole in the excerpt',
 });
 
 void test.each(/** @type {const} */ (['SIGTERM', 'SIGINT']), (signal) =>
-  test(
-    `${signal} to mutate in the middle of a run leaves the mutated file unchanged on disk`,
-    { timeout: 30_000 },
-    async (t) => {
-      await using dir = await new TemporaryFiles().directory('wt-mutate-');
-      const root = dir.path;
-      const pidFile = join(root, 'hung.pid');
-      const hangTest = [
-        "import test from 'node:test';",
-        "import { writeFileSync } from 'node:fs';",
-        "import { hang } from './flag.mjs';",
-        "test('finishes', async () => {",
-        '  if (!hang) return;',
-        `  writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
-        '  await new Promise(() => {});',
-        '});',
-        '',
-      ].join('\n');
-      const tree = treeOf(root, {
-        'src/flag.mjs': 'export const hang = false;\n',
-        'src/hang.test.mjs': hangTest,
-      });
-      const child = spawn(process.execPath, [mutateScript], {
-        cwd: root,
-        env: cleanEnv(root),
-        stdio: ['pipe', 'ignore', 'ignore'],
-      });
-      await using cleanup = new AsyncDisposableStack();
-      cleanup.defer(() => {
-        child.kill('SIGKILL');
-      });
-      child.stdin.end(
-        JSON.stringify({
-          cwd: tree,
-          command: nodeTests(['src/']),
-          timeoutSeconds: 60,
-          mutations: [
-            {
-              id: 'S1',
-              claim: 'the test finishes',
-              edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
-            },
-          ],
-        }),
-      );
-      await waitFor(
-        () => assert.ok(existsSync(pidFile), 'the mutated test never started'),
-        { signal: t.signal },
-      );
+  test(`${signal} to mutate in the middle of a run leaves the mutated file unchanged on disk`, async (t) => {
+    await using dir = await new TemporaryFiles().directory('wt-mutate-');
+    const root = dir.path;
+    const pidFile = join(root, 'hung.pid');
+    const hangTest = [
+      "import test from 'node:test';",
+      "import { writeFileSync } from 'node:fs';",
+      "import { hang } from './flag.mjs';",
+      "test('finishes', async () => {",
+      '  if (!hang) return;',
+      `  writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+      '  await new Promise(() => {});',
+      '});',
+      '',
+    ].join('\n');
+    const tree = treeOf(root, {
+      'src/flag.mjs': 'export const hang = false;\n',
+      'src/hang.test.mjs': hangTest,
+    });
+    const child = spawn(process.execPath, [mutateScript], {
+      cwd: root,
+      env: cleanEnv(root),
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    await using cleanup = new AsyncDisposableStack();
+    cleanup.defer(() => {
+      child.kill('SIGKILL');
+    });
+    child.stdin.end(
+      JSON.stringify({
+        cwd: tree,
+        command: nodeTests(['src/']),
+        timeoutSeconds: 60,
+        mutations: [
+          {
+            id: 'S1',
+            claim: 'the test finishes',
+            edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
+          },
+        ],
+      }),
+    );
+    await waitFor(
+      () => assert.ok(existsSync(pidFile), 'the mutated test never started'),
+      { signal: t.signal },
+    );
 
-      child.kill(signal);
-      const [code] = await once(child, 'close');
+    child.kill(signal);
+    const [code] = await once(child, 'close');
 
-      // 128 + the signal's number is what the handler exits with once it has killed the running group.
-      assert.equal(code, 128 + osConstants.signals[signal]);
-      assert.equal(
-        readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
-        'export const hang = false;\n',
-      );
-      // A killed process stays a zombie until it is reaped, so the kill takes effect a moment later.
-      await waitFor(
-        () =>
-          assert.throws(
-            () => process.kill(Number(readFileSync(pidFile, 'utf8')), 0),
-            { code: 'ESRCH' },
-          ),
-        { signal: t.signal },
-      );
-    },
-  ),
+    // 128 + the signal's number is what the handler exits with once it has killed the running group.
+    assert.equal(code, 128 + osConstants.signals[signal]);
+    assert.equal(
+      readFileSync(join(tree, 'src/flag.mjs'), 'utf8'),
+      'export const hang = false;\n',
+    );
+    // A killed process stays a zombie until it is reaped, so the kill takes effect a moment later.
+    await waitFor(
+      () =>
+        assert.throws(
+          () => process.kill(Number(readFileSync(pidFile, 'utf8')), 0),
+          { code: 'ESRCH' },
+        ),
+      { signal: t.signal },
+    );
+  }),
 );
 
 test('a command that forces colored output is still parsed, and a caught mutation is reported CAUGHT', async (t) => {
@@ -798,57 +786,57 @@ test("a mutation that makes a test outlast node:test's own --test-timeout is CAU
   });
 });
 
-test(
-  'a command that itself ignores SIGTERM is still killed after the grace period and reported TIMEOUT',
-  { timeout: 30_000 },
-  async (t) => {
-    await using dir = await new TemporaryFiles().directory('wt-mutate-');
-    const root = dir.path;
-    const pidFile = join(root, 'leader.pid');
-    await using cleanup = new AsyncDisposableStack();
-    cleanup.defer(() => killPidOf(pidFile));
-    // Like a runner that traps SIGTERM for a shutdown that never finishes.
-    const stubbornRunner = [
-      "import { writeFileSync } from 'node:fs';",
-      "import { hang } from './src/flag.mjs';",
-      "import { spawnSync } from 'node:child_process';",
-      `if (!hang) process.exit(spawnSync(process.execPath, ${JSON.stringify(nodeTests(['src/clamp.test.mjs']).slice(1))}, { stdio: 'inherit' }).status);`,
-      'if (hang) {',
-      "  process.on('SIGTERM', () => {});",
-      `  writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
-      '  setInterval(() => {}, 1000);',
-      '}',
-      '',
-    ].join('\n');
-    const tree = treeOf(root, {
-      'src/flag.mjs': 'export const hang = false;\n',
-      'src/clamp.mjs': clampSource,
-      'src/clamp.test.mjs': clampTest,
-      'run.mjs': stubbornRunner,
-    });
+test('a command that itself ignores SIGTERM is still killed after the grace period and reported TIMEOUT', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const pidFile = join(root, 'leader.pid');
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => killPidOf(pidFile));
+  // Like a runner that traps SIGTERM for a shutdown that never finishes.
+  const stubbornRunner = [
+    "import { writeFileSync } from 'node:fs';",
+    "import { hang } from './src/flag.mjs';",
+    "import { spawnSync } from 'node:child_process';",
+    `if (!hang) process.exit(spawnSync(process.execPath, ${JSON.stringify(nodeTests(['src/clamp.test.mjs']).slice(1))}, { stdio: 'inherit' }).status);`,
+    'if (hang) {',
+    "  process.on('SIGTERM', () => {});",
+    `  writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+    '  setInterval(() => {}, 1000);',
+    '}',
+    '',
+  ].join('\n');
+  const tree = treeOf(root, {
+    'src/flag.mjs': 'export const hang = false;\n',
+    'src/clamp.mjs': clampSource,
+    'src/clamp.test.mjs': clampTest,
+    'run.mjs': stubbornRunner,
+  });
 
-    const { of } = await mutate(t.signal, root, {
-      cwd: tree,
-      command: [process.execPath, 'run.mjs'],
-      timeoutSeconds: 2,
-      mutations: [
-        {
-          id: 'K1',
-          claim: 'the run finishes',
-          edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
-        },
-      ],
-    });
+  const { of } = await mutate(t.signal, root, {
+    cwd: tree,
+    command: [process.execPath, 'run.mjs'],
+    timeoutSeconds: 2,
+    mutations: [
+      {
+        id: 'K1',
+        claim: 'the run finishes',
+        edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
+      },
+    ],
+  });
 
-    const leader = Number(readFileSync(pidFile, 'utf8'));
-    assert.equal(of('K1').verdict, 'TIMEOUT');
-    assert.ok(
-      of('K1').killedPids.includes(leader),
-      `killed ${of('K1').killedPids}, leader ${leader}`,
-    );
-    assert.throws(() => process.kill(leader, 0), { code: 'ESRCH' });
-  },
-);
+  const leader = Number(readFileSync(pidFile, 'utf8'));
+  assert.equal(of('K1').verdict, 'TIMEOUT');
+  assert.ok(
+    of('K1').killedPids.includes(leader),
+    `killed ${of('K1').killedPids}, leader ${leader}`,
+  );
+  // A killed process stays a zombie until it is reaped, so the kill takes effect a moment later.
+  await waitFor(
+    () => assert.throws(() => process.kill(leader, 0), { code: 'ESRCH' }),
+    { signal: t.signal },
+  );
+});
 
 // A real APFS volume of a few MB, so a full disk is the volume's own, not faked.
 function mountTinyVolume(root, megabytes) {
@@ -1908,36 +1896,87 @@ test("a mutant that breaks a test's Docker cleanup is reported with the containe
   }
 });
 
-test(
-  "a Docker engine that does not answer within the spec's timeout is no engine: the run goes on, and its line has no docker report",
-  { timeout: 30_000 },
-  async (t) => {
-    await using dir = await new TemporaryFiles().directory('wt-mutate-');
-    const root = dir.path;
-    const tree = treeOf(root, {
-      'src/clamp.mjs': clampSource,
-      'src/clamp.test.mjs': clampTest,
-    });
+test("a Docker engine that does not answer within the spec's timeout is no engine: the run goes on, and its line has no docker report", async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const tree = treeOf(root, {
+    'src/clamp.mjs': clampSource,
+    'src/clamp.test.mjs': clampTest,
+  });
 
-    const { status, lines } = await mutate(t.signal, root, {
-      cwd: tree,
-      command: nodeTests(['src/']),
-      // A TEST-NET-1 address: nothing there answers, so a connect waits.
-      env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
-      timeoutSeconds: 3,
-      mutations: [],
-    });
+  const { status, lines } = await mutate(t.signal, root, {
+    cwd: tree,
+    command: nodeTests(['src/']),
+    // A TEST-NET-1 address: nothing there answers, so a connect waits.
+    env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
+    timeoutSeconds: 3,
+    mutations: [],
+  });
 
-    assert.equal(status, 0);
-    const baseline = lines.find((line) => line.kind === 'baseline');
-    assert.equal(baseline.verdict, 'PASS');
-    assert.equal(Object.hasOwn(baseline, 'docker'), false);
-  },
-);
+  assert.equal(status, 0);
+  const baseline = lines.find((line) => line.kind === 'baseline');
+  assert.equal(baseline.verdict, 'PASS');
+  assert.equal(Object.hasOwn(baseline, 'docker'), false);
+});
 
 // #6887: a busy shared engine (sessions' reapers and test containers) lists
 // over 1 MiB of containers, past execFile's default maxBuffer, and the run
 // aborted before its baseline.
+// #7124: on a busy engine each listing takes 1-6 s, twice per run, for tests
+// that never touch Docker. A spec says "docker": false to skip it.
+test('a spec with "docker": false never lists the engine, and one without it does', async (t) => {
+  await test.each(
+    /** @type {const} */ ([
+      ['docker false', { docker: false }, false],
+      ['docker absent', {}, true],
+    ]),
+    ([name, extra, listed]) =>
+      t.test(name, async () => {
+        await using dir = await new TemporaryFiles().directory('wt-mutate-');
+        const root = dir.path;
+        const bin = join(root, 'bin');
+        mkdirSync(bin);
+        const calls = join(root, 'docker-calls.log');
+        writeFileSync(
+          join(bin, 'docker'),
+          `#!/bin/sh\necho "$@" >> '${calls}'\n[ "$1" = context ] && echo unix:///fake-engine.sock\nexit 0\n`,
+          { mode: 0o755 },
+        );
+        const tree = treeOf(root, {
+          'src/clamp.mjs': clampSource,
+          'src/clamp.test.mjs': clampTest,
+        });
+
+        const { status, stderr, lines } = await mutate(
+          t.signal,
+          root,
+          { cwd: tree, command: nodeTests(['src/']), mutations: [], ...extra },
+          { env: { PATH: `${bin}:${process.env.PATH}` } },
+        );
+
+        assert.equal(status, 0, stderr);
+        const baseline = lines.find((line) => line.kind === 'baseline');
+        assert.equal(baseline.verdict, 'PASS');
+        assert.equal(existsSync(calls), listed);
+        assert.equal(Object.hasOwn(baseline, 'docker'), listed);
+      }),
+  );
+});
+
+test('a spec with "docker": true is a bad spec, exit 1', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+
+  const { status, stderr } = await mutate(t.signal, dir.path, {
+    cwd: dir.path,
+    command: ['true'],
+    mutations: [],
+    docker: true,
+  });
+
+  assert.equal(status, 1);
+  assert.match(stderr, /"docker" is false to skip/);
+});
+
 test('an engine that lists over 1 MiB of containers is read whole: the run goes on and reports no leftovers', async (t) => {
   await using dir = await new TemporaryFiles().directory('wt-mutate-');
   const root = dir.path;
@@ -2701,46 +2740,42 @@ test('a file that is rewritten after the check but before Node loads it is INVAL
   );
 });
 
-test(
-  'an in-memory mutation that makes the test hang is reported TIMEOUT and its process group is killed',
-  { timeout: 30_000 },
-  async (t) => {
-    await using dir = await new TemporaryFiles().directory('wt-mutate-');
-    const root = dir.path;
-    const hangTest = [
-      "import test from 'node:test';",
-      "import { hang } from './flag.mjs';",
-      "test('finishes', async () => {",
-      '  if (hang) await new Promise(() => {});',
-      '});',
-      '',
-    ].join('\n');
-    const tree = treeOf(root, {
-      'src/flag.mjs': 'export const hang = false;\n',
-      'src/hang.test.mjs': hangTest,
-    });
+test('an in-memory mutation that makes the test hang is reported TIMEOUT and its process group is killed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const hangTest = [
+    "import test from 'node:test';",
+    "import { hang } from './flag.mjs';",
+    "test('finishes', async () => {",
+    '  if (hang) await new Promise(() => {});',
+    '});',
+    '',
+  ].join('\n');
+  const tree = treeOf(root, {
+    'src/flag.mjs': 'export const hang = false;\n',
+    'src/hang.test.mjs': hangTest,
+  });
 
-    const { status, of } = await mutate(t.signal, root, {
-      cwd: tree,
-      command: nodeTests(['src/']),
-      timeoutSeconds: 3,
-      mutations: [
-        {
-          id: 'H1',
-          claim: 'the test finishes',
-          edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
-        },
-      ],
-    });
+  const { status, of } = await mutate(t.signal, root, {
+    cwd: tree,
+    command: nodeTests(['src/']),
+    timeoutSeconds: 3,
+    mutations: [
+      {
+        id: 'H1',
+        claim: 'the test finishes',
+        edits: [{ file: 'src/flag.mjs', find: 'false', replace: 'true' }],
+      },
+    ],
+  });
 
-    assert.equal(status, 0);
-    assert.equal(of('H1').verdict, 'TIMEOUT');
-    assert.ok(
-      of('H1').killedPids.length > 0,
-      'the hung run had processes to kill',
-    );
-  },
-);
+  assert.equal(status, 0);
+  assert.equal(of('H1').verdict, 'TIMEOUT');
+  assert.ok(
+    of('H1').killedPids.length > 0,
+    'the hung run had processes to kill',
+  );
+});
 
 // The tsx this skill's package.json pins (`npm install --prefix` the skill once
 // after a checkout), linked into a fixture's node_modules as a project has it.

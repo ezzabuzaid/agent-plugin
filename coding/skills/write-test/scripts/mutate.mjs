@@ -92,6 +92,7 @@
 //     "command": ["npx", "nx", "run", "queue:test", "--skip-nx-cache"],
 //     "env": { "NX_DAEMON": "false" },         // optional, added to this process's env
 //     "timeoutSeconds": 180,                   // per run, default 180
+//     "docker": false,                         // optional: skip the Docker leftover listing
 //     "mutations": [
 //       {
 //         "id": "M1",
@@ -115,6 +116,9 @@
 // breaks a cleanup path leaves them by design. An object another client
 // creates on the same engine during the run is listed too. Each docker call
 // ends within `timeoutSeconds`; an engine that does not answer is no engine.
+// A run whose tests use no Docker sets `"docker": false`: no listing runs and
+// no line has `docker` (on a busy shared engine each listing takes seconds,
+// twice per baseline and per mutation).
 //
 // Prints one JSON line per baseline and per mutation, then a summary line.
 // Verdicts: CAUGHT, SURVIVED, INVALID, UNPARSED, TIMEOUT, APPLY-FAILED, SKIPPED.
@@ -558,6 +562,11 @@ if (typeof spec.cwd !== "string" || !isAbsolute(spec.cwd)) {
     `"cwd" must be the absolute directory the command runs in, not ${JSON.stringify(spec.cwd)}`
   );
 }
+if (spec.docker !== void 0 && spec.docker !== false) {
+  badSpec(
+    `"docker" is false to skip the leftover listing, or absent, not ${JSON.stringify(spec.docker)}`
+  );
+}
 var pathOf = (file) => resolve2(spec.cwd, file);
 var timeoutMs = (spec.timeoutSeconds ?? 180) * 1e3;
 var emit = (line) => console.log(JSON.stringify(line));
@@ -671,7 +680,7 @@ function dockerLeftovers(before, after) {
 }
 async function run(command, mutantEnv = {}) {
   const dockerEnv = { ...process.env, ...spec.env };
-  const before = await dockerObjects(dockerEnv);
+  const before = spec.docker === false ? null : await dockerObjects(dockerEnv);
   const result = await runCommand(command, mutantEnv);
   return before ? {
     ...result,
