@@ -945,54 +945,63 @@ test('the real agent shell splits a list and keeps unmatched globs and = words a
   );
 });
 
-// The hook only decides, so a test can name a tracked file of this checkout, this test
-// file, and nothing is copied. Temp folders count as scratch, so a fixture repo there
-// shows only the scratch exception.
-const HERE = new URL('.', import.meta.url).pathname;
+// The guard counts every temp folder as scratch, where a backup is allowed, and the push
+// snapshot that runs these tests lives in one too. So each test makes its fixture repo
+// under the home folder, outside every scratch root and outside this checkout.
 const BACKUP_OF_TRACKED =
   /a file git tracks, to rewrite it in place[\s\S]*mutate\.mjs/;
 
 // 2026-11-11: a break-it loop that backed up offers' src/task.ts left its mutant there
 // when a full disk failed the restore (#6711).
 test('denies a cp or mv of a tracked file onto a .bak, .orig or .keep name, however its paths are spelled', () => {
-  const cwd = HERE;
-  assertDenied('cp shell-traps.test.ts /tmp/x.bak', BACKUP_OF_TRACKED, { cwd });
-  assertDenied('cp -p shell-traps.test.ts /tmp/x.ts.orig', BACKUP_OF_TRACKED, {
+  using repo = new TemporaryFiles().directorySync('shell-guard-tracked-', {
+    parent: homedir(),
+  });
+  const cwd = join(repo.path, 'pkg');
+  mkdirSync(cwd);
+  writeFileSync(join(cwd, 'task.ts'), 'export const x = 1;\n');
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo.path }).status, 0);
+  assert.equal(
+    spawnSync('git', ['add', '--', 'pkg/task.ts'], { cwd: repo.path }).status,
+    0,
+  );
+
+  assertDenied('cp task.ts /tmp/x.bak', BACKUP_OF_TRACKED, { cwd });
+  assertDenied('cp -p task.ts /tmp/x.ts.orig', BACKUP_OF_TRACKED, { cwd });
+  assertDenied('mv task.ts task.ts.keep', BACKUP_OF_TRACKED, { cwd });
+  assertDenied(
+    'S=/tmp/s; cp task.ts $S/x.bak && sed -i "" "s/a/b/" task.ts',
+    BACKUP_OF_TRACKED,
+    { cwd },
+  );
+  assertDenied('cd .. && cp pkg/task.ts /tmp/x.orig', BACKUP_OF_TRACKED, {
     cwd,
   });
-  assertDenied(
-    'mv shell-traps.test.ts shell-traps.test.ts.keep',
-    BACKUP_OF_TRACKED,
-    { cwd },
-  );
-  assertDenied(
-    'S=/tmp/s; cp shell-traps.test.ts $S/x.bak && sed -i "" "s/a/b/" shell-traps.test.ts',
-    BACKUP_OF_TRACKED,
-    { cwd },
-  );
-  assertDenied(
-    'cd .. && cp shell-guard/shell-traps.test.ts /tmp/x.orig',
-    BACKUP_OF_TRACKED,
-    { cwd },
-  );
-  assertDenied('B=/tmp/x.bak; cp shell-traps.test.ts $B', BACKUP_OF_TRACKED, {
-    cwd,
+  assertDenied('B=/tmp/x.bak; cp task.ts $B', BACKUP_OF_TRACKED, { cwd });
+  assertDenied(`cp "${join(cwd, 'task.ts')}" /tmp/x.keep`, BACKUP_OF_TRACKED, {
+    cwd: '/',
   });
-  assertDenied(
-    `cp "${join(HERE, 'shell-traps.test.ts')}" /tmp/x.keep`,
-    BACKUP_OF_TRACKED,
-    { cwd: '/' },
-  );
 });
 
 test('allows a backup of an untracked, ignored or outside file, a copy onto any other name, a restore, and a backup in a scratch folder', () => {
-  const cwd = HERE;
-  assertAllowed('cp no-such-file.ts /tmp/n.bak', { cwd });
-  assertAllowed('cp node_modules/@zukhruf/fs/package.json /tmp/p.bak', { cwd });
-  assertAllowed('cp shell-traps.test.ts /tmp/copy.ts && ls /tmp/old.bak', {
-    cwd,
+  using repo = new TemporaryFiles().directorySync('shell-guard-tracked-', {
+    parent: homedir(),
   });
-  assertAllowed('cp /tmp/x.bak shell-traps.test.ts', { cwd });
+  const cwd = repo.path;
+  writeFileSync(join(cwd, 'task.ts'), 'export const x = 1;\n');
+  writeFileSync(join(cwd, '.gitignore'), 'node_modules\n');
+  mkdirSync(join(cwd, 'node_modules/dep'), { recursive: true });
+  writeFileSync(join(cwd, 'node_modules/dep/package.json'), '{}\n');
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd }).status, 0);
+  assert.equal(
+    spawnSync('git', ['add', '--', 'task.ts', '.gitignore'], { cwd }).status,
+    0,
+  );
+
+  assertAllowed('cp no-such-file.ts /tmp/n.bak', { cwd });
+  assertAllowed('cp node_modules/dep/package.json /tmp/p.bak', { cwd });
+  assertAllowed('cp task.ts /tmp/copy.ts && ls /tmp/old.bak', { cwd });
+  assertAllowed('cp /tmp/x.bak task.ts', { cwd });
   assertAllowed('cp /etc/hosts /tmp/hosts.bak', { cwd });
   using scratch = new TemporaryFiles().directorySync('scratch-');
   writeFileSync(join(scratch.path, 'x.ts'), 'export const x = 1;\n');
