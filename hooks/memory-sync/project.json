@@ -1,0 +1,7 @@
+{
+  "name": "memory-sync",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "hooks/memory-sync",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

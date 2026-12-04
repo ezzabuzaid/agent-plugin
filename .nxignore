@@ -18,6 +18,7 @@ coding/skills/update-docs/*
 hooks/*
 !hooks/compile-guard/
 !hooks/ezzs-way-of-coding/
+!hooks/memory-sync/
 !hooks/push-guard/
 !hooks/session-ledger/
 !hooks/shell-guard/

@@ -1,0 +1,15 @@
+{
+  "name": "memory-sync",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.350",
+    "@zukhruf/net": "^0.8.350",
+    "@zukhruf/parameterized-test": "^0.8.350"
+  }
+}
