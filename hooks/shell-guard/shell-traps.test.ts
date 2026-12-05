@@ -115,14 +115,14 @@ test('allows the watchers that cannot hold each other: a bracket, a PID, an exac
   assertAllowed('until ! pgrep -f "a(b"; do sleep 5; done');
 });
 
-// Ezz asked four times that an agent never wait on a zukhruf release (memory no-waiting-on-releases),
-// and agents kept arming these loops on npm.
-test('denies a loop or watch that polls npm for a zukhruf release, in any tool', () => {
-  const wait = /this polls npm for a zukhruf release/;
+// Ezz asked four times that an agent never hold up its work on a zukhruf release (memory
+// no-waiting-on-releases), and agents kept arming these loops on npm under Bash.
+test('denies a Bash loop or watch that polls npm for a zukhruf release', () => {
+  const wait = /this Bash loop polls npm for a zukhruf release/;
   const command = 'while true; do npm view @zukhruf/nx version; sleep 60; done';
   assert.equal(
     decide(command),
-    `Blocked: this polls npm for a zukhruf release, and Ezz has said never to wait on one. Do not wait: the push already releases the package. File the consumer's pin as an agent-backlog item with ${BT}--published "@zukhruf/<pkg>@>=<next>"${BT}, which wakes the work when npm has it, and go on with other work. See memory no-waiting-on-releases. Command: ${command}`,
+    `Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (${BT}timeout_ms${BT}, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer's pin as an agent-backlog item with ${BT}--published "@zukhruf/<pkg>@>=<next>"${BT}, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases. Command: ${command}`,
   );
   const decision = decide(command);
   assert.ok(decision);
@@ -160,8 +160,22 @@ test('denies a loop or watch that polls npm for a zukhruf release, in any tool',
   assertDenied(
     'until npm view @zukhruf/eslint version | grep -q 0.8.44; do sleep 60; done',
     wait,
-    { tool: 'Monitor' },
   );
+});
+
+// 2026-12-05 (#7258), Ezz: "Monitor with a cap". A --published item wakes no session, so a
+// session with nothing else to do sat idle while @zukhruf/pool 0.8.353 was already on npm.
+test('allows a Monitor watch of a zukhruf release, which the tool caps at 30 minutes', () => {
+  const monitor = { tool: 'Monitor' };
+  assertAllowed(
+    'until npm view @zukhruf/pool version | grep -qx 0.8.353; do sleep 60; done; echo "@zukhruf/pool 0.8.353 is on npm"',
+    monitor,
+  );
+  assertAllowed(
+    'while true; do npm view @zukhruf/nx version; sleep 60; done',
+    monitor,
+  );
+  assertAllowed('watch -n 60 npm view @zukhruf/eslint version', monitor);
 });
 
 test('allows a single registry read, a loop over another package, and a loop that never calls npm', () => {
@@ -744,11 +758,11 @@ test('denies each refusal behind a wrapper that takes its own options: timeout, 
   );
   assertDenied(
     'until gtimeout 30 npm view @zukhruf/pool version | grep -q 0.8.9; do sleep 60; done',
-    /this polls npm for a zukhruf release/,
+    /this Bash loop polls npm for a zukhruf release/,
   );
   assertDenied(
     'for i in $(seq 30); do npm view @zukhruf/nx version && break; caffeinate -i sleep 60; done',
-    /this polls npm for a zukhruf release/,
+    /this Bash loop polls npm for a zukhruf release/,
   );
 });
 

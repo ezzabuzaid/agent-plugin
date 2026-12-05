@@ -992,11 +992,16 @@ function killByPattern(command: string): string | null {
 
 // ---- waiting on a release ----------------------------------------------------
 
-// Ezz asked four times (memory no-waiting-on-releases) that an agent never wait on a
-// zukhruf release, and agents kept polling npm for one: `until v=$(npm view @zukhruf/x
-// version) && [ "$v" != 0.8.43 ]; do sleep 60; done`, `watch -n 60 npm view …`. A while
-// or until loop, `watch`, or a for loop that sleeps between its reads is that wait. A
-// for loop with no sleep reads each package once.
+// Ezz asked four times (memory no-waiting-on-releases) that an agent never hold up its
+// work on a zukhruf release, and agents kept arming 30-60 minute Bash loops on npm:
+// `until v=$(npm view @zukhruf/x version) && [ "$v" != 0.8.43 ]; do sleep 60; done`,
+// `watch -n 60 npm view …`. A while or until loop, `watch`, or a for loop that sleeps
+// between its reads is that wait. A for loop with no sleep reads each package once.
+// On 2026-12-05 (#7258) he allowed the same watch under the Monitor tool ("Monitor with a
+// cap"), because an agent-backlog `--published` item only turns the item ready and wakes
+// no session. The check runs for Bash only and does not read Monitor's `timeout_ms`: the
+// tool requires it, defaults it to 5 minutes and caps it at 30, so every Monitor watch
+// has a cap and tells the session when it fires or expires.
 const REGISTRY_READS = new Set(['view', 'info', 'show', 'v']);
 
 function zukhrufPackage(word: string, text: string): boolean {
@@ -1023,7 +1028,7 @@ function readsZukhrufRelease(words: string[], text: string): boolean {
 // No consumer runs an unreleased package (Ezz, 2026-11-22), so the refusal gives no way to
 // try the change in a consumer before npm has it.
 const RELEASE_WAIT =
-  'Blocked: this polls npm for a zukhruf release, and Ezz has said never to wait on one. Do not wait: the push already releases the package. File the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which wakes the work when npm has it, and go on with other work. See memory no-waiting-on-releases.';
+  'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
 
 function zukhrufReleaseWait(command: string): string | null {
   const text = withoutDataHeredocs(command);
@@ -1913,7 +1918,8 @@ function unreleasedPackage(command: string, cwd: string): string | null {
   return null;
 }
 
-// Monitor streams through grep by design, so the pipe checks are for Bash only.
+// Monitor streams through grep by design, so the pipe checks are for Bash only. A
+// time-capped Monitor watch of a zukhruf release is allowed (#7258).
 export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
   const inEveryShell = [
     modifiedVariable,
@@ -1924,7 +1930,6 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
     bareQualifier,
     pgrepWatcher,
     killByPattern,
-    zukhrufReleaseWait,
     nodeModulesSymlink,
     unreleasedPackage,
     backupOfTrackedFile,
@@ -1935,6 +1940,7 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
   }
   if (tool !== 'Bash') return killTimeoutAroundRunner(command);
   const inBash = [
+    zukhrufReleaseWait,
     pipedWatch,
     gatedOnPipedRun,
     gatedOnPipedMutation,
