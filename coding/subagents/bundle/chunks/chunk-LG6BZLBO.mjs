@@ -16,14 +16,12 @@ import {
   handbackRules,
   isFolder,
   subagentSteps
-} from "./chunk-MOG5D4RF.mjs";
+} from "./chunk-6M7QXJLB.mjs";
 import {
   codeOf,
   expandHome,
   handbackReport
 } from "./chunk-HFXJQWYZ.mjs";
-import "./chunk-SYNYJSKD.mjs";
-import "./chunk-KTVEKAIS.mjs";
 
 // src/implementer/checks.ts
 import { execFile } from "node:child_process";
@@ -598,10 +596,11 @@ var implementerGuards = [
   handback.guard
 ];
 var implementerReminders = [handback.reminder];
+
 export {
   AGENT,
-  applyReadsStdin,
   gitWrite,
+  applyReadsStdin,
   implementerGuards,
   implementerReminders
 };
