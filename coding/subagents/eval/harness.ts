@@ -1,0 +1,372 @@
+// The harness of the named-agent evals (run.ts, review.ts and the implementer
+// eval): the claude-pool env, the isolation flags, the local and microVM runs of
+// `claude -p`, the hook refusals from the subagent transcripts, the resumable
+// worker queue and the blind X/Y judge loop. Each eval keeps its own arms,
+// prompts, judge schema, report lookup and table. Extracted at strike 3: see
+// copied-from-run.md.
+//
+// What the runs taught (study research/researcher-agent-eval-2026-12.md,
+// research/implementer-eval/README.md and the memory reference_headless_eval_isolation):
+// - `--setting-sources project` keeps Ezz's user hooks out but also drops the
+//   user settings' env, so ANTHROPIC_BASE_URL (claude-pool) is forwarded here;
+// - plain Bash plus git-write deny rules: a per-command allow-list refused
+//   compound commands, and block-git-mutation lets a commit with paths through;
+// - headless dontAsk refuses every write outside the start folder (Write and Bash
+//   redirects alike) and Write anywhere under ~/.claude, even in the start folder
+//   with Write allowed (probe 2026-12-03), so a run that writes a report starts in
+//   the report's folder, outside ~/.claude and any repo;
+// - one stop feedback lands as three transcript entries; only the hook's context
+//   attachment and refused tool results count as refusals;
+// - the prompt goes on stdin: as an argument in a microVM its `---` lines made
+//   the CLI drop it (2026-12-04 dry run: "no stdin data received");
+// - the claude-pool proxy cannot serve a microVM: it rotates only for a member's
+//   real token, and msb swaps secrets only inside TLS, which the proxy's plain
+//   HTTP lacks (probed 2026-12-04: 403 "Request blocked by secret policy"), so a
+//   VM signs in with one pool account's Keychain token through msb --secret;
+// - msb domain rules match an HTTPS host only with --tls-intercept: without it
+//   registry.npmjs.org resolved but the connection was reset (probed 2026-12-05).
+import { execFile } from 'node:child_process';
+import { randomInt } from 'node:crypto';
+import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+
+export type RunResult = {
+  result: string;
+  session_id: string;
+  num_turns: number;
+  total_cost_usd: number;
+  is_error: boolean;
+};
+
+export const exists = async (path: string) => {
+  try {
+    await readFile(path);
+    return true;
+  } catch (error) {
+    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+      return false;
+    throw error;
+  }
+};
+
+export const readJsonl = async <T>(path: string): Promise<T[]> =>
+  (await readFile(path, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+
+// The account pool Ezz's Claude Code uses (claude-pool): the user settings' env,
+// which --setting-sources project drops, so the runs get it here.
+const settings = JSON.parse(
+  await readFile(join(homedir(), '.claude/settings.json'), 'utf8'),
+);
+const pool: unknown = settings.env?.ANTHROPIC_BASE_URL;
+const env = {
+  ...process.env,
+  ...(typeof pool === 'string' ? { ANTHROPIC_BASE_URL: pool } : {}),
+};
+
+const repo = resolve(import.meta.dirname, '../../..');
+
+// The flags of a local run: no user settings, the block-git-mutation hook, no MCP
+// server but the ones a run names, dontAsk with Read, Grep, Glob and Bash plus
+// `allowed`, and git writes denied.
+export const isolation = (allowed: string[]) => [
+  '--setting-sources',
+  'project',
+  '--settings',
+  JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: 'Bash',
+          hooks: [
+            {
+              type: 'command',
+              command: `node ${join(repo, 'hooks/shell-guard/block-git-mutation.ts')}`,
+            },
+          ],
+        },
+      ],
+    },
+  }),
+  '--strict-mcp-config',
+  '--permission-mode',
+  'dontAsk',
+  '--allowedTools',
+  'Read',
+  'Grep',
+  'Glob',
+  'Bash',
+  ...allowed,
+  '--disallowedTools',
+  ...[
+    'commit',
+    'push',
+    'add',
+    'reset',
+    'stash',
+    'checkout',
+    'switch',
+    'rebase',
+    'merge',
+    'restore',
+    'rm',
+    'clean',
+    'tag',
+  ].map((command) => `Bash(git ${command}:*)`),
+];
+
+// One local `claude -p` run through claude-pool, the prompt on stdin.
+export async function claude(
+  args: string[],
+  cwd: string,
+  input: string,
+  minutes: number,
+): Promise<RunResult & { structured_output?: unknown }> {
+  const pending = run(
+    'claude',
+    ['-p', ...args, '--output-format', 'json', '--'],
+    {
+      cwd,
+      env,
+      maxBuffer: 256 << 20,
+      timeout: minutes * 60_000,
+    },
+  );
+  pending.child.stdin?.end(input);
+  return JSON.parse((await pending).stdout);
+}
+
+// The claude-pool account a microVM signs in with, and its OAuth token from the Keychain.
+async function poolToken(alias: string): Promise<string> {
+  const accounts = JSON.parse(
+    await readFile(
+      join(homedir(), '.config/claude-pool/accounts.json'),
+      'utf8',
+    ),
+  );
+  const entry = [
+    ...(accounts.rotation ?? []),
+    ...(accounts.excluded ?? []),
+  ].find((account: { alias: string }) => account.alias === alias);
+  if (!entry) throw new Error(`claude-pool has no account ${alias}`);
+  const { stdout } = await run('security', [
+    'find-generic-password',
+    '-s',
+    `${alias}-oauth-token`,
+    '-a',
+    entry.account,
+    '-w',
+  ]);
+  return stdout.trim();
+}
+
+// One `claude -p` run in a fresh microsandbox microVM (claude-clean image): an
+// empty home, so no CLAUDE.md, memory, settings or skills reach the agent;
+// `readOnly` folders mounted at their host paths, so citations resolve on the
+// host; `writable` mounted at its host path as the start folder; the guest's
+// ~/.claude/projects mounted out to `projects` for the transcripts. Network is
+// denied except api.anthropic.com and `hosts`. The guest sees a placeholder
+// token; msb swaps the pool account's real one into requests to
+// api.anthropic.com only.
+export async function sandboxed(options: {
+  readOnly: string[];
+  writable: string;
+  projects: string;
+  hosts: string[];
+  account: string;
+  args: string[];
+  input: string;
+}): Promise<RunResult> {
+  await mkdir(options.projects, { recursive: true });
+  const pending = run(
+    'msb',
+    [
+      'run',
+      'claude-clean:2.1.333-git',
+      '-m',
+      '3G',
+      '-c',
+      '2',
+      ...options.readOnly.flatMap((path) => ['-v', `${path}:${path}:ro`]),
+      '-v',
+      `${options.writable}:${options.writable}`,
+      '-v',
+      `${options.projects}:/root/.claude/projects`,
+      '-w',
+      options.writable,
+      '--net-default',
+      'deny',
+      ...['api.anthropic.com', ...options.hosts].flatMap((host) => [
+        '--net-rule',
+        `allow@${host}:tcp:443`,
+      ]),
+      '--tls-intercept',
+      '--secret',
+      'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+      '--max-duration',
+      '40m',
+      '--',
+      'claude',
+      '-p',
+      ...options.args,
+      '--output-format',
+      'json',
+      '--',
+    ],
+    {
+      env: {
+        ...process.env,
+        CLAUDE_CODE_OAUTH_TOKEN: await poolToken(options.account),
+      },
+      maxBuffer: 256 << 20,
+      timeout: 45 * 60_000,
+    },
+  );
+  pending.child.stdin?.end(options.input);
+  return JSON.parse((await pending).stdout);
+}
+
+// A named agent's hook refusals, from the run's subagent transcripts: a refused
+// write or hand-back (a tool_result in a user entry) and stop feedback (its
+// hook_additional_context attachment; the hook_success attachment and the request
+// blob repeat the same feedback). `refusal` matches the agent hook's own texts.
+export async function refusalsOf(
+  sessionId: string,
+  refusal: RegExp,
+  projects = join(homedir(), '.claude/projects'),
+): Promise<string[]> {
+  const found: string[] = [];
+  for await (const path of glob(`*/${sessionId}/subagents/agent-*.jsonl`, {
+    cwd: projects,
+  })) {
+    for (const line of (await readFile(join(projects, path), 'utf8'))
+      .trim()
+      .split('\n')) {
+      const entry = JSON.parse(line);
+      if (
+        entry.type !== 'user' &&
+        entry.attachment?.type !== 'hook_additional_context'
+      )
+        continue;
+      const text = JSON.stringify(entry.message ?? entry.attachment ?? entry);
+      if (refusal.test(text)) found.push(text.slice(0, 600));
+    }
+  }
+  return found;
+}
+
+// `workers` workers share one queue of jobs; a job whose file the out folder
+// already holds is skipped, so a stopped step resumes.
+export async function resumable<Job extends { file: string }>(
+  jobs: Job[],
+  workers: number,
+  work: (job: Job) => Promise<void>,
+) {
+  const queue = jobs.values();
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (const job of queue) if (!(await exists(job.file))) await work(job);
+    }),
+  );
+}
+
+// The blind judge: per case, the two arms' reports (their slugs masked) go to an
+// Opus judge as X and Y in a random order, and out/judged/<n>.json records which
+// arm was which, the verdict and its cost. `report` is the schema of one report's
+// score; the verdict adds the winner and why.
+export async function judgeBlind<
+  Case extends { n: number; kind: string },
+  Run extends { arm: string; slug: string },
+>(options: {
+  cases: Case[];
+  out: string;
+  arms: { name: string }[];
+  reportOf: (run: Run) => Promise<string>;
+  system: string;
+  report: object;
+  allowed: string[];
+  minutes: number;
+  cwd: (item: Case) => string;
+  prompt: (item: Case, X: string, Y: string) => string;
+}) {
+  const schema = {
+    type: 'object',
+    required: ['reports', 'winner', 'why'],
+    properties: {
+      reports: {
+        type: 'object',
+        required: ['X', 'Y'],
+        properties: { X: options.report, Y: options.report },
+      },
+      winner: { type: 'string', enum: ['X', 'Y', 'tie'] },
+      why: { type: 'string' },
+    },
+  };
+  await resumable(
+    options.cases.map((item) => ({
+      item,
+      file: join(options.out, 'judged', `${item.n}.json`),
+    })),
+    2,
+    async ({ item, file }) => {
+      const arms = await Promise.all(
+        options.arms.map(async (arm) => {
+          const record: Run = JSON.parse(
+            await readFile(
+              join(options.out, 'runs', `${item.n}-${arm.name}.json`),
+              'utf8',
+            ),
+          );
+          return {
+            arm: record.arm,
+            report: (await options.reportOf(record)).replaceAll(
+              record.slug,
+              'REPORT',
+            ),
+          };
+        }),
+      );
+      const [X, Y] =
+        randomInt(2) === 1 ? [arms[1], arms[0]] : [arms[0], arms[1]];
+      if (!X || !Y) throw new Error(`case ${item.n} lacks a run of each arm`);
+      const result = await claude(
+        [
+          '--model',
+          'opus',
+          '--effort',
+          'high',
+          ...isolation(options.allowed),
+          '--system-prompt',
+          options.system,
+          '--json-schema',
+          JSON.stringify(schema),
+        ],
+        options.cwd(item),
+        options.prompt(item, X.report, Y.report),
+        options.minutes,
+      );
+      await writeFile(
+        file,
+        JSON.stringify(
+          {
+            n: item.n,
+            kind: item.kind,
+            X: X.arm,
+            Y: Y.arm,
+            verdict: result.structured_output,
+            cost: result.total_cost_usd,
+          },
+          null,
+          2,
+        ),
+      );
+      process.stderr.write(`judged ${item.n}\n`);
+    },
+  );
+}
