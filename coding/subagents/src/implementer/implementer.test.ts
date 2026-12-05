@@ -185,6 +185,16 @@ test('the implementer is refused a git command that writes to the repo, and the 
       'sh <<EOF\ngit commit -m x\nEOF',
       "bash -s <<-'EOF'\n\tgit commit -m x\n\tEOF",
       'cat <<EOF\n$(git commit -m x)\nEOF',
+      // A newline ends a command, as ; does.
+      'echo a\ngit commit -m x',
+      // A comment ends at its newline; the next line still runs.
+      'echo a # note\ngit commit -m x',
+      '# step 1\ngit commit -m x',
+      // A <<- body ends at its tab-indented terminator; what follows runs.
+      "cat > /tmp/r.md <<-'EOF'\n\tdata\n\tEOF\ngit commit -m x",
+      'git reflog drop',
+      'git --config-env=remote.origin.url=X log',
+      'git -cremote.origin.url=x log',
     ] as const,
     (command) =>
       t.test(command, async () => {
@@ -201,6 +211,8 @@ test('the implementer may read git, apply its own patch and restore its own file
   await test.each(
     [
       'git status --porcelain',
+      // A comment is no command.
+      'git status # then git commit -m x',
       'git diff -- src/a.ts',
       'git log --oneline -5',
       'git show HEAD~1',
@@ -262,6 +274,8 @@ test('the implementer may read git, apply its own patch and restore its own file
       'cat > /tmp/r.md <<EOF\nconst f = (x) => x + 1;\nEOF\necho done',
       "cat > /tmp/gen.mjs <<'EOF'\nconsole.log(`${args.join(' ')}`);\nEOF",
       'bash script.sh <<EOF\ngit commit\nEOF',
+      "cat > /tmp/r.md <<-'EOF'\n\tgit commit -m x\n\tEOF\ngit status",
+      'git notes --ref x list',
     ] as const,
     (command) =>
       t.test(command, async () => {
@@ -505,6 +519,13 @@ test('a Bash write is held to the brief’s Touch only line too, and restoring a
       ['npx nx format:write --files=src/b.ts', 'deny'],
       ['npx nx format:write --files=src/a.ts', 'allow'],
       ['npx nx format:check', 'allow'],
+      // nx resolves --files from the checkout root, wherever it runs.
+      ['cd src && npx nx format:write --files=src/a.ts', 'allow'],
+      ['cd src && npx nx format:write --files=a.ts', 'deny'],
+      // Another checkout's root is a folder git could commit.
+      ['rm -rf ../other', 'deny'],
+      // git -C reads the patch's paths from the checkout it names.
+      ['cd .. && git -C repo apply ../b.patch', 'deny'],
       // cd - goes back to the previous folder; pushd and popd move as cd does;
       // a subshell's cd ends at its parenthesis.
       ['cd /tmp && cd - && echo x > src/b.ts', 'deny'],
@@ -520,6 +541,7 @@ test('a Bash write is held to the brief’s Touch only line too, and restoring a
       t.test(command, async () => {
         await using folder = await new TemporaryFiles().directory('impl-');
         const repo = await gitRepo(folder.path);
+        await run('git', ['init', '-q', join(folder.path, 'other')]);
         const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
         for (const name of ['a', 'b'])
           await writeFile(
@@ -638,6 +660,41 @@ test('an Edit through a symlink inside Touch only is judged where the link point
 
   assert.equal(decision(output), 'deny');
   assert.match(reason(output), /`Touch only: src`/);
+});
+
+test('a symlinked Repo path and a symlinked Touch only entry are judged where they point', async (t) => {
+  await test.each(
+    [
+      ['a file under a glob below the linked Repo', 'src/x.ts', 'allow'],
+      ['a file under the linked entry', 'other/kept.ts', 'allow'],
+      ['a file under neither', 'b.ts', 'deny'],
+    ] as const,
+    ([name, path, expected]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        await mkdir(join(repo, 'other'));
+        await symlink(repo, join(folder.path, 'repo-link'));
+        await symlink(join(repo, 'other'), join(folder.path, 'other-link'));
+        const brief = `Repo: ${join(folder.path, 'repo-link')}\nTouch only: src/**, ${join(folder.path, 'other-link')}`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        if (expected === 'deny') {
+          assert.equal(decision(output), 'deny');
+          assert.match(reason(output), /`Touch only: src\/\*\*, /);
+        } else {
+          assert.notEqual(decision(output), 'deny');
+        }
+      }),
+  );
 });
 
 test('a git apply that reads its patch from stdin is refused, and the refusal names the file route', async (t) => {

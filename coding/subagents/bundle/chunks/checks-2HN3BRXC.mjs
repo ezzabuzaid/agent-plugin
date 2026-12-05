@@ -7,7 +7,7 @@ import {
   gitSubcommand,
   programName,
   simpleCommands
-} from "./chunk-B7V3ZRJX.mjs";
+} from "./chunk-S2W3SNFR.mjs";
 import {
   WRITES,
   committable,

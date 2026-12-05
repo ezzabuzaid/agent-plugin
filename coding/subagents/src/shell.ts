@@ -189,9 +189,14 @@ type Heredoc = { body: string; quoted: boolean };
 
 const HEREDOC_MARK = /^__heredoc_(\d+)__$/;
 
+// shell-quote reads a newline as a space, so an unquoted one becomes `;`,
+// which ends a command as the newline does.
+const NEWLINE = ' ; ';
+
 // The command line with each heredoc body cut out (from `<<[-]WORD` to its
 // terminator line) and its operator replaced by `< __heredoc_<n>__`, an input
-// redirect that names the body; and the bodies, in order.
+// redirect that names the body, each unquoted newline replaced by `;`, each
+// comment cut out up to its newline; and the bodies, in order.
 function cutHeredocs(command: string): { text: string; heredocs: Heredoc[] } {
   const heredocs: Heredoc[] = [];
   let pending: { delimiter: string; dash: boolean; quoted: boolean }[] = [];
@@ -225,8 +230,14 @@ function cutHeredocs(command: string): { text: string; heredocs: Heredoc[] } {
         quoted: bare === undefined || escaped === '\\',
       });
       i += whole.length - 1;
+    } else if (char === '#' && (text === '' || /[\s;&|()]$/.test(text))) {
+      // A comment runs to the end of its line, not of the whole string as
+      // shell-quote reads it, so the next line is still read as a command.
+      const newline = command.indexOf('\n', i);
+      if (newline === -1) break;
+      i = newline - 1;
     } else if (char === '\n' && pending.length > 0) {
-      text += char;
+      text += NEWLINE;
       let rest = command.slice(i + 1);
       for (const { delimiter, dash, quoted } of pending) {
         const lines = rest.split('\n');
@@ -241,7 +252,7 @@ function cutHeredocs(command: string): { text: string; heredocs: Heredoc[] } {
       }
       pending = [];
       i = command.length - rest.length - 1;
-    } else text += char;
+    } else text += char === '\n' ? NEWLINE : char;
   }
   return { text, heredocs };
 }

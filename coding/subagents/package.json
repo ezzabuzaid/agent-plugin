@@ -8,7 +8,8 @@
   "dependencies": {
     "@deepagents/experimental": "^7.101.1",
     "@deepagents/trajectory": "^7.101.1",
-    "shell-quote": "^1.12.0"
+    "shell-quote": "^1.12.0",
+    "strip-json-comments": "^5.1.0"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "file:../bundle",

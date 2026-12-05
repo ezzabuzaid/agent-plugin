@@ -615,6 +615,7 @@ function substitutions(command, quotes = true) {
   return found;
 }
 var HEREDOC_MARK = /^__heredoc_(\d+)__$/;
+var NEWLINE = " ; ";
 function cutHeredocs(command) {
   const heredocs = [];
   let pending = [];
@@ -647,8 +648,12 @@ function cutHeredocs(command) {
         quoted: bare === void 0 || escaped === "\\"
       });
       i += whole.length - 1;
+    } else if (char === "#" && (text === "" || /[\s;&|()]$/.test(text))) {
+      const newline = command.indexOf("\n", i);
+      if (newline === -1) break;
+      i = newline - 1;
     } else if (char === "\n" && pending.length > 0) {
-      text += char;
+      text += NEWLINE;
       let rest = command.slice(i + 1);
       for (const { delimiter, dash, quoted } of pending) {
         const lines = rest.split("\n");
@@ -663,7 +668,7 @@ function cutHeredocs(command) {
       }
       pending = [];
       i = command.length - rest.length - 1;
-    } else text += char;
+    } else text += char === "\n" ? NEWLINE : char;
   }
   return { text, heredocs };
 }
