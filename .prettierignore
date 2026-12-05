@@ -7,7 +7,7 @@ package-lock.json
 *.tsbuildinfo
 .sdk-it
 
-# Not yet on the monorepo standard; backlog #6873 (see .nxignore).
+# Plugin content (skills, agents, plain-file hooks) that the standard's format check does not cover yet; each project folder under it is allowed back in (#6873).
 coding/*
 !coding/bundle/
 !coding/subagents/
