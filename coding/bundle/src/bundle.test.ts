@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -67,6 +75,37 @@ test('a split bundle names a chunk the build no longer makes, and a rewrite remo
   ]);
 });
 
+// A hook that loads a split bundle's entry while the bundle is rewritten must
+// find every chunk that entry imports, so the chunks are written first.
+test('a split bundle writes each entry after every chunk, so a reader of a new entry finds its chunks', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await writeFile(join(folder.path, 'shared.ts'), 'export const shared = 1;\n');
+  const entries = ['a', 'b'].map((name) => join(folder.path, `${name}.ts`));
+  for (const entry of entries)
+    await writeFile(
+      entry,
+      "import { shared } from './shared.ts';\nconsole.log(shared);\n",
+    );
+  const outdir = join(folder.path, 'bundle');
+
+  await writeBundle(bundleOptions({ root: folder.path, entries, outdir }));
+
+  const written = async (path: string) =>
+    (await stat(path, { bigint: true })).mtimeNs;
+  const chunks = await readdir(join(outdir, 'chunks'));
+  assert.ok(chunks.length > 0, 'the shared module is a chunk');
+  const lastChunk = (
+    await Promise.all(
+      chunks.map((name) => written(join(outdir, 'chunks', name))),
+    )
+  ).reduce((max, time) => (time > max ? time : max));
+  for (const name of ['a.mjs', 'b.mjs'])
+    assert.ok(
+      (await written(join(outdir, name))) >= lastChunk,
+      `${name} must be written after every chunk`,
+    );
+});
+
 // #7199: esbuild writes each module's path as a comment relative to its
 // working folder, so a staleness check run from another folder saw a fresh
 // bundle as stale. The spec's root pins that folder.
@@ -89,6 +128,38 @@ process.stdout.write(JSON.stringify(await staleFiles(bundleOptions(${JSON.string
   );
 
   assert.deepEqual(JSON.parse(stdout), []);
+});
+
+// The pre-push snapshot links each node_modules entry to the checkout's or to
+// an install elsewhere, and esbuild wrote each dependency's path comment from
+// its real path outside the project, so every committed bundle was stale there
+// (agent-plugin cbeba30). A dependency is named by the path it is imported from.
+test('a bundle is fresh when its dependency folder becomes a link to an install elsewhere', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await using install = await new TemporaryFiles().directory('install-');
+  const project = join(folder.path, 'project');
+  const dependency = join(project, 'node_modules/dep');
+  await mkdir(dependency, { recursive: true });
+  await writeFile(
+    join(dependency, 'package.json'),
+    JSON.stringify({ name: 'dep', main: 'index.js' }),
+  );
+  await writeFile(join(dependency, 'index.js'), 'export const dep = 1;\n');
+  const entry = join(project, 'main.ts');
+  await writeFile(entry, "import { dep } from 'dep';\nconsole.log(dep);\n");
+  const options = bundleOptions({
+    root: project,
+    entry,
+    outfile: join(project, 'dist/main.mjs'),
+  });
+  await writeBundle(options);
+  const installed = join(install.path, 'dep');
+  await rename(dependency, installed);
+  await symlink(installed, dependency);
+
+  const stale = await staleFiles(options);
+
+  assert.deepEqual(stale, []);
 });
 
 test('a bundle with the require shim runs a CommonJS dependency that requires a Node built-in', async () => {

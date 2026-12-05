@@ -10,10 +10,16 @@ import { test } from '@zukhruf/parameterized-test';
 
 // Every child runs with no GIT_* variable: inside a git hook (pre-push) git
 // sets GIT_DIR and GIT_INDEX_FILE, which would point the tests' git at the
-// outer checkout. nx runs without its daemon, so no test leaves one behind.
+// outer checkout. Nor with an NX_* one: the outer nx run gives its tasks its
+// own, and the pre-push snapshot's NX_WORKSPACE_DATA_DIRECTORY made the
+// fixture's nx write its two-project graph over the outer run's, so its later
+// build tasks failed with 'Could not find project' (agent-plugin cbeba30). nx
+// runs without its daemon, so no test leaves one behind.
 const childEnv = {
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+    Object.entries(process.env).filter(
+      ([key]) => !key.startsWith('GIT_') && !key.startsWith('NX_'),
+    ),
   ),
   NX_DAEMON: 'false',
   NX_NO_CLOUD: 'true',
