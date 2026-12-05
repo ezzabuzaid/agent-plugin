@@ -215,6 +215,8 @@ hook also runs before every Bash call, and returns at once for other agents):
   and a Bash command that changes a repo: git writes (add, commit, stash, checkout, reset, apply
   without `--check`, …), package installs, `nx sync`/`format`/generators, `prettier --write`,
   `eslint --fix`, and a `>` redirect into a committable file (parsed with shell-quote).
+  `reviewer-readable-bash`, shared with the implementer, first refuses a line the shell parser
+  cannot read or a program named by a variable, with the route around it.
   `reviewer-handback-evidence` refuses a hand-back once, and `reviewer-report-evidence` feeds back
   once at SubagentStop, when the report lacks its verdict, Repo line or findings table, a finding lacks
   a valid severity, vote or failure scenario, a file:line does not resolve at the Repo, a CONFIRMED

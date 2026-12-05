@@ -14,6 +14,7 @@ import type {
 import { expandHome } from '../files.ts';
 import { handbackRules } from '../handback-rules.ts';
 import { handbackReport } from '../handback.ts';
+import { readableBash } from '../readable.ts';
 import { gitSubcommand, programName, simpleCommands } from '../shell.ts';
 import { WRITES, committable } from '../writes.ts';
 import { reviewProblems } from './report.ts';
@@ -122,6 +123,7 @@ const handback = handbackRules({
 });
 
 export const reviewerGuards: GuardRule[] = [
+  readableBash({ agent: AGENT, id: 'reviewer' }),
   {
     // Ezz 2026-12-04: the reviewer is always read-only; a verify-and-fix brief
     // goes to the implementer. November's change reviewers made no repo edit

@@ -3,7 +3,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSession
-} from "./chunk-UMAP3PQT.mjs";
+} from "./chunk-UXUP327H.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
 // ../../node_modules/tiny-tfidf/src/Document.js
@@ -425,7 +425,7 @@ var Corpus = class {
   }
 };
 
-// node_modules/@deepagents/experimental/dist/coding-agent-reminders/index.js
+// ../../node_modules/@deepagents/experimental/dist/coding-agent-reminders/index.js
 async function evaluateReminderHook(input, config) {
   const guardMatch = input.hook_event_name === "PreToolUse" ? await firstMatchingGuard(input, config.guards) : void 0;
   if (guardMatch) {

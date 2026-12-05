@@ -6,14 +6,15 @@ import {
 import {
   gitSubcommand,
   programName,
+  readableBash,
   simpleCommands
-} from "./chunk-6GAI72QQ.mjs";
+} from "./chunk-57VZSD4G.mjs";
 import {
   WRITES,
   committable,
   handbackRules
-} from "./chunk-CLP6L5HO.mjs";
-import "./chunk-UMAP3PQT.mjs";
+} from "./chunk-ZNH6NXRJ.mjs";
+import "./chunk-UXUP327H.mjs";
 import {
   expandHome,
   handbackReport
@@ -103,6 +104,7 @@ var handback = handbackRules({
   }
 });
 var reviewerGuards = [
+  readableBash({ agent: AGENT, id: "reviewer" }),
   {
     // Ezz 2026-12-04: the reviewer is always read-only; a verify-and-fix brief
     // goes to the implementer. November's change reviewers made no repo edit

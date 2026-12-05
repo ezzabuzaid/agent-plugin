@@ -25,12 +25,8 @@ import type {
 import { codeOf, expandHome } from '../files.ts';
 import { handbackRules } from '../handback-rules.ts';
 import { handbackReport } from '../handback.ts';
-import {
-  UnreadableCommand,
-  gitSubcommand,
-  programName,
-  simpleCommands,
-} from '../shell.ts';
+import { readableBash } from '../readable.ts';
+import { gitSubcommand, programName, simpleCommands } from '../shell.ts';
 import { subagentSteps } from '../transcript.ts';
 import { WRITES, committable, isFolder } from '../writes.ts';
 import { checkoutRoot, implementerProblems } from './report.ts';
@@ -675,50 +671,19 @@ const denial = (input: ClaudeHookInput) => {
   return text;
 };
 
-// Why the guards cannot judge a Bash command, or undefined when they can: a
-// line shell-quote cannot parse, a program named by a variable, or a git
-// apply whose patch comes from stdin, where no path guard sees its paths.
-function unreadable(input: ClaudeHookInput): string | undefined {
-  const command = input.tool_input?.command;
-  if (input.tool_name !== 'Bash' || typeof command !== 'string')
-    return undefined;
-  const route = 'To run it, write the script with Write, then run the file.';
-  let commands: ReturnType<typeof simpleCommands>;
-  try {
-    commands = simpleCommands(command, input.cwd ?? '/');
-  } catch (error) {
-    if (!(error instanceof UnreadableCommand)) throw error;
-    return `${AGENT}'s hooks cannot read this command (${error.message}). ${route}`;
-  }
-  for (const { words } of commands) {
-    const [program = '', ...args] = words;
-    // shell-quote leaves `$` alone as the word before a `$(…)`, read apart.
-    if (/^\$[\w{]/.test(program))
-      return `${AGENT}'s hooks cannot tell which program \`${program}\` runs. Name the program, or write the script with Write, then run the file.`;
-    const sub =
-      programName(program) === 'git' ? gitSubcommand(args) : undefined;
-    if (
-      sub?.name === 'apply' &&
-      !applyReports(sub.args) &&
-      applyReadsStdin(sub.args)
-    )
-      return `${AGENT}'s hooks cannot see the paths of a patch git apply reads from stdin. Save the patch to your scratch folder, then run \`git apply <file>\`.`;
-  }
-  return undefined;
+// A git apply whose patch comes from stdin: no path guard sees its paths.
+function applyFromStdin(words: string[]): string | undefined {
+  const [program = '', ...args] = words;
+  const sub = programName(program) === 'git' ? gitSubcommand(args) : undefined;
+  return sub?.name === 'apply' &&
+    !applyReports(sub.args) &&
+    applyReadsStdin(sub.args)
+    ? `${AGENT}'s hooks cannot see the paths of a patch git apply reads from stdin. Save the patch to your scratch folder, then run \`git apply <file>\`.`
+    : undefined;
 }
 
 export const implementerGuards: GuardRule[] = [
-  {
-    // A command the other guards cannot read is refused with the route
-    // around it, not with the library's bare "failed to evaluate".
-    id: 'implementer-readable-bash',
-    when: (input: ClaudeHookInput) => {
-      if (input.agent_type !== AGENT) return false;
-      const why = unreadable(input);
-      return why !== undefined && refuse(input, why);
-    },
-    deny: denial,
-  },
+  readableBash({ agent: AGENT, id: 'implementer', unseen: applyFromStdin }),
   {
     // The sourcing's costliest failure: a worker's commit, stash or checkout
     // in a checkout other sessions build from. An allowlist of reads, so an

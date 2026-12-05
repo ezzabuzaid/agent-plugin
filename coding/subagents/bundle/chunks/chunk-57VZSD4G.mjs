@@ -788,9 +788,48 @@ function gitSubcommand(args) {
   return void 0;
 }
 
+// src/readable.ts
+function readableBash({
+  agent,
+  id,
+  unseen
+}) {
+  const why = (input) => {
+    const command = input.tool_input?.command;
+    if (input.tool_name !== "Bash" || typeof command !== "string")
+      return void 0;
+    let commands;
+    try {
+      commands = simpleCommands(command, input.cwd ?? "/");
+    } catch (error) {
+      if (!(error instanceof UnreadableCommand)) throw error;
+      return `${agent}'s hooks cannot read this command (${error.message}). To run it, write the script with Write, then run the file.`;
+    }
+    for (const { words } of commands) {
+      const program = words[0] ?? "";
+      if (/^\$[\w{]/.test(program))
+        return `${agent}'s hooks cannot tell which program \`${program}\` runs. Name the program, or write the script with Write, then run the file.`;
+      const hidden = unseen?.(words);
+      if (hidden !== void 0) return hidden;
+    }
+    return void 0;
+  };
+  const found = /* @__PURE__ */ new WeakMap();
+  return {
+    id: `${id}-readable-bash`,
+    when: (input) => {
+      if (input.agent_type !== agent) return false;
+      const reason = why(input);
+      if (reason !== void 0) found.set(input, reason);
+      return reason !== void 0;
+    },
+    deny: (input) => found.get(input) ?? ""
+  };
+}
+
 export {
-  UnreadableCommand,
   programName,
   simpleCommands,
-  gitSubcommand
+  gitSubcommand,
+  readableBash
 };
