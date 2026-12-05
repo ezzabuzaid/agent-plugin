@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "coding/bundle",
+    "coding/skills/automations/scripts",
+    "coding/skills/update-docs/scripts",
+    "coding/skills/write-test",
+    "coding/subagents",
     "hooks/compile-guard",
     "hooks/ezzs-way-of-coding",
     "hooks/memory-sync",
@@ -40,6 +45,7 @@
     "prepare": "git config core.hooksPath .husky || exit 0"
   },
   "allowScripts": {
+    "esbuild": true,
     "nx": false,
     "unrs-resolver": false,
     "ssh2": false,

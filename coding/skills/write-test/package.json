@@ -1,5 +1,6 @@
 {
   "name": "write-test-skill",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -12,16 +13,9 @@
     "@zukhruf/fs": "^0.8.356"
   },
   "devDependencies": {
-    "@agent-plugin/coding-bundle": "file:../../bundle",
     "@types/node": "^26.6.11",
     "@zukhruf/parameterized-test": "^0.8.356",
     "@zukhruf/testing": "^0.8.356",
     "tsx": "4.23.15"
-  },
-  "allowScripts": {
-    "esbuild": true,
-    "fsevents": false,
-    "cpu-features": false,
-    "ssh2": false
   }
 }

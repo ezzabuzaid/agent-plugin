@@ -3,10 +3,10 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSession
-} from "./chunk-SYNYJSKD.mjs";
+} from "./chunk-UMAP3PQT.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
-// node_modules/tiny-tfidf/src/Document.js
+// ../../node_modules/tiny-tfidf/src/Document.js
 var Document = class {
   // Expects a single one of the texts originally passed into Corpus
   constructor(text) {
@@ -62,7 +62,7 @@ var Document = class {
   }
 };
 
-// node_modules/tiny-tfidf/src/Stopwords.js
+// ../../node_modules/tiny-tfidf/src/Stopwords.js
 var defaultStopwords = [
   "i",
   "a",
@@ -229,7 +229,7 @@ var Stopwords = class {
   }
 };
 
-// node_modules/tiny-tfidf/src/Corpus.js
+// ../../node_modules/tiny-tfidf/src/Corpus.js
 var Corpus = class {
   // - "names" and "texts" are parallel arrays containing the document identifiers and the full
   //   texts of each document
@@ -433,7 +433,8 @@ async function evaluateReminderHook(input, config) {
       hookSpecificOutput: {
         hookEventName: input.hook_event_name,
         permissionDecision: "deny",
-        permissionDecisionReason: guardMatch.errorReason ?? resolveGuardReason(guardMatch.rule, input)
+        permissionDecisionReason: `[guard:${guardMatch.rule.id}]
+${guardMatch.errorReason ?? resolveGuardReason(guardMatch.rule, input)}`
       }
     };
   }

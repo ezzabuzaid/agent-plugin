@@ -4,26 +4,5 @@
   "sourceRoot": "coding/subagents/src",
   "projectType": "application",
   "tags": ["scope:tools"],
-  "targets": {
-    "install": {
-      "command": "npm ci --include=dev --no-audit --no-fund",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "cache": false
-    },
-    "build": {
-      "dependsOn": ["install", "^install", "..."]
-    },
-    "test": {
-      "dependsOn": ["install", "^install", "..."]
-    },
-    "typecheck": {
-      "dependsOn": ["install", "^install", "lint", "format:check", "..."]
-    },
-    "lint": {
-      "dependsOn": ["install", "^install", "..."]
-    }
-  },
   "implicitDependencies": ["coding-bundle"]
 }

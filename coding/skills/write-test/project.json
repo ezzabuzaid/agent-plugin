@@ -4,34 +4,5 @@
   "sourceRoot": "coding/skills/write-test/scripts",
   "projectType": "application",
   "tags": ["scope:tools"],
-  "targets": {
-    "install": {
-      "command": "npm ci --include=dev --no-audit --no-fund",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "cache": false
-    },
-    "build": {
-      "dependsOn": ["install", "^install", "generate", "^sdk", "..."]
-    },
-    "test": {
-      "dependsOn": ["install", "^install", "generate", "^sdk", "..."]
-    },
-    "typecheck": {
-      "dependsOn": [
-        "install",
-        "^install",
-        "lint",
-        "format:check",
-        "...",
-        "generate",
-        "^sdk"
-      ]
-    },
-    "lint": {
-      "dependsOn": ["install", "^install", "generate", "^sdk", "^build", "..."]
-    }
-  },
   "implicitDependencies": ["coding-bundle"]
 }

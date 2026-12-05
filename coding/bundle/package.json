@@ -1,5 +1,6 @@
 {
   "name": "@agent-plugin/coding-bundle",
+  "version": "0.0.0",
   "type": "module",
   "private": true,
   "exports": {
@@ -11,8 +12,5 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@zukhruf/fs": "^0.8.356"
-  },
-  "allowScripts": {
-    "esbuild": true
   }
 }
