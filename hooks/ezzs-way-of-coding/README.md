@@ -1,11 +1,15 @@
 # Ezz's Coding Reminders
 
 This is Ezz's global Claude Code application of
-`@deepagents/experimental/coding-agent-reminders`. Claude Code executes
-`hook.ts` directly with Node — wired by absolute path in
-`~/.claude/settings.json` — backed by the package version pinned in
-`package.json`. It is a workspace of agent-plugin, so the root `npm install`
-installs that version. It has no runtime dependency on a project checkout.
+`@deepagents/experimental/coding-agent-reminders`. Claude Code runs the
+committed `bundle/hook.mjs` with Node — wired by absolute path in
+`~/.claude/settings.json` — which holds the package version pinned in
+`package.json`, so the hook reads no `node_modules` and a root `npm install`
+cannot break it (#7099). Edit `hook.ts` and `rules/`, then
+`npx nx run ezzs-way-of-coding:build`, and commit `bundle/` with the source; a
+test fails while the bundle is stale. Each rule module stays its own chunk
+(`bundle/chunks/<module>-<hash>.mjs`), so the hook still loads each one with
+its own `import()`. It has no runtime dependency on a project checkout.
 
 Per-turn session harvesting and the coding defaults also live in this rule
 set, so no separate `~/.claude/hooks/session-harvest.sh` copy is required. The
@@ -45,13 +49,15 @@ before).
 
 ```sh
 printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"Build a custom executor."}' \
-  | node hook.ts
+  | node bundle/hook.mjs
+
+npx nx run ezzs-way-of-coding:build
 
 npx nx run ezzs-way-of-coding:test
 npx nx run ezzs-way-of-coding:typecheck
 ```
 
-Every session on the machine runs `hook.ts`, so one broken rule file must not
+Every session on the machine runs the hook, so one broken rule file must not
 turn off the others. `rules/index.ts` loads each rule module with its own
 `import()`. When a module throws while it loads, stderr gets one line that
 names the module and the error, that module gives no rules, and the rules of
@@ -61,9 +67,9 @@ module imports (for example `verification.ts`, which `stop.ts` imports) also
 turns off the modules that import it. Keep the order of the guards in
 `rules/index.ts`: the first guard that refuses a call gives the reason.
 
-Node strips the types when it runs `hook.ts` and the tests, and checks none of them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
+Node strips the types when it runs the tests, and esbuild strips them when it builds the bundle; neither checks them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
 
-Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `~/.claude/settings.json` passes it to `hook.ts` as the first argument (`node …/hook.ts "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
+Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `~/.claude/settings.json` passes it to the hook as the first argument (`node …/bundle/hook.mjs "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill

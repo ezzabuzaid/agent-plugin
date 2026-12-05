@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { staleFiles } from '@agent-plugin/coding-bundle';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 import { test } from '@zukhruf/parameterized-test';
 
+import { options } from './build.ts';
+
 const run = promisify(execFile);
-const SCRIPT = new URL('./memory-sync.ts', import.meta.url).pathname;
+// The suite runs the committed bundle, which settings.json runs (#7099).
+const SCRIPT = new URL('./bundle/memory-sync.mjs', import.meta.url).pathname;
 const API_KEY = 'test-api-key';
 const ME = 'ZKIOHWU-DQM7CCU-RY24BDN-RLMHR6J-6IADLV5-ZLOSVJZ-RAOCPBQ-CC7PIQI';
 const PEER = 'RXV5VR6-7XEEIWS-Y2UOWOX-EFPJBI4-B2FWCVS-U5EHLHH-UYF3VPG-4CBB7AJ';
@@ -199,8 +203,12 @@ type HookOutput = {
 // The hook as Claude Code runs it: a child process with the SessionStart input on stdin,
 // in a machine whose home is the temp folder. NODE_OPTIONS passes through so a test run's
 // preloads reach the hook too; when it is unset, execFile leaves it out.
-async function sessionStart(home: string, cwd = home): Promise<HookOutput | null> {
-  const child = run(process.execPath, [SCRIPT], {
+async function sessionStart(
+  home: string,
+  cwd = home,
+  script = SCRIPT,
+): Promise<HookOutput | null> {
+  const child = run(process.execPath, [script], {
     env: { PATH: process.env.PATH, HOME: home, NODE_OPTIONS: process.env.NODE_OPTIONS },
     encoding: 'utf8',
   });
@@ -832,4 +840,37 @@ test('a session in sync with no conflict copies gets no output', async () => {
   const output = await sessionStart(root);
 
   assert.equal(output, null);
+});
+
+test('the committed bundle is what build.ts makes of the source', async () => {
+  assert.deepEqual(await staleFiles(options), [], 'bundle/ is stale: run npm run build');
+});
+
+// Runs a copy of bundle/ with no node_modules anywhere above it, so a missed
+// dependency fails here: the answers it reads from Syncthing go through zod.
+test('the bundle runs alone, with no node_modules, waits for Syncthing and merges a MEMORY.md copy', async () => {
+  using home = new TemporaryFiles().directorySync('memory-sync-');
+  const root = join(home.path, 'home');
+  const fake = syncthing({
+    connected: true,
+    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
+  });
+  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+  write(
+    join(root, '.config/syncthing/config.xml'),
+    configXml(new URL(syncthingApi.origin).host),
+  );
+  const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
+  write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
+  write(
+    join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
+    '- [a](a.md) — a\n- [h](h.md) — h\n',
+  );
+  const alone = join(home.path, 'plugin');
+  cpSync(new URL('./bundle', import.meta.url).pathname, alone, { recursive: true });
+
+  await sessionStart(root, root, join(alone, 'memory-sync.mjs'));
+
+  assert.deepEqual(needRequests(fake.requests), ['claude-home']);
+  assert.equal(readFileSync(join(memory, 'MEMORY.md'), 'utf8'), '- [a](a.md) — a\n- [h](h.md) — h\n');
 });

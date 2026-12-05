@@ -30,6 +30,9 @@ hooks/*
 !hooks/push-guard/
 !hooks/session-ledger/
 !hooks/shell-guard/
+# The committed bundles that each hook's build.ts makes of its source (#7099).
+hooks/compile-guard/bundle/
+hooks/ezzs-way-of-coding/bundle/
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/

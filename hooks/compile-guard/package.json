@@ -3,8 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "node build.ts"
+  },
   "dependencies": {
-    "@deepagents/trajectory": "7.96.1",
+    "@deepagents/trajectory": "7.108.5",
     "strip-json-comments": "5.1.0"
   },
   "devDependencies": {

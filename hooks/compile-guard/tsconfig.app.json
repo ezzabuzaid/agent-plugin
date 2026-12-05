@@ -7,5 +7,10 @@
     "types": ["node"]
   },
   "include": ["*.ts"],
-  "exclude": ["*.test.ts"]
+  "exclude": ["*.test.ts"],
+  "references": [
+    {
+      "path": "../../coding/bundle/tsconfig.app.json"
+    }
+  ]
 }
