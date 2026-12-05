@@ -13,7 +13,8 @@
     "@deepagents/trajectory": "7.108.5"
   },
   "devDependencies": {
+    "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.357"
+    "@zukhruf/fs": "^0.8.361"
   }
 }
