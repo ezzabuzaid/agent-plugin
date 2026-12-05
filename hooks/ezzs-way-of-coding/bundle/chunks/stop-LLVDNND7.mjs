@@ -1,0 +1,342 @@
+// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
+import {
+  claudeCode,
+  finalAssistantText,
+  transcriptSteps
+} from "./chunk-OQHO34GW.mjs";
+import {
+  RELAYED_PROMPT,
+  asksAQuestion
+} from "./chunk-EFD5S43J.mjs";
+import "./chunk-4XOMYMQU.mjs";
+import "./chunk-RGYLUK5V.mjs";
+import {
+  ClaudeCodeSession
+} from "./chunk-GSEBAQ72.mjs";
+import "./chunk-66BOEFZ3.mjs";
+
+// rules/stop.ts
+var PRE_QUESTION_VERBS = [
+  "proceed",
+  "continue",
+  "start",
+  "propose",
+  "suggest",
+  "recommend",
+  "begin",
+  "move forward",
+  "touch",
+  "edit",
+  "write",
+  "change",
+  "modify",
+  "implement",
+  "refactor",
+  "make changes",
+  "do anything"
+].join("|");
+var HEADING_NOUNS = [
+  "decisions?",
+  "things",
+  "items",
+  "points",
+  "questions?",
+  "notes"
+].join("|");
+var HEADING_VERBS = [
+  "confirm",
+  "clarify",
+  "decide",
+  "resolve",
+  "nail down",
+  "sort out",
+  "pin down",
+  "verify",
+  "check"
+].join("|");
+var NOT_AN_ASK = String.raw`(?<!\b(?:nothing|none|no one|nobody|whether it|if it)\s(?:is\s)?)`;
+var NONE_OF = String.raw`none(?: of (?:them|these|those|the \w+))?`;
+var MULTI_QUESTION_PATTERNS = [
+  // A report verb earlier in the clause makes it a report of questions put to someone else:
+  // "I sent the same two questions to build-classification-generic-core."
+  // An opening quote or backtick makes it a mention of the phrase: 'the "two questions" pattern'.
+  // "the" points back at questions that exist ("one of the three questions in the agent").
+  // An ask puts the questions right after the count: a colon, "for you", "before I", or a list.
+  // A count alone describes: "5 questions, all from collection book 176286".
+  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered)\b[^.!?\n]{0,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
+  /\bclarifying questions?\b/i,
+  /\bjust to (confirm|check|make sure|clarify)\b/i,
+  // After a wait on something that is not the user ("I wait for those five before I
+  // start the graders", #5799), the clause orders the agent's own steps; "wait for
+  // your answer before I start" stays an ask.
+  new RegExp(
+    `(?<!\\bwait(?:s|ing)?\\s+(?:for|on)\\s+(?!you\\b|your\\b)[^.!?\\n]{1,80})\\bbefore (I|we) (${PRE_QUESTION_VERBS})\\b`,
+    "i"
+  ),
+  /\b(need to clarify|to clarify)\b/i,
+  // Heading-style framings without `?` or "questions" word: "Decisions to confirm:",
+  // "Things to clarify:", "Points to nail down:". These appear above bullet lists where
+  // the actual questions live, so the literal-`?` branch can't see them.
+  // Trailing colon (with optional markdown close-markers `**`, `__`, `]`, `)`) is required —
+  // otherwise mid-sentence prose like "some decisions to confirm with legal" misfires.
+  new RegExp(
+    `\\b(${HEADING_NOUNS})\\s+to\\s+(${HEADING_VERBS})\\b[*_)\\]]*:`,
+    "i"
+  ),
+  // Imperative requests for input carry no `?`, so the offer-lead branch cannot see them:
+  // "Confirm the refusal, or say if you want a flag instead.", "that one needs your decision",
+  // "awaiting your approval", "Pushing main is your call.", "Tell me which one you prefer."
+  // Reports of a decision already made ("You chose …", "per your decision …") stay silent.
+  // Negated or descriptive uses ("Nothing needs your decision", "whether it needs your
+  // approval") are reports, not requests.
+  new RegExp(
+    `${NOT_AN_ASK}\\b(needs?|requires?|awaiting|waiting (on|for)) your (decision|call|input|approval|confirmation|answer|go-ahead)\\b`,
+    "i"
+  ),
+  // The same request without "your": "launchd has no restart limit; needs a design choice".
+  new RegExp(
+    `${NOT_AN_ASK}\\b(needs?|requires?|awaiting) (a|an|one) ((design|product|policy|scope) )?(decision|choice|call)\\b`,
+    "i"
+  ),
+  /\b(is|stays|remains) your call\b/i,
+  /\b(decision|choice|call|pick)s? (is|are|stays|remains) yours\b/i,
+  /\bconfirm\b[^.\n]*\bor (say|tell me|let me know)\b/i,
+  // Only as an imperative: at the start of a sentence or line, or after "or"/"so"/"just".
+  // Mid-sentence "can't say which items …" describes, it does not ask.
+  /(^|[.!;:]\s+|\b(or|so|just)\s+)(tell me|let me know|say) (if|whether|which)\b/im,
+  // An answer format handed to the user: "Reply **\"A\"** or **\"B\"**.",
+  // "Reply like \"1 A, 2 B\"", "Reply with something like …". Only a sentence that
+  // starts with Reply; "the reply from the peer" describes.
+  /(^|[.!?;:]\s+)(\*\*)?reply (with|like|\*\*|["“'`])/im,
+  // Parking on the user: "Still waiting on you at the mini:", "blocked on you".
+  new RegExp(
+    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF})\s(?:is\s)?)\b(waiting|blocked) (on|for) you\b`,
+    "i"
+  ),
+  // The asks the patterns above missed (forensics 2026-11-26, K4: 126 more hits
+  // on 4570 final messages, an independent judge found 16 of 20 real). A
+  // heading that a negation answers ("Waits on you: nothing") and a go already
+  // given ("Your go is recorded", "your go was already given") are reports.
+  /\byours,? when you (choose|decide|want|are ready)\b/i,
+  /(?<!\b(?:per|with|on|after|got|had|took|have|without|for|wait for)\s)\byour (go|go-ahead|direction)\b(?!\s+(to|from|on|is|was|has been)\b)/i,
+  /\b(wait(s|ing)? for|needs?) your (go|go-ahead|direction)\b/i,
+  new RegExp(
+    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)\s(?:is\s)?)\bwait(s|ing)? (on|for) (you|your (answer|go|word|pick|reply|direction))\b(?![*_:\s]*(nothing|none|no one)\b)`,
+    "i"
+  ),
+  /\b(both|it|they|the questions?|my questions?) (is|are) (above|in the chat|in chat)\b/i,
+  /\bnext step is (yours|your)\b/i
+];
+var OFFER_LEAD_PATTERN = /\b(want me to|should I|do you want|would you (like|prefer)|which (one|approach|option|of these)|can you (clarify|confirm)|let me know (if|whether))\b/i;
+function asksInProse(text) {
+  if (MULTI_QUESTION_PATTERNS.some((re) => re.test(text))) return true;
+  return text.split(/\n\s*\n/).some((para) => para.includes("?") && OFFER_LEAD_PATTERN.test(para));
+}
+function field(value, key) {
+  if (typeof value !== "object" || value === null) return void 0;
+  return new Map(Object.entries(value)).get(key);
+}
+function stringField(value, key) {
+  const found = field(value, key);
+  return typeof found === "string" ? found : void 0;
+}
+function isHousekeepingSweep(call) {
+  const skill = call.function_name === "Skill" ? stringField(call.arguments, "skill") : void 0;
+  return skill !== void 0 && (skill === "housekeeping" || skill.endsWith(":housekeeping"));
+}
+function bashCommand(call) {
+  return call.function_name === "Bash" ? stringField(call.arguments, "command") ?? "" : "";
+}
+var HEREDOC_BODY = /<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
+var QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
+var SHELL_DASH_C = /\b(?:ba|z)?sh\s+-\w*c\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')/g;
+var COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
+var GIT_COMMIT_OR_PUSH_COMMAND = new RegExp(
+  String.raw`^[\s({]*(?:\w+=\S*\s+)*${COMMAND_WRAPPERS}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:commit|push)\b`
+);
+function runsGitCommitOrPush(command) {
+  const code = command.replaceAll(HEREDOC_BODY, "<<$3");
+  for (const [, doubleQuoted, singleQuoted] of code.matchAll(SHELL_DASH_C)) {
+    if (runsGitCommitOrPush(
+      singleQuoted ?? (doubleQuoted ?? "").replaceAll(/\\(["\\$`])/g, "$1")
+    ))
+      return true;
+  }
+  return code.replaceAll(QUOTED, "''").split(/&&|\|\||[;|&\n]/).some((segment) => GIT_COMMIT_OR_PUSH_COMMAND.test(segment));
+}
+function changesTasks(call) {
+  if (call.function_name === "Agent" || call.function_name === "Monitor" || call.function_name === "TaskStop")
+    return true;
+  return call.function_name === "Bash" && field(call.arguments, "run_in_background") === true;
+}
+function changesState(call) {
+  return runsGitCommitOrPush(bashCommand(call));
+}
+var BACKLOG_WRITE = /\bagent-backlog (add|update|close|done|decide|note|edit|start|block)\b/;
+var BASH_RECORD_WRITE = /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-\w*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
+function writes(call) {
+  if (["Edit", "Write", "NotebookEdit", "SendMessage"].includes(
+    call.function_name
+  ))
+    return true;
+  const command = bashCommand(call);
+  return changesState(call) || changesTasks(call) || BACKLOG_WRITE.test(command) || BASH_RECORD_WRITE.test(command);
+}
+var CLOSE_CLAIM = /\bSafe to close\b|\bNothing new\b|\bnothing (of mine )?(is )?(still )?running\b|\b(all|everything) (is )?(done|finished)\b/i;
+async function housekeepingDue(input) {
+  if (!input.transcript_path) return false;
+  let sweptThisTurn = false;
+  let changed = false;
+  for (const step of await transcriptSteps(
+    ClaudeCodeSession.fromTranscriptPath(input.transcript_path)
+  )) {
+    if (step.source === "system" && field(claudeCode(step.extra).system, "subtype") === "stop_hook_summary") {
+      sweptThisTurn = false;
+    } else if (step.source === "agent") {
+      for (const call of step.tool_calls ?? []) {
+        if (isHousekeepingSweep(call)) {
+          sweptThisTurn = true;
+          changed = false;
+        } else if (changesState(call) && !sweptThisTurn) {
+          changed = true;
+        }
+      }
+    }
+  }
+  if (changed) return true;
+  return !sweptThisTurn && CLOSE_CLAIM.test(await finalAssistantText(input));
+}
+function typedDialogAnswers(result) {
+  const answers = field(result, "answers");
+  const questions = field(result, "questions");
+  if (typeof answers !== "object" || answers === null) return "";
+  const labels = /* @__PURE__ */ new Map();
+  for (const question of Array.isArray(questions) ? questions : []) {
+    const options = field(question, "options");
+    const optionLabels = (Array.isArray(options) ? options : []).map(
+      (option) => stringField(option, "label")
+    );
+    labels.set(
+      stringField(question, "question") ?? "",
+      new Set(optionLabels.filter((label) => label !== void 0))
+    );
+  }
+  return Object.entries(answers).filter((pair) => typeof pair[1] === "string").filter(
+    ([question, answer]) => !answer.split(", ").every((part) => labels.get(question)?.has(part))
+  ).map(([, answer]) => answer).join("\n");
+}
+function humanInput(step) {
+  if (step.source !== "user" || typeof step.message !== "string")
+    return void 0;
+  const { origin, is_meta: isMeta, queued } = claudeCode(step.extra);
+  if (queued === true)
+    return origin === "human" ? { text: step.message, startsTurn: false } : void 0;
+  if (isMeta === true || origin !== void 0 && origin !== "human")
+    return void 0;
+  return step.message && !RELAYED_PROMPT.test(step.message) ? { text: step.message, startsTurn: true } : void 0;
+}
+function dialogAnswers(step) {
+  return (step.observation?.results ?? []).flatMap((result) => {
+    const answered = claudeCode(result.extra).tool_use_result;
+    return field(answered, "answers") === void 0 ? [] : [{ text: typedDialogAnswers(answered), startsTurn: false }];
+  });
+}
+var WRAP_UP_QUESTION = /\b(what(?:'|’)?s left|what is left|what(?:(?:'|’)?s| is)? rem[aeiou]{1,4}n(?:ing|s)?\b|anything (rem[aeiou]{1,4}ning|left)|can I close|are you sure|double[- ]check|what are you waiting (for|on)|what now|finished everything)\b/i;
+async function currentTurn(transcriptPath) {
+  let turn = { blocks: [], lastText: "" };
+  for (const step of await transcriptSteps(
+    ClaudeCodeSession.fromTranscriptPath(transcriptPath)
+  )) {
+    const human = humanInput(step);
+    if (human?.startsTurn)
+      turn = { lastHumanInput: human, blocks: [], lastText: "" };
+    else if (human) turn.lastHumanInput = human;
+    if (step.source !== "agent") continue;
+    turn.blocks.push(...step.tool_calls ?? []);
+    if (typeof step.message === "string" && step.message)
+      turn.lastText = step.message;
+    for (const answer of dialogAnswers(step)) turn.lastHumanInput = answer;
+  }
+  return turn;
+}
+var HANDED_COMMAND = /^[ \t]*!(?!\[)[ \t]*\S/m;
+async function questionOnlyTurn(input) {
+  if (!input.transcript_path) return false;
+  const { lastHumanInput, blocks, lastText } = await currentTurn(
+    input.transcript_path
+  );
+  if (!lastHumanInput || !asksAQuestion(lastHumanInput.text)) return false;
+  if (WRAP_UP_QUESTION.test(lastHumanInput.text)) return false;
+  const finalText = typeof input.last_assistant_message === "string" ? input.last_assistant_message : lastText;
+  return !blocks.some(writes) && !HANDED_COMMAND.test(finalText);
+}
+var AFFIRMED_SAFE_TO_CLOSE = /(?<!\b(?:not|never)\s+|n't\s+)(?<!\b(?:not|never)\s+yet\s+)\bsafe to close\b/i;
+var CONDITION_OPENER = /^[\s*_>#-]*(?:once|when|after|if|until|unless|as soon as)\b/i;
+function claimsSafeToClose(text) {
+  return text.split(/(?<=[.!?])\s+|\n/).some(
+    (sentence) => AFFIRMED_SAFE_TO_CLOSE.test(sentence) && !CONDITION_OPENER.test(sentence)
+  );
+}
+var CLOSE_OUT_SCRIPTS = ["close-check.mjs", "records-check.mjs"];
+async function closeOutScriptsRanThisTurn(input) {
+  if (!input.transcript_path) return false;
+  const { blocks } = await currentTurn(input.transcript_path);
+  const commands = blocks.map(bashCommand);
+  return CLOSE_OUT_SCRIPTS.every(
+    (script) => commands.some((command) => command.includes(script))
+  );
+}
+function runningWork(input) {
+  const tasks = input.background_tasks;
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map((task) => {
+    const name = [stringField(task, "type"), stringField(task, "id")].filter(Boolean).join(" ") || "a task";
+    const description = stringField(task, "description");
+    return description ? `${name} (${description})` : name;
+  });
+}
+var DEFERS_NEXT_WORK = /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{0,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;
+async function defersWorkToRunningWork(input) {
+  return runningWork(input).length > 0 && DEFERS_NEXT_WORK.test(await finalAssistantText(input));
+}
+function runsHeadless(input) {
+  const entrypoint = input["claude_code_entrypoint"];
+  return typeof entrypoint === "string" && entrypoint.startsWith("sdk-");
+}
+var SWEEP_CALL = "call the housekeeping skill";
+var NOT_FROM_MEMORY = "(a sweep from memory does not count)";
+var stopRules = [
+  {
+    id: "ask-in-the-tool",
+    target: "stop-feedback",
+    events: ["Stop"],
+    continuedStops: "once",
+    when: async (input) => {
+      if (runsHeadless(input)) return false;
+      return asksInProse(await finalAssistantText(input)) && !await questionOnlyTurn(input);
+    },
+    message: "Your final message asks the user something or waits on him in prose. He reads only AskUserQuestion. Explain in the chat in plain words, then ask in AskUserQuestion with a one-line question and short labels, your pick first, 2-4 options each. The dialog asks only decisions: a hands-on step for him (a manual step, a command or a slash command to type) ends the turn in the chat, with what to report back, and no dialog after it. A `!` command is the last line of the chat. Do not restate the asks as text."
+  },
+  {
+    id: "housekeeping-due",
+    target: "stop-feedback",
+    events: ["Stop"],
+    when: async (input) => !runsHeadless(input) && (await housekeepingDue(input) || await defersWorkToRunningWork(input)) && !await questionOnlyTurn(input),
+    message: (input) => {
+      const running = runningWork(input);
+      return running.length > 0 ? `Background work is still running: ${running.join("; ")}. Before this turn ends, ${SWEEP_CALL} in idle mode ${NOT_FROM_MEMORY}: ask the user every decision only he can make for the rest of the work, from the session's first message, in one AskUserQuestion round, then start every queued item that does not depend on that work. A test run, CI run, push or deploy never holds the queue: start every item it does not block. End the turn with what remains: what runs and who receives it, and each queued item with what it waits on.` : `Before this turn ends, ${SWEEP_CALL} in before-done mode ${NOT_FROM_MEMORY}.`;
+    }
+  },
+  {
+    id: "close-check-before-safe-to-close",
+    target: "stop-feedback",
+    events: ["Stop"],
+    continuedStops: "once",
+    when: async (input) => !runsHeadless(input) && claimsSafeToClose(await finalAssistantText(input)) && !await closeOutScriptsRanThisTurn(input),
+    message: "You wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs and scripts/records-check.mjs in this turn. Run both, mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list."
+  }
+];
+export {
+  stopRules
+};

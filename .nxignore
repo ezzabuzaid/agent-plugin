@@ -25,3 +25,7 @@ hooks/*
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
+
+# tsc output stays out of the graph under the allow-lines above, as .gitignore keeps it
+# out of git: without this, a re-included project's out-tsc/ reaches Nx's file map.
+**/out-tsc/

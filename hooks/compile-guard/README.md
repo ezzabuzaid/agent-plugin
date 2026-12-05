@@ -4,7 +4,7 @@ In a shared checkout, many sessions build from the same files on disk. A draft t
 
 ## What it checks
 
-At `Stop` and `SubagentStop`, `compile-guard.ts`:
+At `Stop` and `SubagentStop`, `compile-guard.ts` (run from its bundle, see Install):
 
 1. Reads the agent's own transcript through [`@deepagents/trajectory`](https://www.npmjs.com/package/@deepagents/trajectory) (pinned in `package.json`): `agent_transcript_path` for a subagent, `transcript_path` for a session. It collects the `.ts`, `.tsx`, `.mts` and `.cts` files of each `Edit`, `Write`, `MultiEdit` and `NotebookEdit` call of the agent's steps. A transcript that is not there yet, or that holds no step, names no file.
 2. Keeps the files in a repo whose committed `.claude/settings.json` sets `"env": { "SHARED_CHECKOUT": "1" }`. The repo opts in by its own settings, so no shared file lists repos.
@@ -22,7 +22,7 @@ The hook fails open: when it cannot run, it writes the error to stderr and lets 
 
 ## Install
 
-The hook reads transcripts through `@deepagents/trajectory`, pinned in `package.json`. It is a workspace of agent-plugin, so the root `npm install` installs it; run it again after a pin change. Without it the hook cannot load and guards nothing.
+The hook reads transcripts through `@deepagents/trajectory`, pinned in `package.json`. Claude Code runs the committed `bundle/compile-guard.mjs`, which holds that package, so the hook reads no `node_modules` and a root `npm install` cannot break it (#7099). Edit `compile-guard.ts`, then `npx nx run compile-guard:build`, and commit the bundle with the source; a test fails while the bundle is stale.
 
 Then add this to `~/.claude/settings.json`, with your own path, once for `Stop` and once for `SubagentStop`:
 
@@ -31,7 +31,7 @@ Then add this to `~/.claude/settings.json`, with your own path, once for `Stop` 
   "hooks": [
     {
       "type": "command",
-      "command": "node <repo>/hooks/compile-guard/compile-guard.ts",
+      "command": "node <repo>/hooks/compile-guard/bundle/compile-guard.mjs",
       "timeout": 60
     }
   ]
@@ -52,4 +52,4 @@ A session reads its settings when it starts.
 npx nx run compile-guard:test
 ```
 
-The tests use the `tsc` of the workspace root. Set `COMPILE_GUARD_SCRIPT` to run the suite against a scratch copy of the hook.
+The tests run the bundle as a child process and use the `tsc` of the workspace root. Set `COMPILE_GUARD_SCRIPT` to run the suite against a scratch copy of the hook.

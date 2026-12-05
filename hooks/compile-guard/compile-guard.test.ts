@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-// COMPILE_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
+import { staleFiles } from '@agent-plugin/coding-bundle';
+
+import { options } from './build.ts';
+
+// The suite runs the committed bundle, which settings.json runs (#7099).
+// COMPILE_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.COMPILE_GUARD_SCRIPT ??
-  new URL('./compile-guard.ts', import.meta.url).pathname;
+  new URL('./bundle/compile-guard.mjs', import.meta.url).pathname;
 // The tsc of the workspace root, as a repo's own tsc would be.
 const TSC = new URL('../../node_modules/.bin/tsc', import.meta.url).pathname;
 
@@ -115,8 +120,11 @@ function transcript(dir: string, name: string, files: string[]) {
   return path;
 }
 
-function runHook(input: object): { decision?: string; reason?: string } | null {
-  const result = spawnSync('node', [SCRIPT], {
+function runHook(
+  input: object,
+  script = SCRIPT,
+): { decision?: string; reason?: string } | null {
+  const result = spawnSync('node', [script], {
     input: JSON.stringify(input),
     encoding: 'utf8',
   });
@@ -374,4 +382,43 @@ test("reads a subagent's own transcript at SubagentStop, so the session's broken
   });
 
   assert.equal(output, null);
+});
+
+test('the committed bundle is what build.ts makes of the source', async () => {
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
+    'bundle/ is stale: run npm run build',
+  );
+});
+
+// Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
+// break (an ESM bundle calling require) or a missed dependency fails here.
+test('the bundle runs alone, with no node_modules, and refuses the stop of a draft that does not compile', () => {
+  using dir = new TemporaryFiles().directorySync('compile-guard-');
+  const root = join(dir.path, 'repo');
+  mkdirSync(root);
+  sharedCheckout(root);
+  const msw = join(root, 'packages/testing/src/msw.ts');
+  write(
+    root,
+    'packages/testing/src/msw.ts',
+    "export const port: number = 'eighty';\n",
+  );
+  const alone = join(dir.path, 'plugin');
+  cpSync(new URL('./bundle', import.meta.url).pathname, alone, {
+    recursive: true,
+  });
+
+  const output = runHook(
+    {
+      hook_event_name: 'Stop',
+      cwd: root,
+      transcript_path: transcript(dir.path, 'session', [msw]),
+    },
+    join(alone, 'compile-guard.mjs'),
+  );
+
+  assert.equal(output?.decision, 'block');
+  assert.match(output?.reason ?? '', /msw\.ts/);
 });
