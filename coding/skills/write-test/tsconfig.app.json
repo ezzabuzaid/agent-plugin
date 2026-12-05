@@ -10,7 +10,7 @@
     "useUnknownInCatchVariables": false,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mjs", "scripts/**/*.d.ts"],
+  "include": ["build.mjs", "scripts/**/*.mjs", "scripts/**/*.d.ts"],
   "exclude": ["scripts/**/*.test.mjs", "scripts/mutate.mjs"],
   "references": [
     {

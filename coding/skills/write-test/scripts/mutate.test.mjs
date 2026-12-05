@@ -23,7 +23,7 @@ import { waitFor } from '@zukhruf/testing/async';
 
 import { staleFiles } from '@agent-plugin/coding-bundle';
 
-import { options } from './build.mjs';
+import { options } from '../build.mjs';
 
 // The tests run the source, so a mutation proof of it reaches the processes
 // they start; the last two tests guard the committed bundle the skill ships.
