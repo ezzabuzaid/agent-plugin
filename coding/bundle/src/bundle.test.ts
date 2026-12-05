@@ -141,8 +141,10 @@ test('a reader never finds the bundle folder or an entry file missing or half-wr
     while (writing) {
       for (const path of [outdir, entryFile])
         if (!existsSync(path)) missing.push(path);
-      const text = await readFile(entryFile, 'utf8').catch(() => undefined);
-      if (text !== undefined && text !== whole) partial.push(text);
+      // Under a write that empties the folder this read throws ENOENT, which
+      // fails the test through `await reader` below.
+      const text = await readFile(entryFile, 'utf8');
+      if (text !== whole) partial.push(text);
       await setImmediate();
     }
   })();
