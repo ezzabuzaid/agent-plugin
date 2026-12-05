@@ -5,7 +5,7 @@
 import { isAbsolute, join } from 'node:path';
 
 import { expandHome, readText } from '../files.ts';
-import { HANDBACK_WORDS, wordCount } from '../handback.ts';
+import { HANDBACK_WORDS, cut, wordCount } from '../handback.ts';
 
 const VERDICT =
   /^Verdict:\s*(?:correct|incorrect|needs-discussion|PASS|FAIL)\b/m;
@@ -147,12 +147,6 @@ const verdictLine = (report: string) => {
   if (line === undefined)
     throw new Error('A hand-back needs a report that passes its checks.');
   return line;
-};
-
-// A line cut to `words` words, marked when cut.
-const cut = (line: string, words: number) => {
-  const parts = line.split(/\s+/).filter(Boolean);
-  return parts.length <= words ? line : `${parts.slice(0, words).join(' ')} …`;
 };
 
 /**

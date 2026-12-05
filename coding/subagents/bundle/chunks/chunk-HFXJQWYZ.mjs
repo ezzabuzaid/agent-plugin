@@ -5,7 +5,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 var codeOf = (error) => Error.isError(error) && "code" in error ? error.code : void 0;
-var expandHome = (path) => path.startsWith("~/") ? `${homedir()}${path.slice(1)}` : path;
+var expandHome = (path) => path === "~" || path.startsWith("~/") ? `${homedir()}${path.slice(1)}` : path;
 async function readText(path) {
   try {
     return await readFile(path, "utf8");
@@ -20,6 +20,10 @@ async function readText(path) {
 // src/handback.ts
 var HANDBACK_WORDS = 300;
 var wordCount = (text) => text.split(/\s+/).filter(Boolean).length;
+var cut = (line, words, ending = "\u2026") => {
+  const parts = line.split(/\s+/).filter(Boolean);
+  return parts.length <= words ? line : `${parts.slice(0, words).join(" ")} ${ending}`;
+};
 async function handbackReport(message) {
   const problems = [];
   const words = wordCount(message);
@@ -48,5 +52,6 @@ export {
   readText,
   HANDBACK_WORDS,
   wordCount,
+  cut,
   handbackReport
 };

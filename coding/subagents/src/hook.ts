@@ -16,6 +16,11 @@ const rulesOf: Record<
   string,
   () => Promise<{ guards: GuardRule[]; reminders: ReminderRule[] }>
 > = {
+  'coding:implementer': async () => {
+    const { implementerGuards, implementerReminders } =
+      await import('./implementer/checks.ts');
+    return { guards: implementerGuards, reminders: implementerReminders };
+  },
   'coding:researcher': async () => {
     const { researcherGuards, researcherReminders } =
       await import('./researcher/checks.ts');

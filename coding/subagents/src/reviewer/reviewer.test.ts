@@ -145,6 +145,36 @@ test('the reviewer is refused a write to a file its repo could commit, and may w
   assert.notEqual(decision(scratchRedirect), 'deny');
 });
 
+test('the reviewer’s redirect is judged in the folder a `cd` moved it to', async (t) => {
+  await test.each(
+    [
+      ['cd /tmp && echo x > probe.txt', 'allow'],
+      ['cd src && echo x > add.ts', 'deny'],
+      // A subshell's cd ends at its parenthesis; cd - goes back.
+      ['(cd /tmp) && echo x > src/add.ts', 'deny'],
+      ['(cd /tmp && echo x > probe.txt)', 'allow'],
+      ['cd /tmp; cd -; echo x > src/add.ts', 'deny'],
+      ['pushd /tmp && echo x > probe.txt', 'allow'],
+      // A heredoc body is data, not commands.
+      ['cat > /tmp/x.mjs <<EOF\nconst f = (x) => x + 1;\nEOF', 'allow'],
+    ] as const,
+    ([command, expected]) =>
+      t.test(command, async () => {
+        await using folder = await new TemporaryFiles().directory('reviewer-');
+        const repo = await repoWithSource(folder.path);
+
+        const output = await preTool(
+          'coding:reviewer',
+          'Bash',
+          { command },
+          repo,
+        );
+
+        assert.equal(decision(output) === 'deny' ? 'deny' : 'allow', expected);
+      }),
+  );
+});
+
 test('the reviewer is refused a shell command that changes a repo, and may run reads and gates', async (t) => {
   await test.each(
     [
@@ -155,6 +185,14 @@ test('the reviewer is refused a shell command that changes a repo, and may run r
       ['npm ci', 'deny'],
       ['npx nx sync', 'deny'],
       ['npx prettier --write src', 'deny'],
+      ['env GIT_DIR=.git git commit -m x', 'deny'],
+      ['sudo git commit -m x', 'deny'],
+      ['sh -c "git commit -m x"', 'deny'],
+      ['xargs git add', 'deny'],
+      ['timeout 60 git commit -m x', 'deny'],
+      ['git stash', 'deny'],
+      ['git stash list', 'allow'],
+      ['git stash show -p', 'allow'],
       ['git log --oneline -5', 'allow'],
       ['git diff HEAD~1 -- src', 'allow'],
       ['git apply --check change.patch', 'allow'],
