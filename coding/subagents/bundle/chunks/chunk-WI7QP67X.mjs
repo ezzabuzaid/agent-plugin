@@ -66,6 +66,66 @@ function lastReply(steps) {
   return "";
 }
 
+// src/handback-rules.ts
+function handbackRules({
+  agent,
+  id,
+  problems
+}) {
+  const found = /* @__PURE__ */ new WeakMap();
+  const notReady = (input) => [
+    `${agent}'s report is not ready to hand back:`,
+    ...(found.get(input) ?? []).map((problem) => `- ${problem}`)
+  ];
+  return {
+    guard: {
+      // Refused once per turn: a second hand-back goes through, so a check that
+      // is wrong for one report cannot trap the agent. An unreadable transcript
+      // lets the hand-back through.
+      id: `${id}-handback-evidence`,
+      when: async (input) => {
+        const message = input.tool_input?.message;
+        if (input.agent_type !== agent || input.tool_name !== "SubagentHandback" || typeof message !== "string")
+          return false;
+        const steps = await subagentSteps(input);
+        if (!steps || handedBackThisTurn(steps, input.tool_use_id))
+          return false;
+        const list = await problems(message, steps);
+        found.set(input, list);
+        return list.length > 0;
+      },
+      deny: (input) => [
+        ...notReady(input),
+        "Fix these. If a check is wrong for this report, say why in the report and call SubagentHandback again; that call goes through."
+      ].join("\n")
+    },
+    reminder: {
+      // A subagent does not always get SubagentHandback: in the 2026-12-03 eval
+      // (claude -p with dontAsk, project-only settings or a Haiku main thread)
+      // the researcher ended with plain text, so its hand-back guard never ran.
+      // Every run ends with SubagentStop, so the same checks run there. Feedback
+      // on a stop makes the agent continue once; a continued stop goes through
+      // (the library skips rules when stop_hook_active). A turn that already
+      // called SubagentHandback was judged by the guard and is left alone.
+      id: `${id}-report-evidence`,
+      target: "stop-feedback",
+      events: ["SubagentStop"],
+      when: async (input) => {
+        if (input.agent_type !== agent) return false;
+        const steps = await subagentSteps(input);
+        if (!steps || handedBackThisTurn(steps, void 0)) return false;
+        const list = await problems(lastReply(steps), steps);
+        found.set(input, list);
+        return list.length > 0;
+      },
+      message: (input) => [
+        ...notReady(input),
+        "Fix these, then end your turn again. If a check is wrong for this report, say why in the report; your next stop goes through."
+      ].join("\n")
+    }
+  };
+}
+
 // src/writes.ts
 import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
@@ -101,9 +161,7 @@ async function committable(path) {
 
 export {
   toolArguments,
-  subagentSteps,
-  handedBackThisTurn,
-  lastReply,
+  handbackRules,
   WRITES,
   committable
 };

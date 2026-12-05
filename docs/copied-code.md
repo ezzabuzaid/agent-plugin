@@ -32,6 +32,4 @@ The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.js
 
 ## C7: refuse a named agent's hand-back once, and feed back once at its stop
 
-Source: `coding/subagents/src/researcher/checks.ts` (`researcher-handback-evidence` guard, `researcher-report-evidence` stop reminder). Copy: `coding/subagents/src/reviewer/checks.ts` (`reviewer-handback-evidence`, `reviewer-report-evidence`), made 2026-12-04 for #7087.
-
-The same parts: act only on the agent's own `agent_type`; read its transcript; skip when it already handed back this turn (a second hand-back or a continued stop goes through); keep the problems found in `when()` in a WeakMap for `deny()`/`message()`; the deny and feedback texts. The different part: which problems (the researcher adds its run checks: memory recall, fetched URLs; the reviewer checks its review report). Interim rule: mirror every fix in both copies and name both files in the commit. The backlog item that waits for a third named agent holds the extraction.
+Moved to `coding/subagents/src/handback-rules.ts` on 2026-12-05 (#7187), because a third named agent, coding:implementer, needs the same rules. coding:researcher and coding:reviewer call its `handbackRules({ agent, id, problems })`, and coding:implementer will; it returns the `<id>-handback-evidence` guard and the `<id>-report-evidence` stop reminder. Each agent passes only `problems(message, steps)`, which problems its hand-back has: the researcher adds its run checks (memory recall, fetched URLs), the reviewer checks its review report.
