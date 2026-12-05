@@ -27,6 +27,19 @@
 // "defect", "failure_scenario" }] }; the reviewer sees only repo and summary.
 // Ezz's fixtures and key stay out of this public repo (study research/reviewer-eval).
 // Each step skips what its out folder already holds, so a stopped run resumes.
+//
+// What the runs taught (study research/native-review-eval-2026-12.md and
+// research/reviewer-improvements-2026-12.md):
+// - a bug mined from a later fix commit can be the author's documented intent at
+//   the earlier commit (2 of 4 real-bug fixtures: the change's own README stated
+//   the behavior), so read the change's docs before a bug enters the key;
+// - one run per arm can mislead: a miss that decides the result gets 3 more runs
+//   per arm before anything changes (fixture 6: the miss was chance, 3 of 3 found);
+// - each pair's judge labels the extra findings on its own, so the same reports
+//   got 16/0/10 real/false/noise in one pair and 18/0/8 in another: compare known
+//   bugs found as the firm number and read the extra-finding labels as soft;
+// - in a microVM the prompt goes on stdin (as an argument its `---` lines made the
+//   CLI drop it), and the claude-pool proxy cannot serve a VM (see sandboxed()).
 import { execFile } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
