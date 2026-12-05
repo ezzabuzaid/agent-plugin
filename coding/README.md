@@ -164,7 +164,7 @@ the Nx project for the plugin's named agents, in two roles:
 
 - **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
   [`hooks/hooks.json`](./hooks/hooks.json) runs `subagents/bundle/hook.mjs` before every Edit,
-  Write, NotebookEdit, Bash and SubagentHandback, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
+  Write, NotebookEdit, Bash and SubagentHandback, after every Edit and Write, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
   and returns at once unless `agent_type` is `coding:researcher`, `coding:reviewer` or `coding:implementer` (`src/hook.ts` dispatches each to its own rules). For the researcher it refuses a write to a file git
   could commit (`researcher-writes-uncommittable-only`), and refuses a hand-back once when the report
   lacks its Verdict, Proof column or Searched section, claims an absence with no search list, cites a
@@ -246,6 +246,12 @@ The checks live in `subagents/src/implementer/`, on the same hook entry:
   cooperative agent; the contract names the forms they do not cover. The hand-back needs a report with
   `Result`, `Repo`, `Changed`, a `Gates` table with exit codes (a `done` result names one), `Commit
   status` and `Open`.
+- **Feedback after each Edit or Write** (`src/implementer/feedback.ts`). The owning project's typecheck
+  (the nearest tsconfig, a solution-style one expanded to its programs, with tsgo or tsc as nx runs it),
+  `prettier --check` on the file, and `nx sync:check` after a package.json or project.json edit; each
+  is bounded at 20 s. Errors in the agent's own files come back with the patch route; errors only in
+  files it did not edit come back as a separate block (fix them if its change broke a caller, else
+  name them in Open). A pass says nothing.
 - **A script the agent runs.** `subagents/bundle/implementer/check-report.mjs <report>` lists what the
   report lacks and, when it passes, prints the hand-back built from it.
 
