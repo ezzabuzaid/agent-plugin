@@ -6,10 +6,8 @@ import {
 import {
   WRITES,
   committable,
-  handedBackThisTurn,
-  lastReply,
-  subagentSteps
-} from "./chunk-JWKTXXXP.mjs";
+  handbackRules
+} from "./chunk-WI7QP67X.mjs";
 import {
   handbackReport
 } from "./chunk-K5L426HM.mjs";
@@ -594,10 +592,14 @@ async function repoChange(input) {
   return void 0;
 }
 var found = /* @__PURE__ */ new WeakMap();
-async function handbackProblems(message) {
-  const { problems, report } = await handbackReport(message);
-  return report === void 0 ? problems : [...problems, ...await reviewProblems(report)];
-}
+var handback = handbackRules({
+  agent: AGENT,
+  id: "reviewer",
+  problems: async (message) => {
+    const { problems, report } = await handbackReport(message);
+    return report === void 0 ? problems : [...problems, ...await reviewProblems(report)];
+  }
+});
 var reviewerGuards = [
   {
     // Ezz 2026-12-04: the reviewer is always read-only; a verify-and-fix brief
@@ -615,52 +617,9 @@ var reviewerGuards = [
       "Probes and their data go to a scratch folder; the report goes to ~/.claude/scratch/review/<slug>.md. A fix goes back to the main session as a finding."
     ].join("\n")
   },
-  {
-    // Refused once per turn: a second hand-back goes through, so a check that is
-    // wrong for one report cannot trap the agent. An unreadable transcript lets
-    // the hand-back through. Copied from researcher-handback-evidence
-    // (strike 2, docs/copied-code.md).
-    id: "reviewer-handback-evidence",
-    when: async (input) => {
-      const message = input.tool_input?.message;
-      if (input.agent_type !== AGENT || input.tool_name !== "SubagentHandback" || typeof message !== "string")
-        return false;
-      const steps = await subagentSteps(input);
-      if (!steps || handedBackThisTurn(steps, input.tool_use_id)) return false;
-      const problems = await handbackProblems(message);
-      found.set(input, problems);
-      return problems.length > 0;
-    },
-    deny: (input) => [
-      `${AGENT}'s report is not ready to hand back:`,
-      ...(found.get(input) ?? []).map((problem) => `- ${problem}`),
-      "Fix these. If a check is wrong for this report, say why in the report and call SubagentHandback again; that call goes through."
-    ].join("\n")
-  }
+  handback.guard
 ];
-var reviewerReminders = [
-  {
-    // A run that ends without SubagentHandback is checked at SubagentStop; a
-    // continued stop goes through. Copied from researcher-report-evidence
-    // (strike 2, docs/copied-code.md).
-    id: "reviewer-report-evidence",
-    target: "stop-feedback",
-    events: ["SubagentStop"],
-    when: async (input) => {
-      if (input.agent_type !== AGENT) return false;
-      const steps = await subagentSteps(input);
-      if (!steps || handedBackThisTurn(steps, void 0)) return false;
-      const problems = await handbackProblems(lastReply(steps));
-      found.set(input, problems);
-      return problems.length > 0;
-    },
-    message: (input) => [
-      `${AGENT}'s report is not ready to hand back:`,
-      ...(found.get(input) ?? []).map((problem) => `- ${problem}`),
-      "Fix these, then end your turn again. If a check is wrong for this report, say why in the report; your next stop goes through."
-    ].join("\n")
-  }
-];
+var reviewerReminders = [handback.reminder];
 export {
   AGENT,
   reviewerGuards,

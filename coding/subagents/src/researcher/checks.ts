@@ -15,13 +15,9 @@ import type {
 } from '@deepagents/experimental/coding-agent-reminders';
 import type { Step } from '@deepagents/trajectory';
 
+import { handbackRules } from '../handback-rules.ts';
 import { handbackReport } from '../handback.ts';
-import {
-  handedBackThisTurn,
-  lastReply,
-  subagentSteps,
-  toolArguments,
-} from '../transcript.ts';
+import { toolArguments } from '../transcript.ts';
 import { WRITES, committable } from '../writes.ts';
 import { reportProblems } from './report.ts';
 
@@ -82,21 +78,22 @@ export function runProblems(steps: Step[], report: string): string[] {
   return problems;
 }
 
-async function handbackProblems(
-  message: string,
-  steps: Step[],
-): Promise<string[]> {
-  const { problems, report } = await handbackReport(message);
-  if (report === undefined) return problems;
-  return [
-    ...problems,
-    ...(await reportProblems(report)),
-    ...runProblems(steps, report),
-  ];
-}
-
-// when() finds the problems and deny() names them, for the same hook input.
-const found = new WeakMap<ClaudeHookInput, string[]>();
+// Ezz 2026-12-03 (#7100): "if anything there could be done in code then it
+// should be". In the blind tests a researcher read neither the repo it advised
+// nor the memories, and another cited an absence it never searched for.
+const handback = handbackRules({
+  agent: AGENT,
+  id: 'researcher',
+  problems: async (message, steps) => {
+    const { problems, report } = await handbackReport(message);
+    if (report === undefined) return problems;
+    return [
+      ...problems,
+      ...(await reportProblems(report)),
+      ...runProblems(steps, report),
+    ];
+  },
+});
 
 export const researcherGuards: GuardRule[] = [
   {
@@ -118,62 +115,7 @@ export const researcherGuards: GuardRule[] = [
       'Write the report to ~/.claude/scratch/research/<slug>.md, or to the scratch path the brief names. The main session copies a report into a repo and files the backlog items.',
     ].join('\n'),
   },
-  {
-    // Ezz 2026-12-03 (#7100): "if anything there could be done in code then it
-    // should be". In the blind tests a researcher read neither the repo it advised
-    // nor the memories, and another cited an absence it never searched for.
-    // Refused once per turn: a second hand-back goes through, so a check that is
-    // wrong for one report cannot trap the agent. An unreadable transcript lets
-    // the hand-back through.
-    id: 'researcher-handback-evidence',
-    when: async (input: ClaudeHookInput) => {
-      const message = input.tool_input?.message;
-      if (
-        input.agent_type !== AGENT ||
-        input.tool_name !== 'SubagentHandback' ||
-        typeof message !== 'string'
-      )
-        return false;
-      const steps = await subagentSteps(input);
-      if (!steps || handedBackThisTurn(steps, input.tool_use_id)) return false;
-      const problems = await handbackProblems(message, steps);
-      found.set(input, problems);
-      return problems.length > 0;
-    },
-    deny: (input) =>
-      [
-        `${AGENT}'s report is not ready to hand back:`,
-        ...(found.get(input) ?? []).map((problem) => `- ${problem}`),
-        'Fix these. If a check is wrong for this report, say why in the report and call SubagentHandback again; that call goes through.',
-      ].join('\n'),
-  },
+  handback.guard,
 ];
 
-export const researcherReminders: ReminderRule[] = [
-  {
-    // A subagent does not always get SubagentHandback: in the 2026-12-03 eval
-    // (claude -p with dontAsk, project-only settings or a Haiku main thread) the
-    // researcher ended with plain text, so researcher-handback-evidence never ran.
-    // Every run ends with SubagentStop, so the same checks run there. Feedback on
-    // a stop makes the agent continue once; a continued stop goes through
-    // (the library skips rules when stop_hook_active). A turn that already
-    // called SubagentHandback was judged by the guard and is left alone.
-    id: 'researcher-report-evidence',
-    target: 'stop-feedback',
-    events: ['SubagentStop'],
-    when: async (input: ClaudeHookInput) => {
-      if (input.agent_type !== AGENT) return false;
-      const steps = await subagentSteps(input);
-      if (!steps || handedBackThisTurn(steps, undefined)) return false;
-      const problems = await handbackProblems(lastReply(steps), steps);
-      found.set(input, problems);
-      return problems.length > 0;
-    },
-    message: (input) =>
-      [
-        `${AGENT}'s report is not ready to hand back:`,
-        ...(found.get(input) ?? []).map((problem) => `- ${problem}`),
-        'Fix these, then end your turn again. If a check is wrong for this report, say why in the report; your next stop goes through.',
-      ].join('\n'),
-  },
-];
+export const researcherReminders: ReminderRule[] = [handback.reminder];
