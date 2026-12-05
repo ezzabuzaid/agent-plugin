@@ -22,7 +22,7 @@ coding/skills/automations/*
 coding/skills/update-docs/*
 !coding/skills/update-docs/scripts/
 !coding/skills/write-test/
-# The committed bundle that write-test's scripts/build.mjs makes of scripts/src/mutate.mjs.
+# The committed bundle that write-test's build.mjs makes of scripts/src/mutate.mjs.
 coding/skills/write-test/scripts/mutate.mjs
 hooks/*
 !hooks/compile-guard/

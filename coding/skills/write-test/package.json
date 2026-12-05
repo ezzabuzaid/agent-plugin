@@ -7,7 +7,7 @@
     "#mutant-hook": "./scripts/mutant-hook.mjs"
   },
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node build.mjs"
   },
   "dependencies": {
     "@zukhruf/fs": "^0.8.357"

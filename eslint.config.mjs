@@ -49,22 +49,6 @@ export default [
   ...zukhruf.configs['nx-project-json'],
   ...zukhruf.configs['github-actions'],
   ...manifest.configs.recommended,
-  {
-    // A build script of the coding plugin's packages runs esbuild through the
-    // coding-bundle workspace: the bundle it writes ships, the script does not.
-    files: ['**/package.json'],
-    rules: {
-      'manifest/dependency-checks': [
-        'error',
-        {
-          ignoredFiles: [
-            '{projectRoot}/build.ts',
-            '{projectRoot}/scripts/build.mjs',
-          ],
-        },
-      ],
-    },
-  },
   // The files that this config lints itself, and the config files of each
   // project: all of them run on Node.
   ...defineConfig({

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { bundleOptions, writeBundle } from '@agent-plugin/coding-bundle';
 
-const entry = new URL('src/mutate.mjs', import.meta.url);
+const entry = new URL('scripts/src/mutate.mjs', import.meta.url);
 
 // The source's header comment is the script's contract, which callers read at the top of the
 // file they run; esbuild drops comments, so the banner carries it.
@@ -18,9 +18,9 @@ const header = lines.slice(
 export const options = bundleOptions(
   {
     // The project root, where nx runs the build and its staleness test.
-    root: new URL('..', import.meta.url).pathname,
+    root: new URL('.', import.meta.url).pathname,
     entry: entry.pathname,
-    outfile: new URL('mutate.mjs', import.meta.url).pathname,
+    outfile: new URL('scripts/mutate.mjs', import.meta.url).pathname,
   },
   [
     ...header,
