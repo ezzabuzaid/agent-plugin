@@ -165,7 +165,7 @@ the Nx project for the plugin's named agents, in two roles:
 - **Hooks** (enforcement: Claude Code runs them on a tool call, and the agent cannot skip them).
   [`hooks/hooks.json`](./hooks/hooks.json) runs `subagents/bundle/hook.mjs` before every Edit,
   Write, NotebookEdit, Bash and SubagentHandback, and on every SubagentStop. Plugin hooks see every agent's calls; it reads the input
-  and returns at once unless `agent_type` is `coding:researcher` or `coding:reviewer` (`src/hook.ts` dispatches each to its own rules). For the researcher it refuses a write to a file git
+  and returns at once unless `agent_type` is `coding:researcher`, `coding:reviewer` or `coding:implementer` (`src/hook.ts` dispatches each to its own rules). For the researcher it refuses a write to a file git
   could commit (`researcher-writes-uncommittable-only`), and refuses a hand-back once when the report
   lacks its Verdict, Proof column or Searched section, claims an absence with no search list, cites a
   `path:line` that does not resolve or a URL the run never retrieved, or when the run never searched
@@ -225,6 +225,31 @@ hook also runs before every Bash call, and returns at once for other agents):
 
 The hand-back hook judges the report named after `Report:`, else the last `.md` path, so a hand-back
 that mentions another file first (such as `~/.claude/CLAUDE.md`) is not judged by that file.
+
+## implementer agent
+
+[`agents/implementer.md`](./agents/implementer.md) (`coding:implementer`) implements one change a
+brief describes in a shared git checkout, keeps the tree compiling and formatted at every saved
+state, runs the repo's gates, and hands back what changed and what passed. The main session reviews
+and commits. Its rules come from 2,584 implementation and mechanical subagent runs; the sourcing, the
+contract and the eval are in the study repo (`research/implementer-agent-*.md`,
+`research/implementer-eval/`).
+
+The checks live in `subagents/src/implementer/`, on the same hook entry:
+
+- **Hooks.** git is read-only by an allowlist of read forms (seen through wrappers, `sh -c`, `eval`,
+  `$( )`, backticks, heredocs fed to a shell and `find -exec`). Writes to `~/.claude/projects` and
+  `~/.claude/settings*.json` are refused, and when the brief has a `Touch only:` line, so are writes to
+  committable paths outside it, by Edit/Write or by Bash (redirects, `tee`, `sed -i`, prettier,
+  `eslint --fix`, `nx format`, `cp`/`mv`/`rm`, folder operands, and `git apply` paths as git reads
+  them). A line the shell parser cannot read is refused with the route around it. The guards model a
+  cooperative agent; the contract names the forms they do not cover. The hand-back needs a report with
+  `Result`, `Repo`, `Changed`, a `Gates` table with exit codes (a `done` result names one), `Commit
+  status` and `Open`.
+- **A script the agent runs.** `subagents/bundle/implementer/check-report.mjs <report>` lists what the
+  report lacks and, when it passes, prints the hand-back built from it.
+
+`eval/implement.ts` runs the blind eval against general-purpose, one microVM per fixture and arm.
 
 ## Install
 
