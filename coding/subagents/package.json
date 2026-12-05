@@ -14,8 +14,8 @@
     "@agent-plugin/coding-bundle": "file:../bundle",
     "@types/node": "^26.6.11",
     "@types/shell-quote": "^1.7.5",
-    "@zukhruf/fs": "^0.8.352",
-    "@zukhruf/parameterized-test": "^0.8.352"
+    "@zukhruf/fs": "^0.8.353",
+    "@zukhruf/parameterized-test": "^0.8.353"
   },
   "allowScripts": {
     "fsevents": false,
