@@ -17,7 +17,9 @@ more places.
   (rules live in `rules/<theme>.ts` files — evidence, change-safety, testing,
   collaboration, frontend, infra, failures, defaults — assembled by
   `rules/index.ts`; `rules.test.ts` is the black-box suite; Claude Code
-  executes `hook.ts` on its hook events)
+  executes the committed `bundle/hook.mjs` on its hook events, so a rule
+  edit reaches sessions after `npx nx run ezzs-way-of-coding:build` and a
+  commit of `bundle/`)
 - Explorer CLI: `~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts`
 - Predicate reference: the package types at
   `node_modules/@deepagents/experimental/dist/coding-agent-reminders/types.d.ts`
