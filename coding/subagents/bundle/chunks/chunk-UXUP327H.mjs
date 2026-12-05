@@ -7336,7 +7336,7 @@ var require_dist = __commonJS({
   }
 });
 
-// node_modules/@deepagents/trajectory/dist/index.js
+// ../../node_modules/@deepagents/trajectory/dist/index.js
 import { readFile, readdir } from "node:fs/promises";
 import { join as join2 } from "node:path";
 import { basename, dirname, join } from "node:path";
@@ -7351,7 +7351,7 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
-// node_modules/@deepagents/trajectory/dist/index.js
+// ../../node_modules/@deepagents/trajectory/dist/index.js
 var ATIF_SCHEMA_VERSION = "ATIF-v1.8";
 var SessionReadError = class extends Error {
   name = "SessionReadError";

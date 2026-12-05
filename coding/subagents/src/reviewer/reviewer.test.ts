@@ -210,6 +210,33 @@ test('the reviewer is refused a shell command that changes a repo, and may run r
   );
 });
 
+test('a command the reviewer’s hook cannot read is refused with the route around it', async (t) => {
+  await test.each(
+    ['echo ${args.join(" ")}', 'g=git; $g commit -m x', '"$G" status'] as const,
+    (command) =>
+      t.test(command, async () => {
+        const output = await preTool('coding:reviewer', 'Bash', { command });
+
+        assert.equal(decision(output), 'deny');
+        assert.match(reason(output), /coding:reviewer/);
+        assert.match(
+          reason(output),
+          /write the script with Write, then run the file/,
+        );
+        assert.doesNotMatch(reason(output), /failed to evaluate/);
+      }),
+  );
+});
+
+test('a probe whose quoted heredoc holds what the reader cannot parse goes through for the reviewer', async () => {
+  const command =
+    "node --input-type=module <<'EOF'\nconst args = ['a', 'b'];\nconsole.log(`${args.join(\" \")}`);\nEOF";
+
+  const output = await preTool('coding:reviewer', 'Bash', { command });
+
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
 test('other agents and the main session are not judged by the reviewer rules', async (t) => {
   await test.each(
     [undefined, 'general-purpose', 'coding:researcher'] as const,

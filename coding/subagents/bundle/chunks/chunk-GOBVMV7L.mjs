@@ -5,18 +5,18 @@ import {
   implementerProblems
 } from "./chunk-WBBPD3PX.mjs";
 import {
-  UnreadableCommand,
   gitSubcommand,
   programName,
+  readableBash,
   simpleCommands
-} from "./chunk-6GAI72QQ.mjs";
+} from "./chunk-57VZSD4G.mjs";
 import {
   WRITES,
   committable,
   handbackRules,
   isFolder,
   subagentSteps
-} from "./chunk-CLP6L5HO.mjs";
+} from "./chunk-ZNH6NXRJ.mjs";
 import {
   codeOf,
   expandHome,
@@ -496,40 +496,13 @@ var denial = (input) => {
     throw new Error("deny() runs only for an input its when() refused.");
   return text;
 };
-function unreadable(input) {
-  const command = input.tool_input?.command;
-  if (input.tool_name !== "Bash" || typeof command !== "string")
-    return void 0;
-  const route = "To run it, write the script with Write, then run the file.";
-  let commands;
-  try {
-    commands = simpleCommands(command, input.cwd ?? "/");
-  } catch (error) {
-    if (!(error instanceof UnreadableCommand)) throw error;
-    return `${AGENT}'s hooks cannot read this command (${error.message}). ${route}`;
-  }
-  for (const { words } of commands) {
-    const [program = "", ...args] = words;
-    if (/^\$[\w{]/.test(program))
-      return `${AGENT}'s hooks cannot tell which program \`${program}\` runs. Name the program, or write the script with Write, then run the file.`;
-    const sub = programName(program) === "git" ? gitSubcommand(args) : void 0;
-    if (sub?.name === "apply" && !applyReports(sub.args) && applyReadsStdin(sub.args))
-      return `${AGENT}'s hooks cannot see the paths of a patch git apply reads from stdin. Save the patch to your scratch folder, then run \`git apply <file>\`.`;
-  }
-  return void 0;
+function applyFromStdin(words) {
+  const [program = "", ...args] = words;
+  const sub = programName(program) === "git" ? gitSubcommand(args) : void 0;
+  return sub?.name === "apply" && !applyReports(sub.args) && applyReadsStdin(sub.args) ? `${AGENT}'s hooks cannot see the paths of a patch git apply reads from stdin. Save the patch to your scratch folder, then run \`git apply <file>\`.` : void 0;
 }
 var implementerGuards = [
-  {
-    // A command the other guards cannot read is refused with the route
-    // around it, not with the library's bare "failed to evaluate".
-    id: "implementer-readable-bash",
-    when: (input) => {
-      if (input.agent_type !== AGENT) return false;
-      const why = unreadable(input);
-      return why !== void 0 && refuse(input, why);
-    },
-    deny: denial
-  },
+  readableBash({ agent: AGENT, id: "implementer", unseen: applyFromStdin }),
   {
     // The sourcing's costliest failure: a worker's commit, stash or checkout
     // in a checkout other sessions build from. An allowlist of reads, so an
