@@ -11,8 +11,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.357",
-    "@zukhruf/net": "^0.8.357",
-    "@zukhruf/parameterized-test": "^0.8.357"
+    "@zukhruf/fs": "^0.8.361",
+    "@zukhruf/net": "^0.8.361",
+    "@zukhruf/parameterized-test": "^0.8.361"
   }
 }
