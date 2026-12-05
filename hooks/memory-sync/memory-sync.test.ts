@@ -34,21 +34,6 @@ const FOLDER = {
   rescanIntervalS: 3600,
 };
 const DEVICE = { introducedBy: '', encryptionPassword: '' };
-const DB_STATUS = {
-  globalFiles: 0,
-  localFiles: 0,
-  needFiles: 0,
-  needBytes: 0,
-  needDeletes: 0,
-  needTotalItems: 0,
-  inSyncFiles: 0,
-  pullErrors: 0,
-  state: 'idle',
-  stateChanged: '2026-12-04T17:12:39+03:00',
-  errors: 0,
-  version: 0,
-  sequence: 0,
-};
 const CONNECTIONS_TOTAL = {
   at: '2026-12-04T17:12:42+03:00',
   inBytesTotal: 0,
@@ -67,19 +52,71 @@ const CONNECTION = {
   crypto: 'TLS1.3-TLS_AES_128_GCM_SHA256',
 };
 
-type FolderStatus = { state: string; needFiles: number };
+// Entries of /rest/db/need captured from two Syncthing 2.1.7 instances on 2026-12-05
+// (one sharing a ~/.claude with a memory and a transcript, the other pulling it), trimmed
+// to a few fields beside the `name` and `type` the hook reads. The need list holds the
+// folders on the way to a file as entries of their own, beside the files.
+const CAPTURED_FILE = {
+  name: 'projects/-Users-x/memory/MEMORY.md',
+  type: 'FILE_INFO_TYPE_FILE',
+  size: 18,
+  deleted: false,
+  modified: '2026-12-05T19:00:19.7792162+03:00',
+  modifiedBy: 'RPTGGYB',
+  sequence: 4,
+  version: ['RPTGGYB:1796486424'],
+  permissions: '0644',
+  numBlocks: 1,
+};
+const CAPTURED_DIRECTORY = {
+  name: 'projects/-Users-x/memory',
+  type: 'FILE_INFO_TYPE_DIRECTORY',
+  size: 0,
+  deleted: false,
+  modified: '2026-12-05T19:00:19.77908245+03:00',
+  modifiedBy: 'RPTGGYB',
+  sequence: 3,
+  version: ['RPTGGYB:1796486424'],
+  permissions: '0755',
+  numBlocks: 0,
+};
+type Entry = typeof CAPTURED_FILE;
+const directory = (name: string): Entry => ({ ...CAPTURED_DIRECTORY, name });
+// A file the other machine deleted: the same entry, marked deleted.
+const deletedFile = (name: string): Entry => ({ ...CAPTURED_FILE, name, deleted: true });
+
+// The files a folder still needs at one poll, in the three lists of /rest/db/need: a name
+// stands for a file entry. A function gets the perpage the hook asked for, so a test can
+// fill a whole page.
+type Need = { progress?: (string | Entry)[]; queued?: (string | Entry)[]; rest?: (string | Entry)[] };
+type Poll = Need | ((perpage: number) => Need);
+
+const SECTIONS = ['progress', 'queued', 'rest'] as const;
 
 // Syncthing's REST API as the hook reads it: it answers only the requests it knows, and
 // only with the API key, so a wrong endpoint or a missing key fails the test. Each folder
-// answers its statuses in turn, then keeps the last one. `requests` records what came in.
+// answers its polls in turn, then keeps the last one; a poll starts at page 1 of
+// /rest/db/need, and the pages split the three lists as one, as Syncthing's docs say.
+// `requests` records what came in. `needAnswer` answers /rest/db/need in place of the
+// polls, for a Syncthing that fails there.
 function syncthing(options: {
   connected: boolean;
   folders: { id: string; path: string }[];
-  statuses?: Record<string, FolderStatus[]>;
-  onStatus?: (folder: string, served: number) => void;
+  needs?: Record<string, Poll[]>;
+  onPoll?: (folder: string, poll: number) => void;
+  needAnswer?: (response: ServerResponse) => void;
 }) {
-  const served = new Map<string, number>();
+  const polled = new Map<string, number>();
   const requests: string[] = [];
+  const nextPoll = (folder: string, perpage: number): Need => {
+    const polls = options.needs?.[folder] ?? [{}];
+    const count = (polled.get(folder) ?? 0) + 1;
+    polled.set(folder, count);
+    options.onPoll?.(folder, count);
+    const poll = polls[Math.min(count, polls.length) - 1] ?? {};
+    return typeof poll === 'function' ? poll(perpage) : poll;
+  };
+  const current = new Map<string, Need>();
   const handler = (request: IncomingMessage, response: ServerResponse) => {
     const json = (body: unknown) => {
       response.setHeader('content-type', 'application/json');
@@ -107,15 +144,32 @@ function syncthing(options: {
         total: CONNECTIONS_TOTAL,
       });
     const folder = url.searchParams.get('folder') ?? '';
-    if (
-      url.pathname === '/rest/db/status' &&
-      options.folders.some((known) => known.id === folder)
-    ) {
-      const list = options.statuses?.[folder] ?? [{ state: 'idle', needFiles: 0 }];
-      const count = (served.get(folder) ?? 0) + 1;
-      served.set(folder, count);
-      options.onStatus?.(folder, count);
-      return json({ ...DB_STATUS, ...list[Math.min(count, list.length) - 1] });
+    const known = options.folders.some((shared) => shared.id === folder);
+    if (url.pathname === '/rest/db/need' && known) {
+      if (options.needAnswer) return options.needAnswer(response);
+      const page = Number(url.searchParams.get('page') ?? '1');
+      const perpage = Number(url.searchParams.get('perpage') ?? String(1 << 16));
+      if (page === 1) current.set(folder, nextPoll(folder, perpage));
+      const need = current.get(folder) ?? {};
+      const all = SECTIONS.flatMap((section) =>
+        (need[section] ?? []).map((entry) => ({
+          section,
+          entry: typeof entry === 'string' ? { ...CAPTURED_FILE, name: entry } : entry,
+        })),
+      );
+      const slice = all.slice((page - 1) * perpage, page * perpage);
+      return json({
+        ...Object.fromEntries(
+          SECTIONS.map((section) => [
+            section,
+            slice
+              .filter((file) => file.section === section)
+              .map(({ entry }) => entry),
+          ]),
+        ),
+        page,
+        perpage,
+      });
     }
     response.statusCode = 404;
     response.end();
@@ -161,6 +215,16 @@ async function sessionStart(home: string, cwd = home): Promise<HookOutput | null
 const contextOf = (output: HookOutput | null) =>
   output?.hookSpecificOutput.additionalContext ?? '';
 
+// The folders of the /rest/db/need requests that came in, in order.
+const needRequests = (requests: string[]) =>
+  requests
+    .map((request) => new URL(request, 'http://syncthing'))
+    .filter((url) => url.pathname === '/rest/db/need')
+    .map((url) => url.searchParams.get('folder'));
+
+// What a live session on the other machine keeps appending to while this one starts.
+const TRANSCRIPT = 'projects/-Users-ezz-repo/0d6f1c2e-5b7a-4e3c-9a1d-2f8b6c4e7a90.jsonl';
+
 const CONFIG_LOCATIONS = [
   { machine: 'NixOS service (devbox)', path: '.config/syncthing/config.xml' },
   {
@@ -185,10 +249,7 @@ void test.each(CONFIG_LOCATIONS, ({ machine, path }) =>
 
     assert.equal(output?.hookSpecificOutput.hookEventName, 'SessionStart');
     assert.match(contextOf(output), /not connected.*memor(y|ies) may be stale/is);
-    assert.deepEqual(
-      fake.requests.filter((url) => url.startsWith('/rest/db/status')),
-      [],
-    );
+    assert.deepEqual(needRequests(fake.requests), []);
   }),
 );
 
@@ -247,6 +308,56 @@ test('a Syncthing that answers with an error gets a note, and MEMORY.md copies s
   );
 });
 
+const NEED_FAILURES = [
+  {
+    answer: 'HTTP 500',
+    needAnswer: (response: ServerResponse) => {
+      response.statusCode = 500;
+      response.end();
+    },
+    note: /Syncthing .*answered with HTTP 500 for \/rest\/db\/need.*not synced/is,
+  },
+  {
+    answer: 'a body of another shape',
+    needAnswer: (response: ServerResponse) => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ progress: 'x', queued: [], rest: [], page: 1, perpage: 1000 }));
+    },
+    note: /Syncthing .*answered with an answer of another shape for \/rest\/db\/need.*not synced/is,
+  },
+];
+
+void test.each(NEED_FAILURES, ({ answer, needAnswer, note }) =>
+  test(`a need list that answers with ${answer} gets a note, and MEMORY.md copies still merge`, async () => {
+    using home = new TemporaryFiles().directorySync('memory-sync-');
+    const root = home.path;
+    const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
+    write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
+    write(
+      join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
+      '- [a](a.md) — a\n- [b](b.md) — b\n',
+    );
+    const fake = syncthing({
+      connected: true,
+      folders: [{ id: 'claude-home', path: join(root, '.claude') }],
+      needAnswer,
+    });
+    await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+    write(
+      join(root, '.config/syncthing/config.xml'),
+      configXml(new URL(syncthingApi.origin).host),
+    );
+
+    const output = await sessionStart(root);
+
+    assert.match(contextOf(output), note);
+    assert.equal(
+      readFileSync(join(memory, 'MEMORY.md'), 'utf8'),
+      '- [a](a.md) — a\n- [b](b.md) — b\n',
+    );
+  }),
+);
+
 test('a Syncthing that accepts but never answers ends the wait at its limit with a note', async () => {
   using home = new TemporaryFiles().directorySync('memory-sync-');
   const root = home.path;
@@ -260,13 +371,243 @@ test('a Syncthing that accepts but never answers ends the wait at its limit with
   assert.match(contextOf(output), /Syncthing .*did not answer within 10 s.*not synced/is);
 });
 
-test('a folder still pulling at the limit ends the wait with a still-syncing note', async () => {
+// What the other machine's live sessions write all the time: never waited for.
+const SESSION_TRACES = [
+  { kind: 'a transcript', folder: 'claude-home', name: TRANSCRIPT },
+  {
+    kind: 'a subagent transcript in a session folder',
+    folder: 'claude-home',
+    name: 'projects/-Users-ezz-repo/0d6f1c2e-5b7a-4e3c-9a1d-2f8b6c4e7a90/subagents/agent-a1b2c3.jsonl',
+  },
+  {
+    kind: "a project's sessions index",
+    folder: 'claude-home',
+    name: 'projects/-Users-ezz-repo/sessions-index.json',
+  },
+  {
+    kind: 'a file-history file',
+    folder: 'claude-home',
+    name: 'file-history/0d6f1c2e-5b7a-4e3c-9a1d-2f8b6c4e7a90/3f2a9c1b8e7d6a54@v2',
+  },
+  {
+    kind: 'a tasks file',
+    folder: 'claude-home',
+    name: 'tasks/0d6f1c2e-5b7a-4e3c-9a1d-2f8b6c4e7a90/1.json',
+  },
+  {
+    kind: 'a file of a ~/.codex/sessions folder',
+    folder: 'codex-sessions',
+    name: '2026/12/05/rollout-2026-12-05T10-00-00-0d6f1c2e-5b7a-4e3c-9a1d-2f8b6c4e7a90.jsonl',
+  },
+];
+
+void test.each(SESSION_TRACES, ({ kind, folder, name }) =>
+  test(`a needed file that is ${kind} is not waited for, with nothing said`, async () => {
+    using home = new TemporaryFiles().directorySync('memory-sync-');
+    const root = home.path;
+    const fake = syncthing({
+      connected: true,
+      folders: [
+        { id: 'claude-home', path: join(root, '.claude') },
+        { id: 'codex-sessions', path: join(root, '.codex/sessions') },
+      ],
+      needs: { [folder]: [{ queued: [name] }] },
+    });
+    await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+    write(
+      join(root, '.config/syncthing/config.xml'),
+      configXml(new URL(syncthingApi.origin).host),
+    );
+
+    const output = await sessionStart(root);
+
+    assert.equal(output, null);
+    // One look at the memory and setup folder; a sessions-only folder is never asked.
+    assert.deepEqual(needRequests(fake.requests), ['claude-home']);
+  }),
+);
+
+test('needed folders of the memory path are not waited for, with nothing said', async () => {
+  using home = new TemporaryFiles().directorySync('memory-sync-');
+  const root = home.path;
+  // The folder entries of the captured need list; the files inside them are listed apart.
+  const fake = syncthing({
+    connected: true,
+    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
+    needs: {
+      'claude-home': [
+        {
+          rest: [
+            directory('projects'),
+            directory('projects/-Users-x'),
+            directory('projects/-Users-x/memory'),
+          ],
+        },
+      ],
+    },
+  });
+  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+  write(
+    join(root, '.config/syncthing/config.xml'),
+    configXml(new URL(syncthingApi.origin).host),
+  );
+
+  const output = await sessionStart(root);
+
+  assert.equal(output, null);
+  assert.deepEqual(needRequests(fake.requests), ['claude-home']);
+});
+
+// A memory or setup file the other machine changed, still on its way while its live
+// sessions keep appending to their transcripts, there and in ~/.codex/sessions: the folder
+// needs `waiting` until the file lands, and `landed` after.
+const MEMORY_FILE = 'projects/-Users-ezz-repo/memory/design.md';
+const SETUP_FILES: {
+  kind: string;
+  folder: { id: string; path: string };
+  waiting: Need;
+  landed: Need;
+}[] = [
+  {
+    kind: 'memory file',
+    folder: { id: 'claude-home', path: '.claude' },
+    waiting: { progress: [TRANSCRIPT], queued: [MEMORY_FILE] },
+    landed: { progress: [TRANSCRIPT] },
+  },
+  {
+    kind: 'memory file that Syncthing is pulling now',
+    folder: { id: 'claude-home', path: '.claude' },
+    waiting: { progress: [MEMORY_FILE], queued: [TRANSCRIPT] },
+    landed: { queued: [TRANSCRIPT] },
+  },
+  {
+    kind: 'deletion of a memory file',
+    folder: { id: 'claude-home', path: '.claude' },
+    waiting: { progress: [TRANSCRIPT], queued: [deletedFile(MEMORY_FILE)] },
+    landed: { progress: [TRANSCRIPT] },
+  },
+  {
+    kind: 'memory file of a folder whose path is written with ~',
+    folder: { id: 'claude-home', path: '~/.claude' },
+    waiting: { progress: [TRANSCRIPT], queued: [MEMORY_FILE] },
+    landed: { progress: [TRANSCRIPT] },
+  },
+  {
+    kind: 'setup file in ~/.agents',
+    folder: { id: 'agents', path: '.agents' },
+    waiting: { queued: ['skills/rex/SKILL.md'] },
+    landed: {},
+  },
+  {
+    kind: 'file in ~/.agents with the path of a ~/.claude session trace',
+    folder: { id: 'agents', path: '.agents' },
+    waiting: { rest: ['projects/x/y.md'] },
+    landed: {},
+  },
+];
+
+void test.each(SETUP_FILES, ({ kind, folder, waiting, landed }) =>
+  test(`a needed ${kind} is waited for until Syncthing no longer needs it`, async () => {
+    using home = new TemporaryFiles().directorySync('memory-sync-');
+    const root = home.path;
+    const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
+    write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
+    const path = folder.path.startsWith('~') ? folder.path : join(root, folder.path);
+    const fake = syncthing({
+      connected: true,
+      folders: [
+        { id: 'codex-sessions', path: join(root, '.codex/sessions') },
+        { id: folder.id, path },
+      ],
+      needs: {
+        'codex-sessions': [{ progress: ['2026/12/05/rollout-2026-12-05T10-00-00.jsonl'] }],
+        [folder.id]: [waiting, waiting, landed],
+      },
+      // The pulled file lands on disk as it leaves the need list.
+      onPoll: (polled, poll) => {
+        if (polled === folder.id && poll === 3)
+          write(
+            join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
+            '- [a](a.md) — a\n- [f](f.md) — f\n',
+          );
+      },
+    });
+    await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+    write(
+      join(root, '.config/syncthing/config.xml'),
+      configXml(new URL(syncthingApi.origin).host),
+    );
+
+    const output = await sessionStart(root);
+
+    assert.equal(
+      readFileSync(join(memory, 'MEMORY.md'), 'utf8'),
+      '- [a](a.md) — a\n- [f](f.md) — f\n',
+    );
+    assert.deepEqual(readdirSync(memory), ['MEMORY.md']);
+    assert.doesNotMatch(contextOf(output), /still pulling|stale|did not answer/);
+  }),
+);
+
+test('a memory file on the second page of the need list is waited for', async () => {
+  using home = new TemporaryFiles().directorySync('memory-sync-');
+  const root = home.path;
+  const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
+  write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
+  // A full first page of transcripts, then the memory file.
+  const transcripts = (perpage: number) =>
+    Array.from({ length: perpage }, (_, index) => `projects/-Users-ezz-repo/${index}.jsonl`);
+  const fake = syncthing({
+    connected: true,
+    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
+    needs: {
+      'claude-home': [
+        (perpage) => ({ queued: transcripts(perpage), rest: ['projects/-Users-ezz-repo/memory/design.md'] }),
+        (perpage) => ({ queued: transcripts(perpage), rest: ['projects/-Users-ezz-repo/memory/design.md'] }),
+        (perpage) => ({ queued: transcripts(perpage) }),
+      ],
+    },
+    onPoll: (_folder, poll) => {
+      if (poll === 3)
+        write(
+          join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
+          '- [a](a.md) — a\n- [p](p.md) — p\n',
+        );
+    },
+  });
+  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
+  write(
+    join(root, '.config/syncthing/config.xml'),
+    configXml(new URL(syncthingApi.origin).host),
+  );
+
+  const output = await sessionStart(root);
+
+  assert.equal(
+    readFileSync(join(memory, 'MEMORY.md'), 'utf8'),
+    '- [a](a.md) — a\n- [p](p.md) — p\n',
+  );
+  assert.doesNotMatch(contextOf(output), /still pulling|stale|did not answer/);
+});
+
+test('memory and setup files still needed at the limit end the wait with a note per folder', async () => {
   using home = new TemporaryFiles().directorySync('memory-sync-');
   const root = home.path;
   const fake = syncthing({
     connected: true,
-    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
-    statuses: { 'claude-home': [{ state: 'syncing', needFiles: 3 }] },
+    folders: [
+      { id: 'claude-home', path: join(root, '.claude') },
+      { id: 'agents', path: join(root, '.agents') },
+    ],
+    needs: {
+      'claude-home': [
+        {
+          progress: [TRANSCRIPT],
+          queued: ['projects/-Users-ezz-repo/memory/design.md', 'tasks/a/1.json'],
+        },
+      ],
+      agents: [{ queued: ['skills/rex/SKILL.md', 'skills/rex/scripts/run.ts'] }],
+    },
   });
   await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
   write(
@@ -278,88 +619,7 @@ test('a folder still pulling at the limit ends the wait with a still-syncing not
 
   assert.match(
     contextOf(output),
-    /claude-home was still pulling 3 files after 10 s.*incomplete/is,
-  );
-});
-
-test('conflict copies that land while the folder pulls are merged once it is idle', async () => {
-  using home = new TemporaryFiles().directorySync('memory-sync-');
-  const root = home.path;
-  const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
-  write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
-  const fake = syncthing({
-    connected: true,
-    folders: [{ id: 'claude-home', path: join(root, '.claude') }],
-    statuses: {
-      'claude-home': [
-        { state: 'syncing', needFiles: 1 },
-        { state: 'syncing', needFiles: 1 },
-        { state: 'idle', needFiles: 0 },
-      ],
-    },
-    // The pulled file lands on disk as the folder turns idle.
-    onStatus: (_folder, served) => {
-      if (served === 3)
-        write(
-          join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
-          '- [a](a.md) — a\n- [f](f.md) — f\n',
-        );
-    },
-  });
-  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
-  write(
-    join(root, '.config/syncthing/config.xml'),
-    configXml(new URL(syncthingApi.origin).host),
-  );
-
-  const output = await sessionStart(root);
-
-  assert.equal(
-    readFileSync(join(memory, 'MEMORY.md'), 'utf8'),
-    '- [a](a.md) — a\n- [f](f.md) — f\n',
-  );
-  assert.deepEqual(readdirSync(memory), ['MEMORY.md']);
-  assert.doesNotMatch(contextOf(output), /still pulling|stale|did not answer/);
-});
-
-test('the wait covers every shared folder, not only the first', async () => {
-  using home = new TemporaryFiles().directorySync('memory-sync-');
-  const root = home.path;
-  const memory = join(root, '.claude/projects/-Users-ezz-repo/memory');
-  write(join(memory, 'MEMORY.md'), '- [a](a.md) — a\n');
-  const fake = syncthing({
-    connected: true,
-    folders: [
-      { id: 'claude-home', path: join(root, '.claude') },
-      { id: 'agents', path: join(root, '.agents') },
-    ],
-    statuses: {
-      agents: [
-        { state: 'syncing', needFiles: 2 },
-        { state: 'syncing', needFiles: 1 },
-        { state: 'idle', needFiles: 0 },
-      ],
-    },
-    // The last file of the second folder lands as it turns idle.
-    onStatus: (folder, served) => {
-      if (folder === 'agents' && served === 3)
-        write(
-          join(memory, 'MEMORY.sync-conflict-20261204-135219-RXV5VR6.md'),
-          '- [a](a.md) — a\n- [g](g.md) — g\n',
-        );
-    },
-  });
-  await using syncthingApi = await new HttpServer(fake.handler).serve(new TcpEndpoint());
-  write(
-    join(root, '.config/syncthing/config.xml'),
-    configXml(new URL(syncthingApi.origin).host),
-  );
-
-  await sessionStart(root);
-
-  assert.equal(
-    readFileSync(join(memory, 'MEMORY.md'), 'utf8'),
-    '- [a](a.md) — a\n- [g](g.md) — g\n',
+    /claude-home was still pulling 1 memory and setup files, agents was still pulling 2 memory and setup files after 10 s.*incomplete/is,
   );
 });
 

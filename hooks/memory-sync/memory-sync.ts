@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // SessionStart hook: Claude Code's memories and setup are shared between machines by
-// Syncthing (machines repo, modules/syncthing.nix). Before the session reads them, wait
-// until every shared folder has pulled what the other machine changed.
+// Syncthing (machines repo, modules/syncthing.nix), and so are every agent's sessions.
+// Before the session reads its memories and setup, wait until Syncthing needs none of
+// them from the other machine; the sessions that machine is writing are not waited for.
 import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { text } from 'node:stream/consumers';
 import { setTimeout } from 'node:timers/promises';
@@ -36,7 +37,28 @@ const Folders = z.array(
 const Connections = z.object({
   connections: z.record(z.string(), z.object({ connected: z.boolean() })),
 });
-const FolderStatus = z.object({ state: z.string(), needFiles: z.number() });
+// /rest/db/need: the files this machine still needs, split in three lists that its pages
+// cut as one (docs.syncthing.net/rest/db-need-get.html); `name` is the path from the folder
+// root (fileIntfJSONMap in Syncthing's lib/api/api.go). The lists also hold each folder on
+// the way to a needed file (a capture from Syncthing 2.1.7, 2026-12-05). A folder entry
+// carries no content: the files inside it are what a session reads, and they are listed
+// on their own.
+const DIRECTORY = 'FILE_INFO_TYPE_DIRECTORY';
+const NeededFiles = z.array(z.object({ name: z.string(), type: z.string() }));
+const Need = z.object({ progress: NeededFiles, queued: NeededFiles, rest: NeededFiles });
+const PER_PAGE = 1000;
+
+// What sessions write as they run, in ~/.claude: all of a project folder but its memory
+// (transcripts, session folders with their subagents and tool results, the sessions
+// index), the file history and the tasks.
+const SESSION_TRACE = /^(?:projects\/[^/]+\/(?!memory(?:\/|$))|(?:file-history|tasks)(?:\/|$))/;
+
+// The folders that hold memories and setup, by their path in the home, and which of the
+// files they need the session waits for. Any other folder holds only sessions.
+const SETUP_FOLDERS = new Map<string, (name: string) => boolean>([
+  ['.claude', (name) => !SESSION_TRACE.test(name)],
+  ['.agents', () => true],
+]);
 
 function errorCode(error: unknown): string | undefined {
   return Error.isError(error) && 'code' in error && typeof error.code === 'string'
@@ -88,7 +110,7 @@ async function get<T>(
 
 interface Pulling {
   id: string;
-  needFiles: number;
+  files: number;
 }
 
 // What the wait has learned so far, so a timeout can still say what was left to pull.
@@ -96,8 +118,35 @@ interface Seen {
   pulling?: Pulling[];
 }
 
-// Resolves once every folder shared with a connected peer is idle with nothing left to pull.
-async function waitForPeers(api: Api, signal: AbortSignal, seen: Seen): Promise<string[]> {
+// How many memory and setup files a folder still needs, read page by page until a short one.
+async function neededSetup(
+  api: Api,
+  id: string,
+  waitsFor: (name: string) => boolean,
+  signal: AbortSignal,
+): Promise<number> {
+  let files = 0;
+  for (let page = 1; ; page++) {
+    const need = await get(
+      api,
+      `/rest/db/need?folder=${encodeURIComponent(id)}&page=${page}&perpage=${PER_PAGE}`,
+      Need,
+      signal,
+    );
+    const entries = [...need.progress, ...need.queued, ...need.rest];
+    files += entries.filter(({ name, type }) => type !== DIRECTORY && waitsFor(name)).length;
+    if (entries.length < PER_PAGE) return files;
+  }
+}
+
+// Resolves once no folder of memories or setup shared with a connected peer needs a
+// memory or setup file.
+async function waitForPeers(
+  api: Api,
+  home: string,
+  signal: AbortSignal,
+  seen: Seen,
+): Promise<string[]> {
   const { myID } = await get(api, '/rest/system/status', SystemStatus, signal);
   const folders = await get(api, '/rest/config/folders', Folders, signal);
   const { connections } = await get(api, '/rest/system/connections', Connections, signal);
@@ -111,23 +160,23 @@ async function waitForPeers(api: Api, signal: AbortSignal, seen: Seen): Promise<
       'Memory sync: the other machine is not connected to Syncthing, so memories may be stale: what it changed since the last sync is not here yet.',
     ];
   }
+  // Syncthing keeps a folder path as it was typed, so ~ stands for the home.
+  const watched = shared.flatMap(({ id, path }) => {
+    const waitsFor = [...SETUP_FOLDERS].find(
+      ([folder]) => resolve(path.replace(/^~(?=\/|$)/, home)) === join(home, folder),
+    )?.[1];
+    return waitsFor ? [{ id, waitsFor }] : [];
+  });
   for (;;) {
-    const statuses = await Promise.all(
-      shared.map(async (folder) => ({
-        id: folder.id,
-        ...(await get(
-          api,
-          `/rest/db/status?folder=${encodeURIComponent(folder.id)}`,
-          FolderStatus,
-          signal,
-        )),
+    const counts = await Promise.all(
+      watched.map(async ({ id, waitsFor }) => ({
+        id,
+        files: await neededSetup(api, id, waitsFor, signal),
       })),
     );
-    const pulling = statuses.filter(
-      (status) => status.state !== 'idle' || status.needFiles > 0,
-    );
+    const pulling = counts.filter(({ files }) => files > 0);
     if (pulling.length === 0) return [];
-    seen.pulling = pulling.map(({ id, needFiles }) => ({ id, needFiles }));
+    seen.pulling = pulling;
     await setTimeout(250, undefined, { signal });
   }
 }
@@ -137,11 +186,11 @@ function connectionFailure(error: unknown): string | undefined {
   return error instanceof TypeError ? errorCode(error.cause) : undefined;
 }
 
-async function syncNotes(api: Api): Promise<string[]> {
+async function syncNotes(api: Api, home: string): Promise<string[]> {
   const seen: Seen = {};
   const deadline = AbortSignal.timeout(10_000);
   try {
-    return await waitForPeers(api, deadline, seen);
+    return await waitForPeers(api, home, deadline, seen);
   } catch (error) {
     const { pulling } = seen;
     // The deadline ends a fetch with a TimeoutError and the sleep between polls with an
@@ -149,7 +198,7 @@ async function syncNotes(api: Api): Promise<string[]> {
     if (deadline.aborted) {
       return pulling
         ? [
-            `Memory sync: ${pulling.map(({ id, needFiles }) => `${id} was still pulling ${needFiles} files`).join(', ')} after 10 s, so memories may be incomplete: the other machine's latest changes are still arriving.`,
+            `Memory sync: ${pulling.map(({ id, files }) => `${id} was still pulling ${files} memory and setup files`).join(', ')} after 10 s, so memories may be incomplete: the other machine's latest changes are still arriving.`,
           ]
         : [
             `Memory sync: Syncthing at ${api.origin} did not answer within 10 s, so memories are not synced with the other machine.`,
@@ -207,7 +256,7 @@ await text(stdin);
 const home = homedir();
 const api = findApi(home);
 const notes = [
-  ...(api ? await syncNotes(api) : []),
+  ...(api ? await syncNotes(api, home) : []),
   ...mergeIndexConflicts(home),
 ];
 if (notes.length > 0) {
