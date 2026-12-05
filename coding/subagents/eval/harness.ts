@@ -1,5 +1,5 @@
-// The harness of the named-agent evals (run.ts, review.ts and the implementer
-// eval): the claude-pool env, the isolation flags, the local and microVM runs of
+// The harness of the named-agent evals (run.ts, review.ts and implement.ts):
+// the claude-pool env, the isolation flags, the local and microVM runs of
 // `claude -p`, the hook refusals from the subagent transcripts, the resumable
 // worker queue and the blind X/Y judge loop. Each eval keeps its own arms,
 // prompts, judge schema, report lookup and table. Extracted at strike 3: see
@@ -173,7 +173,11 @@ async function poolToken(alias: string): Promise<string> {
 // ~/.claude/projects mounted out to `projects` for the transcripts. Network is
 // denied except api.anthropic.com and `hosts`. The guest sees a placeholder
 // token; msb swaps the pool account's real one into requests to
-// api.anthropic.com only.
+// api.anthropic.com only. A run that installs or tests in the guest (the
+// implementer eval) passes `wrapper`, a guest program handed the `claude -p …`
+// command as its arguments, whose stdout must be claude's alone; `env` for its
+// parameters; `owned` for private volumes removed with the VM (`/work:kind=disk,size=8G`);
+// and `memory` past the 3G default.
 export async function sandboxed(options: {
   readOnly: string[];
   writable: string;
@@ -182,6 +186,10 @@ export async function sandboxed(options: {
   account: string;
   args: string[];
   input: string;
+  wrapper?: string[];
+  env?: Record<string, string>;
+  owned?: string[];
+  memory?: string;
 }): Promise<RunResult> {
   await mkdir(options.projects, { recursive: true });
   const pending = run(
@@ -190,10 +198,15 @@ export async function sandboxed(options: {
       'run',
       'claude-clean:2.1.333-git',
       '-m',
-      '3G',
+      options.memory ?? '3G',
       '-c',
       '2',
       ...options.readOnly.flatMap((path) => ['-v', `${path}:${path}:ro`]),
+      ...(options.owned ?? []).flatMap((spec) => ['--mount-owned', spec]),
+      ...Object.entries(options.env ?? {}).flatMap(([key, value]) => [
+        '-e',
+        `${key}=${value}`,
+      ]),
       '-v',
       `${options.writable}:${options.writable}`,
       '-v',
@@ -212,6 +225,7 @@ export async function sandboxed(options: {
       '--max-duration',
       '40m',
       '--',
+      ...(options.wrapper ?? []),
       'claude',
       '-p',
       ...options.args,
