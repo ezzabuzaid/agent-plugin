@@ -12,6 +12,7 @@ export const options = bundleOptions(
     root: import.meta.dirname,
     entries: [
       'hook.ts',
+      'implementer/check-report.ts',
       'researcher/check-report.ts',
       'reviewer/check-report.ts',
     ].map((name) => new URL(`./src/${name}`, import.meta.url).pathname),

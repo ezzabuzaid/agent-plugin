@@ -2,7 +2,7 @@
 // hand-back hook (checks.ts) and the agent's own check-report.ts both run them.
 // No package import, so check-report.mjs bundles small.
 import { expandHome, readText } from '../files.ts';
-import { HANDBACK_WORDS, wordCount } from '../handback.ts';
+import { HANDBACK_WORDS, cut, wordCount } from '../handback.ts';
 
 const PROOF_LEVELS = new Set(['probed', 'read', 'unproven']);
 const ABSENCE =
@@ -83,14 +83,6 @@ const verdictLine = (report: string) => {
   if (line === undefined)
     throw new Error('A hand-back needs a report that passes its checks.');
   return line;
-};
-
-// A line cut to `words` words, ended with `ending` when cut.
-const cut = (line: string, words: number, ending = '…') => {
-  const parts = line.split(/\s+/).filter(Boolean);
-  return parts.length <= words
-    ? line
-    : `${parts.slice(0, words).join(' ')} ${ending}`;
 };
 
 // The bullets of a `## <title>` section.

@@ -10,10 +10,11 @@ import type {
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
-import { parse } from 'shell-quote';
 
+import { expandHome } from '../files.ts';
 import { handbackRules } from '../handback-rules.ts';
 import { handbackReport } from '../handback.ts';
+import { gitSubcommand, programName, simpleCommands } from '../shell.ts';
 import { WRITES, committable } from '../writes.ts';
 import { reviewProblems } from './report.ts';
 
@@ -52,62 +53,22 @@ const INSTALLS = new Set([
 ]);
 const NX_WRITES = new Set(['sync', 'format', 'format:write', 'g', 'generate']);
 
-// The simple commands of a shell line (split at &&, ||, ;, | and newlines),
-// each as its words without leading VAR=value assignments, plus the files it
-// redirects output into.
-function simpleCommands(command: string): {
-  words: string[];
-  redirects: string[];
-}[] {
-  const commands: { words: string[]; redirects: string[] }[] = [];
-  let current: { words: string[]; redirects: string[] } = {
-    words: [],
-    redirects: [],
-  };
-  let redirecting = false;
-  for (const token of parse(command)) {
-    if (typeof token === 'string') {
-      if (redirecting) current.redirects.push(token);
-      else if (current.words.length > 0 || !/^\w+=/.test(token))
-        current.words.push(token);
-      redirecting = false;
-    } else if ('op' in token && (token.op === '>' || token.op === '>>'))
-      redirecting = true;
-    else if ('op' in token && token.op === 'glob')
-      current.words.push(token.pattern);
-    else if ('op' in token) {
-      commands.push(current);
-      current = { words: [], redirects: [] };
-    }
-  }
-  commands.push(current);
-  return commands;
-}
-
-// The git subcommand after its global options (-C dir, -c key=value, --flag).
-function gitSubcommand(args: string[]): string | undefined {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '-C' || arg === '-c') i++;
-    else if (!arg.startsWith('-')) return arg;
-  }
-  return undefined;
-}
-
 // Why the words change a repo, or undefined for a read, a probe or a gate.
 function repoWrite(words: string[]): string | undefined {
-  const [program = '', ...rest] =
-    words[0] === 'npx' || words[0] === 'pnpx' ? words.slice(1) : words;
-  const name = program.split('/').at(-1) ?? program;
+  const [program = '', ...rest] = words;
+  const name = programName(program);
   if (name === 'git') {
     const sub = gitSubcommand(rest);
     if (
-      sub === 'apply' &&
+      sub?.name === 'apply' &&
       !rest.includes('--check') &&
       !rest.includes('--stat')
     )
       return 'git apply';
-    if (sub !== undefined && GIT_WRITES.has(sub)) return `git ${sub}`;
+    // stash list and stash show read the stash.
+    if (sub?.name === 'stash' && ['list', 'show'].includes(sub.args[0] ?? ''))
+      return undefined;
+    if (sub !== undefined && GIT_WRITES.has(sub.name)) return `git ${sub.name}`;
   }
   if (
     ['npm', 'pnpm', 'yarn', 'bun'].includes(name) &&
@@ -124,23 +85,24 @@ function repoWrite(words: string[]): string | undefined {
 // The first repo change the input makes: an Edit/Write/NotebookEdit of a file
 // git could commit, or a shell command that writes to a repo.
 async function repoChange(input: ClaudeHookInput): Promise<string | undefined> {
-  const cwd = input.cwd ?? '/';
+  const start = input.cwd ?? '/';
   if (WRITES.has(input.tool_name ?? '')) {
     const target =
       input.tool_input?.file_path ?? input.tool_input?.notebook_path;
     if (typeof target !== 'string' || target === '') return undefined;
-    return (await committable(resolve(cwd, target)))
+    return (await committable(resolve(start, expandHome(target))))
       ? `${input.tool_name} ${target}`
       : undefined;
   }
   const command = input.tool_input?.command;
   if (input.tool_name !== 'Bash' || typeof command !== 'string')
     return undefined;
-  for (const { words, redirects } of simpleCommands(command)) {
+  for (const { words, redirects, cwd } of simpleCommands(command, start)) {
     const write = repoWrite(words);
     if (write) return write;
     for (const target of redirects)
-      if (await committable(resolve(cwd, target))) return `> ${target}`;
+      if (await committable(resolve(cwd, expandHome(target))))
+        return `> ${target}`;
   }
   return undefined;
 }

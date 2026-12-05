@@ -8,6 +8,14 @@ export const HANDBACK_WORDS = 300;
 export const wordCount = (text: string) =>
   text.split(/\s+/).filter(Boolean).length;
 
+/** `line` cut to `words` words, ended with `ending` when cut. Each agent's hand-back uses it. */
+export const cut = (line: string, words: number, ending = '…') => {
+  const parts = line.split(/\s+/).filter(Boolean);
+  return parts.length <= words
+    ? line
+    : `${parts.slice(0, words).join(' ')} ${ending}`;
+};
+
 /**
  * The hand-back's own problems and the report it names, read from disk.
  * `report` is undefined when the hand-back names no report or the file is

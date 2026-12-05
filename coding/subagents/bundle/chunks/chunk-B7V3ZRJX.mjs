@@ -1,17 +1,8 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
-  reviewProblems
-} from "./chunk-Y642ROEQ.mjs";
-import {
-  WRITES,
-  committable,
-  handbackRules
-} from "./chunk-WI7QP67X.mjs";
-import {
-  handbackReport
-} from "./chunk-K5L426HM.mjs";
-import "./chunk-SYNYJSKD.mjs";
+  expandHome
+} from "./chunk-HFXJQWYZ.mjs";
 import {
   __commonJS,
   __toESM
@@ -487,141 +478,314 @@ var require_shell_quote = __commonJS({
   }
 });
 
-// src/reviewer/checks.ts
+// src/shell.ts
 var import_shell_quote = __toESM(require_shell_quote(), 1);
+import { homedir } from "node:os";
 import { resolve } from "node:path";
-var AGENT = "coding:reviewer";
-var GIT_WRITES = /* @__PURE__ */ new Set([
-  "add",
-  "am",
-  "checkout",
-  "cherry-pick",
-  "clean",
-  "commit",
-  "merge",
-  "mv",
-  "pull",
-  "push",
-  "rebase",
-  "reset",
-  "restore",
-  "revert",
-  "rm",
-  "stash",
-  "switch",
-  "tag"
-]);
-var INSTALLS = /* @__PURE__ */ new Set([
-  "add",
-  "ci",
-  "i",
-  "install",
-  "link",
-  "remove",
-  "uninstall",
-  "up",
-  "update"
-]);
-var NX_WRITES = /* @__PURE__ */ new Set(["sync", "format", "format:write", "g", "generate"]);
-function simpleCommands(command) {
-  const commands = [];
-  let current = {
-    words: [],
-    redirects: []
-  };
-  let redirecting = false;
-  for (const token of (0, import_shell_quote.parse)(command)) {
-    if (typeof token === "string") {
-      if (redirecting) current.redirects.push(token);
-      else if (current.words.length > 0 || !/^\w+=/.test(token))
-        current.words.push(token);
-      redirecting = false;
-    } else if ("op" in token && (token.op === ">" || token.op === ">>"))
-      redirecting = true;
-    else if ("op" in token && token.op === "glob")
-      current.words.push(token.pattern);
-    else if ("op" in token) {
-      commands.push(current);
-      current = { words: [], redirects: [] };
-    }
+var UnreadableCommand = class extends Error {
+};
+var assignment = (word) => /^\w+=/.test(word);
+function afterOptions(args, valued) {
+  let i = 0;
+  for (; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--") return args.slice(i + 1);
+    if (!arg.startsWith("-") || arg === "-") break;
+    if (valued.has(arg)) i++;
   }
-  commands.push(current);
+  return args.slice(i);
+}
+var timeout = (args) => afterOptions(args, /* @__PURE__ */ new Set(["-k", "--kill-after", "-s", "--signal"])).slice(
+  1
+);
+var npx = (args) => afterOptions(args, /* @__PURE__ */ new Set(["-p", "--package", "-c", "--call"]));
+var WRAPPERS = {
+  env: (args) => afterOptions(args, /* @__PURE__ */ new Set(["-u", "--unset", "-C", "--chdir", "-P", "-S"])),
+  command: (args) => args.some((arg) => arg === "-v" || arg === "-V") ? void 0 : afterOptions(args, /* @__PURE__ */ new Set()),
+  exec: (args) => afterOptions(args, /* @__PURE__ */ new Set(["-a"])),
+  nohup: (args) => args,
+  time: (args) => afterOptions(args, /* @__PURE__ */ new Set(["-f", "-o"])),
+  nice: (args) => afterOptions(args, /* @__PURE__ */ new Set(["-n", "--adjustment"])),
+  timeout,
+  gtimeout: timeout,
+  npx,
+  pnpx: npx,
+  builtin: (args) => args,
+  sudo: (args) => afterOptions(
+    args,
+    /* @__PURE__ */ new Set([
+      "-u",
+      "-g",
+      "-h",
+      "-p",
+      "-C",
+      "-D",
+      "-r",
+      "-t",
+      "-U",
+      "-T",
+      "-R"
+    ])
+  ),
+  xargs: (args) => afterOptions(
+    args,
+    /* @__PURE__ */ new Set([
+      "-I",
+      "-L",
+      "-n",
+      "-P",
+      "-s",
+      "-E",
+      "-d",
+      "-a",
+      "-J",
+      "-R",
+      "-S"
+    ])
+  )
+};
+var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+var programName = (word) => word.split("/").at(-1) ?? word;
+function unwrap(words) {
+  let rest = words;
+  for (; ; ) {
+    while (rest.length > 0 && assignment(rest[0] ?? "")) rest = rest.slice(1);
+    const wrapper = WRAPPERS[programName(rest[0] ?? "")];
+    if (!wrapper) return rest;
+    rest = wrapper(rest.slice(1)) ?? [];
+  }
+}
+function shellStrings(words) {
+  const name = programName(words[0] ?? "");
+  if (name === "eval") return [words.slice(1).join(" ")];
+  if (name === "npx" || name === "pnpx") {
+    const call = words.findIndex((word) => word === "-c" || word === "--call");
+    return call === -1 ? [] : [words[call + 1] ?? ""];
+  }
+  if (!SHELLS.has(name)) return [];
+  let command = false;
+  for (let i = 1; i < words.length; i++) {
+    const arg = words[i] ?? "";
+    if (arg === "-o" || arg === "+o") i++;
+    else if (/^-[a-zA-Z]+$/.test(arg)) command ||= arg.includes("c");
+    else return command ? [arg] : [];
+  }
+  return [];
+}
+function findCommands(words) {
+  if (programName(words[0] ?? "") !== "find") return [];
+  const commands = [];
+  for (let i = 1; i < words.length; i++) {
+    if (!["-exec", "-execdir", "-ok", "-okdir"].includes(words[i] ?? ""))
+      continue;
+    const end = words.findIndex(
+      (word, j) => j > i && (word === ";" || word === "+")
+    );
+    commands.push(words.slice(i + 1, end === -1 ? void 0 : end));
+    i = end === -1 ? words.length : end;
+  }
   return commands;
 }
+function substitutions(command, quotes = true) {
+  const found = [];
+  let double = false;
+  for (let i = 0; i < command.length; i++) {
+    if (command[i] === "\\") i++;
+    else if (quotes && command[i] === '"') double = !double;
+    else if (quotes && !double && command[i] === "'") {
+      const end = command.indexOf("'", i + 1);
+      if (end === -1) break;
+      i = end;
+    } else if (command[i] === "`") {
+      const end = command.indexOf("`", i + 1);
+      if (end === -1) break;
+      found.push(command.slice(i + 1, end));
+      i = end;
+    } else if (command.startsWith("$(", i)) {
+      let depth = 0;
+      let j = i + 1;
+      for (; j < command.length; j++) {
+        if (command[j] === "(") depth++;
+        else if (command[j] === ")" && --depth === 0) break;
+      }
+      found.push(command.slice(i + 2, j));
+      i = j;
+    }
+  }
+  return found;
+}
+var HEREDOC_MARK = /^__heredoc_(\d+)__$/;
+function cutHeredocs(command) {
+  const heredocs = [];
+  let pending = [];
+  let text = "";
+  let quote;
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i] ?? "";
+    if (char === "\\" && quote !== "'") {
+      text += command.slice(i, i + 2);
+      i++;
+    } else if (quote !== void 0) {
+      if (char === quote) quote = void 0;
+      text += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      text += char;
+    } else if (command.startsWith("<<", i) && !command.startsWith("<<<", i)) {
+      const operator = /^<<(-?)[ \t]*(?:'([^']*)'|"([^"]*)"|(\\?)([^\s;&|<>()]+))/.exec(
+        command.slice(i)
+      );
+      if (operator === null) {
+        text += char;
+        continue;
+      }
+      const [whole, dash, single, double, escaped, bare] = operator;
+      text += ` < __heredoc_${heredocs.length + pending.length}__ `;
+      pending.push({
+        delimiter: single ?? double ?? bare ?? "",
+        dash: dash === "-",
+        quoted: bare === void 0 || escaped === "\\"
+      });
+      i += whole.length - 1;
+    } else if (char === "\n" && pending.length > 0) {
+      text += char;
+      let rest = command.slice(i + 1);
+      for (const { delimiter, dash, quoted } of pending) {
+        const lines = rest.split("\n");
+        const end = lines.findIndex(
+          (line) => (dash ? line.replace(/^\t+/, "") : line) === delimiter
+        );
+        heredocs.push({
+          body: (end === -1 ? lines : lines.slice(0, end)).join("\n"),
+          quoted
+        });
+        rest = end === -1 ? "" : lines.slice(end + 1).join("\n");
+      }
+      pending = [];
+      i = command.length - rest.length - 1;
+    } else text += char;
+  }
+  return { text, heredocs };
+}
+var variables = (key) => key === "HOME" ? homedir() : `$${key}`;
+function cdTarget(args, cwd, previous) {
+  const target = args.find((arg) => !arg.startsWith("-") || arg === "-");
+  if (target === "-") return previous;
+  return target === void 0 ? homedir() : resolve(cwd, expandHome(target));
+}
+function readsStdin(words) {
+  if (!SHELLS.has(programName(words[0] ?? ""))) return false;
+  for (let i = 1; i < words.length; i++) {
+    const arg = words[i] ?? "";
+    if (arg === "-o" || arg === "+o") i++;
+    else if (/^-[a-zA-Z]*c/.test(arg)) return false;
+    else if (!arg.startsWith("-")) return false;
+  }
+  return true;
+}
+var REDIRECTS = /* @__PURE__ */ new Set([">", ">>", ">|", "&>", "&>>", ">&", "<"]);
+function simpleCommands(command, cwd) {
+  const { text, heredocs } = cutHeredocs(command);
+  const commands = [];
+  for (const nested of [
+    ...substitutions(text),
+    ...heredocs.flatMap(
+      ({ body, quoted }) => quoted ? [] : substitutions(body, false)
+    )
+  ])
+    commands.push(...simpleCommands(nested, cwd));
+  let folder = cwd;
+  let previous = cwd;
+  const pushed = [];
+  const outer = [];
+  let current = {
+    words: [],
+    redirects: [],
+    stdin: []
+  };
+  const moveTo = (target) => {
+    previous = folder;
+    folder = target;
+  };
+  const close = () => {
+    const words = unwrap(current.words);
+    commands.push({ words, redirects: current.redirects, cwd: folder });
+    const strings = /* @__PURE__ */ new Set([
+      ...shellStrings(current.words),
+      ...shellStrings(words)
+    ]);
+    if (readsStdin(words))
+      for (const { body } of current.stdin) strings.add(body);
+    for (const nested of strings)
+      commands.push(...simpleCommands(nested, folder));
+    for (const found of findCommands(words))
+      commands.push({ words: unwrap(found), redirects: [], cwd: folder });
+    const [program = "", ...args] = words;
+    const name = programName(program);
+    if (name === "cd") moveTo(cdTarget(args, folder, previous));
+    else if (name === "pushd" && args.some((arg) => !/^[-+]/.test(arg))) {
+      pushed.push(folder);
+      moveTo(cdTarget(args, folder, previous));
+    } else if (name === "popd") moveTo(pushed.pop() ?? folder);
+    current = { words: [], redirects: [], stdin: [] };
+  };
+  let tokens;
+  try {
+    tokens = (0, import_shell_quote.parse)(text, variables);
+  } catch (error) {
+    throw new UnreadableCommand(
+      Error.isError(error) ? error.message : String(error)
+    );
+  }
+  let next = "word";
+  for (const token of tokens) {
+    if (typeof token === "string") {
+      const heredoc = next === "input" ? HEREDOC_MARK.exec(token) : null;
+      if (heredoc !== null) {
+        const found = heredocs[Number(heredoc[1])];
+        if (found !== void 0) current.stdin.push(found);
+      } else if (next === "output") current.redirects.push(token);
+      else if (next === "duplicate" && !/^(?:\d+|-)$/.test(token))
+        current.redirects.push(token);
+      else if (next === "word") current.words.push(token);
+      next = "word";
+    } else if ("op" in token && token.op === "glob")
+      current.words.push(token.pattern);
+    else if ("op" in token && REDIRECTS.has(token.op)) {
+      if (token.op !== "<" && /^\d+$/.test(current.words.at(-1) ?? ""))
+        current.words.pop();
+      next = token.op === "<" ? "input" : token.op === ">&" ? "duplicate" : "output";
+    } else if ("op" in token) {
+      close();
+      if (token.op === "(") outer.push(folder);
+      else if (token.op === ")") folder = outer.pop() ?? folder;
+    }
+  }
+  close();
+  return commands;
+}
+var GIT_VALUED = /* @__PURE__ */ new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env"
+]);
 function gitSubcommand(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
-    if (arg === "-C" || arg === "-c") i++;
-    else if (!arg.startsWith("-")) return arg;
+    if (GIT_VALUED.has(arg)) i++;
+    else if (!arg.startsWith("-"))
+      return { name: arg, args: args.slice(i + 1) };
   }
   return void 0;
 }
-function repoWrite(words) {
-  const [program = "", ...rest] = words[0] === "npx" || words[0] === "pnpx" ? words.slice(1) : words;
-  const name = program.split("/").at(-1) ?? program;
-  if (name === "git") {
-    const sub = gitSubcommand(rest);
-    if (sub === "apply" && !rest.includes("--check") && !rest.includes("--stat"))
-      return "git apply";
-    if (sub !== void 0 && GIT_WRITES.has(sub)) return `git ${sub}`;
-  }
-  if (["npm", "pnpm", "yarn", "bun"].includes(name) && INSTALLS.has(rest[0] ?? ""))
-    return `${name} ${rest[0]}`;
-  if (name === "nx" && NX_WRITES.has(rest[0] ?? "")) return `nx ${rest[0]}`;
-  if (name === "prettier" && (rest.includes("--write") || rest.includes("-w")))
-    return "prettier --write";
-  if (name === "eslint" && rest.includes("--fix")) return "eslint --fix";
-  return void 0;
-}
-async function repoChange(input) {
-  const cwd = input.cwd ?? "/";
-  if (WRITES.has(input.tool_name ?? "")) {
-    const target = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-    if (typeof target !== "string" || target === "") return void 0;
-    return await committable(resolve(cwd, target)) ? `${input.tool_name} ${target}` : void 0;
-  }
-  const command = input.tool_input?.command;
-  if (input.tool_name !== "Bash" || typeof command !== "string")
-    return void 0;
-  for (const { words, redirects } of simpleCommands(command)) {
-    const write = repoWrite(words);
-    if (write) return write;
-    for (const target of redirects)
-      if (await committable(resolve(cwd, target))) return `> ${target}`;
-  }
-  return void 0;
-}
-var found = /* @__PURE__ */ new WeakMap();
-var handback = handbackRules({
-  agent: AGENT,
-  id: "reviewer",
-  problems: async (message) => {
-    const { problems, report } = await handbackReport(message);
-    return report === void 0 ? problems : [...problems, ...await reviewProblems(report)];
-  }
-});
-var reviewerGuards = [
-  {
-    // Ezz 2026-12-04: the reviewer is always read-only; a verify-and-fix brief
-    // goes to the implementer. November's change reviewers made no repo edit
-    // when told; the 2 verify runs that edited had briefs that allowed it.
-    id: "reviewer-read-only",
-    when: async (input) => {
-      if (input.agent_type !== AGENT) return false;
-      const change = await repoChange(input);
-      if (change) found.set(input, [change]);
-      return change !== void 0;
-    },
-    deny: (input) => [
-      `${AGENT} is read-only: it judges and reports, and never changes a repo (refused: ${(found.get(input) ?? []).join(", ")}).`,
-      "Probes and their data go to a scratch folder; the report goes to ~/.claude/scratch/review/<slug>.md. A fix goes back to the main session as a finding."
-    ].join("\n")
-  },
-  handback.guard
-];
-var reviewerReminders = [handback.reminder];
+
 export {
-  AGENT,
-  reviewerGuards,
-  reviewerReminders
+  UnreadableCommand,
+  programName,
+  simpleCommands,
+  gitSubcommand
 };

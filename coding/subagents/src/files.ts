@@ -8,7 +8,7 @@ export const codeOf = (error: unknown): unknown =>
   Error.isError(error) && 'code' in error ? error.code : undefined;
 
 export const expandHome = (path: string) =>
-  path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path;
+  path === '~' || path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path;
 
 export async function readText(path: string): Promise<string | undefined> {
   try {

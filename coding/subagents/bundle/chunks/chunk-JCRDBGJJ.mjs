@@ -2,10 +2,11 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   HANDBACK_WORDS,
+  cut,
   expandHome,
   readText,
   wordCount
-} from "./chunk-K5L426HM.mjs";
+} from "./chunk-HFXJQWYZ.mjs";
 
 // src/researcher/report.ts
 var PROOF_LEVELS = /* @__PURE__ */ new Set(["probed", "read", "unproven"]);
@@ -71,10 +72,6 @@ var verdictLine = (report) => {
   if (line === void 0)
     throw new Error("A hand-back needs a report that passes its checks.");
   return line;
-};
-var cut = (line, words, ending = "\u2026") => {
-  const parts = line.split(/\s+/).filter(Boolean);
-  return parts.length <= words ? line : `${parts.slice(0, words).join(" ")} ${ending}`;
 };
 var bullets = (report, title) => {
   const lines = report.split("\n");

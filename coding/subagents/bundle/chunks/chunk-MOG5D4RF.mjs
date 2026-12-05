@@ -2,7 +2,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   codeOf
-} from "./chunk-K5L426HM.mjs";
+} from "./chunk-HFXJQWYZ.mjs";
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSubagent,
@@ -128,7 +128,7 @@ function handbackRules({
 
 // src/writes.ts
 import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 var WRITES = /* @__PURE__ */ new Set(["Edit", "Write", "NotebookEdit"]);
@@ -142,7 +142,22 @@ async function isFolder(path) {
     throw error;
   }
 }
+async function workTreeRoot(folder) {
+  try {
+    const { stdout } = await git("git", [
+      "-C",
+      folder,
+      "rev-parse",
+      "--show-toplevel"
+    ]);
+    return stdout.trim() === await realpath(folder);
+  } catch (error) {
+    if (codeOf(error) === 128) return false;
+    throw error;
+  }
+}
 async function committable(path) {
+  if (await isFolder(path) && await workTreeRoot(path)) return true;
   let folder = dirname(path);
   while (!await isFolder(folder)) {
     if (dirname(folder) === folder) return false;
@@ -161,7 +176,9 @@ async function committable(path) {
 
 export {
   toolArguments,
+  subagentSteps,
   handbackRules,
   WRITES,
+  isFolder,
   committable
 };

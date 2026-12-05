@@ -4,12 +4,16 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 // src/hook.ts
 import { text } from "node:stream/consumers";
 var rulesOf = {
+  "coding:implementer": async () => {
+    const { implementerGuards, implementerReminders } = await import("./chunks/checks-W64QRE7U.mjs");
+    return { guards: implementerGuards, reminders: implementerReminders };
+  },
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-CO5TNJ6G.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-H5DIYQW5.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {
-    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-MO57FXCM.mjs");
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-2JJNA75T.mjs");
     return { guards: reviewerGuards, reminders: reviewerReminders };
   }
 };
