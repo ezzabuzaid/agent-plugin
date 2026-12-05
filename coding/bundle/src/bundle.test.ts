@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
@@ -57,6 +59,7 @@ test('a split bundle names a chunk the build no longer makes, and a rewrite remo
 
   assert.deepEqual(before, [left]);
   assert.deepEqual(after, []);
+  assert.equal((await stat(join(outdir, 'a.mjs'))).mode & 0o111, 0);
   assert.deepEqual((await readdir(outdir)).toSorted(), [
     'a.mjs',
     'b.mjs',
@@ -111,4 +114,55 @@ test('a bundle with the require shim runs a CommonJS dependency that requires a 
   const { stdout } = await run(process.execPath, [outfile]);
 
   assert.equal(stdout, 'sep:/\n');
+});
+
+// A test that reads a bundle while the project's build rewrites it (nx runs a
+// project's build and test at once) found no bundle folder: writeBundle emptied
+// the folder first, then built into it (pre-push of agent-plugin b1b32b9, ENOENT).
+test('a reader never finds the bundle folder or an entry file missing or half-written while it is rewritten', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  await writeFile(join(folder.path, 'shared.ts'), 'export const shared = 1;\n');
+  const entries = ['a', 'b'].map((name) => join(folder.path, `${name}.ts`));
+  for (const entry of entries)
+    await writeFile(
+      entry,
+      "import { shared } from './shared.ts';\nconsole.log(shared);\n",
+    );
+  const outdir = join(folder.path, 'bundle');
+  const options = bundleOptions({ root: folder.path, entries, outdir });
+  await writeBundle(options);
+
+  const entryFile = join(outdir, 'a.mjs');
+  const whole = await readFile(entryFile, 'utf8');
+  let writing = true;
+  const missing: string[] = [];
+  const partial: string[] = [];
+  const reader = (async () => {
+    while (writing) {
+      for (const path of [outdir, entryFile])
+        if (!existsSync(path)) missing.push(path);
+      const text = await readFile(entryFile, 'utf8').catch(() => undefined);
+      if (text !== undefined && text !== whole) partial.push(text);
+      await setImmediate();
+    }
+  })();
+  for (let round = 0; round < 5; round++) await writeBundle(options);
+  writing = false;
+  await reader;
+
+  assert.deepEqual(missing, []);
+  assert.equal(partial.length, 0, 'a reader saw a half-written a.mjs');
+});
+
+// esbuild makes an output that starts with #! executable; writeBundle, which
+// writes the files itself, keeps that (the automations CLI bundle is 100755).
+test('a bundle file that starts with a hashbang is written executable', async () => {
+  await using folder = await new TemporaryFiles().directory('bundle-');
+  const entry = join(folder.path, 'cli.ts');
+  await writeFile(entry, "#!/usr/bin/env node\nconsole.log('cli');\n");
+  const outfile = join(folder.path, 'dist/cli.mjs');
+
+  await writeBundle(bundleOptions({ root: folder.path, entry, outfile }));
+
+  assert.equal((await stat(outfile)).mode & 0o111, 0o111);
 });
