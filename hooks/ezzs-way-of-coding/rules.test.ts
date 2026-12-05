@@ -1768,6 +1768,18 @@ test('a session is told to send deep research to coding:researcher with the cont
   );
 });
 
+test('a session is told to send implementation briefs to coding:implementer with the contract brief, and to commit its hand-back itself', async () => {
+  const output = await evaluateReminderHook(
+    { hook_event_name: 'SessionStart' },
+    ezzsWayOfCodingConfig,
+  );
+
+  assert.match(
+    output?.hookSpecificOutput?.additionalContext ?? '',
+    /`coding:implementer` subagent[\s\S]*Repo[\s\S]*`Touch only:` line[\s\S]*Gates[\s\S]*It never commits; review its hand-back and commit it yourself/,
+  );
+});
+
 // The hook gets its input from JSON.parse, so a malformed tool_input reaches
 // the rules as it is; the round trip gives the tests the same any-typed input.
 const preAgent = (tool_input: unknown) =>
