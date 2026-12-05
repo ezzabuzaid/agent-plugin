@@ -15,7 +15,7 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/shell-quote": "^1.7.5",
-    "@zukhruf/fs": "^0.8.356",
-    "@zukhruf/parameterized-test": "^0.8.356"
+    "@zukhruf/fs": "^0.8.357",
+    "@zukhruf/parameterized-test": "^0.8.357"
   }
 }
