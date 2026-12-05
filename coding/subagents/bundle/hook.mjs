@@ -5,15 +5,24 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import { text } from "node:stream/consumers";
 var rulesOf = {
   "coding:implementer": async () => {
-    const { implementerGuards, implementerReminders } = await import("./chunks/checks-W64QRE7U.mjs");
-    return { guards: implementerGuards, reminders: implementerReminders };
+    const [
+      { implementerGuards, implementerReminders },
+      { implementerFeedback }
+    ] = await Promise.all([
+      import("./chunks/checks-ESFZDBJV.mjs"),
+      import("./chunks/feedback-SF4ANWGF.mjs")
+    ]);
+    return {
+      guards: implementerGuards,
+      reminders: [...implementerReminders, ...implementerFeedback]
+    };
   },
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-H5DIYQW5.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-T4FHQC6A.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {
-    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-2JJNA75T.mjs");
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-IFGYNEXL.mjs");
     return { guards: reviewerGuards, reminders: reviewerReminders };
   }
 };

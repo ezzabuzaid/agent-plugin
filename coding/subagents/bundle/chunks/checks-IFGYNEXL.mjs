@@ -12,12 +12,12 @@ import {
   WRITES,
   committable,
   handbackRules
-} from "./chunk-MOG5D4RF.mjs";
+} from "./chunk-6M7QXJLB.mjs";
+import "./chunk-SYNYJSKD.mjs";
 import {
   expandHome,
   handbackReport
 } from "./chunk-HFXJQWYZ.mjs";
-import "./chunk-SYNYJSKD.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
 // src/reviewer/checks.ts

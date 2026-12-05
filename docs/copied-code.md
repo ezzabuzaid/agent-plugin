@@ -33,3 +33,9 @@ The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.js
 ## C7: refuse a named agent's hand-back once, and feed back once at its stop
 
 Moved to `coding/subagents/src/handback-rules.ts` on 2026-12-05 (#7187), because a third named agent, coding:implementer, needs the same rules. coding:researcher, coding:reviewer and coding:implementer call its `handbackRules({ agent, id, problems })`; it returns the `<id>-handback-evidence` guard and the `<id>-report-evidence` stop reminder. Each agent passes only `problems(message, steps)`, which problems its hand-back has: the researcher adds its run checks (memory recall, fetched URLs), the reviewer checks its review report.
+
+## C8: the programs of a TypeScript project, for a check after an agent's edit
+
+Source: `hooks/compile-guard/compile-guard.ts` (`programs()`: a solution-style tsconfig.json, with `files: []` and no `include`, checks nothing itself, so its references inside the package are the programs; and the compiler run `--noEmit --composite false --pretty false -p <program>`). Copy: `coding/subagents/src/implementer/feedback.ts` (`programs()` and `typecheck()`), made 2026-12-05 for #7087 so coding:implementer gets the type errors of the project it edits after each Edit or Write.
+
+The same parts: what counts as solution-style, references kept inside the package, and the compiler flags that read and write no .tsbuildinfo. The different parts: the copy is async, picks the compiler the way nx's run-commands does (tsgo when a package.json up to the root declares @typescript/native-preview, else the nearest node_modules/.bin/tsc), bounds each run at 20 s, and splits errors in the agent's own files (the edited file and its transcript's Edit and Write paths) from errors elsewhere. Backlog #7295 holds the trigger, a third consumer; until then, a fix to one copy goes into both (#7294, tsconfig with comments, is the first).

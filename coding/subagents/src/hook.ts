@@ -1,6 +1,7 @@
 // The coding plugin's named-agent enforcement: Claude Code runs this on the
 // plugin's hooks (coding/hooks/hooks.json): PreToolUse for every agent's Edit,
-// Write, NotebookEdit, Bash and SubagentHandback, and every SubagentStop. A
+// Write, NotebookEdit, Bash and SubagentHandback, PostToolUse for every Edit
+// and Write, and every SubagentStop. A
 // call by an agent with no rules here returns after reading its input, before
 // anything else loads: each agent's rules and their packages are separate
 // chunks of the bundle, so the hook stays cheap for the sessions it does not judge.
@@ -17,9 +18,17 @@ const rulesOf: Record<
   () => Promise<{ guards: GuardRule[]; reminders: ReminderRule[] }>
 > = {
   'coding:implementer': async () => {
-    const { implementerGuards, implementerReminders } =
-      await import('./implementer/checks.ts');
-    return { guards: implementerGuards, reminders: implementerReminders };
+    const [
+      { implementerGuards, implementerReminders },
+      { implementerFeedback },
+    ] = await Promise.all([
+      import('./implementer/checks.ts'),
+      import('./implementer/feedback.ts'),
+    ]);
+    return {
+      guards: implementerGuards,
+      reminders: [...implementerReminders, ...implementerFeedback],
+    };
   },
   'coding:researcher': async () => {
     const { researcherGuards, researcherReminders } =
