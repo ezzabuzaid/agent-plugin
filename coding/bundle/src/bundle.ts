@@ -11,7 +11,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { type BuildOptions, build } from 'esbuild';
 
@@ -22,7 +22,9 @@ export interface BundleOptions extends BuildOptions {}
  * One entry to one file, or several entries split into one folder with shared
  * chunks. `root` is the project folder: esbuild writes each module's path as a
  * comment relative to it, so the same source makes the same bytes from any
- * working folder (#7199).
+ * working folder (#7199). A module's path is the one it is imported through,
+ * not where a link in node_modules leads, so a snapshot whose node_modules
+ * links into another install makes the same bytes as the checkout.
  */
 export type BundleSpec = { root: string } & (
   { entry: string; outfile: string } | { entries: string[]; outdir: string }
@@ -47,6 +49,7 @@ export function bundleOptions(
     target: 'node26',
     logLevel: 'warning',
     absWorkingDir: spec.root,
+    preserveSymlinks: true,
     ...(banner.length > 0 ? { banner: { js: banner.join('\n') } } : {}),
   } satisfies BuildOptions;
   return 'outfile' in spec
@@ -70,8 +73,23 @@ export function bundleOptions(
  * folder when this emptied it first: pre-push of agent-plugin b1b32b9.)
  */
 export async function writeBundle(options: BundleOptions): Promise<void> {
-  const { outputFiles } = await build({ ...options, write: false });
-  for (const { path, contents, text } of outputFiles) {
+  const { outputFiles, metafile } = await build({
+    ...options,
+    write: false,
+    metafile: true,
+  });
+  // A split bundle's entries import its chunks: the chunks are written first
+  // and each entry last, so a process that loads a new entry mid-rewrite
+  // finds every chunk it imports.
+  const entries = new Set(
+    Object.entries(metafile.outputs)
+      .filter(([, output]) => output.entryPoint !== undefined)
+      .map(([path]) => resolve(options.absWorkingDir ?? process.cwd(), path)),
+  );
+  const ordered = outputFiles.toSorted(
+    (a, b) => Number(entries.has(a.path)) - Number(entries.has(b.path)),
+  );
+  for (const { path, contents, text } of ordered) {
     await mkdir(dirname(path), { recursive: true });
     const draft = `${path}.${process.pid}.draft`;
     // esbuild writes an output that starts with #! executable; so does this.

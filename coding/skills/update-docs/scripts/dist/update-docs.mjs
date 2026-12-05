@@ -8730,12 +8730,12 @@ function lineBytes(record4) {
 import { readFile as readFile4, realpath } from "node:fs/promises";
 import { join as join7 } from "node:path";
 
-// node_modules/@deepagents/trajectory/dist/index.js
+// ../../../../node_modules/@deepagents/trajectory/dist/index.js
 import { readFile as readFile3, readdir as readdir2 } from "node:fs/promises";
 import { join as join22 } from "node:path";
 import { basename as basename2, dirname as dirname2, join as join6 } from "node:path";
 
-// node_modules/diff/libesm/util/string.js
+// ../../../../node_modules/diff/libesm/util/string.js
 function hasOnlyWinLineEndings(string) {
   return string.includes("\r\n") && !string.startsWith("\n") && !string.match(/[^\r]\n/);
 }
@@ -8743,7 +8743,7 @@ function hasOnlyUnixLineEndings(string) {
   return !string.includes("\r\n") && string.includes("\n");
 }
 
-// node_modules/diff/libesm/patch/line-endings.js
+// ../../../../node_modules/diff/libesm/patch/line-endings.js
 function unixToWin(patch) {
   if (Array.isArray(patch)) {
     return patch.map((p) => unixToWin(p));
@@ -8775,7 +8775,7 @@ function isWin(patch) {
   })));
 }
 
-// node_modules/diff/libesm/patch/parse.js
+// ../../../../node_modules/diff/libesm/patch/parse.js
 function parsePatch(uniDiff) {
   const diffstr = uniDiff.split(/\n/), list = [];
   let i = 0;
@@ -9111,7 +9111,7 @@ function parsePatch(uniDiff) {
   return list;
 }
 
-// node_modules/diff/libesm/util/distance-iterator.js
+// ../../../../node_modules/diff/libesm/util/distance-iterator.js
 function distance_iterator_default(start, minLine, maxLine) {
   let wantForward = true, backwardExhausted = false, forwardExhausted = false, localOffset = 1;
   return function iterator() {
@@ -9140,7 +9140,7 @@ function distance_iterator_default(start, minLine, maxLine) {
   };
 }
 
-// node_modules/diff/libesm/patch/apply.js
+// ../../../../node_modules/diff/libesm/patch/apply.js
 function applyPatch(source, patch, options = {}) {
   let patches;
   if (typeof patch === "string") {
@@ -9289,7 +9289,7 @@ function applyStructuredPatch(source, patch, options = {}) {
   return resultLines.join("\n");
 }
 
-// node_modules/@deepagents/trajectory/dist/index.js
+// ../../../../node_modules/@deepagents/trajectory/dist/index.js
 var import_yaml = __toESM(require_dist(), 1);
 import { readFile as readFile22, readdir as readdir22, stat } from "node:fs/promises";
 import { dirname as dirname22, isAbsolute, join as join32, resolve } from "node:path";
@@ -9305,7 +9305,7 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
-// node_modules/@deepagents/trajectory/dist/index.js
+// ../../../../node_modules/@deepagents/trajectory/dist/index.js
 var ATIF_SCHEMA_VERSION = "ATIF-v1.8";
 var SessionReadError = class extends Error {
   name = "SessionReadError";
