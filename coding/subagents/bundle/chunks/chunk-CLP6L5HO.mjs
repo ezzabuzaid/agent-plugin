@@ -4,7 +4,7 @@ import {
   ClaudeCodeAdapter,
   ClaudeCodeSubagent,
   SessionReadError
-} from "./chunk-SYNYJSKD.mjs";
+} from "./chunk-UMAP3PQT.mjs";
 import {
   codeOf
 } from "./chunk-HFXJQWYZ.mjs";

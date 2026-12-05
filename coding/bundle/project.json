@@ -3,23 +3,5 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "coding/bundle/src",
   "projectType": "library",
-  "tags": ["scope:tools"],
-  "targets": {
-    "install": {
-      "command": "npm ci --include=dev --no-audit --no-fund",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "cache": false
-    },
-    "test": {
-      "dependsOn": ["install", "..."]
-    },
-    "typecheck": {
-      "dependsOn": ["install", "lint", "format:check", "..."]
-    },
-    "lint": {
-      "dependsOn": ["install", "..."]
-    }
-  }
+  "tags": ["scope:tools"]
 }

@@ -173,12 +173,12 @@ import { text } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL as pathToFileURL2 } from "node:url";
 import { promisify, stripVTControlCharacters } from "node:util";
 
-// node_modules/@zukhruf/fs/dist/draft.js
+// ../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
 var draftOf = (path) => `${path}.${randomUUID()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
-// node_modules/@zukhruf/async/dist/backoff.js
+// ../../../node_modules/@zukhruf/async/dist/backoff.js
 var Backoff = class {
   #initial;
   #multiplier;
@@ -222,10 +222,10 @@ var Backoff = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/delay.js
+// ../../../node_modules/@zukhruf/async/dist/delay.js
 var TIMER_MAX = 2 ** 31 - 1;
 
-// node_modules/@zukhruf/fs/dist/patiently.js
+// ../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE_BACKOFF = new Backoff({
   initial: 5,
   multiplier: 2,
@@ -233,16 +233,16 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
-// node_modules/@zukhruf/sqlite-open/dist/open.js
+// ../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
 
-// node_modules/@zukhruf/sqlite-open/dist/write-ahead-log.js
+// ../../../node_modules/@zukhruf/sqlite-open/dist/write-ahead-log.js
 var sizeLimit = 64 * 1024 * 1024;
 
-// node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
+// ../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
-// node_modules/@zukhruf/fs/dist/temporary-files.js
+// ../../../node_modules/@zukhruf/fs/dist/temporary-files.js
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

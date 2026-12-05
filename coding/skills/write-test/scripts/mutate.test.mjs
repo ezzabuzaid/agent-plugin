@@ -2787,10 +2787,10 @@ test('an in-memory mutation that makes the test hang is reported TIMEOUT and its
   );
 });
 
-// The tsx this skill's package.json pins (`npm install --prefix` the skill once
-// after a checkout), linked into a fixture's node_modules as a project has it.
-const tsxPackage = fileURLToPath(
-  new URL('../node_modules/tsx', import.meta.url),
+// The tsx this skill's package.json pins (the root install of the workspaces
+// places it), linked into a fixture's node_modules as a project has it.
+const tsxPackage = dirname(
+  fileURLToPath(import.meta.resolve('tsx/package.json')),
 );
 
 function linkTsx(tree) {

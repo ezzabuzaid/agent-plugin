@@ -1,5 +1,6 @@
 {
   "name": "update-docs",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -9,10 +10,9 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@deepagents/trajectory": "7.96.1"
+    "@deepagents/trajectory": "7.108.5"
   },
   "devDependencies": {
-    "@agent-plugin/coding-bundle": "file:../../../bundle",
     "@types/node": "^26.6.11",
     "@zukhruf/fs": "^0.8.356"
   }
