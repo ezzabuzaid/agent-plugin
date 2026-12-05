@@ -282,6 +282,39 @@ test('a type error in a file the implementer wrote earlier comes back as its own
   assert.doesNotMatch(message, /files you did not edit/);
 });
 
+test('a solution-style tsconfig with comments still has its referenced programs typechecked', async () => {
+  await using folder = await new TemporaryFiles().directory('feedback-');
+  const root = folder.path;
+  await git('git', ['init', '-q', root], { env: childEnv });
+  await symlink(workspaceModules, join(root, 'node_modules'));
+  await writeFile(
+    join(root, 'tsconfig.json'),
+    `// The programs live in their own files.
+{
+  "files": [],
+  "include": [],
+  /* lib first */
+  "references": [{ "path": "./tsconfig.lib.json" }],
+}
+`,
+  );
+  await writeFile(
+    join(root, 'tsconfig.lib.json'),
+    JSON.stringify({
+      compilerOptions: { strict: true, composite: true },
+      include: ['*.ts'],
+    }),
+  );
+  const file = join(root, 'a.ts');
+  await writeFile(file, "export const x: number = 'a';\n");
+
+  const output = await postEdit(file);
+
+  const message = feedback(output);
+  assert.match(message, /-p tsconfig\.lib\.json` failed/);
+  assert.match(message, /a\.ts\(1,14\): error TS2322/);
+});
+
 test('an implementer edit that compiles and is formatted gets no feedback', async (t) => {
   await test.each(['Edit', 'Write'] as const, (tool) =>
     t.test(tool, async () => {

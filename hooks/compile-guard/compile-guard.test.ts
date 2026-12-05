@@ -208,6 +208,47 @@ test('checks the spec program too, so a new test file that fails tsc is refused 
   );
 });
 
+test('reads a solution-style tsconfig.json with comments and trailing commas, so its referenced programs are still checked', () => {
+  using dir = new TemporaryFiles().directorySync('compile-guard-');
+  const root = join(dir.path, 'repo');
+  mkdirSync(root);
+  sharedCheckout(root);
+  write(
+    root,
+    'packages/testing/tsconfig.json',
+    `// The programs live in their own files.
+{
+  "files": [],
+  "include": [],
+  /* lib first */
+  "references": [
+    { "path": "./tsconfig.lib.json" },
+    { "path": "./tsconfig.spec.json" },
+  ],
+}
+`,
+  );
+  git(root, 'commit', '-q', '-am', 'comments');
+  const msw = join(root, 'packages/testing/src/msw.ts');
+  write(
+    root,
+    'packages/testing/src/msw.ts',
+    "export const port: number = 'eighty';\n",
+  );
+
+  const output = runHook({
+    hook_event_name: 'Stop',
+    cwd: root,
+    transcript_path: transcript(dir.path, 'session', [msw]),
+  });
+
+  assert.equal(output?.decision, 'block');
+  assert.match(
+    output?.reason ?? '',
+    /packages\/testing\/src\/msw\.ts:1:14 TS2322 /,
+  );
+});
+
 test('lets an agent stop when the files it wrote compile', () => {
   using dir = new TemporaryFiles().directorySync('compile-guard-');
   const root = join(dir.path, 'repo');

@@ -155,6 +155,8 @@ test('the reviewer’s redirect is judged in the folder a `cd` moved it to', asy
       ['(cd /tmp && echo x > probe.txt)', 'allow'],
       ['cd /tmp; cd -; echo x > src/add.ts', 'deny'],
       ['pushd /tmp && echo x > probe.txt', 'allow'],
+      // A checkout's root is a folder git could commit.
+      ['cd .. && echo x > repo', 'deny'],
       // A heredoc body is data, not commands.
       ['cat > /tmp/x.mjs <<EOF\nconst f = (x) => x + 1;\nEOF', 'allow'],
     ] as const,

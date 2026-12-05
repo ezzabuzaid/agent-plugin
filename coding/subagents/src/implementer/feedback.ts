@@ -10,6 +10,7 @@ import type {
   ClaudeHookInput,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
+import stripJsonComments from 'strip-json-comments';
 
 import { subagentSteps, toolArguments } from '../transcript.ts';
 import { AGENT } from './checks.ts';
@@ -93,11 +94,14 @@ async function checkoutOf(file: string) {
   return outcome.code === 0 ? resolve(outcome.output.trim()) : undefined;
 }
 
-// A missing file reads as {}, and so does a tsconfig with comments, which
-// JSON cannot parse: it is then taken as a program of its own.
+// tsconfig.json and package.json as TypeScript reads them: comments and
+// trailing commas allowed. A missing or unparsable file reads as {}.
+// Read the same way in hooks/compile-guard/compile-guard.ts programs().
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
-    return JSON.parse(await readFile(path, 'utf8'));
+    return JSON.parse(
+      stripJsonComments(await readFile(path, 'utf8'), { trailingCommas: true }),
+    );
   } catch (error) {
     if (errnoCode(error) === 'ENOENT' || error instanceof SyntaxError)
       return {};

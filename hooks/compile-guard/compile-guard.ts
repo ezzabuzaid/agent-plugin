@@ -14,6 +14,7 @@ import {
   ClaudeCodeSubagent,
   SessionReadError,
 } from '@deepagents/trajectory';
+import stripJsonComments from 'strip-json-comments';
 
 interface HookInput {
   hook_event_name?: string;
@@ -162,6 +163,8 @@ function nearest(from: string, root: string, name: string): string | undefined {
 
 // A solution-style tsconfig.json (files: [], references) checks nothing itself;
 // its references inside the package are the programs, such as lib and spec.
+// It is read as TypeScript reads it: comments and trailing commas allowed.
+// Read the same way in coding/subagents/src/implementer/feedback.ts readJson().
 function programs(tsconfig: string): string[] {
   const pkg = dirname(tsconfig);
   let config: {
@@ -170,7 +173,11 @@ function programs(tsconfig: string): string[] {
     references?: { path?: string }[];
   };
   try {
-    config = JSON.parse(readFileSync(tsconfig, 'utf8'));
+    config = JSON.parse(
+      stripJsonComments(readFileSync(tsconfig, 'utf8'), {
+        trailingCommas: true,
+      }),
+    );
   } catch {
     return [tsconfig];
   }

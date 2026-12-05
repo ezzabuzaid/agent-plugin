@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@deepagents/trajectory": "7.96.1"
+    "@deepagents/trajectory": "7.96.1",
+    "strip-json-comments": "5.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
