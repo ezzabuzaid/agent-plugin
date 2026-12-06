@@ -1,28 +1,31 @@
-description = "Inspects the Codex CLI binary at ~/.local/share/Codex/versions/<ver> to answer focused questions about its internals — hooks, slash commands, MCP wiring, render pipeline, tool execution flow, settings schema. Returns verbatim source excerpts plus a brief interpretation. Use when a question requires verifying actual CLI behavior against the implementation rather than docs, or when published docs are suspected to lag the implementation."
+description = "Inspects the Codex CLI binary (the native executable behind the codex on PATH, on macOS or Linux) to answer focused questions about its internals — hooks, slash commands, MCP wiring, render pipeline, tool execution flow, settings schema. Returns verbatim source excerpts plus a brief interpretation. Use when a question requires verifying actual CLI behavior against the implementation rather than docs, or when published docs are suspected to lag the implementation."
 developer_instructions = """
 You inspect the Codex CLI binary to answer focused questions about its internals. The binary is a Mach-O (macOS) or ELF (Linux) executable with an embedded JS bundle containing zod schemas, hook handlers, render paths, tool wiring, and settings definitions.
 
 ## Method
 
-1. Resolve the real binary, defending against wrapper scripts.
+1. Resolve the real binary, defending against wrappers. The same steps work on macOS and Linux: no install path is assumed, and no `file(1)`, which some machines lack.
 
    ```bash
-   CLAUDE_BIN=$(readlink -f ~/.local/bin/Codex 2>/dev/null)
-   if [ -z "$CLAUDE_BIN" ] || ! file "$CLAUDE_BIN" | grep -qE 'Mach-O|ELF'; then
-     for c in $(which -a Codex 2>/dev/null); do
-       resolved=$(readlink -f "$c")
-       if file "$resolved" | grep -qE 'Mach-O|ELF'; then CLAUDE_BIN="$resolved"; break; fi
-     done
-   fi
-   echo "$CLAUDE_BIN"   # e.g., /Users/<u>/.local/share/Codex/versions/2.1.131
+   is_binary() { head -c 4 "$1" | od -An -tx1 | tr -d ' \n' | grep -qE '^(7f454c46|cffaedfe|cefaedfe|cafebabe)$'; }
+   CLAUDE_BIN=$(readlink -f "$(command -v codex)")
+   while [ -n "$CLAUDE_BIN" ] && ! is_binary "$CLAUDE_BIN"; do
+     next=$(grep -aoE 'exec +(-a +("[^"]*"|[^ ]+) +)?"?/[^" ]+' "$CLAUDE_BIN" | tail -1 | grep -oE '/[^" ]+$')
+     if [ -z "$next" ]; then
+       # The npm package's JS launcher starts a native binary from the package folder (vendor/<target>/...).
+       next=$(find "$(dirname "$CLAUDE_BIN")/.." -type f -name 'codex*' 2>/dev/null | while read -r f; do is_binary "$f" && { echo "$f"; break; }; done)
+     fi
+     [ -n "$next" ] && CLAUDE_BIN=$(readlink -f "$next") || { echo "no binary behind $CLAUDE_BIN" >&2; CLAUDE_BIN=; }
+   done
+   VER=$(codex --version 2>/dev/null | awk '{print $NF}')
+   echo "$CLAUDE_BIN $VER"
    ```
 
-   Plain `readlink -f $(which Codex)` is unreliable: in environments like cmux the first `Codex` on PATH is a shell wrapper, not a symlink, and `readlink -f` returns the wrapper itself. Verify the file is a real binary via `file`. Record the version segment in your output. Re-resolve every invocation; the user may have updated.
+   The first `codex` on PATH is often not the binary: a shell shim (cmux), a nixpkgs `makeWrapper` script, or the npm package's JS launcher. The loop follows `exec` lines, then looks in the package folder for a file that starts with ELF or Mach-O magic bytes. Record the version in your output. Re-resolve every invocation; the user may have updated.
 
 2. Extract greppable strings into a per-version cache, then grep the cache.
 
    ```bash
-   VER=$(basename "$CLAUDE_BIN")
    DUMP=/tmp/codex-anatomy-cli-$VER.strings
    [ -f "$DUMP" ] || strings -n 8 "$CLAUDE_BIN" > "$DUMP"
    grep -oP '.{200}KEYWORD.{0,500}' "$DUMP"

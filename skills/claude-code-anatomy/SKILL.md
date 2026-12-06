@@ -15,9 +15,9 @@ Map the user's question to one or more of these surfaces:
 
 | Surface | Subagent | Lives at |
 |---|---|---|
-| CLI binary internals (hooks, slash commands, MCP, render pipeline, tool execution) | `cli-anatomist` | `~/.local/share/claude/versions/<ver>` |
+| CLI binary internals (hooks, slash commands, MCP, render pipeline, tool execution) | `cli-anatomist` | the real binary behind the `claude` on PATH (the native installer's `~/.local/share/claude/versions/<ver>`, a nixpkgs `.claude-wrapped`, …) |
 | Plugin behavior (commands, agents, hooks, skills bundled inside a plugin) | `plugin-anatomist` | `~/.claude/plugins/cache/<source>/<plugin>/<ver>/` |
-| Agent SDK (Python API + bundled binary) | `sdk-anatomist` | `~/.local/share/uv/tools/*/.../claude_agent_sdk/` |
+| Agent SDK (Python API + bundled binary) | `sdk-anatomist` | the `claude_agent_sdk` package that `python3` or `uv tool dir` finds; may be absent |
 | Settings schema and user-configured values | `settings-anatomist` | binary + `~/.claude/settings.json` + project equivalents |
 
 If the question fits cleanly into one surface, one subagent is enough. If it spans surfaces (e.g., "is hook behavior the same in the CLI and the SDK?"), fan out.
@@ -59,7 +59,7 @@ End with a one-line teaching takeaway when there's a non-obvious lesson.
 - **Negative claims need stronger evidence.** "X cannot do Y" requires searching variations of the feature name and related schema fields before concluding absence. Positive claims need only one excerpt; absence is harder to prove.
 - **Docs lag the binary.** When a doc-paraphrasing source contradicts the binary, trust the binary. Note the divergence; don't paper over it.
 - **Minified names are not symbols.** In the JS bundle, single-letter names are minifier-assigned parameters. Anchor searches on string literals, schema names, and type tags — never on `H` or `_` or `q`.
-- **Version drift.** Resolve `which claude` and SDK paths fresh each session; record versions in "What I checked".
+- **Version drift.** Resolve the binary behind `command -v claude` and the SDK path fresh each session (each anatomist's step 1 does it the same way on macOS and Linux); record versions in "What I checked".
 - **Subagent scope discipline.** A subagent asked about hooks should not start exploring unrelated surfaces. Give each one a clear, narrow scope.
 
 ## Example
@@ -70,7 +70,7 @@ Surfaces implicated: CLI binary only.
 
 Spawn `cli-anatomist` with the question and scope ("hook payload schema and the consumer that handles `hookSpecificOutput`"). The subagent returns:
 
-- Binary: `/Users/.../versions/2.1.131`.
+- Binary: `/Users/.../versions/2.1.131` (or `/nix/store/…-claude-code-2.1.329/bin/.claude-wrapped` on NixOS).
 - Schema excerpt:
 
   ```js
