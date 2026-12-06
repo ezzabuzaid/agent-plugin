@@ -22,6 +22,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -32,6 +33,12 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 const script = join(import.meta.dirname, 'close-check.mjs');
+// The runner's own git, resolved once from the test process's PATH before any sandbox narrows it, at its real path.
+// A fixed path such as /usr/bin/git breaks on NixOS: no file is there, and envfs serves it by looking git up on the
+// caller's PATH, which in a sandbox is the link itself.
+const realGit = realpathSync(
+  execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(),
+);
 // Outside every git repo: "Created outside repos" lists a path only when no repo holds it, so a sandbox inside the
 // checkout would hide the very files that section exists for.
 // Each sandbox is its own temp folder, so a run leaves no shared parent folder behind.
@@ -75,7 +82,7 @@ function sandbox({
       `${installedAt}\n`,
     );
   }
-  symlinkSync('/usr/bin/git', join(bin, 'git'));
+  symlinkSync(realGit, join(bin, 'git'));
   const inherited = Object.entries(process.env).filter(
     ([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID',
   );

@@ -18,6 +18,7 @@ import {
   chmodSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -28,6 +29,12 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 const script = join(import.meta.dirname, 'records-check.mjs');
+// The runner's own git, resolved once from the test process's PATH before any sandbox narrows it, at its real path.
+// A fixed path such as /usr/bin/git breaks on NixOS: no file is there, and envfs serves it by looking git up on the
+// caller's PATH, which in a sandbox is the link itself.
+const realGit = realpathSync(
+  execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(),
+);
 // Each sandbox is its own temp folder outside the checkout, so a run leaves nothing in the shared tree.
 
 /** @param {{ backlog?: { id: number, repositoryName: string, title: string, description: string }[], installed?: boolean }} [options] */
@@ -42,7 +49,7 @@ function sandbox({ backlog = [], installed = true } = {}) {
   const home = join(root, 'home');
   mkdirSync(bin);
   mkdirSync(home);
-  symlinkSync('/usr/bin/git', join(bin, 'git'));
+  symlinkSync(realGit, join(bin, 'git'));
   if (installed) {
     // The keys install.sh registers; the tests' git runs without CLAUDE_CODE_SESSION_ID, so each hook ends at once.
     writeFileSync(
@@ -479,7 +486,7 @@ test("a git built without Perl-compatible regexes is a read error that names git
   rmSync(join(s.bin, 'git'));
   writeFileSync(
     join(s.bin, 'git'),
-    '#!/bin/sh\ncase " $* " in *" -P "*) echo "fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE" >&2; exit 128;; esac\nexec /usr/bin/git "$@"\n',
+    `#!/bin/sh\ncase " $* " in *" -P "*) echo "fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE" >&2; exit 128;; esac\nexec '${realGit}' "$@"\n`,
   );
   chmodSync(join(s.bin, 'git'), 0o755);
 
