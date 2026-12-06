@@ -1,11 +1,19 @@
+import { execFile } from 'node:child_process';
+import { readFile, readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+
 import type {
   ClaudeHookInput,
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
 import { ClaudeCodeSession, ClaudeCodeSubagent } from '@deepagents/trajectory';
+import { parseDocument } from 'yaml';
 
 import { stopEvents } from './events.ts';
+import { GIT_PUSH, type ShellSegment, shellSegments } from './shell.ts';
 import { handedBackThisTurn, transcriptSteps } from './transcript.ts';
 
 // A final message that hands a verification gap to the user instead of closing it.
@@ -60,6 +68,109 @@ export async function finalAssistantText(
   return prose(last);
 }
 
+const run = promisify(execFile);
+
+function errorCode(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? error.code
+    : undefined;
+}
+
+// A relative path with no known directory to start from names no directory.
+function directoryOf(word: string | undefined, from: string | undefined) {
+  if (word === undefined || word === '~') return homedir();
+  const path = word.startsWith('~/') ? join(homedir(), word.slice(2)) : word;
+  if (isAbsolute(path)) return path;
+  return from === undefined ? undefined : resolve(from, path);
+}
+
+// The directory git runs in: each -C <dir> after `git` moves it, as git does.
+function gitDirectory(words: string[], from: string | undefined) {
+  let directory = from;
+  for (let at = words.indexOf('git') + 1; words[at]?.startsWith('-'); at++) {
+    if (words[at] === '-C') directory = directoryOf(words[++at], directory);
+    else if (words[at] === '-c') at++;
+  }
+  return directory;
+}
+
+const isCd = (words: string[]) => words[0]?.replace(/^[({]+/, '') === 'cd';
+
+// The directories the command's `git push` segments run in: a `git -C <dir>`
+// on the push, else the last `cd <dir>` before it, else the hook's cwd.
+function pushDirectories(segments: ShellSegment[], cwd: string | undefined) {
+  let directory = cwd;
+  const pushed: string[] = [];
+  for (const { code, words } of segments) {
+    if (GIT_PUSH.test(code)) {
+      const at = gitDirectory(words, directory);
+      if (at !== undefined) pushed.push(at);
+    } else if (isCd(words) && words[1] !== '-') {
+      directory = directoryOf(words[1], directory);
+    }
+  }
+  return pushed;
+}
+
+// git exits 128 outside a repository; ENOENT when git or the directory is missing.
+async function topLevel(directory: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await run('git', [
+      '-C',
+      directory,
+      'rev-parse',
+      '--show-toplevel',
+    ]);
+    return stdout.trim();
+  } catch (error) {
+    if (errorCode(error) === 128 || errorCode(error) === 'ENOENT')
+      return undefined;
+    throw error;
+  }
+}
+
+function triggersOnPush(on: unknown): boolean {
+  if (on === 'push') return true;
+  if (Array.isArray(on)) return on.includes('push');
+  return typeof on === 'object' && on !== null && 'push' in on;
+}
+
+async function hasPushWorkflow(repo: string): Promise<boolean> {
+  const folder = join(repo, '.github', 'workflows');
+  let files: string[];
+  try {
+    files = await readdir(folder);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT' || errorCode(error) === 'ENOTDIR')
+      return false;
+    throw error;
+  }
+  for (const file of files.filter((name) => /\.ya?ml$/.test(name))) {
+    const document = parseDocument(await readFile(join(folder, file), 'utf8'));
+    if (document.errors.length > 0) continue;
+    const workflow: unknown = document.toJS();
+    if (
+      typeof workflow === 'object' &&
+      workflow !== null &&
+      'on' in workflow &&
+      triggersOnPush(workflow.on)
+    )
+      return true;
+  }
+  return false;
+}
+
+async function pushesRepoWithRuns(input: ClaudeHookInput): Promise<boolean> {
+  const command = input.tool_input?.command;
+  if (input.tool_name !== 'Bash' || typeof command !== 'string') return false;
+  const cwd = typeof input.cwd === 'string' ? input.cwd : undefined;
+  for (const directory of pushDirectories(shellSegments(command), cwd)) {
+    const repo = await topLevel(directory);
+    if (repo !== undefined && (await hasPushWorkflow(repo))) return true;
+  }
+  return false;
+}
+
 export const verificationRules: ReminderRule[] = [
   {
     id: 'live-verify-before-unverified',
@@ -72,6 +183,16 @@ export const verificationRules: ReminderRule[] = [
       '- Run the live check now: widen the probe to the full history instead of a sample window, create real objects in the real app (then delete them and confirm with a fresh read), and use earlier evidence that the data exists.',
       '- Leave it unverified only when the environment genuinely cannot produce it. Then name the exact blocker (missing permission, credential, account, hardware, or a user action) and what the user must do to unblock it. "I did not check" is not a blocker.',
     ].join('\n'),
+  },
+  {
+    // #7415: a pushed Release run finished "success" with nothing published,
+    // and no one watched it.
+    id: 'watch-pushed-runs',
+    target: 'tool-result',
+    events: ['PostToolUse'],
+    when: pushesRepoWithRuns,
+    message:
+      "This push started the repo's GitHub runs. Before anything else, arm one bounded background watch on the runs of the pushed commit (`gh run list -R <owner/repo> --commit <sha>`, then `gh run watch <id> -R <owner/repo> --exit-status`). For a Release run, check what it published (`npm view <package> version`, or its log's 'No changes were detected'), not only its conclusion.",
   },
 ];
 

@@ -8088,6 +8088,7 @@ var ROLLOUT_FILE_NAME = new RegExp(
 );
 
 export {
+  require_dist,
   SessionReadError,
   ClaudeCodeSession,
   ClaudeCodeSubagent,

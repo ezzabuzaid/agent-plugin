@@ -7,8 +7,57 @@ import {
   ClaudeCodeAdapter,
   ClaudeCodeSession,
   ClaudeCodeSubagent,
-  SessionReadError
-} from "./chunk-GSEBAQ72.mjs";
+  SessionReadError,
+  require_dist
+} from "./chunk-76C7RJJP.mjs";
+import {
+  __toESM
+} from "./chunk-66BOEFZ3.mjs";
+
+// rules/verification.ts
+import { execFile } from "node:child_process";
+import { readFile, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join as join2, resolve } from "node:path";
+import { promisify } from "node:util";
+var import_yaml = __toESM(require_dist(), 1);
+
+// rules/shell.ts
+var HEREDOC_BODY = /<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
+var QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
+var QUOTE_SLOT = /\0(\d+)\0/g;
+var SHELL_DASH_C = /\b(?:ba|z)?sh\s+-\w*c\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')/g;
+var COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
+var LEAD = String.raw`^[\s({]*(?:\w+=\S*\s+)*${COMMAND_WRAPPERS}`;
+var GIT_OPTIONS = String.raw`(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*`;
+var GIT_COMMIT_OR_PUSH = new RegExp(
+  String.raw`${LEAD}git${GIT_OPTIONS}\s+(?:commit|push)\b`
+);
+var GIT_PUSH = new RegExp(
+  String.raw`${LEAD}git${GIT_OPTIONS}\s+push\b`
+);
+function shellSegments(command) {
+  const code = command.replaceAll(HEREDOC_BODY, "<<$3");
+  const inner = [...code.matchAll(SHELL_DASH_C)].flatMap(
+    ([, doubleQuoted, singleQuoted]) => shellSegments(
+      singleQuoted ?? (doubleQuoted ?? "").replaceAll(/\\(["\\$`])/g, "$1")
+    )
+  );
+  const quoted = [];
+  const slotted = code.replaceAll(
+    QUOTED,
+    (text) => `\0${quoted.push(text.slice(1, -1)) - 1}\0`
+  );
+  return [
+    ...inner,
+    ...slotted.split(/&&|\|\||[;|&\n]/).map((segment) => ({
+      code: segment.replaceAll(QUOTE_SLOT, "''"),
+      words: segment.trim().split(/\s+/).filter(Boolean).map(
+        (word) => word.replaceAll(QUOTE_SLOT, (_, slot) => quoted[+slot] ?? "")
+      )
+    }))
+  ];
+}
 
 // rules/transcript.ts
 import { join } from "node:path";
@@ -99,6 +148,87 @@ async function finalAssistantText(input) {
   }
   return prose(last);
 }
+var run = promisify(execFile);
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
+}
+function directoryOf(word, from) {
+  if (word === void 0 || word === "~") return homedir();
+  const path = word.startsWith("~/") ? join2(homedir(), word.slice(2)) : word;
+  if (isAbsolute(path)) return path;
+  return from === void 0 ? void 0 : resolve(from, path);
+}
+function gitDirectory(words, from) {
+  let directory = from;
+  for (let at = words.indexOf("git") + 1; words[at]?.startsWith("-"); at++) {
+    if (words[at] === "-C") directory = directoryOf(words[++at], directory);
+    else if (words[at] === "-c") at++;
+  }
+  return directory;
+}
+var isCd = (words) => words[0]?.replace(/^[({]+/, "") === "cd";
+function pushDirectories(segments, cwd) {
+  let directory = cwd;
+  const pushed = [];
+  for (const { code, words } of segments) {
+    if (GIT_PUSH.test(code)) {
+      const at = gitDirectory(words, directory);
+      if (at !== void 0) pushed.push(at);
+    } else if (isCd(words) && words[1] !== "-") {
+      directory = directoryOf(words[1], directory);
+    }
+  }
+  return pushed;
+}
+async function topLevel(directory) {
+  try {
+    const { stdout } = await run("git", [
+      "-C",
+      directory,
+      "rev-parse",
+      "--show-toplevel"
+    ]);
+    return stdout.trim();
+  } catch (error) {
+    if (errorCode(error) === 128 || errorCode(error) === "ENOENT")
+      return void 0;
+    throw error;
+  }
+}
+function triggersOnPush(on) {
+  if (on === "push") return true;
+  if (Array.isArray(on)) return on.includes("push");
+  return typeof on === "object" && on !== null && "push" in on;
+}
+async function hasPushWorkflow(repo) {
+  const folder = join2(repo, ".github", "workflows");
+  let files;
+  try {
+    files = await readdir(folder);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR")
+      return false;
+    throw error;
+  }
+  for (const file of files.filter((name) => /\.ya?ml$/.test(name))) {
+    const document = (0, import_yaml.parseDocument)(await readFile(join2(folder, file), "utf8"));
+    if (document.errors.length > 0) continue;
+    const workflow = document.toJS();
+    if (typeof workflow === "object" && workflow !== null && "on" in workflow && triggersOnPush(workflow.on))
+      return true;
+  }
+  return false;
+}
+async function pushesRepoWithRuns(input) {
+  const command = input.tool_input?.command;
+  if (input.tool_name !== "Bash" || typeof command !== "string") return false;
+  const cwd = typeof input.cwd === "string" ? input.cwd : void 0;
+  for (const directory of pushDirectories(shellSegments(command), cwd)) {
+    const repo = await topLevel(directory);
+    if (repo !== void 0 && await hasPushWorkflow(repo)) return true;
+  }
+  return false;
+}
 var verificationRules = [
   {
     id: "live-verify-before-unverified",
@@ -110,6 +240,15 @@ var verificationRules = [
       "- Run the live check now: widen the probe to the full history instead of a sample window, create real objects in the real app (then delete them and confirm with a fresh read), and use earlier evidence that the data exists.",
       '- Leave it unverified only when the environment genuinely cannot produce it. Then name the exact blocker (missing permission, credential, account, hardware, or a user action) and what the user must do to unblock it. "I did not check" is not a blocker.'
     ].join("\n")
+  },
+  {
+    // #7415: a pushed Release run finished "success" with nothing published,
+    // and no one watched it.
+    id: "watch-pushed-runs",
+    target: "tool-result",
+    events: ["PostToolUse"],
+    when: pushesRepoWithRuns,
+    message: "This push started the repo's GitHub runs. Before anything else, arm one bounded background watch on the runs of the pushed commit (`gh run list -R <owner/repo> --commit <sha>`, then `gh run watch <id> -R <owner/repo> --exit-status`). For a Release run, check what it published (`npm view <package> version`, or its log's 'No changes were detected'), not only its conclusion."
   }
 ];
 var verificationGuards = [
@@ -132,6 +271,8 @@ var verificationGuards = [
 ];
 
 export {
+  GIT_COMMIT_OR_PUSH,
+  shellSegments,
   transcriptSteps,
   claudeCode,
   prose,

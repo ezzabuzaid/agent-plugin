@@ -1,19 +1,21 @@
 // Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  GIT_COMMIT_OR_PUSH,
   claudeCode,
   finalAssistantText,
+  shellSegments,
   transcriptSteps
-} from "./chunk-OQHO34GW.mjs";
+} from "./chunk-CQFTLLHZ.mjs";
 import {
   RELAYED_PROMPT,
   asksAQuestion
-} from "./chunk-EFD5S43J.mjs";
+} from "./chunk-HNCP44UC.mjs";
 import "./chunk-4XOMYMQU.mjs";
-import "./chunk-RGYLUK5V.mjs";
+import "./chunk-AWIOBZBL.mjs";
 import {
   ClaudeCodeSession
-} from "./chunk-GSEBAQ72.mjs";
+} from "./chunk-76C7RJJP.mjs";
 import "./chunk-66BOEFZ3.mjs";
 
 // rules/stop.ts
@@ -148,22 +150,10 @@ function isHousekeepingSweep(call) {
 function bashCommand(call) {
   return call.function_name === "Bash" ? stringField(call.arguments, "command") ?? "" : "";
 }
-var HEREDOC_BODY = /<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
-var QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
-var SHELL_DASH_C = /\b(?:ba|z)?sh\s+-\w*c\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')/g;
-var COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
-var GIT_COMMIT_OR_PUSH_COMMAND = new RegExp(
-  String.raw`^[\s({]*(?:\w+=\S*\s+)*${COMMAND_WRAPPERS}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:commit|push)\b`
-);
 function runsGitCommitOrPush(command) {
-  const code = command.replaceAll(HEREDOC_BODY, "<<$3");
-  for (const [, doubleQuoted, singleQuoted] of code.matchAll(SHELL_DASH_C)) {
-    if (runsGitCommitOrPush(
-      singleQuoted ?? (doubleQuoted ?? "").replaceAll(/\\(["\\$`])/g, "$1")
-    ))
-      return true;
-  }
-  return code.replaceAll(QUOTED, "''").split(/&&|\|\||[;|&\n]/).some((segment) => GIT_COMMIT_OR_PUSH_COMMAND.test(segment));
+  return shellSegments(command).some(
+    ({ code }) => GIT_COMMIT_OR_PUSH.test(code)
+  );
 }
 function changesTasks(call) {
   if (call.function_name === "Agent" || call.function_name === "Monitor" || call.function_name === "TaskStop")

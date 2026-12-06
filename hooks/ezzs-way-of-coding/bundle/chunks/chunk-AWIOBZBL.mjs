@@ -3,7 +3,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSession
-} from "./chunk-GSEBAQ72.mjs";
+} from "./chunk-76C7RJJP.mjs";
 
 // ../../node_modules/@deepagents/experimental/dist/coding-agent-reminders/index.js
 async function evaluateReminderHook(input, config) {

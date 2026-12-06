@@ -3,7 +3,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   contentPattern,
   not
-} from "./chunk-RGYLUK5V.mjs";
+} from "./chunk-AWIOBZBL.mjs";
 
 // rules/intent.ts
 var RELAYED_PROMPT = /^(?:Another Claude session sent a message:\n)?<(?:agent-message|cross-session-message) |^<task-notification>\n|^(?:Your claude\.ai usage limit has reset|Your claude\.ai usage is available again before the usage-limit reset|You can continue now)\. Continue the task you were working on when the (?:usage )?limit was reached;/;

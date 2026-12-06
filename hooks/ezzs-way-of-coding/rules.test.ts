@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { inspect } from 'node:util';
+import { inspect, promisify } from 'node:util';
 
 import {
   type ClaudeHookInput,
@@ -3953,4 +3953,94 @@ test('the bundle runs alone, with no node_modules, and denies a 200-character As
     stderr: '',
     code: 0,
   });
+});
+
+const PUSH_WORKFLOW = 'on:\n  push:\n    branches: [main]\njobs: {}\n';
+
+async function gitRepo(path: string, workflow?: string) {
+  await promisify(execFile)('git', ['init', '-q', path]);
+  if (workflow === undefined) return;
+  await mkdir(join(path, '.github', 'workflows'), { recursive: true });
+  await writeFile(join(path, '.github', 'workflows', 'release.yml'), workflow);
+}
+
+async function pushReminder(command: string, cwd: string) {
+  const output = await evaluateReminderHook(
+    {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      cwd,
+      tool_input: { command },
+      tool_response: { stdout: '', stderr: '', interrupted: false },
+    },
+    ezzsWayOfCodingConfig,
+  );
+  return output?.hookSpecificOutput?.additionalContext ?? '';
+}
+
+test('watch-pushed-runs fires after a git push to a repo with a push-triggered workflow', async (t) => {
+  const cases: [name: string, command: string, cwd: string][] = [
+    ['in the cwd', 'git push', 'repo'],
+    ['from a folder inside the repo', 'git push origin main', 'repo/src'],
+    ['with git -C', 'git -C repo push', '.'],
+    ['after a cd', 'cd repo && git push', '.'],
+    ['inside a timeout', 'cd "repo" && gtimeout -k 30 120 git push', '.'],
+  ];
+
+  await test.each(cases, ([name, command, cwd]) =>
+    t.test(name, async () => {
+      await using folder = await new TemporaryFiles().directory(
+        'ezzs-way-of-coding-push-',
+      );
+      await gitRepo(join(folder.path, 'repo'), PUSH_WORKFLOW);
+      await mkdir(join(folder.path, 'repo', 'src'));
+
+      const context = await pushReminder(command, join(folder.path, cwd));
+
+      assert.match(context, /\[tool-result:watch-pushed-runs\]/);
+      assert.match(context, /gh run watch <id> -R <owner\/repo> --exit-status/);
+    }),
+  );
+});
+
+test('watch-pushed-runs stays quiet when the push starts no run', async (t) => {
+  const cases: [name: string, command: string, workflow: string | undefined][] =
+    [
+      ['a repo with no workflow', 'git push', undefined],
+      [
+        'a workflow without push',
+        'git push',
+        'on:\n  pull_request:\njobs: {}\n',
+      ],
+      ['a command with no push', 'git status', PUSH_WORKFLOW],
+      ['a push only quoted', 'echo "git push"', PUSH_WORKFLOW],
+    ];
+
+  await test.each(cases, ([name, command, workflow]) =>
+    t.test(name, async () => {
+      await using folder = await new TemporaryFiles().directory(
+        'ezzs-way-of-coding-push-',
+      );
+      await gitRepo(folder.path, workflow);
+
+      const context = await pushReminder(command, folder.path);
+
+      assert.doesNotMatch(context, /\[tool-result:watch-pushed-runs\]/);
+    }),
+  );
+});
+
+test('watch-pushed-runs watches the repo the push went to, not the cwd', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-push-',
+  );
+  await gitRepo(join(folder.path, 'with-runs'), PUSH_WORKFLOW);
+  await gitRepo(join(folder.path, 'quiet'));
+
+  const context = await pushReminder(
+    'git -C ../quiet push',
+    join(folder.path, 'with-runs'),
+  );
+
+  assert.doesNotMatch(context, /\[tool-result:watch-pushed-runs\]/);
 });

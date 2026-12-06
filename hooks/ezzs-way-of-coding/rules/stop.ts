@@ -9,6 +9,7 @@ import {
 } from '@deepagents/trajectory';
 
 import { RELAYED_PROMPT, asksAQuestion } from './intent.ts';
+import { GIT_COMMIT_OR_PUSH, shellSegments } from './shell.ts';
 import { claudeCode, transcriptSteps } from './transcript.ts';
 import { finalAssistantText } from './verification.ts';
 
@@ -191,42 +192,12 @@ function bashCommand(call: ToolCall): string {
     : '';
 }
 
-// A heredoc body, up to its delimiter line (or the end, when it has none); the
-// rest of the line that opens it stays, since it is still shell code.
-const HEREDOC_BODY =
-  /<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
-const QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
-// The code a shell runs from its -c argument: `timeout 900 bash -c "git add … && git commit …"`.
-const SHELL_DASH_C =
-  /\b(?:ba|z)?sh\s+-\w*c\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')/g;
-// Commands and shell keywords that run the command after them: timeout 1500,
-// gtimeout -s KILL 900, caffeinate -dimsu, nohup, time, env, sudo, exec, if, then, do.
-const COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
-// A command segment that runs git commit or git push, after optional variable
-// assignments, wrappers and git's own options (-C <dir>, -c <key=value>, --no-pager).
-const GIT_COMMIT_OR_PUSH_COMMAND = new RegExp(
-  String.raw`^[\s({]*(?:\w+=\S*\s+)*${COMMAND_WRAPPERS}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:commit|push)\b`,
-);
-
-// The command runs git commit or git push where a command starts: at its start
-// or after &&, ||, ;, |, & or a new line, also inside a shell's -c argument.
-// Words in a heredoc body, in another quoted string or in another command's
-// arguments are not a commit (the blind judge, 2026-11-26: a python heredoc and
-// a backlog description).
+// The command runs git commit or git push where a command starts, also inside
+// a shell's -c argument (shellSegments).
 function runsGitCommitOrPush(command: string): boolean {
-  const code = command.replaceAll(HEREDOC_BODY, '<<$3');
-  for (const [, doubleQuoted, singleQuoted] of code.matchAll(SHELL_DASH_C)) {
-    if (
-      runsGitCommitOrPush(
-        singleQuoted ?? (doubleQuoted ?? '').replaceAll(/\\(["\\$`])/g, '$1'),
-      )
-    )
-      return true;
-  }
-  return code
-    .replaceAll(QUOTED, "''")
-    .split(/&&|\|\||[;|&\n]/)
-    .some((segment) => GIT_COMMIT_OR_PUSH_COMMAND.test(segment));
+  return shellSegments(command).some(({ code }) =>
+    GIT_COMMIT_OR_PUSH.test(code),
+  );
 }
 
 // A launch or a stop of background work changes the task set the session owns.
