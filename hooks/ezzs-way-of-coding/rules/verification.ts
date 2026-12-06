@@ -160,13 +160,44 @@ async function hasPushWorkflow(repo: string): Promise<boolean> {
   return false;
 }
 
+// A repo opts out by its own committed settings, as the compile guard's
+// SHARED_CHECKOUT opts in: `"env": { "UNWATCHED_PUSH_RUNS": "1" }` in
+// <top level>/.claude/settings.json. A missing or unparsable file is no opt-out.
+async function unwatchedPushRuns(repo: string): Promise<boolean> {
+  let text: string;
+  try {
+    text = await readFile(join(repo, '.claude', 'settings.json'), 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT' || errorCode(error) === 'ENOTDIR')
+      return false;
+    throw error;
+  }
+  let settings: unknown;
+  try {
+    settings = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  return (
+    typeof settings === 'object' &&
+    settings !== null &&
+    'env' in settings &&
+    typeof settings.env === 'object' &&
+    settings.env !== null &&
+    'UNWATCHED_PUSH_RUNS' in settings.env &&
+    settings.env.UNWATCHED_PUSH_RUNS === '1'
+  );
+}
+
 async function pushesRepoWithRuns(input: ClaudeHookInput): Promise<boolean> {
   const command = input.tool_input?.command;
   if (input.tool_name !== 'Bash' || typeof command !== 'string') return false;
   const cwd = typeof input.cwd === 'string' ? input.cwd : undefined;
   for (const directory of pushDirectories(shellSegments(command), cwd)) {
     const repo = await topLevel(directory);
-    if (repo !== undefined && (await hasPushWorkflow(repo))) return true;
+    if (repo === undefined || (await unwatchedPushRuns(repo))) continue;
+    if (await hasPushWorkflow(repo)) return true;
   }
   return false;
 }
@@ -186,7 +217,8 @@ export const verificationRules: ReminderRule[] = [
   },
   {
     // #7415: a pushed Release run finished "success" with nothing published,
-    // and no one watched it.
+    // and no one watched it. A repo whose committed settings set
+    // UNWATCHED_PUSH_RUNS=1 (text2sql, Ezz 2026-11-30) is never watched.
     id: 'watch-pushed-runs',
     target: 'tool-result',
     events: ['PostToolUse'],

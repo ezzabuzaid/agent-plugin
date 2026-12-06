@@ -42,10 +42,10 @@ var [
   load("memory.ts", () => import("./memory-V77ZUPTS.mjs")),
   load("records.ts", () => import("./records-ZDI3TDUN.mjs")),
   load("scope.ts", () => import("./scope-T44F2JWP.mjs")),
-  load("stop.ts", () => import("./stop-LECS2JUP.mjs")),
+  load("stop.ts", () => import("./stop-VKJKQUXM.mjs")),
   load("subagents.ts", () => import("./subagents-MCT6C5QN.mjs")),
   load("testing.ts", () => import("./testing-DH7NWH2W.mjs")),
-  load("verification.ts", () => import("./verification-U35Q5VOJ.mjs"))
+  load("verification.ts", () => import("./verification-NEONDTPP.mjs"))
 ]);
 var reminderRules = [
   ...defaults?.defaultsRules ?? [],

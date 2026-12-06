@@ -5,7 +5,7 @@ import {
   prose,
   verificationGuards,
   verificationRules
-} from "./chunk-CQFTLLHZ.mjs";
+} from "./chunk-ZX7GAS2L.mjs";
 import "./chunk-4XOMYMQU.mjs";
 import "./chunk-76C7RJJP.mjs";
 import "./chunk-66BOEFZ3.mjs";

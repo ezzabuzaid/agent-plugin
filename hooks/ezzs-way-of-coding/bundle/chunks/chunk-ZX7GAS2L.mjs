@@ -219,13 +219,32 @@ async function hasPushWorkflow(repo) {
   }
   return false;
 }
+async function unwatchedPushRuns(repo) {
+  let text;
+  try {
+    text = await readFile(join2(repo, ".claude", "settings.json"), "utf8");
+  } catch (error) {
+    if (errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR")
+      return false;
+    throw error;
+  }
+  let settings;
+  try {
+    settings = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  return typeof settings === "object" && settings !== null && "env" in settings && typeof settings.env === "object" && settings.env !== null && "UNWATCHED_PUSH_RUNS" in settings.env && settings.env.UNWATCHED_PUSH_RUNS === "1";
+}
 async function pushesRepoWithRuns(input) {
   const command = input.tool_input?.command;
   if (input.tool_name !== "Bash" || typeof command !== "string") return false;
   const cwd = typeof input.cwd === "string" ? input.cwd : void 0;
   for (const directory of pushDirectories(shellSegments(command), cwd)) {
     const repo = await topLevel(directory);
-    if (repo !== void 0 && await hasPushWorkflow(repo)) return true;
+    if (repo === void 0 || await unwatchedPushRuns(repo)) continue;
+    if (await hasPushWorkflow(repo)) return true;
   }
   return false;
 }
@@ -243,7 +262,8 @@ var verificationRules = [
   },
   {
     // #7415: a pushed Release run finished "success" with nothing published,
-    // and no one watched it.
+    // and no one watched it. A repo whose committed settings set
+    // UNWATCHED_PUSH_RUNS=1 (text2sql, Ezz 2026-11-30) is never watched.
     id: "watch-pushed-runs",
     target: "tool-result",
     events: ["PostToolUse"],

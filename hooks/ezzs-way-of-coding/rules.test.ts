@@ -4030,6 +4030,45 @@ test('watch-pushed-runs stays quiet when the push starts no run', async (t) => {
   );
 });
 
+test('watch-pushed-runs stays quiet for a repo whose committed settings set UNWATCHED_PUSH_RUNS=1', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'ezzs-way-of-coding-push-',
+  );
+  await gitRepo(folder.path, PUSH_WORKFLOW);
+  await mkdir(join(folder.path, '.claude'));
+  await writeFile(
+    join(folder.path, '.claude', 'settings.json'),
+    JSON.stringify({ env: { UNWATCHED_PUSH_RUNS: '1' } }),
+  );
+
+  const context = await pushReminder('git push', folder.path);
+
+  assert.doesNotMatch(context, /\[tool-result:watch-pushed-runs\]/);
+});
+
+test('watch-pushed-runs still fires when the committed settings do not opt out', async (t) => {
+  const cases: [name: string, settings: string][] = [
+    ['UNWATCHED_PUSH_RUNS set to 0', '{"env":{"UNWATCHED_PUSH_RUNS":"0"}}'],
+    ['no UNWATCHED_PUSH_RUNS key', '{"env":{"SHARED_CHECKOUT":"1"}}'],
+    ['an unparsable file', '{"env":'],
+  ];
+
+  await test.each(cases, ([name, settings]) =>
+    t.test(name, async () => {
+      await using folder = await new TemporaryFiles().directory(
+        'ezzs-way-of-coding-push-',
+      );
+      await gitRepo(folder.path, PUSH_WORKFLOW);
+      await mkdir(join(folder.path, '.claude'));
+      await writeFile(join(folder.path, '.claude', 'settings.json'), settings);
+
+      const context = await pushReminder('git push', folder.path);
+
+      assert.match(context, /\[tool-result:watch-pushed-runs\]/);
+    }),
+  );
+});
+
 test('watch-pushed-runs watches the repo the push went to, not the cwd', async () => {
   await using folder = await new TemporaryFiles().directory(
     'ezzs-way-of-coding-push-',

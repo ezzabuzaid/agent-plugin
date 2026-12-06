@@ -47,6 +47,12 @@ installed versions, then take the newest stable release and fix what it breaks
 (Ezz's ruling of 2026-11-27; it said "the smallest viable safe upgrade lane"
 before).
 
+`watch-pushed-runs` fires after a `git push` into a repo with a workflow that
+runs on push (#7415). A repo opts out in its own committed
+`.claude/settings.json` with `"env": { "UNWATCHED_PUSH_RUNS": "1" }`, as the
+compile guard's `SHARED_CHECKOUT` opts in: Ezz never watches text2sql's runs
+after a push (2026-11-30).
+
 ```sh
 printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"Build a custom executor."}' \
   | node bundle/hook.mjs
