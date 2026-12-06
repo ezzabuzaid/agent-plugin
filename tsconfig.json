@@ -50,9 +50,6 @@
     },
     {
       "path": "./coding/subagents"
-    },
-    {
-      "path": "./tools/claude-repo-move"
     }
   ]
 }
