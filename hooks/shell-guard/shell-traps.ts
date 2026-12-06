@@ -282,7 +282,8 @@ function segmentEnd(text: string, { at, edges }: Contexts, i: number): number {
   return j;
 }
 
-// sed here is BSD. A wrapper may run it locally; `ssh host sed` runs it elsewhere.
+// One rule on every OS (Ezz, 2026-12-06, #7382): only a suffix attached to -i reads the
+// same in GNU and BSD sed. A wrapper may run sed locally; `ssh host sed` runs it elsewhere.
 const SED_WRAPPERS = new Set([
   'sudo',
   'env',
@@ -308,7 +309,7 @@ function sedInPlace(command: string): string | null {
   const { text } = parseHeredocs(command);
   const ctx = contexts(text);
   const reason =
-    "Blocked: sed here is BSD, and -i takes the next word as the backup suffix, so the script is lost. Write `sed -i '' 's/a/b/' file` (or `-i.bak`). A remote Linux host still takes GNU form inside the quoted ssh command.";
+    "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
   for (const match of text.matchAll(
     /(?:^|[^\w./-])((?:\/usr\/bin\/)?sed)(?=\s)/g,
   )) {
@@ -337,27 +338,8 @@ function sedInPlace(command: string): string | null {
       }
       if (word.startsWith('--in-place')) return reason;
       if (!word.startsWith('-')) break;
-      if (/^-[A-Za-z]*i(?:''|"")$/.test(word)) return reason; // -i'' is -i: zsh drops the empty quotes
-      if (!/^-[A-Za-z]*i$/.test(word)) continue;
-      const next = words[k + 1];
-      if (next === undefined || next === "''" || next === '""') return null;
-      if (next.startsWith('-')) return reason; // -i -e makes a backup named file-e
-      const bare = !/^['"]/.test(next);
-      if (
-        bare &&
-        !/[/;\s]/.test(next) &&
-        !/^\d/.test(next) &&
-        !/^\$\w*[a-z]$/.test(next) &&
-        !next.startsWith('$')
-      )
-        return null; // a suffix: -i .bak
-      if (
-        /^["']?\$\{?\w+\}?["']?$/.test(next) &&
-        words[k + 2] &&
-        /^['"].*[/]/.test(words[k + 2]!)
-      )
-        return null; // a variable suffix, then the script
-      return reason;
+      // -i'' is -i: zsh drops the empty quotes
+      if (/^-[A-Za-dg-z]*i(?:''|"")*$/.test(word)) return reason;
     }
   }
   return null;

@@ -357,25 +357,39 @@ test('denies PIPESTATUS where zsh expands it, and allows it where bash does', ()
   assertAllowed('grep PIPESTATUS file');
 });
 
-test('denies BSD sed -i with no suffix argument, and allows it with one or on another host', () => {
-  const suffix =
-    /sed here is BSD, and -i takes the next word as the backup suffix/;
-  assertDenied(`sed -i 's/a/b/' f`, suffix);
-  assertDenied(`sed -Ei 's/a/b/' f`, suffix);
-  assertDenied(`sed -i -e 's/a/b/' f`, suffix);
-  assertDenied(`sed -i'' 's/a/b/' f`, suffix);
-  assertDenied(`find . -name x -exec sed -i 's/a/b/' {} +`, suffix);
-  assertDenied(`x=$(sed -i 's|a)|b|' f)`, suffix);
-  assertDenied(`sed --in-place 's/a/b/' f`, suffix);
-  assertDenied(`sed -e p -i 's/a/b/' f`, suffix);
-  assertAllowed(`sed -i '' 's/a/b/' f`);
-  assertAllowed(`sed -i.bak 's/a/b/' f`);
-  assertAllowed(`sed -i .bak 's/a/b/' f`);
+// #7382: one rule on every OS. Only a suffix attached to -i reads the same in GNU and BSD sed.
+const SED_IN_PLACE = `Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write ${BT}sed -i.bak 's/a/b/' file && rm file.bak${BT}, which both read the same way, or edit the file with the Edit tool.`;
+
+test('denies every sed -i form that GNU and BSD sed read differently', () => {
+  const portable = new RegExp(RegExp.escape(SED_IN_PLACE));
+  assertDenied(`sed -i 's/a/b/' f`, portable);
+  assertDenied(`sed -i "/x/d" f`, portable);
+  assertDenied(`sed -Ei 's/a/b/' f`, portable);
+  assertDenied(`sed -i -e 's/a/b/' f`, portable);
+  assertDenied(`sed -i '' 's/a/b/' f`, portable);
+  assertDenied(`sed -i "" 's/a/b/' f`, portable);
+  assertDenied(`sed -i'' 's/a/b/' f`, portable);
+  assertDenied(`sed -i"" 's/a/b/' f`, portable);
+  assertDenied(`sed -i .bak 's/a/b/' f`, portable);
+  assertDenied(`sed -i "$SFX" 's/a/b/' dir/f`, portable);
+  assertDenied(`sed --in-place 's/a/b/' f`, portable);
+  assertDenied(`sed --in-place=.bak 's/a/b/' f`, portable);
+  assertDenied(`sed -e p -i 's/a/b/' f`, portable);
+  assertDenied(`find . -name x -exec sed -i 's/a/b/' {} +`, portable);
+  assertDenied(`x=$(sed -i 's|a)|b|' f)`, portable);
+  assertDenied(`sudo sed -i 's/a/b/' f`, portable);
+  assertDenied(`cat <<EOF\nx\nEOF\nsed -i 's/a/b/' f`, portable);
+});
+
+test('allows sed -i with an attached suffix, sed without -i, and sed on another host', () => {
+  assertAllowed(`sed -i.bak 's/a/b/' f && rm f.bak`);
+  assertAllowed(`sed -Ei.orig 's/a+/b/' f`);
+  assertAllowed(`sed -i.bak -e 's/a/b/' -e 's/c/d/' f`);
+  assertAllowed(`find . -name x -exec sed -i.bak 's/a/b/' {} +`);
   assertAllowed(`ssh host "sed -i 's/a/b/' f"`);
   assertAllowed(`ssh host sed -i 's/a/b/' f`);
   assertAllowed(`sed -n 's/-i/x/p' f`);
   assertAllowed(`sed -e 's/-i/x/' f`);
-  assertAllowed(`sed -i "$SFX" 's/a/b/' dir/f`);
   assertAllowed(`find . -name sed -i 's/a/b/'`);
 });
 
@@ -984,7 +998,7 @@ test('denies a cp or mv of a tracked file onto a .bak, .orig or .keep name, howe
   assertDenied('cp -p task.ts /tmp/x.ts.orig', BACKUP_OF_TRACKED, { cwd });
   assertDenied('mv task.ts task.ts.keep', BACKUP_OF_TRACKED, { cwd });
   assertDenied(
-    'S=/tmp/s; cp task.ts $S/x.bak && sed -i "" "s/a/b/" task.ts',
+    'S=/tmp/s; cp task.ts $S/x.bak && sed -i.bak "s/a/b/" task.ts',
     BACKUP_OF_TRACKED,
     { cwd },
   );
