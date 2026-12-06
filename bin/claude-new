@@ -1,2 +1,0 @@
-#!/bin/sh
-CLAUDE_CONFIG_DIR="/Users/ezzabuzaid/.config/claude/second" exec "/Users/ezzabuzaid/.local/bin/claude" "$@"
