@@ -30,7 +30,7 @@ name: Update docs
 schedule: |
   DTSTART;TZID=Asia/Amman:20261117T100000
   RRULE:FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0
-cwd: /Users/ezzabuzaid/Desktop/experiments/mutex
+cwd: /Users/ezzabuzaid/Desktop/experiments/zukhruf
 status: active
 effort: medium
 timeout: PT75M

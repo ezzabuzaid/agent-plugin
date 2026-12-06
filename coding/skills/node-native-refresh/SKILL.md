@@ -174,7 +174,7 @@ Rules:
   open a few hits. Hundreds of hits, or hits that are not the idiom, mean the
   seed is too broad.
 - **Lint rows** pin the ESLint version `@zukhruf/eslint` resolves (10.12.0 on
-  2026-11-06; read it from `~/Desktop/experiments/mutex`) and a plugin version
+  2026-11-06; read it from `~/Desktop/experiments/zukhruf`) and a plugin version
   that runs on it. The probe proves the pair works.
 - **A lint row says one thing about its rule:** `on` (the config that turns the
   rule on), `failed` (why the rule failed on real code), `off` (why the rule is
