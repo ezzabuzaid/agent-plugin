@@ -450,6 +450,16 @@ var briefLine = (brief, label) => brief.match(
     "m"
   )
 )?.[1];
+var withoutNotes = (value) => value.replace(/\([^)]*\)/g, "");
+async function repoFolder(repo) {
+  try {
+    return await realpath(`${repo}${sep}`);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return void 0;
+    throw error;
+  }
+}
 async function scopeOf(input) {
   const brief = (await subagentSteps(input))?.find(
     (step) => step.source === "user"
@@ -459,11 +469,14 @@ async function scopeOf(input) {
   if (value === void 0) return { kind: "anywhere" };
   const line = `Touch only: ${value}`;
   const unquote = (path) => expandHome(path.trim().replaceAll("`", ""));
-  const entries = value.replace(/\([^)]*\)/g, "").split(",").map(unquote).filter(Boolean);
-  const repo = unquote(briefLine(brief, "Repo") ?? "");
+  const entries = withoutNotes(value).split(",").map(unquote).filter(Boolean);
+  const repoValue = briefLine(brief, "Repo") ?? "";
+  const repo = unquote(withoutNotes(repoValue));
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
     return { kind: "no-repo", line };
-  const root = isAbsolute(repo) ? await canonical(repo) : repo;
+  const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
+  if (root === void 0)
+    return { kind: "missing-repo", repoLine: `Repo: ${repoValue}` };
   return {
     kind: "listed",
     line,
@@ -475,6 +488,16 @@ async function scopeOf(input) {
       })
     )
   };
+}
+function refusalOf(scope, input, path) {
+  switch (scope.kind) {
+    case "no-repo":
+      return `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
+    case "missing-repo":
+      return `${AGENT} cannot place ${path}: the brief's \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
+    case "listed":
+      return `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+  }
 }
 var touches = (path, entry) => /[*?[{]/.test(entry) ? matchesGlob(path, entry) : inside(path, entry);
 var handback = handbackRules({
@@ -557,10 +580,7 @@ var implementerGuards = [
           continue;
         if (!await committable(path) && !checkouts.some((root) => inside(root, path)))
           continue;
-        return refuse(
-          input,
-          scope.kind === "no-repo" ? `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.` : `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`
-        );
+        return refuse(input, refusalOf(scope, input, path));
       }
       return false;
     },

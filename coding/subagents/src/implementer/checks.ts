@@ -603,11 +603,29 @@ const briefLine = (brief: string, label: string) =>
   )?.[1];
 
 // Where the brief lets the implementer write: anywhere (no Touch only line),
-// the line's paths, or nowhere it can tell (relative paths and no Repo line).
+// the line's paths, or nowhere it can tell (relative paths and no Repo line,
+// or a Repo that names no folder).
 type Scope =
   | { kind: 'anywhere' }
   | { kind: 'listed'; line: string; repo?: string; paths: string[] }
-  | { kind: 'no-repo'; line: string };
+  | { kind: 'no-repo'; line: string }
+  | { kind: 'missing-repo'; repoLine: string };
+
+// A parenthetical is a note on a brief value, not part of it:
+// `docs (not notes.md)`, `~/repo (shared checkout, on main)`.
+const withoutNotes = (value: string) => value.replace(/\([^)]*\)/g, '');
+
+// The Repo folder with its symlinks resolved, or undefined when it names no
+// folder: the trailing separator makes realpath fail on a file too.
+async function repoFolder(repo: string): Promise<string | undefined> {
+  try {
+    return await realpath(`${repo}${sep}`);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw error;
+  }
+}
 
 async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   const brief = (await subagentSteps(input))?.find(
@@ -618,18 +636,16 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   if (value === undefined) return { kind: 'anywhere' };
   const line = `Touch only: ${value}`;
   const unquote = (path: string) => expandHome(path.trim().replaceAll('`', ''));
-  // A parenthetical is a note on the paths, not a path: `docs (not notes.md)`.
-  const entries = value
-    .replace(/\([^)]*\)/g, '')
-    .split(',')
-    .map(unquote)
-    .filter(Boolean);
-  const repo = unquote(briefLine(brief, 'Repo') ?? '');
+  const entries = withoutNotes(value).split(',').map(unquote).filter(Boolean);
+  const repoValue = briefLine(brief, 'Repo') ?? '';
+  const repo = unquote(withoutNotes(repoValue));
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
     return { kind: 'no-repo', line };
   // Compared with each target's canonical path, so the entries are too: a
   // glob below the canonical Repo, a file or folder canonical as it is.
-  const root = isAbsolute(repo) ? await canonical(repo) : repo;
+  const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
+  if (root === undefined)
+    return { kind: 'missing-repo', repoLine: `Repo: ${repoValue}` };
   return {
     kind: 'listed',
     line,
@@ -641,6 +657,22 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
       }),
     ),
   };
+}
+
+// Why a write outside the brief's scope is refused, for each scope that holds one.
+function refusalOf(
+  scope: Exclude<Scope, { kind: 'anywhere' }>,
+  input: ClaudeHookInput,
+  path: string,
+) {
+  switch (scope.kind) {
+    case 'no-repo':
+      return `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
+    case 'missing-repo':
+      return `${AGENT} cannot place ${path}: the brief's \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
+    case 'listed':
+      return `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+  }
 }
 
 // A Touch only path is a glob when it has glob syntax, else a file or folder.
@@ -748,12 +780,7 @@ export const implementerGuards: GuardRule[] = [
           !checkouts.some((root) => inside(root, path))
         )
           continue;
-        return refuse(
-          input,
-          scope.kind === 'no-repo'
-            ? `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.`
-            : `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`,
-        );
+        return refuse(input, refusalOf(scope, input, path));
       }
       return false;
     },

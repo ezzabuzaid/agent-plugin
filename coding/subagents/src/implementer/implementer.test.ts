@@ -817,6 +817,62 @@ test('a brief with relative Touch only paths and no Repo line refuses the write 
   assert.match(reason(output), /no `Repo:` line/);
 });
 
+test('a note in parentheses on the brief’s Repo line is not part of the Repo path', async (t) => {
+  await test.each(
+    [
+      ['a listed path', 'src/a.ts', 'allow'],
+      ['an unlisted path', 'src/b.ts', 'deny'],
+    ] as const,
+    ([name, path, expected]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo} (shared checkout on main, just fast-forwarded; an untracked ._.env is not yours)\nTouch only: src/a.ts`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        if (expected === 'deny') {
+          assert.equal(decision(output), 'deny');
+          assert.match(reason(output), /`Touch only: src\/a\.ts`/);
+        } else {
+          assert.notEqual(decision(output), 'deny');
+        }
+      }),
+  );
+});
+
+test('a brief whose Repo names no folder refuses the write and quotes the Repo line', async () => {
+  await using folder = await new TemporaryFiles().directory('impl-');
+  const repo = await gitRepo(folder.path);
+  const missing = join(folder.path, 'missing');
+
+  const output = await preTool(
+    'Write',
+    { file_path: join(repo, 'src/a.ts') },
+    {
+      transcript_path: await transcript(
+        folder.path,
+        `Repo: ${missing}\nTouch only: src/a.ts`,
+        [],
+      ),
+      agent_id: 'i1',
+    },
+  );
+
+  assert.equal(decision(output), 'deny');
+  assert.ok(
+    reason(output).includes(`\`Repo: ${missing}\` names no folder`),
+    reason(output),
+  );
+});
+
 test('a brief with no Touch only line lets the implementer write anywhere in the repo', async () => {
   await using folder = await new TemporaryFiles().directory('impl-');
   const repo = await gitRepo(folder.path);
