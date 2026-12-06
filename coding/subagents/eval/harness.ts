@@ -24,7 +24,13 @@
 //   HTTP lacks (probed 2026-12-04: 403 "Request blocked by secret policy"), so a
 //   VM signs in with one pool account's Keychain token through msb --secret;
 // - msb domain rules match an HTTPS host only with --tls-intercept: without it
-//   registry.npmjs.org resolved but the connection was reset (probed 2026-12-05).
+//   registry.npmjs.org resolved but the connection was reset (probed 2026-12-05);
+// - a VM reaches a host model server only by IP: under --net-default deny the rule
+//   allow@host.microsandbox.internal:tcp:<port> got msb's 403 for plain HTTP, while
+//   allow@172.16.0.5:tcp:<port> reached the host's 127.0.0.1 server and the internet
+//   stayed blocked (msb 0.7.16, probed 2026-12-06). The gateway is 172.16.0.5 in a
+//   172.16.0.4/30 and parallel VMs may get other /30s, so the rule is 172.16.0.0/12
+//   on that one port.
 import { execFile } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -178,20 +184,46 @@ async function poolToken(alias: string): Promise<string> {
 // command as its arguments, whose stdout must be claude's alone; `env` for its
 // parameters; `owned` for private volumes removed with the VM (`/work:kind=disk,size=8G`);
 // and `memory` past the 3G default.
-export async function sandboxed(options: {
-  readOnly: string[];
-  writable: string;
-  projects: string;
-  hosts: string[];
-  account: string;
-  args: string[];
-  input: string;
-  wrapper?: string[];
-  env?: Record<string, string>;
-  owned?: string[];
-  memory?: string;
-}): Promise<RunResult> {
+// A run with `endpoint` talks to a local Anthropic-compatible model server on the
+// host instead: no account, token, TLS interception or Anthropic host; the network
+// allows the server's port on the VM gateway and DNS only, and every model alias
+// (the agent files say `model: opus`) resolves to `endpoint.model`.
+export type Endpoint = { baseUrl: string; model: string };
+export async function sandboxed(
+  options: {
+    readOnly: string[];
+    writable: string;
+    projects: string;
+    args: string[];
+    input: string;
+    wrapper?: string[];
+    env?: Record<string, string>;
+    owned?: string[];
+    memory?: string;
+  } & (
+    | { account: string; hosts: string[]; endpoint?: never }
+    | { endpoint: Endpoint; account?: never; hosts?: never }
+  ),
+): Promise<RunResult> {
   await mkdir(options.projects, { recursive: true });
+  const signIn = options.endpoint
+    ? local(options.endpoint)
+    : {
+        guest: {},
+        network: [
+          ...['api.anthropic.com', ...options.hosts].flatMap((host) => [
+            '--net-rule',
+            `allow@${host}:tcp:443`,
+          ]),
+          '--tls-intercept',
+          '--secret',
+          'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+        ],
+        host: {
+          ...process.env,
+          CLAUDE_CODE_OAUTH_TOKEN: await poolToken(options.account),
+        },
+      };
   const pending = run(
     'msb',
     [
@@ -203,10 +235,9 @@ export async function sandboxed(options: {
       '2',
       ...options.readOnly.flatMap((path) => ['-v', `${path}:${path}:ro`]),
       ...(options.owned ?? []).flatMap((spec) => ['--mount-owned', spec]),
-      ...Object.entries(options.env ?? {}).flatMap(([key, value]) => [
-        '-e',
-        `${key}=${value}`,
-      ]),
+      ...Object.entries({ ...options.env, ...signIn.guest }).flatMap(
+        ([key, value]) => ['-e', `${key}=${value}`],
+      ),
       '-v',
       `${options.writable}:${options.writable}`,
       '-v',
@@ -215,13 +246,7 @@ export async function sandboxed(options: {
       options.writable,
       '--net-default',
       'deny',
-      ...['api.anthropic.com', ...options.hosts].flatMap((host) => [
-        '--net-rule',
-        `allow@${host}:tcp:443`,
-      ]),
-      '--tls-intercept',
-      '--secret',
-      'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+      ...signIn.network,
       '--max-duration',
       '40m',
       '--',
@@ -234,16 +259,35 @@ export async function sandboxed(options: {
       '--',
     ],
     {
-      env: {
-        ...process.env,
-        CLAUDE_CODE_OAUTH_TOKEN: await poolToken(options.account),
-      },
+      env: signIn.host,
       maxBuffer: 256 << 20,
       timeout: 45 * 60_000,
     },
   );
   pending.child.stdin?.end(options.input);
   return JSON.parse((await pending).stdout);
+}
+
+// The guest env and network of a run against a host model server (see sandboxed()).
+function local({ baseUrl, model }: Endpoint) {
+  const url = new URL(baseUrl);
+  return {
+    guest: {
+      ANTHROPIC_BASE_URL: baseUrl,
+      ANTHROPIC_API_KEY: 'local',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    },
+    network: [
+      '--net-rule',
+      `allow@172.16.0.0/12:tcp:${url.port || (url.protocol === 'https:' ? '443' : '80')}`,
+      '--net-rule',
+      'allow@dns',
+    ],
+    host: process.env,
+  };
 }
 
 // A named agent's hook refusals, from the run's subagent transcripts: a refused
