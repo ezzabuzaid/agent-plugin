@@ -2,6 +2,7 @@
 import './startup.ts';
 
 import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -32,8 +33,11 @@ Storage:
   ~/.google-tasks/search.sqlite, the OAuth client at ~/.google-tasks/credentials.json
 
 Search by meaning (similar):
-  An OpenRouter API key in OPENROUTER_API_KEY, or in the macOS Keychain:
-  security add-generic-password -s openrouter -a agent-backlog -w <key>
+  An OpenRouter API key in OPENROUTER_API_KEY; or on macOS in the Keychain:
+    security add-generic-password -s openrouter -a agent-backlog -w
+  or on Linux as a systemd credential, the key on stdin:
+    systemd-creds --user encrypt --name=openrouter.agent-backlog - \\
+      ~/.config/credstore.encrypted/openrouter.agent-backlog
 `;
 
 /** The task cache of the google-tasks directory and its search index. */
@@ -48,7 +52,7 @@ async function taskSearch(context: Context): Promise<TaskSearch> {
     directory: context.directory,
     tasks: context.tasks,
     model: openRouterEmbeddingModel(
-      await openRouterApiKey(process.env, process.platform),
+      await openRouterApiKey(process.env, process.platform, homedir()),
     ),
   });
 }

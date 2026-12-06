@@ -20,13 +20,35 @@ unset ANTHROPIC_BASE_URL
 
 # In a repository whose CI writes the shared Nx cache (zukhruf, deepagents, sdk-it, elt), Nx in a
 # command, and in the snapshot of the git pre-push hook, reads the results CI already has. The
-# server URL and its token come from the Keychain service nx-cache-local.
+# server URL and its token come from each OS's own secret store: on macOS the Keychain service
+# nx-cache-local; on Linux the systemd encrypted credentials nx-cache-local.<account> in
+# ~/.config/credstore.encrypted, decrypted by `systemd-creds --user` with the bytes on stdin.
+# A decrypt through the TPM2 takes about 1.3 s on devbox (measured 2026-12-06) and this file runs
+# before every command, so on Linux each value is decrypted once per boot into the user's
+# runtime folder ($XDG_RUNTIME_DIR: tmpfs, mode 700, emptied at reboot) and read from there.
 # Nx 24.0.6 fails the whole run when a read from the remote cache fails: getBatch in cache.js has
 # no catch (zukhruf #6678/#6679). So the variables are set only while the server answered
 # GET <url>/ready lately. A stamp in $TMPDIR, shared by every session of this user, keeps the answer:
 # 'up' counts for 120 s, 'down' for 60 s, so a down server costs at most one probe a minute and
-# the usual command starts only git config and one security call. Every failure sets nothing and
+# the usual command starts only git config and one secret read. Every failure sets nothing and
 # prints nothing.
+__agent_shell_secret() {
+  case $OSTYPE in
+    darwin*) security find-generic-password -s nx-cache-local -a "$1" -w ;;
+    linux*)
+      local name="nx-cache-local.$1" runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+      local cache="$runtime/agent-shell/$name"
+      if [[ ! -r $cache ]]; then
+        [[ -d $runtime ]] || return 1
+        ( umask 077 && mkdir -p "$runtime/agent-shell" &&
+          systemd-creds --user decrypt --name="$name" - - < "$HOME/.config/credstore.encrypted/$name" > "$cache.$$" &&
+          mv -f "$cache.$$" "$cache" ) || { rm -f "$cache.$$"; return 1; }
+      fi
+      print -rn -- "$(<"$cache")"
+      ;;
+    *) return 1 ;;
+  esac
+}
 () {
   local origin url token
   local up="${TMPDIR:-/tmp}/nx-cache-local.up" down="${TMPDIR:-/tmp}/nx-cache-local.down"
@@ -39,7 +61,7 @@ unset ANTHROPIC_BASE_URL
   else
     fresh=( "$down"(N.ms-60) )
     (( ${#fresh} )) && return 0
-    url=$(security find-generic-password -s nx-cache-local -a NX_SELF_HOSTED_REMOTE_CACHE_SERVER -w 2>/dev/null) || return 0
+    url=$(__agent_shell_secret NX_SELF_HOSTED_REMOTE_CACHE_SERVER 2>/dev/null) || return 0
     [[ -n $url ]] || return 0
     if ! curl --fail --silent --max-time 2 "$url/ready" >/dev/null 2>&1; then
       : 2>/dev/null > "$down"
@@ -48,7 +70,8 @@ unset ANTHROPIC_BASE_URL
     { print -r -- "$url" > "$up.$$" && mv -f "$up.$$" "$up"; } 2>/dev/null
   fi
   [[ -n $url ]] || return 0
-  token=$(security find-generic-password -s nx-cache-local -a NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN -w 2>/dev/null) || return 0
+  token=$(__agent_shell_secret NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN 2>/dev/null) || return 0
   [[ -n $token ]] || return 0
   export NX_SELF_HOSTED_REMOTE_CACHE_SERVER="$url" NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN="$token"
 }
+unfunction __agent_shell_secret

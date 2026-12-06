@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
@@ -8,7 +9,10 @@ import { Msw } from '@zukhruf/testing/msw';
 import { HttpResponse, http } from 'msw';
 
 import { type Task, TasksDatabase } from '../tasks-database.ts';
-import { openRouterEmbeddingModel } from './openrouter-embedding-model.ts';
+import {
+  openRouterApiKey,
+  openRouterEmbeddingModel,
+} from './openrouter-embedding-model.ts';
 import { TaskSearch } from './task-search.ts';
 
 const inbox = {
@@ -365,4 +369,146 @@ test('a refusal that is not about length is not halved', async () => {
     storedVectors(folder.path).map(({ actual }) => actual),
     [undefined, undefined, undefined],
   );
+});
+
+// A program of `bin` that runs `script` in sh, so the key read finds it on
+// PATH before the real one.
+async function fakeProgram(bin: string, name: string, script: string) {
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+}
+
+// The environment of a key read: the parent's PATH with `bin` first.
+const withFakes = (bin: string, env: NodeJS.ProcessEnv = {}) => ({
+  ...env,
+  PATH: `${bin}${delimiter}${process.env.PATH}`,
+});
+
+// A systemd-creds that records its arguments and "decrypts" its stdin by
+// putting `key-` before it.
+const fakeSystemdCreds = (bin: string) =>
+  fakeProgram(
+    bin,
+    'systemd-creds',
+    `printf '%s\\n' "$@" > "${join(bin, 'systemd-creds.args')}"; printf 'key-'; cat`,
+  );
+
+test('OPENROUTER_API_KEY of the environment wins over every store', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeSystemdCreds(bin);
+  await mkdir(join(home.path, '.config/credstore.encrypted'), {
+    recursive: true,
+  });
+  await writeFile(
+    join(home.path, '.config/credstore.encrypted/openrouter.agent-backlog'),
+    'sealed',
+  );
+
+  const key = await openRouterApiKey(
+    withFakes(bin, { OPENROUTER_API_KEY: 'from-env' }),
+    'linux',
+    home.path,
+  );
+
+  assert.equal(key, 'from-env');
+});
+
+test('on Linux inside a service, the key is the loaded credential of CREDENTIALS_DIRECTORY', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeSystemdCreds(bin);
+  const loaded = join(home.path, 'credentials');
+  await mkdir(loaded);
+  await writeFile(join(loaded, 'openrouter.agent-backlog'), 'loaded-key\n');
+
+  const key = await openRouterApiKey(
+    withFakes(bin, { CREDENTIALS_DIRECTORY: loaded }),
+    'linux',
+    home.path,
+  );
+
+  assert.equal(key, 'loaded-key');
+});
+
+test('on Linux outside a service, the key is the credential store file decrypted through stdin', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeSystemdCreds(bin);
+  await mkdir(join(home.path, '.config/credstore.encrypted'), {
+    recursive: true,
+  });
+  await writeFile(
+    join(home.path, '.config/credstore.encrypted/openrouter.agent-backlog'),
+    'sealed',
+  );
+  // A service that loads other credentials, not this one.
+  const loaded = join(home.path, 'credentials');
+  await mkdir(loaded);
+
+  const key = await openRouterApiKey(
+    withFakes(bin, { CREDENTIALS_DIRECTORY: loaded }),
+    'linux',
+    home.path,
+  );
+
+  assert.equal(key, 'key-sealed');
+  assert.deepEqual(
+    (await readFile(join(bin, 'systemd-creds.args'), 'utf8')).split('\n'),
+    ['--user', 'decrypt', '--name=openrouter.agent-backlog', '-', '-', ''],
+  );
+});
+
+test('on Linux with no credential, there is no key and systemd-creds never runs', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeSystemdCreds(bin);
+
+  const key = await openRouterApiKey(withFakes(bin), 'linux', home.path);
+
+  assert.equal(key, undefined);
+  await assert.rejects(readFile(join(bin, 'systemd-creds.args')), {
+    code: 'ENOENT',
+  });
+});
+
+test('on Linux a credential that systemd-creds cannot decrypt fails the read', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeProgram(bin, 'systemd-creds', 'cat > /dev/null; exit 1');
+  await mkdir(join(home.path, '.config/credstore.encrypted'), {
+    recursive: true,
+  });
+  await writeFile(
+    join(home.path, '.config/credstore.encrypted/openrouter.agent-backlog'),
+    'sealed',
+  );
+
+  await assert.rejects(openRouterApiKey(withFakes(bin), 'linux', home.path), {
+    code: 1,
+  });
+});
+
+test('on macOS the key is the Keychain item of service openrouter and account agent-backlog', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeProgram(
+    bin,
+    'security',
+    '[ "$*" = "find-generic-password -s openrouter -a agent-backlog -w" ] || exit 2; echo keychain-key',
+  );
+
+  const key = await openRouterApiKey(withFakes(bin), 'darwin', home.path);
+
+  assert.equal(key, 'keychain-key');
+});
+
+test('on macOS a Keychain with no such item gives no key', async () => {
+  await using home = await new TemporaryFiles().directory('openrouter-key-');
+  const bin = join(home.path, 'bin');
+  await fakeProgram(bin, 'security', 'exit 44');
+
+  const key = await openRouterApiKey(withFakes(bin), 'darwin', home.path);
+
+  assert.equal(key, undefined);
 });
