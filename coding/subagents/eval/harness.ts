@@ -36,6 +36,7 @@ import { randomInt } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -148,7 +149,14 @@ export async function claude(
   return JSON.parse((await pending).stdout);
 }
 
-// The claude-pool account a microVM signs in with, and its OAuth token from the Keychain.
+// The part of tools/claude-pool/platform.ts that poolToken uses. It is loaded at run time, as
+// run-case.sh does, so this project takes no build reference on tools/claude-pool.
+type ClaudePoolPlatform = {
+  tokenStore(): { read(entry: unknown): Promise<{ token: string }> };
+};
+
+// The claude-pool account a microVM signs in with, and its OAuth token from claude-pool's own
+// store (the Keychain on macOS, the owner-only file on Linux).
 async function poolToken(alias: string): Promise<string> {
   const accounts = JSON.parse(
     await readFile(
@@ -161,15 +169,10 @@ async function poolToken(alias: string): Promise<string> {
     ...(accounts.excluded ?? []),
   ].find((account: { alias: string }) => account.alias === alias);
   if (!entry) throw new Error(`claude-pool has no account ${alias}`);
-  const { stdout } = await run('security', [
-    'find-generic-password',
-    '-s',
-    `${alias}-oauth-token`,
-    '-a',
-    entry.account,
-    '-w',
-  ]);
-  return stdout.trim();
+  const { tokenStore }: ClaudePoolPlatform = await import(
+    pathToFileURL(join(repo, 'tools/claude-pool/platform.ts')).href
+  );
+  return (await tokenStore().read(entry)).token;
 }
 
 // One `claude -p` run in a fresh microsandbox microVM (claude-clean image): an

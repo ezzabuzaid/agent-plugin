@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import './startup.ts';
 
-import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -26,7 +25,7 @@ Usage:
   google-tasks similar <text>         Tasks most like the text (meaning and words)
   google-tasks tasklists              List all task lists
   google-tasks task <taskId>          Get task details with subtasks
-  google-tasks serve                  Start the web explorer with ADC and open it
+  google-tasks serve                  Start the web explorer with ADC and print its URL
 
 Storage:
   The tasks at ~/.google-tasks/tasks.db, the search index at
@@ -230,9 +229,6 @@ function explore(directory: string): void {
     port: Number(process.env.PORT) || 8347,
     onListening: (url) => {
       console.log(`Tasks Explorer running at ${url} (using ADC)`);
-      execFile('open', [url], (error) => {
-        if (error) console.error(`Could not open ${url}: ${error.message}`);
-      });
     },
   });
 }
