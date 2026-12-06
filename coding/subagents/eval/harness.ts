@@ -22,7 +22,7 @@
 // - the claude-pool proxy cannot serve a microVM: it rotates only for a member's
 //   real token, and msb swaps secrets only inside TLS, which the proxy's plain
 //   HTTP lacks (probed 2026-12-04: 403 "Request blocked by secret policy"), so a
-//   VM signs in with one pool account's Keychain token through msb --secret;
+//   VM signs in with one pool account's token (claude-pool's store) through msb --secret;
 // - msb domain rules match an HTTPS host only with --tls-intercept: without it
 //   registry.npmjs.org resolved but the connection was reset (probed 2026-12-05);
 // - a VM reaches a host model server only by IP: under --net-default deny the rule
@@ -156,7 +156,7 @@ type ClaudePoolPlatform = {
 };
 
 // The claude-pool account a microVM signs in with, and its OAuth token from claude-pool's own
-// store (the Keychain on macOS, the owner-only file on Linux).
+// store (the Keychain on macOS, TPM-sealed systemd credentials on Linux).
 async function poolToken(alias: string): Promise<string> {
   const accounts = JSON.parse(
     await readFile(
