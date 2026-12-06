@@ -1,29 +1,36 @@
-import { mkdir, open, readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { type Readable, Writable } from 'node:stream';
 import { text } from 'node:stream/consumers';
+import { promisify } from 'node:util';
 
-import { atomicWrite } from '@zukhruf/fs';
-import { z } from 'zod';
+import { atomicWrite, isErrno } from '@zukhruf/fs';
 
 import type { AccountEntry, KeychainAccount } from './config.ts';
 import type { Credential } from './pool.ts';
 import { type TokenStore, nativeCredential } from './token-store.ts';
 
-export interface TokenFilePaths {
-  /** The setup tokens, keyed by each entry's `service`, then its `account`, as the Keychain keys its items. */
-  tokens: string;
+export interface CredentialStorePaths {
+  /** The folder of the encrypted setup tokens, one file per credential `<service>.<account>`. */
+  credstore: string;
+  /** The folder systemd hands a service its decrypted credentials in (`LoadCredentialEncrypted=`); unset outside one. */
+  credentialsDirectory: string | undefined;
+  /** The `systemd-creds` program. */
+  systemdCreds: string;
   /** Claude Code's own login file. */
   credentials: string;
 }
 
-export function tokenFilePaths(): TokenFilePaths {
+export function credentialStorePaths(): CredentialStorePaths {
   return {
-    tokens:
-      process.env.CLAUDE_POOL_TOKENS ??
-      join(homedir(), '.config', 'claude-pool', 'tokens.json'),
+    credstore:
+      process.env.CLAUDE_POOL_CREDSTORE ??
+      join(homedir(), '.config', 'credstore.encrypted'),
+    credentialsDirectory: process.env.CREDENTIALS_DIRECTORY,
+    systemdCreds: 'systemd-creds',
     credentials: join(
       process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
       '.credentials.json',
@@ -34,31 +41,55 @@ export function tokenFilePaths(): TokenFilePaths {
 /** Where `add` reads the setup token: a pipe, or a terminal it turns echo off on. */
 export type TokenInput = Readable & { isTTY?: boolean };
 
-const setupTokens = z.record(
-  z.string(),
-  z.record(z.string(), z.string().min(1)),
-);
-type SetupTokens = z.infer<typeof setupTokens>;
+/** The credential name keys the token as the Keychain keys its item: by service, then account. */
+const credentialName = (entry: KeychainAccount) =>
+  `${entry.service}.${entry.account}`;
 
-/** A missing file holds no tokens; a file that group or others can read is refused, as ssh refuses such a key. */
-async function readTokens(path: string): Promise<SetupTokens> {
-  let file;
+/** Runs `systemd-creds --user` with `input` on stdin, so no secret enters an argv. */
+async function systemdCreds(
+  program: string,
+  args: string[],
+  input: Uint8Array | string,
+): Promise<Buffer> {
+  const running = promisify(execFile)(program, ['--user', ...args], {
+    encoding: 'buffer',
+  });
+  running.child.stdin?.end(input);
+  return (await running).stdout;
+}
+
+async function readIfPresent(path: string): Promise<Buffer | undefined> {
   try {
-    file = await open(path, 'r');
+    return await readFile(path);
   } catch (error) {
-    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT') {
-      return {};
+    if (isErrno(error, 'ENOENT')) {
+      return undefined;
     }
     throw error;
   }
-  await using handle = file;
-  const { mode } = await handle.stat();
-  if ((mode & 0o077) !== 0) {
-    throw new Error(
-      `${path} is open to group or others (mode ${(mode & 0o777).toString(8)}); run chmod 600 ${path}`,
-    );
+}
+
+/** The service's decrypted copy first, else the sealed file decrypted here; undefined when neither holds it. */
+async function readToken(
+  paths: CredentialStorePaths,
+  name: string,
+): Promise<string | undefined> {
+  if (paths.credentialsDirectory !== undefined) {
+    const loaded = await readIfPresent(join(paths.credentialsDirectory, name));
+    if (loaded !== undefined) {
+      return loaded.toString('utf8').trim();
+    }
   }
-  return setupTokens.parse(JSON.parse(await handle.readFile('utf8')));
+  const sealed = await readIfPresent(join(paths.credstore, name));
+  if (sealed === undefined) {
+    return undefined;
+  }
+  const token = await systemdCreds(
+    paths.systemdCreds,
+    ['decrypt', `--name=${name}`, '-', '-'],
+    sealed,
+  );
+  return token.toString('utf8').trim();
 }
 
 /** The terminal echoes nothing: readline writes the line it edits to an output that drops it. */
@@ -75,7 +106,7 @@ async function askHidden(input: TokenInput): Promise<string> {
     return await prompt.question('', { signal: cancel.signal });
   } catch (error) {
     if (cancel.signal.aborted) {
-      throw new Error('add cancelled; the token file is unchanged', {
+      throw new Error('add cancelled; the credential store is unchanged', {
         cause: error,
       });
     }
@@ -86,9 +117,12 @@ async function askHidden(input: TokenInput): Promise<string> {
   }
 }
 
-/** The Linux store: setup tokens in one owner-only JSON file, Claude Code's login in its credentials file. */
-export function tokenFile(
-  paths: TokenFilePaths,
+/**
+ * The Linux store: each setup token a systemd encrypted credential (sealed to the machine and the user),
+ * Claude Code's login in its credentials file.
+ */
+export function credentialStore(
+  paths: CredentialStorePaths,
   input: TokenInput,
 ): TokenStore {
   return {
@@ -96,34 +130,34 @@ export function tokenFile(
       if (entry.source === 'native') {
         return nativeCredential(await readFile(paths.credentials, 'utf8'));
       }
-      const token = (await readTokens(paths.tokens))[entry.service]?.[
-        entry.account
-      ];
+      const name = credentialName(entry);
+      const token = await readToken(paths, name);
       if (token === undefined) {
         throw new Error(
-          `no setup token for ${entry.alias} (${entry.service}, ${entry.account}) in ${paths.tokens}`,
+          `no setup token for ${entry.alias}: no credential ${name} in ${paths.credstore}`,
         );
       }
       return { token, expiresAt: Number.POSITIVE_INFINITY };
     },
 
-    /** The token comes from `input`, never an argv; the file is replaced in one step and is never readable by others. */
+    /** The token comes from `input`, never an argv; the sealed file is replaced in one step and only its owner reads it. */
     async add(entry: KeychainAccount): Promise<void> {
-      const tokens = await readTokens(paths.tokens);
       const token = (
         input.isTTY ? await askHidden(input) : await text(input)
       ).trim();
       if (token === '') {
         throw new Error(
-          'no setup token was given; the token file is unchanged',
+          'no setup token was given; the credential store is unchanged',
         );
       }
-      tokens[entry.service] = {
-        ...tokens[entry.service],
-        [entry.account]: token,
-      };
-      await mkdir(dirname(paths.tokens), { recursive: true, mode: 0o700 });
-      await atomicWrite(paths.tokens, `${JSON.stringify(tokens, null, 2)}\n`, {
+      const name = credentialName(entry);
+      const sealed = await systemdCreds(
+        paths.systemdCreds,
+        ['encrypt', `--name=${name}`, '-', '-'],
+        token,
+      );
+      await mkdir(paths.credstore, { recursive: true, mode: 0o700 });
+      await atomicWrite(join(paths.credstore, name), sealed, {
         clock: globalThis,
         mode: 0o600,
       });
