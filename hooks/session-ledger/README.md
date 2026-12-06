@@ -57,7 +57,7 @@ rm ~/.claude/ledger/installed-at
 - A ref update that a tool other than git push or git fetch makes under `refs/remotes/` (for example `git update-ref`) is labelled `fetch`, from its reflog message.
 - When two processes update the same tracking ref at once, the reflog entry that the hook reads can be the other one's.
 - A deleted remote branch is not recorded.
-- A repo that a session keeps in the temp folder (a scratch clone in `/tmp`, or in Claude Code's scratchpad under `/private/tmp`) is not recorded.
+- A repo under the real path of `$TMPDIR` (default `/tmp`) or of Claude Code's scratchpad root `/tmp/claude-<uid>` (`/private/tmp/claude-<uid>` on macOS) is not recorded. With `$TMPDIR` set elsewhere, a repo in the rest of `/tmp` is recorded.
 
 ## Test
 

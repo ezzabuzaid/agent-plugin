@@ -310,9 +310,11 @@ test('a repo inside TMPDIR writes nothing on commit or push', () => {
   assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
 });
 
-test('a repo under /tmp writes nothing on commit or push, also with TMPDIR elsewhere', () => {
+test("a repo under Claude Code's scratchpad root writes nothing on commit or push, also with TMPDIR elsewhere", () => {
+  const scratchpad = `/tmp/claude-${process.getuid?.()}`;
+  mkdirSync(scratchpad, { recursive: true, mode: 0o700 });
   using dir = new TemporaryFiles().directorySync('session-ledger-', {
-    parent: '/tmp',
+    parent: scratchpad,
   });
   const m = machine(dir.path, SESSION);
 
@@ -320,6 +322,23 @@ test('a repo under /tmp writes nothing on commit or push, also with TMPDIR elsew
   m.git(work, 'push', '-q', 'origin', 'main');
 
   assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
+});
+
+test('a repo under /tmp but outside TMPDIR and the scratchpad root records its commit', () => {
+  using dir = new TemporaryFiles().directorySync('session-ledger-', {
+    parent: '/tmp',
+  });
+  const m = machine(dir.path, SESSION);
+  const work = join(dir.path, 'work');
+  mkdirSync(work);
+  m.git(work, 'init', '-q');
+
+  const sha = commit(m.git, work, 'a', 'one');
+
+  assert.deepEqual(
+    m.ledger().map(({ kind, sha }) => ({ kind, sha })),
+    [{ kind: 'commit', sha }],
+  );
 });
 
 test('a commit starts node once, for post-commit, and not for the transaction that moves its branch', () => {

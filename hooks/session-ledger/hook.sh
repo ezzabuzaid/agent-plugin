@@ -10,11 +10,15 @@
 # A human commit or push.
 [ -n "$CLAUDE_CODE_SESSION_ID" ] || exit 0
 
-# A test suite's fixture repo. git runs a non-bare repo's hook in its top level
-# and a bare repo's in its git dir; both compare as real paths, so a TMPDIR of
-# /var/folders/... matches a repo in /private/var/folders/...
+# A test suite's fixture repo, or a session's scratch clone in Claude Code's
+# scratchpad root. Not literal /tmp when TMPDIR names another folder: a test
+# that sets TMPDIR keeps its fixtures in os.tmpdir(), which is /tmp on Linux,
+# and expects them recorded. git runs a non-bare repo's hook in
+# its top level and a bare repo's in its git dir; both compare as real paths, so
+# a TMPDIR of /var/folders/... matches a repo in /private/var/folders/... and
+# /tmp/claude-<uid> matches /private/tmp/claude-<uid> on macOS.
 here=$(pwd -P)
-for temp in "${TMPDIR:-/tmp}" /tmp; do
+for temp in "${TMPDIR:-/tmp}" "/tmp/claude-$(id -u)"; do
 	real=$(cd "$temp" 2>/dev/null && pwd -P) || continue
 	case "$here/" in "$real"/*) exit 0 ;; esac
 done

@@ -13,7 +13,7 @@
 
 # A test suite's fixture repo (copied from ../session-ledger/hook.sh; see README).
 here=$(pwd -P)
-for temp in "${TMPDIR:-/tmp}" /tmp; do
+for temp in "${TMPDIR:-/tmp}" "/tmp/claude-$(id -u)"; do
 	real=$(cd "$temp" 2>/dev/null && pwd -P) || continue
 	case "$here/" in "$real"/*) exit 0 ;; esac
 done

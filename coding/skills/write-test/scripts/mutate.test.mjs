@@ -372,9 +372,12 @@ test('a test run that exits just as its timeout fires is reported TIMEOUT, and m
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const slowPs = join(bin, 'ps');
-  writeFileSync(slowPs, '#!/bin/sh\nsleep 3\nexec /bin/ps "$@"\n', {
-    mode: 0o755,
-  });
+  // The real ps, found on the parent's PATH, which does not hold this fake.
+  writeFileSync(
+    slowPs,
+    `#!/bin/sh\nsleep 3\nPATH=${JSON.stringify(process.env.PATH)} exec ps "$@"\n`,
+    { mode: 0o755 },
+  );
   const lateTest = [
     "import test from 'node:test';",
     "import { setTimeout as wait } from 'node:timers/promises';",
@@ -868,22 +871,12 @@ function mountTinyVolume(root, megabytes) {
   };
 }
 
-test('a test that fails because a module is missing or the disk is full is INVALID, not CAUGHT', async (t) => {
+test('a test that fails because a module is missing is INVALID, not CAUGHT', async (t) => {
   await using dir = await new TemporaryFiles().directory('wt-mutate-');
   const root = dir.path;
-  using volume = mountTinyVolume(root, 8);
-  const writesToDisk = [
-    "import test from 'node:test';",
-    "import { writeFileSync } from 'node:fs';",
-    "import { size } from './size.mjs';",
-    `test('saves the export', () => { writeFileSync(${JSON.stringify(join(volume.mountpoint, 'export.bin'))}, Buffer.alloc(size)); });`,
-    '',
-  ].join('\n');
   const tree = treeOf(root, {
     'src/clamp.mjs': clampSource,
     'src/clamp.test.mjs': clampTest,
-    'src/size.mjs': 'export const size = 1024;\n',
-    'src/export.test.mjs': writesToDisk,
   });
 
   const { of } = await mutate(t.signal, root, {
@@ -902,13 +895,6 @@ test('a test that fails because a module is missing or the disk is full is INVAL
           },
         ],
       },
-      {
-        id: 'disk-full',
-        claim: 'the export is saved',
-        edits: [
-          { file: 'src/size.mjs', find: '1024', replace: '64 * 1024 * 1024' },
-        ],
-      },
     ],
   });
 
@@ -917,9 +903,51 @@ test('a test that fails because a module is missing or the disk is full is INVAL
     of('missing-module').reason,
     /ERR_MODULE_NOT_FOUND|Cannot find module/,
   );
-  assert.equal(of('disk-full').verdict, 'INVALID');
-  assert.match(of('disk-full').reason, /ENOSPC/);
 });
+
+// A real full disk needs a volume of its own, and only macOS's hdiutil mounts one with no root.
+test(
+  'a test that fails because the disk is full is INVALID, not CAUGHT',
+  {
+    skip:
+      process.platform !== 'darwin' &&
+      'mounting a tiny volume needs root off macOS',
+  },
+  async (t) => {
+    await using dir = await new TemporaryFiles().directory('wt-mutate-');
+    const root = dir.path;
+    using volume = mountTinyVolume(root, 8);
+    const writesToDisk = [
+      "import test from 'node:test';",
+      "import { writeFileSync } from 'node:fs';",
+      "import { size } from './size.mjs';",
+      `test('saves the export', () => { writeFileSync(${JSON.stringify(join(volume.mountpoint, 'export.bin'))}, Buffer.alloc(size)); });`,
+      '',
+    ].join('\n');
+    const tree = treeOf(root, {
+      'src/size.mjs': 'export const size = 1024;\n',
+      'src/export.test.mjs': writesToDisk,
+    });
+
+    const { of } = await mutate(t.signal, root, {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 60,
+      mutations: [
+        {
+          id: 'disk-full',
+          claim: 'the export is saved',
+          edits: [
+            { file: 'src/size.mjs', find: '1024', replace: '64 * 1024 * 1024' },
+          ],
+        },
+      ],
+    });
+
+    assert.equal(of('disk-full').verdict, 'INVALID');
+    assert.match(of('disk-full').reason, /ENOSPC/);
+  },
+);
 
 test('an assertion that fails with ERR_MODULE_NOT_FOUND in its diff is CAUGHT, while a test that throws that error, or a file that cannot load beside a failing todo test, is INVALID', async (t) => {
   await using dir = await new TemporaryFiles().directory('wt-mutate-');

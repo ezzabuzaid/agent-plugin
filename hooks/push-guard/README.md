@@ -17,7 +17,7 @@ It refuses every other source (a sha, `HEAD~1`, a detached HEAD, another branch)
 It checks nothing:
 
 - when `CLAUDE_CODE_SESSION_ID` is not set (a human push);
-- in a repo under the real path of `$TMPDIR` (default `/tmp`) or of `/tmp`: a test suite's fixture repos push chosen commits on purpose.
+- in a repo under the real path of `$TMPDIR` (default `/tmp`) or of Claude Code's scratchpad root `/tmp/claude-<uid>`: a test suite's fixture repos push chosen commits on purpose.
 
 ## Install
 

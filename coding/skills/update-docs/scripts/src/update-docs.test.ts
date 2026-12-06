@@ -2306,7 +2306,7 @@ test('the bundle runs alone, with no node_modules beside it, as the plugin insta
   const result = spawnSync(process.execPath, [alone, 'show', 'nothing'], {
     cwd: repo,
     encoding: 'utf8',
-    env: { HOME: dir.path, PATH: '/usr/bin:/bin' },
+    env: { HOME: dir.path, PATH: process.env.PATH },
   });
 
   assert.match(
