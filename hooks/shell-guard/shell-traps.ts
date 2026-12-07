@@ -28,6 +28,7 @@ import {
   unquote,
   walkCommands,
   withoutDataHeredocs,
+  wordValue,
   zshWalk,
 } from './shell-lex.ts';
 
@@ -1443,23 +1444,31 @@ function folderAt(script: Script, at: number): string | null {
   return folder;
 }
 
+// The values of a call's words, from the program on: null for a word whose value the walk
+// does not know, such as the output of a command, a variable the command does not assign,
+// or `~user`, another user's home.
+function values(call: Call): (string | null)[] {
+  const scope = { cwd: call.cwd, vars: new Map(call.vars) };
+  return call.words.map(({ node }) => wordValue(call.source, node, scope));
+}
+
 // Where `ln -s` puts its link: the last operand, or the folder of -t. GNU ln takes -t and
 // long options; BSD ln, the one on macOS, takes neither. With more than two operands, the
-// last one is the folder that holds the links.
+// last one is the folder that holds the links. A null word is an operand whose value the
+// walk does not know.
 function linkDestination(
-  words: string[],
-): { word: string; folder: boolean } | null {
+  words: readonly (string | null)[],
+): { word: string | null; folder: boolean } | null {
   let symbolic = false;
-  let folder: string | undefined;
-  const operands: string[] = [];
+  let folder: string | null | undefined;
+  const operands: (string | null)[] = [];
   for (let i = 0; i < words.length; i += 1) {
-    const word = words[i]!;
-    const redirect = redirection(word);
-    if (redirect) {
-      if (redirect.target) i += 1;
-    } else if (word === '--')
-      operands.push(...words.slice(i + 1).filter((rest) => !redirection(rest)));
-    else if (word.startsWith('--')) {
+    const word = words[i] ?? null;
+    if (word === null) operands.push(word);
+    else if (word === '--') {
+      operands.push(...words.slice(i + 1));
+      break;
+    } else if (word.startsWith('--')) {
       if (word === '--symbolic') symbolic = true;
       else if (word.startsWith('--target-directory='))
         folder = word.slice('--target-directory='.length);
@@ -1474,7 +1483,6 @@ function linkDestination(
         break;
       }
     } else operands.push(word);
-    if (word === '--') break;
   }
   if (!symbolic) return null;
   if (folder !== undefined)
@@ -1484,39 +1492,26 @@ function linkDestination(
     : null;
 }
 
-function nodeModulesSymlink(
-  command: string,
-  cwd: string | null,
-): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!/(?:^|[^\w./-])ln\s/.test(text)) return null;
-  const script: Script = {
-    text,
-    cwd,
-    groups: groups(text),
-    open: openPositions(text, 'unquoted'),
-  };
-  for (const at of commandPositions(text, 'ln')) {
-    const words = wordsAt(text, at);
-    const destination = words && linkDestination(words.slice(1));
-    if (!destination) continue;
-    const pwd = folderAt(script, at);
-    if (pwd === null) continue;
-    const path = expand(script, destination.word, at, pwd);
-    if (path === null) continue;
-    const resolved = resolve(pwd, path);
-    const holder =
-      destination.folder || path.endsWith('/') ? resolved : dirname(resolved);
-    const segments = holder.split('/');
-    const nodeModules = segments.indexOf('node_modules');
-    if (
-      nodeModules === -1 ||
-      inScratch(segments.slice(0, nodeModules).join('/') || '/')
-    )
-      continue;
-    return `Blocked: this \`ln -s\` makes a link by hand in ${holder}; npm never records it and the next \`npm install\` deletes it. Run \`npm install\` at the repo root for this repo's own workspaces, and \`npm rebuild <pkg>\` for a \`.bin\` link. For another checkout's package, ${RELEASE_ROUTE}. Links in a scratch folder are allowed.`;
-  }
-  return null;
+// The walk drops the wrappers before ln (sudo, timeout…) and resolves the destination from
+// the folder the call runs in. When an earlier `cd` goes where the text does not say, or
+// the destination holds a value the walk does not know, the call is let through.
+function nodeModulesSymlink(call: Call): string | undefined {
+  if (call.words[0]?.text !== 'ln' || call.cwd === null) return undefined;
+  const destination = linkDestination(values(call).slice(1));
+  if (!destination || destination.word === null) return undefined;
+  const resolved = resolve(call.cwd, destination.word);
+  const holder =
+    destination.folder || destination.word.endsWith('/')
+      ? resolved
+      : dirname(resolved);
+  const segments = holder.split('/');
+  const nodeModules = segments.indexOf('node_modules');
+  if (
+    nodeModules === -1 ||
+    inScratch(segments.slice(0, nodeModules).join('/') || '/')
+  )
+    return undefined;
+  return `Blocked: this \`ln -s\` makes a link by hand in ${holder}; npm never records it and the next \`npm install\` deletes it. Run \`npm install\` at the repo root for this repo's own workspaces, and \`npm rebuild <pkg>\` for a \`.bin\` link. For another checkout's package, ${RELEASE_ROUTE}. Links in a scratch folder are allowed.`;
 }
 
 // ---- a tracked file rewritten behind a backup ----------------------------------------
@@ -1540,41 +1535,24 @@ function trackedFile(file: string): boolean {
   );
 }
 
-function backupOfTrackedFile(
-  command: string,
-  cwd: string | null,
-): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!/\.(?:bak|orig|keep)\b/.test(text)) return null;
-  const script: Script = {
-    text,
-    cwd,
-    groups: groups(text),
-    open: openPositions(text, 'unquoted'),
-  };
-  for (const at of [
-    ...commandPositions(text, 'cp'),
-    ...commandPositions(text, 'mv'),
-  ]) {
-    const words = wordsAt(text, at);
-    if (!words) continue;
-    const operands = words
-      .slice(1)
-      .filter((word) => !word.startsWith('-') && redirection(word) === null);
-    if (operands.length < 2) continue;
-    const pwd = folderAt(script, at);
-    if (pwd === null) continue;
-    const backup = expand(script, operands.at(-1)!, at, pwd);
-    if (backup === null || !BACKUP_NAME.test(backup)) continue;
-    for (const operand of operands.slice(0, -1)) {
-      const source = expand(script, operand, at, pwd);
-      if (source === null) continue;
-      const file = resolve(pwd, source);
-      if (!trackedFile(file)) continue;
-      return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
-    }
+// A cp or mv whose last operand is a backup name, from the folder the call runs in. An
+// unknown folder or an operand the walk cannot read lets that path through.
+function backupOfTrackedFile(call: Call): string | undefined {
+  const name = call.words[0]?.text;
+  if ((name !== 'cp' && name !== 'mv') || call.cwd === null) return undefined;
+  const operands = values(call)
+    .slice(1)
+    .filter((word) => !word?.startsWith('-'));
+  const backup = operands.at(-1);
+  if (operands.length < 2 || !backup || !BACKUP_NAME.test(backup))
+    return undefined;
+  for (const source of operands.slice(0, -1)) {
+    if (source === null) continue;
+    const file = resolve(call.cwd, source);
+    if (!trackedFile(file)) continue;
+    return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
   }
-  return null;
+  return undefined;
 }
 
 // ---- unreleased packages from another checkout -----------------------------------
@@ -1632,24 +1610,24 @@ const NPM_VALUE_OPTIONS = new Set([
   '--otp',
 ]);
 
+// A null word is one whose value the walk does not know; undefined is a word that is not
+// there (a value option at the end).
 interface NpmCall {
-  subcommand: string | undefined;
-  operands: string[];
-  prefix: string | undefined;
+  subcommand: string | null | undefined;
+  operands: (string | null)[];
+  prefix: string | null | undefined;
   global: boolean;
 }
 
 // `words` starts at npm.
-function npmCall(words: string[]): NpmCall {
-  const operands: string[] = [];
-  let prefix: string | undefined;
+function npmCall(words: readonly (string | null)[]): NpmCall {
+  const operands: (string | null)[] = [];
+  let prefix: string | null | undefined;
   let global = false;
   for (let i = 1; i < words.length; i += 1) {
-    const word = words[i]!;
-    const redirect = redirection(word);
-    if (redirect) {
-      if (redirect.target) i += 1;
-    } else if (NPM_VALUE_OPTIONS.has(word)) {
+    const word = words[i] ?? null;
+    if (word === null) operands.push(word);
+    else if (NPM_VALUE_OPTIONS.has(word)) {
       const value = words[(i += 1)];
       if (word === '-C' || word === '--prefix') prefix = value;
       if ((word === '-L' || word === '--location') && value === 'global')
@@ -1677,18 +1655,11 @@ function checkoutRoot(folder: string): string | null {
 }
 
 // The folder a path operand of npm install names, or null when the operand names a
-// package or the text does not hold its value. npm reads a spec as a path when it starts
-// with `file:`, `.`, `/` or `~/`, and resolves it against the folder npm runs in.
-function installPath(
-  script: Script,
-  word: string,
-  at: number,
-  pwd: string,
-): string | null {
-  const expanded = expand(script, word, at, pwd);
-  if (expanded === null) return null;
-  const file = expanded.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
-  const spec = file ? file[1]! : expanded;
+// package. npm reads a spec as a path when it starts with `file:`, `.`, `/` or `~/`, and
+// resolves it against the folder npm runs in.
+function installPath(operand: string, pwd: string): string | null {
+  const file = operand.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
+  const spec = file ? file[1]! : operand;
   if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
   return resolve(
     pwd,
@@ -1696,37 +1667,26 @@ function installPath(
   );
 }
 
-function unreleasedPackage(command: string, cwd: string | null): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!/(?:^|[^\w./-])npm\s/.test(text)) return null;
-  const script: Script = {
-    text,
-    cwd,
-    groups: groups(text),
-    open: openPositions(text, 'unquoted'),
-  };
-  for (const at of commandPositions(text, 'npm')) {
-    const words = wordsAt(text, at);
-    if (!words) continue;
-    const call = npmCall(words);
-    if (call.subcommand === undefined) continue;
-    if (NPM_LINK.has(call.subcommand) && call.operands.length > 0)
+// `npm link <pkg>` is refused wherever it runs. An install resolves its paths from the
+// folder the call runs in, or its --prefix; an unknown folder lets it through.
+function unreleasedPackage(call: Call): string | undefined {
+  if (call.words[0]?.text !== 'npm') return undefined;
+  const npm = npmCall(values(call));
+  const { subcommand } = npm;
+  if (subcommand === undefined || subcommand === null) return undefined;
+  if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
+  if (!NPM_INSTALL.has(subcommand) || npm.global || call.cwd === null)
+    return undefined;
+  const prefix = npm.prefix === undefined ? call.cwd : npm.prefix;
+  if (prefix === null) return undefined;
+  const root = checkoutRoot(resolve(call.cwd, prefix));
+  if (root === null) return undefined;
+  for (const operand of npm.operands) {
+    const path = operand === null ? null : installPath(operand, call.cwd);
+    if (path !== null && path !== root && !path.startsWith(`${root}/`))
       return UNRELEASED;
-    if (!NPM_INSTALL.has(call.subcommand) || call.global) continue;
-    const pwd = folderAt(script, at);
-    if (pwd === null) continue;
-    const prefix =
-      call.prefix === undefined ? pwd : expand(script, call.prefix, at, pwd);
-    if (prefix === null) continue;
-    const root = checkoutRoot(resolve(pwd, prefix));
-    if (root === null) continue;
-    for (const operand of call.operands) {
-      const path = installPath(script, operand, at, pwd);
-      if (path !== null && path !== root && !path.startsWith(`${root}/`))
-        return UNRELEASED;
-    }
   }
-  return null;
+  return undefined;
 }
 
 // ---- the close-out check read through a filter -----------------------------------
@@ -1927,9 +1887,6 @@ function trap(
     ...(shell === 'agent-zsh' ? [bareQualifier] : []),
     pgrepWatcher,
     killByPattern,
-    nodeModulesSymlink,
-    unreleasedPackage,
-    backupOfTrackedFile,
     ...(tool === 'Bash'
       ? [
           zukhrufReleaseWait,
@@ -1946,7 +1903,7 @@ function trap(
     killTimeoutAroundRunner,
   ];
   for (const check of checks) {
-    const reason = check(command, cwd);
+    const reason = check(command);
     if (reason) return reason;
   }
   for (const nested of nestedShells(command, cwd)) {
@@ -1985,7 +1942,12 @@ export function shellTrap({
     command,
     dialect,
     cwd,
-    (call) => sedInPlace(call) ?? closeCheckFiltered(call),
+    (call) =>
+      sedInPlace(call) ??
+      closeCheckFiltered(call) ??
+      nodeModulesSymlink(call) ??
+      unreleasedPackage(call) ??
+      backupOfTrackedFile(call),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   if (walked.kind === 'stopped') return walked.value;

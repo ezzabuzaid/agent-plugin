@@ -842,6 +842,43 @@ test('denies npm install of a path outside the repo behind a wrapper', () => {
   });
 });
 
+// #7492: the shared-checkout rules read the calls of the parse tree, so ln, cp, mv and npm
+// count wherever the tree runs them: by a quoted name, with a quoted or ANSI-C quoted word,
+// and in a script piped into a shell.
+void test.each(
+  [
+    ['a quoted name', `'ln' -s ../p node_modules/p`],
+    ['a quoted option', `ln '-s' ../p node_modules/p`],
+    ['an ANSI-C quoted destination', `ln -s ../p $'node_modules/p'`],
+    ['a script piped into a shell', `echo 'ln -s ../p node_modules/p' | sh`],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies a node_modules link wherever the parse tree runs it: ${shape}`, () => {
+      assertDenied(
+        command,
+        /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+        { cwd: '/Users/me/code/mutex' },
+      );
+    }),
+);
+
+void test.each(
+  [
+    ['a quoted subcommand', `npm 'link' @a/b`],
+    ['a link piped into a shell', `echo 'npm link @a/b' | bash`],
+    ['an ANSI-C quoted path', `npm i $'../other'`],
+    ['an install piped into a shell', `echo 'npm i ../other' | bash`],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies an unreleased package wherever the parse tree runs it: ${shape}`, () => {
+      using folder = new TemporaryFiles().directorySync('checkout-');
+      mkdirSync(join(folder.path, '.git'));
+      assertDenied(command, new RegExp(RegExp.escape(UNRELEASED)), {
+        cwd: folder.path,
+      });
+    }),
+);
+
 test('allows an allowed command behind a wrapper, text that only names one, and a wrapper that does not run the command', () => {
   const cwd = '/Users/me/code/mutex';
   assertAllowed('env FOO=1 npm link', { cwd });
@@ -1146,6 +1183,31 @@ test('allows a backup of an untracked, ignored or outside file, a copy onto any 
   );
   assertAllowed('cp x.ts x.ts.bak', { cwd: scratch.path });
 });
+
+// #7492: a backup counts wherever the parse tree runs the cp or mv.
+void test.each(
+  [
+    ['a quoted name', `'cp' task.ts /tmp/x.bak`],
+    ['an ANSI-C quoted backup', `cp task.ts $'/tmp/x.bak'`],
+    ['a script piped into a shell', `echo 'mv task.ts task.ts.keep' | bash`],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies a backup of a tracked file wherever the parse tree runs it: ${shape}`, () => {
+      using repo = new TemporaryFiles().directorySync('shell-guard-tracked-', {
+        parent: homedir(),
+      });
+      writeFileSync(join(repo.path, 'task.ts'), 'export const x = 1;\n');
+      assert.equal(
+        spawnSync('git', ['init', '-q'], { cwd: repo.path }).status,
+        0,
+      );
+      assert.equal(
+        spawnSync('git', ['add', '--', 'task.ts'], { cwd: repo.path }).status,
+        0,
+      );
+      assertDenied(command, BACKUP_OF_TRACKED, { cwd: repo.path });
+    }),
+);
 
 // #6392, 2026-11-28: `GIT_INDEX_FILE=<private index> npx nx affected -t test` gave 4 false
 // failures: every git process the tests start inherits the variable, also the git init

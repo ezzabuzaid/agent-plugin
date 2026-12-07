@@ -783,6 +783,8 @@ export function wordValue(
       value = quoted ? unescapeDouble(part.value) : unescape(part.value);
       if (!quoted && i === 0 && (value === '~' || value.startsWith('~/')))
         value = homedir() + value.slice(1);
+      // `~user` is another user's home, which the walk does not know.
+      else if (!quoted && i === 0 && value.startsWith('~')) return null;
     } else if (part.type === 'SglQuoted')
       value = part.dollar ? unescapeAnsiC(part.value) : part.value;
     else if (part.type === 'DblQuoted')
@@ -1102,11 +1104,13 @@ function assignVariable<T>(
   );
 }
 
-// The words from the program on, past wrappers such as sudo, env and timeout.
+// The words from the program on, past wrappers such as sudo, env and timeout, or past only
+// the precommands that keep a builtin in this shell (command, builtin, noglob, time).
 function program(
   source: Buffer,
   args: readonly Word[],
   scope: Scope,
+  wrappers: ReadonlyMap<string, Wrapper> = WRAPPERS,
 ): CallWord[] {
   const words = args.map((node) => ({
     node,
@@ -1115,7 +1119,7 @@ function program(
   const texts = words.map((word) => word.text);
   let at = 0;
   for (;;) {
-    const next = at < texts.length ? afterWrapper(texts, at, WRAPPERS) : null;
+    const next = at < texts.length ? afterWrapper(texts, at, wrappers) : null;
     if (next === null) return words.slice(at);
     at = next;
   }
@@ -1143,8 +1147,11 @@ function call<T>(
     walker.stop = { kind: 'stopped', value };
     return;
   }
-  const name = words[0]?.text ?? '';
-  if (name === 'cd') changeFolder(walker, words, scope);
+  // A program such as nohup or timeout runs a builtin in a child process: this shell
+  // stays in its folder.
+  const builtin = program(walker.source, args, scope, SHELL_PRECOMMANDS);
+  const name = builtin[0]?.text ?? '';
+  if (name === 'cd') changeFolder(walker, builtin, scope);
   // pushd and popd go where the stack says, and a function that changes the folder
   // leaves the caller in it.
   else if (FOLDER_STACK.has(name) || walker.movers.has(name)) scope.cwd = null;
