@@ -70,7 +70,7 @@ Each job is an outcome. Reach it the shortest way.
 **Records**
 
 - When you file "update the docs" instead of editing the doc, the doc stays stale. Edit it in the sweep.
-- **A reviewer's STALE line is a claim to check, not a fact.** About half are false: a dated history entry, an item that waits on its own later check, the commit's own new text, a record that is still true. Fix each true one; mark each false one with the line that shows it.
+- **A reviewer's STALE line is a claim to check, not a fact.** Most are true (92 % of the lines two blind graders agreed on, 2026-12-07, RULINGS round 4), and the false ones are of known kinds: a dated history entry, an item that waits on its own later check, the commit's own new text, a record that is still true, prose that gives examples without claiming to list them all. Fix each true one; mark each false one with the line that shows it.
 - "Nothing to file" without what you checked reads as if you did not check. Name what you checked.
 - In a shared checkout, other sessions' files, commits and processes are not yours. If they block you, ask their owner.
 - The next agent starts from the backlog item and the tracking record, not from this transcript. Keep the record outside the scratchpad, current at each step boundary.
