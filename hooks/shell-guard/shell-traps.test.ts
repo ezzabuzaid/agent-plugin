@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
@@ -49,6 +56,10 @@ function assertAllowed(command: string, options = {}) {
 }
 
 const BT = '`';
+const unreadable = (where: string) =>
+  `Blocked: the shell guard cannot read this command (${where}); split it or quote it.`;
+const ZSH_SYNTAX =
+  'Blocked: the shell guard cannot read this command: it is zsh syntax, but bash runs it.';
 
 // The hook checks for the agent's bash (CLAUDE_CODE_SHELL=bash on every machine). The zsh
 // traps still guard a nested `zsh -c`, and shellTrap takes the agent's shell as its dialect,
@@ -898,6 +909,13 @@ function withBrokenFile(
       copyFileSync(join(dirname(SCRIPT), name), join(dir, name));
   }
   if (source !== null) writeFileSync(join(dir, file), source);
+  // shell-lex.ts imports the parser, so the copies resolve the packages the hook resolves.
+  symlinkSync(
+    dirname(
+      dirname(fileURLToPath(import.meta.resolve('sh-syntax/package.json'))),
+    ),
+    join(dir, 'node_modules'),
+  );
   const decide = (command: string) => {
     const result = spawnSync('node', [join(dir, 'block-git-mutation.ts')], {
       input: JSON.stringify({
@@ -1189,10 +1207,6 @@ void test.each(
     ],
     ['a brace group piped', `{ node ${CLOSE_CHECK}; } | head`],
     [
-      'a brace group piped, closed without ; as zsh allows',
-      `{ node ${CLOSE_CHECK} } | head`,
-    ],
-    [
       'a brace group piped, the run not its last command',
       `{ node ${CLOSE_CHECK}; echo x; } 2>&1 | tail -40`,
     ],
@@ -1325,22 +1339,91 @@ test('reads a nested command string in the folder the nested shell starts in', (
   assertAllowed(`cd "$folder" && ${run}`, { cwd: '/repo/tools' });
 });
 
-// A modifier, `status` and PIPESTATUS are traps of zsh: the agent's bash, a bash -c and an sh -c
-// read them as written.
+// The checks read the parse tree, so text the parser cannot read is refused, also when it is
+// a nested script; a heredoc that is data and a zsh -c in zsh syntax stay readable. The
+// refusal names where the parser stopped, or says the text is zsh syntax.
 void test.each(
   [
-    ['a modifier after a variable', 'echo $p:lint'],
-    ['an assignment to status', 'status=1'],
-    ['PIPESTATUS', 'a | b; echo ${PIPESTATUS[0]}'],
+    [
+      'an unclosed substitution',
+      'echo $(date',
+      unreadable('line 1:6: reached EOF without matching `$(` with `)`'),
+    ],
+    [
+      'a brace group closed without ;, which bash cannot parse but zsh can',
+      `{ node ${CLOSE_CHECK} } | head`,
+      ZSH_SYNTAX,
+    ],
+    [
+      'zsh parameter flags in bash',
+      'for f in ${(f)"$(ls)"}; do echo $f; done',
+      ZSH_SYNTAX,
+    ],
+    [
+      'zsh word splitting in bash',
+      'for f in ${=P}; do echo $f; done',
+      ZSH_SYNTAX,
+    ],
+    [
+      'a bash -c script with an open quote',
+      `bash -c 'echo "open'`,
+      unreadable('line 1:6: reached EOF without closing quote `"`'),
+    ],
+    [
+      'a heredoc fed to bash that does not parse',
+      "bash <<'EOF'\necho $(\nEOF",
+      unreadable('line 1:6: reached EOF without matching `$(` with `)`'),
+    ],
+    // The parser's wire decoder recurses once per level and overflows the stack.
+    [
+      'a filtered close-check inside 2,000 nested subshells',
+      `${'( '.repeat(2000)}node ${CLOSE_CHECK} | head${' )'.repeat(2000)}`,
+      unreadable('RangeError: Maximum call stack size exceeded'),
+    ],
   ] as const,
-  ([trap, plain]) =>
+  ([shape, command, reason]) =>
+    test(`refuses a command the guard cannot read: ${shape}`, () => {
+      assert.equal(refusal(command), reason);
+    }),
+);
+
+void test.each(
+  [
+    [
+      'zsh parameter flags in a zsh -c',
+      `zsh -c 'for f in \${(f)"$(ls)"}; do echo $f; done'`,
+    ],
+    ['a heredoc of data that is no shell', "cat <<'EOF'\necho $(\nEOF"],
+    ['a quoted string that holds broken shell', `echo 'echo $(date'`],
+  ] as const,
+  ([shape, command]) =>
+    test(`reads ${shape}`, () => {
+      assertAllowed(command);
+    }),
+);
+
+// A modifier, `status` and PIPESTATUS are traps of zsh: the agent's bash, a bash -c and an sh -c
+// read them as written. POSIX sh has no arrays, so `${PIPESTATUS[0]}` in an sh -c does not parse.
+void test.each(
+  [
+    ['a modifier after a variable', 'echo $p:lint', null],
+    ['an assignment to status', 'status=1', null],
+    [
+      'PIPESTATUS',
+      'a | b; echo ${PIPESTATUS[0]}',
+      unreadable(
+        'line 1:25: arrays are a bash/mksh/zsh feature; tried parsing as posix',
+      ),
+    ],
+  ] as const,
+  ([trap, plain, inSh]) =>
     test(`denies ${trap} inside zsh -c only`, () => {
       const reason = inZsh(plain);
       assert.ok(reason, `expected deny in zsh for: ${plain}`);
       assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
       assertAllowed(plain);
       assertAllowed(`bash -c ${singleQuoted(plain)}`);
-      assertAllowed(`sh -c ${singleQuoted(plain)}`);
+      assert.equal(refusal(`sh -c ${singleQuoted(plain)}`), inSh);
     }),
 );
 

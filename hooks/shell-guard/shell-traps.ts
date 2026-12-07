@@ -11,12 +11,20 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   type Delimiter,
   HEREDOC_BODY,
+  SHELL_PRECOMMANDS,
+  type UnreadableCommand,
+  WRAPPERS,
+  type Wrapper,
   type ZshContext,
+  afterWrapper,
+  parseCommand,
   redirection,
   splitSegments,
   splitWithDelimiters,
   tokenizeSegment,
   trimQuotes,
+  unquote,
+  walkCommands,
   withoutDataHeredocs,
   zshWalk,
 } from './shell-lex.ts';
@@ -439,7 +447,6 @@ function bareQualifier(command: string): string | null {
 
 // ---- finding commands in the text ------------------------------------------
 
-const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/s, '$2');
 const shellWords = (simple: string) =>
   simple.match(/(?:[^\s"'\\]+|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+/g) ?? [];
 // Shell keywords after which a command starts.
@@ -461,179 +468,6 @@ function openPositions(text: string, ...kinds: ZshContext[]): Set<number> {
     if (kinds.includes(context)) open.add(i);
   });
   return open;
-}
-
-// A word that runs the command after its own options, as its synopsis gives them:
-// `flags` take no value, `values` take the rest of the cluster or the next word, `long`
-// are whole words that take no value, `longValues` take `=value` or the next word, and
-// `operands` reads what stands between the options and the command. `path` is true for a
-// program, which a path such as /usr/bin/time also names.
-interface Wrapper {
-  flags: string;
-  values: string;
-  long: string[];
-  longValues: string[];
-  operands: (words: string[], i: number) => number | null;
-  path: boolean;
-}
-
-const noOperands = (_words: string[], i: number) => i;
-const assignments = (pattern: RegExp) => (words: string[], i: number) => {
-  let j = i;
-  while (j < words.length && pattern.test(unquote(words[j]!))) j += 1;
-  return j;
-};
-const DURATION = /^(?:\d+(?:\.\d+)?[smhd]?|\$\{?[A-Za-z_]\w*\}?)$/;
-const duration = (words: string[], i: number) =>
-  i < words.length && DURATION.test(unquote(words[i]!)) ? i + 1 : null;
-const plain = (path: boolean): Wrapper => ({
-  flags: '',
-  values: '',
-  long: [],
-  longValues: [],
-  operands: noOperands,
-  path,
-});
-// zsh's precommand modifiers and its `time` keyword run a builtin such as cd in this shell.
-const PRECOMMANDS: [string, Wrapper][] = [
-  [
-    'command',
-    {
-      flags: 'p',
-      values: '',
-      long: [],
-      longValues: [],
-      operands: noOperands,
-      path: false,
-    },
-  ],
-  ['builtin', plain(false)],
-  ['noglob', plain(false)],
-  ['nocorrect', plain(false)],
-];
-const SHELL_PRECOMMANDS = new Map<string, Wrapper>([
-  ...PRECOMMANDS,
-  ['time', plain(false)],
-]);
-// GNU and BSD timeout. Options that change the folder or the search path (env -C, env -P,
-// sudo -D) are left out, so the command after them is not read. xargs is left out too:
-// stdin adds operands to its command, so the text does not hold the call.
-const timeout: Wrapper = {
-  flags: 'fpv',
-  values: 'ks',
-  long: ['--foreground', '--preserve-status', '--verbose'],
-  longValues: ['--kill-after', '--signal'],
-  operands: duration,
-  path: true,
-};
-const WRAPPERS = new Map<string, Wrapper>([
-  ...PRECOMMANDS,
-  [
-    'exec',
-    {
-      flags: 'cl',
-      values: 'a',
-      long: [],
-      longValues: [],
-      operands: noOperands,
-      path: false,
-    },
-  ],
-  // The zsh keyword, and /usr/bin/time with its options.
-  [
-    'time',
-    {
-      flags: 'alhp',
-      values: 'o',
-      long: [],
-      longValues: [],
-      operands: noOperands,
-      path: true,
-    },
-  ],
-  ['timeout', timeout],
-  ['gtimeout', timeout],
-  [
-    'nice',
-    {
-      flags: '',
-      values: 'n',
-      long: [],
-      longValues: [],
-      operands: noOperands,
-      path: true,
-    },
-  ],
-  [
-    'env',
-    {
-      flags: 'iv',
-      values: 'u',
-      long: ['-', '--ignore-environment'],
-      longValues: ['--unset'],
-      operands: assignments(/^[^=]+=/),
-      path: true,
-    },
-  ],
-  [
-    'caffeinate',
-    {
-      flags: 'dimsu',
-      values: 'tw',
-      long: [],
-      longValues: [],
-      operands: noOperands,
-      path: true,
-    },
-  ],
-  ['nohup', plain(true)],
-  [
-    'sudo',
-    {
-      flags: 'AbEHiknPSs',
-      values: 'CghpRTUu',
-      long: [],
-      longValues: [],
-      operands: assignments(/^[A-Za-z_]\w*=/),
-      path: true,
-    },
-  ],
-]);
-
-// The index after the wrapper at `i` and its options, or null when `words[i]` is no
-// wrapper or its words do not fit the synopsis.
-function afterWrapper(
-  words: string[],
-  i: number,
-  wrappers: ReadonlyMap<string, Wrapper>,
-): number | null {
-  const name = words[i]!.split('/').at(-1)!;
-  const wrapper = wrappers.get(name);
-  if (wrapper === undefined || (name !== words[i] && !wrapper.path))
-    return null;
-  let j = i + 1;
-  for (; j < words.length; j += 1) {
-    const word = unquote(words[j]!);
-    if (word === '--') {
-      j += 1;
-      break;
-    }
-    if (wrapper.long.includes(word)) continue;
-    if (word.startsWith('--')) {
-      if (!wrapper.longValues.includes(word.split('=')[0]!)) return null;
-      if (!word.includes('=')) j += 1;
-      continue;
-    }
-    if (!/^-./.test(word)) break;
-    for (let k = 1; k < word.length; k += 1) {
-      if (wrapper.values.includes(word[k]!)) {
-        if (k === word.length - 1) j += 1;
-        break;
-      }
-      if (!wrapper.flags.includes(word[k]!)) return null;
-    }
-  }
-  return wrapper.operands(words, j);
 }
 
 // Whether `words` from `from` on are wrappers, each with its options, and nothing else.
@@ -2295,6 +2129,22 @@ function trap(
   return null;
 }
 
+// The checks read the parse tree, so a command the parser cannot read, or a nested
+// `-c` script or a heredoc to a shell it cannot read, is refused: no check could see it.
+// The refusal says where the parser stopped, or that bash text the parser cannot read is
+// zsh syntax, which is how an agent that writes zsh hits it.
+function unreadable(walked: UnreadableCommand, dialect: Dialect): string {
+  const start = 'Blocked: the shell guard cannot read this command';
+  if (
+    dialect === 'bash' &&
+    walked.cause === 'syntax' &&
+    walked.variant === 'bash' &&
+    parseCommand(walked.command, 'zsh').kind === 'parsed'
+  )
+    return `${start}: it is zsh syntax, but bash runs it.`;
+  return `${start} (${walked.message}); split it or quote it.`;
+}
+
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
 // Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
 // watch of a zukhruf release is allowed (#7258).
@@ -2304,5 +2154,7 @@ export function shellTrap({
   cwd,
   dialect,
 }: ShellCommand): string | null {
+  const walked = walkCommands(command, dialect, cwd, () => undefined);
+  if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   return trap(command, tool, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
 }

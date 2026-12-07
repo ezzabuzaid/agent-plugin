@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@zukhruf/keyring": "^0.8.389"
+    "@zukhruf/keyring": "^0.8.389",
+    "sh-syntax": "0.8.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
