@@ -1259,6 +1259,40 @@ test('the docs of a package the session edited but did not commit are listed to 
   );
 });
 
+// #7528: the repo's own AGENTS.md and CLAUDE.md are the root package's too; a line each, not two.
+test('a repo whose root is a package lists its AGENTS.md and CLAUDE.md once', () => {
+  using s = sandbox();
+  s.commitFiles({
+    'package.json': '{"name":"r"}',
+    'AGENTS.md': 'rules',
+    'CLAUDE.md': 'more rules',
+    'src/a.ts': '1',
+  });
+
+  const r = s.check(
+    s.session([
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(s.work, 'src/a.ts'),
+          old_string: '1',
+          new_string: '2',
+        },
+      },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Docs of changed packages'),
+    [
+      `  ${s.work}`,
+      '    CHECK README.md',
+      '    CHECK AGENTS.md',
+      '    CHECK CLAUDE.md',
+    ].join('\n'),
+  );
+});
+
 test('a package edited after its last test run is open, exit 1', () => {
   using s = sandbox();
   s.commitFiles({
@@ -1355,6 +1389,11 @@ test('a test run that names the package as an nx project closes its edit', () =>
   assertRunClosesEdit('npx nx run @x/p:test --skip-nx-cache'));
 test('nx affected with the test target closes the edit of every package in its repo', () =>
   assertRunClosesEdit('npx nx affected -t lint test --base=HEAD~1'));
+// #7528: a comma list of targets runs each, and `nx -t` is nx's run-many.
+test('nx run-many -t lint,test runs the test target and closes the edit of every package in its repo', () =>
+  assertRunClosesEdit('npx nx run-many -t lint,test'));
+test('nx -t lint,test is nx run-many: it runs the test target and closes the edit of every package in its repo', () =>
+  assertRunClosesEdit('npx nx -t lint,test'));
 
 // One message with several calls, as Claude Code wrote one on 2026-11-27: an entry per call under the message's id,
 // streamed 1.7 s apart, then the calls run in order, so the Edit's result comes back 37 s before the test's.
@@ -1516,6 +1555,76 @@ test("a check that last ran in a repo before the repo's last edit is open with b
     ].join('\n'),
   );
 });
+
+// #7528: an nx command run from the repo root, then an edit of the package: the OPEN lines of Tests of touched
+// packages, the repo as <repo> and without the times. A check line comes only from a typecheck, lint or check target;
+// a test run before the edit is the package's own line, not a second one.
+function openTestLinesAfter(command) {
+  using s = sandbox();
+  s.commitFiles({
+    'packages/p/package.json': '{"name":"@x/p"}',
+    'packages/p/src/a.ts': '1',
+  });
+
+  const r = s.check(
+    s.session([
+      { bash: `cd ${s.work} && ${command}`, result: 'ok' },
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(s.work, 'packages/p/src/a.ts'),
+          old_string: '1',
+          new_string: '2',
+        },
+      },
+    ]),
+  );
+
+  return section(r.stdout, 'Tests of touched packages')
+    .split('\n')
+    .filter((line) => line.startsWith('  OPEN '))
+    .map((line) =>
+      line
+        .slice('  OPEN '.length)
+        .replaceAll(s.work, '<repo>')
+        .replace(/ last ran .*/, ''),
+    );
+}
+
+const UNTESTED =
+  '<repo>/packages/p: no test ran after the last edit (src/a.ts)';
+
+test('a build run before the last edit is no stale check', () =>
+  assert.deepEqual(openTestLinesAfter('npx nx run @x/p:build'), [UNTESTED]));
+test('a format, sync or other target run before the last edit is no stale check', () =>
+  assert.deepEqual(
+    openTestLinesAfter(
+      'npx nx format:check && npx nx sync:check && npx nx run @x/p:e2e && npx nx run-many -t build',
+    ),
+    [UNTESTED],
+  ));
+test("a test run before the last edit is the package's line only, not a second stale-check line", () =>
+  assert.deepEqual(openTestLinesAfter('npx nx run @x/p:test'), [UNTESTED]));
+test('a typecheck run before the last edit is a stale check', () =>
+  assert.deepEqual(openTestLinesAfter('npx nx run @x/p:typecheck'), [
+    UNTESTED,
+    '<repo>: @x/p:typecheck',
+  ]));
+test('a check target run before the last edit is a stale check', () =>
+  assert.deepEqual(openTestLinesAfter('npx nx run readme-table:check'), [
+    UNTESTED,
+    '<repo>: readme-table:check',
+  ]));
+test('nx run-many -t lint,test before the last edit: lint is a stale check, test the package line', () =>
+  assert.deepEqual(openTestLinesAfter('npx nx run-many -t lint,test'), [
+    UNTESTED,
+    '<repo>: nx run-many -t lint',
+  ]));
+test('nx -t lint,test is nx run-many: lint is a stale check, test the package line', () =>
+  assert.deepEqual(openTestLinesAfter('npx nx -t lint,test'), [
+    UNTESTED,
+    '<repo>: nx run-many -t lint',
+  ]));
 
 // #5833: a test run is a child process, so the folders it leaves are in no tool call; an empty one is not in
 // git status either (agent-plugin skills/scripts-scratch, 2026-11-26).

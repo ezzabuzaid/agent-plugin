@@ -86,8 +86,8 @@
 //                nearest folder with package.json or project.json above the file, inside the repo), the package's
 //                README.md, AGENTS.md, CLAUDE.md, CONTEXT.md, GLOSSARY.md, plus the repo's own AGENTS.md and
 //                CLAUDE.md, that exist and that no session commit and no such call changed: CHECK, one line
-//                each, as repo-relative paths. The package's docs/adr folder, when it holds a .md file, is ONE CHECK
-//                line, never a line per ADR: `<pkg>/docs/adr (<n> decisions[, <m> changed by this session]): a decision this change overturns
+//                each, as repo-relative paths; a repo whose root is itself such a package lists them once (#7528).
+//                The package's docs/adr folder, when it holds a .md file, is ONE CHECK line, never a line per ADR: `<pkg>/docs/adr (<n> decisions[, <m> changed by this session]): a decision this change overturns
 //                gets a status paragraph`. An accepted ADR's text is history and is kept; a changed decision gets a
 //                new ADR and a status paragraph on the old one (zukhruf docs/writing-package-docs.md, after Nygard).
 //                The line stays when a session commit changed some of its ADRs, and says how many. A commit that git
@@ -120,17 +120,21 @@
 //                that no such call changed (a `sed -i`, a script) changed at the last Bash call whose simple command,
 //                not git's, names it as a word or a redirection target, else at its commit's time; its open line
 //                names the commit: `(<file>, commit <sha8>)`. A test command: nx with a `test` target
-//                (`nx test`, `nx run <p>:test`, `-t test`, `--targets=lint,test`), npm, pnpm, yarn or bun with a word
-//                `test`, node with --test or a `*.test.*` file, vitest, jest, mocha. It is for the package when it runs
-//                inside the package, names the package (its package.json or project.json name, or its folder name,
-//                alone or as `<name>:<target>`), names a path inside it, or is `nx affected` or `nx run-many` in its repo.
+//                (`nx test`, `nx run <p>:test`, `-t test`, `-t lint,test`, `--targets=lint,test`), npm, pnpm, yarn or
+//                bun with a word `test`, node with --test or a `*.test.*` file, vitest, jest, mocha. It is for the
+//                package when it runs inside the package, names the package (its package.json or project.json name, or
+//                its folder name, alone or as `<name>:<target>`), names a path inside it, or is `nx affected`,
+//                `nx run-many` or `nx -t` (nx's run-many) in its repo.
 //                Then each check whose last run in a repo came before the repo's last change (as above, any file of
 //                the repo; R17 #7514) is open: "<repo>: <check> last ran <time>, before the last edit (<file>
-//                <time>)". A check is an nx target other than test: `<project>:<target>` for each `nx run
-//                <project>:<target>` (or `nx <project>:<target>`), and `nx affected -t <target>` or `nx run-many -t
-//                <target>` for each target of `-t`, `--target` or `--targets`; a word with `$` or a backtick names
-//                none. Its repo is the one it runs in, because
-//                a check such as copy-check:check has no package folder of its own.
+//                <time>)". A check is an nx typecheck, lint or check target, the checks whose result an edit can
+//                change (#7528): `<project>:<target>` for each `nx run <project>:<target>` (or `nx <project>:<target>`),
+//                and `nx affected -t <target>` or `nx run-many -t <target>` for each target of `-t`, `--target` or
+//                `--targets` (`nx -t <targets>` is `nx run-many`). Build, format, sync and every other target name
+//                none, and so do nx's own `nx format:check`, `nx format:write` and `nx sync:check` and a word with `$`
+//                or a backtick. A test target names none either: the package lines above already say which edited
+//                package had no test after its last edit. Its repo is the one it runs in, because a check such as
+//                copy-check:check has no package folder of its own.
 //   Created outside repos
 //                what the session's Write calls, `mkdir`, `git clone <src> <dest>` and its redirections (`>`, `>>`,
 //                `&>`, `2>`: each target with a literal path, no `$`, backtick or glob, not under /dev; R15 #7514)
@@ -761,8 +765,10 @@ function changedPackageDocs(read, tools) {
         `${relative(repo, adr)} (${count}): a decision this change overturns gets a status paragraph`,
       );
     }
-    for (const name of REPO_DOCS)
-      if (unchanged(join(repo, name))) marks.push(name);
+    // A repo whose root is a package listed its root docs with the package's (#7528).
+    if (!packages.has(repo))
+      for (const name of REPO_DOCS)
+        if (unchanged(join(repo, name))) marks.push(name);
     if (marks.length === 0) continue;
     lines.push({ text: repo, mark: false });
     for (const text of marks) lines.push({ text: `  ${text}`, mark: 'check' });
@@ -901,7 +907,8 @@ function isTestCommand(words) {
   if (['vitest', 'jest', 'mocha'].includes(program)) return true;
   if (program === 'nx')
     return rest.some(
-      (w) => /(^|:)test(:|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w),
+      (w) =>
+        /(^|[:,])test([:,]|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w),
     );
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(program))
     return rest.includes('test');
@@ -934,11 +941,15 @@ function packageNames(pkg) {
 function testsPackage(words, dir, pkg, repo) {
   if (dir && inside(dir, pkg)) return true;
   const program = words.map((w) => basename(w));
+  const nx = program.indexOf('nx');
+  // `nx -t <targets>` is nx's run-many.
   if (
     dir &&
     inside(dir, repo) &&
-    program.includes('nx') &&
-    (words.includes('affected') || words.includes('run-many'))
+    nx !== -1 &&
+    (words.includes('affected') ||
+      words.includes('run-many') ||
+      words[nx + 1]?.startsWith('-'))
   )
     return true;
   const names = packageNames(pkg);
@@ -952,9 +963,17 @@ function testsPackage(words, dir, pkg, repo) {
     );
 }
 
-// The checks an nx command runs other than test: `<project>:<target>` for each `nx run <p>:<t>` (or `nx <p>:<t>`), and
-// `nx affected -t <target>` / `nx run-many -t <target>` for each target of `-t`, `--target(s)`. A word with a shell
-// variable or a command substitution names no check the script can know (`nx run $p:lint` in a loop).
+// The targets whose result an edit can change (#7528): a build, format or sync run before the last edit is no stale
+// check. `check` is a repo check such as copy-check:check or readme-table:check. `test` is not here: the package
+// lines already name each edited package with no test after its last edit, and a second line would repeat them.
+const CHECK_TARGETS = new Set(['typecheck', 'lint', 'check']);
+// nx's own commands that read as `<project>:<target>`: `nx format:check` is no project's check target.
+const NX_COMMANDS = new Set(['format:check', 'format:write', 'sync:check']);
+
+// The checks an nx command runs: `<project>:<target>` for each `nx run <p>:<t>` (or `nx <p>:<t>`), and
+// `nx affected -t <target>` / `nx run-many -t <target>` for each target of `-t`, `--target(s)` (`nx -t` is run-many),
+// each target one of CHECK_TARGETS. A word with a shell variable or a command substitution names no check the script
+// can know (`nx run $p:lint` in a loop).
 function checkNames(words) {
   const [first, ...rest] =
     words[0] && basename(words[0]) === 'npx' ? words.slice(1) : words;
@@ -963,7 +982,7 @@ function checkNames(words) {
   const targets = [];
   for (let k = 0; k < rest.length; k++) {
     const word = rest[k];
-    if (/[$`]/.test(word)) continue;
+    if (/[$`]/.test(word) || (k === 0 && NX_COMMANDS.has(word))) continue;
     const listed = word.match(/^--targets?=(.*)$/);
     if (listed) targets.push(...listed[1].split(','));
     else if (['-t', '--target', '--targets'].includes(word))
@@ -971,13 +990,15 @@ function checkNames(words) {
         targets.push(...rest[++k].split(','));
     else if (/^[^-:][^:]*:[^:]+/.test(word)) {
       const [project, target] = word.split(':');
-      if (target !== 'test') names.push(`${project}:${target}`);
+      if (CHECK_TARGETS.has(target)) names.push(`${project}:${target}`);
     }
   }
-  const verb = rest.find((w) => w === 'affected' || w === 'run-many');
+  const verb =
+    rest.find((w) => w === 'affected' || w === 'run-many') ??
+    (rest[0]?.startsWith('-') ? 'run-many' : undefined);
   if (verb)
-    for (const target of targets.filter((t) => t && !/[$`]/.test(t)))
-      if (target !== 'test') names.push(`nx ${verb} -t ${target}`);
+    for (const target of targets)
+      if (CHECK_TARGETS.has(target)) names.push(`nx ${verb} -t ${target}`);
   return names;
 }
 
@@ -1045,7 +1066,7 @@ function untestedPackages(tools, calls, read) {
           },
     );
   }
-  // A check (lint, typecheck, copy-check, …) whose last run in a repo came before the repo's last edit (R17).
+  // A check (typecheck, lint, copy-check:check, …) whose last run in a repo came before the repo's last edit (R17).
   const roots = new Map();
   const rootOf = (dir) => {
     if (!roots.has(dir)) roots.set(dir, repoRoot(dir));
