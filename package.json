@@ -15,7 +15,8 @@
     "hooks/shell-guard",
     "tools/claude-pool",
     "tools/explore-agents-md",
-    "tools/google-tasks"
+    "tools/google-tasks",
+    "tools/models"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",

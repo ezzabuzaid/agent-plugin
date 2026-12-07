@@ -1,0 +1,19 @@
+{
+  "name": "models",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "models": "./cli.ts"
+  },
+  "dependencies": {
+    "@zukhruf/async": "^0.8.387",
+    "@zukhruf/fs": "^0.8.387",
+    "@zukhruf/process": "^0.8.387",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/parameterized-test": "^0.8.387"
+  }
+}
