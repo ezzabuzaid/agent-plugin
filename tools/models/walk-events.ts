@@ -5,6 +5,8 @@ export const walkEvent = z.discriminatedUnion('type', [
   /** A root that exists, so the walk enters it. */
   z.object({ type: z.literal('root'), path: z.string() }),
   z.object({ type: z.literal('start'), path: z.string() }),
+  /** An open folder answered: a batch of its listing came back or a stat of one of its entries finished. At most once a second per folder. */
+  z.object({ type: z.literal('progress'), path: z.string() }),
   z.object({
     type: z.literal('done'),
     path: z.string(),

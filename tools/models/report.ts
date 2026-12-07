@@ -32,6 +32,7 @@ export interface Model {
 }
 
 export type Problem =
+  /** An open folder that made no progress for 15 s or more; `seconds` since its last progress. */
   | { kind: 'folder-blocked'; path: string; seconds: number }
   /** The topmost folder that refused a read: the walk never enters it, so nothing under it is reported. */
   | { kind: 'folder-unreadable'; path: string; code: string }
@@ -46,3 +47,15 @@ export interface HostReport {
   problems: Problem[];
   walk: { roots: string[]; entries: number; seconds: number };
 }
+
+/** What the caller prints for every host it asked: the probe's types, each tagged with the host's label. */
+export interface FleetReport {
+  hosts: { host: string; platform: Platform; walk: HostReport['walk'] }[];
+  models: (Model & { host: string })[];
+  problems: HostProblem[];
+}
+
+export type HostProblem =
+  | (Problem & { host: string })
+  /** The host gave no report: it could not be reached, its probe failed or timed out, or it printed no JSON. */
+  | { kind: 'host-unreachable'; host: string; error: string };

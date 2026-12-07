@@ -16,18 +16,22 @@ const modelServers = new Set([
 interface Listener {
   server: string;
   port: number;
+  pid: number;
 }
 
 /** `lsof -F pcn`: a `p<pid>` line, then `c<command>`, then for each socket `f<fd>` and `n<address>`. */
 function lsofListeners(output: string): Listener[] {
   const listeners: Listener[] = [];
   let server = '';
+  let pid = 0;
   for (const line of output.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
     if (line.startsWith('c')) server = line.slice(1);
     if (line.startsWith('n')) {
       listeners.push({
         server,
         port: Number(line.slice(line.lastIndexOf(':') + 1)),
+        pid,
       });
     }
   }
@@ -41,10 +45,18 @@ function ssListeners(output: string): Listener[] {
     .filter((line) => line.trim() !== '')
     .flatMap((line) => {
       const local = line.trim().split(/\s+/)[3] ?? '';
-      const server = /users:\(\("(?<name>[^"]+)"/.exec(line)?.groups?.name;
-      return server === undefined
+      const user = /users:\(\("(?<name>[^"]+)",pid=(?<pid>\d+)/.exec(
+        line,
+      )?.groups;
+      return user?.name === undefined || user.pid === undefined
         ? []
-        : [{ server, port: Number(local.slice(local.lastIndexOf(':') + 1)) }];
+        : [
+            {
+              server: user.name,
+              port: Number(local.slice(local.lastIndexOf(':') + 1)),
+              pid: Number(user.pid),
+            },
+          ];
     });
 }
 
@@ -66,6 +78,49 @@ async function listeners(platform: Platform): Promise<Listener[]> {
     throw new ExitError(file, run);
   }
   return parse(run.stdout);
+}
+
+/** The parent of each process that is still running, from `ps -o pid=,ppid=`, which macOS and procps both take. */
+async function parents(pids: readonly number[]): Promise<Map<number, number>> {
+  const run = await new Command(
+    'ps',
+    ['-o', 'pid=,ppid=', '-p', pids.join(',')],
+    {
+      env: process.env,
+      clock: globalThis,
+    },
+  ).run();
+  // ps exits with 1 when a pid matches no process: that listener ended since the listing.
+  if (run.exitCode !== 0 && run.exitCode !== 1) throw new ExitError('ps', run);
+  const parentOf = new Map<number, number>();
+  for (const line of run.stdout.split('\n')) {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+    if (pid !== undefined && ppid !== undefined) parentOf.set(pid, ppid);
+  }
+  return parentOf;
+}
+
+/**
+ * The model servers listening on this host, by port. A child of another model server is left out: llama.cpp's router
+ * (`llama serve`) runs each loaded model in a child server on a port of its own, whose `/v1/models` names no model
+ * file, and the router already lists that model with its file and status.
+ */
+async function modelServerPorts(
+  platform: Platform,
+): Promise<Map<number, string>> {
+  const found = (await listeners(platform)).filter(({ server }) =>
+    modelServers.has(server.toLowerCase()),
+  );
+  const pids = new Set(found.map(({ pid }) => pid));
+  // A process is a child of another listener only when there are two of them.
+  const parentOf =
+    pids.size < 2 ? new Map<number, number>() : await parents([...pids]);
+  const ports = new Map<number, string>();
+  for (const { server, port, pid } of found) {
+    const parent = parentOf.get(pid);
+    if (parent === undefined || !pids.has(parent)) ports.set(port, server);
+  }
+  return ports;
 }
 
 const status = z.object({
@@ -128,10 +183,7 @@ export interface Served {
 
 /** Every entry of each model server listening on this host. */
 export async function served(platform: Platform): Promise<Served[]> {
-  const ports = new Map<number, string>();
-  for (const { server, port } of await listeners(platform)) {
-    if (modelServers.has(server.toLowerCase())) ports.set(port, server);
-  }
+  const ports = await modelServerPorts(platform);
   const perServer = await Promise.all(
     [...ports].map(async ([port, server]) => {
       const origin = `http://127.0.0.1:${port}`;

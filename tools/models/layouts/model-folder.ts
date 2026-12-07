@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import { isErrno } from '@zukhruf/fs';
@@ -20,6 +20,42 @@ async function holdsConfig(folder: string): Promise<boolean> {
     if (isErrno(error, 'ENOENT') || isErrno(error, 'ENOTDIR')) return false;
     throw error;
   }
+}
+
+/** A hub cache keeps each repo in its org's folder (`transformers-js/onnx-community/<repo>`), which holds only repo folders. */
+async function holdsOnlyFolders(folder: string): Promise<boolean> {
+  try {
+    const entries = await readdir(folder, { withFileTypes: true });
+    return entries.every(
+      (entry) => entry.name.startsWith('.') || entry.isDirectory(),
+    );
+  } catch (error) {
+    if (
+      ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].some((code) =>
+        isErrno(error, code),
+      )
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The id of a model folder: `org--repo` as the hub names a repo's folder, or `<org>/<repo>` for a transformers.js or
+ * optimum folder (its weights in `onnx/`) whose parent is an org folder, else the folder's name.
+ */
+async function folderId(
+  folder: string,
+  found: readonly Found[],
+): Promise<string> {
+  const name = basename(folder);
+  const nested = found.some(({ file }) => dirname(file.path) !== folder);
+  if (name.includes('--') || !nested) return repoId(name);
+  const parent = dirname(folder);
+  return (await holdsOnlyFolders(parent))
+    ? `${basename(parent)}/${name}`
+    : name;
 }
 
 /**
@@ -62,9 +98,10 @@ export const modelFolder: Layout = {
       byShards.set(folder, sets);
     }
 
-    const models: Claimed[] = [...byConfig].map(([folder, files]) =>
-      modelOf(repoId(basename(folder)), files),
-    );
+    const models: Claimed[] = [];
+    for (const [folder, files] of byConfig) {
+      models.push(modelOf(await folderId(folder, files), files));
+    }
     for (const [folder, sets] of byShards) {
       for (const [prefix, files] of sets) {
         models.push(

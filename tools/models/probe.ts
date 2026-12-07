@@ -14,10 +14,13 @@ import type { HostReport, Model, Platform, Problem } from './report.ts';
 import { served } from './servers.ts';
 import { walkEvent } from './walk-events.ts';
 
-/** A folder whose read has not answered for this long is blocked: the walk goes on without it. */
+/**
+ * An open folder that made no progress for this long is blocked: slow is not stuck, so a folder whose entries still
+ * answer one by one is never blocked however long it stays open.
+ */
 const blockedAfterMs = 15_000;
-/** The walker is stopped when every open folder is blocked and it has said nothing for this long. */
-const quietMs = 1000;
+/** How often the probe checks whether every open folder is blocked. */
+const checkEveryMs = 1000;
 
 interface Candidate {
   path: string;
@@ -38,7 +41,11 @@ interface Walked {
  * Runs the walker in a child process: a blocked fs call holds a libuv thread that nothing in the process can cancel,
  * and libuv joins its threads at exit, so only a SIGKILL from outside ends a walk that a folder holds.
  */
-async function walkInChild(roots: readonly string[]): Promise<Walked> {
+async function walkInChild(
+  roots: readonly string[],
+  signal: AbortSignal,
+): Promise<Walked> {
+  signal.throwIfAborted();
   const startedAt = performance.now();
   const walker = new Command(
     process.execPath,
@@ -51,37 +58,40 @@ async function walkInChild(roots: readonly string[]): Promise<Walked> {
   );
   await using child = await walker.start({ stdin: 'ignore' });
 
+  /** Each open folder and the time it last made progress. */
   const open = new Map<string, number>();
   const candidates = new Map<string, Candidate>();
   const problems: Problem[] = [];
   const walkedRoots: string[] = [];
   let entries = 0;
-  let lastLine = performance.now();
   let killed = false;
+  const kill = () => {
+    killed = true;
+    child.signal('SIGKILL', { to: 'group' });
+  };
+  signal.addEventListener('abort', kill, { once: true });
 
   const check = setInterval(() => {
     const now = performance.now();
     const stalled =
       open.size > 0 &&
-      now - lastLine >= quietMs &&
-      open.values().every((since) => now - since >= blockedAfterMs);
-    if (stalled) {
-      killed = true;
-      child.signal('SIGKILL', { to: 'group' });
-    }
-  }, quietMs);
+      open
+        .values()
+        .every((progressedAt) => now - progressedAt >= blockedAfterMs);
+    if (stalled) kill();
+  }, checkEveryMs);
 
   try {
     for await (const line of child.lines()) {
-      lastLine = performance.now();
       const event = walkEvent.parse(JSON.parse(line));
       switch (event.type) {
         case 'root': {
           walkedRoots.push(event.path);
           break;
         }
-        case 'start': {
-          open.set(event.path, lastLine);
+        case 'start':
+        case 'progress': {
+          open.set(event.path, performance.now());
           break;
         }
         case 'done': {
@@ -118,14 +128,16 @@ async function walkInChild(roots: readonly string[]): Promise<Walked> {
     }
   } finally {
     clearInterval(check);
+    signal.removeEventListener('abort', kill);
   }
+  signal.throwIfAborted();
 
   const now = performance.now();
-  for (const [path, since] of open) {
+  for (const [path, progressedAt] of open) {
     problems.push({
       kind: 'folder-blocked',
       path,
-      seconds: Math.round((now - since) / 1000),
+      seconds: Math.round((now - progressedAt) / 1000),
     });
   }
   return {
@@ -225,11 +237,13 @@ function withOwner(claimed: Claimed): Model {
   };
 }
 
+/** `signal` ends the walk: its abort sends SIGKILL to the walker and rejects with the reason. */
 export async function probe(
   roots: readonly string[],
   platform: Platform,
+  signal: AbortSignal,
 ): Promise<HostReport> {
-  const walked = await walkInChild(roots);
+  const walked = await walkInChild(roots, signal);
   const models = (await claimAll(await sniffed(walked.candidates)))
     .map(withOwner)
     .toSorted((a, b) => a.id.localeCompare(b.id));

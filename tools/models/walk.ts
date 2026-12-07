@@ -10,16 +10,19 @@ import { coremlBundles } from './formats/coreml.ts';
 import {
   ambiguousExtensions,
   ambiguousLeastBytes,
-  modelExtensions,
+  hasModelExtension,
 } from './formats/registry.ts';
 import type { WalkEvent } from './walk-events.ts';
 
 /**
  * Folders read at once. Each read is one fs call at a time, so each holds at most one libuv pool thread; the probe
- * starts the walker with UV_THREADPOOL_SIZE=64, so a read never waits in the pool's queue and a folder that stays
- * started is one whose call blocks, not one that waits for a thread.
+ * starts the walker with UV_THREADPOOL_SIZE=64, so a read never waits in the pool's queue and a folder that makes
+ * no progress is one whose call blocks, not one that waits for a thread.
  */
 const concurrentFolders = 32;
+
+/** The least time between two progress events of one folder. */
+const progressEveryMs = 1000;
 
 interface Folder {
   path: string;
@@ -54,8 +57,8 @@ function vanished(error: unknown): boolean {
 
 /** Whether a file of this name and size is a candidate: a model extension at any size, else from 1 MiB. */
 function candidate(name: string, bytes: number): boolean {
+  if (hasModelExtension(name)) return true;
   const extension = extname(name).toLowerCase();
-  if (modelExtensions.has(extension)) return true;
   return (
     (extension === '' || ambiguousExtensions.has(extension)) &&
     bytes >= ambiguousLeastBytes
@@ -67,7 +70,7 @@ function candidateName(name: string): boolean {
   const extension = extname(name).toLowerCase();
   return (
     extension === '' ||
-    modelExtensions.has(extension) ||
+    hasModelExtension(name) ||
     ambiguousExtensions.has(extension)
   );
 }
@@ -103,9 +106,13 @@ async function kind(
 }
 
 /** The bytes of every file under a folder, without following links. */
-async function folderBytes(path: string): Promise<number> {
+async function folderBytes(
+  path: string,
+  progressed: () => void,
+): Promise<number> {
   let total = 0;
   for await (const entry of await opendir(path, { recursive: true })) {
+    progressed();
     if (!entry.isFile()) continue;
     const stats = await lstat(join(entry.parentPath, entry.name));
     total += stats.size;
@@ -142,12 +149,21 @@ async function visit(
   emit: Emit,
 ) {
   emit({ type: 'start', path: folder.path });
+  let progressedAt = performance.now();
+  /** Each step of the folder (a listing batch came back, a stat finished) ends one fs call, so it is progress. */
+  const progressed = () => {
+    const now = performance.now();
+    if (now - progressedAt < progressEveryMs) return;
+    progressedAt = now;
+    emit({ type: 'progress', path: folder.path });
+  };
   let entries = 0;
   try {
     if (!folder.root && (await lstat(folder.path)).dev !== folder.device) {
       return;
     }
     for await (const entry of await opendir(folder.path, { bufferSize: 256 })) {
+      progressed();
       entries += 1;
       const path = join(folder.path, entry.name);
       try {
@@ -155,7 +171,11 @@ async function visit(
         if (type === 'folder') {
           if (entry.name === '.git') continue;
           if (coremlBundles.includes(extname(entry.name).toLowerCase())) {
-            emit({ type: 'bundle', path, bytes: await folderBytes(path) });
+            emit({
+              type: 'bundle',
+              path,
+              bytes: await folderBytes(path, progressed),
+            });
           } else {
             found({ path, device: folder.device, root: false });
           }

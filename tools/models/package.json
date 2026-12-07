@@ -10,6 +10,8 @@
     "@zukhruf/async": "^0.8.387",
     "@zukhruf/fs": "^0.8.387",
     "@zukhruf/process": "^0.8.387",
+    "@zukhruf/ssh": "^0.8.387",
+    "esbuild": "^0.28.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
