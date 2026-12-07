@@ -577,6 +577,96 @@ test("a scheduled workflow's runs on the pushed branch since the first push are 
   );
 });
 
+test('a scheduled run read that hits the REST rate limit is read through gh api graphql, from the check suites of the branch', () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/nightly.yml':
+      "name: Nightly\non:\n  schedule:\n    - cron: '17 3 * * *'\n",
+  });
+  s.push();
+  s.run(
+    s.work,
+    'remote',
+    'add',
+    'github',
+    'https://github.com/example/work.git',
+  );
+  s.ledger([
+    s.committed(c.sha),
+    { ...s.pushed(c.sha), ref: 'refs/remotes/github/main' },
+  ]);
+  s.reviewed(c.sha);
+  const run = (event, path, createdAt, conclusion, url) => ({
+    status: 'COMPLETED',
+    conclusion,
+    workflowRun: {
+      event,
+      url,
+      createdAt,
+      file: { path },
+      workflow: { name: 'Nightly' },
+    },
+  });
+  s.standIn('gh', {
+    [ghKey(c.sha)]: green,
+    [`run list --workflow nightly.yml --branch main --event schedule --created >=2026-11-26T10:00:00Z --json name,status,conclusion,url,headSha`]:
+      {
+        stderr: 'HTTP 403: API rate limit exceeded for user ID 1.\n',
+        status: 1,
+      },
+    'api graphql*': JSON.stringify({
+      data: {
+        repository: {
+          ref: {
+            target: {
+              history: {
+                nodes: [
+                  {
+                    oid: 'abcdef0123456789',
+                    checkSuites: {
+                      nodes: [
+                        run(
+                          'schedule',
+                          '.github/workflows/nightly.yml',
+                          '2026-11-27T03:17:00Z',
+                          'FAILURE',
+                          'https://ci/9',
+                        ),
+                        run(
+                          'push',
+                          '.github/workflows/nightly.yml',
+                          '2026-11-27T04:00:00Z',
+                          'SUCCESS',
+                          'https://ci/10',
+                        ),
+                        run(
+                          'schedule',
+                          '.github/workflows/nightly.yml',
+                          '2026-11-25T03:17:00Z',
+                          'SUCCESS',
+                          'https://ci/8',
+                        ),
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    }),
+  });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  assert.match(
+    r.stdout,
+    / {4}OPEN Nightly: completed failure https:\/\/ci\/9 \(head abcdef012345\)/,
+  );
+  assert.doesNotMatch(r.stdout, /ci\/10|ci\/8|could not read the scheduled/);
+});
+
 test('with no installed-at marker, one open line says the ledger is not installed, the commits and pushes were not read, and how to install it', () => {
   using s = sandbox({ installedAt: null });
   const c = s.commit('a.txt');

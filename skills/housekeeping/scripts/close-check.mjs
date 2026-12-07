@@ -575,6 +575,54 @@ function graphqlRuns(push, url) {
   }
 }
 
+// The scheduled runs of one workflow file since `since`, from the check suites of the
+// branch's newest commits (GraphQL lists a workflow's runs only by its node id), in
+// `gh run list`'s shape, or null when they cannot be read (#7601). A copy of
+// graphqlRuns' repo match, gh call and run mapping (copied.md).
+function graphqlScheduledRuns(head, url, file, since) {
+  const repo = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url ?? '');
+  if (repo === null) return null;
+  try {
+    const answer = JSON.parse(
+      execFileSync(
+        'gh',
+        [
+          'api',
+          'graphql',
+          '-f',
+          'query=query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){target{... on Commit{history(first:30){nodes{oid checkSuites(first:50){nodes{status conclusion workflowRun{event url createdAt file{path} workflow{name}}}}}}}}}}}',
+          '-F',
+          `owner=${repo[1]}`,
+          '-F',
+          `name=${repo[2]}`,
+          '-F',
+          `ref=refs/heads/${head.branch}`,
+        ],
+        { cwd: head.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
+    );
+    return answer.data.repository.ref.target.history.nodes.flatMap((commit) =>
+      commit.checkSuites.nodes
+        .filter(
+          ({ workflowRun }) =>
+            workflowRun !== null &&
+            workflowRun.event === 'schedule' &&
+            workflowRun.file.path.endsWith(`/${file}`) &&
+            Date.parse(workflowRun.createdAt) >= since,
+        )
+        .map((suite) => ({
+          name: suite.workflowRun.workflow.name,
+          status: suite.status.toLowerCase(),
+          conclusion: (suite.conclusion ?? '').toLowerCase(),
+          url: suite.workflowRun.url,
+          headSha: commit.oid,
+        })),
+    );
+  } catch {
+    return null;
+  }
+}
+
 function remoteUrl(push) {
   try {
     return git(push.repo, ['remote', 'get-url', push.remote]).trim();
@@ -676,11 +724,16 @@ function scheduledRuns(pushes) {
         // A remote that is a folder on disk has no CI; the push lines above already say so.
         const url = remoteUrl(head);
         if (url !== null && isLocalPath(url)) break;
-        block.push({
-          text: `  could not read the scheduled runs of ${workflow.file}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
-          mark: 'open',
-        });
-        continue;
+        runs = rateLimited(error)
+          ? graphqlScheduledRuns(head, url, workflow.file, since)
+          : null;
+        if (runs === null) {
+          block.push({
+            text: `  could not read the scheduled runs of ${workflow.file}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+            mark: 'open',
+          });
+          continue;
+        }
       }
       if (runs.length === 0)
         block.push({
