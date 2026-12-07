@@ -113,24 +113,23 @@ const goldenCorpus = [
   ],
 ] as const;
 
-// Without the reranker the order follows the dense ranks, and the q8 embedder's scores move by up
-// to 0.015 with the CPU kernels and the batch a memory is embedded in (agent-plugin #7537): in the
-// golden corpus feedback_tests_aaa and feedback_no_backward_compat were 0.0001 apart, so a Mac and
-// devbox ranked it differently. In this corpus no two dense scores are closer than 0.0108, and the
-// order is the same with the CPU kernels batched as recall batches, one memory per batch, and the
-// CoreML kernels. It changes when the indexed text, the pooling, the query prefix, the RRF k (1),
-// the BM25 or the RRF tie rule changes, or when recall drops either search.
+// Without the reranker the order follows the dense and BM25 ranks alone (agent-plugin #7537). The
+// q8 embedder's scores move by up to 0.015 with the CPU kernels and the batch a memory is embedded
+// in, so in the golden corpus two memories 0.0001 apart ranked differently on a Mac and devbox; in
+// this corpus no two dense scores are closer than 0.019 with the CPU kernels batched as recall
+// batches, one memory per batch, or the CoreML kernels. Every memory holds a query word and no two
+// BM25 scores are equal, so no rank comes from the load order (#7443). Two pairs tie exactly in the
+// fusion (dense 3 and BM25 6 against dense 6 and BM25 3; 5 and 8 against 8 and 5), and the better
+// dense rank goes first. The order changes when the indexed text, the pooling, the query prefix,
+// the RRF k (1) or the fusion's tie rule changes, or when recall drops either search.
 const separatedCorpus = [
-  goldenCorpus[1],
   goldenCorpus[3],
-  goldenCorpus[5],
-  goldenCorpus[6],
   [
-    'feedback_plan_mode',
-    'plan-mode',
-    'plan first for any task of three steps or more',
+    'feedback_issue_steps',
+    'issue-steps',
+    'file each defect with the steps to reproduce it',
     'feedback',
-    'Write the plan, list open questions, then build.',
+    'An issue names what you did, what you expected and what happened.',
   ],
   [
     'reference_coffee',
@@ -140,18 +139,39 @@ const separatedCorpus = [
     'Fifteen grams of coffee to two hundred and fifty grams of water.',
   ],
   [
-    'project_error_reports',
-    'error-reports',
-    'production errors are reported to Better Stack',
-    'project',
-    'Each uncaught exception becomes an error with its stack trace.',
-  ],
-  [
     'feedback_report_cause',
     'report-cause',
     'a report names the cause with its evidence',
     'feedback',
     'State a cause only after a probe or a measurement.',
+  ],
+  [
+    'reference_release_notes',
+    'release-notes',
+    'how to write the release notes',
+    'reference',
+    'List each change a user sees, newest first.',
+  ],
+  [
+    'project_backup',
+    'nightly-backup',
+    'the database is copied to a bucket each night',
+    'project',
+    'Restores are tested once a month.',
+  ],
+  [
+    'reference_keyboard',
+    'keyboard-shortcuts',
+    'a list of editor shortcuts',
+    'reference',
+    'Cmd-P opens a file; Cmd-Shift-F searches the project.',
+  ],
+  [
+    'project_oncall',
+    'on-call',
+    'who to page when production is down',
+    'project',
+    'The on-call engineer gets a page from the incident tool.',
   ],
 ] as const;
 
@@ -215,19 +235,16 @@ test('recall with the default settings ranks the golden corpus as it did before 
   ]);
 });
 
-// The memories that share no word with the query take their BM25 rank from the load order
-// (agent-plugin #7443), and the refactor kept its tie rules (a stable BM25 sort by position, RRF
-// ties by position).
 test('recall without the reranker ranks the separated corpus as the shipped settings do', async () => {
   assert.deepEqual(await recallGolden(separatedCorpus, ['--no-rerank']), [
-    'feedback_bug_report_reproduce.md',
     'feedback_report_cause.md',
-    'project_error_reports.md',
+    'reference_release_notes.md',
+    'feedback_issue_steps.md',
+    'project_oncall.md',
+    'project_backup.md',
     'reference_claude_pool.md',
-    'feedback_plan_mode.md',
+    'reference_keyboard.md',
     'reference_coffee.md',
-    'feedback_tests_aaa.md',
-    'project_sqlite_wal.md',
   ]);
 });
 
