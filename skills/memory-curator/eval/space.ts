@@ -100,7 +100,8 @@ const chunkings = {
 
 const chunkingOff = {
   value: 'off',
-  source: 'recall today: one vector for each memory (vector-cache.ts)',
+  source:
+    'recall today: one passage and vector for each memory (memory-index.ts, chunking off)',
 } as const;
 // bge-small reads 512 tokens, [CLS] and [SEP] included: Azure's 512 tokens with 25% overlap, cut to fit.
 const bgeChunkings = [
@@ -208,7 +209,7 @@ const rrfLevels = [
   {
     value: 60,
     source:
-      'Cormack, Clarke & Büttcher, SIGIR 2009; recall today (fusion.ts); Elasticsearch, OpenSearch and Vespa defaults',
+      'Cormack, Clarke & Büttcher, SIGIR 2009; recall today (recall-search.ts, RankFusion of @zukhruf/retrieval); Elasticsearch, OpenSearch and Vespa defaults',
   },
   {
     value: 20,
@@ -253,7 +254,7 @@ const rerankFactors = {
   textChars: [
     {
       value: 1500,
-      source: 'recall today (retriever.ts RERANK_TEXT_LIMIT 1500)',
+      source: 'recall today (settings.ts RECALL_DEFAULTS textChars 1500)',
     },
     {
       value: 4000,
@@ -294,7 +295,7 @@ export const recallSpace = new SearchSpace({
     },
     {
       value: 'hybrid',
-      source: 'recall today: dense and BM25 fused by RRF (retriever.ts)',
+      source: 'recall today: dense and BM25 fused by RRF (recall-search.ts)',
       factors: { embedder: embedderLevels, bm25: bm25Levels, rrfK: rrfLevels },
     },
   ],
