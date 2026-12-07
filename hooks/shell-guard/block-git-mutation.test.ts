@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -1399,9 +1399,170 @@ test('blocks a commit or push that points core.hooksPath outside the repo', () =
   );
 });
 
-test('allows core.hooksPath pointed at the repo hook folder, and other -c values, on a commit or push', () => {
-  assertAllowed('git -c core.hooksPath=.husky commit -m x -- a.ts');
-  assertAllowed('git -c core.hooksPath=.husky push origin main');
+test('allows other -c values on a commit or push, and any core.hooksPath on a command that runs no hook', () => {
   assertAllowed('git -c user.name=t commit -m x -- a.ts');
+  assertAllowed(
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=t git commit -m x -- a.ts',
+  );
   assertAllowed('git -c core.hooksPath=/dev/null status');
+});
+
+// Agents turned on a repo's hook folder before its prepare script had set it, with
+// `git -c core.hooksPath=.husky commit` (deepagents, blackboard). A relative folder that
+// holds no hook, or that leaves the repo, skips the hooks as /dev/null does (#7534).
+test('allows -c core.hooksPath on a commit or push only for a folder of the repo that holds its hook', async (t) => {
+  using folder = new TemporaryFiles().directorySync('git-guard-hooks-path-');
+  const repo = join(folder.path, 'repo');
+  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+  mkdirSync(join(repo, '.husky'));
+  writeFileSync(join(repo, '.husky', 'pre-commit'), '');
+  writeFileSync(join(repo, '.husky', 'pre-push'), '');
+  mkdirSync(join(repo, 'commit-hooks'));
+  writeFileSync(join(repo, 'commit-hooks', 'commit-msg'), '');
+  mkdirSync(join(repo, 'src'));
+  writeFileSync(join(repo, 'notes'), '');
+  const decision = (command: string, cwd = repo) =>
+    runHook(command, cwd)?.hookSpecificOutput?.permissionDecision;
+
+  await test.each(
+    [
+      {
+        command: 'git -c core.hooksPath=.husky commit -m x -- a.ts',
+        cwd: repo,
+      },
+      {
+        command: 'git -c core.hooksPath=./.husky/ push origin main',
+        cwd: repo,
+      },
+      {
+        command: 'git -c core.hooksPath=commit-hooks commit -m x -- a.ts',
+        cwd: repo,
+      },
+      {
+        command: `git -C repo -c core.hooksPath=.husky commit -m x -- a.ts`,
+        cwd: folder.path,
+      },
+    ],
+    ({ command, cwd }) =>
+      t.test(`allows ${command}`, () => {
+        assert.equal(decision(command, cwd), undefined);
+      }),
+  );
+  await test.each(
+    [
+      'git -c core.hooksPath=nothing commit -m x -- a.ts',
+      'git -c core.hooksPath=src commit -m x -- a.ts',
+      'git -c core.hooksPath=notes/hooks commit -m x -- a.ts',
+      'git -c core.hooksPath=commit-hooks push origin main',
+      'git -c core.hooksPath=../elsewhere commit -m x -- a.ts',
+      'git -c core.hooksPath=.husky/../../x push origin main',
+      'git -c core.hooksPath=$HOOKS commit -m x -- a.ts',
+      `cd ${repo} && git -c core.hooksPath=.husky commit -m x -- a.ts`,
+    ],
+    (command) =>
+      t.test(`blocks ${command}`, () => {
+        assert.equal(decision(command), 'deny');
+      }),
+  );
+});
+
+// A hook key can turn off a hook that a commit or push runs: .enabled switches it off, and
+// .command or .event replaces or clears a hook that config defines, as ~/.gitconfig defines
+// push-guard. A hook under a new name only adds one, and agents probe hooks so in scratch
+// repos. Git also takes per-command config from --config-env and GIT_CONFIG_* (#7534).
+test('blocks a commit or push whose config turns off a hook, and allows one that adds a hook', async (t) => {
+  using folder = new TemporaryFiles().directorySync('git-guard-hook-config-');
+  const repo = folder.path;
+  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+  for (const [key, value] of [
+    ['hook.guard.event', 'pre-push'],
+    ['hook.guard.command', 'true'],
+  ] satisfies [string, string][])
+    assert.equal(
+      spawnSync('git', ['-C', repo, 'config', key, value]).status,
+      0,
+    );
+  const decide = (command: string) =>
+    runHook(command, repo)?.hookSpecificOutput;
+
+  await test.each(
+    [
+      ['git -c hook.pre-commit.enabled=false commit -m x -- a.ts', 'commit'],
+      ['git -c hook.guard.enabled=false push origin main', 'push'],
+      ['git -c hook.guard.command=true push origin main', 'push'],
+      ['git -c Hook.guard.Command=true push origin main', 'push'],
+      ['git -c hook.guard.event= push origin main', 'push'],
+      [
+        'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x -- a.ts',
+        'commit',
+      ],
+      [
+        `GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null'" git commit -m x -- a.ts`,
+        'commit',
+      ],
+      [
+        'X=/dev/null git --config-env=core.hooksPath=X commit -m x -- a.ts',
+        'commit',
+      ],
+      ['git --config-env hook.pre-push.enabled=X push origin main', 'push'],
+      [
+        'export GIT_CONFIG_KEY_0=hook.pre-push.enabled; git push origin main',
+        'push',
+      ],
+    ] satisfies [string, string][],
+    ([command, subcommand]) =>
+      t.test(`blocks ${command}`, () => {
+        const output = decide(command);
+        assert.equal(output?.permissionDecision, 'deny');
+        assert.match(
+          output.permissionDecisionReason,
+          new RegExp(`Blocked git ${subcommand}\\b`),
+        );
+        assert.match(output.permissionDecisionReason, GUARD);
+      }),
+  );
+  await test.each(
+    [
+      `git -c hook.probe.event=pre-push -c "hook.probe.command=sh -c 'cat' --" push -q origin main`,
+      'git -c hook.cpost.command=/bin/true -c hook.cpost.event=post-commit commit -q --only -m x -- g',
+    ],
+    (command) =>
+      t.test(`allows ${command}`, () => {
+        assert.equal(decide(command), undefined);
+      }),
+  );
+});
+
+// Read-only commands of git 2.52 to 2.56. `git hook run` runs hooks, which may stage files;
+// `git history` rewrites commits and runs no hook.
+test('allows the read-only commands of newer git, and blocks their writing forms', async (t) => {
+  await test.each(
+    [
+      'git repo info --all',
+      'git repo structure -z',
+      'git last-modified -z -- src',
+      'git format-rev HEAD',
+      'git url-parse https://example.com/x.git',
+      'git refs list',
+      'git refs exists refs/heads/main',
+      'git hook list -z pre-commit',
+    ],
+    (command) =>
+      t.test(`allows ${command}`, () => {
+        assertAllowed(command);
+      }),
+  );
+  await test.each(
+    [
+      ['git refs update refs/heads/main 1234abc', 'refs'],
+      ['git refs delete refs/heads/topic', 'refs'],
+      ['git refs migrate --ref-storage-format=reftable', 'refs'],
+      ['git hook run pre-commit', 'hook'],
+      ['git history reword HEAD~1', 'history'],
+    ] satisfies [string, string][],
+    ([command, subcommand]) =>
+      t.test(`blocks ${command}`, () => {
+        assertBlocked(command, subcommand, GUARD);
+      }),
+  );
 });

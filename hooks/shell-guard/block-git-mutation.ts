@@ -57,10 +57,12 @@ const READ_ONLY_COMMANDS = new Set([
   'clone',
   'fetch',
   'for-each-ref',
+  'format-rev',
   'grep',
   'hash-object',
   'help',
   'init',
+  'last-modified',
   'log',
   'ls-files',
   'ls-remote',
@@ -72,6 +74,7 @@ const READ_ONLY_COMMANDS = new Set([
   'pull',
   'push',
   'remote',
+  'repo',
   'rev-list',
   'rev-parse',
   'rm',
@@ -80,6 +83,7 @@ const READ_ONLY_COMMANDS = new Set([
   'status',
   'stripspace',
   'update-index',
+  'url-parse',
   'version',
   'whatchanged',
 ]);
@@ -111,7 +115,16 @@ const VALUE_TAKING_BRANCH_FLAGS = new Set([
   '--sort',
 ]);
 
-const READ_ONLY_STASH_SUBCOMMANDS = new Set(['list', 'show']);
+// A command whose first word picks a reading or a writing form: `git stash list`
+// reads and `git stash pop` writes. `git hook run` runs hooks, which may stage
+// files.
+const READ_ONLY_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  [
+    ['stash', new Set(['list', 'show'])],
+    ['refs', new Set(['list', 'exists'])],
+    ['hook', new Set(['list'])],
+  ],
+);
 const READ_ONLY_REFLOG_SUBCOMMANDS = new Set(['show', 'exists']);
 
 const READ_ONLY_CONFIG_FLAGS = new Set([
@@ -183,6 +196,7 @@ function skipGitGlobalOptions(tokens: string[], index: number): number {
     }
 
     if (
+      token === '--config-env' ||
       token === '--git-dir' ||
       token === '--work-tree' ||
       token === '--namespace' ||
@@ -280,12 +294,6 @@ function readOnlyCommit(tokens: string[]): boolean {
 // `-t`) consumes the rest, so `-mn` is the message "n". On push, `-n` is a dry
 // run and stays allowed, and `git commit --dry-run` runs no hook, so it has none
 // to skip. Git accepts unique long-option prefixes.
-function disablesHooks(globalOptions: string[]): boolean {
-  return globalOptions
-    .map(trimQuotes)
-    .some((token) => /^(?:-c)?core\.hookspath=(?:$|[/~])/i.test(token));
-}
-
 function skipsHooks(subcommand: string, tokens: string[]): boolean {
   const args = tokens.map(trimQuotes);
   const options = args.includes('--')
@@ -302,6 +310,156 @@ function skipsHooks(subcommand: string, tokens: string[]): boolean {
     }
   }
   return false;
+}
+
+// Config set for one command can turn off a hook that a commit or push runs:
+// core.hooksPath points git at another hook folder, hook.<name>.enabled and
+// hook.<event>.enabled switch hooks off (git 2.54 and 2.98), and
+// hook.<name>.command or hook.<name>.event replaces or clears a configured hook,
+// such as the push-guard hook of ~/.gitconfig. Git takes that config from -c,
+// --config-env, GIT_CONFIG_PARAMETERS and GIT_CONFIG_KEY_<n> (git-config(1)).
+// Two forms stay open: a hook under a new name, which adds a hook (agents probe
+// hooks in scratch repos this way), and `-c core.hooksPath=<folder>` for a
+// folder of the repo that holds the command's hook, as agents turned on a repo's
+// hook folder before its prepare script had set it (deepagents, blackboard).
+const HOOK_SWITCH = /^hook\..+\.enabled$/i;
+const HOOK_DEFINITION = /^hook\.(.+)\.(?:command|event)$/i;
+const COMMAND_HOOKS: Readonly<Record<string, readonly string[]>> = {
+  commit: ['pre-commit', 'commit-msg'],
+  push: ['pre-push'],
+};
+
+function changesHooks(
+  command: string,
+  subcommand: string,
+  globalOptions: string[],
+  cwd: string,
+): boolean {
+  if (
+    /\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)=/.test(command) &&
+    /core\.hookspath|\bhook\.|GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=["']?\$/i.test(
+      command,
+    )
+  )
+    return true;
+  const options = globalOptions.map(trimQuotes);
+  let configured: Set<string> | undefined;
+  for (let i = 0; i < options.length; i += 1) {
+    const option = options[i]!;
+    const fromEnvironment = option.startsWith('--config-env');
+    let setting: string | undefined;
+    if (option === '-c' || option === '--config-env') {
+      i += 1;
+      setting = options[i];
+    } else if (option.startsWith('--config-env=')) {
+      setting = option.slice('--config-env='.length);
+    } else if (option.startsWith('-c')) {
+      setting = option.slice(2);
+    }
+    if (setting === undefined) continue;
+    const [key = '', ...value] = setting.split('=');
+    if (HOOK_SWITCH.test(key)) return true;
+    const definition = HOOK_DEFINITION.exec(key);
+    if (definition) {
+      configured ??= configuredHooks(options, cwd);
+      if (configured === undefined || configured.has(definition[1]!))
+        return true;
+      continue;
+    }
+    if (key.toLowerCase() !== 'core.hookspath') continue;
+    if (
+      fromEnvironment ||
+      !repoHookFolder(command, subcommand, options, cwd, value.join('='))
+    )
+      return true;
+  }
+  return false;
+}
+
+// The command's own -C, --git-dir and --work-tree, with ~ expanded after -C, and
+// without its -c and --config-env settings, so git reads the config that the
+// repo and the user's files hold.
+function gitLocation(globalOptions: string[]): string[] {
+  const location: string[] = [];
+  for (let i = 0; i < globalOptions.length; i += 1) {
+    const option = globalOptions[i]!;
+    if (option === '-c' || option === '--config-env') i += 1;
+    else if (option.startsWith('-c') || option.startsWith('--config-env='))
+      continue;
+    else if (globalOptions[i - 1] === '-C')
+      location.push(option.replace(/^~(?=\/|$)/, homedir()));
+    else location.push(option);
+  }
+  return location;
+}
+
+// The names of the hooks that config defines for the command's repo, global
+// ones included. undefined when git cannot read that config. A cd in the command
+// is not followed: the global hooks are the same in every repo, and no repo of
+// the user defines hooks in its own config.
+function configuredHooks(
+  globalOptions: string[],
+  cwd: string,
+): Set<string> | undefined {
+  const { status, stdout } = spawnSync(
+    'git',
+    [
+      ...gitLocation(globalOptions),
+      'config',
+      '--name-only',
+      '--get-regexp',
+      '^hook\\.',
+    ],
+    { cwd, encoding: 'utf8' },
+  );
+  // git config exits 1 when no key matches.
+  if (status !== 0 && status !== 1) return undefined;
+  return new Set(
+    stdout
+      .split('\n')
+      .flatMap((name) => /^hook\.(.+)\.[^.]+$/.exec(name)?.[1] ?? []),
+  );
+}
+
+// Git reads a relative core.hooksPath from the top of the work tree
+// (githooks(5)), so the hook asks git for that top with the command's own -C,
+// --git-dir and --work-tree. A cd, pushd, popd, chdir, cwd or GIT_DIR in the
+// command moves git to a repo that the hook does not read. This test is a copy of
+// the one in throwawayRepository (agent-plugin backlog #7563): mirror a fix in both.
+function repoHookFolder(
+  command: string,
+  subcommand: string,
+  globalOptions: string[],
+  cwd: string,
+  folder: string,
+): boolean {
+  if (!folder || isAbsolute(folder) || /^~|[$`]/.test(folder)) return false;
+  if (
+    /\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/.test(
+      command,
+    )
+  )
+    return false;
+  const top = spawnSync(
+    'git',
+    [...gitLocation(globalOptions), 'rev-parse', '--show-toplevel'],
+    { cwd, encoding: 'utf8' },
+  );
+  if (top.status !== 0) return false;
+  try {
+    const root = realpathSync(top.stdout.trim());
+    const hooks = realpathSync(resolve(root, folder));
+    const inside = relative(root, hooks);
+    if (inside.startsWith('..') || isAbsolute(inside)) return false;
+    return (COMMAND_HOOKS[subcommand] ?? []).some((hook) =>
+      existsSync(join(hooks, hook)),
+    );
+  } catch (error) {
+    // A folder that does not exist, or that the hook cannot read, holds no hook
+    // that git runs.
+    if (UNREADABLE_FILE.has(errorCode(error))) return false;
+    throw error;
+  }
 }
 
 // The user's repos carry no attribution trailer: ~/.claude/settings.json sets
@@ -349,12 +507,6 @@ function carriesTrailer(
     }
   }
   return false;
-}
-
-function readOnlyStash(tokens: string[]): boolean {
-  const first = tokens[0];
-  if (first === undefined) return false;
-  return READ_ONLY_STASH_SUBCOMMANDS.has(trimQuotes(first));
 }
 
 // The index a git command uses: GIT_INDEX_FILE from its own prefix, else one
@@ -665,7 +817,8 @@ function remoteRepositories(cwd: string): Set<string> {
 // runs locally. The repo is the one at the session cwd, or the one -C names from
 // there. A cd, pushd, popd, chdir or cwd anywhere in the Bash command, GIT_DIR,
 // GIT_WORK_TREE, --git-dir, --work-tree or a variable can move git to a repo the
-// hook does not read, so each one keeps the tag refused.
+// hook does not read, so each one keeps the tag refused. repoHookFolder holds a
+// copy of this test (agent-plugin backlog #7563): mirror a fix in both.
 function inThrowawayFolder(path: string): boolean {
   try {
     const real = realpathSync(path);
@@ -1034,7 +1187,7 @@ function blockedGitCommands(
     if (subcommand === 'commit' || subcommand === 'push') {
       if (
         skipsHooks(subcommand, args) ||
-        disablesHooks(globalOptions) ||
+        changesHooks(root, subcommand, globalOptions, cwd) ||
         (subcommand === 'commit' &&
           (!readOnlyCommit(args) || carriesTrailer(command, args, cwd)))
       )
@@ -1124,8 +1277,9 @@ function blockedGitCommands(
       continue;
     }
 
-    if (subcommand === 'stash') {
-      if (!readOnlyStash(args)) guard(subcommand);
+    const readingForms = READ_ONLY_SUBCOMMANDS.get(subcommand);
+    if (readingForms) {
+      if (!readingForms.has(trimQuotes(args[0] ?? ''))) guard(subcommand);
       continue;
     }
 
@@ -1169,7 +1323,7 @@ function deny(reason: string) {
 
 const REASONS: Record<Reason, string> = {
   guard:
-    "User guardrail: agents may inspect git state and may init, commit, fetch, pull, push, and set up remotes and upstream branches, and point core.hooksPath at the repo's hook folder, but must not reset, checkout, switch, restore, merge, rebase, tag (allowed only in a throwaway repo under a session scratchpad or ~/.claude/scratch whose every remote is a bare repo there; name that repo with `git -C <repo> tag`, not with cd), or otherwise rewrite history, refs, or the working tree unless the user changes this hook. Also blocked: --no-verify, and -c core.hooksPath set to a path outside the repo (fix what the repo hook reports, or ask the user) and an attribution trailer in a commit message (Co-Authored-By:, Claude-Session:). The same rules apply to git that a node or python script runs.",
+    "User guardrail: agents may inspect git state and may init, commit, fetch, pull, push, and set up remotes and upstream branches, and point core.hooksPath at the repo's hook folder, but must not reset, checkout, switch, restore, merge, rebase, tag (allowed only in a throwaway repo under a session scratchpad or ~/.claude/scratch whose every remote is a bare repo there; name that repo with `git -C <repo> tag`, not with cd), or otherwise rewrite history, refs, or the working tree unless the user changes this hook. Also blocked on a commit or push: --no-verify, -c core.hooksPath set to anything but a folder of the repo that holds the command's hook (name the repo with -C, not cd), a hook.*.enabled key, a hook.<name>.command or .event key for a hook that config already defines, and these keys set through --config-env, GIT_CONFIG_PARAMETERS or GIT_CONFIG_KEY_<n> (fix what the repo hook reports, or ask the user) and an attribution trailer in a commit message (Co-Authored-By:, Claude-Session:). The same rules apply to git that a node or python script runs.",
   'shared-index':
     'Every session in a checkout shares .git/index, and a commit without paths takes everything staged there. Stage only in the Bash command that commits those paths: `git add -- <paths> && git commit --only -m <msg> -- <paths>` (delete or move a file with plain rm or mv, then name the old and new paths).',
   'whole-index':
