@@ -841,7 +841,18 @@ export interface Call {
   // The frames from the statement list of its script down to `stmt`, outermost first. A
   // nested shell's script and a $( ), backticks or <( ) start a path of their own.
   path: readonly PathFrame[];
+  // Where the $( ), backticks or <( ) around the call stands, and the one around that;
+  // null outside one, or once a nested shell starts a script of its own.
+  substitution: Substitution | null;
   source: Buffer;
+}
+
+// A $( ), backticks or <( ): `stmt` is the statement whose word, assignment or redirect
+// holds it, `path` the frames down to that statement.
+export interface Substitution {
+  stmt: Stmt;
+  path: readonly PathFrame[];
+  outer: Substitution | null;
 }
 
 // One level of a Call's path: a statement in a list (joined by `;`, a newline or `&`;
@@ -867,6 +878,8 @@ interface Walker<T> {
   piped: Map<Stmt, string>;
   // The frames down to the statement being walked.
   path: PathFrame[];
+  // The substitution being walked.
+  substitution: Substitution | null;
 }
 
 // A nested shell runs a script that may start a shell again; past this depth the walk stops.
@@ -927,6 +940,7 @@ function walkScript<T>(
     movers: new Set(),
     piped: new Map(),
     path: [],
+    substitution: null,
   };
   statements(walker, parsed.file.stmts, scope, filtered);
   return walker.stop ?? { kind: 'finished' };
@@ -990,14 +1004,16 @@ function statement<T>(
   const stdoutFiltered =
     filtered || stmt.redirs.some((r) => stdoutToFile(walker.source, r));
   // Substitutions in a redirect target and in an unquoted heredoc run too.
-  for (const redirect of stmt.redirs) substitutions(walker, redirect, scope);
+  for (const redirect of stmt.redirs)
+    substitutions(walker, stmt, redirect, scope);
   if (stmt.cmd) command(walker, stmt, scope, stdoutFiltered);
 }
 
 // The $( ), backticks and <( ) inside `node` (a word, an assignment, a test or
-// arithmetic expression) run in a subshell whose stdout the outer command reads.
+// arithmetic expression of `stmt`) run in a subshell whose stdout the outer command reads.
 function substitutions<T>(
   walker: Walker<T>,
+  stmt: Stmt,
   node: unknown,
   scope: Scope,
 ): void {
@@ -1005,10 +1021,12 @@ function substitutions<T>(
     if (walker.stop) return false;
     if (child.type !== 'CmdSubst' && child.type !== 'ProcSubst') return;
     // The substitution's script starts a path of its own.
-    const outer = walker.path;
+    const { path, substitution } = walker;
+    walker.substitution = { stmt, path: [...path], outer: substitution };
     walker.path = [];
     statements(walker, child.stmts, inner(scope), true);
-    walker.path = outer;
+    walker.path = path;
+    walker.substitution = substitution;
     return false;
   });
 }
@@ -1023,8 +1041,8 @@ function command<T>(
   if (cmd === null) return;
   switch (cmd.type) {
     case 'CallExpr': {
-      substitutions(walker, cmd.assigns, scope);
-      substitutions(walker, cmd.args, scope);
+      substitutions(walker, stmt, cmd.assigns, scope);
+      substitutions(walker, stmt, cmd.args, scope);
       if (walker.stop) return;
       if (cmd.args.length === 0) {
         for (const assign of cmd.assigns) assignVariable(walker, assign, scope);
@@ -1077,17 +1095,17 @@ function command<T>(
       statements(walker, cmd.do, scope, filtered);
       return;
     case 'ForClause':
-      substitutions(walker, cmd.loop, scope);
+      substitutions(walker, stmt, cmd.loop, scope);
       statements(walker, cmd.do, scope, filtered);
       return;
     case 'RepeatClause':
-      substitutions(walker, cmd.count, scope);
+      substitutions(walker, stmt, cmd.count, scope);
       statements(walker, cmd.do, scope, filtered);
       return;
     case 'CaseClause':
-      substitutions(walker, cmd.word, scope);
+      substitutions(walker, stmt, cmd.word, scope);
       for (const item of cmd.items) {
-        substitutions(walker, item.patterns, scope);
+        substitutions(walker, stmt, item.patterns, scope);
         statements(walker, item.stmts, scope, filtered);
       }
       return;
@@ -1107,7 +1125,7 @@ function command<T>(
       statement(walker, cmd.body, inner(scope), filtered);
       return;
     case 'DeclClause':
-      substitutions(walker, cmd.args, scope);
+      substitutions(walker, stmt, cmd.args, scope);
       for (const assign of cmd.args)
         if (!assign.naked) assignVariable(walker, assign, scope);
       return;
@@ -1115,7 +1133,7 @@ function command<T>(
     case 'ArithmCmd':
     case 'LetClause':
     case 'TestDecl':
-      substitutions(walker, cmd, scope);
+      substitutions(walker, stmt, cmd, scope);
       return;
   }
 }
@@ -1178,6 +1196,7 @@ function call<T>(
     depth: walker.depth,
     stmt,
     path: [...walker.path],
+    substitution: walker.substitution,
     source: walker.source,
   });
   if (value !== undefined) {

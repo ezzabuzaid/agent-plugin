@@ -9,11 +9,22 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import {
+  BinCmdOperator,
+  type BinaryCmd,
+  type Node,
+  type Stmt,
+  type Word,
+  walk,
+} from 'sh-syntax/sync';
+
+import {
   type Call,
   type CallWord,
   type Delimiter,
   HEREDOC_BODY,
+  type PathFrame,
   SHELL_PRECOMMANDS,
+  type ShellVariant,
   type UnreadableCommand,
   WRAPPERS,
   type Wrapper,
@@ -853,11 +864,7 @@ function zukhrufReleaseWait(command: string): string | null {
 
 // ---- commands that hide a failure --------------------------------------------
 
-// A pipe in last position stays allowed: about 334 uses a day, and the failure text
-// usually reaches the agent. So does a background run that does not keep its own exit
-// code: a blind judge called 29 of 30 such hits good, because whether a failure stays
-// visible depends on what the output prints, which the command text cannot show. These
-// checks cover what a later step then believes.
+// pipedWatch still reads the text, split into segments at each operator.
 type Part = { segment: string; delimiter: Delimiter };
 
 function pipelineParts(command: string): Part[] {
@@ -897,45 +904,21 @@ const COMMAND_WRAPPERS = new Set([
   'bunx',
 ]);
 
-// #6392, 2026-11-28: a whole gate run with GIT_INDEX_FILE set gave 4 false failures:
-// every git process the tests start inherits it, also git init repos in their temp
-// folders. It reaches a segment as one of its own prefixes, or from an earlier
-// `export GIT_INDEX_FILE=` that no `unset` cancelled.
-function privateIndexGate(command: string): string | null {
-  if (!command.includes('GIT_INDEX_FILE')) return null;
-  let exported = false;
-  for (const segment of splitSegments(command.replace(HEREDOC_BODY, '$1'))) {
-    if (/^\s*export\s+GIT_INDEX_FILE=/.test(segment)) exported = true;
-    if (/^\s*unset\s+GIT_INDEX_FILE\b/.test(segment)) exported = false;
-    const words = commandWords(segment);
-    if (words[0] !== 'nx' || !['affected', 'run-many'].includes(words[1]!))
-      continue;
-    const targets = words.flatMap((word, i) =>
-      word === '-t' || word === '--target' || word === '--targets'
-        ? [words[i + 1] ?? '']
-        : word.startsWith('--target')
-          ? [word.split('=')[1] ?? '']
-          : [],
-    );
-    if (!targets.some((target) => target.split(',').includes('test'))) continue;
-    const prefixed = tokenizeSegment(segment.trim()).some((word) =>
-      word.startsWith('GIT_INDEX_FILE='),
-    );
-    if (prefixed || exported) {
-      return 'Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.';
-    }
-  }
-  return null;
-}
-
 // The words of a segment after its wrappers and environment prefixes.
 function commandWords(segment: string): string[] {
-  const words = tokenizeSegment(
-    segment
-      .trim()
-      .replace(/^[({\s]+/, '')
-      .replace(/^\w+=\$\(/, ''),
-  ).map(trimQuotes);
+  return programWords(
+    tokenizeSegment(
+      segment
+        .trim()
+        .replace(/^[({\s]+/, '')
+        .replace(/^\w+=\$\(/, ''),
+    ).map(trimQuotes),
+  );
+}
+
+// The words from the program on: past wrappers, environment prefixes and the options
+// and durations of the wrappers, each program named by its base name.
+function programWords(words: readonly string[]): string[] {
   let i = 0;
   for (; i < words.length; i += 1) {
     const word = words[i]!;
@@ -1072,17 +1055,8 @@ const startsPipeline = (parts: Part[], at: number) =>
   parts[at]!.delimiter === '|' &&
   (at === 0 || parts[at - 1]!.delimiter !== '|');
 
-function echoStep(segment: string): boolean {
-  const word = tokenizeSegment(segment.trim()).map(trimQuotes)[0];
-  return (
-    word === 'echo' || word === 'printf' || word === ':' || word === 'true'
-  );
-}
-
-// The first piped test or build, and what follows its pipeline.
-function pipedRun(
-  parts: Part[],
-): { at: number; end: number; runner: string; filter: string[] } | null {
+// The first piped test or build, unless pipefail or a PIPESTATUS read keeps its status.
+function pipedRun(parts: Part[]): string | null {
   for (let at = 0; at < parts.length; at += 1) {
     if (!startsPipeline(parts, at)) continue;
     const words = commandWords(parts[at]!.segment);
@@ -1099,12 +1073,7 @@ function pipedRun(
       )
     )
       return null;
-    return {
-      at,
-      end,
-      runner,
-      filter: tokenizeSegment(parts[end]!.segment).map(trimQuotes),
-    };
+    return runner;
   }
   return null;
 }
@@ -1112,149 +1081,554 @@ function pipedRun(
 function pipedWatch(command: string): string | null {
   if (!command.includes('|') || !command.includes('--exit-status')) return null;
   if (/\bgh\s+run\s+view\b/.test(command)) return null; // the conclusion is read afterwards
-  return pipedRun(pipelineParts(command))?.runner === 'gh run watch'
+  return pipedRun(pipelineParts(command)) === 'gh run watch'
     ? 'Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.'
     : null;
 }
 
-function gatedOnPipedRun(command: string): string | null {
-  if (!command.includes('|') || !/\b(nx|node|cargo|gh)\b/.test(command))
-    return null;
-  const parts = pipelineParts(command);
-  const run = pipedRun(parts);
-  if (!run || parts[run.end]!.delimiter !== '&&') return null;
-  if (/^(grep|rg|egrep)$/.test(run.filter[0] ?? '')) {
-    if (
-      run.filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === '--quiet')
+// The checks below read a call's place in the parse tree: the pipeline it heads, the
+// operator after that pipeline, and the statements before and after it.
+
+const isPipe = (cmd: BinaryCmd) =>
+  cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll;
+const isAndOr = (cmd: BinaryCmd) =>
+  cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOperator.OrStmt;
+const binaryOf = (stmt: Stmt | null) =>
+  stmt?.cmd?.type === 'BinaryCmd' ? stmt.cmd : null;
+const pipeFrame = (frame: PathFrame | undefined) =>
+  frame?.kind === 'binary' && isPipe(frame.cmd);
+const andOrFrame = (frame: PathFrame | undefined) =>
+  frame?.kind === 'binary' && isAndOr(frame.cmd);
+
+// The words of a simple command as written, each its value when the walk knows it.
+function argTexts(call: Call, args: readonly Word[]): string[] {
+  const scope = { cwd: call.cwd, vars: new Map(call.vars) };
+  return args.map(
+    (word) =>
+      wordValue(call.source, word, scope) ??
+      call.source.subarray(word.start, word.end).toString(),
+  );
+}
+
+// The words of a statement's simple command as written, or none for any other command.
+const rawWords = (call: Call, stmt: Stmt | null) =>
+  stmt?.cmd?.type === 'CallExpr' ? argTexts(call, stmt.cmd.args) : [];
+
+const statementWords = (call: Call, stmt: Stmt | null) =>
+  programWords(rawWords(call, stmt));
+
+// The simple command a statement starts with: past `{ }`, `( )` and the left side of
+// `|`, `&&` and `||`.
+function firstCommand(stmt: Stmt | null): Stmt | null {
+  let at = stmt;
+  for (;;) {
+    const cmd = at?.cmd;
+    if (cmd?.type === 'BinaryCmd') at = cmd.x;
+    else if (
+      (cmd?.type === 'Subshell' || cmd?.type === 'Block') &&
+      cmd.stmts.length > 0
     )
-      return null; // grep -q is the test
-    const pattern = run.filter
+      at = cmd.stmts[0]!;
+    else return at;
+  }
+}
+
+// The last command of a pipeline, or the statement itself when it is no pipeline.
+function lastCommand(stmt: Stmt | null): Stmt | null {
+  let at = stmt;
+  for (let cmd = binaryOf(at); cmd && isPipe(cmd); cmd = binaryOf(at))
+    at = cmd.y;
+  return at;
+}
+
+// The index in the call's path of the outermost `|` frame of the pipeline around it, or
+// null when no pipe holds it. A `{ }` or `( )` between them keeps it in the pipeline; an
+// `&&` or `||` ends it.
+function pipeTop(call: Call): number | null {
+  const { path } = call;
+  let at = path.length - 1;
+  while (at >= 0 && path[at]!.kind === 'list') at -= 1;
+  if (!pipeFrame(path[at])) return null;
+  while (pipeFrame(path[at - 1])) at -= 1;
+  return at;
+}
+
+// The pipeline that the call starts, as its pipeTop, or null.
+function headedPipe(call: Call): number | null {
+  const top = pipeTop(call);
+  const frame = top === null ? undefined : call.path[top];
+  return frame?.kind === 'binary' && firstCommand(frame.cmd.x) === call.stmt
+    ? top
+    : null;
+}
+
+// The statement that the frame at path[at] is in: the one whose command is that `|`,
+// `&&` or `||`, or the `{ }` or `( )` whose statement list it is. The call's own at
+// path.length; null for any other list (an `if`, a loop, the script).
+function statementAt(call: Call, at: number): Stmt | null {
+  const { path } = call;
+  if (at === path.length) return call.stmt;
+  const frame = path[at]!;
+  const parent = path[at - 1];
+  let stmt =
+    parent?.kind === 'list'
+      ? parent.list[parent.index]!
+      : parent?.side === 'x'
+        ? parent.cmd.x
+        : (parent?.cmd.y ?? null);
+  // A function body, `time` and `coproc` hold their statement with no frame of its own.
+  // mvdan/sh reads `f() { …; } && next` as a body of `{ …; } && next`.
+  const holder = stmt?.cmd;
+  if (holder?.type === 'FuncDecl') stmt = holder.body;
+  else if (holder?.type === 'TimeClause' || holder?.type === 'CoprocClause')
+    stmt = holder.stmt;
+  const cmd = stmt?.cmd;
+  if (frame.kind === 'binary') return cmd === frame.cmd ? stmt : null;
+  return (cmd?.type === 'Subshell' || cmd?.type === 'Block') &&
+    cmd.stmts === frame.list
+    ? stmt
+    : null;
+}
+
+type Step = { stmt: Stmt; op: '&&' | '||' | null };
+
+// The steps of an `&&`/`||` list in order, each with the operator after it.
+function andOrSteps(stmt: Stmt | null): Step[] {
+  if (stmt === null) return [];
+  // The definition itself is the first step of the body that statementAt explains.
+  const body = stmt.cmd?.type === 'FuncDecl' ? stmt.cmd.body : null;
+  const chained = binaryOf(body);
+  if (chained && isAndOr(chained)) {
+    const [definition, ...rest] = andOrSteps(body);
+    return [{ stmt, op: definition!.op }, ...rest];
+  }
+  const cmd = binaryOf(stmt);
+  if (!cmd || !isAndOr(cmd)) return [{ stmt, op: null }];
+  const left = andOrSteps(cmd.x);
+  const last = left.at(-1);
+  if (last) last.op = cmd.op === BinCmdOperator.AndStmt ? '&&' : '||';
+  return [...left, ...andOrSteps(cmd.y)];
+}
+
+// Where the statement at path[at] stands: the steps of the `&&`/`||` list around it, its
+// index there, and the index in the path of the frame around that list.
+interface Place {
+  steps: Step[];
+  index: number;
+  outer: number;
+}
+
+function place(call: Call, at: number): Place | null {
+  const unit = statementAt(call, at);
+  let root = at;
+  while (andOrFrame(call.path[root - 1])) root -= 1;
+  const steps = andOrSteps(root === at ? unit : statementAt(call, root));
+  const index = steps.findIndex(({ stmt }) => stmt === unit);
+  return unit === null || index === -1
+    ? null
+    : { steps, index, outer: root - 1 };
+}
+
+// What runs after the statement at path[at]: the operator that joins it to the next step
+// (`;` for a newline too) and that step. After the last statement of a `{ }` or `( )`,
+// what follows the group.
+function following(
+  call: Call,
+  at: number,
+): { op: '&&' | '||' | ';'; next: Stmt } | { op: '&' | 'end' } | null {
+  const where = place(call, at);
+  if (where === null) return null;
+  const { steps, index, outer } = where;
+  const step = steps[index]!;
+  if (step.op) return { op: step.op, next: steps[index + 1]!.stmt };
+  const frame = call.path[outer];
+  if (frame?.kind !== 'list') return { op: 'end' };
+  if (frame.list[frame.index]!.background) return { op: '&' };
+  const next = frame.list[frame.index + 1];
+  if (next) return { op: ';', next };
+  return statementAt(call, outer) ? following(call, outer) : { op: 'end' };
+}
+
+// The statement list whose earlier statements run right before the statement at
+// path[at], when only `;` or a newline stands between: null after `&&`, `||` or `|`.
+function preceding(
+  call: Call,
+  at: number,
+): Extract<PathFrame, { kind: 'list' }> | null {
+  const where = place(call, at);
+  if (where === null || where.index !== 0) return null;
+  const frame = call.path[where.outer];
+  if (frame?.kind !== 'list') return null;
+  if (frame.index > 0) return frame;
+  return statementAt(call, where.outer) ? preceding(call, where.outer) : null;
+}
+
+// The pipeline whose status is the statement's: the last step of an `&&`/`||` list, the
+// last statement of a `{ }` or `( )`, or of the $( ) of an assignment such as
+// `r=$(nx run a:test | tail)`.
+function lastPipeline(stmt: Stmt): Stmt {
+  let at = stmt;
+  for (;;) {
+    const cmd = at.cmd;
+    if (cmd?.type === 'BinaryCmd' && isAndOr(cmd) && cmd.y) at = cmd.y;
+    else if (
+      (cmd?.type === 'Subshell' || cmd?.type === 'Block') &&
+      cmd.stmts.length > 0
+    )
+      at = cmd.stmts.at(-1)!;
+    else if (
+      cmd?.type === 'CallExpr' &&
+      cmd.args.length === 0 &&
+      cmd.assigns.length === 1
+    ) {
+      const part = cmd.assigns[0]!.value?.parts[0];
+      if (part?.type !== 'CmdSubst' || part.stmts.length === 0) return at;
+      at = part.stmts.at(-1)!;
+    } else return at;
+  }
+}
+
+// What a statement runs first: its first simple command, the condition of an `if` or a
+// loop, or the words of a `for` or `case`; not the body of either.
+function firstStep(stmt: Stmt | null): unknown {
+  const first = firstCommand(stmt);
+  const cmd = first?.cmd;
+  if (cmd?.type === 'IfClause' || cmd?.type === 'WhileClause')
+    return firstStep(cmd.cond[0] ?? null);
+  if (cmd?.type === 'ForClause') return cmd.loop;
+  if (cmd?.type === 'CaseClause') return cmd.word;
+  return first;
+}
+
+// Every statement of the script that runs after path[at]: later steps and statements at
+// each level.
+function later(call: Call, at: number): Stmt[] {
+  const out: Stmt[] = [];
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const frame = call.path[i]!;
+    if (frame.kind === 'list') out.push(...frame.list.slice(frame.index + 1));
+    else if (frame.side === 'x' && frame.cmd.y) out.push(frame.cmd.y);
+  }
+  return out;
+}
+
+// Every statement of the script that ran before the call, in the order they ran.
+function earlier(call: Call): Stmt[] {
+  return call.path.flatMap((frame) => {
+    if (frame.kind === 'list') return frame.list.slice(0, frame.index);
+    return frame.side === 'y' && frame.cmd.x ? [frame.cmd.x] : [];
+  });
+}
+
+// A PIPESTATUS (bash) or pipestatus (zsh) read anywhere in the statements.
+function readsPipestatusIn(stmts: readonly Stmt[]): boolean {
+  let found = false;
+  walk(stmts, (node: Node) => {
+    if (found) return false;
+    found =
+      node.type === 'ParamExp' && /^pipestatus$/i.test(node.param?.value ?? '');
+    return !found;
+  });
+  return found;
+}
+
+// `$?` outside a $( ) or backticks of its own, which reads that inner run.
+function readsStatus(node: unknown): boolean {
+  let found = false;
+  walk(node, (node: Node) => {
+    if (found || node.type === 'CmdSubst') return false;
+    found = node.type === 'ParamExp' && node.param?.value === '?';
+    return !found;
+  });
+  return found;
+}
+
+const optionName = (word: string) => word.toLowerCase().replaceAll('_', '');
+
+// `set -o pipefail`, `set -euo pipefail`, `setopt pipefail` and the `set -o pipefail`
+// line that `bash -o pipefail -c` adds.
+function setsPipefail(words: readonly string[]): boolean {
+  if (words[0] === 'setopt')
+    return words.slice(1).some((word) => optionName(word) === 'pipefail');
+  return (
+    words[0] === 'set' &&
+    words.some(
+      (word, i) =>
+        i > 1 &&
+        optionName(word) === 'pipefail' &&
+        /^-\w*o$/.test(words[i - 1]!),
+    )
+  );
+}
+
+// A pipe in last position stays allowed: about 334 uses a day, and the failure text
+// usually reaches the agent. So does a background run that does not keep its own exit
+// code: a blind judge called 29 of 30 such hits good, because whether a failure stays
+// visible depends on what the output prints, which the command text cannot show. These
+// checks cover what a later step then believes.
+// `pipefail` holds the scripts (one source each) that set pipefail before the call.
+function hiddenFailure(call: Call, pipefail: Set<Buffer>): string | undefined {
+  const words = programWords(call.words.map(({ text }) => text));
+  if (setsPipefail(words)) {
+    pipefail.add(call.source);
+    return undefined;
+  }
+  // The pipeline the call heads, unless pipefail keeps its status, and then unless a
+  // later PIPESTATUS read keeps it too.
+  const head = headedPipe(call);
+  const piped = head !== null && !pipefail.has(call.source) ? head : null;
+  const unread =
+    piped !== null && !readsPipestatusIn(later(call, piped)) ? piped : null;
+  if (unread !== null) {
+    const gated =
+      gatedOnPipedRun(call, words, unread) ??
+      gatedOnPipedMutation(call, words, unread);
+    if (gated !== undefined) return gated;
+  }
+  return (
+    commitAfterVerification(call, words) ??
+    mutationThenSemicolon(call, words) ??
+    (piped === null ? undefined : exitAfterPipe(call, words, piped)) ??
+    privateIndexGate(call, words)
+  );
+}
+
+// Where the pipeline at path[head] gives its status: the statement `x=$( … )` when the
+// pipeline is the last of that $( ) (an assignment alone has the status of its $( )), as
+// a call at that statement and its index, or the pipeline itself.
+function statusPlace(call: Call, head: number): { call: Call; at: number } {
+  const holder = call.substitution;
+  const cmd = holder?.stmt.cmd;
+  // bash gives an assignment-only statement the status of its last command
+  // substitution, wherever it sits: in any assignment, inside double quotes.
+  const part =
+    cmd?.type === 'CallExpr' && cmd.args.length === 0
+      ? cmd.assigns
+          .flatMap((assign) => assign.value?.parts ?? [])
+          .flatMap((p) => (p.type === 'DblQuoted' ? p.parts : [p]))
+          .findLast((p) => p.type === 'CmdSubst')
+      : undefined;
+  const scope = call.path[0];
+  const last =
+    part?.type === 'CmdSubst' &&
+    scope?.kind === 'list' &&
+    part.stmts === scope.list
+      ? part.stmts.at(-1)
+      : undefined;
+  if (
+    !holder ||
+    !last ||
+    following(call, head)?.op !== 'end' ||
+    lastPipeline(last) !== statementAt(call, head)
+  )
+    return { call, at: head };
+  const { stmt, path, outer } = holder;
+  return {
+    call: { ...call, stmt, path, substitution: outer },
+    at: path.length,
+  };
+}
+
+function gatedOnPipedRun(
+  call: Call,
+  words: string[],
+  head: number,
+): string | undefined {
+  if (!testOrBuild(words) || words.includes('--help')) return undefined;
+  const pipe = call.path[head];
+  const status = statusPlace(call, head);
+  if (pipe?.kind !== 'binary' || following(status.call, status.at)?.op !== '&&')
+    return undefined;
+  const filter = rawWords(call, lastCommand(pipe.cmd.y));
+  if (/^(grep|rg|egrep)$/.test(filter[0] ?? '')) {
+    if (filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === '--quiet'))
+      return undefined; // grep -q is the test
+    const pattern = filter
       .slice(1)
       .filter((word) => !word.startsWith('-'))
       .join(' ');
-    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return null; // a match means success: grep is a real gate
+    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return undefined; // a match means success: grep is a real gate
   }
   return 'Blocked: a pipe after a test or build hides its exit status, so the `&&` step runs after a failure. Write `cmd > <scratch>/x.log 2>&1 && next`, or put `set -o pipefail;` first and drop any `| head`, which then fails with 141.';
 }
 
-const LATER_MUTATION =
-  /^(git\s+(-\S+\s+)*(commit|push|merge|rebase|cherry-pick)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+(merge|create)|release\s+create)\b|pulumi\s+(up|destroy)\b|nx\s+release\b)/;
-const SUCCESS_ECHO =
-  /^(echo|printf|print)\b.*\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i;
+// A change, or a success claim, that an `&&` step after a piped change runs.
+function laterMutation(words: string[]): boolean {
+  const [first, second, third] = words;
+  if (first === 'git')
+    return ['commit', 'push', 'merge', 'rebase', 'cherry-pick'].includes(
+      gitSubcommand(words) ?? '',
+    );
+  if (first === 'echo' || first === 'printf' || first === 'print')
+    return /\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i.test(
+      words.slice(1).join(' '),
+    );
+  return (
+    (first === 'agent-backlog' &&
+      ['done', 'close', 'complete'].includes(second!)) ||
+    (first === 'npm' && second === 'publish') ||
+    (first === 'gh' &&
+      ((second === 'pr' && ['merge', 'create'].includes(third!)) ||
+        (second === 'release' && third === 'create'))) ||
+    (first === 'pulumi' && ['up', 'destroy'].includes(second!)) ||
+    (first === 'nx' && second === 'release')
+  );
+}
 
 // A piped `git commit` before `&&` is the git guard's own `piped-commit` reason.
-function gatedOnPipedMutation(command: string): string | null {
-  if (!command.includes('|')) return null;
-  const parts = pipelineParts(command);
-  for (let at = 0; at < parts.length; at += 1) {
-    if (!startsPipeline(parts, at)) continue;
-    const words = commandWords(parts[at]!.segment);
-    const changed = mutation(words);
-    if (!changed || changed === 'git commit') continue;
-    if (
-      words.includes('--dry-run') ||
-      (words.includes('-n') && changed.startsWith('git '))
-    )
-      continue;
-    if (pipefailEarlier(textUpTo(parts, at))) continue;
-    let i = pipelineEnd(parts, at);
-    if (
-      readsPipestatus(
-        parts
-          .slice(i + 1)
-          .map(({ segment }) => segment)
-          .join(' ; '),
-      )
-    )
-      continue;
-    while (parts[i]!.delimiter === '&&') {
-      i += 1;
-      const step = parts[i]!.segment.trim();
-      if (LATER_MUTATION.test(step) || SUCCESS_ECHO.test(step))
-        return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
-      if (parts[i]!.delimiter === '|') i = pipelineEnd(parts, i);
-    }
+function gatedOnPipedMutation(
+  call: Call,
+  words: string[],
+  head: number,
+): string | undefined {
+  const changed = mutation(words);
+  if (!changed || changed === 'git commit') return undefined;
+  if (
+    words.includes('--dry-run') ||
+    (words.includes('-n') && changed.startsWith('git '))
+  )
+    return undefined;
+  const status = statusPlace(call, head);
+  const at = place(status.call, status.at);
+  if (!at) return undefined;
+  for (let i = at.index; at.steps[i]!.op === '&&'; i += 1) {
+    const step = statementWords(call, firstCommand(at.steps[i + 1]!.stmt));
+    if (laterMutation(step))
+      return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
   }
-  return null;
+  return undefined;
 }
 
-const NEXT_MUTATION =
-  /^(git\s+(-\S+\s+)*(commit|push|merge)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+merge|release\s+create)\b)/;
-
-function mutationThenSemicolon(command: string): string | null {
-  if (!/\bgit\b/.test(command)) return null;
-  const parts = pipelineParts(command);
-  for (let at = 0; at < parts.length; at += 1) {
-    const words = commandWords(parts[at]!.segment);
-    if (
-      !['commit', 'push', 'merge', 'pull'].includes(gitSubcommand(words) ?? '')
-    )
-      continue;
-    if (words.includes('--dry-run') || words.includes('--help')) continue;
-    const end = pipelineEnd(parts, at);
-    if (
-      parts[end]!.delimiter === ';' &&
-      NEXT_MUTATION.test((parts[end + 1]?.segment ?? '').trim())
-    )
-      return 'Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result.';
-  }
-  return null;
+// A change that a commit refused with `;` would still make.
+function nextMutation(words: string[]): boolean {
+  const [first, second, third] = words;
+  if (first === 'git')
+    return ['commit', 'push', 'merge'].includes(gitSubcommand(words) ?? '');
+  return (
+    (first === 'agent-backlog' &&
+      ['done', 'close', 'complete'].includes(second!)) ||
+    (first === 'npm' && second === 'publish') ||
+    (first === 'gh' &&
+      ((second === 'pr' && third === 'merge') ||
+        (second === 'release' && third === 'create')))
+  );
 }
 
-const STARTS_BACKGROUND = /(^|[^&>])&\s*$/;
+function mutationThenSemicolon(
+  call: Call,
+  words: string[],
+): string | undefined {
+  if (!['commit', 'push', 'merge', 'pull'].includes(gitSubcommand(words) ?? ''))
+    return undefined;
+  if (words.includes('--dry-run') || words.includes('--help')) return undefined;
+  const next = following(call, pipeTop(call) ?? call.path.length);
+  return next?.op === ';' &&
+    nextMutation(statementWords(call, firstCommand(next.next)))
+    ? 'Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result.'
+    : undefined;
+}
 
-function commitAfterVerification(command: string): string | null {
-  if (!/git\b.*\bcommit\b/s.test(command)) return null;
-  const parts = pipelineParts(command);
-  for (let at = 1; at < parts.length; at += 1) {
-    const words = commandWords(parts[at]!.segment);
-    if (gitSubcommand(words) !== 'commit' || words.includes('--dry-run'))
-      continue;
-    let i = at - 1;
-    while (i >= 0 && parts[i]!.delimiter === ';' && echoStep(parts[i]!.segment))
-      i -= 1;
-    if (i < 0 || parts[i]!.delimiter !== ';') continue;
-    let head = i;
-    while (head > 0 && parts[head - 1]!.delimiter === '|') head -= 1;
-    if (!verification(commandWords(parts[head]!.segment))) continue;
+const ECHO_STEPS = new Set(['echo', 'printf', ':', 'true']);
+
+function commitAfterVerification(
+  call: Call,
+  words: string[],
+): string | undefined {
+  if (gitSubcommand(words) !== 'commit' || words.includes('--dry-run'))
+    return undefined;
+  const top = pipeTop(call);
+  if (top !== null && headedPipe(call) === null) return undefined;
+  const before = preceding(call, top ?? call.path.length);
+  if (before === null) return undefined;
+  for (let i = before.index - 1; i >= 0; i -= 1) {
+    const stmt = before.list[i]!;
     // A verification sent to the background on purpose runs beside the commit.
-    const beside = parts
-      .slice(i, at)
-      .some(({ segment }) => STARTS_BACKGROUND.test(segment));
-    if (!beside)
-      return 'Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit …`.';
+    if (stmt.background) return undefined;
+    const last = lastPipeline(stmt);
+    const echo = ECHO_STEPS.has(rawWords(call, lastCommand(last))[0] ?? '');
+    if (echo && last === stmt && binaryOf(stmt) === null) continue;
+    if (echo || !verification(statementWords(call, firstCommand(last))))
+      return undefined;
+    return 'Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit …`.';
   }
-  return null;
+  return undefined;
 }
 
 // How each shell reads the exit code of a pipeline's first command; sh (dash) has no way.
-const FIRST_STATUS = {
+const FIRST_STATUS: Record<ShellVariant, string | null> = {
   zsh: '${pipestatus[1]}',
   bash: '${PIPESTATUS[0]}',
+  ksh: '${PIPESTATUS[0]}',
   sh: null,
-} as const;
+};
 
 function exitAfterPipe(
-  command: string,
-  firstStatus: string | null,
-): string | null {
-  if (!command.includes('|') || !command.includes('$?')) return null;
-  const parts = pipelineParts(command);
-  for (let at = 0; at < parts.length; at += 1) {
-    if (!startsPipeline(parts, at)) continue;
-    const words = commandWords(parts[at]!.segment);
-    if (!testOrBuild(words) && !mutation(words) && !verification(words))
-      continue;
-    const end = pipelineEnd(parts, at);
-    if (parts[end]!.delimiter !== ';' || pipefailEarlier(textUpTo(parts, at)))
-      continue;
-    // `$?` inside its own $( ) reads that inner run.
-    if (
-      (parts[end + 1]?.segment ?? '').replace(/\$\([^)]*\)/g, '').includes('$?')
-    )
-      return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${firstStatus === null ? 'Redirect the run to a file.' : `Write \`${firstStatus}\`, or redirect to a file.`}`;
-  }
-  return null;
+  call: Call,
+  words: string[],
+  head: number,
+): string | undefined {
+  if (!testOrBuild(words) && !mutation(words) && !verification(words))
+    return undefined;
+  const next = following(call, head);
+  if (next?.op !== ';' || !readsStatus(firstStep(next.next))) return undefined;
+  const firstStatus = FIRST_STATUS[call.variant];
+  const advice =
+    firstStatus === null
+      ? 'Redirect the run to a file.'
+      : `Write \`${firstStatus}\`, or redirect to a file.`;
+  return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${advice}`;
+}
+
+// Whether GIT_INDEX_FILE is exported when the call runs: an earlier `export
+// GIT_INDEX_FILE=` that no `unset GIT_INDEX_FILE` cancelled.
+function indexExported(call: Call): boolean {
+  let exported = false;
+  for (const stmt of earlier(call))
+    walk(stmt, (node: Node) => {
+      if (node.type === 'DeclClause') {
+        if (
+          node.variant?.value === 'export' &&
+          node.args.some(
+            (arg) => arg.name?.value === 'GIT_INDEX_FILE' && !arg.naked,
+          )
+        )
+          exported = true;
+      } else if (node.type === 'CallExpr') {
+        const [name, ...operands] = argTexts(call, node.args);
+        if (name === 'unset' && operands.includes('GIT_INDEX_FILE'))
+          exported = false;
+      }
+      return undefined;
+    });
+  return exported;
+}
+
+// #6392, 2026-11-28: a whole gate run with GIT_INDEX_FILE set gave 4 false failures:
+// every git process the tests start inherits it, also git init repos in their temp
+// folders. It reaches a call as one of its own prefixes, or from an earlier
+// `export GIT_INDEX_FILE=` that no `unset` cancelled.
+function privateIndexGate(call: Call, words: string[]): string | undefined {
+  if (words[0] !== 'nx' || !['affected', 'run-many'].includes(words[1]!))
+    return undefined;
+  const targets = words.flatMap((word, i) =>
+    word === '-t' || word === '--target' || word === '--targets'
+      ? [words[i + 1] ?? '']
+      : word.startsWith('--target')
+        ? [word.split('=')[1] ?? '']
+        : [],
+  );
+  if (!targets.some((target) => target.split(',').includes('test')))
+    return undefined;
+  const cmd = call.stmt.cmd;
+  const prefixed =
+    cmd?.type === 'CallExpr' &&
+    (cmd.assigns.some((assign) => assign.name?.value === 'GIT_INDEX_FILE') ||
+      rawWords(call, call.stmt).some((word) =>
+        word.startsWith('GIT_INDEX_FILE='),
+      ));
+  return prefixed || indexExported(call)
+    ? 'Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.'
+    : undefined;
 }
 
 // ---- links into node_modules ---------------------------------------------------
@@ -1887,18 +2261,7 @@ function trap(
     ...(shell === 'agent-zsh' ? [bareQualifier] : []),
     pgrepWatcher,
     killByPattern,
-    ...(tool === 'Bash'
-      ? [
-          zukhrufReleaseWait,
-          pipedWatch,
-          gatedOnPipedRun,
-          gatedOnPipedMutation,
-          commitAfterVerification,
-          mutationThenSemicolon,
-          (text: string) => exitAfterPipe(text, FIRST_STATUS[dialect]),
-          privateIndexGate,
-        ]
-      : []),
+    ...(tool === 'Bash' ? [zukhrufReleaseWait, pipedWatch] : []),
     // Last, so a more specific refusal of the same command speaks first.
     killTimeoutAroundRunner,
   ];
@@ -1938,6 +2301,7 @@ export function shellTrap({
   cwd,
   dialect,
 }: ShellCommand): string | null {
+  const pipefail = new Set<Buffer>();
   const walked = walkCommands(
     command,
     dialect,
@@ -1947,7 +2311,8 @@ export function shellTrap({
       closeCheckFiltered(call) ??
       nodeModulesSymlink(call) ??
       unreleasedPackage(call) ??
-      backupOfTrackedFile(call),
+      backupOfTrackedFile(call) ??
+      (tool === 'Bash' ? hiddenFailure(call, pipefail) : undefined),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   if (walked.kind === 'stopped') return walked.value;

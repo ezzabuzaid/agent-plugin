@@ -1250,6 +1250,166 @@ test('allows GIT_INDEX_FILE on one test file, on git commands before a gate, and
   assertAllowed('GIT_INDEX_FILE=$I npx nx affected -t build');
 });
 
+// #7492: the pipe and status rules read a call's place in the parse tree: the pipeline
+// it heads, the operator after it, and the statements around it, also through a group, a
+// function definition, a wrapper or the $( ) of an assignment.
+const GATED = /a pipe after a test or build hides its exit status/;
+const PIPED_CHANGE = /the pipe hides the exit status of `git push`/;
+const CHAINED = /a commit can be refused, and `;` runs the next step anyway/;
+const UNGUARDED = /a verification followed by `;` does not stop the commit/;
+const FILTER_STATUS = /`\$\?` here is the status of the last filter/;
+
+void test.each(
+  [
+    [
+      'a piped run in a subshell before &&',
+      '(nx run a:t | grep x | sort -u) && git push',
+      GATED,
+    ],
+    [
+      'a piped run after a function definition',
+      'f() { :; } && nx run a:t | tail && git push',
+      GATED,
+    ],
+    [
+      'a PIPESTATUS read in a later [[ ]]',
+      'nx run a:t | tail && [[ ${PIPESTATUS[0]} -eq 0 ]] && git push',
+      null,
+    ],
+    [
+      'pipefail from set -euo',
+      'set -euo pipefail; nx run a:t | tail && git push',
+      null,
+    ],
+    [
+      'a success claim after a function definition',
+      'chmod +x h && f() { :; } && git push | tail && echo pushed',
+      PIPED_CHANGE,
+    ],
+    [
+      'a commit in a subshell, then a push',
+      '(git commit -m a -- a); git push',
+      CHAINED,
+    ],
+    [
+      'a push behind a wrapper after a commit',
+      'git commit -m a -- a | tail -1; timeout 60 git push',
+      CHAINED,
+    ],
+    [
+      'a commit with -c options after a commit',
+      'git commit -m a -- a; git -c user.name=x commit -m b -- b',
+      CHAINED,
+    ],
+    [
+      'a verification piped inside a subshell',
+      '(cd a && node --test x | grep fail); git commit -m x -- a',
+      UNGUARDED,
+    ],
+    [
+      'a verification in the $( ) of an assignment',
+      'r=$(nx run a:test | tail); git commit -m x -- a',
+      UNGUARDED,
+    ],
+    [
+      'a commit in a subshell after a verification',
+      'tsc --noEmit; (git commit -m x -- a)',
+      UNGUARDED,
+    ],
+    [
+      'an echo after && before the commit',
+      'nx run a:t && echo ok; git commit -m x -- a',
+      null,
+    ],
+    [
+      '$? in the condition of an if',
+      'nx run a:t | tail; if [ $? -ne 0 ]; then exit 1; fi',
+      FILTER_STATUS,
+    ],
+    ['$? in an assignment', '(nx run a:t | tail); rc=$?', FILTER_STATUS],
+    [
+      '$? in the body of a later loop',
+      'nx run a:t | tail; for i in 1; do echo $?; done',
+      null,
+    ],
+    [
+      'a piped run in the $( ) of an assignment before &&',
+      'x=$(nx run a:t | tail) && git push',
+      GATED,
+    ],
+    [
+      'a piped run in the $( ) of an assignment before a test of it',
+      'x=$(nx run a:t | tail) && [[ $x == *ok* ]]',
+      GATED,
+    ],
+    [
+      'a piped push in the $( ) of an assignment before a push',
+      'x=$(git push | tail) && git push',
+      PIPED_CHANGE,
+    ],
+    [
+      'a piped run in the $( ) of an earlier assignment, the last substitution',
+      'a=$(nx run a:t | tail) b=1 && git push',
+      GATED,
+    ],
+    [
+      'a piped run in a double-quoted $( ) of an assignment',
+      'x="$(nx run a:t | tail)" && git push',
+      GATED,
+    ],
+    [
+      'a piped run in a $( ) before a later substitution',
+      'a=$(nx run a:t | tail) b=$(echo ok) && git push',
+      null,
+    ],
+    [
+      'a run with no pipe in the $( ) of an assignment',
+      'x=$(nx run a:t) && git push',
+      null,
+    ],
+    [
+      'a piped status in the $( ) of an assignment before ;',
+      'x=$(git status | head); echo ok',
+      null,
+    ],
+    [
+      'a piped run in the $( ) of an assignment before ||',
+      'x=$(nx run a:t | tail) || git push',
+      null,
+    ],
+    [
+      'a piped run in the $( ) of an export',
+      'export X=$(nx run a:t | tail) && git push',
+      null,
+    ],
+    [
+      'a pipe in the $( ) of an operand',
+      'npx eslint $(echo $F | grep ts) > log; echo $?',
+      null,
+    ],
+    [
+      'GIT_INDEX_FILE exported before a group',
+      'export GIT_INDEX_FILE=$S/i; { npx nx affected -t test; }',
+      PRIVATE_INDEX_GATE,
+    ],
+    [
+      'GIT_INDEX_FILE given by env',
+      'env GIT_INDEX_FILE=$I npx nx run-many -t test',
+      PRIVATE_INDEX_GATE,
+    ],
+    [
+      'GIT_INDEX_FILE unset in the same && list',
+      'export GIT_INDEX_FILE=$S/i && unset GIT_INDEX_FILE && nx affected -t test',
+      null,
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`${expected ? 'denies' : 'allows'} by the place in the parse tree: ${shape}`, () => {
+      if (expected) assertDenied(command, expected);
+      else assertAllowed(command);
+    }),
+);
+
 // #5874, 2026-12-07: agents read the close-out check through a filter in 227 of 227 runs, so a
 // duty line could be cut before they read it. Ezz chose that its stdout reaches the terminal
 // only: no pipe, no file, no capture.

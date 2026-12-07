@@ -228,6 +228,45 @@ void test.each(
     }),
 );
 
+// One line per call: its program, then for each substitution around it, innermost first,
+// the statement that holds it and the length of the path down to that statement.
+function substitutions(command: string): string[] {
+  const seen: string[] = [];
+  const walked = walkCommands(command, 'bash', '/start', (call: Call) => {
+    const around: string[] = [];
+    for (let at = call.substitution; at; at = at.outer) {
+      const text = call.source.subarray(at.stmt.start, at.stmt.end).toString();
+      around.push(`${text} @${at.path.length}`);
+    }
+    seen.push([call.words[0]!.text, ...around].join(' < '));
+    return undefined;
+  });
+  assert.deepEqual(walked, { kind: 'finished' });
+  return seen;
+}
+
+void test.each(
+  [
+    [
+      'an assignment',
+      'a; x=$(b | c) && d',
+      ['a', 'b < x=$(b | c) @2', 'c < x=$(b | c) @2', 'd'],
+    ],
+    ['an argument', 'echo $(b)', ['b < echo $(b) @1', 'echo']],
+    ['a redirect', 'a > $(b)', ['b < a > $(b) @1', 'a']],
+    [
+      'a $( ) inside a $( )',
+      'x=$(echo $(b))',
+      ['b < echo $(b) @1 < x=$(echo $(b)) @1', 'echo < x=$(echo $(b)) @1'],
+    ],
+    ['no $( )', 'a | b', ['a', 'b']],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`the substitution of each call shows ${shape}`, () => {
+      assert.deepEqual(substitutions(command), expected);
+    }),
+);
+
 test('a call keeps its path after the walk moves on', () => {
   const calls: Call[] = [];
   walkCommands('a; b && c', 'bash', '/start', (call) => {

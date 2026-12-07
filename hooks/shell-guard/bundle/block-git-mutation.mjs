@@ -2243,7 +2243,8 @@ function walkScript(command3, variant, scope, visit, depth, filtered) {
     stop: void 0,
     movers: /* @__PURE__ */ new Set(),
     piped: /* @__PURE__ */ new Map(),
-    path: []
+    path: [],
+    substitution: null
   };
   statements(walker, parsed.file.stmts, scope, filtered);
   return walker.stop ?? { kind: "finished" };
@@ -2271,17 +2272,20 @@ function framed(walker, frame, walk2) {
 function statement(walker, stmt, scope, filtered) {
   if (walker.stop || stmt === null) return;
   const stdoutFiltered = filtered || stmt.redirs.some((r) => stdoutToFile(walker.source, r));
-  for (const redirect of stmt.redirs) substitutions(walker, redirect, scope);
+  for (const redirect of stmt.redirs)
+    substitutions(walker, stmt, redirect, scope);
   if (stmt.cmd) command(walker, stmt, scope, stdoutFiltered);
 }
-function substitutions(walker, node, scope) {
+function substitutions(walker, stmt, node, scope) {
   walk(node, (child) => {
     if (walker.stop) return false;
     if (child.type !== "CmdSubst" && child.type !== "ProcSubst") return;
-    const outer = walker.path;
+    const { path, substitution } = walker;
+    walker.substitution = { stmt, path: [...path], outer: substitution };
     walker.path = [];
     statements(walker, child.stmts, inner(scope), true);
-    walker.path = outer;
+    walker.path = path;
+    walker.substitution = substitution;
     return false;
   });
 }
@@ -2290,8 +2294,8 @@ function command(walker, stmt, scope, filtered) {
   if (cmd === null) return;
   switch (cmd.type) {
     case "CallExpr": {
-      substitutions(walker, cmd.assigns, scope);
-      substitutions(walker, cmd.args, scope);
+      substitutions(walker, stmt, cmd.assigns, scope);
+      substitutions(walker, stmt, cmd.args, scope);
       if (walker.stop) return;
       if (cmd.args.length === 0) {
         for (const assign of cmd.assigns) assignVariable(walker, assign, scope);
@@ -2350,17 +2354,17 @@ function command(walker, stmt, scope, filtered) {
       statements(walker, cmd.do, scope, filtered);
       return;
     case "ForClause":
-      substitutions(walker, cmd.loop, scope);
+      substitutions(walker, stmt, cmd.loop, scope);
       statements(walker, cmd.do, scope, filtered);
       return;
     case "RepeatClause":
-      substitutions(walker, cmd.count, scope);
+      substitutions(walker, stmt, cmd.count, scope);
       statements(walker, cmd.do, scope, filtered);
       return;
     case "CaseClause":
-      substitutions(walker, cmd.word, scope);
+      substitutions(walker, stmt, cmd.word, scope);
       for (const item of cmd.items) {
-        substitutions(walker, item.patterns, scope);
+        substitutions(walker, stmt, item.patterns, scope);
         statements(walker, item.stmts, scope, filtered);
       }
       return;
@@ -2380,7 +2384,7 @@ function command(walker, stmt, scope, filtered) {
       statement(walker, cmd.body, inner(scope), filtered);
       return;
     case "DeclClause":
-      substitutions(walker, cmd.args, scope);
+      substitutions(walker, stmt, cmd.args, scope);
       for (const assign of cmd.args)
         if (!assign.naked) assignVariable(walker, assign, scope);
       return;
@@ -2388,7 +2392,7 @@ function command(walker, stmt, scope, filtered) {
     case "ArithmCmd":
     case "LetClause":
     case "TestDecl":
-      substitutions(walker, cmd, scope);
+      substitutions(walker, stmt, cmd, scope);
       return;
   }
 }
@@ -2423,6 +2427,7 @@ function call(walker, stmt, args, scope, filtered) {
     depth: walker.depth,
     stmt,
     path: [...walker.path],
+    substitution: walker.substitution,
     source: walker.source
   });
   if (value !== void 0) {
@@ -3324,38 +3329,20 @@ function pipelineParts(command3) {
     ({ segment, delimiter }) => !(segment.trim() === "" && delimiter === ";")
   );
 }
-function privateIndexGate(command3) {
-  if (!command3.includes("GIT_INDEX_FILE")) return null;
-  let exported = false;
-  for (const segment of splitSegments(command3.replace(HEREDOC_BODY, "$1"))) {
-    if (/^\s*export\s+GIT_INDEX_FILE=/.test(segment)) exported = true;
-    if (/^\s*unset\s+GIT_INDEX_FILE\b/.test(segment)) exported = false;
-    const words = commandWords(segment);
-    if (words[0] !== "nx" || !["affected", "run-many"].includes(words[1]))
-      continue;
-    const targets = words.flatMap(
-      (word, i) => word === "-t" || word === "--target" || word === "--targets" ? [words[i + 1] ?? ""] : word.startsWith("--target") ? [word.split("=")[1] ?? ""] : []
-    );
-    if (!targets.some((target) => target.split(",").includes("test"))) continue;
-    const prefixed = tokenizeSegment(segment.trim()).some(
-      (word) => word.startsWith("GIT_INDEX_FILE=")
-    );
-    if (prefixed || exported) {
-      return "Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.";
-    }
-  }
-  return null;
-}
 function commandWords(segment) {
-  const words = tokenizeSegment(
-    segment.trim().replace(/^[({\s]+/, "").replace(/^\w+=\$\(/, "")
-  ).map(trimQuotes);
+  return programWords(
+    tokenizeSegment(
+      segment.trim().replace(/^[({\s]+/, "").replace(/^\w+=\$\(/, "")
+    ).map(trimQuotes)
+  );
+}
+function programWords(words) {
   let i = 0;
   for (; i < words.length; i += 1) {
     const word = words[i];
     if (/^[A-Za-z_]\w*=/.test(word) || COMMAND_WRAPPERS.has(word) || word.startsWith("-"))
       continue;
-    if (/^\d+[smh]?$/.test(word) && words.slice(0, i).some((earlier) => /timeout$/.test(earlier)))
+    if (/^\d+[smh]?$/.test(word) && words.slice(0, i).some((earlier2) => /timeout$/.test(earlier2)))
       continue;
     if (word === "KILL" || word === "TERM") continue;
     break;
@@ -3427,10 +3414,6 @@ function pipelineEnd(parts, at) {
   while (parts[end].delimiter === "|") end += 1;
   return end;
 }
-function echoStep(segment) {
-  const word = tokenizeSegment(segment.trim()).map(trimQuotes)[0];
-  return word === "echo" || word === "printf" || word === ":" || word === "true";
-}
 function pipedRun(parts) {
   for (let at = 0; at < parts.length; at += 1) {
     if (!startsPipeline(parts, at)) continue;
@@ -3443,109 +3426,314 @@ function pipedRun(parts) {
       parts.slice(end + 1).map(({ segment }) => segment).join(" ; ")
     ))
       return null;
-    return {
-      at,
-      end,
-      runner,
-      filter: tokenizeSegment(parts[end].segment).map(trimQuotes)
-    };
+    return runner;
   }
   return null;
 }
 function pipedWatch(command3) {
   if (!command3.includes("|") || !command3.includes("--exit-status")) return null;
   if (/\bgh\s+run\s+view\b/.test(command3)) return null;
-  return pipedRun(pipelineParts(command3))?.runner === "gh run watch" ? "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`." : null;
+  return pipedRun(pipelineParts(command3)) === "gh run watch" ? "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`." : null;
 }
-function gatedOnPipedRun(command3) {
-  if (!command3.includes("|") || !/\b(nx|node|cargo|gh)\b/.test(command3))
-    return null;
-  const parts = pipelineParts(command3);
-  const run = pipedRun(parts);
-  if (!run || parts[run.end].delimiter !== "&&") return null;
-  if (/^(grep|rg|egrep)$/.test(run.filter[0] ?? "")) {
-    if (run.filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === "--quiet"))
-      return null;
-    const pattern = run.filter.slice(1).filter((word) => !word.startsWith("-")).join(" ");
-    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return null;
+function argTexts(call2, args) {
+  const scope = { cwd: call2.cwd, vars: new Map(call2.vars) };
+  return args.map(
+    (word) => wordValue(call2.source, word, scope) ?? call2.source.subarray(word.start, word.end).toString()
+  );
+}
+function firstCommand(stmt) {
+  let at = stmt;
+  for (; ; ) {
+    const cmd = at?.cmd;
+    if (cmd?.type === "BinaryCmd") at = cmd.x;
+    else if ((cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts.length > 0)
+      at = cmd.stmts[0];
+    else return at;
+  }
+}
+function lastCommand(stmt) {
+  let at = stmt;
+  for (let cmd = binaryOf(at); cmd && isPipe(cmd); cmd = binaryOf(at))
+    at = cmd.y;
+  return at;
+}
+function pipeTop(call2) {
+  const { path } = call2;
+  let at = path.length - 1;
+  while (at >= 0 && path[at].kind === "list") at -= 1;
+  if (!pipeFrame(path[at])) return null;
+  while (pipeFrame(path[at - 1])) at -= 1;
+  return at;
+}
+function headedPipe(call2) {
+  const top = pipeTop(call2);
+  const frame = top === null ? void 0 : call2.path[top];
+  return frame?.kind === "binary" && firstCommand(frame.cmd.x) === call2.stmt ? top : null;
+}
+function statementAt(call2, at) {
+  const { path } = call2;
+  if (at === path.length) return call2.stmt;
+  const frame = path[at];
+  const parent = path[at - 1];
+  let stmt = parent?.kind === "list" ? parent.list[parent.index] : parent?.side === "x" ? parent.cmd.x : parent?.cmd.y ?? null;
+  const holder = stmt?.cmd;
+  if (holder?.type === "FuncDecl") stmt = holder.body;
+  else if (holder?.type === "TimeClause" || holder?.type === "CoprocClause")
+    stmt = holder.stmt;
+  const cmd = stmt?.cmd;
+  if (frame.kind === "binary") return cmd === frame.cmd ? stmt : null;
+  return (cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts === frame.list ? stmt : null;
+}
+function andOrSteps(stmt) {
+  if (stmt === null) return [];
+  const body = stmt.cmd?.type === "FuncDecl" ? stmt.cmd.body : null;
+  const chained = binaryOf(body);
+  if (chained && isAndOr(chained)) {
+    const [definition, ...rest] = andOrSteps(body);
+    return [{ stmt, op: definition.op }, ...rest];
+  }
+  const cmd = binaryOf(stmt);
+  if (!cmd || !isAndOr(cmd)) return [{ stmt, op: null }];
+  const left = andOrSteps(cmd.x);
+  const last = left.at(-1);
+  if (last) last.op = cmd.op === BinCmdOperator.AndStmt ? "&&" : "||";
+  return [...left, ...andOrSteps(cmd.y)];
+}
+function place(call2, at) {
+  const unit = statementAt(call2, at);
+  let root = at;
+  while (andOrFrame(call2.path[root - 1])) root -= 1;
+  const steps = andOrSteps(root === at ? unit : statementAt(call2, root));
+  const index = steps.findIndex(({ stmt }) => stmt === unit);
+  return unit === null || index === -1 ? null : { steps, index, outer: root - 1 };
+}
+function following(call2, at) {
+  const where = place(call2, at);
+  if (where === null) return null;
+  const { steps, index, outer } = where;
+  const step = steps[index];
+  if (step.op) return { op: step.op, next: steps[index + 1].stmt };
+  const frame = call2.path[outer];
+  if (frame?.kind !== "list") return { op: "end" };
+  if (frame.list[frame.index].background) return { op: "&" };
+  const next = frame.list[frame.index + 1];
+  if (next) return { op: ";", next };
+  return statementAt(call2, outer) ? following(call2, outer) : { op: "end" };
+}
+function preceding(call2, at) {
+  const where = place(call2, at);
+  if (where === null || where.index !== 0) return null;
+  const frame = call2.path[where.outer];
+  if (frame?.kind !== "list") return null;
+  if (frame.index > 0) return frame;
+  return statementAt(call2, where.outer) ? preceding(call2, where.outer) : null;
+}
+function lastPipeline(stmt) {
+  let at = stmt;
+  for (; ; ) {
+    const cmd = at.cmd;
+    if (cmd?.type === "BinaryCmd" && isAndOr(cmd) && cmd.y) at = cmd.y;
+    else if ((cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts.length > 0)
+      at = cmd.stmts.at(-1);
+    else if (cmd?.type === "CallExpr" && cmd.args.length === 0 && cmd.assigns.length === 1) {
+      const part = cmd.assigns[0].value?.parts[0];
+      if (part?.type !== "CmdSubst" || part.stmts.length === 0) return at;
+      at = part.stmts.at(-1);
+    } else return at;
+  }
+}
+function firstStep(stmt) {
+  const first = firstCommand(stmt);
+  const cmd = first?.cmd;
+  if (cmd?.type === "IfClause" || cmd?.type === "WhileClause")
+    return firstStep(cmd.cond[0] ?? null);
+  if (cmd?.type === "ForClause") return cmd.loop;
+  if (cmd?.type === "CaseClause") return cmd.word;
+  return first;
+}
+function later(call2, at) {
+  const out = [];
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const frame = call2.path[i];
+    if (frame.kind === "list") out.push(...frame.list.slice(frame.index + 1));
+    else if (frame.side === "x" && frame.cmd.y) out.push(frame.cmd.y);
+  }
+  return out;
+}
+function earlier(call2) {
+  return call2.path.flatMap((frame) => {
+    if (frame.kind === "list") return frame.list.slice(0, frame.index);
+    return frame.side === "y" && frame.cmd.x ? [frame.cmd.x] : [];
+  });
+}
+function readsPipestatusIn(stmts) {
+  let found = false;
+  walk(stmts, (node) => {
+    if (found) return false;
+    found = node.type === "ParamExp" && /^pipestatus$/i.test(node.param?.value ?? "");
+    return !found;
+  });
+  return found;
+}
+function readsStatus(node) {
+  let found = false;
+  walk(node, (node2) => {
+    if (found || node2.type === "CmdSubst") return false;
+    found = node2.type === "ParamExp" && node2.param?.value === "?";
+    return !found;
+  });
+  return found;
+}
+function setsPipefail(words) {
+  if (words[0] === "setopt")
+    return words.slice(1).some((word) => optionName(word) === "pipefail");
+  return words[0] === "set" && words.some(
+    (word, i) => i > 1 && optionName(word) === "pipefail" && /^-\w*o$/.test(words[i - 1])
+  );
+}
+function hiddenFailure(call2, pipefail) {
+  const words = programWords(call2.words.map(({ text: text2 }) => text2));
+  if (setsPipefail(words)) {
+    pipefail.add(call2.source);
+    return void 0;
+  }
+  const head = headedPipe(call2);
+  const piped = head !== null && !pipefail.has(call2.source) ? head : null;
+  const unread = piped !== null && !readsPipestatusIn(later(call2, piped)) ? piped : null;
+  if (unread !== null) {
+    const gated = gatedOnPipedRun(call2, words, unread) ?? gatedOnPipedMutation(call2, words, unread);
+    if (gated !== void 0) return gated;
+  }
+  return commitAfterVerification(call2, words) ?? mutationThenSemicolon(call2, words) ?? (piped === null ? void 0 : exitAfterPipe(call2, words, piped)) ?? privateIndexGate(call2, words);
+}
+function statusPlace(call2, head) {
+  const holder = call2.substitution;
+  const cmd = holder?.stmt.cmd;
+  const part = cmd?.type === "CallExpr" && cmd.args.length === 0 ? cmd.assigns.flatMap((assign) => assign.value?.parts ?? []).flatMap((p) => p.type === "DblQuoted" ? p.parts : [p]).findLast((p) => p.type === "CmdSubst") : void 0;
+  const scope = call2.path[0];
+  const last = part?.type === "CmdSubst" && scope?.kind === "list" && part.stmts === scope.list ? part.stmts.at(-1) : void 0;
+  if (!holder || !last || following(call2, head)?.op !== "end" || lastPipeline(last) !== statementAt(call2, head))
+    return { call: call2, at: head };
+  const { stmt, path, outer } = holder;
+  return {
+    call: { ...call2, stmt, path, substitution: outer },
+    at: path.length
+  };
+}
+function gatedOnPipedRun(call2, words, head) {
+  if (!testOrBuild(words) || words.includes("--help")) return void 0;
+  const pipe = call2.path[head];
+  const status = statusPlace(call2, head);
+  if (pipe?.kind !== "binary" || following(status.call, status.at)?.op !== "&&")
+    return void 0;
+  const filter = rawWords(call2, lastCommand(pipe.cmd.y));
+  if (/^(grep|rg|egrep)$/.test(filter[0] ?? "")) {
+    if (filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === "--quiet"))
+      return void 0;
+    const pattern = filter.slice(1).filter((word) => !word.startsWith("-")).join(" ");
+    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return void 0;
   }
   return "Blocked: a pipe after a test or build hides its exit status, so the `&&` step runs after a failure. Write `cmd > <scratch>/x.log 2>&1 && next`, or put `set -o pipefail;` first and drop any `| head`, which then fails with 141.";
 }
-function gatedOnPipedMutation(command3) {
-  if (!command3.includes("|")) return null;
-  const parts = pipelineParts(command3);
-  for (let at = 0; at < parts.length; at += 1) {
-    if (!startsPipeline(parts, at)) continue;
-    const words = commandWords(parts[at].segment);
-    const changed = mutation(words);
-    if (!changed || changed === "git commit") continue;
-    if (words.includes("--dry-run") || words.includes("-n") && changed.startsWith("git "))
-      continue;
-    if (pipefailEarlier(textUpTo(parts, at))) continue;
-    let i = pipelineEnd(parts, at);
-    if (readsPipestatus(
-      parts.slice(i + 1).map(({ segment }) => segment).join(" ; ")
-    ))
-      continue;
-    while (parts[i].delimiter === "&&") {
-      i += 1;
-      const step = parts[i].segment.trim();
-      if (LATER_MUTATION.test(step) || SUCCESS_ECHO.test(step))
-        return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
-      if (parts[i].delimiter === "|") i = pipelineEnd(parts, i);
-    }
-  }
-  return null;
+function laterMutation(words) {
+  const [first, second, third] = words;
+  if (first === "git")
+    return ["commit", "push", "merge", "rebase", "cherry-pick"].includes(
+      gitSubcommand(words) ?? ""
+    );
+  if (first === "echo" || first === "printf" || first === "print")
+    return /\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i.test(
+      words.slice(1).join(" ")
+    );
+  return first === "agent-backlog" && ["done", "close", "complete"].includes(second) || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && ["merge", "create"].includes(third) || second === "release" && third === "create") || first === "pulumi" && ["up", "destroy"].includes(second) || first === "nx" && second === "release";
 }
-function mutationThenSemicolon(command3) {
-  if (!/\bgit\b/.test(command3)) return null;
-  const parts = pipelineParts(command3);
-  for (let at = 0; at < parts.length; at += 1) {
-    const words = commandWords(parts[at].segment);
-    if (!["commit", "push", "merge", "pull"].includes(gitSubcommand(words) ?? ""))
-      continue;
-    if (words.includes("--dry-run") || words.includes("--help")) continue;
-    const end = pipelineEnd(parts, at);
-    if (parts[end].delimiter === ";" && NEXT_MUTATION.test((parts[end + 1]?.segment ?? "").trim()))
-      return "Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result.";
+function gatedOnPipedMutation(call2, words, head) {
+  const changed = mutation(words);
+  if (!changed || changed === "git commit") return void 0;
+  if (words.includes("--dry-run") || words.includes("-n") && changed.startsWith("git "))
+    return void 0;
+  const status = statusPlace(call2, head);
+  const at = place(status.call, status.at);
+  if (!at) return void 0;
+  for (let i = at.index; at.steps[i].op === "&&"; i += 1) {
+    const step = statementWords(call2, firstCommand(at.steps[i + 1].stmt));
+    if (laterMutation(step))
+      return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
   }
-  return null;
+  return void 0;
 }
-function commitAfterVerification(command3) {
-  if (!/git\b.*\bcommit\b/s.test(command3)) return null;
-  const parts = pipelineParts(command3);
-  for (let at = 1; at < parts.length; at += 1) {
-    const words = commandWords(parts[at].segment);
-    if (gitSubcommand(words) !== "commit" || words.includes("--dry-run"))
-      continue;
-    let i = at - 1;
-    while (i >= 0 && parts[i].delimiter === ";" && echoStep(parts[i].segment))
-      i -= 1;
-    if (i < 0 || parts[i].delimiter !== ";") continue;
-    let head = i;
-    while (head > 0 && parts[head - 1].delimiter === "|") head -= 1;
-    if (!verification(commandWords(parts[head].segment))) continue;
-    const beside = parts.slice(i, at).some(({ segment }) => STARTS_BACKGROUND.test(segment));
-    if (!beside)
-      return "Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit \u2026`.";
-  }
-  return null;
+function nextMutation(words) {
+  const [first, second, third] = words;
+  if (first === "git")
+    return ["commit", "push", "merge"].includes(gitSubcommand(words) ?? "");
+  return first === "agent-backlog" && ["done", "close", "complete"].includes(second) || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && third === "merge" || second === "release" && third === "create");
 }
-function exitAfterPipe(command3, firstStatus) {
-  if (!command3.includes("|") || !command3.includes("$?")) return null;
-  const parts = pipelineParts(command3);
-  for (let at = 0; at < parts.length; at += 1) {
-    if (!startsPipeline(parts, at)) continue;
-    const words = commandWords(parts[at].segment);
-    if (!testOrBuild(words) && !mutation(words) && !verification(words))
-      continue;
-    const end = pipelineEnd(parts, at);
-    if (parts[end].delimiter !== ";" || pipefailEarlier(textUpTo(parts, at)))
-      continue;
-    if ((parts[end + 1]?.segment ?? "").replace(/\$\([^)]*\)/g, "").includes("$?"))
-      return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${firstStatus === null ? "Redirect the run to a file." : `Write \`${firstStatus}\`, or redirect to a file.`}`;
+function mutationThenSemicolon(call2, words) {
+  if (!["commit", "push", "merge", "pull"].includes(gitSubcommand(words) ?? ""))
+    return void 0;
+  if (words.includes("--dry-run") || words.includes("--help")) return void 0;
+  const next = following(call2, pipeTop(call2) ?? call2.path.length);
+  return next?.op === ";" && nextMutation(statementWords(call2, firstCommand(next.next))) ? "Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result." : void 0;
+}
+function commitAfterVerification(call2, words) {
+  if (gitSubcommand(words) !== "commit" || words.includes("--dry-run"))
+    return void 0;
+  const top = pipeTop(call2);
+  if (top !== null && headedPipe(call2) === null) return void 0;
+  const before = preceding(call2, top ?? call2.path.length);
+  if (before === null) return void 0;
+  for (let i = before.index - 1; i >= 0; i -= 1) {
+    const stmt = before.list[i];
+    if (stmt.background) return void 0;
+    const last = lastPipeline(stmt);
+    const echo = ECHO_STEPS.has(rawWords(call2, lastCommand(last))[0] ?? "");
+    if (echo && last === stmt && binaryOf(stmt) === null) continue;
+    if (echo || !verification(statementWords(call2, firstCommand(last))))
+      return void 0;
+    return "Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit \u2026`.";
   }
-  return null;
+  return void 0;
+}
+function exitAfterPipe(call2, words, head) {
+  if (!testOrBuild(words) && !mutation(words) && !verification(words))
+    return void 0;
+  const next = following(call2, head);
+  if (next?.op !== ";" || !readsStatus(firstStep(next.next))) return void 0;
+  const firstStatus = FIRST_STATUS[call2.variant];
+  const advice = firstStatus === null ? "Redirect the run to a file." : `Write \`${firstStatus}\`, or redirect to a file.`;
+  return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${advice}`;
+}
+function indexExported(call2) {
+  let exported = false;
+  for (const stmt of earlier(call2))
+    walk(stmt, (node) => {
+      if (node.type === "DeclClause") {
+        if (node.variant?.value === "export" && node.args.some(
+          (arg) => arg.name?.value === "GIT_INDEX_FILE" && !arg.naked
+        ))
+          exported = true;
+      } else if (node.type === "CallExpr") {
+        const [name, ...operands] = argTexts(call2, node.args);
+        if (name === "unset" && operands.includes("GIT_INDEX_FILE"))
+          exported = false;
+      }
+      return void 0;
+    });
+  return exported;
+}
+function privateIndexGate(call2, words) {
+  if (words[0] !== "nx" || !["affected", "run-many"].includes(words[1]))
+    return void 0;
+  const targets = words.flatMap(
+    (word, i) => word === "-t" || word === "--target" || word === "--targets" ? [words[i + 1] ?? ""] : word.startsWith("--target") ? [word.split("=")[1] ?? ""] : []
+  );
+  if (!targets.some((target) => target.split(",").includes("test")))
+    return void 0;
+  const cmd = call2.stmt.cmd;
+  const prefixed = cmd?.type === "CallExpr" && (cmd.assigns.some((assign) => assign.name?.value === "GIT_INDEX_FILE") || rawWords(call2, call2.stmt).some(
+    (word) => word.startsWith("GIT_INDEX_FILE=")
+  ));
+  return prefixed || indexExported(call2) ? "Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>." : void 0;
 }
 function groups(text2) {
   const at = new Array(text2.length).fill(-1);
@@ -3885,16 +4073,7 @@ function trap(command3, tool, cwd2, shell) {
     ...shell === "agent-zsh" ? [bareQualifier] : [],
     pgrepWatcher,
     killByPattern,
-    ...tool === "Bash" ? [
-      zukhrufReleaseWait,
-      pipedWatch,
-      gatedOnPipedRun,
-      gatedOnPipedMutation,
-      commitAfterVerification,
-      mutationThenSemicolon,
-      (text2) => exitAfterPipe(text2, FIRST_STATUS[dialect]),
-      privateIndexGate
-    ] : [],
+    ...tool === "Bash" ? [zukhrufReleaseWait, pipedWatch] : [],
     // Last, so a more specific refusal of the same command speaks first.
     killTimeoutAroundRunner
   ];
@@ -3920,20 +4099,22 @@ function shellTrap({
   cwd: cwd2,
   dialect
 }) {
+  const pipefail = /* @__PURE__ */ new Set();
   const walked = walkCommands(
     command3,
     dialect,
     cwd2,
-    (call2) => sedInPlace(call2) ?? closeCheckFiltered(call2) ?? nodeModulesSymlink(call2) ?? unreleasedPackage(call2) ?? backupOfTrackedFile(call2)
+    (call2) => sedInPlace(call2) ?? closeCheckFiltered(call2) ?? nodeModulesSymlink(call2) ?? unreleasedPackage(call2) ?? backupOfTrackedFile(call2) ?? (tool === "Bash" ? hiddenFailure(call2, pipefail) : void 0)
   );
   if (walked.kind === "unreadable") return unreadable(walked, dialect);
   if (walked.kind === "stopped") return walked.value;
   return trap(command3, tool, cwd2, dialect === "zsh" ? "agent-zsh" : "bash");
 }
-var ZSH_MODIFIER, ZSH_RESERVED, DECLARATIONS, HEREDOC_OPERATOR, OTHER_PIPESTATUS, SED_IN_PLACE, FIND_RUNS, isSed, QUALIFIER, shellWords, KEYWORDS, WRAPPER_WORDS, commandPositions, builtinPositions, waitLoops, PGREP_VALUE_FLAGS, KILL_BY_PATTERN, KILL_TIMEOUT, NX_LAUNCHERS, KILL_SIGNAL, REGISTRY_READS, RELEASE_WAIT, COMMAND_WRAPPERS, textUpTo, pipefailEarlier, readsPipestatus, startsPipeline, LATER_MUTATION, SUCCESS_ECHO, NEXT_MUTATION, STARTS_BACKGROUND, FIRST_STATUS, RELEASE_ROUTE, SCRATCH_ROOTS, inScratch, BACKUP_NAME, UNRELEASED, NPM_LINK, NPM_INSTALL, NPM_VALUE_OPTIONS, CLOSE_CHECK, CLOSE_CHECK_FILTERED, NODE_VALUE_OPTIONS, NODE_NO_SCRIPT, NESTED_SHELL, SHELL_VALUE_OPTIONS2;
+var ZSH_MODIFIER, ZSH_RESERVED, DECLARATIONS, HEREDOC_OPERATOR, OTHER_PIPESTATUS, SED_IN_PLACE, FIND_RUNS, isSed, QUALIFIER, shellWords, KEYWORDS, WRAPPER_WORDS, commandPositions, builtinPositions, waitLoops, PGREP_VALUE_FLAGS, KILL_BY_PATTERN, KILL_TIMEOUT, NX_LAUNCHERS, KILL_SIGNAL, REGISTRY_READS, RELEASE_WAIT, COMMAND_WRAPPERS, textUpTo, pipefailEarlier, readsPipestatus, startsPipeline, isPipe, isAndOr, binaryOf, pipeFrame, andOrFrame, rawWords, statementWords, optionName, ECHO_STEPS, FIRST_STATUS, RELEASE_ROUTE, SCRATCH_ROOTS, inScratch, BACKUP_NAME, UNRELEASED, NPM_LINK, NPM_INSTALL, NPM_VALUE_OPTIONS, CLOSE_CHECK, CLOSE_CHECK_FILTERED, NODE_VALUE_OPTIONS, NODE_NO_SCRIPT, NESTED_SHELL, SHELL_VALUE_OPTIONS2;
 var init_shell_traps = __esm({
   "shell-traps.ts"() {
     "use strict";
+    init_sync();
     init_shell_lex();
     ZSH_MODIFIER = /^(?:[fgw]?[aAcehlPqQrstu]|F[^A-Za-z0-9\s])/;
     ZSH_RESERVED = /* @__PURE__ */ new Set(["status", "path"]);
@@ -4031,13 +4212,19 @@ var init_shell_traps = __esm({
     );
     readsPipestatus = (text2) => /pipestatus/i.test(text2);
     startsPipeline = (parts, at) => parts[at].delimiter === "|" && (at === 0 || parts[at - 1].delimiter !== "|");
-    LATER_MUTATION = /^(git\s+(-\S+\s+)*(commit|push|merge|rebase|cherry-pick)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+(merge|create)|release\s+create)\b|pulumi\s+(up|destroy)\b|nx\s+release\b)/;
-    SUCCESS_ECHO = /^(echo|printf|print)\b.*\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i;
-    NEXT_MUTATION = /^(git\s+(-\S+\s+)*(commit|push|merge)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+merge|release\s+create)\b)/;
-    STARTS_BACKGROUND = /(^|[^&>])&\s*$/;
+    isPipe = (cmd) => cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll;
+    isAndOr = (cmd) => cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOperator.OrStmt;
+    binaryOf = (stmt) => stmt?.cmd?.type === "BinaryCmd" ? stmt.cmd : null;
+    pipeFrame = (frame) => frame?.kind === "binary" && isPipe(frame.cmd);
+    andOrFrame = (frame) => frame?.kind === "binary" && isAndOr(frame.cmd);
+    rawWords = (call2, stmt) => stmt?.cmd?.type === "CallExpr" ? argTexts(call2, stmt.cmd.args) : [];
+    statementWords = (call2, stmt) => programWords(rawWords(call2, stmt));
+    optionName = (word) => word.toLowerCase().replaceAll("_", "");
+    ECHO_STEPS = /* @__PURE__ */ new Set(["echo", "printf", ":", "true"]);
     FIRST_STATUS = {
       zsh: "${pipestatus[1]}",
       bash: "${PIPESTATUS[0]}",
+      ksh: "${PIPESTATUS[0]}",
       sh: null
     };
     RELEASE_ROUTE = "push the package (a push to its main releases it), then `npm install` the published version (`npm view <pkg> version` shows when npm has it)";
@@ -4949,8 +5136,8 @@ function blockedGitCommands(command3, cwd2, depth = 0, root = command3) {
         /* @__PURE__ */ new Set()
       );
       const committed = calls.slice(at + 1).filter(
-        (later) => later?.subcommand === "commit" && !later.isPrivate && !isDryRun(later.args)
-      ).flatMap((later) => commitScope(later?.args ?? []).paths);
+        (later2) => later2?.subcommand === "commit" && !later2.isPrivate && !isDryRun(later2.args)
+      ).flatMap((later2) => commitScope(later2?.args ?? []).paths);
       if (staged.length === 0 || !staged.every((path) => covers(committed, path)))
         blocked2.push({ subcommand, reason: "shared-index" });
       continue;
