@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import {
   BinCmdOperator,
@@ -1328,6 +1329,25 @@ function pipedWatch(
     : 'Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.';
 }
 
+// #7598, 2026-12-07: `gh run watch` polls every 3 s by default, and a few
+// sessions' watches spent the account's shared 5,000/hour REST quota.
+function fastWatch(call: Call): string | undefined {
+  const words = programWords(call.words.map(({ text }) => text));
+  const [gh, run, watch, ...args] = words;
+  if (gh !== 'gh' || run !== 'run' || watch !== 'watch') return undefined;
+  const { values } = parseArgs({
+    args,
+    options: {
+      interval: { type: 'string', short: 'i' },
+      help: { type: 'boolean' },
+    },
+    strict: false,
+    allowPositionals: true,
+  });
+  if (values.help === true || Number(values.interval) >= 60) return undefined;
+  return "Blocked: `gh run watch` polls every 3 s unless told otherwise, and those polls spend the account's shared 5,000/hour GitHub REST quota (#7598). Add `--interval 60` or more.";
+}
+
 // Whether GIT_INDEX_FILE is exported when the call runs: an earlier `export
 // GIT_INDEX_FILE=` that no `unset GIT_INDEX_FILE` cancelled.
 function indexExported(call: Call): boolean {
@@ -1770,6 +1790,7 @@ export function shellTrap({
       (tool === 'Bash'
         ? (zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail))
         : undefined) ??
+      fastWatch(call) ??
       // Last, so a more specific refusal of the same call speaks first.
       killTimeoutAroundRunner(call),
     (script) => scripts.push(script),

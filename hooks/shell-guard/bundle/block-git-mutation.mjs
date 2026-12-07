@@ -2833,6 +2833,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir as homedir2, tmpdir } from "node:os";
 import { dirname, join, resolve as resolve2 } from "node:path";
+import { parseArgs } from "node:util";
 function firstOf(stmts, find) {
   let found;
   walk(stmts, (node, parent, prop) => {
@@ -3522,6 +3523,22 @@ function pipedWatch(call2, words, head) {
   );
   return viewed ? void 0 : "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.";
 }
+function fastWatch(call2) {
+  const words = programWords(call2.words.map(({ text: text2 }) => text2));
+  const [gh, run, watch, ...args] = words;
+  if (gh !== "gh" || run !== "run" || watch !== "watch") return void 0;
+  const { values: values2 } = parseArgs({
+    args,
+    options: {
+      interval: { type: "string", short: "i" },
+      help: { type: "boolean" }
+    },
+    strict: false,
+    allowPositionals: true
+  });
+  if (values2.help === true || Number(values2.interval) >= 60) return void 0;
+  return "Blocked: `gh run watch` polls every 3 s unless told otherwise, and those polls spend the account's shared 5,000/hour GitHub REST quota (#7598). Add `--interval 60` or more.";
+}
 function indexExported(call2) {
   let exported = false;
   for (const stmt of earlier(call2))
@@ -3720,7 +3737,7 @@ function shellTrap({
     dialect,
     cwd2,
     (call2) => sedInPlace(call2) ?? closeCheckFiltered(call2) ?? nodeModulesSymlink(call2) ?? unreleasedPackage(call2) ?? backupOfTrackedFile(call2) ?? // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
-    killByPattern(call2, chosen) ?? pgrepWatcher(call2) ?? (tool === "Bash" ? zukhrufReleaseWait(call2) ?? hiddenFailure(call2, pipefail) : void 0) ?? // Last, so a more specific refusal of the same call speaks first.
+    killByPattern(call2, chosen) ?? pgrepWatcher(call2) ?? (tool === "Bash" ? zukhrufReleaseWait(call2) ?? hiddenFailure(call2, pipefail) : void 0) ?? fastWatch(call2) ?? // Last, so a more specific refusal of the same call speaks first.
     killTimeoutAroundRunner(call2),
     (script) => scripts.push(script)
   );

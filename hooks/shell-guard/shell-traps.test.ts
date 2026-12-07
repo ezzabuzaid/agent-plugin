@@ -270,14 +270,27 @@ test('allows a pipe nothing depends on, and a filter that is itself the gate', (
 
 test('denies a piped gh run watch --exit-status, whose only output is its exit code', () => {
   assertDenied(
-    'gh run watch 1 --exit-status | tail',
+    'gh run watch 1 --interval 60 --exit-status | tail',
     /`--exit-status` exists only for its exit code/,
   );
-  assertAllowed('gh run watch 1 --exit-status');
-  assertAllowed('gh run watch 1 | tail');
+  assertAllowed('gh run watch 1 --interval 60 --exit-status');
+  assertAllowed('gh run watch 1 --interval 60 | tail');
   assertAllowed(
-    'gh run watch 1 --exit-status | tail; gh run view 1 --json conclusion',
+    'gh run watch 1 --interval 60 --exit-status | tail; gh run view 1 --json conclusion',
   );
+});
+
+// #7598, 2026-12-07: watches at gh's default 3 s interval spent the account's
+// shared 5,000/hour REST quota, and every session's gh call failed until the reset.
+test('denies gh run watch without an interval of at least 60 s, whose 3 s polls spend the shared REST quota', () => {
+  const fast = /polls every 3 s/;
+  assertDenied('gh run watch 1 --exit-status', fast);
+  assertDenied('gh run watch 1 -R o/r --interval 30 --exit-status', fast);
+  assertDenied('gtimeout 600 gh run watch 1 -i 5', fast);
+  assertAllowed('gh run watch 1 --interval 60 --exit-status');
+  assertAllowed('gh run watch 1 -R o/r -i 90');
+  assertAllowed('gh run watch 1 --interval=120');
+  assertAllowed('gh run watch --help');
 });
 
 // 2026-10-26: the push failed, `| tail` hid it and `echo pushed` printed anyway.
@@ -523,7 +536,7 @@ void test.each(
     ],
     [
       'a gh run view before a piped watch',
-      'gh run view 1; gh run watch 1 --exit-status | tail',
+      'gh run view 1; gh run watch 1 --interval 60 --exit-status | tail',
       /`--exit-status` exists only for its exit code/,
     ],
     [
