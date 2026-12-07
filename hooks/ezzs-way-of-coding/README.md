@@ -117,7 +117,14 @@ in prose (a choice, a question, "needs your decision", "waits on your go",
 "the choice is yours") or waits on him, also after an earlier AskUserQuestion,
 including an answer format ("Reply **"A"** or **"B"**") and phrasings such as
 "yours, when you choose" or "your go"; a negation such as "none of them waits
-on you" or "no item waits on you" is a report. A hands-on step handed to him (a
+on you", "no item waits on you" or, with a qualifier, "Nothing in this sweep
+needs your decision" is a report (#7285). So are a question recorded with
+`agent-backlog ask` ("#5830 waits for your go, with its start question
+recorded (agent-backlog ask)": that clause and the clause it points back to
+go, another subject's ask in the sentence stays), a kind of item described
+with an article ("A backlog item that waits for your go", #5847), and a topic
+that answers, covers or addresses questions ("This section answers two
+questions …:", #7494). A hands-on step handed to him (a
 manual step, a command or a slash command to type, such as "type
 `/kickoff #6149`", "run this in your terminal, then tell me the output", "the
 push is yours") ends the turn in the chat with what to report back, and gets
