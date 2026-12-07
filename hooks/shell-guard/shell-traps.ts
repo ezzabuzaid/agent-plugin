@@ -11,8 +11,10 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   BinCmdOperator,
   type BinaryCmd,
+  type ForClause,
   type Node,
   type Stmt,
+  type WhileClause,
   type Word,
   walk,
 } from 'sh-syntax/sync';
@@ -20,7 +22,6 @@ import {
 import {
   type Call,
   type CallWord,
-  type Delimiter,
   HEREDOC_BODY,
   type PathFrame,
   SHELL_PRECOMMANDS,
@@ -33,9 +34,7 @@ import {
   parseCommand,
   redirection,
   splitSegments,
-  splitWithDelimiters,
   tokenizeSegment,
-  trimQuotes,
   unquote,
   walkCommands,
   withoutDataHeredocs,
@@ -524,48 +523,82 @@ function simpleCommand(text: string, at: number): string {
 
 // ---- process control --------------------------------------------------------
 
+// The value of a word when the walk knows it, else null.
+const knownValue = (call: Call, word: Word) =>
+  wordValue(call.source, word, { cwd: call.cwd, vars: new Map(call.vars) });
+
+// Whether a simple command in `node` (a statement, a list of them) runs a program whose
+// words, past wrappers, pass `test`.
+function runs(
+  call: Call,
+  node: unknown,
+  test: (words: string[]) => boolean,
+): boolean {
+  let found = false;
+  walk(node, (child: Node) => {
+    if (found) return false;
+    found =
+      child.type === 'CallExpr' &&
+      test(programWords(argTexts(call, child.args)));
+    return !found;
+  });
+  return found;
+}
+
+// The statement a frame of a path stands at.
+const frameStmt = (frame: PathFrame) =>
+  frame.kind === 'list'
+    ? frame.list[frame.index]!
+    : frame.side === 'x'
+      ? frame.cmd.x
+      : frame.cmd.y;
+
+// The loops that run the call again and again: a `while` or `until` whose condition or
+// body holds it, and a `for` whose body holds it, also around the $( ) that holds it. A
+// `for`'s words run once.
+function loopsAround(call: Call): (WhileClause | ForClause)[] {
+  const loops: (WhileClause | ForClause)[] = [];
+  const paths = [call.path];
+  for (let around = call.substitution; around; around = around.outer)
+    paths.push(around.path);
+  for (const path of paths)
+    for (const [i, frame] of path.entries()) {
+      if (i === 0 || frame.kind !== 'list') continue;
+      // `time` and `coproc` hold their statement with no frame of its own, and a function
+      // its body.
+      let holder = frameStmt(path[i - 1]!)?.cmd;
+      if (holder?.type === 'TimeClause' || holder?.type === 'CoprocClause')
+        holder = holder.stmt?.cmd;
+      else if (holder?.type === 'FuncDecl') holder = holder.body?.cmd;
+      if (
+        holder?.type === 'WhileClause' &&
+        (holder.cond === frame.list || holder.do === frame.list)
+      )
+        loops.push(holder);
+      else if (holder?.type === 'ForClause' && holder.do === frame.list)
+        loops.push(holder);
+    }
+  return loops;
+}
+
+// The statements of the pipeline around the call that run on its right (`after`) or its
+// left (`before`).
+function piped(call: Call, side: 'after' | 'before'): Stmt[] {
+  const top = pipeTop(call);
+  if (top === null) return [];
+  return call.path.slice(top).flatMap((frame) => {
+    if (frame.kind !== 'binary' || !isPipe(frame.cmd)) return [];
+    if (side === 'after')
+      return frame.side === 'x' && frame.cmd.y ? [frame.cmd.y] : [];
+    return frame.side === 'y' && frame.cmd.x ? [frame.cmd.x] : [];
+  });
+}
+
 // pgrep skips itself and its ancestors, so a lone watcher ends. It still matches
 // every other shell that holds the text: a retry, a peer session, a forked sibling.
 // Two such watchers keep each other alive for ever (28 hours on 2026-11-07/08, 9.5
 // hours on 2026-11-06/07, both from foreground calls that the harness moved to the
 // background). So the tool and the background flag do not matter here.
-type LoopSpan = { keyword: string; start: number; end: number };
-
-function loopSpans(text: string): LoopSpan[] {
-  const open = openPositions(text, 'unquoted', 'test');
-  const spans: LoopSpan[] = [];
-  const stack: { keyword: string; at: number }[] = [];
-  for (const match of text.matchAll(
-    /(?<![\w./=-])(while|until|for|repeat|done)(?![\w./=-])/g,
-  )) {
-    if (!open.has(match.index)) continue;
-    const before = text.slice(0, match.index).replace(/[ \t]+$/, '');
-    if (
-      before !== '' &&
-      !/[;&|(\n`{]$/.test(before) &&
-      !/(?:^|\s)(do|then|else|!)$/.test(before)
-    )
-      continue;
-    if (match[1] === 'done') {
-      const opened = stack.pop();
-      if (opened)
-        spans.push({
-          keyword: opened.keyword,
-          start: opened.at,
-          end: match.index,
-        });
-    } else stack.push({ keyword: match[1]!, at: match.index });
-  }
-  for (const { keyword, at } of stack)
-    spans.push({ keyword, start: at, end: text.length });
-  return spans;
-}
-
-const waitLoops = (text: string) =>
-  loopSpans(text).filter(
-    ({ keyword }) => keyword === 'while' || keyword === 'until',
-  );
-
 const PGREP_VALUE_FLAGS = new Set([
   '-d',
   '-F',
@@ -581,59 +614,40 @@ const PGREP_VALUE_FLAGS = new Set([
   '-L',
 ]);
 
-function pgrepCall(simple: string): {
+// The flags of a pgrep call before its pattern, and the pattern.
+function pgrepCall(call: Call): {
   flags: string;
-  pattern: string | undefined;
+  pattern: CallWord | undefined;
 } {
-  const words = shellWords(simple).slice(1);
+  const words = call.words.slice(1);
   let flags = '';
-  let pattern: string | undefined;
   for (let i = 0; i < words.length; i += 1) {
-    const word = words[i]!;
-    if (/^\d?>|^</.test(word)) {
-      if (/^\d?>&?$|^<$/.test(word)) i += 1;
-      continue;
-    }
-    if (word.startsWith('-') && word.length > 1 && pattern === undefined) {
-      flags += word.slice(1);
-      if (PGREP_VALUE_FLAGS.has(word)) i += 1;
-      continue;
-    }
-    pattern ??= word;
+    const { text } = words[i]!;
+    if (!text.startsWith('-') || text.length === 1)
+      return { flags, pattern: words[i] };
+    flags += text.slice(1);
+    if (PGREP_VALUE_FLAGS.has(text)) i += 1;
   }
-  return { flags, pattern };
+  return { flags, pattern: undefined };
 }
 
-function pgrepWatcher(command: string): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!text.includes('pgrep')) return null;
-  const spans = waitLoops(text);
-  if (spans.length === 0) return null;
-  for (const at of commandPositions(text, 'pgrep')) {
-    const { flags, pattern } = pgrepCall(simpleCommand(text, at));
-    if (!flags.includes('f') || pattern === undefined) continue;
-    if (!spans.some(({ start, end }) => at > start && at < end)) continue;
-    let source = unquote(pattern);
-    const variable = source.match(/^\$\{?([A-Za-z_]\w*)\}?$/);
-    if (variable) {
-      const assigned = text.match(
-        new RegExp(
-          `(?:^|[\\s;&])${variable[1]}=(?:"([^"]*)"|'([^']*)'|(\\S+))`,
-        ),
-      );
-      if (!assigned) continue;
-      source = assigned[1] ?? assigned[2] ?? assigned[3]!;
-    }
-    let matcher: RegExp;
-    try {
-      matcher = new RegExp(source);
-    } catch {
-      continue;
-    }
-    if (matcher.test(command))
-      return "Blocked: this loop waits on a `pgrep -f` pattern that matches its own text, so a second such shell keeps it alive for ever. Wait on the PID (`while kill -0 <pid> 2>/dev/null; do sleep 5; done`), or with no PID bracket one letter: `pgrep -f '[n]x run a:test'`.";
+function pgrepWatcher(call: Call): string | undefined {
+  if (call.words[0]?.text !== 'pgrep') return undefined;
+  const { flags, pattern } = pgrepCall(call);
+  if (!flags.includes('f') || pattern === undefined) return undefined;
+  if (!loopsAround(call).some(({ type }) => type === 'WhileClause'))
+    return undefined;
+  const source = knownValue(call, pattern.node);
+  if (source === null) return undefined;
+  let matcher: RegExp;
+  try {
+    matcher = new RegExp(source);
+  } catch {
+    return undefined;
   }
-  return null;
+  return matcher.test(call.source.toString())
+    ? "Blocked: this loop waits on a `pgrep -f` pattern that matches its own text, so a second such shell keeps it alive for ever. Wait on the PID (`while kill -0 <pid> 2>/dev/null; do sleep 5; done`), or with no PID bracket one letter: `pgrep -f '[n]x run a:test'`."
+    : undefined;
 }
 
 const KILL_BY_PATTERN =
@@ -670,128 +684,120 @@ function killTimeoutIn(words: string[]): boolean {
   return false;
 }
 
-// Offsets where nx starts: `nx …` itself or a launcher running it (`npx nx …`).
-function nxStarts(text: string): number[] {
-  const throughLaunchers = NX_LAUNCHERS.flatMap((launcher) =>
-    commandPositions(text, launcher).filter((at) => {
-      const firstArgument = shellWords(simpleCommand(text, at))
-        .slice(1)
-        .map(unquote)
-        .find((word) => !word.startsWith('-'));
-      return firstArgument === 'nx';
-    }),
-  );
-  return [...commandPositions(text, 'nx'), ...throughLaunchers];
+// nx itself, or a launcher running it (`npx nx …`), read with the wrappers in front of it.
+function killTimeoutAroundRunner(call: Call): string | undefined {
+  const [program, ...args] = call.words.map(({ text }) => text);
+  const nx =
+    program === 'nx' ||
+    (NX_LAUNCHERS.includes(program ?? '') &&
+      args.find((word) => !word.startsWith('-')) === 'nx');
+  const cmd = call.stmt.cmd;
+  if (!nx || cmd?.type !== 'CallExpr') return undefined;
+  const at = cmd.args.indexOf(call.words[0]!.node);
+  return killTimeoutIn(argTexts(call, cmd.args.slice(0, at)))
+    ? KILL_TIMEOUT
+    : undefined;
 }
 
-function killTimeoutAroundRunner(command: string): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!text.includes('timeout')) return null;
-  for (const at of nxStarts(text)) {
-    let start = at;
-    while (start > 0 && !/[;&|(\n`]/.test(text[start - 1]!)) start -= 1;
-    const words = shellWords(text.slice(start, at)).map(unquote);
-    if (killTimeoutIn(words)) return KILL_TIMEOUT;
-  }
-  return null;
-}
-
-// kill -0 and kill -s 0 are probes.
-function killProbe(words: string[]): boolean {
-  const [first, second] = words.slice(1).map(unquote);
+// kill -0 and kill -s 0 are probes. `words` starts at kill.
+function killProbe(words: readonly string[]): boolean {
+  const [first, second] = words.slice(1);
   return first === '-0' || (first === '-s' && second === '0');
 }
 
-// A pgrep or ps|grep source selects by name. `pgrep -P` selects children, `pgrep -x`
+const kills = (words: readonly string[]) =>
+  words[0] === 'kill' && !killProbe(words);
+
+// A pgrep or ps|grep call selects by name. `pgrep -P` selects children, `pgrep -x`
 // one exact name, `ps -p` the PIDs given, and a `$`-anchored pattern one executable
 // with no arguments, which no shell text matches.
-function selectsByPattern(source: string): boolean {
-  for (const match of source.matchAll(/(?<![\w./-])pgrep\s+([^|;&)]*)/g)) {
-    if (/\$['"]?\s*$/.test(match[1]!)) continue;
-    if (
-      /(^|\s)-[a-zA-Z]*f/.test(match[1]!) ||
-      !/(^|\s)-[a-zA-Z]*[Px]/.test(match[1]!)
+function selectsByPattern(call: Call): boolean {
+  const [name, ...args] = call.words.map(({ text }) => text);
+  if (name === 'pgrep')
+    return (
+      !(args.at(-1) ?? '').endsWith('$') &&
+      (args.some((arg) => /^-[a-zA-Z]*f/.test(arg)) ||
+        !args.some((arg) => /^-[a-zA-Z]*[Px]/.test(arg)))
+    );
+  return (
+    name === 'ps' &&
+    !args.some((arg) => /^-p\b/.test(arg)) &&
+    piped(call, 'after').some((stmt) =>
+      runs(call, stmt, ([program]) => program === 'grep'),
     )
-      return true;
-  }
-  const ps = source.match(/(?<![\w./-])ps\b([^|;&)]*)\|[^;&)]*\bgrep\b/);
-  return ps !== null && !/(^|\s)-p\b/.test(ps[1]!);
+  );
 }
 
-// The text of the substitution that opens at `open` ("$(" or a backtick), balanced.
-function substitutionAt(text: string, open: number): string {
-  if (text[open] === '`') {
-    const end = text.indexOf('`', open + 1);
-    return text.slice(open + 1, end < 0 ? text.length : end);
-  }
-  let depth = 1;
-  let quote: string | null = null;
-  for (let i = open + 2; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === quote && text[i - 1] !== '\\') quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === '(') depth += 1;
-    else if (ch === ')') {
-      depth -= 1;
-      if (depth === 0) return text.slice(open + 2, i);
+// Whether the output of a call that selects by name reaches kill: as its operands through
+// $( ), or through xargs. A variable that holds it (an assignment of the $( ), a `for`
+// over it, a `while read` after the pipe) goes into `chosen`, for a kill that reads it.
+function selectionKilled(call: Call, chosen: Set<string>): boolean {
+  for (let around = call.substitution; around; around = around.outer) {
+    const cmd = around.stmt.cmd;
+    if (cmd?.type === 'CallExpr' && cmd.args.length > 0) {
+      if (kills(statementWords(call, around.stmt))) return true;
+    } else if (cmd?.type === 'CallExpr' || cmd?.type === 'DeclClause') {
+      for (const assign of cmd.type === 'CallExpr' ? cmd.assigns : cmd.args)
+        if (assign.name && holdsSubstitution(assign.value))
+          chosen.add(assign.name.value);
+    } else if (cmd?.type === 'ForClause' && cmd.loop?.type === 'WordIter') {
+      if (cmd.loop.name) chosen.add(cmd.loop.name.value);
     }
   }
-  return text.slice(open + 2);
+  let killed = false;
+  walk(piped(call, 'after'), (node: Node) => {
+    if (killed) return false;
+    if (node.type === 'CallExpr') {
+      const words = programWords(argTexts(call, node.args));
+      const at = words[0] === 'xargs' ? words.indexOf('kill') : -1;
+      killed = at !== -1 && kills(words.slice(at));
+    } else if (node.type === 'WhileClause') {
+      const read = node.cond[0]?.cmd;
+      const [name, ...operands] =
+        read?.type === 'CallExpr' ? argTexts(call, read.args) : [];
+      const variable = operands.find((word) => !word.startsWith('-'));
+      if (name === 'read' && variable) chosen.add(variable);
+    }
+    return !killed;
+  });
+  return killed;
+}
+
+// A $( ) or backticks in a word.
+function holdsSubstitution(word: Word | null): boolean {
+  let found = false;
+  walk(word, (node: Node) => {
+    found ||= node.type === 'CmdSubst';
+    return !found;
+  });
+  return found;
+}
+
+// A read of one of `names` in a word: `$p`, `${p}`, `"$p"`.
+function readsVariable(word: Word, names: ReadonlySet<string>): boolean {
+  let found = false;
+  walk(word, (node: Node) => {
+    found ||= node.type === 'ParamExp' && names.has(node.param?.value ?? '');
+    return !found;
+  });
+  return found;
 }
 
 // The settings deny `pkill` and `killall`, but a rule cannot see where kill's PIDs
 // come from. A literal PID list, and `kill $(lsof -ti:port)`, have one owner.
-function killByPattern(command: string): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!text.includes('kill')) return null;
-  for (const at of commandPositions(text, 'kill')) {
-    const words = shellWords(simpleCommand(text, at));
-    if (killProbe(words)) continue;
-    const args = words.slice(1).join(' ');
-    if (/\$\(|`/.test(args) && selectsByPattern(args)) return KILL_BY_PATTERN;
-    for (const variable of args.matchAll(/\$\{?([A-Za-z_]\w*)\}?/g)) {
-      const name = variable[1];
-      const assigned = new RegExp(`(?:^|[\\s;&(])${name}=("?)(\\$\\(|\`)`).exec(
-        text,
-      );
-      if (
-        assigned &&
-        selectsByPattern(
-          substitutionAt(
-            text,
-            assigned.index + assigned[0].length - assigned[2]!.length,
-          ),
-        )
-      )
-        return KILL_BY_PATTERN;
-      const loop = text.match(
-        new RegExp(`(?:^|[\\s;&(])for\\s+${name}\\s+in\\s+([^;\\n]*)`),
-      );
-      if (loop && selectsByPattern(loop[1]!)) return KILL_BY_PATTERN;
-      const piped = text.match(
-        new RegExp(`([^\\n;]*)\\|\\s*while\\s+read\\s+(?:-r\\s+)?${name}\\b`),
-      );
-      if (piped && selectsByPattern(piped[1]!)) return KILL_BY_PATTERN;
-    }
-  }
-  for (const at of commandPositions(text, 'xargs')) {
-    const words = shellWords(simpleCommand(text, at));
-    const killIndex = words.findIndex((word) => unquote(word) === 'kill');
-    if (killIndex < 0 || killProbe(words.slice(killIndex))) continue;
-    const before = text.slice(Math.max(text.lastIndexOf('\n', at), 0), at);
-    if (
-      selectsByPattern(
-        before.slice(
-          Math.max(before.lastIndexOf(';'), before.lastIndexOf('&&')) + 1,
-        ),
-      )
-    )
-      return KILL_BY_PATTERN;
-  }
-  return null;
+// `chosen` holds, by script, the variables that hold PIDs selected by name.
+function killByPattern(
+  call: Call,
+  chosen: Map<Buffer, Set<string>>,
+): string | undefined {
+  const names = chosen.get(call.source) ?? new Set<string>();
+  chosen.set(call.source, names);
+  if (selectsByPattern(call) && selectionKilled(call, names))
+    return KILL_BY_PATTERN;
+  if (!kills(call.words.map(({ text }) => text))) return undefined;
+  return call.words.slice(1).some(({ node }) => readsVariable(node, names))
+    ? KILL_BY_PATTERN
+    : undefined;
 }
 
 // ---- waiting on a release ----------------------------------------------------
@@ -808,24 +814,14 @@ function killByPattern(command: string): string | null {
 // has a cap and tells the session when it fires or expires.
 const REGISTRY_READS = new Set(['view', 'info', 'show', 'v']);
 
-function zukhrufPackage(word: string, text: string): boolean {
-  if (word.startsWith('@zukhruf/')) return true;
-  const variable = word.match(/^\$\{?([A-Za-z_]\w*)\}?/);
-  return (
-    variable !== null &&
-    new RegExp(`(?:^|[\\s;&(])${variable[1]}=["']?@zukhruf/`).test(text)
-  );
-}
-
 // `words` starts at npm.
-function readsZukhrufRelease(words: string[], text: string): boolean {
+function readsZukhrufRelease(words: readonly string[]): boolean {
   const [subcommand, ...rest] = words
     .slice(1)
-    .map(unquote)
     .filter((word) => !word.startsWith('-'));
   return (
     REGISTRY_READS.has(subcommand ?? '') &&
-    rest.some((word) => zukhrufPackage(word, text))
+    rest.some((word) => word.startsWith('@zukhruf/'))
   );
 }
 
@@ -834,48 +830,27 @@ function readsZukhrufRelease(words: string[], text: string): boolean {
 const RELEASE_WAIT =
   'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
 
-function zukhrufReleaseWait(command: string): string | null {
-  const text = withoutDataHeredocs(command);
-  if (!text.includes('npm') || !text.includes('@zukhruf/')) return null;
-  for (const at of commandPositions(text, 'watch')) {
+function zukhrufReleaseWait(call: Call): string | undefined {
+  const words = call.words.map(({ text }) => text);
+  if (words[0] === 'watch') {
     // `watch` takes its command as words or as one quoted string.
-    const words = shellWords(simpleCommand(text, at)).flatMap((word) =>
-      unquote(word).split(/\s+/),
-    );
-    const npm = words.indexOf('npm');
-    if (npm !== -1 && readsZukhrufRelease(words.slice(npm), text))
-      return RELEASE_WAIT;
+    const split = words.flatMap((word) => word.split(/\s+/));
+    const npm = split.indexOf('npm');
+    return npm !== -1 && readsZukhrufRelease(split.slice(npm))
+      ? RELEASE_WAIT
+      : undefined;
   }
-  const sleeps = commandPositions(text, 'sleep');
-  const waits = loopSpans(text).filter(
-    ({ keyword, start, end }) =>
-      keyword === 'while' ||
-      keyword === 'until' ||
-      (keyword === 'for' && sleeps.some((at) => at > start && at < end)),
-  );
-  if (waits.length === 0) return null;
-  for (const at of commandPositions(text, 'npm')) {
-    if (!waits.some(({ start, end }) => at > start && at < end)) continue;
-    if (readsZukhrufRelease(shellWords(simpleCommand(text, at)), text))
-      return RELEASE_WAIT;
-  }
-  return null;
+  if (words[0] !== 'npm' || !readsZukhrufRelease(words)) return undefined;
+  return loopsAround(call).some(
+    (loop) =>
+      loop.type === 'WhileClause' ||
+      runs(call, loop.do, ([program]) => program === 'sleep'),
+  )
+    ? RELEASE_WAIT
+    : undefined;
 }
 
 // ---- commands that hide a failure --------------------------------------------
-
-// pipedWatch still reads the text, split into segments at each operator.
-type Part = { segment: string; delimiter: Delimiter };
-
-function pipelineParts(command: string): Part[] {
-  const text = command
-    .replace(HEREDOC_BODY, '$1')
-    .replace(/\\\n/g, ' ')
-    .replace(/^[ \t]*#.*$/gm, '');
-  return splitWithDelimiters(text).filter(
-    ({ segment, delimiter }) => !(segment.trim() === '' && delimiter === ';'),
-  );
-}
 
 const COMMAND_WRAPPERS = new Set([
   'command',
@@ -903,18 +878,6 @@ const COMMAND_WRAPPERS = new Set([
   'yarn',
   'bunx',
 ]);
-
-// The words of a segment after its wrappers and environment prefixes.
-function commandWords(segment: string): string[] {
-  return programWords(
-    tokenizeSegment(
-      segment
-        .trim()
-        .replace(/^[({\s]+/, '')
-        .replace(/^\w+=\$\(/, ''),
-    ).map(trimQuotes),
-  );
-}
 
 // The words from the program on: past wrappers, environment prefixes and the options
 // and durations of the wrappers, each program named by its base name.
@@ -1032,58 +995,6 @@ function mutation(words: string[]): string | null {
   if (first === 'terraform' && ['apply', 'destroy'].includes(second!))
     return `terraform ${second}`;
   return null;
-}
-
-const textUpTo = (parts: Part[], at: number) =>
-  parts
-    .slice(0, at + 1)
-    .map(({ segment }) => segment)
-    .join(' ; ');
-const pipefailEarlier = (text: string) =>
-  /(^|[\s;(&|])(set\s+(-\w+\s+)*-?\w*o?\s*pipefail|setopt\s+(\w+\s+)*pipe_?fail|set\s+-\w*o\s+pipefail)/i.test(
-    text,
-  );
-const readsPipestatus = (text: string) => /pipestatus/i.test(text);
-
-function pipelineEnd(parts: Part[], at: number): number {
-  let end = at;
-  while (parts[end]!.delimiter === '|') end += 1;
-  return end;
-}
-
-const startsPipeline = (parts: Part[], at: number) =>
-  parts[at]!.delimiter === '|' &&
-  (at === 0 || parts[at - 1]!.delimiter !== '|');
-
-// The first piped test or build, unless pipefail or a PIPESTATUS read keeps its status.
-function pipedRun(parts: Part[]): string | null {
-  for (let at = 0; at < parts.length; at += 1) {
-    if (!startsPipeline(parts, at)) continue;
-    const words = commandWords(parts[at]!.segment);
-    const runner = testOrBuild(words);
-    if (!runner || words.includes('--help')) continue;
-    if (pipefailEarlier(textUpTo(parts, at))) return null;
-    const end = pipelineEnd(parts, at);
-    if (
-      readsPipestatus(
-        parts
-          .slice(end + 1)
-          .map(({ segment }) => segment)
-          .join(' ; '),
-      )
-    )
-      return null;
-    return runner;
-  }
-  return null;
-}
-
-function pipedWatch(command: string): string | null {
-  if (!command.includes('|') || !command.includes('--exit-status')) return null;
-  if (/\bgh\s+run\s+view\b/.test(command)) return null; // the conclusion is read afterwards
-  return pipedRun(pipelineParts(command)) === 'gh run watch'
-    ? 'Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.'
-    : null;
 }
 
 // The checks below read a call's place in the parse tree: the pipeline it heads, the
@@ -1389,7 +1300,8 @@ function hiddenFailure(call: Call, pipefail: Set<Buffer>): string | undefined {
     commitAfterVerification(call, words) ??
     mutationThenSemicolon(call, words) ??
     (piped === null ? undefined : exitAfterPipe(call, words, piped)) ??
-    privateIndexGate(call, words)
+    privateIndexGate(call, words) ??
+    (unread === null ? undefined : pipedWatch(call, words, unread))
   );
 }
 
@@ -1577,6 +1489,27 @@ function exitAfterPipe(
       ? 'Redirect the run to a file.'
       : `Write \`${firstStatus}\`, or redirect to a file.`;
   return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${advice}`;
+}
+
+// `--exit-status` exists only for its exit code, so a pipe after `gh run watch` loses
+// all it gives, unless a later `gh run view` reads the conclusion.
+function pipedWatch(
+  call: Call,
+  words: string[],
+  head: number,
+): string | undefined {
+  if (testOrBuild(words) !== 'gh run watch' || words.includes('--help'))
+    return undefined;
+  const viewed = later(call, head).some((stmt) =>
+    runs(
+      call,
+      stmt,
+      ([gh, run, view]) => gh === 'gh' && run === 'run' && view === 'view',
+    ),
+  );
+  return viewed
+    ? undefined
+    : 'Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.';
 }
 
 // Whether GIT_INDEX_FILE is exported when the call runs: an earlier `export
@@ -2249,7 +2182,6 @@ function nestedShells(
 
 function trap(
   command: string,
-  tool: ShellCommand['tool'],
   cwd: string | null,
   shell: Shell,
 ): string | null {
@@ -2259,18 +2191,13 @@ function trap(
     backtick,
     ...(dialect === 'sh' ? [] : [(text: string) => pipestatus(text, dialect)]),
     ...(shell === 'agent-zsh' ? [bareQualifier] : []),
-    pgrepWatcher,
-    killByPattern,
-    ...(tool === 'Bash' ? [zukhrufReleaseWait, pipedWatch] : []),
-    // Last, so a more specific refusal of the same command speaks first.
-    killTimeoutAroundRunner,
   ];
   for (const check of checks) {
     const reason = check(command);
     if (reason) return reason;
   }
   for (const nested of nestedShells(command, cwd)) {
-    const reason = trap(nested.command, tool, nested.cwd, nested.shell);
+    const reason = trap(nested.command, nested.cwd, nested.shell);
     if (reason) return reason;
   }
   return null;
@@ -2302,6 +2229,7 @@ export function shellTrap({
   dialect,
 }: ShellCommand): string | null {
   const pipefail = new Set<Buffer>();
+  const chosen = new Map<Buffer, Set<string>>();
   const walked = walkCommands(
     command,
     dialect,
@@ -2312,9 +2240,16 @@ export function shellTrap({
       nodeModulesSymlink(call) ??
       unreleasedPackage(call) ??
       backupOfTrackedFile(call) ??
-      (tool === 'Bash' ? hiddenFailure(call, pipefail) : undefined),
+      // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
+      killByPattern(call, chosen) ??
+      pgrepWatcher(call) ??
+      (tool === 'Bash'
+        ? (zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail))
+        : undefined) ??
+      // Last, so a more specific refusal of the same call speaks first.
+      killTimeoutAroundRunner(call),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   if (walked.kind === 'stopped') return walked.value;
-  return trap(command, tool, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
+  return trap(command, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
 }

@@ -485,6 +485,60 @@ test('denies a kill that picks targets by a pattern, and allows one that names t
   assertAllowed('kill $(ps -p 123 | grep node | cut -c1-5)');
 });
 
+// #7492: the waits and kills read the parse tree: the loop that holds a call, also through
+// the $( ) of its test or `time`, the variable a kill reads, a case item, the pipeline.
+const BY_PATTERN = /this kill picks targets by a pattern/;
+const OWN_TEXT = /waits on a `pgrep -f` pattern that matches its own text/;
+void test.each(
+  [
+    [
+      'a kill of a variable that holds a pgrep -f among other words',
+      `pids="$P $(pgrep -f 'tsx watch')"; kill $pids`,
+      BY_PATTERN,
+    ],
+    [
+      'a kill in a case item of a loop over pgrep -f',
+      'for p in $(pgrep -f x); do case $p in 1) kill $p;; esac; done',
+      BY_PATTERN,
+    ],
+    [
+      'a kill of a local that holds a pgrep -f',
+      'f() { local p=$(pgrep -f x); kill $p; }',
+      BY_PATTERN,
+    ],
+    [
+      'a pgrep -f in the $( ) of the test of a loop',
+      `while [ -n "$(pgrep -f 'nx run a')" ]; do sleep 1; done`,
+      OWN_TEXT,
+    ],
+    [
+      'a pgrep -f wait behind time',
+      'time until ! pgrep -f "nx run a"; do sleep 5; done',
+      OWN_TEXT,
+    ],
+    [
+      'an npm view in the words of a for loop, read once',
+      'for v in $(npm view @zukhruf/nx versions); do echo $v; sleep 1; done',
+      null,
+    ],
+    [
+      'a gh run view before a piped watch',
+      'gh run view 1; gh run watch 1 --exit-status | tail',
+      /`--exit-status` exists only for its exit code/,
+    ],
+    [
+      'a KILL timeout around nx in a case item',
+      'case $x in a) gtimeout -s KILL 60 npx nx run a:test;; esac',
+      /timeout -s KILL` around nx leaves its test running/,
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`${expected ? 'denies' : 'allows'} a wait or kill by the parse tree: ${shape}`, () => {
+      if (expected) assertDenied(command, expected);
+      else assertAllowed(command);
+    }),
+);
+
 // Ezz, 2026-11-02: "Always npm install". 2026-11-14: `ln -s ../../packages/pipes
 // node_modules/@zukhruf/pipes` in a checkout, one of 23 such links in past commands.
 test('denies a symbolic link that ln makes in the node_modules of a checkout, in each form ln takes', () => {
