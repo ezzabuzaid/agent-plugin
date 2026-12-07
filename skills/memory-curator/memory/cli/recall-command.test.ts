@@ -113,7 +113,52 @@ const goldenCorpus = [
   ],
 ] as const;
 
-const recallGolden = async (flags: string[]) => {
+// Without the reranker the order follows the dense ranks, and the q8 embedder's scores move by up
+// to 0.015 with the CPU kernels and the batch a memory is embedded in (agent-plugin #7537): in the
+// golden corpus feedback_tests_aaa and feedback_no_backward_compat were 0.0001 apart, so a Mac and
+// devbox ranked it differently. In this corpus no two dense scores are closer than 0.0108, and the
+// order is the same with the CPU kernels batched as recall batches, one memory per batch, and the
+// CoreML kernels. It changes when the indexed text, the pooling, the query prefix, the RRF k (1),
+// the BM25 or the RRF tie rule changes, or when recall drops either search.
+const separatedCorpus = [
+  goldenCorpus[1],
+  goldenCorpus[3],
+  goldenCorpus[5],
+  goldenCorpus[6],
+  [
+    'feedback_plan_mode',
+    'plan-mode',
+    'plan first for any task of three steps or more',
+    'feedback',
+    'Write the plan, list open questions, then build.',
+  ],
+  [
+    'reference_coffee',
+    'pour-over',
+    'a pour-over coffee ratio',
+    'reference',
+    'Fifteen grams of coffee to two hundred and fifty grams of water.',
+  ],
+  [
+    'project_error_reports',
+    'error-reports',
+    'production errors are reported to Better Stack',
+    'project',
+    'Each uncaught exception becomes an error with its stack trace.',
+  ],
+  [
+    'feedback_report_cause',
+    'report-cause',
+    'a report names the cause with its evidence',
+    'feedback',
+    'State a cause only after a probe or a measurement.',
+  ],
+] as const;
+
+const recallGolden = async (
+  corpus: readonly (readonly [string, string, string, string, string])[],
+  flags: string[],
+) => {
   await using home = await new TemporaryFiles().directory('memory-recall-');
   const memoryDir = join(
     home.path,
@@ -123,13 +168,13 @@ const recallGolden = async (flags: string[]) => {
     'memory',
   );
   await mkdir(memoryDir, { recursive: true });
-  // recall loads a folder's memories newest first, and two of these share no word with the
+  // recall loads a folder's memories newest first, and some of these share no word with the
   // query, so their order follows the load order: each file gets its own mtime, one second
   // apart in writing order, as files that Claude Code wrote over time have.
   for (const [
     position,
     [file, name, description, type, body],
-  ] of goldenCorpus.entries()) {
+  ] of corpus.entries()) {
     const path = join(memoryDir, `${file}.md`);
     await writeFile(
       path,
@@ -158,7 +203,7 @@ const recallGolden = async (flags: string[]) => {
 };
 
 test('recall with the default settings ranks the golden corpus as it did before the settings refactor', async () => {
-  assert.deepEqual(await recallGolden([]), [
+  assert.deepEqual(await recallGolden(goldenCorpus, []), [
     'feedback_bug_report_reproduce.md',
     'feedback_triage_before_fix.md',
     'project_notification_router.md',
@@ -170,20 +215,19 @@ test('recall with the default settings ranks the golden corpus as it did before 
   ]);
 });
 
-// Without the reranker, six of these memories share no word with the query, so their BM25 rank
-// is their load order (agent-plugin #7443). The order below is the one this fixed-mtime fixture
-// loads; the pre-refactor recall gave the golden of an unfixed fixture, and the refactor kept its
-// tie rules (a stable BM25 sort by position, RRF ties by position), reproduced in three runs.
-test('recall without the reranker ranks the golden corpus as it did before the settings refactor', async () => {
-  assert.deepEqual(await recallGolden(['--no-rerank']), [
+// The memories that share no word with the query take their BM25 rank from the load order
+// (agent-plugin #7443), and the refactor kept its tie rules (a stable BM25 sort by position, RRF
+// ties by position).
+test('recall without the reranker ranks the separated corpus as the shipped settings do', async () => {
+  assert.deepEqual(await recallGolden(separatedCorpus, ['--no-rerank']), [
     'feedback_bug_report_reproduce.md',
-    'feedback_triage_before_fix.md',
+    'feedback_report_cause.md',
+    'project_error_reports.md',
     'reference_claude_pool.md',
-    'feedback_no_backward_compat.md',
-    'project_notification_router.md',
-    'project_sqlite_wal.md',
+    'feedback_plan_mode.md',
+    'reference_coffee.md',
     'feedback_tests_aaa.md',
-    'reference_soup.md',
+    'project_sqlite_wal.md',
   ]);
 });
 
