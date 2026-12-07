@@ -1488,7 +1488,7 @@ test('a config the CLI writes stays readable by its owner only, since it names e
   assert.equal((await stat(configPath)).mode & 0o777, 0o600);
 });
 
-/** A token store in memory in place of the Keychain: `add` stores the token the user would type at `security`'s prompt, and the pool reads from it. */
+/** A token store in memory in place of the OS keyring: `add` stores the token the user would give on stdin or at the hidden prompt, and the pool reads from it. */
 function memoryStore(
   tokens: Map<string, Credential>,
   outcome: 'typed' | 'cancelled' = 'typed',
@@ -1504,7 +1504,7 @@ function memoryStore(
     async add(entry: KeychainAccount) {
       written.push({ service: entry.service, account: entry.account });
       if (outcome === 'cancelled')
-        throw new Error('security add-generic-password failed (exit 128)');
+        throw new Error('no setup token was given; the keyring is unchanged');
       tokens.set(entry.alias, setupToken(`token-${entry.alias}`));
     },
   };
@@ -1590,7 +1590,7 @@ test('adding an account whose email another entry has fails and changes neither 
   assert.deepEqual(store.written, []);
 });
 
-test('an add whose Keychain prompt fails leaves the config untouched', async () => {
+test('an add whose token store write fails leaves the config untouched', async () => {
   await using directory = await new TemporaryFiles().directory('claude-pool-');
   const configPath = join(directory.path, 'accounts.json');
   const config = `${JSON.stringify({ port: 0, rotation: [keychainEntry('a')], excluded: [] })}\n`;
@@ -1599,7 +1599,7 @@ test('an add whose Keychain prompt fails leaves the config untouched', async () 
 
   await assert.rejects(
     add(configPath, { alias: 'p', email: 'p@example.com' }, store),
-    /security add-generic-password failed/,
+    /the keyring is unchanged/,
   );
 
   assert.deepEqual(store.written, [
