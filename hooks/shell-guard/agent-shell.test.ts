@@ -15,7 +15,7 @@ import { suite, test } from '@zukhruf/parameterized-test';
 // AGENT_SHELL_SCRIPT lets the suite run against a scratch copy before the live file is replaced.
 const SCRIPT =
   process.env.AGENT_SHELL_SCRIPT ??
-  new URL('./agent-shell.zsh', import.meta.url).pathname;
+  new URL('./agent-shell.sh', import.meta.url).pathname;
 
 const URL_ = 'https://cache.example.test';
 const TOKEN = 'fake-token';
@@ -29,7 +29,23 @@ const ACCOUNTS = {
 type Os = 'darwin' | 'linux';
 const STORE = { darwin: 'security', linux: 'systemd-creds' } as const;
 
+// Claude Code runs the command, and this file before it, in the shell CLAUDE_CODE_SHELL or SHELL
+// names, so every behaviour holds in both. Each starts without rc files, as Claude Code's
+// non-interactive `-c` does.
+type Shell = 'bash' | 'zsh';
+const START = { bash: ['--norc', '--noprofile', '-c'], zsh: ['-f', '-c'] };
+// All the file prints on its own. The guard checks every command as bash, so in zsh, where a
+// machine fell back to it, the file says so once and carries on.
+const OWN_OUTPUT = {
+  bash: '',
+  zsh: 'agent-shell.sh: the Bash tool runs zsh, but the shell rules expect bash; set CLAUDE_CODE_SHELL=bash in the shared settings\n',
+};
+// Prints the two variables, then any helper function or variable of the file still defined.
+const PROBE =
+  'OSTYPE=$2; source "$1"; printf "%s|%s\\n" "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER-unset}" "${NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN-unset}"; case $(typeset -f) in *__agent_shell*) echo leaked ;; esac; typeset -p origin url token up down name runtime cache mtime 2>/dev/null; true';
+
 interface World {
+  shell: Shell;
   os: Os;
   origin: string | null;
   curl: 'ok' | 'fail';
@@ -115,17 +131,17 @@ ${world.curl === 'ok' ? `for a; do [ "$a" = '${URL_}/ready' ] && { echo OK; exit
   };
   delete env.NX_SELF_HOSTED_REMOTE_CACHE_SERVER;
   delete env.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN;
+  delete env.BASH_ENV;
 
   return {
     tmp,
     run() {
       const result = spawnSync(
-        'zsh',
+        world.shell,
         [
-          '-f',
-          '-c',
-          'OSTYPE=$2; source "$1"; print -r -- "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER-unset}|${NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN-unset}"; if (( $+functions[__agent_shell_secret] )); then print leaked; fi',
-          'zsh',
+          ...START[world.shell],
+          PROBE,
+          world.shell,
           SCRIPT,
           world.os === 'darwin' ? 'darwin24.0' : 'linux-gnu',
         ],
@@ -148,194 +164,254 @@ function backdate(path: string, seconds: number) {
   utimesSync(path, then, then);
 }
 
-void suite.each(['darwin', 'linux'] as const, (os) =>
-  suite(`on ${os}`, () => {
-    test('a zukhruf checkout whose cache server answers exports the server and the token, and stamps it up', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/zukhruf.git',
-        curl: 'ok',
+const SHELLS = ['bash', 'zsh'] as const;
+
+void suite.each(
+  SHELLS.flatMap((shell) =>
+    (['darwin', 'linux'] as const).map((os) => [shell, os] as const),
+  ),
+  ([shell, os]) =>
+    suite(`in ${shell} on ${os}`, () => {
+      test('a zukhruf checkout whose cache server answers exports the server and the token, and stamps it up', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+          curl: 'ok',
+        });
+
+        const { stdout, stderr } = world.run();
+
+        assert.equal(stdout, `${URL_}|${TOKEN}\n`);
+        assert.equal(stderr, OWN_OUTPUT[shell]);
+        assert.equal(world.calls('curl').length, 1);
+        assert.match(
+          world.calls('curl')[0]!,
+          new RegExp(RegExp.escape(`${URL_}/ready`)),
+        );
+        assert.equal(
+          readFileSync(join(world.tmp, 'nx-cache-local.up'), 'utf8').trim(),
+          URL_,
+        );
       });
 
-      const { stdout, stderr } = world.run();
+      test('an ssh origin without .git counts as the same repository', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'git@github.com:ezzabuzaid/elt',
+          curl: 'ok',
+        });
 
-      assert.equal(stdout, `${URL_}|${TOKEN}\n`);
-      assert.equal(stderr, '');
-      assert.equal(world.calls('curl').length, 1);
-      assert.match(
-        world.calls('curl')[0]!,
-        new RegExp(RegExp.escape(`${URL_}/ready`)),
-      );
-      assert.equal(
-        readFileSync(join(world.tmp, 'nx-cache-local.up'), 'utf8').trim(),
-        URL_,
-      );
-    });
-
-    test('an ssh origin without .git counts as the same repository', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'git@github.com:ezzabuzaid/elt',
-        curl: 'ok',
+        assert.equal(world.run().stdout, `${URL_}|${TOKEN}\n`);
       });
 
-      assert.equal(world.run().stdout, `${URL_}|${TOKEN}\n`);
-    });
+      test('a repository whose CI writes no shared cache exports nothing, reads no secret and calls no curl', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/meddit.git',
+          curl: 'ok',
+        });
 
-    test('a repository whose CI writes no shared cache exports nothing, reads no secret and calls no curl', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/meddit.git',
-        curl: 'ok',
+        assert.equal(world.run().stdout, 'unset|unset\n');
+        assert.deepEqual(world.calls('store'), []);
+        assert.deepEqual(world.calls('curl'), []);
       });
 
-      assert.equal(world.run().stdout, 'unset|unset\n');
-      assert.deepEqual(world.calls('store'), []);
-      assert.deepEqual(world.calls('curl'), []);
-    });
+      test('a folder outside any git repository exports nothing, reads no secret and calls no curl', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: null,
+          curl: 'ok',
+        });
 
-    test('a folder outside any git repository exports nothing, reads no secret and calls no curl', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, { os, origin: null, curl: 'ok' });
-
-      assert.equal(world.run().stdout, 'unset|unset\n');
-      assert.deepEqual(world.calls('store'), []);
-      assert.deepEqual(world.calls('curl'), []);
-    });
-
-    test('a server that does not answer exports nothing, and the next command within 60 s does not probe it again', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'git@github.com:JanuaryLabs/deepagents.git',
-        curl: 'fail',
+        assert.equal(world.run().stdout, 'unset|unset\n');
+        assert.deepEqual(world.calls('store'), []);
+        assert.deepEqual(world.calls('curl'), []);
       });
 
-      const first = world.run();
-      const second = world.run();
+      test('a server that does not answer exports nothing, and the next command within 60 s does not probe it again', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'git@github.com:JanuaryLabs/deepagents.git',
+          curl: 'fail',
+        });
 
-      assert.equal(first.stdout, 'unset|unset\n');
-      assert.equal(first.stderr, '');
-      assert.equal(second.stdout, 'unset|unset\n');
-      assert.equal(world.calls('curl').length, 1);
-    });
+        const first = world.run();
+        const second = world.run();
 
-    test('a down stamp older than 60 s lets the next command probe the server again', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/sdk-it',
-        curl: 'fail',
-      });
-      world.run();
-      backdate(join(world.tmp, 'nx-cache-local.down'), 61);
-
-      world.run();
-
-      assert.equal(world.calls('curl').length, 2);
-    });
-
-    test('an up stamp from another command within 120 s exports both without probing or reading the URL again', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/zukhruf',
-        curl: 'ok',
-      });
-      world.run();
-
-      const { stdout } = world.run();
-
-      assert.equal(stdout, `${URL_}|${TOKEN}\n`);
-      assert.equal(world.calls('curl').length, 1);
-      assert.equal(
-        world
-          .calls('store')
-          .filter((call) => call.includes('NX_SELF_HOSTED_REMOTE_CACHE_SERVER'))
-          .length,
-        1,
-      );
-    });
-
-    test('an up stamp older than 120 s makes the next command probe the server again', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/zukhruf',
-        curl: 'ok',
-      });
-      world.run();
-      backdate(join(world.tmp, 'nx-cache-local.up'), 121);
-
-      world.run();
-
-      assert.equal(world.calls('curl').length, 2);
-    });
-
-    test('a missing secret for the server exports nothing and prints nothing', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/zukhruf.git',
-        curl: 'ok',
-        server: null,
-        token: null,
+        assert.equal(first.stdout, 'unset|unset\n');
+        assert.equal(first.stderr, OWN_OUTPUT[shell]);
+        assert.equal(second.stdout, 'unset|unset\n');
+        assert.equal(world.calls('curl').length, 1);
       });
 
-      const { stdout, stderr } = world.run();
+      test('a down stamp older than 60 s lets the next command probe the server again', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/sdk-it',
+          curl: 'fail',
+        });
+        world.run();
+        backdate(join(world.tmp, 'nx-cache-local.down'), 61);
 
-      assert.equal(stdout, 'unset|unset\n');
-      assert.equal(stderr, '');
-    });
+        world.run();
 
-    test('a missing secret for the token leaves the server unset too, and prints nothing', () => {
-      using root = new TemporaryFiles().directorySync('agent-shell-');
-      const world = arrange(root.path, {
-        os,
-        origin: 'https://github.com/JanuaryLabs/zukhruf.git',
-        curl: 'ok',
-        token: null,
+        assert.equal(world.calls('curl').length, 2);
       });
 
-      const { stdout, stderr } = world.run();
+      test('an up stamp from another command within 120 s exports both without probing or reading the URL again', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/zukhruf',
+          curl: 'ok',
+        });
+        world.run();
 
-      assert.equal(stdout, 'unset|unset\n');
-      assert.equal(stderr, '');
+        const { stdout } = world.run();
+
+        assert.equal(stdout, `${URL_}|${TOKEN}\n`);
+        assert.equal(world.calls('curl').length, 1);
+        assert.equal(
+          world
+            .calls('store')
+            .filter((call) =>
+              call.includes('NX_SELF_HOSTED_REMOTE_CACHE_SERVER'),
+            ).length,
+          1,
+        );
+      });
+
+      test('an up stamp older than 120 s makes the next command probe the server again', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/zukhruf',
+          curl: 'ok',
+        });
+        world.run();
+        backdate(join(world.tmp, 'nx-cache-local.up'), 121);
+
+        world.run();
+
+        assert.equal(world.calls('curl').length, 2);
+      });
+
+      test('a missing secret for the server exports nothing and prints nothing', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+          curl: 'ok',
+          server: null,
+          token: null,
+        });
+
+        const { stdout, stderr } = world.run();
+
+        assert.equal(stdout, 'unset|unset\n');
+        assert.equal(stderr, OWN_OUTPUT[shell]);
+      });
+
+      test('a missing secret for the token leaves the server unset too, and prints nothing', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          os,
+          origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+          curl: 'ok',
+          token: null,
+        });
+
+        const { stdout, stderr } = world.run();
+
+        assert.equal(stdout, 'unset|unset\n');
+        assert.equal(stderr, OWN_OUTPUT[shell]);
+      });
+    }),
+);
+
+void test.each(SHELLS, (shell) =>
+  test(`in ${shell} on Linux the credential bytes reach systemd-creds on stdin, never in its arguments`, () => {
+    using root = new TemporaryFiles().directorySync('agent-shell-');
+    const world = arrange(root.path, {
+      shell,
+      os: 'linux',
+      origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+      curl: 'ok',
     });
+
+    assert.equal(world.run().stdout, `${URL_}|${TOKEN}\n`);
+    assert.deepEqual(world.calls('store'), [
+      `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.server} - -`,
+      `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.token} - -`,
+    ]);
   }),
 );
 
-test('on Linux the credential bytes reach systemd-creds on stdin, never in its arguments', () => {
+void test.each(SHELLS, (shell) =>
+  test(`in ${shell} on Linux the next command reads the decrypted values from the runtime folder and runs no systemd-creds`, () => {
+    using root = new TemporaryFiles().directorySync('agent-shell-');
+    const world = arrange(root.path, {
+      shell,
+      os: 'linux',
+      origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+      curl: 'ok',
+    });
+    world.run();
+    backdate(join(world.tmp, 'nx-cache-local.up'), 121);
+
+    const { stdout } = world.run();
+
+    assert.equal(stdout, `${URL_}|${TOKEN}\n`);
+    assert.equal(world.calls('store').length, 2);
+    assert.equal(world.calls('curl').length, 2);
+  }),
+);
+
+test('in zsh it prints one line on stderr that the shell rules expect bash, and still exports the cache variables', () => {
   using root = new TemporaryFiles().directorySync('agent-shell-');
   const world = arrange(root.path, {
+    shell: 'zsh',
     os: 'linux',
     origin: 'https://github.com/JanuaryLabs/zukhruf.git',
     curl: 'ok',
   });
 
-  assert.equal(world.run().stdout, `${URL_}|${TOKEN}\n`);
-  assert.deepEqual(world.calls('store'), [
-    `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.server} - -`,
-    `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.token} - -`,
+  const { stdout, stderr } = world.run();
+
+  assert.deepEqual(stderr.split('\n'), [
+    'agent-shell.sh: the Bash tool runs zsh, but the shell rules expect bash; set CLAUDE_CODE_SHELL=bash in the shared settings',
+    '',
   ]);
+  assert.equal(stdout, `${URL_}|${TOKEN}\n`);
 });
 
-test('on Linux the next command reads the decrypted values from the runtime folder and runs no systemd-creds', () => {
+test('in bash it prints nothing on stderr', () => {
   using root = new TemporaryFiles().directorySync('agent-shell-');
   const world = arrange(root.path, {
+    shell: 'bash',
     os: 'linux',
     origin: 'https://github.com/JanuaryLabs/zukhruf.git',
     curl: 'ok',
   });
-  world.run();
-  backdate(join(world.tmp, 'nx-cache-local.up'), 121);
 
-  const { stdout } = world.run();
+  const { stdout, stderr } = world.run();
 
+  assert.equal(stderr, '');
   assert.equal(stdout, `${URL_}|${TOKEN}\n`);
-  assert.equal(world.calls('store').length, 2);
-  assert.equal(world.calls('curl').length, 2);
 });
