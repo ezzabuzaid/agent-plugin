@@ -1905,3 +1905,57 @@ void test.each(
       else assert.equal(reason, null, command);
     }),
 );
+
+// #7492: the zsh spelling checks read the parse tree of each script a shell runs: a heredoc,
+// here-string or piped text fed to a shell, as well as a -c string, each in its own language;
+// an expansion wherever the tree holds it, also in arithmetic; and only the names a shell
+// assigns.
+void test.each(
+  [
+    [
+      'a modifier in a heredoc fed to zsh',
+      `zsh <<'EOF'\nnx run $p:lint\nEOF`,
+      /`:l` modifier/,
+    ],
+    [
+      'pipestatus in a script piped into bash',
+      `echo 'a | b; echo \${pipestatus[1]}' | bash`,
+      PIPESTATUS_IN_BASH,
+    ],
+    [
+      'PIPESTATUS in a here-string fed to zsh',
+      `zsh <<< 'a | b; echo \${PIPESTATUS[0]}'`,
+      PIPESTATUS_IN_ZSH,
+    ],
+    [
+      'a backtick in double quotes in a heredoc fed to bash',
+      `bash <<'EOF'\necho "run ${BT}ls${BT}"\nEOF`,
+      /inside double quotes zsh runs each/,
+    ],
+    [
+      'pipestatus in arithmetic',
+      'a | b; echo $(( pipestatus[1] ))',
+      PIPESTATUS_IN_BASH,
+    ],
+    [
+      'a quoted name that read fills in zsh',
+      `zsh -c 'read -r "status" < f; echo $status'`,
+      /zsh keeps `status`/,
+    ],
+    [
+      'git status in a command substitution a local in zsh holds',
+      `zsh -c 'local st=$(git status --short); echo $st'`,
+      null,
+    ],
+    [
+      'a modifier in a heredoc fed to bash',
+      `bash <<'EOF'\nnx run $p:lint\nEOF`,
+      null,
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`${expected ? 'denies' : 'allows'} zsh spelling by the parse tree: ${shape}`, () => {
+      if (expected) assertDenied(command, expected);
+      else assertAllowed(command);
+    }),
+);

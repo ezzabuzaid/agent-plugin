@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import {
   BinCmdOperator,
@@ -22,24 +22,13 @@ import {
 import {
   type Call,
   type CallWord,
-  HEREDOC_BODY,
   type PathFrame,
-  SHELL_PRECOMMANDS,
+  type Script,
   type ShellVariant,
   type UnreadableCommand,
-  WRAPPERS,
-  type Wrapper,
-  type ZshContext,
-  afterWrapper,
   parseCommand,
-  redirection,
-  splitSegments,
-  tokenizeSegment,
-  unquote,
   walkCommands,
-  withoutDataHeredocs,
   wordValue,
-  zshWalk,
 } from './shell-lex.ts';
 
 export interface ShellCommand {
@@ -54,6 +43,31 @@ export interface ShellCommand {
 export type Dialect = 'bash' | 'zsh';
 
 // ---- zsh reads the text differently from bash ------------------------------
+//
+// These checks read each script of a command whole: the agent's command, and each script
+// that a nested shell runs (a `-c` string, or a heredoc, here-string or piped text fed to a
+// shell). A script is read in the language of the shell that runs it, so the zsh traps hold
+// only in zsh, zsh's pipestatus is a trap only in bash, and the bare glob qualifier only in
+// the agent's own zsh, which Claude Code starts with NO_BARE_GLOB_QUAL: a `zsh -c` starts
+// with zsh's defaults, BARE_GLOB_QUAL on.
+
+// The first value `find` gives for a node of the statements, in the order of the walk.
+function firstOf<T>(
+  stmts: readonly Stmt[],
+  find: (node: Node, parent: Node | null, prop: string | null) => T | undefined,
+): T | undefined {
+  let found: T | undefined;
+  walk(stmts, (node: Node, parent: Node | null, prop: string | null) => {
+    if (found !== undefined) return false;
+    found = find(node, parent, prop);
+    return found === undefined;
+  });
+  return found;
+}
+
+// The value of a word when it is literal text, else null.
+const literal = (source: Buffer, word: Word | undefined) =>
+  word ? wordValue(source, word, { cwd: null, vars: new Map() }) : null;
 
 // zsh (when it is the Bash tool's shell, or a nested `zsh -c`) reads `$p:l…` as `$p` with the `:l` (lowercase)
 // modifier, `:t` as tail, `:h` as head, and so on: `nx run $p:lint` runs
@@ -65,31 +79,28 @@ export type Dialect = 'bash' | 'zsh';
 // modifier (`$p:generate` is `:ge`), and `F` only before a delimiter.
 const ZSH_MODIFIER = /^(?:[fgw]?[aAcehlPqQrstu]|F[^A-Za-z0-9\s])/;
 
-function modifiedVariable(command: string): string | null {
-  const text = command.replace(
-    /<<-?\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g,
-    '',
-  );
-  // A holder, since a variable assigned only inside the callback stays `null`
-  // to the type checker after the walk.
-  const first: {
-    found?: { name: string; suffix: string; modifier: string };
-  } = {};
-  zshWalk(text, (i) => {
-    if (first.found || text[i] !== '$') return;
-    const match = text
-      .slice(i)
-      .match(/^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]):([A-Za-z]\S*)/);
-    const modifier = match?.[2]?.match(ZSH_MODIFIER)?.[0];
-    if (match && modifier)
-      first.found = {
-        name: match[1]!,
-        suffix: match[2]!.match(/^[A-Za-z][\w.-]*/)?.[0] ?? match[2]!,
-        modifier,
-      };
+// The parse tree holds `$p:lint` as an unbraced `$p` and the literal `:lint` after it.
+function modifiedVariable({ stmts }: Script): string | null {
+  const found = firstOf(stmts, (node) => {
+    if (node.type !== 'Word' && node.type !== 'DblQuoted') return undefined;
+    for (const [i, part] of node.parts.entries()) {
+      const next = node.parts[i + 1];
+      const name = part.type === 'ParamExp' && part.short && part.param?.value;
+      if (!name || !/^(?:[A-Za-z_]\w*|\d)$/.test(name) || next?.type !== 'Lit')
+        continue;
+      const word = next.value.match(/^:([A-Za-z]\S*)/)?.[1];
+      const modifier = word?.match(ZSH_MODIFIER)?.[0];
+      if (word && modifier)
+        return {
+          name,
+          suffix: word.match(/^[A-Za-z][\w.-]*/)?.[0] ?? word,
+          modifier,
+        };
+    }
+    return undefined;
   });
-  if (!first.found) return null;
-  const { name, suffix, modifier } = first.found;
+  if (!found) return null;
+  const { name, suffix, modifier } = found;
   return `Blocked: zsh reads \`$${name}:${suffix}\` as \`$${name}\` with the \`:${modifier}\` modifier, so the value changes before the command runs. Write \`\${${name}}:${suffix}\`.`;
 }
 
@@ -100,174 +111,88 @@ function modifiedVariable(command: string): string | null {
 // variable, and a name that `read` fills. An argument (`echo status=x`), quoted
 // text and a heredoc body are not assignments.
 const ZSH_RESERVED = new Set(['status', 'path']);
-const DECLARATIONS = new Set([
-  'local',
-  'typeset',
-  'declare',
-  'export',
-  'readonly',
-  'integer',
-  'float',
-]);
+// zsh's own declarations, which the parse tree holds as plain calls.
+const ZSH_DECLARATIONS = new Set(['integer', 'float']);
 
-function reservedAssignmentName(command: string): string | null {
-  const reserved = (name: string | undefined) =>
-    name && ZSH_RESERVED.has(name) ? name : null;
-  for (const segment of splitSegments(command.replace(HEREDOC_BODY, '$1'))) {
-    const raw = tokenizeSegment(segment);
-    let i = 0;
-    while (
-      i < raw.length &&
-      (/^(?:if|then|else|elif|do|while|until|time|!|\{|\()$/.test(raw[i]!) ||
-        /^[A-Za-z_]\w*\(\)$/.test(raw[i]!))
-    )
-      i += 1;
-    for (; i < raw.length; i += 1) {
-      const name = raw[i]!.match(/^([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?=/)?.[1];
-      if (!name) break;
-      if (reserved(name)) return name;
-    }
-    const [word, ...rest] = raw.slice(i);
-    if (word === undefined) continue;
-    if (DECLARATIONS.has(word)) {
-      for (const token of rest) {
-        const hit = reserved(token.match(/^([A-Za-z_]\w*)(?:=|$)/)?.[1]);
-        if (hit) return hit;
-      }
-      continue;
-    }
-    if (word === 'for' || word === 'select') {
-      const hit = reserved(rest[0]);
-      if (hit) return hit;
-      continue;
-    }
-    if (word !== 'read') continue;
-    for (let j = 0; j < rest.length; j += 1) {
-      const token = rest[j]!;
-      if (redirection(token)) break;
-      if (token === '-d' || token === '-u') {
-        j += 1;
-        continue;
-      }
-      if (token.startsWith('-')) continue;
-      const hit = reserved(token.split('?')[0]);
-      if (hit) return hit;
-    }
+// The names that a node assigns.
+function assignedNames(node: Node, source: Buffer): (string | null)[] {
+  if (node.type === 'Assign') return [node.name?.value ?? null];
+  if (node.type === 'WordIter')
+    return [node.name, ...node.names].map((name) => name?.value ?? null);
+  if (node.type !== 'CallExpr') return [];
+  const [program, ...rest] = node.args.map((word) => literal(source, word));
+  if (ZSH_DECLARATIONS.has(program ?? ''))
+    return rest.map(
+      (word) => word?.match(/^([A-Za-z_]\w*)(?:=|$)/)?.[1] ?? null,
+    );
+  if (program !== 'read') return [];
+  const names: (string | null)[] = [];
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i];
+    if (word === '-d' || word === '-u') i += 1;
+    else if (!word?.startsWith('-')) names.push(word?.split('?')[0] ?? null);
   }
-  return null;
+  return names;
 }
 
-function reservedAssignment(command: string): string | null {
-  const name = reservedAssignmentName(command);
+function reservedAssignment({ stmts, source }: Script): string | null {
+  const name = firstOf(stmts, (node) =>
+    assignedNames(node, source).find((name) => ZSH_RESERVED.has(name ?? '')),
+  );
   if (!name) return null;
   return name === 'status'
     ? 'Blocked: zsh keeps `status` for the last exit code and makes it read-only, so this assignment fails. Use another name, such as `run_state`.'
     : 'Blocked: zsh ties `path` to PATH, so this assignment replaces PATH and the commands after it are not found. Use another name, such as `file_path`.';
 }
 
-// Takes each heredoc body out of the text, with the operator found by the walker,
-// so an apostrophe in a body cannot flip the quote state and a "<<EOF" inside
-// quotes is not an operator. HEREDOC_BODY misses `<<\EOF` and `<<'A-B'`.
-const HEREDOC_OPERATOR =
-  /^<<-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\([^\s;|&()<>]+)|([^\s;|&()<>'"\\]+))/;
-
-function parseHeredocs(command: string): {
-  text: string;
-  bodies: { quoted: boolean; body: string }[];
-} {
-  let text = command;
-  const bodies: { quoted: boolean; body: string }[] = [];
-  if (!text.includes('<<')) return { text, bodies };
-  let from = 0;
-  for (;;) {
-    let operatorAt = -1;
-    zshWalk(text, (i, context) => {
-      if (
-        operatorAt !== -1 ||
-        i < from ||
-        context !== 'unquoted' ||
-        text[i] !== '<'
-      )
-        return;
-      if (text[i + 1] !== '<' || text[i + 2] === '<' || text[i - 1] === '<')
-        return;
-      if (HEREDOC_OPERATOR.test(text.slice(i, i + 200))) operatorAt = i;
-    });
-    if (operatorAt === -1) return { text, bodies };
-    const match = text
-      .slice(operatorAt, operatorAt + 200)
-      .match(HEREDOC_OPERATOR)!;
-    const delimiter = match[1] ?? match[2] ?? match[3] ?? match[4];
-    const stripsTabs = match[0].startsWith('<<-');
-    const lineEnd = text.indexOf('\n', operatorAt);
-    from = operatorAt + match[0].length;
-    if (lineEnd === -1) continue;
-    let cursor = lineEnd + 1;
-    let close = -1;
-    let closeEnd = text.length;
-    while (cursor <= text.length) {
-      let end = text.indexOf('\n', cursor);
-      if (end === -1) end = text.length;
-      const line = text.slice(cursor, end);
-      if ((stripsTabs ? line.replace(/^\t+/, '') : line) === delimiter) {
-        close = cursor;
-        closeEnd = end;
-        break;
-      }
-      if (end === text.length) break;
-      cursor = end + 1;
-    }
-    bodies.push({
-      quoted: match[4] === undefined,
-      body: text.slice(lineEnd + 1, close === -1 ? text.length : close),
-    });
-    text = text.slice(0, lineEnd) + text.slice(closeEnd);
-  }
-}
-
-// One entry per character: its context, or undefined when the shell does not read
-// it there (quoted text, a backslash pair, a comment). `edges` holds where a $( )
-// opens and closes.
-interface Contexts {
-  at: (ZshContext | undefined)[];
-  edges: Set<number>;
-}
-
-function contexts(text: string): Contexts {
-  const at = new Array<ZshContext | undefined>(text.length);
-  const edges = new Set<number>();
-  zshWalk(
-    text,
-    (i, context) => {
-      at[i] = context;
-    },
-    (i) => edges.add(i),
-  );
-  return { at, edges };
-}
-
 // Unquoted backticks are the same command substitution that $( ) is, so only the
 // double-quoted form and the unquoted heredoc run text by accident. 2026-10-26: a
-// backlog description ran a production `docker logs` that had just been denied.
-function backtick(command: string): string | null {
-  const { text, bodies } = parseHeredocs(command);
-  for (const { quoted, body } of bodies) {
-    if (!quoted && /(^|[^\\])(\\\\)*`/.test(body))
-      return "Blocked: in an unquoted heredoc (<<EOF) zsh runs each `...` as a command before cat or the program reads the text. Quote the delimiter: <<'EOF'. If you do need a value in the text, use $( ) and escape every backtick as \\`.";
-  }
-  if (!text.includes('`')) return null;
-  let hit = false;
-  zshWalk(text, (i, context) => {
-    if (context === 'double' && text[i] === '`') hit = true;
+// backlog description ran a production `docker logs` that had just been denied. A
+// quoted heredoc holds its body as literal text, so only an unquoted one holds backticks
+// in the parse tree.
+const BACKTICK_IN_HEREDOC =
+  "Blocked: in an unquoted heredoc (<<EOF) zsh runs each `...` as a command before cat or the program reads the text. Quote the delimiter: <<'EOF'. If you do need a value in the text, use $( ) and escape every backtick as \\`.";
+const BACKTICK_IN_QUOTES =
+  'Blocked: inside double quotes zsh runs each `...` as a command, and the text then holds its output. For text with code spans, use single quotes, or D=$(cat <<\'EOF\' on one line, the text, then EOF and ) on their own lines. If you meant to run it, use "$( )".';
+
+// What holds a node: double quotes, a heredoc body, or the script of a $( ), backticks
+// or <( ), which starts unquoted.
+function holder(
+  node: Node,
+  prop: string | null,
+): 'double' | 'heredoc' | 'script' | undefined {
+  if (node.type === 'DblQuoted') return 'double';
+  if (node.type === 'CmdSubst' || node.type === 'ProcSubst') return 'script';
+  return prop === 'hdoc' ? 'heredoc' : undefined;
+}
+
+// A backtick anywhere in a heredoc body speaks before one in double quotes.
+function backtick({ stmts }: Script): string | null {
+  const holders: ReturnType<typeof holder>[] = [];
+  let quoted = false;
+  let heredoc = false;
+  walk(stmts, {
+    enter(node, _parent, prop) {
+      if (node.type === 'CmdSubst' && node.backquotes) {
+        if (holders.includes('heredoc')) heredoc = true;
+        else if (holders.findLast(Boolean) === 'double') quoted = true;
+      }
+      holders.push(holder(node, prop));
+      return !heredoc;
+    },
+    exit() {
+      holders.pop();
+      return !heredoc;
+    },
   });
-  return hit
-    ? 'Blocked: inside double quotes zsh runs each `...` as a command, and the text then holds its output. For text with code spans, use single quotes, or D=$(cat <<\'EOF\' on one line, the text, then EOF and ) on their own lines. If you meant to run it, use "$( )".'
-    : null;
+  if (heredoc) return BACKTICK_IN_HEREDOC;
+  return quoted ? BACKTICK_IN_QUOTES : null;
 }
 
 // bash keeps the exit codes of the last pipeline in PIPESTATUS (0-based), zsh in pipestatus
 // (1-based). Each shell reads the other's name as an unset variable, so a check on it reads
-// as success.
+// as success. Every expansion of the name counts: `$name`, `${name[i]}`, `${#name}`, and a
+// bare name in arithmetic. POSIX sh and ksh have neither array.
 const OTHER_PIPESTATUS = {
   zsh: {
     name: 'PIPESTATUS',
@@ -281,23 +206,95 @@ const OTHER_PIPESTATUS = {
   },
 } as const;
 
-function pipestatus(command: string, dialect: Dialect): string | null {
-  const { name, reason } = OTHER_PIPESTATUS[dialect];
-  if (!command.includes(name)) return null;
-  const { text, bodies } = parseHeredocs(command);
-  if (
-    bodies.some(
-      ({ quoted, body }) =>
-        !quoted &&
-        new RegExp(String.raw`(^|[^\\])\$(\{#?)?${name}\b`).test(body),
-    )
-  )
-    return reason;
-  const { at } = contexts(text);
-  for (const match of text.matchAll(
-    new RegExp(String.raw`\$(?:\{#?)?${name}\b`, 'g'),
-  )) {
-    if (at[match.index] !== undefined) return reason;
+function pipestatus({ stmts, variant }: Script): string | null {
+  if (variant !== 'bash' && variant !== 'zsh') return null;
+  const { name, reason } = OTHER_PIPESTATUS[variant];
+  return (
+    firstOf(stmts, (node) =>
+      node.type === 'ParamExp' && node.param?.value === name
+        ? reason
+        : undefined,
+    ) ?? null
+  );
+}
+
+// The wrapper sets NO_BARE_GLOB_QUAL and NO_EXTENDED_GLOB, so a qualifier is plain
+// pattern text: the word matches nothing and reaches the command, or a loop, as is. zsh's
+// parse tree holds a `(…)` at the end of a word as a literal of its own.
+const QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
+const OPTION_COMMANDS = new Set(['setopt', 'unsetopt', 'emulate']);
+
+// Whether a setopt, unsetopt or emulate before `at` turns `option` on.
+function optionSetBefore(
+  { stmts, source }: Script,
+  at: number,
+  option: string,
+): boolean {
+  return (
+    firstOf(stmts, (node) => {
+      if (node.type !== 'CallExpr' || node.start >= at) return undefined;
+      const [name, ...words] = node.args.map(
+        (word) =>
+          literal(source, word)?.toLowerCase().replaceAll('_', '') ?? '',
+      );
+      if (!OPTION_COMMANDS.has(name ?? '')) return undefined;
+      // `unsetopt noX` turns X on, as `setopt X` does.
+      return name === 'emulate' ||
+        words.includes(name === 'setopt' ? option : `no${option}`)
+        ? true
+        : undefined;
+    }) ?? false
+  );
+}
+
+function bareQualifier(script: Script): string | null {
+  const remedy =
+    'the word matches nothing, and a loop runs once on the literal pattern. Use find <dir> -maxdepth 1, or ls -A <dir> | while read -r n.';
+  return (
+    firstOf(script.stmts, (node, parent, prop) => {
+      // A scalar assignment does not expand a pattern.
+      if (
+        node.type !== 'Word' ||
+        (parent?.type === 'Assign' && prop === 'value')
+      )
+        return undefined;
+      const last = node.parts.at(-1);
+      const before = node.parts.at(-2);
+      if (last?.type !== 'Lit' || before?.type !== 'Lit') return undefined;
+      const qualifier = last.value.match(/^\(([^)]*)\)$/)?.[1];
+      const globbed = node.parts.some(
+        (part) =>
+          part !== last &&
+          part.type === 'Lit' &&
+          /[*?\]]/.test(part.value.replaceAll(/\\./gs, '')),
+      );
+      if (qualifier === undefined || !globbed) return undefined;
+      const prefix = script.source.subarray(node.start, last.start).toString();
+      if (qualifier.startsWith('#q'))
+        return optionSetBefore(script, last.start, 'extendedglob')
+          ? undefined
+          : `Blocked: \`${prefix}(${qualifier})\` needs extendedglob, which is off here, so ${remedy}`;
+      if (
+        !QUALIFIER.test(qualifier) ||
+        optionSetBefore(script, last.start, 'bareglobqual')
+      )
+        return undefined;
+      return `Blocked: the Bash tool's zsh runs with NO_BARE_GLOB_QUAL, so \`(${qualifier})\` in \`${prefix}(${qualifier})\` is not a glob qualifier: ${remedy}`;
+    }) ?? null
+  );
+}
+
+function trap(script: Script): string | null {
+  const zsh = script.variant === 'zsh';
+  const checks = [
+    ...(zsh ? [modifiedVariable, reservedAssignment] : []),
+    backtick,
+    pipestatus,
+    ...(zsh && script.depth === 0 ? [bareQualifier] : []),
+  ];
+  for (const check of checks) {
+    const reason = check(script);
+    if (reason) return reason;
   }
   return null;
 }
@@ -338,187 +335,6 @@ function sedInPlace(call: Call): string | undefined {
     if (/^-[A-Za-dg-z]*i$/.test(word)) return SED_IN_PLACE;
   }
   return undefined;
-}
-
-// The wrapper sets NO_BARE_GLOB_QUAL and NO_EXTENDED_GLOB, so a qualifier is plain
-// pattern text: the word matches nothing and reaches the command, or a loop, as is.
-const QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
-
-function optionSetBefore(
-  text: string,
-  { at }: Contexts,
-  i: number,
-  option: string,
-): boolean {
-  for (const match of text
-    .slice(0, i)
-    .matchAll(/(?:^|[\s;|&(])(setopt|unsetopt|emulate)\b([^;|&\n]*)/g)) {
-    if (at[match.index + match[0].indexOf(match[1]!)] !== 'unquoted') continue;
-    if (match[1] === 'emulate') return true;
-    const words = match[2]!
-      .toLowerCase()
-      .replaceAll('_', '')
-      .split(/\s+/)
-      .filter(Boolean);
-    // `unsetopt noX` turns X on, as `setopt X` does.
-    if (words.includes(match[1] === 'setopt' ? option : `no${option}`))
-      return true;
-  }
-  return false;
-}
-
-function bareQualifier(command: string): string | null {
-  if (!command.includes('(')) return null;
-  const { text } = parseHeredocs(command);
-  const ctx = contexts(text);
-  const isBreak = (j: number) =>
-    ctx.at[j] === 'unquoted' && /[\s;|&()<>]/.test(text[j]!);
-  const remedy =
-    'the word matches nothing, and a loop runs once on the literal pattern. Use find <dir> -maxdepth 1, or ls -A <dir> | while read -r n.';
-  for (let i = 1; i < text.length; i += 1) {
-    if (text[i] !== '(' || ctx.at[i] !== 'unquoted') continue;
-    if (isBreak(i - 1) || ctx.at[i - 1] === undefined) continue;
-    let start = i;
-    while (
-      start > 0 &&
-      !isBreak(start - 1) &&
-      !(ctx.edges.has(start - 1) && text[start - 1] === '(')
-    )
-      start -= 1;
-    const prefix = text.slice(start, i);
-    let globbed = false;
-    for (let j = start; j < i; j += 1)
-      if (ctx.at[j] === 'unquoted' && /[*?\]]/.test(text[j]!)) globbed = true;
-    if (!globbed || /^[A-Za-z_][\w]*(\[.*\])?\+?=/.test(prefix)) continue;
-    const close = text.indexOf(')', i);
-    if (close === -1) continue;
-    if (close + 1 < text.length && !/[\s;|&)<>]/.test(text[close + 1]!))
-      continue;
-    const qualifier = text.slice(i + 1, close);
-    if (qualifier.startsWith('#q')) {
-      if (optionSetBefore(text, ctx, i, 'extendedglob')) continue;
-      return `Blocked: \`${prefix}(${qualifier})\` needs extendedglob, which is off here, so ${remedy}`;
-    }
-    if (
-      !QUALIFIER.test(qualifier) ||
-      optionSetBefore(text, ctx, i, 'bareglobqual')
-    )
-      continue;
-    return `Blocked: the Bash tool's zsh runs with NO_BARE_GLOB_QUAL, so \`(${qualifier})\` in \`${prefix}(${qualifier})\` is not a glob qualifier: ${remedy}`;
-  }
-  return null;
-}
-
-// ---- finding commands in the text ------------------------------------------
-
-const shellWords = (simple: string) =>
-  simple.match(/(?:[^\s"'\\]+|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+/g) ?? [];
-// Shell keywords after which a command starts.
-const KEYWORDS = new Set([
-  'do',
-  'then',
-  'else',
-  'elif',
-  'if',
-  'while',
-  'until',
-  '!',
-  '{',
-]);
-
-function openPositions(text: string, ...kinds: ZshContext[]): Set<number> {
-  const open = new Set<number>();
-  zshWalk(text, (i, context) => {
-    if (kinds.includes(context)) open.add(i);
-  });
-  return open;
-}
-
-// Whether `words` from `from` on are wrappers, each with its options, and nothing else.
-function onlyWrappers(
-  words: string[],
-  from: number,
-  wrappers: ReadonlyMap<string, Wrapper>,
-): boolean {
-  let i: number | null = from;
-  while (i !== null && i < words.length) i = afterWrapper(words, i, wrappers);
-  return i === words.length;
-}
-
-// A chain of wrappers is a few words long, so a command is looked for this far back.
-const WRAPPER_WORDS = 16;
-
-// Where a command named `name` starts: read by the shell, first word of a command or the
-// command that a chain of `wrappers` runs, after the start, a keyword or an assignment.
-function commandStarts(
-  text: string,
-  name: string,
-  wrappers: ReadonlyMap<string, Wrapper>,
-): number[] {
-  const { at, edges } = contexts(text);
-  const open = (i: number) => at[i] === 'unquoted' || at[i] === 'test';
-  const starts = (i: number) =>
-    (open(i) && /[;&|(\n`]/.test(text[i]!)) ||
-    (edges.has(i) && text[i] === '(');
-  const positions: number[] = [];
-  for (const match of text.matchAll(
-    new RegExp(`(?<![\\w./=-])${name}(?![\\w./-])`, 'g'),
-  )) {
-    if (!open(match.index)) continue;
-    let start = match.index;
-    while (start > 0 && !starts(start - 1)) start -= 1;
-    const words = shellWords(text.slice(start, match.index));
-    for (
-      let k = Math.max(0, words.length - WRAPPER_WORDS);
-      k <= words.length;
-      k += 1
-    ) {
-      const after =
-        k === 0 ||
-        KEYWORDS.has(words[k - 1]!) ||
-        /^[A-Za-z_]\w*=/.test(words[k - 1]!);
-      if (after && onlyWrappers(words, k, wrappers)) {
-        positions.push(match.index);
-        break;
-      }
-    }
-  }
-  return positions;
-}
-
-// A program such as npm or ln runs after any wrapper.
-const commandPositions = (text: string, name: string) =>
-  commandStarts(text, name, WRAPPERS);
-// A builtin such as cd changes this shell only when no program wraps it.
-const builtinPositions = (text: string, name: string) =>
-  commandStarts(text, name, SHELL_PRECOMMANDS);
-
-// The simple command that starts at `at`: up to an unquoted ; & | newline or the ) that closes it.
-function simpleCommand(text: string, at: number): string {
-  const open = openPositions(text, 'unquoted');
-  let depth = 0;
-  for (let i = at; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (text.startsWith('$(', i)) {
-      depth += 1;
-      i += 1;
-      continue;
-    }
-    if (ch === '(') {
-      if (open.has(i)) depth += 1;
-      continue;
-    }
-    if (ch === ')') {
-      if (depth === 0 && open.has(i)) return text.slice(at, i);
-      if (depth > 0) depth -= 1;
-      continue;
-    }
-    if (depth > 0 || !open.has(i)) continue;
-    if (';|\n`'.includes(ch)) return text.slice(at, i);
-    if (ch === '&' && text[i - 1] !== '>' && text[i + 1] !== '>')
-      return text.slice(at, i);
-  }
-  return text.slice(at);
 }
 
 // ---- process control --------------------------------------------------------
@@ -1591,166 +1407,6 @@ const inScratch = (folder: string) =>
     (root) => folder === root || folder.startsWith(`${root}/`),
   );
 
-// The subshell or $( ) around each position, as the index where it opens (-1 for none),
-// and the one around each of those. A `cd` or an assignment reaches only the commands
-// inside its own subshell.
-interface Groups {
-  at: number[];
-  around: Map<number, number>;
-}
-
-function groups(text: string): Groups {
-  const at = new Array<number>(text.length).fill(-1);
-  const around = new Map<number, number>();
-  const stack: { open: number; subshell: boolean }[] = [];
-  const innermost = () =>
-    stack.findLast(({ subshell }) => subshell)?.open ?? -1;
-  const open = (i: number, subshell: boolean) => {
-    if (subshell) around.set(i, innermost());
-    stack.push({ open: i, subshell });
-  };
-  zshWalk(
-    text,
-    (i, context) => {
-      at[i] = innermost();
-      if (context !== 'unquoted') return;
-      if (text[i] === '(') open(i, i === 0 || /[\s;|&(]/.test(text[i - 1]!));
-      else if (text[i] === ')') stack.pop();
-    },
-    (i) => (text[i] === '(' ? open(i, true) : stack.pop()),
-  );
-  return { at, around };
-}
-
-function reaches({ at, around }: Groups, from: number, to: number): boolean {
-  for (let group = at[to]!; group !== -1; group = around.get(group) ?? -1)
-    if (group === at[from]) return true;
-  return at[from] === -1;
-}
-
-interface Script {
-  text: string;
-  // Null when the text does not tell the folder: a nested shell after a `cd "$dir"`.
-  cwd: string | null;
-  groups: Groups;
-  open: Set<number>;
-}
-
-// The words of the simple command at `at`, or null when a backtick ends it: the words
-// then hold the output of a command.
-function wordsAt(text: string, at: number): string[] | null {
-  const simple = simpleCommand(text, at);
-  return text[at + simple.length] === '`' ? null : shellWords(simple);
-}
-
-// The last `name=value` before `at` that reaches it, as its value (null when a backtick
-// makes it) and position.
-function assignmentBefore(
-  { text, groups: scopes, open }: Script,
-  name: string,
-  at: number,
-): { value: string | null; at: number } | null {
-  let found: { value: string | null; at: number } | null = null;
-  for (const match of text.matchAll(
-    new RegExp(`(?<=^|[\\s;&|(])${name}=`, 'g'),
-  )) {
-    if (match.index >= at) break;
-    if (!open.has(match.index) || !reaches(scopes, match.index, at)) continue;
-    const from = match.index + match[0].length;
-    const words = /^[\s;&|)]?$/.test(text.charAt(from))
-      ? ['']
-      : wordsAt(text, from);
-    found = { value: words && (words[0] ?? ''), at: match.index };
-  }
-  return found;
-}
-
-function variable(
-  script: Script,
-  name: string,
-  at: number,
-  pwd: string | null,
-): string | null {
-  const assigned = assignmentBefore(script, name, at);
-  if (assigned)
-    return assigned.value === null || assigned.value.startsWith('(')
-      ? null
-      : expand(
-          script,
-          assigned.value,
-          assigned.at,
-          folderAt(script, assigned.at),
-        );
-  if (name === 'HOME') return homedir();
-  return name === 'PWD' ? pwd : null;
-}
-
-// The word after zsh expands it at `at`, or null when the text does not hold its value:
-// the output of a command, a variable it does not assign, another user's home.
-function expand(
-  script: Script,
-  word: string,
-  at: number,
-  pwd: string | null,
-): string | null {
-  let out = '';
-  let i = 0;
-  if (word === '~' || word.startsWith('~/')) {
-    out = homedir();
-    i = 1;
-  } else if (word.startsWith('~')) return null;
-  let quoted = false;
-  while (i < word.length) {
-    const ch = word[i];
-    if (ch === "'" && !quoted) {
-      const end = word.indexOf("'", i + 1);
-      if (end === -1) return null;
-      out += word.slice(i + 1, end);
-      i = end + 1;
-    } else if (ch === '"') {
-      quoted = !quoted;
-      i += 1;
-    } else if (ch === '\\') {
-      out += word.charAt(i + 1);
-      i += 2;
-    } else if (ch === '$') {
-      const name = word
-        .slice(i)
-        .match(/^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/);
-      const value = name && variable(script, name[1] ?? name[2]!, at, pwd);
-      if (!name || value === null) return null;
-      out += value;
-      i += name[0].length;
-    } else {
-      out += ch;
-      i += 1;
-    }
-  }
-  return out;
-}
-
-// The folder a command at `at` runs in: the cwd, then each `cd` before it that reaches it.
-// Null when a `cd` goes where the text cannot tell, or the cwd is unknown and no `cd` to
-// an absolute path follows.
-function folderAt(script: Script, at: number): string | null {
-  let folder = script.cwd;
-  for (const cd of builtinPositions(script.text, 'cd')) {
-    if (cd >= at || !reaches(script.groups, cd, at)) continue;
-    const words = wordsAt(script.text, cd);
-    if (!words) return null;
-    const target = words
-      .slice(1)
-      .find((word) => word !== '--' && !/^-[qsLP]+$/.test(word));
-    if (target === '-') return null;
-    const path =
-      target === undefined ? homedir() : expand(script, target, cd, folder);
-    if (path === null) return null;
-    if (isAbsolute(path)) folder = resolve(path);
-    else if (folder !== null) folder = resolve(folder, path);
-  }
-  return folder;
-}
-
 // The values of a call's words, from the program on: null for a word whose value the walk
 // does not know, such as the output of a command, a variable the command does not assign,
 // or `~user`, another user's home.
@@ -2069,140 +1725,6 @@ function closeCheckFiltered(call: Call): string | undefined {
   return named ? CLOSE_CHECK_FILTERED : undefined;
 }
 
-// ---- the string a nested shell runs -------------------------------------------
-//
-// #7489, 2026-12-07: the checks read only the outer text, so `bash -c "sed -i 's/a/b/' f"`
-// ran a refused command. A shell that a command position starts with -c runs its string
-// as commands, so the checks read that string too, in the folder the shell starts in. The
-// zsh traps (a modifier, a reserved name, PIPESTATUS) hold only in zsh, zsh's pipestatus is
-// a trap only in bash, and the bare glob qualifier only in the agent's own zsh, which Claude
-// Code starts with NO_BARE_GLOB_QUAL: a `zsh -c` starts with zsh's defaults, BARE_GLOB_QUAL
-// on. The agent's own shell is a dialect (bash or zsh), and a nested shell keeps its own.
-type Shell = 'agent-zsh' | 'zsh' | 'bash' | 'sh';
-
-// The shell as a command word, for commandStarts: bash, zsh or sh, by name or by path.
-const NESTED_SHELL = String.raw`(?:[^\s;|&()<>'"\x60]*/)?(?:bash|zsh|sh)`;
-// Long options of bash that take the next word as their value.
-const SHELL_VALUE_OPTIONS = new Set(['--rcfile', '--init-file']);
-
-// `words` starts at the shell: the word that -c runs, with whether `-o pipefail` is set
-// for it, or null when the shell reads a file or stdin.
-function commandString(
-  words: string[],
-): { word: string; pipefail: boolean } | null {
-  let runsString = false;
-  let pipefail = false;
-  for (let i = 1; i < words.length; i += 1) {
-    const word = unquote(words[i]!);
-    if (word === '--' || word === '-') {
-      const next = words[i + 1];
-      return runsString && next !== undefined ? { word: next, pipefail } : null;
-    }
-    if (SHELL_VALUE_OPTIONS.has(word)) i += 1;
-    else if (/^[-+][A-Za-z]+$/.test(word)) {
-      if (word[0] === '-' && word.includes('c')) runsString = true;
-      // -o and -O take an option name, one word each.
-      const names = words
-        .slice(i + 1, i + 1 + (word.match(/[oO]/g)?.length ?? 0))
-        .map(unquote);
-      if (word[0] === '-' && names.includes('pipefail')) pipefail = true;
-      i += names.length;
-    } else if (!word.startsWith('--'))
-      return runsString ? { word: words[i]!, pipefail } : null;
-  }
-  return null;
-}
-
-// The text of a shell word after quote removal, with its expansions left as written:
-// the outer shell fills them in, and the checks read `$name` as a value they do not know.
-function wordText(word: string): string {
-  let out = '';
-  let i = 0;
-  while (i < word.length) {
-    if (word[i] === "'") {
-      const end = word.indexOf("'", i + 1);
-      out += word.slice(i + 1, end === -1 ? word.length : end);
-      i = end === -1 ? word.length : end + 1;
-    } else if (word.startsWith("$'", i)) {
-      const body = word.slice(i + 2).match(/^(?:[^'\\]|\\.)*/s)![0];
-      out += body.replace(/\\(.)/gs, (_, ch: string) => {
-        if (ch === 'n') return '\n';
-        if (ch === 't') return '\t';
-        return ch;
-      });
-      i += body.length + 3;
-    } else if (word[i] === '"') {
-      const body = word.slice(i + 1).match(/^(?:[^"\\]|\\.)*/s)![0];
-      out += body.replace(/\\([$`"\\\n])/g, (_, ch: string) =>
-        ch === '\n' ? '' : ch,
-      );
-      i += body.length + 2;
-    } else if (word[i] === '\\') {
-      out += word[i + 1] === '\n' ? '' : word.charAt(i + 1);
-      i += 2;
-    } else {
-      out += word[i];
-      i += 1;
-    }
-  }
-  return out;
-}
-
-// The command strings that a `bash -c`, `zsh -c` or `sh -c` in `command` runs, each with
-// its shell and the folder it starts in.
-function nestedShells(
-  command: string,
-  cwd: string | null,
-): { shell: Shell; command: string; cwd: string | null }[] {
-  const text = withoutDataHeredocs(command);
-  if (!/(?:^|[^\w.-])(?:ba|z)?sh\s/.test(text)) return [];
-  const script: Script = {
-    text,
-    cwd,
-    groups: groups(text),
-    open: openPositions(text, 'unquoted'),
-  };
-  return commandPositions(text, NESTED_SHELL).flatMap((at) => {
-    const words = wordsAt(text, at);
-    const string = words && commandString(words);
-    const name = words?.[0]?.split('/').at(-1);
-    if (!string || (name !== 'bash' && name !== 'zsh' && name !== 'sh'))
-      return [];
-    // The option sets pipefail before the string runs, as a first `set` line does.
-    const inner = wordText(string.word);
-    return [
-      {
-        shell: name,
-        command: string.pipefail ? `set -o pipefail\n${inner}` : inner,
-        cwd: folderAt(script, at),
-      },
-    ];
-  });
-}
-
-function trap(
-  command: string,
-  cwd: string | null,
-  shell: Shell,
-): string | null {
-  const dialect = shell === 'agent-zsh' ? 'zsh' : shell;
-  const checks = [
-    ...(dialect === 'zsh' ? [modifiedVariable, reservedAssignment] : []),
-    backtick,
-    ...(dialect === 'sh' ? [] : [(text: string) => pipestatus(text, dialect)]),
-    ...(shell === 'agent-zsh' ? [bareQualifier] : []),
-  ];
-  for (const check of checks) {
-    const reason = check(command);
-    if (reason) return reason;
-  }
-  for (const nested of nestedShells(command, cwd)) {
-    const reason = trap(nested.command, nested.cwd, nested.shell);
-    if (reason) return reason;
-  }
-  return null;
-}
-
 // The checks read the parse tree, so a command the parser cannot read, or a nested
 // `-c` script or a heredoc to a shell it cannot read, is refused: no check could see it.
 // The refusal says where the parser stopped, or that bash text the parser cannot read is
@@ -2230,6 +1752,8 @@ export function shellTrap({
 }: ShellCommand): string | null {
   const pipefail = new Set<Buffer>();
   const chosen = new Map<Buffer, Set<string>>();
+  // Each script the walk parses, the agent's command first.
+  const scripts: Script[] = [];
   const walked = walkCommands(
     command,
     dialect,
@@ -2248,8 +1772,13 @@ export function shellTrap({
         : undefined) ??
       // Last, so a more specific refusal of the same call speaks first.
       killTimeoutAroundRunner(call),
+    (script) => scripts.push(script),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   if (walked.kind === 'stopped') return walked.value;
-  return trap(command, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
+  for (const script of scripts) {
+    const reason = trap(script);
+    if (reason) return reason;
+  }
+  return null;
 }

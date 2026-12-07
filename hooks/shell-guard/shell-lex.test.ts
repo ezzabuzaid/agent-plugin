@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from '@zukhruf/parameterized-test';
 import { BinCmdOperator } from 'sh-syntax/sync';
 
-import { type Call, parseCommand, walkCommands } from './shell-lex.ts';
+import {
+  type Call,
+  type Script,
+  parseCommand,
+  walkCommands,
+} from './shell-lex.ts';
 
 // One line per call the walk reaches, in order: depth and language, folder, whether
 // stdout is filtered, and the words from the program on.
@@ -144,6 +149,50 @@ void test.each(
   ([shape, command, expected]) =>
     test(`the walk reports ${shape}`, () => {
       assert.deepEqual(facts(command), expected);
+    }),
+);
+
+// One line per script the walk parses, in order: depth and language, the folder it starts
+// in, and its text.
+function scripts(command: string): string[] {
+  const seen: string[] = [];
+  const walked = walkCommands(
+    command,
+    'bash',
+    '/start',
+    () => undefined,
+    (script: Script) => {
+      seen.push(
+        `${script.depth}:${script.variant} ${script.cwd} ${script.source.toString()}`,
+      );
+    },
+  );
+  assert.deepEqual(walked, { kind: 'finished' });
+  return seen;
+}
+
+void test.each(
+  [
+    ["the agent's command", 'cd /a && ls', ['0:bash /start cd /a && ls']],
+    [
+      'a -c script with no call, from the folder it starts in',
+      `cd /a && zsh -c 'status=1'`,
+      [`0:bash /start cd /a && zsh -c 'status=1'`, '1:zsh /a status=1'],
+    ],
+    [
+      'a heredoc fed to a shell',
+      "sh <<'EOF'\nx=1\nEOF",
+      ["0:bash /start sh <<'EOF'\nx=1\nEOF", '1:sh /start x=1\n'],
+    ],
+    [
+      'a $( ) as part of the script around it, and a nested shell in it',
+      `echo $(zsh -c 'path=x')`,
+      [`0:bash /start echo $(zsh -c 'path=x')`, '1:zsh /start path=x'],
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`the walk reports the script of ${shape}`, () => {
+      assert.deepEqual(scripts(command), expected);
     }),
 );
 

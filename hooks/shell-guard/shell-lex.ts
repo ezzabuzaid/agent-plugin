@@ -861,6 +861,17 @@ export type PathFrame =
   | { kind: 'list'; list: readonly Stmt[]; index: number }
   | { kind: 'binary'; cmd: BinaryCmd; side: 'x' | 'y' };
 
+// A script the walk parsed: the agent's command, or the script a nested shell runs.
+export interface Script {
+  stmts: readonly Stmt[];
+  source: Buffer;
+  variant: ShellVariant;
+  // 0 for the agent's command, 1 for a script a nested shell runs, and so on.
+  depth: number;
+  // The folder it starts in.
+  cwd: string | null;
+}
+
 export type Walk<T> =
   { kind: 'stopped'; value: T } | { kind: 'finished' } | UnreadableCommand;
 
@@ -869,6 +880,7 @@ interface Walker<T> {
   variant: ShellVariant;
   depth: number;
   visit: (call: Call) => T | undefined;
+  onScript: (script: Script) => void;
   stop: Exclude<Walk<T>, { kind: 'finished' }> | undefined;
   // The functions declared so far whose body changes the folder: a call of one leaves it
   // unknown.
@@ -897,12 +909,16 @@ const SHELL_LANGUAGES = new Map<string, ShellVariant>([
 // Visits each simple command of `command` in execution order, carrying the folder, the
 // assignments and whether stdout is filtered, into a nested `-c` script, a heredoc or
 // here-string fed to a shell, and function bodies (as written: a body runs when called).
-// The walk stops at the first call `visit` returns a value for.
+// The walk stops at the first call `visit` returns a value for. `onScript` gets each
+// script as it is parsed, before its calls: the agent's command first, then each nested
+// script in the order the walk reaches it, one with no call too. A $( ) is part of the
+// script around it.
 export function walkCommands<T>(
   command: string,
   variant: ShellVariant,
   cwd: string | null,
   visit: (call: Call) => T | undefined,
+  onScript: (script: Script) => void = () => {},
 ): Walk<T> {
   try {
     return walkScript(
@@ -910,6 +926,7 @@ export function walkCommands<T>(
       variant,
       { cwd, vars: new Map() },
       visit,
+      onScript,
       0,
       false,
     );
@@ -926,16 +943,25 @@ function walkScript<T>(
   variant: ShellVariant,
   scope: Scope,
   visit: (call: Call) => T | undefined,
+  onScript: (script: Script) => void,
   depth: number,
   filtered: boolean,
 ): Walk<T> {
   const parsed = parseCommand(command, variant);
   if (parsed.kind === 'unreadable') return parsed;
+  onScript({
+    stmts: parsed.file.stmts,
+    source: parsed.source,
+    variant,
+    depth,
+    cwd: scope.cwd,
+  });
   const walker: Walker<T> = {
     source: parsed.source,
     variant,
     depth,
     visit,
+    onScript,
     stop: undefined,
     movers: new Set(),
     piped: new Map(),
@@ -1320,6 +1346,7 @@ function nestedShell<T>(
       variant,
       { cwd: scope.cwd, vars: new Map() },
       walker.visit,
+      walker.onScript,
       walker.depth + 1,
       filtered,
     );
