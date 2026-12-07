@@ -64,7 +64,7 @@ The same parts: the tree shape of a `@littlebit/search-space` declaration (a fac
 
 ## C11: the command string of a nested shell (`bash -c '…'`)
 
-`hooks/shell-guard/block-git-mutation.ts` (`isShellExecutable`, `isShellCommandFlag` and the loop in `blockedGitCommands` that checks the word after them, depth-capped at 2) and `hooks/shell-guard/shell-traps.ts` (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489).
+`hooks/shell-guard/block-git-mutation.ts` (`isShellExecutable`, `isShellCommandFlag` and the loop in `blockedGitCommands` that checks the word after them, depth-capped at 2) and `hooks/shell-guard/shell-traps.ts` (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489). A third reader came with #7492 step 1 (1dd01e9): `nestedShell` in `hooks/shell-guard/shell-lex.ts`, which `walkCommands` uses on mvdan/sh's tree. This entry closes by deletion, not extraction: #7492 step 2 moves each check onto `walkCommands`, and step 3 deletes both hand-written readers and this entry.
 
 The same knowledge: a shell (sh, bash, zsh) given `-c` runs its command-string word as commands, so a guard checks that string as it checks the outer command, recursively. The different parts: the git guard reads tokens (a shell name, then any option word that holds `c`, then the next token) and also counts fish; shell-traps finds the shell at a command position (through its wrappers), reads option clusters, `-o`/`-O` values, `--rcfile` and `--`, unquotes the word (`'…'`, `"…"`, `$'…'`, `'\''`), takes the folder at that position, and carries `-o pipefail` into the string. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7491 holds the trigger, a third reader.
 
