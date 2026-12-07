@@ -626,6 +626,17 @@ type Scope =
 // `docs (not notes.md)`, `~/repo (shared checkout, on main)`.
 const withoutNotes = (value: string) => value.replace(/\([^)]*\)/g, '');
 
+// The paths a brief value names, in order: each backticked span or bare word,
+// with a sentence's trailing punctuation dropped and a leading ~ expanded, so
+// prose after a path (`/abs/repo — note`, `src/a.ts.`) is not part of it.
+const pathTokens = (value: string) =>
+  value
+    .matchAll(/`([^`]*)`|[^\s`]+/g)
+    .map((match) => (match[1] ?? match[0]).trim())
+    .map((token) => expandHome(token.replace(/(?<=[^.,;:])[.,;:]+$/, '')))
+    .filter(Boolean)
+    .toArray();
+
 // The Repo folder with its symlinks resolved, or undefined when it names no
 // folder: the trailing separator makes realpath fail on a file too.
 async function repoFolder(repo: string): Promise<string | undefined> {
@@ -672,10 +683,11 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   if (touch === undefined) return { kind: 'anywhere' };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
-  const unquote = (path: string) => expandHome(path.trim().replaceAll('`', ''));
-  const entries = withoutNotes(value).split(',').map(unquote).filter(Boolean);
+  const entries = withoutNotes(value)
+    .split(',')
+    .flatMap((entry) => pathTokens(entry).slice(0, 1));
   const repoValue = latestLine(messages, 'Repo')?.value ?? '';
-  const repo = unquote(withoutNotes(repoValue));
+  const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? '';
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
     return { kind: 'no-repo', line, source };
   // Compared with each target's canonical path, so the entries are too: a

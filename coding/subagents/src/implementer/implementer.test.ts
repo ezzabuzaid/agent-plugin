@@ -817,35 +817,104 @@ test('a brief with relative Touch only paths and no Repo line refuses the write 
   assert.match(reason(output), /no `Repo:` line/);
 });
 
-test('a note in parentheses on the brief’s Repo line is not part of the Repo path', async (t) => {
+test('text after the path on the brief’s Repo or Touch only line is not part of the path', async (t) => {
   await test.each(
     [
-      ['a listed path', 'src/a.ts', 'allow'],
-      ['an unlisted path', 'src/b.ts', 'deny'],
+      ['a bare Repo', (repo: string) => `Repo: ${repo}`, 'src/a.ts'],
+      [
+        'a Repo with a note in parentheses',
+        (repo: string) =>
+          `Repo: ${repo} (shared checkout on main, just fast-forwarded; an untracked ._.env is not yours)`,
+        'src/a.ts',
+      ],
+      [
+        'a Repo with a note in parentheses and a closing period',
+        (repo: string) => `Repo: ${repo} (shared checkout on main).`,
+        'src/a.ts',
+      ],
+      [
+        'a Repo followed by a dash note',
+        (repo: string) => `Repo: ${repo} — shared checkout on main`,
+        'src/a.ts',
+      ],
+      [
+        'a Repo ending a sentence',
+        (repo: string) => `Repo: ${repo}.`,
+        'src/a.ts',
+      ],
+      ['a backticked Repo', (repo: string) => `Repo: \`${repo}\``, 'src/a.ts'],
+      [
+        'a backticked Repo followed by a note',
+        (repo: string) => `Repo: \`${repo}\`, shared checkout on main`,
+        'src/a.ts',
+      ],
+      [
+        'a Touch only entry followed by a dash note',
+        (repo: string) => `Repo: ${repo}`,
+        'src/a.ts — the parser',
+      ],
+      [
+        'a Touch only list ending a sentence',
+        (repo: string) => `Repo: ${repo}`,
+        'src/c.ts, src/a.ts.',
+      ],
+      [
+        'backticked Touch only entries',
+        (repo: string) => `Repo: ${repo}`,
+        '`src/c.ts`, `src/a.ts`',
+      ],
     ] as const,
-    ([name, path, expected]) =>
-      t.test(name, async () => {
-        await using folder = await new TemporaryFiles().directory('impl-');
-        const repo = await gitRepo(folder.path);
-        const brief = `Repo: ${repo} (shared checkout on main, just fast-forwarded; an untracked ._.env is not yours)\nTouch only: src/a.ts`;
+    ([name, repoLine, touchOnly]) =>
+      t.test(name, async (t) => {
+        await test.each(
+          [
+            ['a listed path', 'src/a.ts', 'allow'],
+            ['an unlisted path', 'src/b.ts', 'deny'],
+          ] as const,
+          ([pathName, path, expected]) =>
+            t.test(pathName, async () => {
+              await using folder = await new TemporaryFiles().directory(
+                'impl-',
+              );
+              const repo = await gitRepo(folder.path);
+              const brief = `${repoLine(repo)}\nTouch only: ${touchOnly}`;
 
-        const output = await preTool(
-          'Write',
-          { file_path: join(repo, path) },
-          {
-            transcript_path: await transcript(folder.path, brief, []),
-            agent_id: 'i1',
-          },
+              const output = await preTool(
+                'Write',
+                { file_path: join(repo, path) },
+                {
+                  transcript_path: await transcript(folder.path, brief, []),
+                  agent_id: 'i1',
+                },
+              );
+
+              if (expected === 'deny') {
+                assert.equal(decision(output), 'deny');
+                assert.match(reason(output), /writes only the paths in/);
+              } else {
+                assert.notEqual(decision(output), 'deny');
+              }
+            }),
         );
-
-        if (expected === 'deny') {
-          assert.equal(decision(output), 'deny');
-          assert.match(reason(output), /`Touch only: src\/a\.ts`/);
-        } else {
-          assert.notEqual(decision(output), 'deny');
-        }
       }),
   );
+});
+
+test('a backticked Repo keeps a space in its path', async () => {
+  await using folder = await new TemporaryFiles().directory('impl-');
+  const repo = await gitRepo(join(folder.path, 'shared checkout'));
+  const brief = `Repo: \`${repo}\` (on main)\nTouch only: src/a.ts`;
+
+  const output = await preTool(
+    'Write',
+    { file_path: join(repo, 'src/a.ts') },
+    {
+      transcript_path: await transcript(folder.path, brief, []),
+      agent_id: 'i1',
+    },
+  );
+
+  assert.notEqual(decision(output), 'deny');
 });
 
 // A message the main session sends to resume the implementer, as Claude Code

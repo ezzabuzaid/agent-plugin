@@ -451,6 +451,7 @@ var briefLine = (brief, label) => brief.match(
   )
 )?.[1];
 var withoutNotes = (value) => value.replace(/\([^)]*\)/g, "");
+var pathTokens = (value) => value.matchAll(/`([^`]*)`|[^\s`]+/g).map((match) => (match[1] ?? match[0]).trim()).map((token) => expandHome(token.replace(/(?<=[^.,;:])[.,;:]+$/, ""))).filter(Boolean).toArray();
 async function repoFolder(repo) {
   try {
     return await realpath(`${repo}${sep}`);
@@ -480,10 +481,9 @@ async function scopeOf(input) {
   if (touch === void 0) return { kind: "anywhere" };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
-  const unquote = (path) => expandHome(path.trim().replaceAll("`", ""));
-  const entries = withoutNotes(value).split(",").map(unquote).filter(Boolean);
+  const entries = withoutNotes(value).split(",").flatMap((entry) => pathTokens(entry).slice(0, 1));
   const repoValue = latestLine(messages, "Repo")?.value ?? "";
-  const repo = unquote(withoutNotes(repoValue));
+  const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? "";
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
     return { kind: "no-repo", line, source };
   const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
