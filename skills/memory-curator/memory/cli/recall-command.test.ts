@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CACHE_HOME } from '../model-cache.ts';
+import { MODEL_CACHE_DIR } from '../model-cache.ts';
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
+
+// The environment of a recall under a temporary HOME: its cache, and so its index, is the
+// HOME's own, and its model folder links to the shared models, so none is downloaded again.
+async function recallEnvironment(home: string): Promise<NodeJS.ProcessEnv> {
+  const cache = join(home, '.cache', 'memory-curator');
+  await mkdir(cache, { recursive: true });
+  await symlink(MODEL_CACHE_DIR, join(cache, 'transformers'), 'dir');
+  const environment: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+  delete environment.XDG_CACHE_HOME;
+  return environment;
+}
 
 test('recall with the reranker prints its results as JSON and exits 0', async () => {
   await using home = await new TemporaryFiles().directory('memory-recall-');
@@ -34,8 +45,7 @@ test('recall with the reranker prints its results as JSON and exits 0', async ()
   const { stdout } = await run(
     process.execPath,
     [cli, 'recall', 'triage a bug before fixing it', '--json'],
-    // The temporary HOME would move ~/.cache too; the models stay in the shared cache.
-    { env: { ...process.env, HOME: home.path, XDG_CACHE_HOME: CACHE_HOME } },
+    { env: await recallEnvironment(home.path) },
   );
 
   const results = JSON.parse(stdout);
@@ -131,7 +141,7 @@ const recallGolden = async (flags: string[]) => {
   const { stdout } = await run(
     process.execPath,
     [cli, 'recall', '--json', ...flags, 'how to handle a bug report'],
-    { env: { ...process.env, HOME: home.path, XDG_CACHE_HOME: CACHE_HOME } },
+    { env: await recallEnvironment(home.path) },
   );
   const results: unknown = JSON.parse(stdout);
   assert.ok(Array.isArray(results), 'recall --json prints an array');
@@ -175,4 +185,38 @@ test('recall without the reranker ranks the golden corpus as it did before the s
     'feedback_tests_aaa.md',
     'reference_soup.md',
   ]);
+});
+
+test('two recall processes started at once over a new index both exit 0 with results', async () => {
+  await using home = await new TemporaryFiles().directory('memory-recall-');
+  const memoryDir = join(
+    home.path,
+    '.claude',
+    'projects',
+    '-Users-someone-Desktop-app',
+    'memory',
+  );
+  await mkdir(memoryDir, { recursive: true });
+  for (const [file, name, description, type, body] of goldenCorpus)
+    await writeFile(
+      join(memoryDir, `${file}.md`),
+      `---\nname: ${name}\ndescription: ${description}\ntype: ${type}\n---\n${body}\n`,
+    );
+  const env = await recallEnvironment(home.path);
+  const recall = () =>
+    run(
+      process.execPath,
+      [cli, 'recall', '--json', '--no-rerank', 'how to handle a bug report'],
+      { env },
+    );
+
+  const outputs = await Promise.all([recall(), recall()]);
+
+  assert.deepEqual(
+    outputs.map(({ stdout }) => {
+      const results: unknown = JSON.parse(stdout);
+      return Array.isArray(results) ? results.length : results;
+    }),
+    [8, 8],
+  );
 });

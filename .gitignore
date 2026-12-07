@@ -3,7 +3,6 @@ node_modules
 coding/.claude-plugin/types/
 coding/tsconfig.json
 __pycache__
-skills/memory-curator/memory/.cache/
 skills/memory-curator/eval/data/
 node_modules/
 .nx/

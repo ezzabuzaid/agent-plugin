@@ -4,18 +4,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ClaudeCodeStore } from '@deepagents/trajectory';
+import { env } from '@huggingface/transformers';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { loadProjects } from '../projects.ts';
 import { BGE_SMALL_EN_V15 } from './embedder.ts';
-import { Retriever } from './retriever.ts';
-import {
-  type Chunking,
-  type DenseSettings,
-  MINILM_L6,
-  type RecallSettings,
-} from './settings.ts';
+import { MemoryIndex } from './memory-index.ts';
+import { RecallSearch } from './recall-search.ts';
+import { type Chunking, type DenseSettings, MINILM_L6 } from './settings.ts';
 
 // Memories as Claude Code writes them, read back through the store that recall reads.
 async function memoriesIn(
@@ -41,11 +38,11 @@ const bge = (chunking: Chunking): DenseSettings => ({
   chunking,
 });
 
-const names = (ranked: { item: { name: string } }[]) =>
+const names = (ranked: readonly { item: { name: string } }[]) =>
   ranked.map(({ item }) => item.name);
 
-test('a BM25-only search embeds nothing and ranks the memory that holds the query words first', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+test('a BM25-only search loads no model and ranks first the memory that holds the query words', async () => {
+  await using root = await new TemporaryFiles().directory('memory-search-');
   const memories = await memoriesIn(root.path, [
     {
       name: 'soup',
@@ -58,29 +55,33 @@ test('a BM25-only search embeds nothing and ranks the memory that holds the quer
       body: 'Set busy_timeout before WAL.',
     },
   ]);
-  const retriever = new Retriever({
-    memories,
+  const search = RecallSearch.over({
     settings: {
       text: 'full',
       search: { kind: 'bm25', bm25: { k1: 1.2, b: 0.75 } },
       reranker: { kind: 'off' },
     },
-    models: MODEL_CACHE_DIR,
-    vectors: join(root.path, 'vectors.ndjson'),
+    memories,
+    // An empty model folder with downloads off: any model load would throw.
+    models: join(root.path, 'models'),
   });
+  const allowRemoteModels = env.allowRemoteModels;
+  env.allowRemoteModels = false;
 
-  const result = await retriever.retrieve({
-    query: 'busy_timeout WAL',
-    k: 2,
-    rebuild: false,
-  });
+  try {
+    const { ranked } = await search.search('busy_timeout WAL', 2);
 
-  assert.equal(result.embedded, 0);
-  assert.equal(names(result.ranked)[0], 'sqlite');
+    assert.equal(
+      ranked[0]?.item,
+      memories.find(({ name }) => name === 'sqlite'),
+    );
+  } finally {
+    env.allowRemoteModels = allowRemoteModels;
+  }
 });
 
 test('a dense-only search embeds the corpus and finds a memory that shares no word with the query', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+  await using root = await new TemporaryFiles().directory('memory-search-');
   const memories = await memoriesIn(root.path, [
     {
       name: 'soup',
@@ -98,29 +99,76 @@ test('a dense-only search embeds the corpus and finds a memory that shares no wo
       body: 'Never stash in a shared checkout.',
     },
   ]);
-  const retriever = new Retriever({
+  const index = await MemoryIndex.create({
+    path: join(root.path, 'index', 'recall.sqlite'),
     memories,
+    text: 'full',
+    dense: bge({ kind: 'off' }),
+    models: MODEL_CACHE_DIR,
+  });
+
+  const { embedded } = await index.refresh();
+  const { ranked } = await RecallSearch.over({
     settings: {
       text: 'full',
       search: { kind: 'dense', dense: bge({ kind: 'off' }) },
       reranker: { kind: 'off' },
     },
+    memories,
     models: MODEL_CACHE_DIR,
-    vectors: join(root.path, 'vectors.ndjson'),
-  });
+    index,
+  }).search('what to cook for dinner with squash', 3);
 
-  const result = await retriever.retrieve({
-    query: 'what to cook for dinner with squash',
-    k: 3,
-    rebuild: false,
-  });
+  assert.equal(embedded, 3);
+  assert.equal(names(ranked)[0], 'soup');
+});
 
-  assert.equal(result.embedded, 3);
-  assert.equal(names(result.ranked)[0], 'soup');
+test('a hybrid search gives a memory that both lists hold once, with the reciprocal ranks of both', async () => {
+  await using root = await new TemporaryFiles().directory('memory-search-');
+  const memories = await memoriesIn(root.path, [
+    {
+      name: 'soup',
+      description: 'a recipe',
+      body: 'Pumpkin soup with ginger and cream.',
+    },
+    {
+      name: 'sqlite',
+      description: 'a sqlite database note',
+      body: 'Set busy_timeout before journal_mode WAL in sqlite.',
+    },
+  ]);
+  const dense = bge({ kind: 'off' });
+  const index = await MemoryIndex.create({
+    path: join(root.path, 'index', 'recall.sqlite'),
+    memories,
+    text: 'full',
+    dense,
+    models: MODEL_CACHE_DIR,
+  });
+  await index.refresh();
+
+  const { ranked } = await RecallSearch.over({
+    settings: {
+      text: 'full',
+      search: { kind: 'hybrid', dense, bm25: { k1: 1.2, b: 0.75 }, rrfK: 60 },
+      reranker: { kind: 'off' },
+    },
+    memories,
+    models: MODEL_CACHE_DIR,
+    index,
+  }).search('sqlite database busy_timeout', 8);
+
+  assert.deepEqual(
+    ranked.map(({ item, score }) => [item.name, score]),
+    [
+      ['sqlite', 2 / 61],
+      ['soup', 2 / 62],
+    ],
+  );
 });
 
 test('with description text, words found only in a body do not count', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+  await using root = await new TemporaryFiles().directory('memory-search-');
   const memories = await memoriesIn(root.path, [
     {
       name: 'in-body',
@@ -133,17 +181,16 @@ test('with description text, words found only in a body do not count', async () 
       body: 'Cook it slowly.',
     },
   ]);
-  const rank = (text: RecallSettings['text']) =>
-    new Retriever({
-      memories,
+  const rank = (text: 'description' | 'full') =>
+    RecallSearch.over({
       settings: {
         text,
         search: { kind: 'bm25', bm25: { k1: 1.2, b: 0.75 } },
         reranker: { kind: 'off' },
       },
+      memories,
       models: MODEL_CACHE_DIR,
-      vectors: join(root.path, 'vectors.ndjson'),
-    }).retrieve({ query: 'pumpkin soup', k: 2, rebuild: false });
+    }).search('pumpkin soup', 2);
   const bodyScore = (result: Awaited<ReturnType<typeof rank>>) =>
     result.ranked.find(({ item }) => item.name === 'in-body')?.score;
 
@@ -156,7 +203,7 @@ test('with description text, words found only in a body do not count', async () 
 });
 
 test('the reranker reads only the depth candidates, so the result holds at most depth memories', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+  await using root = await new TemporaryFiles().directory('memory-search-');
   const memories = await memoriesIn(root.path, [
     { name: 'a', description: 'triage a bug', body: 'Reproduce first.' },
     {
@@ -167,28 +214,23 @@ test('the reranker reads only the depth candidates, so the result holds at most 
     { name: 'c', description: 'a soup recipe', body: 'Pumpkin soup.' },
     { name: 'd', description: 'sqlite locks', body: 'busy_timeout first.' },
   ]);
-  const retriever = new Retriever({
-    memories,
+  const search = RecallSearch.over({
     settings: {
       text: 'full',
       search: { kind: 'bm25', bm25: { k1: 1.2, b: 0.75 } },
       reranker: { kind: 'on', model: MINILM_L6, depth: 2, textChars: 1500 },
     },
+    memories,
     models: MODEL_CACHE_DIR,
-    vectors: join(root.path, 'vectors.ndjson'),
   });
 
-  const result = await retriever.retrieve({
-    query: 'how to triage a bug',
-    k: 8,
-    rebuild: false,
-  });
+  const { ranked } = await search.search('how to triage a bug', 8);
 
-  assert.equal(result.ranked.length, 2);
+  assert.equal(ranked.length, 2);
 });
 
 test('with chunking on, a memory whose match lies past the model input cap scores higher than with chunking off', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+  await using root = await new TemporaryFiles().directory('memory-search-');
   // About 800 tokens of unrelated text, then the match: past bge-small's 512.
   const filler =
     'The quarterly logistics report lists warehouse shelving inventory counts. '.repeat(
@@ -207,20 +249,26 @@ test('with chunking on, a memory whose match lies past the model input cap score
     },
   ]);
   const score = async (chunking: Chunking) => {
-    const result = await new Retriever({
+    const dense = bge(chunking);
+    const index = await MemoryIndex.create({
+      path: join(root.path, 'index', `${chunking.kind}.sqlite`),
       memories,
+      text: 'full',
+      dense,
+      models: MODEL_CACHE_DIR,
+    });
+    await index.refresh();
+    const { ranked } = await RecallSearch.over({
       settings: {
         text: 'full',
-        search: { kind: 'dense', dense: bge(chunking) },
+        search: { kind: 'dense', dense },
         reranker: { kind: 'off' },
       },
+      memories,
       models: MODEL_CACHE_DIR,
-      vectors: join(root.path, `vectors-${chunking.kind}.ndjson`),
-    }).retrieve({ query: 'pumpkin soup recipe', k: 2, rebuild: false });
-    return (
-      result.ranked.find(({ item }) => item.name === 'long')?.score ??
-      Number.NaN
-    );
+      index,
+    }).search('pumpkin soup recipe', 2);
+    return ranked.find(({ item }) => item.name === 'long')?.score ?? Number.NaN;
   };
 
   const whole = await score({ kind: 'off' });
@@ -230,7 +278,7 @@ test('with chunking on, a memory whose match lies past the model input cap score
 });
 
 test('BM25 applies its k1 and b: b weighs document length, k1 how much a repeated word counts', async () => {
-  await using root = await new TemporaryFiles().directory('memory-retriever-');
+  await using root = await new TemporaryFiles().directory('memory-search-');
   const padding = 'unrelated words about other topics entirely '.repeat(10);
   const memories = await memoriesIn(root.path, [
     { name: 'short', description: 'note', body: 'pumpkin' },
@@ -238,18 +286,17 @@ test('BM25 applies its k1 and b: b weighs document length, k1 how much a repeate
     { name: 'repeated', description: 'note', body: 'pumpkin pumpkin pumpkin' },
   ]);
   const scores = async (k1: number, b: number) => {
-    const result = await new Retriever({
-      memories,
+    const { ranked } = await RecallSearch.over({
       settings: {
         text: 'full',
         search: { kind: 'bm25', bm25: { k1, b } },
         reranker: { kind: 'off' },
       },
+      memories,
       models: MODEL_CACHE_DIR,
-      vectors: join(root.path, 'vectors.ndjson'),
-    }).retrieve({ query: 'pumpkin', k: 3, rebuild: false });
+    }).search('pumpkin', 3);
     return Object.fromEntries(
-      result.ranked.map(({ item, score }) => [item.name, score]),
+      ranked.map(({ item, score }) => [item.name, score]),
     );
   };
 
@@ -262,4 +309,48 @@ test('BM25 applies its k1 and b: b weighs document length, k1 how much a repeate
   assert.ok((fullLength.short ?? 0) > 1.5 * (fullLength.long ?? 0));
   assert.ok((saturated.repeated ?? 0) < 1.05 * (saturated.short ?? 0));
   assert.ok((linear.repeated ?? 0) > 2 * (linear.short ?? 0));
+});
+
+test('a filter narrows both sides of a hybrid search to the memories it reads', async () => {
+  await using root = await new TemporaryFiles().directory('memory-search-');
+  const folder = join(root.path, '.claude', 'projects');
+  const write = async (project: string, name: string, type: string) => {
+    await mkdir(join(folder, project, 'memory'), { recursive: true });
+    await writeFile(
+      join(folder, project, 'memory', `${name}.md`),
+      `---\nname: ${name}\ndescription: sqlite busy_timeout note\ntype: ${type}\n---\nSet busy_timeout before WAL.\n`,
+    );
+  };
+  await write('-work-app', 'app-feedback', 'feedback');
+  await write('-work-app', 'app-reference', 'reference');
+  await write('-work-other', 'other-feedback', 'feedback');
+  const memories = (
+    await loadProjects(
+      new ClaudeCodeStore({ root: join(root.path, '.claude') }),
+      undefined,
+    )
+  ).flatMap((project) => project.memories);
+  const dense = bge({ kind: 'off' });
+  const index = await MemoryIndex.create({
+    path: join(root.path, 'index', 'recall.sqlite'),
+    memories,
+    text: 'full',
+    dense,
+    models: MODEL_CACHE_DIR,
+  });
+  await index.refresh();
+
+  const { ranked } = await RecallSearch.over({
+    settings: {
+      text: 'full',
+      search: { kind: 'hybrid', dense, bm25: { k1: 1.2, b: 0.75 }, rrfK: 60 },
+      reranker: { kind: 'off' },
+    },
+    memories,
+    filter: { type: 'feedback', projects: ['-work-app'] },
+    models: MODEL_CACHE_DIR,
+    index,
+  }).search('sqlite busy_timeout', 8);
+
+  assert.deepEqual(names(ranked), ['app-feedback']);
 });

@@ -15,7 +15,7 @@
 
 Filters compose: `--project <id>`, `--type user|feedback|project|reference`, `--stale <days>`.
 
-`recall` downloads its models (about 210 MB) from Hugging Face once, into `$XDG_CACHE_HOME/memory-curator/transformers` (`~/.cache/memory-curator/transformers` when unset), which every copy of the skill shares; offline with a model missing it exits 1 and names that folder.
+`recall` downloads its models (about 210 MB) from Hugging Face once, into `$XDG_CACHE_HOME/memory-curator/transformers` (`~/.cache/memory-curator/transformers` when unset), which every copy of the skill shares; offline with a model missing it exits 1 and names that folder. Its search index is an SQLite file that elt keeps in step with the memory files, `$XDG_CACHE_HOME/memory-curator/index/recall.sqlite`: each `recall` refreshes it first (about 0.3 s when nothing changed; the first build embeds every memory, about 3 minutes), and recalls started at once share one refresh. Deleting the file rebuilds it.
 
 ## Classification rubric (per cluster)
 

@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
 
+import { env } from '@huggingface/transformers';
+import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 import { embed, embedMany } from 'ai';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
-import { BGE_SMALL_EN_V15, TransformersEmbedder } from './embedder.ts';
+import { BGE_SMALL_EN_V15 } from './embedder.ts';
 import {
   TransformersEmbeddingModel,
   passageEmbeddingModel,
@@ -17,19 +22,89 @@ const passages = [
   'Format checks run before the type check, in one typecheck target.',
 ];
 
-test('embedMany through the model gives the vectors the embedder gives the same passages', async () => {
+// The model folder is left as the 2026-11-16 loss left the old one: the folder and its
+// config exist, but the ONNX model and the tokenizer files are gone. The Hub is stood in
+// for by a local server over the shared model cache, so the download needs no network.
+test('a model whose folder lost its files downloads them again and embeds the query', async () => {
+  await using root = await new TemporaryFiles().directory('memory-embedder-');
+  // The shared cache holds the model (a no-op once any run has filled it).
+  await embed({
+    model: new TransformersEmbeddingModel({
+      cacheDir: MODEL_CACHE_DIR,
+      spec: BGE_SMALL_EN_V15,
+    }),
+    value: 'warm',
+  });
+  const hub = createServer((req, res) => {
+    // {model}/resolve/{revision}/{file} → MODEL_CACHE_DIR/{model}/{file}
+    const [, org, name, , , ...file] = (req.url ?? '').split('/');
+    readFile(join(MODEL_CACHE_DIR, org ?? '', name ?? '', ...file)).then(
+      (body) => res.end(body),
+      () => res.writeHead(404).end(),
+    );
+  });
+  await new Promise<void>((resolve) => hub.listen(0, '127.0.0.1', resolve));
+  const remoteHost = env.remoteHost;
+  const address = hub.address();
+  assert.ok(address !== null && typeof address === 'object');
+  env.remoteHost = `http://127.0.0.1:${address.port}/`;
+  const modelDir = join(root.path, 'Xenova', 'bge-small-en-v1.5');
+  await mkdir(modelDir, { recursive: true });
+  await writeFile(
+    join(modelDir, 'config.json'),
+    '{"model_type": "bert", "pad_token_id": 0}',
+  );
+
+  try {
+    const { embedding } = await embed({
+      model: queryEmbeddingModel(
+        new TransformersEmbeddingModel({
+          cacheDir: root.path,
+          spec: BGE_SMALL_EN_V15,
+        }),
+      ),
+      value: 'how are tests written',
+    });
+
+    assert.equal(embedding.length, 384);
+  } finally {
+    env.remoteHost = remoteHost;
+    hub.close();
+  }
+});
+
+test('the passage model reads a passage only up to the maxTokens of its spec', async () => {
+  const model = passageEmbeddingModel(
+    new TransformersEmbeddingModel({
+      cacheDir: MODEL_CACHE_DIR,
+      spec: { ...BGE_SMALL_EN_V15, maxTokens: 64 },
+    }),
+  );
+  const long = 'tests run through nx targets. '.repeat(40);
+
+  const {
+    embeddings: [cut, extended],
+  } = await embedMany({
+    model,
+    values: [
+      long,
+      `${long} pumpkin soup with ginger and a long recipe for winter`,
+    ],
+  });
+
+  assert.deepEqual(extended, cut);
+});
+
+test('dimensions gives the length of the vectors the model gives', async () => {
   const model = new TransformersEmbeddingModel({
     cacheDir: MODEL_CACHE_DIR,
     spec: BGE_SMALL_EN_V15,
   });
-  const embedder = new TransformersEmbedder({
-    cacheDir: MODEL_CACHE_DIR,
-    spec: BGE_SMALL_EN_V15,
-  });
 
-  const { embeddings } = await embedMany({ model, values: passages });
+  const dimensions = await model.dimensions();
 
-  assert.deepEqual(embeddings, await embedder.embedPassages(passages));
+  const { embedding } = await embed({ model, value: 'how are tests run' });
+  assert.equal(dimensions, embedding.length);
 });
 
 test('the query model puts the query prefix before the text and keeps the base identity', async () => {

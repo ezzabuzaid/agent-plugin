@@ -10,7 +10,8 @@
  *   runs/<configuration id>.trec               TREC run files: qid Q0 docid rank score tag
  *   costs/<configuration id>.json              the time a configuration took over every query
  *   smoke/<configuration id>.json              whether a configuration of a smoke run ran
- *   vectors/<dense key>.ndjson                 the vector cache of each indexed text, embedder and chunking
+ *   index/<dense key>.sqlite                   the MemoryIndex of each indexed text, embedder and chunking
+ *   index/smoke-<dense key>.sqlite             the same over a smoke run's memories, so it never prunes a full one
  *   results/                                   the report pages
  */
 import { readFileSync } from 'node:fs';
@@ -35,7 +36,7 @@ export const paths = {
   cost: (id: string) => join(DATA, 'costs', `${id}.json`),
   costs: join(DATA, 'costs'),
   smoke: (id: string) => join(DATA, 'smoke', `${id}.json`),
-  vectors: (key: string) => join(DATA, 'vectors', `${key}.ndjson`),
+  index: (key: string) => join(DATA, 'index', `${key}.sqlite`),
   results: join(DATA, 'results'),
 };
 

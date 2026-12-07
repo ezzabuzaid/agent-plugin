@@ -3,10 +3,14 @@ import type { CAC } from 'cac';
 
 import { loadProjects } from '../projects.ts';
 import { RecallPresenter } from '../reporting/recall-presenter.ts';
-import { Retriever } from '../retrieval/retriever.ts';
+import { MemoryIndex } from '../retrieval/memory-index.ts';
+import {
+  type RecallFilter,
+  RecallSearch,
+  matches,
+} from '../retrieval/recall-search.ts';
 import {
   RECALL_DEFAULTS,
-  type RecallSettings,
   type RerankerSettings,
 } from '../retrieval/settings.ts';
 import {
@@ -20,7 +24,6 @@ interface RecallCliOptions extends GlobalCliOptions {
   k: number;
   candidates: number;
   rerank: boolean;
-  rebuild?: boolean;
   json?: boolean;
 }
 
@@ -38,10 +41,6 @@ export class RecallCommand implements MemoryCommand {
         'Cross-encoder rerank (default on; use --no-rerank to disable)',
         { default: true },
       )
-      .option(
-        '--rebuild',
-        'Force re-embed every memory (ignore the vector cache)',
-      )
       .option('--json', 'Machine-readable output')
       .action((query: string[], opts: RecallCliOptions) =>
         this.#run(ctx, query, opts),
@@ -55,44 +54,55 @@ export class RecallCommand implements MemoryCommand {
   ): Promise<void> {
     const q = query.join(' ').trim();
     if (!q) throw new Error('a query is required: memory recall "<query>"');
-    const typeFilter = parseType(opts.type);
+    const type = parseType(opts.type);
     const log = (s: string) => {
       if (!opts.json) process.stderr.write(s + '\n');
     };
 
-    const projects = await loadProjects(ctx.store, opts.project);
-    let memories = projects.flatMap((p) => p.memories);
-    if (typeFilter) memories = memories.filter((m) => m.type === typeFilter);
-    if (!memories.length) {
+    // The index holds every memory, so the filters narrow only what a search reads.
+    const projects = await loadProjects(ctx.store);
+    const memories = projects.flatMap((p) => p.memories);
+    const project = opts.project;
+    const scope =
+      project === undefined
+        ? projects
+        : projects.filter((p) => p.id.includes(String(project)));
+    const filter: RecallFilter = {
+      ...(type === undefined ? {} : { type }),
+      ...(project === undefined ? {} : { projects: scope.map((p) => p.id) }),
+    };
+    const searched = memories.filter((m) => matches(m, filter));
+    if (!searched.length) {
       process.stderr.write('No memories matched the project/type filters.\n');
       process.exit(1);
     }
-    log(`Loaded ${memories.length} memories from ${projects.length} projects.`);
+    log(`Loaded ${searched.length} memories from ${scope.length} projects.`);
 
-    const defaults = RECALL_DEFAULTS.reranker;
-    let reranker: RerankerSettings = defaults;
-    if (!opts.rerank) {
-      reranker = { kind: 'off' };
-    } else if (defaults.kind === 'on') {
-      reranker = { ...defaults, depth: Number(opts.candidates) };
-    }
-    const settings: RecallSettings = { ...RECALL_DEFAULTS, reranker };
-    const retriever = new Retriever({
+    const reranker: RerankerSettings = opts.rerank
+      ? { ...RECALL_DEFAULTS.reranker, depth: Number(opts.candidates) }
+      : { kind: 'off' };
+    const settings = { ...RECALL_DEFAULTS, reranker };
+    const index = await MemoryIndex.create({
+      path: ctx.cache.index,
       memories,
-      settings,
+      text: settings.text,
+      dense: settings.search.dense,
       models: ctx.cache.transformers,
-      vectors: ctx.cache.vectors,
     });
-
-    if (opts.rerank) log('Reranking candidates with the cross-encoder…');
-    const result = await retriever.retrieve({
-      query: q,
-      k: Number(opts.k),
-      rebuild: Boolean(opts.rebuild),
-    });
+    const { embedded } = await index.refresh();
     log(
-      `Embedded ${result.embedded} new/changed (reused ${result.total - result.embedded} cached).`,
+      `Embedded ${embedded} new/changed (reused ${memories.length - embedded} cached).`,
     );
+
+    const search = RecallSearch.over({
+      settings,
+      memories,
+      filter,
+      models: ctx.cache.transformers,
+      index,
+    });
+    if (opts.rerank) log('Reranking candidates with the cross-encoder…');
+    const result = await search.search(q, Number(opts.k));
 
     process.stdout.write(
       (opts.json

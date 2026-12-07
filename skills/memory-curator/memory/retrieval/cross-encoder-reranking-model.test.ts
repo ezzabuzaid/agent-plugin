@@ -5,7 +5,6 @@ import { rerank } from 'ai';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { CrossEncoderRerankingModel } from './cross-encoder-reranking-model.ts';
-import { CrossEncoderReranker } from './reranker.ts';
 import { MINILM_L6 } from './settings.ts';
 
 const query = 'how are tests run in this repo';
@@ -17,33 +16,6 @@ const documents = [
 ];
 const filler = 'The garden fence was painted green last spring. '.repeat(4);
 const answer = 'Tests run through nx targets: npx nx run <project>:test.';
-
-test('rerank through the model ranks documents as the reranker ranks them', async () => {
-  const model = new CrossEncoderRerankingModel({
-    cacheDir: MODEL_CACHE_DIR,
-    spec: MINILM_L6,
-    textChars: 1500,
-  });
-  const reranker = new CrossEncoderReranker({
-    cacheDir: MODEL_CACHE_DIR,
-    spec: MINILM_L6,
-  });
-
-  const { ranking } = await rerank({ model, documents, query });
-
-  const expected = await reranker.rerank(
-    query,
-    documents.map((text, index) => ({ item: index, text })),
-    documents.length,
-  );
-  assert.deepEqual(
-    ranking.map(({ originalIndex, score }) => ({
-      item: originalIndex,
-      score,
-    })),
-    expected,
-  );
-});
 
 test('the model reads no text past textChars', async () => {
   const model = new CrossEncoderRerankingModel({

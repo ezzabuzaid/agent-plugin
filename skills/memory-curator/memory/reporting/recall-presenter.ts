@@ -1,12 +1,12 @@
 /** recall-presenter.ts — formats recall results as text or JSON. */
 import type { Memory } from '../domain.ts';
-import type { RetrievalResult } from '../retrieval/retriever.ts';
+import type { Recall } from '../retrieval/recall-search.ts';
 
 const snippet = (m: Memory, n = 220) =>
   m.body.replace(/\s+/g, ' ').slice(0, n).trim();
 
 export class RecallPresenter {
-  json(result: RetrievalResult): string {
+  json(result: Recall): string {
     return JSON.stringify(
       result.ranked.map(({ item, score }, i) => ({
         rank: i + 1,
@@ -24,7 +24,7 @@ export class RecallPresenter {
     );
   }
 
-  text(result: RetrievalResult, query: string): string {
+  text(result: Recall, query: string): string {
     let out = `\nTop ${result.ranked.length} for: "${query}"\n\n`;
     for (const [i, { item, score }] of result.ranked.entries()) {
       out +=

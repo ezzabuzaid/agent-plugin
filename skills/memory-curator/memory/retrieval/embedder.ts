@@ -1,29 +1,12 @@
 /**
- * embedder.ts — Embedder strategy + TransformersEmbedder adapter.
+ * embedder.ts — the embedding models recall can run, as specs.
  *
- * Runs a local ONNX embedding model through transformers.js, the library the reranker
- * already uses, so a recall process loads one onnxruntime-node. Two copies in one process
- * (fastembed pinned its own) abort at exit on macOS: their native finalizers are weak
- * symbols, and the first copy loaded frees the other copy's sessions (#5794).
+ * Each runs as a local ONNX model through transformers.js (TransformersEmbeddingModel), the
+ * library the reranker already uses, so a recall process loads one onnxruntime-node. Two copies
+ * in one process (fastembed pinned its own) abort at exit on macOS: their native finalizers are
+ * weak symbols, and the first copy loaded frees the other copy's sessions (#5794).
  */
 import type { DataType } from '@huggingface/transformers';
-
-import { TransformersEmbeddingModel } from './transformers-embedding-model.ts';
-
-export interface Embedder {
-  /** Names the model and its input format; a vector is only reused under the same id. */
-  readonly id: string;
-  embedPassages(texts: string[]): Promise<number[][]>;
-  embedQuery(query: string): Promise<number[]>;
-  /** Counts tokens as the model counts them, to cut chunks that fit it. */
-  tokenizer(): Promise<TokenCounter>;
-}
-
-/** What counts tokens as an embedding model counts them (@eltjs/chunking's `Tokenizer`). */
-export type TokenCounter = {
-  readonly name: string;
-  count(text: string): number;
-};
 
 /** A model and the input format its card documents. */
 export interface EmbeddingModelSpec {
@@ -51,54 +34,3 @@ export const BGE_SMALL_EN_V15: EmbeddingModelSpec = {
   passagePrefix: '',
   maxTokens: 512,
 };
-
-export interface TransformersEmbedderOptions {
-  cacheDir: string;
-  spec?: EmbeddingModelSpec;
-}
-
-/** The Embedder over a TransformersEmbeddingModel: it puts each prefix before the text. */
-export class TransformersEmbedder implements Embedder {
-  readonly id: string;
-  readonly #model: TransformersEmbeddingModel;
-
-  constructor(opts: TransformersEmbedderOptions) {
-    const spec = opts.spec ?? BGE_SMALL_EN_V15;
-    this.#model = new TransformersEmbeddingModel({
-      cacheDir: opts.cacheDir,
-      spec,
-    });
-    const { model, dtype, pooling, queryPrefix, passagePrefix, maxTokens } =
-      spec;
-    this.id = JSON.stringify({
-      model,
-      dtype,
-      pooling,
-      queryPrefix,
-      passagePrefix,
-      maxTokens,
-    });
-  }
-
-  async #embed(values: string[]): Promise<number[][]> {
-    const { embeddings } = await this.#model.doEmbed({ values });
-    return embeddings;
-  }
-
-  async embedPassages(texts: string[]): Promise<number[][]> {
-    return this.#embed(
-      texts.map((text) => this.#model.spec.passagePrefix + text),
-    );
-  }
-
-  tokenizer(): Promise<TokenCounter> {
-    return this.#model.tokenizer();
-  }
-
-  async embedQuery(query: string): Promise<number[]> {
-    const [vector] = await this.#embed([this.#model.spec.queryPrefix + query]);
-    if (vector === undefined)
-      throw new RangeError('the model gave no vector for the query');
-    return vector;
-  }
-}

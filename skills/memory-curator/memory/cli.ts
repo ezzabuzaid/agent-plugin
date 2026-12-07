@@ -18,13 +18,13 @@ import { cac } from 'cac';
 import type { CommandContext } from './cli/command.ts';
 import { buildCommands } from './cli/registry.ts';
 import { KNOWN_TYPES } from './domain.ts';
-import { MODEL_CACHE_DIR } from './model-cache.ts';
+import { CACHE_HOME, MODEL_CACHE_DIR } from './model-cache.ts';
 
 const ctx: CommandContext = {
   store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
   cache: {
-    // Only the models are shared by every copy of the skill; the vectors stay with this copy.
-    vectors: join(import.meta.dirname, '.cache', 'memory-vectors.ndjson'),
+    // Every copy of the skill shares the models and the index; recall processes share a refresh.
+    index: join(CACHE_HOME, 'memory-curator', 'index', 'recall.sqlite'),
     transformers: MODEL_CACHE_DIR,
   },
 };

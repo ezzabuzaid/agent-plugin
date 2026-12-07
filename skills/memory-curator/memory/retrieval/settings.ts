@@ -66,7 +66,7 @@ export const MINILM_L6: CrossEncoderSpec = {
   maxTokens: 512,
 };
 
-export const RECALL_DEFAULTS: RecallSettings = {
+export const RECALL_DEFAULTS = {
   text: 'full',
   search: {
     kind: 'hybrid',
@@ -75,7 +75,7 @@ export const RECALL_DEFAULTS: RecallSettings = {
     rrfK: 60,
   },
   reranker: { kind: 'on', model: MINILM_L6, depth: 40, textChars: 1500 },
-};
+} satisfies RecallSettings;
 
 /** The text of `memory` that `text` names. */
 export function indexedText(

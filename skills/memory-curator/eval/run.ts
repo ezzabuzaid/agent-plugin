@@ -18,9 +18,15 @@ import { parseArgs } from 'node:util';
 import type { Configuration } from '@littlebit/search-space';
 import { defaultRng } from '@zukhruf/random';
 
+import type { Memory } from '../memory/domain.ts';
 import { MODEL_CACHE_DIR } from '../memory/model-cache.ts';
-import { Retriever } from '../memory/retrieval/retriever.ts';
-import type { RecallSettings } from '../memory/retrieval/settings.ts';
+import { MemoryIndex } from '../memory/retrieval/memory-index.ts';
+import { RecallSearch } from '../memory/retrieval/recall-search.ts';
+import type {
+  DenseSettings,
+  IndexedText,
+  RecallSettings,
+} from '../memory/retrieval/settings.ts';
 import { corpusId, frozenMemories, paths, readQueries } from './data.ts';
 import { type RecallValues, recallSettings, recallSpace } from './space.ts';
 
@@ -124,16 +130,46 @@ function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
   );
 }
 
-// One vector cache for each indexed text, embedder and chunking, so cells that share them share
-// their vectors; the cache keeps one entry for each memory, so another text would overwrite it.
-const denseKey = (settings: RecallSettings) =>
-  settings.search.kind === 'bm25'
-    ? 'none'
-    : hash(
-        'sha256',
-        JSON.stringify({ text: settings.text, dense: settings.search.dense }),
-        'hex',
-      ).slice(0, 16);
+// One index for each indexed text, embedder and chunking, so cells that share them share their
+// vectors; an index holds the memories of its last refresh, so a smoke run keeps its own.
+const denseKey = (text: IndexedText, dense: DenseSettings) =>
+  hash('sha256', JSON.stringify({ text, dense }), 'hex').slice(0, 16);
+
+// The search of a configuration, after its index, if it has one, is refreshed.
+async function recallSearch(
+  settings: RecallSettings,
+  memories: readonly Memory[],
+  smoke: boolean,
+): Promise<{ search: RecallSearch; embedded: number }> {
+  const { search } = settings;
+  if (search.kind === 'bm25')
+    return {
+      search: RecallSearch.over({
+        settings: { ...settings, search },
+        memories,
+        models: MODEL_CACHE_DIR,
+      }),
+      embedded: 0,
+    };
+  const key = denseKey(settings.text, search.dense);
+  const index = await MemoryIndex.create({
+    path: paths.index(smoke ? `smoke-${key}` : key),
+    memories,
+    text: settings.text,
+    dense: search.dense,
+    models: MODEL_CACHE_DIR,
+  });
+  const { embedded } = await index.refresh();
+  return {
+    search: RecallSearch.over({
+      settings: { ...settings, search },
+      memories,
+      models: MODEL_CACHE_DIR,
+      index,
+    }),
+    embedded,
+  };
+}
 
 const median = (values: readonly number[]) => {
   const sorted = values.toSorted((a, b) => a - b);
@@ -157,27 +193,17 @@ console.log(
 
 for (const [position, configuration] of configurations.entries()) {
   const settings = recallSettings(configuration.values);
-  const retriever = new Retriever({
-    memories,
-    settings,
-    models: MODEL_CACHE_DIR,
-    vectors: paths.vectors(denseKey(settings)),
-  });
   const rows: string[] = [];
   const latencies: number[] = [];
   const timing = { corpusMs: 0 };
   const started = performance.now();
   try {
-    for (const [index, query] of queries.entries()) {
+    const { search, embedded } = await recallSearch(settings, memories, smoke);
+    if (embedded > 0) timing.corpusMs = performance.now() - started;
+    for (const query of queries) {
       const before = performance.now();
-      const { ranked, embedded } = await retriever.retrieve({
-        query: query.text,
-        k: TOP,
-        rebuild: false,
-      });
-      const took = performance.now() - before;
-      if (index === 0 && embedded > 0) timing.corpusMs = took;
-      else latencies.push(took);
+      const { ranked } = await search.search(query.text, TOP);
+      latencies.push(performance.now() - before);
       ranked.forEach(({ item, score }, rank) =>
         rows.push(
           `${query._id} Q0 ${corpusId(item)} ${rank + 1} ${score} ${configuration.id.slice(0, 12)}`,

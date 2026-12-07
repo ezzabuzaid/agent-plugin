@@ -127,6 +127,14 @@ export class TransformersEmbeddingModel implements EmbeddingModelV4 {
     return { embeddings, warnings: [] };
   }
 
+  /** The length of each vector the model gives, read from the vector of one probe text. */
+  async dimensions(): Promise<number> {
+    const [vector] = await this.#embed(['dimensions']);
+    if (vector === undefined)
+      throw new RangeError('the model gave no vector for the probe text');
+    return vector.length;
+  }
+
   /** Counts tokens as the model counts them, to cut chunks that fit it. */
   async tokenizer(): Promise<Tokenizer> {
     const { tokenizer } = await this.#extractor();
