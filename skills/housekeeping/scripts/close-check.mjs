@@ -43,7 +43,9 @@
 //                open. A repo directory that no longer exists is open as "repo path not found: <path>", and gh is not
 //                called. "gh not found" (gh is not on PATH) and gh's own error are open: CI was not read, unless the
 //                remote's URL (`git remote get-url <remote>`) is a folder on disk (a path or file://): such a push has
-//                no CI and prints "no CI: <remote> is a local repository (<url>)", not open.
+//                no CI and prints "no CI: <remote> is a local repository (<url>)", not open. When gh fails with the REST
+//                rate limit ("API rate limit exceeded"), the runs come from `gh api graphql` (the commit's check suites,
+//                GraphQL's own quota) for a github.com remote; only a failed GraphQL read is open (#7598).
 //                Scheduled runs: a nightly run on a later head can break on the session's change (R20, #7514). For
 //                each repo (that still exists) and branch pushed, the workflows at its last pushed head
 //                (`git ls-tree` of .github/workflows, each .yml or .yaml whose text has a `cron:` entry, named by its
@@ -52,7 +54,9 @@
 //                name,status,conclusion,url,headSha`, under one line `<repo> <branch>: scheduled workflows since
 //                <time>`: a run that is not completed + success is open, with its head; a workflow with no run yet is
 //                CHECK "<name>: no scheduled run since the push (cron <expressions>)". gh's failure is open as for a
-//                pushed head, but for a remote on disk, which prints nothing more. A head whose workflows git cannot
+//                pushed head, but for a remote on disk, which prints nothing more. On the REST rate limit, the runs
+//                come from `gh api graphql`: the check suites of the branch's newest 30 commits whose run has event
+//                schedule, the workflow's file and a start since the push (#7601). A head whose workflows git cannot
 //                list is open; a repo with no scheduled workflow prints nothing.
 //                Coverage, from the ledger's own record (lib/session.mjs sessionLedger): the ledger records every
 //                commit and push of a session that began after ~/.claude/ledger/installed-at (one ISO 8601 UTC line
