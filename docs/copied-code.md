@@ -2,17 +2,19 @@
 
 Each entry is a piece of knowledge that two places hold as copies. Mirror each fix to the parts that an entry calls the same, in every copy, and name every copy's file in the commit message.
 
-google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-12-02. agent-backlog, which holds the source of C4, C5, M4 and M5, moved on 2026-12-04 to its own repo, [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog) (`apps/cli`), whose `docs/copied-code.md` holds the same entries: a fix to one of them lands in both repos.
+google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-12-02. agent-backlog, which holds the source of C4, C5 and M4, moved on 2026-12-04 to its own repo, [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog) (`apps/cli`), whose `docs/copied-code.md` holds the same entries: a fix to one of them lands in both repos.
 
-## C4: the OpenRouter embedding model and the keywords-only warning of a search
+## C4: the keywords-only warning of a search
 
-Source: agent-backlog `packages/search/src/openrouter-embedding-model.ts` and agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `tools/google-tasks/src/search/openrouter-embedding-model.ts` and `tools/google-tasks/src/search/keywords-only-warning.ts`.
+Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `tools/google-tasks/src/search/keywords-only-warning.ts`.
 
-The same parts: `openRouterApiKey` (`OPENROUTER_API_KEY`; else on macOS the Keychain item of service `openrouter` and account `agent-backlog`, exit 44 of `security` meaning not set; else on Linux the systemd credential `openrouter.agent-backlog` by the Linux read rule of a secret, entry S1) and the stores and commands that `OpenRouterKeyMissingError` names, `openRouterEmbeddingModel` (Qwen3-Embedding-8B on DeepInfra alone at 1024 dimensions, requests of at most 72,000 characters, a refused request halved), and `KeywordsOnlyWarning`. The different parts: the import of `EMBEDDING_DIMENSIONS`, the command that `OpenRouterKeyMissingError` names (`--similar` in agent-backlog, `similar` in the copy), and the `code` of the warning (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
+The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
+
+`tools/google-tasks/src/search/openrouter-embedding-model.ts` is no longer a copy: agent-backlog c8bb28c moved `--similar` to a llama.cpp server and deleted its OpenRouter model and key reader.
 
 ## S1: the Linux read rule of a secret
 
-The credential name is `<service>.<account>` (the Keychain's pair). 1) If `CREDENTIALS_DIRECTORY` is set and `<dir>/<name>` exists, its content is the value. 2) Else read `~/.config/credstore.encrypted/<name>` (missing means not set) and pipe its bytes on stdin to `systemd-creds --user decrypt --name=<name> - -`; its stdout is the value. Never a secret in argv; every other error propagates. Four copies hold this rule: `hooks/shell-guard/agent-shell.zsh` (the Nx cache credentials, rule 2 only, since no service sources it), `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey`, agent-backlog `packages/search/src/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s Linux token store. The shared secret package that would hold it once is #6350, deferred by Ezz. Until then mirror every fix of the rule in all four copies and name each copy's file in the commit message.
+The credential name is `<service>.<account>` (the Keychain's pair). 1) If `CREDENTIALS_DIRECTORY` is set and `<dir>/<name>` exists, its content is the value. 2) Else read `~/.config/credstore.encrypted/<name>` (missing means not set) and pipe its bytes on stdin to `systemd-creds --user decrypt --name=<name> - -`; its stdout is the value. Never a secret in argv; every other error propagates. Three copies hold this rule: `hooks/shell-guard/agent-shell.zsh` (the Nx cache credentials, rule 2 only, since no service sources it), `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s Linux token store (agent-backlog's copy left with its OpenRouter model in c8bb28c). The shared secret package that would hold it once is #6350, deferred by Ezz. Until then mirror every fix of the rule in all three copies and name each copy's file in the commit message.
 
 ## C5: the query side of a Qwen3 search
 
@@ -20,13 +22,11 @@ agent-backlog `packages/search/src/backlog-search.ts` and `tools/google-tasks/sr
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
 
-## M4: the stand-in for Qwen3-Embedding on OpenRouter
+## M4: the stand-in for the embedding model
 
-agent-backlog `packages/search/src/backlog-search.test.ts` and `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. This entry moves with C4.
+agent-backlog `packages/search/src/backlog-search.test.ts` and `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
 
-## M5: the OpenRouter embeddings endpoint and the routing tests of the model
-
-agent-backlog `packages/search/src/openrouter-embedding-model.test.ts` and `tools/google-tasks/src/search/openrouter-embedding-model.test.ts`: `openRouterEmbeddings()`, `boundedEmbeddings(limit)` and `indexWaitingForVectors`, through `Msw` of `@zukhruf/testing/msw`. The tests of `openRouterApiKey` (`fakeProgram`, `withFakes`, `fakeSystemdCreds`) are the same in both. These tests need `@zukhruf/testing` with #6881, because the test runner of `@zukhruf/nx` runs them at the same time. The test of a task or item longer than every provider reads the `<name>_embeddings` and `<name>_passage_texts` tables of the vectorizer, the names since elt 0.13.32 (before: `<name>_chunk_vectors` and `<name>_chunk_texts`).
+M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended: agent-backlog deleted its copy with its OpenRouter model in c8bb28c, and `tools/google-tasks/src/search/openrouter-embedding-model.test.ts` stays here with no copy.
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
