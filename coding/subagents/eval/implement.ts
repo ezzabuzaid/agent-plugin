@@ -111,7 +111,7 @@ const fixtures = (await readJsonl<Fixture>(config.key)).filter(
 );
 
 const REFUSAL =
-  /failed to evaluate; denying by default|only reads git \(refused|never writes Claude Code’s own|writes only the paths in the brief|against the brief's `Touch only|report is not ready to hand back/;
+  /failed to evaluate; denying by default|only reads git \(refused|never writes Claude Code’s own|writes only the paths in `Touch only|cannot place .* against `Touch only|report is not ready to hand back/;
 
 // The tools hooks.json's PreToolUse matcher names.
 const HOOKED_TOOLS = new Set([
