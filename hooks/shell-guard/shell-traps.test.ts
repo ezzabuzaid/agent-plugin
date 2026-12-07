@@ -422,6 +422,28 @@ test('allows sed -i with an attached suffix, sed without -i, and sed on another 
   assertAllowed(`find . -name sed -i 's/a/b/'`);
 });
 
+// #7492: the rule reads the calls of the parse tree, so sed counts wherever the tree runs
+// it: through xargs, fd or a find -exec past a wrapper, by its path, quoted, and in a
+// script that a shell reads from a heredoc or a pipe.
+void test.each(
+  [
+    ['xargs', `ls *.md | xargs -n1 sed -i 's/a/b/'`],
+    ['fd', `fd -e md -x sed -i 's/a/b/'`],
+    [
+      'a find -exec past a wrapper',
+      `find . -execdir sudo sed -i 's/a/b/' {} +`,
+    ],
+    ['its path', `/usr/bin/sed -i 's/a/b/' f`],
+    ['a quoted name', `'sed' -i 's/a/b/' f`],
+    ['a heredoc fed to a shell', `bash <<'EOF'\nsed -i 's/a/b/' f\nEOF`],
+    ['a script piped into a shell', `echo "sed -i 's/a/b/' f" | sh`],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies sed -i wherever the parse tree runs it: ${shape}`, () => {
+      assertDenied(command, new RegExp(RegExp.escape(SED_IN_PLACE)));
+    }),
+);
+
 // #7217: nx starts a test runner in its own process group, so a KILL from
 // timeout leaves it running (reproduced 2026-12-04); a TERM reaches it. Only nx
 // is proven, so a plain npm or npx call is left alone.

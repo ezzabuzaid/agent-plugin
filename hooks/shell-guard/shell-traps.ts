@@ -291,91 +291,42 @@ function pipestatus(command: string, dialect: Dialect): string | null {
   return null;
 }
 
-function segmentStart(
-  text: string,
-  { at, edges }: Contexts,
-  i: number,
-): number {
-  let j = i;
-  while (j > 0) {
-    if (at[j - 1] === 'unquoted' && /[;|&\n(]/.test(text[j - 1]!)) break;
-    if (edges.has(j - 1) && text[j - 1] === '(') break;
-    j -= 1;
-  }
-  return j;
-}
-
-function segmentEnd(text: string, { at, edges }: Contexts, i: number): number {
-  let j = i;
-  while (j < text.length) {
-    if (at[j] === 'unquoted' && /[;|&\n)]/.test(text[j]!)) break;
-    if (edges.has(j) && text[j] === ')') break;
-    j += 1;
-  }
-  return j;
-}
-
 // One rule on every OS (Ezz, 2026-12-06, #7382): only a suffix attached to -i reads the
-// same in GNU and BSD sed. A wrapper may run sed locally; `ssh host sed` runs it elsewhere.
-const SED_WRAPPERS = new Set([
-  'sudo',
-  'env',
-  'command',
-  'time',
-  'nice',
-  'exec',
-  'xargs',
-  'find',
-  'fd',
-  'gtimeout',
-  'timeout',
-  'caffeinate',
-  'nohup',
-]);
-const SHELL_KEYWORDS = /^(?:if|then|else|elif|do|while|until|!|\{|\(|time)$/;
-const sedWords = (segment: string) =>
-  segment.match(/(?:[^\s"'\\]+|'[^']*'|"([^"\\]|\\.)*"|\\.)+/g) ?? [];
+// same in GNU and BSD sed. The walk drops the wrappers that run sed here (sudo, env,
+// timeout…); xargs and fd run it with their own operands, and find runs it after -exec,
+// -execdir or -ok. `ssh host sed` runs it elsewhere.
+const SED_IN_PLACE =
+  "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
+const FIND_RUNS = new Set(['-exec', '-execdir', '-ok']);
+const isSed = (word: CallWord) => /^(?:\/usr\/bin\/)?sed$/.test(word.text);
 
-function sedInPlace(command: string): string | null {
-  if (!/\bsed\b/.test(command) || !/-[A-Za-z]*i|--in-place/.test(command))
-    return null;
-  const { text } = parseHeredocs(command);
-  const ctx = contexts(text);
-  const reason =
-    "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
-  for (const match of text.matchAll(
-    /(?:^|[^\w./-])((?:\/usr\/bin\/)?sed)(?=\s)/g,
-  )) {
-    const i = match.index + match[0].length - match[1]!.length;
-    if (ctx.at[i] !== 'unquoted') continue;
-    const before = sedWords(text.slice(segmentStart(text, ctx, i), i)).filter(
-      (word) => !SHELL_KEYWORDS.test(word) && !/^[A-Za-z_]\w*=/.test(word),
-    );
-    if (before.length > 0 && !SED_WRAPPERS.has(before[0]!.split('/').at(-1)!))
-      continue;
-    if (
-      before[0] === 'find' &&
-      !before.some(
-        (word) => word === '-exec' || word === '-execdir' || word === '-ok',
-      )
-    )
-      continue;
-    const words = sedWords(
-      text.slice(i + match[1]!.length, segmentEnd(text, ctx, i)),
-    );
-    for (let k = 0; k < words.length; k += 1) {
-      const word = words[k]!;
-      if (word === '-e' || word === '-f') {
-        k += 1;
-        continue;
-      }
-      if (word.startsWith('--in-place')) return reason;
-      if (!word.startsWith('-')) break;
-      // -i'' is -i: zsh drops the empty quotes
-      if (/^-[A-Za-dg-z]*i(?:''|"")*$/.test(word)) return reason;
-    }
+// Where sed stands in a call's words, or -1 when the call does not run it.
+function sedAt(words: readonly CallWord[]): number {
+  const name = words[0]?.text.split('/').at(-1);
+  if (name === 'xargs' || name === 'fd') return words.findIndex(isSed);
+  if (name === 'find') {
+    const run = words.findIndex((word) => FIND_RUNS.has(word.text));
+    return run === -1
+      ? -1
+      : words.findIndex((word, i) => i > run && isSed(word));
   }
-  return null;
+  return words[0] !== undefined && isSed(words[0]) ? 0 : -1;
+}
+
+function sedInPlace(call: Call): string | undefined {
+  const at = sedAt(call.words);
+  if (at === -1) return undefined;
+  for (let k = at + 1; k < call.words.length; k += 1) {
+    const word = call.words[k]!.text;
+    if (word === '-e' || word === '-f') {
+      k += 1;
+      continue;
+    }
+    if (word.startsWith('--in-place')) return SED_IN_PLACE;
+    if (!word.startsWith('-')) return undefined;
+    if (/^-[A-Za-dg-z]*i$/.test(word)) return SED_IN_PLACE;
+  }
+  return undefined;
 }
 
 // The wrapper sets NO_BARE_GLOB_QUAL and NO_EXTENDED_GLOB, so a qualifier is plain
@@ -1973,7 +1924,6 @@ function trap(
     ...(dialect === 'zsh' ? [modifiedVariable, reservedAssignment] : []),
     backtick,
     ...(dialect === 'sh' ? [] : [(text: string) => pipestatus(text, dialect)]),
-    sedInPlace,
     ...(shell === 'agent-zsh' ? [bareQualifier] : []),
     pgrepWatcher,
     killByPattern,
@@ -2031,7 +1981,12 @@ export function shellTrap({
   cwd,
   dialect,
 }: ShellCommand): string | null {
-  const walked = walkCommands(command, dialect, cwd, closeCheckFiltered);
+  const walked = walkCommands(
+    command,
+    dialect,
+    cwd,
+    (call) => sedInPlace(call) ?? closeCheckFiltered(call),
+  );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
   if (walked.kind === 'stopped') return walked.value;
   return trap(command, tool, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
