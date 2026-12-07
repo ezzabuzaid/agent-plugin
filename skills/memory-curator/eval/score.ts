@@ -1,0 +1,308 @@
+/**
+ * score.ts — scores every run file, chooses on dev, tests the choice once, and writes the report.
+ *
+ *   npx nx run memory-curator:eval-score
+ *
+ * nDCG@10 is the main score (MTEB's main_score), its gain the TREC DL grade (0–3). MRR@10 and
+ * Recall@10 count a memory as relevant at grade 2 or more (TREC DL's passage binarization). A
+ * query with no memory graded 1 or more drops out, as MTEB's _filter_queries_without_positives
+ * drops it. The decision rule (Ezz, 2026-12-04): the best configuration on the dev queries is
+ * compared on the test queries, once, with recall as it ships and with the runner-up, by a paired
+ * bootstrap; a configuration replaces recall's settings only when the verdict is "better". The
+ * edge check (tuning-search §2) names each numeric level of the choice that ends its range.
+ */
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import {
+  Bootstrap,
+  PairedBootstrap,
+  Recall,
+  RunLog,
+  RunPair,
+  type Sample,
+  SampleAveraged,
+  ScorerSet,
+} from '@zukhruf/evals';
+import {
+  NormalizedDcg,
+  QrelsCase,
+  RankedMatches,
+  RankingComparer,
+  ReciprocalRank,
+} from '@zukhruf/evals/ranking';
+import {
+  HtmlRenderer,
+  MarkdownRenderer,
+  Page,
+  type Score,
+  Summary,
+  TestScores,
+  Verdicts,
+} from '@zukhruf/evals/report';
+import { defaultRng } from '@zukhruf/random';
+import { Linear, PercentileInterval } from '@zukhruf/statistics';
+
+import { type Split, paths, readQrels, readQueries, readRun } from './data.ts';
+import { recallSpace } from './space.ts';
+
+type Ranked = { id: string; score: number }[];
+
+const graded = new ScorerSet(
+  {
+    'nDCG@10': new SampleAveraged(new NormalizedDcg({ k: 10 }), {
+      whenEmpty: 0,
+    }),
+  },
+  { comparer: new RankingComparer() },
+);
+const binary = new ScorerSet(
+  {
+    'MRR@10': new SampleAveraged(new ReciprocalRank({ k: 10 }), {
+      whenEmpty: 0,
+    }),
+    'Recall@10': new SampleAveraged(new Recall(new RankedMatches({ k: 10 })), {
+      whenEmpty: 0,
+    }),
+  },
+  { comparer: new RankingComparer() },
+);
+const scores: Score[] = [
+  { name: 'nDCG@10', higherIsBetter: true },
+  { name: 'MRR@10', higherIsBetter: true },
+  { name: 'Recall@10', higherIsBetter: true },
+];
+
+const queries = readQueries();
+const qrels = { dev: readQrels('dev'), test: readQrels('test') };
+const runIds = readdirSync(paths.runs)
+  .filter((file) => file.endsWith('.trec'))
+  .map((file) => file.replace(/\.trec$/, ''));
+
+const costOf = (id: string): Record<string, unknown> => {
+  if (!existsSync(paths.cost(id))) return {};
+  const value: unknown = JSON.parse(readFileSync(paths.cost(id), 'utf8'));
+  return typeof value === 'object' && value !== null
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+};
+
+// One RunLog for each configuration and split: a sample for each query that keeps a positive.
+function logOf(id: string, split: Split): RunLog<Ranked, QrelsCase> {
+  const run = readRun(id);
+  const latency = Number(costOf(id).queryMedianMs ?? 0);
+  const samples: Sample<Ranked, QrelsCase>[] = [];
+  for (const query of queries) {
+    if (query.metadata.split !== split) continue;
+    const grades = qrels[split].get(query._id);
+    const positive = new Map(
+      [...(grades ?? [])].filter(([, grade]) => grade >= 1),
+    );
+    if (positive.size === 0) continue;
+    const relevant = new Map(
+      [...positive]
+        .filter(([, grade]) => grade >= 2)
+        .map(([document]) => [document, 1]),
+    );
+    const answer = run.get(query._id) ?? [];
+    const graph = new QrelsCase({ expected: positive, weight: 1 });
+    const ratios = new Map([
+      ...graded.score(answer, graph).ratios,
+      ...binary.score(answer, new QrelsCase({ expected: relevant, weight: 1 }))
+        .ratios,
+    ]);
+    samples.push({
+      test: query._id,
+      epoch: 0,
+      weight: 1,
+      case: graph,
+      scorecard: { ratios },
+      metadata: { split },
+      latencyMs: latency,
+      call: { replayed: false, usage: undefined, responseModel: undefined },
+      outcome: 'answered',
+      answer,
+    });
+  }
+  return new RunLog(
+    {
+      id,
+      label: id.slice(0, 12),
+      requestModel: undefined,
+      createdAt: new Date(),
+    },
+    samples,
+  );
+}
+
+const draws = () => {
+  const generator = defaultRng(31957);
+  return {
+    nResamples: 2000,
+    randomIndex: (n: number) => generator.integers(0, n, 1)[0] ?? Number.NaN,
+    interval: new PercentileInterval({
+      low: 0.025,
+      high: 0.975,
+      method: new Linear(),
+    }),
+  };
+};
+
+// Recall as it ships: RECALL_DEFAULTS, as a configuration of the space.
+const shipped = [...recallSpace].find(
+  ({ values }) =>
+    values.text === 'full' &&
+    values.search === 'hybrid' &&
+    values.embedder === 'bge-small-en-v1.5:q8:512' &&
+    values.chunking === 'off' &&
+    values.bm25 === '1.5/0.75' &&
+    values.rrfK === 60 &&
+    values.reranker === 'ms-marco-MiniLM-L-6-v2' &&
+    values.depth === 40 &&
+    values.textChars === 1500,
+);
+if (shipped === undefined)
+  throw new Error(
+    "recall's shipped settings are not a configuration of the space",
+  );
+
+const total = (log: RunLog<Ranked, QrelsCase>, name: string) =>
+  log.run().total(name).value;
+const scored = runIds.map((id) => {
+  const dev = logOf(id, 'dev');
+  const test = logOf(id, 'test');
+  const cost = costOf(id);
+  if (typeof cost.values !== 'object' || cost.values === null)
+    throw new Error(`costs/${id}.json holds no values: run it again`);
+  return {
+    id,
+    dev,
+    test,
+    values: Object.fromEntries(Object.entries(cost.values)),
+    cost,
+  };
+});
+const ranked = scored.toSorted(
+  (a, b) => total(b.dev, 'nDCG@10') - total(a.dev, 'nDCG@10'),
+);
+const [chosen, runnerUp] = ranked;
+if (chosen === undefined) throw new Error('no run file to score');
+
+const testRun = (id: string) => {
+  const cell = scored.find((candidate) => candidate.id === id);
+  if (cell === undefined)
+    throw new Error(`no run file for configuration ${id}: run it first`);
+  return cell.test.run();
+};
+const verdict = (baseline: string, change: string) =>
+  new PairedBootstrap(draws()).verdict(
+    testRun(baseline),
+    testRun(change),
+    'nDCG@10',
+    { higherIsBetter: true },
+  );
+
+// The edge check: a numeric value of the choice that is the first or the last of the values the
+// scored configurations ran for its factor. A factor run at one value has no range to end.
+function edges(values: Record<string, unknown>): string[] {
+  return Object.entries(values).flatMap(([name, value]) => {
+    if (typeof value !== 'number') return [];
+    const ran = [...new Set(scored.map((cell) => cell.values[name]))].filter(
+      (level): level is number => typeof level === 'number',
+    );
+    if (ran.length < 2) return [];
+    const sorted = ran.toSorted((a, b) => a - b);
+    return value === sorted[0] || value === sorted.at(-1)
+      ? [
+          `${name} = ${value} ends the range run (${sorted.join(', ')}): try the next level past it`,
+        ]
+      : [];
+  });
+}
+
+const format = (value: number) => value.toFixed(3);
+const vsShipped =
+  chosen.id === shipped.id ? undefined : verdict(shipped.id, chosen.id);
+const vsRunnerUp =
+  runnerUp === undefined ? undefined : verdict(runnerUp.id, chosen.id);
+function verdictLine(
+  label: string,
+  v: ReturnType<typeof verdict> | undefined,
+): string {
+  if (v === undefined) return `- ${label}: not tested`;
+  if (v.result === 'untested')
+    return `- ${label}: untested (${v.tests} queries)`;
+  return `- ${label}: **${v.result}**, Δ nDCG@10 ${format(v.difference.observed)} [${format(v.difference.low)}, ${format(v.difference.high)}], p = ${v.p.toFixed(3)}; ${v.improvements} better, ${v.regressions} worse, ${v.ties} tied of ${v.tests}`;
+}
+
+const table = [
+  '| configuration | values | dev nDCG@10 | test nDCG@10 | test MRR@10 | test Recall@10 | query ms |',
+  '|---|---|---|---|---|---|---|',
+  ...ranked.map(
+    (cell) =>
+      `| ${cell.id.slice(0, 12)}${cell.id === shipped.id ? ' (shipped)' : ''} | ${JSON.stringify(cell.values)} | ${format(total(cell.dev, 'nDCG@10'))} | ${format(total(cell.test, 'nDCG@10'))} | ${format(total(cell.test, 'MRR@10'))} | ${format(total(cell.test, 'Recall@10'))} | ${String(cell.cost.queryMedianMs ?? '—')} |`,
+  ),
+];
+function decide(choiceId: string, shippedId: string): string {
+  if (choiceId === shippedId) return 'keep the shipped settings';
+  if (vsShipped?.result === 'better')
+    return `switch to ${choiceId.slice(0, 12)}`;
+  return 'keep the shipped settings (no verdict of "better")';
+}
+const summary = [
+  `# recall settings: ${decide(chosen.id, shipped.id)}`,
+  '',
+  `Chosen on dev: ${chosen.id.slice(0, 12)} ${JSON.stringify(chosen.values)}.`,
+  verdictLine('test, against recall as it ships', vsShipped),
+  verdictLine('test, against the runner-up', vsRunnerUp),
+  '',
+  ...edges(chosen.values).map((line) => `- edge: ${line}`),
+  '',
+  `${ranked.length} configurations; dev ${chosen.dev.samples.length} and test ${chosen.test.samples.length} queries with a positive; qrels: UMBRELA (qrel_zeroshot_bing) by Claude Sonnet 5.5, TREC DL 0–3, depth-10 pool.`,
+  '',
+  ...table,
+];
+
+const shippedCell = scored.find((cell) => cell.id === shipped.id);
+// Recall as it ships is reported beside the choice only when the choice is another configuration.
+const shippedBesideChoice =
+  shippedCell === undefined || shippedCell.id === chosen.id
+    ? undefined
+    : shippedCell;
+const page = new Page(`recall settings · chosen ${chosen.id.slice(0, 12)}`, [
+  new Summary(chosen.test, {
+    scores,
+    slices: [],
+    bootstrap: new Bootstrap(draws()),
+  }),
+  ...(shippedBesideChoice === undefined
+    ? []
+    : [
+        new Summary(shippedBesideChoice.test, {
+          scores,
+          slices: [],
+          bootstrap: new Bootstrap(draws()),
+        }),
+        new Verdicts(new RunPair(shippedBesideChoice.test, chosen.test), {
+          scores,
+          primary: 'nDCG@10',
+          bootstrap: new PairedBootstrap(draws()),
+        }),
+        new TestScores(new RunPair(shippedBesideChoice.test, chosen.test), {
+          score: 'nDCG@10',
+        }),
+      ]),
+]);
+
+await mkdir(paths.results, { recursive: true });
+await writeFile(join(paths.results, 'summary.md'), summary.join('\n') + '\n');
+await writeFile(
+  join(paths.results, 'report.html'),
+  new HtmlRenderer().render(page),
+);
+await writeFile(
+  join(paths.results, 'report.md'),
+  new MarkdownRenderer().render(page),
+);
+console.log(summary.join('\n'));

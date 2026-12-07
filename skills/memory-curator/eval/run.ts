@@ -1,0 +1,218 @@
+/**
+ * run.ts — runs configurations of the recall space and writes one TREC run file for each.
+ *
+ *   npx nx run memory-curator:eval-run -- --slice           the 12 cells of the first decision
+ *   npx nx run memory-curator:eval-run -- --smoke           every level of every factor, once
+ *   npx nx run memory-curator:eval-run -- --sample 20 --seed 31957
+ *   npx nx run memory-curator:eval-run -- --ids <id>,<id>
+ *
+ * Each query returns its top 10, the depth of nDCG@10 and of a TREC DL pool, into a TREC run file
+ * and a cost file. A smoke run only proves that each level runs: it asks three queries over the
+ * first 100 memories and writes smoke/<id>.json, never a run file the judge or the score reads.
+ */
+import { hash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import type { Configuration } from '@littlebit/search-space';
+import { defaultRng } from '@zukhruf/random';
+
+import { MODEL_CACHE_DIR } from '../memory/model-cache.ts';
+import { Retriever } from '../memory/retrieval/retriever.ts';
+import type { RecallSettings } from '../memory/retrieval/settings.ts';
+import { corpusId, frozenMemories, paths, readQueries } from './data.ts';
+import { type RecallValues, recallSettings, recallSpace } from './space.ts';
+
+type RecallConfiguration = Configuration<typeof recallSpace.factors>;
+
+const TOP = 10;
+const SMOKE_QUERIES = 3;
+const SMOKE_MEMORIES = 100;
+
+// The 12 cells of the first decision: three embedders × reranker off or on × chunking off or on,
+// everything else as recall ships (agent-plugin #7435).
+const sliceEmbedders = new Map([
+  ['bge-small-en-v1.5:q8:512', '510/128'],
+  ['embeddinggemma-2:q4:2048', '512/128'],
+  ['qwen3-embedding-0.6b:q8:2048', '512/128'],
+]);
+const inSlice = (values: RecallValues) =>
+  values.text === 'full' &&
+  values.search === 'hybrid' &&
+  values.bm25 === '1.5/0.75' &&
+  values.rrfK === 60 &&
+  sliceEmbedders.has(values.embedder) &&
+  (values.chunking === 'off' ||
+    values.chunking === sliceEmbedders.get(values.embedder)) &&
+  (values.reranker === 'off' ||
+    (values.reranker === 'ms-marco-MiniLM-L-6-v2' &&
+      values.depth === 40 &&
+      values.textChars === 1500));
+
+// The fewest configurations, in grid order, that use each level of each factor at least once.
+function smokeCover(): RecallConfiguration[] {
+  const pairs = (values: RecallValues) =>
+    Object.entries(values).map(
+      ([factor, value]) => `${factor}=${String(value)}`,
+    );
+  const all = new Set<string>();
+  const walk = (factors: object) => {
+    for (const [name, levels] of Object.entries(factors)) {
+      if (!Array.isArray(levels)) continue;
+      for (const level of levels) {
+        if (typeof level !== 'object' || level === null || !('value' in level))
+          continue;
+        all.add(`${name}=${String(level.value)}`);
+        if (
+          'factors' in level &&
+          typeof level.factors === 'object' &&
+          level.factors !== null
+        )
+          walk(level.factors);
+      }
+    }
+  };
+  walk(recallSpace.factors);
+  const chosen: RecallConfiguration[] = [];
+  const covered = new Set<string>();
+  for (const configuration of recallSpace) {
+    if (covered.size === all.size) break;
+    const fresh = pairs(configuration.values).filter(
+      (pair) => !covered.has(pair),
+    );
+    if (fresh.length === 0) continue;
+    chosen.push(configuration);
+    for (const pair of fresh) covered.add(pair);
+  }
+  return chosen;
+}
+
+function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
+  const { values } = parseArgs({
+    options: {
+      slice: { type: 'boolean' },
+      smoke: { type: 'boolean' },
+      sample: { type: 'string' },
+      seed: { type: 'string' },
+      ids: { type: 'string' },
+    },
+  });
+  if (values.slice)
+    return {
+      configurations: [...recallSpace].filter((c) => inSlice(c.values)),
+      smoke: false,
+    };
+  if (values.smoke) return { configurations: smokeCover(), smoke: true };
+  if (values.sample !== undefined)
+    return {
+      configurations: recallSpace.sample(
+        Number(values.sample),
+        defaultRng(Number(values.seed ?? 31957)),
+      ),
+      smoke: false,
+    };
+  if (values.ids !== undefined) {
+    const wanted = new Set(values.ids.split(','));
+    return {
+      configurations: [...recallSpace].filter((c) => wanted.has(c.id)),
+      smoke: false,
+    };
+  }
+  throw new Error(
+    'name the configurations: --slice, --smoke, --sample <n> [--seed <s>] or --ids <id>,…',
+  );
+}
+
+// One vector cache for each indexed text, embedder and chunking, so cells that share them share
+// their vectors; the cache keeps one entry for each memory, so another text would overwrite it.
+const denseKey = (settings: RecallSettings) =>
+  settings.search.kind === 'bm25'
+    ? 'none'
+    : hash(
+        'sha256',
+        JSON.stringify({ text: settings.text, dense: settings.search.dense }),
+        'hex',
+      ).slice(0, 16);
+
+const median = (values: readonly number[]) => {
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+};
+
+async function writeJson(file: string, value: unknown) {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+const { configurations, smoke } = select();
+const memories = (await frozenMemories()).slice(
+  0,
+  smoke ? SMOKE_MEMORIES : undefined,
+);
+const queries = readQueries().slice(0, smoke ? SMOKE_QUERIES : undefined);
+console.log(
+  `${configurations.length} configurations × ${queries.length} queries over ${memories.length} memories`,
+);
+
+for (const [position, configuration] of configurations.entries()) {
+  const settings = recallSettings(configuration.values);
+  const retriever = new Retriever({
+    memories,
+    settings,
+    models: MODEL_CACHE_DIR,
+    vectors: paths.vectors(denseKey(settings)),
+  });
+  const rows: string[] = [];
+  const latencies: number[] = [];
+  const timing = { corpusMs: 0 };
+  const started = performance.now();
+  try {
+    for (const [index, query] of queries.entries()) {
+      const before = performance.now();
+      const { ranked, embedded } = await retriever.retrieve({
+        query: query.text,
+        k: TOP,
+        rebuild: false,
+      });
+      const took = performance.now() - before;
+      if (index === 0 && embedded > 0) timing.corpusMs = took;
+      else latencies.push(took);
+      ranked.forEach(({ item, score }, rank) =>
+        rows.push(
+          `${query._id} Q0 ${corpusId(item)} ${rank + 1} ${score} ${configuration.id.slice(0, 12)}`,
+        ),
+      );
+    }
+  } catch (error) {
+    console.error(
+      `FAILED ${configuration.id} ${JSON.stringify(configuration.values)}: ${String(error)}`,
+    );
+    await writeJson(
+      smoke ? paths.smoke(configuration.id) : paths.cost(configuration.id),
+      { values: configuration.values, failed: String(error) },
+    );
+    continue;
+  }
+  if (smoke) {
+    await writeJson(paths.smoke(configuration.id), {
+      values: configuration.values,
+      totalMs: Math.round(performance.now() - started),
+    });
+  } else {
+    await mkdir(dirname(paths.run(configuration.id)), { recursive: true });
+    await writeFile(paths.run(configuration.id), rows.join('\n') + '\n');
+    await writeJson(paths.cost(configuration.id), {
+      values: configuration.values,
+      queries: queries.length,
+      corpusEmbedMs: Math.round(timing.corpusMs),
+      queryMedianMs: Math.round(median(latencies)),
+      totalMs: Math.round(performance.now() - started),
+      // The peak of the whole process so far: one cell's own peak only for a run of one --ids.
+      processPeakRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
+    });
+  }
+  console.log(
+    `${position + 1}/${configurations.length} ${configuration.id.slice(0, 12)} ${JSON.stringify(configuration.values)}`,
+  );
+}

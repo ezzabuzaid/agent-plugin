@@ -3,5 +3,47 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "skills/memory-curator",
   "projectType": "application",
-  "tags": ["scope:tools"]
+  "tags": ["scope:tools"],
+  "targets": {
+    "eval-print": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node eval/print.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "eval-freeze": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node eval/freeze.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "eval-run": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node eval/run.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "eval-judge": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node eval/judge.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "eval-score": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node eval/score.ts",
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
 }

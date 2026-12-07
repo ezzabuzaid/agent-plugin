@@ -3,14 +3,12 @@ import type { CAC } from 'cac';
 
 import { loadProjects } from '../projects.ts';
 import { RecallPresenter } from '../reporting/recall-presenter.ts';
-import { TransformersEmbedder } from '../retrieval/embedder.ts';
+import { Retriever } from '../retrieval/retriever.ts';
 import {
-  CrossEncoderReranker,
-  NoOpReranker,
-  type Reranker,
-} from '../retrieval/reranker.ts';
-import { HybridRetriever } from '../retrieval/retriever.ts';
-import { VectorCache } from '../retrieval/vector-cache.ts';
+  RECALL_DEFAULTS,
+  type RecallSettings,
+  type RerankerSettings,
+} from '../retrieval/settings.ts';
 import {
   type CommandContext,
   type GlobalCliOptions,
@@ -71,24 +69,25 @@ export class RecallCommand implements MemoryCommand {
     }
     log(`Loaded ${memories.length} memories from ${projects.length} projects.`);
 
-    const embedder = new TransformersEmbedder({
-      cacheDir: ctx.cache.transformers,
-    });
-    const reranker: Reranker = opts.rerank
-      ? new CrossEncoderReranker({ cacheDir: ctx.cache.transformers })
-      : new NoOpReranker();
-    const retriever = new HybridRetriever({
+    const defaults = RECALL_DEFAULTS.reranker;
+    let reranker: RerankerSettings = defaults;
+    if (!opts.rerank) {
+      reranker = { kind: 'off' };
+    } else if (defaults.kind === 'on') {
+      reranker = { ...defaults, depth: Number(opts.candidates) };
+    }
+    const settings: RecallSettings = { ...RECALL_DEFAULTS, reranker };
+    const retriever = new Retriever({
       memories,
-      cache: new VectorCache({ path: ctx.cache.vectors, embedder }),
-      embedder,
-      reranker,
+      settings,
+      models: ctx.cache.transformers,
+      vectors: ctx.cache.vectors,
     });
 
     if (opts.rerank) log('Reranking candidates with the cross-encoder…');
     const result = await retriever.retrieve({
       query: q,
       k: Number(opts.k),
-      candidates: Number(opts.candidates),
       rebuild: Boolean(opts.rebuild),
     });
     log(

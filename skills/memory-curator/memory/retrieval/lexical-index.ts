@@ -1,4 +1,5 @@
 /** lexical-index.ts — in-process BM25 over the corpus (the lexical retrieval arm). */
+import type { Bm25Settings } from './settings.ts';
 
 export class Bm25Index {
   readonly #docs: string[][];
@@ -6,10 +7,12 @@ export class Bm25Index {
   readonly #stats: { tf: Map<string, number>; len: number }[];
   readonly #df = new Map<string, number>();
   readonly #avgdl: number;
-  readonly #k1 = 1.5;
-  readonly #b = 0.75;
+  readonly #k1: number;
+  readonly #b: number;
 
-  constructor(documents: string[]) {
+  constructor(documents: readonly string[], { k1, b }: Bm25Settings) {
+    this.#k1 = k1;
+    this.#b = b;
     this.#docs = documents.map(Bm25Index.tokenize);
     this.#avgdl =
       this.#docs.reduce((a, d) => a + d.length, 0) / (this.#docs.length || 1);
@@ -26,13 +29,12 @@ export class Bm25Index {
     return s.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/g) ?? [];
   }
 
-  /** Indices sorted by descending BM25 relevance to the query. */
-  rank(query: string): number[] {
+  /** Documents by descending BM25 relevance to the query, with their scores. */
+  rank(query: string): { index: number; score: number }[] {
     const q = Bm25Index.tokenize(query);
     return this.#stats
       .map((stats, index) => ({ index, score: this.#score(q, stats) }))
-      .sort((a, b) => b.score - a.score)
-      .map(({ index }) => index);
+      .sort((a, b) => b.score - a.score);
   }
 
   #idf(t: string): number {

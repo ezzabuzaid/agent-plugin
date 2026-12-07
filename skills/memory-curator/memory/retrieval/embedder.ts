@@ -16,7 +16,15 @@ export interface Embedder {
   readonly id: string;
   embedPassages(texts: string[]): Promise<number[][]>;
   embedQuery(query: string): Promise<number[]>;
+  /** Counts tokens as the model counts them, to cut chunks that fit it. */
+  tokenizer(): Promise<TokenCounter>;
 }
+
+/** What counts tokens as an embedding model counts them (@eltjs/chunking's `Tokenizer`). */
+export type TokenCounter = {
+  readonly name: string;
+  count(text: string): number;
+};
 
 /** A model and the input format its card documents. */
 export interface EmbeddingModelSpec {
@@ -137,6 +145,15 @@ export class TransformersEmbedder implements Embedder {
       });
     }
     return vectors;
+  }
+
+  async tokenizer(): Promise<TokenCounter> {
+    const { tokenizer } = await this.#extractor();
+    return {
+      name: this.#spec.model,
+      count: (text) =>
+        tokenizer.encode(text, { add_special_tokens: false }).length,
+    };
   }
 
   async embedQuery(query: string): Promise<number[]> {

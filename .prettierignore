@@ -39,3 +39,5 @@ skills/*
 setup.mjs
 README.md
 .claude-plugin/
+# Vendored byte for byte from castorini/umbrela (eval/umbrela/SOURCE.md).
+skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml

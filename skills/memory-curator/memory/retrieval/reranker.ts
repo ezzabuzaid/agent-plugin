@@ -1,13 +1,11 @@
 /**
- * reranker.ts — Reranker strategy with two implementations.
+ * reranker.ts — the cross-encoder stage of recall.
  *
- *   - CrossEncoderReranker: local ONNX cross-encoder (transformers.js) — the quality stage.
- *   - NoOpReranker: Null Object — returns candidates untouched (their fusion score/order).
- *
- * The Null Object lets the retriever ALWAYS call `reranker.rerank()` with no `if (rerank)`
- * branch; the CLI decides which implementation to inject for `--no-rerank`.
+ * A local ONNX cross-encoder (transformers.js) reads the query with each candidate's text and
+ * scores the pair. Which model, which dtype and how many tokens it reads come from its
+ * CrossEncoderSpec; recall without a reranker is a RerankerSettings of kind 'off', not a class.
  */
-import { mkdir } from 'node:fs/promises';
+import type { CrossEncoderSpec } from './settings.ts';
 
 export interface Scored<T> {
   item: T;
@@ -17,32 +15,11 @@ export interface Scored<T> {
 export interface Candidate<T> {
   item: T;
   text: string;
-  score: number; // upstream fusion score, carried through for the no-op path
-}
-
-export interface Reranker {
-  rerank<T>(
-    query: string,
-    candidates: Candidate<T>[],
-    k: number,
-  ): Promise<Scored<T>[]>;
-}
-
-export class NoOpReranker implements Reranker {
-  async rerank<T>(
-    _query: string,
-    candidates: Candidate<T>[],
-    k: number,
-  ): Promise<Scored<T>[]> {
-    return candidates
-      .slice(0, k)
-      .map((c) => ({ item: c.item, score: c.score }));
-  }
 }
 
 export interface CrossEncoderOptions {
   cacheDir: string;
-  model?: string;
+  spec: CrossEncoderSpec;
   batchSize?: number;
 }
 
@@ -59,15 +36,15 @@ interface CrossEncoderPipeline {
   >;
 }
 
-export class CrossEncoderReranker implements Reranker {
-  readonly #model: string;
+export class CrossEncoderReranker {
+  readonly #spec: CrossEncoderSpec;
   readonly #cacheDir: string;
   readonly #batchSize: number;
   // Loads the library and the model once, only when reranking is requested.
   readonly #pipeline: () => Promise<CrossEncoderPipeline>;
 
   constructor(opts: CrossEncoderOptions) {
-    this.#model = opts.model ?? 'Xenova/ms-marco-MiniLM-L-6-v2';
+    this.#spec = opts.spec;
     this.#cacheDir = opts.cacheDir;
     this.#batchSize = opts.batchSize ?? 16;
     let pipeline: Promise<CrossEncoderPipeline> | undefined;
@@ -85,12 +62,13 @@ export class CrossEncoderReranker implements Reranker {
     const scored: Scored<T>[] = [];
     for (let s = 0; s < candidates.length; s += this.#batchSize) {
       const batch = candidates.slice(s, s + this.#batchSize);
-      const inputs = await tokenizer(
+      const inputs = tokenizer(
         batch.map(() => query),
         {
           text_pair: batch.map((c) => c.text),
           padding: true,
           truncation: true,
+          max_length: this.#spec.maxTokens,
         },
       );
       const { logits } = await model(inputs);
@@ -121,15 +99,14 @@ export class CrossEncoderReranker implements Reranker {
   }
 
   async #load(): Promise<CrossEncoderPipeline> {
-    const { AutoModelForSequenceClassification, AutoTokenizer, env } =
+    const { AutoModelForSequenceClassification, AutoTokenizer } =
       await import('@huggingface/transformers');
-    await mkdir(this.#cacheDir, { recursive: true });
-    env.cacheDir = this.#cacheDir;
-    env.allowLocalModels = true;
+    const options = { cache_dir: this.#cacheDir };
     return {
-      tokenizer: await AutoTokenizer.from_pretrained(this.#model),
+      tokenizer: await AutoTokenizer.from_pretrained(this.#spec.model, options),
       model: await AutoModelForSequenceClassification.from_pretrained(
-        this.#model,
+        this.#spec.model,
+        { ...options, dtype: this.#spec.dtype },
       ),
     };
   }
