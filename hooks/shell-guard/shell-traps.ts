@@ -1900,8 +1900,188 @@ function unreleasedPackage(command: string, cwd: string): string | null {
   return null;
 }
 
-// Monitor streams through grep by design, so the pipe checks are for Bash only. A
-// time-capped Monitor watch of a zukhruf release is allowed (#7258).
+// ---- the close-out check read through a filter -----------------------------------
+//
+// #5874, 2026-12-07: agents read the housekeeping close-out check (close-check.mjs)
+// through grep, head, tail or cut, or sent it to a file, in 227 of 227 runs, so a duty
+// line could be cut before the agent read it; two thirds of Ezz's "double check"
+// challenges after a "done" found a real gap. Ezz chose that a run of the check reaches
+// the agent whole: its stdout goes into no pipe and no file. `2>&1` keeps it on stdout.
+const CLOSE_CHECK = /(?:^|\/)housekeeping\/scripts\/close-check\.mjs$/;
+// The script path as a command word, for commandStarts: unquoted, any folder before it.
+const CLOSE_CHECK_COMMAND = String.raw`[^\s;|&()<>'"\x60]*close-check\.mjs`;
+// node options that take the next word as their value, and options with which node
+// runs no script file (from `node --help`, Node 26). `--test` runs its files.
+const NODE_VALUE_OPTIONS = new Set([
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '-C',
+  '--conditions',
+  '--env-file',
+  '--env-file-if-exists',
+  '--input-type',
+  '--title',
+]);
+const NODE_NO_SCRIPT = new Set([
+  '-e',
+  '--eval',
+  '-p',
+  '--print',
+  '-c',
+  '--check',
+]);
+
+// `words` starts at node: the script node runs, or null.
+function nodeScript(words: string[]): string | null {
+  for (let i = 1; i < words.length; i += 1) {
+    const word = unquote(words[i]!);
+    const redirect = redirection(word);
+    if (redirect) {
+      if (redirect.target) i += 1;
+    } else if (NODE_NO_SCRIPT.has(word)) return null;
+    else if (NODE_VALUE_OPTIONS.has(word)) i += 1;
+    else if (!word.startsWith('-')) return word;
+  }
+  return null;
+}
+
+// Whether a redirection among `words` sends stdout to a file: `>`, `>>`, `>|`, `1>`,
+// `&>`, `&>>`, or `>&` to a name. `2>…` and a copy onto another descriptor (`>&2`) do not.
+function stdoutToFile(words: string[]): boolean {
+  for (let i = 0; i < words.length; i += 1) {
+    const match = words[i]!.match(/^(\d*|&)(>&|>>|>\||>)(.*)$/s);
+    if (!match) continue;
+    const [, fd, operator, attached] = match;
+    if (fd !== '' && fd !== '1' && fd !== '&') continue;
+    const target = attached || (words[i + 1] ?? '');
+    if (operator === '>&' && fd !== '&' && /^\d+$/.test(target)) continue;
+    return true;
+  }
+  return false;
+}
+
+// Where the command, or the group, that holds `from` ends: the first `stop` character
+// the shell reads outside a nested $( ) or ( ), or the `)` that closes the group around
+// `from`. -1 when the text ends first.
+function endAt(
+  text: string,
+  { at, edges }: Contexts,
+  from: number,
+  stop: RegExp,
+): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i += 1) {
+    const open = edges.has(i) || at[i] === 'unquoted';
+    if (!open) continue;
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') {
+      if (depth === 0) return i;
+      depth -= 1;
+    } else if (depth === 0 && stop.test(text[i]!)) {
+      // `2>&1` and `&>` keep the command going; `&&` and `&` end it.
+      if (text[i] === '&' && (text[i - 1] === '>' || text[i + 1] === '>'))
+        continue;
+      return i;
+    }
+  }
+  return -1;
+}
+
+const commandEnd = (text: string, ctx: Contexts, from: number) => {
+  const end = endAt(text, ctx, from, /[;|&\n`]/);
+  return end === -1 ? text.length : end;
+};
+
+// Whether `from` sits between backticks: an odd count of the backticks the shell reads
+// before it. contexts() marks no edge for a backtick, as it does for $( ).
+function inBackticks(text: string, { at }: Contexts, from: number): boolean {
+  let open = false;
+  for (let i = 0; i < from; i += 1)
+    if (text[i] === '`' && at[i] === 'unquoted') open = !open;
+  return open;
+}
+
+// Whether the stdout of the command at `from` reaches anything but the terminal: a pipe
+// or a file, by its own redirections or pipe or by those of each subshell around it, or
+// a capture, by a $( ) or backticks around it, whose value can be filtered later.
+function stdoutFiltered(text: string, ctx: Contexts, from: number): boolean {
+  if (inBackticks(text, ctx, from)) return true;
+  const stop = commandEnd(text, ctx, from);
+  if (stdoutToFile(shellWords(text.slice(from, stop)))) return true;
+  if (text[stop] === '|' && text[stop + 1] !== '|') return true;
+  // No character stops this search, so it ends at the `)` of the group around.
+  const close = text[stop] === ')' ? stop : endAt(text, ctx, stop, /(?!)/);
+  if (close === -1) return false;
+  if (ctx.edges.has(close)) return true;
+  return stdoutFiltered(text, ctx, close + 1);
+}
+
+// `perl -e 'alarm 120; exec @ARGV' <program>` is a timeout where none is installed: perl
+// sets the alarm and becomes the program. Where `name` runs as that program.
+function perlTimeoutPositions(
+  text: string,
+  { at }: Contexts,
+  name: string,
+): number[] {
+  const positions: number[] = [];
+  for (const match of text.matchAll(
+    new RegExp(
+      `(?<![\\w./=-])perl\\s+-e\\s*(['"])[^'"]*\\bexec\\s+@ARGV[^'"]*\\1\\s+(${name})(?![\\w./-])`,
+      'g',
+    ),
+  )) {
+    if (at[match.index] !== 'unquoted') continue;
+    positions.push(match.index + match[0].length - name.length);
+  }
+  return positions;
+}
+
+function closeCheckFiltered(command: string, cwd: string): string | null {
+  if (!command.includes('close-check.mjs')) return null;
+  const text = withoutDataHeredocs(command);
+  const ctx = contexts(text);
+  const script: Script = {
+    text,
+    cwd,
+    groups: groups(text),
+    open: openPositions(text, 'unquoted'),
+  };
+  // A relative path (`cd skills/housekeeping && node scripts/close-check.mjs`) names
+  // the script through the folder the command runs in.
+  const closeCheck = (word: string, at: number) => {
+    if (CLOSE_CHECK.test(word)) return true;
+    if (!/(?:^|\/)close-check\.mjs$/.test(word)) return false;
+    const pwd = folderAt(script, at);
+    const path = pwd === null ? null : expand(script, word, at, pwd);
+    return (
+      pwd !== null && path !== null && CLOSE_CHECK.test(resolve(pwd, path))
+    );
+  };
+  const wordsOf = (at: number) =>
+    shellWords(text.slice(at, commandEnd(text, ctx, at)));
+  const runs = [
+    ...[
+      ...commandPositions(text, 'node'),
+      ...perlTimeoutPositions(text, ctx, 'node'),
+    ].filter((at) => {
+      const file = nodeScript(wordsOf(at));
+      return file !== null && closeCheck(file, at);
+    }),
+    ...commandPositions(text, CLOSE_CHECK_COMMAND).filter((at) =>
+      closeCheck(unquote(wordsOf(at)[0] ?? ''), at),
+    ),
+  ];
+  return runs.some((at) => stdoutFiltered(text, ctx, at))
+    ? 'Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.'
+    : null;
+}
+
+// Monitor streams through grep by design, so the pipe checks are for Bash only, but a
+// Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
+// watch of a zukhruf release is allowed (#7258).
 export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
   const inEveryShell = [
     modifiedVariable,
@@ -1915,6 +2095,7 @@ export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
     nodeModulesSymlink,
     unreleasedPackage,
     backupOfTrackedFile,
+    closeCheckFiltered,
   ];
   for (const check of inEveryShell) {
     const reason = check(command, cwd);

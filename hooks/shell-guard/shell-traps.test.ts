@@ -1102,3 +1102,100 @@ test('allows GIT_INDEX_FILE on one test file, on git commands before a gate, and
   );
   assertAllowed('GIT_INDEX_FILE=$I npx nx affected -t build');
 });
+
+// #5874, 2026-12-07: agents read the close-out check through a filter in 227 of 227 runs, so a
+// duty line could be cut before they read it. Ezz chose that its stdout reaches the terminal
+// only: no pipe, no file, no capture.
+const CLOSE_CHECK = '~/.agents/skills/housekeeping/scripts/close-check.mjs';
+const CLOSE_CHECK_FILTERED =
+  /close-check prints every duty: read it whole\. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line\./;
+
+void test.each(
+  [
+    ['a pipe into head', `node ${CLOSE_CHECK} | head`],
+    ['a pipe into grep', `node ${CLOSE_CHECK} | grep OPEN`],
+    ['a pipe into tail', `node ${CLOSE_CHECK} 2>&1 | tail -40`],
+    ['a redirect to a file', `node ${CLOSE_CHECK} > out.txt`],
+    ['an append to a file', `node ${CLOSE_CHECK} --all >> out.txt 2>&1`],
+    ['stdout and stderr to a file', `node ${CLOSE_CHECK} &> out.txt`],
+    ['stdout by number to a file', `node ${CLOSE_CHECK} 1>out.txt`],
+    ['stderr joined, then cut', `node ${CLOSE_CHECK} 2>&1 | cut -c1-200`],
+    ['a |& pipe', `node ${CLOSE_CHECK} |& head`],
+    ['a pipe inside $( )', `out=$(node ${CLOSE_CHECK} | grep OPEN)`],
+    ['a subshell piped', `(cd repo && node ${CLOSE_CHECK}) | head`],
+    [
+      'a subshell piped, the run not its last command',
+      `(node ${CLOSE_CHECK}; echo x) | head`,
+    ],
+    ['a capture in $( )', `out=$(node ${CLOSE_CHECK}); echo "$out"`],
+    ['a quoted capture in $( )', `out="$(node ${CLOSE_CHECK} 2>&1)"`],
+    ['a capture in backticks', `out=\`node ${CLOSE_CHECK}\`; echo "$out"`],
+    ['the script run directly', `${CLOSE_CHECK} | tail -5`],
+    ['a timeout wrapper', `gtimeout 120 node ${CLOSE_CHECK} | head`],
+    [
+      'a perl alarm wrapper',
+      `perl -e 'alarm 120; exec @ARGV' node ${CLOSE_CHECK} 2>&1 | tail -40`,
+    ],
+    [
+      'a relative path after cd',
+      'cd skills/housekeeping && node scripts/close-check.mjs 2>&1 | grep OPEN',
+    ],
+    [
+      'a quoted path after an earlier step',
+      `cd repo && node "$HOME/.agents/skills/housekeeping/scripts/close-check.mjs" | head`,
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies a close-check run whose stdout goes into a filter: ${shape}`, () => {
+      assertDenied(command, CLOSE_CHECK_FILTERED);
+    }),
+);
+
+test('denies a filtered close-check run that a relative path names from the folder the session runs in', () => {
+  assertDenied('node scripts/close-check.mjs | tail -5', CLOSE_CHECK_FILTERED, {
+    cwd: '/repo/skills/housekeeping',
+  });
+  assertAllowed('node scripts/close-check.mjs | tail -5', {
+    cwd: '/repo/tools',
+  });
+});
+
+void test.each(
+  [
+    ['the plain run', `node ${CLOSE_CHECK}`],
+    ['stderr joined into stdout', `node ${CLOSE_CHECK} 2>&1`],
+    ['stderr alone to a file', `node ${CLOSE_CHECK} 2>err.txt`],
+    ['stdout copied onto stderr', `node ${CLOSE_CHECK} >&2`],
+    ['an argument', `node ${CLOSE_CHECK} --all`],
+    ['an assignment before it', `ENV=1 node ${CLOSE_CHECK}`],
+    ['a command after ;', `node ${CLOSE_CHECK}; echo done`],
+    [
+      'a piped command after &&',
+      `node ${CLOSE_CHECK} 2>&1 && git log --oneline | head -3`,
+    ],
+    ['a fallback after ||', `node ${CLOSE_CHECK} || echo failed`],
+    [
+      'another script piped before it',
+      `node scripts/records-check.mjs | tail -3; node ${CLOSE_CHECK}`,
+    ],
+    ['a backtick capture before it', `day=\`date +%F\`; node ${CLOSE_CHECK}`],
+    [
+      'a lone backtick in quoted text before it',
+      `echo 'one \` here'; node ${CLOSE_CHECK}`,
+    ],
+    ['a read of its source', `grep -n OPEN ${CLOSE_CHECK} | head`],
+    [
+      'its tests',
+      'node --test skills/housekeeping/scripts/close-check.test.mjs | tail -5',
+    ],
+    [
+      'a script of that name outside housekeeping',
+      'node tools/close-check.mjs | head',
+    ],
+    ['its name in quoted text', `echo "run node ${CLOSE_CHECK}" | head`],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows a close-check run read whole: ${shape}`, () => {
+      assertAllowed(command);
+    }),
+);

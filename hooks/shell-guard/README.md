@@ -47,6 +47,10 @@ A session reads these settings when it starts. A running session keeps its old h
 3. Have an agent that did not write the check judge a random sample of its hits. That agent must not see your reasoning.
 4. Run the tests against a scratch copy with `GIT_GUARD_SCRIPT`, because every live session runs these files.
 
+## The close-out check is read whole
+
+The housekeeping skill's close-out check (`housekeeping/scripts/close-check.mjs`) prints every duty an agent still has to mark. Agents read it through `grep`, `head`, `tail` or `cut`, or sent it to a file, in 227 of 227 runs, so a duty line could be cut before the agent read it (#5874). The script's stdout goes to the terminal only. The check refuses a run of the script, by `node` or as a command, whose stdout goes into a pipe (`|`, `|&`), a file (`>`, `>>`, `1>`, `&>`) or a capture (`$( )` or backticks). A capture is refused because its only use is to filter the value later. The pipe or file can also follow a subshell around the run. A relative path counts when the folder the command runs in, after each `cd`, puts it in `housekeeping/scripts/`. It allows the plain run, `2>&1`, a stderr redirect, arguments such as `--all`, and a command after `;`, `&&` or `||`. Its refusal says that the default output shows the open lines and a count per section, and `--all` lists every line. Of 1030 past commands that name the script, each run with its session's folder, it refused 880, each a filtered run, and allowed every run read whole. None of them captured a run. It does not follow a pipe after a brace group (`{ …; } | head`), and, like every check of the guard, it does not see a command in a `bash -c '…'` string (#7489).
+
 A check must see the violation in the command text. For example, a background run that does not keep its exit code has no check, because the agent can still see a failure in what the command prints.
 
 ## Test
