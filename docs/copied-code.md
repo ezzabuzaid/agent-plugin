@@ -55,3 +55,9 @@ The same parts: the `here=$(pwd -P)` loop that exits 0 for a repo under the real
 `skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) and `skills/memory-curator/eval/run.ts` (`smokeCover`'s `walk`: one `factor=value` pair for each level), both made 2026-12-07 for #7435.
 
 The same parts: the tree shape of a `@littlebit/search-space` declaration (a factor name maps to an array of levels; a level has a `value`, a `source` and optional nested `factors`) and the descent into each level's `factors`. The different part: what each collects. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7483 holds the trigger, a third walk, when the walk moves into `@littlebit/search-space` as an API.
+
+## C11: the command string of a nested shell (`bash -c '…'`)
+
+`hooks/shell-guard/block-git-mutation.ts` (`isShellExecutable`, `isShellCommandFlag` and the loop in `blockedGitCommands` that checks the word after them, depth-capped at 2) and `hooks/shell-guard/shell-traps.ts` (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489).
+
+The same knowledge: a shell (sh, bash, zsh) given `-c` runs its command-string word as commands, so a guard checks that string as it checks the outer command, recursively. The different parts: the git guard reads tokens (a shell name, then any option word that holds `c`, then the next token) and also counts fish; shell-traps finds the shell at a command position (through its wrappers), reads option clusters, `-o`/`-O` values, `--rcfile` and `--`, unquotes the word (`'…'`, `"…"`, `$'…'`, `'\''`), takes the folder at that position, and carries `-o pipefail` into the string. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7491 holds the trigger, a third reader.

@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import {
   type Delimiter,
@@ -1502,7 +1502,8 @@ function reaches({ at, around }: Groups, from: number, to: number): boolean {
 
 interface Script {
   text: string;
-  cwd: string;
+  // Null when the text does not tell the folder: a nested shell after a `cd "$dir"`.
+  cwd: string | null;
   groups: Groups;
   open: Set<number>;
 }
@@ -1601,7 +1602,8 @@ function expand(
 }
 
 // The folder a command at `at` runs in: the cwd, then each `cd` before it that reaches it.
-// Null when a `cd` goes where the text cannot tell.
+// Null when a `cd` goes where the text cannot tell, or the cwd is unknown and no `cd` to
+// an absolute path follows.
 function folderAt(script: Script, at: number): string | null {
   let folder = script.cwd;
   for (const cd of builtinPositions(script.text, 'cd')) {
@@ -1615,7 +1617,8 @@ function folderAt(script: Script, at: number): string | null {
     const path =
       target === undefined ? homedir() : expand(script, target, cd, folder);
     if (path === null) return null;
-    folder = resolve(folder, path);
+    if (isAbsolute(path)) folder = resolve(path);
+    else if (folder !== null) folder = resolve(folder, path);
   }
   return folder;
 }
@@ -1661,7 +1664,10 @@ function linkDestination(
     : null;
 }
 
-function nodeModulesSymlink(command: string, cwd: string): string | null {
+function nodeModulesSymlink(
+  command: string,
+  cwd: string | null,
+): string | null {
   const text = withoutDataHeredocs(command);
   if (!/(?:^|[^\w./-])ln\s/.test(text)) return null;
   const script: Script = {
@@ -1714,7 +1720,10 @@ function trackedFile(file: string): boolean {
   );
 }
 
-function backupOfTrackedFile(command: string, cwd: string): string | null {
+function backupOfTrackedFile(
+  command: string,
+  cwd: string | null,
+): string | null {
   const text = withoutDataHeredocs(command);
   if (!/\.(?:bak|orig|keep)\b/.test(text)) return null;
   const script: Script = {
@@ -1867,7 +1876,7 @@ function installPath(
   );
 }
 
-function unreleasedPackage(command: string, cwd: string): string | null {
+function unreleasedPackage(command: string, cwd: string | null): string | null {
   const text = withoutDataHeredocs(command);
   if (!/(?:^|[^\w./-])npm\s/.test(text)) return null;
   const script: Script = {
@@ -1963,9 +1972,20 @@ function stdoutToFile(words: string[]): boolean {
   return false;
 }
 
+// A `{` or `}` that the shell reads as a word of its own, the keywords of a brace group.
+// zsh reads a lone `}` as the keyword anywhere (`{ a } | b`); bash needs a `;` before it.
+const braceOpens = (text: string, i: number) =>
+  text[i] === '{' &&
+  (i === 0 || /[\s;&|(]/.test(text[i - 1]!)) &&
+  /\s/.test(text[i + 1] ?? '');
+const braceCloses = (text: string, i: number) =>
+  text[i] === '}' &&
+  (i === 0 || /[\s;&]/.test(text[i - 1]!)) &&
+  /^(?:[\s;&|)<>]|$)/.test(text.charAt(i + 1));
+
 // Where the command, or the group, that holds `from` ends: the first `stop` character
-// the shell reads outside a nested $( ) or ( ), or the `)` that closes the group around
-// `from`. -1 when the text ends first.
+// the shell reads outside a nested $( ), ( ) or { }, or the `)` or `}` that closes the
+// group around `from`. -1 when the text ends first.
 function endAt(
   text: string,
   { at, edges }: Contexts,
@@ -1976,8 +1996,8 @@ function endAt(
   for (let i = from; i < text.length; i += 1) {
     const open = edges.has(i) || at[i] === 'unquoted';
     if (!open) continue;
-    if (text[i] === '(') depth += 1;
-    else if (text[i] === ')') {
+    if (text[i] === '(' || braceOpens(text, i)) depth += 1;
+    else if (text[i] === ')' || braceCloses(text, i)) {
       if (depth === 0) return i;
       depth -= 1;
     } else if (depth === 0 && stop.test(text[i]!)) {
@@ -2005,15 +2025,19 @@ function inBackticks(text: string, { at }: Contexts, from: number): boolean {
 }
 
 // Whether the stdout of the command at `from` reaches anything but the terminal: a pipe
-// or a file, by its own redirections or pipe or by those of each subshell around it, or
-// a capture, by a $( ) or backticks around it, whose value can be filtered later.
+// or a file, by its own redirections or pipe or by those of each subshell or brace group
+// around it, or a capture, by a $( ) or backticks around it, whose value can be filtered
+// later.
 function stdoutFiltered(text: string, ctx: Contexts, from: number): boolean {
   if (inBackticks(text, ctx, from)) return true;
   const stop = commandEnd(text, ctx, from);
   if (stdoutToFile(shellWords(text.slice(from, stop)))) return true;
   if (text[stop] === '|' && text[stop + 1] !== '|') return true;
-  // No character stops this search, so it ends at the `)` of the group around.
-  const close = text[stop] === ')' ? stop : endAt(text, ctx, stop, /(?!)/);
+  // No character stops this search, so it ends at the `)` or `}` of the group around.
+  const close =
+    text[stop] === ')' || text[stop] === '}'
+      ? stop
+      : endAt(text, ctx, stop, /(?!)/);
   if (close === -1) return false;
   if (ctx.edges.has(close)) return true;
   return stdoutFiltered(text, ctx, close + 1);
@@ -2039,7 +2063,10 @@ function perlTimeoutPositions(
   return positions;
 }
 
-function closeCheckFiltered(command: string, cwd: string): string | null {
+function closeCheckFiltered(
+  command: string,
+  cwd: string | null,
+): string | null {
   if (!command.includes('close-check.mjs')) return null;
   const text = withoutDataHeredocs(command);
   const ctx = contexts(text);
@@ -2079,43 +2106,164 @@ function closeCheckFiltered(command: string, cwd: string): string | null {
     : null;
 }
 
-// Monitor streams through grep by design, so the pipe checks are for Bash only, but a
-// Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
-// watch of a zukhruf release is allowed (#7258).
-export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
-  const inEveryShell = [
-    modifiedVariable,
-    reservedAssignment,
+// ---- the string a nested shell runs -------------------------------------------
+//
+// #7489, 2026-12-07: the checks read only the outer text, so `bash -c "sed -i 's/a/b/' f"`
+// ran a refused command. A shell that a command position starts with -c runs its string
+// as commands, so the checks read that string too, in the folder the shell starts in. The
+// zsh traps (a modifier, a reserved name, PIPESTATUS) hold only in zsh, and the bare glob
+// qualifier only in the agent's own zsh, whose options agent-shell.zsh sets: a `zsh -c`
+// starts with zsh's defaults, BARE_GLOB_QUAL on.
+type Shell = 'agent' | 'zsh' | 'bash' | 'sh';
+
+// The shell as a command word, for commandStarts: bash, zsh or sh, by name or by path.
+const NESTED_SHELL = String.raw`(?:[^\s;|&()<>'"\x60]*/)?(?:bash|zsh|sh)`;
+// Long options of bash that take the next word as their value.
+const SHELL_VALUE_OPTIONS = new Set(['--rcfile', '--init-file']);
+
+// `words` starts at the shell: the word that -c runs, with whether `-o pipefail` is set
+// for it, or null when the shell reads a file or stdin.
+function commandString(
+  words: string[],
+): { word: string; pipefail: boolean } | null {
+  let runsString = false;
+  let pipefail = false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = unquote(words[i]!);
+    if (word === '--' || word === '-') {
+      const next = words[i + 1];
+      return runsString && next !== undefined ? { word: next, pipefail } : null;
+    }
+    if (SHELL_VALUE_OPTIONS.has(word)) i += 1;
+    else if (/^[-+][A-Za-z]+$/.test(word)) {
+      if (word[0] === '-' && word.includes('c')) runsString = true;
+      // -o and -O take an option name, one word each.
+      const names = words
+        .slice(i + 1, i + 1 + (word.match(/[oO]/g)?.length ?? 0))
+        .map(unquote);
+      if (word[0] === '-' && names.includes('pipefail')) pipefail = true;
+      i += names.length;
+    } else if (!word.startsWith('--'))
+      return runsString ? { word: words[i]!, pipefail } : null;
+  }
+  return null;
+}
+
+// The text of a shell word after quote removal, with its expansions left as written:
+// the outer shell fills them in, and the checks read `$name` as a value they do not know.
+function wordText(word: string): string {
+  let out = '';
+  let i = 0;
+  while (i < word.length) {
+    if (word[i] === "'") {
+      const end = word.indexOf("'", i + 1);
+      out += word.slice(i + 1, end === -1 ? word.length : end);
+      i = end === -1 ? word.length : end + 1;
+    } else if (word.startsWith("$'", i)) {
+      const body = word.slice(i + 2).match(/^(?:[^'\\]|\\.)*/s)![0];
+      out += body.replace(/\\(.)/gs, (_, ch: string) => {
+        if (ch === 'n') return '\n';
+        if (ch === 't') return '\t';
+        return ch;
+      });
+      i += body.length + 3;
+    } else if (word[i] === '"') {
+      const body = word.slice(i + 1).match(/^(?:[^"\\]|\\.)*/s)![0];
+      out += body.replace(/\\([$`"\\\n])/g, (_, ch: string) =>
+        ch === '\n' ? '' : ch,
+      );
+      i += body.length + 2;
+    } else if (word[i] === '\\') {
+      out += word[i + 1] === '\n' ? '' : word.charAt(i + 1);
+      i += 2;
+    } else {
+      out += word[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// The command strings that a `bash -c`, `zsh -c` or `sh -c` in `command` runs, each with
+// its shell and the folder it starts in.
+function nestedShells(
+  command: string,
+  cwd: string | null,
+): { shell: Shell; command: string; cwd: string | null }[] {
+  const text = withoutDataHeredocs(command);
+  if (!/(?:^|[^\w.-])(?:ba|z)?sh\s/.test(text)) return [];
+  const script: Script = {
+    text,
+    cwd,
+    groups: groups(text),
+    open: openPositions(text, 'unquoted'),
+  };
+  return commandPositions(text, NESTED_SHELL).flatMap((at) => {
+    const words = wordsAt(text, at);
+    const string = words && commandString(words);
+    const name = words?.[0]?.split('/').at(-1);
+    if (!string || (name !== 'bash' && name !== 'zsh' && name !== 'sh'))
+      return [];
+    // The option sets pipefail before the string runs, as a first `set` line does.
+    const inner = wordText(string.word);
+    return [
+      {
+        shell: name,
+        command: string.pipefail ? `set -o pipefail\n${inner}` : inner,
+        cwd: folderAt(script, at),
+      },
+    ];
+  });
+}
+
+function trap(
+  command: string,
+  tool: ShellCommand['tool'],
+  cwd: string | null,
+  shell: Shell,
+): string | null {
+  const zsh = shell === 'agent' || shell === 'zsh';
+  const checks = [
+    ...(zsh ? [modifiedVariable, reservedAssignment] : []),
     backtick,
-    pipestatus,
+    ...(zsh ? [pipestatus] : []),
     sedInPlace,
-    bareQualifier,
+    ...(shell === 'agent' ? [bareQualifier] : []),
     pgrepWatcher,
     killByPattern,
     nodeModulesSymlink,
     unreleasedPackage,
     backupOfTrackedFile,
     closeCheckFiltered,
+    ...(tool === 'Bash'
+      ? [
+          zukhrufReleaseWait,
+          pipedWatch,
+          gatedOnPipedRun,
+          gatedOnPipedMutation,
+          commitAfterVerification,
+          mutationThenSemicolon,
+          exitAfterPipe,
+          privateIndexGate,
+        ]
+      : []),
+    // Last, so a more specific refusal of the same command speaks first.
+    killTimeoutAroundRunner,
   ];
-  for (const check of inEveryShell) {
+  for (const check of checks) {
     const reason = check(command, cwd);
     if (reason) return reason;
   }
-  if (tool !== 'Bash') return killTimeoutAroundRunner(command);
-  const inBash = [
-    zukhrufReleaseWait,
-    pipedWatch,
-    gatedOnPipedRun,
-    gatedOnPipedMutation,
-    commitAfterVerification,
-    mutationThenSemicolon,
-    exitAfterPipe,
-    privateIndexGate,
-  ];
-  for (const check of inBash) {
-    const reason = check(command);
+  for (const nested of nestedShells(command, cwd)) {
+    const reason = trap(nested.command, tool, nested.cwd, nested.shell);
     if (reason) return reason;
   }
-  // Last, so a more specific refusal of the same command speaks first.
-  return killTimeoutAroundRunner(command);
+  return null;
+}
+
+// Monitor streams through grep by design, so the pipe checks are for Bash only, but a
+// Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
+// watch of a zukhruf release is allowed (#7258).
+export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
+  return trap(command, tool, cwd, 'agent');
 }

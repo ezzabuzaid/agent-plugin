@@ -1144,6 +1144,16 @@ void test.each(
       'a quoted path after an earlier step',
       `cd repo && node "$HOME/.agents/skills/housekeeping/scripts/close-check.mjs" | head`,
     ],
+    ['a brace group piped', `{ node ${CLOSE_CHECK}; } | head`],
+    [
+      'a brace group piped, closed without ; as zsh allows',
+      `{ node ${CLOSE_CHECK} } | head`,
+    ],
+    [
+      'a brace group piped, the run not its last command',
+      `{ node ${CLOSE_CHECK}; echo x; } 2>&1 | tail -40`,
+    ],
+    ['a brace group to a file', `{ node ${CLOSE_CHECK}; } > out.txt`],
   ] as const,
   ([shape, command]) =>
     test(`denies a close-check run whose stdout goes into a filter: ${shape}`, () => {
@@ -1193,9 +1203,127 @@ void test.each(
       'node tools/close-check.mjs | head',
     ],
     ['its name in quoted text', `echo "run node ${CLOSE_CHECK}" | head`],
+    ['a brace group', `{ node ${CLOSE_CHECK}; }`],
+    ['a brace group with stderr joined', `{ node ${CLOSE_CHECK}; } 2>&1`],
+    [
+      'a piped command after a brace group',
+      `{ node ${CLOSE_CHECK}; }; echo done | head`,
+    ],
   ] as const,
   ([shape, command]) =>
     test(`allows a close-check run read whole: ${shape}`, () => {
       assertAllowed(command);
     }),
 );
+
+// #7489: a shell that a command starts with -c runs its string as commands, so each check
+// reads the string too, and a refusal there keeps its own text.
+const singleQuoted = (inner: string) => `'${inner.replaceAll("'", "'\\''")}'`;
+const doubleQuoted = (inner: string) =>
+  `"${inner.replace(/[\\"$`]/g, '\\$&')}"`;
+// The refusal without the command that the hook appends to it.
+const refusal = (command: string) =>
+  decide(command)?.replace(` Command: ${command}`, '') ?? null;
+const NESTED_SHELLS = [
+  ['bash -c', (inner: string) => `bash -c ${singleQuoted(inner)}`],
+  ['zsh -c', (inner: string) => `zsh -c ${doubleQuoted(inner)}`],
+  ['sh -c', (inner: string) => `sh -c ${singleQuoted(inner)}`],
+] as const;
+const REFUSED_IN_EVERY_SHELL = [
+  ['close-check through a filter', `node ${CLOSE_CHECK} | head`],
+  ['sed -i', "sed -i 's/a/b/' README.md"],
+  ['a kill by pattern', 'kill $(pgrep -f vitest)'],
+  ['npm link of a package', 'npm link @zukhruf/fs'],
+  [
+    'a pgrep -f wait on its own text',
+    'while pgrep -f "git push origin main" >/dev/null; do sleep 5; done',
+  ],
+  [
+    'a Bash loop polling npm for a zukhruf release',
+    'until npm view @zukhruf/fs version | grep -q 0.9.0; do sleep 30; done',
+  ],
+  ['an && step after a piped test run', 'nx run a:test | tail -3 && echo ok'],
+] as const;
+
+void test.each(
+  REFUSED_IN_EVERY_SHELL.flatMap(([family, plain]) =>
+    NESTED_SHELLS.map(
+      ([shell, wrap]) => [family, shell, plain, wrap(plain)] as const,
+    ),
+  ),
+  ([family, shell, plain, nested]) =>
+    test(`denies a command inside ${shell} with the refusal it gets outside: ${family}`, () => {
+      const reason = refusal(plain);
+      assert.ok(reason, `expected deny for: ${plain}`);
+      assert.equal(refusal(nested), reason, nested);
+    }),
+);
+
+void test.each(
+  [
+    ['a wrapper', `gtimeout 60 bash -c 'sed -i "s/a/b/" f'`],
+    ['a path and an option cluster', `/bin/bash -lc 'sed -i "s/a/b/" f'`],
+    ['set options', `env A=1 bash -euo pipefail -c 'sed -i "s/a/b/" f'`],
+    ['a nested -c inside it', `bash -c "zsh -c 'sed -i s/a/b/ f'"`],
+    ['an escaped single quote', "bash -c 'sed -i '\\''s/a/b/'\\'' f'"],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies a refused command in a nested shell started with ${shape}`, () => {
+      assertDenied(command, new RegExp(RegExp.escape(SED_IN_PLACE)));
+    }),
+);
+
+test('reads a nested command string in the folder the nested shell starts in', () => {
+  const run = `bash -c 'node scripts/close-check.mjs | head'`;
+  assertDenied(`cd /repo/skills/housekeeping && ${run}`, CLOSE_CHECK_FILTERED, {
+    cwd: '/repo/tools',
+  });
+  assertAllowed(run, { cwd: '/repo/tools' });
+  assertAllowed(`cd "$folder" && ${run}`, { cwd: '/repo/tools' });
+});
+
+// A modifier, `status` and PIPESTATUS are traps of zsh: bash and sh read them as written.
+void test.each(
+  [
+    ['a modifier after a variable', 'echo $p:lint'],
+    ['an assignment to status', 'status=1'],
+    ['PIPESTATUS', 'a | b; echo ${PIPESTATUS[0]}'],
+  ] as const,
+  ([trap, plain]) =>
+    test(`denies ${trap} inside zsh -c only`, () => {
+      const reason = refusal(plain);
+      assert.ok(reason, `expected deny for: ${plain}`);
+      assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
+      assertAllowed(`bash -c ${singleQuoted(plain)}`);
+      assertAllowed(`sh -c ${singleQuoted(plain)}`);
+    }),
+);
+
+void test.each(
+  [
+    ['a plain pipe', `bash -c 'ls -la | head'`],
+    ['a portable sed', `bash -c 'sed -i.bak "s/a/b/" f && rm f.bak'`],
+    ['close-check read whole', `bash -c 'node ${CLOSE_CHECK}'`],
+    ['a bare glob qualifier, which zsh -c reads', `zsh -c 'ls *(.)'`],
+    [
+      'a piped test run under -o pipefail',
+      `bash -o pipefail -c 'nx run a:test | tail -3 && echo ok'`,
+    ],
+    ['a shell on another host', `ssh host bash -c 'sed -i s/a/b/ f'`],
+    ['a script, not a string', `bash script.sh -c 'sed -i s/a/b/ f'`],
+    ['a nested shell in quoted text', `echo "bash -c 'sed -i s/a/b/ f'"`],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows an allowed command in a nested shell: ${shape}`, () => {
+      assertAllowed(command);
+    }),
+);
+
+test('holds a Monitor nested shell to the checks of every shell, not the pipe checks of Bash', () => {
+  assertDenied(`bash -c 'node ${CLOSE_CHECK} | head'`, CLOSE_CHECK_FILTERED, {
+    tool: 'Monitor',
+  });
+  assertAllowed(`bash -c 'nx run a:test | tail -3 && echo ok'`, {
+    tool: 'Monitor',
+  });
+});
