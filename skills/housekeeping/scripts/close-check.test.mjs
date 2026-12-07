@@ -528,6 +528,49 @@ test('a push whose output went to a log file is listed with its head and CI, fro
 const NOT_INSTALLED =
   /^ {2}OPEN session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: sh \/\S+\/hooks\/session-ledger\/install\.sh$/;
 
+// R20 (#7514): a nightly run broke on the session's change; its run is on a later head than any pushed sha.
+test("a scheduled workflow's runs on the pushed branch since the first push are read: a failed run is open with its head, a workflow with no run yet is to mark", () => {
+  using s = sandbox();
+  const c = s.commitFiles({
+    '.github/workflows/ci.yml': 'name: CI\non: push\n',
+    '.github/workflows/nightly.yml':
+      "name: Nightly\non:\n  schedule:\n    - cron: '17 3 * * *'\n",
+    '.github/workflows/weekly.yaml':
+      'on:\n  schedule:\n    - cron: "0 5 * * 1" # Mondays\n',
+  });
+  s.push();
+  s.ledger([s.committed(c.sha), s.pushed(c.sha)]);
+  s.reviewed(c.sha);
+  const scheduled = (file) =>
+    `run list --workflow ${file} --branch main --event schedule --created >=2026-11-26T10:00:00Z --json name,status,conclusion,url,headSha`;
+  s.standIn('gh', {
+    [ghKey(c.sha)]: green,
+    [scheduled('nightly.yml')]: JSON.stringify([
+      {
+        name: 'Nightly',
+        status: 'completed',
+        conclusion: 'failure',
+        url: 'https://ci/9',
+        headSha: 'abcdef0123456789',
+      },
+    ]),
+    [scheduled('weekly.yaml')]: '[]',
+  });
+
+  const r = s.check(s.session([{ bash: 'ls', result: 'README.md' }]));
+
+  assert.equal(
+    section(r.stdout, 'Pushes'),
+    [
+      `  ${s.work} main ${c.sha.slice(0, 12)}`,
+      '    CI: completed success https://ci/1',
+      `  ${s.work} main: scheduled workflows since 2026-11-26T10:00:00Z`,
+      '    OPEN Nightly: completed failure https://ci/9 (head abcdef012345)',
+      '    CHECK weekly.yaml: no scheduled run since the push (cron 0 5 * * 1)',
+    ].join('\n'),
+  );
+});
+
 test('with no installed-at marker, one open line says the ledger is not installed, the commits and pushes were not read, and how to install it', () => {
   using s = sandbox({ installedAt: null });
   const c = s.commit('a.txt');
@@ -1149,8 +1192,8 @@ test('the docs of a package the session committed to, that its commits did not c
       '    CHECK AGENTS.md',
     ].join('\n'),
   );
-  assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 3');
-  assert.equal(r.status, 0, r.stderr);
+  // The committed package had no test run after its commit: Tests of touched packages holds the one open line.
+  assert.equal(lastLine(r.stdout), 'Open: 1 To mark: 3');
 });
 
 test("a package's ADR folder stays one line when the session changed some of its ADRs, and says how many", () => {
@@ -1176,6 +1219,43 @@ test("a package's ADR folder stays one line when the session changed some of its
   assert.equal(
     section(r.stdout, 'Docs of changed packages'),
     `  ${s.work}\n    CHECK packages/p/docs/adr (4 decisions, 2 changed by this session): a decision this change overturns gets a status paragraph`,
+  );
+});
+
+// R30 (#7514): a package the session edited and has not committed yet still owes its docs a look.
+test('the docs of a package the session edited but did not commit are listed to mark, but a doc it edited', () => {
+  using s = sandbox();
+  s.commitFiles({
+    'packages/p/package.json': '{"name":"p"}',
+    'packages/p/README.md': 'p',
+    'packages/p/CONTEXT.md': 'words',
+    'packages/p/src/a.ts': '1',
+  });
+
+  const r = s.check(
+    s.session([
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(s.work, 'packages/p/src/a.ts'),
+          old_string: '1',
+          new_string: '2',
+        },
+      },
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(s.work, 'packages/p/CONTEXT.md'),
+          old_string: 'words',
+          new_string: 'new words',
+        },
+      },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Docs of changed packages'),
+    `  ${s.work}\n    CHECK packages/p/README.md`,
   );
 });
 
@@ -1346,6 +1426,97 @@ test('an edit and a test run made in one message: the test ran after the edit, a
   );
 });
 
+// R11 (#7514): the edit was a `sed -i` the session committed; no Edit call names the file.
+test('a file a session commit changed through Bash, with no test run after, is open with the file and its commit', () => {
+  using s = sandbox();
+  s.commitFiles({
+    'packages/p/package.json': '{"name":"@x/p"}',
+    'packages/p/src/a.ts': '1',
+  });
+  s.push();
+  const c = s.commitFiles({ 'packages/p/src/a.ts': '2' });
+  s.ledger([s.committed(c.sha)]);
+  s.reviewed(c.sha);
+
+  const r = s.check(
+    s.session([
+      { bash: `cd ${s.work} && npx nx run @x/p:test`, result: 'pass' },
+      { bash: `cd ${s.work} && sed -i s/1/2/ packages/p/src/a.ts`, result: '' },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Tests of touched packages'),
+    `  OPEN ${join(s.work, 'packages/p')}: no test ran after the last edit (src/a.ts, commit ${c.sha.slice(0, 8)})`,
+  );
+});
+
+test("a test run after the Bash call that changed a committed file closes it, though the commit came later; git's own commands do not count as the change", () => {
+  using s = sandbox();
+  s.commitFiles({
+    'packages/p/package.json': '{"name":"@x/p"}',
+    'packages/p/src/a.ts': '1',
+  });
+  s.push();
+  const c = s.commitFiles({ 'packages/p/src/a.ts': '2' });
+  s.ledger([s.committed(c.sha)]);
+  s.reviewed(c.sha);
+
+  const r = s.check(
+    s.session([
+      { bash: `cd ${s.work} && sed -i s/1/2/ packages/p/src/a.ts`, result: '' },
+      { bash: `cd ${s.work} && npx nx run @x/p:test`, result: 'pass' },
+      {
+        bash: `cd ${s.work} && git add packages/p/src/a.ts && git commit -m change`,
+        result: '',
+      },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Tests of touched packages'),
+    `  ${join(s.work, 'packages/p')}: a test ran after the last edit`,
+  );
+});
+
+// R17 (#7514): copy-check ran, then the session edited more files; its result no longer held.
+test("a check that last ran in a repo before the repo's last edit is open with both times; a check run after it, or named through a shell variable, is not listed", () => {
+  using s = sandbox();
+  s.commitFiles({
+    'packages/p/package.json': '{"name":"@x/p"}',
+    'packages/p/src/a.ts': '1',
+  });
+
+  const r = s.check(
+    s.session([
+      { bash: `cd ${s.work} && npx nx run \${p}:lint`, result: 'ok' },
+      { bash: `cd ${s.work} && npx nx run copy-check:check`, result: 'ok' },
+      { bash: `cd ${s.work} && npx nx run @x/p:lint`, result: 'ok' },
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(s.work, 'packages/p/src/a.ts'),
+          old_string: '1',
+          new_string: '2',
+        },
+      },
+      {
+        bash: `cd ${s.work} && npx nx affected -t lint test --base=HEAD`,
+        result: 'pass',
+      },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Tests of touched packages'),
+    [
+      `  ${join(s.work, 'packages/p')}: a test ran after the last edit`,
+      `  OPEN ${s.work}: copy-check:check last ran 2026-11-26T10:00:01Z, before the last edit (packages/p/src/a.ts 2026-11-26T10:00:03Z)`,
+      `  OPEN ${s.work}: @x/p:lint last ran 2026-11-26T10:00:02Z, before the last edit (packages/p/src/a.ts 2026-11-26T10:00:03Z)`,
+    ].join('\n'),
+  );
+});
+
 // #5833: a test run is a child process, so the folders it leaves are in no tool call; an empty one is not in
 // git status either (agent-plugin skills/scripts-scratch, 2026-11-26).
 test('an untracked folder born after the session started, in a repo where the session ran a test, is listed to mark', () => {
@@ -1430,6 +1601,74 @@ test('what the session created outside its repos and outside ~/.claude is listed
     `  CHECK ${round}/: brief.md, clone\n  CHECK ${join(round, 'runs')}/: a/out, b/out`,
   );
   assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 2');
+});
+
+// R15 (#7514): two 5 MB dumps came from `agent-backlog list … > …/scratchpad/backlog.json`.
+test('a file a Bash redirection wrote outside the repos is listed to mark; a target with a variable or under /dev is not', () => {
+  using s = sandbox();
+  const round = join(s.home, '.claude', 'scratch', 'round');
+  mkdirSync(round, { recursive: true });
+  writeFileSync(join(round, 'backlog.json'), '[]');
+  writeFileSync(join(round, 'bl.json'), '[]');
+
+  const r = s.check(
+    s.session([
+      {
+        bash: `agent-backlog list --all-repos --json > ${join(round, 'backlog.json')} 2>/dev/null`,
+        result: '',
+      },
+      { bash: `cd ${round} && echo more >> bl.json`, result: '' },
+      { bash: 'npm test > $L/test.log 2>&1', result: '' },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Created outside repos'),
+    `  CHECK ${round}/: backlog.json, bl.json`,
+  );
+});
+
+// R12 (#7514): a memory written with no line in its index; R9: the folder a memory went to is the agent's to judge.
+test('a memory file the session wrote with no MEMORY*.md line naming it is open; one its index names is to mark; the index itself is not listed', () => {
+  using s = sandbox();
+  const memory = join(s.home, '.claude', 'projects', '-repo', 'memory');
+  mkdirSync(memory, { recursive: true });
+  writeFileSync(join(memory, 'MEMORY.md'), '- [Kept](kept.md) - a rule\n');
+  writeFileSync(join(memory, 'kept.md'), 'kept');
+  writeFileSync(join(memory, 'lost.md'), 'lost');
+  writeFileSync(join(memory, 'echoed.md'), 'echoed');
+
+  const r = s.check(
+    s.session([
+      {
+        tool: 'Write',
+        input: { file_path: join(memory, 'kept.md'), content: 'kept' },
+      },
+      {
+        tool: 'Write',
+        input: { file_path: join(memory, 'lost.md'), content: 'lost' },
+      },
+      { bash: `echo echoed > ${join(memory, 'echoed.md')}`, result: '' },
+      {
+        tool: 'Edit',
+        input: {
+          file_path: join(memory, 'MEMORY.md'),
+          old_string: 'a',
+          new_string: 'b',
+        },
+      },
+    ]),
+  );
+
+  assert.equal(
+    section(r.stdout, 'Memories'),
+    [
+      `  OPEN ${join('-repo', 'memory', 'echoed.md')}: no MEMORY*.md line names echoed.md`,
+      `  CHECK ${join('-repo', 'memory', 'kept.md')}`,
+      `  OPEN ${join('-repo', 'memory', 'lost.md')}: no MEMORY*.md line names lost.md`,
+    ].join('\n'),
+  );
+  assert.equal(r.status, 1);
 });
 
 test('a plan the session edited lists its steps and ticked boxes to mark and its empty boxes as open', () => {
@@ -1576,6 +1815,8 @@ test('--all prints every line under every heading', () => {
       '    CHECK 2. Ship it.',
       '    CHECK [x] tests pass',
       '    OPEN [ ] pushed',
+      'Memories',
+      '  none',
       'Requests',
       '  CHECK ship it',
       'Skills',

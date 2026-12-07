@@ -44,6 +44,16 @@
 //                called. "gh not found" (gh is not on PATH) and gh's own error are open: CI was not read, unless the
 //                remote's URL (`git remote get-url <remote>`) is a folder on disk (a path or file://): such a push has
 //                no CI and prints "no CI: <remote> is a local repository (<url>)", not open.
+//                Scheduled runs: a nightly run on a later head can break on the session's change (R20, #7514). For
+//                each repo (that still exists) and branch pushed, the workflows at its last pushed head
+//                (`git ls-tree` of .github/workflows, each .yml or .yaml whose text has a `cron:` entry, named by its
+//                top-level `name:` or else its file name), each read with `gh run list --workflow <file> --branch
+//                <branch> --event schedule --created >=<first push there, from the ledger line's at> --json
+//                name,status,conclusion,url,headSha`, under one line `<repo> <branch>: scheduled workflows since
+//                <time>`: a run that is not completed + success is open, with its head; a workflow with no run yet is
+//                CHECK "<name>: no scheduled run since the push (cron <expressions>)". gh's failure is open as for a
+//                pushed head, but for a remote on disk, which prints nothing more. A head whose workflows git cannot
+//                list is open; a repo with no scheduled workflow prints nothing.
 //                Coverage, from the ledger's own record (lib/session.mjs sessionLedger): the ledger records every
 //                commit and push of a session that began after ~/.claude/ledger/installed-at (one ISO 8601 UTC line
 //                that its install.sh writes), while both hook keys stay registered (git config --global
@@ -70,10 +80,12 @@
 //                by itself (the replay of 448389f7: #5629 was filed instead of a two-word fix). An item that is done
 //                or waits is in neither section.
 //   Docs of changed packages
-//                for each repo (that still exists) of the ledger's commits, each package that its commits touched
-//                (the nearest folder with package.json or project.json above each file of `git show --name-only`,
-//                inside the repo), the package's README.md, AGENTS.md, CLAUDE.md, CONTEXT.md, GLOSSARY.md, plus the
-//                repo's own AGENTS.md and CLAUDE.md, that exist and that no session commit changed: CHECK, one line
+//                for each repo (that still exists) of the ledger's commits, and each git repo that holds a file the
+//                session's Edit, Write, NotebookEdit or MultiEdit calls changed (committed or not, R30 #7514), each
+//                package that holds a file its commits touched (`git show --name-only`) or those calls changed (the
+//                nearest folder with package.json or project.json above the file, inside the repo), the package's
+//                README.md, AGENTS.md, CLAUDE.md, CONTEXT.md, GLOSSARY.md, plus the repo's own AGENTS.md and
+//                CLAUDE.md, that exist and that no session commit and no such call changed: CHECK, one line
 //                each, as repo-relative paths. The package's docs/adr folder, when it holds a .md file, is ONE CHECK
 //                line, never a line per ADR: `<pkg>/docs/adr (<n> decisions[, <m> changed by this session]): a decision this change overturns
 //                gets a status paragraph`. An accepted ADR's text is history and is kept; a changed decision gets a
@@ -100,16 +112,29 @@
 //                reviewed commit is not in the ledger). Else it stays open as not reviewed, with the reason: the
 //                trailer names no review with STALE lines, or the file it changes that no STALE line names.
 //   Tests of touched packages
-//                for each package (as above, in a git repo) that holds a file the session's Edit, Write or
-//                NotebookEdit calls changed: OPEN when no test command ran for it after the last such change, by the
-//                time each call's result came back (main and subagent transcripts): the calls of one message share
-//                its time, and Claude Code runs them one after another. A test command: nx with a `test` target
+//                for each package (as above, in a git repo) that holds a file the session's Edit, Write,
+//                NotebookEdit or MultiEdit calls changed, or a file a session commit changed (`git show --name-only`
+//                of each ledger commit whose repo exists, R11 #7514): OPEN when no test command ran for it after the
+//                last such change, by the time each call's result came back (main and subagent transcripts): the
+//                calls of one message share its time, and Claude Code runs them one after another. A committed file
+//                that no such call changed (a `sed -i`, a script) changed at the last Bash call whose simple command,
+//                not git's, names it as a word or a redirection target, else at its commit's time; its open line
+//                names the commit: `(<file>, commit <sha8>)`. A test command: nx with a `test` target
 //                (`nx test`, `nx run <p>:test`, `-t test`, `--targets=lint,test`), npm, pnpm, yarn or bun with a word
 //                `test`, node with --test or a `*.test.*` file, vitest, jest, mocha. It is for the package when it runs
 //                inside the package, names the package (its package.json or project.json name, or its folder name,
 //                alone or as `<name>:<target>`), names a path inside it, or is `nx affected` or `nx run-many` in its repo.
+//                Then each check whose last run in a repo came before the repo's last change (as above, any file of
+//                the repo; R17 #7514) is open: "<repo>: <check> last ran <time>, before the last edit (<file>
+//                <time>)". A check is an nx target other than test: `<project>:<target>` for each `nx run
+//                <project>:<target>` (or `nx <project>:<target>`), and `nx affected -t <target>` or `nx run-many -t
+//                <target>` for each target of `-t`, `--target` or `--targets`; a word with `$` or a backtick names
+//                none. Its repo is the one it runs in, because
+//                a check such as copy-check:check has no package folder of its own.
 //   Created outside repos
-//                what the session's Write calls, `mkdir` and `git clone <src> <dest>` created outside any git repo and
+//                what the session's Write calls, `mkdir`, `git clone <src> <dest>` and its redirections (`>`, `>>`,
+//                `&>`, `2>`: each target with a literal path, no `$`, backtick or glob, not under /dev; R15 #7514)
+//                created outside any git repo and
 //                outside ~/.claude (but inside ~/.claude/scratch), that still exists: CHECK, clean it up or keep it
 //                with a reason. A path inside another listed path is not listed again. One line per folder two levels
 //                under the first of ~/.claude/scratch, /tmp, /private/tmp, /var/folders, ~ or / that holds the path
@@ -123,6 +148,11 @@
 //   Plans        for each ~/.claude/plans/*.md the session wrote or edited, as it is on disk: each numbered step
 //                (`<n>. ` at the start of a line) CHECK, each ticked box `- [x]` CHECK, each empty box `- [ ]` OPEN.
 //                A plan that is gone is printed without a mark.
+//   Memories     each memory file (~/.claude/projects/<slug>/memory/<name>.md, not an index MEMORY*.md) that the
+//                session's Edit-like calls or redirections (as above) wrote, as `<slug>/memory/<name>.md`, on disk:
+//                OPEN "no MEMORY*.md line names <name>.md" when no MEMORY*.md file of its folder names it (R12
+//                #7514); else CHECK, so the agent judges whether it went to the right project's folder (R9). A file
+//                that is gone is printed without a mark.
 //   Requests     each prompt the user typed (main transcripts of the chain, origin human, not a slash command), at the
 //                prompt or while the agent worked (a queued_command attachment), and the text of one sent with an
 //                image, first 160 characters: CHECK.
@@ -144,7 +174,7 @@
 // harness's task list; the skill takes it from ListAgents and the Stop reminder.
 //
 // Exit codes: 0 nothing open, 1 something open, 2 usage or transcript read error.
-// Commands it runs: git (config, rev-parse, fetch, log, show, ls-files), gh, agent-backlog (list, show). Fetch and the
+// Commands it runs: git (config, rev-parse, fetch, log, show, ls-files, ls-tree), gh, agent-backlog (list, show). Fetch and the
 // run log are its only writes.
 import { execFileSync } from 'node:child_process';
 import {
@@ -293,14 +323,9 @@ async function main() {
       continue;
     }
     if (runs.length === 0) say('  no runs');
-    for (const run of runs) {
-      const green = run.status === 'completed' && run.conclusion === 'success';
-      say(
-        `  ${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ''} ${run.url}`,
-        !green,
-      );
-    }
+    for (const run of runs) say(`  ${runLine(run)}`, !isGreen(run));
   }
+  for (const line of scheduledRuns(pushes)) say(line.text, line.mark);
 
   print('Unpushed');
   const commits = (ledger?.commits ?? []).filter((commit) =>
@@ -381,14 +406,15 @@ async function main() {
   for (const item of followUps)
     say(`#${item.id} ${item.title} (${item.repositoryName})`, 'check');
 
+  const read = commitFiles(commits);
   print('Docs of changed packages');
-  sayLines(changedPackageDocs(commits));
+  sayLines(changedPackageDocs(read, tools));
 
   print('Stale records');
   sayLines(staleRecords(commits));
 
   print('Tests of touched packages');
-  sayLines(untestedPackages(tools, calls));
+  sayLines(untestedPackages(tools, calls, read));
 
   print('Created outside repos');
   sayChecks(createdOutsideRepos(tools, calls));
@@ -398,6 +424,9 @@ async function main() {
 
   print('Plans');
   sayLines(planLines(tools));
+
+  print('Memories');
+  sayLines(memoryLines(tools, calls));
 
   const main = trajectories.flatMap((trajectory) => trajectory.steps);
   print('Requests');
@@ -512,6 +541,116 @@ function isLocalPath(url) {
   return !url.includes('://') && !/^[^/\\]+:/.test(url);
 }
 
+const isGreen = (run) =>
+  run.status === 'completed' && run.conclusion === 'success';
+const runLine = (run) =>
+  `${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ''} ${run.url}`;
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+// The workflows at `sha` that run on a schedule: each .github/workflows/*.y(a)ml whose text has a `cron:` entry (GitHub
+// reads `cron` only under `on.schedule`), with its top-level `name` (else its file name) and its cron expressions.
+function scheduledWorkflows(repo, sha) {
+  const files = git(repo, ['ls-tree', '--name-only', sha, '.github/workflows/'])
+    .split('\n')
+    .filter((file) => /\.ya?ml$/.test(file));
+  const found = [];
+  for (const file of files) {
+    const text = git(repo, ['show', `${sha}:${file}`]);
+    const crons = [
+      ...text.matchAll(/^\s*(?:-\s*)?cron:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/gm),
+    ].map((match) => match[2]);
+    if (crons.length === 0) continue;
+    const name =
+      text.match(/^name:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/m)?.[2] ?? basename(file);
+    found.push({ file: basename(file), name, crons });
+  }
+  return found;
+}
+
+// For each repo and branch the session pushed, the runs of each scheduled workflow at its last pushed head that
+// started on that branch at or after the session's first push there (R20: a nightly run broke on the session's change).
+function scheduledRuns(pushes) {
+  const lines = [];
+  for (const group of Map.groupBy(
+    pushes.filter((push) => existsSync(push.repo)),
+    (push) => `${push.repo}\0${push.branch}`,
+  ).values()) {
+    const head = /** @type {(typeof group)[number]} */ (group.at(-1));
+    const since = Math.min(...group.map((push) => push.at));
+    let workflows;
+    try {
+      workflows = scheduledWorkflows(head.repo, head.sha);
+    } catch (error) {
+      lines.push({
+        text: `could not read the workflows of ${head.repo} at ${head.sha.slice(0, 12)}: ${firstLine(error)}`,
+        mark: 'open',
+      });
+      continue;
+    }
+    if (workflows.length === 0) continue;
+    const title = `${head.repo} ${head.branch}: scheduled workflows`;
+    if (!Number.isFinite(since)) {
+      lines.push({
+        text: `${title}: not read, the ledger gives no time for the push`,
+        mark: 'open',
+      });
+      continue;
+    }
+    const block = [];
+    for (const workflow of workflows) {
+      let runs;
+      try {
+        runs = JSON.parse(
+          execFileSync(
+            'gh',
+            [
+              'run',
+              'list',
+              '--workflow',
+              workflow.file,
+              '--branch',
+              head.branch,
+              '--event',
+              'schedule',
+              '--created',
+              `>=${iso(since)}`,
+              '--json',
+              'name,status,conclusion,url,headSha',
+            ],
+            {
+              cwd: head.repo,
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'pipe'],
+            },
+          ),
+        );
+      } catch (error) {
+        // A remote that is a folder on disk has no CI; the push lines above already say so.
+        const url = remoteUrl(head);
+        if (url !== null && isLocalPath(url)) break;
+        block.push({
+          text: `  could not read the scheduled runs of ${workflow.file}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+          mark: 'open',
+        });
+        continue;
+      }
+      if (runs.length === 0)
+        block.push({
+          text: `  ${workflow.name}: no scheduled run since the push (cron ${workflow.crons.join(', ')})`,
+          mark: 'check',
+        });
+      for (const run of runs)
+        block.push({
+          text: `  ${runLine(run)} (head ${run.headSha.slice(0, 12)})`,
+          mark: isGreen(run) ? false : 'open',
+        });
+    }
+    if (block.length === 0) continue;
+    lines.push({ text: `${title} since ${iso(since)}`, mark: false }, ...block);
+  }
+  return lines;
+}
+
 // The nearest folder at or above `dir`, inside `repo`, with package.json or project.json; null when none.
 function packageOf(dir, repo) {
   for (let at = dir; inside(at, repo); at = dirname(at)) {
@@ -534,23 +673,65 @@ const PACKAGE_DOCS = [
 ];
 const REPO_DOCS = ['AGENTS.md', 'CLAUDE.md'];
 
-function changedPackageDocs(commits) {
-  const lines = [];
-  for (const [repo, group] of Map.groupBy(commits, (commit) => commit.repo)) {
-    const changed = new Set();
-    for (const { sha } of group) {
-      try {
-        for (const file of git(repo, ['show', '--name-only', '--format=', sha])
-          .split('\n')
-          .filter(Boolean))
-          changed.add(file);
-      } catch (error) {
-        lines.push({
-          text: `could not read commit ${sha} in ${repo}: ${firstLine(error)}`,
-          mark: 'open',
-        });
-      }
+// Each session commit with the files it changed (`git show --name-only`, repo-relative) and its commit time (ms), or
+// with the error git gave.
+function commitFiles(commits) {
+  return commits.map(({ repo, sha }) => {
+    try {
+      const [time, ...files] = git(repo, [
+        'show',
+        '--name-only',
+        '--format=%ct',
+        sha,
+      ]).split('\n');
+      return {
+        repo,
+        sha,
+        time: Number(time) * 1000,
+        files: files.filter(Boolean),
+      };
+    } catch (error) {
+      return { repo, sha, error: firstLine(error) };
     }
+  });
+}
+
+// The file each Edit-like call changed, absolute, with the repo that holds it (null when none) and the call's time.
+function editedFiles(tools) {
+  const files = [];
+  for (const call of tools) {
+    if (!EDIT_TOOLS.has(call.name) || typeof editedPath(call) !== 'string')
+      continue;
+    const file = expand(editedPath(call), call.cwd);
+    let dir = dirname(file);
+    while (!existsSync(dir) && dir !== dirname(dir)) dir = dirname(dir);
+    files.push({ file, dir, repo: repoRoot(dir), done: call.done });
+  }
+  return files;
+}
+
+function changedPackageDocs(read, tools) {
+  const lines = [];
+  const repos = new Map(); // repo → repo-relative files the session changed, committed or not
+  const changedIn = (repo) => {
+    const changed = repos.get(repo) ?? new Set();
+    repos.set(repo, changed);
+    return changed;
+  };
+  for (const entry of read) {
+    if ('error' in entry) {
+      lines.push({
+        text: `could not read commit ${entry.sha} in ${entry.repo}: ${entry.error}`,
+        mark: 'open',
+      });
+      changedIn(entry.repo);
+      continue;
+    }
+    for (const file of entry.files) changedIn(entry.repo).add(file);
+  }
+  for (const { file, repo } of editedFiles(tools))
+    if (repo !== null) changedIn(repo).add(relative(repo, file));
+  for (const [repo, changed] of repos) {
     const packages = new Set();
     for (const file of changed) {
       let dir = dirname(join(repo, file));
@@ -771,41 +952,126 @@ function testsPackage(words, dir, pkg, repo) {
     );
 }
 
-function untestedPackages(tools, calls) {
-  const touched = new Map(); // package → { repo, at, file }
-  for (const call of tools) {
-    if (!EDIT_TOOLS.has(call.name) || typeof editedPath(call) !== 'string')
-      continue;
-    const file = expand(editedPath(call), call.cwd);
-    let dir = dirname(file);
-    while (!existsSync(dir) && dir !== dirname(dir)) dir = dirname(dir);
-    const repo = repoRoot(dir);
-    const pkg = repo && packageOf(dir, repo);
-    if (!pkg) continue;
-    const last = touched.get(pkg);
-    if (!last || !(last.done > call.done))
-      touched.set(pkg, { repo, done: call.done, file });
+// The checks an nx command runs other than test: `<project>:<target>` for each `nx run <p>:<t>` (or `nx <p>:<t>`), and
+// `nx affected -t <target>` / `nx run-many -t <target>` for each target of `-t`, `--target(s)`. A word with a shell
+// variable or a command substitution names no check the script can know (`nx run $p:lint` in a loop).
+function checkNames(words) {
+  const [first, ...rest] =
+    words[0] && basename(words[0]) === 'npx' ? words.slice(1) : words;
+  if (!first || basename(first) !== 'nx') return [];
+  const names = [];
+  const targets = [];
+  for (let k = 0; k < rest.length; k++) {
+    const word = rest[k];
+    if (/[$`]/.test(word)) continue;
+    const listed = word.match(/^--targets?=(.*)$/);
+    if (listed) targets.push(...listed[1].split(','));
+    else if (['-t', '--target', '--targets'].includes(word))
+      while (rest[k + 1] !== undefined && !rest[k + 1].startsWith('-'))
+        targets.push(...rest[++k].split(','));
+    else if (/^[^-:][^:]*:[^:]+/.test(word)) {
+      const [project, target] = word.split(':');
+      if (target !== 'test') names.push(`${project}:${target}`);
+    }
+  }
+  const verb = rest.find((w) => w === 'affected' || w === 'run-many');
+  if (verb)
+    for (const target of targets.filter((t) => t && !/[$`]/.test(t)))
+      if (target !== 'test') names.push(`nx ${verb} -t ${target}`);
+  return names;
+}
+
+function untestedPackages(tools, calls, read) {
+  const touched = new Map(); // package → { repo, done, file, sha? }
+  const lastEdit = new Map(); // repo → { done, file }
+  const note = (repo, pkg, edit) => {
+    const last = lastEdit.get(repo);
+    if (!last || !(last.done > edit.done)) lastEdit.set(repo, edit);
+    const known = pkg && touched.get(pkg);
+    if (pkg && (!known || !(known.done > edit.done)))
+      touched.set(pkg, { repo, ...edit });
+  };
+  const edited = editedFiles(tools);
+  for (const { file, dir, repo, done } of edited)
+    if (repo) note(repo, packageOf(dir, repo), { done, file });
+  // A file a session commit changed and no Edit-like call did (a `sed -i`, a script): its edit time is the last Bash call
+  // whose simple command, not git's, names it as a word or a redirection target, else the commit's time.
+  const named = calls.flatMap((call) =>
+    commandsIn(call.command, call.cwd)
+      .filter((c) => c.words[0] === undefined || basename(c.words[0]) !== 'git')
+      .map((c) => ({
+        done: call.done,
+        paths: new Set(
+          [
+            ...c.words.slice(1).filter((w) => !w.startsWith('-')),
+            ...c.writes,
+          ].map((w) => expand(w, c.dir)),
+        ),
+      })),
+  );
+  const byEdit = new Set(edited.map(({ file }) => file));
+  for (const entry of read) {
+    if ('error' in entry) continue;
+    for (const name of entry.files) {
+      const file = join(entry.repo, name);
+      if (byEdit.has(file)) continue;
+      let dir = dirname(file);
+      while (!existsSync(dir) && inside(dir, entry.repo)) dir = dirname(dir);
+      const done = named.findLast((c) => c.paths.has(file))?.done ?? entry.time;
+      note(entry.repo, packageOf(dir, entry.repo), {
+        done,
+        file,
+        sha: entry.sha,
+      });
+    }
   }
   const runs = calls.flatMap((call) =>
-    commandsIn(call.command, call.cwd)
-      .filter((c) => isTestCommand(c.words))
-      .map((c) => ({ ...c, done: call.done })),
+    commandsIn(call.command, call.cwd).map((c) => ({ ...c, done: call.done })),
   );
+  const tests = runs.filter((run) => isTestCommand(run.words));
   const lines = [];
-  for (const [pkg, { repo, done, file }] of [...touched].sort(([a], [b]) =>
+  for (const [pkg, { repo, done, file, sha }] of [...touched].sort(([a], [b]) =>
     a.localeCompare(b),
   )) {
-    const ran = runs.some(
+    const ran = tests.some(
       (run) => run.done > done && testsPackage(run.words, run.dir, pkg, repo),
     );
     lines.push(
       ran
         ? { text: `${pkg}: a test ran after the last edit`, mark: false }
         : {
-            text: `${pkg}: no test ran after the last edit (${relative(pkg, file)})`,
+            text: `${pkg}: no test ran after the last edit (${relative(pkg, file)}${sha ? `, commit ${sha.slice(0, 8)}` : ''})`,
             mark: 'open',
           },
     );
+  }
+  // A check (lint, typecheck, copy-check, …) whose last run in a repo came before the repo's last edit (R17).
+  const roots = new Map();
+  const rootOf = (dir) => {
+    if (!roots.has(dir)) roots.set(dir, repoRoot(dir));
+    return roots.get(dir);
+  };
+  const checks = new Map(); // repo → check name → time of its last run
+  for (const run of runs) {
+    const names = checkNames(run.words);
+    const repo = names.length > 0 && run.dir ? rootOf(run.dir) : null;
+    if (!repo) continue;
+    const ran = checks.get(repo) ?? new Map();
+    checks.set(repo, ran);
+    for (const name of names)
+      if (!(ran.get(name) > run.done)) ran.set(name, run.done);
+  }
+  for (const [repo, ran] of [...checks].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const edit = lastEdit.get(repo);
+    if (!edit) continue;
+    for (const [name, done] of ran)
+      if (done < edit.done)
+        lines.push({
+          text: `${repo}: ${name} last ran ${iso(done)}, before the last edit (${relative(repo, edit.file)} ${iso(edit.done)})`,
+          mark: 'open',
+        });
   }
   return lines;
 }
@@ -872,7 +1138,9 @@ function createdOutsideRepos(tools, calls) {
     for (const {
       words: [name, ...args],
       dir,
+      writes,
     } of commandsIn(call.command, call.cwd)) {
+      for (const file of literalWrites(writes, dir)) made.add(file);
       if (name === undefined) continue;
       const operands = (list) =>
         list.filter(
@@ -917,6 +1185,46 @@ function createdOutsideRepos(tools, calls) {
       `${folder}/: ${group.map((path) => relative(folder, path)).join(', ')}`,
     ),
   );
+}
+
+// The files a command's redirections write, absolute: those with a literal path, not a device under /dev.
+const literalWrites = (writes, dir) =>
+  writes
+    .filter((w) => !/[$`*?]/.test(w))
+    .map((w) => expand(w, dir))
+    .filter((file) => !inside(file, '/dev'));
+
+// Each memory file (~/.claude/projects/<slug>/memory/<name>.md, not an index MEMORY*.md) that an Edit-like call or a
+// redirection wrote, as it is on disk: OPEN when no MEMORY*.md of its folder names it, else CHECK.
+function memoryLines(tools, calls) {
+  const projects = join(homedir(), '.claude', 'projects');
+  const written = new Set();
+  for (const { file } of editedFiles(tools)) written.add(file);
+  for (const call of calls)
+    for (const { writes, dir } of commandsIn(call.command, call.cwd))
+      for (const file of literalWrites(writes, dir)) written.add(file);
+  const memories = [...written]
+    .filter(
+      (file) =>
+        inside(file, projects) &&
+        relative(projects, file).split(sep).length === 3 &&
+        basename(dirname(file)) === 'memory' &&
+        file.endsWith('.md') &&
+        !/^MEMORY.*\.md$/.test(basename(file)),
+    )
+    .sort();
+  return memories.map((file) => {
+    const shown = relative(projects, file);
+    if (!existsSync(file)) return { text: `${shown} (gone)`, mark: false };
+    const index = readdirSync(dirname(file))
+      .filter((name) => /^MEMORY.*\.md$/.test(name))
+      .map((name) => readFileSync(join(dirname(file), name), 'utf8'))
+      .join('\n');
+    const name = basename(file);
+    return new RegExp(`(^|[^\\w.-])${RegExp.escape(name)}`).test(index)
+      ? { text: shown, mark: 'check' }
+      : { text: `${shown}: no MEMORY*.md line names ${name}`, mark: 'open' };
+  });
 }
 
 function planLines(tools) {

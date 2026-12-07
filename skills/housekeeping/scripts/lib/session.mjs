@@ -144,29 +144,33 @@ export const expand = (p, cwd) =>
       );
 
 // The simple commands of a shell command line, in the order bash runs them. Each is its words, quotes removed, with
-// redirections dropped. Heredoc bodies, comments, and quoted, $( ) and backtick text are never commands, so
-// `grep 'npm test'`, `node -e '…mkdir…'` and `cat <<EOF … mkdir … EOF` run nothing.
+// redirections dropped, and `writes`: the target of each redirection that writes a file (`>`, `>>`, `>|`, `&>`,
+// `&>>`, the fd form `2>` too), as written, quotes removed. Heredoc bodies, comments, and quoted, $( ) and backtick
+// text are never commands, so `grep 'npm test'`, `node -e '…mkdir…'` and `cat <<EOF … mkdir … EOF` run nothing.
 function simpleCommands(line) {
   const commands = [];
   const heredocs = [];
   let words = [];
+  let writes = [];
   /** @type {string | null} */
   let word = null;
   /** @type {string | null} */
-  let target = null; // null, 'file' (the next word is a redirection target) or a heredoc kind ('<<' or '<<-')
+  let target = null; // null, 'write' or 'read' (the next word is a redirection target) or a heredoc kind ('<<' or '<<-')
   let i = 0;
   const endWord = () => {
     if (word === null) return;
     if (target === null) words.push(word);
-    else if (target !== 'file')
+    else if (target === 'write') writes.push(word);
+    else if (target !== 'read')
       heredocs.push({ delimiter: word, tabs: target === '<<-' });
     target = null;
     word = null;
   };
   const endCommand = () => {
     endWord();
-    if (words.length) commands.push(words);
+    if (words.length || writes.length) commands.push({ words, writes });
     words = [];
+    writes = [];
   };
   while (i < line.length) {
     const c = line[i];
@@ -244,7 +248,9 @@ function simpleCommands(line) {
         ? null
         : op === '<<' || op === '<<-'
           ? op
-          : 'file';
+          : op.includes('>')
+            ? 'write'
+            : 'read';
       i += op.length;
       continue;
     }
@@ -292,15 +298,16 @@ function commandWords(words) {
 }
 
 // The simple commands of a line (words from the program on, see commandWords), each with the directory it runs in:
-// the call's cwd, changed by each `cd <path>` before it (`cd -` is not followed).
+// the call's cwd, changed by each `cd <path>` before it (`cd -` is not followed), and the files its redirections
+// write (`writes`, as written; see simpleCommands). A line of redirections alone (`> file`) is a command with no words.
 export function commandsIn(command, cwd) {
   let dir = cwd;
   const commands = [];
-  for (const words of simpleCommands(command)) {
+  for (const { words, writes } of simpleCommands(command)) {
     const program = commandWords(words);
     if (program[0] === 'cd' && program[1] !== '-')
       dir = expand(program[1] ?? '~', dir);
-    commands.push({ words: program, dir });
+    commands.push({ words: program, dir, writes });
   }
   return commands;
 }
@@ -335,8 +342,8 @@ export const firstLine = (error) =>
 // The commits and pushes of the session (a sessionChain result), from the session ledger that git's own hooks write
 // when they happen (agent-plugin hooks/session-ledger/README.md): `~/.claude/ledger/<id>.jsonl`, one JSON line per fact.
 // Commits are the `kind: "commit"` lines ({ repo, sha, ref }, ref null on a detached HEAD); pushes are the `kind: "ref"`
-// lines with `by: "push"` ({ repo, remote and branch of refs/remotes/<remote>/<branch>, sha: new }), each once per repo
-// and sha, in ledger order.
+// lines with `by: "push"` ({ repo, remote and branch of refs/remotes/<remote>/<branch>, sha: new, at: the line's time
+// in ms since the epoch, NaN when it has none }), each once per repo and sha (the last such line), in the order of each one's first line.
 // Coverage comes from the ledger's own record. The ledger records every commit and push of a session that began after
 // `~/.claude/ledger/installed-at` (one ISO 8601 UTC line, written by its install.sh), while both of its hooks stay
 // registered. Without that line (or with one that is no time), or without either hook, nothing says what was recorded:
@@ -380,11 +387,12 @@ export function sessionLedger({ ids, missing, started }) {
   const pushes = once(
     lines
       .filter((l) => l.kind === 'ref' && l.by === 'push')
-      .map(({ repo, ref, new: sha }) => ({
+      .map(({ repo, ref, new: sha, at }) => ({
         repo,
         remote: ref.split('/')[2],
         branch: ref.split('/').slice(3).join('/'),
         sha,
+        at: Date.parse(at),
       })),
     (p) => `${p.repo}\0${p.sha}`,
   );
