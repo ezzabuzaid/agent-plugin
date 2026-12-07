@@ -4041,7 +4041,11 @@ test('watch-pushed-runs fires after a git push to a repo with a push-triggered w
       const context = await pushReminder(command, join(folder.path, cwd));
 
       assert.match(context, /\[tool-result:watch-pushed-runs\]/);
-      assert.match(context, /gh run watch <id> -R <owner\/repo> --exit-status/);
+      assert.match(
+        context,
+        /gh run watch <id> -R <owner\/repo> --interval 60 --exit-status/,
+      );
+      assert.match(context, /gh api graphql/);
     }),
   );
 });

@@ -6,7 +6,7 @@ import {
   finalAssistantText,
   shellSegments,
   transcriptSteps
-} from "./chunk-ZX7GAS2L.mjs";
+} from "./chunk-P2L6BWCQ.mjs";
 import {
   RELAYED_PROMPT,
   asksAQuestion
