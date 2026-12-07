@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -24,10 +26,9 @@ const ACCOUNTS = {
   token: 'NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN',
 } as const;
 
-// The script picks the store from $OSTYPE; the run sets it before sourcing, so both stores are
-// proven on every platform.
-type Os = 'darwin' | 'linux';
-const STORE = { darwin: 'security', linux: 'systemd-creds' } as const;
+// Linux gives the user a runtime folder (tmpfs), where the file keeps each value it read for the
+// rest of the boot; macOS has none, and there each command reads the keyring.
+type Runtime = 'folder' | 'none';
 
 // Claude Code runs the command, and this file before it, in the shell CLAUDE_CODE_SHELL or SHELL
 // names, so every behaviour holds in both. Each starts without rc files, as Claude Code's
@@ -42,32 +43,34 @@ const OWN_OUTPUT = {
 };
 // Prints the two variables, then any helper function or variable of the file still defined.
 const PROBE =
-  'OSTYPE=$2; source "$1"; printf "%s|%s\\n" "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER-unset}" "${NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN-unset}"; case $(typeset -f) in *__agent_shell*) echo leaked ;; esac; typeset -p origin url token up down name runtime cache mtime 2>/dev/null; true';
+  'source "$1"; printf "%s|%s\\n" "${NX_SELF_HOSTED_REMOTE_CACHE_SERVER-unset}" "${NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN-unset}"; case $(typeset -f) in *__agent_shell*) echo leaked ;; esac; typeset -p origin url token up down keyring runtime cache mtime 2>/dev/null; true';
 
 interface World {
   shell: Shell;
-  os: Os;
+  runtime: Runtime;
   origin: string | null;
   curl: 'ok' | 'fail';
   server?: string | null;
   token?: string | null;
 }
 
-// A temp folder with a git repo (or none), a TMPDIR, a HOME, and fake security, systemd-creds and
-// curl first on PATH. Each fake logs its call. The fake Keychain answers only the item it was
-// asked for. On Linux a missing value has no credential file in HOME; a present one holds
-// "<name>:<value>", and the fake systemd-creds decrypts it from stdin only when the name matches.
+// A temp folder with a git repo (or none), a TMPDIR, a HOME, a fake curl first on PATH, and a
+// checkout of this repository with a fake keyring command in node_modules/.bin, which the file
+// finds from CLAUDE_ENV_FILE. Each fake logs its call. The fake keyring answers only an item of
+// service nx-cache-local that it holds, and a miss prints nothing and exits 1, as the real one does.
 function arrange(root: string, world: World) {
   const repo = join(root, 'repo');
   const tmp = join(root, 'tmp');
   const home = join(root, 'home');
-  const credstore = join(home, '.config', 'credstore.encrypted');
   const runtime = join(root, 'runtime');
   const bin = join(root, 'bin');
+  const checkout = join(root, 'agent-plugin');
+  const envFile = join(checkout, 'hooks', 'shell-guard', 'agent-shell.sh');
+  const keyringBin = join(checkout, 'node_modules', '.bin');
   const log = join(root, 'calls.log');
-  for (const dir of [repo, tmp, bin, credstore])
+  for (const dir of [repo, tmp, home, bin, keyringBin, join(envFile, '..')])
     mkdirSync(dir, { recursive: true });
-  mkdirSync(runtime, { mode: 0o700 });
+  if (world.runtime === 'folder') mkdirSync(runtime, { mode: 0o700 });
   writeFileSync(log, '');
   if (world.origin !== null) {
     spawnSync('git', ['init', '-q'], { cwd: repo });
@@ -78,37 +81,16 @@ function arrange(root: string, world: World) {
     token: world.token === undefined ? TOKEN : world.token,
   };
   const answer = (value: string | null) =>
-    value === null
-      ? 'echo "security: The specified item could not be found in the keychain." >&2; exit 44'
-      : `echo '${value}'`;
+    value === null ? 'exit 1' : `echo '${value}'`;
   writeFileSync(
-    join(bin, 'security'),
+    join(keyringBin, 'keyring'),
     `#!/bin/sh
-echo "security $*" >> '${log}'
-[ "$1 $2 $3" = "find-generic-password -s nx-cache-local" ] || exit 1
-case "$5" in
+echo "keyring $*" >> '${log}'
+[ "$1 $2 $#" = "get nx-cache-local 3" ] || exit 64
+case "$3" in
   ${ACCOUNTS.server}) ${answer(values.server)} ;;
   ${ACCOUNTS.token}) ${answer(values.token)} ;;
-  *) exit 44 ;;
-esac
-`,
-  );
-  for (const key of ['server', 'token'] as const) {
-    const value = values[key];
-    const name = `nx-cache-local.${ACCOUNTS[key]}`;
-    if (value !== null)
-      writeFileSync(join(credstore, name), `${name}:${value}`);
-  }
-  writeFileSync(
-    join(bin, 'systemd-creds'),
-    `#!/bin/sh
-echo "systemd-creds $*" >> '${log}'
-[ "$1 $2 $4 $5 $#" = "--user decrypt - - 5" ] || exit 1
-name=\${3#--name=}
-sealed=$(cat)
-case "$sealed" in
-  "$name:"*) printf '%s\\n' "\${sealed#"$name:"}" ;;
-  *) echo "systemd-creds: name mismatch" >&2; exit 1 ;;
+  *) exit 1 ;;
 esac
 `,
   );
@@ -119,8 +101,8 @@ echo "curl $*" >> '${log}'
 ${world.curl === 'ok' ? `for a; do [ "$a" = '${URL_}/ready' ] && { echo OK; exit 0; }; done; exit 22` : 'exit 7'}
 `,
   );
-  for (const tool of ['security', 'systemd-creds', 'curl'])
-    chmodSync(join(bin, tool), 0o755);
+  chmodSync(join(keyringBin, 'keyring'), 0o755);
+  chmodSync(join(bin, 'curl'), 0o755);
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -128,6 +110,7 @@ ${world.curl === 'ok' ? `for a; do [ "$a" = '${URL_}/ready' ] && { echo OK; exit
     TMPDIR: tmp,
     HOME: home,
     XDG_RUNTIME_DIR: runtime,
+    CLAUDE_ENV_FILE: envFile,
   };
   delete env.NX_SELF_HOSTED_REMOTE_CACHE_SERVER;
   delete env.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN;
@@ -135,26 +118,21 @@ ${world.curl === 'ok' ? `for a; do [ "$a" = '${URL_}/ready' ] && { echo OK; exit
 
   return {
     tmp,
-    run() {
+    runtime,
+    env,
+    run(runEnv: NodeJS.ProcessEnv = env) {
       const result = spawnSync(
         world.shell,
-        [
-          ...START[world.shell],
-          PROBE,
-          world.shell,
-          SCRIPT,
-          world.os === 'darwin' ? 'darwin24.0' : 'linux-gnu',
-        ],
-        { cwd: repo, env, encoding: 'utf8' },
+        [...START[world.shell], PROBE, world.shell, SCRIPT],
+        { cwd: repo, env: runEnv, encoding: 'utf8' },
       );
       assert.equal(result.status, 0, result.stderr);
       return { stdout: result.stdout, stderr: result.stderr };
     },
-    calls(tool: 'store' | 'curl') {
-      const name = tool === 'store' ? STORE[world.os] : tool;
+    calls(tool: 'keyring' | 'curl') {
       return readFileSync(log, 'utf8')
         .split('\n')
-        .filter((line) => line.startsWith(`${name} `));
+        .filter((line) => line.startsWith(`${tool} `));
     },
   };
 }
@@ -168,15 +146,15 @@ const SHELLS = ['bash', 'zsh'] as const;
 
 void suite.each(
   SHELLS.flatMap((shell) =>
-    (['darwin', 'linux'] as const).map((os) => [shell, os] as const),
+    (['folder', 'none'] as const).map((runtime) => [shell, runtime] as const),
   ),
-  ([shell, os]) =>
-    suite(`in ${shell} on ${os}`, () => {
+  ([shell, runtime]) =>
+    suite(`in ${shell}, runtime folder: ${runtime}`, () => {
       test('a zukhruf checkout whose cache server answers exports the server and the token, and stamps it up', () => {
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/zukhruf.git',
           curl: 'ok',
         });
@@ -200,7 +178,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'git@github.com:ezzabuzaid/elt',
           curl: 'ok',
         });
@@ -212,13 +190,13 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/meddit.git',
           curl: 'ok',
         });
 
         assert.equal(world.run().stdout, 'unset|unset\n');
-        assert.deepEqual(world.calls('store'), []);
+        assert.deepEqual(world.calls('keyring'), []);
         assert.deepEqual(world.calls('curl'), []);
       });
 
@@ -226,13 +204,13 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: null,
           curl: 'ok',
         });
 
         assert.equal(world.run().stdout, 'unset|unset\n');
-        assert.deepEqual(world.calls('store'), []);
+        assert.deepEqual(world.calls('keyring'), []);
         assert.deepEqual(world.calls('curl'), []);
       });
 
@@ -240,7 +218,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'git@github.com:JanuaryLabs/deepagents.git',
           curl: 'fail',
         });
@@ -258,7 +236,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/sdk-it',
           curl: 'fail',
         });
@@ -274,7 +252,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/zukhruf',
           curl: 'ok',
         });
@@ -286,10 +264,8 @@ void suite.each(
         assert.equal(world.calls('curl').length, 1);
         assert.equal(
           world
-            .calls('store')
-            .filter((call) =>
-              call.includes('NX_SELF_HOSTED_REMOTE_CACHE_SERVER'),
-            ).length,
+            .calls('keyring')
+            .filter((call) => call.includes(ACCOUNTS.server)).length,
           1,
         );
       });
@@ -298,7 +274,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/zukhruf',
           curl: 'ok',
         });
@@ -314,7 +290,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/zukhruf.git',
           curl: 'ok',
           server: null,
@@ -331,7 +307,7 @@ void suite.each(
         using root = new TemporaryFiles().directorySync('agent-shell-');
         const world = arrange(root.path, {
           shell,
-          os,
+          runtime,
           origin: 'https://github.com/JanuaryLabs/zukhruf.git',
           curl: 'ok',
           token: null,
@@ -342,33 +318,49 @@ void suite.each(
         assert.equal(stdout, 'unset|unset\n');
         assert.equal(stderr, OWN_OUTPUT[shell]);
       });
+
+      test('the keyring command of the checkout that CLAUDE_ENV_FILE names reads each item of service nx-cache-local', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          runtime,
+          origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+          curl: 'ok',
+        });
+
+        world.run();
+
+        assert.deepEqual(world.calls('keyring'), [
+          `keyring get nx-cache-local ${ACCOUNTS.server}`,
+          `keyring get nx-cache-local ${ACCOUNTS.token}`,
+        ]);
+      });
+
+      test('with no CLAUDE_ENV_FILE it reads no secret, exports nothing and prints nothing', () => {
+        using root = new TemporaryFiles().directorySync('agent-shell-');
+        const world = arrange(root.path, {
+          shell,
+          runtime,
+          origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+          curl: 'ok',
+        });
+        const { CLAUDE_ENV_FILE: _unset, ...env } = world.env;
+
+        const { stdout, stderr } = world.run(env);
+
+        assert.equal(stdout, 'unset|unset\n');
+        assert.equal(stderr, OWN_OUTPUT[shell]);
+        assert.deepEqual(world.calls('keyring'), []);
+      });
     }),
 );
 
 void test.each(SHELLS, (shell) =>
-  test(`in ${shell} on Linux the credential bytes reach systemd-creds on stdin, never in its arguments`, () => {
+  test(`in ${shell} with a runtime folder the next command reads the values from it and runs no keyring`, () => {
     using root = new TemporaryFiles().directorySync('agent-shell-');
     const world = arrange(root.path, {
       shell,
-      os: 'linux',
-      origin: 'https://github.com/JanuaryLabs/zukhruf.git',
-      curl: 'ok',
-    });
-
-    assert.equal(world.run().stdout, `${URL_}|${TOKEN}\n`);
-    assert.deepEqual(world.calls('store'), [
-      `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.server} - -`,
-      `systemd-creds --user decrypt --name=nx-cache-local.${ACCOUNTS.token} - -`,
-    ]);
-  }),
-);
-
-void test.each(SHELLS, (shell) =>
-  test(`in ${shell} on Linux the next command reads the decrypted values from the runtime folder and runs no systemd-creds`, () => {
-    using root = new TemporaryFiles().directorySync('agent-shell-');
-    const world = arrange(root.path, {
-      shell,
-      os: 'linux',
+      runtime: 'folder',
       origin: 'https://github.com/JanuaryLabs/zukhruf.git',
       curl: 'ok',
     });
@@ -378,8 +370,51 @@ void test.each(SHELLS, (shell) =>
     const { stdout } = world.run();
 
     assert.equal(stdout, `${URL_}|${TOKEN}\n`);
-    assert.equal(world.calls('store').length, 2);
+    assert.equal(world.calls('keyring').length, 2);
     assert.equal(world.calls('curl').length, 2);
+  }),
+);
+
+void test.each(SHELLS, (shell) =>
+  test(`in ${shell} each value in the runtime folder is readable by its owner alone`, () => {
+    using root = new TemporaryFiles().directorySync('agent-shell-');
+    const world = arrange(root.path, {
+      shell,
+      runtime: 'folder',
+      origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+      curl: 'ok',
+    });
+
+    world.run();
+
+    for (const account of Object.values(ACCOUNTS)) {
+      const cached = join(
+        world.runtime,
+        'agent-shell',
+        `nx-cache-local.${account}`,
+      );
+      assert.equal(statSync(cached).mode & 0o777, 0o600, account);
+    }
+  }),
+);
+
+void test.each(SHELLS, (shell) =>
+  test(`in ${shell} with no runtime folder each command reads the keyring and writes no value to a file`, () => {
+    using root = new TemporaryFiles().directorySync('agent-shell-');
+    const world = arrange(root.path, {
+      shell,
+      runtime: 'none',
+      origin: 'https://github.com/JanuaryLabs/zukhruf.git',
+      curl: 'ok',
+    });
+    world.run();
+    backdate(join(world.tmp, 'nx-cache-local.up'), 121);
+
+    const { stdout } = world.run();
+
+    assert.equal(stdout, `${URL_}|${TOKEN}\n`);
+    assert.equal(world.calls('keyring').length, 4);
+    assert.equal(existsSync(world.runtime), false);
   }),
 );
 
@@ -387,7 +422,7 @@ test('in zsh it prints one line on stderr that the shell rules expect bash, and 
   using root = new TemporaryFiles().directorySync('agent-shell-');
   const world = arrange(root.path, {
     shell: 'zsh',
-    os: 'linux',
+    runtime: 'folder',
     origin: 'https://github.com/JanuaryLabs/zukhruf.git',
     curl: 'ok',
   });
@@ -405,7 +440,7 @@ test('in bash it prints nothing on stderr', () => {
   using root = new TemporaryFiles().directorySync('agent-shell-');
   const world = arrange(root.path, {
     shell: 'bash',
-    os: 'linux',
+    runtime: 'folder',
     origin: 'https://github.com/JanuaryLabs/zukhruf.git',
     curl: 'ok',
   });

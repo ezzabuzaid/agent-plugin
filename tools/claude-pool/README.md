@@ -4,13 +4,15 @@ A local proxy that rotates Claude Code across several Claude accounts. `claude-p
 
 ## Where the tokens live
 
-Each setup-token entry of `~/.config/claude-pool/accounts.json` names a `service` (`<alias>-oauth-token`) and an `account` (its email). The pool keeps no token in that file; each OS's own secret store holds it.
+Each setup-token entry of `~/.config/claude-pool/accounts.json` names a `service` (`<alias>-oauth-token`) and an `account` (its email). The pool keeps no token in that file. The token is the item of that service and account in the OS keyring, read and written with [`@zukhruf/keyring`](https://github.com/JanuaryLabs/zukhruf/tree/main/packages/keyring): the Keychain on macOS, the Secret Service on Linux. On Linux the pool needs a Secret Service on its session bus; without one, each read fails and the account is unavailable.
 
-| OS | Setup tokens (`add`) | Claude Code's own login (the `native` entry) |
-| --- | --- | --- |
-| macOS | Keychain item with that service and account | Keychain item `Claude Code-credentials` |
-| Linux | systemd encrypted credential `~/.config/credstore.encrypted/<service>.<account>`, sealed to the machine (TPM2) and the user | `$CLAUDE_CONFIG_DIR/.credentials.json` (`~/.claude` when unset) |
+| OS    | Setup tokens (`add`)                                    | Claude Code's own login (the `native` entry)                                                                     |
+| ----- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| macOS | keyring item of the entry's service and account         | Keychain item `Claude Code-credentials`, with `-<8 hex digits>` when `CLAUDE_CONFIG_DIR` is set, account `$USER` |
+| Linux | keyring item of the entry's service and account         | `$CLAUDE_CONFIG_DIR/.credentials.json` (`~/.claude` when unset)                                                  |
 
-On Linux the pool reads a token from `$CREDENTIALS_DIRECTORY/<service>.<account>` when systemd hands the service that credential (`LoadCredentialEncrypted=`). Otherwise it pipes the sealed file through `systemd-creds --user decrypt`. `add` reads the token from stdin and pipes it through `systemd-creds --user encrypt`, so the token never appears in an argv or a plain file. `CLAUDE_POOL_CREDSTORE` moves the credential folder.
+The native entry follows Claude Code's own rule. Its folder is `CLAUDE_SECURESTORAGE_CONFIG_DIR` when that is set, else `CLAUDE_CONFIG_DIR`, else `~/.claude`. On macOS, when one of the two variables names the folder, the Keychain service ends in `-` and the first 8 hex digits of the sha256 of the folder's path (#7524).
 
-To store a token by hand: `systemd-creds --user encrypt --name=<service>.<account> - ~/.config/credstore.encrypted/<service>.<account>`, with the token on stdin.
+`add` reads the token from stdin (a pipe, or the terminal with echo off) and stores it in the keyring, so the token never appears in an argv or a file.
+
+To store a token by hand: `keyring set <service> <account>`, the `keyring` command of `@zukhruf/keyring` (`npx keyring` in this repository), which reads the token from stdin or asks for it.

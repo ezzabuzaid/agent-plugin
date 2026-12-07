@@ -12,9 +12,15 @@ The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BA
 
 `tools/google-tasks/src/search/openrouter-embedding-model.ts` is no longer a copy: agent-backlog c8bb28c moved `--similar` to a llama.cpp server and deleted its OpenRouter model and key reader.
 
-## S1: the Linux read rule of a secret
+## S1: the Linux read rule of a secret (closed)
 
-The credential name is `<service>.<account>` (the Keychain's pair). 1) If `CREDENTIALS_DIRECTORY` is set and `<dir>/<name>` exists, its content is the value. 2) Else read `~/.config/credstore.encrypted/<name>` (missing means not set) and pipe its bytes on stdin to `systemd-creds --user decrypt --name=<name> - -`; its stdout is the value. Never a secret in argv; every other error propagates. Three copies hold this rule: `hooks/shell-guard/agent-shell.sh` (the Nx cache credentials, rule 2 only, since no service sources it), `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s Linux token store (agent-backlog's copy left with its OpenRouter model in c8bb28c). The shared secret package that would hold it once is #6350, deferred by Ezz. Until then mirror every fix of the rule in all three copies and name each copy's file in the commit message.
+The copies are gone (agent-plugin #7544, 2026-12-07): `hooks/shell-guard/agent-shell.sh`, `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
+
+## C12: where Claude Code keeps its own login
+
+`tools/claude-pool/token-store.ts` (`nativeLogin`) and deepagents `packages/agent/src/providers/claude/local-credentials.ts` (`credentialStore`), the first made 2026-12-07 for #7524.
+
+The same knowledge: on macOS Claude Code's login is the Keychain item of service `Claude Code-credentials`, followed by `-` and the first 8 hex digits of the sha256 of the NFC-normalized config folder when `CLAUDE_CONFIG_DIR` names it, and of account `$USER` or the OS user name; elsewhere it is `.credentials.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`. The different parts: claude-pool also follows `CLAUDE_SECURESTORAGE_CONFIG_DIR` (it names the folder before `CLAUDE_CONFIG_DIR`, and an empty one drops the suffix) and the `claude-code-user` account for a user name outside `[A-Za-z0-9._-]`, both read from Claude Code 2.1.332; deepagents lacks both, reads the item to refresh and write it, and falls back to the file on macOS when the item is missing. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7553 waits for a third reader.
 
 ## C5: the query side of a Qwen3 search
 

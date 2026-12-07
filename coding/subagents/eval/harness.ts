@@ -149,14 +149,14 @@ export async function claude(
   return JSON.parse((await pending).stdout);
 }
 
-// The part of tools/claude-pool/platform.ts that poolToken uses. It is loaded at run time, as
+// The part of tools/claude-pool/token-store.ts that poolToken uses. It is loaded at run time, as
 // run-case.sh does, so this project takes no build reference on tools/claude-pool.
-type ClaudePoolPlatform = {
+type ClaudePoolTokenStore = {
   tokenStore(): { read(entry: unknown): Promise<{ token: string }> };
 };
 
 // The claude-pool account a microVM signs in with, and its OAuth token from claude-pool's own
-// store (the Keychain on macOS, TPM-sealed systemd credentials on Linux).
+// store (the OS keyring, through @zukhruf/keyring).
 async function poolToken(alias: string): Promise<string> {
   const accounts = JSON.parse(
     await readFile(
@@ -169,8 +169,8 @@ async function poolToken(alias: string): Promise<string> {
     ...(accounts.excluded ?? []),
   ].find((account: { alias: string }) => account.alias === alias);
   if (!entry) throw new Error(`claude-pool has no account ${alias}`);
-  const { tokenStore }: ClaudePoolPlatform = await import(
-    pathToFileURL(join(repo, 'tools/claude-pool/platform.ts')).href
+  const { tokenStore }: ClaudePoolTokenStore = await import(
+    pathToFileURL(join(repo, 'tools/claude-pool/token-store.ts')).href
   );
   return (await tokenStore().read(entry)).token;
 }

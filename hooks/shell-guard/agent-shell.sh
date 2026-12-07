@@ -44,12 +44,16 @@ unset ANTHROPIC_BASE_URL
 
 # In a repository whose CI writes the shared Nx cache (zukhruf, deepagents, sdk-it, elt), Nx in a
 # command, and in the snapshot of the git pre-push hook, reads the results CI already has. The
-# server URL and its token come from each OS's own secret store: on macOS the Keychain service
-# nx-cache-local; on Linux the systemd encrypted credentials nx-cache-local.<account> in
-# ~/.config/credstore.encrypted, decrypted by `systemd-creds --user` with the bytes on stdin.
-# A decrypt through the TPM2 takes about 1.3 s on devbox (measured 2026-12-06) and this file runs
-# before every command, so on Linux each value is decrypted once per boot into the user's
-# runtime folder ($XDG_RUNTIME_DIR: tmpfs, mode 700, emptied at reboot) and read from there.
+# server URL and its token are the items of service nx-cache-local in the OS keyring (the Keychain
+# on macOS, the Secret Service on Linux), accounts NX_SELF_HOSTED_REMOTE_CACHE_SERVER and
+# NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN. The `keyring` command of @zukhruf/keyring reads them,
+# from this repository's node_modules/.bin, which the file finds from CLAUDE_ENV_FILE, its own path:
+# Claude Code pastes the text, so the shell has no path of the file in $0. npx would add its own
+# start to every read. A read starts node, 25-160 ms on devbox (measured 2026-12-07), and this file
+# runs before every command, so where the user has a runtime folder ($XDG_RUNTIME_DIR, else
+# /run/user/$UID: tmpfs, mode 700, emptied at reboot), as Linux has, each value is read once per
+# boot into it and from there after (Ezz 2026-12-07). macOS has no such folder, so there each
+# command reads the keyring, and no secret goes to a disk.
 # Nx 24.0.6 fails the whole run when a read from the remote cache fails: getBatch in cache.js has
 # no catch (zukhruf #6678/#6679). So the variables are set only while the server answered
 # GET <url>/ready lately. A stamp in $TMPDIR, shared by every session of this user, keeps the answer:
@@ -58,21 +62,19 @@ unset ANTHROPIC_BASE_URL
 # and prints nothing, and the helpers below are removed again, so the command's shell holds no
 # name of this file.
 __agent_shell_secret() {
-  case $OSTYPE in
-    darwin*) security find-generic-password -s nx-cache-local -a "$1" -w ;;
-    linux*)
-      local name="nx-cache-local.$1" runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"
-      local cache="$runtime/agent-shell/$name"
-      if [[ ! -r $cache ]]; then
-        [[ -d $runtime ]] || return 1
-        ( umask 077 && mkdir -p "$runtime/agent-shell" &&
-          systemd-creds --user decrypt --name="$name" - - < "$HOME/.config/credstore.encrypted/$name" > "$cache.$$" &&
-          mv -f "$cache.$$" "$cache" ) || { rm -f "$cache.$$"; return 1; }
-      fi
-      printf %s "$(<"$cache")"
-      ;;
-    *) return 1 ;;
-  esac
+  local keyring="${CLAUDE_ENV_FILE%/*}/../../node_modules/.bin/keyring"
+  local runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+  local cache="$runtime/agent-shell/nx-cache-local.$1"
+  if [[ ! -d $runtime ]]; then
+    "$keyring" get nx-cache-local "$1"
+    return
+  fi
+  if [[ ! -r $cache ]]; then
+    ( umask 077 && mkdir -p "$runtime/agent-shell" &&
+      "$keyring" get nx-cache-local "$1" > "$cache.$$" &&
+      mv -f "$cache.$$" "$cache" ) || { rm -f "$cache.$$"; return 1; }
+  fi
+  printf %s "$(<"$cache")"
 }
 # A stamp counts while it is younger than $2 seconds. GNU stat takes -c and BSD stat takes -f,
 # and a Mac can have either first on PATH, so the GNU form is tried first.

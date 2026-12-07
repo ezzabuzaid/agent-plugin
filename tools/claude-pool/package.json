@@ -9,6 +9,7 @@
   "dependencies": {
     "@zukhruf/async": "^0.8.376",
     "@zukhruf/fs": "^0.8.376",
+    "@zukhruf/keyring": "^0.8.389",
     "@zukhruf/launchd": "^0.8.376",
     "@zukhruf/shutdown": "^0.8.376",
     "evlog": "^2.39.0",

@@ -1,9 +1,5 @@
-import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { promisify } from 'node:util';
-
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+import { Entry } from '@zukhruf/keyring';
 import {
   APICallError,
   type EmbeddingModelMiddleware,
@@ -16,14 +12,8 @@ type WrapEmbed = NonNullable<EmbeddingModelMiddleware['wrapEmbed']>;
 type EmbedCall = Parameters<WrapEmbed>[0];
 type EmbedResult = Awaited<ReturnType<WrapEmbed>>;
 
-const KEYCHAIN_SERVICE = 'openrouter';
-const KEYCHAIN_ACCOUNT = 'agent-backlog';
-// security(1) exits with errSecItemNotFound (-25300) as 44 when the
-// keychain holds no such item.
-const SECURITY_ITEM_NOT_FOUND = 44;
-// The systemd credential of the same secret: `<service>.<account>`.
-const CREDENTIAL_NAME = `${KEYCHAIN_SERVICE}.${KEYCHAIN_ACCOUNT}`;
-const CREDSTORE = '.config/credstore.encrypted';
+const KEYRING_SERVICE = 'openrouter';
+const KEYRING_ACCOUNT = 'agent-backlog';
 
 /** The search by meaning has no OpenRouter API key in any place. */
 export class OpenRouterKeyMissingError extends Error {
@@ -31,90 +21,22 @@ export class OpenRouterKeyMissingError extends Error {
 
   constructor() {
     super(
-      `similar needs an OpenRouter API key: set OPENROUTER_API_KEY; or on macOS store it in the Keychain with security add-generic-password -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w; or on Linux encrypt it as a systemd credential, the key on stdin, with systemd-creds --user encrypt --name=${CREDENTIAL_NAME} - ~/${CREDSTORE}/${CREDENTIAL_NAME}.`,
+      `similar needs an OpenRouter API key: set OPENROUTER_API_KEY, or store it in the OS keyring with keyring set ${KEYRING_SERVICE} ${KEYRING_ACCOUNT} (the bin of @zukhruf/keyring; it reads the key from stdin or asks for it).`,
     );
   }
 }
 
 /**
- * The OpenRouter API key: `OPENROUTER_API_KEY` of `env`; else on macOS the
- * Keychain item of service `openrouter` and account `agent-backlog`; else on
- * Linux the systemd credential `openrouter.agent-backlog`, from
- * `$CREDENTIALS_DIRECTORY` inside a service that loads it, or decrypted from
- * `<home>/.config/credstore.encrypted`. Programs are found on `env.PATH`.
+ * The OpenRouter API key: `OPENROUTER_API_KEY` of `env`; else the keyring item (@zukhruf/keyring) of service
+ * `openrouter` and account `agent-backlog`. It rejects with KeyringUnavailableError when the keyring cannot be reached.
  */
 export async function openRouterApiKey(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  home: string,
 ): Promise<string | undefined> {
-  const fromEnvironment = env.OPENROUTER_API_KEY;
-  if (fromEnvironment) return fromEnvironment;
-  if (platform === 'darwin') return fromKeychain(env);
-  if (platform === 'linux') return fromSystemdCredential(env, home);
-  return undefined;
-}
-
-async function fromKeychain(
-  env: NodeJS.ProcessEnv,
-): Promise<string | undefined> {
-  try {
-    const { stdout } = await promisify(execFile)(
-      'security',
-      [
-        'find-generic-password',
-        '-s',
-        KEYCHAIN_SERVICE,
-        '-a',
-        KEYCHAIN_ACCOUNT,
-        '-w',
-      ],
-      { env },
-    );
-    return stdout.trim();
-  } catch (error) {
-    if (
-      Error.isError(error) &&
-      'code' in error &&
-      error.code === SECURITY_ITEM_NOT_FOUND
-    ) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-async function fromSystemdCredential(
-  env: NodeJS.ProcessEnv,
-  home: string,
-): Promise<string | undefined> {
-  const loaded = env.CREDENTIALS_DIRECTORY;
-  if (loaded) {
-    const value = await readIfPresent(join(loaded, CREDENTIAL_NAME));
-    if (value !== undefined) return value.toString('utf8').trim();
-  }
-  const encrypted = await readIfPresent(join(home, CREDSTORE, CREDENTIAL_NAME));
-  if (encrypted === undefined) return undefined;
-  // The encrypted bytes go on stdin, so no secret is ever in argv.
-  const decrypting = promisify(execFile)(
-    'systemd-creds',
-    ['--user', 'decrypt', `--name=${CREDENTIAL_NAME}`, '-', '-'],
-    { env },
+  return (
+    env.OPENROUTER_API_KEY ||
+    (await new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT).getPassword())
   );
-  decrypting.child.stdin?.end(encrypted);
-  const { stdout } = await decrypting;
-  return stdout.trim();
-}
-
-async function readIfPresent(path: string): Promise<Buffer | undefined> {
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
 }
 
 const MODEL = 'qwen/qwen3-embedding-8b';

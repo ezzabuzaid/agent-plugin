@@ -11,6 +11,7 @@
     "@eltjs/elt-sqlite": "0.13.41",
     "@eltjs/vectorizer": "0.13.41",
     "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@zukhruf/keyring": "^0.8.389",
     "@zukhruf/retrieval": "^0.8.376",
     "@zukhruf/sqlite-open": "^0.8.376",
     "@zukhruf/sqlite-transaction": "^0.8.376",

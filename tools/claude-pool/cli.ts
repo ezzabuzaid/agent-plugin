@@ -15,8 +15,8 @@ import {
   requestLogDirectory,
   requestLogFiles,
 } from './logging.ts';
-import { tokenStore } from './platform.ts';
 import { connectRetryLimit, poolStatus, startPool } from './pool.ts';
+import { tokenStore } from './token-store.ts';
 
 const usage = `usage: claude-pool <command>
   install                         run the pool under launchd, then point Claude Code's settings at it
@@ -26,10 +26,9 @@ const usage = `usage: claude-pool <command>
   exclude <alias>                 move an account out of the rotation
   include <alias>                 move an account back into the rotation
   add <alias> --account <email>   store a setup token and add the account to the rotation; <email> is the Claude
-                                  account the token logs in to; macOS: security asks for the token and stores it
-                                  in the Keychain, Linux: from stdin (a pipe, or the terminal with echo off),
-                                  stored as the systemd encrypted credential
-                                  ~/.config/credstore.encrypted/<alias>-oauth-token.<email>
+                                  account the token logs in to; the token comes from stdin (a pipe, or the
+                                  terminal with echo off) and goes to the OS keyring as the item of service
+                                  <alias>-oauth-token and account <email>
 
 Every entry of accounts.json names its account's email, the native one too:
   { "alias": "claude", "email": "<the email Claude Code is logged in with>", "source": "native" }
