@@ -66,7 +66,7 @@ The same parts: the tree shape of a `@littlebit/search-space` declaration (a fac
 
 The copies are gone (#7492 step 3): `scriptBlocks` in `hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
-## C11: the claude -p judge runner
+## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
 `skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `coding/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
 
