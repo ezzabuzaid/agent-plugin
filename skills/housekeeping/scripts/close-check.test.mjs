@@ -391,11 +391,14 @@ function sandbox({
     );
   };
   const reviewed = (sha) => review(sha, `REVIEW ${sha}\nnone\n`);
-  const check = (transcriptFile) =>
-    spawnSync(process.execPath, [script, '--transcript', transcriptFile], {
-      env,
-      encoding: 'utf8',
-    });
+  // The tests of a section read its every line, so a run prints the full form (--all) unless the test passes the
+  // flags itself: [] for the default short form.
+  const check = (transcriptFile, flags = ['--all']) =>
+    spawnSync(
+      process.execPath,
+      [script, '--transcript', transcriptFile, ...flags],
+      { env, encoding: 'utf8' },
+    );
   const owned = setup.move();
   return {
     root,
@@ -1460,6 +1463,156 @@ test('a plan the session edited lists its steps and ticked boxes to mark and its
   );
   assert.equal(lastLine(r.stdout), 'Open: 2 To mark: 3');
   assert.equal(r.status, 1);
+});
+
+// A session with every line kind: two pushed heads (fact lines), one with a green run (a fact line under it) and one
+// with a failed run (an OPEN line under it); a plan with a fact line (its path), OPEN and CHECK lines; a typed prompt
+// (a CHECK line in Requests) and the session id (a fact line in Session). Returns the transcript, the plan's path and
+// the two heads as close-check prints them.
+function sessionOfEveryKind(s) {
+  const greenHead = s.commit('a.txt');
+  s.push();
+  const redHead = s.commit('b.txt');
+  s.push();
+  s.ledger([
+    s.committed(greenHead.sha),
+    s.pushed(greenHead.sha),
+    s.committed(redHead.sha),
+    s.pushed(redHead.sha),
+  ]);
+  s.reviewed(greenHead.sha);
+  s.reviewed(redHead.sha);
+  s.standIn('gh', {
+    [ghKey(greenHead.sha)]: green,
+    [ghKey(redHead.sha)]: JSON.stringify([
+      {
+        name: 'CI',
+        status: 'completed',
+        conclusion: 'failure',
+        url: 'https://ci/2',
+      },
+    ]),
+  });
+  const plan = join(s.home, '.claude', 'plans', 'round.md');
+  mkdirSync(dirname(plan), { recursive: true });
+  writeFileSync(
+    plan,
+    '1. Build it.\n2. Ship it.\n- [x] tests pass\n- [ ] pushed\n',
+  );
+  const file = s.session([
+    { prompt: 'ship it' },
+    {
+      tool: 'Edit',
+      input: { file_path: plan, old_string: 'a', new_string: 'b' },
+    },
+  ]);
+  return {
+    file,
+    plan,
+    greenHead: `${s.work} main ${greenHead.sha.slice(0, 12)}`,
+    redHead: `${s.work} main ${redHead.sha.slice(0, 12)}`,
+  };
+}
+
+test('by default each heading with an OPEN line prints each OPEN line with the lines it sits under, each section with CHECK lines one count line, and no other line', () => {
+  using s = sandbox();
+  const { file, plan, redHead } = sessionOfEveryKind(s);
+
+  const r = s.check(file, []);
+
+  assert.equal(
+    r.stdout,
+    [
+      'Pushes',
+      `  ${redHead}`,
+      '    OPEN CI: completed failure https://ci/2',
+      'Plans',
+      `  ${plan}`,
+      '    OPEN [ ] pushed',
+      'CHECK Plans: 3 to mark (close-check --all lists them)',
+      'CHECK Requests: 1 to mark (close-check --all lists them)',
+      'Open: 2 To mark: 4',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('--all prints every line under every heading', () => {
+  using s = sandbox();
+  const { file, plan, greenHead, redHead } = sessionOfEveryKind(s);
+
+  const r = s.check(file, ['--all']);
+
+  assert.equal(
+    r.stdout,
+    [
+      'Session',
+      '  session',
+      'Pushes',
+      `  ${greenHead}`,
+      '    CI: completed success https://ci/1',
+      `  ${redHead}`,
+      '    OPEN CI: completed failure https://ci/2',
+      'Unpushed',
+      '  none',
+      'Ready items',
+      '  none',
+      'Filed (yours: do it now, or say why it waits)',
+      '  none',
+      'Docs of changed packages',
+      '  none',
+      'Stale records',
+      '  none',
+      'Tests of touched packages',
+      '  none',
+      'Created outside repos',
+      '  none',
+      'Left by test runs',
+      '  none',
+      'Plans',
+      `  ${plan}`,
+      '    CHECK 1. Build it.',
+      '    CHECK 2. Ship it.',
+      '    CHECK [x] tests pass',
+      '    OPEN [ ] pushed',
+      'Requests',
+      '  CHECK ship it',
+      'Skills',
+      '  none',
+      'Promises',
+      '  none',
+      'Open: 2 To mark: 4',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test('a default run saves the full form to the run log', () => {
+  using s = sandbox();
+  const { file } = sessionOfEveryKind(s);
+  s.check(file, []);
+
+  const all = s.check(file, ['--all']);
+
+  assert.match(
+    runLog(s, 'session'),
+    new RegExp(
+      `^${block('session', all.stdout)}${block('session', all.stdout)}$`,
+    ),
+  );
+});
+
+test('the last line is the same in both forms', () => {
+  using s = sandbox();
+  const { file } = sessionOfEveryKind(s);
+
+  const short = s.check(file, []);
+  const all = s.check(file, ['--all']);
+
+  assert.equal(lastLine(short.stdout), lastLine(all.stdout));
+  assert.equal(lastLine(short.stdout), 'Open: 2 To mark: 4');
 });
 
 test('each prompt the user typed is listed to mark; slash commands, notifications and skill text are not', () => {

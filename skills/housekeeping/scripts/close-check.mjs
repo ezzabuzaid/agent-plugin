@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // close-check.mjs: the duty list of this session, from its own record, before it may say "done" or "Safe to close."
 //
-// Usage: node scripts/close-check.mjs [--transcript <path>]
+// Usage: node scripts/close-check.mjs [--transcript <path>] [--all]
 //
 // Reads
 //   The session: its id (CLAUDE_CODE_SESSION_ID, or the name of --transcript <path> without .jsonl) plus every id it
@@ -24,7 +24,16 @@
 // can say whether it is done, so it marks the line (done, with evidence; or open, with an item or a reason). A line
 // with neither is a fact that needs no mark.
 //
-// Prints, under these headings, then a last line:
+// Two forms, with the same last line. `--all` prints the full form: every line under every heading below. The default
+// prints the short form: each heading that holds an OPEN line, then each OPEN line with the lines it sits under (its
+// ancestors: the nearest earlier line of the section with a smaller indent, then that line's own ancestor), each line
+// once, unchanged and in its order, so an OPEN line names what it belongs to (a run's pushed head, a box's plan); for
+// each heading with CHECK lines, one line `CHECK <heading>: <n> to mark (close-check --all lists them)`, which counts a
+// CHECK ancestor too; no other line and no heading without an OPEN line. Agents read the full output through a filter (grep, head, tail, a redirect) in 227 of 227
+// runs because it is long (#5874), so the default is short and a shell guard refuses a filter of either form: an
+// agent sees every open duty whole. SKILL.md Finish reads --all and marks each CHECK line.
+//
+// The full form, under these headings, then a last line:
 //   Session      each id of the chain, the session's own first. An id whose transcript is not found is open as
 //                "<id>: no transcript found, its calls not read"; its ledger and backlog items are still read.
 //   Pushes       each `kind: "ref"` line of the chain's ledger with `by: "push"`: the repo, the branch of its
@@ -128,8 +137,8 @@
 //
 // Each run appends what it prints to ~/.claude/housekeeping/runs/<id>.log, <id> the chain's first id (the
 // transcript's own), as one block: a header line `=== <ISO time> close-check <chain ids, comma-separated>`, then the
-// printed lines unchanged. A written log changes neither the output nor the exit code; a failed write adds the open
-// Run log line above (counted), and the block is not written.
+// full form and the last line, whichever form was printed. A written log changes neither the output nor the exit code;
+// a failed write adds the open Run log line above (counted, printed in both forms), and the block is not written.
 //
 // Not printed: background work that still runs (subagents, background shells, watches). A script cannot see the
 // harness's task list; the skill takes it from ListAgents and the Stop reminder.
@@ -171,7 +180,10 @@ async function main() {
   let options;
   try {
     ({ values: options } = parseArgs({
-      options: { transcript: { type: 'string' } },
+      options: {
+        transcript: { type: 'string' },
+        all: { type: 'boolean', default: false },
+      },
     }));
   } catch (error) {
     throw new UsageError(error.message);
@@ -182,24 +194,33 @@ async function main() {
   const calls = bashCalls(tools);
   let open = 0;
   let toMark = 0;
-  const out = [];
-  const print = (line) => out.push(line);
+  /** @type {Section[]} */
+  const sections = [];
+  // Every say() follows a print(), so `current` is set before its first use.
+  /** @type {Section} */
+  let current;
+  const print = (heading) => {
+    current = { heading, lines: [] };
+    sections.push(current);
+  };
   // mark: true or 'open' → OPEN, 'check' → CHECK, false → a fact.
   /** @type {(line: string, mark?: boolean | 'open' | 'check') => void} */
   const say = (line, mark = false) => {
     const kind =
       mark === true || mark === 'open'
-        ? 'OPEN '
+        ? 'OPEN'
         : mark === 'check'
-          ? 'CHECK '
-          : '';
-    if (kind === 'OPEN ') open++;
-    if (kind === 'CHECK ') toMark++;
-    // The pattern matches every string.
-    const [, indent, text] = /** @type {RegExpMatchArray} */ (
-      line.match(/^(\s*)(.*)$/s)
-    );
-    print(`  ${indent}${kind}${text}`);
+          ? 'CHECK'
+          : 'fact';
+    if (kind === 'OPEN') open++;
+    if (kind === 'CHECK') toMark++;
+    const text = line.trimStart();
+    const indent = line.slice(0, line.length - text.length);
+    current.lines.push({
+      kind,
+      depth: indent.length,
+      text: `  ${indent}${kind === 'fact' ? '' : `${kind} `}${text}`,
+    });
   };
   const none = (list) => {
     if (list.length === 0) say('none');
@@ -401,17 +422,62 @@ async function main() {
     mkdirSync(dirname(log), { recursive: true });
     appendFileSync(
       log,
-      `${[`=== ${new Date().toISOString()} close-check ${ids.join(',')}`, ...out, last()].join('\n')}\n`,
+      `${[`=== ${new Date().toISOString()} close-check ${ids.join(',')}`, ...fullForm(sections), last()].join('\n')}\n`,
     );
   } catch (error) {
     if (typeof error.code !== 'string') throw error; // only a file system failure is a failed write
     print('Run log');
     say(`could not append to ${log}: ${error.message}`, true);
   }
-  print(last());
-  console.log(out.join('\n'));
+  const form = options.all ? fullForm(sections) : shortForm(sections);
+  console.log([...form, last()].join('\n'));
   return open === 0 ? 0 : 1;
 }
+
+/** @typedef {{ kind: 'OPEN' | 'CHECK' | 'fact', depth: number, text: string }} Line */
+/** @typedef {{ heading: string, lines: Line[] }} Section */
+
+/** @type {(sections: Section[]) => string[]} */
+const fullForm = (sections) =>
+  sections.flatMap(({ heading, lines }) => [
+    heading,
+    ...lines.map((line) => line.text),
+  ]);
+
+// Each heading that holds an OPEN line with each OPEN line and the lines it sits under, and one count line per section
+// with CHECK lines.
+/** @type {(sections: Section[]) => string[]} */
+const shortForm = (sections) =>
+  sections.flatMap(({ heading, lines }) => {
+    const kept = withAncestors(lines);
+    const toMark = lines.filter((line) => line.kind === 'CHECK').length;
+    return [
+      ...(kept.length > 0 ? [heading, ...kept.map((line) => line.text)] : []),
+      ...(toMark > 0
+        ? [`CHECK ${heading}: ${toMark} to mark (close-check --all lists them)`]
+        : []),
+    ];
+  });
+
+// Each OPEN line and its ancestors, in their order: an ancestor is the nearest earlier line with a smaller depth, then
+// that line's own ancestor.
+/** @type {(lines: Line[]) => Line[]} */
+const withAncestors = (lines) => {
+  /** @type {Set<Line>} */
+  const kept = new Set();
+  for (const [index, line] of lines.entries()) {
+    if (line.kind !== 'OPEN') continue;
+    kept.add(line);
+    let depth = line.depth;
+    for (const earlier of lines.slice(0, index).toReversed()) {
+      if (earlier.depth < depth) {
+        kept.add(earlier);
+        depth = earlier.depth;
+      }
+    }
+  }
+  return lines.filter((line) => kept.has(line));
+};
 
 const backlog = (args) =>
   JSON.parse(
