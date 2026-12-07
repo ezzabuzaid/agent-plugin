@@ -16,6 +16,9 @@
       "path": "./tools/explore-agents-md"
     },
     {
+      "path": "./tools/models"
+    },
+    {
       "path": "./hooks/session-ledger"
     },
     {

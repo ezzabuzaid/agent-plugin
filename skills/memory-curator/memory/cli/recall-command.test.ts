@@ -113,7 +113,72 @@ const goldenCorpus = [
   ],
 ] as const;
 
-const recallGolden = async (flags: string[]) => {
+// Without the reranker the order follows the dense and BM25 ranks alone (agent-plugin #7537). The
+// q8 embedder's scores move by up to 0.015 with the CPU kernels and the batch a memory is embedded
+// in, so in the golden corpus two memories 0.0001 apart ranked differently on a Mac and devbox; in
+// this corpus no two dense scores are closer than 0.019 with the CPU kernels batched as recall
+// batches, one memory per batch, or the CoreML kernels. Every memory holds a query word and no two
+// BM25 scores are equal, so no rank comes from the load order (#7443). Two pairs tie exactly in the
+// fusion (dense 3 and BM25 6 against dense 6 and BM25 3; 5 and 8 against 8 and 5), and the better
+// dense rank goes first. The order changes when the indexed text, the pooling, the query prefix,
+// the RRF k (1) or the fusion's tie rule changes, or when recall drops either search.
+const separatedCorpus = [
+  goldenCorpus[3],
+  [
+    'feedback_issue_steps',
+    'issue-steps',
+    'file each defect with the steps to reproduce it',
+    'feedback',
+    'An issue names what you did, what you expected and what happened.',
+  ],
+  [
+    'reference_coffee',
+    'pour-over',
+    'a pour-over coffee ratio',
+    'reference',
+    'Fifteen grams of coffee to two hundred and fifty grams of water.',
+  ],
+  [
+    'feedback_report_cause',
+    'report-cause',
+    'a report names the cause with its evidence',
+    'feedback',
+    'State a cause only after a probe or a measurement.',
+  ],
+  [
+    'reference_release_notes',
+    'release-notes',
+    'how to write the release notes',
+    'reference',
+    'List each change a user sees, newest first.',
+  ],
+  [
+    'project_backup',
+    'nightly-backup',
+    'the database is copied to a bucket each night',
+    'project',
+    'Restores are tested once a month.',
+  ],
+  [
+    'reference_keyboard',
+    'keyboard-shortcuts',
+    'a list of editor shortcuts',
+    'reference',
+    'Cmd-P opens a file; Cmd-Shift-F searches the project.',
+  ],
+  [
+    'project_oncall',
+    'on-call',
+    'who to page when production is down',
+    'project',
+    'The on-call engineer gets a page from the incident tool.',
+  ],
+] as const;
+
+const recallGolden = async (
+  corpus: readonly (readonly [string, string, string, string, string])[],
+  flags: string[],
+) => {
   await using home = await new TemporaryFiles().directory('memory-recall-');
   const memoryDir = join(
     home.path,
@@ -123,13 +188,13 @@ const recallGolden = async (flags: string[]) => {
     'memory',
   );
   await mkdir(memoryDir, { recursive: true });
-  // recall loads a folder's memories newest first, and two of these share no word with the
+  // recall loads a folder's memories newest first, and some of these share no word with the
   // query, so their order follows the load order: each file gets its own mtime, one second
   // apart in writing order, as files that Claude Code wrote over time have.
   for (const [
     position,
     [file, name, description, type, body],
-  ] of goldenCorpus.entries()) {
+  ] of corpus.entries()) {
     const path = join(memoryDir, `${file}.md`);
     await writeFile(
       path,
@@ -158,7 +223,7 @@ const recallGolden = async (flags: string[]) => {
 };
 
 test('recall with the default settings ranks the golden corpus as it did before the settings refactor', async () => {
-  assert.deepEqual(await recallGolden([]), [
+  assert.deepEqual(await recallGolden(goldenCorpus, []), [
     'feedback_bug_report_reproduce.md',
     'feedback_triage_before_fix.md',
     'project_notification_router.md',
@@ -170,20 +235,16 @@ test('recall with the default settings ranks the golden corpus as it did before 
   ]);
 });
 
-// Without the reranker, six of these memories share no word with the query, so their BM25 rank
-// is their load order (agent-plugin #7443). The order below is the one this fixed-mtime fixture
-// loads; the pre-refactor recall gave the golden of an unfixed fixture, and the refactor kept its
-// tie rules (a stable BM25 sort by position, RRF ties by position), reproduced in three runs.
-test('recall without the reranker ranks the golden corpus as it did before the settings refactor', async () => {
-  assert.deepEqual(await recallGolden(['--no-rerank']), [
-    'feedback_bug_report_reproduce.md',
-    'feedback_triage_before_fix.md',
+test('recall without the reranker ranks the separated corpus as the shipped settings do', async () => {
+  assert.deepEqual(await recallGolden(separatedCorpus, ['--no-rerank']), [
+    'feedback_report_cause.md',
+    'reference_release_notes.md',
+    'feedback_issue_steps.md',
+    'project_oncall.md',
+    'project_backup.md',
     'reference_claude_pool.md',
-    'feedback_no_backward_compat.md',
-    'project_notification_router.md',
-    'project_sqlite_wal.md',
-    'feedback_tests_aaa.md',
-    'reference_soup.md',
+    'reference_keyboard.md',
+    'reference_coffee.md',
   ]);
 });
 
