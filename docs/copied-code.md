@@ -61,3 +61,9 @@ The same parts: the tree shape of a `@littlebit/search-space` declaration (a fac
 `hooks/shell-guard/block-git-mutation.ts` (`isShellExecutable`, `isShellCommandFlag` and the loop in `blockedGitCommands` that checks the word after them, depth-capped at 2) and `hooks/shell-guard/shell-traps.ts` (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489).
 
 The same knowledge: a shell (sh, bash, zsh) given `-c` runs its command-string word as commands, so a guard checks that string as it checks the outer command, recursively. The different parts: the git guard reads tokens (a shell name, then any option word that holds `c`, then the next token) and also counts fish; shell-traps finds the shell at a command position (through its wrappers), reads option clusters, `-o`/`-O` values, `--rcfile` and `--`, unquotes the word (`'…'`, `"…"`, `$'…'`, `'\''`), takes the folder at that position, and carries `-o pipefail` into the string. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7491 holds the trigger, a third reader.
+
+## C11: the claude -p judge runner
+
+`skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `coding/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
+
+The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''`, `--disable-slash-commands`, `--no-session-persistence`, an empty or chosen `--system-prompt` and `--output-format json`, the prompt on stdin, and claude-pool's `ANTHROPIC_BASE_URL` read from `~/.claude/settings.json` and passed back with `--settings`. The different parts: the judge pins `claude-sonnet-5-5` and an empty system prompt (UMBRELA's), and parses `result` and `is_error`; the harness runs its own prompts. Not IR knowledge: at strike 3 it belongs with agent-plugin's claude-pool tooling. Interim rule: mirror every fix in both copies and name both files in the commit; #7506 holds the trigger.
