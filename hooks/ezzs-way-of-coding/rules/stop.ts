@@ -423,7 +423,12 @@ function claimsSafeToClose(text: string): boolean {
 }
 
 // The housekeeping skill's duty list: "Safe to close" needs both scripts in the same turn.
-const CLOSE_OUT_SCRIPTS = ['close-check.mjs', 'records-check.mjs'];
+// close-check prints every CHECK line to mark only with --all (#5874, agent-plugin
+// b7e7348); its default short form gives a count per section.
+const CLOSE_OUT_SCRIPTS = [
+  /close-check\.mjs[^;&|\n]*\s--all(?!\S)/,
+  /records-check\.mjs/,
+];
 
 async function closeOutScriptsRanThisTurn(
   input: ClaudeHookInput,
@@ -432,7 +437,7 @@ async function closeOutScriptsRanThisTurn(
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every((script) =>
-    commands.some((command) => command.includes(script)),
+    commands.some((command) => script.test(command)),
   );
 }
 
@@ -525,6 +530,6 @@ export const stopRules: ReminderRule[] = [
       claimsSafeToClose(await finalAssistantText(input)) &&
       !(await closeOutScriptsRanThisTurn(input)),
     message:
-      "You wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs and scripts/records-check.mjs in this turn. Run both, mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list.",
+      "You wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs --all and scripts/records-check.mjs in this turn. Run both, read their whole output (no pipe or redirect), mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list.",
   },
 ];

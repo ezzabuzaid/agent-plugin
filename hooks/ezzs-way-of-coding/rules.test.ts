@@ -2815,9 +2815,13 @@ test('the Stop rules still fire after a question when the turn wrote, or the que
 // final messages that wrote it were close claims, forensics 2026-11-26), and
 // both scripts of the duty list (close-check and records-check) must run in the same turn.
 const CLOSE_CHECK =
-  "[stop-feedback:close-check-before-safe-to-close]\nYou wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs and scripts/records-check.mjs in this turn. Run both, mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list.";
+  "[stop-feedback:close-check-before-safe-to-close]\nYou wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs --all and scripts/records-check.mjs in this turn. Run both, read their whole output (no pipe or redirect), mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list.";
 const closeCheck = bash(
-  'node ~/agent-plugin/skills/housekeeping/scripts/close-check.mjs --session x',
+  'node ~/agent-plugin/skills/housekeeping/scripts/close-check.mjs --transcript x.jsonl --all',
+);
+// The default short form counts the CHECK lines instead of listing them (#5874).
+const shortCloseCheck = bash(
+  'node ~/agent-plugin/skills/housekeeping/scripts/close-check.mjs',
 );
 const recordsCheck = bash(
   'node ~/agent-plugin/skills/housekeeping/scripts/records-check.mjs',
@@ -2847,6 +2851,10 @@ test('stop sends a Safe to close claim back unless both duty-list scripts ran in
       [
         'only records-check ran',
         [request, sweep, recordsCheck, said('Safe to close.')],
+      ],
+      [
+        'close-check ran without --all',
+        [request, sweep, shortCloseCheck, recordsCheck, said('Safe to close.')],
       ],
     ] as const,
     ([label, entries]) =>

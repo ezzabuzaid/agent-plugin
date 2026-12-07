@@ -268,13 +268,16 @@ function claimsSafeToClose(text) {
     (sentence) => AFFIRMED_SAFE_TO_CLOSE.test(sentence) && !CONDITION_OPENER.test(sentence)
   );
 }
-var CLOSE_OUT_SCRIPTS = ["close-check.mjs", "records-check.mjs"];
+var CLOSE_OUT_SCRIPTS = [
+  /close-check\.mjs[^;&|\n]*\s--all(?!\S)/,
+  /records-check\.mjs/
+];
 async function closeOutScriptsRanThisTurn(input) {
   if (!input.transcript_path) return false;
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every(
-    (script) => commands.some((command) => command.includes(script))
+    (script) => commands.some((command) => script.test(command))
   );
 }
 function runningWork(input) {
@@ -324,7 +327,7 @@ var stopRules = [
     events: ["Stop"],
     continuedStops: "once",
     when: async (input) => !runsHeadless(input) && claimsSafeToClose(await finalAssistantText(input)) && !await closeOutScriptsRanThisTurn(input),
-    message: "You wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs and scripts/records-check.mjs in this turn. Run both, mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list."
+    message: "You wrote 'Safe to close' without running the housekeeping skill's scripts/close-check.mjs --all and scripts/records-check.mjs in this turn. Run both, read their whole output (no pipe or redirect), mark every line they print (done with its evidence, or open with its item or reason), and give the Duty list."
   }
 ];
 export {

@@ -147,8 +147,10 @@ would bring back the noise 5833640 removed. With
 task by kind, id and description; otherwise its before-done mode.
 `close-check-before-safe-to-close` sends a final message that claims "Safe to
 close" back unless the same turn ran both scripts of the housekeeping skill's
-duty list, `scripts/close-check.mjs` and `scripts/records-check.mjs`, and asks
-for every line they print to be marked; a negated verdict ("Not safe to close
+duty list, `scripts/close-check.mjs --all` and `scripts/records-check.mjs`
+(close-check's default short form counts the lines to mark instead of listing
+them), and asks for their whole output to be read and every line marked; a
+negated verdict ("Not safe to close
 yet: …") or a condition ("Once both pass, the session is safe to close") claims
 nothing. It fires only on "Safe to close": a blind judge of all 73 other
 done-claim sentences in the transcripts ("everything is done", a "Done"
