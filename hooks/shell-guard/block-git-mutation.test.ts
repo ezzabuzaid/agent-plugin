@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
+import { shellTrap } from './shell-traps.ts';
+
 // GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
@@ -48,6 +50,22 @@ const CHECKOUT_CLONE = /AGENTS\.md forbids a clone/;
 const CHECKOUT_COPY = /forbids a clone, worktree or other copy of it/;
 const GUARD = /User guardrail: agents may inspect git state/;
 
+// The hook checks for the agent's bash (CLAUDE_CODE_SHELL=bash on every machine). The zsh
+// traps still guard a nested `zsh -c`, and shellTrap takes the agent's shell as its dialect,
+// so these read a command as an agent zsh would.
+const inZsh = (command: string) =>
+  shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
+
+function assertDeniedInZsh(command: string, reason: RegExp) {
+  const refusal = inZsh(command);
+  assert.ok(refusal, `expected deny in zsh for: ${command}`);
+  assert.match(refusal, reason, command);
+}
+
+function assertAllowedInZsh(command: string) {
+  assert.equal(inZsh(command), null, `expected allow in zsh for: ${command}`);
+}
+
 function assertAllowed(command: string) {
   assert.equal(runHook(command), null, `expected allow for: ${command}`);
 }
@@ -70,9 +88,9 @@ test('checks a Monitor command as it checks a Bash command, and leaves other too
     /Blocked git reset/,
   );
   assert.match(
-    monitor('while true; do status=$(curl -s x); sleep 30; done')
+    monitor("while true; do sed -i 's/a/b/' f; sleep 30; done")
       ?.permissionDecisionReason ?? '',
-    /zsh keeps `status`/,
+    /sed -i differs between GNU sed/,
   );
   assert.equal(
     monitor('while kill -0 123 2>/dev/null; do sleep 5; done; echo done'),
@@ -1168,60 +1186,62 @@ function assertDenied(command: string, reason: RegExp) {
 }
 
 test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', () => {
-  assertDenied('npx nx run $p:lint', /zsh/);
-  assertDenied(
+  assertDeniedInZsh('npx nx run $p:lint', /zsh/);
+  assertDeniedInZsh(
     'for p in a b; do npx nx run $p:typecheck; done',
     /\$\{p\}:typecheck/,
   );
-  assertDenied('git show $P:libs/x.ts', /zsh/);
-  assertDenied('echo "$dir:src"', /zsh/);
+  assertDeniedInZsh('git show $P:libs/x.ts', /zsh/);
+  assertDeniedInZsh('echo "$dir:src"', /zsh/);
 });
 
 test('allows braced, single-quoted, escaped and non-modifier uses of a variable before a colon', () => {
-  assertAllowed('npx nx run "${p}:lint"');
-  assertAllowed(`echo '$p:lint'`);
-  assertAllowed('echo \\$p:lint');
-  assertAllowed('curl http://$HOST:8080/health');
-  assertAllowed('PATH=$PATH:/usr/local/bin node x.js');
-  assertAllowed(
+  assertAllowedInZsh('npx nx run "${p}:lint"');
+  assertAllowedInZsh(`echo '$p:lint'`);
+  assertAllowedInZsh('echo \\$p:lint');
+  assertAllowedInZsh('curl http://$HOST:8080/health');
+  assertAllowedInZsh('PATH=$PATH:/usr/local/bin node x.js');
+  assertAllowedInZsh(
     ["cat > notes.md <<'EOF'", 'run nx run $p:lint', 'EOF'].join('\n'),
   );
 });
 
 test('allows a variable before a colon and a letter that zsh does not read as a modifier', () => {
-  assertAllowed('for p in a b; do npx nx run $p:build; done');
-  assertAllowed('jq ".[$c:packages]" x.json');
-  assertAllowed('echo "$PICKED:ok $S1:deny $img:bootstrap $p:prisma"');
+  assertAllowedInZsh('for p in a b; do npx nx run $p:build; done');
+  assertAllowedInZsh('jq ".[$c:packages]" x.json');
+  assertAllowedInZsh('echo "$PICKED:ok $S1:deny $img:bootstrap $p:prisma"');
 });
 
 test('blocks a modifier that zsh reads through a g, f or w prefix or a substitution', () => {
-  assertDenied('npx nx run $p:generate', /`:ge` modifier/);
-  assertDenied('npx nx run $p:watch', /`:wa` modifier/);
-  assertDenied('npx nx run $p:serve', /`:s` modifier/);
+  assertDeniedInZsh('npx nx run $p:generate', /`:ge` modifier/);
+  assertDeniedInZsh('npx nx run $p:watch', /`:wa` modifier/);
+  assertDeniedInZsh('npx nx run $p:serve', /`:s` modifier/);
 });
 
 test('reads quotes inside $( ) apart from the quotes around it, and skips comments', () => {
-  assertAllowed(
+  assertAllowedInZsh(
     `K="$(grep '^K=' .env | cut -d= -f2- | tr -d '"')" node -e 'const done = (why) => why'`,
   );
-  assertAllowed('echo "$s: $(grep -vE "function $s|const $s =" f | wc -l)"');
-  assertAllowed("echo ok # $p:lint don't");
-  assertDenied('echo "$(echo $p:lint)"', /`:l` modifier/);
-  assertDenied('x=$(echo $p:lint)', /`:l` modifier/);
-  assertDenied('echo "$(date)" $p:lint', /`:l` modifier/);
-  assertDenied('echo "$(npx nx run $p:test)"', /`:t` modifier/);
+  assertAllowedInZsh(
+    'echo "$s: $(grep -vE "function $s|const $s =" f | wc -l)"',
+  );
+  assertAllowedInZsh("echo ok # $p:lint don't");
+  assertDeniedInZsh('echo "$(echo $p:lint)"', /`:l` modifier/);
+  assertDeniedInZsh('x=$(echo $p:lint)', /`:l` modifier/);
+  assertDeniedInZsh('echo "$(date)" $p:lint', /`:l` modifier/);
+  assertDeniedInZsh('echo "$(npx nx run $p:test)"', /`:t` modifier/);
 });
 
 test('blocks an assignment to the zsh names status and path', () => {
-  assertDenied(
+  assertDeniedInZsh(
     'status=$(curl -s -o /dev/null -w "%{http_code}" x)',
     /zsh keeps `status`/,
   );
-  assertDenied('f() { local status=1; }', /zsh keeps `status`/);
-  assertDenied('read -r id status <<< "1 ok"', /zsh keeps `status`/);
-  assertDenied('for path in a b; do echo $path; done', /zsh ties `path`/);
-  assertDenied('x=1; path=/tmp/x; ls', /zsh ties `path`/);
-  assertDenied('if true; then status=1; fi', /zsh keeps `status`/);
+  assertDeniedInZsh('f() { local status=1; }', /zsh keeps `status`/);
+  assertDeniedInZsh('read -r id status <<< "1 ok"', /zsh keeps `status`/);
+  assertDeniedInZsh('for path in a b; do echo $path; done', /zsh ties `path`/);
+  assertDeniedInZsh('x=1; path=/tmp/x; ls', /zsh ties `path`/);
+  assertDeniedInZsh('if true; then status=1; fi', /zsh keeps `status`/);
   for (const word of [
     'typeset',
     'declare',
@@ -1230,25 +1250,30 @@ test('blocks an assignment to the zsh names status and path', () => {
     'integer',
     'float',
   ]) {
-    assertDenied(`${word} status=1`, /zsh keeps `status`/);
+    assertDeniedInZsh(`${word} status=1`, /zsh keeps `status`/);
   }
-  assertDenied('select path in a b; do break; done', /zsh ties `path`/);
-  assertDenied('path+=(/opt/bin)', /zsh ties `path`/);
-  assertDenied('read -d , status <<< "a,b"', /zsh keeps `status`/);
-  assertDenied('while read -r status; do :; done < f', /zsh keeps `status`/);
+  assertDeniedInZsh('select path in a b; do break; done', /zsh ties `path`/);
+  assertDeniedInZsh('path+=(/opt/bin)', /zsh ties `path`/);
+  assertDeniedInZsh('read -d , status <<< "a,b"', /zsh keeps `status`/);
+  assertDeniedInZsh(
+    'while read -r status; do :; done < f',
+    /zsh keeps `status`/,
+  );
 });
 
 test('allows status and path as arguments, in quotes, in another shell or language, and in a heredoc', () => {
-  assertAllowed('echo status=done && jq ".status=1" f.json');
-  assertAllowed(`curl -w "status=%{http_code}" x && node -e "const path = 1"`);
-  assertAllowed('STATUS=1 my_status=2 PATH_X=3 env');
-  assertAllowed(`bash -c 'status=1; echo $status'`);
-  assertAllowed(
+  assertAllowedInZsh('echo status=done && jq ".status=1" f.json');
+  assertAllowedInZsh(
+    `curl -w "status=%{http_code}" x && node -e "const path = 1"`,
+  );
+  assertAllowedInZsh('STATUS=1 my_status=2 PATH_X=3 env');
+  assertAllowedInZsh(`bash -c 'status=1; echo $status'`);
+  assertAllowedInZsh(
     ['cat > run.sh <<EOF', 'status=1', 'path=/tmp', 'EOF'].join('\n'),
   );
-  assertAllowed('read -r run_state <<< ok');
-  assertAllowed('read -r -d path line <<< x');
-  assertAllowed('"status=1" env');
+  assertAllowedInZsh('read -r run_state <<< ok');
+  assertAllowedInZsh('read -r -d path line <<< x');
+  assertAllowedInZsh('"status=1" env');
 });
 
 test('blocks a commit whose message carries an attribution trailer', async () => {

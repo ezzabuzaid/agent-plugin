@@ -1212,7 +1212,8 @@ async function readInput(): Promise<HookInput> {
 
 const input = await readInput();
 
-// The Bash tool and the Monitor tool both run their `command` in zsh.
+// The Bash tool and the Monitor tool both run their `command` in bash: the shared settings set
+// CLAUDE_CODE_SHELL=bash on every machine (Ezz 2026-12-07), so the checks read bash.
 const toolName = input.tool_name ?? '';
 if (toolName !== 'Bash' && toolName !== 'Monitor') process.exit(0);
 
@@ -1227,6 +1228,7 @@ try {
     command,
     tool: toolName,
     cwd,
+    dialect: 'bash',
   });
   if (trap) {
     deny(`${trap} Command: ${command}`);

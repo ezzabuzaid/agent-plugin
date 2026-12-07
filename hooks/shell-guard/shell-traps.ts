@@ -1,7 +1,8 @@
 // Shell traps that a machine can see in a Bash or Monitor command. Each check
 // was measured against 45 days of real commands: under about 1 hit in 10 on good
-// code. Word splitting, unmatched globs and `=word` have no check here: the agent shell
-// removes them with SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS (agent-shell.zsh, beside this file).
+// code. Word splitting, unmatched globs and `=word` have no check here: bash reads them
+// as agents mean by default, and in zsh agent-shell.sh (beside this file) sets
+// SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -25,11 +26,15 @@ export interface ShellCommand {
   tool: 'Bash' | 'Monitor';
   // The folder the session runs the command in, from the hook input.
   cwd: string;
+  // The shell the tool runs the command in (CLAUDE_CODE_SHELL, else SHELL).
+  dialect: Dialect;
 }
+
+export type Dialect = 'bash' | 'zsh';
 
 // ---- zsh reads the text differently from bash ------------------------------
 
-// zsh (the Bash tool's shell) reads `$p:l…` as `$p` with the `:l` (lowercase)
+// zsh (when it is the Bash tool's shell, or a nested `zsh -c`) reads `$p:l…` as `$p` with the `:l` (lowercase)
 // modifier, `:t` as tail, `:h` as head, and so on: `nx run $p:lint` runs
 // `nx run <p>int`, and a loop over projects prints nothing, which looks like a
 // clean run. Braces end the name (`${p}:lint`). Single quotes, `\$` and a heredoc
@@ -239,20 +244,38 @@ function backtick(command: string): string | null {
     : null;
 }
 
-function pipestatus(command: string): string | null {
-  if (!command.includes('PIPESTATUS')) return null;
+// bash keeps the exit codes of the last pipeline in PIPESTATUS (0-based), zsh in pipestatus
+// (1-based). Each shell reads the other's name as an unset variable, so a check on it reads
+// as success.
+const OTHER_PIPESTATUS = {
+  zsh: {
+    name: 'PIPESTATUS',
+    reason:
+      'Blocked: PIPESTATUS is bash; in zsh it is always empty, so the check reads as success. Write $pipestatus[1] (1-based), or set -o pipefail. In a bash script, use a quoted heredoc so that zsh does not expand it first.',
+  },
+  bash: {
+    name: 'pipestatus',
+    reason:
+      'Blocked: pipestatus is zsh; in bash it is always empty, so the check reads as success. Write ${PIPESTATUS[0]} (0-based), or set -o pipefail. In a zsh script, use a quoted heredoc so that bash does not expand it first.',
+  },
+} as const;
+
+function pipestatus(command: string, dialect: Dialect): string | null {
+  const { name, reason } = OTHER_PIPESTATUS[dialect];
+  if (!command.includes(name)) return null;
   const { text, bodies } = parseHeredocs(command);
-  const reason =
-    'Blocked: PIPESTATUS is bash; in zsh it is always empty, so the check reads as success. Write $pipestatus[1] (1-based), or set -o pipefail. In a bash script, use a quoted heredoc so that zsh does not expand it first.';
   if (
     bodies.some(
       ({ quoted, body }) =>
-        !quoted && /(^|[^\\])\$(\{#?)?PIPESTATUS\b/.test(body),
+        !quoted &&
+        new RegExp(String.raw`(^|[^\\])\$(\{#?)?${name}\b`).test(body),
     )
   )
     return reason;
   const { at } = contexts(text);
-  for (const match of text.matchAll(/\$(?:\{#?)?PIPESTATUS\b/g)) {
+  for (const match of text.matchAll(
+    new RegExp(String.raw`\$(?:\{#?)?${name}\b`, 'g'),
+  )) {
     if (at[match.index] !== undefined) return reason;
   }
   return null;
@@ -1416,7 +1439,17 @@ function commitAfterVerification(command: string): string | null {
   return null;
 }
 
-function exitAfterPipe(command: string): string | null {
+// How each shell reads the exit code of a pipeline's first command; sh (dash) has no way.
+const FIRST_STATUS = {
+  zsh: '${pipestatus[1]}',
+  bash: '${PIPESTATUS[0]}',
+  sh: null,
+} as const;
+
+function exitAfterPipe(
+  command: string,
+  firstStatus: string | null,
+): string | null {
   if (!command.includes('|') || !command.includes('$?')) return null;
   const parts = pipelineParts(command);
   for (let at = 0; at < parts.length; at += 1) {
@@ -1431,7 +1464,7 @@ function exitAfterPipe(command: string): string | null {
     if (
       (parts[end + 1]?.segment ?? '').replace(/\$\([^)]*\)/g, '').includes('$?')
     )
-      return 'Blocked: `$?` here is the status of the last filter, not of the run. Write `${pipestatus[1]}`, or redirect to a file.';
+      return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${firstStatus === null ? 'Redirect the run to a file.' : `Write \`${firstStatus}\`, or redirect to a file.`}`;
   }
   return null;
 }
@@ -2111,10 +2144,11 @@ function closeCheckFiltered(
 // #7489, 2026-12-07: the checks read only the outer text, so `bash -c "sed -i 's/a/b/' f"`
 // ran a refused command. A shell that a command position starts with -c runs its string
 // as commands, so the checks read that string too, in the folder the shell starts in. The
-// zsh traps (a modifier, a reserved name, PIPESTATUS) hold only in zsh, and the bare glob
-// qualifier only in the agent's own zsh, whose options agent-shell.zsh sets: a `zsh -c`
-// starts with zsh's defaults, BARE_GLOB_QUAL on.
-type Shell = 'agent' | 'zsh' | 'bash' | 'sh';
+// zsh traps (a modifier, a reserved name, PIPESTATUS) hold only in zsh, zsh's pipestatus is
+// a trap only in bash, and the bare glob qualifier only in the agent's own zsh, which Claude
+// Code starts with NO_BARE_GLOB_QUAL: a `zsh -c` starts with zsh's defaults, BARE_GLOB_QUAL
+// on. The agent's own shell is a dialect (bash or zsh), and a nested shell keeps its own.
+type Shell = 'agent-zsh' | 'zsh' | 'bash' | 'sh';
 
 // The shell as a command word, for commandStarts: bash, zsh or sh, by name or by path.
 const NESTED_SHELL = String.raw`(?:[^\s;|&()<>'"\x60]*/)?(?:bash|zsh|sh)`;
@@ -2222,13 +2256,13 @@ function trap(
   cwd: string | null,
   shell: Shell,
 ): string | null {
-  const zsh = shell === 'agent' || shell === 'zsh';
+  const dialect = shell === 'agent-zsh' ? 'zsh' : shell;
   const checks = [
-    ...(zsh ? [modifiedVariable, reservedAssignment] : []),
+    ...(dialect === 'zsh' ? [modifiedVariable, reservedAssignment] : []),
     backtick,
-    ...(zsh ? [pipestatus] : []),
+    ...(dialect === 'sh' ? [] : [(text: string) => pipestatus(text, dialect)]),
     sedInPlace,
-    ...(shell === 'agent' ? [bareQualifier] : []),
+    ...(shell === 'agent-zsh' ? [bareQualifier] : []),
     pgrepWatcher,
     killByPattern,
     nodeModulesSymlink,
@@ -2243,7 +2277,7 @@ function trap(
           gatedOnPipedMutation,
           commitAfterVerification,
           mutationThenSemicolon,
-          exitAfterPipe,
+          (text: string) => exitAfterPipe(text, FIRST_STATUS[dialect]),
           privateIndexGate,
         ]
       : []),
@@ -2264,6 +2298,11 @@ function trap(
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
 // Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
 // watch of a zukhruf release is allowed (#7258).
-export function shellTrap({ command, tool, cwd }: ShellCommand): string | null {
-  return trap(command, tool, cwd, 'agent');
+export function shellTrap({
+  command,
+  tool,
+  cwd,
+  dialect,
+}: ShellCommand): string | null {
+  return trap(command, tool, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
 }

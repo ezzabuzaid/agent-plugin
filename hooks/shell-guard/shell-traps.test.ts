@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
+import { type Dialect, shellTrap } from './shell-traps.ts';
+
 // GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
@@ -47,6 +49,22 @@ function assertAllowed(command: string, options = {}) {
 }
 
 const BT = '`';
+
+// The hook checks for the agent's bash (CLAUDE_CODE_SHELL=bash on every machine). The zsh
+// traps still guard a nested `zsh -c`, and shellTrap takes the agent's shell as its dialect,
+// so these read a command as an agent zsh would.
+const inZsh = (command: string) =>
+  shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
+
+function assertDeniedInZsh(command: string, reason: RegExp) {
+  const refusal = inZsh(command);
+  assert.ok(refusal, `expected deny in zsh for: ${command}`);
+  assert.match(refusal, reason, command);
+}
+
+function assertAllowedInZsh(command: string) {
+  assert.equal(inZsh(command), null, `expected allow in zsh for: ${command}`);
+}
 
 // 2026-10-26: a backlog description in double quotes ran a production `docker logs` that had just
 // been denied. 2026-11-06: an unquoted heredoc ran `nx run-many -t build`.
@@ -229,9 +247,9 @@ test('allows a pipe nothing depends on, and a filter that is itself the gate', (
   assertAllowed('nx run a:test | grep Successfully && next');
   assertAllowed('nx run a:test > log 2>&1 && next');
   assertAllowed('ls | wc -l && echo done');
-  assertAllowed('nx run a:t | tail -1; test ${pipestatus[1]} = 0 && git push');
+  assertAllowed('nx run a:t | tail -1; test ${PIPESTATUS[0]} = 0 && git push');
   assertAllowed(
-    'nx run a:t | tail -1 && test ${pipestatus[1]} = 0 && git push',
+    'nx run a:t | tail -1 && test ${PIPESTATUS[0]} = 0 && git push',
   );
   assertAllowed('nx run a:test --help | head && next');
   assertAllowed('nx run a:t | grep -q error && next');
@@ -274,7 +292,7 @@ test('denies a later change or success claim that depends on a piped git change'
   assertAllowed('git push && echo pushed');
   assertAllowed('git push --dry-run | tail && echo ok');
   assertAllowed('git push -n | tail && echo ok');
-  assertAllowed('git push | tail && test ${pipestatus[1]} = 0 && echo pushed');
+  assertAllowed('git push | tail && test ${PIPESTATUS[0]} = 0 && echo pushed');
 });
 
 test('leaves a piped git commit before && to the reason of the git guard', () => {
@@ -340,21 +358,21 @@ test('denies $? read straight after a pipe, and allows the forms that read the r
   assertDenied('npx nx run a:t 2>&1 | tail -3; echo $?', filter);
   assertDenied('git push | tail -1; echo "push exit $?"', filter);
   assertAllowed('npx nx run a:t > f 2>&1; echo $?');
-  assertAllowed('npx nx run a:t | tail -3; echo ${pipestatus[1]}');
+  assertAllowed('npx nx run a:t | tail -3; echo ${PIPESTATUS[0]}');
   assertAllowed('nx run a:t | tail -1; echo $(echo $?)');
   assertAllowed('set -o pipefail; nx run a:t | tail; echo $?');
 });
 
 test('denies PIPESTATUS where zsh expands it, and allows it where bash does', () => {
   const bashOnly = /PIPESTATUS is bash; in zsh it is always empty/;
-  assertDenied('a | b; echo "exit=${PIPESTATUS[0]}"', bashOnly);
-  assertDenied('echo $PIPESTATUS', bashOnly);
-  assertDenied('bash -c "echo ${PIPESTATUS[0]}"', bashOnly);
-  assertDenied('cat > f.sh <<EOF\necho ${PIPESTATUS[0]}\nEOF', bashOnly);
-  assertAllowed(`bash -c 'a | b; echo \${PIPESTATUS[0]}'`);
-  assertAllowed(`cat > f.sh <<'EOF'\necho \${PIPESTATUS[0]}\nEOF`);
-  assertAllowed('echo $pipestatus[1]');
-  assertAllowed('grep PIPESTATUS file');
+  assertDeniedInZsh('a | b; echo "exit=${PIPESTATUS[0]}"', bashOnly);
+  assertDeniedInZsh('echo $PIPESTATUS', bashOnly);
+  assertDeniedInZsh('bash -c "echo ${PIPESTATUS[0]}"', bashOnly);
+  assertDeniedInZsh('cat > f.sh <<EOF\necho ${PIPESTATUS[0]}\nEOF', bashOnly);
+  assertAllowedInZsh(`bash -c 'a | b; echo \${PIPESTATUS[0]}'`);
+  assertAllowedInZsh(`cat > f.sh <<'EOF'\necho \${PIPESTATUS[0]}\nEOF`);
+  assertAllowedInZsh('echo $pipestatus[1]');
+  assertAllowedInZsh('grep PIPESTATUS file');
 });
 
 // #7382: one rule on every OS. Only a suffix attached to -i reads the same in GNU and BSD sed.
@@ -818,21 +836,21 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
 
 test('denies a bare glob qualifier, and allows it once the option is on', () => {
   const bare = /is not a glob qualifier/;
-  assertDenied('ls dir/*(N)', bare);
-  assertDenied('for f in dir/*.ts(N); do echo $f; done', bare);
-  assertDenied('ls -t *(om[1])', bare);
-  assertDenied('ls d/*(#qN)', /needs extendedglob/);
-  assertAllowed('setopt bareglobqual; ls dir/*(N)');
-  assertAllowed('setopt extendedglob; ls d/*(#qN)');
-  assertAllowed(`ls 'dir/*(N)'`);
-  assertAllowed('a=(b c)');
-  assertAllowed('f() { ls; }');
-  assertAllowed('emulate zsh; ls dir/*(N)');
-  assertAllowed('unsetopt nobareglobqual; ls dir/*(N)');
-  assertAllowed('ls dir/*(N)x');
-  assertAllowed('a=dir/*(N)');
-  assertAllowed('echo a*(b)');
-  assertAllowed(`ls *'x'(N)`);
+  assertDeniedInZsh('ls dir/*(N)', bare);
+  assertDeniedInZsh('for f in dir/*.ts(N); do echo $f; done', bare);
+  assertDeniedInZsh('ls -t *(om[1])', bare);
+  assertDeniedInZsh('ls d/*(#qN)', /needs extendedglob/);
+  assertAllowedInZsh('setopt bareglobqual; ls dir/*(N)');
+  assertAllowedInZsh('setopt extendedglob; ls d/*(#qN)');
+  assertAllowedInZsh(`ls 'dir/*(N)'`);
+  assertAllowedInZsh('a=(b c)');
+  assertAllowedInZsh('f() { ls; }');
+  assertAllowedInZsh('emulate zsh; ls dir/*(N)');
+  assertAllowedInZsh('unsetopt nobareglobqual; ls dir/*(N)');
+  assertAllowedInZsh('ls dir/*(N)x');
+  assertAllowedInZsh('a=dir/*(N)');
+  assertAllowedInZsh('echo a*(b)');
+  assertAllowedInZsh(`ls *'x'(N)`);
 });
 
 test('leaves Monitor pipelines alone, because a Monitor streams through a filter by design', () => {
@@ -946,32 +964,57 @@ test('leaves = words to the shell, which reads them as text', () => {
 });
 
 // The checks above assume this file. It runs before each Bash and Monitor command, so a broken edit
-// would bring back the traps that have no check, in every new session.
-test('the real agent shell splits a list and keeps unmatched globs and = words as text', () => {
-  using folder = new TemporaryFiles().directorySync('agent-shell-');
-  const dir = folder.path;
-  const script = [
-    `source ${new URL('./agent-shell.zsh', import.meta.url).pathname}`,
-    'setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL',
-    'F="a b"; print -rl -- $F | wc -l | tr -d " "',
-    'print -r -- zz*.none',
-    'echo =====',
-    'echo =ls',
-    '[ a == a ] && echo equal',
-    'echo reached-the-end',
-  ].join('\n');
-  const result = spawnSync('zsh', ['-c', script], {
-    cwd: dir,
-    encoding: 'utf8',
-  });
-  assert.equal(result.stderr, '');
-  assert.equal(
-    result.stdout,
-    ['2', 'zz*.none', '=====', '=ls', 'equal', 'reached-the-end', ''].join(
-      '\n',
-    ),
-  );
-});
+// would bring back the traps that have no check, in every new session. Each shell runs after
+// the options Claude Code sets for it. In zsh, where a machine fell back to it, the file also
+// says once that the shell rules expect bash.
+void test.each(
+  [
+    ['bash', 'shopt -u extglob', ''],
+    [
+      'zsh',
+      'setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL',
+      'agent-shell.sh: the Bash tool runs zsh, but the shell rules expect bash; set CLAUDE_CODE_SHELL=bash in the shared settings\n',
+    ],
+  ] as const,
+  ([shell, claudeCodeOptions, ownOutput]) =>
+    test(`the real agent shell in ${shell} splits a list, keeps unmatched globs and = words as text, and reads **/ at every depth`, () => {
+      using folder = new TemporaryFiles().directorySync('agent-shell-');
+      const dir = folder.path;
+      mkdirSync(join(dir, 'g/a/b'), { recursive: true });
+      writeFileSync(join(dir, 'g/a/b/z.ts'), '');
+      const script = [
+        `source ${new URL('./agent-shell.sh', import.meta.url).pathname}`,
+        claudeCodeOptions,
+        'F="a b"; printf "%s\\n" $F | wc -l | tr -d " "',
+        'echo zz*.none',
+        'echo =====',
+        'echo =ls',
+        '[ a == a ] && echo equal',
+        'echo g/**/*.ts',
+        'echo reached-the-end',
+      ].join('\n');
+
+      const result = spawnSync(shell, ['-c', script], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+
+      assert.equal(result.stderr, ownOutput);
+      assert.equal(
+        result.stdout,
+        [
+          '2',
+          'zz*.none',
+          '=====',
+          '=ls',
+          'equal',
+          'g/a/b/z.ts',
+          'reached-the-end',
+          '',
+        ].join('\n'),
+      );
+    }),
+);
 
 // The guard counts every temp folder as scratch, where a backup is allowed, and the push
 // snapshot that runs these tests lives in one too. So each test makes its fixture repo
@@ -1282,7 +1325,8 @@ test('reads a nested command string in the folder the nested shell starts in', (
   assertAllowed(`cd "$folder" && ${run}`, { cwd: '/repo/tools' });
 });
 
-// A modifier, `status` and PIPESTATUS are traps of zsh: bash and sh read them as written.
+// A modifier, `status` and PIPESTATUS are traps of zsh: the agent's bash, a bash -c and an sh -c
+// read them as written.
 void test.each(
   [
     ['a modifier after a variable', 'echo $p:lint'],
@@ -1291,9 +1335,10 @@ void test.each(
   ] as const,
   ([trap, plain]) =>
     test(`denies ${trap} inside zsh -c only`, () => {
-      const reason = refusal(plain);
-      assert.ok(reason, `expected deny for: ${plain}`);
+      const reason = inZsh(plain);
+      assert.ok(reason, `expected deny in zsh for: ${plain}`);
       assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
+      assertAllowed(plain);
       assertAllowed(`bash -c ${singleQuoted(plain)}`);
       assertAllowed(`sh -c ${singleQuoted(plain)}`);
     }),
@@ -1327,3 +1372,124 @@ test('holds a Monitor nested shell to the checks of every shell, not the pipe ch
     tool: 'Monitor',
   });
 });
+
+// Ezz 2026-12-07: the Bash tool runs bash (CLAUDE_CODE_SHELL). Each shell keeps a pipeline's
+// exit codes in its own array and reads the other's as empty, and the zsh traps hold only in
+// zsh. A nested shell keeps its own dialect whatever the agent's shell is.
+const PIPESTATUS_IN_ZSH = /PIPESTATUS is bash; in zsh it is always empty/;
+const PIPESTATUS_IN_BASH =
+  /pipestatus is zsh; in bash it is always empty[\s\S]*\$\{PIPESTATUS\[0\]\}[\s\S]*set -o pipefail/;
+const zshTeaches = new RegExp(RegExp.escape('Write `${pipestatus[1]}`'));
+const bashTeaches = new RegExp(RegExp.escape('Write `${PIPESTATUS[0]}`'));
+const DIALECT_ROWS: [string, string, RegExp | null, RegExp | null][] = [
+  // [case, command, under bash, under zsh]
+  ['PIPESTATUS', 'a | b; echo ${PIPESTATUS[0]}', null, PIPESTATUS_IN_ZSH],
+  [
+    'pipestatus braced',
+    'a | b; echo ${pipestatus[1]}',
+    PIPESTATUS_IN_BASH,
+    null,
+  ],
+  [
+    'pipestatus unbraced',
+    'a | b; test $pipestatus[1] = 0',
+    PIPESTATUS_IN_BASH,
+    null,
+  ],
+  ['pipestatus count', 'a | b; echo ${#pipestatus}', PIPESTATUS_IN_BASH, null],
+  [
+    'pipestatus in an unquoted heredoc',
+    'cat > f.sh <<EOF\necho ${pipestatus[1]}\nEOF',
+    PIPESTATUS_IN_BASH,
+    null,
+  ],
+  [
+    'pipestatus in a quoted heredoc',
+    "cat > f.zsh <<'EOF'\necho ${pipestatus[1]}\nEOF",
+    null,
+    null,
+  ],
+  ['pipestatus in single quotes', "echo '${pipestatus[1]}'", null, null],
+  ['pipestatus as text', 'grep pipestatus file', null, null],
+  ['a modifier after a variable', 'nx run $p:lint', null, /`:l` modifier/],
+  [
+    'an assignment to status',
+    'status=$(curl -s x)',
+    null,
+    /zsh keeps `status`/,
+  ],
+  ['an assignment to path', 'path=src/a.ts', null, /zsh ties `path`/],
+  ['a bare glob qualifier', 'ls dir/*(N)', null, /is not a glob qualifier/],
+  [
+    'pipestatus in a nested zsh',
+    "zsh -c 'a | b; echo ${pipestatus[1]}'",
+    null,
+    null,
+  ],
+  [
+    'pipestatus in a nested bash',
+    "bash -c 'a | b; echo ${pipestatus[1]}'",
+    PIPESTATUS_IN_BASH,
+    PIPESTATUS_IN_BASH,
+  ],
+  [
+    'PIPESTATUS in a nested bash',
+    "bash -c 'a | b; echo ${PIPESTATUS[0]}'",
+    null,
+    null,
+  ],
+  [
+    'PIPESTATUS in a nested zsh',
+    "zsh -c 'a | b; echo ${PIPESTATUS[0]}'",
+    PIPESTATUS_IN_ZSH,
+    PIPESTATUS_IN_ZSH,
+  ],
+  [
+    '$? after a piped run',
+    'npx nx run a:t | tail -3; echo $?',
+    bashTeaches,
+    zshTeaches,
+  ],
+  [
+    '$? after a piped run in a nested bash',
+    "bash -c 'npx nx run a:t | tail -3; echo $?'",
+    bashTeaches,
+    bashTeaches,
+  ],
+  [
+    '$? after a piped run in a nested zsh',
+    "zsh -c 'npx nx run a:t | tail -3; echo $?'",
+    zshTeaches,
+    zshTeaches,
+  ],
+  [
+    '$? after a piped run in a nested sh, which has no pipeline array',
+    "sh -c 'npx nx run a:t | tail -3; echo $?'",
+    /status of the last filter, not of the run\. Redirect the run to a file\.$/,
+    /status of the last filter, not of the run\. Redirect the run to a file\.$/,
+  ],
+];
+
+void test.each(
+  DIALECT_ROWS.flatMap(([name, command, bash, zsh]) => [
+    [name, command, 'bash', bash] as const,
+    [name, command, 'zsh', zsh] as const,
+  ]),
+  ([name, command, dialect, expected]: readonly [
+    string,
+    string,
+    Dialect,
+    RegExp | null,
+  ]) =>
+    test(`${expected ? 'denies' : 'allows'} ${name} when the agent's shell is ${dialect}`, () => {
+      const reason = shellTrap({
+        command,
+        tool: 'Bash',
+        cwd: process.cwd(),
+        dialect,
+      });
+
+      if (expected) assert.match(reason ?? '', expected, command);
+      else assert.equal(reason, null, command);
+    }),
+);
