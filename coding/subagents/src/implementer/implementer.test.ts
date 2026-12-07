@@ -848,6 +848,105 @@ test('a note in parentheses on the brief’s Repo line is not part of the Repo p
   );
 });
 
+// A message the main session sends to resume the implementer, as Claude Code
+// writes it into the subagent's transcript.
+const resumed = (text: string) => ({
+  type: 'user',
+  isMeta: true,
+  origin: { kind: 'coordinator' },
+  message: {
+    role: 'user',
+    content: `The coordinator sent a message while you were working:\n${text}`,
+  },
+});
+
+test('the latest Touch only line from the main session sets the scope, and the refusal names the message it came from', async (t) => {
+  await test.each(
+    [
+      [
+        'a later line that adds b.ts lets a write to b.ts through',
+        'Touch only: src/a.ts, src/b.ts',
+        'src/b.ts',
+        undefined,
+      ],
+      [
+        'a later message with no Touch only line keeps the first scope for a.ts',
+        'Also fix the typo.',
+        'src/a.ts',
+        undefined,
+      ],
+      [
+        'a later message with no Touch only line keeps the first scope, refusing b.ts',
+        'Also fix the typo.',
+        'src/b.ts',
+        /`Touch only: src\/a\.ts`, from the first brief/,
+      ],
+      [
+        'a later line that drops a.ts refuses a.ts',
+        'Touch only: src/b.ts',
+        'src/a.ts',
+        /`Touch only: src\/b\.ts`, from a later message of the main session/,
+      ],
+      [
+        'a later Repo line replaces the first one',
+        'Repo: /nowhere/else\nTouch only: src/a.ts',
+        'src/a.ts',
+        /`Repo: \/nowhere\/else` names no folder/,
+      ],
+    ] as const,
+    ([name, later, path, refusal]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, [
+              resumed(later),
+            ]),
+            agent_id: 'i1',
+          },
+        );
+
+        if (refusal === undefined) {
+          assert.notEqual(decision(output), 'deny');
+        } else {
+          assert.equal(decision(output), 'deny');
+          assert.match(reason(output), refusal);
+        }
+      }),
+  );
+});
+
+test('a meta entry that is not from the main session does not set the scope', async () => {
+  await using folder = await new TemporaryFiles().directory('impl-');
+  const repo = await gitRepo(folder.path);
+  const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
+  const reminder = {
+    type: 'user',
+    isMeta: true,
+    message: { role: 'user', content: 'Touch only: src/b.ts' },
+  };
+
+  const output = await preTool(
+    'Write',
+    { file_path: join(repo, 'src/b.ts') },
+    {
+      transcript_path: await transcript(folder.path, brief, [reminder]),
+      agent_id: 'i1',
+    },
+  );
+
+  assert.equal(decision(output), 'deny');
+  assert.match(
+    reason(output),
+    /`Touch only: src\/a\.ts`, from the first brief/,
+  );
+});
+
 test('a brief whose Repo names no folder refuses the write and quotes the Repo line', async () => {
   await using folder = await new TemporaryFiles().directory('impl-');
   const repo = await gitRepo(folder.path);

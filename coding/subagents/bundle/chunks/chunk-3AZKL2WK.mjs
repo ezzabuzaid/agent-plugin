@@ -460,26 +460,39 @@ async function repoFolder(repo) {
     throw error;
   }
 }
+var mainSessionMessages = (steps) => steps.flatMap(
+  (step) => step.source === "user" && typeof step.message === "string" ? [step.message] : []
+);
+function latestLine(messages, label) {
+  for (const [index, message] of messages.entries().toArray().toReversed()) {
+    const value = briefLine(message, label);
+    if (value !== void 0)
+      return {
+        value,
+        source: index === 0 ? "the first brief" : "a later message of the main session"
+      };
+  }
+  return void 0;
+}
 async function scopeOf(input) {
-  const brief = (await subagentSteps(input))?.find(
-    (step) => step.source === "user"
-  )?.message;
-  if (typeof brief !== "string") return { kind: "anywhere" };
-  const value = briefLine(brief, "Touch only");
-  if (value === void 0) return { kind: "anywhere" };
+  const messages = mainSessionMessages(await subagentSteps(input) ?? []);
+  const touch = latestLine(messages, "Touch only");
+  if (touch === void 0) return { kind: "anywhere" };
+  const { value, source } = touch;
   const line = `Touch only: ${value}`;
   const unquote = (path) => expandHome(path.trim().replaceAll("`", ""));
   const entries = withoutNotes(value).split(",").map(unquote).filter(Boolean);
-  const repoValue = briefLine(brief, "Repo") ?? "";
+  const repoValue = latestLine(messages, "Repo")?.value ?? "";
   const repo = unquote(withoutNotes(repoValue));
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
-    return { kind: "no-repo", line };
+    return { kind: "no-repo", line, source };
   const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
   if (root === void 0)
     return { kind: "missing-repo", repoLine: `Repo: ${repoValue}` };
   return {
     kind: "listed",
     line,
+    source,
     repo: isAbsolute(repo) ? root : void 0,
     paths: await Promise.all(
       entries.map((entry) => {
@@ -492,11 +505,11 @@ async function scopeOf(input) {
 function refusalOf(scope, input, path) {
   switch (scope.kind) {
     case "no-repo":
-      return `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
+      return `${AGENT} cannot place ${path} against \`${scope.line}\` (from ${scope.source}): its paths are relative and the main session sent no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
     case "missing-repo":
-      return `${AGENT} cannot place ${path}: the brief's \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
+      return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case "listed":
-      return `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
   }
 }
 var touches = (path, entry) => /[*?[{]/.test(entry) ? matchesGlob(path, entry) : inside(path, entry);

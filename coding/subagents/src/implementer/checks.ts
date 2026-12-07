@@ -21,6 +21,7 @@ import type {
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
+import type { Step } from '@deepagents/trajectory';
 
 import { codeOf, expandHome } from '../files.ts';
 import { handbackRules } from '../handback-rules.ts';
@@ -602,13 +603,23 @@ const briefLine = (brief: string, label: string) =>
     ),
   )?.[1];
 
-// Where the brief lets the implementer write: anywhere (no Touch only line),
-// the line's paths, or nowhere it can tell (relative paths and no Repo line,
-// or a Repo that names no folder).
+// The main session's message a Touch only line came from: its brief, or a
+// later message that resumed the implementer.
+type Source = 'the first brief' | 'a later message of the main session';
+
+// Where the main session lets the implementer write: anywhere (no Touch only
+// line), the line's paths, or nowhere it can tell (relative paths and no Repo
+// line, or a Repo that names no folder).
 type Scope =
   | { kind: 'anywhere' }
-  | { kind: 'listed'; line: string; repo?: string; paths: string[] }
-  | { kind: 'no-repo'; line: string }
+  | {
+      kind: 'listed';
+      line: string;
+      source: Source;
+      repo?: string;
+      paths: string[];
+    }
+  | { kind: 'no-repo'; line: string; source: Source }
   | { kind: 'missing-repo'; repoLine: string };
 
 // A parenthetical is a note on a brief value, not part of it:
@@ -627,20 +638,46 @@ async function repoFolder(repo: string): Promise<string | undefined> {
   }
 }
 
+// The main session's messages to the implementer, in order: its brief, then
+// each message that resumed it. The trajectory reads a meta entry from the
+// coordinator as a user step and any other meta entry (a hook's reminder) as
+// a system step.
+const mainSessionMessages = (steps: Step[]) =>
+  steps.flatMap((step) =>
+    step.source === 'user' && typeof step.message === 'string'
+      ? [step.message]
+      : [],
+  );
+
+// The value of a label's line in the latest message that has one: a later
+// message replaces what the brief said.
+function latestLine(messages: string[], label: string) {
+  for (const [index, message] of messages.entries().toArray().toReversed()) {
+    const value = briefLine(message, label);
+    if (value !== undefined)
+      return {
+        value,
+        source:
+          index === 0
+            ? 'the first brief'
+            : 'a later message of the main session',
+      } satisfies { value: string; source: Source };
+  }
+  return undefined;
+}
+
 async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
-  const brief = (await subagentSteps(input))?.find(
-    (step) => step.source === 'user',
-  )?.message;
-  if (typeof brief !== 'string') return { kind: 'anywhere' };
-  const value = briefLine(brief, 'Touch only');
-  if (value === undefined) return { kind: 'anywhere' };
+  const messages = mainSessionMessages((await subagentSteps(input)) ?? []);
+  const touch = latestLine(messages, 'Touch only');
+  if (touch === undefined) return { kind: 'anywhere' };
+  const { value, source } = touch;
   const line = `Touch only: ${value}`;
   const unquote = (path: string) => expandHome(path.trim().replaceAll('`', ''));
   const entries = withoutNotes(value).split(',').map(unquote).filter(Boolean);
-  const repoValue = briefLine(brief, 'Repo') ?? '';
+  const repoValue = latestLine(messages, 'Repo')?.value ?? '';
   const repo = unquote(withoutNotes(repoValue));
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
-    return { kind: 'no-repo', line };
+    return { kind: 'no-repo', line, source };
   // Compared with each target's canonical path, so the entries are too: a
   // glob below the canonical Repo, a file or folder canonical as it is.
   const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
@@ -649,6 +686,7 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   return {
     kind: 'listed',
     line,
+    source,
     repo: isAbsolute(repo) ? root : undefined,
     paths: await Promise.all(
       entries.map((entry) => {
@@ -659,7 +697,8 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   };
 }
 
-// Why a write outside the brief's scope is refused, for each scope that holds one.
+// Why a write outside the main session's scope is refused, for each scope that
+// holds one, naming the message the Touch only line came from.
 function refusalOf(
   scope: Exclude<Scope, { kind: 'anywhere' }>,
   input: ClaudeHookInput,
@@ -667,11 +706,11 @@ function refusalOf(
 ) {
   switch (scope.kind) {
     case 'no-repo':
-      return `${AGENT} cannot place ${path} against the brief's \`${scope.line}\`: its paths are relative and the brief has no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
+      return `${AGENT} cannot place ${path} against \`${scope.line}\` (from ${scope.source}): its paths are relative and the main session sent no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
     case 'missing-repo':
-      return `${AGENT} cannot place ${path}: the brief's \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
+      return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case 'listed':
-      return `${AGENT} writes only the paths in the brief's \`${scope.line}\` (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
   }
 }
 
