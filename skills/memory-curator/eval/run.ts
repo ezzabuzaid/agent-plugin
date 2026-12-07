@@ -12,6 +12,7 @@
  */
 import { hash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { loadavg } from 'node:os';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -240,6 +241,9 @@ for (const [position, configuration] of configurations.entries()) {
       totalMs: Math.round(performance.now() - started),
       // The peak of the whole process so far: one cell's own peak only for a run of one --ids.
       processPeakRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
+      // The 1-minute load average of the machine when the configuration ended: a time measured
+      // while other work ran is slower, and only this says so (agent-plugin #7584).
+      loadAverage: Number(loadavg()[0]?.toFixed(1)),
     });
   }
   console.log(
