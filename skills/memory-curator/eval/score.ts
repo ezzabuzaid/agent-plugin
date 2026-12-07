@@ -83,10 +83,11 @@ const runIds = readdirSync(paths.runs)
   .filter((file) => file.endsWith('.trec'))
   .map((file) => file.replace(/\.trec$/, ''));
 
-// A configuration that failed after its run file was written records no queryMedianMs.
+// The cost file of a configuration that has a run file: each query's latency.
 const costFile = z.object({
   values: z.record(z.string(), z.unknown()),
-  queryMedianMs: z.number().optional(),
+  queryMedianMs: z.number(),
+  latencyMs: z.record(z.string(), z.number()),
 });
 function costOf(id: string): z.infer<typeof costFile> {
   let text: string;
@@ -104,11 +105,24 @@ function costOf(id: string): z.infer<typeof costFile> {
   return cost.data;
 }
 
+function latencyOf(
+  latencyMs: Readonly<Record<string, number>>,
+  id: string,
+  query: string,
+): number {
+  const ms = latencyMs[query];
+  if (ms === undefined)
+    throw new Error(
+      `costs/${id}.json has no latency for ${query}: run it again`,
+    );
+  return ms;
+}
+
 // One RunLog for each configuration and split: a sample for each query that keeps a positive.
 function logOf(
   id: string,
   split: Split,
-  latency: number,
+  latencyMs: Readonly<Record<string, number>>,
 ): RunLog<Ranked, QrelsCase> {
   const run = readRun(id);
   const samples: Sample<Ranked, QrelsCase>[] = [];
@@ -138,7 +152,7 @@ function logOf(
       case: gradedCase,
       scorecard: { ratios },
       metadata: { split },
-      latencyMs: latency,
+      latencyMs: latencyOf(latencyMs, id, query._id),
       call: { replayed: false, usage: undefined, responseModel: undefined },
       outcome: 'answered',
       answer,
@@ -190,11 +204,11 @@ const total = (log: RunLog<Ranked, QrelsCase>, name: string) =>
   log.run().total(name).value;
 const scored = runIds.map((id) => {
   const cost = costOf(id);
-  const latency = cost.queryMedianMs ?? 0;
+  const { latencyMs } = cost;
   return {
     id,
-    dev: logOf(id, 'dev', latency),
-    test: logOf(id, 'test', latency),
+    dev: logOf(id, 'dev', latencyMs),
+    test: logOf(id, 'test', latencyMs),
     values: cost.values,
     cost,
   };
@@ -257,7 +271,7 @@ const table = [
   '|---|---|---|---|---|---|---|',
   ...ranked.map(
     (cell) =>
-      `| ${cell.id.slice(0, 12)}${cell.id === shipped.id ? ' (shipped)' : ''} | ${JSON.stringify(cell.values)} | ${format(total(cell.dev, 'nDCG@10'))} | ${format(total(cell.test, 'nDCG@10'))} | ${format(total(cell.test, 'MRR@10'))} | ${format(total(cell.test, 'Recall@10'))} | ${String(cell.cost.queryMedianMs ?? '—')} |`,
+      `| ${cell.id.slice(0, 12)}${cell.id === shipped.id ? ' (shipped)' : ''} | ${JSON.stringify(cell.values)} | ${format(total(cell.dev, 'nDCG@10'))} | ${format(total(cell.test, 'nDCG@10'))} | ${format(total(cell.test, 'MRR@10'))} | ${format(total(cell.test, 'Recall@10'))} | ${String(cell.cost.queryMedianMs)} |`,
   ),
 ];
 function decide(choiceId: string, shippedId: string): string {

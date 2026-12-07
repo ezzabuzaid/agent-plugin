@@ -17,6 +17,7 @@ import { parseArgs } from 'node:util';
 
 import type { Configuration } from '@littlebit/search-space';
 import { defaultRng } from '@zukhruf/random';
+import { Linear } from '@zukhruf/statistics';
 
 import type { Memory } from '../memory/domain.ts';
 import { MODEL_CACHE_DIR } from '../memory/model-cache.ts';
@@ -171,10 +172,12 @@ async function recallSearch(
   };
 }
 
-const median = (values: readonly number[]) => {
-  const sorted = values.toSorted((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
-};
+// numpy's median: the mean of the two middle values when the count is even.
+const median = (values: readonly number[]) =>
+  new Linear().of(
+    values.toSorted((a, b) => a - b),
+    0.5,
+  );
 
 async function writeJson(file: string, value: unknown) {
   await mkdir(dirname(file), { recursive: true });
@@ -194,7 +197,7 @@ console.log(
 for (const [position, configuration] of configurations.entries()) {
   const settings = recallSettings(configuration.values);
   const rows: string[] = [];
-  const latencies: number[] = [];
+  const latencyMs: Record<string, number> = {};
   const timing = { corpusMs: 0 };
   const started = performance.now();
   try {
@@ -203,7 +206,7 @@ for (const [position, configuration] of configurations.entries()) {
     for (const query of queries) {
       const before = performance.now();
       const { ranked } = await search.search(query.text, TOP);
-      latencies.push(performance.now() - before);
+      latencyMs[query._id] = Math.round(performance.now() - before);
       ranked.forEach(({ item, score }, rank) =>
         rows.push(
           `${query._id} Q0 ${corpusId(item)} ${rank + 1} ${score} ${configuration.id.slice(0, 12)}`,
@@ -232,7 +235,8 @@ for (const [position, configuration] of configurations.entries()) {
       values: configuration.values,
       queries: queries.length,
       corpusEmbedMs: Math.round(timing.corpusMs),
-      queryMedianMs: Math.round(median(latencies)),
+      queryMedianMs: Math.round(median(Object.values(latencyMs))),
+      latencyMs,
       totalMs: Math.round(performance.now() - started),
       // The peak of the whole process so far: one cell's own peak only for a run of one --ids.
       processPeakRssMb: Math.round(process.resourceUsage().maxRSS / 1024),
