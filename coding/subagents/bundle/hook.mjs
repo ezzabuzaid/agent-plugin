@@ -9,8 +9,8 @@ var rulesOf = {
       { implementerGuards, implementerReminders },
       { implementerFeedback }
     ] = await Promise.all([
-      import("./chunks/checks-B4AXR3HT.mjs"),
-      import("./chunks/feedback-MFLHMJBJ.mjs")
+      import("./chunks/checks-HS5XBJCX.mjs"),
+      import("./chunks/feedback-V2KPU7PQ.mjs")
     ]);
     return {
       guards: implementerGuards,

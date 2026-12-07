@@ -863,6 +863,31 @@ test('text after the path on the brief’s Repo or Touch only line is not part o
         (repo: string) => `Repo: ${repo}`,
         '`src/c.ts`, `src/a.ts`',
       ],
+      [
+        'Touch only entries split by a semicolon',
+        (repo: string) => `Repo: ${repo}`,
+        'src/c.ts; src/a.ts',
+      ],
+      [
+        'Touch only entries split by and',
+        (repo: string) => `Repo: ${repo}`,
+        'src/c.ts and src/a.ts',
+      ],
+      [
+        'Touch only entries split by a comma and an and',
+        (repo: string) => `Repo: ${repo}`,
+        'src/c.ts, src/d.ts and src/a.ts',
+      ],
+      [
+        'a backticked Touch only entry holding and, then and',
+        (repo: string) => `Repo: ${repo}`,
+        '`src/c and d.ts` and src/a.ts',
+      ],
+      [
+        'a Touch only entry with a note holding and',
+        (repo: string) => `Repo: ${repo}`,
+        'src/a.ts — the parser and src/b.ts',
+      ],
     ] as const,
     ([name, repoLine, touchOnly]) =>
       t.test(name, async (t) => {
@@ -896,6 +921,29 @@ test('text after the path on the brief’s Repo or Touch only line is not part o
               }
             }),
         );
+      }),
+  );
+});
+
+test('a backticked Touch only entry keeps a space, a semicolon or and in its path', async (t) => {
+  await test.each(
+    ['src/c and d.ts', 'src/c; d.ts', 'src/c, d.ts'] as const,
+    (path) =>
+      t.test(path, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: \`${path}\` and src/a.ts`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        assert.notEqual(decision(output), 'deny');
       }),
   );
 });

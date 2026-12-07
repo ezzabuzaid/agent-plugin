@@ -677,15 +677,38 @@ function latestLine(messages: string[], label: string) {
   return undefined;
 }
 
+// The entries of a Touch only value, each the first path of its words: a
+// comma or semicolon ends an entry, and so does a bare `and` right after an
+// entry's path (`a and b`, `a, b and c`), not one inside a note after it
+// (`a — the parser and lexer`). A backticked span is one word, so a path in
+// backticks may hold a space, `;` or `and`.
+function touchEntries(value: string) {
+  const entries: string[][] = [];
+  let words: string[] = [];
+  for (const [token] of withoutNotes(value).matchAll(
+    /`[^`]*`|[,;]|[^\s`,;]+/g,
+  )) {
+    if (
+      token === ',' ||
+      token === ';' ||
+      (token === 'and' && words.length === 1)
+    ) {
+      entries.push(words);
+      words = [];
+    } else words.push(token);
+  }
+  return [...entries, words].flatMap((entry) =>
+    pathTokens(entry.join(' ')).slice(0, 1),
+  );
+}
+
 async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   const messages = mainSessionMessages((await subagentSteps(input)) ?? []);
   const touch = latestLine(messages, 'Touch only');
   if (touch === undefined) return { kind: 'anywhere' };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
-  const entries = withoutNotes(value)
-    .split(',')
-    .flatMap((entry) => pathTokens(entry).slice(0, 1));
+  const entries = touchEntries(value);
   const repoValue = latestLine(messages, 'Repo')?.value ?? '';
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? '';
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))

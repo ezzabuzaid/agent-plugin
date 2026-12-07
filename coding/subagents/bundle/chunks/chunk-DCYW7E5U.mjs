@@ -475,13 +475,28 @@ function latestLine(messages, label) {
   }
   return void 0;
 }
+function touchEntries(value) {
+  const entries = [];
+  let words = [];
+  for (const [token] of withoutNotes(value).matchAll(
+    /`[^`]*`|[,;]|[^\s`,;]+/g
+  )) {
+    if (token === "," || token === ";" || token === "and" && words.length === 1) {
+      entries.push(words);
+      words = [];
+    } else words.push(token);
+  }
+  return [...entries, words].flatMap(
+    (entry) => pathTokens(entry.join(" ")).slice(0, 1)
+  );
+}
 async function scopeOf(input) {
   const messages = mainSessionMessages(await subagentSteps(input) ?? []);
   const touch = latestLine(messages, "Touch only");
   if (touch === void 0) return { kind: "anywhere" };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
-  const entries = withoutNotes(value).split(",").flatMap((entry) => pathTokens(entry).slice(0, 1));
+  const entries = touchEntries(value);
   const repoValue = latestLine(messages, "Repo")?.value ?? "";
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? "";
   if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
