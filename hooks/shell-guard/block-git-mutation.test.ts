@@ -1695,6 +1695,88 @@ void test.each(
     }),
 );
 
+// #7492 step 3: the walk reads the commands and scripts that another command runs, so the
+// guard judges the git they run, and lets the read-only twin of each through.
+void test.each(
+  [
+    {
+      name: 'find -exec runs git, refused',
+      command: 'find . -name x -exec git reset --hard \\;',
+      subcommand: 'reset',
+    },
+    {
+      name: 'find -exec runs git, read-only allowed',
+      command: 'find . -name x -exec git status \\;',
+      subcommand: null,
+    },
+    {
+      name: 'xargs runs git, refused',
+      command: 'echo main | xargs git push --no-verify origin',
+      subcommand: 'push',
+    },
+    {
+      name: 'xargs runs git, read-only allowed',
+      command: 'echo main | xargs git push origin',
+      subcommand: null,
+    },
+    {
+      name: 'docker run starts a shell that runs git, refused',
+      command: "docker run --rm -v /src:/src img sh -c 'git reset --hard'",
+      subcommand: 'reset',
+    },
+    {
+      name: 'docker run starts a shell that runs git, read-only allowed',
+      command: "docker run --rm -v /src:/src img sh -c 'git status'",
+      subcommand: null,
+    },
+    {
+      name: 'ssh runs git on its host, refused',
+      command: "ssh -p 22 host 'git reset --hard'",
+      subcommand: 'reset',
+    },
+    {
+      name: 'ssh runs git on its host, read-only allowed',
+      command: "ssh -p 22 host 'git status'",
+      subcommand: null,
+    },
+    {
+      name: 'eval runs its arguments as a script, refused',
+      command: "eval 'git reset --hard'",
+      subcommand: 'reset',
+    },
+    {
+      name: 'eval runs its arguments as a script, read-only allowed',
+      command: "eval 'git status'",
+      subcommand: null,
+    },
+    {
+      name: 'an alias names git, refused',
+      command: 'alias g=git; g reset --hard',
+      subcommand: 'reset',
+    },
+    {
+      name: 'an alias names git, read-only allowed',
+      command: 'alias g=git; g status',
+      subcommand: null,
+    },
+    {
+      name: 'an array holds the git command, refused',
+      command: 'a=(git reset --hard); "${a[@]}"',
+      subcommand: 'reset',
+    },
+    {
+      name: 'an array holds the git command, read-only allowed',
+      command: 'a=(git status); "${a[@]}"',
+      subcommand: null,
+    },
+  ] as const,
+  ({ name, command, subcommand }) =>
+    test(`the git guard reads a command another runs: ${name}`, () => {
+      if (subcommand === null) assertAllowed(command);
+      else assertBlocked(command, subcommand, GUARD);
+    }),
+);
+
 test('the git guard on the parse tree: a copy of a checkout behind time', () => {
   using folder = new TemporaryFiles().directorySync('git-guard-copy-');
   const work = join(folder.path, 'work');

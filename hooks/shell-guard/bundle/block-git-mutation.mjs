@@ -2081,206 +2081,85 @@ var init_sync = __esm({
 // shell-lex.ts
 var shell_lex_exports = {};
 __export(shell_lex_exports, {
-  SHELLS: () => SHELLS,
-  SHELL_LANGUAGES: () => SHELL_LANGUAGES,
-  SHELL_PRECOMMANDS: () => SHELL_PRECOMMANDS,
-  WRAPPERS: () => WRAPPERS,
-  afterWrapper: () => afterWrapper,
-  commandIndex: () => commandIndex,
   parseCommand: () => parseCommand,
   processEnvironment: () => processEnvironment,
   scriptText: () => scriptText,
-  splitEnvStrings: () => splitEnvStrings,
   stdinScript: () => stdinScript,
-  unquote: () => unquote,
   walkCommands: () => walkCommands,
-  wordValue: () => wordValue,
-  zshWalk: () => zshWalk
+  wordValue: () => wordValue
 });
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-function tokenizeSegment(segment) {
-  return segment.match(/(?:[^\s"'\\]+|'[^']*'|"([^"\\]|\\.)*")+/g) ?? [];
-}
-function trimQuotes(token) {
-  if (token.startsWith("'") && token.endsWith("'") || token.startsWith('"') && token.endsWith('"')) {
-    return token.slice(1, -1);
-  }
-  return token;
-}
-function optionValue(options, word) {
-  if (options.has(word)) return { option: word, value: void 0 };
-  if (word.startsWith("--")) {
-    const equals = word.indexOf("=");
-    const option = word.slice(0, equals);
-    return equals > 0 && options.has(option) ? { option, value: word.slice(equals + 1) } : null;
-  }
-  if (!word.startsWith("-")) return null;
-  const letters = word.slice(1);
-  const at = [...letters].findIndex((letter) => options.has(`-${letter}`));
-  if (at === -1) return null;
-  return {
-    option: `-${letters[at]}`,
-    value: at === letters.length - 1 ? void 0 : letters.slice(at + 1)
-  };
-}
-function splitEnvStrings(words) {
-  const split = [...words];
-  for (let i = 0; i < split.length; i += 1) {
-    if (commandName(split[i]) !== "env") continue;
-    let j = i + 1;
-    while (j < split.length && split[j].startsWith("-") && split[j] !== "--") {
-      const found = optionValue(ENV_VALUE_OPTIONS, split[j]);
-      if (found?.option !== "-S") {
-        j += found && found.value === void 0 ? 2 : 1;
-        continue;
-      }
-      const string = found.value ?? split[j + 1] ?? "";
-      split.splice(
-        j,
-        found.value === void 0 ? 2 : 1,
-        ...tokenizeSegment(string).map(trimQuotes)
-      );
-    }
-  }
-  return split;
-}
-function commandIndex(words) {
-  let options = /* @__PURE__ */ new Set();
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
-    const name = commandName(word);
-    if (COMMAND_PREFIXES.has(name)) {
-      options = PREFIX_VALUE_OPTIONS.get(name) ?? /* @__PURE__ */ new Set();
-      continue;
-    }
-    if (word.startsWith("-")) {
-      const found = optionValue(options, word);
-      if (found && found.value === void 0) i += 1;
-      continue;
-    }
-    if (word === "{" || word === "(" || word === "!") continue;
-    return i;
-  }
-  return -1;
-}
-function zshWalk(text2, visit, substitutionEdge = () => {
-}) {
-  const stack = [{ kind: "top", parens: 0 }];
-  const push = (kind) => stack.push({ kind, parens: 0 });
-  for (let i = 0; i < text2.length; i += 1) {
-    const frame = stack.at(-1);
-    const ch = text2[i];
-    if (ch === "\\") {
-      i += 1;
-      continue;
-    }
-    if (frame.kind === "double") {
-      if (ch === '"') stack.pop();
-      else if (text2.startsWith("$((", i)) {
-        push("arithmetic");
-        i += 2;
-      } else if (text2.startsWith("$(", i)) {
-        push("substitution");
-        substitutionEdge(i + 1);
-        i += 1;
-      } else visit(i, "double");
-      continue;
-    }
-    const wordStart = i === 0 || /[\s;|&(]/.test(text2[i - 1]);
-    if (ch === "'" || text2.startsWith("$'", i)) {
-      const open = ch === "'" ? i : i + 1;
-      let close = open + 1;
-      while (close < text2.length && text2[close] !== "'")
-        close += ch === "$" && text2[close] === "\\" ? 2 : 1;
-      i = close;
-      continue;
-    }
-    if (ch === '"') {
-      push("double");
-      continue;
-    }
-    if (wordStart && ch === "#" && (frame.kind === "top" || frame.kind === "substitution")) {
-      const end = text2.indexOf("\n", i);
-      i = end === -1 ? text2.length : end - 1;
-      continue;
-    }
-    if (text2.startsWith("$((", i)) {
-      push("arithmetic");
-      i += 2;
-      continue;
-    }
-    if (text2.startsWith("$(", i)) {
-      push("substitution");
-      substitutionEdge(i + 1);
-      i += 1;
-      continue;
-    }
-    if (frame.kind === "arithmetic" || frame.kind === "substitution") {
-      if (ch === "(") frame.parens += 1;
-      if (ch === ")") {
-        if (frame.parens > 0) frame.parens -= 1;
-        else if (frame.kind === "substitution") {
-          stack.pop();
-          substitutionEdge(i);
-          continue;
-        } else if (text2.startsWith("))", i)) {
-          stack.pop();
-          i += 1;
-          continue;
-        }
-      }
-    }
-    if (frame.kind !== "arithmetic" && wordStart && text2.startsWith("((", i)) {
-      push("arithmetic");
-      i += 1;
-      continue;
-    }
-    if (frame.kind !== "arithmetic" && wordStart && /^\[\[\s/.test(text2.slice(i, i + 3))) {
-      push("test");
-      i += 1;
-      continue;
-    }
-    if (frame.kind === "test" && text2.startsWith("]]", i)) {
-      stack.pop();
-      i += 1;
-      continue;
-    }
-    visit(
-      i,
-      frame.kind === "arithmetic" || frame.kind === "test" ? frame.kind : "unquoted"
-    );
-  }
-}
-function afterWrapper(words, i, wrappers) {
-  const name = words[i].split("/").at(-1);
-  const wrapper = wrappers.get(name);
-  if (wrapper === void 0 || name !== words[i] && !wrapper.path)
-    return null;
-  let j = i + 1;
+function unwrap(wrapper, words, from, source) {
+  const folders = [];
+  let j = from;
   for (; j < words.length; j += 1) {
-    const word = unquote(words[j]);
+    const word = unquote(words[j].text);
     if (word === "--") {
       j += 1;
       break;
     }
-    if (wrapper.long.includes(word)) continue;
+    const start = j;
+    const valueOf = (cut) => cut < word.length ? words[start].value?.slice(cut) ?? null : words[j += 1]?.value ?? null;
+    let option;
+    let value;
+    let before = "";
+    if (wrapper.long.includes(word.split("=")[0])) continue;
     if (word.startsWith("--")) {
-      if (!wrapper.longValues.includes(word.split("=")[0])) return null;
-      if (!word.includes("=")) j += 1;
-      continue;
+      option = word.split("=")[0];
+      if (!wrapper.longValues.includes(option)) return null;
+      value = valueOf(word.includes("=") ? option.length + 1 : word.length);
+    } else {
+      if (!/^-./.test(word)) break;
+      const k = [...word].findIndex(
+        (letter, i) => i > 0 && !wrapper.flags.includes(letter)
+      );
+      if (k === -1) continue;
+      if (!wrapper.values.includes(word[k])) return null;
+      option = `-${word[k]}`;
+      before = word.slice(1, k);
+      value = valueOf(k + 1);
     }
-    if (!/^-./.test(word)) break;
-    for (let k = 1; k < word.length; k += 1) {
-      if (wrapper.values.includes(word[k])) {
-        if (k === word.length - 1) j += 1;
-        break;
-      }
-      if (!wrapper.flags.includes(word[k])) return null;
-    }
+    if (wrapper.split.includes(option))
+      return {
+        kind: "split",
+        options: [
+          ...Array.from({ length: start - from }, (_, i) => source(from + i)),
+          ...before ? [`-${before}`] : []
+        ],
+        string: value,
+        at: j + 1
+      };
+    if (wrapper.folder.includes(option)) folders.push(value);
   }
-  return wrapper.operands(words, j);
+  const at = wrapper.operands(words, j);
+  return at === null ? null : { kind: "next", at, folders };
+}
+function afterWrapper(words, i, wrappers, source) {
+  const text2 = words[i].text;
+  const name = text2.split("/").at(-1);
+  const wrapper = wrappers.get(name);
+  if (wrapper === void 0 || name !== text2 && !wrapper.path) return null;
+  return unwrap(wrapper, words, i + 1, source);
+}
+function dockerCommand(words) {
+  let i = 1;
+  while (i < words.length && words[i].startsWith("-"))
+    i += words[i].includes("=") || DOCKER_GLOBAL_FLAGS.has(words[i]) ? 1 : 2;
+  if (words[i] === "container") i += 1;
+  if (words[i] !== "run" && words[i] !== "exec") return null;
+  for (i += 1; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === "--") {
+      i += 1;
+      break;
+    }
+    if (!word.startsWith("-")) break;
+    if (word.includes("=") || DOCKER_FLAGS.has(word)) continue;
+    if (!word.startsWith("--") && /^-[itdP]+$/.test(word)) continue;
+    i += 1;
+  }
+  return i + 1 < words.length ? i + 1 : null;
 }
 function unreadableCommand(command3, variant, error) {
   const unread = { kind: "unreadable", command: command3, variant };
@@ -2354,27 +2233,38 @@ function scriptText(source, word) {
     return sourceOf(source, part);
   }).join("");
 }
+function filledText(source, word, scope, quoted = false) {
+  return word.parts.map((part) => {
+    if (part.type === "Lit")
+      return quoted ? unescapeDouble(part.value) : unescape(part.value);
+    if (part.type === "SglQuoted")
+      return part.dollar ? unescapeAnsiC(part.value) : part.value;
+    if (part.type === "DblQuoted")
+      return filledText(source, part, scope, true);
+    return wordValue(source, { parts: [part] }, scope) ?? "$_";
+  }).join("");
+}
 function heredocBody(source, word) {
   return word.parts.map((part) => part.type === "Lit" ? part.value : sourceOf(source, part)).join("");
 }
 function walkCommands(command3, variant, cwd2, visit, onScript = () => {
 }) {
   try {
-    return walkScript(
-      command3,
-      variant,
-      { cwd: cwd2, vars: /* @__PURE__ */ new Map(), exported: /* @__PURE__ */ new Set() },
+    return walkScript(command3, variant, startScope(cwd2, /* @__PURE__ */ new Map()), {
       visit,
       onScript,
-      0,
-      false
-    );
+      depth: 0,
+      filtered: false,
+      machine: "local",
+      repeated: false,
+      rereads: 0
+    });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return unreadableCommand(command3, variant, error);
   }
 }
-function walkScript(command3, variant, scope, visit, onScript, depth, filtered) {
+function walkScript(command3, variant, scope, { visit, onScript, depth, filtered, machine, repeated, rereads }) {
   const parsed = parseCommand(command3, variant);
   if (parsed.kind === "unreadable") return parsed;
   onScript({
@@ -2391,7 +2281,10 @@ function walkScript(command3, variant, scope, visit, onScript, depth, filtered) 
     visit,
     onScript,
     stop: void 0,
-    movers: /* @__PURE__ */ new Set(),
+    machine,
+    repeated,
+    rereads,
+    timed: /* @__PURE__ */ new Set(),
     piped: /* @__PURE__ */ new Map(),
     path: [],
     substitution: null
@@ -2536,13 +2429,16 @@ function command(walker, stmt, scope, filtered) {
       if (cmd.always) statements(walker, cmd.always.stmts, scope, filtered);
       return;
     case "TimeClause":
+      if (cmd.stmt) walker.timed.add(cmd.stmt);
+      statement(walker, cmd.stmt, scope, filtered);
+      return;
     case "CoprocClause":
       statement(walker, cmd.stmt, scope, filtered);
       return;
     case "FuncDecl":
-      if (changesFolder(walker, cmd.body)) {
+      if (changesFolder(walker, cmd.body, scope)) {
         for (const name of [cmd.name, ...cmd.names])
-          if (name) walker.movers.add(name.value);
+          if (name) scope.movers.add(name.value);
       }
       statement(walker, cmd.body, inner(scope), filtered);
       return;
@@ -2584,10 +2480,21 @@ function mayRun(scope, walk3) {
 }
 function assignVariable(walker, assign, scope) {
   if (assign.name === null) return;
-  scope.vars.set(
-    assign.name.value,
-    assign.array === null ? assign.value ? wordValue(walker.source, assign.value, scope) : "" : null
+  const name = assign.name.value;
+  scope.arrays.delete(name);
+  if (assign.array === null) {
+    scope.vars.set(
+      name,
+      assign.value ? wordValue(walker.source, assign.value, scope) : ""
+    );
+    return;
+  }
+  scope.vars.set(name, null);
+  const elements = assign.array.elems.map(
+    (element) => element.index === null && element.value ? wordValue(walker.source, element.value, scope) : null
   );
+  if (elements.every((element) => element !== null))
+    scope.arrays.set(name, elements);
 }
 function exportVariables(walker, cmd, scope) {
   const flags = cmd.args.flatMap(
@@ -2643,53 +2550,262 @@ function processEnvironment(base, words) {
   }
   return environment;
 }
-function program(source, args, scope, wrappers = WRAPPERS) {
-  const words = args.map((node) => ({
-    node,
-    text: wordValue(source, node, scope) ?? sourceOf(source, node)
-  }));
-  const texts = words.map((word) => word.text);
+function program(source, args, scope, wrappers = WRAPPERS, timed = false) {
+  const words = args.map((node) => {
+    const value = wordValue(source, node, scope);
+    return { node, value, text: value ?? sourceOf(source, node) };
+  });
+  const written = (i) => sourceOf(source, args[i]);
+  let cwd2 = scope.cwd;
+  let next = timed ? unwrap(TIME, words, 0, written) : null;
   let at = 0;
   for (; ; ) {
-    const next = at < texts.length ? afterWrapper(texts, at, wrappers) : null;
-    if (next === null) return words.slice(at);
-    at = next;
+    if (next?.kind === "split") {
+      if (next.string === null) break;
+      return {
+        kind: "split",
+        script: [
+          "env",
+          ...next.options,
+          next.string,
+          ...args.slice(next.at).map((_, i) => written(next.at + i))
+        ].join(" ")
+      };
+    }
+    if (next) {
+      for (const folder of next.folders) {
+        if (folder === null) cwd2 = null;
+        else if (isAbsolute(folder)) cwd2 = resolve(folder);
+        else if (cwd2 !== null) cwd2 = resolve(cwd2, folder);
+      }
+      at = next.at;
+    }
+    next = at < words.length ? afterWrapper(words, at, wrappers, written) : null;
+    if (next === null) break;
   }
+  return {
+    kind: "words",
+    words: words.slice(at).map(({ node, text: text2 }) => ({ node, text: text2 })),
+    cwd: cwd2
+  };
 }
 function call(walker, stmt, args, scope, filtered) {
-  const words = program(walker.source, args, scope);
+  const respelled = respell(walker.source, args, scope);
+  if (respelled !== null) {
+    reread(walker, respelled, scope, filtered);
+    return;
+  }
+  const timed = walker.timed.has(stmt);
+  const found = program(walker.source, args, scope, WRAPPERS, timed);
+  if (found.kind === "split") {
+    reread(walker, found.script, inner(scope), filtered);
+    return;
+  }
+  if (!visited(walker, stmt, found.words, found.cwd, scope, filtered)) return;
+  const builtin = programWords(
+    program(walker.source, args, scope, SHELL_PRECOMMANDS, timed)
+  );
+  const name = builtin[0]?.text ?? "";
+  if (name === "cd") changeFolder(walker, builtin, scope);
+  else if (name === "unset" && !builtin.some(({ text: text2 }) => /^-\w*f/.test(text2)))
+    for (const { text: text2 } of builtin.slice(1)) scope.exported.delete(text2);
+  else if (FOLDER_STACK.has(name) || scope.movers.has(name)) scope.cwd = null;
+  else if (name === "alias") defineAliases(walker, builtin, scope);
+  else if (name === "eval") {
+    const values2 = builtin.slice(builtin[1]?.text === "--" ? 2 : 1).map(({ node }) => wordValue(walker.source, node, scope));
+    if (values2.every((value) => value !== null))
+      reread(walker, values2.join(" "), scope, filtered);
+    return;
+  }
+  runs(walker, stmt, found.words, found.cwd, scope, filtered);
+}
+function visited(walker, stmt, words, cwd2, scope, filtered) {
   const value = walker.visit({
     words,
-    cwd: scope.cwd,
+    cwd: cwd2,
     vars: scope.vars,
     environment: exportedEnvironment(scope),
     filtered,
     variant: walker.variant,
     depth: walker.depth,
+    machine: walker.machine,
+    repeated: walker.repeated,
     stmt,
     path: [...walker.path],
     substitution: walker.substitution,
     source: walker.source
   });
-  if (value !== void 0) {
-    walker.stop = { kind: "stopped", value };
+  if (value === void 0) return true;
+  walker.stop = { kind: "stopped", value };
+  return false;
+}
+function defineAliases(walker, words, scope) {
+  for (const { node } of words.slice(1)) {
+    const definition = /^([^=\s/$`'"]+)=(.*)$/s.exec(
+      wordValue(walker.source, node, scope) ?? ""
+    );
+    if (definition) scope.aliases.set(definition[1], definition[2]);
+  }
+}
+function respell(source, args, scope) {
+  const [first, ...rest] = args;
+  if (first === void 0) return null;
+  const words = rest.map((word) => sourceOf(source, word));
+  const [part, ...others] = first.parts;
+  if (part?.type === "Lit" && others.length === 0) {
+    const alias = scope.aliases.get(part.value);
+    return alias === void 0 ? null : [alias, ...words].join(" ");
+  }
+  const expansion = part?.type === "DblQuoted" && part.parts.length === 1 ? part.parts[0] : part;
+  if (others.length > 0 || expansion?.type !== "ParamExp") return null;
+  const index = expansion.index;
+  if (index?.type !== "Word" || sourceOf(source, index) !== "@" || expansion.excl || expansion.length || expansion.slice !== null || expansion.repl !== null || expansion.exp !== null)
+    return null;
+  const elements = scope.arrays.get(expansion.param?.value ?? "");
+  if (elements === void 0) return null;
+  const quote = (text2) => `'${text2.replaceAll("'", String.raw`'\''`)}'`;
+  return [...elements.map(quote), ...words].join(" ");
+}
+function reread(walker, script, scope, filtered) {
+  if (walker.rereads >= NESTED_DEPTH) return;
+  const result = walkScript(script, walker.variant, scope, {
+    visit: walker.visit,
+    onScript: walker.onScript,
+    depth: walker.depth,
+    filtered,
+    machine: walker.machine,
+    repeated: walker.repeated,
+    rereads: walker.rereads + 1
+  });
+  if (result.kind !== "finished") walker.stop = result;
+}
+function nested(walker, script, variant, place2, filtered) {
+  if (walker.depth >= NESTED_DEPTH) return;
+  const result = walkScript(
+    script,
+    variant,
+    startScope(place2.cwd, place2.environment),
+    {
+      visit: walker.visit,
+      onScript: walker.onScript,
+      depth: walker.depth + 1,
+      filtered,
+      machine: place2.machine,
+      repeated: walker.repeated || place2.repeated,
+      rereads: 0
+    }
+  );
+  if (result.kind !== "finished") walker.stop = result;
+}
+function runs(walker, stmt, words, cwd2, scope, filtered) {
+  const name = words[0]?.text.split("/").at(-1) ?? "";
+  const shell = SHELL_LANGUAGES.get(name);
+  if (shell !== void 0) {
+    const environment = processEnvironment(
+      exportedEnvironment(scope),
+      prefixWords(walker.source, stmt, words[0]?.node, scope)
+    );
+    nestedShell(
+      walker,
+      stmt,
+      words,
+      shell,
+      { cwd: cwd2, environment, machine: walker.machine, repeated: false },
+      filtered
+    );
     return;
   }
-  const builtin = program(walker.source, args, scope, SHELL_PRECOMMANDS);
-  const name = builtin[0]?.text ?? "";
-  if (name === "cd") changeFolder(walker, builtin, scope);
-  else if (name === "unset" && !builtin.some(({ text: text2 }) => /^-\w*f/.test(text2)))
-    for (const { text: text2 } of builtin.slice(1)) scope.exported.delete(text2);
-  else if (FOLDER_STACK.has(name) || walker.movers.has(name)) scope.cwd = null;
-  nestedShell(walker, stmt, words, scope, filtered);
+  const texts = words.map(({ node, text: text2 }) => ({
+    text: text2,
+    value: wordValue(walker.source, node, scope)
+  }));
+  const written = (i) => sourceOf(walker.source, words[i].node);
+  if (name === "find") {
+    for (let i = 1; i < words.length; i += 1) {
+      const where = FIND_RUNS.get(words[i].text);
+      if (where === void 0) continue;
+      const end = words.findIndex(
+        ({ text: text2 }, j) => j > i && (text2 === ";" || text2 === "+")
+      );
+      const command3 = words.slice(i + 1, end === -1 ? words.length : end);
+      started(
+        walker,
+        stmt,
+        command3,
+        where === "here" ? cwd2 : null,
+        scope,
+        filtered
+      );
+      if (walker.stop || end === -1) return;
+      i = end;
+    }
+  } else if (name === "xargs") {
+    const after = unwrap(XARGS, texts, 1, written);
+    if (after?.kind === "next")
+      started(walker, stmt, words.slice(after.at), cwd2, scope, filtered);
+  } else if (name === "ssh") {
+    const after = unwrap(SSH, texts, 1, written);
+    if (after?.kind !== "next") return;
+    const command3 = words.slice(after.at);
+    const script = command3.length > 0 ? command3.map(({ node }) => filledText(walker.source, node, scope)).join(" ") : stdinScript(walker.source, stmt) ?? walker.piped.get(stmt) ?? null;
+    if (script !== null) nested(walker, script, "bash", elsewhere, filtered);
+  } else if (name === "watch") {
+    const after = unwrap(WATCH, texts, 1, written);
+    if (after?.kind !== "next" || after.at >= words.length) return;
+    const script = words.slice(after.at).map(({ node }) => filledText(walker.source, node, scope)).join(" ");
+    nested(
+      walker,
+      script,
+      "sh",
+      {
+        cwd: cwd2,
+        environment: exportedEnvironment(scope),
+        machine: walker.machine,
+        repeated: true
+      },
+      filtered
+    );
+  } else if (name === "docker") {
+    const at = dockerCommand(words.map(({ text: text2 }) => text2));
+    if (at === null) return;
+    const command3 = programWords(
+      program(
+        walker.source,
+        words.slice(at).map(({ node }) => node),
+        scope
+      )
+    );
+    const variant = SHELL_LANGUAGES.get(
+      command3[0]?.text.split("/").at(-1) ?? ""
+    );
+    if (variant !== void 0)
+      nestedShell(walker, stmt, command3, variant, elsewhere, filtered);
+  }
 }
-function changesFolder(walker, body) {
+function started(walker, stmt, words, cwd2, scope, filtered) {
+  const child = { ...inner(scope), cwd: cwd2 };
+  const found = program(
+    walker.source,
+    words.map(({ node }) => node),
+    child
+  );
+  if (found.kind === "split") {
+    reread(walker, found.script, child, filtered);
+    return;
+  }
+  if (found.words.length === 0) return;
+  if (!visited(walker, stmt, found.words, found.cwd, child, filtered)) return;
+  runs(walker, stmt, found.words, found.cwd, child, filtered);
+}
+function changesFolder(walker, body, scope) {
   let changes = false;
   walk(body, (child) => {
     if (changes) return false;
     if (child.type !== "CallExpr") return;
-    const name = program(walker.source, child.args, { cwd: null, vars: /* @__PURE__ */ new Map() })[0]?.text ?? "";
-    changes = name === "cd" || FOLDER_STACK.has(name) || walker.movers.has(name);
+    const name = programWords(
+      program(walker.source, child.args, { cwd: null, vars: /* @__PURE__ */ new Map() })
+    )[0]?.text ?? "";
+    changes = name === "cd" || FOLDER_STACK.has(name) || scope.movers.has(name);
     return;
   });
   return changes;
@@ -2703,7 +2819,9 @@ function changeFolder(walker, words, scope) {
 }
 function literalOutput(walker, stmt, scope) {
   if (stmt?.cmd?.type !== "CallExpr") return null;
-  const [name, ...operands] = program(walker.source, stmt.cmd.args, scope);
+  const [name, ...operands] = programWords(
+    program(walker.source, stmt.cmd.args, scope)
+  );
   if (name?.text === "cat")
     return operands.length === 0 ? stdinScript(walker.source, stmt) : null;
   const values2 = operands.map(
@@ -2751,29 +2869,7 @@ function prefixWords(source, stmt, program2, scope) {
     }))
   ];
 }
-function nestedShell(walker, stmt, words, scope, filtered) {
-  const variant = SHELL_LANGUAGES.get(words[0]?.text.split("/").at(-1) ?? "");
-  if (walker.depth >= NESTED_DEPTH || variant === void 0) return;
-  const environment = processEnvironment(
-    exportedEnvironment(scope),
-    prefixWords(walker.source, stmt, words[0]?.node, scope)
-  );
-  const nested = (script2) => {
-    const result = walkScript(
-      script2,
-      variant,
-      {
-        cwd: scope.cwd,
-        vars: environment,
-        exported: new Set(environment.keys())
-      },
-      walker.visit,
-      walker.onScript,
-      walker.depth + 1,
-      filtered
-    );
-    if (result.kind !== "finished") walker.stop = result;
-  };
+function nestedShell(walker, stmt, words, variant, place2, filtered) {
   let runsString = false;
   let readsStdin = false;
   let pipefail = false;
@@ -2803,108 +2899,47 @@ function nestedShell(walker, stmt, words, scope, filtered) {
   if (runsString) {
     if (operand === void 0) return;
     const script2 = scriptText(walker.source, operand.node);
-    nested(pipefail ? `set -o pipefail
-${script2}` : script2);
+    nested(
+      walker,
+      pipefail ? `set -o pipefail
+${script2}` : script2,
+      variant,
+      place2,
+      filtered
+    );
     return;
   }
   if (operand !== void 0 && !readsStdin) return;
   const script = stdinScript(walker.source, stmt) ?? walker.piped.get(stmt) ?? null;
-  if (script !== null) nested(script);
+  if (script !== null) nested(walker, script, variant, place2, filtered);
 }
-var COMMAND_PREFIXES, SHELLS, ENV_VALUE_OPTIONS, PREFIX_VALUE_OPTIONS, commandName, unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, timeout, WRAPPERS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, ENV_VALUE_FLAGS, FOLDER_STACK, SHELL_VALUE_OPTIONS, LONG_OPTION;
+var unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, TIME, timeout, WRAPPERS, XARGS, SSH, WATCH, FIND_RUNS, DOCKER_FLAGS, DOCKER_GLOBAL_FLAGS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, startScope, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, ENV_VALUE_FLAGS, programWords, elsewhere, FOLDER_STACK, SHELL_VALUE_OPTIONS, LONG_OPTION;
 var init_shell_lex = __esm({
   "shell-lex.ts"() {
     "use strict";
     init_sync();
     init_sh_wasm();
-    COMMAND_PREFIXES = /* @__PURE__ */ new Set([
-      "command",
-      "exec",
-      "sudo",
-      "env",
-      "time",
-      "nice",
-      "nohup",
-      "builtin",
-      "xargs",
-      "do",
-      "then",
-      "else",
-      "elif",
-      "if",
-      "while",
-      "until"
-    ]);
-    SHELLS = /* @__PURE__ */ new Set([
-      "bash",
-      "sh",
-      "zsh",
-      "dash",
-      "ksh",
-      "fish",
-      "ssh"
-    ]);
-    ENV_VALUE_OPTIONS = /* @__PURE__ */ new Set(["-C", "-P", "-S", "-u"]);
-    PREFIX_VALUE_OPTIONS = /* @__PURE__ */ new Map([
-      ["env", ENV_VALUE_OPTIONS],
-      [
-        "sudo",
-        /* @__PURE__ */ new Set([
-          "-C",
-          "-D",
-          "-g",
-          "-h",
-          "-p",
-          "-R",
-          "-T",
-          "-U",
-          "-u",
-          "--close-from",
-          "--chdir",
-          "--group",
-          "--host",
-          "--prompt",
-          "--chroot",
-          "--command-timeout",
-          "--other-user",
-          "--user"
-        ])
-      ],
-      ["nice", /* @__PURE__ */ new Set(["-n"])],
-      ["time", /* @__PURE__ */ new Set(["-o"])],
-      ["xargs", /* @__PURE__ */ new Set(["-E", "-I", "-J", "-L", "-n", "-P", "-R", "-S", "-s"])],
-      ["exec", /* @__PURE__ */ new Set(["-a"])]
-    ]);
-    commandName = (word) => word.split("/").pop() ?? word;
     unquote = (word) => word.replace(/^(['"])(.*)\1$/s, "$2");
     noOperands = (_words, i) => i;
     assignments = (pattern) => (words, i) => {
       let j = i;
-      while (j < words.length && pattern.test(unquote(words[j]))) j += 1;
+      while (j < words.length && pattern.test(unquote(words[j].text))) j += 1;
       return j;
     };
     DURATION = /^(?:\d+(?:\.\d+)?[smhd]?|\$\{?[A-Za-z_]\w*\}?)$/;
-    duration = (words, i) => i < words.length && DURATION.test(unquote(words[i])) ? i + 1 : null;
+    duration = (words, i) => i < words.length && DURATION.test(unquote(words[i].text)) ? i + 1 : null;
     plain = (path) => ({
       flags: "",
       values: "",
       long: [],
       longValues: [],
       operands: noOperands,
-      path
+      path,
+      folder: [],
+      split: []
     });
     PRECOMMANDS = [
-      [
-        "command",
-        {
-          flags: "p",
-          values: "",
-          long: [],
-          longValues: [],
-          operands: noOperands,
-          path: false
-        }
-      ],
+      ["command", { ...plain(false), flags: "p" }],
       ["builtin", plain(false)],
       ["noglob", plain(false)],
       ["nocorrect", plain(false)]
@@ -2913,87 +2948,140 @@ var init_shell_lex = __esm({
       ...PRECOMMANDS,
       ["time", plain(false)]
     ]);
+    TIME = { ...plain(true), flags: "alhp", values: "o" };
     timeout = {
+      ...plain(true),
       flags: "fpv",
       values: "ks",
       long: ["--foreground", "--preserve-status", "--verbose"],
       longValues: ["--kill-after", "--signal"],
-      operands: duration,
-      path: true
+      operands: duration
     };
     WRAPPERS = new Map([
       ...PRECOMMANDS,
-      [
-        "exec",
-        {
-          flags: "cl",
-          values: "a",
-          long: [],
-          longValues: [],
-          operands: noOperands,
-          path: false
-        }
-      ],
-      // The zsh keyword, and /usr/bin/time with its options.
-      [
-        "time",
-        {
-          flags: "alhp",
-          values: "o",
-          long: [],
-          longValues: [],
-          operands: noOperands,
-          path: true
-        }
-      ],
+      ["exec", { ...plain(false), flags: "cl", values: "a" }],
+      ["time", TIME],
       ["timeout", timeout],
       ["gtimeout", timeout],
-      [
-        "nice",
-        {
-          flags: "",
-          values: "n",
-          long: [],
-          longValues: [],
-          operands: noOperands,
-          path: true
-        }
-      ],
+      ["nice", { ...plain(true), values: "n" }],
       [
         "env",
         {
-          flags: "iv",
-          values: "u",
-          long: ["-", "--ignore-environment"],
-          longValues: ["--unset"],
+          ...plain(true),
+          flags: "iv0",
+          values: "uCPS",
+          long: ["-", "--ignore-environment", "--null"],
+          longValues: ["--unset", "--chdir", "--split-string"],
           operands: assignments(/^[^=]+=/),
-          path: true
+          folder: ["-C", "--chdir"],
+          split: ["-S", "--split-string"]
         }
       ],
-      [
-        "caffeinate",
-        {
-          flags: "dimsu",
-          values: "tw",
-          long: [],
-          longValues: [],
-          operands: noOperands,
-          path: true
-        }
-      ],
+      ["caffeinate", { ...plain(true), flags: "dimsu", values: "tw" }],
       ["nohup", plain(true)],
       [
         "sudo",
         {
+          ...plain(true),
           flags: "AbEHiknPSs",
-          values: "CghpRTUu",
-          long: [],
-          longValues: [],
+          values: "CDghpRTUu",
+          long: [
+            "--askpass",
+            "--background",
+            "--login",
+            "--non-interactive",
+            "--preserve-env",
+            "--preserve-groups",
+            "--set-home",
+            "--shell",
+            "--stdin"
+          ],
+          longValues: [
+            "--chdir",
+            "--chroot",
+            "--close-from",
+            "--command-timeout",
+            "--group",
+            "--host",
+            "--other-user",
+            "--prompt",
+            "--user"
+          ],
           operands: assignments(/^[A-Za-z_]\w*=/),
-          path: true
+          folder: ["-D", "--chdir"]
         }
       ]
     ]);
+    XARGS = {
+      ...plain(true),
+      flags: "0oprtx",
+      values: "EIJLnPRSsad",
+      long: [
+        "--null",
+        "--no-run-if-empty",
+        "--verbose",
+        "--interactive",
+        "--exit",
+        "--open-tty"
+      ],
+      longValues: [
+        "--arg-file",
+        "--delimiter",
+        "--eof",
+        "--replace",
+        "--max-lines",
+        "--max-args",
+        "--max-procs",
+        "--max-chars",
+        "--process-slot-var"
+      ]
+    };
+    SSH = {
+      ...plain(true),
+      flags: "46AaCfGgKkMNnqsTtVvXxYy",
+      values: "BbcDEeFIiJLlmOoPpQRSWw",
+      operands: (words, i) => i < words.length ? i + 1 : null
+    };
+    WATCH = {
+      ...plain(true),
+      flags: "bcdeghprtwxC",
+      values: "nq",
+      long: [
+        "--beep",
+        "--color",
+        "--no-color",
+        "--differences",
+        "--errexit",
+        "--chgexit",
+        "--no-title",
+        "--exec",
+        "--precise",
+        "--no-wrap",
+        "--no-rerun"
+      ],
+      longValues: ["--interval", "--equexit"]
+    };
+    FIND_RUNS = /* @__PURE__ */ new Map([
+      ["-exec", "here"],
+      ["-ok", "here"],
+      ["-execdir", "file"],
+      ["-okdir", "file"]
+    ]);
+    DOCKER_FLAGS = /* @__PURE__ */ new Set([
+      "--rm",
+      "--init",
+      "--privileged",
+      "--interactive",
+      "--tty",
+      "--detach",
+      "--read-only",
+      "--publish-all",
+      "--no-healthcheck",
+      "--oom-kill-disable",
+      "--sig-proxy",
+      "--quiet"
+    ]);
+    DOCKER_GLOBAL_FLAGS = /* @__PURE__ */ new Set(["-D", "--debug", "--tls", "--tlsverify"]);
     LANGUAGES = {
       bash: LangVariant.LangBash,
       sh: LangVariant.LangPOSIX,
@@ -3018,10 +3106,21 @@ var init_shell_lex = __esm({
     };
     parser = new ShellParser();
     sourceOf = (source, node) => source.subarray(node.start, node.end).toString();
+    startScope = (cwd2, environment) => ({
+      cwd: cwd2,
+      vars: new Map(environment),
+      exported: new Set(environment.keys()),
+      aliases: /* @__PURE__ */ new Map(),
+      arrays: /* @__PURE__ */ new Map(),
+      movers: /* @__PURE__ */ new Set()
+    });
     inner = (scope) => ({
       cwd: scope.cwd,
       vars: new Map(scope.vars),
-      exported: new Set(scope.exported)
+      exported: new Set(scope.exported),
+      aliases: new Map(scope.aliases),
+      arrays: new Map(scope.arrays),
+      movers: new Set(scope.movers)
     });
     unescape = (text2) => text2.replaceAll(/\\(.)/gs, (_, ch) => ch === "\n" ? "" : ch);
     unescapeDouble = (text2) => text2.replaceAll(/\\([$`"\\\n])/g, (_, ch) => ch === "\n" ? "" : ch);
@@ -3066,7 +3165,8 @@ var init_shell_lex = __esm({
       ["ash", "sh"],
       ["zsh", "zsh"],
       ["ksh", "ksh"],
-      ["mksh", "ksh"]
+      ["mksh", "ksh"],
+      ["fish", "bash"]
     ]);
     STDOUT_TO_FILE = /* @__PURE__ */ new Set([
       RedirOperator.RdrOut,
@@ -3081,6 +3181,13 @@ var init_shell_lex = __esm({
       RedirOperator.AppAllClob
     ]);
     ENV_VALUE_FLAGS = "CPS";
+    programWords = (found) => found.kind === "words" ? found.words : [];
+    elsewhere = {
+      cwd: null,
+      environment: /* @__PURE__ */ new Map(),
+      machine: "other",
+      repeated: false
+    };
     FOLDER_STACK = /* @__PURE__ */ new Set(["pushd", "popd"]);
     SHELL_VALUE_OPTIONS = /* @__PURE__ */ new Set(["--rcfile", "--init-file", "--emulate"]);
     LONG_OPTION = /^(?:--|\+-)[A-Za-z][\w-]*$/;
@@ -3236,15 +3343,11 @@ function trap(script) {
   return null;
 }
 function sedAt(words) {
-  const name = words[0]?.text.split("/").at(-1);
-  if (name === "xargs" || name === "fd") return words.findIndex(isSed);
-  if (name === "find") {
-    const run = words.findIndex((word) => FIND_RUNS.has(word.text));
-    return run === -1 ? -1 : words.findIndex((word, i) => i > run && isSed(word));
-  }
+  if (words[0]?.text.split("/").at(-1) === "fd") return words.findIndex(isSed);
   return words[0] !== void 0 && isSed(words[0]) ? 0 : -1;
 }
 function sedInPlace(call2) {
+  if (call2.machine === "other") return void 0;
   const at = sedAt(call2.words);
   if (at === -1) return void 0;
   for (let k = at + 1; k < call2.words.length; k += 1) {
@@ -3259,11 +3362,11 @@ function sedInPlace(call2) {
   }
   return void 0;
 }
-function runs(call2, node, test) {
+function runs2(call2, node, test) {
   let found = false;
   walk(node, (child) => {
     if (found) return false;
-    found = child.type === "CallExpr" && test(programWords(argTexts(call2, child.args)));
+    found = child.type === "CallExpr" && test(programWords2(argTexts(call2, child.args)));
     return !found;
   });
   return found;
@@ -3360,7 +3463,7 @@ function selectsByPattern(call2) {
   if (name === "pgrep")
     return !(args.at(-1) ?? "").endsWith("$") && (args.some((arg) => /^-[a-zA-Z]*f/.test(arg)) || !args.some((arg) => /^-[a-zA-Z]*[Px]/.test(arg)));
   return name === "ps" && !args.some((arg) => /^-p\b/.test(arg)) && piped(call2, "after").some(
-    (stmt) => runs(call2, stmt, ([program2]) => program2 === "grep")
+    (stmt) => runs2(call2, stmt, ([program2]) => program2 === "grep")
   );
 }
 function selectionKilled(call2, chosen) {
@@ -3380,7 +3483,7 @@ function selectionKilled(call2, chosen) {
   walk(piped(call2, "after"), (node) => {
     if (killed) return false;
     if (node.type === "CallExpr") {
-      const words = programWords(argTexts(call2, node.args));
+      const words = programWords2(argTexts(call2, node.args));
       const at = words[0] === "xargs" ? words.indexOf("kill") : -1;
       killed = at !== -1 && kills(words.slice(at));
     } else if (node.type === "WhileClause") {
@@ -3423,17 +3526,13 @@ function readsZukhrufRelease(words) {
 }
 function zukhrufReleaseWait(call2) {
   const words = call2.words.map(({ text: text2 }) => text2);
-  if (words[0] === "watch") {
-    const split = words.flatMap((word) => word.split(/\s+/));
-    const npm = split.indexOf("npm");
-    return npm !== -1 && readsZukhrufRelease(split.slice(npm)) ? RELEASE_WAIT : void 0;
-  }
   if (words[0] !== "npm" || !readsZukhrufRelease(words)) return void 0;
+  if (call2.repeated) return RELEASE_WAIT;
   return loopsAround(call2).some(
-    (loop) => loop.type === "WhileClause" || runs(call2, loop.do, ([program2]) => program2 === "sleep")
+    (loop) => loop.type === "WhileClause" || runs2(call2, loop.do, ([program2]) => program2 === "sleep")
   ) ? RELEASE_WAIT : void 0;
 }
-function programWords(words) {
+function programWords2(words) {
   let i = 0;
   for (; i < words.length; i += 1) {
     const word = words[i];
@@ -3663,7 +3762,7 @@ function setsPipefail(words) {
   );
 }
 function hiddenFailure(call2, pipefail) {
-  const words = programWords(call2.words.map(({ text: text2 }) => text2));
+  const words = programWords2(call2.words.map(({ text: text2 }) => text2));
   if (setsPipefail(words)) {
     pipefail.add(call2.source);
     return void 0;
@@ -3778,7 +3877,7 @@ function pipedWatch(call2, words, head) {
   if (testOrBuild(words) !== "gh run watch" || words.includes("--help"))
     return void 0;
   const viewed = later(call2, head).some(
-    (stmt) => runs(
+    (stmt) => runs2(
       call2,
       stmt,
       ([gh, run, view]) => gh === "gh" && run === "run" && view === "view"
@@ -3787,7 +3886,7 @@ function pipedWatch(call2, words, head) {
   return viewed ? void 0 : "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.";
 }
 function fastWatch(call2) {
-  const words = programWords(call2.words.map(({ text: text2 }) => text2));
+  const words = programWords2(call2.words.map(({ text: text2 }) => text2));
   const [gh, run, watch, ...args] = words;
   if (gh !== "gh" || run !== "run" || watch !== "watch") return void 0;
   const { values: values2 } = parseArgs({
@@ -4012,7 +4111,7 @@ function shellTrap({
   }
   return null;
 }
-var literal, ZSH_MODIFIER, ZSH_RESERVED, ZSH_DECLARATIONS, BACKTICK_IN_HEREDOC, BACKTICK_IN_QUOTES, OTHER_PIPESTATUS, QUALIFIER, OPTION_COMMANDS, SED_IN_PLACE, FIND_RUNS, isSed, knownValue, frameStmt, PGREP_VALUE_FLAGS, KILL_BY_PATTERN, KILL_TIMEOUT, NX_LAUNCHERS, KILL_SIGNAL, kills, REGISTRY_READS, RELEASE_WAIT, COMMAND_WRAPPERS, isPipe, isAndOr, binaryOf, pipeFrame, andOrFrame, rawWords, statementWords, optionName, ECHO_STEPS, FIRST_STATUS, RELEASE_ROUTE, SCRATCH_ROOTS, inScratch, BACKUP_NAME, UNRELEASED, NPM_LINK, NPM_INSTALL, NPM_VALUE_OPTIONS, CLOSE_CHECK, CLOSE_CHECK_FILTERED, NODE_VALUE_OPTIONS, NODE_NO_SCRIPT;
+var literal, ZSH_MODIFIER, ZSH_RESERVED, ZSH_DECLARATIONS, BACKTICK_IN_HEREDOC, BACKTICK_IN_QUOTES, OTHER_PIPESTATUS, QUALIFIER, OPTION_COMMANDS, SED_IN_PLACE, isSed, knownValue, frameStmt, PGREP_VALUE_FLAGS, KILL_BY_PATTERN, KILL_TIMEOUT, NX_LAUNCHERS, KILL_SIGNAL, kills, REGISTRY_READS, RELEASE_WAIT, COMMAND_WRAPPERS, isPipe, isAndOr, binaryOf, pipeFrame, andOrFrame, rawWords, statementWords, optionName, ECHO_STEPS, FIRST_STATUS, RELEASE_ROUTE, SCRATCH_ROOTS, inScratch, BACKUP_NAME, UNRELEASED, NPM_LINK, NPM_INSTALL, NPM_VALUE_OPTIONS, CLOSE_CHECK, CLOSE_CHECK_FILTERED, NODE_VALUE_OPTIONS, NODE_NO_SCRIPT;
 var init_shell_traps = __esm({
   "shell-traps.ts"() {
     "use strict";
@@ -4037,7 +4136,6 @@ var init_shell_traps = __esm({
     QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
     OPTION_COMMANDS = /* @__PURE__ */ new Set(["setopt", "unsetopt", "emulate"]);
     SED_IN_PLACE = "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
-    FIND_RUNS = /* @__PURE__ */ new Set(["-exec", "-execdir", "-ok"]);
     isSed = (word) => /^(?:\/usr\/bin\/)?sed$/.test(word.text);
     knownValue = (call2, word) => wordValue(call2.source, word, { cwd: call2.cwd, vars: new Map(call2.vars) });
     frameStmt = (frame) => frame.kind === "list" ? frame.list[frame.index] : frame.side === "x" ? frame.cmd.x : frame.cmd.y;
@@ -4094,7 +4192,7 @@ var init_shell_traps = __esm({
     pipeFrame = (frame) => frame?.kind === "binary" && isPipe(frame.cmd);
     andOrFrame = (frame) => frame?.kind === "binary" && isAndOr(frame.cmd);
     rawWords = (call2, stmt) => stmt?.cmd?.type === "CallExpr" ? argTexts(call2, stmt.cmd.args) : [];
-    statementWords = (call2, stmt) => programWords(rawWords(call2, stmt));
+    statementWords = (call2, stmt) => programWords2(rawWords(call2, stmt));
     optionName = (word) => word.toLowerCase().replaceAll("_", "");
     ECHO_STEPS = /* @__PURE__ */ new Set(["echo", "printf", ":", "true"]);
     FIRST_STATUS = {
@@ -4201,17 +4299,7 @@ import { stdin } from "node:process";
 import { text } from "node:stream/consumers";
 var LOG_PATH = join2(homedir3(), ".claude", "hooks", "block-git-mutation.log");
 var [
-  {
-    commandIndex: commandIndex2,
-    processEnvironment: processEnvironment2,
-    scriptText: scriptText2,
-    splitEnvStrings: splitEnvStrings2,
-    stdinScript: stdinScript2,
-    walkCommands: walkCommands2,
-    wordValue: wordValue2,
-    SHELLS: SHELLS2,
-    SHELL_LANGUAGES: SHELL_LANGUAGES2
-  },
+  { processEnvironment: processEnvironment2, scriptText: scriptText2, stdinScript: stdinScript2, walkCommands: walkCommands2, wordValue: wordValue2 },
   { BinCmdOperator: BinCmdOperator2, walk: walk2 }
 ] = await Promise.all([
   Promise.resolve().then(() => (init_shell_lex(), shell_lex_exports)),
@@ -4360,6 +4448,10 @@ function pipeHidesFailure(call2) {
   return false;
 }
 var setsPipefail2 = (words) => (words[0] === "set" || words[0] === "setopt") && words.some((word) => /pipe_?fail/i.test(word));
+function beforeDashes(args) {
+  const at = args.indexOf("--");
+  return at === -1 ? args : args.slice(0, at);
+}
 function skipGitGlobalOptions(tokens, index) {
   let i = index;
   while (i < tokens.length) {
@@ -4423,7 +4515,7 @@ function readOnlyCommit(tokens) {
   return true;
 }
 function skipsHooks(subcommand, args) {
-  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const options = beforeDashes(args);
   if (subcommand === "commit" && isDryRun(args)) return false;
   for (const token of options) {
     if (token.length >= "--no-v".length && "--no-verify".startsWith(token))
@@ -4442,9 +4534,9 @@ var COMMAND_HOOKS = {
   commit: ["pre-commit", "commit-msg"],
   push: ["pre-push"]
 };
-function changesHooks(command3, subcommand, options, cwd2, folder) {
-  if (/\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)=/.test(command3) && /core\.hookspath|\bhook\.|GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=["']?\$/i.test(
-    command3
+function changesHooks(environment, subcommand, options, cwd2, folder) {
+  if (environment.entries().some(
+    ([name, value]) => /^GIT_CONFIG_(?:KEY_\d+|PARAMETERS)$/.test(name) && (value === null || /core\.hookspath|\bhook\./i.test(value))
   ))
     return true;
   let configured;
@@ -4614,7 +4706,7 @@ var COMMIT_VALUE_OPTIONS = /* @__PURE__ */ new Set([
   "--trailer"
 ]);
 function commitScope(args) {
-  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const options = beforeDashes(args);
   const pathspecFile = options.some(
     (token) => token.startsWith("--pathspec-from-file")
   );
@@ -4634,13 +4726,13 @@ function commitScope(args) {
   };
 }
 function isDryRun(args) {
-  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const options = beforeDashes(args);
   return options.some(
     (token) => token.length >= "--dr".length && "--dry-run".startsWith(token)
   );
 }
 function outputFile(args) {
-  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const options = beforeDashes(args);
   const at = options.indexOf("--output");
   if (at >= 0) return options[at + 1] ?? "";
   return options.find((arg) => arg.startsWith("--output="))?.slice("--output=".length);
@@ -4653,12 +4745,13 @@ function covers(commitPaths, path) {
     (commitPath) => commitPath === path || commitPath === "." || path.startsWith(`${commitPath.replace(/\/+$/, "")}/`)
   );
 }
-function resyncsSharedIndex(command3) {
-  return command3.matchAll(
-    /git\s+diff\b([^|;&\n]*)\|\s*(?:env\s+(?:-u\s*GIT_INDEX_FILE\s+)+)?git\s+apply\s+--cached\b/g
-  ).some(
-    (match) => /\s(?:--cached|--staged)\b/.test(match[1]) && /\s-R\b/.test(match[1])
-  );
+function resyncDiff(subcommand, args) {
+  const options = beforeDashes(args);
+  return subcommand === "diff" && options.some((arg) => arg === "--cached" || arg === "--staged") && options.includes("-R");
+}
+function pipeInto(call2, side) {
+  const frame = call2.path.at(-1);
+  return frame?.kind === "binary" && frame.side === side && (frame.cmd.op === BinCmdOperator2.Pipe || frame.cmd.op === BinCmdOperator2.PipeAll) ? frame.cmd : void 0;
 }
 var CLONE_VALUE_OPTIONS = /* @__PURE__ */ new Set([
   "-b",
@@ -4962,10 +5055,11 @@ function stringMask(script) {
 }
 function shellText(quote, body) {
   const text2 = quote === "`" ? body.replaceAll(/\$\{[^}]*\}/g, "$expr") : body;
-  return text2.replaceAll(
-    /\\(.)/gs,
-    (_, ch) => ch === "n" ? "\n" : ch === "t" ? "	" : ch
-  );
+  return text2.replaceAll(/\\(.)/gs, (_, ch) => {
+    if (ch === "n") return "\n";
+    if (ch === "t") return "	";
+    return ch;
+  });
 }
 function scriptGitCommands(script) {
   const commands = [];
@@ -4999,9 +5093,7 @@ function scriptGitCommands(script) {
   return commands;
 }
 function gitCall(tokens, from = 0) {
-  const at = commandIndex2(tokens.slice(from));
-  if (at < 0) return null;
-  const gitIndex = from + at;
+  const gitIndex = from;
   const program2 = tokens[gitIndex];
   if (program2 !== "git" && !program2?.endsWith("/git")) return null;
   const subcommandIndex = skipGitGlobalOptions(tokens, gitIndex + 1);
@@ -5016,7 +5108,7 @@ function gitCall(tokens, from = 0) {
 }
 var STAGING_COMMANDS = /* @__PURE__ */ new Set(["add", "rm", "mv"]);
 function stagesNothing(args) {
-  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const options = beforeDashes(args);
   return options.some(
     (token) => token === "--dry-run" || /^-[A-Za-z]*n[A-Za-z]*$/.test(token)
   );
@@ -5028,11 +5120,9 @@ function callWords(call2) {
     const value = wordValue2(call2.source, word, call2);
     return { text: value ?? scriptText2(call2.source, word), value };
   };
-  const frame = call2.path.at(-1);
-  const holder2 = frame?.kind === "list" ? frame.list[frame.index] : frame?.side === "x" ? frame.cmd.x : frame?.cmd.y;
-  const timed = holder2?.cmd?.type === "TimeClause" && holder2.cmd.stmt === call2.stmt;
-  const items = [
-    ...timed ? [{ text: "time", value: "time" }] : [],
+  const program2 = call2.words[0]?.node;
+  const at = program2 === void 0 ? -1 : cmd.args.indexOf(program2);
+  const prefix = [
     ...cmd.assigns.map(({ name, value }) => {
       const word = value ? item(value) : { text: "", value: "" };
       return {
@@ -5040,30 +5130,20 @@ function callWords(call2) {
         value: word.value === null ? null : `${name?.value ?? ""}=${word.value}`
       };
     }),
-    ...cmd.args.map(item)
+    ...cmd.args.slice(0, at < 0 ? cmd.args.length : at).map(item)
   ];
-  if (timed) return { items, from: 0 };
-  const program2 = call2.words[0]?.node;
-  const at = program2 === void 0 ? -1 : cmd.args.indexOf(program2);
   return {
-    items,
-    from: at < 0 ? items.length : items.length - cmd.args.length + at
+    items: [...prefix, ...call2.words.map(({ node }) => item(node))],
+    from: prefix.length
   };
 }
-function scriptBlocks(call2, words, programAt, cwd2, root, depth) {
+function interpreterBlocks(call2, words, cwd2, depth) {
   const blocked = [];
   const run = (command3, script) => {
     const folder = /\bcwd\b/.test(script) ? null : call2.cwd;
     if (command3.kind === "shell") {
       blocked.push(
-        ...blockedGitCommands(
-          command3.text,
-          "bash",
-          cwd2,
-          folder,
-          root,
-          depth + 1
-        )
+        ...blockedGitCommands(command3.text, "bash", cwd2, folder, depth + 1)
       );
       return;
     }
@@ -5076,50 +5156,31 @@ function scriptBlocks(call2, words, programAt, cwd2, root, depth) {
               ...git,
               isPrivate: false,
               piped: false,
+              environment: /* @__PURE__ */ new Map(),
+              resync: false,
               script: command3.words.join(" "),
               folder
             }
           ],
-          cwd2,
-          root
+          cwd2
         )
       );
   };
-  const name = (word) => word.split("/").at(-1) ?? "";
   for (const script of inlineScripts(words))
     for (const command3 of scriptGitCommands(script)) run(command3, script);
   const stdin2 = stdinScript2(call2.source, call2.stmt);
-  if (stdin2 !== null && words.some((word) => STDIN_INTERPRETERS.has(name(word))))
+  if (stdin2 !== null && words.some((word) => STDIN_INTERPRETERS.has(word.split("/").at(-1) ?? "")))
     for (const command3 of scriptGitCommands(stdin2)) run(command3, stdin2);
-  const nested = (script, shell2) => blocked.push(
-    ...blockedGitCommands(
-      script,
-      SHELL_LANGUAGES2.get(shell2) ?? "bash",
-      cwd2,
-      call2.cwd,
-      root,
-      depth + 1
-    )
-  );
-  const walked2 = SHELL_LANGUAGES2.has(name(call2.words[0]?.text ?? ""));
-  for (let i = 0; i < words.length - 2; i += 1) {
-    const shell2 = name(words[i]);
-    if (!SHELLS2.has(shell2) || shell2 === "ssh") continue;
-    if (!/^-[A-Za-z]*c[A-Za-z]*$/.test(words[i + 1])) continue;
-    if (walked2 && i === programAt) continue;
-    nested(words[i + 2], shell2);
-  }
-  const shell = name(words[programAt] ?? "");
-  if (stdin2 !== null && SHELLS2.has(shell) && !walked2) nested(stdin2, shell);
   return blocked;
 }
-function blockedGitCommands(command3, variant, cwd2, start, root, depth) {
-  const walked2 = walkGit(command3, variant, cwd2, start, root, depth);
+function blockedGitCommands(command3, variant, cwd2, start, depth) {
+  const walked2 = walkGit(command3, variant, cwd2, start, depth);
   return walked2.kind === "unreadable" ? [] : walked2.blocked;
 }
-function walkGit(command3, variant, cwd2, start, root, depth) {
+function walkGit(command3, variant, cwd2, start, depth) {
   const found = [];
   const pipefail = /* @__PURE__ */ new Set();
+  const resyncs = /* @__PURE__ */ new Set();
   const functions = [];
   const walked2 = walkCommands2(
     command3,
@@ -5127,13 +5188,11 @@ function walkGit(command3, variant, cwd2, start, root, depth) {
     start,
     (call2) => {
       const { items, from } = callWords(call2);
-      const words = splitEnvStrings2(items.map(({ text: text2 }) => text2));
-      const at = commandIndex2(words.slice(from));
-      const programAt = at < 0 ? -1 : from + at;
-      const program2 = programAt < 0 ? [] : words.slice(programAt);
+      const words = items.map(({ text: text2 }) => text2);
+      const program2 = words.slice(from);
       if (setsPipefail2(program2)) pipefail.add(call2.source);
       if (depth < 2) {
-        found.push(scriptBlocks(call2, words, programAt, cwd2, root, depth));
+        found.push(interpreterBlocks(call2, words, cwd2, depth));
         const called = calledFunction(functions, call2, program2[0]);
         if (called)
           found.push(
@@ -5142,7 +5201,6 @@ function walkGit(command3, variant, cwd2, start, root, depth) {
               call2.variant,
               cwd2,
               call2.cwd,
-              root,
               depth + 1
             )
           );
@@ -5156,12 +5214,21 @@ function walkGit(command3, variant, cwd2, start, root, depth) {
       }
       if (functions.some((fn) => fn.readsArguments && fn.holds(call2)))
         return void 0;
-      const prefix = words.length === items.length ? items.slice(0, git.prefix.length) : git.prefix.map((text2) => ({ text: text2, value: text2 }));
-      const environment = processEnvironment2(call2.environment, prefix);
+      const environment = processEnvironment2(
+        call2.environment,
+        items.slice(0, from)
+      );
+      if (resyncDiff(git.subcommand, git.args)) {
+        const pipe = pipeInto(call2, "x");
+        if (pipe) resyncs.add(pipe);
+      }
+      const into = pipeInto(call2, "y");
       found.push({
         ...git,
         isPrivate: isPrivateIndex(environment.get("GIT_INDEX_FILE")),
         piped: !pipefail.has(call2.source) && pipeHidesFailure(call2),
+        environment,
+        resync: into !== void 0 && resyncs.has(into),
         script: call2.source.toString(),
         folder: environment.has("GIT_DIR") || environment.has("GIT_WORK_TREE") ? null : call2.cwd
       });
@@ -5170,7 +5237,7 @@ function walkGit(command3, variant, cwd2, start, root, depth) {
     (script) => functions.push(...shellFunctions(script))
   );
   if (walked2.kind === "unreadable") return walked2;
-  return { kind: "read", blocked: judge(found, cwd2, root) };
+  return { kind: "read", blocked: judge(found, cwd2) };
 }
 function shellFunctions(script) {
   const functions = [];
@@ -5233,7 +5300,7 @@ function withArguments(fn, args) {
   }
   return out + fn.body.subarray(at).toString();
 }
-function judge(found, cwd2, root) {
+function judge(found, cwd2) {
   const blocked = [];
   const guard = (subcommand) => blocked.push({ subcommand, reason: "guard" });
   for (const [at, call2] of found.entries()) {
@@ -5254,7 +5321,13 @@ function judge(found, cwd2, root) {
       continue;
     }
     if (subcommand === "commit" || subcommand === "push") {
-      if (skipsHooks(subcommand, args) || changesHooks(root, subcommand, globalOptions, cwd2, call2.folder) || subcommand === "commit" && (!readOnlyCommit(args) || carriesTrailer(script, args, cwd2)))
+      if (skipsHooks(subcommand, args) || changesHooks(
+        call2.environment,
+        subcommand,
+        globalOptions,
+        cwd2,
+        call2.folder
+      ) || subcommand === "commit" && (!readOnlyCommit(args) || carriesTrailer(script, args, cwd2)))
         guard(subcommand);
       else if (subcommand === "commit" && !isPrivate && !isDryRun(args) && commitScope(args).wholeIndex)
         blocked.push({ subcommand, reason: "whole-index" });
@@ -5279,7 +5352,7 @@ function judge(found, cwd2, root) {
       const toIndex = args.some(
         (token) => ["--cached", "--index", "--3way", "-3"].includes(token)
       );
-      const resync = resyncsSharedIndex(script) && namedPaths(args, /* @__PURE__ */ new Set()).length === 0;
+      const resync = call2.resync && namedPaths(args, /* @__PURE__ */ new Set()).length === 0;
       if (toIndex && !isPrivate && !args.includes("--check") && !resync)
         blocked.push({ subcommand, reason: "shared-index" });
       continue;
@@ -5408,7 +5481,7 @@ try {
   logError("shell-traps", err);
 }
 if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command2)) process.exit(0);
-var walked = walkGit(command2, "bash", cwd, cwd, command2, 0);
+var walked = walkGit(command2, "bash", cwd, cwd, 0);
 if (walked.kind === "unreadable") {
   logError("walk", walked.message);
   process.stderr.write(

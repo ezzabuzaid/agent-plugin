@@ -316,6 +316,122 @@ void test.each(
     }),
 );
 
+// #7492 step 3: a command that another runs is a call of its own, and the script it starts
+// is walked, each with its machine, depth, language and folder.
+void test.each(
+  [
+    [
+      'the command of find -exec in the folder, of -execdir in none the walk knows',
+      String.raw`cd /a && find . -exec git status {} \; -execdir rm {} +`,
+      [
+        '0:bash local /start cd /a',
+        '0:bash local /a find . -exec git status {} ; -execdir rm {} +',
+        '0:bash local /a git status {}',
+        '0:bash local null rm {}',
+      ],
+    ],
+    [
+      'the command of xargs past its options',
+      'ls | xargs -n1 -I {} cp {} /tmp',
+      [
+        '0:bash local /start ls',
+        '0:bash local /start xargs -n1 -I {} cp {} /tmp',
+        '0:bash local /start cp {} /tmp',
+      ],
+    ],
+    [
+      'env -C moves the folder of its command',
+      'env -C /b git status && env -iC sub ls',
+      ['0:bash local /b git status', '0:bash local /start/sub ls'],
+    ],
+    [
+      'env -S splits its string into the words of env',
+      `env -S '-C /b git status'`,
+      ['0:bash local /b git status'],
+    ],
+    [
+      "ssh's command on its host, read as bash, with the local values filled in",
+      `D=x; ssh -p 22 host "cd $D && ls $E"`,
+      [
+        '0:bash local /start ssh -p 22 host "cd $D && ls $E"',
+        '1:bash other null cd x',
+        '1:bash other null ls $_',
+      ],
+    ],
+    [
+      "ssh's heredoc on its host",
+      "ssh host <<'EOF'\nls\nEOF",
+      ['0:bash local /start ssh host', '1:bash other null ls'],
+    ],
+    [
+      'the shell docker run starts in a container',
+      `docker run --rm -it -v /a:/a img sh -c 'ls'`,
+      [
+        '0:bash local /start docker run --rm -it -v /a:/a img sh -c ls',
+        '1:sh other null ls',
+      ],
+    ],
+    [
+      'a fish heredoc read as bash',
+      "fish <<'EOF'\nls\nEOF",
+      ['0:bash local /start fish', '1:bash local /start ls'],
+    ],
+    [
+      'eval runs its words in this shell, whose folder its cd moves',
+      `eval 'cd /c' && ls`,
+      [
+        '0:bash local /start eval cd /c',
+        '0:bash local /start cd /c',
+        '0:bash local /c ls',
+      ],
+    ],
+    [
+      'an alias and an array in the place of the program',
+      'alias l="ls -a"; l x; a=(git log); "${a[@]}" -1',
+      [
+        '0:bash local /start alias l=ls -a',
+        '0:bash local /start ls -a x',
+        '0:bash local /start git log -1',
+      ],
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`the walk reads a command another runs: ${shape}`, () => {
+      const seen: string[] = [];
+      const walked = walkCommands(command, 'bash', '/start', (call: Call) => {
+        seen.push(
+          `${call.depth}:${call.variant} ${call.machine} ${call.cwd} ${call.words.map((word) => word.text).join(' ')}`,
+        );
+        return undefined;
+      });
+      assert.deepEqual(walked, { kind: 'finished' });
+      assert.deepEqual(seen, expected);
+    }),
+);
+
+test('the walk reads the script watch runs through sh -c, and each of its calls is repeated', () => {
+  const seen: string[] = [];
+  const walked = walkCommands(
+    `cd /w && watch -n 5 'npm view x | head -1'; ls`,
+    'bash',
+    '/start',
+    (call: Call) => {
+      seen.push(
+        `${call.depth}:${call.variant} ${call.cwd} ${call.repeated ? 'repeated' : 'once'} ${call.words.map((word) => word.text).join(' ')}`,
+      );
+      return undefined;
+    },
+  );
+  assert.deepEqual(walked, { kind: 'finished' });
+  assert.deepEqual(seen, [
+    '0:bash /start once cd /w',
+    '0:bash /w once watch -n 5 npm view x | head -1',
+    '1:sh /w repeated npm view x',
+    '1:sh /w repeated head -1',
+    '0:bash /w once ls',
+  ]);
+});
+
 test('a call keeps its path after the walk moves on', () => {
   const calls: Call[] = [];
   walkCommands('a; b && c', 'bash', '/start', (call) => {

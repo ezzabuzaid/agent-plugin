@@ -936,6 +936,7 @@ void test.each(
     ['a link piped into a shell', `echo 'npm link @a/b' | bash`],
     ['an ANSI-C quoted path', `npm i $'../other'`],
     ['an install piped into a shell', `echo 'npm i ../other' | bash`],
+    ['a link that env -C runs in another folder', 'env -C /x npm link @a/b'],
   ] as const,
   ([shape, command]) =>
     test(`denies an unreleased package wherever the parse tree runs it: ${shape}`, () => {
@@ -956,7 +957,6 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
   assertAllowed('echo timeout 600 npm link @a/b', { cwd });
   assertAllowed('echo nohup npm link @a/b', { cwd });
   assertAllowed('timeout 600 echo npm link @a/b', { cwd });
-  assertAllowed('env -C /x npm link @a/b', { cwd });
   assertAllowed('command -v npm link', { cwd });
   // A wrapper runs cd in a child process, so the shell stays in its folder.
   assertAllowed('ln -s ../p node_modules/p', { cwd: '/private/tmp/x' });

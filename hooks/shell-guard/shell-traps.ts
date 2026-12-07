@@ -302,27 +302,21 @@ function trap(script: Script): string | null {
 
 // One rule on every OS (Ezz, 2026-12-06, #7382): only a suffix attached to -i reads the
 // same in GNU and BSD sed. The walk drops the wrappers that run sed here (sudo, env,
-// timeout…); xargs and fd run it with their own operands, and find runs it after -exec,
-// -execdir or -ok. `ssh host sed` runs it elsewhere.
+// timeout…) and gives the command of xargs and find -exec as a call of its own; fd runs it
+// with its own operands. `ssh host sed` runs it on another machine.
 const SED_IN_PLACE =
   "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
-const FIND_RUNS = new Set(['-exec', '-execdir', '-ok']);
 const isSed = (word: CallWord) => /^(?:\/usr\/bin\/)?sed$/.test(word.text);
 
 // Where sed stands in a call's words, or -1 when the call does not run it.
 function sedAt(words: readonly CallWord[]): number {
-  const name = words[0]?.text.split('/').at(-1);
-  if (name === 'xargs' || name === 'fd') return words.findIndex(isSed);
-  if (name === 'find') {
-    const run = words.findIndex((word) => FIND_RUNS.has(word.text));
-    return run === -1
-      ? -1
-      : words.findIndex((word, i) => i > run && isSed(word));
-  }
+  if (words[0]?.text.split('/').at(-1) === 'fd') return words.findIndex(isSed);
   return words[0] !== undefined && isSed(words[0]) ? 0 : -1;
 }
 
 function sedInPlace(call: Call): string | undefined {
+  // sed on ssh's host or in a container is that machine's sed.
+  if (call.machine === 'other') return undefined;
   const at = sedAt(call.words);
   if (at === -1) return undefined;
   for (let k = at + 1; k < call.words.length; k += 1) {
@@ -649,15 +643,8 @@ const RELEASE_WAIT =
 
 function zukhrufReleaseWait(call: Call): string | undefined {
   const words = call.words.map(({ text }) => text);
-  if (words[0] === 'watch') {
-    // `watch` takes its command as words or as one quoted string.
-    const split = words.flatMap((word) => word.split(/\s+/));
-    const npm = split.indexOf('npm');
-    return npm !== -1 && readsZukhrufRelease(split.slice(npm))
-      ? RELEASE_WAIT
-      : undefined;
-  }
   if (words[0] !== 'npm' || !readsZukhrufRelease(words)) return undefined;
+  if (call.repeated) return RELEASE_WAIT;
   return loopsAround(call).some(
     (loop) =>
       loop.type === 'WhileClause' ||
