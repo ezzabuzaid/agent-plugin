@@ -9,6 +9,8 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 import {
+  type Call,
+  type CallWord,
   type Delimiter,
   HEREDOC_BODY,
   SHELL_PRECOMMANDS,
@@ -1782,10 +1784,11 @@ function unreleasedPackage(command: string, cwd: string | null): string | null {
 // through grep, head, tail or cut, or sent it to a file, in 227 of 227 runs, so a duty
 // line could be cut before the agent read it; two thirds of Ezz's "double check"
 // challenges after a "done" found a real gap. Ezz chose that a run of the check reaches
-// the agent whole: its stdout goes into no pipe and no file. `2>&1` keeps it on stdout.
+// the agent whole: its stdout goes into no pipe, no file and no capture. `2>&1` keeps it
+// on stdout.
 const CLOSE_CHECK = /(?:^|\/)housekeeping\/scripts\/close-check\.mjs$/;
-// The script path as a command word, for commandStarts: unquoted, any folder before it.
-const CLOSE_CHECK_COMMAND = String.raw`[^\s;|&()<>'"\x60]*close-check\.mjs`;
+const CLOSE_CHECK_FILTERED =
+  'Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.';
 // node options that take the next word as their value, and options with which node
 // runs no script file (from `node --help`, Node 26). `--test` runs its files.
 const NODE_VALUE_OPTIONS = new Set([
@@ -1810,167 +1813,42 @@ const NODE_NO_SCRIPT = new Set([
   '--check',
 ]);
 
-// `words` starts at node: the script node runs, or null.
-function nodeScript(words: string[]): string | null {
+// The script file a call runs: the program itself, or the script node runs. `perl -e
+// 'alarm 120; exec @ARGV' <program>` is a timeout where none is installed: perl sets the
+// alarm and becomes the program.
+function scriptOf(words: readonly CallWord[]): string | null {
+  const [name, option, code] = words;
+  if (
+    name?.text.split('/').at(-1) === 'perl' &&
+    option?.text === '-e' &&
+    /\bexec\s+@ARGV\b/.test(code?.text ?? '')
+  )
+    return scriptOf(words.slice(3));
+  if (name === undefined) return null;
+  if (name.text.split('/').at(-1) !== 'node') return name.text;
   for (let i = 1; i < words.length; i += 1) {
-    const word = unquote(words[i]!);
-    const redirect = redirection(word);
-    if (redirect) {
-      if (redirect.target) i += 1;
-    } else if (NODE_NO_SCRIPT.has(word)) return null;
-    else if (NODE_VALUE_OPTIONS.has(word)) i += 1;
+    const word = words[i]!.text;
+    if (NODE_NO_SCRIPT.has(word)) return null;
+    if (NODE_VALUE_OPTIONS.has(word)) i += 1;
     else if (!word.startsWith('-')) return word;
   }
   return null;
 }
 
-// Whether a redirection among `words` sends stdout to a file: `>`, `>>`, `>|`, `1>`,
-// `&>`, `&>>`, or `>&` to a name. `2>…` and a copy onto another descriptor (`>&2`) do not.
-function stdoutToFile(words: string[]): boolean {
-  for (let i = 0; i < words.length; i += 1) {
-    const match = words[i]!.match(/^(\d*|&)(>&|>>|>\||>)(.*)$/s);
-    if (!match) continue;
-    const [, fd, operator, attached] = match;
-    if (fd !== '' && fd !== '1' && fd !== '&') continue;
-    const target = attached || (words[i + 1] ?? '');
-    if (operator === '>&' && fd !== '&' && /^\d+$/.test(target)) continue;
-    return true;
-  }
-  return false;
-}
-
-// A `{` or `}` that the shell reads as a word of its own, the keywords of a brace group.
-// zsh reads a lone `}` as the keyword anywhere (`{ a } | b`); bash needs a `;` before it.
-const braceOpens = (text: string, i: number) =>
-  text[i] === '{' &&
-  (i === 0 || /[\s;&|(]/.test(text[i - 1]!)) &&
-  /\s/.test(text[i + 1] ?? '');
-const braceCloses = (text: string, i: number) =>
-  text[i] === '}' &&
-  (i === 0 || /[\s;&]/.test(text[i - 1]!)) &&
-  /^(?:[\s;&|)<>]|$)/.test(text.charAt(i + 1));
-
-// Where the command, or the group, that holds `from` ends: the first `stop` character
-// the shell reads outside a nested $( ), ( ) or { }, or the `)` or `}` that closes the
-// group around `from`. -1 when the text ends first.
-function endAt(
-  text: string,
-  { at, edges }: Contexts,
-  from: number,
-  stop: RegExp,
-): number {
-  let depth = 0;
-  for (let i = from; i < text.length; i += 1) {
-    const open = edges.has(i) || at[i] === 'unquoted';
-    if (!open) continue;
-    if (text[i] === '(' || braceOpens(text, i)) depth += 1;
-    else if (text[i] === ')' || braceCloses(text, i)) {
-      if (depth === 0) return i;
-      depth -= 1;
-    } else if (depth === 0 && stop.test(text[i]!)) {
-      // `2>&1` and `&>` keep the command going; `&&` and `&` end it.
-      if (text[i] === '&' && (text[i - 1] === '>' || text[i + 1] === '>'))
-        continue;
-      return i;
-    }
-  }
-  return -1;
-}
-
-const commandEnd = (text: string, ctx: Contexts, from: number) => {
-  const end = endAt(text, ctx, from, /[;|&\n`]/);
-  return end === -1 ? text.length : end;
-};
-
-// Whether `from` sits between backticks: an odd count of the backticks the shell reads
-// before it. contexts() marks no edge for a backtick, as it does for $( ).
-function inBackticks(text: string, { at }: Contexts, from: number): boolean {
-  let open = false;
-  for (let i = 0; i < from; i += 1)
-    if (text[i] === '`' && at[i] === 'unquoted') open = !open;
-  return open;
-}
-
-// Whether the stdout of the command at `from` reaches anything but the terminal: a pipe
-// or a file, by its own redirections or pipe or by those of each subshell or brace group
-// around it, or a capture, by a $( ) or backticks around it, whose value can be filtered
-// later.
-function stdoutFiltered(text: string, ctx: Contexts, from: number): boolean {
-  if (inBackticks(text, ctx, from)) return true;
-  const stop = commandEnd(text, ctx, from);
-  if (stdoutToFile(shellWords(text.slice(from, stop)))) return true;
-  if (text[stop] === '|' && text[stop + 1] !== '|') return true;
-  // No character stops this search, so it ends at the `)` or `}` of the group around.
-  const close =
-    text[stop] === ')' || text[stop] === '}'
-      ? stop
-      : endAt(text, ctx, stop, /(?!)/);
-  if (close === -1) return false;
-  if (ctx.edges.has(close)) return true;
-  return stdoutFiltered(text, ctx, close + 1);
-}
-
-// `perl -e 'alarm 120; exec @ARGV' <program>` is a timeout where none is installed: perl
-// sets the alarm and becomes the program. Where `name` runs as that program.
-function perlTimeoutPositions(
-  text: string,
-  { at }: Contexts,
-  name: string,
-): number[] {
-  const positions: number[] = [];
-  for (const match of text.matchAll(
-    new RegExp(
-      `(?<![\\w./=-])perl\\s+-e\\s*(['"])[^'"]*\\bexec\\s+@ARGV[^'"]*\\1\\s+(${name})(?![\\w./-])`,
-      'g',
-    ),
-  )) {
-    if (at[match.index] !== 'unquoted') continue;
-    positions.push(match.index + match[0].length - name.length);
-  }
-  return positions;
-}
-
-function closeCheckFiltered(
-  command: string,
-  cwd: string | null,
-): string | null {
-  if (!command.includes('close-check.mjs')) return null;
-  const text = withoutDataHeredocs(command);
-  const ctx = contexts(text);
-  const script: Script = {
-    text,
-    cwd,
-    groups: groups(text),
-    open: openPositions(text, 'unquoted'),
-  };
-  // A relative path (`cd skills/housekeeping && node scripts/close-check.mjs`) names
-  // the script through the folder the command runs in.
-  const closeCheck = (word: string, at: number) => {
-    if (CLOSE_CHECK.test(word)) return true;
-    if (!/(?:^|\/)close-check\.mjs$/.test(word)) return false;
-    const pwd = folderAt(script, at);
-    const path = pwd === null ? null : expand(script, word, at, pwd);
-    return (
-      pwd !== null && path !== null && CLOSE_CHECK.test(resolve(pwd, path))
-    );
-  };
-  const wordsOf = (at: number) =>
-    shellWords(text.slice(at, commandEnd(text, ctx, at)));
-  const runs = [
-    ...[
-      ...commandPositions(text, 'node'),
-      ...perlTimeoutPositions(text, ctx, 'node'),
-    ].filter((at) => {
-      const file = nodeScript(wordsOf(at));
-      return file !== null && closeCheck(file, at);
-    }),
-    ...commandPositions(text, CLOSE_CHECK_COMMAND).filter((at) =>
-      closeCheck(unquote(wordsOf(at)[0] ?? ''), at),
-    ),
-  ];
-  return runs.some((at) => stdoutFiltered(text, ctx, at))
-    ? 'Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.'
-    : null;
+// A run of the check whose stdout the agent does not read whole: the walk marks a call
+// filtered on the left side of a pipe, under a stdout redirect on it or on a group
+// around it, and inside $( ), backticks or <( ). A relative path names the script
+// through the folder the call runs in (`cd skills/housekeeping && node
+// scripts/close-check.mjs`).
+function closeCheckFiltered(call: Call): string | undefined {
+  if (!call.filtered) return undefined;
+  const script = scriptOf(call.words);
+  if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
+    return undefined;
+  const named =
+    CLOSE_CHECK.test(script) ||
+    (call.cwd !== null && CLOSE_CHECK.test(resolve(call.cwd, script)));
+  return named ? CLOSE_CHECK_FILTERED : undefined;
 }
 
 // ---- the string a nested shell runs -------------------------------------------
@@ -2102,7 +1980,6 @@ function trap(
     nodeModulesSymlink,
     unreleasedPackage,
     backupOfTrackedFile,
-    closeCheckFiltered,
     ...(tool === 'Bash'
       ? [
           zukhrufReleaseWait,
@@ -2154,7 +2031,8 @@ export function shellTrap({
   cwd,
   dialect,
 }: ShellCommand): string | null {
-  const walked = walkCommands(command, dialect, cwd, () => undefined);
+  const walked = walkCommands(command, dialect, cwd, closeCheckFiltered);
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
+  if (walked.kind === 'stopped') return walked.value;
   return trap(command, tool, cwd, dialect === 'zsh' ? 'agent-zsh' : 'bash');
 }

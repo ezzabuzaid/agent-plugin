@@ -1273,6 +1273,35 @@ void test.each(
     }),
 );
 
+// #7492: the check reads the parse tree, so a filter counts wherever the tree puts it: after a
+// nested shell, an if or a loop, around a <( ), on a shell that reads the run from stdin, and
+// a path counts when a variable holds it.
+void test.each(
+  [
+    ['a nested shell piped', `bash -c 'node ${CLOSE_CHECK}' | head`],
+    [
+      'a piped shell that runs a heredoc',
+      `bash <<'EOF' | head\nnode ${CLOSE_CHECK}\nEOF`,
+    ],
+    ['a script piped into a shell', `echo 'node ${CLOSE_CHECK} | head' | bash`],
+    ['a process substitution', `diff <(node ${CLOSE_CHECK}) old.txt`],
+    ['an if clause piped', `if true; then node ${CLOSE_CHECK}; fi | head`],
+    [
+      'a loop sent to a file',
+      `for i in 1 2; do node ${CLOSE_CHECK}; done > out.txt`,
+    ],
+    ['a path held in a variable', `S=${CLOSE_CHECK}; node $S | head`],
+    [
+      'the script run by a perl alarm',
+      `perl -e 'alarm 60; exec @ARGV' ${CLOSE_CHECK} | head`,
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`denies a close-check run whose stdout the parse tree sends into a filter: ${shape}`, () => {
+      assertDenied(command, CLOSE_CHECK_FILTERED);
+    }),
+);
+
 // #7489: a shell that a command starts with -c runs its string as commands, so each check
 // reads the string too, and a refusal there keeps its own text.
 const singleQuoted = (inner: string) => `'${inner.replaceAll("'", "'\\''")}'`;
