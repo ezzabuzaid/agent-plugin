@@ -1897,6 +1897,15 @@ test('stop sends a prose ask to AskUserQuestion when the final message waits on 
       'Still waiting on you at the mini:\n- **The four System Settings toggles:** Privacy, Login Items, Full Disk Access, Accessibility.\n- **One run in Terminal** of the setup script.',
       '| Gap | State |\n| --- | --- |\n| Restart storm | launchd has no restart limit; needs a design choice |',
       '#3966 (the restart storm) is filed and needs your decision.',
+      // A pending go stays an ask, also beside a recorded question about something else (#5847's controls).
+      '#5830 waits for your go.',
+      'Your question is recorded; the release needs your go.',
+      'Your question is recorded, and the release needs your go.',
+      "The release needs your go, and #5830's question is recorded.",
+      // A wait on the user with a subject that is not negated stays an ask (#7285's controls).
+      'One decision is waiting on you: the schema name.',
+      'Nothing else is blocked, but the release needs your decision.',
+      'No one answered, so the release needs your decision.',
     ],
     (message) =>
       t.test(message, async () => {
@@ -1934,6 +1943,11 @@ test('stop sends a prose question, offer or request for input to AskUserQuestion
       'Nothing is committed yet, so either way is a small move. Say if you want it.',
       // A wait on the user's answer before the agent starts is still an ask (#5799's control).
       "I'll wait for your answer before I start the migration.",
+      // A count of questions put to the user stays an ask, whatever verb leads it (#7494's controls).
+      'I have two questions for you:\n1. Postgres or SQLite?\n2. Soft deletes?',
+      'Please answer two questions:\n1. Postgres or SQLite?\n2. Soft deletes?',
+      'Let me ask two questions:\n1. Postgres or SQLite?\n2. Soft deletes?',
+      'This raises two questions for you:\n1. Postgres or SQLite?\n2. Soft deletes?',
     ],
     (message) =>
       t.test(message, async () => {
@@ -1972,6 +1986,27 @@ test('stop stays quiet on a final message that reports, finishes or only mention
       // A wait on the agent's own work before its next step is a status line (#5799: c2896527, 2026-11-26).
       '79 of 84 results are in, all with the three required sections. R70, R78, R82, R83 and R84 still run. Anonymizing must happen once over all 84 so the grading key stays whole, so I wait for those five before I start the 7 blind graders (3 cases each).',
       'The gate still runs, so I am waiting on its result before I start the commit.',
+      // Questions a topic answers frame an explanation; none is put to the user (#7494: 2026-12-07).
+      'This section answers two questions a terminal cannot answer on its own:\n\n1. **What is the program in this pane doing right now?** That is OSC 7501.\n2. **After a restart, how do I start that program again where it stopped?** That is OSC 7577.',
+      'The article covers three questions:\n- what runs\n- what waits\n- what resumes',
+      'The design doc addresses two questions: who owns the lock, and when it expires.',
+      // A question recorded with agent-backlog ask waits in the backlog, not on this turn (#5847: mutex-7e, 2026-11-26).
+      '#5830 waits for your go, with its start question recorded (agent-backlog ask).',
+      '#5830 needs your decision, and its question is recorded.',
+      'The question is recorded on #5025 with my recommendation, and it waits for you without blocking anything.',
+      // A kind of item, described with an article, names no pending go (#5847: 2026-12-07).
+      '| #5847 | **open** | A backlog item that waits for your go, even after you rejected the question |',
+      '- #5801: refuse an option that needs your go before it starts',
+      '#5847 is about a backlog item that waits for your go.',
+      // A negated subject, also with a qualifier, reports that nothing waits on the user; the
+      // session's own waits follow (#7285: study 23aa8896, 2026-12-05).
+      "Housekeeping is done while round 4 runs. No decision is waiting on you: the plan and your kickoff answers cover everything up to the $40 spend stop.\n\n**Remaining**\n\nWaiting on round 4:\n- the 7 blind graders\n\nWaiting on that commit:\n- the release check\n\nI'm waiting for the round-4 subagent to report.",
+      "Nothing in this sweep needs your decision, and nothing can start yet.\n\nRunning: the P prover.\n\nWaiting on P:\n- the merge\n\nI'm waiting for P to report.",
+      'No item needs your decision.',
+      'Nothing else needs your decision.',
+      'No open decision is waiting on you.',
+      'No decision waiting on you.',
+      'Nothing else is blocked on you.',
     ],
     (message) =>
       t.test(message, async () => {

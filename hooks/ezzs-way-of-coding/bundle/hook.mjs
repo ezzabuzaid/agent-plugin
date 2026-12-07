@@ -11,7 +11,7 @@ import "./chunks/chunk-66BOEFZ3.mjs";
 // hook.ts
 async function rulesConfig() {
   try {
-    return (await import("./chunks/rules-CFCZMMEE.mjs")).ezzsWayOfCodingConfig;
+    return (await import("./chunks/rules-GELGZLF6.mjs")).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}

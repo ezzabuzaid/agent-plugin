@@ -65,9 +65,16 @@ const HEADING_VERBS = [
   'check',
 ].join('|');
 
+// What may stand between a negated subject and its verb: a short phrase that opens with
+// a preposition, or one word ("Nothing in this sweep needs your decision", "Nothing else
+// is waiting on you", #7285). It stops at a comma, colon or clause end, so "Nothing else
+// is blocked, but the release needs your decision" still asks.
+const QUALIFIER = String.raw`(?:\s(?:in|of|on|for|from|at|about)\s[^.!?;,:\n]{1,40}?|\s(?:here|else|yet|now|left|more))?`;
+
 // A report of nothing to ask, or a description of whether something would need asking:
-// "Nothing needs your decision", "Nothing is waiting for your answer".
-const NOT_AN_ASK = String.raw`(?<!\b(?:nothing|none|no one|nobody|whether it|if it)\s(?:is\s)?)`;
+// "Nothing needs your decision", "Nothing is waiting for your answer", "No item needs
+// your decision".
+const NOT_AN_ASK = String.raw`(?<!\b(?:nothing|none|no one|nobody|no \w+|whether it|if it)${QUALIFIER}\s(?:is\s)?)`;
 
 // "none", also "none of them" / "none of these" / "none of the items" (the blind
 // judge, 2026-11-26: "none of them waits on you" is a report).
@@ -76,11 +83,14 @@ const NONE_OF = String.raw`none(?: of (?:them|these|those|the \w+))?`;
 const MULTI_QUESTION_PATTERNS = [
   // A report verb earlier in the clause makes it a report of questions put to someone else:
   // "I sent the same two questions to build-classification-generic-core."
+  // A topic that answers, covers or addresses questions frames an explanation (#7494):
+  // "This section answers two questions a terminal cannot answer on its own:". The base
+  // forms stay asks: "Please answer two questions:", "Let me ask two questions:".
   // An opening quote or backtick makes it a mention of the phrase: 'the "two questions" pattern'.
   // "the" points back at questions that exist ("one of the three questions in the agent").
   // An ask puts the questions right after the count: a colon, "for you", "before I", or a list.
   // A count alone describes: "5 questions, all from collection book 176286".
-  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered)\b[^.!?\n]{0,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
+  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered|answers|covers|addresses)\b[^.!?\n]{0,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
   /\bclarifying questions?\b/i,
   /\bjust to (confirm|check|make sure|clarify)\b/i,
   // After a wait on something that is not the user ("I wait for those five before I
@@ -127,7 +137,7 @@ const MULTI_QUESTION_PATTERNS = [
   /(^|[.!?;:]\s+)(\*\*)?reply (with|like|\*\*|["“'`])/im,
   // Parking on the user: "Still waiting on you at the mini:", "blocked on you".
   new RegExp(
-    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF})\s(?:is\s)?)\b(waiting|blocked) (on|for) you\b`,
+    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)${QUALIFIER}\s(?:is\s)?)\b(waiting|blocked) (on|for) you\b`,
     'i',
   ),
   // The asks the patterns above missed (forensics 2026-11-26, K4: 126 more hits
@@ -148,11 +158,46 @@ const MULTI_QUESTION_PATTERNS = [
 const OFFER_LEAD_PATTERN =
   /\b(want me to|should I|do you want|would you (like|prefer)|which (one|approach|option|of these)|can you (clarify|confirm)|let me know (if|whether))\b/i;
 
+// A question recorded with agent-backlog ask waits in the backlog, not on this turn: the
+// user rejected or deferred it (#5847: "#5830 waits for your go, with its start question
+// recorded (agent-backlog ask)"). The clause that says so goes, with the clause it
+// points back to ("its", "their") and the clause that points back to it ("and it waits
+// for you"). Another subject's ask in the same sentence stays: "The release needs your
+// go, and #5830's question is recorded".
+const RECORDED_QUESTION = /\bquestions? (?:is |are )?recorded\b/i;
+const POINTS_BACK = /\b(?:its|their)\b/i;
+const REFERS_BACK = /^(?:and |but |so )?(?:it|they)\b/i;
+
+function withoutRecordedQuestions(text: string): string {
+  return text.replace(/[^.!?;\n]+/g, (sentence) => {
+    const clauses = sentence.split(/,\s*|\s+(?:and|but|so)\s+(?=\S)/);
+    const recorded = new Set<number>();
+    clauses.forEach((clause, i) => {
+      if (!RECORDED_QUESTION.test(clause)) return;
+      recorded.add(i);
+      if (POINTS_BACK.test(clause) && i > 0) recorded.add(i - 1);
+      const next = clauses[i + 1];
+      if (next !== undefined && REFERS_BACK.test(next.trim()))
+        recorded.add(i + 1);
+    });
+    return recorded.size === 0
+      ? sentence
+      : clauses.filter((_, i) => !recorded.has(i)).join(', ');
+  });
+}
+
+// A kind of item, described with an article, names no pending go: "A backlog item that
+// waits for your go" in a list of item titles (#5847, 2026-12-07). A named item still
+// asks: "#5830 waits for your go."
+const DESCRIBED_KIND =
+  /\b(?:a|an|any|every|each) (?:[\w-]+ ){0,3}(?:that|which|who) (?:wait(?:s|ing)? (?:on|for)|needs?|requires?) your (?:go|go-ahead|direction|decision|call|input|approval|answer)\b/gi;
+
 // A decision held in prose. A hands-on step handed to the user (a manual step,
 // a command or a slash command to type, "the push is yours") is no ask: it ends
 // the turn in the chat, since an open dialog hides it (Ezz's ruling of
 // 2026-11-27, #6152; Projects-study/feedback_hands_on_no_dialogs.md).
-function asksInProse(text: string): boolean {
+function asksInProse(prose: string): boolean {
+  const text = withoutRecordedQuestions(prose).replace(DESCRIBED_KIND, ' ');
   if (MULTI_QUESTION_PATTERNS.some((re) => re.test(text))) return true;
   // Offer-framing must coexist with a question mark in the SAME paragraph (otherwise an
   // "if you want me to … " mid-prose with a `?` later in an unrelated sentence would
