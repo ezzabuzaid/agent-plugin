@@ -4,8 +4,11 @@
  *
  *   npx nx run memory-curator:eval-print
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+
+import { isErrno } from '@zukhruf/fs';
+import z from 'zod';
 
 import { paths, readQueries } from './data.ts';
 import { recallSpace } from './space.ts';
@@ -39,33 +42,40 @@ const walk = (factors: object, under: string) => {
 };
 walk(recallSpace.factors, '');
 
-// The measured time of one configuration over every query, from the costs of full runs.
-const queries = existsSync(paths.queries) ? readQueries().length : 0;
-const perConfiguration = existsSync(paths.costs)
-  ? readdirSync(paths.costs).flatMap((file) => {
-      const cost: unknown = JSON.parse(
-        readFileSync(`${paths.costs}/${file}`, 'utf8'),
-      );
-      return typeof cost === 'object' &&
-        cost !== null &&
-        'queries' in cost &&
-        'queryMedianMs' in cost &&
-        cost.queries === queries &&
-        typeof cost.queryMedianMs === 'number'
-        ? [cost.queryMedianMs * queries]
-        : [];
-    })
-  : [];
-const estimate =
-  perConfiguration.length === 0
-    ? 'not measured yet: run some configurations over every query first (eval-run -- --slice)'
-    : (() => {
-        const mean =
-          perConfiguration.reduce((sum, ms) => sum + ms, 0) /
-          perConfiguration.length;
-        const hours = (mean * recallSpace.size) / 3_600_000;
-        return `about ${Math.round(hours).toLocaleString('en')} hours of one run after another on this machine, ${availableParallelism()} cores (mean ${(mean / 1000).toFixed(1)} s for ${queries} queries, over ${perConfiguration.length} measured configurations; corpus embedding not counted)`;
-      })();
+// Copied from judge.ts: a file that does not exist yet reads as empty.
+function orEmpty<T>(read: () => T[]): T[] {
+  try {
+    return read();
+  } catch (error) {
+    if (isErrno(error, 'ENOENT')) return [];
+    throw error;
+  }
+}
+
+// The measured time of one configuration over every query, from the costs of full runs. A
+// configuration that failed records only its values and why.
+const fullRunCost = z.object({
+  queries: z.number(),
+  queryMedianMs: z.number(),
+});
+const queries = orEmpty(readQueries).length;
+const costFiles = orEmpty(() => readdirSync(paths.costs));
+const perConfiguration = costFiles.flatMap((file) => {
+  const cost = fullRunCost.safeParse(
+    JSON.parse(readFileSync(`${paths.costs}/${file}`, 'utf8')),
+  );
+  return cost.success && cost.data.queries === queries
+    ? [cost.data.queryMedianMs * queries]
+    : [];
+});
+function estimateOf(measured: number[]): string {
+  if (measured.length === 0)
+    return 'not measured yet: run some configurations over every query first (eval-run -- --slice)';
+  const mean = measured.reduce((sum, ms) => sum + ms, 0) / measured.length;
+  const hours = (mean * recallSpace.size) / 3_600_000;
+  return `about ${Math.round(hours).toLocaleString('en')} hours of one run after another on this machine, ${availableParallelism()} cores (mean ${(mean / 1000).toFixed(1)} s for ${queries} queries, over ${measured.length} measured configurations; corpus embedding not counted)`;
+}
+const estimate = estimateOf(perConfiguration);
 
 console.log(rows.join('\n'));
 console.log(`\n${recallSpace.size.toLocaleString('en')} configurations`);

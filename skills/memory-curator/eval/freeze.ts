@@ -9,11 +9,16 @@
  * where two queries hold the same set of words.
  */
 import { hash } from 'node:crypto';
-import { createReadStream, existsSync } from 'node:fs';
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { createInterface } from 'node:readline';
+import { basename, dirname, join } from 'node:path';
+
+import {
+  ClaudeCodeAdapter,
+  ClaudeCodeStore,
+  SessionReadError,
+  type Trajectory,
+} from '@deepagents/trajectory';
 
 import {
   DATA,
@@ -25,29 +30,30 @@ import {
   paths,
 } from './data.ts';
 
-const SOURCE = join(homedir(), '.claude', 'projects');
+const source = new ClaudeCodeStore({ root: join(homedir(), '.claude') });
 // The session that designs this eval (agent-plugin #7435).
 const DESIGNING_SESSIONS = new Set(['01149fe3-9a32-48cc-8c3b-a06c937802e7']);
 const RECALL = /cli\.ts\s+recall\s+(?:--?[\w-]+(?:[ =]\S+)?\s+)*(["'])(.+?)\1/g;
 
 /** The split of a query, fixed by a hash of its id so that no score can move it. */
-export const splitFor = (id: string): Split =>
-  Number.parseInt(hash('sha256', `split-1\t${id}`, 'hex').slice(0, 8), 16) %
-    2 ===
-  0
-    ? 'dev'
-    : 'test';
+export const splitFor = (id: string): Split => {
+  const bucket = Number.parseInt(
+    hash('sha256', `split-1\t${id}`, 'hex').slice(0, 8),
+    16,
+  );
+  return bucket % 2 === 0 ? 'dev' : 'test';
+};
 
-async function freezeMemories(): Promise<number> {
+async function freezeMemories(): Promise<{
+  memories: number;
+  corpus: string;
+}> {
   await rm(join(DATA, 'store'), { recursive: true, force: true });
-  for (const project of await readdir(SOURCE)) {
-    const folder = join(SOURCE, project, 'memory');
-    if (!existsSync(folder)) continue;
-    await cp(folder, join(PROJECTS, project, 'memory'), {
+  for await (const { project, folder } of source.memoryFolders())
+    await cp(folder.path, join(PROJECTS, project, 'memory'), {
       recursive: true,
       preserveTimestamps: true,
     });
-  }
   const memories = await frozenMemories();
   const rows = memories.map((memory) => {
     const id = corpusId(memory);
@@ -57,8 +63,9 @@ async function freezeMemories(): Promise<number> {
       );
     return JSON.stringify({ _id: id, title: memory.name, text: memory.text() });
   });
-  await writeFile(paths.corpus, rows.join('\n') + '\n');
-  return memories.length;
+  const corpus = rows.join('\n') + '\n';
+  await writeFile(paths.corpus, corpus);
+  return { memories: memories.length, corpus };
 }
 
 async function extractQueries(cutoff: Date): Promise<Query[]> {
@@ -66,78 +73,43 @@ async function extractQueries(cutoff: Date): Promise<Query[]> {
     string,
     { text: string; asked: number; project: string; first: string }
   >();
-  for (const project of await readdir(SOURCE)) {
-    const folder = join(SOURCE, project);
-    let files: string[];
+  const adapter = new ClaudeCodeAdapter();
+  for await (const { session } of source.sessions({ since: new Date(0) })) {
+    if (DESIGNING_SESSIONS.has(session.sessionId)) continue;
+    const project = basename(dirname(session.transcriptPath));
+    let trajectory: Trajectory;
     try {
-      files = (await readdir(folder)).filter((file) => file.endsWith('.jsonl'));
+      ({ trajectory } = await adapter.read(session, { subagents: false }));
     } catch (error) {
-      if (Error.isError(error) && 'code' in error && error.code === 'ENOTDIR')
-        continue;
-      throw error;
+      // The package's one read error (its ADR 0009: a miner logs and skips); here, transcripts
+      // with no step, such as a session closed before its first prompt.
+      if (!(error instanceof SessionReadError)) throw error;
+      console.warn(`skipped: ${error.message}`);
+      continue;
     }
-    for (const file of files) {
-      if (DESIGNING_SESSIONS.has(file.replace(/\.jsonl$/, ''))) continue;
-      const reader = createInterface({
-        input: createReadStream(join(folder, file)),
-      });
-      for await (const line of reader) {
-        if (!line.includes('recall')) continue;
-        let entry: unknown;
-        try {
-          entry = JSON.parse(line);
-        } catch {
+    for (const step of trajectory.steps) {
+      if (step.source !== 'agent') continue;
+      const { timestamp } = step;
+      if (typeof timestamp !== 'string' || timestamp >= cutoff.toISOString())
+        continue;
+      for (const call of step.tool_calls ?? []) {
+        const { command } = call.arguments;
+        if (call.function_name !== 'Bash' || typeof command !== 'string')
           continue;
-        }
-        if (
-          typeof entry !== 'object' ||
-          entry === null ||
-          !('timestamp' in entry) ||
-          !('message' in entry)
-        )
-          continue;
-        const { timestamp, message } = entry;
-        if (typeof timestamp !== 'string' || timestamp >= cutoff.toISOString())
-          continue;
-        const content =
-          typeof message === 'object' &&
-          message !== null &&
-          'content' in message
-            ? message.content
-            : undefined;
-        if (!Array.isArray(content)) continue;
-        for (const part of content) {
-          if (
-            typeof part !== 'object' ||
-            part === null ||
-            !('type' in part) ||
-            part.type !== 'tool_use'
-          )
+        for (const match of command.matchAll(RECALL)) {
+          const text = (match[2] ?? '').trim();
+          if (text === '' || text.includes('$') || /^<[^>]+>$/.test(text))
             continue;
-          if (!('name' in part) || part.name !== 'Bash' || !('input' in part))
-            continue;
-          const command =
-            typeof part.input === 'object' &&
-            part.input !== null &&
-            'command' in part.input
-              ? part.input.command
-              : undefined;
-          if (typeof command !== 'string') continue;
-          for (const match of command.matchAll(RECALL)) {
-            const text = (match[2] ?? '').trim();
-            if (text === '' || text.includes('$') || /^<[^>]+>$/.test(text))
-              continue;
-            const key = [...new Set(text.toLowerCase().split(/\s+/))]
-              .sort()
-              .join(' ');
-            const seen = found.get(key);
-            if (seen) {
-              seen.asked++;
-              if (timestamp < seen.first)
-                Object.assign(seen, { first: timestamp, project });
-            } else
-              found.set(key, { text, asked: 1, project, first: timestamp });
-          }
+          const key = [...new Set(text.toLowerCase().split(/\s+/))]
+            .sort()
+            .join(' ');
+          const seen = found.get(key);
+          if (seen) {
+            seen.asked++;
+            // The earliest call's wording, so the text does not depend on the order sessions are read.
+            if (timestamp < seen.first)
+              Object.assign(seen, { text, first: timestamp, project });
+          } else found.set(key, { text, asked: 1, project, first: timestamp });
         }
       }
     }
@@ -161,7 +133,7 @@ async function extractQueries(cutoff: Date): Promise<Query[]> {
 
 const cutoff = new Date();
 await mkdir(DATA, { recursive: true });
-const memories = await freezeMemories();
+const { memories, corpus } = await freezeMemories();
 const queries = await extractQueries(cutoff);
 await writeFile(
   paths.queries,
@@ -170,7 +142,12 @@ await writeFile(
 await writeFile(
   paths.snapshot,
   JSON.stringify(
-    { frozenAt: cutoff.toISOString(), memories, queries: queries.length },
+    {
+      frozenAt: cutoff.toISOString(),
+      memories,
+      corpusSha256: hash('sha256', corpus, 'hex'),
+      queries: queries.length,
+    },
     null,
     2,
   ) + '\n',

@@ -25,7 +25,7 @@ Chooses the settings of `recall` (the embedder, the chunking, the indexed text, 
 | Pool           | The top 10 of every run (depth-10 pool)                                                                                                              | TREC 2019 Deep Learning overview, §5                                   |
 | Judge prompt   | UMBRELA `qrel_zeroshot_bing`, byte for byte; its parser ported pattern for pattern                                                                   | castorini/umbrela at e2c4e412 ([umbrela/SOURCE.md](umbrela/SOURCE.md)) |
 | Grades         | TREC DL passage scale 0–3; binary measures relevant at 2 or more                                                                                     | TREC 2019/2020 Deep Learning overviews                                 |
-| Main score     | nDCG@10, gain = grade; queries without a positive drop out                                                                                           | MTEB (`main_score="ndcg_at_10"`, `_filter_queries_without_positives`)  |
+| Main score     | nDCG@10, gain = grade                                                                                                                                | MTEB (`main_score="ndcg_at_10"`)                                       |
 | Scoring code   | `@zukhruf/evals/ranking`, which matches pytrec_eval                                                                                                  | zukhruf ranking ADRs 0001 and 0002                                     |
 | Model inputs   | Each embedder's own query and passage format and pooling                                                                                             | each model card                                                        |
 | Decision       | Choose on dev; test once against shipped recall and the runner-up; paired bootstrap; edge check                                                      | tuning-search §2 and §4; Ezz's rule of 2026-12-04                      |
@@ -34,7 +34,8 @@ Chooses the settings of `recall` (the embedder, the chunking, the indexed text, 
 
 - **The judge model.** UMBRELA's paper judged with GPT-4o. This eval's judge is Claude Sonnet 5.5 (`claude-sonnet-5-5`, the model Ezz pins for auxiliary AI work), with UMBRELA's empty system message, run through `claude -p`. Its agreement with Ezz's own grades is not measured yet (#7485).
 - **The paired bootstrap.** Urbano et al. (SIGIR 2019) found that the bootstrap-shift test gives too small p-values; `@zukhruf/statistics` has no paired t-test or permutation test yet (zukhruf #7219).
-- **The query set** is 192 queries of one person's agents (98 dev, 94 test, frozen 2026-12-07): enough to separate large effects, not small ones.
+- **The query set** is 192 queries of one person's agents (98 dev, 94 test, frozen 2026-12-07): enough to separate large effects, not small ones. The split is fixed by a sha256 of each query's id, not drawn with a seed.
+- **The positives filter.** A query with no memory graded 1 or more drops out of the scores. MTEB 2.26.28's `_filter_queries_without_positives` drops a query whose qrels are empty, which is the same thing only for qrels that hold positives alone; these qrels also hold the grade-0 judgments.
 
 ## Decisions
 

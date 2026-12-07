@@ -5,13 +5,14 @@
  *
  * nDCG@10 is the main score (MTEB's main_score), its gain the TREC DL grade (0–3). MRR@10 and
  * Recall@10 count a memory as relevant at grade 2 or more (TREC DL's passage binarization). A
- * query with no memory graded 1 or more drops out, as MTEB's _filter_queries_without_positives
- * drops it. The decision rule (Ezz, 2026-12-04): the best configuration on the dev queries is
+ * query with no memory graded 1 or more drops out. MTEB 2.26.28's _filter_queries_without_positives
+ * drops a query whose qrels are empty, which is the same only for qrels that hold positives alone;
+ * these qrels also hold grade 0. The decision rule (Ezz, 2026-12-04): the best configuration on the dev queries is
  * compared on the test queries, once, with recall as it ships and with the runner-up, by a paired
  * bootstrap; a configuration replaces recall's settings only when the verdict is "better". The
  * edge check (tuning-search §2) names each numeric level of the choice that ends its range.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -41,8 +42,10 @@ import {
   TestScores,
   Verdicts,
 } from '@zukhruf/evals/report';
+import { isErrno } from '@zukhruf/fs';
 import { defaultRng } from '@zukhruf/random';
 import { Linear, PercentileInterval } from '@zukhruf/statistics';
+import z from 'zod';
 
 import { type Split, paths, readQrels, readQueries, readRun } from './data.ts';
 import { recallSpace } from './space.ts';
@@ -80,18 +83,34 @@ const runIds = readdirSync(paths.runs)
   .filter((file) => file.endsWith('.trec'))
   .map((file) => file.replace(/\.trec$/, ''));
 
-const costOf = (id: string): Record<string, unknown> => {
-  if (!existsSync(paths.cost(id))) return {};
-  const value: unknown = JSON.parse(readFileSync(paths.cost(id), 'utf8'));
-  return typeof value === 'object' && value !== null
-    ? Object.fromEntries(Object.entries(value))
-    : {};
-};
+// A configuration that failed after its run file was written records no queryMedianMs.
+const costFile = z.object({
+  values: z.record(z.string(), z.unknown()),
+  queryMedianMs: z.number().optional(),
+});
+function costOf(id: string): z.infer<typeof costFile> {
+  let text: string;
+  try {
+    text = readFileSync(paths.cost(id), 'utf8');
+  } catch (error) {
+    if (!isErrno(error, 'ENOENT')) throw error;
+    throw new Error(`no costs/${id}.json: run it again`, { cause: error });
+  }
+  const cost = costFile.safeParse(JSON.parse(text));
+  if (!cost.success)
+    throw new Error(`costs/${id}.json holds no values: run it again`, {
+      cause: cost.error,
+    });
+  return cost.data;
+}
 
 // One RunLog for each configuration and split: a sample for each query that keeps a positive.
-function logOf(id: string, split: Split): RunLog<Ranked, QrelsCase> {
+function logOf(
+  id: string,
+  split: Split,
+  latency: number,
+): RunLog<Ranked, QrelsCase> {
   const run = readRun(id);
-  const latency = Number(costOf(id).queryMedianMs ?? 0);
   const samples: Sample<Ranked, QrelsCase>[] = [];
   for (const query of queries) {
     if (query.metadata.split !== split) continue;
@@ -106,9 +125,9 @@ function logOf(id: string, split: Split): RunLog<Ranked, QrelsCase> {
         .map(([document]) => [document, 1]),
     );
     const answer = run.get(query._id) ?? [];
-    const graph = new QrelsCase({ expected: positive, weight: 1 });
+    const gradedCase = new QrelsCase({ expected: positive, weight: 1 });
     const ratios = new Map([
-      ...graded.score(answer, graph).ratios,
+      ...graded.score(answer, gradedCase).ratios,
       ...binary.score(answer, new QrelsCase({ expected: relevant, weight: 1 }))
         .ratios,
     ]);
@@ -116,7 +135,7 @@ function logOf(id: string, split: Split): RunLog<Ranked, QrelsCase> {
       test: query._id,
       epoch: 0,
       weight: 1,
-      case: graph,
+      case: gradedCase,
       scorecard: { ratios },
       metadata: { split },
       latencyMs: latency,
@@ -170,16 +189,13 @@ if (shipped === undefined)
 const total = (log: RunLog<Ranked, QrelsCase>, name: string) =>
   log.run().total(name).value;
 const scored = runIds.map((id) => {
-  const dev = logOf(id, 'dev');
-  const test = logOf(id, 'test');
   const cost = costOf(id);
-  if (typeof cost.values !== 'object' || cost.values === null)
-    throw new Error(`costs/${id}.json holds no values: run it again`);
+  const latency = cost.queryMedianMs ?? 0;
   return {
     id,
-    dev,
-    test,
-    values: Object.fromEntries(Object.entries(cost.values)),
+    dev: logOf(id, 'dev', latency),
+    test: logOf(id, 'test', latency),
+    values: cost.values,
     cost,
   };
 });

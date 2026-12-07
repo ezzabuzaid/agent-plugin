@@ -10,10 +10,14 @@
  * Sonnet 5.5 (the model Ezz pins for auxiliary AI work), run through `claude -p` and the pool.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+
+import { SemaphoreSlim } from '@zukhruf/async';
+import { isErrno } from '@zukhruf/fs';
+import z from 'zod';
 
 import {
   type Split,
@@ -29,28 +33,32 @@ const MODEL = 'claude-sonnet-5-5';
 const POOL_DEPTH = 10;
 const CONCURRENCY = 6;
 
-type Judgment = {
-  readonly 'query-id': string;
-  readonly 'corpus-id': string;
-  readonly score: 0 | 1 | 2 | 3;
-  readonly valid: boolean;
-  readonly response: string;
-};
+const judgmentLine = z.object({
+  'query-id': z.string(),
+  'corpus-id': z.string(),
+  score: z.literal([0, 1, 2, 3]),
+  valid: z.boolean(),
+  response: z.string(),
+});
+type Judgment = z.infer<typeof judgmentLine>;
+
+// `claude -p --output-format json`: the answer, or the error when is_error is set.
+const judgeOutput = z.object({
+  result: z.string(),
+  is_error: z.boolean().optional(),
+});
 
 // The Claude Code settings point `claude` at the subscription pool; --setting-sources "" drops
 // them, so the pool's address is passed back alone.
-const settings: unknown = JSON.parse(
-  readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8'),
-);
-const pool =
-  typeof settings === 'object' &&
-  settings !== null &&
-  'env' in settings &&
-  typeof settings.env === 'object' &&
-  settings.env !== null &&
-  'ANTHROPIC_BASE_URL' in settings.env
-    ? String(settings.env.ANTHROPIC_BASE_URL)
-    : undefined;
+const pool = z
+  .object({
+    env: z.object({ ANTHROPIC_BASE_URL: z.string().optional() }).optional(),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8'),
+    ),
+  ).env?.ANTHROPIC_BASE_URL;
 
 function ask(prompt: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -86,18 +94,14 @@ function ask(prompt: string): Promise<string> {
     child.on('error', reject);
     child.on('close', () => {
       try {
-        const result: unknown = JSON.parse(out);
-        if (
-          typeof result !== 'object' ||
-          result === null ||
-          !('result' in result)
-        )
+        const output = judgeOutput.safeParse(JSON.parse(out));
+        if (!output.success)
           return reject(
             new Error(`the judge gave no result: ${out.slice(0, 200)}`),
           );
-        if ('is_error' in result && result.is_error === true)
-          return reject(new Error(String(result.result)));
-        resolve(String(result.result));
+        if (output.data.is_error === true)
+          return reject(new Error(output.data.result));
+        resolve(output.data.result);
       } catch (error) {
         reject(
           new Error(
@@ -112,36 +116,33 @@ function ask(prompt: string): Promise<string> {
 
 const queries = readQueries();
 const corpus = readCorpus();
-const judged = new Map<string, Judgment>();
-const isJudgment = (value: unknown): value is Judgment =>
-  typeof value === 'object' &&
-  value !== null &&
-  'query-id' in value &&
-  typeof value['query-id'] === 'string' &&
-  'corpus-id' in value &&
-  typeof value['corpus-id'] === 'string' &&
-  'score' in value &&
-  (value.score === 0 ||
-    value.score === 1 ||
-    value.score === 2 ||
-    value.score === 3) &&
-  'valid' in value &&
-  typeof value.valid === 'boolean' &&
-  'response' in value &&
-  typeof value.response === 'string';
-if (existsSync(paths.judgments))
-  for (const value of lines(paths.judgments)) {
-    if (!isJudgment(value))
-      throw new Error('judgments.jsonl holds a line that is not a judgment');
-    judged.set(`${value['query-id']}\t${value['corpus-id']}`, value);
+// Copied in print.ts: a file that does not exist yet reads as empty.
+function orEmpty<T>(read: () => T[]): T[] {
+  try {
+    return read();
+  } catch (error) {
+    if (isErrno(error, 'ENOENT')) return [];
+    throw error;
   }
+}
+
+const judged = new Map<string, Judgment>();
+for (const value of orEmpty(() => lines(paths.judgments))) {
+  const judgment = judgmentLine.safeParse(value);
+  if (!judgment.success)
+    throw new Error('judgments.jsonl holds a line that is not a judgment', {
+      cause: judgment.error,
+    });
+  judged.set(
+    `${judgment.data['query-id']}\t${judgment.data['corpus-id']}`,
+    judgment.data,
+  );
+}
 
 const pooled = new Set<string>();
-const runIds = existsSync(paths.runs)
-  ? readdirSync(paths.runs)
-      .filter((file) => file.endsWith('.trec'))
-      .map((file) => file.replace(/\.trec$/, ''))
-  : [];
+const runIds = orEmpty(() => readdirSync(paths.runs))
+  .filter((file) => file.endsWith('.trec'))
+  .map((file) => file.replace(/\.trec$/, ''));
 for (const id of runIds)
   for (const [query, ranked] of readRun(id))
     for (const { id: document } of ranked.slice(0, POOL_DEPTH))
@@ -153,38 +154,37 @@ console.log(
 );
 
 const text = new Map(queries.map((query) => [query._id, query.text]));
-const progress = { next: 0, done: 0 };
+const semaphore = new SemaphoreSlim(CONCURRENCY);
+const progress = { done: 0 };
 const failures: string[] = [];
 await mkdir(dirname(paths.judgments), { recursive: true });
 await Promise.all(
-  Array.from({ length: CONCURRENCY }, async () => {
-    while (progress.next < todo.length) {
-      const pair = todo[progress.next++] ?? '';
-      const [queryId = '', corpusId = ''] = pair.split('\t');
-      const query = text.get(queryId);
-      const document = corpus.get(corpusId);
-      if (query === undefined || document === undefined) {
-        failures.push(`${pair}: not in the queries or the corpus`);
-        continue;
-      }
-      try {
-        const response = await ask(umbrelaPrompt(query, document.text));
-        const { grade, valid } = umbrelaGrade(response);
-        const judgment: Judgment = {
-          'query-id': queryId,
-          'corpus-id': corpusId,
-          score: grade,
-          valid,
-          response,
-        };
-        judged.set(pair, judgment);
-        await appendFile(paths.judgments, JSON.stringify(judgment) + '\n');
-      } catch (error) {
-        failures.push(`${pair}: ${String(error)}`);
-      }
-      if (++progress.done % 50 === 0)
-        console.log(`${progress.done}/${todo.length}`);
+  todo.map(async (pair) => {
+    const [queryId = '', corpusId = ''] = pair.split('\t');
+    const query = text.get(queryId);
+    const document = corpus.get(corpusId);
+    if (query === undefined || document === undefined) {
+      failures.push(`${pair}: not in the queries or the corpus`);
+      return;
     }
+    using _permit = await semaphore.acquire({ signal: undefined });
+    try {
+      const response = await ask(umbrelaPrompt(query, document.text));
+      const { grade, valid } = umbrelaGrade(response);
+      const judgment: Judgment = {
+        'query-id': queryId,
+        'corpus-id': corpusId,
+        score: grade,
+        valid,
+        response,
+      };
+      judged.set(pair, judgment);
+      await appendFile(paths.judgments, JSON.stringify(judgment) + '\n');
+    } catch (error) {
+      failures.push(`${pair}: ${String(error)}`);
+    }
+    if (++progress.done % 50 === 0)
+      console.log(`${progress.done}/${todo.length}`);
   }),
 );
 
