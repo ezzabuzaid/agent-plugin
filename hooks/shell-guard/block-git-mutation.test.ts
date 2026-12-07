@@ -850,8 +850,38 @@ test('blocks an upstream change that also deletes a branch', () => {
   assertBlocked('git branch -u origin/main -D other', 'branch');
 });
 
-test('allows git config core.hooksPath, which points the repo at its hook folder', () => {
-  assertAllowed('git config core.hooksPath .husky');
+// Review #7588 F5 (Ezz 2026-12-07): `git config core.hooksPath <folder>` gets the test that
+// `-c core.hooksPath=` gets: the folder is inside the repo and holds a commit or push hook.
+test('allows git config core.hooksPath at a hook folder of the repo, and refuses any other folder', () => {
+  using folder = new TemporaryFiles().directorySync('git-guard-hooks-path-');
+  const repo = join(folder.path, 'repo');
+  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+  mkdirSync(join(repo, '.husky'));
+  writeFileSync(join(repo, '.husky', 'pre-commit'), '');
+  mkdirSync(join(repo, 'empty'));
+  const decision = (command: string) =>
+    runHook(command, repo)?.hookSpecificOutput?.permissionDecision;
+  assert.equal(decision('git config core.hooksPath .husky'), undefined);
+  assert.equal(decision('git config --local core.hooksPath .husky'), undefined);
+  assert.equal(decision('git config core.hooksPath /dev/null'), 'deny');
+  assert.equal(decision('git config core.hooksPath empty'), 'deny');
+  assert.equal(
+    decision('git config --global core.hooksPath ../elsewhere'),
+    'deny',
+  );
+  // A set beyond this repo reaches repos whose hooks the test never reads, even when the
+  // folder exists here.
+  assert.equal(decision('git config --global core.hooksPath .husky'), 'deny');
+  assert.equal(decision('git config --system core.hooksPath .husky'), 'deny');
+  assert.equal(
+    decision('git config --file ../shared.cfg core.hooksPath .husky'),
+    'deny',
+  );
+  assert.equal(
+    decision('git config --global --unset core.hooksPath'),
+    undefined,
+  );
+  assert.equal(decision('git config --unset core.hooksPath'), undefined);
 });
 
 test('allows unsetting core.hooksPath in another repo', () => {
@@ -1452,6 +1482,11 @@ test('allows -c core.hooksPath on a commit or push only for a folder of the repo
         command: `git -C repo -c core.hooksPath=.husky commit -m x -- a.ts`,
         cwd: folder.path,
       },
+      // Review #7588 F5 (Main session, 2026-12-07): a cd to a known folder is followed.
+      {
+        command: `cd ${repo} && git -c core.hooksPath=.husky commit -m x -- a.ts`,
+        cwd: folder.path,
+      },
     ],
     ({ command, cwd }) =>
       t.test(`allows ${command}`, () => {
@@ -1467,7 +1502,7 @@ test('allows -c core.hooksPath on a commit or push only for a folder of the repo
       'git -c core.hooksPath=../elsewhere commit -m x -- a.ts',
       'git -c core.hooksPath=.husky/../../x push origin main',
       'git -c core.hooksPath=$HOOKS commit -m x -- a.ts',
-      `cd ${repo} && git -c core.hooksPath=.husky commit -m x -- a.ts`,
+      'cd "$D" && git -c core.hooksPath=.husky commit -m x -- a.ts',
     ],
     (command) =>
       t.test(`blocks ${command}`, () => {
@@ -1588,6 +1623,268 @@ test('the committed bundle is what build.ts makes of the source', async () => {
     'bundle/main.wasm is not the main.wasm of sh-syntax: run npm run build',
   );
 });
+
+// #7492 step 2, family 6: the guard finds git through mvdan/sh's walk, so a redirect is
+// no word of git, a $( ) and a function body are commands, a backslash-newline joins a
+// line, and an export reaches the commands after it (and a nested shell) until it ends.
+const PRIVATE_INDEX = '/tmp/scratch/x.index';
+void test.each(
+  [
+    {
+      name: 'a redirect after git branch is no branch name',
+      command: 'git branch -r --contains abc1234 2>/dev/null',
+      blocked: null,
+    },
+    {
+      name: 'a git command in a $( ) is a command',
+      command: 'echo "$(git reset --hard)"',
+      blocked: ['reset', GUARD],
+    },
+    {
+      name: 'a backslash-newline continues the paths of a commit',
+      command: 'git add -- a.ts && git commit --only -m x \\\n  a.ts',
+      blocked: null,
+    },
+    {
+      name: 'a private index on a commit in a $( ) is that commit’s',
+      command: `out=$(GIT_INDEX_FILE=${PRIVATE_INDEX} git commit -q -m x)`,
+      blocked: null,
+    },
+    {
+      name: 'an assignment that is not exported does not reach git',
+      command: `GIT_INDEX_FILE=${PRIVATE_INDEX}; git commit -m x`,
+      blocked: ['commit', WHOLE_INDEX],
+    },
+    {
+      name: 'export -n takes an exported index back',
+      command: `export GIT_INDEX_FILE=${PRIVATE_INDEX}; export -n GIT_INDEX_FILE; git commit -m x`,
+      blocked: ['commit', WHOLE_INDEX],
+    },
+    {
+      name: 'a nested bash -c gets an exported index',
+      command: `export GIT_INDEX_FILE=${PRIVATE_INDEX}; bash -c 'git commit -m x'`,
+      blocked: null,
+    },
+    {
+      name: 'a pipe hides the status of a commit at the end of an && list',
+      command:
+        'echo a && git commit --only -m x -- a.ts | tail -1 && echo done',
+      blocked: ['commit', /A pipe after git commit hides its exit status/],
+    },
+    {
+      name: 'a shell -c after another program’s words is read',
+      command:
+        "docker run --rm img sh -c 'git config --global --add safe.directory /src'",
+      blocked: ['config', GUARD],
+    },
+    {
+      name: 'a template literal of a node script is read',
+      command: "node -e 'execSync(`git -C ${opts.repo} reset --hard`)'",
+      blocked: ['reset', GUARD],
+    },
+    {
+      name: 'a word that names an Object member is no script flag',
+      command: 'grep -n constructor a.ts b.ts; git reset --hard',
+      blocked: ['reset', GUARD],
+    },
+  ] as const,
+  ({ name, command, blocked }) =>
+    test(`the git guard on the parse tree: ${name}`, () => {
+      if (blocked === null) assertAllowed(command);
+      else assertBlocked(command, blocked[0], blocked[1]);
+    }),
+);
+
+test('the git guard on the parse tree: a copy of a checkout behind time', () => {
+  using folder = new TemporaryFiles().directorySync('git-guard-copy-');
+  const work = join(folder.path, 'work');
+  assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
+  const reason =
+    runHook(`time cp -R ${work} /tmp/copy`, folder.path)?.hookSpecificOutput
+      ?.permissionDecisionReason ?? '';
+  assert.match(reason, CHECKOUT_COPY);
+});
+
+// Ezz 2026-12-07 (#7492 family 6): once the guard reads $( ), the read-only plumbing that
+// agents ran there is allowed; each form that writes stays refused.
+void test.each(
+  [
+    ['git diff-tree --no-commit-id --name-only -r HEAD', null],
+    ['git diff-index -p HEAD', null],
+    ['git show HEAD | git patch-id --stable', null],
+    ['git fsck --full', null],
+    ['tree=$(git write-tree)', null],
+    ['git symbolic-ref --short -q HEAD', null],
+    ['git symbolic-ref HEAD refs/heads/x', 'symbolic-ref'],
+    ['git symbolic-ref -d HEAD', 'symbolic-ref'],
+    ['git worktree list', null],
+    ['git worktree add ../x', 'worktree'],
+    ["git tag -l 'release/*'", null],
+    ['git tag --contains abc1234 --sort=v:refname', null],
+    ['git tag', null],
+    ['git tag --sort=-creatordate', null],
+    ['git tag v1', 'tag'],
+    ['git tag -a v1 -m x', 'tag'],
+    ['git tag -d v1', 'tag'],
+    ['git tag -l -d v1', 'tag'],
+    ['git commit-tree abc1234 -m x', 'commit-tree'],
+    ['git filter-repo --path a', 'filter-repo'],
+  ] as const,
+  ([command, blocked]) =>
+    test(`read-only plumbing: ${command} is ${blocked === null ? 'allowed' : 'refused'}`, () => {
+      if (blocked === null) assertAllowed(command);
+      else assertBlocked(command, blocked, GUARD);
+    }),
+);
+
+// Review #7588 of family 6: each probe that found a gap, with its safe twin.
+const X_INDEX = 'GIT_INDEX_FILE=/tmp/scratch/x.index';
+void test.each(
+  [
+    [
+      'F1',
+      `export ${X_INDEX}; env -i bash -c 'git add a.ts'`,
+      ['add', SHARED_INDEX],
+    ],
+    [
+      'F1',
+      `export ${X_INDEX}; env -u GIT_INDEX_FILE bash -c 'git add a.ts'`,
+      ['add', SHARED_INDEX],
+    ],
+    ['F1', `export ${X_INDEX}; bash -c 'git add a.ts'`, null],
+    ['F6', `${X_INDEX} bash -c 'git add a.ts'`, null],
+    ['F6', `env ${X_INDEX} bash -c 'git add a.ts'`, null],
+    [
+      'F6',
+      `export ${X_INDEX}; env -u GIT_INDEX_FILE git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    ['F6', `env ${X_INDEX} git add a.ts`, null],
+    [
+      'F2',
+      `if false; then export ${X_INDEX}; fi; git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    [
+      'F2',
+      `case x in y) export ${X_INDEX};; esac; git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    [
+      'F2',
+      `while false; do export ${X_INDEX}; done; git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    [
+      'F2',
+      `[ -d /nope ] && export ${X_INDEX}; git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    ['F2', `if true; then export ${X_INDEX}; git add a.ts; fi`, null],
+    ['F2', `export ${X_INDEX} && git add a.ts`, null],
+    ['F2', `cd /tmp && export ${X_INDEX} && git add a.ts`, null],
+    ['F2', `cd /tmp && export ${X_INDEX}; git add a.ts`, ['add', SHARED_INDEX]],
+    [
+      'F7',
+      `export ${X_INDEX}; declare +x GIT_INDEX_FILE; git add a.ts`,
+      ['add', SHARED_INDEX],
+    ],
+    ['F7', `declare -x ${X_INDEX}; git add a.ts`, null],
+    [
+      'F3',
+      'git diff-tree --output=.git/refs/heads/main HEAD',
+      ['diff-tree', GUARD],
+    ],
+    [
+      'F3',
+      'git diff-tree --output=/tmp/scratch/d.patch HEAD',
+      ['diff-tree', GUARD],
+    ],
+    [
+      'F3',
+      'git diff-index --output /tmp/scratch/d.patch HEAD',
+      ['diff-index', GUARD],
+    ],
+    ['F3', 'git diff --output=.git/index HEAD', ['diff', GUARD]],
+    ['F3', 'git diff --output=/tmp/scratch/d.patch HEAD', null],
+    ['F4', 'gtimeout 60 git reset --hard HEAD~1', ['reset', GUARD]],
+    ['F4', 'timeout 60 git push --no-verify', ['push', GUARD]],
+    ['F4', 'gtimeout 60 git status', null],
+    ['F9', 'git tag -n v1', null],
+    ['F9', 'git tag -n5 v1', null],
+    ['F10', 'g(){ git -C /tmp/x "$@"; }; g log -1', null],
+    ['F10', 'g(){ git "$@"; }', null],
+    ['F10', 'f() { git "$@"; }; f reset --hard', ['reset', GUARD]],
+    ['F10', 'f() { git -C /tmp/x "$1"; }; f status', null],
+    ['F10', 'function g { git reset --hard; }', ['reset', GUARD]],
+    [
+      'F10',
+      `c() { local m="$1"; shift; git diff --cached -R --binary -- "$@" | git apply --cached; }; c 'a; b' a.ts`,
+      null,
+    ],
+    [
+      'F6',
+      `export ${X_INDEX}; git diff --cached -R -- a.ts | env -u GIT_INDEX_FILE git apply --cached`,
+      null,
+    ],
+  ] as const,
+  ([finding, command, blocked]) =>
+    test(`review #7588 ${finding}: ${command} is ${blocked === null ? 'allowed' : 'refused'}`, () => {
+      if (blocked === null) assertAllowed(command);
+      else assertBlocked(command, blocked[0], blocked[1]);
+    }),
+);
+
+// Review #7588 F5 (Main session, 2026-12-07): `git config core.hooksPath` is judged in the
+// folder git runs in, after each cd the walk can follow: the replay's cd shapes pass when
+// that folder's repo holds the hook, and an unknown cd or a pushd stays refused.
+void test.each(
+  [
+    ['cd REPO && git config core.hooksPath .husky', null],
+    ['cd REPO && git config core.hooksPath .husky/_', null],
+    ['cd REPO; git config core.hooksPath .husky', null],
+    ['cd REPO/src && git config core.hooksPath .husky', null],
+    [
+      'cd REPO && echo "cached=$(git diff --cached --name-only | wc -l)" && git config core.hooksPath .husky',
+      null,
+    ],
+    [
+      "cd REPO && python3 - <<'EOF'\nprint(1)\nEOF\ngit config core.hooksPath .husky",
+      null,
+    ],
+    [
+      'S=TOP; cd "$S"\nexport GIT_CONFIG_NOSYSTEM=1\ncd repo\ngit config core.hooksPath .husky',
+      null,
+    ],
+    ['S=/tmp/x; cd REPO && git config core.hooksPath .husky && cp a b', null],
+    ['cd "$D" && git config core.hooksPath .husky', 'deny'],
+    ['cd TOP/bare && git config core.hooksPath .husky', 'deny'],
+    ['cd REPO && pushd TOP/bare && git config core.hooksPath .husky', 'deny'],
+  ] as const,
+  ([shape, expected]) =>
+    test(`review #7588 F5 cd: ${shape.replaceAll('\n', ' ')} is ${expected === null ? 'allowed' : 'refused'}`, () => {
+      using folder = new TemporaryFiles().directorySync('git-guard-cd-hooks-');
+      const repo = join(folder.path, 'repo');
+      assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+      mkdirSync(join(repo, '.husky', '_'), { recursive: true });
+      writeFileSync(join(repo, '.husky', 'pre-commit'), '');
+      writeFileSync(join(repo, '.husky', '_', 'pre-commit'), '');
+      mkdirSync(join(repo, 'src'));
+      assert.equal(
+        spawnSync('git', ['init', '-q', join(folder.path, 'bare')]).status,
+        0,
+      );
+      mkdirSync(join(folder.path, 'bare', '.husky'));
+      const command = shape
+        .replaceAll('REPO', repo)
+        .replaceAll('TOP', folder.path);
+      assert.equal(
+        runHook(command, folder.path)?.hookSpecificOutput?.permissionDecision,
+        expected ?? undefined,
+        command,
+      );
+    }),
+);
 
 // Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
 // break (an ESM bundle calling require) or a read of sh-syntax's own files fails here.
