@@ -73,3 +73,9 @@ The same knowledge: a shell (sh, bash, zsh) given `-c` runs its command-string w
 `skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `coding/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
 
 The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''`, `--disable-slash-commands`, `--no-session-persistence`, an empty or chosen `--system-prompt` and `--output-format json`, the prompt on stdin, and claude-pool's `ANTHROPIC_BASE_URL` read from `~/.claude/settings.json` and passed back with `--settings`. The different parts: the judge pins `claude-sonnet-5-5` and an empty system prompt (UMBRELA's), and parses `result` and `is_error`; the harness runs its own prompts. Not IR knowledge: at strike 3 it belongs with agent-plugin's claude-pool tooling. Interim rule: mirror every fix in both copies and name both files in the commit; #7506 holds the trigger.
+
+## C13: a command that moves git to another repo
+
+Source: `hooks/shell-guard/block-git-mutation.ts` `throwawayRepository` (the tag rule). Copy: `repoHookFolder` in the same file (the `-c core.hooksPath` rule), made 2026-12-07 in d9d546a for #7534.
+
+The same parts: the test `/\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/` over the whole Bash command, which keeps a repo-dependent allowance refused when the command can move git to a repo the hook does not read. The different parts: the tag rule also refuses `--git-dir`, `--work-tree` and a `$` or backtick in `-C`, and resolves `-C` itself; the hooks rule hands `-C`, `--git-dir` and `--work-tree` to `git rev-parse --show-toplevel`. Interim rule: mirror every fix in both copies and name both functions in the commit; backlog #7563 waits for a third consumer.
