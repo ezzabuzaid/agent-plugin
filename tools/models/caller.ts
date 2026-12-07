@@ -31,19 +31,14 @@ function fleetOf(results: readonly HostResult[]): FleetReport {
 }
 
 /**
- * Probes this machine and each host of `rex hosts`, or those `names` picks, at once, and prints one report.
- * Returns the exit code: 1 when rex gives no host list or for a name no host has, 2 when a host gave no report or a folder blocked the walk, else 0.
+ * Probes this machine and each Host of the OpenSSH config, or those `names` picks, at once, and prints one report.
+ * Returns the exit code: 1 for a name no host has, 2 when a host gave no report or a folder blocked the walk, else 0.
  */
 export async function caller(
   names: readonly string[],
   json: boolean,
 ): Promise<number> {
-  const known = await knownHosts();
-  if (known.kind === 'rex-failed') {
-    process.stderr.write(`models: ${known.message}\n`);
-    return 1;
-  }
-  const { hosts } = known;
+  const hosts = await knownHosts();
   const { picked, unknown } = pickHosts(hosts, names);
   if (unknown.length > 0) {
     process.stderr.write(

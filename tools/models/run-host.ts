@@ -75,11 +75,11 @@ async function runHere(
 }
 
 async function runOverSsh(
-  endpoint: string,
+  alias: string,
   bundle: string,
   signal: AbortSignal,
 ): Promise<string> {
-  const config = await OpenSshConfig.resolve(endpoint, {
+  const config = await OpenSshConfig.resolve(alias, {
     environment: process.env,
     signal,
   });
@@ -126,13 +126,10 @@ export async function probeHost(
 ): Promise<HostResult> {
   using deadline = timeout(deadlineMs, { clock: globalThis });
   try {
-    if (host.kind === 'no-ssh-endpoint') {
-      throw new Error('rex lists no ssh:// endpoint for this host');
-    }
     const stdout =
       host.kind === 'this-machine'
         ? await runHere(host.label, bundle, deadline.signal)
-        : await runOverSsh(host.endpoint, bundle, deadline.signal);
+        : await runOverSsh(host.label, bundle, deadline.signal);
     const newline = stdout.indexOf('\n');
     const report: HostReport = JSON.parse(stdout.slice(newline + 1));
     return {

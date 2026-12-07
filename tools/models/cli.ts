@@ -2,8 +2,8 @@
 import { parseArgs } from 'node:util';
 
 const usage = `usage: models [HOST...] [--json]
-  [HOST...]         the models of this machine and of each host of rex hosts, or of each HOST (a label or an ssh
-                    alias): a table, or with --json one JSON report
+  [HOST...]         the models of this machine and of each Host of ~/.ssh/config, or of each HOST (this machine's
+                    name or a Host alias): a table, or with --json one JSON report
   probe [ROOT...]   find every model file under each ROOT (default: the folders people and their programs use) and
                     print one JSON report
   walk [ROOT...]    the walker that probe runs in a child process: JSON lines`;

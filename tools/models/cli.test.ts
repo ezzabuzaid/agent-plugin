@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -603,62 +604,84 @@ test('probe joins a loose .onnx.data file to the graph of its stem and leaves ou
   );
 });
 
-/** A stand-in for `rex` in a folder put first on PATH: it prints `rex hosts --json` with these hosts. */
-async function fakeRex(
+/** A home folder whose `.ssh` holds these files, each path under `.ssh` to its text. */
+async function homeWithSsh(
   folder: string,
-  hosts: readonly { label: string; endpoints: string[] }[],
+  files: Readonly<Record<string, string>>,
 ): Promise<string> {
-  const bin = join(folder, 'rex-bin');
-  await mkdir(bin);
-  const output = JSON.stringify({
-    home: { label: '', endpoint: 'unix:///tmp/rex.sock', this_machine: true },
-    hosts: hosts.map((host, index) => ({
-      host: { id: `host:${index}`, ...host },
-      from: 'home',
-      held: false,
-    })),
-    warnings: [],
-  });
-  await writeFile(
-    join(bin, 'rex'),
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(output)});\n`,
-    { mode: 0o755 },
-  );
-  return bin;
+  const home = join(folder, 'home');
+  await mkdir(home);
+  for (const [path, text] of Object.entries(files)) {
+    const file = join(home, '.ssh', path);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+  }
+  return home;
 }
 
-/** A local port nothing listens on: the port a server got, after the server closed. */
-async function closedPort(): Promise<number> {
-  const server = createServer();
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address !== null && typeof address === 'object');
-  server.close();
-  await once(server, 'close');
-  return address.port;
-}
+/** This machine's name as the caller shows it: its host name without the domain. */
+const thisMachine = hostname().split('.')[0] ?? hostname();
 
-/** Runs the caller with its stdout on a pipe and no FORCE_COLOR (nx sets it), so the table has no styles. */
-async function models(args: readonly string[], bin: string) {
+/** Runs the caller with HOME at `home`, its stdout on a pipe and no FORCE_COLOR (nx sets it), so the table has no styles. */
+async function models(args: readonly string[], home: string) {
   return new Command(process.execPath, [cli, ...args], {
-    env: {
-      ...process.env,
-      FORCE_COLOR: undefined,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
-    },
+    env: { ...process.env, FORCE_COLOR: undefined, HOME: home },
     clock: globalThis,
   }).run();
 }
 
+test('models knows this machine and each Host alias of ~/.ssh/config and the files it includes, once each', async () => {
+  await using directory = await new TemporaryFiles().directory('models-');
+  const home = await homeWithSsh(directory.path, {
+    config: [
+      '# Host commented',
+      'Host a b *.wild !neg',
+      '  HostName 127.0.0.1',
+      'Include extra/*.conf',
+      'Match host a',
+      '  User nobody',
+      'Host A',
+      'Host=d # the last one',
+      '',
+    ].join('\n'),
+    'extra/one.conf': 'Host c\n',
+  });
+
+  const run = await models(['zzz'], home);
+
+  assert.equal(run.exitCode, 1);
+  assert.equal(run.stdout, '');
+  assert.equal(
+    run.stderr,
+    `models: no host is named zzz; hosts: ${thisMachine}, a, b, c, d\n`,
+  );
+});
+
+test('models knows only this machine when HOME has no ~/.ssh/config', async () => {
+  await using directory = await new TemporaryFiles().directory('models-');
+  const home = await homeWithSsh(directory.path, {});
+
+  const run = await models(['zzz'], home);
+
+  assert.equal(run.exitCode, 1);
+  assert.equal(run.stdout, '');
+  assert.equal(
+    run.stderr,
+    `models: no host is named zzz; hosts: ${thisMachine}\n`,
+  );
+});
+
+/*
+ * ssh -G reads the config of the user's passwd home, not of HOME, so a Host of the test's config resolves as that
+ * name alone: a name under .invalid, which no resolver answers (RFC 6761), is a host the caller cannot reach.
+ */
 test('models reports a host it cannot reach as host-unreachable, exits 2 and probes only the hosts named', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
-  const port = await closedPort();
-  const bin = await fakeRex(directory.path, [
-    { label: 'Closed Box', endpoints: [`ssh://127.0.0.1:${port}`] },
-  ]);
+  const home = await homeWithSsh(directory.path, {
+    config: 'Host closed.invalid\nHost other.invalid\n',
+  });
 
-  const run = await models(['closed box', '--json'], bin);
+  const run = await models(['CLOSED.INVALID', '--json'], home);
 
   assert.equal(run.exitCode, 2, run.stderr);
   const report: FleetReport = JSON.parse(run.stdout);
@@ -667,85 +690,24 @@ test('models reports a host it cannot reach as host-unreachable, exits 2 and pro
   assert.equal(report.problems.length, 1, run.stdout);
   const [problem] = report.problems;
   assert.ok(problem?.kind === 'host-unreachable', run.stdout);
-  assert.equal(problem.host, 'Closed Box');
-  assert.match(problem.error, /ECONNREFUSED/);
+  assert.equal(problem.host, 'closed.invalid');
+  assert.match(problem.error, /closed\.invalid/);
 });
 
 test('models prints the table header and a problem line for a host it cannot reach', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
-  const port = await closedPort();
-  const bin = await fakeRex(directory.path, [
-    { label: 'Closed Box', endpoints: [`ssh://localhost:${port}`] },
-  ]);
+  const home = await homeWithSsh(directory.path, {
+    config: 'Host closed.invalid\n',
+  });
 
-  const run = await models(['LOCALHOST'], bin);
+  const run = await models(['closed.invalid'], home);
 
   assert.equal(run.exitCode, 2, run.stderr);
   const lines = run.stdout.split('\n');
   assert.equal(lines[0], 'HOST  OWNER  MODEL  FORMAT  SIZE  SERVED  PATH');
   assert.equal(lines[2], 'PROBLEMS');
-  assert.match(lines[3] ?? '', /^Closed Box {2}unreachable: /);
+  assert.match(lines[3] ?? '', /^closed\.invalid {2}unreachable: /);
 });
-
-test('models exits 1 for a host that neither this machine nor rex knows', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeRex(directory.path, [
-    { label: 'devbox', endpoints: ['ssh://devbox'] },
-  ]);
-
-  const run = await models(['nowhere'], bin);
-
-  assert.equal(run.exitCode, 1);
-  assert.equal(run.stdout, '');
-  assert.match(run.stderr, /nowhere/);
-});
-
-test('models says in one line that rex is not on PATH and exits 1', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-
-  const run = await new Command(process.execPath, [cli], {
-    env: { ...process.env, PATH: directory.path },
-    clock: globalThis,
-  }).run();
-
-  assert.equal(run.exitCode, 1);
-  assert.equal(run.stdout, '');
-  assert.equal(
-    run.stderr,
-    'models: rex not found on PATH; it lists the hosts to probe\n',
-  );
-});
-
-const rexFailures = [
-  {
-    failure: 'exits non-zero',
-    rex: `process.stderr.write('rex: home is not running\\n'); process.exitCode = 3;`,
-    stderr: 'models: rex hosts exited with 3: rex: home is not running\n',
-  },
-  {
-    failure: 'prints no JSON',
-    rex: `process.stdout.write('hosts: none\\n');`,
-    stderr: /^models: rex hosts printed no JSON: [^\n]+\n$/,
-  },
-] as const;
-
-void test.each(rexFailures, ({ failure, rex, stderr }) =>
-  test(`models gives rex's failure in one line and exits 1 when rex ${failure}`, async () => {
-    await using directory = await new TemporaryFiles().directory('models-');
-    const bin = join(directory.path, 'rex-bin');
-    await mkdir(bin);
-    await writeFile(join(bin, 'rex'), `#!${process.execPath}\n${rex}\n`, {
-      mode: 0o755,
-    });
-
-    const run = await models([], bin);
-
-    assert.equal(run.exitCode, 1);
-    assert.equal(run.stdout, '');
-    if (typeof stderr === 'string') assert.equal(run.stderr, stderr);
-    else assert.match(run.stderr, stderr);
-  }),
-);
 
 interface Running {
   pid: number;
@@ -843,15 +805,11 @@ test('probe sends SIGKILL to its walker and exits 1 when its stdin pipe closes',
 
 test('models leaves no walker and no temporary folder on this machine when the caller is stopped', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeRex(directory.path, []);
+  const home = await homeWithSsh(directory.path, {});
   const temporary = join(directory.path, 'tmp');
   await mkdir(temporary);
   await using caller = await new Command(process.execPath, [cli, '--json'], {
-    env: {
-      ...process.env,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
-      TMPDIR: temporary,
-    },
+    env: { ...process.env, HOME: home, TMPDIR: temporary },
     clock: globalThis,
   }).start({ stdin: 'ignore' });
   const walker = await waitForProcess(
