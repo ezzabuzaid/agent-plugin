@@ -1,5 +1,4 @@
 // Reads shell text for the agent command hooks. Moved from block-git-mutation.ts.
-import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 
@@ -21,6 +20,8 @@ import {
   getProcessor,
   walk,
 } from 'sh-syntax/sync';
+
+import { wasm } from './sh-wasm.ts';
 
 export function tokenizeSegment(segment: string): string[] {
   return segment.match(/(?:[^\s"'\\]+|'[^']*'|"([^"\\]|\\.)*")+/g) ?? [];
@@ -639,10 +640,7 @@ function unreadableCommand(
 // or ends it ("fatal error: bad sweepgen in refill"). Such a throw drops the runtime, and
 // the next parse starts a new one, at its own stack depth rather than the full stack of
 // the throw. A ParseError or ShSyntaxError is the runtime's answer, which leaves it whole.
-const startRuntime = (): Processor =>
-  getProcessor(
-    readFileSync(new URL(import.meta.resolve('sh-syntax/main.wasm'))),
-  );
+const startRuntime = (): Processor => getProcessor(wasm());
 
 class ShellParser {
   // The runtime of the next parse: the one the last parse ran on, or a new one.

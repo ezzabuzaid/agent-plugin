@@ -1,18 +1,28 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
+import { staleFiles } from '@agent-plugin/coding-bundle';
+
+import { options, wasm } from './build.ts';
 import { shellTrap } from './shell-traps.ts';
 
-// GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
+// The suite runs the committed bundle, which settings.json runs (#7099).
+// GIT_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
-  new URL('./block-git-mutation.ts', import.meta.url).pathname;
+  new URL('./bundle/block-git-mutation.mjs', import.meta.url).pathname;
 
 // Claude Code sends the session's working directory as `cwd` with every call.
 function runHook(command: string, cwd = process.cwd()) {
@@ -1564,5 +1574,48 @@ test('allows the read-only commands of newer git, and blocks their writing forms
       t.test(`blocks ${command}`, () => {
         assertBlocked(command, subcommand, GUARD);
       }),
+  );
+});
+
+test('the committed bundle is what build.ts makes of the source', async () => {
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
+    'bundle/ is stale: run npm run build',
+  );
+  assert.ok(
+    readFileSync(wasm.copy).equals(readFileSync(wasm.source)),
+    'bundle/main.wasm is not the main.wasm of sh-syntax: run npm run build',
+  );
+});
+
+// Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
+// break (an ESM bundle calling require) or a read of sh-syntax's own files fails here.
+test('the bundle runs alone, with no node_modules, and refuses a sed -i', () => {
+  using dir = new TemporaryFiles().directorySync('shell-guard-');
+  cpSync(new URL('./bundle', import.meta.url).pathname, dir.path, {
+    recursive: true,
+  });
+  const decide = (command: string) => {
+    const result = spawnSync(
+      'node',
+      [join(dir.path, 'block-git-mutation.mjs')],
+      {
+        input: JSON.stringify({
+          tool_name: 'Bash',
+          tool_input: { command },
+          cwd: dir.path,
+        }),
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout ? JSON.parse(result.stdout) : null;
+  };
+
+  assert.equal(decide('ls'), null);
+  assert.match(
+    decide('sed -i x f')?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    /sed -i differs between GNU sed/,
   );
 });

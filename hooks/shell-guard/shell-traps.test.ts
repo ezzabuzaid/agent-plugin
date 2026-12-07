@@ -16,10 +16,11 @@ import { test } from '@zukhruf/parameterized-test';
 
 import { type Dialect, shellTrap } from './shell-traps.ts';
 
-// GIT_GUARD_SCRIPT lets the suite run against a scratch copy before the real hook is replaced.
+// The suite runs the committed bundle, which settings.json runs (#7099).
+// GIT_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
-  new URL('./block-git-mutation.ts', import.meta.url).pathname;
+  new URL('./bundle/block-git-mutation.mjs', import.meta.url).pathname;
 
 function decide(
   command: string,
@@ -961,11 +962,12 @@ function withBrokenFile(
   mkdirSync(join(home, '.claude/hooks'), { recursive: true });
   for (const name of [
     'block-git-mutation.ts',
+    'sh-wasm.ts',
     'shell-lex.ts',
     'shell-traps.ts',
   ]) {
     if (name !== file)
-      copyFileSync(join(dirname(SCRIPT), name), join(dir, name));
+      copyFileSync(join(import.meta.dirname, name), join(dir, name));
   }
   if (source !== null) writeFileSync(join(dir, file), source);
   // shell-lex.ts imports the parser, so the copies resolve the packages the hook resolves.

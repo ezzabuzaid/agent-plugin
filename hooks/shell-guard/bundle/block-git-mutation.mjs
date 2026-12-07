@@ -1,0 +1,5060 @@
+#!/usr/bin/env node
+// Built from block-git-mutation.ts by npm run build (bundle/): edit the source, then rebuild.
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
+var __commonJS = (cb, mod) => function __require() {
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
+// ../../node_modules/sh-syntax/lib/shim.js
+import { randomFillSync } from "node:crypto";
+import _fs from "node:fs";
+import { performance as performance2 } from "node:perf_hooks";
+var init_shim = __esm({
+  "../../node_modules/sh-syntax/lib/shim.js"() {
+    globalThis.fs ??= _fs;
+    globalThis.crypto ??= {
+      // @ts-expect-error -- incompatible types
+      getRandomValues: randomFillSync
+    };
+    globalThis.performance ??= performance2;
+  }
+});
+
+// ../../node_modules/sh-syntax/vendors/wasm_exec.cjs
+var require_wasm_exec = __commonJS({
+  "../../node_modules/sh-syntax/vendors/wasm_exec.cjs"() {
+    "use strict";
+    (() => {
+      const enosys = () => {
+        const err = new Error("not implemented");
+        err.code = "ENOSYS";
+        return err;
+      };
+      if (!globalThis.fs) {
+        let outputBuf = "";
+        globalThis.fs = {
+          constants: { O_WRONLY: -1, O_RDWR: -1, O_CREAT: -1, O_TRUNC: -1, O_APPEND: -1, O_EXCL: -1, O_DIRECTORY: -1 },
+          // unused
+          writeSync(fd, buf) {
+            outputBuf += decoder3.decode(buf);
+            const nl = outputBuf.lastIndexOf("\n");
+            if (nl != -1) {
+              console.log(outputBuf.substring(0, nl));
+              outputBuf = outputBuf.substring(nl + 1);
+            }
+            return buf.length;
+          },
+          write(fd, buf, offset, length, position, callback) {
+            if (offset !== 0 || length !== buf.length || position !== null) {
+              callback(enosys());
+              return;
+            }
+            const n = this.writeSync(fd, buf);
+            callback(null, n);
+          },
+          chmod(path, mode, callback) {
+            callback(enosys());
+          },
+          chown(path, uid, gid, callback) {
+            callback(enosys());
+          },
+          close(fd, callback) {
+            callback(enosys());
+          },
+          fchmod(fd, mode, callback) {
+            callback(enosys());
+          },
+          fchown(fd, uid, gid, callback) {
+            callback(enosys());
+          },
+          fstat(fd, callback) {
+            callback(enosys());
+          },
+          fsync(fd, callback) {
+            callback(null);
+          },
+          ftruncate(fd, length, callback) {
+            callback(enosys());
+          },
+          lchown(path, uid, gid, callback) {
+            callback(enosys());
+          },
+          link(path, link, callback) {
+            callback(enosys());
+          },
+          lstat(path, callback) {
+            callback(enosys());
+          },
+          mkdir(path, perm, callback) {
+            callback(enosys());
+          },
+          open(path, flags, mode, callback) {
+            callback(enosys());
+          },
+          read(fd, buffer, offset, length, position, callback) {
+            callback(enosys());
+          },
+          readdir(path, callback) {
+            callback(enosys());
+          },
+          readlink(path, callback) {
+            callback(enosys());
+          },
+          rename(from, to, callback) {
+            callback(enosys());
+          },
+          rmdir(path, callback) {
+            callback(enosys());
+          },
+          stat(path, callback) {
+            callback(enosys());
+          },
+          symlink(path, link, callback) {
+            callback(enosys());
+          },
+          truncate(path, length, callback) {
+            callback(enosys());
+          },
+          unlink(path, callback) {
+            callback(enosys());
+          },
+          utimes(path, atime, mtime, callback) {
+            callback(enosys());
+          }
+        };
+      }
+      if (!globalThis.process) {
+        globalThis.process = {
+          getuid() {
+            return -1;
+          },
+          getgid() {
+            return -1;
+          },
+          geteuid() {
+            return -1;
+          },
+          getegid() {
+            return -1;
+          },
+          getgroups() {
+            throw enosys();
+          },
+          pid: -1,
+          ppid: -1,
+          umask() {
+            throw enosys();
+          },
+          cwd() {
+            throw enosys();
+          },
+          chdir() {
+            throw enosys();
+          }
+        };
+      }
+      if (!globalThis.path) {
+        globalThis.path = {
+          resolve(...pathSegments) {
+            return pathSegments.join("/");
+          }
+        };
+      }
+      if (!globalThis.crypto) {
+        throw new Error("globalThis.crypto is not available, polyfill required (crypto.getRandomValues only)");
+      }
+      if (!globalThis.performance) {
+        throw new Error("globalThis.performance is not available, polyfill required (performance.now only)");
+      }
+      if (!globalThis.TextEncoder) {
+        throw new Error("globalThis.TextEncoder is not available, polyfill required");
+      }
+      if (!globalThis.TextDecoder) {
+        throw new Error("globalThis.TextDecoder is not available, polyfill required");
+      }
+      const encoder3 = new TextEncoder("utf-8");
+      const decoder3 = new TextDecoder("utf-8");
+      globalThis.Go = class {
+        constructor() {
+          this.argv = ["js"];
+          this.env = {};
+          this.exit = (code) => {
+            if (code !== 0) {
+              console.warn("exit code:", code);
+            }
+          };
+          this._exitPromise = new Promise((resolve4) => {
+            this._resolveExitPromise = resolve4;
+          });
+          this._pendingEvent = null;
+          this._scheduledTimeouts = /* @__PURE__ */ new Map();
+          this._nextCallbackTimeoutID = 1;
+          const setInt64 = (addr, v) => {
+            this.mem.setUint32(addr + 0, v, true);
+            this.mem.setUint32(addr + 4, Math.floor(v / 4294967296), true);
+          };
+          const setInt32 = (addr, v) => {
+            this.mem.setUint32(addr + 0, v, true);
+          };
+          const getInt64 = (addr) => {
+            const low = this.mem.getUint32(addr + 0, true);
+            const high = this.mem.getInt32(addr + 4, true);
+            return low + high * 4294967296;
+          };
+          const loadValue = (addr) => {
+            const f = this.mem.getFloat64(addr, true);
+            if (f === 0) {
+              return void 0;
+            }
+            if (!isNaN(f)) {
+              return f;
+            }
+            const id = this.mem.getUint32(addr, true);
+            return this._values[id];
+          };
+          const storeValue = (addr, v) => {
+            const nanHead = 2146959360;
+            if (typeof v === "number" && v !== 0) {
+              if (isNaN(v)) {
+                this.mem.setUint32(addr + 4, nanHead, true);
+                this.mem.setUint32(addr, 0, true);
+                return;
+              }
+              this.mem.setFloat64(addr, v, true);
+              return;
+            }
+            if (v === void 0) {
+              this.mem.setFloat64(addr, 0, true);
+              return;
+            }
+            let id = this._ids.get(v);
+            if (id === void 0) {
+              id = this._idPool.pop();
+              if (id === void 0) {
+                id = this._values.length;
+              }
+              this._values[id] = v;
+              this._goRefCounts[id] = 0;
+              this._ids.set(v, id);
+            }
+            this._goRefCounts[id]++;
+            let typeFlag = 0;
+            switch (typeof v) {
+              case "object":
+                if (v !== null) {
+                  typeFlag = 1;
+                }
+                break;
+              case "string":
+                typeFlag = 2;
+                break;
+              case "symbol":
+                typeFlag = 3;
+                break;
+              case "function":
+                typeFlag = 4;
+                break;
+            }
+            this.mem.setUint32(addr + 4, nanHead | typeFlag, true);
+            this.mem.setUint32(addr, id, true);
+          };
+          const loadSlice = (addr) => {
+            const array = getInt64(addr + 0);
+            const len = getInt64(addr + 8);
+            return new Uint8Array(this._inst.exports.mem.buffer, array, len);
+          };
+          const loadSliceOfValues = (addr) => {
+            const array = getInt64(addr + 0);
+            const len = getInt64(addr + 8);
+            const a = new Array(len);
+            for (let i = 0; i < len; i++) {
+              a[i] = loadValue(array + i * 8);
+            }
+            return a;
+          };
+          const loadString = (addr) => {
+            const saddr = getInt64(addr + 0);
+            const len = getInt64(addr + 8);
+            return decoder3.decode(new DataView(this._inst.exports.mem.buffer, saddr, len));
+          };
+          const testCallExport = (a, b) => {
+            this._inst.exports.testExport0();
+            return this._inst.exports.testExport(a, b);
+          };
+          const timeOrigin = Date.now() - performance.now();
+          this.importObject = {
+            _gotest: {
+              add: (a, b) => a + b,
+              callExport: testCallExport
+            },
+            gojs: {
+              // Go's SP does not change as long as no Go code is running. Some operations (e.g. calls, getters and setters)
+              // may synchronously trigger a Go event handler. This makes Go code get executed in the middle of the imported
+              // function. A goroutine can switch to a new stack if the current stack is too small (see morestack function).
+              // This changes the SP, thus we have to update the SP used by the imported function.
+              // func wasmExit(code int32)
+              "runtime.wasmExit": (sp) => {
+                sp >>>= 0;
+                const code = this.mem.getInt32(sp + 8, true);
+                this.exited = true;
+                delete this._inst;
+                delete this._values;
+                delete this._goRefCounts;
+                delete this._ids;
+                delete this._idPool;
+                this.exit(code);
+              },
+              // func wasmWrite(fd uintptr, p unsafe.Pointer, n int32)
+              "runtime.wasmWrite": (sp) => {
+                sp >>>= 0;
+                const fd = getInt64(sp + 8);
+                const p = getInt64(sp + 16);
+                const n = this.mem.getInt32(sp + 24, true);
+                fs.writeSync(fd, new Uint8Array(this._inst.exports.mem.buffer, p, n));
+              },
+              // func resetMemoryDataView()
+              "runtime.resetMemoryDataView": (sp) => {
+                sp >>>= 0;
+                this.mem = new DataView(this._inst.exports.mem.buffer);
+              },
+              // func nanotime1() int64
+              "runtime.nanotime1": (sp) => {
+                sp >>>= 0;
+                setInt64(sp + 8, (timeOrigin + performance.now()) * 1e6);
+              },
+              // func walltime() (sec int64, nsec int32)
+              "runtime.walltime": (sp) => {
+                sp >>>= 0;
+                const msec = (/* @__PURE__ */ new Date()).getTime();
+                setInt64(sp + 8, msec / 1e3);
+                this.mem.setInt32(sp + 16, msec % 1e3 * 1e6, true);
+              },
+              // func scheduleTimeoutEvent(delay int64) int32
+              "runtime.scheduleTimeoutEvent": (sp) => {
+                sp >>>= 0;
+                const id = this._nextCallbackTimeoutID;
+                this._nextCallbackTimeoutID++;
+                this._scheduledTimeouts.set(id, setTimeout(
+                  () => {
+                    this._resume();
+                    while (this._scheduledTimeouts.has(id)) {
+                      console.warn("scheduleTimeoutEvent: missed timeout event");
+                      this._resume();
+                    }
+                  },
+                  getInt64(sp + 8)
+                ));
+                this.mem.setInt32(sp + 16, id, true);
+              },
+              // func clearTimeoutEvent(id int32)
+              "runtime.clearTimeoutEvent": (sp) => {
+                sp >>>= 0;
+                const id = this.mem.getInt32(sp + 8, true);
+                clearTimeout(this._scheduledTimeouts.get(id));
+                this._scheduledTimeouts.delete(id);
+              },
+              // func getRandomData(r []byte)
+              "runtime.getRandomData": (sp) => {
+                sp >>>= 0;
+                crypto.getRandomValues(loadSlice(sp + 8));
+              },
+              // func finalizeRef(v ref)
+              "syscall/js.finalizeRef": (sp) => {
+                sp >>>= 0;
+                const id = this.mem.getUint32(sp + 8, true);
+                this._goRefCounts[id]--;
+                if (this._goRefCounts[id] === 0) {
+                  const v = this._values[id];
+                  this._values[id] = null;
+                  this._ids.delete(v);
+                  this._idPool.push(id);
+                }
+              },
+              // func stringVal(value string) ref
+              "syscall/js.stringVal": (sp) => {
+                sp >>>= 0;
+                storeValue(sp + 24, loadString(sp + 8));
+              },
+              // func valueGet(v ref, p string) ref
+              "syscall/js.valueGet": (sp) => {
+                sp >>>= 0;
+                const result = Reflect.get(loadValue(sp + 8), loadString(sp + 16));
+                sp = this._inst.exports.getsp() >>> 0;
+                storeValue(sp + 32, result);
+              },
+              // func valueSet(v ref, p string, x ref)
+              "syscall/js.valueSet": (sp) => {
+                sp >>>= 0;
+                Reflect.set(loadValue(sp + 8), loadString(sp + 16), loadValue(sp + 32));
+              },
+              // func valueDelete(v ref, p string)
+              "syscall/js.valueDelete": (sp) => {
+                sp >>>= 0;
+                Reflect.deleteProperty(loadValue(sp + 8), loadString(sp + 16));
+              },
+              // func valueIndex(v ref, i int) ref
+              "syscall/js.valueIndex": (sp) => {
+                sp >>>= 0;
+                storeValue(sp + 24, Reflect.get(loadValue(sp + 8), getInt64(sp + 16)));
+              },
+              // valueSetIndex(v ref, i int, x ref)
+              "syscall/js.valueSetIndex": (sp) => {
+                sp >>>= 0;
+                Reflect.set(loadValue(sp + 8), getInt64(sp + 16), loadValue(sp + 24));
+              },
+              // func valueCall(v ref, m string, args []ref) (ref, bool)
+              "syscall/js.valueCall": (sp) => {
+                sp >>>= 0;
+                try {
+                  const v = loadValue(sp + 8);
+                  const m = Reflect.get(v, loadString(sp + 16));
+                  const args = loadSliceOfValues(sp + 32);
+                  const result = Reflect.apply(m, v, args);
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 56, result);
+                  this.mem.setUint8(sp + 64, 1);
+                } catch (err) {
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 56, err);
+                  this.mem.setUint8(sp + 64, 0);
+                }
+              },
+              // func valueInvoke(v ref, args []ref) (ref, bool)
+              "syscall/js.valueInvoke": (sp) => {
+                sp >>>= 0;
+                try {
+                  const v = loadValue(sp + 8);
+                  const args = loadSliceOfValues(sp + 16);
+                  const result = Reflect.apply(v, void 0, args);
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 40, result);
+                  this.mem.setUint8(sp + 48, 1);
+                } catch (err) {
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 40, err);
+                  this.mem.setUint8(sp + 48, 0);
+                }
+              },
+              // func valueNew(v ref, args []ref) (ref, bool)
+              "syscall/js.valueNew": (sp) => {
+                sp >>>= 0;
+                try {
+                  const v = loadValue(sp + 8);
+                  const args = loadSliceOfValues(sp + 16);
+                  const result = Reflect.construct(v, args);
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 40, result);
+                  this.mem.setUint8(sp + 48, 1);
+                } catch (err) {
+                  sp = this._inst.exports.getsp() >>> 0;
+                  storeValue(sp + 40, err);
+                  this.mem.setUint8(sp + 48, 0);
+                }
+              },
+              // func valueLength(v ref) int
+              "syscall/js.valueLength": (sp) => {
+                sp >>>= 0;
+                setInt64(sp + 16, parseInt(loadValue(sp + 8).length));
+              },
+              // valuePrepareString(v ref) (ref, int)
+              "syscall/js.valuePrepareString": (sp) => {
+                sp >>>= 0;
+                const str = encoder3.encode(String(loadValue(sp + 8)));
+                storeValue(sp + 16, str);
+                setInt64(sp + 24, str.length);
+              },
+              // valueLoadString(v ref, b []byte)
+              "syscall/js.valueLoadString": (sp) => {
+                sp >>>= 0;
+                const str = loadValue(sp + 8);
+                loadSlice(sp + 16).set(str);
+              },
+              // func valueInstanceOf(v ref, t ref) bool
+              "syscall/js.valueInstanceOf": (sp) => {
+                sp >>>= 0;
+                this.mem.setUint8(sp + 24, loadValue(sp + 8) instanceof loadValue(sp + 16) ? 1 : 0);
+              },
+              // func copyBytesToGo(dst []byte, src ref) (int, bool)
+              "syscall/js.copyBytesToGo": (sp) => {
+                sp >>>= 0;
+                const dst = loadSlice(sp + 8);
+                const src = loadValue(sp + 32);
+                if (!(src instanceof Uint8Array || src instanceof Uint8ClampedArray)) {
+                  this.mem.setUint8(sp + 48, 0);
+                  return;
+                }
+                const toCopy = src.subarray(0, dst.length);
+                dst.set(toCopy);
+                setInt64(sp + 40, toCopy.length);
+                this.mem.setUint8(sp + 48, 1);
+              },
+              // func copyBytesToJS(dst ref, src []byte) (int, bool)
+              "syscall/js.copyBytesToJS": (sp) => {
+                sp >>>= 0;
+                const dst = loadValue(sp + 8);
+                const src = loadSlice(sp + 16);
+                if (!(dst instanceof Uint8Array || dst instanceof Uint8ClampedArray)) {
+                  this.mem.setUint8(sp + 48, 0);
+                  return;
+                }
+                const toCopy = src.subarray(0, dst.length);
+                dst.set(toCopy);
+                setInt64(sp + 40, toCopy.length);
+                this.mem.setUint8(sp + 48, 1);
+              },
+              "debug": (value) => {
+                console.log(value);
+              }
+            }
+          };
+        }
+        async run(instance) {
+          if (!(instance instanceof WebAssembly.Instance)) {
+            throw new Error("Go.run: WebAssembly.Instance expected");
+          }
+          this._inst = instance;
+          this.mem = new DataView(this._inst.exports.mem.buffer);
+          this._values = [
+            // JS values that Go currently has references to, indexed by reference id
+            NaN,
+            0,
+            null,
+            true,
+            false,
+            globalThis,
+            this
+          ];
+          this._goRefCounts = new Array(this._values.length).fill(Infinity);
+          this._ids = /* @__PURE__ */ new Map([
+            // mapping from JS values to reference ids
+            [0, 1],
+            [null, 2],
+            [true, 3],
+            [false, 4],
+            [globalThis, 5],
+            [this, 6]
+          ]);
+          this._idPool = [];
+          this.exited = false;
+          let offset = 4096;
+          const strPtr = (str) => {
+            const ptr = offset;
+            const bytes = encoder3.encode(str + "\0");
+            new Uint8Array(this.mem.buffer, offset, bytes.length).set(bytes);
+            offset += bytes.length;
+            if (offset % 8 !== 0) {
+              offset += 8 - offset % 8;
+            }
+            return ptr;
+          };
+          const argc = this.argv.length;
+          const argvPtrs = [];
+          this.argv.forEach((arg) => {
+            argvPtrs.push(strPtr(arg));
+          });
+          argvPtrs.push(0);
+          const keys = Object.keys(this.env).sort();
+          keys.forEach((key) => {
+            argvPtrs.push(strPtr(`${key}=${this.env[key]}`));
+          });
+          argvPtrs.push(0);
+          const argv = offset;
+          argvPtrs.forEach((ptr) => {
+            this.mem.setUint32(offset, ptr, true);
+            this.mem.setUint32(offset + 4, 0, true);
+            offset += 8;
+          });
+          const wasmMinDataAddr = 4096 + 8192;
+          if (offset >= wasmMinDataAddr) {
+            throw new Error("total length of command line and environment variables exceeds limit");
+          }
+          this._inst.exports.run(argc, argv);
+          if (this.exited) {
+            this._resolveExitPromise();
+          }
+          await this._exitPromise;
+        }
+        _resume() {
+          if (this.exited) {
+            throw new Error("Go program has already exited");
+          }
+          this._inst.exports.resume();
+          if (this.exited) {
+            this._resolveExitPromise();
+          }
+        }
+        _makeFuncWrapper(id) {
+          const go = this;
+          return function() {
+            const event = { id, this: this, args: arguments };
+            go._pendingEvent = event;
+            go._resume();
+            return event.result;
+          };
+        }
+      };
+    })();
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/ast.js
+function walk(value, enterOrVisitors) {
+  const isEnter = typeof enterOrVisitors === "function";
+  const enter = isEnter ? enterOrVisitors : enterOrVisitors.enter;
+  const exit = isEnter ? null : enterOrVisitors.exit;
+  const visitEntries = (container, parent) => {
+    for (const [key, entry] of Object.entries(container)) {
+      if (visit(entry, parent, key, null)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const visit = (child, parent, prop, index) => {
+    if (Array.isArray(child)) {
+      let i = 0;
+      for (const item of child) {
+        if (visit(item, parent, prop, i)) {
+          return true;
+        }
+        i += 1;
+      }
+      return false;
+    }
+    if (child == null || typeof child !== "object") {
+      return false;
+    }
+    if (typeof child.type !== "string") {
+      return visitEntries(child, parent);
+    }
+    const node = child;
+    if (enter?.(node, parent, prop, index) !== false && visitEntries(node, node)) {
+      return true;
+    }
+    return exit?.(node, parent, prop, index) === false;
+  };
+  visit(value, null, null, null);
+}
+var init_ast = __esm({
+  "../../node_modules/sh-syntax/lib/ast.js"() {
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/source.js
+var init_source = __esm({
+  "../../node_modules/sh-syntax/lib/source.js"() {
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/operators.js
+var BinCmdOperator, RedirOperator;
+var init_operators = __esm({
+  "../../node_modules/sh-syntax/lib/operators.js"() {
+    BinCmdOperator = {
+      AndStmt: 11,
+      OrStmt: 12,
+      Pipe: 13,
+      PipeAll: 14
+    };
+    RedirOperator = {
+      AppAll: 76,
+      AppAllClob: 77,
+      AppClob: 70,
+      AppOut: 64,
+      ClbOut: 69,
+      DashHdoc: 72,
+      DplIn: 67,
+      DplOut: 68,
+      Hdoc: 71,
+      RdrAll: 74,
+      RdrAllClob: 75,
+      RdrClob: 69,
+      RdrIn: 65,
+      RdrInOut: 66,
+      RdrOut: 63,
+      WordHdoc: 73
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/types.js
+var LangVariant;
+var init_types = __esm({
+  "../../node_modules/sh-syntax/lib/types.js"() {
+    init_operators();
+    LangVariant = {
+      /**
+       * LangBash corresponds to the GNU Bash language, as described in its manual at
+       * https://www.gnu.org/software/bash/manual/bash.html.
+       *
+       * We currently follow Bash version 5.2.
+       *
+       * Its string representation is "bash".
+       *
+       * Note: as of mvdan/sh v3.13, {@link LangVariant} values are bit flags (`1 << iota`) rather than
+       * a sequential enum, so every value changed from the previous release.
+       */
+      LangBash: 1,
+      /**
+       * LangPOSIX corresponds to the POSIX Shell language, as described at
+       * https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html.
+       *
+       * Its string representation is "posix" or "sh".
+       */
+      LangPOSIX: 1 << 1,
+      /**
+       * LangMirBSDKorn corresponds to the MirBSD Korn Shell, also known as mksh, as described at
+       * https://www.mirbsd.org/htman/i386/man1/mksh.htm. Note that it shares some features with Bash,
+       * due to the shared ancestry that is ksh.
+       *
+       * We currently follow mksh version 59.
+       *
+       * Its string representation is "mksh".
+       */
+      LangMirBSDKorn: 1 << 2,
+      /**
+       * LangBats corresponds to the Bash Automated Testing System language, as described at
+       * https://github.com/bats-core/bats-core. Note that it's just a small extension of the Bash
+       * language.
+       *
+       * Its string representation is "bats".
+       */
+      LangBats: 1 << 3,
+      /**
+       * LangZsh corresponds to the Z shell, as described at https://www.zsh.org/.
+       *
+       * Note that its support in mvdan/sh is experimental and incomplete for now; see
+       * https://github.com/mvdan/sh/issues/120. We currently follow Zsh version 5.9. Added in mvdan/sh
+       * v3.13.0.
+       *
+       * Its string representation is "zsh".
+       */
+      LangZsh: 1 << 4,
+      /**
+       * LangAuto corresponds to automatic language detection, commonly used by end-user applications
+       * like shfmt, which can guess a file's language variant given its filename or shebang.
+       *
+       * At this time, [Variant] does not support LangAuto.
+       */
+      LangAuto: 1 << 5
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/common.js
+var ErrorCode, ShSyntaxError, ParseError, InputError;
+var init_common = __esm({
+  "../../node_modules/sh-syntax/lib/common.js"() {
+    init_ast();
+    init_source();
+    init_types();
+    ErrorCode = {
+      Parse: "SH_SYNTAX_PARSE",
+      Language: "SH_SYNTAX_LANGUAGE",
+      Input: "SH_SYNTAX_INPUT",
+      Print: "SH_SYNTAX_PRINT",
+      SplitBraces: "SH_SYNTAX_SPLIT_BRACES"
+    };
+    ShSyntaxError = class extends SyntaxError {
+      constructor(code, message) {
+        super(message);
+        this.name = "ShSyntaxError";
+        this.code = code;
+      }
+    };
+    ParseError = class extends ShSyntaxError {
+      constructor({ filename, incomplete, text: text2, pos }) {
+        super(ErrorCode.Parse, text2);
+        this.name = "ParseError";
+        this.filename = filename;
+        this.incomplete = incomplete;
+        this.text = text2;
+        this.pos = pos;
+      }
+    };
+    InputError = class extends TypeError {
+      constructor() {
+        super(...arguments);
+        this.code = ErrorCode.Input;
+        this.name = "InputError";
+      }
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/wire-schema.js
+var WIRE_TYPES, WIRE_SCHEMA;
+var init_wire_schema = __esm({
+  "../../node_modules/sh-syntax/lib/wire-schema.js"() {
+    WIRE_TYPES = {
+      ArithmCmd: 1,
+      ArithmExp: 2,
+      ArrayElem: 3,
+      ArrayExpr: 4,
+      Assign: 5,
+      BinaryArithm: 6,
+      BinaryCmd: 7,
+      BinaryTest: 8,
+      Block: 9,
+      BraceExp: 10,
+      CStyleLoop: 11,
+      CallArithm: 12,
+      CallExpr: 13,
+      CaseClause: 14,
+      CaseItem: 15,
+      CmdSubst: 16,
+      Comment: 17,
+      CoprocClause: 18,
+      DblQuoted: 19,
+      DeclClause: 20,
+      ExtGlob: 21,
+      File: 22,
+      FlagsArithm: 23,
+      ForClause: 24,
+      FuncDecl: 25,
+      IfClause: 26,
+      LetClause: 27,
+      Lit: 28,
+      ParamExp: 29,
+      ParenArithm: 30,
+      ParenTest: 31,
+      ProcSubst: 32,
+      Redirect: 33,
+      RepeatClause: 34,
+      SglQuoted: 35,
+      Stmt: 36,
+      Subshell: 37,
+      TestClause: 38,
+      TestDecl: 39,
+      TimeClause: 40,
+      TryClause: 41,
+      UnaryArithm: 42,
+      UnaryTest: 43,
+      WhileClause: 44,
+      Word: 45,
+      WordIter: 46
+    };
+    WIRE_SCHEMA = {
+      File: {
+        node: true,
+        fields: [
+          ["name", { k: "string" }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      Comment: {
+        node: true,
+        fields: [
+          ["hash", { k: "pos" }],
+          ["text", { k: "string" }]
+        ]
+      },
+      Stmt: {
+        node: true,
+        fields: [
+          ["comments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["cmd", { k: "iface", t: "Command" }],
+          ["position", { k: "pos" }],
+          ["semicolon", { k: "pos" }],
+          ["negated", { k: "bool" }],
+          ["background", { k: "bool" }],
+          ["coprocess", { k: "bool" }],
+          ["disown", { k: "bool" }],
+          ["redirs", { k: "slice", e: { k: "ref", t: "Redirect", n: true } }]
+        ]
+      },
+      Assign: {
+        node: true,
+        fields: [
+          ["append", { k: "bool" }],
+          ["naked", { k: "bool" }],
+          ["name", { k: "ref", t: "Lit", n: true }],
+          ["index", { k: "iface", t: "ArithmExpr" }],
+          ["value", { k: "ref", t: "Word", n: true }],
+          ["array", { k: "ref", t: "ArrayExpr", n: true }]
+        ]
+      },
+      Redirect: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["closePos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["n", { k: "ref", t: "Lit", n: true }],
+          ["word", { k: "ref", t: "Word", n: true }],
+          ["hdoc", { k: "ref", t: "Word", n: true }]
+        ]
+      },
+      CallExpr: {
+        node: true,
+        fields: [
+          ["assigns", { k: "slice", e: { k: "ref", t: "Assign", n: true } }],
+          ["args", { k: "slice", e: { k: "ref", t: "Word", n: true } }]
+        ]
+      },
+      Subshell: {
+        node: true,
+        fields: [
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      Block: {
+        node: true,
+        fields: [
+          ["lbrace", { k: "pos" }],
+          ["rbrace", { k: "pos" }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      TryClause: {
+        node: true,
+        fields: [
+          ["try", { k: "ref", t: "Block", n: true }],
+          ["alwaysPos", { k: "pos" }],
+          ["always", { k: "ref", t: "Block", n: true }]
+        ]
+      },
+      IfClause: {
+        node: true,
+        fields: [
+          ["position", { k: "pos" }],
+          ["thenPos", { k: "pos" }],
+          ["fiPos", { k: "pos" }],
+          ["cond", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["condComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["then", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["thenComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["else", { k: "ref", t: "IfClause", n: true }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      WhileClause: {
+        node: true,
+        fields: [
+          ["whilePos", { k: "pos" }],
+          ["doPos", { k: "pos" }],
+          ["donePos", { k: "pos" }],
+          ["until", { k: "bool" }],
+          ["cond", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["condComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["do", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["doComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      ForClause: {
+        node: true,
+        fields: [
+          ["forPos", { k: "pos" }],
+          ["doPos", { k: "pos" }],
+          ["donePos", { k: "pos" }],
+          ["select", { k: "bool" }],
+          ["braces", { k: "bool" }],
+          ["loop", { k: "iface", t: "Loop" }],
+          ["do", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["doComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      RepeatClause: {
+        node: true,
+        fields: [
+          ["repeatPos", { k: "pos" }],
+          ["doPos", { k: "pos" }],
+          ["donePos", { k: "pos" }],
+          ["braces", { k: "bool" }],
+          ["count", { k: "ref", t: "Word", n: true }],
+          ["do", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["doComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      WordIter: {
+        node: true,
+        fields: [
+          ["name", { k: "ref", t: "Lit", n: true }],
+          ["names", { k: "slice", e: { k: "ref", t: "Lit", n: true } }],
+          ["inPos", { k: "pos" }],
+          ["items", { k: "slice", e: { k: "ref", t: "Word", n: true } }]
+        ]
+      },
+      CStyleLoop: {
+        node: true,
+        fields: [
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["init", { k: "iface", t: "ArithmExpr" }],
+          ["cond", { k: "iface", t: "ArithmExpr" }],
+          ["post", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      BinaryCmd: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["x", { k: "ref", t: "Stmt", n: true }],
+          ["y", { k: "ref", t: "Stmt", n: true }]
+        ]
+      },
+      FuncDecl: {
+        node: true,
+        fields: [
+          ["position", { k: "pos" }],
+          ["rsrvWord", { k: "bool" }],
+          ["parens", { k: "bool" }],
+          ["name", { k: "ref", t: "Lit", n: true }],
+          ["names", { k: "slice", e: { k: "ref", t: "Lit", n: true } }],
+          ["body", { k: "ref", t: "Stmt", n: true }],
+          ["args", { k: "slice", e: { k: "ref", t: "Word", n: true } }]
+        ]
+      },
+      Word: { node: true, fields: [["parts", { k: "slice", e: { k: "iface", t: "WordPart" } }]] },
+      Lit: {
+        node: true,
+        fields: [
+          ["valuePos", { k: "pos" }],
+          ["valueEnd", { k: "pos" }],
+          ["value", { k: "string" }]
+        ]
+      },
+      SglQuoted: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["dollar", { k: "bool" }],
+          ["value", { k: "string" }]
+        ]
+      },
+      DblQuoted: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["dollar", { k: "bool" }],
+          ["parts", { k: "slice", e: { k: "iface", t: "WordPart" } }]
+        ]
+      },
+      CmdSubst: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["backquotes", { k: "bool" }],
+          ["tempFile", { k: "bool" }],
+          ["replyVar", { k: "bool" }]
+        ]
+      },
+      ParamExp: {
+        node: true,
+        fields: [
+          ["dollar", { k: "pos" }],
+          ["rbrace", { k: "pos" }],
+          ["short", { k: "bool" }],
+          ["flags", { k: "ref", t: "Lit", n: true }],
+          ["excl", { k: "bool" }],
+          ["length", { k: "bool" }],
+          ["width", { k: "bool" }],
+          ["isSet", { k: "bool" }],
+          ["split", { k: "uint" }],
+          ["globSubst", { k: "uint" }],
+          ["rcExpand", { k: "uint" }],
+          ["param", { k: "ref", t: "Lit", n: true }],
+          ["nestedParam", { k: "iface", t: "WordPart" }],
+          ["index", { k: "iface", t: "ArithmExpr" }],
+          ["subscripts", { k: "slice", e: { k: "iface", t: "ArithmExpr" } }],
+          ["modifiers", { k: "slice", e: { k: "ref", t: "Lit", n: true } }],
+          ["slice", { k: "ref", t: "Slice", n: true }],
+          ["repl", { k: "ref", t: "Replace", n: true }],
+          ["names", { k: "uint" }],
+          ["exp", { k: "ref", t: "Expansion", n: true }]
+        ]
+      },
+      Slice: {
+        node: false,
+        fields: [
+          ["offset", { k: "iface", t: "ArithmExpr" }],
+          ["length", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      Replace: {
+        node: false,
+        fields: [
+          ["all", { k: "bool" }],
+          ["orig", { k: "ref", t: "Word", n: true }],
+          ["with", { k: "ref", t: "Word", n: true }]
+        ]
+      },
+      Expansion: {
+        node: false,
+        fields: [
+          ["op", { k: "uint" }],
+          ["word", { k: "ref", t: "Word", n: true }]
+        ]
+      },
+      ArithmExp: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["bracket", { k: "bool" }],
+          ["unsigned", { k: "bool" }],
+          ["x", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      ArithmCmd: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["unsigned", { k: "bool" }],
+          ["x", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      BinaryArithm: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["x", { k: "iface", t: "ArithmExpr" }],
+          ["y", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      UnaryArithm: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["post", { k: "bool" }],
+          ["x", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      ParenArithm: {
+        node: true,
+        fields: [
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["x", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      FlagsArithm: {
+        node: true,
+        fields: [
+          ["flags", { k: "ref", t: "Lit", n: true }],
+          ["x", { k: "iface", t: "ArithmExpr" }]
+        ]
+      },
+      CallArithm: {
+        node: true,
+        fields: [
+          ["name", { k: "ref", t: "Lit", n: true }],
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["args", { k: "slice", e: { k: "iface", t: "ArithmExpr" } }]
+        ]
+      },
+      CaseClause: {
+        node: true,
+        fields: [
+          ["case", { k: "pos" }],
+          ["in", { k: "pos" }],
+          ["esac", { k: "pos" }],
+          ["braces", { k: "bool" }],
+          ["word", { k: "ref", t: "Word", n: true }],
+          ["items", { k: "slice", e: { k: "ref", t: "CaseItem", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      CaseItem: {
+        node: true,
+        fields: [
+          ["op", { k: "uint" }],
+          ["opPos", { k: "pos" }],
+          ["comments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }],
+          ["patterns", { k: "slice", e: { k: "ref", t: "Word", n: true } }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      TestClause: {
+        node: true,
+        fields: [
+          ["left", { k: "pos" }],
+          ["right", { k: "pos" }],
+          ["x", { k: "iface", t: "TestExpr" }]
+        ]
+      },
+      BinaryTest: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["x", { k: "iface", t: "TestExpr" }],
+          ["y", { k: "iface", t: "TestExpr" }]
+        ]
+      },
+      UnaryTest: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["x", { k: "iface", t: "TestExpr" }]
+        ]
+      },
+      ParenTest: {
+        node: true,
+        fields: [
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["x", { k: "iface", t: "TestExpr" }]
+        ]
+      },
+      DeclClause: {
+        node: true,
+        fields: [
+          ["variant", { k: "ref", t: "Lit", n: true }],
+          ["args", { k: "slice", e: { k: "ref", t: "Assign", n: true } }],
+          ["assigns", { k: "slice", e: { k: "ref", t: "Assign", n: true } }]
+        ]
+      },
+      ArrayExpr: {
+        node: true,
+        fields: [
+          ["lparen", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["elems", { k: "slice", e: { k: "ref", t: "ArrayElem", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      ArrayElem: {
+        node: true,
+        fields: [
+          ["index", { k: "iface", t: "ArithmExpr" }],
+          ["value", { k: "ref", t: "Word", n: true }],
+          ["comments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      ExtGlob: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["pattern", { k: "ref", t: "Lit", n: true }]
+        ]
+      },
+      ProcSubst: {
+        node: true,
+        fields: [
+          ["opPos", { k: "pos" }],
+          ["rparen", { k: "pos" }],
+          ["op", { k: "uint" }],
+          ["stmts", { k: "slice", e: { k: "ref", t: "Stmt", n: true } }],
+          ["lastComments", { k: "slice", e: { k: "ref", t: "Comment", n: false } }]
+        ]
+      },
+      TimeClause: {
+        node: true,
+        fields: [
+          ["time", { k: "pos" }],
+          ["posixFormat", { k: "bool" }],
+          ["stmt", { k: "ref", t: "Stmt", n: true }]
+        ]
+      },
+      CoprocClause: {
+        node: true,
+        fields: [
+          ["coproc", { k: "pos" }],
+          ["name", { k: "ref", t: "Word", n: true }],
+          ["stmt", { k: "ref", t: "Stmt", n: true }]
+        ]
+      },
+      LetClause: {
+        node: true,
+        fields: [
+          ["let", { k: "pos" }],
+          ["exprs", { k: "slice", e: { k: "iface", t: "ArithmExpr" } }]
+        ]
+      },
+      BraceExp: {
+        node: true,
+        fields: [
+          ["lbrace", { k: "pos" }],
+          ["rbrace", { k: "pos" }],
+          ["sequence", { k: "bool" }],
+          ["elems", { k: "slice", e: { k: "ref", t: "Word", n: true } }]
+        ]
+      },
+      TestDecl: {
+        node: true,
+        fields: [
+          ["position", { k: "pos" }],
+          ["description", { k: "ref", t: "Word", n: true }],
+          ["body", { k: "ref", t: "Stmt", n: true }]
+        ]
+      }
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/wire.js
+var VARINT_BASE, VARINT_MASK, MAX_VARINT_BYTES, encoder, decoder, NODE_TYPES, Writer, Reader, writeNode, writeTyped, writeField, readNode, readTyped, readField, encodeAST, decodeAST;
+var init_wire = __esm({
+  "../../node_modules/sh-syntax/lib/wire.js"() {
+    init_common();
+    init_wire_schema();
+    VARINT_BASE = 128;
+    VARINT_MASK = 127;
+    MAX_VARINT_BYTES = 8;
+    encoder = new TextEncoder();
+    decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    NODE_TYPES = new Map(Object.entries(WIRE_TYPES).map(([name, id]) => [id, name]));
+    Writer = class {
+      constructor() {
+        this.bytes = new Uint8Array(1024);
+        this.offset = 0;
+      }
+      ensure(size) {
+        if (this.offset + size <= this.bytes.length) {
+          return;
+        }
+        let length = this.bytes.length;
+        while (length < this.offset + size) {
+          length *= 2;
+        }
+        const next = new Uint8Array(length);
+        next.set(this.bytes);
+        this.bytes = next;
+      }
+      byte(value) {
+        this.ensure(1);
+        this.bytes[this.offset++] = value;
+      }
+      uint(value) {
+        if (!Number.isSafeInteger(value) || value < 0) {
+          throw new InputError("wire integers must be non-negative safe integers");
+        }
+        while (value >= VARINT_BASE) {
+          this.byte(value & VARINT_MASK | VARINT_BASE);
+          value = Math.floor(value / VARINT_BASE);
+        }
+        this.byte(value);
+      }
+      string(value) {
+        const bytes = encoder.encode(value);
+        this.uint(bytes.byteLength);
+        this.ensure(bytes.byteLength);
+        this.bytes.set(bytes, this.offset);
+        this.offset += bytes.byteLength;
+      }
+      finish() {
+        return this.bytes.slice(0, this.offset);
+      }
+    };
+    Reader = class {
+      constructor(bytes) {
+        this.position = 0;
+        this.bytes = bytes;
+      }
+      get offset() {
+        return this.position;
+      }
+      get length() {
+        return this.bytes.length;
+      }
+      byte() {
+        if (this.position >= this.bytes.length) {
+          throw new Error("truncated wire payload");
+        }
+        return this.bytes[this.position++];
+      }
+      uint() {
+        let value = 0;
+        let shift = 1;
+        for (let index = 0; index < MAX_VARINT_BYTES; index++) {
+          const byte = this.byte();
+          value += (byte & VARINT_MASK) * shift;
+          if (!Number.isSafeInteger(value)) {
+            throw new TypeError("wire integer overflow");
+          }
+          if (byte < VARINT_BASE) {
+            return value;
+          }
+          shift *= VARINT_BASE;
+        }
+        throw new Error("invalid wire integer");
+      }
+      string() {
+        const length = this.uint();
+        if (length > this.bytes.length - this.position) {
+          throw new Error("truncated wire string");
+        }
+        const value = decoder.decode(this.bytes.subarray(this.position, this.position + length));
+        this.position += length;
+        return value;
+      }
+      count() {
+        const count = this.uint();
+        if (count > this.bytes.length - this.position) {
+          throw new Error("wire count exceeds payload");
+        }
+        return count;
+      }
+    };
+    writeNode = (writer, node, typeName) => {
+      const schema = WIRE_SCHEMA[typeName];
+      if (node == null || typeof node !== "object" || !schema?.node) {
+        throw new InputError(`wire expects a ${typeName} node`);
+      }
+      const value = node;
+      if (value.type !== typeName) {
+        throw new InputError(`wire expected ${typeName}, got ${String(value.type)}`);
+      }
+      writer.uint(Number(value.start ?? 0));
+      writer.uint(Number(value.end ?? 0));
+      for (const [name, field] of schema.fields) {
+        writeField(writer, value[name], field);
+      }
+    };
+    writeTyped = (writer, value, typeName) => {
+      if (WIRE_SCHEMA[typeName]?.node) {
+        writeNode(writer, value, typeName);
+      } else {
+        if (value == null || typeof value !== "object") {
+          throw new InputError(`wire expects a ${typeName} record`);
+        }
+        const record = value;
+        const fields = WIRE_SCHEMA[typeName].fields;
+        for (const [name, field] of fields) {
+          writeField(writer, record[name], field);
+        }
+      }
+    };
+    writeField = (writer, value, field) => {
+      switch (field.k) {
+        case "string": {
+          writer.string(typeof value === "string" ? value : "");
+          break;
+        }
+        case "bool": {
+          writer.byte(value ? 1 : 0);
+          break;
+        }
+        case "uint": {
+          writer.uint(Number(value ?? 0));
+          break;
+        }
+        case "pos": {
+          const position = value ?? {};
+          writer.uint(Number(position.offset ?? 0));
+          writer.uint(Number(position.line ?? 0));
+          writer.uint(Number(position.column ?? 0));
+          writer.byte(position.recovered ? 1 : 0);
+          break;
+        }
+        case "ref": {
+          if (field.n) {
+            if (value == null) {
+              writer.byte(0);
+              return;
+            }
+            writer.byte(1);
+          }
+          writeTyped(writer, value, field.t);
+          break;
+        }
+        case "iface": {
+          if (value == null) {
+            writer.uint(0);
+            return;
+          }
+          const node = value;
+          const id = WIRE_TYPES[node.type];
+          if (!id) {
+            throw new InputError(`unknown wire node type: ${String(node.type)}`);
+          }
+          writer.uint(id);
+          writeNode(writer, value, node.type);
+          break;
+        }
+        case "slice": {
+          const items = Array.isArray(value) ? value : [];
+          writer.uint(items.length);
+          for (const item of items) {
+            writeField(writer, item, field.e);
+          }
+          break;
+        }
+      }
+    };
+    readNode = (reader, typeName) => {
+      const schema = WIRE_SCHEMA[typeName];
+      const node = {
+        type: typeName,
+        start: reader.uint(),
+        end: reader.uint()
+      };
+      for (const [name, field] of schema.fields) {
+        node[name] = readField(reader, field);
+      }
+      return node;
+    };
+    readTyped = (reader, typeName) => {
+      if (WIRE_SCHEMA[typeName]?.node) {
+        return readNode(reader, typeName);
+      }
+      const record = {};
+      const fields = WIRE_SCHEMA[typeName].fields;
+      for (const [name, field] of fields) {
+        record[name] = readField(reader, field);
+      }
+      return record;
+    };
+    readField = (reader, field) => {
+      switch (field.k) {
+        case "string":
+          return reader.string();
+        case "bool":
+          return reader.byte() !== 0;
+        case "uint":
+          return reader.uint();
+        case "pos": {
+          const offset = reader.uint();
+          const line = reader.uint();
+          const column = reader.uint();
+          const recovered = reader.byte() !== 0;
+          return recovered ? { offset, line, column, recovered: true } : { offset, line, column };
+        }
+        case "ref": {
+          if (field.n && reader.byte() === 0) {
+            return null;
+          }
+          return readTyped(reader, field.t);
+        }
+        case "iface": {
+          const id = reader.uint();
+          if (id === 0) {
+            return null;
+          }
+          const typeName = NODE_TYPES.get(id);
+          if (!typeName) {
+            throw new Error(`unknown wire node id: ${id}`);
+          }
+          return readNode(reader, typeName);
+        }
+        case "slice": {
+          const count = reader.count();
+          const items = [];
+          for (let index = 0; index < count; index++) {
+            items.push(readField(reader, field.e));
+          }
+          return items;
+        }
+      }
+    };
+    encodeAST = (ast) => {
+      if (ast == null || !WIRE_SCHEMA[ast.type]?.node) {
+        throw new InputError("print(node) requires a syntax node");
+      }
+      const writer = new Writer();
+      writer.uint(WIRE_TYPES[ast.type]);
+      writeNode(writer, ast, ast.type);
+      return writer.finish();
+    };
+    decodeAST = (bytes) => {
+      const reader = new Reader(bytes);
+      const id = reader.uint();
+      const typeName = NODE_TYPES.get(id);
+      if (!typeName) {
+        throw new Error(`unknown wire node id: ${id}`);
+      }
+      const node = readNode(reader, typeName);
+      if (reader.offset !== reader.length) {
+        throw new Error("unexpected trailing wire data");
+      }
+      return node;
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/internal.js
+var MAX_STOP_AT_BYTES, STOP_AT_OPTION_OFFSET, RESULT_HEADER_BYTES, supportedVariants, encoder2, decoder2, normalizeExports, startGoRuntime, readResult, writeOptions, invoke, invokeSplitBraces, invokeInteractive;
+var init_internal = __esm({
+  "../../node_modules/sh-syntax/lib/internal.js"() {
+    init_common();
+    init_types();
+    init_wire();
+    MAX_STOP_AT_BYTES = 4;
+    STOP_AT_OPTION_OFFSET = 16;
+    RESULT_HEADER_BYTES = 4;
+    supportedVariants = /* @__PURE__ */ new Set([
+      LangVariant.LangBash,
+      LangVariant.LangPOSIX,
+      LangVariant.LangMirBSDKorn,
+      LangVariant.LangBats,
+      LangVariant.LangZsh
+    ]);
+    normalizeExports = (exports) => {
+      const memory = exports.memory ?? exports.mem;
+      return { ...exports, memory };
+    };
+    startGoRuntime = (go, instance) => {
+      const exports = normalizeExports(instance.exports);
+      if (!(exports.mem instanceof WebAssembly.Memory) || typeof exports.run !== "function") {
+        throw new TypeError("getProcessor requires a Go WASM instance");
+      }
+      const run = go.run(instance);
+      if (go.exited) {
+        void run.catch(() => void 0);
+        throw new Error("Go runtime exited during startup");
+      }
+      return { go, exports, run };
+    };
+    readResult = (memory, resultPointer, resultLength) => {
+      const result = new Uint8Array(memory.buffer).subarray(resultPointer, resultPointer + resultLength);
+      decoder2 ??= new TextDecoder();
+      const metadataLength = new DataView(result.buffer, result.byteOffset, RESULT_HEADER_BYTES).getUint32(0, true);
+      const metadata = JSON.parse(decoder2.decode(result.subarray(RESULT_HEADER_BYTES, RESULT_HEADER_BYTES + metadataLength)));
+      if (metadata.parseError) {
+        throw new ParseError(metadata.parseError);
+      }
+      if (metadata.message) {
+        const errorCode2 = metadata.errorKind === "print" ? ErrorCode.Print : metadata.errorKind === "splitBraces" ? ErrorCode.SplitBraces : ErrorCode.Language;
+        throw new ShSyntaxError(errorCode2, metadata.message);
+      }
+      return {
+        metadata,
+        ast: result.subarray(RESULT_HEADER_BYTES + metadataLength)
+      };
+    };
+    writeOptions = ({ memory, wasmAlloc }, { keepComments = true, variant = LangVariant.LangBash, stopAt = "", recoverErrors = 0, useTabs = false, tabWidth = 2, simplify = false, indent = useTabs ? 0 : tabWidth, binaryNextLine = true, switchCaseIndent = true, spaceRedirects = true, keepPadding = false, minify = false, singleLine = false, functionNextLine = false }, printOutput) => {
+      encoder2 ??= new TextEncoder();
+      if (!supportedVariants.has(variant)) {
+        throw new InputError(`Unsupported shell variant: ${variant}`);
+      }
+      const stopAtBytes = encoder2.encode(stopAt);
+      if (stopAtBytes.byteLength > MAX_STOP_AT_BYTES) {
+        throw new InputError("stopAt must be at most 4 bytes");
+      }
+      const optionValues = [
+        printOutput,
+        keepComments,
+        variant,
+        recoverErrors,
+        0,
+        stopAtBytes.byteLength,
+        simplify,
+        indent,
+        binaryNextLine,
+        switchCaseIndent,
+        spaceRedirects,
+        keepPadding,
+        minify,
+        singleLine,
+        functionNextLine
+      ];
+      const optionsPointer = wasmAlloc(optionValues.length * Uint32Array.BYTES_PER_ELEMENT);
+      const options = new DataView(memory.buffer, optionsPointer, optionValues.length * Uint32Array.BYTES_PER_ELEMENT);
+      let optionOffset = 0;
+      for (const value of optionValues) {
+        options.setUint32(optionOffset, Number(value), true);
+        optionOffset += Uint32Array.BYTES_PER_ELEMENT;
+      }
+      new Uint8Array(memory.buffer, optionsPointer + STOP_AT_OPTION_OFFSET, MAX_STOP_AT_BYTES).set(stopAtBytes);
+      return optionsPointer;
+    };
+    invoke = (exports, textOrAst, options = {}) => {
+      const { memory, wasmAlloc, wasmFree, process: process2, printNode, resultLength } = exports;
+      const { filepath = "", print = false, originalText } = options;
+      encoder2 ??= new TextEncoder();
+      decoder2 ??= new TextDecoder();
+      if (textOrAst == null || typeof textOrAst !== "string" && (typeof textOrAst !== "object" || Array.isArray(textOrAst))) {
+        throw new InputError("expected shell source text or a syntax tree");
+      }
+      let text2;
+      let printOutput;
+      let astBytes;
+      if (typeof textOrAst === "string") {
+        text2 = textOrAst;
+        printOutput = print;
+      } else if (originalText == null) {
+        astBytes = encodeAST(textOrAst);
+        text2 = "";
+        printOutput = true;
+      } else {
+        text2 = originalText;
+        printOutput = true;
+      }
+      const textBytes = encoder2.encode(text2);
+      const optionsPointer = writeOptions(exports, options, printOutput);
+      let filePathPointer = 0;
+      let filePathLength = 0;
+      if (!astBytes) {
+        const filePath = encoder2.encode(filepath);
+        filePathLength = filePath.byteLength;
+        filePathPointer = wasmAlloc(filePathLength);
+        new Uint8Array(memory.buffer).set(filePath, filePathPointer);
+      }
+      const inputBytes = astBytes ?? textBytes;
+      const textPointer = wasmAlloc(inputBytes.byteLength);
+      new Uint8Array(memory.buffer).set(inputBytes, textPointer);
+      const resultPointer = astBytes ? printNode(textPointer, astBytes.byteLength, optionsPointer) : process2(filePathPointer, filePathLength, textPointer, textBytes.byteLength, optionsPointer);
+      if (!astBytes) {
+        wasmFree(filePathPointer);
+      }
+      wasmFree(textPointer);
+      wasmFree(optionsPointer);
+      const { metadata, ast } = readResult(memory, resultPointer, resultLength());
+      return printOutput ? metadata.text : decodeAST(ast);
+    };
+    invokeSplitBraces = ({ memory, wasmAlloc, wasmFree, splitBraces, resultLength }, word) => {
+      const bytes = encodeAST(word);
+      const start = word.start;
+      const end = word.end;
+      const nodePointer = wasmAlloc(bytes.byteLength);
+      new Uint8Array(memory.buffer).set(bytes, nodePointer);
+      const resultPointer = splitBraces(nodePointer, bytes.byteLength);
+      wasmFree(nodePointer);
+      const { metadata, ast } = readResult(memory, resultPointer, resultLength());
+      const result = decodeAST(ast);
+      result.start = start;
+      result.end = end;
+      return { word: result, changed: metadata.changed === true };
+    };
+    invokeInteractive = (exports, text2, options) => {
+      const { memory, wasmAlloc, wasmFree, interactive, resultLength } = exports;
+      const { filepath = "" } = options;
+      encoder2 ??= new TextEncoder();
+      decoder2 ??= new TextDecoder();
+      const textBytes = encoder2.encode(text2);
+      const filePathBytes = encoder2.encode(filepath);
+      const optionsPointer = writeOptions(exports, options, false);
+      const filePathPointer = wasmAlloc(filePathBytes.byteLength);
+      new Uint8Array(memory.buffer).set(filePathBytes, filePathPointer);
+      const textPointer = wasmAlloc(textBytes.byteLength);
+      new Uint8Array(memory.buffer).set(textBytes, textPointer);
+      const resultPointer = interactive(filePathPointer, filePathBytes.byteLength, textPointer, textBytes.byteLength, optionsPointer);
+      wasmFree(filePathPointer);
+      wasmFree(textPointer);
+      wasmFree(optionsPointer);
+      const { metadata, ast } = readResult(memory, resultPointer, resultLength());
+      const interactiveResult = metadata.interactive;
+      return {
+        ast: decodeAST(ast),
+        incomplete: interactiveResult.incomplete,
+        remaining: interactiveResult.remaining
+      };
+    };
+  }
+});
+
+// ../../node_modules/sh-syntax/lib/sync/processor.js
+var getProcessor;
+var init_processor = __esm({
+  "../../node_modules/sh-syntax/lib/sync/processor.js"() {
+    init_common();
+    init_internal();
+    getProcessor = (getWasm) => {
+      const source = typeof getWasm === "function" ? getWasm() : getWasm;
+      const module = source instanceof WebAssembly.Module ? source : new WebAssembly.Module(source);
+      const createRuntime = () => {
+        const go = new Go();
+        const instance = new WebAssembly.Instance(module, go.importObject);
+        const runtime2 = startGoRuntime(go, instance);
+        void runtime2.run.catch((error) => {
+          runtime2.failure = { error };
+        });
+        return runtime2;
+      };
+      let runtime = createRuntime();
+      const withRuntime = (run) => {
+        if (runtime.failure) {
+          throw runtime.failure.error;
+        }
+        if (runtime.go.exited) {
+          runtime = createRuntime();
+        }
+        return run(runtime);
+      };
+      function processor2(textOrAst, options) {
+        return withRuntime((current) => invoke(current.exports, textOrAst, options));
+      }
+      processor2.createInteractiveParser = (options = {}) => {
+        let pending = "";
+        let incomplete = false;
+        return {
+          get incomplete() {
+            return incomplete;
+          },
+          write(chunk) {
+            if (typeof chunk !== "string") {
+              throw new InputError("interactive chunks must be strings");
+            }
+            return withRuntime((current) => {
+              const result = invokeInteractive(current.exports, pending + chunk, options);
+              pending = result.remaining;
+              incomplete = result.incomplete;
+              return { ast: result.ast, incomplete, remaining: result.remaining };
+            });
+          },
+          reset() {
+            pending = "";
+            incomplete = false;
+          }
+        };
+      };
+      processor2.splitBraces = (word) => withRuntime((current) => invokeSplitBraces(current.exports, word));
+      return processor2;
+    };
+  }
+});
+
+// bundle:sh-wasm.ts
+import { readFileSync } from "node:fs";
+var wasm;
+var init_sh_wasm = __esm({
+  "bundle:sh-wasm.ts"() {
+    wasm = () => readFileSync(new URL("./main.wasm", import.meta.url));
+  }
+});
+
+// bundle:sh-syntax/sync
+var import_wasm_exec, processor;
+var init_sync = __esm({
+  "bundle:sh-syntax/sync"() {
+    init_shim();
+    import_wasm_exec = __toESM(require_wasm_exec());
+    init_processor();
+    init_sh_wasm();
+    init_common();
+    init_processor();
+    processor = getProcessor(wasm());
+  }
+});
+
+// shell-lex.ts
+var shell_lex_exports = {};
+__export(shell_lex_exports, {
+  HEREDOC_BODY: () => HEREDOC_BODY,
+  SHELLS: () => SHELLS,
+  SHELL_PRECOMMANDS: () => SHELL_PRECOMMANDS,
+  WRAPPERS: () => WRAPPERS,
+  afterWrapper: () => afterWrapper,
+  commandIndex: () => commandIndex,
+  parseCommand: () => parseCommand,
+  redirection: () => redirection,
+  splitEnvStrings: () => splitEnvStrings,
+  splitSegments: () => splitSegments,
+  splitWithDelimiters: () => splitWithDelimiters,
+  tokenizeSegment: () => tokenizeSegment,
+  trimQuotes: () => trimQuotes,
+  unquote: () => unquote,
+  walkCommands: () => walkCommands,
+  withoutDataHeredocs: () => withoutDataHeredocs,
+  wordValue: () => wordValue,
+  zshWalk: () => zshWalk
+});
+import { homedir } from "node:os";
+import { isAbsolute, resolve } from "node:path";
+function tokenizeSegment(segment) {
+  return segment.match(/(?:[^\s"'\\]+|'[^']*'|"([^"\\]|\\.)*")+/g) ?? [];
+}
+function trimQuotes(token) {
+  if (token.startsWith("'") && token.endsWith("'") || token.startsWith('"') && token.endsWith('"')) {
+    return token.slice(1, -1);
+  }
+  return token;
+}
+function splitSegments(command3) {
+  return splitWithDelimiters(command3).map(({ segment }) => segment);
+}
+function splitWithDelimiters(command3) {
+  const segments = [];
+  let current = "";
+  let quote = null;
+  for (let i = 0; i < command3.length; i += 1) {
+    const ch = command3[i];
+    if (quote) {
+      current += ch;
+      if (ch === quote && command3[i - 1] !== "\\") quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === ";" || ch === "\n") {
+      segments.push({ segment: current, delimiter: ";" });
+      current = "";
+      continue;
+    }
+    if (ch === "|") {
+      const or = command3[i + 1] === "|";
+      segments.push({ segment: current, delimiter: or ? "||" : "|" });
+      current = "";
+      if (or) i += 1;
+      continue;
+    }
+    if (ch === "&" && command3[i + 1] === "&") {
+      segments.push({ segment: current, delimiter: "&&" });
+      current = "";
+      i += 1;
+      continue;
+    }
+    current += ch;
+  }
+  segments.push({ segment: current, delimiter: "end" });
+  return segments;
+}
+function redirection(token) {
+  if (!/^(?:\d*|&)[<>]/.test(token)) return null;
+  return { target: /^(?:\d*|&)(?:<<-?|<<<|<|>>|>|>&|<&)$/.test(token) };
+}
+function optionValue(options, word) {
+  if (options.has(word)) return { option: word, value: void 0 };
+  if (word.startsWith("--")) {
+    const equals = word.indexOf("=");
+    const option = word.slice(0, equals);
+    return equals > 0 && options.has(option) ? { option, value: word.slice(equals + 1) } : null;
+  }
+  if (!word.startsWith("-")) return null;
+  const letters = word.slice(1);
+  const at = [...letters].findIndex((letter) => options.has(`-${letter}`));
+  if (at === -1) return null;
+  return {
+    option: `-${letters[at]}`,
+    value: at === letters.length - 1 ? void 0 : letters.slice(at + 1)
+  };
+}
+function splitEnvStrings(words) {
+  const split = [...words];
+  for (let i = 0; i < split.length; i += 1) {
+    if (commandName(split[i]) !== "env") continue;
+    let j = i + 1;
+    while (j < split.length && split[j].startsWith("-") && split[j] !== "--") {
+      const found = optionValue(ENV_VALUE_OPTIONS, split[j]);
+      if (found?.option !== "-S") {
+        j += found && found.value === void 0 ? 2 : 1;
+        continue;
+      }
+      const string = found.value ?? split[j + 1] ?? "";
+      split.splice(
+        j,
+        found.value === void 0 ? 2 : 1,
+        ...tokenizeSegment(string).map(trimQuotes)
+      );
+    }
+  }
+  return split;
+}
+function commandIndex(words) {
+  let options = /* @__PURE__ */ new Set();
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
+    const name = commandName(word);
+    if (COMMAND_PREFIXES.has(name)) {
+      options = PREFIX_VALUE_OPTIONS.get(name) ?? /* @__PURE__ */ new Set();
+      continue;
+    }
+    if (word.startsWith("-")) {
+      const found = optionValue(options, word);
+      if (found && found.value === void 0) i += 1;
+      continue;
+    }
+    if (word === "{" || word === "(" || word === "!") continue;
+    return i;
+  }
+  return -1;
+}
+function withoutDataHeredocs(command3) {
+  return command3.replace(
+    HEREDOC_BODY,
+    (whole, operatorLine, _quote, _delimiter, offset) => {
+      const before = command3.slice(
+        command3.lastIndexOf("\n", offset) + 1,
+        offset
+      );
+      const words = splitEnvStrings(
+        tokenizeSegment(splitSegments(before).at(-1) ?? "").map(trimQuotes)
+      );
+      const word = words[commandIndex(words)];
+      return SHELLS.has(commandName(word ?? "")) ? whole : operatorLine;
+    }
+  );
+}
+function zshWalk(text2, visit, substitutionEdge = () => {
+}) {
+  const stack = [{ kind: "top", parens: 0 }];
+  const push = (kind) => stack.push({ kind, parens: 0 });
+  for (let i = 0; i < text2.length; i += 1) {
+    const frame = stack.at(-1);
+    const ch = text2[i];
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (frame.kind === "double") {
+      if (ch === '"') stack.pop();
+      else if (text2.startsWith("$((", i)) {
+        push("arithmetic");
+        i += 2;
+      } else if (text2.startsWith("$(", i)) {
+        push("substitution");
+        substitutionEdge(i + 1);
+        i += 1;
+      } else visit(i, "double");
+      continue;
+    }
+    const wordStart = i === 0 || /[\s;|&(]/.test(text2[i - 1]);
+    if (ch === "'" || text2.startsWith("$'", i)) {
+      const open = ch === "'" ? i : i + 1;
+      let close = open + 1;
+      while (close < text2.length && text2[close] !== "'")
+        close += ch === "$" && text2[close] === "\\" ? 2 : 1;
+      i = close;
+      continue;
+    }
+    if (ch === '"') {
+      push("double");
+      continue;
+    }
+    if (wordStart && ch === "#" && (frame.kind === "top" || frame.kind === "substitution")) {
+      const end = text2.indexOf("\n", i);
+      i = end === -1 ? text2.length : end - 1;
+      continue;
+    }
+    if (text2.startsWith("$((", i)) {
+      push("arithmetic");
+      i += 2;
+      continue;
+    }
+    if (text2.startsWith("$(", i)) {
+      push("substitution");
+      substitutionEdge(i + 1);
+      i += 1;
+      continue;
+    }
+    if (frame.kind === "arithmetic" || frame.kind === "substitution") {
+      if (ch === "(") frame.parens += 1;
+      if (ch === ")") {
+        if (frame.parens > 0) frame.parens -= 1;
+        else if (frame.kind === "substitution") {
+          stack.pop();
+          substitutionEdge(i);
+          continue;
+        } else if (text2.startsWith("))", i)) {
+          stack.pop();
+          i += 1;
+          continue;
+        }
+      }
+    }
+    if (frame.kind !== "arithmetic" && wordStart && text2.startsWith("((", i)) {
+      push("arithmetic");
+      i += 1;
+      continue;
+    }
+    if (frame.kind !== "arithmetic" && wordStart && /^\[\[\s/.test(text2.slice(i, i + 3))) {
+      push("test");
+      i += 1;
+      continue;
+    }
+    if (frame.kind === "test" && text2.startsWith("]]", i)) {
+      stack.pop();
+      i += 1;
+      continue;
+    }
+    visit(
+      i,
+      frame.kind === "arithmetic" || frame.kind === "test" ? frame.kind : "unquoted"
+    );
+  }
+}
+function afterWrapper(words, i, wrappers) {
+  const name = words[i].split("/").at(-1);
+  const wrapper = wrappers.get(name);
+  if (wrapper === void 0 || name !== words[i] && !wrapper.path)
+    return null;
+  let j = i + 1;
+  for (; j < words.length; j += 1) {
+    const word = unquote(words[j]);
+    if (word === "--") {
+      j += 1;
+      break;
+    }
+    if (wrapper.long.includes(word)) continue;
+    if (word.startsWith("--")) {
+      if (!wrapper.longValues.includes(word.split("=")[0])) return null;
+      if (!word.includes("=")) j += 1;
+      continue;
+    }
+    if (!/^-./.test(word)) break;
+    for (let k = 1; k < word.length; k += 1) {
+      if (wrapper.values.includes(word[k])) {
+        if (k === word.length - 1) j += 1;
+        break;
+      }
+      if (!wrapper.flags.includes(word[k])) return null;
+    }
+  }
+  return wrapper.operands(words, j);
+}
+function unreadableCommand(command3, variant, error) {
+  const unread = { kind: "unreadable", command: command3, variant };
+  if (error instanceof ParseError)
+    return {
+      ...unread,
+      cause: "syntax",
+      message: error.pos ? `line ${error.pos.line}:${error.pos.column + 1}: ${error.text}` : error.text
+    };
+  if (error instanceof ShSyntaxError && error.code === ErrorCode.Language)
+    return {
+      ...unread,
+      cause: "syntax",
+      message: /^\d+:\d+: /.test(error.message) ? `line ${error.message}` : error.message
+    };
+  return {
+    ...unread,
+    cause: "failure",
+    message: Error.isError(error) ? `${error.name}: ${error.message}` : String(error)
+  };
+}
+function parseCommand(text2, variant) {
+  try {
+    return {
+      kind: "parsed",
+      file: parser.parse(text2, variant),
+      source: Buffer.from(text2),
+      variant
+    };
+  } catch (error) {
+    return unreadableCommand(text2, variant, error);
+  }
+}
+function paramValue(source, part, scope) {
+  const name = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})$/.exec(
+    sourceOf(source, part)
+  );
+  const key = name?.[1] ?? name?.[2];
+  if (key === void 0) return null;
+  if (scope.vars.has(key)) return scope.vars.get(key) ?? null;
+  if (key === "HOME") return homedir();
+  if (key === "PWD") return scope.cwd;
+  return null;
+}
+function wordValue(source, word, scope, quoted = false) {
+  let out = "";
+  for (const [i, part] of word.parts.entries()) {
+    let value = null;
+    if (part.type === "Lit") {
+      value = quoted ? unescapeDouble(part.value) : unescape(part.value);
+      if (!quoted && i === 0 && (value === "~" || value.startsWith("~/")))
+        value = homedir() + value.slice(1);
+      else if (!quoted && i === 0 && value.startsWith("~")) return null;
+    } else if (part.type === "SglQuoted")
+      value = part.dollar ? unescapeAnsiC(part.value) : part.value;
+    else if (part.type === "DblQuoted")
+      value = wordValue(source, part, scope, true);
+    else if (part.type === "ParamExp") value = paramValue(source, part, scope);
+    if (value === null) return null;
+    out += value;
+  }
+  return out;
+}
+function scriptText(source, word) {
+  return word.parts.map((part) => {
+    if (part.type === "Lit") return unescape(part.value);
+    if (part.type === "SglQuoted")
+      return part.dollar ? unescapeAnsiC(part.value) : part.value;
+    if (part.type === "DblQuoted")
+      return unescapeDouble(sourceOf(source, part).slice(1, -1));
+    return sourceOf(source, part);
+  }).join("");
+}
+function heredocBody(source, word) {
+  return word.parts.map((part) => part.type === "Lit" ? part.value : sourceOf(source, part)).join("");
+}
+function walkCommands(command3, variant, cwd2, visit) {
+  try {
+    return walkScript(
+      command3,
+      variant,
+      { cwd: cwd2, vars: /* @__PURE__ */ new Map() },
+      visit,
+      0,
+      false
+    );
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return unreadableCommand(command3, variant, error);
+  }
+}
+function walkScript(command3, variant, scope, visit, depth, filtered) {
+  const parsed = parseCommand(command3, variant);
+  if (parsed.kind === "unreadable") return parsed;
+  const walker = {
+    source: parsed.source,
+    variant,
+    depth,
+    visit,
+    stop: void 0,
+    movers: /* @__PURE__ */ new Set(),
+    piped: /* @__PURE__ */ new Map()
+  };
+  statements(walker, parsed.file.stmts, scope, filtered);
+  return walker.stop ?? { kind: "finished" };
+}
+function stdoutToFile(source, redirect) {
+  if (ALL_TO_FILE.has(redirect.op)) return true;
+  const fd = redirect.n?.value ?? "";
+  if (fd !== "" && fd !== "1") return false;
+  if (STDOUT_TO_FILE.has(redirect.op)) return true;
+  return redirect.op === RedirOperator.DplOut && redirect.word !== null && !/^(?:\d+|-)$/.test(sourceOf(source, redirect.word));
+}
+function statements(walker, list, scope, filtered) {
+  for (const stmt of list) statement(walker, stmt, scope, filtered);
+}
+function statement(walker, stmt, scope, filtered) {
+  if (walker.stop || stmt === null) return;
+  const stdoutFiltered = filtered || stmt.redirs.some((r) => stdoutToFile(walker.source, r));
+  for (const redirect of stmt.redirs) substitutions(walker, redirect, scope);
+  if (stmt.cmd) command(walker, stmt, scope, stdoutFiltered);
+}
+function substitutions(walker, node, scope) {
+  walk(node, (child) => {
+    if (walker.stop) return false;
+    if (child.type !== "CmdSubst" && child.type !== "ProcSubst") return;
+    statements(walker, child.stmts, inner(scope), true);
+    return false;
+  });
+}
+function command(walker, stmt, scope, filtered) {
+  const cmd = stmt.cmd;
+  if (cmd === null) return;
+  switch (cmd.type) {
+    case "CallExpr": {
+      substitutions(walker, cmd.assigns, scope);
+      substitutions(walker, cmd.args, scope);
+      if (walker.stop) return;
+      if (cmd.args.length === 0) {
+        for (const assign of cmd.assigns) assignVariable(walker, assign, scope);
+        return;
+      }
+      call(walker, stmt, cmd.args, scope, filtered);
+      return;
+    }
+    case "BinaryCmd": {
+      if (cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll) {
+        const script = literalOutput(walker, cmd.x, scope);
+        if (script !== null && cmd.y) walker.piped.set(cmd.y, script);
+        statement(walker, cmd.x, inner(scope), true);
+        statement(walker, cmd.y, inner(scope), filtered);
+      } else {
+        statement(walker, cmd.x, scope, filtered);
+        statement(walker, cmd.y, scope, filtered);
+      }
+      return;
+    }
+    case "Subshell":
+      statements(walker, cmd.stmts, inner(scope), filtered);
+      return;
+    case "Block":
+      statements(walker, cmd.stmts, scope, filtered);
+      return;
+    case "IfClause": {
+      statements(walker, cmd.cond, scope, filtered);
+      statements(walker, cmd.then, scope, filtered);
+      let next = cmd.else;
+      while (next) {
+        statements(walker, next.cond, scope, filtered);
+        statements(walker, next.then, scope, filtered);
+        next = next.else;
+      }
+      return;
+    }
+    case "WhileClause":
+      statements(walker, cmd.cond, scope, filtered);
+      statements(walker, cmd.do, scope, filtered);
+      return;
+    case "ForClause":
+      substitutions(walker, cmd.loop, scope);
+      statements(walker, cmd.do, scope, filtered);
+      return;
+    case "RepeatClause":
+      substitutions(walker, cmd.count, scope);
+      statements(walker, cmd.do, scope, filtered);
+      return;
+    case "CaseClause":
+      substitutions(walker, cmd.word, scope);
+      for (const item of cmd.items) {
+        substitutions(walker, item.patterns, scope);
+        statements(walker, item.stmts, scope, filtered);
+      }
+      return;
+    case "TryClause":
+      if (cmd.try) statements(walker, cmd.try.stmts, scope, filtered);
+      if (cmd.always) statements(walker, cmd.always.stmts, scope, filtered);
+      return;
+    case "TimeClause":
+    case "CoprocClause":
+      statement(walker, cmd.stmt, scope, filtered);
+      return;
+    case "FuncDecl":
+      if (changesFolder(walker, cmd.body)) {
+        for (const name of [cmd.name, ...cmd.names])
+          if (name) walker.movers.add(name.value);
+      }
+      statement(walker, cmd.body, inner(scope), filtered);
+      return;
+    case "DeclClause":
+      substitutions(walker, cmd.args, scope);
+      for (const assign of cmd.args)
+        if (!assign.naked) assignVariable(walker, assign, scope);
+      return;
+    case "TestClause":
+    case "ArithmCmd":
+    case "LetClause":
+    case "TestDecl":
+      substitutions(walker, cmd, scope);
+      return;
+  }
+}
+function assignVariable(walker, assign, scope) {
+  if (assign.name === null) return;
+  scope.vars.set(
+    assign.name.value,
+    assign.array === null ? assign.value ? wordValue(walker.source, assign.value, scope) : "" : null
+  );
+}
+function program(source, args, scope, wrappers = WRAPPERS) {
+  const words = args.map((node) => ({
+    node,
+    text: wordValue(source, node, scope) ?? sourceOf(source, node)
+  }));
+  const texts = words.map((word) => word.text);
+  let at = 0;
+  for (; ; ) {
+    const next = at < texts.length ? afterWrapper(texts, at, wrappers) : null;
+    if (next === null) return words.slice(at);
+    at = next;
+  }
+}
+function call(walker, stmt, args, scope, filtered) {
+  const words = program(walker.source, args, scope);
+  const value = walker.visit({
+    words,
+    cwd: scope.cwd,
+    vars: scope.vars,
+    filtered,
+    variant: walker.variant,
+    depth: walker.depth,
+    stmt,
+    source: walker.source
+  });
+  if (value !== void 0) {
+    walker.stop = { kind: "stopped", value };
+    return;
+  }
+  const builtin = program(walker.source, args, scope, SHELL_PRECOMMANDS);
+  const name = builtin[0]?.text ?? "";
+  if (name === "cd") changeFolder(walker, builtin, scope);
+  else if (FOLDER_STACK.has(name) || walker.movers.has(name)) scope.cwd = null;
+  nestedShell(walker, stmt, words, scope, filtered);
+}
+function changesFolder(walker, body) {
+  let changes = false;
+  walk(body, (child) => {
+    if (changes) return false;
+    if (child.type !== "CallExpr") return;
+    const name = program(walker.source, child.args, { cwd: null, vars: /* @__PURE__ */ new Map() })[0]?.text ?? "";
+    changes = name === "cd" || FOLDER_STACK.has(name) || walker.movers.has(name);
+    return;
+  });
+  return changes;
+}
+function changeFolder(walker, words, scope) {
+  const target = words.slice(1).find((word) => word.text !== "--" && !/^-[qsLP]+$/.test(word.text));
+  const folder = target ? wordValue(walker.source, target.node, scope) : homedir();
+  if (folder === null || folder === "-") scope.cwd = null;
+  else if (isAbsolute(folder)) scope.cwd = resolve(folder);
+  else scope.cwd = scope.cwd === null ? null : resolve(scope.cwd, folder);
+}
+function literalOutput(walker, stmt, scope) {
+  if (stmt?.cmd?.type !== "CallExpr") return null;
+  const [name, ...operands] = program(walker.source, stmt.cmd.args, scope);
+  if (name?.text === "cat")
+    return operands.length === 0 ? stdinScript(walker.source, stmt) : null;
+  const values2 = operands.map(
+    (word) => wordValue(walker.source, word.node, scope)
+  );
+  if (!values2.every((value) => value !== null)) return null;
+  if (name?.text === "echo")
+    return values2.some((value) => value.startsWith("-")) ? null : `${values2.join(" ")}
+`;
+  if (name?.text !== "printf") return null;
+  const [format, ...rest] = values2;
+  if (format === "%s") return rest.join("");
+  if (format === String.raw`%s\n`)
+    return rest.map((value) => `${value}
+`).join("");
+  return format !== void 0 && rest.length === 0 && !format.includes("%") ? unescapeAnsiC(format) : null;
+}
+function stdinScript(source, stmt) {
+  for (const redirect of stmt.redirs) {
+    if ((redirect.op === RedirOperator.Hdoc || redirect.op === RedirOperator.DashHdoc) && redirect.hdoc)
+      return heredocBody(source, redirect.hdoc);
+    if (redirect.op === RedirOperator.WordHdoc && redirect.word)
+      return scriptText(source, redirect.word);
+  }
+  return null;
+}
+function nestedShell(walker, stmt, words, scope, filtered) {
+  const variant = SHELL_LANGUAGES.get(words[0]?.text.split("/").at(-1) ?? "");
+  if (walker.depth >= NESTED_DEPTH || variant === void 0) return;
+  const nested = (script2) => {
+    const result = walkScript(
+      script2,
+      variant,
+      { cwd: scope.cwd, vars: /* @__PURE__ */ new Map() },
+      walker.visit,
+      walker.depth + 1,
+      filtered
+    );
+    if (result.kind !== "finished") walker.stop = result;
+  };
+  let runsString = false;
+  let readsStdin = false;
+  let pipefail = false;
+  let operand;
+  for (let i = 1; i < words.length; i += 1) {
+    const text2 = words[i].text;
+    if (text2 === "--" || text2 === "-") {
+      operand = words[i + 1];
+      break;
+    }
+    if (SHELL_VALUE_OPTIONS.has(text2)) {
+      i += 1;
+      continue;
+    }
+    if (LONG_OPTION.test(text2)) continue;
+    if (/^[-+][A-Za-z]+$/.test(text2)) {
+      if (text2.startsWith("-") && text2.includes("c")) runsString = true;
+      if (text2.startsWith("-") && text2.includes("s")) readsStdin = true;
+      const names = words.slice(i + 1, i + 1 + (text2.match(/[oO]/g)?.length ?? 0)).map((word) => word.text);
+      if (text2.startsWith("-") && names.includes("pipefail")) pipefail = true;
+      i += names.length;
+      continue;
+    }
+    operand = words[i];
+    break;
+  }
+  if (runsString) {
+    if (operand === void 0) return;
+    const script2 = scriptText(walker.source, operand.node);
+    nested(pipefail ? `set -o pipefail
+${script2}` : script2);
+    return;
+  }
+  if (operand !== void 0 && !readsStdin) return;
+  const script = stdinScript(walker.source, stmt) ?? walker.piped.get(stmt) ?? null;
+  if (script !== null) nested(script);
+}
+var COMMAND_PREFIXES, HEREDOC_BODY, SHELLS, ENV_VALUE_OPTIONS, PREFIX_VALUE_OPTIONS, commandName, unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, timeout, WRAPPERS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, FOLDER_STACK, SHELL_VALUE_OPTIONS, LONG_OPTION;
+var init_shell_lex = __esm({
+  "shell-lex.ts"() {
+    "use strict";
+    init_sync();
+    init_sh_wasm();
+    COMMAND_PREFIXES = /* @__PURE__ */ new Set([
+      "command",
+      "exec",
+      "sudo",
+      "env",
+      "time",
+      "nice",
+      "nohup",
+      "builtin",
+      "xargs",
+      "do",
+      "then",
+      "else",
+      "elif",
+      "if",
+      "while",
+      "until"
+    ]);
+    HEREDOC_BODY = /(<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/g;
+    SHELLS = /* @__PURE__ */ new Set([
+      "bash",
+      "sh",
+      "zsh",
+      "dash",
+      "ksh",
+      "fish",
+      "ssh"
+    ]);
+    ENV_VALUE_OPTIONS = /* @__PURE__ */ new Set(["-C", "-P", "-S", "-u"]);
+    PREFIX_VALUE_OPTIONS = /* @__PURE__ */ new Map([
+      ["env", ENV_VALUE_OPTIONS],
+      [
+        "sudo",
+        /* @__PURE__ */ new Set([
+          "-C",
+          "-D",
+          "-g",
+          "-h",
+          "-p",
+          "-R",
+          "-T",
+          "-U",
+          "-u",
+          "--close-from",
+          "--chdir",
+          "--group",
+          "--host",
+          "--prompt",
+          "--chroot",
+          "--command-timeout",
+          "--other-user",
+          "--user"
+        ])
+      ],
+      ["nice", /* @__PURE__ */ new Set(["-n"])],
+      ["time", /* @__PURE__ */ new Set(["-o"])],
+      ["xargs", /* @__PURE__ */ new Set(["-E", "-I", "-J", "-L", "-n", "-P", "-R", "-S", "-s"])],
+      ["exec", /* @__PURE__ */ new Set(["-a"])]
+    ]);
+    commandName = (word) => word.split("/").pop() ?? word;
+    unquote = (word) => word.replace(/^(['"])(.*)\1$/s, "$2");
+    noOperands = (_words, i) => i;
+    assignments = (pattern) => (words, i) => {
+      let j = i;
+      while (j < words.length && pattern.test(unquote(words[j]))) j += 1;
+      return j;
+    };
+    DURATION = /^(?:\d+(?:\.\d+)?[smhd]?|\$\{?[A-Za-z_]\w*\}?)$/;
+    duration = (words, i) => i < words.length && DURATION.test(unquote(words[i])) ? i + 1 : null;
+    plain = (path) => ({
+      flags: "",
+      values: "",
+      long: [],
+      longValues: [],
+      operands: noOperands,
+      path
+    });
+    PRECOMMANDS = [
+      [
+        "command",
+        {
+          flags: "p",
+          values: "",
+          long: [],
+          longValues: [],
+          operands: noOperands,
+          path: false
+        }
+      ],
+      ["builtin", plain(false)],
+      ["noglob", plain(false)],
+      ["nocorrect", plain(false)]
+    ];
+    SHELL_PRECOMMANDS = new Map([
+      ...PRECOMMANDS,
+      ["time", plain(false)]
+    ]);
+    timeout = {
+      flags: "fpv",
+      values: "ks",
+      long: ["--foreground", "--preserve-status", "--verbose"],
+      longValues: ["--kill-after", "--signal"],
+      operands: duration,
+      path: true
+    };
+    WRAPPERS = new Map([
+      ...PRECOMMANDS,
+      [
+        "exec",
+        {
+          flags: "cl",
+          values: "a",
+          long: [],
+          longValues: [],
+          operands: noOperands,
+          path: false
+        }
+      ],
+      // The zsh keyword, and /usr/bin/time with its options.
+      [
+        "time",
+        {
+          flags: "alhp",
+          values: "o",
+          long: [],
+          longValues: [],
+          operands: noOperands,
+          path: true
+        }
+      ],
+      ["timeout", timeout],
+      ["gtimeout", timeout],
+      [
+        "nice",
+        {
+          flags: "",
+          values: "n",
+          long: [],
+          longValues: [],
+          operands: noOperands,
+          path: true
+        }
+      ],
+      [
+        "env",
+        {
+          flags: "iv",
+          values: "u",
+          long: ["-", "--ignore-environment"],
+          longValues: ["--unset"],
+          operands: assignments(/^[^=]+=/),
+          path: true
+        }
+      ],
+      [
+        "caffeinate",
+        {
+          flags: "dimsu",
+          values: "tw",
+          long: [],
+          longValues: [],
+          operands: noOperands,
+          path: true
+        }
+      ],
+      ["nohup", plain(true)],
+      [
+        "sudo",
+        {
+          flags: "AbEHiknPSs",
+          values: "CghpRTUu",
+          long: [],
+          longValues: [],
+          operands: assignments(/^[A-Za-z_]\w*=/),
+          path: true
+        }
+      ]
+    ]);
+    LANGUAGES = {
+      bash: LangVariant.LangBash,
+      sh: LangVariant.LangPOSIX,
+      zsh: LangVariant.LangZsh,
+      ksh: LangVariant.LangMirBSDKorn
+    };
+    startRuntime = () => getProcessor(wasm());
+    ShellParser = class {
+      // The runtime of the next parse: the one the last parse ran on, or a new one.
+      #next = () => processor;
+      parse(text2, variant) {
+        const processor2 = this.#next();
+        this.#next = () => processor2;
+        try {
+          return processor2(text2, { variant: LANGUAGES[variant] });
+        } catch (error) {
+          if (!(error instanceof ParseError || error instanceof ShSyntaxError))
+            this.#next = startRuntime;
+          throw error;
+        }
+      }
+    };
+    parser = new ShellParser();
+    sourceOf = (source, node) => source.subarray(node.start, node.end).toString();
+    inner = (scope) => ({
+      cwd: scope.cwd,
+      vars: new Map(scope.vars)
+    });
+    unescape = (text2) => text2.replaceAll(/\\(.)/gs, (_, ch) => ch === "\n" ? "" : ch);
+    unescapeDouble = (text2) => text2.replaceAll(/\\([$`"\\\n])/g, (_, ch) => ch === "\n" ? "" : ch);
+    ANSI_C = {
+      a: "\x07",
+      b: "\b",
+      e: "\x1B",
+      E: "\x1B",
+      f: "\f",
+      n: "\n",
+      r: "\r",
+      t: "	",
+      v: "\v",
+      "\\": "\\",
+      "'": "'",
+      '"': '"',
+      "?": "?"
+    };
+    ANSI_C_ESCAPE = /\\(?:([0-7]{1,3})|x([\dA-Fa-f]{1,2})|u([\dA-Fa-f]{1,4})|U([\dA-Fa-f]{1,8})|c(.)|(.))/gs;
+    unescapeAnsiC = (text2) => text2.replaceAll(
+      ANSI_C_ESCAPE,
+      (escape, octal, hex, u4, u8, control, other) => {
+        if (octal !== void 0)
+          return String.fromCharCode(Number.parseInt(octal, 8) & 255);
+        if (hex !== void 0)
+          return String.fromCharCode(Number.parseInt(hex, 16));
+        const point = u4 ?? u8;
+        if (point !== void 0) {
+          const code = Number.parseInt(point, 16);
+          return code <= 1114111 ? String.fromCodePoint(code) : escape;
+        }
+        if (control !== void 0)
+          return control === "?" ? "\x7F" : String.fromCharCode(control.charCodeAt(0) & 31);
+        return ANSI_C[other ?? ""] ?? escape;
+      }
+    ).split("\0")[0];
+    NESTED_DEPTH = 4;
+    SHELL_LANGUAGES = /* @__PURE__ */ new Map([
+      ["bash", "bash"],
+      ["sh", "sh"],
+      ["dash", "sh"],
+      ["ash", "sh"],
+      ["zsh", "zsh"],
+      ["ksh", "ksh"],
+      ["mksh", "ksh"]
+    ]);
+    STDOUT_TO_FILE = /* @__PURE__ */ new Set([
+      RedirOperator.RdrOut,
+      RedirOperator.AppOut,
+      RedirOperator.RdrClob,
+      RedirOperator.AppClob
+    ]);
+    ALL_TO_FILE = /* @__PURE__ */ new Set([
+      RedirOperator.RdrAll,
+      RedirOperator.RdrAllClob,
+      RedirOperator.AppAll,
+      RedirOperator.AppAllClob
+    ]);
+    FOLDER_STACK = /* @__PURE__ */ new Set(["pushd", "popd"]);
+    SHELL_VALUE_OPTIONS = /* @__PURE__ */ new Set(["--rcfile", "--init-file", "--emulate"]);
+    LONG_OPTION = /^(?:--|\+-)[A-Za-z][\w-]*$/;
+  }
+});
+
+// shell-traps.ts
+var shell_traps_exports = {};
+__export(shell_traps_exports, {
+  shellTrap: () => shellTrap
+});
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir as homedir2, tmpdir } from "node:os";
+import { dirname, isAbsolute as isAbsolute2, join, resolve as resolve2 } from "node:path";
+function modifiedVariable(command3) {
+  const text2 = command3.replace(
+    /<<-?\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g,
+    ""
+  );
+  const first = {};
+  zshWalk(text2, (i) => {
+    if (first.found || text2[i] !== "$") return;
+    const match = text2.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]):([A-Za-z]\S*)/);
+    const modifier2 = match?.[2]?.match(ZSH_MODIFIER)?.[0];
+    if (match && modifier2)
+      first.found = {
+        name: match[1],
+        suffix: match[2].match(/^[A-Za-z][\w.-]*/)?.[0] ?? match[2],
+        modifier: modifier2
+      };
+  });
+  if (!first.found) return null;
+  const { name, suffix, modifier } = first.found;
+  return `Blocked: zsh reads \`$${name}:${suffix}\` as \`$${name}\` with the \`:${modifier}\` modifier, so the value changes before the command runs. Write \`\${${name}}:${suffix}\`.`;
+}
+function reservedAssignmentName(command3) {
+  const reserved = (name) => name && ZSH_RESERVED.has(name) ? name : null;
+  for (const segment of splitSegments(command3.replace(HEREDOC_BODY, "$1"))) {
+    const raw = tokenizeSegment(segment);
+    let i = 0;
+    while (i < raw.length && (/^(?:if|then|else|elif|do|while|until|time|!|\{|\()$/.test(raw[i]) || /^[A-Za-z_]\w*\(\)$/.test(raw[i])))
+      i += 1;
+    for (; i < raw.length; i += 1) {
+      const name = raw[i].match(/^([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?=/)?.[1];
+      if (!name) break;
+      if (reserved(name)) return name;
+    }
+    const [word, ...rest] = raw.slice(i);
+    if (word === void 0) continue;
+    if (DECLARATIONS.has(word)) {
+      for (const token of rest) {
+        const hit = reserved(token.match(/^([A-Za-z_]\w*)(?:=|$)/)?.[1]);
+        if (hit) return hit;
+      }
+      continue;
+    }
+    if (word === "for" || word === "select") {
+      const hit = reserved(rest[0]);
+      if (hit) return hit;
+      continue;
+    }
+    if (word !== "read") continue;
+    for (let j = 0; j < rest.length; j += 1) {
+      const token = rest[j];
+      if (redirection(token)) break;
+      if (token === "-d" || token === "-u") {
+        j += 1;
+        continue;
+      }
+      if (token.startsWith("-")) continue;
+      const hit = reserved(token.split("?")[0]);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+function reservedAssignment(command3) {
+  const name = reservedAssignmentName(command3);
+  if (!name) return null;
+  return name === "status" ? "Blocked: zsh keeps `status` for the last exit code and makes it read-only, so this assignment fails. Use another name, such as `run_state`." : "Blocked: zsh ties `path` to PATH, so this assignment replaces PATH and the commands after it are not found. Use another name, such as `file_path`.";
+}
+function parseHeredocs(command3) {
+  let text2 = command3;
+  const bodies = [];
+  if (!text2.includes("<<")) return { text: text2, bodies };
+  let from = 0;
+  for (; ; ) {
+    let operatorAt = -1;
+    zshWalk(text2, (i, context) => {
+      if (operatorAt !== -1 || i < from || context !== "unquoted" || text2[i] !== "<")
+        return;
+      if (text2[i + 1] !== "<" || text2[i + 2] === "<" || text2[i - 1] === "<")
+        return;
+      if (HEREDOC_OPERATOR.test(text2.slice(i, i + 200))) operatorAt = i;
+    });
+    if (operatorAt === -1) return { text: text2, bodies };
+    const match = text2.slice(operatorAt, operatorAt + 200).match(HEREDOC_OPERATOR);
+    const delimiter = match[1] ?? match[2] ?? match[3] ?? match[4];
+    const stripsTabs = match[0].startsWith("<<-");
+    const lineEnd = text2.indexOf("\n", operatorAt);
+    from = operatorAt + match[0].length;
+    if (lineEnd === -1) continue;
+    let cursor = lineEnd + 1;
+    let close = -1;
+    let closeEnd = text2.length;
+    while (cursor <= text2.length) {
+      let end = text2.indexOf("\n", cursor);
+      if (end === -1) end = text2.length;
+      const line = text2.slice(cursor, end);
+      if ((stripsTabs ? line.replace(/^\t+/, "") : line) === delimiter) {
+        close = cursor;
+        closeEnd = end;
+        break;
+      }
+      if (end === text2.length) break;
+      cursor = end + 1;
+    }
+    bodies.push({
+      quoted: match[4] === void 0,
+      body: text2.slice(lineEnd + 1, close === -1 ? text2.length : close)
+    });
+    text2 = text2.slice(0, lineEnd) + text2.slice(closeEnd);
+  }
+}
+function contexts(text2) {
+  const at = new Array(text2.length);
+  const edges = /* @__PURE__ */ new Set();
+  zshWalk(
+    text2,
+    (i, context) => {
+      at[i] = context;
+    },
+    (i) => edges.add(i)
+  );
+  return { at, edges };
+}
+function backtick(command3) {
+  const { text: text2, bodies } = parseHeredocs(command3);
+  for (const { quoted, body } of bodies) {
+    if (!quoted && /(^|[^\\])(\\\\)*`/.test(body))
+      return "Blocked: in an unquoted heredoc (<<EOF) zsh runs each `...` as a command before cat or the program reads the text. Quote the delimiter: <<'EOF'. If you do need a value in the text, use $( ) and escape every backtick as \\`.";
+  }
+  if (!text2.includes("`")) return null;
+  let hit = false;
+  zshWalk(text2, (i, context) => {
+    if (context === "double" && text2[i] === "`") hit = true;
+  });
+  return hit ? "Blocked: inside double quotes zsh runs each `...` as a command, and the text then holds its output. For text with code spans, use single quotes, or D=$(cat <<'EOF' on one line, the text, then EOF and ) on their own lines. If you meant to run it, use \"$( )\"." : null;
+}
+function pipestatus(command3, dialect) {
+  const { name, reason } = OTHER_PIPESTATUS[dialect];
+  if (!command3.includes(name)) return null;
+  const { text: text2, bodies } = parseHeredocs(command3);
+  if (bodies.some(
+    ({ quoted, body }) => !quoted && new RegExp(String.raw`(^|[^\\])\$(\{#?)?${name}\b`).test(body)
+  ))
+    return reason;
+  const { at } = contexts(text2);
+  for (const match of text2.matchAll(
+    new RegExp(String.raw`\$(?:\{#?)?${name}\b`, "g")
+  )) {
+    if (at[match.index] !== void 0) return reason;
+  }
+  return null;
+}
+function sedAt(words) {
+  const name = words[0]?.text.split("/").at(-1);
+  if (name === "xargs" || name === "fd") return words.findIndex(isSed);
+  if (name === "find") {
+    const run = words.findIndex((word) => FIND_RUNS.has(word.text));
+    return run === -1 ? -1 : words.findIndex((word, i) => i > run && isSed(word));
+  }
+  return words[0] !== void 0 && isSed(words[0]) ? 0 : -1;
+}
+function sedInPlace(call2) {
+  const at = sedAt(call2.words);
+  if (at === -1) return void 0;
+  for (let k = at + 1; k < call2.words.length; k += 1) {
+    const word = call2.words[k].text;
+    if (word === "-e" || word === "-f") {
+      k += 1;
+      continue;
+    }
+    if (word.startsWith("--in-place")) return SED_IN_PLACE;
+    if (!word.startsWith("-")) return void 0;
+    if (/^-[A-Za-dg-z]*i$/.test(word)) return SED_IN_PLACE;
+  }
+  return void 0;
+}
+function optionSetBefore(text2, { at }, i, option) {
+  for (const match of text2.slice(0, i).matchAll(/(?:^|[\s;|&(])(setopt|unsetopt|emulate)\b([^;|&\n]*)/g)) {
+    if (at[match.index + match[0].indexOf(match[1])] !== "unquoted") continue;
+    if (match[1] === "emulate") return true;
+    const words = match[2].toLowerCase().replaceAll("_", "").split(/\s+/).filter(Boolean);
+    if (words.includes(match[1] === "setopt" ? option : `no${option}`))
+      return true;
+  }
+  return false;
+}
+function bareQualifier(command3) {
+  if (!command3.includes("(")) return null;
+  const { text: text2 } = parseHeredocs(command3);
+  const ctx = contexts(text2);
+  const isBreak = (j) => ctx.at[j] === "unquoted" && /[\s;|&()<>]/.test(text2[j]);
+  const remedy = "the word matches nothing, and a loop runs once on the literal pattern. Use find <dir> -maxdepth 1, or ls -A <dir> | while read -r n.";
+  for (let i = 1; i < text2.length; i += 1) {
+    if (text2[i] !== "(" || ctx.at[i] !== "unquoted") continue;
+    if (isBreak(i - 1) || ctx.at[i - 1] === void 0) continue;
+    let start = i;
+    while (start > 0 && !isBreak(start - 1) && !(ctx.edges.has(start - 1) && text2[start - 1] === "("))
+      start -= 1;
+    const prefix = text2.slice(start, i);
+    let globbed = false;
+    for (let j = start; j < i; j += 1)
+      if (ctx.at[j] === "unquoted" && /[*?\]]/.test(text2[j])) globbed = true;
+    if (!globbed || /^[A-Za-z_][\w]*(\[.*\])?\+?=/.test(prefix)) continue;
+    const close = text2.indexOf(")", i);
+    if (close === -1) continue;
+    if (close + 1 < text2.length && !/[\s;|&)<>]/.test(text2[close + 1]))
+      continue;
+    const qualifier = text2.slice(i + 1, close);
+    if (qualifier.startsWith("#q")) {
+      if (optionSetBefore(text2, ctx, i, "extendedglob")) continue;
+      return `Blocked: \`${prefix}(${qualifier})\` needs extendedglob, which is off here, so ${remedy}`;
+    }
+    if (!QUALIFIER.test(qualifier) || optionSetBefore(text2, ctx, i, "bareglobqual"))
+      continue;
+    return `Blocked: the Bash tool's zsh runs with NO_BARE_GLOB_QUAL, so \`(${qualifier})\` in \`${prefix}(${qualifier})\` is not a glob qualifier: ${remedy}`;
+  }
+  return null;
+}
+function openPositions(text2, ...kinds) {
+  const open = /* @__PURE__ */ new Set();
+  zshWalk(text2, (i, context) => {
+    if (kinds.includes(context)) open.add(i);
+  });
+  return open;
+}
+function onlyWrappers(words, from, wrappers) {
+  let i = from;
+  while (i !== null && i < words.length) i = afterWrapper(words, i, wrappers);
+  return i === words.length;
+}
+function commandStarts(text2, name, wrappers) {
+  const { at, edges } = contexts(text2);
+  const open = (i) => at[i] === "unquoted" || at[i] === "test";
+  const starts = (i) => open(i) && /[;&|(\n`]/.test(text2[i]) || edges.has(i) && text2[i] === "(";
+  const positions = [];
+  for (const match of text2.matchAll(
+    new RegExp(`(?<![\\w./=-])${name}(?![\\w./-])`, "g")
+  )) {
+    if (!open(match.index)) continue;
+    let start = match.index;
+    while (start > 0 && !starts(start - 1)) start -= 1;
+    const words = shellWords(text2.slice(start, match.index));
+    for (let k = Math.max(0, words.length - WRAPPER_WORDS); k <= words.length; k += 1) {
+      const after = k === 0 || KEYWORDS.has(words[k - 1]) || /^[A-Za-z_]\w*=/.test(words[k - 1]);
+      if (after && onlyWrappers(words, k, wrappers)) {
+        positions.push(match.index);
+        break;
+      }
+    }
+  }
+  return positions;
+}
+function simpleCommand(text2, at) {
+  const open = openPositions(text2, "unquoted");
+  let depth = 0;
+  for (let i = at; i < text2.length; i += 1) {
+    const ch = text2[i];
+    if (text2.startsWith("$(", i)) {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "(") {
+      if (open.has(i)) depth += 1;
+      continue;
+    }
+    if (ch === ")") {
+      if (depth === 0 && open.has(i)) return text2.slice(at, i);
+      if (depth > 0) depth -= 1;
+      continue;
+    }
+    if (depth > 0 || !open.has(i)) continue;
+    if (";|\n`".includes(ch)) return text2.slice(at, i);
+    if (ch === "&" && text2[i - 1] !== ">" && text2[i + 1] !== ">")
+      return text2.slice(at, i);
+  }
+  return text2.slice(at);
+}
+function loopSpans(text2) {
+  const open = openPositions(text2, "unquoted", "test");
+  const spans = [];
+  const stack = [];
+  for (const match of text2.matchAll(
+    /(?<![\w./=-])(while|until|for|repeat|done)(?![\w./=-])/g
+  )) {
+    if (!open.has(match.index)) continue;
+    const before = text2.slice(0, match.index).replace(/[ \t]+$/, "");
+    if (before !== "" && !/[;&|(\n`{]$/.test(before) && !/(?:^|\s)(do|then|else|!)$/.test(before))
+      continue;
+    if (match[1] === "done") {
+      const opened = stack.pop();
+      if (opened)
+        spans.push({
+          keyword: opened.keyword,
+          start: opened.at,
+          end: match.index
+        });
+    } else stack.push({ keyword: match[1], at: match.index });
+  }
+  for (const { keyword, at } of stack)
+    spans.push({ keyword, start: at, end: text2.length });
+  return spans;
+}
+function pgrepCall(simple) {
+  const words = shellWords(simple).slice(1);
+  let flags = "";
+  let pattern;
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    if (/^\d?>|^</.test(word)) {
+      if (/^\d?>&?$|^<$/.test(word)) i += 1;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 1 && pattern === void 0) {
+      flags += word.slice(1);
+      if (PGREP_VALUE_FLAGS.has(word)) i += 1;
+      continue;
+    }
+    pattern ??= word;
+  }
+  return { flags, pattern };
+}
+function pgrepWatcher(command3) {
+  const text2 = withoutDataHeredocs(command3);
+  if (!text2.includes("pgrep")) return null;
+  const spans = waitLoops(text2);
+  if (spans.length === 0) return null;
+  for (const at of commandPositions(text2, "pgrep")) {
+    const { flags, pattern } = pgrepCall(simpleCommand(text2, at));
+    if (!flags.includes("f") || pattern === void 0) continue;
+    if (!spans.some(({ start, end }) => at > start && at < end)) continue;
+    let source = unquote(pattern);
+    const variable2 = source.match(/^\$\{?([A-Za-z_]\w*)\}?$/);
+    if (variable2) {
+      const assigned = text2.match(
+        new RegExp(
+          `(?:^|[\\s;&])${variable2[1]}=(?:"([^"]*)"|'([^']*)'|(\\S+))`
+        )
+      );
+      if (!assigned) continue;
+      source = assigned[1] ?? assigned[2] ?? assigned[3];
+    }
+    let matcher;
+    try {
+      matcher = new RegExp(source);
+    } catch {
+      continue;
+    }
+    if (matcher.test(command3))
+      return "Blocked: this loop waits on a `pgrep -f` pattern that matches its own text, so a second such shell keeps it alive for ever. Wait on the PID (`while kill -0 <pid> 2>/dev/null; do sleep 5; done`), or with no PID bracket one letter: `pgrep -f '[n]x run a:test'`.";
+  }
+  return null;
+}
+function killTimeoutIn(words) {
+  const at = words.findIndex(
+    (word) => /^g?timeout$/.test(word.split("/").at(-1) ?? "")
+  );
+  if (at < 0) return false;
+  for (let i = at + 1; i < words.length && words[i].startsWith("-"); i += 1) {
+    const word = words[i];
+    if (word === "-s" || word === "--signal") {
+      if (KILL_SIGNAL.test(words[i + 1] ?? "")) return true;
+      i += 1;
+    } else if (word.startsWith("--signal="))
+      return KILL_SIGNAL.test(word.slice("--signal=".length));
+    else if (word.startsWith("-s") && KILL_SIGNAL.test(word.slice(2)))
+      return true;
+    else if (word === "-k" || word === "--kill-after") i += 1;
+  }
+  return false;
+}
+function nxStarts(text2) {
+  const throughLaunchers = NX_LAUNCHERS.flatMap(
+    (launcher) => commandPositions(text2, launcher).filter((at) => {
+      const firstArgument = shellWords(simpleCommand(text2, at)).slice(1).map(unquote).find((word) => !word.startsWith("-"));
+      return firstArgument === "nx";
+    })
+  );
+  return [...commandPositions(text2, "nx"), ...throughLaunchers];
+}
+function killTimeoutAroundRunner(command3) {
+  const text2 = withoutDataHeredocs(command3);
+  if (!text2.includes("timeout")) return null;
+  for (const at of nxStarts(text2)) {
+    let start = at;
+    while (start > 0 && !/[;&|(\n`]/.test(text2[start - 1])) start -= 1;
+    const words = shellWords(text2.slice(start, at)).map(unquote);
+    if (killTimeoutIn(words)) return KILL_TIMEOUT;
+  }
+  return null;
+}
+function killProbe(words) {
+  const [first, second] = words.slice(1).map(unquote);
+  return first === "-0" || first === "-s" && second === "0";
+}
+function selectsByPattern(source) {
+  for (const match of source.matchAll(/(?<![\w./-])pgrep\s+([^|;&)]*)/g)) {
+    if (/\$['"]?\s*$/.test(match[1])) continue;
+    if (/(^|\s)-[a-zA-Z]*f/.test(match[1]) || !/(^|\s)-[a-zA-Z]*[Px]/.test(match[1]))
+      return true;
+  }
+  const ps = source.match(/(?<![\w./-])ps\b([^|;&)]*)\|[^;&)]*\bgrep\b/);
+  return ps !== null && !/(^|\s)-p\b/.test(ps[1]);
+}
+function substitutionAt(text2, open) {
+  if (text2[open] === "`") {
+    const end = text2.indexOf("`", open + 1);
+    return text2.slice(open + 1, end < 0 ? text2.length : end);
+  }
+  let depth = 1;
+  let quote = null;
+  for (let i = open + 2; i < text2.length; i += 1) {
+    const ch = text2[i];
+    if (quote) {
+      if (ch === quote && text2[i - 1] !== "\\") quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return text2.slice(open + 2, i);
+    }
+  }
+  return text2.slice(open + 2);
+}
+function killByPattern(command3) {
+  const text2 = withoutDataHeredocs(command3);
+  if (!text2.includes("kill")) return null;
+  for (const at of commandPositions(text2, "kill")) {
+    const words = shellWords(simpleCommand(text2, at));
+    if (killProbe(words)) continue;
+    const args = words.slice(1).join(" ");
+    if (/\$\(|`/.test(args) && selectsByPattern(args)) return KILL_BY_PATTERN;
+    for (const variable2 of args.matchAll(/\$\{?([A-Za-z_]\w*)\}?/g)) {
+      const name = variable2[1];
+      const assigned = new RegExp(`(?:^|[\\s;&(])${name}=("?)(\\$\\(|\`)`).exec(
+        text2
+      );
+      if (assigned && selectsByPattern(
+        substitutionAt(
+          text2,
+          assigned.index + assigned[0].length - assigned[2].length
+        )
+      ))
+        return KILL_BY_PATTERN;
+      const loop = text2.match(
+        new RegExp(`(?:^|[\\s;&(])for\\s+${name}\\s+in\\s+([^;\\n]*)`)
+      );
+      if (loop && selectsByPattern(loop[1])) return KILL_BY_PATTERN;
+      const piped = text2.match(
+        new RegExp(`([^\\n;]*)\\|\\s*while\\s+read\\s+(?:-r\\s+)?${name}\\b`)
+      );
+      if (piped && selectsByPattern(piped[1])) return KILL_BY_PATTERN;
+    }
+  }
+  for (const at of commandPositions(text2, "xargs")) {
+    const words = shellWords(simpleCommand(text2, at));
+    const killIndex = words.findIndex((word) => unquote(word) === "kill");
+    if (killIndex < 0 || killProbe(words.slice(killIndex))) continue;
+    const before = text2.slice(Math.max(text2.lastIndexOf("\n", at), 0), at);
+    if (selectsByPattern(
+      before.slice(
+        Math.max(before.lastIndexOf(";"), before.lastIndexOf("&&")) + 1
+      )
+    ))
+      return KILL_BY_PATTERN;
+  }
+  return null;
+}
+function zukhrufPackage(word, text2) {
+  if (word.startsWith("@zukhruf/")) return true;
+  const variable2 = word.match(/^\$\{?([A-Za-z_]\w*)\}?/);
+  return variable2 !== null && new RegExp(`(?:^|[\\s;&(])${variable2[1]}=["']?@zukhruf/`).test(text2);
+}
+function readsZukhrufRelease(words, text2) {
+  const [subcommand, ...rest] = words.slice(1).map(unquote).filter((word) => !word.startsWith("-"));
+  return REGISTRY_READS.has(subcommand ?? "") && rest.some((word) => zukhrufPackage(word, text2));
+}
+function zukhrufReleaseWait(command3) {
+  const text2 = withoutDataHeredocs(command3);
+  if (!text2.includes("npm") || !text2.includes("@zukhruf/")) return null;
+  for (const at of commandPositions(text2, "watch")) {
+    const words = shellWords(simpleCommand(text2, at)).flatMap(
+      (word) => unquote(word).split(/\s+/)
+    );
+    const npm = words.indexOf("npm");
+    if (npm !== -1 && readsZukhrufRelease(words.slice(npm), text2))
+      return RELEASE_WAIT;
+  }
+  const sleeps = commandPositions(text2, "sleep");
+  const waits = loopSpans(text2).filter(
+    ({ keyword, start, end }) => keyword === "while" || keyword === "until" || keyword === "for" && sleeps.some((at) => at > start && at < end)
+  );
+  if (waits.length === 0) return null;
+  for (const at of commandPositions(text2, "npm")) {
+    if (!waits.some(({ start, end }) => at > start && at < end)) continue;
+    if (readsZukhrufRelease(shellWords(simpleCommand(text2, at)), text2))
+      return RELEASE_WAIT;
+  }
+  return null;
+}
+function pipelineParts(command3) {
+  const text2 = command3.replace(HEREDOC_BODY, "$1").replace(/\\\n/g, " ").replace(/^[ \t]*#.*$/gm, "");
+  return splitWithDelimiters(text2).filter(
+    ({ segment, delimiter }) => !(segment.trim() === "" && delimiter === ";")
+  );
+}
+function privateIndexGate(command3) {
+  if (!command3.includes("GIT_INDEX_FILE")) return null;
+  let exported = false;
+  for (const segment of splitSegments(command3.replace(HEREDOC_BODY, "$1"))) {
+    if (/^\s*export\s+GIT_INDEX_FILE=/.test(segment)) exported = true;
+    if (/^\s*unset\s+GIT_INDEX_FILE\b/.test(segment)) exported = false;
+    const words = commandWords(segment);
+    if (words[0] !== "nx" || !["affected", "run-many"].includes(words[1]))
+      continue;
+    const targets = words.flatMap(
+      (word, i) => word === "-t" || word === "--target" || word === "--targets" ? [words[i + 1] ?? ""] : word.startsWith("--target") ? [word.split("=")[1] ?? ""] : []
+    );
+    if (!targets.some((target) => target.split(",").includes("test"))) continue;
+    const prefixed = tokenizeSegment(segment.trim()).some(
+      (word) => word.startsWith("GIT_INDEX_FILE=")
+    );
+    if (prefixed || exported) {
+      return "Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.";
+    }
+  }
+  return null;
+}
+function commandWords(segment) {
+  const words = tokenizeSegment(
+    segment.trim().replace(/^[({\s]+/, "").replace(/^\w+=\$\(/, "")
+  ).map(trimQuotes);
+  let i = 0;
+  for (; i < words.length; i += 1) {
+    const word = words[i];
+    if (/^[A-Za-z_]\w*=/.test(word) || COMMAND_WRAPPERS.has(word) || word.startsWith("-"))
+      continue;
+    if (/^\d+[smh]?$/.test(word) && words.slice(0, i).some((earlier) => /timeout$/.test(earlier)))
+      continue;
+    if (word === "KILL" || word === "TERM") continue;
+    break;
+  }
+  return words.slice(i).map((word) => word.split("/").pop());
+}
+function testOrBuild(words) {
+  const [first, second] = words;
+  if (first === "nx") {
+    if ([
+      "run",
+      "run-many",
+      "affected",
+      "test",
+      "build",
+      "lint",
+      "typecheck",
+      "e2e"
+    ].includes(second))
+      return "nx";
+    return second && /^[@\w./-]+:[\w:-]+$/.test(second) ? "nx" : null;
+  }
+  if (first === "node" && words.includes("--test")) return "node --test";
+  if (first === "cargo" && ["test", "build", "check", "clippy", "nextest", "run"].includes(second))
+    return "cargo";
+  if (first === "gh" && second === "run" && words[2] === "watch" && words.includes("--exit-status"))
+    return "gh run watch";
+  return null;
+}
+function verification(words) {
+  if (testOrBuild(words)) return true;
+  const [first, second] = words;
+  if (first === "tsc" || first === "eslint") return true;
+  if (first === "prettier") return words.includes("--check");
+  return first === "npm" && (second === "test" || second === "run" && /^(test|build|lint|typecheck)/.test(words[2] ?? ""));
+}
+function gitSubcommand(words) {
+  if (words[0] !== "git") return null;
+  let i = 1;
+  while (i < words.length && (words[i].startsWith("-") || words[i - 1] === "-C" || words[i - 1] === "-c"))
+    i += 1;
+  return words[i] ?? null;
+}
+function mutation(words) {
+  const [first, second, third] = words;
+  if (first === "git") {
+    const subcommand = gitSubcommand(words);
+    return subcommand && ["push", "commit", "pull", "merge", "rebase"].includes(subcommand) ? `git ${subcommand}` : null;
+  }
+  if (first === "gh" && (second === "pr" && ["merge", "create", "close", "edit"].includes(third) || second === "release" && third === "create" || second === "workflow" && third === "run"))
+    return `gh ${second} ${third}`;
+  if (first === "npm" && second === "publish") return "npm publish";
+  if (first === "pulumi" && ["up", "destroy", "refresh"].includes(second))
+    return `pulumi ${second}`;
+  if (first === "gcloud" && words.some(
+    (word) => ["deploy", "create", "delete", "update"].includes(word)
+  ))
+    return "gcloud";
+  if (first === "docker" && ["push", "build", "compose"].includes(second))
+    return `docker ${second}`;
+  if (first === "kubectl" && ["apply", "delete"].includes(second))
+    return `kubectl ${second}`;
+  if (first === "terraform" && ["apply", "destroy"].includes(second))
+    return `terraform ${second}`;
+  return null;
+}
+function pipelineEnd(parts, at) {
+  let end = at;
+  while (parts[end].delimiter === "|") end += 1;
+  return end;
+}
+function echoStep(segment) {
+  const word = tokenizeSegment(segment.trim()).map(trimQuotes)[0];
+  return word === "echo" || word === "printf" || word === ":" || word === "true";
+}
+function pipedRun(parts) {
+  for (let at = 0; at < parts.length; at += 1) {
+    if (!startsPipeline(parts, at)) continue;
+    const words = commandWords(parts[at].segment);
+    const runner = testOrBuild(words);
+    if (!runner || words.includes("--help")) continue;
+    if (pipefailEarlier(textUpTo(parts, at))) return null;
+    const end = pipelineEnd(parts, at);
+    if (readsPipestatus(
+      parts.slice(end + 1).map(({ segment }) => segment).join(" ; ")
+    ))
+      return null;
+    return {
+      at,
+      end,
+      runner,
+      filter: tokenizeSegment(parts[end].segment).map(trimQuotes)
+    };
+  }
+  return null;
+}
+function pipedWatch(command3) {
+  if (!command3.includes("|") || !command3.includes("--exit-status")) return null;
+  if (/\bgh\s+run\s+view\b/.test(command3)) return null;
+  return pipedRun(pipelineParts(command3))?.runner === "gh run watch" ? "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`." : null;
+}
+function gatedOnPipedRun(command3) {
+  if (!command3.includes("|") || !/\b(nx|node|cargo|gh)\b/.test(command3))
+    return null;
+  const parts = pipelineParts(command3);
+  const run = pipedRun(parts);
+  if (!run || parts[run.end].delimiter !== "&&") return null;
+  if (/^(grep|rg|egrep)$/.test(run.filter[0] ?? "")) {
+    if (run.filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === "--quiet"))
+      return null;
+    const pattern = run.filter.slice(1).filter((word) => !word.startsWith("-")).join(" ");
+    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return null;
+  }
+  return "Blocked: a pipe after a test or build hides its exit status, so the `&&` step runs after a failure. Write `cmd > <scratch>/x.log 2>&1 && next`, or put `set -o pipefail;` first and drop any `| head`, which then fails with 141.";
+}
+function gatedOnPipedMutation(command3) {
+  if (!command3.includes("|")) return null;
+  const parts = pipelineParts(command3);
+  for (let at = 0; at < parts.length; at += 1) {
+    if (!startsPipeline(parts, at)) continue;
+    const words = commandWords(parts[at].segment);
+    const changed = mutation(words);
+    if (!changed || changed === "git commit") continue;
+    if (words.includes("--dry-run") || words.includes("-n") && changed.startsWith("git "))
+      continue;
+    if (pipefailEarlier(textUpTo(parts, at))) continue;
+    let i = pipelineEnd(parts, at);
+    if (readsPipestatus(
+      parts.slice(i + 1).map(({ segment }) => segment).join(" ; ")
+    ))
+      continue;
+    while (parts[i].delimiter === "&&") {
+      i += 1;
+      const step = parts[i].segment.trim();
+      if (LATER_MUTATION.test(step) || SUCCESS_ECHO.test(step))
+        return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
+      if (parts[i].delimiter === "|") i = pipelineEnd(parts, i);
+    }
+  }
+  return null;
+}
+function mutationThenSemicolon(command3) {
+  if (!/\bgit\b/.test(command3)) return null;
+  const parts = pipelineParts(command3);
+  for (let at = 0; at < parts.length; at += 1) {
+    const words = commandWords(parts[at].segment);
+    if (!["commit", "push", "merge", "pull"].includes(gitSubcommand(words) ?? ""))
+      continue;
+    if (words.includes("--dry-run") || words.includes("--help")) continue;
+    const end = pipelineEnd(parts, at);
+    if (parts[end].delimiter === ";" && NEXT_MUTATION.test((parts[end + 1]?.segment ?? "").trim()))
+      return "Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result.";
+  }
+  return null;
+}
+function commitAfterVerification(command3) {
+  if (!/git\b.*\bcommit\b/s.test(command3)) return null;
+  const parts = pipelineParts(command3);
+  for (let at = 1; at < parts.length; at += 1) {
+    const words = commandWords(parts[at].segment);
+    if (gitSubcommand(words) !== "commit" || words.includes("--dry-run"))
+      continue;
+    let i = at - 1;
+    while (i >= 0 && parts[i].delimiter === ";" && echoStep(parts[i].segment))
+      i -= 1;
+    if (i < 0 || parts[i].delimiter !== ";") continue;
+    let head = i;
+    while (head > 0 && parts[head - 1].delimiter === "|") head -= 1;
+    if (!verification(commandWords(parts[head].segment))) continue;
+    const beside = parts.slice(i, at).some(({ segment }) => STARTS_BACKGROUND.test(segment));
+    if (!beside)
+      return "Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit \u2026`.";
+  }
+  return null;
+}
+function exitAfterPipe(command3, firstStatus) {
+  if (!command3.includes("|") || !command3.includes("$?")) return null;
+  const parts = pipelineParts(command3);
+  for (let at = 0; at < parts.length; at += 1) {
+    if (!startsPipeline(parts, at)) continue;
+    const words = commandWords(parts[at].segment);
+    if (!testOrBuild(words) && !mutation(words) && !verification(words))
+      continue;
+    const end = pipelineEnd(parts, at);
+    if (parts[end].delimiter !== ";" || pipefailEarlier(textUpTo(parts, at)))
+      continue;
+    if ((parts[end + 1]?.segment ?? "").replace(/\$\([^)]*\)/g, "").includes("$?"))
+      return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${firstStatus === null ? "Redirect the run to a file." : `Write \`${firstStatus}\`, or redirect to a file.`}`;
+  }
+  return null;
+}
+function groups(text2) {
+  const at = new Array(text2.length).fill(-1);
+  const around = /* @__PURE__ */ new Map();
+  const stack = [];
+  const innermost = () => stack.findLast(({ subshell }) => subshell)?.open ?? -1;
+  const open = (i, subshell) => {
+    if (subshell) around.set(i, innermost());
+    stack.push({ open: i, subshell });
+  };
+  zshWalk(
+    text2,
+    (i, context) => {
+      at[i] = innermost();
+      if (context !== "unquoted") return;
+      if (text2[i] === "(") open(i, i === 0 || /[\s;|&(]/.test(text2[i - 1]));
+      else if (text2[i] === ")") stack.pop();
+    },
+    (i) => text2[i] === "(" ? open(i, true) : stack.pop()
+  );
+  return { at, around };
+}
+function reaches({ at, around }, from, to) {
+  for (let group = at[to]; group !== -1; group = around.get(group) ?? -1)
+    if (group === at[from]) return true;
+  return at[from] === -1;
+}
+function wordsAt(text2, at) {
+  const simple = simpleCommand(text2, at);
+  return text2[at + simple.length] === "`" ? null : shellWords(simple);
+}
+function assignmentBefore({ text: text2, groups: scopes, open }, name, at) {
+  let found = null;
+  for (const match of text2.matchAll(
+    new RegExp(`(?<=^|[\\s;&|(])${name}=`, "g")
+  )) {
+    if (match.index >= at) break;
+    if (!open.has(match.index) || !reaches(scopes, match.index, at)) continue;
+    const from = match.index + match[0].length;
+    const words = /^[\s;&|)]?$/.test(text2.charAt(from)) ? [""] : wordsAt(text2, from);
+    found = { value: words && (words[0] ?? ""), at: match.index };
+  }
+  return found;
+}
+function variable(script, name, at, pwd) {
+  const assigned = assignmentBefore(script, name, at);
+  if (assigned)
+    return assigned.value === null || assigned.value.startsWith("(") ? null : expand(
+      script,
+      assigned.value,
+      assigned.at,
+      folderAt(script, assigned.at)
+    );
+  if (name === "HOME") return homedir2();
+  return name === "PWD" ? pwd : null;
+}
+function expand(script, word, at, pwd) {
+  let out = "";
+  let i = 0;
+  if (word === "~" || word.startsWith("~/")) {
+    out = homedir2();
+    i = 1;
+  } else if (word.startsWith("~")) return null;
+  let quoted = false;
+  while (i < word.length) {
+    const ch = word[i];
+    if (ch === "'" && !quoted) {
+      const end = word.indexOf("'", i + 1);
+      if (end === -1) return null;
+      out += word.slice(i + 1, end);
+      i = end + 1;
+    } else if (ch === '"') {
+      quoted = !quoted;
+      i += 1;
+    } else if (ch === "\\") {
+      out += word.charAt(i + 1);
+      i += 2;
+    } else if (ch === "$") {
+      const name = word.slice(i).match(/^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/);
+      const value = name && variable(script, name[1] ?? name[2], at, pwd);
+      if (!name || value === null) return null;
+      out += value;
+      i += name[0].length;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+function folderAt(script, at) {
+  let folder = script.cwd;
+  for (const cd of builtinPositions(script.text, "cd")) {
+    if (cd >= at || !reaches(script.groups, cd, at)) continue;
+    const words = wordsAt(script.text, cd);
+    if (!words) return null;
+    const target = words.slice(1).find((word) => word !== "--" && !/^-[qsLP]+$/.test(word));
+    if (target === "-") return null;
+    const path = target === void 0 ? homedir2() : expand(script, target, cd, folder);
+    if (path === null) return null;
+    if (isAbsolute2(path)) folder = resolve2(path);
+    else if (folder !== null) folder = resolve2(folder, path);
+  }
+  return folder;
+}
+function values(call2) {
+  const scope = { cwd: call2.cwd, vars: new Map(call2.vars) };
+  return call2.words.map(({ node }) => wordValue(call2.source, node, scope));
+}
+function linkDestination(words) {
+  let symbolic = false;
+  let folder;
+  const operands = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i] ?? null;
+    if (word === null) operands.push(word);
+    else if (word === "--") {
+      operands.push(...words.slice(i + 1));
+      break;
+    } else if (word.startsWith("--")) {
+      if (word === "--symbolic") symbolic = true;
+      else if (word.startsWith("--target-directory="))
+        folder = word.slice("--target-directory=".length);
+      else if (word === "--target-directory") folder = words[i += 1];
+      else if (word === "--suffix") i += 1;
+    } else if (word.startsWith("-") && word.length > 1) {
+      for (let k = 1; k < word.length; k += 1) {
+        if (word[k] === "s") symbolic = true;
+        if (word[k] !== "t" && word[k] !== "S") continue;
+        const value = word.slice(k + 1) || words[i += 1];
+        if (word[k] === "t") folder = value;
+        break;
+      }
+    } else operands.push(word);
+  }
+  if (!symbolic) return null;
+  if (folder !== void 0)
+    return operands.length > 0 ? { word: folder, folder: true } : null;
+  return operands.length > 1 ? { word: operands.at(-1), folder: operands.length > 2 } : null;
+}
+function nodeModulesSymlink(call2) {
+  if (call2.words[0]?.text !== "ln" || call2.cwd === null) return void 0;
+  const destination = linkDestination(values(call2).slice(1));
+  if (!destination || destination.word === null) return void 0;
+  const resolved = resolve2(call2.cwd, destination.word);
+  const holder = destination.folder || destination.word.endsWith("/") ? resolved : dirname(resolved);
+  const segments = holder.split("/");
+  const nodeModules = segments.indexOf("node_modules");
+  if (nodeModules === -1 || inScratch(segments.slice(0, nodeModules).join("/") || "/"))
+    return void 0;
+  return `Blocked: this \`ln -s\` makes a link by hand in ${holder}; npm never records it and the next \`npm install\` deletes it. Run \`npm install\` at the repo root for this repo's own workspaces, and \`npm rebuild <pkg>\` for a \`.bin\` link. For another checkout's package, ${RELEASE_ROUTE}. Links in a scratch folder are allowed.`;
+}
+function trackedFile(file) {
+  if (inScratch(dirname(file))) return false;
+  return spawnSync("git", ["ls-files", "--error-unmatch", "--", file], {
+    cwd: dirname(file),
+    stdio: "ignore"
+  }).status === 0;
+}
+function backupOfTrackedFile(call2) {
+  const name = call2.words[0]?.text;
+  if (name !== "cp" && name !== "mv" || call2.cwd === null) return void 0;
+  const operands = values(call2).slice(1).filter((word) => !word?.startsWith("-"));
+  const backup = operands.at(-1);
+  if (operands.length < 2 || !backup || !BACKUP_NAME.test(backup))
+    return void 0;
+  for (const source of operands.slice(0, -1)) {
+    if (source === null) continue;
+    const file = resolve2(call2.cwd, source);
+    if (!trackedFile(file)) continue;
+    return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
+  }
+  return void 0;
+}
+function npmCall(words) {
+  const operands = [];
+  let prefix;
+  let global = false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i] ?? null;
+    if (word === null) operands.push(word);
+    else if (NPM_VALUE_OPTIONS.has(word)) {
+      const value = words[i += 1];
+      if (word === "-C" || word === "--prefix") prefix = value;
+      if ((word === "-L" || word === "--location") && value === "global")
+        global = true;
+    } else if (word.startsWith("--prefix="))
+      prefix = word.slice("--prefix=".length);
+    else if (word === "-g" || word === "--global" || word === "--location=global")
+      global = true;
+    else if (!word.startsWith("-")) operands.push(word);
+  }
+  const [subcommand, ...rest] = operands;
+  return { subcommand, operands: rest, prefix, global };
+}
+function checkoutRoot(folder) {
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+function installPath(operand, pwd) {
+  const file = operand.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
+  const spec = file ? file[1] : operand;
+  if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
+  return resolve2(
+    pwd,
+    spec.startsWith("~/") ? join(homedir2(), spec.slice(2)) : spec
+  );
+}
+function unreleasedPackage(call2) {
+  if (call2.words[0]?.text !== "npm") return void 0;
+  const npm = npmCall(values(call2));
+  const { subcommand } = npm;
+  if (subcommand === void 0 || subcommand === null) return void 0;
+  if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
+  if (!NPM_INSTALL.has(subcommand) || npm.global || call2.cwd === null)
+    return void 0;
+  const prefix = npm.prefix === void 0 ? call2.cwd : npm.prefix;
+  if (prefix === null) return void 0;
+  const root = checkoutRoot(resolve2(call2.cwd, prefix));
+  if (root === null) return void 0;
+  for (const operand of npm.operands) {
+    const path = operand === null ? null : installPath(operand, call2.cwd);
+    if (path !== null && path !== root && !path.startsWith(`${root}/`))
+      return UNRELEASED;
+  }
+  return void 0;
+}
+function scriptOf(words) {
+  const [name, option, code] = words;
+  if (name?.text.split("/").at(-1) === "perl" && option?.text === "-e" && /\bexec\s+@ARGV\b/.test(code?.text ?? ""))
+    return scriptOf(words.slice(3));
+  if (name === void 0) return null;
+  if (name.text.split("/").at(-1) !== "node") return name.text;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i].text;
+    if (NODE_NO_SCRIPT.has(word)) return null;
+    if (NODE_VALUE_OPTIONS.has(word)) i += 1;
+    else if (!word.startsWith("-")) return word;
+  }
+  return null;
+}
+function closeCheckFiltered(call2) {
+  if (!call2.filtered) return void 0;
+  const script = scriptOf(call2.words);
+  if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
+    return void 0;
+  const named = CLOSE_CHECK.test(script) || call2.cwd !== null && CLOSE_CHECK.test(resolve2(call2.cwd, script));
+  return named ? CLOSE_CHECK_FILTERED : void 0;
+}
+function commandString(words) {
+  let runsString = false;
+  let pipefail = false;
+  for (let i = 1; i < words.length; i += 1) {
+    const word = unquote(words[i]);
+    if (word === "--" || word === "-") {
+      const next = words[i + 1];
+      return runsString && next !== void 0 ? { word: next, pipefail } : null;
+    }
+    if (SHELL_VALUE_OPTIONS2.has(word)) i += 1;
+    else if (/^[-+][A-Za-z]+$/.test(word)) {
+      if (word[0] === "-" && word.includes("c")) runsString = true;
+      const names = words.slice(i + 1, i + 1 + (word.match(/[oO]/g)?.length ?? 0)).map(unquote);
+      if (word[0] === "-" && names.includes("pipefail")) pipefail = true;
+      i += names.length;
+    } else if (!word.startsWith("--"))
+      return runsString ? { word: words[i], pipefail } : null;
+  }
+  return null;
+}
+function wordText(word) {
+  let out = "";
+  let i = 0;
+  while (i < word.length) {
+    if (word[i] === "'") {
+      const end = word.indexOf("'", i + 1);
+      out += word.slice(i + 1, end === -1 ? word.length : end);
+      i = end === -1 ? word.length : end + 1;
+    } else if (word.startsWith("$'", i)) {
+      const body = word.slice(i + 2).match(/^(?:[^'\\]|\\.)*/s)[0];
+      out += body.replace(/\\(.)/gs, (_, ch) => {
+        if (ch === "n") return "\n";
+        if (ch === "t") return "	";
+        return ch;
+      });
+      i += body.length + 3;
+    } else if (word[i] === '"') {
+      const body = word.slice(i + 1).match(/^(?:[^"\\]|\\.)*/s)[0];
+      out += body.replace(
+        /\\([$`"\\\n])/g,
+        (_, ch) => ch === "\n" ? "" : ch
+      );
+      i += body.length + 2;
+    } else if (word[i] === "\\") {
+      out += word[i + 1] === "\n" ? "" : word.charAt(i + 1);
+      i += 2;
+    } else {
+      out += word[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+function nestedShells(command3, cwd2) {
+  const text2 = withoutDataHeredocs(command3);
+  if (!/(?:^|[^\w.-])(?:ba|z)?sh\s/.test(text2)) return [];
+  const script = {
+    text: text2,
+    cwd: cwd2,
+    groups: groups(text2),
+    open: openPositions(text2, "unquoted")
+  };
+  return commandPositions(text2, NESTED_SHELL).flatMap((at) => {
+    const words = wordsAt(text2, at);
+    const string = words && commandString(words);
+    const name = words?.[0]?.split("/").at(-1);
+    if (!string || name !== "bash" && name !== "zsh" && name !== "sh")
+      return [];
+    const inner2 = wordText(string.word);
+    return [
+      {
+        shell: name,
+        command: string.pipefail ? `set -o pipefail
+${inner2}` : inner2,
+        cwd: folderAt(script, at)
+      }
+    ];
+  });
+}
+function trap(command3, tool, cwd2, shell) {
+  const dialect = shell === "agent-zsh" ? "zsh" : shell;
+  const checks = [
+    ...dialect === "zsh" ? [modifiedVariable, reservedAssignment] : [],
+    backtick,
+    ...dialect === "sh" ? [] : [(text2) => pipestatus(text2, dialect)],
+    ...shell === "agent-zsh" ? [bareQualifier] : [],
+    pgrepWatcher,
+    killByPattern,
+    ...tool === "Bash" ? [
+      zukhrufReleaseWait,
+      pipedWatch,
+      gatedOnPipedRun,
+      gatedOnPipedMutation,
+      commitAfterVerification,
+      mutationThenSemicolon,
+      (text2) => exitAfterPipe(text2, FIRST_STATUS[dialect]),
+      privateIndexGate
+    ] : [],
+    // Last, so a more specific refusal of the same command speaks first.
+    killTimeoutAroundRunner
+  ];
+  for (const check of checks) {
+    const reason = check(command3);
+    if (reason) return reason;
+  }
+  for (const nested of nestedShells(command3, cwd2)) {
+    const reason = trap(nested.command, tool, nested.cwd, nested.shell);
+    if (reason) return reason;
+  }
+  return null;
+}
+function unreadable(walked, dialect) {
+  const start = "Blocked: the shell guard cannot read this command";
+  if (dialect === "bash" && walked.cause === "syntax" && walked.variant === "bash" && parseCommand(walked.command, "zsh").kind === "parsed")
+    return `${start}: it is zsh syntax, but bash runs it.`;
+  return `${start} (${walked.message}); split it or quote it.`;
+}
+function shellTrap({
+  command: command3,
+  tool,
+  cwd: cwd2,
+  dialect
+}) {
+  const walked = walkCommands(
+    command3,
+    dialect,
+    cwd2,
+    (call2) => sedInPlace(call2) ?? closeCheckFiltered(call2) ?? nodeModulesSymlink(call2) ?? unreleasedPackage(call2) ?? backupOfTrackedFile(call2)
+  );
+  if (walked.kind === "unreadable") return unreadable(walked, dialect);
+  if (walked.kind === "stopped") return walked.value;
+  return trap(command3, tool, cwd2, dialect === "zsh" ? "agent-zsh" : "bash");
+}
+var ZSH_MODIFIER, ZSH_RESERVED, DECLARATIONS, HEREDOC_OPERATOR, OTHER_PIPESTATUS, SED_IN_PLACE, FIND_RUNS, isSed, QUALIFIER, shellWords, KEYWORDS, WRAPPER_WORDS, commandPositions, builtinPositions, waitLoops, PGREP_VALUE_FLAGS, KILL_BY_PATTERN, KILL_TIMEOUT, NX_LAUNCHERS, KILL_SIGNAL, REGISTRY_READS, RELEASE_WAIT, COMMAND_WRAPPERS, textUpTo, pipefailEarlier, readsPipestatus, startsPipeline, LATER_MUTATION, SUCCESS_ECHO, NEXT_MUTATION, STARTS_BACKGROUND, FIRST_STATUS, RELEASE_ROUTE, SCRATCH_ROOTS, inScratch, BACKUP_NAME, UNRELEASED, NPM_LINK, NPM_INSTALL, NPM_VALUE_OPTIONS, CLOSE_CHECK, CLOSE_CHECK_FILTERED, NODE_VALUE_OPTIONS, NODE_NO_SCRIPT, NESTED_SHELL, SHELL_VALUE_OPTIONS2;
+var init_shell_traps = __esm({
+  "shell-traps.ts"() {
+    "use strict";
+    init_shell_lex();
+    ZSH_MODIFIER = /^(?:[fgw]?[aAcehlPqQrstu]|F[^A-Za-z0-9\s])/;
+    ZSH_RESERVED = /* @__PURE__ */ new Set(["status", "path"]);
+    DECLARATIONS = /* @__PURE__ */ new Set([
+      "local",
+      "typeset",
+      "declare",
+      "export",
+      "readonly",
+      "integer",
+      "float"
+    ]);
+    HEREDOC_OPERATOR = /^<<-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\([^\s;|&()<>]+)|([^\s;|&()<>'"\\]+))/;
+    OTHER_PIPESTATUS = {
+      zsh: {
+        name: "PIPESTATUS",
+        reason: "Blocked: PIPESTATUS is bash; in zsh it is always empty, so the check reads as success. Write $pipestatus[1] (1-based), or set -o pipefail. In a bash script, use a quoted heredoc so that zsh does not expand it first."
+      },
+      bash: {
+        name: "pipestatus",
+        reason: "Blocked: pipestatus is zsh; in bash it is always empty, so the check reads as success. Write ${PIPESTATUS[0]} (0-based), or set -o pipefail. In a zsh script, use a quoted heredoc so that bash does not expand it first."
+      }
+    };
+    SED_IN_PLACE = "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
+    FIND_RUNS = /* @__PURE__ */ new Set(["-exec", "-execdir", "-ok"]);
+    isSed = (word) => /^(?:\/usr\/bin\/)?sed$/.test(word.text);
+    QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
+    shellWords = (simple) => simple.match(/(?:[^\s"'\\]+|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+/g) ?? [];
+    KEYWORDS = /* @__PURE__ */ new Set([
+      "do",
+      "then",
+      "else",
+      "elif",
+      "if",
+      "while",
+      "until",
+      "!",
+      "{"
+    ]);
+    WRAPPER_WORDS = 16;
+    commandPositions = (text2, name) => commandStarts(text2, name, WRAPPERS);
+    builtinPositions = (text2, name) => commandStarts(text2, name, SHELL_PRECOMMANDS);
+    waitLoops = (text2) => loopSpans(text2).filter(
+      ({ keyword }) => keyword === "while" || keyword === "until"
+    );
+    PGREP_VALUE_FLAGS = /* @__PURE__ */ new Set([
+      "-d",
+      "-F",
+      "-G",
+      "-g",
+      "-J",
+      "-M",
+      "-N",
+      "-P",
+      "-t",
+      "-U",
+      "-u",
+      "-L"
+    ]);
+    KILL_BY_PATTERN = "Blocked: this kill picks targets by a pattern, so it can hit other sessions' runs and any shell holding that text. List them with `pgrep -fl <pattern>`, then run `kill <pids you started>` in its own call (for children of your own PID use `pgrep -P <pid>`).";
+    KILL_TIMEOUT = "Blocked: `timeout -s KILL` around nx leaves its test running: nx starts the test runner in a process group of its own, which the KILL never reaches, so it runs on as an orphan. Use the default signal (`gtimeout 900 npx nx run \u2026`): nx stops its tasks on TERM. Add `-k 30` to kill what is left 30 s after the TERM.";
+    NX_LAUNCHERS = ["npx", "pnpm", "pnpx", "yarn", "bunx"];
+    KILL_SIGNAL = /^(?:SIG)?KILL$|^9$/;
+    REGISTRY_READS = /* @__PURE__ */ new Set(["view", "info", "show", "v"]);
+    RELEASE_WAIT = 'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
+    COMMAND_WRAPPERS = /* @__PURE__ */ new Set([
+      "command",
+      "exec",
+      "env",
+      "time",
+      "nice",
+      "nohup",
+      "builtin",
+      "do",
+      "then",
+      "else",
+      "elif",
+      "if",
+      "while",
+      "until",
+      "{",
+      "(",
+      "!",
+      "caffeinate",
+      "timeout",
+      "gtimeout",
+      "npx",
+      "pnpm",
+      "yarn",
+      "bunx"
+    ]);
+    textUpTo = (parts, at) => parts.slice(0, at + 1).map(({ segment }) => segment).join(" ; ");
+    pipefailEarlier = (text2) => /(^|[\s;(&|])(set\s+(-\w+\s+)*-?\w*o?\s*pipefail|setopt\s+(\w+\s+)*pipe_?fail|set\s+-\w*o\s+pipefail)/i.test(
+      text2
+    );
+    readsPipestatus = (text2) => /pipestatus/i.test(text2);
+    startsPipeline = (parts, at) => parts[at].delimiter === "|" && (at === 0 || parts[at - 1].delimiter !== "|");
+    LATER_MUTATION = /^(git\s+(-\S+\s+)*(commit|push|merge|rebase|cherry-pick)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+(merge|create)|release\s+create)\b|pulumi\s+(up|destroy)\b|nx\s+release\b)/;
+    SUCCESS_ECHO = /^(echo|printf|print)\b.*\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i;
+    NEXT_MUTATION = /^(git\s+(-\S+\s+)*(commit|push|merge)\b|agent-backlog\s+(done|close|complete)\b|npm\s+publish\b|gh\s+(pr\s+merge|release\s+create)\b)/;
+    STARTS_BACKGROUND = /(^|[^&>])&\s*$/;
+    FIRST_STATUS = {
+      zsh: "${pipestatus[1]}",
+      bash: "${PIPESTATUS[0]}",
+      sh: null
+    };
+    RELEASE_ROUTE = "push the package (a push to its main releases it), then `npm install` the published version (`npm view <pkg> version` shows when npm has it)";
+    SCRATCH_ROOTS = [
+      tmpdir(),
+      "/tmp",
+      "/private/tmp",
+      "/var/folders",
+      "/private/var/folders",
+      join(homedir2(), ".claude/scratch")
+    ].filter((root) => Boolean(root)).map((root) => resolve2(root));
+    inScratch = (folder) => `${folder}/`.includes("/scratchpad/") || SCRATCH_ROOTS.some(
+      (root) => folder === root || folder.startsWith(`${root}/`)
+    );
+    BACKUP_NAME = /\.(?:bak|orig|keep)$/;
+    UNRELEASED = `Blocked: this consumes an unreleased package from another checkout (\`npm link <pkg>\`, or \`npm install\` of a path outside this repo). Instead, ${RELEASE_ROUTE}.`;
+    NPM_LINK = /* @__PURE__ */ new Set(["link", "ln"]);
+    NPM_INSTALL = /* @__PURE__ */ new Set([
+      "install",
+      "i",
+      "add",
+      "in",
+      "ins",
+      "inst",
+      "insta",
+      "instal",
+      "isnt",
+      "isnta",
+      "isntal",
+      "isntall",
+      "install-test",
+      "it"
+    ]);
+    NPM_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+      "-w",
+      "--workspace",
+      "-C",
+      "--prefix",
+      "-L",
+      "--location",
+      "--tag",
+      "--registry",
+      "--omit",
+      "--include",
+      "--install-strategy",
+      "--loglevel",
+      "--cache",
+      "--userconfig",
+      "--globalconfig",
+      "--save-prefix",
+      "--before",
+      "--min-release-age",
+      "--allow-scripts",
+      "--cpu",
+      "--os",
+      "--libc",
+      "--lockfile-version",
+      "--script-shell",
+      "--otp"
+    ]);
+    CLOSE_CHECK = /(?:^|\/)housekeeping\/scripts\/close-check\.mjs$/;
+    CLOSE_CHECK_FILTERED = "Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.";
+    NODE_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+      "-r",
+      "--require",
+      "--import",
+      "--loader",
+      "--experimental-loader",
+      "-C",
+      "--conditions",
+      "--env-file",
+      "--env-file-if-exists",
+      "--input-type",
+      "--title"
+    ]);
+    NODE_NO_SCRIPT = /* @__PURE__ */ new Set([
+      "-e",
+      "--eval",
+      "-p",
+      "--print",
+      "-c",
+      "--check"
+    ]);
+    NESTED_SHELL = String.raw`(?:[^\s;|&()<>'"\x60]*/)?(?:bash|zsh|sh)`;
+    SHELL_VALUE_OPTIONS2 = /* @__PURE__ */ new Set(["--rcfile", "--init-file"]);
+  }
+});
+
+// block-git-mutation.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+import {
+  appendFileSync,
+  existsSync as existsSync2,
+  readFileSync as readFileSync2,
+  realpathSync
+} from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { dirname as dirname2, isAbsolute as isAbsolute3, join as join2, relative, resolve as resolve3 } from "node:path";
+import { stdin } from "node:process";
+import { text } from "node:stream/consumers";
+var LOG_PATH = join2(homedir3(), ".claude", "hooks", "block-git-mutation.log");
+var {
+  commandIndex: commandIndex2,
+  redirection: redirection2,
+  splitEnvStrings: splitEnvStrings2,
+  splitSegments: splitSegments2,
+  splitWithDelimiters: splitWithDelimiters2,
+  tokenizeSegment: tokenizeSegment2,
+  trimQuotes: trimQuotes2,
+  withoutDataHeredocs: withoutDataHeredocs2,
+  SHELLS: SHELLS2
+} = await Promise.resolve().then(() => (init_shell_lex(), shell_lex_exports)).catch((err) => {
+  logError("shell-lex", err);
+  process.stderr.write(
+    "Blocked: the git guard hook could not load shell-lex.ts, so it cannot check this command.\n"
+  );
+  process.exit(2);
+});
+var READ_ONLY_COMMANDS = /* @__PURE__ */ new Set([
+  "add",
+  "apply",
+  "blame",
+  "cat-file",
+  "check-ignore",
+  "commit",
+  "count-objects",
+  "describe",
+  "diff",
+  "clone",
+  "fetch",
+  "for-each-ref",
+  "format-rev",
+  "grep",
+  "hash-object",
+  "help",
+  "init",
+  "last-modified",
+  "log",
+  "ls-files",
+  "ls-remote",
+  "ls-tree",
+  "merge-base",
+  "merge-tree",
+  "mv",
+  "name-rev",
+  "pull",
+  "push",
+  "remote",
+  "repo",
+  "rev-list",
+  "rev-parse",
+  "rm",
+  "shortlog",
+  "show",
+  "status",
+  "stripspace",
+  "update-index",
+  "url-parse",
+  "version",
+  "whatchanged"
+]);
+var READ_ONLY_BRANCH_FLAGS = /* @__PURE__ */ new Set([
+  "-a",
+  "-r",
+  "-v",
+  "-vv",
+  "--all",
+  "--contains",
+  "--list",
+  "--merged",
+  "--no-contains",
+  "--no-merged",
+  "--points-at",
+  "--remotes",
+  "--show-current",
+  "--verbose"
+]);
+var VALUE_TAKING_BRANCH_FLAGS = /* @__PURE__ */ new Set([
+  "--contains",
+  "--no-contains",
+  "--merged",
+  "--no-merged",
+  "--points-at",
+  "--format",
+  "--sort"
+]);
+var READ_ONLY_SUBCOMMANDS = /* @__PURE__ */ new Map(
+  [
+    ["stash", /* @__PURE__ */ new Set(["list", "show"])],
+    ["refs", /* @__PURE__ */ new Set(["list", "exists"])],
+    ["hook", /* @__PURE__ */ new Set(["list"])]
+  ]
+);
+var READ_ONLY_REFLOG_SUBCOMMANDS = /* @__PURE__ */ new Set(["show", "exists"]);
+var READ_ONLY_CONFIG_FLAGS = /* @__PURE__ */ new Set([
+  "--get",
+  "--get-all",
+  "--get-regexp",
+  "--get-urlmatch",
+  "--get-color",
+  "--get-colorbool",
+  "--list",
+  "-l"
+]);
+var WRITE_CONFIG_FLAGS = /* @__PURE__ */ new Set([
+  "--add",
+  "--unset",
+  "--unset-all",
+  "--replace-all",
+  "--rename-section",
+  "--remove-section",
+  "--edit",
+  "-e"
+]);
+function logError(stage, err) {
+  const message = Error.isError(err) ? err.message : String(err);
+  try {
+    appendFileSync(
+      LOG_PATH,
+      `${(/* @__PURE__ */ new Date()).toISOString()} stage=${stage} error=${message}
+`
+    );
+  } catch (logFailure) {
+    process.stderr.write(
+      `block-git-mutation: cannot write ${LOG_PATH} (${Error.isError(logFailure) ? logFailure.message : String(logFailure)}); stage=${stage} error=${message}
+`
+    );
+  }
+}
+function pipeHidesFailure(parts, at) {
+  if (parts[at].delimiter !== "|") return false;
+  const pipefail = parts.slice(0, at).some(({ segment }) => {
+    const tokens = tokenizeSegment2(segment).map(trimQuotes2);
+    return (tokens[0] === "set" || tokens[0] === "setopt") && tokens.some((t) => /pipe_?fail/i.test(t));
+  });
+  if (pipefail) return false;
+  let end = at;
+  while (parts[end].delimiter === "|") end += 1;
+  return parts[end].delimiter === "&&";
+}
+function skipGitGlobalOptions(tokens, index) {
+  let i = index;
+  while (i < tokens.length) {
+    const token = trimQuotes2(tokens[i]);
+    if (token === "-C" || token === "-c") {
+      i += 2;
+      continue;
+    }
+    if (token === "--config-env" || token === "--git-dir" || token === "--work-tree" || token === "--namespace" || token === "--exec-path" || token === "--super-prefix") {
+      i += 2;
+      continue;
+    }
+    if (token.startsWith("--git-dir=") || token.startsWith("--work-tree=") || token.startsWith("--namespace=") || token.startsWith("--exec-path=") || token.startsWith("--super-prefix=") || token.startsWith("-c")) {
+      i += 1;
+      continue;
+    }
+    if (token.startsWith("-")) {
+      i += 1;
+      continue;
+    }
+    return i;
+  }
+  return i;
+}
+function readOnlyBranch(tokens) {
+  if (tokens.length === 0) return true;
+  const listing = tokens.some(
+    (token) => ["--list", "-l"].includes(trimQuotes2(token))
+  );
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = trimQuotes2(tokens[i]);
+    if (READ_ONLY_BRANCH_FLAGS.has(token)) {
+      if (VALUE_TAKING_BRANCH_FLAGS.has(token)) i += 1;
+      continue;
+    }
+    if (token.startsWith("--format=")) continue;
+    if (token.startsWith("--sort=")) continue;
+    if (token.startsWith("--contains=")) continue;
+    if (token.startsWith("--no-contains=")) continue;
+    if (token.startsWith("--merged=")) continue;
+    if (token.startsWith("--no-merged=")) continue;
+    if (token.startsWith("--points-at=")) continue;
+    if (listing && (token === "-l" || !token.startsWith("-"))) continue;
+    return false;
+  }
+  return true;
+}
+function upstreamBranch(tokens) {
+  const [first, ...rest] = tokens.map(trimQuotes2);
+  if (first === void 0) return false;
+  const upstream = first === "-u" || first === "--set-upstream-to" || first === "--unset-upstream" || first.startsWith("--set-upstream-to=");
+  return upstream && rest.every((token) => !token.startsWith("-"));
+}
+function helpRequest(tokens) {
+  const first = tokens[0];
+  return first !== void 0 && ["--help", "-h"].includes(trimQuotes2(first));
+}
+function readOnlyCommit(tokens) {
+  for (const token of tokens.map(trimQuotes2)) {
+    if (token === "--") return true;
+    if (token.length >= 4 && "--amend".startsWith(token)) return false;
+  }
+  return true;
+}
+function skipsHooks(subcommand, tokens) {
+  const args = tokens.map(trimQuotes2);
+  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  if (subcommand === "commit" && isDryRun(args)) return false;
+  for (const token of options) {
+    if (token.length >= "--no-v".length && "--no-verify".startsWith(token))
+      return true;
+    if (subcommand !== "commit" || !/^-[A-Za-z]+$/.test(token)) continue;
+    for (const letter of token.slice(1)) {
+      if ("mFcCt".includes(letter)) break;
+      if (letter === "n") return true;
+    }
+  }
+  return false;
+}
+var HOOK_SWITCH = /^hook\..+\.enabled$/i;
+var HOOK_DEFINITION = /^hook\.(.+)\.(?:command|event)$/i;
+var COMMAND_HOOKS = {
+  commit: ["pre-commit", "commit-msg"],
+  push: ["pre-push"]
+};
+function changesHooks(command3, subcommand, globalOptions, cwd2) {
+  if (/\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)=/.test(command3) && /core\.hookspath|\bhook\.|GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=["']?\$/i.test(
+    command3
+  ))
+    return true;
+  const options = globalOptions.map(trimQuotes2);
+  let configured;
+  for (let i = 0; i < options.length; i += 1) {
+    const option = options[i];
+    const fromEnvironment = option.startsWith("--config-env");
+    let setting;
+    if (option === "-c" || option === "--config-env") {
+      i += 1;
+      setting = options[i];
+    } else if (option.startsWith("--config-env=")) {
+      setting = option.slice("--config-env=".length);
+    } else if (option.startsWith("-c")) {
+      setting = option.slice(2);
+    }
+    if (setting === void 0) continue;
+    const [key = "", ...value] = setting.split("=");
+    if (HOOK_SWITCH.test(key)) return true;
+    const definition = HOOK_DEFINITION.exec(key);
+    if (definition) {
+      configured ??= configuredHooks(options, cwd2);
+      if (configured === void 0 || configured.has(definition[1]))
+        return true;
+      continue;
+    }
+    if (key.toLowerCase() !== "core.hookspath") continue;
+    if (fromEnvironment || !repoHookFolder(command3, subcommand, options, cwd2, value.join("=")))
+      return true;
+  }
+  return false;
+}
+function gitLocation(globalOptions) {
+  const location = [];
+  for (let i = 0; i < globalOptions.length; i += 1) {
+    const option = globalOptions[i];
+    if (option === "-c" || option === "--config-env") i += 1;
+    else if (option.startsWith("-c") || option.startsWith("--config-env="))
+      continue;
+    else if (globalOptions[i - 1] === "-C")
+      location.push(option.replace(/^~(?=\/|$)/, homedir3()));
+    else location.push(option);
+  }
+  return location;
+}
+function configuredHooks(globalOptions, cwd2) {
+  const { status, stdout } = spawnSync2(
+    "git",
+    [
+      ...gitLocation(globalOptions),
+      "config",
+      "--name-only",
+      "--get-regexp",
+      "^hook\\."
+    ],
+    { cwd: cwd2, encoding: "utf8" }
+  );
+  if (status !== 0 && status !== 1) return void 0;
+  return new Set(
+    stdout.split("\n").flatMap((name) => /^hook\.(.+)\.[^.]+$/.exec(name)?.[1] ?? [])
+  );
+}
+function repoHookFolder(command3, subcommand, globalOptions, cwd2, folder) {
+  if (!folder || isAbsolute3(folder) || /^~|[$`]/.test(folder)) return false;
+  if (/\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/.test(
+    command3
+  ))
+    return false;
+  const top = spawnSync2(
+    "git",
+    [...gitLocation(globalOptions), "rev-parse", "--show-toplevel"],
+    { cwd: cwd2, encoding: "utf8" }
+  );
+  if (top.status !== 0) return false;
+  try {
+    const root = realpathSync(top.stdout.trim());
+    const hooks = realpathSync(resolve3(root, folder));
+    const inside = relative(root, hooks);
+    if (inside.startsWith("..") || isAbsolute3(inside)) return false;
+    return (COMMAND_HOOKS[subcommand] ?? []).some(
+      (hook) => existsSync2(join2(hooks, hook))
+    );
+  } catch (error) {
+    if (UNREADABLE_FILE.has(errorCode(error))) return false;
+    throw error;
+  }
+}
+var TRAILER = /\b(?:co-authored-by|claude-session)\s*:/i;
+var UNREADABLE_FILE = /* @__PURE__ */ new Set([
+  "ENOENT",
+  "ENOTDIR",
+  "EISDIR",
+  "EACCES",
+  "EPERM"
+]);
+function errorCode(error) {
+  return Error.isError(error) && "code" in error ? error.code : void 0;
+}
+function carriesTrailer(command3, tokens, cwd2) {
+  if (TRAILER.test(command3)) return true;
+  const args = tokens.map(trimQuotes2);
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    const file = token === "-F" || token === "--file" ? args[i + 1] : token.startsWith("--file=") ? token.slice("--file=".length) : token.startsWith("-F") && token.length > 2 ? token.slice(2) : void 0;
+    if (!file || file === "-") continue;
+    try {
+      if (TRAILER.test(readFileSync2(resolve3(cwd2, file), "utf8"))) return true;
+    } catch (error) {
+      if (!UNREADABLE_FILE.has(errorCode(error))) throw error;
+    }
+  }
+  return false;
+}
+function isPrivateIndex(prefix, exported) {
+  const assignment = prefix.find(
+    (token) => token.startsWith("GIT_INDEX_FILE=")
+  );
+  const index = (assignment?.slice("GIT_INDEX_FILE=".length) ?? exported)?.replace(/^['"]|['"]$/g, "").replace(/\/+$/, "");
+  return !!index && !index.endsWith(".git/index");
+}
+function privateIndexReadTree(isPrivate, args) {
+  return isPrivate && !args.some((token) => /^-[A-Za-z]*u[A-Za-z]*$/.test(token));
+}
+function namedPaths(args, valueOptions) {
+  const paths = [];
+  let afterDashes = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    const redirect = redirection2(token);
+    if (redirect) {
+      if (redirect.target) i += 1;
+      continue;
+    }
+    if (afterDashes) {
+      paths.push(token);
+      continue;
+    }
+    if (token === "--") {
+      afterDashes = true;
+      continue;
+    }
+    if (valueOptions.has(token)) {
+      i += 1;
+      continue;
+    }
+    if (/^-[A-Za-z]+$/.test(token)) {
+      const letters = token.slice(1);
+      const valueAt = [...letters].findIndex(
+        (letter) => valueOptions.has(`-${letter}`)
+      );
+      if (valueAt === letters.length - 1) i += 1;
+      continue;
+    }
+    if (token.startsWith("-")) continue;
+    paths.push(token);
+  }
+  return paths;
+}
+var COMMIT_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+  "-m",
+  "-F",
+  "-c",
+  "-C",
+  "-t",
+  "--message",
+  "--file",
+  "--reuse-message",
+  "--reedit-message",
+  "--template",
+  "--author",
+  "--date",
+  "--cleanup",
+  "--fixup",
+  "--squash",
+  "--trailer"
+]);
+function commitScope(args) {
+  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  const pathspecFile = options.some(
+    (token) => token.startsWith("--pathspec-from-file")
+  );
+  const all = options.some(
+    (token) => token === "--all" || /^-[A-Za-z]+$/.test(token) && /^-[^mFcCt]*a/.test(token)
+  );
+  const include = options.some(
+    (token) => token.length >= "--inc".length && "--include".startsWith(token) || /^-[A-Za-z]+$/.test(token) && /^-[^mFcCt]*i/.test(token)
+  );
+  const paths = namedPaths(
+    args.filter((token) => !token.startsWith("--pathspec-from-file")),
+    COMMIT_VALUE_OPTIONS
+  );
+  return {
+    wholeIndex: all || include || paths.length === 0 && !pathspecFile,
+    paths
+  };
+}
+function isDryRun(args) {
+  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  return options.some(
+    (token) => token.length >= "--dr".length && "--dry-run".startsWith(token)
+  );
+}
+function covers(commitPaths, path) {
+  return commitPaths.some(
+    (commitPath) => commitPath === path || commitPath === "." || path.startsWith(`${commitPath.replace(/\/+$/, "")}/`)
+  );
+}
+function resyncsSharedIndex(command3) {
+  return command3.matchAll(/git\s+diff\b([^|;&\n]*)\|\s*git\s+apply\s+--cached\b/g).some(
+    (match) => /\s(?:--cached|--staged)\b/.test(match[1]) && /\s-R\b/.test(match[1])
+  );
+}
+var CLONE_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+  "-b",
+  "--branch",
+  "-o",
+  "--origin",
+  "-c",
+  "--config",
+  "--depth",
+  "--reference",
+  "--reference-if-able",
+  "--separate-git-dir",
+  "-u",
+  "--upload-pack",
+  "-j",
+  "--jobs",
+  "--filter",
+  "--template",
+  "--shallow-since",
+  "--shallow-exclude",
+  "--server-option",
+  "--bundle-uri"
+]);
+function clonesCheckout(args, cwd2) {
+  const [source] = namedPaths(args, CLONE_VALUE_OPTIONS);
+  const repository = source && repositoryOf(source);
+  if (repository && remoteRepositories(cwd2).has(repository)) return true;
+  const folders = args.flatMap((token, at) => {
+    const reference = /^--reference(?:-if-able)?(?:=(.*))?$/.exec(token);
+    const folder = reference && (reference[1] ?? args[at + 1]);
+    return folder ? [folder] : [];
+  });
+  if (source && !repository) folders.push(source.replace(/^file:\/\//, ""));
+  return folders.some(
+    (folder) => existsSync2(
+      join2(resolve3(cwd2, folder.replace(/^~(?=\/|$)/, homedir3())), ".git")
+    )
+  );
+}
+var TREE_COPIERS = /* @__PURE__ */ new Set(["cp", "rsync", "ditto", "tar"]);
+function isCheckout(folder) {
+  return existsSync2(join2(folder.replace(/\/+$/, ""), ".git"));
+}
+function archivesIntoCheckout(args, cwd2) {
+  const at = args.findIndex((arg) => arg === "-o" || arg === "--output");
+  const output = at >= 0 ? args[at + 1] : args.find((arg) => arg.startsWith("--output="))?.slice("--output=".length);
+  if (output === void 0) return false;
+  let folder = dirname2(resolve3(cwd2, output.replace(/^~(?=\/|$)/, homedir3())));
+  for (; ; ) {
+    if (isCheckout(folder)) return true;
+    const parent = dirname2(folder);
+    if (parent === folder) return false;
+    folder = parent;
+  }
+}
+function copiesCheckout(tokens, cwd2) {
+  const name = tokens[0]?.split("/").at(-1);
+  if (name === void 0 || !TREE_COPIERS.has(name)) return void 0;
+  const args = tokens.slice(1);
+  const at = (path, base) => resolve3(base, path.replace(/^~(?=\/|$)/, homedir3()));
+  if (name === "tar") {
+    const bundles = args.filter(
+      (arg) => /^-?[A-Za-z]+$/.test(arg) && !arg.startsWith("--")
+    );
+    const creates = args.includes("--create") || bundles.some(
+      (arg, i) => (i === 0 || arg.startsWith("-")) && arg.includes("c")
+    );
+    if (!creates) return void 0;
+    let base = cwd2;
+    const sources = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i] ?? "";
+      if (arg === "-C" || arg === "--directory")
+        base = at(args[i += 1] ?? "", cwd2);
+      else if (/^-?[A-Za-z]*f[A-Za-z]*$/.test(arg) && !arg.startsWith("--"))
+        i += 1;
+      else if (!arg.startsWith("-")) sources.push(at(arg, base));
+    }
+    return sources.some(isCheckout) ? name : void 0;
+  }
+  if (name === "rsync" && args.some((arg) => arg.startsWith("--files-from")))
+    return void 0;
+  if (name === "cp" && !args.some((arg) => /^-[A-Za-z]*[rRa]/.test(arg)))
+    return void 0;
+  const operands = args.filter((arg) => !arg.startsWith("-"));
+  return operands.slice(0, -1).some((source) => isCheckout(at(source, cwd2))) ? name : void 0;
+}
+function repositoryOf(source) {
+  let host;
+  let path;
+  if (source.includes("://")) {
+    if (!URL.canParse(source)) return void 0;
+    const url = new URL(source);
+    if (url.protocol === "file:") return void 0;
+    [host, path] = [url.hostname, url.pathname];
+  } else {
+    [, host, path] = /^(?:[^@/:]*@)?([^/:]+):(.*)$/.exec(source) ?? [];
+  }
+  const repository = path?.replace(/\/+$/, "").replace(/\.git$/i, "").replace(/^\/+/, "");
+  return host && repository ? `${host}/${repository}`.toLowerCase() : void 0;
+}
+function remoteRepositories(cwd2) {
+  const { stdout } = spawnSync2("git", ["-C", cwd2, "remote", "-v"], {
+    encoding: "utf8"
+  });
+  return new Set(
+    (stdout ?? "").split("\n").flatMap((line) => repositoryOf(line.split(/\s+/)[1] ?? "") ?? [])
+  );
+}
+function inThrowawayFolder(path) {
+  try {
+    const real = realpathSync(path);
+    const inside = (root, rest) => {
+      const rel = relative(realpathSync(root), real);
+      return !rel.startsWith("..") && !isAbsolute3(rel) && rest.test(rel);
+    };
+    return inside(
+      join2("/tmp", `claude-${process.getuid?.()}`),
+      /^[^/]+\/[^/]+\/scratchpad(?:\/|$)/
+    ) || inside(join2(homedir3(), ".claude", "scratch"), /^[^/]/);
+  } catch {
+    return false;
+  }
+}
+function isBareRepository(path) {
+  const { stdout } = spawnSync2(
+    "git",
+    ["-C", path, "rev-parse", "--is-bare-repository"],
+    { encoding: "utf8" }
+  );
+  return stdout?.trim() === "true";
+}
+function throwawayRepository(command3, globalOptions, cwd2) {
+  if (/\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/.test(
+    command3
+  ))
+    return false;
+  let folder = cwd2;
+  for (let i = 0; i < globalOptions.length; i += 1) {
+    const option = globalOptions[i] ?? "";
+    if (/^--(?:git-dir|work-tree)(?:=|$)/.test(option)) return false;
+    if (option !== "-C") continue;
+    const target = globalOptions[i + 1] ?? "";
+    if (/[$`]/.test(target)) return false;
+    folder = resolve3(folder, target.replace(/^~(?=\/|$)/, homedir3()));
+    i += 1;
+  }
+  const toplevel = spawnSync2(
+    "git",
+    ["-C", folder, "rev-parse", "--show-toplevel"],
+    { encoding: "utf8" }
+  );
+  if (toplevel.status !== 0 || !inThrowawayFolder(toplevel.stdout.trim()))
+    return false;
+  const { stdout, status } = spawnSync2("git", ["-C", folder, "remote", "-v"], {
+    encoding: "utf8"
+  });
+  if (status !== 0) return false;
+  return stdout.split("\n").filter(Boolean).every((line) => {
+    const url = line.split(/\s+/)[1] ?? "";
+    if (repositoryOf(url)) return false;
+    const remote = resolve3(folder, url.replace(/^file:\/\//, ""));
+    return inThrowawayFolder(remote) && isBareRepository(remote);
+  });
+}
+function readOnlyReflog(tokens) {
+  const first = tokens[0];
+  if (first === void 0) return true;
+  const token = trimQuotes2(first);
+  if (token.startsWith("-")) return true;
+  return READ_ONLY_REFLOG_SUBCOMMANDS.has(token);
+}
+function readOnlyInterpretTrailers(tokens) {
+  const args = tokens.map(trimQuotes2);
+  return args.includes("--parse") && !args.includes("--in-place");
+}
+function readOnlyConfig(tokens) {
+  const args = tokens.map(trimQuotes2);
+  for (const tok of args) {
+    if (WRITE_CONFIG_FLAGS.has(tok)) return false;
+  }
+  for (const tok of args) {
+    if (READ_ONLY_CONFIG_FLAGS.has(tok) || tok.startsWith("--get")) return true;
+  }
+  const positional = args.filter((tok) => !tok.startsWith("-"));
+  return positional.length <= 1;
+}
+function hooksPathConfig(tokens) {
+  const args = tokens.map(trimQuotes2).filter((token) => token !== "--local");
+  const unset = args[0] === "--unset";
+  const [key, ...values2] = unset ? args.slice(1) : args;
+  if (key?.toLowerCase() !== "core.hookspath") return false;
+  if (values2.some((token) => token.startsWith("-"))) return false;
+  return values2.length === (unset ? 0 : 1);
+}
+function findGitCommandIndex(tokens) {
+  const at = commandIndex2(tokens);
+  const token = tokens[at];
+  return token === "git" || token?.endsWith("/git") ? at : -1;
+}
+function isShellExecutable(token) {
+  const executable = token.split("/").pop();
+  return executable === "sh" || executable === "bash" || executable === "zsh" || executable === "fish";
+}
+function isShellCommandFlag(token) {
+  return token.startsWith("-") && token.includes("c");
+}
+var SCRIPT_FLAGS = {
+  node: /* @__PURE__ */ new Set(["-e", "--eval", "-p", "--print"]),
+  bun: /* @__PURE__ */ new Set(["-e", "--eval", "-p", "--print"]),
+  deno: /* @__PURE__ */ new Set(["eval"]),
+  python: /* @__PURE__ */ new Set(["-c"]),
+  python3: /* @__PURE__ */ new Set(["-c"])
+};
+function inlineScripts(segment) {
+  const raw = tokenizeSegment2(segment);
+  const scripts = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const flags = SCRIPT_FLAGS[trimQuotes2(raw[i]).split("/").pop() ?? ""];
+    if (!flags) continue;
+    for (let j = i + 1; j < raw.length - 1; j += 1) {
+      const flag = trimQuotes2(raw[j]);
+      if (flags.has(flag)) {
+        const script = raw[j + 1];
+        scripts.push(
+          script.startsWith('"') ? trimQuotes2(script).replace(/\\(["\\$`])/g, "$1") : trimQuotes2(script)
+        );
+        break;
+      }
+      if (!flag.startsWith("-")) break;
+    }
+  }
+  return scripts;
+}
+var HEREDOC_SCRIPT = /\b(?:node|bun|deno|tsx|python3?)\b[^\n]*?<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g;
+var UNREAD = "<expr>";
+function listItems(text2) {
+  const item = /\s*(?:([A-Za-z]{0,2})(['"`])((?:\\.|(?!\2)[^\\])*)\2|(?:[^,(]|\([^)]*\))+)\s*(?:,|$)/g;
+  return [...text2.matchAll(item)].filter((match) => match[0].trim() !== "").map((match) => match[2] && !/f/i.test(match[1]) ? match[3] : UNREAD);
+}
+function stringMask(script) {
+  const inside = new Array(script.length).fill(false);
+  let i = 0;
+  while (i < script.length) {
+    const quote = script[i];
+    if (quote !== "'" && quote !== '"' && quote !== "`") {
+      i += 1;
+      continue;
+    }
+    const close = quote !== "`" && script.startsWith(quote.repeat(3), i) ? quote.repeat(3) : quote;
+    const multiline = close.length === 3 || quote === "`";
+    let j = i + close.length;
+    while (j < script.length && !script.startsWith(close, j)) {
+      if (!multiline && script[j] === "\n") break;
+      j += script[j] === "\\" ? 2 : 1;
+    }
+    const end = Math.min(
+      j + (script.startsWith(close, j) ? close.length : 0),
+      script.length
+    );
+    inside.fill(true, i, end);
+    i = Math.max(end, i + 1);
+  }
+  return inside;
+}
+function scriptGitCommands(script) {
+  const commands = [];
+  const inside = stringMask(script);
+  const call2 = /\b(?:execSync|exec|execFileSync|execFile|spawnSync|spawn|system|run|call|check_call|check_output|getoutput|Popen)\s*\(\s*/g;
+  for (const match of script.matchAll(call2)) {
+    if (inside[match.index]) continue;
+    const rest = script.slice(match.index + match[0].length);
+    const string = rest.match(/^(['"`])((?:\\.|(?!\1)[^\\])*)\1/);
+    if (string) {
+      if (string[2] === "git") {
+        const list2 = rest.slice(string[0].length).match(/^\s*,\s*\[([^\]]*)\]/);
+        commands.push(["git", ...listItems(list2?.[1] ?? "")].join(" "));
+      } else if (/^git\s/.test(string[2])) {
+        commands.push(string[2]);
+      }
+      continue;
+    }
+    const list = rest.match(/^\[([^\]]*)\]/);
+    if (list) {
+      const items = listItems(list[1]);
+      if (items[0] === "git") commands.push(items.join(" "));
+    }
+  }
+  return commands;
+}
+function gitCall(tokens) {
+  const gitIndex = findGitCommandIndex(tokens);
+  if (gitIndex === -1) return null;
+  const subcommandIndex = skipGitGlobalOptions(tokens, gitIndex + 1);
+  const subcommand = tokens[subcommandIndex];
+  if (subcommand === void 0 || subcommand === UNREAD) return null;
+  return {
+    prefix: tokens.slice(0, gitIndex),
+    globalOptions: tokens.slice(gitIndex + 1, subcommandIndex),
+    subcommand,
+    args: tokens.slice(subcommandIndex + 1)
+  };
+}
+var STAGING_COMMANDS = /* @__PURE__ */ new Set(["add", "rm", "mv"]);
+function stagesNothing(args) {
+  const options = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  return options.some(
+    (token) => token === "--dry-run" || /^-[A-Za-z]*n[A-Za-z]*$/.test(token)
+  );
+}
+function blockedGitCommands(command3, cwd2, depth = 0, root = command3) {
+  const blocked2 = [];
+  const guard = (subcommand) => blocked2.push({ subcommand, reason: "guard" });
+  const parts = splitWithDelimiters2(withoutDataHeredocs2(command3));
+  const segments = parts.map(({ segment }) => ({
+    segment,
+    tokens: splitEnvStrings2(tokenizeSegment2(segment).map(trimQuotes2))
+  }));
+  let exported;
+  const calls = segments.map(({ tokens }) => {
+    if (tokens[0] === "export" && tokens[1]?.startsWith("GIT_INDEX_FILE="))
+      exported = tokens[1].slice("GIT_INDEX_FILE=".length);
+    if (tokens[0] === "unset" && tokens.includes("GIT_INDEX_FILE"))
+      exported = void 0;
+    const call2 = gitCall(tokens);
+    return call2 && { ...call2, isPrivate: isPrivateIndex(call2.prefix, exported) };
+  });
+  if (depth <= 2) {
+    for (const match of command3.matchAll(HEREDOC_SCRIPT)) {
+      for (const git of scriptGitCommands(match[3]))
+        blocked2.push(...blockedGitCommands(git, cwd2, depth + 1, root));
+    }
+  }
+  for (const [at, { segment, tokens }] of segments.entries()) {
+    if (depth > 2) continue;
+    for (let i = 0; i < tokens.length - 2; i += 1) {
+      if (!isShellExecutable(tokens[i])) continue;
+      if (!isShellCommandFlag(tokens[i + 1])) continue;
+      blocked2.push(...blockedGitCommands(tokens[i + 2], cwd2, depth + 1, root));
+    }
+    for (const script of inlineScripts(segment)) {
+      for (const git of scriptGitCommands(script))
+        blocked2.push(...blockedGitCommands(git, cwd2, depth + 1, root));
+    }
+    const call2 = calls[at];
+    if (!call2) {
+      const copier = copiesCheckout(tokens, cwd2);
+      if (copier) blocked2.push({ subcommand: copier, reason: "checkout-copy" });
+      continue;
+    }
+    const { subcommand, args, isPrivate, globalOptions } = call2;
+    if (helpRequest(args)) continue;
+    if (subcommand === "branch") {
+      if (!readOnlyBranch(args) && !upstreamBranch(args)) guard(subcommand);
+      continue;
+    }
+    if (subcommand === "commit" || subcommand === "push") {
+      if (skipsHooks(subcommand, args) || changesHooks(root, subcommand, globalOptions, cwd2) || subcommand === "commit" && (!readOnlyCommit(args) || carriesTrailer(command3, args, cwd2)))
+        guard(subcommand);
+      else if (subcommand === "commit" && !isPrivate && !isDryRun(args) && commitScope(args).wholeIndex)
+        blocked2.push({ subcommand, reason: "whole-index" });
+      else if (subcommand === "commit" && !isDryRun(args) && pipeHidesFailure(parts, at))
+        blocked2.push({ subcommand, reason: "piped-commit" });
+      continue;
+    }
+    if (STAGING_COMMANDS.has(subcommand)) {
+      if (isPrivate || stagesNothing(args)) continue;
+      const staged = namedPaths(
+        args.filter((token) => !token.startsWith("--pathspec-from-file")),
+        /* @__PURE__ */ new Set()
+      );
+      const committed = calls.slice(at + 1).filter(
+        (later) => later?.subcommand === "commit" && !later.isPrivate && !isDryRun(later.args)
+      ).flatMap((later) => commitScope(later?.args ?? []).paths);
+      if (staged.length === 0 || !staged.every((path) => covers(committed, path)))
+        blocked2.push({ subcommand, reason: "shared-index" });
+      continue;
+    }
+    if (subcommand === "apply") {
+      const toIndex = args.some(
+        (token) => ["--cached", "--index", "--3way", "-3"].includes(token)
+      );
+      const resync = resyncsSharedIndex(command3) && namedPaths(args, /* @__PURE__ */ new Set()).length === 0;
+      if (toIndex && !isPrivate && !args.includes("--check") && !resync)
+        blocked2.push({ subcommand, reason: "shared-index" });
+      continue;
+    }
+    if (subcommand === "update-index") {
+      const refreshOnly = args.every(
+        (token) => [
+          "-q",
+          "--refresh",
+          "--really-refresh",
+          "--ignore-missing",
+          "--unmerged"
+        ].includes(token)
+      );
+      if (!isPrivate && !refreshOnly)
+        blocked2.push({ subcommand, reason: "shared-index" });
+      continue;
+    }
+    if (subcommand === "archive") {
+      if (archivesIntoCheckout(args, cwd2))
+        blocked2.push({ subcommand: "git archive", reason: "checkout-copy" });
+      continue;
+    }
+    if (subcommand === "clone") {
+      if (clonesCheckout(args, cwd2))
+        blocked2.push({ subcommand, reason: "checkout-clone" });
+      continue;
+    }
+    if (subcommand === "tag") {
+      if (!throwawayRepository(root, globalOptions, cwd2)) guard(subcommand);
+      continue;
+    }
+    const readingForms = READ_ONLY_SUBCOMMANDS.get(subcommand);
+    if (readingForms) {
+      if (!readingForms.has(trimQuotes2(args[0] ?? ""))) guard(subcommand);
+      continue;
+    }
+    if (subcommand === "read-tree") {
+      if (!privateIndexReadTree(isPrivate, args)) guard(subcommand);
+      continue;
+    }
+    if (subcommand === "reflog") {
+      if (!readOnlyReflog(args)) guard(subcommand);
+      continue;
+    }
+    if (subcommand === "config") {
+      if (!readOnlyConfig(args) && !hooksPathConfig(args)) guard(subcommand);
+      continue;
+    }
+    if (subcommand === "interpret-trailers") {
+      if (!readOnlyInterpretTrailers(args)) guard(subcommand);
+      continue;
+    }
+    if (!READ_ONLY_COMMANDS.has(subcommand)) guard(subcommand);
+  }
+  return blocked2;
+}
+function deny(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: reason
+      }
+    })
+  );
+}
+var REASONS = {
+  guard: "User guardrail: agents may inspect git state and may init, commit, fetch, pull, push, and set up remotes and upstream branches, and point core.hooksPath at the repo's hook folder, but must not reset, checkout, switch, restore, merge, rebase, tag (allowed only in a throwaway repo under a session scratchpad or ~/.claude/scratch whose every remote is a bare repo there; name that repo with `git -C <repo> tag`, not with cd), or otherwise rewrite history, refs, or the working tree unless the user changes this hook. Also blocked on a commit or push: --no-verify, -c core.hooksPath set to anything but a folder of the repo that holds the command's hook (name the repo with -C, not cd), a hook.*.enabled key, a hook.<name>.command or .event key for a hook that config already defines, and these keys set through --config-env, GIT_CONFIG_PARAMETERS or GIT_CONFIG_KEY_<n> (fix what the repo hook reports, or ask the user) and an attribution trailer in a commit message (Co-Authored-By:, Claude-Session:). The same rules apply to git that a node or python script runs.",
+  "shared-index": "Every session in a checkout shares .git/index, and a commit without paths takes everything staged there. Stage only in the Bash command that commits those paths: `git add -- <paths> && git commit --only -m <msg> -- <paths>` (delete or move a file with plain rm or mv, then name the old and new paths).",
+  "whole-index": "A commit without paths, or with -a or -i, takes everything staged in the shared .git/index, including files another session staged. Name the paths: `git commit -m <msg> -- <paths>`.",
+  "piped-commit": "A pipe after git commit hides its exit status: the pipeline returns the last filter's status, so a later `&&` step runs even when the pre-commit hook refuses the commit. Drop the pipe (read the full commit output), or put `set -o pipefail;` first.",
+  "checkout-clone": "Every session shares one checkout, and AGENTS.md forbids a clone, worktree or other copy of it, by its folder or its URL: a copy proves the copy, not what ships. Build and test in the checkout; the pre-push Build proves an exact commit in a snapshot. Read an old file with `git show <rev>:<path>`.",
+  "checkout-copy": "Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`."
+};
+function block(command3, blocked2) {
+  const gitText = [
+    ...new Set(
+      blocked2.map(
+        ({ subcommand, reason: reason2 }) => reason2 === "checkout-copy" ? subcommand : `git ${subcommand}`
+      )
+    )
+  ].join(", ");
+  const reasons = [...new Set(blocked2.map(({ reason: reason2 }) => reason2))].map(
+    (reason2) => REASONS[reason2]
+  );
+  const reason = `Blocked ${gitText}. ${reasons.join(" ")} Routes that stay open: discard your own edit to a file with \`git show HEAD:<path> > <path>\`; list tags with \`git for-each-ref refs/tags\`; work on the current branch and fix forward (no new branch, no revert); commit only your hunks of a shared file through a private index (\`GIT_INDEX_FILE=<scratch>/index git read-tree HEAD\`, stage and commit with the same variable, then \`git diff --cached -R --binary -- <paths> | git apply --cached\`). For anything else, give the user the exact command to run with \`!\`, and never reach it another way. Command: ${command3}`;
+  deny(reason);
+}
+async function readInput() {
+  try {
+    return JSON.parse(await text(stdin));
+  } catch (err) {
+    logError("parse-stdin", err);
+    process.stderr.write(
+      "Blocked: the git guard hook could not read its input, so it cannot check this command.\n"
+    );
+    process.exit(2);
+  }
+}
+var input = await readInput();
+var toolName = input.tool_name ?? "";
+if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
+var command2 = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
+var cwd = input.cwd ?? process.cwd();
+try {
+  const { shellTrap: shellTrap2 } = await Promise.resolve().then(() => (init_shell_traps(), shell_traps_exports));
+  const trap2 = shellTrap2({
+    command: command2,
+    tool: toolName,
+    cwd,
+    dialect: "bash"
+  });
+  if (trap2) {
+    deny(`${trap2} Command: ${command2}`);
+    process.exit(0);
+  }
+} catch (err) {
+  logError("shell-traps", err);
+}
+if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command2)) process.exit(0);
+var blocked = blockedGitCommands(command2, cwd);
+if (blocked.length > 0) block(command2, blocked);
+/*! Bundled license information:
+
+sh-syntax/lib/sync/processor.js:
+  (* istanbul ignore if -- @preserve *)
+*/
