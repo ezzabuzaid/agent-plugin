@@ -20,7 +20,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,7 +30,8 @@ import { TemporaryFiles } from '@zukhruf/fs';
 const script = join(import.meta.dirname, 'records-check.mjs');
 // The runner's own git, resolved once from the test process's PATH before any sandbox narrows it, at its real path.
 // A fixed path such as /usr/bin/git breaks on NixOS: no file is there, and envfs serves it by looking git up on the
-// caller's PATH, which in a sandbox is the link itself.
+// caller's PATH, which in a sandbox is the sandbox's own bin/git. Under a git hook, git puts its exec path first on PATH, so this
+// is the git binary itself, not the /usr/bin/git shim of macOS (#7538).
 const realGit = realpathSync(
   execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(),
 );
@@ -49,7 +49,11 @@ function sandbox({ backlog = [], installed = true } = {}) {
   const home = join(root, 'home');
   mkdirSync(bin);
   mkdirSync(home);
-  symlinkSync(realGit, join(bin, 'git'));
+  // A script that execs git at its real path, not a link to it: a git built with RUNTIME_PREFIX (Xcode's) finds its
+  // helpers and templates next to the path it was started from, and from a link in bin/ it looks in
+  // <root>/libexec/git-core, where none is (#7538; close-check.test.mjs's sandbox does the same).
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\nexec '${realGit}' "$@"\n`);
+  chmodSync(join(bin, 'git'), 0o755);
   if (installed) {
     // The keys install.sh registers; the tests' git runs without CLAUDE_CODE_SESSION_ID, so each hook ends at once.
     writeFileSync(
