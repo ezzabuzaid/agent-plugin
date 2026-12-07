@@ -6,10 +6,9 @@
  * (fastembed pinned its own) abort at exit on macOS: their native finalizers are weak
  * symbols, and the first copy loaded frees the other copy's sessions (#5794).
  */
-import type {
-  DataType,
-  FeatureExtractionPipeline,
-} from '@huggingface/transformers';
+import type { DataType } from '@huggingface/transformers';
+
+import { TransformersEmbeddingModel } from './transformers-embedding-model.ts';
 
 export interface Embedder {
   /** Names the model and its input format; a vector is only reused under the same id. */
@@ -56,23 +55,21 @@ export const BGE_SMALL_EN_V15: EmbeddingModelSpec = {
 export interface TransformersEmbedderOptions {
   cacheDir: string;
   spec?: EmbeddingModelSpec;
-  batchSize?: number;
 }
 
+/** The Embedder over a TransformersEmbeddingModel: it puts each prefix before the text. */
 export class TransformersEmbedder implements Embedder {
   readonly id: string;
-  readonly #spec: EmbeddingModelSpec;
-  readonly #cacheDir: string;
-  readonly #batchSize: number;
-  // Loads the library and the model once, on the first call that needs them.
-  readonly #extractor: () => Promise<FeatureExtractionPipeline>;
+  readonly #model: TransformersEmbeddingModel;
 
   constructor(opts: TransformersEmbedderOptions) {
-    this.#spec = opts.spec ?? BGE_SMALL_EN_V15;
-    this.#cacheDir = opts.cacheDir;
-    this.#batchSize = opts.batchSize ?? 8;
+    const spec = opts.spec ?? BGE_SMALL_EN_V15;
+    this.#model = new TransformersEmbeddingModel({
+      cacheDir: opts.cacheDir,
+      spec,
+    });
     const { model, dtype, pooling, queryPrefix, passagePrefix, maxTokens } =
-      this.#spec;
+      spec;
     this.id = JSON.stringify({
       model,
       dtype,
@@ -81,83 +78,25 @@ export class TransformersEmbedder implements Embedder {
       passagePrefix,
       maxTokens,
     });
-    let extractor: Promise<FeatureExtractionPipeline> | undefined;
-    this.#extractor = () => (extractor ??= this.#load());
   }
 
-  async #load(): Promise<FeatureExtractionPipeline> {
-    const { AutoConfig, env, pipeline } =
-      await import('@huggingface/transformers');
-    // The global cache folder, not a per-call cache_dir: the tokenizer's file check
-    // (get_tokenizer_files) drops the call's options and reads env.cacheDir, so a
-    // cache_dir alone leaves it asking the Hub every run (transformers.js 4.3.2).
-    env.cacheDir = this.#cacheDir;
-    const config = await AutoConfig.from_pretrained(this.#spec.model);
-    if (this.#spec.textOnly) {
-      Reflect.deleteProperty(config, 'vision_config');
-      Reflect.deleteProperty(config, 'audio_config');
-    }
-    const extractor = await pipeline('feature-extraction', this.#spec.model, {
-      dtype: this.#spec.dtype,
-      config,
-    });
-    // The pipeline truncates at the tokenizer's model_max_length, a getter over its loaded
-    // config, and takes no max_length of its own (transformers.js 4.3.2).
-    extractor.tokenizer._tokenizerConfig.model_max_length =
-      this.#spec.maxTokens;
-    return extractor;
+  async #embed(values: string[]): Promise<number[][]> {
+    const { embeddings } = await this.#model.doEmbed({ values });
+    return embeddings;
   }
 
-  async #embed(texts: string[]): Promise<number[][]> {
-    const extractor = await this.#extractor();
-    const { data, dims } = await extractor(texts, {
-      pooling: this.#spec.pooling,
-      normalize: true,
-    });
-    if (!(data instanceof Float32Array))
-      throw new TypeError(
-        `the embedder got ${data.constructor.name} output, not Float32Array`,
-      );
-    const width = Number(dims.at(-1));
-    return texts.map((_, row) =>
-      Array.from(data.subarray(row * width, (row + 1) * width)),
+  async embedPassages(texts: string[]): Promise<number[][]> {
+    return this.#embed(
+      texts.map((text) => this.#model.spec.passagePrefix + text),
     );
   }
 
-  /** Batches texts of similar length, so padding stays short, and returns vectors in input order. */
-  async embedPassages(texts: string[]): Promise<number[][]> {
-    const order = texts
-      .map((_, index) => index)
-      .sort((a, b) => (texts[a]?.length ?? 0) - (texts[b]?.length ?? 0));
-    const vectors: number[][] = new Array<number[]>(texts.length);
-    for (let start = 0; start < order.length; start += this.#batchSize) {
-      const batch = order.slice(start, start + this.#batchSize);
-      const embedded = await this.#embed(
-        batch.map((index) => this.#spec.passagePrefix + (texts[index] ?? '')),
-      );
-      batch.forEach((index, j) => {
-        const vector = embedded[j];
-        if (vector === undefined)
-          throw new RangeError(
-            `the model gave ${embedded.length} vectors for ${batch.length} passages`,
-          );
-        vectors[index] = vector;
-      });
-    }
-    return vectors;
-  }
-
-  async tokenizer(): Promise<TokenCounter> {
-    const { tokenizer } = await this.#extractor();
-    return {
-      name: this.#spec.model,
-      count: (text) =>
-        tokenizer.encode(text, { add_special_tokens: false }).length,
-    };
+  tokenizer(): Promise<TokenCounter> {
+    return this.#model.tokenizer();
   }
 
   async embedQuery(query: string): Promise<number[]> {
-    const [vector] = await this.#embed([this.#spec.queryPrefix + query]);
+    const [vector] = await this.#embed([this.#model.spec.queryPrefix + query]);
     if (vector === undefined)
       throw new RangeError('the model gave no vector for the query');
     return vector;
