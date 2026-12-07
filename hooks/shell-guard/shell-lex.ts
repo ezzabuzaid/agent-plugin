@@ -1,4 +1,5 @@
 // Reads shell text for the agent command hooks. Moved from block-git-mutation.ts.
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 
@@ -9,13 +10,15 @@ import {
   LangVariant,
   type Node,
   ParseError,
+  type Processor,
   RedirOperator,
   type Redirect,
   ShSyntaxError,
   type Stmt,
   type Word,
   type WordPart,
-  parse,
+  processor as firstProcessor,
+  getProcessor,
   walk,
 } from 'sh-syntax/sync';
 
@@ -584,8 +587,8 @@ export interface ParsedCommand {
 
 // mvdan/sh parses all or nothing: a part it cannot read leaves no tree. The error is a
 // syntax error, a feature of another language, such as `${(f)x}` in bash or `${!x}` in
-// zsh, or a failure of the parser itself: its wire decoder recurses once per nesting
-// level and overflows the stack on a deep enough tree.
+// zsh, or a failure of the parser itself: it recurses once per nesting level and
+// overflows the stack on a deep enough tree.
 export interface UnreadableCommand {
   kind: 'unreadable';
   command: string;
@@ -630,6 +633,36 @@ function unreadableCommand(
   };
 }
 
+// One Go runtime of sh-syntax serves the parses. A throw from inside it, such as a stack
+// overflow in its allocator, can stop it in the middle of its own work, and a later parse
+// on it then fails as well ("memory access out of bounds", "Invalid DataView length 4")
+// or ends it ("fatal error: bad sweepgen in refill"). Such a throw drops the runtime, and
+// the next parse starts a new one, at its own stack depth rather than the full stack of
+// the throw. A ParseError or ShSyntaxError is the runtime's answer, which leaves it whole.
+const startRuntime = (): Processor =>
+  getProcessor(
+    readFileSync(new URL(import.meta.resolve('sh-syntax/main.wasm'))),
+  );
+
+class ShellParser {
+  // The runtime of the next parse: the one the last parse ran on, or a new one.
+  #next: () => Processor = () => firstProcessor;
+
+  parse(text: string, variant: ShellVariant): File {
+    const processor = this.#next();
+    this.#next = () => processor;
+    try {
+      return processor(text, { variant: LANGUAGES[variant] });
+    } catch (error) {
+      if (!(error instanceof ParseError || error instanceof ShSyntaxError))
+        this.#next = startRuntime;
+      throw error;
+    }
+  }
+}
+
+const parser = new ShellParser();
+
 export function parseCommand(
   text: string,
   variant: ShellVariant,
@@ -637,13 +670,13 @@ export function parseCommand(
   try {
     return {
       kind: 'parsed',
-      file: parse(text, { variant: LANGUAGES[variant] }),
+      file: parser.parse(text, variant),
       source: Buffer.from(text),
       variant,
     };
   } catch (error) {
     // Any throw leaves no tree, so no check could read the command: the guard refuses
-    // it rather than let it through unread (a RangeError of the wire decoder, a plain
+    // it rather than let it through unread (a RangeError of a stack overflow, a plain
     // Error of wire.js and a Go runtime error alike).
     return unreadableCommand(text, variant, error);
   }

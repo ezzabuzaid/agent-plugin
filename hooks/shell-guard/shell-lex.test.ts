@@ -14,7 +14,8 @@ function facts(command: string, cwd = '/start'): string[] {
     );
     return undefined;
   });
-  assert.equal(walked.kind, 'finished');
+  // The whole result, so a command the walk cannot read fails with why.
+  assert.deepEqual(walked, { kind: 'finished' });
   return seen;
 }
 
@@ -207,7 +208,7 @@ void test.each(
       'syntax',
       'line 1:6: parameter expansion flags are a zsh feature; tried parsing as bash',
     ],
-    // sh-syntax's wire decoder recurses once per level and throws a RangeError.
+    // mvdan/sh recurses once per level and overflows the stack inside sh-syntax's Go runtime.
     [
       'a failure of the parser on 3,000 nested subshells',
       `${'( '.repeat(3000)}true${' )'.repeat(3000)}`,
@@ -223,6 +224,32 @@ void test.each(
       assert.equal(parsed.message, message);
     }),
 );
+
+// Where the overflow lands depends on how deep the stack already is: inside the Go
+// runtime's allocator it leaves the runtime broken for the parses after it. Every 61st
+// depth makes about 150 overflows, of which a few land there on every run.
+test('a failure of the parser leaves the next parse readable, wherever the stack overflows', () => {
+  const deep = `${'( '.repeat(3000)}true${' )'.repeat(3000)}`;
+  const at = (depth: number, act: () => void): void => {
+    if (depth === 0) act();
+    else at(depth - 1, act);
+  };
+  const later: string[] = [];
+  for (let depth = 0; depth < 9000; depth += 61) {
+    try {
+      at(depth, () => parseCommand(deep, 'bash'));
+    } catch {
+      break;
+    }
+    const parsed = parseCommand('ls', 'bash');
+    later.push(parsed.kind === 'parsed' ? parsed.kind : parsed.message);
+  }
+  assert.ok(later.length >= 100, `${later.length} overflows`);
+  assert.deepEqual(
+    later.filter((result) => result !== 'parsed'),
+    [],
+  );
+});
 
 // A long option with no value does not end the options: bash and zsh read on to -c.
 void test.each(
