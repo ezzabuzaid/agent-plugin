@@ -23,7 +23,7 @@ Each script's header comment holds its full contract.
 
 The scripts read the transcripts through `@deepagents/trajectory`, pinned in `package.json`: run `npm install --prefix ~/.agents/skills/housekeeping` once after a checkout or a pin change. The skill keeps its own `node_modules`, so it depends on no workspace install.
 
-Read each script's output whole, never through a pipe or a redirect: the shell guard refuses one. Finish runs `close-check.mjs --all`; Idle and Asked read the default short form, which shows every open duty in a few lines.
+Read each script's output whole, never through a pipe, a redirect or a capture; for `close-check.mjs` the shell guard refuses one. Finish runs `close-check.mjs --all`; Idle and Asked read the default short form, which shows every open duty in a few lines.
 
 ## Modes
 
