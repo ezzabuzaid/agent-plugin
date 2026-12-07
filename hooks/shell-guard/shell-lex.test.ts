@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { test } from '@zukhruf/parameterized-test';
+import { BinCmdOperator } from 'sh-syntax/sync';
 
 import { type Call, parseCommand, walkCommands } from './shell-lex.ts';
 
@@ -145,6 +146,99 @@ void test.each(
       assert.deepEqual(facts(command), expected);
     }),
 );
+
+const OPERATORS = new Map<number, string>([
+  [BinCmdOperator.AndStmt, '&&'],
+  [BinCmdOperator.OrStmt, '||'],
+  [BinCmdOperator.Pipe, '|'],
+  [BinCmdOperator.PipeAll, '|&'],
+]);
+
+// One line per call: depth, program and its path, a list frame as `;index/length` (with
+// `&` for a background statement) and a binary frame as its operator and side.
+function paths(command: string): string[] {
+  const seen: string[] = [];
+  const walked = walkCommands(command, 'bash', '/start', (call: Call) => {
+    const last = call.path.at(-1);
+    // The path ends at the call's own statement.
+    assert.equal(
+      last?.kind === 'list' ? last.list[last.index] : last?.cmd[last.side],
+      call.stmt,
+    );
+    const frames = call.path.map((frame) =>
+      frame.kind === 'list'
+        ? `;${frame.index}/${frame.list.length}${frame.list[frame.index]!.background ? '&' : ''}`
+        : `${OPERATORS.get(frame.cmd.op)}${frame.side}`,
+    );
+    seen.push(`${call.depth} ${call.words[0]!.text}: ${frames.join(' ')}`);
+    return undefined;
+  });
+  assert.deepEqual(walked, { kind: 'finished' });
+  return seen;
+}
+
+void test.each(
+  [
+    ['statements joined by ;', 'a; b', ['0 a: ;0/2', '0 b: ;1/2']],
+    [
+      'the sides of && and of the pipe on its right',
+      'a && b | c',
+      ['0 a: ;0/1 &&x', '0 b: ;0/1 &&y |x', '0 c: ;0/1 &&y |y'],
+    ],
+    [
+      'the sides of || and |&',
+      'a || b |& c',
+      ['0 a: ;0/1 ||x', '0 b: ;0/1 ||y |&x', '0 c: ;0/1 ||y |&y'],
+    ],
+    [
+      'a statement sent to the background',
+      'a & b',
+      ['0 a: ;0/2&', '0 b: ;1/2'],
+    ],
+    [
+      'the own path of a -c script',
+      "bash -c 'x; y' && z",
+      ['0 bash: ;0/1 &&x', '1 x: ;0/2', '1 y: ;1/2', '0 z: ;0/1 &&y'],
+    ],
+    [
+      'the own path of a heredoc fed to a shell',
+      "a; bash <<'EOF'\nx | y\nEOF",
+      ['0 a: ;0/2', '0 bash: ;1/2', '1 x: ;0/1 |x', '1 y: ;0/1 |y'],
+    ],
+    [
+      'the own path of a $( )',
+      'z; echo $(a; b) | c',
+      [
+        '0 z: ;0/2',
+        '0 a: ;0/2',
+        '0 b: ;1/2',
+        '0 echo: ;1/2 |x',
+        '0 c: ;1/2 |y',
+      ],
+    ],
+    [
+      'a function body below its declaration',
+      'f() { a; b | c; }; f',
+      ['0 a: ;0/2 ;0/2', '0 b: ;0/2 ;1/2 |x', '0 c: ;0/2 ;1/2 |y', '0 f: ;1/2'],
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`the path of each call shows ${shape}`, () => {
+      assert.deepEqual(paths(command), expected);
+    }),
+);
+
+test('a call keeps its path after the walk moves on', () => {
+  const calls: Call[] = [];
+  walkCommands('a; b && c', 'bash', '/start', (call) => {
+    calls.push(call);
+    return undefined;
+  });
+  assert.deepEqual(
+    calls.map((call) => call.path.map((frame) => frame.kind)),
+    [['list'], ['list', 'binary'], ['list', 'binary']],
+  );
+});
 
 test('the walk stops at the first call the visitor returns a value for', () => {
   const seen: string[] = [];

@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from 'node:path';
 
 import {
   BinCmdOperator,
+  type BinaryCmd,
   ErrorCode,
   type File,
   LangVariant,
@@ -837,8 +838,17 @@ export interface Call {
   // 0 for the agent's command, 1 for a script a nested shell runs, and so on.
   depth: number;
   stmt: Stmt;
+  // The frames from the statement list of its script down to `stmt`, outermost first. A
+  // nested shell's script and a $( ), backticks or <( ) start a path of their own.
+  path: readonly PathFrame[];
   source: Buffer;
 }
+
+// One level of a Call's path: a statement in a list (joined by `;`, a newline or `&`;
+// `list[index].background` says `&`), or a side of `|`, `|&`, `&&` or `||`.
+export type PathFrame =
+  | { kind: 'list'; list: readonly Stmt[]; index: number }
+  | { kind: 'binary'; cmd: BinaryCmd; side: 'x' | 'y' };
 
 export type Walk<T> =
   { kind: 'stopped'; value: T } | { kind: 'finished' } | UnreadableCommand;
@@ -855,6 +865,8 @@ interface Walker<T> {
   // The script that the left side of a pipe writes as literal text, by the statement on
   // its right side: a shell there with no script of its own runs it.
   piped: Map<Stmt, string>;
+  // The frames down to the statement being walked.
+  path: PathFrame[];
 }
 
 // A nested shell runs a script that may start a shell again; past this depth the walk stops.
@@ -914,6 +926,7 @@ function walkScript<T>(
     stop: undefined,
     movers: new Set(),
     piped: new Map(),
+    path: [],
   };
   statements(walker, parsed.file.stmts, scope, filtered);
   return walker.stop ?? { kind: 'finished' };
@@ -951,7 +964,20 @@ function statements<T>(
   scope: Scope,
   filtered: boolean,
 ): void {
-  for (const stmt of list) statement(walker, stmt, scope, filtered);
+  for (const [index, stmt] of list.entries())
+    framed(walker, { kind: 'list', list, index }, () =>
+      statement(walker, stmt, scope, filtered),
+    );
+}
+
+function framed<T>(
+  walker: Walker<T>,
+  frame: PathFrame,
+  walk: () => void,
+): void {
+  walker.path.push(frame);
+  walk();
+  walker.path.pop();
 }
 
 function statement<T>(
@@ -978,7 +1004,11 @@ function substitutions<T>(
   walk(node, (child: Node) => {
     if (walker.stop) return false;
     if (child.type !== 'CmdSubst' && child.type !== 'ProcSubst') return;
+    // The substitution's script starts a path of its own.
+    const outer = walker.path;
+    walker.path = [];
     statements(walker, child.stmts, inner(scope), true);
+    walker.path = outer;
     return false;
   });
 }
@@ -1008,11 +1038,19 @@ function command<T>(
         // Each side of a pipe runs in a subshell; the left side's stdout feeds the right.
         const script = literalOutput(walker, cmd.x, scope);
         if (script !== null && cmd.y) walker.piped.set(cmd.y, script);
-        statement(walker, cmd.x, inner(scope), true);
-        statement(walker, cmd.y, inner(scope), filtered);
+        framed(walker, { kind: 'binary', cmd, side: 'x' }, () =>
+          statement(walker, cmd.x, inner(scope), true),
+        );
+        framed(walker, { kind: 'binary', cmd, side: 'y' }, () =>
+          statement(walker, cmd.y, inner(scope), filtered),
+        );
       } else {
-        statement(walker, cmd.x, scope, filtered);
-        statement(walker, cmd.y, scope, filtered);
+        framed(walker, { kind: 'binary', cmd, side: 'x' }, () =>
+          statement(walker, cmd.x, scope, filtered),
+        );
+        framed(walker, { kind: 'binary', cmd, side: 'y' }, () =>
+          statement(walker, cmd.y, scope, filtered),
+        );
       }
       return;
     }
@@ -1139,6 +1177,7 @@ function call<T>(
     variant: walker.variant,
     depth: walker.depth,
     stmt,
+    path: [...walker.path],
     source: walker.source,
   });
   if (value !== undefined) {

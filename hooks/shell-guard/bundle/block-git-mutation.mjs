@@ -2242,7 +2242,8 @@ function walkScript(command3, variant, scope, visit, depth, filtered) {
     visit,
     stop: void 0,
     movers: /* @__PURE__ */ new Set(),
-    piped: /* @__PURE__ */ new Map()
+    piped: /* @__PURE__ */ new Map(),
+    path: []
   };
   statements(walker, parsed.file.stmts, scope, filtered);
   return walker.stop ?? { kind: "finished" };
@@ -2255,7 +2256,17 @@ function stdoutToFile(source, redirect) {
   return redirect.op === RedirOperator.DplOut && redirect.word !== null && !/^(?:\d+|-)$/.test(sourceOf(source, redirect.word));
 }
 function statements(walker, list, scope, filtered) {
-  for (const stmt of list) statement(walker, stmt, scope, filtered);
+  for (const [index, stmt] of list.entries())
+    framed(
+      walker,
+      { kind: "list", list, index },
+      () => statement(walker, stmt, scope, filtered)
+    );
+}
+function framed(walker, frame, walk2) {
+  walker.path.push(frame);
+  walk2();
+  walker.path.pop();
 }
 function statement(walker, stmt, scope, filtered) {
   if (walker.stop || stmt === null) return;
@@ -2267,7 +2278,10 @@ function substitutions(walker, node, scope) {
   walk(node, (child) => {
     if (walker.stop) return false;
     if (child.type !== "CmdSubst" && child.type !== "ProcSubst") return;
+    const outer = walker.path;
+    walker.path = [];
     statements(walker, child.stmts, inner(scope), true);
+    walker.path = outer;
     return false;
   });
 }
@@ -2290,11 +2304,27 @@ function command(walker, stmt, scope, filtered) {
       if (cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll) {
         const script = literalOutput(walker, cmd.x, scope);
         if (script !== null && cmd.y) walker.piped.set(cmd.y, script);
-        statement(walker, cmd.x, inner(scope), true);
-        statement(walker, cmd.y, inner(scope), filtered);
+        framed(
+          walker,
+          { kind: "binary", cmd, side: "x" },
+          () => statement(walker, cmd.x, inner(scope), true)
+        );
+        framed(
+          walker,
+          { kind: "binary", cmd, side: "y" },
+          () => statement(walker, cmd.y, inner(scope), filtered)
+        );
       } else {
-        statement(walker, cmd.x, scope, filtered);
-        statement(walker, cmd.y, scope, filtered);
+        framed(
+          walker,
+          { kind: "binary", cmd, side: "x" },
+          () => statement(walker, cmd.x, scope, filtered)
+        );
+        framed(
+          walker,
+          { kind: "binary", cmd, side: "y" },
+          () => statement(walker, cmd.y, scope, filtered)
+        );
       }
       return;
     }
@@ -2392,6 +2422,7 @@ function call(walker, stmt, args, scope, filtered) {
     variant: walker.variant,
     depth: walker.depth,
     stmt,
+    path: [...walker.path],
     source: walker.source
   });
   if (value !== void 0) {
