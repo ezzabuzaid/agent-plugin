@@ -62,11 +62,9 @@ The same parts: the `here=$(pwd -P)` loop that exits 0 for a repo under the real
 
 The same parts: the tree shape of a `@littlebit/search-space` declaration (a factor name maps to an array of levels; a level has a `value`, a `source` and optional nested `factors`) and the descent into each level's `factors`. The different part: what each collects. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7483 holds the trigger, a third walk, when the walk moves into `@littlebit/search-space` as an API.
 
-## C11: the command string of a nested shell (`bash -c '…'`)
+## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
-`hooks/shell-guard/block-git-mutation.ts` (`scriptBlocks`: since #7492 family 6 only a shell run by another command, such as `docker run … sh -c`, `find -exec`, `xargs`, `env -C`, or a heredoc to ssh or fish; the `isShellExecutable`/`isShellCommandFlag` token loop is gone) and `nestedShell` in `hooks/shell-guard/shell-lex.ts` (#7492 step 1, 1dd01e9), which `walkCommands` uses on mvdan/sh's tree. The shell-traps.ts copy (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489) was deleted in 9e1832c, when the last shell-traps checks moved onto `walkCommands`. This entry closes by deletion, not extraction: #7492 step 2's git-guard family moves block-git-mutation.ts onto `walkCommands`, and step 3 deletes its reader and this entry.
-
-The same knowledge: a shell (sh, bash, zsh) that runs a command string runs it as commands, so a guard checks that string as it checks the outer command, recursively. The different parts: `nestedShell` reads a shell at a command position on mvdan/sh's tree (option clusters, `-o`/`-O` values, `--rcfile`, `--`, `-s`, a heredoc, here-string or piped text) and carries `-o pipefail` and the exported environment into it; `scriptBlocks` reads only a shell that another command runs (`docker run … sh -c`, `find -exec`, `xargs`, `env -C`) and a heredoc to ssh or fish, then hands each script to `walkCommands`. #7492 step 3 moves those runners into the walker and deletes `scriptBlocks`; this entry and #7491 close then.
+The copies are gone (#7492 step 3): `scriptBlocks` in `hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
 ## C11: the claude -p judge runner
 
