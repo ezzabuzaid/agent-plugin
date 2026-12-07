@@ -160,11 +160,12 @@ function sandbox({
     by: 'push',
   });
   // A stand-in on PATH: prints `answers[args.join(' ')]` and exits 0, or fails on a call nobody expected.
+  // A key that ends in `*` matches by prefix; an answer { stderr, status } fails with that text and code.
   const standIn = (name, answers) => {
     const file = join(bin, name);
     writeFileSync(
       file,
-      `#!${process.execPath}\nconst answers = ${JSON.stringify(answers)};\nconst key = process.argv.slice(2).join(' ');\nif (!(key in answers)) { console.error('unexpected call: ${name} ' + key); process.exit(1); }\nprocess.stdout.write(answers[key]);\n`,
+      `#!${process.execPath}\nconst answers = ${JSON.stringify(answers)};\nconst key = process.argv.slice(2).join(' ');\nconst found = key in answers ? key : Object.keys(answers).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)));\nif (found === undefined) { console.error('unexpected call: ${name} ' + key); process.exit(1); }\nconst answer = answers[found];\nif (typeof answer === 'object') { process.stderr.write(answer.stderr); process.exit(answer.status); }\nprocess.stdout.write(answer);\n`,
     );
     chmodSync(file, 0o755);
   };
@@ -865,6 +866,58 @@ test('with the ledger installed, no ledger file is a session with no commit and 
 
   assert.equal(section(r.stdout, 'Pushes'), '  none');
   assert.equal(section(r.stdout, 'Unpushed'), '  none');
+  assert.equal(lastLine(r.stdout), 'Nothing open.');
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('a push whose gh run list hits the REST rate limit reads its CI through gh api graphql, which has its own quota', () => {
+  using s = sandbox();
+  const c = s.commit('a.txt');
+  s.push();
+  s.run(
+    s.work,
+    'remote',
+    'add',
+    'github',
+    'https://github.com/example/work.git',
+  );
+  s.ledger([
+    s.committed(c.sha),
+    { ...s.pushed(c.sha), ref: 'refs/remotes/github/main' },
+  ]);
+  s.reviewed(c.sha);
+  s.standIn('gh', {
+    [ghKey(c.sha)]: {
+      stderr:
+        'failed to get runs: HTTP 403: API rate limit exceeded for user ID 1.\n',
+      status: 1,
+    },
+    'api graphql*': JSON.stringify({
+      data: {
+        repository: {
+          object: {
+            checkSuites: {
+              nodes: [
+                {
+                  status: 'COMPLETED',
+                  conclusion: 'SUCCESS',
+                  workflowRun: {
+                    url: 'https://ci/1',
+                    workflow: { name: 'CI' },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    }),
+  });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.match(r.stdout, / {2}CI: completed success https:\/\/ci\/1/);
+  assert.doesNotMatch(r.stdout, /could not read CI/);
   assert.equal(lastLine(r.stdout), 'Nothing open.');
   assert.equal(r.status, 0, r.stderr);
 });

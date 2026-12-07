@@ -320,11 +320,14 @@ async function main() {
         say(`  no CI: ${push.remote} is a local repository (${url})`);
         continue;
       }
-      say(
-        `could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
-        true,
-      );
-      continue;
+      runs = rateLimited(error) ? graphqlRuns(push, url) : null;
+      if (runs === null) {
+        say(
+          `could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+          true,
+        );
+        continue;
+      }
     }
     if (runs.length === 0) say('  no runs');
     for (const run of runs) say(`  ${runLine(run)}`, !isGreen(run));
@@ -531,6 +534,47 @@ const inside = (path, dir) =>
   path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 // The URL that the push's remote has in its repo now; null when git cannot read it.
+// gh's REST quota (5,000 calls an hour per account) is spent; GraphQL has a quota of its own (#7598).
+function rateLimited(error) {
+  return /API rate limit exceeded/.test(String(error.stderr ?? ''));
+}
+
+// The runs of the pushed commit from the GraphQL API, in `gh run list`'s shape, or null when they cannot be read.
+function graphqlRuns(push, url) {
+  const repo = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url ?? '');
+  if (repo === null) return null;
+  try {
+    const answer = JSON.parse(
+      execFileSync(
+        'gh',
+        [
+          'api',
+          'graphql',
+          '-f',
+          'query=query($owner:String!,$name:String!,$sha:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$sha){... on Commit{checkSuites(first:50){nodes{status conclusion workflowRun{url workflow{name}}}}}}}}',
+          '-F',
+          `owner=${repo[1]}`,
+          '-F',
+          `name=${repo[2]}`,
+          '-F',
+          `sha=${push.sha}`,
+        ],
+        { cwd: push.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
+    );
+    return answer.data.repository.object.checkSuites.nodes
+      .filter((suite) => suite.workflowRun !== null)
+      .map((suite) => ({
+        name: suite.workflowRun.workflow.name,
+        status: suite.status.toLowerCase(),
+        conclusion: (suite.conclusion ?? '').toLowerCase(),
+        url: suite.workflowRun.url,
+      }));
+  } catch {
+    return null;
+  }
+}
+
 function remoteUrl(push) {
   try {
     return git(push.repo, ['remote', 'get-url', push.remote]).trim();
