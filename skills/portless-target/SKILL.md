@@ -109,7 +109,7 @@ Let `P` = backend's existing `.env` PORT, `proj` = a project handle (e.g. repo n
      port: underPortless ? Number(process.env.PORT) || 5173 : 5173,
      host: underPortless ? '127.0.0.1' : 'localhost', // portless dials 127.0.0.1; 'localhost' may bind ::1-only and break the proxy
      allowedHosts: ['.localhost', /* keep existing */],
-     hmr: underPortless ? { clientPort: 443, protocol: 'wss' } : undefined,
+     ws: underPortless ? { clientPort: 443, protocol: 'wss' } : undefined, // not server.hmr: Vite 8 deprecates hmr.clientPort/protocol
      proxy: { '/api': { target: 'http://127.0.0.1:P', changeOrigin: false, ws: true } },
    },
    ```

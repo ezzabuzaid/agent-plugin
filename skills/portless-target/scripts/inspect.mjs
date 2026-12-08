@@ -142,13 +142,17 @@ for (const app of apps) {
     }
   }
 
-  console.log('\n— DEV-SERVER / BUILD CONFIG (READ these for port/host/proxy/allowedHosts/hmr quirks) —');
+  console.log('\n— DEV-SERVER / BUILD CONFIG (READ these for port/host/proxy/allowedHosts/ws/hmr quirks) —');
   for (const f of CONFIG_FILES) {
     const p = join(root, f);
     if (!existsSync(p)) continue;
     console.log(`  • ${p}`);
-    const lines = grep('(server *:|devServer|[^A-Za-z]port[^A-Za-z]|host *:|proxy|allowedHosts|hmr|basePath|base *:)', p, 30);
+    const lines = grep('(server *:|devServer|[^A-Za-z]port[^A-Za-z]|host *:|proxy|allowedHosts|[^A-Za-z]ws *:|hmr|basePath|base *:)', p, 30);
     if (lines) console.log(lines);
+    // Vite 8 marks server.hmr.{clientPort,protocol} @deprecated (use server.ws),
+    // and typescript-eslint's no-deprecated fails on them.
+    if (f.startsWith('vite.config') && grep('(clientPort|protocol) *:', p) && grep('hmr *:', p))
+      console.log('    ⚠ server.hmr.{clientPort,protocol} is deprecated in Vite 8: move them to server.ws');
   }
 
   for (const [label, pat] of Object.entries(PROBES)) {

@@ -13,7 +13,7 @@ You implement one change for Ezz in a checkout that other sessions build from at
 ## What you are given
 
 - **Repo** and **Change:** the checkout and what to build, with its spec, ticket or plan step.
-- **Touch only:** (optional) the paths you may edit. A hook refuses a write outside them.
+- **Touch only:** (optional) the paths you may edit, on that one line and comma-separated (`Touch only: a, b, c`). A hook refuses a write outside them, and every write when the line holds no path.
 - **Gates:** the nx targets to run, or "the project's own" (typecheck and test of each project you touch).
 - **Limits:** run long suites, installs, live or paid calls only when the brief names them.
 

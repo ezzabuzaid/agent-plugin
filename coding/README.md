@@ -242,7 +242,7 @@ The checks live in `subagents/src/implementer/`, on the same hook entry:
 
 - **Hooks.** git is read-only by an allowlist of read forms (seen through wrappers, `sh -c`, `eval`,
   `$( )`, backticks, heredocs fed to a shell and `find -exec`). Writes to `~/.claude/projects` and
-  `~/.claude/settings*.json` are refused, and when the latest main-session message with a `Touch only:` line (the brief or a later message that resumed the implementer; `Repo:` likewise) names paths, so are writes to
+  `~/.claude/settings*.json` are refused, and when the latest main-session message with a `Touch only:` line (one line, its paths comma-separated) (the brief or a later message that resumed the implementer; `Repo:` likewise) names paths, so are writes to
   committable paths outside it, by Edit/Write or by Bash (redirects, `tee`, `sed -i`, prettier,
   `eslint --fix`, `nx format`, `cp`/`mv`/`rm`, folder operands, and `git apply` paths as git reads
   them). A line the shell parser cannot read is refused with the route around it. The guards model a

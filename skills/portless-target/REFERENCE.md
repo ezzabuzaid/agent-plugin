@@ -45,7 +45,7 @@ where each lever lives. Then check the Nx executor to see what it forwards.
 
 | Framework | Port | Host allow-list | HMR / WS | API proxy |
 |---|---|---|---|---|
-| **Vite** | `server.port` (ignores `PORT` env) | `server.allowedHosts` (Vite ≥6 blocks unknown Host) | `server.hmr.{clientPort,protocol}` | `server.proxy` |
+| **Vite** | `server.port` (ignores `PORT` env) | `server.allowedHosts` (Vite ≥6 blocks unknown Host) | `server.ws.{clientPort,protocol}` (Vite 8 deprecates `server.hmr.{clientPort,protocol}`) | `server.proxy` |
 | **Next.js** | `next dev -p` / `PORT` (Next *does* read `PORT`) | `allowedDevOrigins` (next.config, newer) | built-in over same origin | `next.config` `rewrites()` / route handlers |
 | **Angular** | `serve` target `options.port` | `allowedHosts` (`@angular-devkit` ≥ a recent ver) | `--live-reload`/ws on host | `proxyConfig` (proxy.conf.json) |
 | **webpack-dev-server** | `devServer.port` | `devServer.allowedHosts` | `devServer.client.webSocketURL` | `devServer.proxy` |
