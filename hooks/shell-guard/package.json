@@ -7,12 +7,12 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/keyring": "^0.8.389",
+    "@zukhruf/keyring": "^0.8.401",
     "sh-syntax": "0.8.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.376",
-    "@zukhruf/parameterized-test": "^0.8.376"
+    "@zukhruf/fs": "^0.8.401",
+    "@zukhruf/parameterized-test": "^0.8.401"
   }
 }
