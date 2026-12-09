@@ -1,0 +1,10 @@
+{
+  "name": "upstream-notice",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.376"
+  }
+}

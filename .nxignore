@@ -21,6 +21,7 @@ hooks/*
 !hooks/push-guard/
 !hooks/session-ledger/
 !hooks/shell-guard/
+!hooks/upstream-notice/
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/

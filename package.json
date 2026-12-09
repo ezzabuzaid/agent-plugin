@@ -13,6 +13,7 @@
     "hooks/push-guard",
     "hooks/session-ledger",
     "hooks/shell-guard",
+    "hooks/upstream-notice",
     "tools/claude-pool",
     "tools/explore-agents-md",
     "tools/google-tasks",
