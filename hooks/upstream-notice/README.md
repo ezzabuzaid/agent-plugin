@@ -18,6 +18,8 @@ It never pulls. A pull at session start would change files under the live peer s
 
 When the branch also has unpushed commits (`@{u}..HEAD`), the first sentence reads `main has diverged from origin/main: 2 commits behind and 1 unpushed commit ahead.` The files are `git diff --name-only --no-renames HEAD...@{u}`: what the upstream side changed since the merge base, a renamed file under both paths, at most 20 names and then `(+K more)`.
 
+When the upstream was rewritten under this checkout, the notice is instead `origin/main was rewritten: this checkout holds the old history. Move it onto origin/main before you work; a merge would bring the old history back.` That is when HEAD and the upstream share no commit, when HEAD still holds a commit that the upstream held before (the reflog of `refs/remotes/origin/main`) and dropped, as a squash or a rewind does, or, without a reflog, when a local and an upstream commit are twins: the same patch, author date, committer date and message (see "Copied code"). It says so even when the branch is not behind.
+
 The hook exits 0 on every path. An unexpected error writes `upstream-notice: <message>` to stderr.
 
 ## Install
@@ -46,3 +48,11 @@ npx nx run upstream-notice:test
 ```
 
 The tests run `node notice.ts` against real repos in a temporary folder (a bare remote and two clones), with a `HOME` and a git config of their own, and run `install.sh` against a temporary `HOME`.
+
+## Copied code
+
+**Is the upstream a rewrite of what this checkout holds.** Copied from zukhruf `packages/git-hooks/src/branch-commit.ts` (`mergeUpstream`, `droppedCommits`, `rewrittenTwins`; ADR 0008, zukhruf 87066698), the second place of this rule (#7700).
+
+- Same: no merge base is a rewrite; a commit that an earlier value of the remote-tracking ref held (its reflog), that HEAD holds and the upstream no longer does, is a rewrite, checked before the behind count; without a reflog, a local and an upstream commit with the same patch (`--cherry-mark` `=`), author date, committer date and message are rewritten twins.
+- Differs: this hook only reads and tells the session; the step refuses the push. The step reads the tracking ref's value from before its own fetch too; this hook's fetch writes that value into the reflog.
+- Until a third place needs it, a fix in one copy goes into the other, and the commit names both files.

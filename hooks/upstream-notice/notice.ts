@@ -29,6 +29,10 @@ function gitFailed(error: unknown): boolean {
   );
 }
 
+function lines(output: string): string[] {
+  return output.split('\n').filter((line) => line !== '');
+}
+
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
@@ -97,22 +101,50 @@ function notice(cwd: string): string | undefined {
     '@{u}',
   ]);
   if (upstream === undefined) return;
-  const behind = Number(git(['rev-list', '--count', 'HEAD..@{u}']));
-  if (behind === 0) return;
-  const ahead = Number(git(['rev-list', '--count', '@{u}..HEAD']));
   const rewritten = `${upstream} was rewritten: this checkout holds the old history. Move it onto ${upstream} before you work; a merge would bring the old history back.`;
   if (gitOrUndefined(1, ['merge-base', 'HEAD', '@{u}']) === undefined) {
     return rewritten;
   }
-  // A local commit whose patch an upstream commit also holds (`=`) is a
-  // rewritten twin, not work of its own.
-  if (
-    ahead > 0 &&
-    git(['rev-list', '--left-right', '--cherry-mark', 'HEAD...@{u}'])
-      .split('\n')
-      .some((line) => line.startsWith('='))
-  )
-    return rewritten;
+  // The rule of MergeUpstream in @zukhruf/git-hooks (zukhruf
+  // packages/git-hooks/src/branch-commit.ts, ADR 0008), copied: see README.md
+  // "Copied code". A commit that an earlier value of the tracking ref held
+  // (its reflog: push and fetch write it), that HEAD still holds and the
+  // upstream no longer does, was dropped or rewritten upstream. Checked
+  // before the behind count, so a remote rewound to an ancestor of HEAD
+  // counts too.
+  const local = new Set(lines(git(['rev-list', 'HEAD', '--not', '@{u}'])));
+  const earlier = lines(
+    git([
+      'reflog',
+      'show',
+      '--format=%H',
+      git(['rev-parse', '--symbolic-full-name', '@{u}']),
+      '--',
+    ]),
+  );
+  if (earlier.some((sha) => local.has(sha))) return rewritten;
+  // Without a reflog: a local commit and an upstream commit with the same
+  // patch (`=`), author date, committer date and message are rewritten twins.
+  // An independent change or a cherry-pick has another date.
+  const keys = (side: '<' | '>') =>
+    new Set(
+      git([
+        'log',
+        '--cherry-mark',
+        side === '<' ? '--left-only' : '--right-only',
+        '--format=%m%x01%ad%x01%cd%x01%B%x00',
+        '--date=raw',
+        'HEAD...@{u}',
+      ])
+        .split('\0')
+        .map((record) => record.trim())
+        .filter((record) => record.startsWith('='))
+        .map((record) => record.slice(1)),
+    );
+  if (!keys('<').isDisjointFrom(keys('>'))) return rewritten;
+  const behind = Number(git(['rev-list', '--count', 'HEAD..@{u}']));
+  if (behind === 0) return;
+  const ahead = Number(git(['rev-list', '--count', '@{u}..HEAD']));
   // Three dots: what the upstream side changed since the merge base. No rename
   // detection, so a renamed file lists both its old and its new path.
   const files = git(['diff', '--name-only', '--no-renames', '-z', 'HEAD...@{u}'])

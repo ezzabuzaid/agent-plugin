@@ -200,6 +200,71 @@ test('a session whose pushed commits came back as rewritten twins hears that it 
   assert.equal(context(result.stdout), REWRITTEN);
 });
 
+test('a session whose pulled commits came back squashed into one, on the same base, hears that it was rewritten', () => {
+  using dir = new TemporaryFiles().directorySync('upstream-notice-');
+  const m = machine(dir.path);
+  const base = m.git(m.peer, 'rev-parse', 'HEAD');
+  m.commit(m.peer, 'x.txt', 'x');
+  m.commit(m.peer, 'y.txt', 'y');
+  m.git(m.peer, 'push', '-q', 'origin', 'main');
+  m.git(m.session, 'pull', '-q', '--ff-only');
+  const squashed = m.git(
+    m.peer,
+    'commit-tree',
+    m.git(m.peer, 'rev-parse', 'HEAD^{tree}'),
+    '-p',
+    base,
+    '-m',
+    'x and y',
+  );
+  m.git(m.peer, 'push', '-q', 'origin', `+${squashed}:refs/heads/main`);
+
+  const result = m.notice(m.session);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(context(result.stdout), REWRITTEN);
+});
+
+test('a session whose upstream was rewound to an ancestor of HEAD hears that it was rewritten, though it is not behind', () => {
+  using dir = new TemporaryFiles().directorySync('upstream-notice-');
+  const m = machine(dir.path);
+  const base = m.git(m.peer, 'rev-parse', 'HEAD');
+  m.commit(m.peer, 'dropped.txt', 'gone upstream');
+  m.git(m.peer, 'push', '-q', 'origin', 'main');
+  m.git(m.session, 'pull', '-q', '--ff-only');
+  m.git(m.peer, 'push', '-q', 'origin', `+${base}:refs/heads/main`);
+
+  const result = m.notice(m.session);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(context(result.stdout), REWRITTEN);
+});
+
+test('the same change made in both checkouts on their own is not a rewrite: the session hears that it diverged', () => {
+  using dir = new TemporaryFiles().directorySync('upstream-notice-');
+  const m = machine(dir.path);
+  m.commit(m.peer, 'bump.txt', 'v2');
+  m.git(m.peer, 'push', '-q', 'origin', 'main');
+  writeFileSync(join(m.session, 'bump.txt'), 'v2');
+  m.git(m.session, 'add', 'bump.txt');
+  m.git(
+    m.session,
+    'commit',
+    '-q',
+    '--date=2020-01-01T00:00:00Z',
+    '-m',
+    'bump.txt: v2',
+  );
+
+  const result = m.notice(m.session);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    context(result.stdout),
+    'main has diverged from origin/main: 1 commit behind and 1 unpushed commit ahead. Incoming files: bump.txt. Until they are merged, an edit to these files can conflict.',
+  );
+});
+
 test('more than 20 incoming files are listed as 20 and a count of the rest', () => {
   using dir = new TemporaryFiles().directorySync('upstream-notice-');
   const m = machine(dir.path);
