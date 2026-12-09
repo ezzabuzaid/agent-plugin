@@ -150,6 +150,14 @@ The mods have their own tests: `claude plugin test coding/mods` from the repo ro
 `coding/mods`, not `coding`: the runner loads every `*.test.ts` under the folder, and the Node
 tests of the skills do not load there.
 
+## upstream-notice hook
+
+[`upstream-notice/`](./upstream-notice/README.md) is a SessionStart hook (startup and resume):
+[`hooks/hooks.json`](./hooks/hooks.json) runs `node "${CLAUDE_PLUGIN_ROOT}/upstream-notice/notice.ts"`.
+It fetches the branch's upstream, never pulls, and tells a new session how far its branch is behind,
+which incoming files may conflict, or that the upstream was rewritten. It imports only Node
+built-ins and Node strips its types, so the plugin runs its source with no bundle.
+
 ## researcher agent
 
 [`agents/researcher.md`](./agents/researcher.md) (`coding:researcher`) answers one question that

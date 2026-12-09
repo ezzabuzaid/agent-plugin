@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 const NOTICE = realpathSync(new URL('./notice.ts', import.meta.url));
-const INSTALL = realpathSync(new URL('./install.sh', import.meta.url));
 
 // A machine as git sees it: a HOME and a user-level git config of its own, and
 // the runner's env minus every git variable, so no real config leaks in.
@@ -61,7 +60,7 @@ function machine(root: string) {
         cwd,
       }),
     });
-  return { home, env, git, commit, session, peer, notice };
+  return { home, git, commit, session, peer, notice };
 }
 
 function context(stdout: string): string {
@@ -331,37 +330,4 @@ test('a detached HEAD or a branch with no upstream hears nothing', () => {
     [detached.status, detached.stdout, local.status, local.stdout],
     [0, '', 0, ''],
   );
-});
-
-test('install.sh registers the hook once, however often it runs', () => {
-  using dir = new TemporaryFiles().directorySync('upstream-notice-');
-  const m = machine(dir.path);
-  const settings = join(m.home, '.claude', 'settings.json');
-  mkdirSync(join(m.home, '.claude'));
-  writeFileSync(settings, JSON.stringify({ model: 'kept' }));
-
-  const runs = [1, 2].map(() =>
-    spawnSync('sh', [INSTALL], { cwd: dir.path, env: m.env, encoding: 'utf8' }),
-  );
-
-  assert.deepEqual(
-    runs.map((run) => [run.status, run.stderr]),
-    [
-      [0, ''],
-      [0, ''],
-    ],
-  );
-  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), {
-    model: 'kept',
-    hooks: {
-      SessionStart: [
-        {
-          matcher: 'startup|resume',
-          hooks: [
-            { type: 'command', command: `node '${NOTICE}'`, timeout: 15 },
-          ],
-        },
-      ],
-    },
-  });
 });

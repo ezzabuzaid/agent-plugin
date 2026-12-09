@@ -25,7 +25,7 @@
       "path": "./hooks/push-guard"
     },
     {
-      "path": "./hooks/upstream-notice"
+      "path": "./coding/upstream-notice"
     },
     {
       "path": "./skills/housekeeping"

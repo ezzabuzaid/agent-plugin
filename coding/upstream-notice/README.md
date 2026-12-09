@@ -22,24 +22,11 @@ When the upstream was rewritten under this checkout, the notice is instead `orig
 
 The hook exits 0 on every path. An unexpected error writes `upstream-notice: <message>` to stderr.
 
-## Install
+## Where it runs
 
-Run this once:
+The hook ships with the `coding` plugin: a machine that has the plugin runs it. [`../hooks/hooks.json`](../hooks/hooks.json) registers it for `SessionStart` with the matcher `startup|resume` and a 15 s timeout, as `node "${CLAUDE_PLUGIN_ROOT}/upstream-notice/notice.ts"`. It imports only Node built-ins and Node strips its types, so the plugin cache runs this source as is.
 
-```
-sh <repo>/hooks/upstream-notice/install.sh
-```
-
-It adds this entry to `hooks.SessionStart` in `~/.claude/settings.json`, with the path of its own folder, and keeps every other setting. Run again, it finds the entry by its command and adds nothing.
-
-```json
-{
-  "matcher": "startup|resume",
-  "hooks": [{ "type": "command", "command": "node '<repo>/hooks/upstream-notice/notice.ts'", "timeout": 15 }]
-}
-```
-
-Undo: delete that entry from `~/.claude/settings.json`.
+A machine that ran the old `install.sh` holds a second entry: delete the `hooks.SessionStart` entry whose command runs `hooks/upstream-notice/notice.ts` from `~/.claude/settings.json`.
 
 ## Test
 
@@ -47,7 +34,7 @@ Undo: delete that entry from `~/.claude/settings.json`.
 npx nx run upstream-notice:test
 ```
 
-The tests run `node notice.ts` against real repos in a temporary folder (a bare remote and two clones), with a `HOME` and a git config of their own, and run `install.sh` against a temporary `HOME`.
+The tests run `node notice.ts` against real repos in a temporary folder (a bare remote and two clones), with a `HOME` and a git config of their own.
 
 ## Copied code
 
