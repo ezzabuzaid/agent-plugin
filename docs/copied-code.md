@@ -54,7 +54,7 @@ The same parts: what counts as solution-style, references kept inside the packag
 
 Source: `hooks/session-ledger/hook.sh`. Copy: `hooks/push-guard/hook.sh` (its README's "Copied from the session ledger" holds the same note).
 
-The same parts: the `here=$(pwd -P)` loop that exits 0 for a repo under the real path of `${TMPDIR:-/tmp}` or of Claude Code's scratchpad root `/tmp/claude-$(id -u)`. The different part: the comment, which the copy points back to the source. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third hook needs the skip (#7412 moved it from all of `/tmp` to the scratchpad root, in both copies).
+The same parts: the `here=$(pwd -P)` loop that ends the hook for a repo under the real path of `${TMPDIR:-/tmp}` or of Claude Code's scratchpad root `/tmp/claude-$(id -u)`. The different parts: the comment, which the copy points back to the source, and the exit status: the source exits 0, the copy exits `$status`, so a refusal of push-guard's rule 1 (the work address) still fails a push in a fixture repo (#7670). Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third hook needs the skip (#7412 moved it from all of `/tmp` to the scratchpad root, in both copies).
 
 ## C10: the walk over a search-space declaration
 
