@@ -26308,15 +26308,17 @@ var {
   getCancelSignal: getCancelSignal2
 } = getIpcExport();
 
+// ../../../../node_modules/@zukhruf/process/dist/file.js
+import { constants as constants4 } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { delimiter, join as join2, resolve } from "node:path";
+
 // ../../../../node_modules/@zukhruf/process/dist/error-code.js
 function errorCode(error) {
   return Reflect.get(Object(error), "code");
 }
 
 // ../../../../node_modules/@zukhruf/process/dist/file.js
-import { constants as constants4 } from "node:fs";
-import { access, stat } from "node:fs/promises";
-import { delimiter, join as join2, resolve } from "node:path";
 async function findFile(file, env, cwd) {
   if (file.includes("/")) {
     const path10 = resolve(cwd, file);
@@ -26569,6 +26571,7 @@ async function runUnderKeeper(target, { input, signal, ipc }) {
     throw signal.reason;
   }
   stopped?.[Symbol.dispose]();
+  throwIfNotStarted(target, result);
   return completedFrom(result);
 }
 async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
@@ -26685,12 +26688,14 @@ async function runOnWindows(target, { input, signal, ipc }) {
   });
   if (signal?.aborted)
     throw signal.reason;
-  const code = errorCode(result.cause);
-  if (result.failed && (code === "ENOENT" || code === "EACCES"))
+  throwIfNotStarted(target, result);
+  return completedFrom(result);
+}
+function throwIfNotStarted(target, result) {
+  if (result.failed && result.exitCode === void 0 && result.signal === void 0)
     throw new StartError(`${target.name} could not start`, {
       cause: result.cause
     });
-  return completedFrom(result);
 }
 function stopOnAbort3(target, pgid, programEnded, signal) {
   const stop = Promise.withResolvers();
