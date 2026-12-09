@@ -22,7 +22,7 @@ The guard ships with the `coding` plugin. [`../hooks/hooks.json`](../hooks/hooks
 
 The shared settings still set `"env": { "CLAUDE_CODE_SHELL": "bash" }`: it makes Claude Code run the first `bash` on `PATH`, whatever the login shell is, so each machine needs a bash 4 or newer first on `PATH`. The hook checks every command as bash and reads no environment: `shellTrap` takes the shell as its `dialect` input, and the hook passes `'bash'`.
 
-A machine that registered the guard before holds a second copy: delete from `~/.claude/settings.json` the `hooks.PreToolUse` entry whose command runs `hooks/shell-guard/bundle/block-git-mutation.mjs`, and the `CLAUDE_ENV_FILE` key of its `env`.
+A machine that registered the guard before holds a second copy: delete from `~/.claude/settings.json` the `hooks.PreToolUse` entry whose command runs `hooks/shell-guard/bundle/block-git-mutation.mjs`, and the `CLAUDE_ENV_FILE` key of its `env`. Do it only after both machines that share that file through Syncthing (the Mac and devbox) run coding 1.8.47 or newer and one session has shown the plugin hook running; the order is on agent-backlog #7728.
 
 A session reads its hooks when it starts. A running session keeps its old hook path until it restarts. If you move this folder, leave a symlink at the old path until those sessions end. If the hook file is missing, the hook exits with a code other than 2, and the command runs with no guard.
 
@@ -37,7 +37,7 @@ A session reads its hooks when it starts. A running session keeps its old hook p
 1. Write the violation as a real command, and find it in your own transcripts.
 2. Add the check to `shell-traps.ts`, and add its test to `shell-traps.test.ts`.
 3. Have an agent that did not write the check judge a random sample of its hits. That agent must not see your reasoning.
-4. Run the tests against a bundle built in a scratch copy with `GIT_GUARD_SCRIPT`, then build `bundle/` and commit it with the source. Every live session runs the bundle, so the build puts the change live.
+4. Run the tests against a bundle built in a scratch copy with `GIT_GUARD_SCRIPT`, then build `bundle/` and commit it with the source. A session runs the bundle of the coding plugin version it loaded, so a change goes live with the next coding release, after each machine updates the plugin and restarts its sessions.
 
 ## The close-out check is read whole
 

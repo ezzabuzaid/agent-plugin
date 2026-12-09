@@ -26,7 +26,7 @@ and can fully replace the base coding instructions with `keep-coding-instruction
 A plugin installs from git with no `node_modules`, so a script that needs npm packages ships as a
 committed esbuild bundle. [`bundle/src/bundle.ts`](./bundle/src/bundle.ts) makes its options,
 writes it, and lists its stale files; each project's build script and staleness test use it
-(automations, update-docs, write-test, researcher), and each project keeps its own test that the
+(automations, update-docs, write-test, researcher, and the hooks ezzs-way-of-coding, shell-guard and compile-guard), and each project keeps its own test that the
 bundle runs alone. These packages are npm workspaces of the repository root: one `npm install` at
 the root installs them, and none has a lockfile of its own.
 

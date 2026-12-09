@@ -88,7 +88,7 @@ and `PostToolUseFailure` (each with the matcher `.*`), `PostToolBatch`, `Stop` a
 
 A machine that registered it before holds a second copy: delete from `~/.claude/settings.json`
 each entry, under each of those events, whose command runs
-`hooks/ezzs-way-of-coding/bundle/hook.mjs`.
+`hooks/ezzs-way-of-coding/bundle/hook.mjs`. Do it only after both machines that share that file through Syncthing (the Mac and devbox) run coding 1.8.47 or newer and one session has shown the plugin hook running; the order is on agent-backlog #7728.
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill

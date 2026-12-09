@@ -24,7 +24,7 @@ The hook fails open: when it cannot run, it writes the error to stderr and lets 
 
 The hook reads transcripts through `@deepagents/trajectory`, pinned in `package.json`. Claude Code runs the committed `bundle/compile-guard.mjs`, which holds that package, so the hook reads no `node_modules` and a root `npm install` cannot break it (#7099). Edit `compile-guard.ts`, then `npx nx run compile-guard:build`, and commit the bundle with the source; a test fails while the bundle is stale.
 
-The hook ships with the `coding` plugin: [`../hooks/hooks.json`](../hooks/hooks.json) runs `node "${CLAUDE_PLUGIN_ROOT}/compile-guard/bundle/compile-guard.mjs"` at `Stop` and at `SubagentStop`, with a 60 s timeout. A machine that registered it before holds a second entry: delete from `~/.claude/settings.json` the `hooks.Stop` and `hooks.SubagentStop` entries whose command runs `hooks/compile-guard/bundle/compile-guard.mjs`.
+The hook ships with the `coding` plugin: [`../hooks/hooks.json`](../hooks/hooks.json) runs `node "${CLAUDE_PLUGIN_ROOT}/compile-guard/bundle/compile-guard.mjs"` at `Stop` and at `SubagentStop`, with a 60 s timeout. A machine that registered it before holds a second entry: delete from `~/.claude/settings.json` the `hooks.Stop` and `hooks.SubagentStop` entries whose command runs `hooks/compile-guard/bundle/compile-guard.mjs`. Do it only after both machines that share that file through Syncthing (the Mac and devbox) run coding 1.8.47 or newer and one session has shown the plugin hook running; the order is on agent-backlog #7728.
 
 Then mark each shared checkout in its own `.claude/settings.json`:
 
