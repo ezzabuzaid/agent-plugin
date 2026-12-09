@@ -594,11 +594,13 @@ async function claudeOwn({ path, kind }: Target): Promise<boolean> {
   );
 }
 
-// A brief's `Label: value` line, also as a markdown list item or in bold.
+// A brief's `Label: value` line, also as a markdown list item or in bold. The
+// value is what follows on that line, maybe empty: a label never reads the
+// lines below it, so a list under `Touch only:` is not taken for its value.
 const briefLine = (brief: string, label: string) =>
   brief.match(
     new RegExp(
-      `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${label}:(?:\\*\\*)?\\s*(.+?)\\s*$`,
+      `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*)?${label}:(?:\\*\\*)?[ \\t]*(.*?)[ \\t\\r]*$`,
       'm',
     ),
   )?.[1];
@@ -608,10 +610,12 @@ const briefLine = (brief: string, label: string) =>
 type Source = 'the first brief' | 'a later message of the main session';
 
 // Where the main session lets the implementer write: anywhere (no Touch only
-// line), the line's paths, or nowhere it can tell (relative paths and no Repo
-// line, or a Repo that names no folder).
+// line), the line's paths, or nowhere it can tell (a Touch only line with no
+// path on it or a list below it, relative paths and no Repo line, or a Repo
+// that names no folder).
 type Scope =
   | { kind: 'anywhere' }
+  | { kind: 'not-one-line'; line: string; source: Source }
   | {
       kind: 'listed';
       line: string;
@@ -708,6 +712,8 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
   if (touch === undefined) return { kind: 'anywhere' };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
+  if (value === '' || /^[-*]\s/.test(value))
+    return { kind: 'not-one-line', line, source };
   const entries = touchEntries(value);
   const repoValue = latestLine(messages, 'Repo')?.value ?? '';
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? '';
@@ -740,6 +746,8 @@ function refusalOf(
   path: string,
 ) {
   switch (scope.kind) {
+    case 'not-one-line':
+      return `${AGENT} cannot read the paths of \`${scope.line.trimEnd()}\` (from ${scope.source}): a Touch only line lists its paths on that one line, comma-separated (\`Touch only: a, b, c\`), not as a list below it. Report that in Open; the main session resends the brief.`;
     case 'no-repo':
       return `${AGENT} cannot place ${path} against \`${scope.line}\` (from ${scope.source}): its paths are relative and the main session sent no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
     case 'missing-repo':

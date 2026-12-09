@@ -270,14 +270,27 @@ test('allows a pipe nothing depends on, and a filter that is itself the gate', (
 
 test('denies a piped gh run watch --exit-status, whose only output is its exit code', () => {
   assertDenied(
-    'gh run watch 1 --exit-status | tail',
+    'gh run watch 1 --interval 60 --exit-status | tail',
     /`--exit-status` exists only for its exit code/,
   );
-  assertAllowed('gh run watch 1 --exit-status');
-  assertAllowed('gh run watch 1 | tail');
+  assertAllowed('gh run watch 1 --interval 60 --exit-status');
+  assertAllowed('gh run watch 1 --interval 60 | tail');
   assertAllowed(
-    'gh run watch 1 --exit-status | tail; gh run view 1 --json conclusion',
+    'gh run watch 1 --interval 60 --exit-status | tail; gh run view 1 --json conclusion',
   );
+});
+
+// #7598, 2026-12-07: watches at gh's default 3 s interval spent the account's
+// shared 5,000/hour REST quota, and every session's gh call failed until the reset.
+test('denies gh run watch without an interval of at least 60 s, whose 3 s polls spend the shared REST quota', () => {
+  const fast = /polls every 3 s/;
+  assertDenied('gh run watch 1 --exit-status', fast);
+  assertDenied('gh run watch 1 -R o/r --interval 30 --exit-status', fast);
+  assertDenied('gtimeout 600 gh run watch 1 -i 5', fast);
+  assertAllowed('gh run watch 1 --interval 60 --exit-status');
+  assertAllowed('gh run watch 1 -R o/r -i 90');
+  assertAllowed('gh run watch 1 --interval=120');
+  assertAllowed('gh run watch --help');
 });
 
 // 2026-10-26: the push failed, `| tail` hid it and `echo pushed` printed anyway.
@@ -484,6 +497,60 @@ test('denies a kill that picks targets by a pattern, and allows one that names t
   assertAllowed(`kill $(pgrep -f 'node$')`);
   assertAllowed('kill $(ps -p 123 | grep node | cut -c1-5)');
 });
+
+// #7492: the waits and kills read the parse tree: the loop that holds a call, also through
+// the $( ) of its test or `time`, the variable a kill reads, a case item, the pipeline.
+const BY_PATTERN = /this kill picks targets by a pattern/;
+const OWN_TEXT = /waits on a `pgrep -f` pattern that matches its own text/;
+void test.each(
+  [
+    [
+      'a kill of a variable that holds a pgrep -f among other words',
+      `pids="$P $(pgrep -f 'tsx watch')"; kill $pids`,
+      BY_PATTERN,
+    ],
+    [
+      'a kill in a case item of a loop over pgrep -f',
+      'for p in $(pgrep -f x); do case $p in 1) kill $p;; esac; done',
+      BY_PATTERN,
+    ],
+    [
+      'a kill of a local that holds a pgrep -f',
+      'f() { local p=$(pgrep -f x); kill $p; }',
+      BY_PATTERN,
+    ],
+    [
+      'a pgrep -f in the $( ) of the test of a loop',
+      `while [ -n "$(pgrep -f 'nx run a')" ]; do sleep 1; done`,
+      OWN_TEXT,
+    ],
+    [
+      'a pgrep -f wait behind time',
+      'time until ! pgrep -f "nx run a"; do sleep 5; done',
+      OWN_TEXT,
+    ],
+    [
+      'an npm view in the words of a for loop, read once',
+      'for v in $(npm view @zukhruf/nx versions); do echo $v; sleep 1; done',
+      null,
+    ],
+    [
+      'a gh run view before a piped watch',
+      'gh run view 1; gh run watch 1 --interval 60 --exit-status | tail',
+      /`--exit-status` exists only for its exit code/,
+    ],
+    [
+      'a KILL timeout around nx in a case item',
+      'case $x in a) gtimeout -s KILL 60 npx nx run a:test;; esac',
+      /timeout -s KILL` around nx leaves its test running/,
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`${expected ? 'denies' : 'allows'} a wait or kill by the parse tree: ${shape}`, () => {
+      if (expected) assertDenied(command, expected);
+      else assertAllowed(command);
+    }),
+);
 
 // Ezz, 2026-11-02: "Always npm install". 2026-11-14: `ln -s ../../packages/pipes
 // node_modules/@zukhruf/pipes` in a checkout, one of 23 such links in past commands.
@@ -869,6 +936,7 @@ void test.each(
     ['a link piped into a shell', `echo 'npm link @a/b' | bash`],
     ['an ANSI-C quoted path', `npm i $'../other'`],
     ['an install piped into a shell', `echo 'npm i ../other' | bash`],
+    ['a link that env -C runs in another folder', 'env -C /x npm link @a/b'],
   ] as const,
   ([shape, command]) =>
     test(`denies an unreleased package wherever the parse tree runs it: ${shape}`, () => {
@@ -889,7 +957,6 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
   assertAllowed('echo timeout 600 npm link @a/b', { cwd });
   assertAllowed('echo nohup npm link @a/b', { cwd });
   assertAllowed('timeout 600 echo npm link @a/b', { cwd });
-  assertAllowed('env -C /x npm link @a/b', { cwd });
   assertAllowed('command -v npm link', { cwd });
   // A wrapper runs cd in a child process, so the shell stays in its folder.
   assertAllowed('ln -s ../p node_modules/p', { cwd: '/private/tmp/x' });
@@ -1849,5 +1916,59 @@ void test.each(
 
       if (expected) assert.match(reason ?? '', expected, command);
       else assert.equal(reason, null, command);
+    }),
+);
+
+// #7492: the zsh spelling checks read the parse tree of each script a shell runs: a heredoc,
+// here-string or piped text fed to a shell, as well as a -c string, each in its own language;
+// an expansion wherever the tree holds it, also in arithmetic; and only the names a shell
+// assigns.
+void test.each(
+  [
+    [
+      'a modifier in a heredoc fed to zsh',
+      `zsh <<'EOF'\nnx run $p:lint\nEOF`,
+      /`:l` modifier/,
+    ],
+    [
+      'pipestatus in a script piped into bash',
+      `echo 'a | b; echo \${pipestatus[1]}' | bash`,
+      PIPESTATUS_IN_BASH,
+    ],
+    [
+      'PIPESTATUS in a here-string fed to zsh',
+      `zsh <<< 'a | b; echo \${PIPESTATUS[0]}'`,
+      PIPESTATUS_IN_ZSH,
+    ],
+    [
+      'a backtick in double quotes in a heredoc fed to bash',
+      `bash <<'EOF'\necho "run ${BT}ls${BT}"\nEOF`,
+      /inside double quotes zsh runs each/,
+    ],
+    [
+      'pipestatus in arithmetic',
+      'a | b; echo $(( pipestatus[1] ))',
+      PIPESTATUS_IN_BASH,
+    ],
+    [
+      'a quoted name that read fills in zsh',
+      `zsh -c 'read -r "status" < f; echo $status'`,
+      /zsh keeps `status`/,
+    ],
+    [
+      'git status in a command substitution a local in zsh holds',
+      `zsh -c 'local st=$(git status --short); echo $st'`,
+      null,
+    ],
+    [
+      'a modifier in a heredoc fed to bash',
+      `bash <<'EOF'\nnx run $p:lint\nEOF`,
+      null,
+    ],
+  ] as const,
+  ([shape, command, expected]) =>
+    test(`${expected ? 'denies' : 'allows'} zsh spelling by the parse tree: ${shape}`, () => {
+      if (expected) assertDenied(command, expected);
+      else assertAllowed(command);
     }),
 );

@@ -223,8 +223,10 @@ export const verificationRules: ReminderRule[] = [
     target: 'tool-result',
     events: ['PostToolUse'],
     when: pushesRepoWithRuns,
+    // #7598: gh run watch polls every 3 s by default, and on 2026-12-07 a
+    // few sessions' watches spent the account's 5,000/hour REST quota.
     message:
-      "This push started the repo's GitHub runs. Before anything else, arm one bounded background watch on the runs of the pushed commit (`gh run list -R <owner/repo> --commit <sha>`, then `gh run watch <id> -R <owner/repo> --exit-status`). For a Release run, check what it published (`npm view <package> version`, or its log's 'No changes were detected'), not only its conclusion.",
+      "This push started the repo's GitHub runs. Before anything else, arm one bounded background watch on the runs of the pushed commit (`gh run list -R <owner/repo> --commit <sha>`, then `gh run watch <id> -R <owner/repo> --interval 60 --exit-status`; the default 3 s interval spends the account's shared REST quota). When gh says the API rate limit is exceeded, read the commit's checks through `gh api graphql` (statusCheckRollup and checkSuites of the commit), which has its own quota, instead of waiting for the reset. For a Release run, check what it published (`npm view <package> version`, or its log's 'No changes were detected'), not only its conclusion.",
   },
 ];
 

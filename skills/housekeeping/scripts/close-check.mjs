@@ -43,7 +43,9 @@
 //                open. A repo directory that no longer exists is open as "repo path not found: <path>", and gh is not
 //                called. "gh not found" (gh is not on PATH) and gh's own error are open: CI was not read, unless the
 //                remote's URL (`git remote get-url <remote>`) is a folder on disk (a path or file://): such a push has
-//                no CI and prints "no CI: <remote> is a local repository (<url>)", not open.
+//                no CI and prints "no CI: <remote> is a local repository (<url>)", not open. When gh fails with the REST
+//                rate limit ("API rate limit exceeded"), the runs come from `gh api graphql` (the commit's check suites,
+//                GraphQL's own quota) for a github.com remote; only a failed GraphQL read is open (#7598).
 //                Scheduled runs: a nightly run on a later head can break on the session's change (R20, #7514). For
 //                each repo (that still exists) and branch pushed, the workflows at its last pushed head
 //                (`git ls-tree` of .github/workflows, each .yml or .yaml whose text has a `cron:` entry, named by its
@@ -52,7 +54,9 @@
 //                name,status,conclusion,url,headSha`, under one line `<repo> <branch>: scheduled workflows since
 //                <time>`: a run that is not completed + success is open, with its head; a workflow with no run yet is
 //                CHECK "<name>: no scheduled run since the push (cron <expressions>)". gh's failure is open as for a
-//                pushed head, but for a remote on disk, which prints nothing more. A head whose workflows git cannot
+//                pushed head, but for a remote on disk, which prints nothing more. On the REST rate limit, the runs
+//                come from `gh api graphql`: the check suites of the branch's newest 30 commits whose run has event
+//                schedule, the workflow's file and a start since the push (#7601). A head whose workflows git cannot
 //                list is open; a repo with no scheduled workflow prints nothing.
 //                Coverage, from the ledger's own record (lib/session.mjs sessionLedger): the ledger records every
 //                commit and push of a session that began after ~/.claude/ledger/installed-at (one ISO 8601 UTC line
@@ -320,11 +324,14 @@ async function main() {
         say(`  no CI: ${push.remote} is a local repository (${url})`);
         continue;
       }
-      say(
-        `could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
-        true,
-      );
-      continue;
+      runs = rateLimited(error) ? graphqlRuns(push, url) : null;
+      if (runs === null) {
+        say(
+          `could not read CI for ${push.sha.slice(0, 12)}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+          true,
+        );
+        continue;
+      }
     }
     if (runs.length === 0) say('  no runs');
     for (const run of runs) say(`  ${runLine(run)}`, !isGreen(run));
@@ -531,6 +538,95 @@ const inside = (path, dir) =>
   path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 // The URL that the push's remote has in its repo now; null when git cannot read it.
+// gh's REST quota (5,000 calls an hour per account) is spent; GraphQL has a quota of its own (#7598).
+function rateLimited(error) {
+  return /API rate limit exceeded/.test(String(error.stderr ?? ''));
+}
+
+// The runs of the pushed commit from the GraphQL API, in `gh run list`'s shape, or null when they cannot be read.
+function graphqlRuns(push, url) {
+  const repo = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url ?? '');
+  if (repo === null) return null;
+  try {
+    const answer = JSON.parse(
+      execFileSync(
+        'gh',
+        [
+          'api',
+          'graphql',
+          '-f',
+          'query=query($owner:String!,$name:String!,$sha:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$sha){... on Commit{checkSuites(first:50){nodes{status conclusion workflowRun{url workflow{name}}}}}}}}',
+          '-F',
+          `owner=${repo[1]}`,
+          '-F',
+          `name=${repo[2]}`,
+          '-F',
+          `sha=${push.sha}`,
+        ],
+        { cwd: push.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
+    );
+    return answer.data.repository.object.checkSuites.nodes
+      .filter((suite) => suite.workflowRun !== null)
+      .map((suite) => ({
+        name: suite.workflowRun.workflow.name,
+        status: suite.status.toLowerCase(),
+        conclusion: (suite.conclusion ?? '').toLowerCase(),
+        url: suite.workflowRun.url,
+      }));
+  } catch {
+    return null;
+  }
+}
+
+// The scheduled runs of one workflow file since `since`, from the check suites of the
+// branch's newest commits (GraphQL lists a workflow's runs only by its node id), in
+// `gh run list`'s shape, or null when they cannot be read (#7601). A copy of
+// graphqlRuns' repo match, gh call and run mapping (copied.md).
+function graphqlScheduledRuns(head, url, file, since) {
+  const repo = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url ?? '');
+  if (repo === null) return null;
+  try {
+    const answer = JSON.parse(
+      execFileSync(
+        'gh',
+        [
+          'api',
+          'graphql',
+          '-f',
+          'query=query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){target{... on Commit{history(first:30){nodes{oid checkSuites(first:50){nodes{status conclusion workflowRun{event url createdAt file{path} workflow{name}}}}}}}}}}}',
+          '-F',
+          `owner=${repo[1]}`,
+          '-F',
+          `name=${repo[2]}`,
+          '-F',
+          `ref=refs/heads/${head.branch}`,
+        ],
+        { cwd: head.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
+    );
+    return answer.data.repository.ref.target.history.nodes.flatMap((commit) =>
+      commit.checkSuites.nodes
+        .filter(
+          ({ workflowRun }) =>
+            workflowRun !== null &&
+            workflowRun.event === 'schedule' &&
+            workflowRun.file.path.endsWith(`/${file}`) &&
+            Date.parse(workflowRun.createdAt) >= since,
+        )
+        .map((suite) => ({
+          name: suite.workflowRun.workflow.name,
+          status: suite.status.toLowerCase(),
+          conclusion: (suite.conclusion ?? '').toLowerCase(),
+          url: suite.workflowRun.url,
+          headSha: commit.oid,
+        })),
+    );
+  } catch {
+    return null;
+  }
+}
+
 function remoteUrl(push) {
   try {
     return git(push.repo, ['remote', 'get-url', push.remote]).trim();
@@ -632,11 +728,16 @@ function scheduledRuns(pushes) {
         // A remote that is a folder on disk has no CI; the push lines above already say so.
         const url = remoteUrl(head);
         if (url !== null && isLocalPath(url)) break;
-        block.push({
-          text: `  could not read the scheduled runs of ${workflow.file}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
-          mark: 'open',
-        });
-        continue;
+        runs = rateLimited(error)
+          ? graphqlScheduledRuns(head, url, workflow.file, since)
+          : null;
+        if (runs === null) {
+          block.push({
+            text: `  could not read the scheduled runs of ${workflow.file}: ${error.code === 'ENOENT' ? 'gh not found' : firstLine(error)}`,
+            mark: 'open',
+          });
+          continue;
+        }
       }
       if (runs.length === 0)
         block.push({

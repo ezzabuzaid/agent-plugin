@@ -62,20 +62,16 @@ The same parts: the `here=$(pwd -P)` loop that exits 0 for a repo under the real
 
 The same parts: the tree shape of a `@littlebit/search-space` declaration (a factor name maps to an array of levels; a level has a `value`, a `source` and optional nested `factors`) and the descent into each level's `factors`. The different part: what each collects. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7483 holds the trigger, a third walk, when the walk moves into `@littlebit/search-space` as an API.
 
-## C11: the command string of a nested shell (`bash -c '…'`)
+## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
-`hooks/shell-guard/block-git-mutation.ts` (`isShellExecutable`, `isShellCommandFlag` and the loop in `blockedGitCommands` that checks the word after them, depth-capped at 2) and `hooks/shell-guard/shell-traps.ts` (`nestedShells`, `commandString`, `wordText`, made 2026-12-07 for #7489). A third reader came with #7492 step 1 (1dd01e9): `nestedShell` in `hooks/shell-guard/shell-lex.ts`, which `walkCommands` uses on mvdan/sh's tree. This entry closes by deletion, not extraction: #7492 step 2 moves each check onto `walkCommands`, and step 3 deletes both hand-written readers and this entry.
+The copies are gone (#7492 step 3): `scriptBlocks` in `hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
-The same knowledge: a shell (sh, bash, zsh) given `-c` runs its command-string word as commands, so a guard checks that string as it checks the outer command, recursively. The different parts: the git guard reads tokens (a shell name, then any option word that holds `c`, then the next token) and also counts fish; shell-traps finds the shell at a command position (through its wrappers), reads option clusters, `-o`/`-O` values, `--rcfile` and `--`, unquotes the word (`'…'`, `"…"`, `$'…'`, `'\''`), takes the folder at that position, and carries `-o pipefail` into the string. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7491 holds the trigger, a third reader.
-
-## C11: the claude -p judge runner
+## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
 `skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `coding/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
 
 The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''`, `--disable-slash-commands`, `--no-session-persistence`, an empty or chosen `--system-prompt` and `--output-format json`, the prompt on stdin, and claude-pool's `ANTHROPIC_BASE_URL` read from `~/.claude/settings.json` and passed back with `--settings`. The different parts: the judge pins `claude-sonnet-5-5` and an empty system prompt (UMBRELA's), and parses `result` and `is_error`; the harness runs its own prompts. Not IR knowledge: at strike 3 it belongs with agent-plugin's claude-pool tooling. Interim rule: mirror every fix in both copies and name both files in the commit; #7506 holds the trigger.
 
-## C13: a command that moves git to another repo
+## C13: a command that moves git to another repo (closed)
 
-Source: `hooks/shell-guard/block-git-mutation.ts` `throwawayRepository` (the tag rule). Copy: `repoHookFolder` in the same file (the `-c core.hooksPath` rule), made 2026-12-07 in d9d546a for #7534.
-
-The same parts: the test `/\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/` over the whole Bash command, which keeps a repo-dependent allowance refused when the command can move git to a repo the hook does not read. The different parts: the tag rule also refuses `--git-dir`, `--work-tree` and a `$` or backtick in `-C`, and resolves `-C` itself; the hooks rule hands `-C`, `--git-dir` and `--work-tree` to `git rev-parse --show-toplevel`. Interim rule: mirror every fix in both copies and name both functions in the commit; backlog #7563 waits for a third consumer.
+The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `hooks/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder the mvdan/sh walker tracks for the git call (`Call.cwd`), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.

@@ -828,6 +828,12 @@ test('text after the path on the brief’s Repo or Touch only line is not part o
         'src/a.ts',
       ],
       [
+        'a Repo with a note that holds a semicolon, a home path and a hyphenated name',
+        (repo: string) =>
+          `Repo: ${repo} (shared checkout on main; agent-plugin-ae confirmed it is not editing these; the installed copy is ~/.claude/plugins)`,
+        'src/a.ts',
+      ],
+      [
         'a Repo with a note in parentheses and a closing period',
         (repo: string) => `Repo: ${repo} (shared checkout on main).`,
         'src/a.ts',
@@ -1086,6 +1092,39 @@ test('a brief whose Repo names no folder refuses the write and quotes the Repo l
   assert.ok(
     reason(output).includes(`\`Repo: ${missing}\` names no folder`),
     reason(output),
+  );
+});
+
+test('a Touch only line with no path on it is refused with the one-line shape, even with a list below it', async (t) => {
+  await test.each(
+    [
+      ['a dashed list below it', 'Touch only:\n- src/a.ts\n- src/b.ts'],
+      ['a starred list below it', 'Touch only:\n* src/a.ts'],
+      ['a bold label and a list below it', '**Touch only:**\n- src/a.ts'],
+      ['a list item on the line itself', 'Touch only: - src/a.ts'],
+      ['a path on the next line', 'Touch only:\nsrc/a.ts'],
+    ] as const,
+    ([name, touchOnly]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\n${touchOnly}`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, 'src/a.ts') },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        assert.equal(decision(output), 'deny');
+        assert.ok(
+          reason(output).includes('`Touch only: a, b, c`'),
+          reason(output),
+        );
+      }),
   );
 });
 

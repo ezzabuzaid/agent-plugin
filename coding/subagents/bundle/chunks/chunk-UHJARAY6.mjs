@@ -446,7 +446,7 @@ async function claudeOwn({ path, kind }) {
 }
 var briefLine = (brief, label) => brief.match(
   new RegExp(
-    `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${label}:(?:\\*\\*)?\\s*(.+?)\\s*$`,
+    `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*)?${label}:(?:\\*\\*)?[ \\t]*(.*?)[ \\t\\r]*$`,
     "m"
   )
 )?.[1];
@@ -496,6 +496,8 @@ async function scopeOf(input) {
   if (touch === void 0) return { kind: "anywhere" };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
+  if (value === "" || /^[-*]\s/.test(value))
+    return { kind: "not-one-line", line, source };
   const entries = touchEntries(value);
   const repoValue = latestLine(messages, "Repo")?.value ?? "";
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? "";
@@ -519,6 +521,8 @@ async function scopeOf(input) {
 }
 function refusalOf(scope, input, path) {
   switch (scope.kind) {
+    case "not-one-line":
+      return `${AGENT} cannot read the paths of \`${scope.line.trimEnd()}\` (from ${scope.source}): a Touch only line lists its paths on that one line, comma-separated (\`Touch only: a, b, c\`), not as a list below it. Report that in Open; the main session resends the brief.`;
     case "no-repo":
       return `${AGENT} cannot place ${path} against \`${scope.line}\` (from ${scope.source}): its paths are relative and the main session sent no \`Repo:\` line. Report that in Open; the main session resends the brief.`;
     case "missing-repo":

@@ -11,7 +11,15 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
-import type { Delimiter } from './shell-lex.ts';
+import type { BinaryCmd, Node, Word } from 'sh-syntax/sync';
+
+import type {
+  Call,
+  PrefixWord,
+  Script,
+  ShellVariant,
+  UnreadableCommand,
+} from './shell-lex.ts';
 
 interface HookInput {
   tool_name?: string;
@@ -26,17 +34,13 @@ const LOG_PATH = join(homedir(), '.claude', 'hooks', 'block-git-mutation.log');
 
 // The guard cannot read a command without this parser. A failed static import
 // exits 1, which lets the command run; only exit 2 blocks a PreToolUse call.
-const {
-  commandIndex,
-  redirection,
-  splitEnvStrings,
-  splitSegments,
-  splitWithDelimiters,
-  tokenizeSegment,
-  trimQuotes,
-  withoutDataHeredocs,
-  SHELLS,
-} = await import('./shell-lex.ts').catch((err: unknown) => {
+const [
+  { processEnvironment, scriptText, stdinScript, walkCommands, wordValue },
+  { BinCmdOperator, walk },
+] = await Promise.all([
+  import('./shell-lex.ts'),
+  import('sh-syntax/sync'),
+]).catch((err: unknown) => {
   logError('shell-lex', err);
   process.stderr.write(
     'Blocked: the git guard hook could not load shell-lex.ts, so it cannot check this command.\n',
@@ -54,10 +58,14 @@ const READ_ONLY_COMMANDS = new Set([
   'count-objects',
   'describe',
   'diff',
+  'diff-index',
+  'diff-tree',
   'clone',
   'fetch',
   'for-each-ref',
   'format-rev',
+  // Checks the object store; --lost-found writes only under .git/lost-found.
+  'fsck',
   'grep',
   'hash-object',
   'help',
@@ -71,6 +79,7 @@ const READ_ONLY_COMMANDS = new Set([
   'merge-tree',
   'mv',
   'name-rev',
+  'patch-id',
   'pull',
   'push',
   'remote',
@@ -86,6 +95,8 @@ const READ_ONLY_COMMANDS = new Set([
   'url-parse',
   'version',
   'whatchanged',
+  // Writes a tree object of the index and moves no ref, as hash-object writes a blob.
+  'write-tree',
 ]);
 
 const READ_ONLY_BRANCH_FLAGS = new Set([
@@ -123,6 +134,7 @@ const READ_ONLY_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     ['stash', new Set(['list', 'show'])],
     ['refs', new Set(['list', 'exists'])],
     ['hook', new Set(['list'])],
+    ['worktree', new Set(['list'])],
   ],
 );
 const READ_ONLY_REFLOG_SUBCOMMANDS = new Set(['show', 'exists']);
@@ -164,31 +176,44 @@ function logError(stage: string, err: unknown) {
   }
 }
 
-// True when segment `at` pipes into a filter and a later `&&` depends on that
-// pipeline: its exit status is the filter's, so the `&&` runs even when the
-// segment failed. `set -o pipefail` (or zsh's `setopt pipefail`) earlier fixes it.
-function pipeHidesFailure(
-  parts: { segment: string; delimiter: Delimiter }[],
-  at: number,
-): boolean {
-  if (parts[at]!.delimiter !== '|') return false;
-  const pipefail = parts.slice(0, at).some(({ segment }) => {
-    const tokens = tokenizeSegment(segment).map(trimQuotes);
-    return (
-      (tokens[0] === 'set' || tokens[0] === 'setopt') &&
-      tokens.some((t) => /pipe_?fail/i.test(t))
-    );
-  });
-  if (pipefail) return false;
-  let end = at;
-  while (parts[end]!.delimiter === '|') end += 1;
-  return parts[end]!.delimiter === '&&';
+// True when the call pipes into a filter and the next `&&` or `||` after that
+// pipeline is `&&`: the pipeline's exit status is the filter's, so the `&&` runs even
+// when the call failed. `set -o pipefail` (or zsh's `setopt pipefail`) earlier in the
+// same script fixes it.
+function pipeHidesFailure(call: Call): boolean {
+  const pipe = (op: number) =>
+    op === BinCmdOperator.Pipe || op === BinCmdOperator.PipeAll;
+  let at = call.path.length - 1;
+  let piped = false;
+  for (; at >= 0; at -= 1) {
+    const frame = call.path[at]!;
+    if (frame.kind !== 'binary' || !pipe(frame.cmd.op)) break;
+    piped ||= frame.side === 'x';
+  }
+  if (!piped) return false;
+  // The pipeline is the last part of each `&&` or `||` whose right side holds it.
+  for (; at >= 0; at -= 1) {
+    const frame = call.path[at]!;
+    if (frame.kind !== 'binary' || pipe(frame.cmd.op)) return false;
+    if (frame.side === 'x') return frame.cmd.op === BinCmdOperator.AndStmt;
+  }
+  return false;
+}
+
+const setsPipefail = (words: readonly string[]) =>
+  (words[0] === 'set' || words[0] === 'setopt') &&
+  words.some((word) => /pipe_?fail/i.test(word));
+
+// The words before `--`: the ones after it are pathspecs.
+function beforeDashes(args: string[]): string[] {
+  const at = args.indexOf('--');
+  return at === -1 ? args : args.slice(0, at);
 }
 
 function skipGitGlobalOptions(tokens: string[], index: number): number {
   let i = index;
   while (i < tokens.length) {
-    const token = trimQuotes(tokens[i]!);
+    const token = tokens[i]!;
 
     if (token === '-C' || token === '-c') {
       i += 2;
@@ -233,12 +258,10 @@ function skipGitGlobalOptions(tokens: string[], index: number): number {
 function readOnlyBranch(tokens: string[]): boolean {
   if (tokens.length === 0) return true;
   // With --list (-l), every other word is a pattern to match, not a branch to make.
-  const listing = tokens.some((token) =>
-    ['--list', '-l'].includes(trimQuotes(token)),
-  );
+  const listing = tokens.some((token) => ['--list', '-l'].includes(token));
 
   for (let i = 0; i < tokens.length; i += 1) {
-    const token = trimQuotes(tokens[i]!);
+    const token = tokens[i]!;
     if (READ_ONLY_BRANCH_FLAGS.has(token)) {
       if (VALUE_TAKING_BRANCH_FLAGS.has(token)) i += 1;
       continue;
@@ -261,7 +284,7 @@ function readOnlyBranch(tokens: string[]): boolean {
 // `--unset-upstream` only change which remote branch a local branch tracks.
 // Another flag after it, such as -D or -m, is not an upstream change.
 function upstreamBranch(tokens: string[]): boolean {
-  const [first, ...rest] = tokens.map(trimQuotes);
+  const [first, ...rest] = tokens;
   if (first === undefined) return false;
   const upstream =
     first === '-u' ||
@@ -274,14 +297,14 @@ function upstreamBranch(tokens: string[]): boolean {
 // `git <command> --help` and `-h` print the command's help and run nothing.
 function helpRequest(tokens: string[]): boolean {
   const first = tokens[0];
-  return first !== undefined && ['--help', '-h'].includes(trimQuotes(first));
+  return first !== undefined && ['--help', '-h'].includes(first);
 }
 
 // `git commit --amend` replaces the last commit, so it rewrites history. Git
 // accepts unique long-option prefixes, so `--am` and `--amen` amend too. Tokens
 // after `--` are pathspecs.
 function readOnlyCommit(tokens: string[]): boolean {
-  for (const token of tokens.map(trimQuotes)) {
+  for (const token of tokens) {
     if (token === '--') return true;
     if (token.length >= 4 && '--amend'.startsWith(token)) return false;
   }
@@ -294,11 +317,8 @@ function readOnlyCommit(tokens: string[]): boolean {
 // `-t`) consumes the rest, so `-mn` is the message "n". On push, `-n` is a dry
 // run and stays allowed, and `git commit --dry-run` runs no hook, so it has none
 // to skip. Git accepts unique long-option prefixes.
-function skipsHooks(subcommand: string, tokens: string[]): boolean {
-  const args = tokens.map(trimQuotes);
-  const options = args.includes('--')
-    ? args.slice(0, args.indexOf('--'))
-    : args;
+function skipsHooks(subcommand: string, args: string[]): boolean {
+  const options = beforeDashes(args);
   if (subcommand === 'commit' && isDryRun(args)) return false;
   for (const token of options) {
     if (token.length >= '--no-v'.length && '--no-verify'.startsWith(token))
@@ -330,19 +350,23 @@ const COMMAND_HOOKS: Readonly<Record<string, readonly string[]>> = {
 };
 
 function changesHooks(
-  command: string,
+  environment: ReadonlyMap<string, string | null>,
   subcommand: string,
-  globalOptions: string[],
+  options: string[],
   cwd: string,
+  folder: string | null,
 ): boolean {
+  // A value the hook cannot read (`GIT_CONFIG_PARAMETERS=$P`, null) may set either.
   if (
-    /\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)=/.test(command) &&
-    /core\.hookspath|\bhook\.|GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=["']?\$/i.test(
-      command,
-    )
+    environment
+      .entries()
+      .some(
+        ([name, value]) =>
+          /^GIT_CONFIG_(?:KEY_\d+|PARAMETERS)$/.test(name) &&
+          (value === null || /core\.hookspath|\bhook\./i.test(value)),
+      )
   )
     return true;
-  const options = globalOptions.map(trimQuotes);
   let configured: Set<string> | undefined;
   for (let i = 0; i < options.length; i += 1) {
     const option = options[i]!;
@@ -369,7 +393,12 @@ function changesHooks(
     if (key.toLowerCase() !== 'core.hookspath') continue;
     if (
       fromEnvironment ||
-      !repoHookFolder(command, subcommand, options, cwd, value.join('='))
+      !repoHookFolder(
+        COMMAND_HOOKS[subcommand] ?? [],
+        options,
+        folder,
+        value.join('='),
+      )
     )
       return true;
   }
@@ -422,38 +451,31 @@ function configuredHooks(
 }
 
 // Git reads a relative core.hooksPath from the top of the work tree
-// (githooks(5)), so the hook asks git for that top with the command's own -C,
-// --git-dir and --work-tree. A cd, pushd, popd, chdir, cwd or GIT_DIR in the
-// command moves git to a repo that the hook does not read. This test is a copy of
-// the one in throwawayRepository (agent-plugin backlog #7563): mirror a fix in both.
+// (githooks(5)), so the hook asks git for that top from the folder git runs in, with
+// the command's own -C, --git-dir and --work-tree. `folder` is null when the hook does
+// not know that folder (a cd to an unknown path, pushd, popd, a function that moves) or
+// GIT_DIR or GIT_WORK_TREE moves git to another repo.
 function repoHookFolder(
-  command: string,
-  subcommand: string,
+  hooks: readonly string[],
   globalOptions: string[],
-  cwd: string,
-  folder: string,
+  folder: string | null,
+  hooksPath: string,
 ): boolean {
-  if (!folder || isAbsolute(folder) || /^~|[$`]/.test(folder)) return false;
-  if (
-    /\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/.test(
-      command,
-    )
-  )
+  if (folder === null) return false;
+  if (!hooksPath || isAbsolute(hooksPath) || /^~|[$`]/.test(hooksPath))
     return false;
   const top = spawnSync(
     'git',
     [...gitLocation(globalOptions), 'rev-parse', '--show-toplevel'],
-    { cwd, encoding: 'utf8' },
+    { cwd: folder, encoding: 'utf8' },
   );
   if (top.status !== 0) return false;
   try {
     const root = realpathSync(top.stdout.trim());
-    const hooks = realpathSync(resolve(root, folder));
-    const inside = relative(root, hooks);
+    const hookFolder = realpathSync(resolve(root, hooksPath));
+    const inside = relative(root, hookFolder);
     if (inside.startsWith('..') || isAbsolute(inside)) return false;
-    return (COMMAND_HOOKS[subcommand] ?? []).some((hook) =>
-      existsSync(join(hooks, hook)),
-    );
+    return hooks.some((hook) => existsSync(join(hookFolder, hook)));
   } catch (error) {
     // A folder that does not exist, or that the hook cannot read, holds no hook
     // that git runs.
@@ -481,13 +503,8 @@ function errorCode(error: unknown): unknown {
   return Error.isError(error) && 'code' in error ? error.code : undefined;
 }
 
-function carriesTrailer(
-  command: string,
-  tokens: string[],
-  cwd: string,
-): boolean {
+function carriesTrailer(command: string, args: string[], cwd: string): boolean {
   if (TRAILER.test(command)) return true;
-  const args = tokens.map(trimQuotes);
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
     const file =
@@ -509,21 +526,14 @@ function carriesTrailer(
   return false;
 }
 
-// The index a git command uses: GIT_INDEX_FILE from its own prefix, else one
-// that an earlier `export` in the same Bash command set. It is private unless it
-// is the checkout's own .git/index, which every session shares. A variable
-// (`GIT_INDEX_FILE=$I`) counts as private: the hook cannot read its value.
-function isPrivateIndex(
-  prefix: string[],
-  exported: string | undefined,
-): boolean {
-  const assignment = prefix.find((token) =>
-    token.startsWith('GIT_INDEX_FILE='),
-  );
-  const index = (assignment?.slice('GIT_INDEX_FILE='.length) ?? exported)
-    ?.replace(/^['"]|['"]$/g, '')
-    .replace(/\/+$/, '');
-  return !!index && !index.endsWith('.git/index');
+// The index a git command uses: GIT_INDEX_FILE in the environment git starts with (an
+// earlier export, then its own assignments and env wrapper), undefined for none. It is
+// private unless it is the checkout's own .git/index, which every session shares. A value
+// the hook cannot read (`GIT_INDEX_FILE=$I`, null) counts as private.
+function isPrivateIndex(index: string | null | undefined): boolean {
+  if (index === null) return true;
+  const path = index?.replace(/\/+$/, '');
+  return !!path && !path.endsWith('.git/index');
 }
 
 // `GIT_INDEX_FILE=<private> git read-tree <tree>` fills an index that the shared
@@ -536,18 +546,13 @@ function privateIndexReadTree(isPrivate: boolean, args: string[]): boolean {
   );
 }
 
-// The paths a command names: bare words and every word after `--`. Options,
-// option values and redirections are not paths.
+// The paths a command names: bare words and every word after `--`. Options and
+// option values are not paths.
 function namedPaths(args: string[], valueOptions: Set<string>): string[] {
   const paths: string[] = [];
   let afterDashes = false;
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
-    const redirect = redirection(token);
-    if (redirect) {
-      if (redirect.target) i += 1;
-      continue;
-    }
     if (afterDashes) {
       paths.push(token);
       continue;
@@ -598,9 +603,7 @@ const COMMIT_VALUE_OPTIONS = new Set([
 ]);
 
 function commitScope(args: string[]): { wholeIndex: boolean; paths: string[] } {
-  const options = args.includes('--')
-    ? args.slice(0, args.indexOf('--'))
-    : args;
+  const options = beforeDashes(args);
   const pathspecFile = options.some((token) =>
     token.startsWith('--pathspec-from-file'),
   );
@@ -625,12 +628,28 @@ function commitScope(args: string[]): { wholeIndex: boolean; paths: string[] } {
 }
 
 function isDryRun(args: string[]): boolean {
-  const options = args.includes('--')
-    ? args.slice(0, args.indexOf('--'))
-    : args;
+  const options = beforeDashes(args);
   return options.some(
     (token) => token.length >= '--dr'.length && '--dry-run'.startsWith(token),
   );
+}
+
+// The file that `--output` names, before `--`: a diff or log writes its text there, a
+// ref or the index included.
+function outputFile(args: string[]): string | undefined {
+  const options = beforeDashes(args);
+  const at = options.indexOf('--output');
+  if (at >= 0) return options[at + 1] ?? '';
+  return options
+    .find((arg) => arg.startsWith('--output='))
+    ?.slice('--output='.length);
+}
+
+// Whether a path is inside a .git folder, where the refs, the index and the hooks are.
+function insideGitFolder(path: string, cwd: string): boolean {
+  return resolve(cwd, path.replace(/^~(?=\/|$)/, homedir()))
+    .split('/')
+    .includes('.git');
 }
 
 // A path is committed when a commit names it or a folder that holds it.
@@ -645,14 +664,26 @@ function covers(commitPaths: string[], path: string): boolean {
 
 // `git diff --cached -R -- <paths> | git apply --cached` sets those entries of
 // the shared index back to HEAD after a private-index commit, the resync that
-// AGENTS.md prescribes.
-function resyncsSharedIndex(command: string): boolean {
-  return command
-    .matchAll(/git\s+diff\b([^|;&\n]*)\|\s*git\s+apply\s+--cached\b/g)
-    .some(
-      (match) =>
-        /\s(?:--cached|--staged)\b/.test(match[1]!) && /\s-R\b/.test(match[1]!),
-    );
+// AGENTS.md prescribes; `env -u GIT_INDEX_FILE` in front of the apply names the shared
+// index after an export. Each such diff is the left side of the pipe it feeds.
+function resyncDiff(subcommand: string, args: string[]): boolean {
+  const options = beforeDashes(args);
+  return (
+    subcommand === 'diff' &&
+    options.some((arg) => arg === '--cached' || arg === '--staged') &&
+    options.includes('-R')
+  );
+}
+
+// The pipe whose right side holds the call, or undefined.
+function pipeInto(call: Call, side: 'x' | 'y'): BinaryCmd | undefined {
+  const frame = call.path.at(-1);
+  return frame?.kind === 'binary' &&
+    frame.side === side &&
+    (frame.cmd.op === BinCmdOperator.Pipe ||
+      frame.cmd.op === BinCmdOperator.PipeAll)
+    ? frame.cmd
+    : undefined;
 }
 
 // `git clone <source>` copies a checkout when the source is a local folder that
@@ -814,11 +845,11 @@ function remoteRepositories(cwd: string): Set<string> {
 // allowed it on 2026-11-20 in a throwaway `git init` repo under a session
 // scratchpad (/tmp/claude-<uid>/<project>/<session>/scratchpad) or ~/.claude/scratch,
 // when every remote is a bare repo in such a folder: a test that arranges a tag then
-// runs locally. The repo is the one at the session cwd, or the one -C names from
-// there. A cd, pushd, popd, chdir or cwd anywhere in the Bash command, GIT_DIR,
-// GIT_WORK_TREE, --git-dir, --work-tree or a variable can move git to a repo the
-// hook does not read, so each one keeps the tag refused. repoHookFolder holds a
-// copy of this test (agent-plugin backlog #7563): mirror a fix in both.
+// runs locally. The repo is the one at the folder git runs in (after each cd the
+// hook can follow), or the one -C names from there. An unknown folder (null: a cd to
+// an unknown path, pushd, popd, GIT_DIR or GIT_WORK_TREE), --git-dir, --work-tree or a
+// variable in -C can move git to a repo the hook does not read, so each one keeps the
+// tag refused.
 function inThrowawayFolder(path: string): boolean {
   try {
     const real = realpathSync(path);
@@ -847,17 +878,11 @@ function isBareRepository(path: string): boolean {
 }
 
 function throwawayRepository(
-  command: string,
   globalOptions: string[],
-  cwd: string,
+  start: string | null,
 ): boolean {
-  if (
-    /\bGIT_(?:DIR|WORK_TREE)=|(?:^|[^\w-])(?:cd|pushd|popd|chdir)\b|\bcwd\b/.test(
-      command,
-    )
-  )
-    return false;
-  let folder = cwd;
+  if (start === null) return false;
+  let folder = start;
   for (let i = 0; i < globalOptions.length; i += 1) {
     const option = globalOptions[i] ?? '';
     if (/^--(?:git-dir|work-tree)(?:=|$)/.test(option)) return false;
@@ -889,27 +914,70 @@ function throwawayRepository(
     });
 }
 
+// `git symbolic-ref [-q] [--short] <name>` prints the ref that <name> points to. A
+// second operand points it elsewhere, and -d or --delete deletes it.
+function readOnlySymbolicRef(args: string[]): boolean {
+  const rest = args.filter(
+    (arg) =>
+      !['-q', '--quiet', '--short', '--no-recurse', '--recurse'].includes(arg),
+  );
+  return rest.length === 1 && !rest[0]!.startsWith('-');
+}
+
+// `git tag` lists tags when it has no operand (bare, or with only `--sort`, `--format`,
+// `-n`, `--column`…), and in list mode: `-l`, `--list`, and the filters `--contains`,
+// `--no-contains`, `--points-at`, `--merged` and `--no-merged`, where an operand is a
+// pattern. An operand without a list option makes a tag, and any other option (-d, -a,
+// -s, -f, -m, -F…) writes.
+const TAG_LIST_OPTIONS = new Set([
+  '-l',
+  '--list',
+  '--contains',
+  '--no-contains',
+  '--points-at',
+  '--merged',
+  '--no-merged',
+]);
+const TAG_LIST_MODIFIERS = new Set([
+  '--sort',
+  '--format',
+  '-i',
+  '--ignore-case',
+  '--column',
+  '--no-column',
+  '--color',
+  '--no-color',
+]);
+
+function readOnlyTag(args: string[]): boolean {
+  const option = (arg: string) => arg.split('=')[0]!;
+  // -n<N> prints N lines of each annotation and implies --list (git-tag(1)).
+  const lists = (arg: string) =>
+    TAG_LIST_OPTIONS.has(option(arg)) || /^-n\d*$/.test(arg);
+  const modifies = (arg: string) => TAG_LIST_MODIFIERS.has(option(arg));
+  if (!args.every((arg) => !arg.startsWith('-') || lists(arg) || modifies(arg)))
+    return false;
+  return args.some(lists) || args.every((arg) => arg.startsWith('-'));
+}
+
 function readOnlyReflog(tokens: string[]): boolean {
   const first = tokens[0];
   if (first === undefined) return true;
-  const token = trimQuotes(first);
-  if (token.startsWith('-')) return true;
-  return READ_ONLY_REFLOG_SUBCOMMANDS.has(token);
+  if (first.startsWith('-')) return true;
+  return READ_ONLY_REFLOG_SUBCOMMANDS.has(first);
 }
 
 // `git interpret-trailers --parse` only reads a message (stdin or files) and
 // prints its trailers. `--in-place` writes the files back, and a form without
 // `--parse` adds trailers, so only the reading form is inspection.
-function readOnlyInterpretTrailers(tokens: string[]): boolean {
-  const args = tokens.map(trimQuotes);
+function readOnlyInterpretTrailers(args: string[]): boolean {
   return args.includes('--parse') && !args.includes('--in-place');
 }
 
 // `git config` reads (--get*/--list/-l, or `git config <key>` with no value) are
 // inspection; only writes (`git config <key> <value>`, --add/--unset/--edit/...)
 // mutate state.
-function readOnlyConfig(tokens: string[]): boolean {
-  const args = tokens.map(trimQuotes);
+function readOnlyConfig(args: string[]): boolean {
   for (const tok of args) {
     if (WRITE_CONFIG_FLAGS.has(tok)) return false;
   }
@@ -920,68 +988,78 @@ function readOnlyConfig(tokens: string[]): boolean {
   return positional.length <= 1;
 }
 
-// `git config [--local] core.hooksPath <folder>` and
-// `git config [--local] --unset core.hooksPath` only tell this repo's git where
-// its hooks are, as a prepare script does. Another key, a scope beyond the repo
-// (--global, --system, --file) or another flag is not this change.
-function hooksPathConfig(tokens: string[]): boolean {
-  const args = tokens.map(trimQuotes).filter((token) => token !== '--local');
+// `git config [<scope>] core.hooksPath <folder>` tells git where the hooks are, as a
+// prepare script does: allowed when the folder is inside the repo git runs in and holds
+// a hook that a commit or push runs, the test `-c core.hooksPath=` gets. `--unset core.hooksPath` is
+// allowed. A scope is --local, --global, --system, --worktree or --file <file>.
+const CONFIG_SCOPES = new Set([
+  '--local',
+  '--global',
+  '--system',
+  '--worktree',
+]);
+
+function hooksPathConfig(
+  tokens: string[],
+  globalOptions: string[],
+  folder: string | null,
+): boolean {
+  const fileOption = (token: string | undefined) =>
+    token === '--file' || token === '-f';
+  const args = tokens.filter(
+    (token, i) =>
+      !CONFIG_SCOPES.has(token) &&
+      !token.startsWith('--file=') &&
+      !fileOption(token) &&
+      !fileOption(tokens[i - 1]),
+  );
   const unset = args[0] === '--unset';
   const [key, ...values] = unset ? args.slice(1) : args;
   if (key?.toLowerCase() !== 'core.hookspath') return false;
   if (values.some((token) => token.startsWith('-'))) return false;
-  return values.length === (unset ? 0 : 1);
-}
-
-// `git` is a git command only when it is the segment's command word. If the
-// segment's command is something else (type git, which git, echo "use git",
-// man git), `git` is just an argument and must NOT be treated as a mutation.
-function findGitCommandIndex(tokens: string[]): number {
-  const at = commandIndex(tokens);
-  const token = tokens[at];
-  return token === 'git' || token?.endsWith('/git') ? at : -1;
-}
-
-function isShellExecutable(token: string): boolean {
-  const executable = token.split('/').pop();
-  return (
-    executable === 'sh' ||
-    executable === 'bash' ||
-    executable === 'zsh' ||
-    executable === 'fish'
+  if (unset) return values.length === 0;
+  // --global, --system and --file set it beyond this repo, for repos whose hooks the
+  // test never reads, so only a repo-local set may pass it.
+  const beyondRepo = tokens.some(
+    (token) =>
+      token === '--global' ||
+      token === '--system' ||
+      token.startsWith('--file=') ||
+      fileOption(token),
   );
-}
-
-function isShellCommandFlag(token: string): boolean {
-  return token.startsWith('-') && token.includes('c');
+  return (
+    !beyondRepo &&
+    values.length === 1 &&
+    repoHookFolder(
+      Object.values(COMMAND_HOOKS).flat(),
+      globalOptions,
+      folder,
+      values[0]!,
+    )
+  );
 }
 
 // A node or python script hands git to a process call, so the Bash command shows
 // only the script's source. These are the flags that run a script given inline.
-const SCRIPT_FLAGS: Record<string, Set<string>> = {
-  node: new Set(['-e', '--eval', '-p', '--print']),
-  bun: new Set(['-e', '--eval', '-p', '--print']),
-  deno: new Set(['eval']),
-  python: new Set(['-c']),
-  python3: new Set(['-c']),
-};
+// A Map, so that a word such as `constructor` names no flags.
+const SCRIPT_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['node', new Set(['-e', '--eval', '-p', '--print'])],
+  ['bun', new Set(['-e', '--eval', '-p', '--print'])],
+  ['deno', new Set(['eval'])],
+  ['python', new Set(['-c'])],
+  ['python3', new Set(['-c'])],
+]);
 
-// The inline scripts on a segment: `node -e '<script>'`, `python3 -c '<script>'`.
-function inlineScripts(segment: string): string[] {
-  const raw = tokenizeSegment(segment);
+// The inline scripts of a command: `node -e '<script>'`, `python3 -c '<script>'`.
+function inlineScripts(words: string[]): string[] {
   const scripts: string[] = [];
-  for (let i = 0; i < raw.length; i += 1) {
-    const flags = SCRIPT_FLAGS[trimQuotes(raw[i]!).split('/').pop() ?? ''];
+  for (let i = 0; i < words.length; i += 1) {
+    const flags = SCRIPT_FLAGS.get(words[i]!.split('/').pop() ?? '');
     if (!flags) continue;
-    for (let j = i + 1; j < raw.length - 1; j += 1) {
-      const flag = trimQuotes(raw[j]!);
+    for (let j = i + 1; j < words.length - 1; j += 1) {
+      const flag = words[j]!;
       if (flags.has(flag)) {
-        const script = raw[j + 1]!;
-        scripts.push(
-          script.startsWith('"')
-            ? trimQuotes(script).replace(/\\(["\\$`])/g, '$1')
-            : trimQuotes(script),
-        );
+        scripts.push(words[j + 1]!);
         break;
       }
       if (!flag.startsWith('-')) break;
@@ -990,9 +1068,15 @@ function inlineScripts(segment: string): string[] {
   return scripts;
 }
 
-// Scripts fed to an interpreter on stdin: `node <<'EOF' … EOF`.
-const HEREDOC_SCRIPT =
-  /\b(?:node|bun|deno|tsx|python3?)\b[^\n]*?<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g;
+// The interpreters whose script a heredoc can feed on stdin: `node <<'EOF' … EOF`.
+const STDIN_INTERPRETERS = new Set([
+  'node',
+  'bun',
+  'deno',
+  'tsx',
+  'python',
+  'python3',
+]);
 
 // A list item the hook cannot read: a variable, an f-string, a call.
 const UNREAD = '<expr>';
@@ -1039,13 +1123,29 @@ function stringMask(script: string): boolean[] {
   return inside;
 }
 
+// A git command that a script runs: a string, which a shell reads, or the words of
+// an argument list, which go to git as they are.
+type ScriptCommand =
+  { kind: 'shell'; text: string } | { kind: 'words'; words: string[] };
+
+// The command a string literal of a script hands to the shell: its escapes decoded, and
+// each ${…} of a JavaScript template literal a value the hook cannot read.
+function shellText(quote: string, body: string): string {
+  const text = quote === '`' ? body.replaceAll(/\$\{[^}]*\}/g, '$expr') : body;
+  return text.replaceAll(/\\(.)/gs, (_, ch: string) => {
+    if (ch === 'n') return '\n';
+    if (ch === 't') return '\t';
+    return ch;
+  });
+}
+
 // The git commands a script runs: the string or argument list it passes to a
 // process call (execSync, execFileSync, spawnSync, os.system, subprocess.run…).
 // A string that only mentions git (a log line) is not passed to one, and a call
 // inside a string literal (a Python script that writes JS source) is text the
 // script does not run, so neither is a command.
-function scriptGitCommands(script: string): string[] {
-  const commands: string[] = [];
+function scriptGitCommands(script: string): ScriptCommand[] {
+  const commands: ScriptCommand[] = [];
   const inside = stringMask(script);
   const call =
     /\b(?:execSync|exec|execFileSync|execFile|spawnSync|spawn|system|run|call|check_call|check_output|getoutput|Popen)\s*\(\s*/g;
@@ -1056,16 +1156,22 @@ function scriptGitCommands(script: string): string[] {
     if (string) {
       if (string[2] === 'git') {
         const list = rest.slice(string[0].length).match(/^\s*,\s*\[([^\]]*)\]/);
-        commands.push(['git', ...listItems(list?.[1] ?? '')].join(' '));
+        commands.push({
+          kind: 'words',
+          words: ['git', ...listItems(list?.[1] ?? '')],
+        });
       } else if (/^git\s/.test(string[2]!)) {
-        commands.push(string[2]!);
+        commands.push({
+          kind: 'shell',
+          text: shellText(string[1]!, string[2]!),
+        });
       }
       continue;
     }
     const list = rest.match(/^\[([^\]]*)\]/);
     if (list) {
       const items = listItems(list[1]!);
-      if (items[0] === 'git') commands.push(items.join(' '));
+      if (items[0] === 'git') commands.push({ kind: 'words', words: items });
     }
   }
   return commands;
@@ -1092,9 +1198,13 @@ interface GitCall {
   args: string[];
 }
 
-function gitCall(tokens: string[]): GitCall | null {
-  const gitIndex = findGitCommandIndex(tokens);
-  if (gitIndex === -1) return null;
+// `git` is a git command only when it is the command word: the walk's program at
+// `from`. If the command is something else (type git, which git, echo "use git", man
+// git), `git` is just an argument and must NOT be treated as a mutation.
+function gitCall(tokens: string[], from = 0): GitCall | null {
+  const gitIndex = from;
+  const program = tokens[gitIndex];
+  if (program !== 'git' && !program?.endsWith('/git')) return null;
   const subcommandIndex = skipGitGlobalOptions(tokens, gitIndex + 1);
   const subcommand = tokens[subcommandIndex];
   if (subcommand === undefined || subcommand === UNREAD) return null;
@@ -1106,78 +1216,356 @@ function gitCall(tokens: string[]): GitCall | null {
   };
 }
 
+// A git command with what its judgement reads beyond its words: whether it uses a
+// private index, whether a pipe hides its exit status, the text of the script it
+// stands in (the Bash command, a nested shell's script or a process call's string), and
+// its folder.
+interface GitRun extends GitCall {
+  isPrivate: boolean;
+  piped: boolean;
+  // The environment git starts with.
+  environment: ReadonlyMap<string, string | null>;
+  // Whether a `git diff --cached -R` pipes into it.
+  resync: boolean;
+  script: string;
+  // The folder git runs in, or null when the hook does not know it: a cd to an unknown
+  // path, pushd, popd, a function that moves, or GIT_DIR or GIT_WORK_TREE in its
+  // environment.
+  folder: string | null;
+}
+
+// What the walk found at a call, in the order the calls run: a git command, judged
+// once the walk has seen the commands after it, or what is blocked already.
+type Found = GitRun | Blocked[];
+
 const STAGING_COMMANDS = new Set(['add', 'rm', 'mv']);
 
 // `git add -n`, `git rm -n` and `git mv -n` (--dry-run) only list what they
 // would stage.
 function stagesNothing(args: string[]): boolean {
-  const options = args.includes('--')
-    ? args.slice(0, args.indexOf('--'))
-    : args;
+  const options = beforeDashes(args);
   return options.some(
     (token) => token === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(token),
   );
 }
 
-// `root` is the whole Bash command, which a git command nested in a shell or a script runs inside.
+// The words a simple command passes, its assignments first: each one's literal value
+// when the walk knows it, else its text after quote removal. `from` is where the walk's
+// program stands, past the wrappers it reads (timeout, gtimeout, nice, nohup, sudo, env…)
+// and the words of a command that runs it (find -exec, xargs); the words before it stay for
+// the environment. The call's words end where its command ends (find's `;`).
+function callWords(call: Call): { items: PrefixWord[]; from: number } {
+  const cmd = call.stmt.cmd;
+  if (cmd?.type !== 'CallExpr') return { items: [], from: 0 };
+  const item = (word: Word) => {
+    const value = wordValue(call.source, word, call);
+    return { text: value ?? scriptText(call.source, word), value };
+  };
+  const program = call.words[0]?.node;
+  const at = program === undefined ? -1 : cmd.args.indexOf(program);
+  const prefix = [
+    ...cmd.assigns.map(({ name, value }) => {
+      const word = value ? item(value) : { text: '', value: '' };
+      return {
+        text: `${name?.value ?? ''}=${word.text}`,
+        value:
+          word.value === null ? null : `${name?.value ?? ''}=${word.value}`,
+      };
+    }),
+    ...cmd.args.slice(0, at < 0 ? cmd.args.length : at).map(item),
+  ];
+  return {
+    items: [...prefix, ...call.words.map(({ node }) => item(node))],
+    from: prefix.length,
+  };
+}
+
+// The git commands of the scripts a call runs in another language: a node or python
+// script given inline or on a heredoc. The walk reads every shell script.
+function interpreterBlocks(
+  call: Call,
+  words: string[],
+  cwd: string,
+  depth: number,
+): Blocked[] {
+  const blocked: Blocked[] = [];
+  // A process call runs git in the shell's folder, unless the script gives it a cwd of
+  // its own (`execSync('git …', { cwd })`), a folder the hook does not read.
+  const run = (command: ScriptCommand, script: string) => {
+    const folder = /\bcwd\b/.test(script) ? null : call.cwd;
+    if (command.kind === 'shell') {
+      blocked.push(
+        ...blockedGitCommands(command.text, 'bash', cwd, folder, depth + 1),
+      );
+      return;
+    }
+    const git = gitCall(command.words);
+    if (git)
+      blocked.push(
+        ...judge(
+          [
+            {
+              ...git,
+              isPrivate: false,
+              piped: false,
+              environment: new Map(),
+              resync: false,
+              script: command.words.join(' '),
+              folder,
+            },
+          ],
+          cwd,
+        ),
+      );
+  };
+  for (const script of inlineScripts(words))
+    for (const command of scriptGitCommands(script)) run(command, script);
+  const stdin = stdinScript(call.source, call.stmt);
+  if (
+    stdin !== null &&
+    words.some((word) => STDIN_INTERPRETERS.has(word.split('/').at(-1) ?? ''))
+  )
+    for (const command of scriptGitCommands(stdin)) run(command, stdin);
+  return blocked;
+}
+
+// The git commands of `command` (a script in `variant`) that the rules block. A script
+// past two levels of nesting is not read. The Bash command is one the shell checks could
+// read (they refuse any other), so a script that the parser cannot read is a nested one: a
+// process call's string, or a function body with its call's arguments in place. The shell
+// that would run it cannot read it either, so it runs no git.
 function blockedGitCommands(
   command: string,
+  variant: ShellVariant,
   cwd: string,
-  depth = 0,
-  root = command,
+  start: string | null,
+  depth: number,
 ): Blocked[] {
+  const walked = walkGit(command, variant, cwd, start, depth);
+  return walked.kind === 'unreadable' ? [] : walked.blocked;
+}
+
+// `cwd` is the session's folder, which the rules that read a path use; `start` is the
+// folder the walk starts in.
+function walkGit(
+  command: string,
+  variant: ShellVariant,
+  cwd: string,
+  start: string | null,
+  depth: number,
+): { kind: 'read'; blocked: Blocked[] } | UnreadableCommand {
+  const found: Found[] = [];
+  const pipefail = new Set<Buffer>();
+  const resyncs = new Set<BinaryCmd>();
+  const functions: ShellFunction[] = [];
+  const walked = walkCommands(
+    command,
+    variant,
+    start,
+    (call) => {
+      const { items, from } = callWords(call);
+      const words = items.map(({ text }) => text);
+      const program = words.slice(from);
+      if (setsPipefail(program)) pipefail.add(call.source);
+      if (depth < 2) {
+        found.push(interpreterBlocks(call, words, cwd, depth));
+        const called = calledFunction(functions, call, program[0]);
+        if (called)
+          found.push(
+            blockedGitCommands(
+              withArguments(called, program.slice(1)),
+              call.variant,
+              cwd,
+              call.cwd,
+              depth + 1,
+            ),
+          );
+      }
+      const git = gitCall(words, from);
+      if (git === null) {
+        const copier = copiesCheckout(program, cwd);
+        if (copier)
+          found.push([{ subcommand: copier, reason: 'checkout-copy' }]);
+        return undefined;
+      }
+      // The git of a function that reads its arguments is judged at each call, with the
+      // call's arguments, and the rest of that body with it (a commit there may cover what
+      // an add stages).
+      if (functions.some((fn) => fn.readsArguments && fn.holds(call)))
+        return undefined;
+      const environment = processEnvironment(
+        call.environment,
+        items.slice(0, from),
+      );
+      if (resyncDiff(git.subcommand, git.args)) {
+        const pipe = pipeInto(call, 'x');
+        if (pipe) resyncs.add(pipe);
+      }
+      const into = pipeInto(call, 'y');
+      found.push({
+        ...git,
+        isPrivate: isPrivateIndex(environment.get('GIT_INDEX_FILE')),
+        piped: !pipefail.has(call.source) && pipeHidesFailure(call),
+        environment,
+        resync: into !== undefined && resyncs.has(into),
+        script: call.source.toString(),
+        folder:
+          environment.has('GIT_DIR') || environment.has('GIT_WORK_TREE')
+            ? null
+            : call.cwd,
+      });
+      return undefined;
+    },
+    (script) => functions.push(...shellFunctions(script)),
+  );
+  if (walked.kind === 'unreadable') return walked;
+  return { kind: 'read', blocked: judge(found, cwd) };
+}
+
+// A function a script defines: its names, its body as written, and whether a call
+// stands inside that body.
+interface ShellFunction {
+  names: string[];
+  body: Buffer;
+  // Whether the body reads its arguments ($1…$9, $@ or $*): its git is then judged at each
+  // call, not where it is defined.
+  readsArguments: boolean;
+  // Each plain $1…$9, $@ or $* of the body, by byte offset into it, and whether it stands
+  // inside "…". None when the body moves its arguments (shift, set --): the call's
+  // arguments then do not tell their values.
+  positionals: Positional[];
+  end: number;
+  source: Buffer;
+  holds: (call: Call) => boolean;
+}
+
+interface Positional {
+  start: number;
+  end: number;
+  name: string;
+  quoted: boolean;
+}
+
+function shellFunctions(script: Script): ShellFunction[] {
+  const functions: ShellFunction[] = [];
+  walk(script.stmts, (node: Node) => {
+    if (node.type !== 'FuncDecl' || node.body === null) return;
+    const { start, end } = node.body;
+    const quotes: { start: number; end: number }[] = [];
+    const found: Omit<Positional, 'quoted'>[] = [];
+    let moves = false;
+    walk(node.body, (part: Node) => {
+      if (part.type === 'CallExpr') {
+        const [first, second] = part.args.map((word) =>
+          script.source.subarray(word.start, word.end).toString(),
+        );
+        moves ||= first === 'shift' || (first === 'set' && second === '--');
+      }
+      if (part.type === 'DblQuoted') quotes.push(part);
+      else if (
+        part.type === 'ParamExp' &&
+        /^[1-9@*]$/.test(part.param?.value ?? '') &&
+        !part.excl &&
+        !part.length &&
+        !part.width &&
+        part.index === null &&
+        part.slice === null &&
+        part.repl === null &&
+        part.exp === null &&
+        part.modifiers.length === 0
+      )
+        found.push({
+          start: part.start - start,
+          end: part.end - start,
+          name: part.param!.value,
+        });
+    });
+    functions.push({
+      names: [node.name, ...node.names].flatMap((name) =>
+        name ? [name.value] : [],
+      ),
+      body: script.source.subarray(start, end),
+      readsArguments: found.length > 0,
+      positionals: (moves ? [] : found).map((positional) => ({
+        ...positional,
+        quoted: quotes.some(
+          (quote) =>
+            quote.start - start < positional.start &&
+            positional.end <= quote.end - start,
+        ),
+      })),
+      end,
+      source: script.source,
+      holds: (call) =>
+        call.source === script.source &&
+        call.stmt.start >= start &&
+        call.stmt.end <= end,
+    });
+  });
+  return functions;
+}
+
+// The function a call runs: one defined before it in the same script, which the call
+// does not stand in.
+function calledFunction(
+  functions: readonly ShellFunction[],
+  call: Call,
+  name: string | undefined,
+): ShellFunction | undefined {
+  if (name === undefined) return undefined;
+  return functions.findLast(
+    (fn) =>
+      fn.names.includes(name) &&
+      fn.source === call.source &&
+      fn.end <= call.stmt.start &&
+      !fn.holds(call),
+  );
+}
+
+// A function body with its arguments in place of each plain $@, $* and $1…$9: quoted for
+// the shell outside "…", escaped inside it, where "$@" gives one word per argument.
+function withArguments(fn: ShellFunction, args: readonly string[]): string {
+  const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
+  const escape = (arg: string) => arg.replaceAll(/[\\"$`]/g, '\\$&');
+  let out = '';
+  let at = 0;
+  for (const { start, end, name, quoted } of fn.positionals) {
+    const values =
+      name === '@' || name === '*' ? args : [args[Number(name) - 1] ?? ''];
+    const value = quoted
+      ? values.map(escape).join(name === '@' ? '" "' : ' ')
+      : values.map(quote).join(' ');
+    out += fn.body.subarray(at, start).toString() + value;
+    at = end;
+  }
+  return out + fn.body.subarray(at).toString();
+}
+
+function judge(found: Found[], cwd: string): Blocked[] {
   const blocked: Blocked[] = [];
   const guard = (subcommand: string) =>
     blocked.push({ subcommand, reason: 'guard' });
-  const parts = splitWithDelimiters(withoutDataHeredocs(command));
-  const segments = parts.map(({ segment }) => ({
-    segment,
-    tokens: splitEnvStrings(tokenizeSegment(segment).map(trimQuotes)),
-  }));
-
-  // Each segment's git call, with whether it uses a private index: its own
-  // GIT_INDEX_FILE, or one exported by an earlier segment.
-  let exported: string | undefined;
-  const calls = segments.map(({ tokens }) => {
-    if (tokens[0] === 'export' && tokens[1]?.startsWith('GIT_INDEX_FILE='))
-      exported = tokens[1].slice('GIT_INDEX_FILE='.length);
-    if (tokens[0] === 'unset' && tokens.includes('GIT_INDEX_FILE'))
-      exported = undefined;
-    const call = gitCall(tokens);
-    return (
-      call && { ...call, isPrivate: isPrivateIndex(call.prefix, exported) }
-    );
-  });
-
-  if (depth <= 2) {
-    for (const match of command.matchAll(HEREDOC_SCRIPT)) {
-      for (const git of scriptGitCommands(match[3]!))
-        blocked.push(...blockedGitCommands(git, cwd, depth + 1, root));
-    }
-  }
-
-  for (const [at, { segment, tokens }] of segments.entries()) {
-    if (depth > 2) continue;
-
-    for (let i = 0; i < tokens.length - 2; i += 1) {
-      if (!isShellExecutable(tokens[i]!)) continue;
-      if (!isShellCommandFlag(tokens[i + 1]!)) continue;
-      blocked.push(...blockedGitCommands(tokens[i + 2]!, cwd, depth + 1, root));
-    }
-
-    for (const script of inlineScripts(segment)) {
-      for (const git of scriptGitCommands(script))
-        blocked.push(...blockedGitCommands(git, cwd, depth + 1, root));
-    }
-
-    const call = calls[at];
-    if (!call) {
-      const copier = copiesCheckout(tokens, cwd);
-      if (copier) blocked.push({ subcommand: copier, reason: 'checkout-copy' });
+  for (const [at, call] of found.entries()) {
+    if (Array.isArray(call)) {
+      blocked.push(...call);
       continue;
     }
-    const { subcommand, args, isPrivate, globalOptions } = call;
+    const later = found
+      .slice(at + 1)
+      .filter((item): item is GitRun => !Array.isArray(item));
+    const { subcommand, args, isPrivate, globalOptions, script } = call;
     if (helpRequest(args)) continue;
+
+    const output = outputFile(args);
+    if (
+      output !== undefined &&
+      (subcommand === 'diff-tree' ||
+        subcommand === 'diff-index' ||
+        insideGitFolder(output, cwd))
+    ) {
+      guard(subcommand);
+      continue;
+    }
 
     if (subcommand === 'branch') {
       if (!readOnlyBranch(args) && !upstreamBranch(args)) guard(subcommand);
@@ -1187,9 +1575,15 @@ function blockedGitCommands(
     if (subcommand === 'commit' || subcommand === 'push') {
       if (
         skipsHooks(subcommand, args) ||
-        changesHooks(root, subcommand, globalOptions, cwd) ||
+        changesHooks(
+          call.environment,
+          subcommand,
+          globalOptions,
+          cwd,
+          call.folder,
+        ) ||
         (subcommand === 'commit' &&
-          (!readOnlyCommit(args) || carriesTrailer(command, args, cwd)))
+          (!readOnlyCommit(args) || carriesTrailer(script, args, cwd)))
       )
         guard(subcommand);
       else if (
@@ -1199,11 +1593,7 @@ function blockedGitCommands(
         commitScope(args).wholeIndex
       )
         blocked.push({ subcommand, reason: 'whole-index' });
-      else if (
-        subcommand === 'commit' &&
-        !isDryRun(args) &&
-        pipeHidesFailure(parts, at)
-      )
+      else if (subcommand === 'commit' && !isDryRun(args) && call.piped)
         blocked.push({ subcommand, reason: 'piped-commit' });
       continue;
     }
@@ -1216,15 +1606,14 @@ function blockedGitCommands(
         args.filter((token) => !token.startsWith('--pathspec-from-file')),
         new Set(),
       );
-      const committed = calls
-        .slice(at + 1)
+      const committed = later
         .filter(
-          (later) =>
-            later?.subcommand === 'commit' &&
-            !later.isPrivate &&
-            !isDryRun(later.args),
+          (run) =>
+            run.subcommand === 'commit' &&
+            !run.isPrivate &&
+            !isDryRun(run.args),
         )
-        .flatMap((later) => commitScope(later?.args ?? []).paths);
+        .flatMap((run) => commitScope(run.args).paths);
       if (
         staged.length === 0 ||
         !staged.every((path) => covers(committed, path))
@@ -1238,8 +1627,7 @@ function blockedGitCommands(
       const toIndex = args.some((token) =>
         ['--cached', '--index', '--3way', '-3'].includes(token),
       );
-      const resync =
-        resyncsSharedIndex(command) && namedPaths(args, new Set()).length === 0;
+      const resync = call.resync && namedPaths(args, new Set()).length === 0;
       if (toIndex && !isPrivate && !args.includes('--check') && !resync)
         blocked.push({ subcommand, reason: 'shared-index' });
       continue;
@@ -1273,13 +1661,22 @@ function blockedGitCommands(
     }
 
     if (subcommand === 'tag') {
-      if (!throwawayRepository(root, globalOptions, cwd)) guard(subcommand);
+      if (
+        !readOnlyTag(args) &&
+        !throwawayRepository(globalOptions, call.folder)
+      )
+        guard(subcommand);
+      continue;
+    }
+
+    if (subcommand === 'symbolic-ref') {
+      if (!readOnlySymbolicRef(args)) guard(subcommand);
       continue;
     }
 
     const readingForms = READ_ONLY_SUBCOMMANDS.get(subcommand);
     if (readingForms) {
-      if (!readingForms.has(trimQuotes(args[0] ?? ''))) guard(subcommand);
+      if (!readingForms.has(args[0] ?? '')) guard(subcommand);
       continue;
     }
 
@@ -1294,7 +1691,11 @@ function blockedGitCommands(
     }
 
     if (subcommand === 'config') {
-      if (!readOnlyConfig(args) && !hooksPathConfig(args)) guard(subcommand);
+      if (
+        !readOnlyConfig(args) &&
+        !hooksPathConfig(args, globalOptions, call.folder)
+      )
+        guard(subcommand);
       continue;
     }
 
@@ -1395,6 +1796,15 @@ try {
 // git calls, and the tree copiers that copiesCheckout reads (#7216).
 if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 
-const blocked = blockedGitCommands(command, cwd);
+const walked = walkGit(command, 'bash', cwd, cwd, 0);
 
-if (blocked.length > 0) block(command, blocked);
+if (walked.kind === 'unreadable') {
+  // shellTrap refuses a command the parser cannot read, so the walk gets one only
+  // when shell-traps.ts failed: the guard refuses it as it refuses input it cannot read.
+  logError('walk', walked.message);
+  process.stderr.write(
+    `Blocked: the git guard hook could not read this command (${walked.message}), so it cannot check it.\n`,
+  );
+  process.exit(2);
+}
+if (walked.blocked.length > 0) block(command, walked.blocked);
