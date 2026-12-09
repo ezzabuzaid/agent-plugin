@@ -29,6 +29,7 @@
 import { randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { gitWrite } from '../src/implementer/checks.ts';
 import { UnreadableCommand } from '../src/shell.ts';
@@ -42,7 +43,9 @@ import {
   sandboxed,
 } from './harness.ts';
 
-const [step, configPath] = process.argv.slice(2);
+const {
+  positionals: [step, configPath],
+} = parseArgs({ allowPositionals: true });
 if (!step || !configPath) {
   process.stderr.write(
     'usage: node eval/implement.ts <implement|judge|table> <config.json>\n',

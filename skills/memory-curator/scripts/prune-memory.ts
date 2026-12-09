@@ -13,8 +13,11 @@
  */
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
 
-const target = process.argv[2];
+const {
+  positionals: [target],
+} = parseArgs({ allowPositionals: true });
 if (!target?.endsWith('.md')) {
   process.stderr.write('usage: prune-memory.ts <abs-path-to-memory.md>\n');
   process.exit(1);

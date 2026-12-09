@@ -27,6 +27,7 @@ const vitestNode = createRequire(join(process.cwd(), 'package.json')).resolve(
   'vitest/node',
 );
 const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode).href);
+// eslint-disable-next-line modern-node/parse-args -- the arguments go whole to Vitest's own CLI parser, which wants the program name first; the rule counts process.argv.slice() as passed whole only as a direct call argument, not spread into one.
 const { filter, options } = parseCLI(['vitest', ...process.argv.slice(2)]);
 
 // Vite names a module by its real path, with a query for some loads.

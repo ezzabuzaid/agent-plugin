@@ -171,7 +171,7 @@ import { constants as osConstants } from "node:os";
 import { isAbsolute, join as join3, relative, resolve as resolve2 } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL as pathToFileURL2 } from "node:url";
-import { promisify, stripVTControlCharacters } from "node:util";
+import { parseArgs, promisify, stripVTControlCharacters } from "node:util";
 
 // ../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
@@ -528,7 +528,7 @@ function badSpec(reason) {
   console.error(reason);
   process.exit(1);
 }
-if (process.argv.length > 2)
+if (parseArgs({ strict: false, allowPositionals: true, tokens: true }).tokens.length > 0)
   badSpec(
     "mutate.mjs takes no arguments: pipe the spec to it as JSON on stdin"
   );

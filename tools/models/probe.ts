@@ -42,6 +42,7 @@ interface Walked {
  * and libuv joins its threads at exit, so only a SIGKILL from outside ends a walk that a folder holds.
  */
 async function walkInChild(
+  entry: string,
   roots: readonly string[],
   signal: AbortSignal,
 ): Promise<Walked> {
@@ -49,7 +50,7 @@ async function walkInChild(
   const startedAt = performance.now();
   const walker = new Command(
     process.execPath,
-    [...process.execArgv, process.argv[1] ?? '', 'walk', ...roots],
+    [...process.execArgv, entry, 'walk', ...roots],
     {
       name: 'walker',
       env: { ...process.env, UV_THREADPOOL_SIZE: '64' },
@@ -237,13 +238,17 @@ function withOwner(claimed: Claimed): Model {
   };
 }
 
-/** `signal` ends the walk: its abort sends SIGKILL to the walker and rejects with the reason. */
+/**
+ * `entry` is the script that runs `walk` (host.ts, or the bundle made from it). `signal` ends the walk: its abort sends
+ * SIGKILL to the walker and rejects with the reason.
+ */
 export async function probe(
+  entry: string,
   roots: readonly string[],
   platform: Platform,
   signal: AbortSignal,
 ): Promise<HostReport> {
-  const walked = await walkInChild(roots, signal);
+  const walked = await walkInChild(entry, roots, signal);
   const models = (await claimAll(await sniffed(walked.candidates)))
     .map(withOwner)
     .toSorted((a, b) => a.id.localeCompare(b.id));

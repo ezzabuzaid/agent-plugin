@@ -4,6 +4,7 @@ import './startup.ts';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { parseArgs } from 'node:util';
 
 import { open } from '@zukhruf/sqlite-open';
 
@@ -232,7 +233,9 @@ function explore(directory: string): void {
 }
 
 async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2);
+  const {
+    positionals: [command, ...args],
+  } = parseArgs({ allowPositionals: true });
   const directory = getGoogleTasksDirectory();
 
   if (command === 'serve') {

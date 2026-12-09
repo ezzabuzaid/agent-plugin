@@ -167,7 +167,7 @@ import { constants as osConstants } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { parseArgs, promisify, stripVTControlCharacters } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
@@ -180,7 +180,10 @@ function badSpec(reason) {
 
 // An argument is most likely a spec file. Refuse it at once rather than read
 // stdin, which may be a terminal that never ends.
-if (process.argv.length > 2)
+if (
+  parseArgs({ strict: false, allowPositionals: true, tokens: true }).tokens
+    .length > 0
+)
   badSpec(
     'mutate.mjs takes no arguments: pipe the spec to it as JSON on stdin',
   );

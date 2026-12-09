@@ -28,6 +28,7 @@ import { randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import {
   type RunResult,
@@ -40,7 +41,9 @@ import {
   resumable,
 } from './harness.ts';
 
-const [step, configPath] = process.argv.slice(2);
+const {
+  positionals: [step, configPath],
+} = parseArgs({ allowPositionals: true });
 if (!step || !configPath) {
   process.stderr.write(
     'usage: node eval/run.ts <research|judge|table> <config.json>\n',

@@ -4,10 +4,13 @@
 // 1 when something is, 2 on a usage error.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { implementerHandback, implementerProblems } from './report.ts';
 
-const path = process.argv[2];
+const {
+  positionals: [path],
+} = parseArgs({ allowPositionals: true });
 if (!path) {
   process.stderr.write('usage: check-report.mjs <report.md>\n');
   process.exit(2);

@@ -10,7 +10,10 @@ import "../chunks/chunk-KTVEKAIS.mjs";
 // src/reviewer/check-report.ts
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-var path = process.argv[2];
+import { parseArgs } from "node:util";
+var {
+  positionals: [path]
+} = parseArgs({ allowPositionals: true });
 if (!path) {
   process.stderr.write("usage: check-report.mjs <report.md>\n");
   process.exit(2);

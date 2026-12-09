@@ -45,6 +45,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import {
   type Endpoint,
@@ -59,7 +60,9 @@ import {
   sandboxed,
 } from './harness.ts';
 
-const [step, configPath] = process.argv.slice(2);
+const {
+  positionals: [step, configPath],
+} = parseArgs({ allowPositionals: true });
 if (!step || !configPath) {
   process.stderr.write(
     'usage: node eval/review.ts <review|judge|table> <config.json>\n',

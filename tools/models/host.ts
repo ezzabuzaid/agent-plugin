@@ -68,6 +68,7 @@ switch (command) {
     try {
       const report = await untilAborted(
         probe(
+          import.meta.filename,
           roots.length > 0 ? roots : await defaultRoots(platform),
           platform,
           lifeline.signal,

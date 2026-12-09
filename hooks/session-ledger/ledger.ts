@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 type Fact =
   | {
@@ -106,8 +107,10 @@ function facts(session: string, event: string | undefined): Fact[] {
 try {
   // hook.sh passes the session id as the second argument, and starts node only
   // when it is set, so the ledger reads no environment and loads no schema.
-  const session = process.argv[3];
-  const lines = session ? facts(session, process.argv[2]) : [];
+  const {
+    positionals: [event, session],
+  } = parseArgs({ allowPositionals: true });
+  const lines = session ? facts(session, event) : [];
   if (lines.length > 0) {
     const dir = join(homedir(), '.claude', 'ledger');
     mkdirSync(dir, { recursive: true });

@@ -1,3 +1,5 @@
+import { parseArgs } from 'node:util';
+
 import {
   type ClaudeHookInput,
   type ReminderHookConfig,
@@ -30,7 +32,8 @@ if (raw.trim().length !== 0 && config) {
   const parsed: ClaudeHookInput = JSON.parse(raw);
   const input = {
     ...parsed,
-    claude_code_entrypoint: process.argv[2] || undefined,
+    claude_code_entrypoint:
+      parseArgs({ allowPositionals: true }).positionals[0] || undefined,
   };
   const output = await evaluateReminderHook(input, config);
   if (output) writeOutput(output);

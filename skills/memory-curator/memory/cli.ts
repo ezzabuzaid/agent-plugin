@@ -44,11 +44,8 @@ for (const command of buildCommands()) command.register(cli, ctx);
 
 cli.help();
 cli.version('1.0.0');
-cli.parse(process.argv, { run: false });
-
-const wantsMeta = process.argv
-  .slice(2)
-  .some((a) => ['--help', '-h', '--version', '-v'].includes(a));
+const { options } = cli.parse(process.argv, { run: false });
+const wantsMeta = Boolean(options['help'] || options['version']);
 
 if (cli.matchedCommand) {
   try {
