@@ -75,3 +75,9 @@ The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting
 ## C13: a command that moves git to another repo (closed)
 
 The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `hooks/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder the mvdan/sh walker tracks for the git call (`Call.cwd`), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.
+
+## C15: is the upstream a rewrite of what this checkout holds
+
+Source: zukhruf `packages/git-hooks/src/branch-commit.ts` (`mergeUpstream`, `droppedCommits`, `rewrittenTwins`; ADR 0008, zukhruf 87066698). Copy: `hooks/upstream-notice/notice.ts` (its README's "Copied code" holds the same note; zukhruf's `packages/git-hooks/docs/copied-code.md` names this copy).
+
+The same parts: no merge base is a rewrite; a commit that an earlier value of the remote-tracking ref held (its reflog), that HEAD holds and the upstream no longer does, is a rewrite, checked before the behind count; without a reflog, a local and an upstream commit with the same patch (`--cherry-mark` `=`), author date, committer date and message are rewritten twins. The different parts: the source refuses the push and also reads the tracking ref's value from before its own fetch; the copy only tells the session. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third place needs it (#7705).

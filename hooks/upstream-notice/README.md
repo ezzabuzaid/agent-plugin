@@ -10,7 +10,7 @@ It never pulls. A pull at session start would change files under the live peer s
 
 1. Stops when `cwd` is not in a git work tree, HEAD is on no branch, or the branch has no upstream (`branch.<name>.remote` and `branch.<name>.merge`).
 2. Runs `git fetch --quiet --no-write-fetch-head --no-auto-maintenance --no-recurse-submodules <remote> <merge ref>`, killed after 5 s, with `GIT_TERMINAL_PROMPT=0`. With the remote's default refspec, git also updates the branch's remote-tracking ref. A fetch that fails or times out stops the hook. It writes no `FETCH_HEAD` and starts no gc, so a peer's own fetch or merge sees nothing it wrote.
-3. Counts `HEAD..@{u}`. At 0 it prints nothing. Otherwise it prints:
+3. Checks whether the upstream was rewritten under this checkout, before it counts anything (the notice for that case is below). Then it counts `HEAD..@{u}`. At 0 it prints nothing. Otherwise it prints:
 
 ```json
 {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"main is 2 commits behind origin/main. Incoming files: a.ts, b.ts. Until they are merged, an edit to these files can conflict."}}
