@@ -7,15 +7,15 @@
     "models": "./cli.ts"
   },
   "dependencies": {
-    "@zukhruf/async": "^0.8.401",
-    "@zukhruf/fs": "^0.8.401",
-    "@zukhruf/process": "^0.8.401",
-    "@zukhruf/ssh": "^0.8.401",
+    "@zukhruf/async": "^0.8.404",
+    "@zukhruf/fs": "^0.8.404",
+    "@zukhruf/process": "^0.8.404",
+    "@zukhruf/ssh": "^0.8.404",
     "esbuild": "^0.28.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.401"
+    "@zukhruf/parameterized-test": "^0.8.404"
   }
 }
