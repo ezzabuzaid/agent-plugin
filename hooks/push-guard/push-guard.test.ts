@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { test } from '@zukhruf/parameterized-test';
 
 const INSTALL = new URL('./install.sh', import.meta.url).pathname;
 const SESSION = 'a1b2c3d4-0000-4000-8000-000000000000';
@@ -130,6 +130,138 @@ test("allows an agent's push of the whole branch, by name or as HEAD on it, its 
     human.git(humanWork, 'push', '-q', 'origin', 'HEAD~1:main').status,
     0,
   );
+});
+
+const WORK = 'work@example.invalid';
+const WORK_REMOTE = 'dev.azure.example/Work';
+
+// Writes a file and commits it, as `email` (author and committer) unless `author`
+// names someone else.
+function commitAs(
+  git: ReturnType<typeof machine>['git'],
+  work: string,
+  name: string,
+  email: string,
+  author?: string,
+) {
+  writeFileSync(join(work, name), name);
+  git(work, 'add', '--', name);
+  const result = git(
+    work,
+    '-c',
+    `user.email=${email}`,
+    'commit',
+    '-q',
+    ...(author ? [`--author=${author}`] : []),
+    '-m',
+    name,
+    '--',
+    name,
+  );
+  assert.equal(result.status, 0, result.stderr);
+}
+
+const CARRIES =
+  /push-guard: refs\/heads\/main carries commits by work@example\.invalid/;
+
+// Ezz, 2026-12-08: the work address is for work repos only. Months of personal commits
+// went out with it, and history rewritten off a remote comes back with the next
+// merge pull, so the rule holds for every push, a human's too.
+void test.each(
+  [
+    { pusher: 'a human', session: undefined, as: 'author', author: undefined },
+    {
+      pusher: 'a human',
+      session: undefined,
+      as: 'committer',
+      author: 't <t@example.invalid>',
+    },
+    { pusher: 'an agent', session: SESSION, as: 'author', author: undefined },
+    {
+      pusher: 'an agent',
+      session: SESSION,
+      as: 'committer',
+      author: 't <t@example.invalid>',
+    },
+  ],
+  (row) =>
+    test(`refuses ${row.pusher}'s push of a commit with the work address as ${row.as} to a remote outside the work remotes, and moves nothing on the remote`, () => {
+      using dir = new TemporaryFiles().directorySync('push-guard-');
+      const { git } = machine(dir.path, row.session);
+      const work = aheadOfRemote(dir.path, git);
+      git(work, 'config', '--global', 'push-guard.workEmail', WORK);
+      git(work, 'config', '--global', 'push-guard.workRemote', WORK_REMOTE);
+      commitAs(git, work, 'w', WORK, row.author);
+      const before = git(work, 'ls-remote', 'origin', 'refs/heads/main').stdout;
+
+      const push = git(work, 'push', 'origin', 'main');
+
+      assert.notEqual(push.status, 0);
+      assert.match(push.stderr, CARRIES);
+      assert.equal(
+        git(work, 'ls-remote', 'origin', 'refs/heads/main').stdout,
+        before,
+      );
+    }),
+);
+
+test('refuses a merge pull that brings back history rewritten off the remote, and a force push from a checkout that has not fetched the rewrite', () => {
+  using dir = new TemporaryFiles().directorySync('push-guard-');
+  const { git } = machine(dir.path, undefined);
+  const old = aheadOfRemote(dir.path, git);
+  commitAs(git, old, 'w', WORK);
+  assert.equal(git(old, 'push', '-q', 'origin', 'main').status, 0);
+
+  // The rewrite: another checkout replaces the work-address commit and forces it.
+  const rewritten = join(dir.path, 'rewritten');
+  assert.equal(
+    git(dir.path, 'clone', '-q', join(dir.path, 'remote.git'), rewritten)
+      .status,
+    0,
+  );
+  git(rewritten, 'reset', '-q', '--hard', 'HEAD~1');
+  commitAs(git, rewritten, 'w2', 't@example.invalid');
+  assert.equal(
+    git(rewritten, 'push', '-q', '--force', 'origin', 'main').status,
+    0,
+  );
+  const after = git(old, 'ls-remote', 'origin', 'refs/heads/main').stdout;
+
+  git(old, 'config', '--global', 'push-guard.workEmail', WORK);
+  const force = git(old, 'push', '--force', 'origin', 'main');
+  assert.notEqual(force.status, 0);
+  assert.match(force.stderr, CARRIES);
+
+  assert.equal(
+    git(old, 'pull', '-q', '--no-rebase', '--no-edit', 'origin', 'main').status,
+    0,
+  );
+  const merged = git(old, 'push', 'origin', 'main');
+  assert.notEqual(merged.status, 0);
+  assert.match(merged.stderr, CARRIES);
+  assert.equal(
+    git(old, 'ls-remote', 'origin', 'refs/heads/main').stdout,
+    after,
+  );
+});
+
+test('allows the work address to a work remote, a new branch whose work-address commits the remote already has, and every push when no work address is set', () => {
+  using dir = new TemporaryFiles().directorySync('push-guard-');
+  const { git } = machine(dir.path, undefined);
+  const work = aheadOfRemote(dir.path, git);
+  commitAs(git, work, 'w', WORK);
+  assert.equal(git(work, 'push', '-q', 'origin', 'main').status, 0);
+
+  git(work, 'config', '--global', 'push-guard.workEmail', WORK);
+  git(work, 'config', '--global', 'push-guard.workRemote', 'remote.git');
+  commitAs(git, work, 'w2', WORK);
+  assert.equal(git(work, 'push', '-q', 'origin', 'main').status, 0);
+
+  git(work, 'config', '--global', '--unset-all', 'push-guard.workRemote');
+  git(work, 'config', '--global', 'push-guard.workRemote', WORK_REMOTE);
+  git(work, 'checkout', '-q', '-b', 'feature');
+  commitAs(git, work, 'f', 't@example.invalid');
+  assert.equal(git(work, 'push', '-q', 'origin', 'feature').status, 0);
 });
 
 test("allows an agent's push of a chosen commit in a repo under the temp folder, as a test suite's fixture pushes", () => {
