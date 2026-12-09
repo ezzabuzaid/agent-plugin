@@ -16,7 +16,7 @@ Each rule says what to do, why in one clause, when a change breaks it and when i
 
 ### 1. Rule of Three
 
-Write code once inline; duplicate it on the second occurrence and record the copy; extract it on the third. Why: an abstraction drawn from three working copies fits, one guessed from one or two does not.
+Write code once inline; duplicate it on the second occurrence and record the copy; extract it on the third. The count says when, never the shape: the shared code is designed from the leading tools and the copies are forced onto it. Why: three places prove the knowledge is shared; one or two places can only look alike.
 
 - Count places that hold the same knowledge, across files, packages and repos, not lines that look alike. Code that changes for different reasons is not a copy.
 - Breaks: a helper, option, generic type, fixture or package written for reuse with fewer than three places using that knowledge. A second copy with no ledger (a note next to the copy naming source, copy, what changed and why) and no tracked item that waits for a third consumer. A third copy added when two already exist, instead of extracting.

@@ -1,6 +1,6 @@
 # Rule of Three
 
-The first time, write it inline. The second time, duplicate it and record the copy. The third time, extract it, with the boundary drawn from the three copies: identical parts are shared, differences become parameters, rules that differ in kind stay with each consumer. Count places that hold the same knowledge, not lines that look alike.
+The first time, write it inline. The second time, duplicate it and record the copy. The third time, extract it. The count says when, never the shape: the shared code is designed from the building blocks and best practice of the leading tools, every copy is forced onto that design (a copy's quirks change, they do not become parameters), and knowledge that differs in kind stays with each consumer. Count places that hold the same knowledge, not lines that look alike.
 
 ## Incorrect
 
