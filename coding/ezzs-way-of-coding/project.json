@@ -1,7 +1,7 @@
 {
   "name": "ezzs-way-of-coding",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "hooks/ezzs-way-of-coding",
+  "sourceRoot": "coding/ezzs-way-of-coding",
   "projectType": "application",
   "tags": ["scope:tools"],
   "implicitDependencies": ["coding-bundle"]

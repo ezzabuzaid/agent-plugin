@@ -96,7 +96,7 @@ async function checkoutOf(file: string) {
 
 // tsconfig.json and package.json as TypeScript reads them: comments and
 // trailing commas allowed. A missing or unparsable file reads as {}.
-// Read the same way in hooks/compile-guard/compile-guard.ts programs().
+// Read the same way in coding/compile-guard/compile-guard.ts programs().
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
     return JSON.parse(
@@ -111,7 +111,7 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
 
 // A solution-style tsconfig.json (files: [], references) checks nothing
 // itself; its references inside the package are the programs. Copied from
-// hooks/compile-guard/compile-guard.ts programs() (docs/copied-code.md).
+// coding/compile-guard/compile-guard.ts programs() (docs/copied-code.md).
 async function programs(tsconfig: string): Promise<string[]> {
   const pkg = dirname(tsconfig);
   const config = await readJson(tsconfig);

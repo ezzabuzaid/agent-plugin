@@ -158,6 +158,25 @@ It fetches the branch's upstream, never pulls, and tells a new session how far i
 which incoming files may conflict, or that the upstream was rewritten. It imports only Node
 built-ins and Node strips its types, so the plugin runs its source with no bundle.
 
+## ezzs-way-of-coding, shell-guard and compile-guard hooks
+
+[`hooks/hooks.json`](./hooks/hooks.json) runs each from its committed bundle, which reads no
+`node_modules`:
+
+- [`ezzs-way-of-coding/`](./ezzs-way-of-coding/README.md): Ezz's coding reminders and guards, as
+  `node "${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs" "$CLAUDE_CODE_ENTRYPOINT"` at
+  Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse,
+  PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop.
+- [`shell-guard/`](./shell-guard/README.md): `bundle/block-git-mutation.mjs` checks each Bash and
+  Monitor command before it runs. At each SessionStart `source-agent-shell.ts` (Node built-ins, run
+  as source) appends `source '<plugin root>/shell-guard/agent-shell.sh'` to the session's
+  `CLAUDE_ENV_FILE`, and Claude Code runs that file's text before every Bash command.
+- [`compile-guard/`](./compile-guard/README.md): `bundle/compile-guard.mjs` at Stop and
+  SubagentStop checks that the TypeScript drafts of the turn compile.
+
+Each is an Nx project: edit the source, run `npx nx run <project>:build` and commit the bundle with
+it; a test fails while the bundle is stale.
+
 ## researcher agent
 
 [`agents/researcher.md`](./agents/researcher.md) (`coding:researcher`) answers one question that

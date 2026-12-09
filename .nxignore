@@ -15,13 +15,13 @@ coding/skills/automations/*
 coding/skills/update-docs/*
 !coding/skills/update-docs/scripts/
 !coding/skills/write-test/
+!coding/compile-guard/
+!coding/ezzs-way-of-coding/
+!coding/shell-guard/
 !coding/upstream-notice/
 hooks/*
-!hooks/compile-guard/
-!hooks/ezzs-way-of-coding/
 !hooks/push-guard/
 !hooks/session-ledger/
-!hooks/shell-guard/
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/

@@ -34,13 +34,13 @@
       "path": "./skills/memory-curator"
     },
     {
-      "path": "./hooks/shell-guard"
+      "path": "./coding/shell-guard"
     },
     {
-      "path": "./hooks/compile-guard"
+      "path": "./coding/compile-guard"
     },
     {
-      "path": "./hooks/ezzs-way-of-coding"
+      "path": "./coding/ezzs-way-of-coding"
     },
     {
       "path": "./coding/skills/automations/scripts"

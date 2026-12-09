@@ -14,7 +14,7 @@ The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BA
 
 ## S1: the Linux read rule of a secret (closed)
 
-The copies are gone (agent-plugin #7544, 2026-12-07): `hooks/shell-guard/agent-shell.sh`, `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
+The copies are gone (agent-plugin #7544, 2026-12-07): `coding/shell-guard/agent-shell.sh`, `tools/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
 
 ## C12: where Claude Code keeps its own login
 
@@ -36,7 +36,7 @@ M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
-Source: `hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/subagents/src/transcript.ts` (moved there from the researcher's checks.ts on 2026-12-04, so coding:researcher and coding:reviewer import one copy), made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
+Source: `coding/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `coding/subagents/src/transcript.ts` (moved there from the researcher's checks.ts on 2026-12-04, so coding:researcher and coding:reviewer import one copy), made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
 
 The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.jsonl` beside the hook input's `transcript_path`), the whole-read through `@deepagents/trajectory` that gives up on an invalid JSON line, where a subagent turn starts, and "handed back earlier this turn" leaving out the call being judged. The different part: the copy takes the steps it already read instead of reading them again, and inlines `handbackIds`. Backlog #7110 holds the trigger, a third hook or script that reads a subagent's transcript.
 
@@ -46,7 +46,7 @@ Moved to `coding/subagents/src/handback-rules.ts` on 2026-12-05 (#7187), because
 
 ## C8: the programs of a TypeScript project, for a check after an agent's edit
 
-Source: `hooks/compile-guard/compile-guard.ts` (`programs()`: a solution-style tsconfig.json, with `files: []` and no `include`, checks nothing itself, so its references inside the package are the programs; and the compiler run `--noEmit --composite false --pretty false -p <program>`). Copy: `coding/subagents/src/implementer/feedback.ts` (`programs()` and `typecheck()`), made 2026-12-05 for #7087 so coding:implementer gets the type errors of the project it edits after each Edit or Write.
+Source: `coding/compile-guard/compile-guard.ts` (`programs()`: a solution-style tsconfig.json, with `files: []` and no `include`, checks nothing itself, so its references inside the package are the programs; and the compiler run `--noEmit --composite false --pretty false -p <program>`). Copy: `coding/subagents/src/implementer/feedback.ts` (`programs()` and `typecheck()`), made 2026-12-05 for #7087 so coding:implementer gets the type errors of the project it edits after each Edit or Write.
 
 The same parts: what counts as solution-style, references kept inside the package, the compiler flags that read and write no .tsbuildinfo, and the read of the tsconfig.json as TypeScript reads it, with comments and trailing commas (`JSON.parse(stripJsonComments(source, { trailingCommas: true }))`, #7294). The different parts: the copy is async, picks the compiler the way nx's run-commands does (tsgo when a package.json up to the root declares @typescript/native-preview, else the nearest node_modules/.bin/tsc), bounds each run at 20 s, and splits errors in the agent's own files (the edited file and its transcript's Edit and Write paths) from errors elsewhere. Backlog #7295 holds the trigger, a third consumer; until then, a fix to one copy goes into both (#7294, tsconfig with comments, is the first).
 
@@ -64,7 +64,7 @@ The same parts: the tree shape of a `@littlebit/search-space` declaration (a fac
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
-The copies are gone (#7492 step 3): `scriptBlocks` in `hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
+The copies are gone (#7492 step 3): `scriptBlocks` in `coding/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `coding/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
 ## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
@@ -74,7 +74,7 @@ The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting
 
 ## C13: a command that moves git to another repo (closed)
 
-The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `hooks/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder the mvdan/sh walker tracks for the git call (`Call.cwd`), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.
+The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `coding/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder the mvdan/sh walker tracks for the git call (`Call.cwd`), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.
 
 ## C15: is the upstream a rewrite of what this checkout holds
 

@@ -13,7 +13,7 @@ more places.
 
 ## Locations
 
-- Hook + rules: `~/Desktop/January/agent-plugin/hooks/ezzs-way-of-coding/`
+- Hook + rules: `~/Desktop/January/agent-plugin/coding/ezzs-way-of-coding/`
   (rules live in `rules/<theme>.ts` files — evidence, change-safety, testing,
   collaboration, frontend, infra, failures, defaults — assembled by
   `rules/index.ts`; `rules.test.ts` is the black-box suite; Claude Code

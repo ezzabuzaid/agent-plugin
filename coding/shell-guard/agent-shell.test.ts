@@ -65,7 +65,7 @@ function arrange(root: string, world: World) {
   const runtime = join(root, 'runtime');
   const bin = join(root, 'bin');
   const checkout = join(root, 'agent-plugin');
-  const envFile = join(checkout, 'hooks', 'shell-guard', 'agent-shell.sh');
+  const envFile = join(checkout, 'coding', 'shell-guard', 'agent-shell.sh');
   const keyringBin = join(checkout, 'node_modules', '.bin');
   const log = join(root, 'calls.log');
   for (const dir of [repo, tmp, home, bin, keyringBin, join(envFile, '..')])

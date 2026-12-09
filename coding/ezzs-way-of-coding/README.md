@@ -2,8 +2,8 @@
 
 This is Ezz's global Claude Code application of
 `@deepagents/experimental/coding-agent-reminders`. Claude Code runs the
-committed `bundle/hook.mjs` with Node — wired by absolute path in
-`~/.claude/settings.json` — which holds the package version pinned in
+committed `bundle/hook.mjs` with Node — wired by the `coding` plugin's
+`../hooks/hooks.json` (see Install) — which holds the package version pinned in
 `package.json`, so the hook reads no `node_modules` and a root `npm install`
 cannot break it (#7099). Edit `hook.ts` and `rules/`, then
 `npx nx run ezzs-way-of-coding:build`, and commit `bundle/` with the source; a
@@ -75,7 +75,20 @@ turns off the modules that import it. Keep the order of the guards in
 
 Node strips the types when it runs the tests, and esbuild strips them when it builds the bundle; neither checks them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
 
-Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `~/.claude/settings.json` passes it to the hook as the first argument (`node …/bundle/hook.mjs "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
+Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `../hooks/hooks.json` passes it to the hook as the first argument (`node …/bundle/hook.mjs "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
+
+## Install
+
+The hook ships with the `coding` plugin. [`../hooks/hooks.json`](../hooks/hooks.json) runs
+`node "${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs" "$CLAUDE_CODE_ENTRYPOINT"` with
+the status message "Checking Ezz's coding reminders" at `Setup` (`init|maintenance`),
+`SessionStart` (`startup|resume|clear|compact`) and `SubagentStart` with no timeout of their own,
+and with a 5 s timeout at `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`
+and `PostToolUseFailure` (each with the matcher `.*`), `PostToolBatch`, `Stop` and `SubagentStop`.
+
+A machine that registered it before holds a second copy: delete from `~/.claude/settings.json`
+each entry, under each of those events, whose command runs
+`hooks/ezzs-way-of-coding/bundle/hook.mjs`.
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill

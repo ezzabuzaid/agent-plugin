@@ -13,9 +13,7 @@ const LISTED_FILES = 20;
 
 // The exit status of a git that execFileSync started and that exited non-zero.
 function exitedWith(error: unknown, status: number): boolean {
-  return (
-    Error.isError(error) && 'status' in error && error.status === status
-  );
+  return Error.isError(error) && 'status' in error && error.status === status;
 }
 
 // A git that execFileSync started and that exited non-zero or was killed (the
@@ -66,8 +64,16 @@ function notice(cwd: string): string | undefined {
   const branch = gitOrUndefined(1, ['symbolic-ref', '-q', '--short', 'HEAD']);
   if (branch === undefined) return;
   // no upstream: git config --get exits 1 for a missing key
-  const remote = gitOrUndefined(1, ['config', '--get', `branch.${branch}.remote`]);
-  const merge = gitOrUndefined(1, ['config', '--get', `branch.${branch}.merge`]);
+  const remote = gitOrUndefined(1, [
+    'config',
+    '--get',
+    `branch.${branch}.remote`,
+  ]);
+  const merge = gitOrUndefined(1, [
+    'config',
+    '--get',
+    `branch.${branch}.merge`,
+  ]);
   if (remote === undefined || merge === undefined) return;
 
   try {
@@ -147,12 +153,20 @@ function notice(cwd: string): string | undefined {
   const ahead = Number(git(['rev-list', '--count', '@{u}..HEAD']));
   // Three dots: what the upstream side changed since the merge base. No rename
   // detection, so a renamed file lists both its old and its new path.
-  const files = git(['diff', '--name-only', '--no-renames', '-z', 'HEAD...@{u}'])
+  const files = git([
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    'HEAD...@{u}',
+  ])
     .split('\0')
     .filter((file) => file !== '');
   const listed = files.slice(0, LISTED_FILES).join(', ');
   const more =
-    files.length > LISTED_FILES ? ` (+${files.length - LISTED_FILES} more)` : '';
+    files.length > LISTED_FILES
+      ? ` (+${files.length - LISTED_FILES} more)`
+      : '';
   const position =
     ahead === 0
       ? `${branch} is ${plural(behind, 'commit')} behind ${upstream}.`

@@ -1,6 +1,18 @@
 {
-  "description": "The coding plugin's named-agent enforcement (coding/subagents): coding:researcher writes only files git cannot commit and its report must carry the evidence its contract asks for; coding:reviewer never changes a repo (no committable writes, no git, install or format writes in Bash) and its report must carry a verdict and proven findings; coding:implementer runs git only in its read forms (an allowlist: a commit, stash, checkout, alias or any verb not listed is refused) plus a plain git apply of a patch file, writes nothing under ~/.claude/projects or ~/.claude settings, keeps every Edit, Write and Bash write (redirects, tee, sed -i, prettier, eslint --fix, nx format, cp, mv, rm, git apply) to its brief's Touch only line, is refused a Bash command its hook cannot read, and its report must carry its result, changed files, gates with exit codes and commit status. After each Edit or Write by coding:implementer (PostToolUse) the hook typechecks a TypeScript file's project with the repo's own tsc or tsgo, runs prettier --check on the file and, for a package.json or project.json, nx sync:check, each bounded at 20 s, and feeds a failure back with the tool result. Report checks run at SubagentHandback and, for a run that ends without one, at SubagentStop. Plugin hooks see every agent's calls; the hook acts only on those three agent types. At SessionStart (startup or resume) upstream-notice/notice.ts fetches the branch's upstream, never pulls, and tells the session how far its branch is behind, which incoming files may conflict, or that the upstream was rewritten.",
+  "description": "The coding plugin's named-agent enforcement (coding/subagents): coding:researcher writes only files git cannot commit and its report must carry the evidence its contract asks for; coding:reviewer never changes a repo (no committable writes, no git, install or format writes in Bash) and its report must carry a verdict and proven findings; coding:implementer runs git only in its read forms (an allowlist: a commit, stash, checkout, alias or any verb not listed is refused) plus a plain git apply of a patch file, writes nothing under ~/.claude/projects or ~/.claude settings, keeps every Edit, Write and Bash write (redirects, tee, sed -i, prettier, eslint --fix, nx format, cp, mv, rm, git apply) to its brief's Touch only line, is refused a Bash command its hook cannot read, and its report must carry its result, changed files, gates with exit codes and commit status. After each Edit or Write by coding:implementer (PostToolUse) the hook typechecks a TypeScript file's project with the repo's own tsc or tsgo, runs prettier --check on the file and, for a package.json or project.json, nx sync:check, each bounded at 20 s, and feeds a failure back with the tool result. Report checks run at SubagentHandback and, for a run that ends without one, at SubagentStop. Plugin hooks see every agent's calls; the hook acts only on those three agent types. At SessionStart (startup or resume) upstream-notice/notice.ts fetches the branch's upstream, never pulls, and tells the session how far its branch is behind, which incoming files may conflict, or that the upstream was rewritten. Ezz's coding hooks ship here too: ezzs-way-of-coding/bundle/hook.mjs (Ezz's coding reminders and guards) runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop; shell-guard/bundle/block-git-mutation.mjs checks each Bash and Monitor command before it runs; compile-guard/bundle/compile-guard.mjs checks at Stop and SubagentStop that the TypeScript drafts of the turn compile; and at each SessionStart shell-guard/source-agent-shell.ts appends `source '<plugin root>/shell-guard/agent-shell.sh'` to the session's CLAUDE_ENV_FILE, so agent-shell.sh runs before every Bash command.",
   "hooks": {
+    "Setup": [
+      {
+        "matcher": "init|maintenance",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "startup|resume",
@@ -9,6 +21,45 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/upstream-notice/notice.ts\"",
             "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/shell-guard/source-agent-shell.ts\" \"$CLAUDE_ENV_FILE\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
           }
         ]
       }
@@ -20,6 +71,27 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/subagents/bundle/hook.mjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/shell-guard/bundle/block-git-mutation.mjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
           }
         ]
       }
@@ -34,6 +106,71 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/compile-guard/bundle/compile-guard.mjs\"",
+            "timeout": 60,
+            "statusMessage": "Checking that your TypeScript drafts compile"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -42,6 +179,22 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/subagents/bundle/hook.mjs\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/compile-guard/bundle/compile-guard.mjs\"",
+            "timeout": 60,
+            "statusMessage": "Checking that your TypeScript drafts compile"
           }
         ]
       }

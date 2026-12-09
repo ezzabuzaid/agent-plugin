@@ -1,5 +1,5 @@
 // A named agent's own transcript, as its hook input points to it.
-// Copied from hooks/ezzs-way-of-coding/rules/transcript.ts (strike 2,
+// Copied from coding/ezzs-way-of-coding/rules/transcript.ts (strike 2,
 // docs/copied-code.md): the plugin's bundle must not reach into Ezz's own hooks.
 import { join } from 'node:path';
 

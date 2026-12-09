@@ -94,7 +94,7 @@ export const isolation = (allowed: string[]) => [
           hooks: [
             {
               type: 'command',
-              command: `node ${join(repo, 'hooks/shell-guard/bundle/block-git-mutation.mjs')}`,
+              command: `node ${join(repo, 'coding/shell-guard/bundle/block-git-mutation.mjs')}`,
             },
           ],
         },

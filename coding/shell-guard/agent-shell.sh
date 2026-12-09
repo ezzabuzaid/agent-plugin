@@ -1,6 +1,7 @@
-# Runs before each Bash and Monitor command of a Claude Code session, through
-# CLAUDE_ENV_FILE in the Claude Code settings: Claude Code pastes this text in front of the
-# command. An interactive shell is untouched.
+# Runs before each Bash and Monitor command of a Claude Code session: the coding plugin's
+# SessionStart hook (source-agent-shell.ts) writes `source '<this file>'` into the session's
+# CLAUDE_ENV_FILE, whose text Claude Code runs in front of the command. An interactive shell is
+# untouched.
 #
 # Both bash (4 or newer) and zsh read this one file. Claude Code runs the shell that
 # CLAUDE_CODE_SHELL names, else the one $SHELL names, and the shared settings set

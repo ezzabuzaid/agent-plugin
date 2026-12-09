@@ -42,7 +42,7 @@ These are the four Ask gotchas: idle, a hands-on step ends the turn in the chat 
 
 **The hooks before the gate (week to 2026-11-17, 2876 stops).** A Haiku prompt Stop hook blocked 114 times, 107 of them on running work that its own rule allowed, 28 in a row in one session. It let "waits for the user" end a turn, which is the stall the user nudged about. The every-third-prompt backlog audit added 303 turns, and 4 of them led to an agent-backlog call. The regex hook for prose questions blocked 102 times and had no phrase for a task or a wait on the user.
 
-**One gate, judgement in the main agent.** _"I think we need to rethink out stop hooks altogether to achvie those. we need to decombse and think form first princple"_ (2026-11-17). The user chose "One gate + housekeeping" and "After new work". Code checks what a machine can see (a prose ask in the final message, new tool calls since the last sweep, running background tasks). The main agent, which has the whole context, does the judgement here. The rules are `ask-in-the-tool` and `housekeeping-due` in agent-plugin `hooks/ezzs-way-of-coding`.
+**One gate, judgement in the main agent.** _"I think we need to rethink out stop hooks altogether to achvie those. we need to decombse and think form first princple"_ (2026-11-17). The user chose "One gate + housekeeping" and "After new work". Code checks what a machine can see (a prose ask in the final message, new tool calls since the last sweep, running background tasks). The main agent, which has the whole context, does the judgement here. The rules are `ask-in-the-tool` and `housekeeping-due` in agent-plugin `coding/ezzs-way-of-coding`.
 
 ## Shape
 

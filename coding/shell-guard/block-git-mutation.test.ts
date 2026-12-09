@@ -18,7 +18,7 @@ import { staleFiles } from '@agent-plugin/coding-bundle';
 import { options, wasm } from './build.ts';
 import { shellTrap } from './shell-traps.ts';
 
-// The suite runs the committed bundle, which settings.json runs (#7099).
+// The suite runs the committed bundle, which the coding plugin's hooks.json runs (#7099).
 // GIT_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
 const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??

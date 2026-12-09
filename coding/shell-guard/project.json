@@ -1,7 +1,7 @@
 {
   "name": "shell-guard",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "hooks/shell-guard",
+  "sourceRoot": "coding/shell-guard",
   "projectType": "application",
   "tags": ["scope:tools"],
   "implicitDependencies": ["coding-bundle"]

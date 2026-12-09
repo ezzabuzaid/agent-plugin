@@ -10,6 +10,14 @@ package-lock.json
 # Plugin content (skills, agents, plain-file hooks) that the standard's format check does not cover yet; each project folder under it is allowed back in (#6873).
 coding/*
 !coding/bundle/
+!coding/compile-guard/
+!coding/ezzs-way-of-coding/
+!coding/shell-guard/
+!coding/upstream-notice/
+# The committed bundles that each hook's build.ts makes of its source (#7099).
+coding/compile-guard/bundle/
+coding/ezzs-way-of-coding/bundle/
+coding/shell-guard/bundle/
 !coding/subagents/
 # The committed bundle that coding/subagents/build.ts makes of src/hook.ts, src/researcher/check-report.ts and src/reviewer/check-report.ts.
 coding/subagents/bundle/
@@ -25,15 +33,8 @@ coding/skills/update-docs/*
 # The committed bundle that write-test's build.mjs makes of scripts/src/mutate.mjs.
 coding/skills/write-test/scripts/mutate.mjs
 hooks/*
-!hooks/compile-guard/
-!hooks/ezzs-way-of-coding/
 !hooks/push-guard/
 !hooks/session-ledger/
-!hooks/shell-guard/
-# The committed bundles that each hook's build.ts makes of its source (#7099).
-hooks/compile-guard/bundle/
-hooks/ezzs-way-of-coding/bundle/
-hooks/shell-guard/bundle/
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
