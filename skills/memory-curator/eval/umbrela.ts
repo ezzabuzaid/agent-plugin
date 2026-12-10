@@ -25,11 +25,17 @@ const template = (() => {
     .replace(/\n+$/, '');
 })();
 
-/** UMBRELA's prompt for one query and one passage, filled as Python's str.format fills it. */
+/**
+ * UMBRELA's prompt for one query and one passage, filled as Python's str.format fills it: in one
+ * pass, so a placeholder inside an inserted text stays as it is, and with a function replacement,
+ * so a "$" in the text is not a replacement pattern.
+ */
 export function umbrelaPrompt(query: string, passage: string): string {
-  return template
-    .replace('{query}', () => query)
-    .replace('{passage}', () => passage);
+  const slots = { query, passage };
+  return template.replace(
+    /\{(query|passage)\}/g,
+    (_, slot: keyof typeof slots) => slots[slot],
+  );
 }
 
 // parse_fewshot_response's patterns, in its order (re.IGNORECASE | re.MULTILINE | re.DOTALL).

@@ -52,6 +52,15 @@ void test('the vendored qrel_zeroshot_bing.yaml is the file of castorini/umbrela
   );
 });
 
+void test('a query that holds "{passage}" keeps it, and the passage fills its own line, as str.format fills both in one pass', () => {
+  const prompt = umbrelaPrompt('what does {passage} mean', 'A placeholder.');
+
+  assert.deepEqual(
+    prompt.split('\n').filter((line) => /^(Query|Passage): /.test(line)),
+    ['Query: what does {passage} mean', 'Passage: A placeholder.'],
+  );
+});
+
 void test('the prompt is UMBRELA qrel_zeroshot_bing, byte for byte, with the query and the passage in place', () => {
   const prompt = umbrelaPrompt(
     'busy timeout',
