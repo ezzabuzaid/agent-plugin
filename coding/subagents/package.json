@@ -16,7 +16,7 @@
     "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
     "@types/shell-quote": "^1.7.5",
-    "@zukhruf/fs": "^0.8.452",
-    "@zukhruf/parameterized-test": "^0.8.452"
+    "@zukhruf/fs": "^0.8.477",
+    "@zukhruf/parameterized-test": "^0.8.477"
   }
 }
