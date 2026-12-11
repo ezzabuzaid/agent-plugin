@@ -24,9 +24,9 @@ The same knowledge: on macOS Claude Code's login is the Keychain item of service
 
 ## C5: the query side of a Qwen3 search
 
-agent-backlog `packages/search/src/search-retrievers.ts` and `tools/google-tasks/src/search/task-search.ts`.
+agent-backlog `packages/search/src/search-retrievers.ts`, `tools/google-tasks/src/search/task-search.ts` and, since retrieval-eval 8395a51, retrieval-eval `apps/agent-backlog/src/search/search-retrievers.ts`.
 
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
+The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger is met; Ezz chose not to extract now (2026-12-10).
 
 ## M4: the stand-in for the embedding model
 
