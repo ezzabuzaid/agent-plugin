@@ -233,6 +233,13 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
+// ../../../node_modules/@zukhruf/fs/dist/valid-name.js
+function assertValidName(name) {
+  const valid = name.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name));
+  if (!valid)
+    throw Object.assign(new TypeError(`The name ${JSON.stringify(name)} is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element`), { code: "ERR_INVALID_ARG_VALUE" });
+}
+
 // ../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
 
@@ -288,12 +295,8 @@ var TemporaryFiles = class {
 };
 function validFiles(files) {
   const entries = Object.entries(files);
-  for (const [file] of entries) {
-    const elements = file.split("/");
-    const valid = elements.every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(file));
-    if (!valid)
-      throw Object.assign(new TypeError(`The path ${JSON.stringify(file)} of files is not a valid path inside the folder`), { code: "ERR_INVALID_ARG_VALUE" });
-  }
+  for (const [file] of entries)
+    assertValidName(file);
   return entries;
 }
 
