@@ -10,13 +10,13 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.429"
+    "@zukhruf/fs": "^0.8.452"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.429",
-    "@zukhruf/testing": "^0.8.429",
+    "@zukhruf/parameterized-test": "^0.8.452",
+    "@zukhruf/testing": "^0.8.452",
     "tsx": "4.23.15"
   }
 }
