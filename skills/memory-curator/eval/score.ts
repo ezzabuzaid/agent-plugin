@@ -7,10 +7,11 @@
  * Recall@10 count a memory as relevant at grade 2 or more (TREC DL's passage binarization). A
  * query with no memory graded 1 or more drops out. MTEB 2.26.28's _filter_queries_without_positives
  * drops a query whose qrels are empty, which is the same only for qrels that hold positives alone;
- * these qrels also hold grade 0. The decision rule (Ezz, 2026-12-04): the best configuration on the dev queries is
- * compared on the test queries, once, with recall as it ships and with the runner-up, by a paired
- * bootstrap; a configuration replaces recall's settings only when the verdict is "better". The
- * edge check (tuning-search §2) names each numeric level of the choice that ends its range.
+ * these qrels also hold grade 0. The decision rule (Ezz, 2026-12-04): the best configuration on
+ * the dev queries is compared on the test queries, once, with recall as it ships and with the
+ * runner-up, by a paired permutation test (the interval from a paired bootstrap); a configuration
+ * replaces recall's settings only when the verdict is "better". The edge check (tuning-search §2)
+ * names each numeric level of the choice that ends its range.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -18,7 +19,9 @@ import { join } from 'node:path';
 
 import {
   Bootstrap,
-  PairedBootstrap,
+  type Call,
+  ManyToOneVerdicts,
+  PairedComparison,
   Recall,
   RunLog,
   RunPair,
@@ -51,6 +54,7 @@ import { type Split, paths, readQrels, readQueries, readRun } from './data.ts';
 import { recallSpace } from './space.ts';
 
 type Ranked = { id: string; score: number }[];
+type Timed = { readonly call: Call };
 
 const graded = new ScorerSet(
   {
@@ -123,9 +127,9 @@ function logOf(
   id: string,
   split: Split,
   latencyMs: Readonly<Record<string, number>>,
-): RunLog<Ranked, QrelsCase> {
+): RunLog<Ranked, QrelsCase, Timed> {
   const run = readRun(id);
-  const samples: Sample<Ranked, QrelsCase>[] = [];
+  const samples: (Sample<Ranked, QrelsCase> & Timed)[] = [];
   for (const query of queries) {
     if (query.metadata.split !== split) continue;
     const grades = qrels[split].get(query._id);
@@ -148,12 +152,10 @@ function logOf(
     samples.push({
       test: query._id,
       epoch: 0,
-      weight: 1,
       case: gradedCase,
       scorecard: { ratios },
       metadata: { split },
-      latencyMs: latencyOf(latencyMs, id, query._id),
-      call: { replayed: false, usage: undefined, responseModel: undefined },
+      call: { replayed: false, latencyMs: latencyOf(latencyMs, id, query._id) },
       outcome: 'answered',
       answer,
     });
@@ -162,7 +164,6 @@ function logOf(
     {
       id,
       label: id.slice(0, 12),
-      requestModel: undefined,
       createdAt: new Date(),
     },
     samples,
@@ -200,8 +201,8 @@ if (shipped === undefined)
     "recall's shipped settings are not a configuration of the space",
   );
 
-const total = (log: RunLog<Ranked, QrelsCase>, name: string) =>
-  log.run().total(name).value;
+const total = (log: RunLog<Ranked, QrelsCase, Timed>, name: string) =>
+  log.experiment().total(name).value;
 const scored = runIds.map((id) => {
   const cost = costOf(id);
   const { latencyMs } = cost;
@@ -219,16 +220,16 @@ const ranked = scored.toSorted(
 const [chosen, runnerUp] = ranked;
 if (chosen === undefined) throw new Error('no run file to score');
 
-const testRun = (id: string) => {
+const testExperiment = (id: string) => {
   const cell = scored.find((candidate) => candidate.id === id);
   if (cell === undefined)
     throw new Error(`no run file for configuration ${id}: run it first`);
-  return cell.test.run();
+  return cell.test.experiment();
 };
 const verdict = (baseline: string, change: string) =>
-  new PairedBootstrap(draws()).verdict(
-    testRun(baseline),
-    testRun(change),
+  new PairedComparison(draws()).verdict(
+    testExperiment(baseline),
+    testExperiment(change),
     'nDCG@10',
     { higherIsBetter: true },
   );
@@ -315,9 +316,20 @@ const page = new Page(`recall settings · chosen ${chosen.id.slice(0, 12)}`, [
           bootstrap: new Bootstrap(draws()),
         }),
         new Verdicts(new RunPair(shippedBesideChoice.test, chosen.test), {
-          scores,
-          primary: 'nDCG@10',
-          bootstrap: new PairedBootstrap(draws()),
+          verdicts: new ManyToOneVerdicts({
+            primary: { name: 'nDCG@10', higherIsBetter: true },
+            secondaries: [
+              { name: 'MRR@10', higherIsBetter: true },
+              { name: 'Recall@10', higherIsBetter: true },
+            ],
+            comparison: new PairedComparison(draws()),
+          }).verdicts({
+            baseline: {
+              id: shippedBesideChoice.id,
+              experiment: shippedBesideChoice.test.experiment(),
+            },
+            changes: [{ id: chosen.id, experiment: chosen.test.experiment() }],
+          })[0],
         }),
         new TestScores(new RunPair(shippedBesideChoice.test, chosen.test), {
           score: 'nDCG@10',
