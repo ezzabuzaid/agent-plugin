@@ -18086,11 +18086,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     const listening = addAbortListener(signal, () => reject(signal.reason));
     promise.then((value) => {
       listening[Symbol.dispose]();
-      resolve2(value);
+      resolve3(value);
     }, (error) => {
       listening[Symbol.dispose]();
       reject(error);
@@ -18111,8 +18111,8 @@ async function delay(ms2, options) {
   await wait(left, options);
 }
 function wait(ms2, { clock, signal, ref }) {
-  const { promise, resolve: resolve2 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve2, ms2);
+  const { promise, resolve: resolve3 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve3, ms2);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -18509,6 +18509,7 @@ var JobFile = class _JobFile {
 
 // ../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
+import { resolve as resolve2 } from "node:path";
 import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
 
 // ../../../../node_modules/is-plain-obj/index.js
@@ -20173,8 +20174,8 @@ var disconnect = (anyProcess) => {
 // ../../../../node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise = new Promise((resolve2, reject) => {
-    Object.assign(methods, { resolve: resolve2, reject });
+  const promise = new Promise((resolve3, reject) => {
+    Object.assign(methods, { resolve: resolve3, reject });
   });
   return Object.assign(promise, methods);
 };
@@ -24730,11 +24731,11 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   const promises = weakMap.get(stream);
   const promise = createDeferred();
   promises.push(promise);
-  const resolve2 = promise.resolve.bind(promise);
-  return { resolve: resolve2, promises };
+  const resolve3 = promise.resolve.bind(promise);
+  return { resolve: resolve3, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve2, promises }, subprocess) => {
-  resolve2();
+var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
+  resolve3();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
     Promise.all([false, ...promises])
@@ -26356,14 +26357,14 @@ async function executable(path10) {
 // ../../../../node_modules/@zukhruf/process/dist/keeper.js
 var KEEPER = `
 kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; exit 126; }
-grace=$1; shift
+grace=$1; pause=$2; shift 2
 ( (
   trap '' TERM
   exec /bin/sh -c '
     while read -r _; do :; done <&3
     kill -0 "$1" 2>/dev/null || exit 0
-    kill -TERM -"$1"; sleep "$2"; kill -KILL -"$1"
-  ' keeper-watcher "$$" "$grace"
+    kill -TERM -"$1"; "$3" "$2"; kill -KILL -"$1"
+  ' keeper-watcher "$$" "$grace" "$pause"
 ) </dev/null >/dev/null 2>&1 4>&- & )
 exec 3<&-
 exec "$@"
@@ -26638,8 +26639,10 @@ async function spawnUnderKeeper(target, signal, options) {
   const env = definedEnvironment(target.env);
   const cwd = target.cwd ?? process.cwd();
   let path10;
+  let sleep;
   try {
     path10 = await findFile(target.file, env, cwd);
+    sleep = resolve2(await findFile("sleep", process.env, process.cwd()));
   } catch (cause) {
     throw new StartError(`${target.name} could not start`, { cause });
   }
@@ -26649,6 +26652,7 @@ async function spawnUnderKeeper(target, signal, options) {
     KEEPER,
     "keeper",
     String(target.grace / 1e3),
+    sleep,
     "/usr/bin/env",
     ...environmentFixes(env),
     path10,
