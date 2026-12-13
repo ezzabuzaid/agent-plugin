@@ -17,6 +17,7 @@ coding/skills/update-docs/*
 !coding/skills/write-test/
 !coding/compile-guard/
 !coding/ezzs-way-of-coding/
+!coding/format-on-write/
 !coding/shell-guard/
 !coding/upstream-notice/
 hooks/*

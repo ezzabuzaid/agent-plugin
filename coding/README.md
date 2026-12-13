@@ -158,6 +158,15 @@ It fetches the branch's upstream, never pulls, and tells a new session how far i
 which incoming files may conflict, or that the upstream was rewritten. It imports only Node
 built-ins and Node strips its types, so the plugin runs its source with no bundle.
 
+## format-on-write hook
+
+[`format-on-write/`](./format-on-write/README.md) is a PostToolUse hook on Edit, Write and
+MultiEdit: [`hooks/hooks.json`](./hooks/hooks.json) runs
+`node "${CLAUDE_PLUGIN_ROOT}/format-on-write/format-on-write.ts"`. It runs the repo's own Prettier
+(`prettier --write --ignore-unknown`) on the one file that the tool call wrote, so a later
+`format:check` or pre-commit Format step does not fail on it, and does nothing in a repo without its
+own Prettier. Like upstream-notice, it imports only Node built-ins and runs as source.
+
 ## ezzs-way-of-coding, shell-guard and compile-guard hooks
 
 [`hooks/hooks.json`](./hooks/hooks.json) runs each from its committed bundle, which reads no
@@ -278,7 +287,7 @@ The checks live in `subagents/src/implementer/`, on the same hook entry:
   status` and `Open`.
 - **Feedback after each Edit or Write** (`src/implementer/feedback.ts`). The owning project's typecheck
   (the nearest tsconfig, a solution-style one expanded to its programs, with tsgo or tsc as nx runs it),
-  `prettier --check` on the file, and `nx sync:check` after a package.json or project.json edit; each
+  and `nx sync:check` after a package.json or project.json edit; each
   is bounded at 20 s. Errors in the agent's own files come back with the patch route; errors only in
   files it did not edit come back as a separate block (fix them if its change broke a caller, else
   name them in Open). A pass says nothing.

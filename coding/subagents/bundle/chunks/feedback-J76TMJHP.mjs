@@ -270,26 +270,6 @@ async function yoursOf(input, file) {
     ].flatMap((path) => typeof path === "string" ? [resolve(path)] : [])
   );
 }
-async function formatCheck(file, root) {
-  const prettier = await nearest(
-    dirname(file),
-    root,
-    join("node_modules", ".bin", "prettier")
-  );
-  if (!prettier) return [];
-  const outcome = await run(
-    prettier,
-    ["--check", "--ignore-unknown", file],
-    root
-  );
-  return outcome.code === 0 && !outcome.timedOut ? [] : [
-    {
-      kind: "format",
-      check: `prettier --check ${relative(root, file)}`,
-      outcome
-    }
-  ];
-}
 async function syncCheck(file, root) {
   if (!NX_FILES.has(basename(file)) || !await exists(join(root, "nx.json")))
     return [];
@@ -312,7 +292,6 @@ function describe({ check, outcome, count }) {
 }
 var ROUTE = {
   typecheck: "Fix the errors before your next step. A step that cannot compile yet goes to a patch in your scratch folder: `git diff -- <paths> > <scratch>/wip.patch` (a new file: `git diff --no-index /dev/null <new> >> <scratch>/wip.patch`, then remove it), `git show HEAD:<path> > <path>` for each of your files, and `git apply <scratch>/wip.patch` when it compiles.",
-  format: "Format the file with the repo\u2019s prettier (`npx prettier --write <file>`) before your next step.",
   sync: "Never run `nx sync` yourself: name the out-of-sync files in Open, or make the change that brings them in sync if they are in your Touch only line."
 };
 function othersBlock({ count, files }) {
@@ -332,13 +311,12 @@ var implementerFeedback = [
         return false;
       const root = await checkoutOf(file);
       if (!root) return false;
-      const [types, format, sync] = await Promise.all([
+      const [types, sync] = await Promise.all([
         TYPESCRIPT_FILE.test(file) ? typecheck(file, root, await yoursOf(input, file)) : NO_ISSUES,
-        formatCheck(file, root),
         syncCheck(file, root)
       ]);
       const result = {
-        failures: [...types.failures, ...format, ...sync],
+        failures: [...types.failures, ...sync],
         others: types.others
       };
       found.set(input, result);

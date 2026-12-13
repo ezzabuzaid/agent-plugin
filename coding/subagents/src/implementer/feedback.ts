@@ -15,8 +15,11 @@ import stripJsonComments from 'strip-json-comments';
 import { subagentSteps, toolArguments } from '../transcript.ts';
 import { AGENT } from './checks.ts';
 
-// Per check. Measured 2026-12-05: a project's typecheck under 1 s, prettier
-// under 1 s, nx sync:check 2-8 s (agent-plugin, zukhruf).
+// Per check. Measured 2026-12-05: a project's typecheck under 1 s, nx
+// sync:check 2-8 s (agent-plugin, zukhruf). No format check: the
+// format-on-write hook (coding/format-on-write) runs prettier --write on the
+// same tool call, in parallel and in no fixed order, so a check here would
+// race it and report a file that is formatted a moment later.
 const BOUND_SECONDS = 20;
 const SHOWN_LINES = 30;
 const TYPESCRIPT_FILE = /\.(?:ts|tsx|mts|cts)$/;
@@ -154,7 +157,7 @@ async function compilerOf(project: string, root: string) {
   return nearest(project, root, join('node_modules', '.bin', name));
 }
 
-type Kind = 'typecheck' | 'format' | 'sync';
+type Kind = 'typecheck' | 'sync';
 type Failure = { kind: Kind; check: string; outcome: Outcome; count?: string };
 // Type errors in files the implementer has not edited: a caller its change
 // broke, or another session's draft.
@@ -256,30 +259,6 @@ async function yoursOf(input: ClaudeHookInput, file: string) {
   );
 }
 
-async function formatCheck(file: string, root: string): Promise<Failure[]> {
-  const prettier = await nearest(
-    dirname(file),
-    root,
-    join('node_modules', '.bin', 'prettier'),
-  );
-  if (!prettier) return [];
-  // --ignore-unknown passes a file type prettier does not format.
-  const outcome = await run(
-    prettier,
-    ['--check', '--ignore-unknown', file],
-    root,
-  );
-  return outcome.code === 0 && !outcome.timedOut
-    ? []
-    : [
-        {
-          kind: 'format',
-          check: `prettier --check ${relative(root, file)}`,
-          outcome,
-        },
-      ];
-}
-
 async function syncCheck(file: string, root: string): Promise<Failure[]> {
   if (!NX_FILES.has(basename(file)) || !(await exists(join(root, 'nx.json'))))
     return [];
@@ -307,8 +286,6 @@ function describe({ check, outcome, count }: Failure): string {
 const ROUTE: Record<Kind, string> = {
   typecheck:
     'Fix the errors before your next step. A step that cannot compile yet goes to a patch in your scratch folder: `git diff -- <paths> > <scratch>/wip.patch` (a new file: `git diff --no-index /dev/null <new> >> <scratch>/wip.patch`, then remove it), `git show HEAD:<path> > <path>` for each of your files, and `git apply <scratch>/wip.patch` when it compiles.',
-  format:
-    'Format the file with the repo’s prettier (`npx prettier --write <file>`) before your next step.',
   sync: 'Never run `nx sync` yourself: name the out-of-sync files in Open, or make the change that brings them in sync if they are in your Touch only line.',
 };
 
@@ -338,15 +315,14 @@ export const implementerFeedback: ReminderRule[] = [
         return false;
       const root = await checkoutOf(file);
       if (!root) return false;
-      const [types, format, sync] = await Promise.all([
+      const [types, sync] = await Promise.all([
         TYPESCRIPT_FILE.test(file)
           ? typecheck(file, root, await yoursOf(input, file))
           : NO_ISSUES,
-        formatCheck(file, root),
         syncCheck(file, root),
       ]);
       const result = {
-        failures: [...types.failures, ...format, ...sync],
+        failures: [...types.failures, ...sync],
         others: types.others,
       };
       found.set(input, result);

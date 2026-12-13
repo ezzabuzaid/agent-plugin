@@ -6,6 +6,7 @@
     "coding/bundle",
     "coding/compile-guard",
     "coding/ezzs-way-of-coding",
+    "coding/format-on-write",
     "coding/shell-guard",
     "coding/skills/automations/scripts",
     "coding/skills/update-docs/scripts",

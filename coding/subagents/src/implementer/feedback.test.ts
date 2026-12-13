@@ -26,7 +26,7 @@ const childEnv = {
 };
 const git = promisify(execFile);
 const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
-// The workspace's own installs: tsc, prettier and nx, as a repo has them.
+// The workspace's own installs: tsc and nx, as a repo has them.
 const workspaceModules = new URL('../../../../node_modules', import.meta.url)
   .pathname;
 
@@ -75,7 +75,7 @@ function feedback(output: unknown): string {
     : '';
 }
 
-// A git checkout with one TypeScript project, its compiler and prettier.
+// A git checkout with one TypeScript project and its compiler.
 async function checkout(path: string, modules = workspaceModules) {
   await git('git', ['init', '-q', path], { env: childEnv });
   if (modules) await symlink(modules, join(path, 'node_modules'));
@@ -193,19 +193,6 @@ test('a TypeScript edit in a package typechecks the programs its solution-style 
   assert.doesNotMatch(message, /TS18003/);
 });
 
-test('an edit that fails both the typecheck and the format check gets both results', async () => {
-  await using folder = await new TemporaryFiles().directory('feedback-');
-  await checkout(folder.path);
-  const file = join(folder.path, 'a.ts');
-  await writeFile(file, "export const x: number  =  'a'\n");
-
-  const output = await postEdit(file);
-
-  const message = feedback(output);
-  assert.match(message, /a\.ts\(1,14\): error TS2322/);
-  assert.match(message, /prettier --check a\.ts`/);
-});
-
 test("type errors only in a file the implementer did not edit come back as another file's, with no claim that its edit broke the checkout", async () => {
   await using folder = await new TemporaryFiles().directory('feedback-');
   await using session = await new TemporaryFiles().directory('session-');
@@ -321,7 +308,7 @@ test('a solution-style tsconfig with comments still has its referenced programs 
   assert.match(message, /a\.ts\(1,14\): error TS2322/);
 });
 
-test('an implementer edit that compiles and is formatted gets no feedback', async (t) => {
+test('an implementer edit that compiles gets no feedback', async (t) => {
   await test.each(['Edit', 'Write'] as const, (tool) =>
     t.test(tool, async () => {
       await using folder = await new TemporaryFiles().directory('feedback-');
@@ -336,7 +323,9 @@ test('an implementer edit that compiles and is formatted gets no feedback', asyn
   );
 });
 
-test('an implementer edit that leaves a file unformatted gets the prettier result', async (t) => {
+// format-on-write formats the file on the same tool call, in parallel; a
+// format check here would race it.
+test('an implementer edit that leaves a file unformatted gets no feedback', async (t) => {
   await test.each(
     [
       ['a.ts', 'export const x  =  1\n'],
@@ -351,8 +340,7 @@ test('an implementer edit that leaves a file unformatted gets the prettier resul
 
         const output = await postEdit(file);
 
-        const message = feedback(output);
-        assert.match(message, new RegExp(`prettier --check ${name}\``));
+        assert.equal(output, undefined);
       }),
   );
 });
@@ -446,12 +434,16 @@ test('an edit by another agent or the main session gets no feedback, even when i
   );
 });
 
-test('an implementer write outside any git checkout, such as its scratch report, gets no feedback', async () => {
+test('an implementer write outside any git checkout, such as a scratch probe, gets no feedback', async () => {
   await using folder = await new TemporaryFiles().directory('feedback-');
-  // prettier is there to run; only the checkout is missing.
+  // tsc and a tsconfig are there to run; only the checkout is missing.
   await symlink(workspaceModules, join(folder.path, 'node_modules'));
-  const file = join(folder.path, 'report.md');
-  await writeFile(file, '#   Report\n\n*  unformatted\n');
+  await writeFile(
+    join(folder.path, 'tsconfig.json'),
+    JSON.stringify({ compilerOptions: { strict: true }, include: ['*.ts'] }),
+  );
+  const file = join(folder.path, 'probe.ts');
+  await writeFile(file, "export const x: number = 'a';\n");
 
   const output = await postEdit(file, { tool: 'Write' });
 

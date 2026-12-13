@@ -12,6 +12,7 @@ coding/*
 !coding/bundle/
 !coding/compile-guard/
 !coding/ezzs-way-of-coding/
+!coding/format-on-write/
 !coding/shell-guard/
 !coding/upstream-notice/
 # The committed bundles that each hook's build.ts makes of its source (#7099).
