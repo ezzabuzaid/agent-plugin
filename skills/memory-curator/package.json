@@ -13,7 +13,7 @@
     "@huggingface/transformers": "4.3.2",
     "@zukhruf/async": "0.8.490",
     "@zukhruf/retrieval": "0.8.490",
-    "@zukhruf/single-flight": "0.8.489",
+    "@zukhruf/single-flight": "0.8.490",
     "@zukhruf/sqlite-open": "0.8.490",
     "@zukhruf/vectors": "0.8.490",
     "ai": "7.1.1",
