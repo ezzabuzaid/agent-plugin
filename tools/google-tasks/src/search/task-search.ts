@@ -17,14 +17,15 @@ import {
 } from '@zukhruf/retrieval';
 import {
   AndMatch,
+  MemoryExactSearch,
   OrMatch,
   SqliteBM25Retriever,
   SqliteEmbeddingRetriever,
   SqliteKeywordIndex,
   SqlitePassageStore,
+  SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
 import { MissingError, open } from '@zukhruf/sqlite-open';
-import { install } from '@zukhruf/vectors/sqlite';
 import { APICallError, RetryError, wrapEmbeddingModel } from 'ai';
 
 import type { TasksDatabase } from '../tasks-database.ts';
@@ -189,7 +190,6 @@ export class TaskSearch {
    */
   async similar(text: string, limit: number): Promise<SimilarTasks> {
     using database = this.#open();
-    install(database);
     const store = new SqlitePassageStore({
       database,
       passages: this.#contract.passages,
@@ -202,8 +202,9 @@ export class TaskSearch {
       ),
     });
     const meaning = new SqliteEmbeddingRetriever({
-      store,
-      vectors: this.#contract.vectors,
+      search: new MemoryExactSearch(
+        new SqlitePassageVectors({ store, table: this.#contract.vectors }),
+      ),
       // Qwen3-Embedding embeds a query after an instruction and a document
       // with none (its model card), so only the query side wraps the model;
       // the wrapper keeps the provider and model id of the stored vectors.

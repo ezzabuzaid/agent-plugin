@@ -23,7 +23,6 @@ import {
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
 import { SingleFlight } from '@zukhruf/single-flight';
 import { open } from '@zukhruf/sqlite-open';
-import { install } from '@zukhruf/vectors/sqlite';
 import { wrapEmbeddingModel } from 'ai';
 import z from 'zod';
 
@@ -228,11 +227,9 @@ export class MemoryIndex {
     return value;
   }
 
-  /** A read-only connection with the vector functions the embedding retriever calls. */
+  /** A read-only connection to the index. */
   open(): DatabaseSync {
-    const database = open(this.path, { readOnly: true });
-    install(database);
-    return database;
+    return open(this.path, { readOnly: true });
   }
 
   async #refresh(): Promise<Refresh> {

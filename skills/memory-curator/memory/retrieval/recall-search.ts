@@ -20,8 +20,10 @@ import {
   reciprocalRank,
 } from '@zukhruf/retrieval';
 import {
+  MemoryExactSearch,
   SqliteEmbeddingRetriever,
   SqlitePassageStore,
+  SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
 import z from 'zod';
 
@@ -197,14 +199,16 @@ export class RecallSearch {
     index: MemoryIndex,
     database: DatabaseSync,
   ): Retriever<QueryType, MemoryPassage, MemoryHead> {
+    const store = new SqlitePassageStore({
+      database,
+      passages: index.contract.passages,
+      metadata: (columns) => metadata.parse(columns),
+    });
     const retriever = new SqliteEmbeddingRetriever({
-      store: new SqlitePassageStore({
-        database,
-        passages: index.contract.passages,
-        metadata: (columns) => metadata.parse(columns),
-      }),
-      vectors: index.contract.vectors,
       model: queryEmbeddingModel(index.model),
+      search: new MemoryExactSearch(
+        new SqlitePassageVectors({ store, table: index.contract.vectors }),
+      ),
       grouping: new FieldCollapse({ field: 'source' }),
     });
     const filter = this.#filter;
