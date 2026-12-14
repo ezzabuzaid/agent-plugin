@@ -18007,7 +18007,7 @@ import { spawn as spawn2 } from "node:child_process";
 import { once as once10 } from "node:events";
 import { access as access2, readFile as readFile2, readdir as readdir2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { dirname, isAbsolute, join as join4 } from "node:path";
+import { dirname, isAbsolute, join as join3 } from "node:path";
 import { parseArgs } from "node:util";
 
 // ../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
@@ -18086,11 +18086,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve2, reject) => {
     const listening = addAbortListener(signal, () => reject(signal.reason));
     promise.then((value) => {
       listening[Symbol.dispose]();
-      resolve3(value);
+      resolve2(value);
     }, (error) => {
       listening[Symbol.dispose]();
       reject(error);
@@ -18111,8 +18111,8 @@ async function delay(ms2, options) {
   await wait(left, options);
 }
 function wait(ms2, { clock, signal, ref }) {
-  const { promise, resolve: resolve3 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve3, ms2);
+  const { promise, resolve: resolve2 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve2, ms2);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -18345,7 +18345,7 @@ function isAbsolutePath(path10) {
 // ../../../../node_modules/@zukhruf/launchd/dist/launchd/launchd.js
 import { statSync as statSync2 } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join as join3 } from "node:path";
+import { join as join2 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/launchd/dist/job/job-file.js
 import { mkdir, readFile, readdir, rm as rm2 } from "node:fs/promises";
@@ -18509,7 +18509,6 @@ var JobFile = class _JobFile {
 
 // ../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
-import { resolve as resolve2 } from "node:path";
 import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
 
 // ../../../../node_modules/is-plain-obj/index.js
@@ -20174,8 +20173,8 @@ var disconnect = (anyProcess) => {
 // ../../../../node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise = new Promise((resolve3, reject) => {
-    Object.assign(methods, { resolve: resolve3, reject });
+  const promise = new Promise((resolve2, reject) => {
+    Object.assign(methods, { resolve: resolve2, reject });
   });
   return Object.assign(promise, methods);
 };
@@ -24731,11 +24730,11 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   const promises = weakMap.get(stream);
   const promise = createDeferred();
   promises.push(promise);
-  const resolve3 = promise.resolve.bind(promise);
-  return { resolve: resolve3, promises };
+  const resolve2 = promise.resolve.bind(promise);
+  return { resolve: resolve2, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
-  resolve3();
+var waitForConcurrentStreams = async ({ resolve: resolve2, promises }, subprocess) => {
+  resolve2();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
     Promise.all([false, ...promises])
@@ -26309,17 +26308,15 @@ var {
   getCancelSignal: getCancelSignal2
 } = getIpcExport();
 
-// ../../../../node_modules/@zukhruf/process/dist/file.js
-import { constants as constants4 } from "node:fs";
-import { access, stat } from "node:fs/promises";
-import { delimiter, join as join2, resolve } from "node:path";
-
 // ../../../../node_modules/@zukhruf/process/dist/error-code.js
 function errorCode(error) {
   return Reflect.get(Object(error), "code");
 }
 
 // ../../../../node_modules/@zukhruf/process/dist/file.js
+import { constants as constants4 } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { delimiter, resolve } from "node:path";
 async function findFile(file, env, cwd) {
   if (file.includes("/")) {
     const path10 = resolve(cwd, file);
@@ -26330,7 +26327,7 @@ async function findFile(file, env, cwd) {
   for (const folder of (env["PATH"] ?? "").split(delimiter)) {
     if (folder === "")
       continue;
-    const path10 = join2(folder, file);
+    const path10 = resolve(cwd, folder, file);
     try {
       await executable(path10);
       return path10;
@@ -26363,7 +26360,7 @@ grace=$1; pause=$2; shift 2
   exec /bin/sh -c '
     while read -r _; do :; done <&3
     kill -0 "$1" 2>/dev/null || exit 0
-    kill -TERM -"$1"; "$3" "$2"; kill -KILL -"$1"
+    kill -TERM -"$1"; [ -n "$3" ] && "$3" "$2"; kill -KILL -"$1"
   ' keeper-watcher "$$" "$grace" "$pause"
 ) </dev/null >/dev/null 2>&1 4>&- & )
 exec 3<&-
@@ -26635,17 +26632,31 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   }
   return started;
 }
+async function graceSleep(env, cwd) {
+  for (const [from, folder] of [
+    [process.env, process.cwd()],
+    [env, cwd]
+  ]) {
+    try {
+      return await findFile("sleep", from, folder);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== "ENOENT" && code !== "EACCES")
+        throw error;
+    }
+  }
+  return "";
+}
 async function spawnUnderKeeper(target, signal, options) {
   const env = definedEnvironment(target.env);
   const cwd = target.cwd ?? process.cwd();
   let path10;
-  let sleep;
   try {
     path10 = await findFile(target.file, env, cwd);
-    sleep = resolve2(await findFile("sleep", process.env, process.cwd()));
   } catch (cause) {
     throw new StartError(`${target.name} could not start`, { cause });
   }
+  const sleep = await graceSleep(env, cwd);
   signal?.throwIfAborted();
   const subprocess = execa("/bin/sh", [
     "-c",
@@ -26941,7 +26952,7 @@ var Launchd = class _Launchd {
   static agents({ clock }) {
     const { uid } = userInfo();
     const atConsole = statSync2("/dev/console").uid === uid;
-    return new _Launchd(atConsole ? `gui/${uid}` : `user/${uid}`, join3(homedir(), "Library", "LaunchAgents"), clock);
+    return new _Launchd(atConsole ? `gui/${uid}` : `user/${uid}`, join2(homedir(), "Library", "LaunchAgents"), clock);
   }
   /** The daemons of the system domain, in /Library/LaunchDaemons. A change needs root. */
   static daemons({ clock }) {
@@ -33045,11 +33056,11 @@ var hf = class e2 {
 // automations.ts
 var import_yaml = __toESM(require_dist(), 1);
 var HOME = homedir2();
-var AUTOMATIONS = join4(HOME, ".claude/automations");
-var RUNNER = join4(AUTOMATIONS, "runner.mjs");
-var BUNDLE = import.meta.filename.endsWith(".ts") ? join4(import.meta.dirname, "dist/automations.mjs") : import.meta.filename;
+var AUTOMATIONS = join3(HOME, ".claude/automations");
+var RUNNER = join3(AUTOMATIONS, "runner.mjs");
+var BUNDLE = import.meta.filename.endsWith(".ts") ? join3(import.meta.dirname, "dist/automations.mjs") : import.meta.filename;
 var LABEL_PREFIX = "com.ezzabuzaid.automations.";
-var CLAUDE = join4(HOME, ".local/bin/claude");
+var CLAUDE = join3(HOME, ".local/bin/claude");
 var CMUX = "/Applications/cmux.app/Contents/Resources/bin/cmux";
 var DEFAULT_TIMEOUT = "PT2H";
 var UNATTENDED = "A standing instruction from the user, the person you are working for. It is about how your turns end. A message with no tool call in it ends your turn, and the work stops there until you are asked to continue. The user has seen you end turns in four ways while work they asked for was still owed, and does not want any of them. One: a long summary of what was done that closes by announcing the next step and has no tool call, so the next thing never starts. Two: an offer to carry on with something unless the user would prefer otherwise, which stops to wait for an answer the user was not going to give. Three: a list of decisions for the user when, by your own account, none of them blocks the rest of the work. Four: deciding that this is a good place to report, because the turn has been long or a milestone is done. Status notes are welcome, and so are your recommendations on open decisions, but put them in the same message as your next tool call and carry on with whatever does not depend on the user's answer. If you notice yourself inviting the user to redirect you or offering to wait, delete it and do the next thing. The stops the user does want are the ones where nothing can move without them, or where the thing blocking you is deliberately protected from you. This does not override the need for confirmation on risky or destructive actions.";
@@ -33109,7 +33120,7 @@ var Automation = class _Automation {
   resume;
   constructor(id3, frontmatter, prompt) {
     this.id = id3;
-    this.folder = join4(AUTOMATIONS, id3);
+    this.folder = join3(AUTOMATIONS, id3);
     this.prompt = prompt;
     this.name = _Automation.#text(id3, frontmatter, "name");
     try {
@@ -33153,7 +33164,7 @@ var Automation = class _Automation {
     }
     let text;
     try {
-      text = await readFile2(join4(AUTOMATIONS, id3, "automation.md"), "utf8");
+      text = await readFile2(join3(AUTOMATIONS, id3, "automation.md"), "utf8");
     } catch (error) {
       if (isErrno(error, "ENOENT"))
         throw new AutomationError(id3, "the folder has no automation.md");
@@ -33264,7 +33275,7 @@ var Automation = class _Automation {
 var StateFile = class {
   static async read(folder) {
     try {
-      return JSON.parse(await readFile2(join4(folder, "state.json"), "utf8"));
+      return JSON.parse(await readFile2(join3(folder, "state.json"), "utf8"));
     } catch (error) {
       if (isErrno(error, "ENOENT")) return void 0;
       throw error;
@@ -33272,7 +33283,7 @@ var StateFile = class {
   }
   static async write(folder, state) {
     await atomicWrite(
-      join4(folder, "state.json"),
+      join3(folder, "state.json"),
       `${JSON.stringify(state, null, 2)}
 `,
       { clock: globalThis }
@@ -33393,7 +33404,7 @@ var Runner = class _Runner {
     const { id: id3, name, folder } = this.#automation;
     return [
       `This is an unattended run of the scheduled automation "${name}" (${id3}).`,
-      `Its memory file is ${join4(folder, "memory.md")}. Read it first when it exists. Before you finish, append to it what the next run needs to know.`,
+      `Its memory file is ${join3(folder, "memory.md")}. Read it first when it exists. Before you finish, append to it what the next run needs to know.`,
       "",
       UNATTENDED
     ].join("\n");
@@ -33559,7 +33570,7 @@ var Sync = class {
     return 0;
   }
   #job(automation) {
-    const log = join4(automation.folder, "run.log");
+    const log = join3(automation.folder, "run.log");
     const node = process.execPath;
     if (!isAbsolutePath(log) || !isAbsolutePath(node))
       throw new Error(`${log} or ${node} is not absolute`);
@@ -33571,7 +33582,7 @@ var Sync = class {
         // node first: the hooks of the user's settings run a bare `node`.
         PATH: [
           dirname(node),
-          join4(HOME, ".local/bin"),
+          join3(HOME, ".local/bin"),
           "/opt/homebrew/bin",
           "/usr/local/bin",
           "/usr/bin",
