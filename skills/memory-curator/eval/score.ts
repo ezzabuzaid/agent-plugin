@@ -170,18 +170,26 @@ function logOf(
   );
 }
 
-const draws = () => {
-  const generator = defaultRng(31957);
-  return {
-    nResamples: 2000,
-    randomIndex: (n: number) => generator.integers(0, n, 1)[0] ?? Number.NaN,
-    interval: new PercentileInterval({
-      low: 0.025,
-      high: 0.975,
-      method: new Linear(),
-    }),
-  };
+const NRESAMPLES = 2000;
+const SEED = 31957;
+const interval = () =>
+  new PercentileInterval({ low: 0.025, high: 0.975, method: new Linear() });
+const indices = () => {
+  const generator = defaultRng(SEED);
+  return (n: number) => generator.integers(0, n, 1)[0] ?? Number.NaN;
 };
+// A bootstrap of one run draws from one seeded stream.
+const bootstrapDraws = () => ({
+  nResamples: NRESAMPLES,
+  randomIndex: indices(),
+  interval: interval(),
+});
+// Each verdict asks for its own stream (by its two ids and its name): one seed per verdict, as ranx does.
+const pairedDraws = () => ({
+  nResamples: NRESAMPLES,
+  stream: indices,
+  interval: interval(),
+});
 
 // Recall as it ships: RECALL_DEFAULTS, as a configuration of the space.
 const shipped = recallSpace.configuration({
@@ -219,10 +227,10 @@ const testExperiment = (id: string) => {
   const cell = scored.find((candidate) => candidate.id === id);
   if (cell === undefined)
     throw new Error(`no run file for configuration ${id}: run it first`);
-  return cell.test.experiment();
+  return { id, experiment: cell.test.experiment() };
 };
 const verdict = (baseline: string, change: string) =>
-  new PairedComparison(draws()).verdict(
+  new PairedComparison(pairedDraws()).verdict(
     testExperiment(baseline),
     testExperiment(change),
     'nDCG@10',
@@ -300,7 +308,7 @@ const page = new Page(`recall settings · chosen ${chosen.id.slice(0, 12)}`, [
   new Summary(chosen.test, {
     scores,
     slices: [],
-    bootstrap: new Bootstrap(draws()),
+    bootstrap: new Bootstrap(bootstrapDraws()),
   }),
   ...(shippedBesideChoice === undefined
     ? []
@@ -308,7 +316,7 @@ const page = new Page(`recall settings · chosen ${chosen.id.slice(0, 12)}`, [
         new Summary(shippedBesideChoice.test, {
           scores,
           slices: [],
-          bootstrap: new Bootstrap(draws()),
+          bootstrap: new Bootstrap(bootstrapDraws()),
         }),
         new Verdicts(new RunPair(shippedBesideChoice.test, chosen.test), {
           verdicts: new ManyToOneVerdicts({
@@ -317,7 +325,7 @@ const page = new Page(`recall settings · chosen ${chosen.id.slice(0, 12)}`, [
               { name: 'MRR@10', higherIsBetter: true },
               { name: 'Recall@10', higherIsBetter: true },
             ],
-            comparison: new PairedComparison(draws()),
+            comparison: new PairedComparison(pairedDraws()),
           }).verdicts({
             baseline: {
               id: shippedBesideChoice.id,

@@ -22,6 +22,7 @@ import {
 } from '@eltjs/elt-sqlite';
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
 import { SingleFlight } from '@zukhruf/single-flight';
+import { SocketStore } from '@zukhruf/single-flight/socket';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 import z from 'zod';
@@ -215,15 +216,20 @@ export class MemoryIndex {
    * process that asks while another refreshes the same index gets that refresh's outcome.
    */
   async refresh(): Promise<Refresh> {
-    await using flights = new SingleFlight<Refresh>({
-      directory: join(dirname(this.path), 'flights'),
-      codec: {
-        encode: (refresh) => JSON.stringify(refresh),
-        decode: (text) => refreshCodec.parse(JSON.parse(text)),
+    await using store = new SocketStore<Refresh>(
+      join(dirname(this.path), 'flights'),
+      {
+        codec: {
+          encode: (refresh) => JSON.stringify(refresh),
+          decode: (text) => refreshCodec.parse(JSON.parse(text)),
+        },
+        clock: globalThis,
       },
-      clock: globalThis,
-    });
-    const { value } = await flights.run(this.path, () => this.#refresh());
+    );
+    const { value } = await new SingleFlight<Refresh>(store).run(
+      this.path,
+      () => this.#refresh(),
+    );
     return value;
   }
 
