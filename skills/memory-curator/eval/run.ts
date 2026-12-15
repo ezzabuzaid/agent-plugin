@@ -16,7 +16,12 @@ import { loadavg } from 'node:os';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { type Configuration, grid, sample } from '@littlebit/search-space';
+import {
+  type Configuration,
+  coveringArray,
+  grid,
+  sample,
+} from '@littlebit/search-space';
 import { defaultRng } from '@zukhruf/random';
 import { Linear } from '@zukhruf/statistics';
 
@@ -58,44 +63,6 @@ const inSlice = (values: RecallValues) =>
       values.depth === 40 &&
       values.textChars === 1500));
 
-// The fewest configurations, in grid order, that use each level of each factor at least once.
-function smokeCover(): RecallConfiguration[] {
-  const pairs = (values: RecallValues) =>
-    Object.entries(values).map(
-      ([factor, value]) => `${factor}=${String(value)}`,
-    );
-  const all = new Set<string>();
-  const walk = (factors: object) => {
-    for (const [name, levels] of Object.entries(factors)) {
-      if (!Array.isArray(levels)) continue;
-      for (const level of levels) {
-        if (typeof level !== 'object' || level === null || !('value' in level))
-          continue;
-        all.add(`${name}=${String(level.value)}`);
-        if (
-          'factors' in level &&
-          typeof level.factors === 'object' &&
-          level.factors !== null
-        )
-          walk(level.factors);
-      }
-    }
-  };
-  walk(recallSpace.factors);
-  const chosen: RecallConfiguration[] = [];
-  const covered = new Set<string>();
-  for (const configuration of grid(recallSpace)) {
-    if (covered.size === all.size) break;
-    const fresh = pairs(configuration.values).filter(
-      (pair) => !covered.has(pair),
-    );
-    if (fresh.length === 0) continue;
-    chosen.push(configuration);
-    for (const pair of fresh) covered.add(pair);
-  }
-  return chosen;
-}
-
 function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
   const { values } = parseArgs({
     options: {
@@ -111,7 +78,11 @@ function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
       configurations: [...grid(recallSpace)].filter((c) => inSlice(c.values)),
       smoke: false,
     };
-  if (values.smoke) return { configurations: smokeCover(), smoke: true };
+  if (values.smoke)
+    return {
+      configurations: coveringArray(recallSpace, { strength: 1 }),
+      smoke: true,
+    };
   if (values.sample !== undefined)
     return {
       configurations: sample(
