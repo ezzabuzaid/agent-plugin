@@ -7,18 +7,18 @@
     "claude-pool": "./cli.ts"
   },
   "dependencies": {
-    "@zukhruf/async": "^0.8.553",
-    "@zukhruf/fs": "^0.8.553",
-    "@zukhruf/keyring": "^0.8.553",
-    "@zukhruf/launchd": "^0.8.553",
-    "@zukhruf/shutdown": "^0.8.553",
+    "@zukhruf/async": "^0.8.557",
+    "@zukhruf/fs": "^0.8.557",
+    "@zukhruf/keyring": "^0.8.557",
+    "@zukhruf/launchd": "^0.8.557",
+    "@zukhruf/shutdown": "^0.8.557",
     "evlog": "^2.39.0",
     "p-memoize": "^9.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/net": "^0.8.553",
-    "@zukhruf/testing": "^0.8.553"
+    "@zukhruf/net": "^0.8.557",
+    "@zukhruf/testing": "^0.8.557"
   }
 }
