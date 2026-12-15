@@ -184,22 +184,17 @@ const draws = () => {
 };
 
 // Recall as it ships: RECALL_DEFAULTS, as a configuration of the space.
-const shipped = [...recallSpace].find(
-  ({ values }) =>
-    values.text === 'full' &&
-    values.search === 'hybrid' &&
-    values.embedder === 'bge-small-en-v1.5:q8:512' &&
-    values.chunking === 'off' &&
-    values.bm25 === '1.5/0.75' &&
-    values.rrfK === 60 &&
-    values.reranker === 'ms-marco-MiniLM-L-6-v2' &&
-    values.depth === 40 &&
-    values.textChars === 1500,
-);
-if (shipped === undefined)
-  throw new Error(
-    "recall's shipped settings are not a configuration of the space",
-  );
+const shipped = recallSpace.configuration({
+  text: 'full',
+  search: 'hybrid',
+  embedder: 'bge-small-en-v1.5:q8:512',
+  chunking: 'off',
+  bm25: '1.5/0.75',
+  rrfK: 60,
+  reranker: 'ms-marco-MiniLM-L-6-v2',
+  depth: 40,
+  textChars: 1500,
+});
 
 const total = (log: RunLog<Ranked, QrelsCase, Timed>, name: string) =>
   log.experiment().total(name).value;

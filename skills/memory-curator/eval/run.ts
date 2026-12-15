@@ -16,7 +16,7 @@ import { loadavg } from 'node:os';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { Configuration } from '@littlebit/search-space';
+import { type Configuration, grid, sample } from '@littlebit/search-space';
 import { defaultRng } from '@zukhruf/random';
 import { Linear } from '@zukhruf/statistics';
 
@@ -84,7 +84,7 @@ function smokeCover(): RecallConfiguration[] {
   walk(recallSpace.factors);
   const chosen: RecallConfiguration[] = [];
   const covered = new Set<string>();
-  for (const configuration of recallSpace) {
+  for (const configuration of grid(recallSpace)) {
     if (covered.size === all.size) break;
     const fresh = pairs(configuration.values).filter(
       (pair) => !covered.has(pair),
@@ -108,13 +108,14 @@ function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
   });
   if (values.slice)
     return {
-      configurations: [...recallSpace].filter((c) => inSlice(c.values)),
+      configurations: [...grid(recallSpace)].filter((c) => inSlice(c.values)),
       smoke: false,
     };
   if (values.smoke) return { configurations: smokeCover(), smoke: true };
   if (values.sample !== undefined)
     return {
-      configurations: recallSpace.sample(
+      configurations: sample(
+        recallSpace,
         Number(values.sample),
         defaultRng(Number(values.seed ?? 31957)),
       ),
@@ -123,7 +124,7 @@ function select(): { configurations: RecallConfiguration[]; smoke: boolean } {
   if (values.ids !== undefined) {
     const wanted = new Set(values.ids.split(','));
     return {
-      configurations: [...recallSpace].filter((c) => wanted.has(c.id)),
+      configurations: [...grid(recallSpace)].filter((c) => wanted.has(c.id)),
       smoke: false,
     };
   }

@@ -7,11 +7,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 
+import { grid } from '@littlebit/search-space';
 import { isErrno } from '@zukhruf/fs';
 import z from 'zod';
 
 import { paths, readQueries } from './data.ts';
 import { recallSpace } from './space.ts';
+
+const configurations = grid(recallSpace).length;
 
 const rows: string[] = [
   '| factor | under | level | source |',
@@ -72,11 +75,11 @@ function estimateOf(measured: number[]): string {
   if (measured.length === 0)
     return 'not measured yet: run some configurations over every query first (eval-run -- --slice)';
   const mean = measured.reduce((sum, ms) => sum + ms, 0) / measured.length;
-  const hours = (mean * recallSpace.size) / 3_600_000;
+  const hours = (mean * configurations) / 3_600_000;
   return `about ${Math.round(hours).toLocaleString('en')} hours of one run after another on this machine, ${availableParallelism()} cores (mean ${(mean / 1000).toFixed(1)} s for ${queries} queries, over ${measured.length} measured configurations; corpus embedding not counted)`;
 }
 const estimate = estimateOf(perConfiguration);
 
 console.log(rows.join('\n'));
-console.log(`\n${recallSpace.size.toLocaleString('en')} configurations`);
+console.log(`\n${configurations.toLocaleString('en')} configurations`);
 console.log(`Running every one: ${estimate}`);
