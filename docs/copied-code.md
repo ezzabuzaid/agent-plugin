@@ -56,11 +56,9 @@ Source: `hooks/session-ledger/hook.sh`. Copy: `hooks/push-guard/hook.sh` (its RE
 
 The same parts: the `here=$(pwd -P)` loop that ends the hook for a repo under the real path of `${TMPDIR:-/tmp}` or of Claude Code's scratchpad root `/tmp/claude-$(id -u)`. The different parts: the comment, which the copy points back to the source, and the exit status: the source exits 0, the copy exits `$status`, so a refusal of push-guard's rule 1 (the work address) still fails a push in a fixture repo (#7670). Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third hook needs the skip (#7412 moved it from all of `/tmp` to the scratchpad root, in both copies).
 
-## C10: the walk over a search-space declaration
+## C10: the walk over a search-space declaration (closed)
 
-`skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) and `skills/memory-curator/eval/run.ts` (`smokeCover`'s `walk`: one `factor=value` pair for each level), both made 2026-12-07 for #7435.
-
-The same parts: the tree shape of a `@littlebit/search-space` declaration (a factor name maps to an array of levels; a level has a `value`, a `source` and optional nested `factors`) and the descent into each level's `factors`. The different part: what each collects. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7483 holds the trigger, a third walk, when the walk moves into `@littlebit/search-space` as an API.
+The copy is gone: `smokeCover` in `skills/memory-curator/eval/run.ts` is deleted, and `--smoke` now calls `coveringArray(recallSpace, { strength: 1 })` of `@littlebit/search-space` (faf6dd9, on littlebit e56eeaf). `skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) holds the only walk. Backlog #7483 closed with it.
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
