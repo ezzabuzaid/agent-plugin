@@ -225,6 +225,14 @@ var Backoff = class {
 // ../../../node_modules/@zukhruf/async/dist/delay.js
 var TIMER_MAX = 2 ** 31 - 1;
 
+// ../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// ../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent2 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
 // ../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE_BACKOFF = new Backoff({
   initial: 5,

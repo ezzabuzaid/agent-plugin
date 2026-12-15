@@ -18151,11 +18151,54 @@ var OutstandingDisposables = class {
   }
 };
 
+// ../../../../node_modules/@zukhruf/async/dist/wait-line.js
+var WaitLine = class {
+  /** The turns of the waiters, first in line first. */
+  #turns = [];
+  /** How many callers wait. */
+  get length() {
+    return this.#turns.length;
+  }
+  /**
+   * Waits at the end of the line and returns the value of the turn. When the
+   * signal aborts, also before the call, the caller leaves the line and the
+   * wait rejects with `signal.reason`. When the turn came in the same step as
+   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
+   * give it to the next waiter.
+   */
+  async wait(signal, passOn) {
+    const turn = Promise.withResolvers();
+    let given;
+    const waiter = (value) => {
+      given = { value };
+      turn.resolve(value);
+    };
+    this.#turns.push(waiter);
+    try {
+      return await untilAborted(turn.promise, signal);
+    } catch (error) {
+      if (given)
+        passOn(given.value);
+      else
+        this.#turns.splice(this.#turns.indexOf(waiter), 1);
+      throw error;
+    }
+  }
+  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
+  next(value) {
+    const first = this.#turns.shift();
+    if (!first)
+      return false;
+    first(value);
+    return true;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/async/dist/semaphore-slim.js
 var SemaphoreSlim = class {
   #free;
-  /** The turns of the waiters, first in line first. A dispose calls the first one. */
-  #line = [];
+  /** The callers that wait for a permit. A dispose gives it to the first one. */
+  #line = new WaitLine();
   /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
   #held = new OutstandingDisposables(() => this.#release());
   constructor(permits) {
@@ -18173,18 +18216,7 @@ var SemaphoreSlim = class {
     const free = this.tryAcquire();
     if (free)
       return free;
-    const turn = Promise.withResolvers();
-    this.#line.push(turn.resolve);
-    try {
-      await untilAborted(turn.promise, signal);
-    } catch (error) {
-      const place = this.#line.indexOf(turn.resolve);
-      if (place === -1)
-        this.#release();
-      else
-        this.#line.splice(place, 1);
-      throw error;
-    }
+    await this.#line.wait(signal, () => this.#release());
     return this.#held.issue();
   }
   /** Gives a permit only when one is free, which is never while callers wait in the line. */
@@ -18195,10 +18227,7 @@ var SemaphoreSlim = class {
     return this.#held.issue();
   }
   #release() {
-    const next = this.#line.shift();
-    if (next)
-      next();
-    else
+    if (!this.#line.next())
       this.#free++;
   }
 };
@@ -18233,6 +18262,14 @@ async function poll(attempt, { interval, signal, clock, deadline, ref }) {
     await delay(interval, { clock, signal, ref });
   }
 }
+
+// ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent2 = Object.freeze({ [Symbol.dispose]: () => {
+} });
 
 // ../../../../node_modules/@zukhruf/fs/dist/errno.js
 function isErrno(error, code) {
