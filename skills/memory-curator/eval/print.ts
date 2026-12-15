@@ -7,8 +7,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 
-import { grid } from '@littlebit/search-space';
 import { isErrno } from '@zukhruf/fs';
+import { grid } from '@zukhruf/search-space';
 import z from 'zod';
 
 import { paths, readQueries } from './data.ts';

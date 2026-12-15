@@ -1,6 +1,6 @@
 # recall settings eval
 
-Chooses the settings of `recall` (the embedder, the chunking, the indexed text, the search, BM25, RRF and the reranker) by an experiment on real use, not by a guess (agent-plugin #7435). The settings are a search space ([space.ts](space.ts), on [`@littlebit/search-space`](../../../../experiments/littlebit/packages/search-space)), and every level names the source that put it there.
+Chooses the settings of `recall` (the embedder, the chunking, the indexed text, the search, BM25, RRF and the reranker) by an experiment on real use, not by a guess (agent-plugin #7435). The settings are a search space ([space.ts](space.ts), on [`@zukhruf/search-space`](https://github.com/JanuaryLabs/zukhruf/tree/main/packages/search-space)), and every level names the source that put it there.
 
 ## Steps
 

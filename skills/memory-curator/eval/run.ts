@@ -16,13 +16,13 @@ import { loadavg } from 'node:os';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { defaultRng } from '@zukhruf/random';
 import {
   type Configuration,
   coveringArray,
   grid,
   sample,
-} from '@littlebit/search-space';
-import { defaultRng } from '@zukhruf/random';
+} from '@zukhruf/search-space';
 import { Linear } from '@zukhruf/statistics';
 
 import type { Memory } from '../memory/domain.ts';

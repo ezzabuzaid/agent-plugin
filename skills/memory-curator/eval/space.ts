@@ -6,7 +6,7 @@
  * cross-encoder: its card's own scoring code would be needed); gte-multilingual-reranker-base
  * (model type "new" is not mapped in transformers.js 4.3.2). Sources were read on 2026-12-07.
  */
-import { SearchSpace, type Values } from '@littlebit/search-space';
+import { SearchSpace, type Values } from '@zukhruf/search-space';
 
 import type { EmbeddingModelSpec } from '../memory/retrieval/embedder.ts';
 import type {

@@ -58,7 +58,7 @@ The same parts: the `here=$(pwd -P)` loop that ends the hook for a repo under th
 
 ## C10: the walk over a search-space declaration (closed)
 
-The copy is gone: `smokeCover` in `skills/memory-curator/eval/run.ts` is deleted, and `--smoke` now calls `coveringArray(recallSpace, { strength: 1 })` of `@littlebit/search-space` (faf6dd9, on littlebit e56eeaf). `skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) holds the only walk. Backlog #7483 closed with it.
+The copy is gone: `smokeCover` in `skills/memory-curator/eval/run.ts` is deleted, and `--smoke` now calls `coveringArray(recallSpace, { strength: 1 })` of `@zukhruf/search-space` (faf6dd9, on littlebit e56eeaf). `skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) holds the only walk. Backlog #7483 closed with it.
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
