@@ -2092,6 +2092,7 @@ import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 function unwrap(wrapper, words, from, source) {
   const folders = [];
+  let shellMode = { kind: "off" };
   let j = from;
   for (; j < words.length; j += 1) {
     const word = unquote(words[j].text);
@@ -2104,8 +2105,10 @@ function unwrap(wrapper, words, from, source) {
     let option;
     let value;
     let before = "";
-    if (wrapper.long.includes(word.split("=")[0]) || wrapper.obsolete.test(word))
+    if (wrapper.long.includes(word.split("=")[0]) || wrapper.obsolete.test(word)) {
+      if (wrapper.shell.includes(word)) shellMode = { kind: "words" };
       continue;
+    }
     if (word.startsWith("--")) {
       option = word.split("=")[0];
       if (wrapper.none.includes(option)) return null;
@@ -2116,6 +2119,8 @@ function unwrap(wrapper, words, from, source) {
       const k = word.split("").findIndex((letter, i) => i > 0 && !wrapper.flags.includes(letter));
       if (word.slice(1, k === -1 ? word.length : k + 1).split("").some((letter) => wrapper.none.includes(`-${letter}`)))
         return null;
+      if (word.slice(1, k === -1 ? word.length : k).split("").some((letter) => wrapper.shell.includes(`-${letter}`)))
+        shellMode = { kind: "words" };
       if (k === -1 || wrapper.optional.includes(word[k])) continue;
       if (!wrapper.values.includes(word[k])) return { kind: "unknown" };
       option = `-${word[k]}`;
@@ -2133,9 +2138,11 @@ function unwrap(wrapper, words, from, source) {
         at: j + 1
       };
     if (wrapper.folder.includes(option)) folders.push(value);
+    if (wrapper.call.includes(option))
+      shellMode = { kind: "call", script: value };
   }
   const at = wrapper.operands(words, j);
-  return at === null ? null : { kind: "next", at, folders };
+  return at === null ? null : { kind: "next", at, folders, shellMode };
 }
 function afterWrapper(words, i, wrappers, source) {
   const text2 = words[i].text;
@@ -2277,16 +2284,9 @@ function scriptText(source, word) {
     return sourceOf(source, part);
   }).join("");
 }
-function filledText(source, word, scope, quoted = false) {
-  return word.parts.map((part) => {
-    if (part.type === "Lit")
-      return quoted ? unescapeDouble(part.value) : unescape(part.value);
-    if (part.type === "SglQuoted")
-      return part.dollar ? unescapeAnsiC(part.value) : part.value;
-    if (part.type === "DblQuoted")
-      return filledText(source, part, scope, true);
-    return wordValue(source, { parts: [part] }, scope) ?? "$_";
-  }).join("");
+function joinedScript(source, words, scope) {
+  const values2 = words.map(({ node }) => wordValue(source, node, scope));
+  return values2.every((value) => value !== null) ? values2.join(" ") : unknownText(words.map(({ node }) => sourceOf(source, node)).join(" "));
 }
 function heredocBody(source, word) {
   return word.parts.map((part) => part.type === "Lit" ? part.value : sourceOf(source, part)).join("");
@@ -2418,8 +2418,11 @@ function command(walker, stmt, scope, filtered) {
     }
     case "BinaryCmd": {
       if (cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll) {
-        const script = literalOutput(walker, cmd.x, scope);
-        if (script !== null && cmd.y) walker.piped.set(cmd.y, script);
+        if (cmd.x && cmd.y)
+          walker.piped.set(
+            cmd.y,
+            literalOutput(walker, cmd.x, scope) ?? unknownText(sourceOf(walker.source, cmd.x))
+          );
         framed(
           walker,
           { kind: "binary", cmd, side: "x" },
@@ -2669,11 +2672,7 @@ function program(source, args, scope, wrappers = WRAPPERS, timed = false) {
       };
     }
     if (next) {
-      for (const folder of next.folders) {
-        if (folder === null) cwd2 = null;
-        else if (isAbsolute(folder)) cwd2 = resolve(folder);
-        else if (cwd2 !== null) cwd2 = resolve(cwd2, folder);
-      }
+      cwd2 = moved(cwd2, next.folders);
       at = next.at;
     }
     next = at < words.length ? afterWrapper(words, at, wrappers, written) : null;
@@ -2684,6 +2683,15 @@ function program(source, args, scope, wrappers = WRAPPERS, timed = false) {
     words: words.slice(at).map(({ node, text: text2 }) => ({ node, text: text2 })),
     cwd: cwd2
   };
+}
+function moved(cwd2, folders) {
+  let at = cwd2;
+  for (const folder of folders) {
+    if (folder === null) at = null;
+    else if (isAbsolute(folder)) at = resolve(folder);
+    else if (at !== null) at = resolve(at, folder);
+  }
+  return at;
 }
 function call(walker, stmt, args, scope, filtered) {
   const array = arrayCommand(walker.source, args, scope);
@@ -2721,6 +2729,27 @@ function programCall(walker, stmt, args, scope, filtered) {
     reread(walker, found.script, inner(scope), filtered);
     return;
   }
+  const cmd = stmt.cmd;
+  const expanded = expandedProgram(
+    walker,
+    [
+      ...timed ? ["time"] : [],
+      ...(cmd?.type === "CallExpr" ? cmd.assigns : []).map(
+        (assign) => sourceOf(walker.source, assign)
+      ),
+      ...args.slice(0, args.length - found.words.length).map((word) => sourceOf(walker.source, word))
+    ],
+    found.words,
+    scope
+  );
+  if (typeof expanded === "string") {
+    reread(walker, expanded, scope, filtered);
+    return;
+  }
+  if (expanded !== null) {
+    walker.stop = expanded;
+    return;
+  }
   if (!visited(walker, stmt, found.words, found.cwd, scope, filtered)) return;
   const builtin = programWords(
     program(walker.source, args, scope, SHELL_PRECOMMANDS, timed)
@@ -2731,18 +2760,32 @@ function programCall(walker, stmt, args, scope, filtered) {
     for (const { text: text2 } of builtin.slice(1)) scope.exported.delete(text2);
   else if (FOLDER_STACK.has(name) || scope.movers.has(name)) scope.cwd = null;
   else if (name === "alias") defineAliases(walker, builtin, scope);
-  else if (name === "eval") {
-    const values2 = builtin.slice(builtin[1]?.text === "--" ? 2 : 1).map(({ node }) => wordValue(walker.source, node, scope));
-    if (values2.every((value) => value !== null)) {
+  else if (name === "trap") {
+    trapAction(walker, builtin, scope, filtered);
+    return;
+  } else if (name === "eval") {
+    const script = joinedScript(
+      walker.source,
+      builtin.slice(builtin[1]?.text === "--" ? 2 : 1),
+      scope
+    );
+    if (typeof script === "string") {
       adoptAliases(scope);
-      reread(walker, values2.join(" "), scope, filtered);
-    } else
-      walker.stop = unknownText(
-        builtin.slice(1).map(({ node }) => sourceOf(walker.source, node)).join(" ")
-      );
+      reread(walker, script, scope, filtered);
+    } else walker.stop = script;
     return;
   }
-  runs(walker, stmt, found.words, found.cwd, scope, filtered);
+  runs(walker, stmt, found.words, found.cwd, scope, filtered, true);
+}
+function trapAction(walker, words, scope, filtered) {
+  const operands = words.slice(words[1]?.text === "--" ? 2 : 1);
+  const [action] = operands;
+  if (action === void 0 || operands.length < 2) return;
+  if (/^-[lpP]$/.test(action.text)) return;
+  const script = joinedScript(walker.source, [action], scope);
+  if (typeof script !== "string") walker.stop = script;
+  else if (script !== "" && script !== "-" && !/^\d+$/.test(script))
+    reread(walker, script, inner(scope), filtered);
 }
 function visited(walker, stmt, words, cwd2, scope, filtered) {
   const value = walker.visit({
@@ -2811,8 +2854,62 @@ function arrayCommand(source, args, scope) {
     return null;
   const elements = scope.arrays.get(expansion.param?.value ?? "");
   if (elements === void 0) return null;
-  const quote = (text2) => `'${text2.replaceAll("'", String.raw`'\''`)}'`;
-  return [...elements.map(quote), ...words].join(" ");
+  return [...elements.map(singleQuoted), ...words].join(" ");
+}
+function programFields(source, word, scope, variant) {
+  const fields = [];
+  let field = "";
+  let open = false;
+  let split = false;
+  for (const [i, part] of word.parts.entries()) {
+    if (part.type === "Lit") {
+      const bare = part.value.replaceAll(/\\./gs, "");
+      if (GLOB.test(bare) || variant !== "sh" && BRACE_EXPANSION.test(bare))
+        return "pattern";
+      const value = i === 0 ? wordValue(source, { parts: [part] }, scope) : unescape(part.value);
+      if (value === null) return null;
+      field += value;
+      open = true;
+    } else if (part.type === "ExtGlob") return "pattern";
+    else if (part.type === "SglQuoted" || part.type === "DblQuoted") {
+      const value = wordValue(source, { parts: [part] }, scope);
+      if (value === null) return null;
+      field += value;
+      open = true;
+    } else if (variant !== "zsh" && (part.type === "ParamExp" || part.type === "ArithmExp")) {
+      const value = wordValue(source, { parts: [part] }, scope);
+      if (value === null) return null;
+      if (scope.vars.has("IFS") || GLOB.test(value)) return "pattern";
+      const [first = "", ...rest] = value.split(BLANKS);
+      split ||= rest.length > 0 || value === "";
+      field += first;
+      open ||= first !== "";
+      for (const piece of rest) {
+        if (open) fields.push(field);
+        field = piece;
+        open = piece !== "";
+      }
+    } else return null;
+  }
+  if (open) fields.push(field);
+  return split ? fields : null;
+}
+function expandedProgram(walker, before, words, scope) {
+  const [program2, ...rest] = words;
+  if (program2 === void 0) return null;
+  const fields = programFields(
+    walker.source,
+    program2.node,
+    scope,
+    walker.variant
+  );
+  if (fields === null) return null;
+  const operands = rest.map(({ node }) => sourceOf(walker.source, node));
+  return fields === "pattern" ? unknownProgram(
+    [...before, sourceOf(walker.source, program2.node), ...operands].join(
+      " "
+    )
+  ) : [...before, ...fields.map(singleQuoted), ...operands].join(" ");
 }
 function reread(walker, script, scope, filtered) {
   if (walker.rereads >= NESTED_DEPTH) {
@@ -2857,7 +2954,7 @@ function nested(walker, script, variant, place2, filtered) {
   );
   if (result.kind !== "finished") walker.stop = result;
 }
-function runs(walker, stmt, words, cwd2, scope, filtered) {
+function runs(walker, stmt, words, cwd2, scope, filtered, stdin2) {
   const name = words[0]?.text.split("/").at(-1) ?? "";
   const shell = SHELL_LANGUAGES.get(name);
   if (shell !== void 0) {
@@ -2872,7 +2969,8 @@ function runs(walker, stmt, words, cwd2, scope, filtered) {
       shell,
       { cwd: cwd2, environment, machine: walker.machine, repeated: false },
       scope,
-      filtered
+      filtered,
+      stdin2
     );
     return;
   }
@@ -2895,7 +2993,8 @@ function runs(walker, stmt, words, cwd2, scope, filtered) {
         command3,
         where === "here" ? cwd2 : null,
         scope,
-        filtered
+        filtered,
+        stdin2
       );
       if (walker.stop || end === -1) return;
       i = end;
@@ -2905,24 +3004,23 @@ function runs(walker, stmt, words, cwd2, scope, filtered) {
     if (after?.kind === "unknown")
       walker.stop = unknownOption(words.map((_, i) => written(i)).join(" "));
     else if (after?.kind === "next")
-      started(walker, stmt, words.slice(after.at), cwd2, scope, filtered);
+      started(walker, stmt, words.slice(after.at), cwd2, scope, filtered, false);
   } else if (name === "ssh") {
     const after = unwrap(SSH, texts, 1, written);
     if (after?.kind === "unknown")
       walker.stop = unknownOption(words.map((_, i) => written(i)).join(" "));
     if (after?.kind !== "next") return;
     const command3 = words.slice(after.at);
-    const script = command3.length > 0 ? command3.map(({ node }) => filledText(walker.source, node, scope)).join(" ") : shellStdin(walker.source, stmt, scope) ?? walker.piped.get(stmt) ?? null;
+    const script = command3.length > 0 ? joinedScript(walker.source, command3, scope) : stdin2 ? shellStdin(walker.source, stmt, scope) ?? walker.piped.get(stmt) ?? null : null;
     if (script !== null) nested(walker, script, "bash", elsewhere, filtered);
   } else if (name === "watch") {
     const after = unwrap(WATCH, texts, 1, written);
     if (after?.kind === "unknown")
       walker.stop = unknownOption(words.map((_, i) => written(i)).join(" "));
     if (after?.kind !== "next" || after.at >= words.length) return;
-    const script = words.slice(after.at).map(({ node }) => filledText(walker.source, node, scope)).join(" ");
     nested(
       walker,
-      script,
+      joinedScript(walker.source, words.slice(after.at), scope),
       "sh",
       {
         cwd: cwd2,
@@ -2932,6 +3030,30 @@ function runs(walker, stmt, words, cwd2, scope, filtered) {
       },
       filtered
     );
+  } else if (RUNNERS.has(name)) {
+    if (!words.slice(1).some(({ text: text2 }) => SHELL_MODE_WORD.test(text2))) return;
+    const script = runnerScript(
+      walker,
+      words,
+      texts,
+      RUNNERS.get(name),
+      cwd2,
+      scope
+    );
+    if (script.kind === "unwalked") walker.stop = script;
+    else if (script.kind === "script")
+      nested(
+        walker,
+        script.script,
+        "sh",
+        {
+          cwd: script.cwd,
+          environment: exportedEnvironment(scope),
+          machine: walker.machine,
+          repeated: false
+        },
+        filtered
+      );
   } else if (name === "docker") {
     const after = dockerCommand(texts, written);
     if (after?.kind === "unknown") {
@@ -2951,11 +3073,49 @@ function runs(walker, stmt, words, cwd2, scope, filtered) {
     }
     const shell2 = found.kind === "words" ? SHELL_LANGUAGES.get(found.words[0]?.text.split("/").at(-1) ?? "") : void 0;
     if (found.kind === "words" && shell2 !== void 0)
-      nestedShell(walker, stmt, found.words, shell2, elsewhere, scope, filtered);
-    else contained(walker, stmt, command3, scope, filtered);
+      nestedShell(
+        walker,
+        stmt,
+        found.words,
+        shell2,
+        elsewhere,
+        scope,
+        filtered,
+        stdin2
+      );
+    else contained(walker, stmt, command3, scope, filtered, stdin2);
   }
 }
-function contained(walker, stmt, words, scope, filtered) {
+function runnerScript(walker, words, texts, [options, subcommand, exec], cwd2, scope) {
+  const written = (i) => sourceOf(walker.source, words[i].node);
+  const command3 = () => words.map((_, i) => written(i)).join(" ");
+  let after = unwrap(options, texts, 1, written);
+  if (after?.kind === "unknown") return unknownOption(command3());
+  if (after?.kind !== "next") return { kind: "none" };
+  let folders = after.folders;
+  if (subcommand !== void 0 && exec !== void 0) {
+    if (texts[after.at]?.text !== subcommand) return { kind: "none" };
+    after = unwrap(exec, texts, after.at + 1, written);
+    if (after?.kind === "unknown") return unknownOption(command3());
+    if (after?.kind !== "next") return { kind: "none" };
+    folders = [...folders, ...after.folders];
+  }
+  const { shellMode, at } = after;
+  const start = moved(cwd2, folders);
+  if (shellMode.kind === "call")
+    return {
+      kind: "script",
+      script: shellMode.script ?? unknownText(command3()),
+      cwd: start
+    };
+  if (shellMode.kind === "off" || at >= words.length) return { kind: "none" };
+  return {
+    kind: "script",
+    script: joinedScript(walker.source, words.slice(at), scope),
+    cwd: start
+  };
+}
+function contained(walker, stmt, words, scope, filtered, stdin2) {
   const { depth, machine } = walker;
   walker.depth = depth + 1;
   walker.machine = "other";
@@ -2965,12 +3125,13 @@ function contained(walker, stmt, words, scope, filtered) {
     words,
     null,
     { ...inner(scope), exported: /* @__PURE__ */ new Set() },
-    filtered
+    filtered,
+    stdin2
   );
   walker.depth = depth;
   walker.machine = machine;
 }
-function started(walker, stmt, words, cwd2, scope, filtered) {
+function started(walker, stmt, words, cwd2, scope, filtered, stdin2) {
   const child = { ...inner(scope), cwd: cwd2 };
   const found = program(
     walker.source,
@@ -2986,8 +3147,22 @@ function started(walker, stmt, words, cwd2, scope, filtered) {
     return;
   }
   if (found.words.length === 0) return;
+  const expanded = expandedProgram(
+    walker,
+    words.slice(0, words.length - found.words.length).map(({ node }) => sourceOf(walker.source, node)),
+    found.words,
+    child
+  );
+  if (typeof expanded === "string") {
+    reread(walker, expanded, child, filtered);
+    return;
+  }
+  if (expanded !== null) {
+    walker.stop = expanded;
+    return;
+  }
   if (!visited(walker, stmt, found.words, found.cwd, child, filtered)) return;
-  runs(walker, stmt, found.words, found.cwd, child, filtered);
+  runs(walker, stmt, found.words, found.cwd, child, filtered, stdin2);
 }
 function changesFolder(walker, body, scope) {
   let changes = false;
@@ -3032,27 +3207,26 @@ function literalOutput(walker, stmt, scope) {
   return format !== void 0 && rest.length === 0 && !format.includes("%") ? unescapeAnsiC(format) : null;
 }
 function stdinScript(source, stmt) {
-  for (const redirect of stmt.redirs) {
-    if ((redirect.op === RedirOperator.Hdoc || redirect.op === RedirOperator.DashHdoc) && redirect.hdoc)
-      return heredocBody(source, redirect.hdoc);
-    if (redirect.op === RedirOperator.WordHdoc && redirect.word)
-      return scriptText(source, redirect.word);
-  }
+  const redirect = stdinRedirect(stmt);
+  if ((redirect?.op === RedirOperator.Hdoc || redirect?.op === RedirOperator.DashHdoc) && redirect.hdoc)
+    return heredocBody(source, redirect.hdoc);
+  if (redirect?.op === RedirOperator.WordHdoc && redirect.word)
+    return scriptText(source, redirect.word);
   return null;
 }
 function shellStdin(source, stmt, scope) {
-  for (const redirect of stmt.redirs) {
-    if ((redirect.op === RedirOperator.Hdoc || redirect.op === RedirOperator.DashHdoc) && redirect.hdoc) {
-      const body = heredocBody(source, redirect.hdoc);
-      const quoted = redirect.word?.parts.some(
-        (part) => part.type !== "Lit" || part.value.includes("\\")
-      );
-      return quoted ? body : heredocValue(source, redirect.hdoc, scope) ?? unknownText(body.trimEnd());
-    }
-    if (redirect.op === RedirOperator.WordHdoc && redirect.word)
-      return wordValue(source, redirect.word, scope) ?? unknownText(sourceOf(source, redirect.word));
+  const redirect = stdinRedirect(stmt);
+  if (redirect === void 0) return null;
+  if ((redirect.op === RedirOperator.Hdoc || redirect.op === RedirOperator.DashHdoc) && redirect.hdoc) {
+    const body = heredocBody(source, redirect.hdoc);
+    const quoted = redirect.word?.parts.some(
+      (part) => part.type !== "Lit" || part.value.includes("\\")
+    );
+    return quoted ? body : heredocValue(source, redirect.hdoc, scope) ?? unknownText(body.trimEnd());
   }
-  return null;
+  if (redirect.op === RedirOperator.WordHdoc && redirect.word)
+    return wordValue(source, redirect.word, scope) ?? unknownText(sourceOf(source, redirect.word));
+  return unknownText(sourceOf(source, redirect));
 }
 function heredocValue(source, word, scope) {
   let out = "";
@@ -3087,7 +3261,7 @@ function prefixWords(source, stmt, program2, scope) {
     }))
   ];
 }
-function nestedShell(walker, stmt, words, variant, place2, scope, filtered) {
+function nestedShell(walker, stmt, words, variant, place2, scope, filtered, stdin2) {
   let runsString = false;
   let readsStdin = false;
   let pipefail = false;
@@ -3127,11 +3301,11 @@ ${script2}` : script2,
     );
     return;
   }
-  if (operand !== void 0 && !readsStdin) return;
+  if (operand !== void 0 && !readsStdin || !stdin2) return;
   const script = shellStdin(walker.source, stmt, scope) ?? walker.piped.get(stmt) ?? null;
   if (script !== null) nested(walker, script, variant, place2, filtered);
 }
-var unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, HELP, TIME, timeout, WRAPPERS, XARGS, SSH, WATCH, FIND_RUNS, DOCKER_RUN, DOCKER_GLOBAL_FLAGS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, startScope, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, ARITHMETIC, unknownText, unknownOption, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, LOOP_WALKS, literalItem, ENV_VALUE_FLAGS, programWords, elsewhere, FOLDER_STACK, SHELL_VALUE_OPTIONS, LONG_OPTION;
+var unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, HELP, TIME, timeout, WRAPPERS, XARGS, SSH, WATCH, NPM_CONFIG, NPM_OPTIONS, NPM_EXEC, PNPM_EXEC, RUNNERS, SHELL_MODE_WORD, FIND_RUNS, DOCKER_RUN, DOCKER_GLOBAL_FLAGS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, startScope, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, ARITHMETIC, unknownText, unknownOption, unknownProgram, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, LOOP_WALKS, literalItem, ENV_VALUE_FLAGS, programWords, singleQuoted, GLOB, BRACE_EXPANSION, BLANKS, elsewhere, FOLDER_STACK, STDIN_REDIRECTS, stdinRedirect, SHELL_VALUE_OPTIONS, LONG_OPTION;
 var init_shell_lex = __esm({
   "shell-lex.ts"() {
     "use strict";
@@ -3157,7 +3331,9 @@ var init_shell_lex = __esm({
       path,
       folder: [],
       split: [],
-      none: []
+      none: [],
+      call: [],
+      shell: []
     });
     PRECOMMANDS = [
       ["command", { ...plain(false), flags: "p", none: ["-v", "-V"] }],
@@ -3335,6 +3511,93 @@ var init_shell_lex = __esm({
       longValues: ["--interval", "--equexit"],
       none: HELP
     };
+    NPM_CONFIG = {
+      flags: "sqd",
+      long: [
+        "--silent",
+        "--quiet",
+        "--prefer-offline",
+        "--prefer-online",
+        "--offline"
+      ],
+      longValues: ["--loglevel", "--registry", "--cache", "--userconfig"]
+    };
+    NPM_OPTIONS = {
+      flags: `y${NPM_CONFIG.flags}`,
+      long: [
+        "--yes",
+        "--no",
+        "--workspaces",
+        "--include-workspace-root",
+        ...NPM_CONFIG.long
+      ]
+    };
+    NPM_EXEC = {
+      ...plain(true),
+      ...NPM_OPTIONS,
+      values: "pwc",
+      longValues: ["--package", "--workspace", "--call", ...NPM_CONFIG.longValues],
+      call: ["-c", "--call"]
+    };
+    PNPM_EXEC = {
+      ...plain(true),
+      flags: "rc",
+      values: "F",
+      long: [
+        "--recursive",
+        "--parallel",
+        "--no-reporter-hide-prefix",
+        "--report-summary",
+        "--shell-mode"
+      ],
+      longValues: ["--resume-from", "--filter"],
+      shell: ["-c", "--shell-mode"]
+    };
+    RUNNERS = /* @__PURE__ */ new Map([
+      ["npx", [NPM_EXEC]],
+      [
+        "npm",
+        [
+          {
+            ...plain(true),
+            ...NPM_OPTIONS,
+            values: "w",
+            longValues: ["--workspace", ...NPM_CONFIG.longValues]
+          },
+          "exec",
+          NPM_EXEC
+        ]
+      ],
+      // pnpx is pnpm dlx (pnpm.io/cli/dlx).
+      [
+        "pnpx",
+        [
+          {
+            ...plain(true),
+            flags: "cs",
+            long: ["--shell-mode", "--silent"],
+            longValues: ["--package", "--allow-build"],
+            shell: ["-c", "--shell-mode"]
+          }
+        ]
+      ],
+      [
+        "pnpm",
+        [
+          {
+            ...plain(true),
+            flags: "rw",
+            values: "CF",
+            long: ["--recursive", "--workspace-root"],
+            longValues: ["--dir", "--filter"],
+            folder: ["-C", "--dir"]
+          },
+          "exec",
+          PNPM_EXEC
+        ]
+      ]
+    ]);
+    SHELL_MODE_WORD = /^-[A-Za-z]*c|^--(?:call|shell-mode)(?:=|$)/;
     FIND_RUNS = /* @__PURE__ */ new Map([
       ["-exec", "here"],
       ["-ok", "here"],
@@ -3553,6 +3816,11 @@ var init_shell_lex = __esm({
       reason: "unknown-option",
       script
     });
+    unknownProgram = (script) => ({
+      kind: "unwalked",
+      reason: "unknown-program",
+      script
+    });
     NESTED_DEPTH = 4;
     SHELL_LANGUAGES = /* @__PURE__ */ new Map([
       ["bash", "bash"],
@@ -3582,6 +3850,10 @@ var init_shell_lex = __esm({
     );
     ENV_VALUE_FLAGS = "CPS";
     programWords = (found) => found.kind === "words" ? found.words : [];
+    singleQuoted = (text2) => `'${text2.replaceAll("'", String.raw`'\''`)}'`;
+    GLOB = /[*?]|\[.*\]/;
+    BRACE_EXPANSION = /\{[^{}]*(?:,|\.\.)[^{}]*\}/;
+    BLANKS = /[ \t\n]+/;
     elsewhere = {
       cwd: null,
       environment: /* @__PURE__ */ new Map(),
@@ -3589,6 +3861,17 @@ var init_shell_lex = __esm({
       repeated: false
     };
     FOLDER_STACK = /* @__PURE__ */ new Set(["pushd", "popd"]);
+    STDIN_REDIRECTS = /* @__PURE__ */ new Set([
+      RedirOperator.RdrIn,
+      RedirOperator.RdrInOut,
+      RedirOperator.DplIn,
+      RedirOperator.Hdoc,
+      RedirOperator.DashHdoc,
+      RedirOperator.WordHdoc
+    ]);
+    stdinRedirect = (stmt) => stmt.redirs.findLast(
+      (redirect) => STDIN_REDIRECTS.has(redirect.op) && (redirect.n === null || redirect.n.value === "0")
+    );
     SHELL_VALUE_OPTIONS = /* @__PURE__ */ new Set(["--rcfile", "--init-file", "--emulate"]);
     LONG_OPTION = /^(?:--|\+-)[A-Za-z][\w-]*$/;
   }
@@ -4493,6 +4776,8 @@ function unwalked(walked2) {
       return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${walked2.script}; write the command out.`;
     case "unknown-option":
       return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${walked2.script}; drop the option or write the command out.`;
+    case "unknown-program":
+      return `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): ${walked2.script}; write the program name out.`;
   }
 }
 function shellTrap({
@@ -5846,8 +6131,9 @@ var REASONS = {
   "checkout-clone": "Every session shares one checkout, and AGENTS.md forbids a clone, worktree or other copy of it, by its folder or its URL: a copy proves the copy, not what ships. Build and test in the checkout; the pre-push Build proves an exact commit in a snapshot. Read an old file with `git show <rev>:<path>`.",
   "checkout-copy": "Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.",
   "unwalked-depth": "A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.",
-  "unwalked-unknown-text": "A function this command calls runs a script (an eval, or a shell's -c string or heredoc) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
-  "unwalked-unknown-option": "A function this command calls runs a wrapper (env, nice, sudo, timeout\u2026) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out."
+  "unwalked-unknown-text": "A function this command calls runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
+  "unwalked-unknown-option": "A function this command calls runs a wrapper (env, nice, sudo, timeout\u2026) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.",
+  "unwalked-unknown-program": "A function this command calls runs a program whose name brace expansion, a glob or a split by an IFS the command sets could change, so the guard cannot tell which program it is: it may be git. Write the program name out."
 };
 function block(command3, blocked) {
   const gitText = [
@@ -5911,7 +6197,8 @@ if (walked.kind === "unwalked") {
   const UNWALKED_WHY = {
     depth: "nested more than 4 shells deep",
     "unknown-text": "its text depends on a value the guard cannot know",
-    "unknown-option": "a wrapper option the guard does not know"
+    "unknown-option": "a wrapper option the guard does not know",
+    "unknown-program": "brace expansion, a glob or an IFS split could change its program name"
   };
   logError("walk", `unwalked script (${walked.reason}): ${walked.script}`);
   process.stderr.write(

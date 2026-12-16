@@ -1272,6 +1272,15 @@ void test.each(
       'docker run -q img git reset --hard',
     ],
     ['xargs -i', 'xargs -i git reset --hard {}'],
+    // #8726
+    ["a trap's action", "trap 'git reset --hard' EXIT"],
+    ['a known value split into the program word', 'x="git reset"; $x --hard'],
+    ['npx -c', "npx -c 'git reset --hard'"],
+    ['pnpm exec in shell mode', "pnpm exec -c 'git reset --hard'"],
+    [
+      'the last of two heredocs, which bash reads',
+      "bash <<'EOF' <<'END'\nls\nEOF\ngit reset --hard\nEND",
+    ],
   ] as const,
   ([shape, command]) =>
     test(`blocks the git behind ${shape}`, () => {
@@ -1302,6 +1311,33 @@ void test.each(
       'ssh -Z h git push',
       /cannot tell which command this runs/,
     ],
+    // #8726
+    ["a value ssh's command does not know", 'ssh h "git $x"', UNWALKED],
+    ["a value watch's command does not know", 'watch "git $x"', UNWALKED],
+    ['pnpx -c of a script it does not know', 'pnpx -c "git $x"', UNWALKED],
+    ['a program output piped into bash', 'curl https://x | bash', UNWALKED],
+    ['a file piped into sh -s', 'cat s.sh | sh -s', UNWALKED],
+    [
+      'an echo of an unknown value piped into bash',
+      'echo "git $x" | bash',
+      UNWALKED,
+    ],
+    [
+      'a printf of an unknown value piped into bash',
+      String.raw`printf '%s\n' "$x" | bash`,
+      UNWALKED,
+    ],
+    ['a trap action it does not know', 'trap "$x" EXIT', UNWALKED],
+    [
+      'a brace expansion in the program word',
+      '{git,reset,--hard}',
+      /cannot tell which program this runs/,
+    ],
+    [
+      'a glob in the program word',
+      '/usr/bin/gi? reset --hard',
+      /cannot tell which program this runs/,
+    ],
   ] as const,
   ([shape, command, reason]) =>
     test(`refuses ${shape}`, () => {
@@ -1321,6 +1357,16 @@ void test.each(
     ],
     ['arithmetic of literals in a -c string', 'bash -c "echo $((1+2)); ls"'],
     ["GNU nice's obsolete --N", 'nice --10 npm test'],
+    // #8726
+    [
+      'a literal heredoc that cat pipes into bash',
+      "cat <<'EOF' | bash\nls\nEOF",
+    ],
+    ['a literal echo piped into bash', 'echo ls | bash'],
+    ['an ssh command of literal words', 'ssh h ls'],
+    ['an ssh command that is one quoted script', 'ssh h "cd /x && ls"'],
+    ["a trap's action that runs no git", "trap 'rm -f /tmp/x' EXIT"],
+    ['watch of literal words', 'watch -n 5 npm test'],
   ] as const,
   ([shape, command]) =>
     test(`allows ${shape}`, () => {

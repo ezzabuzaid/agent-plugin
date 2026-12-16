@@ -1190,7 +1190,8 @@ type Reason =
   // the subcommand is that script.
   | 'unwalked-depth'
   | 'unwalked-unknown-text'
-  | 'unwalked-unknown-option';
+  | 'unwalked-unknown-option'
+  | 'unwalked-unknown-program';
 
 interface Blocked {
   subcommand: string;
@@ -1747,9 +1748,11 @@ const REASONS: Record<Reason, string> = {
   'unwalked-depth':
     'A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.',
   'unwalked-unknown-text':
-    "A function this command calls runs a script (an eval, or a shell's -c string or heredoc) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
+    "A function this command calls runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
   'unwalked-unknown-option':
     'A function this command calls runs a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
+  'unwalked-unknown-program':
+    'A function this command calls runs a program whose name brace expansion, a glob or a split by an IFS the command sets could change, so the guard cannot tell which program it is: it may be git. Write the program name out.',
 };
 
 function block(command: string, blocked: Blocked[]) {
@@ -1830,6 +1833,8 @@ if (walked.kind === 'unwalked') {
     depth: 'nested more than 4 shells deep',
     'unknown-text': 'its text depends on a value the guard cannot know',
     'unknown-option': 'a wrapper option the guard does not know',
+    'unknown-program':
+      'brace expansion, a glob or an IFS split could change its program name',
   };
   // shellTrap refuses a script the walk did not read, so the walk gets one only when
   // shell-traps.ts failed: the guard refuses what it cannot check.

@@ -1774,6 +1774,38 @@ void test.each(
       'nice --bogus git push',
       `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): nice --bogus git push; drop the option or write the command out.`,
     ],
+    // #8726: ssh, watch and a runner's shell mode, a shell's stdin, trap's action and the
+    // program word fail closed.
+    [
+      "a value ssh's command does not know",
+      'ssh h "git $x"',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "git $x"; write the command out.`,
+    ],
+    [
+      'npx -c of a script it does not know',
+      'npx -c "$x"',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): npx -c "$x"; write the command out.`,
+    ],
+    [
+      'a program output piped into bash',
+      'curl https://x | bash',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): curl https://x; write the command out.`,
+    ],
+    [
+      'a file fed to ssh with <',
+      'ssh h < s.sh',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): < s.sh; write the command out.`,
+    ],
+    [
+      'a trap action it does not know',
+      'trap "$x" EXIT',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "$x"; write the command out.`,
+    ],
+    [
+      'a brace expansion in the program word',
+      '{rm,-rf,/tmp/x}',
+      `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): {rm,-rf,/tmp/x}; write the program name out.`,
+    ],
   ] as const,
   ([shape, command, reason]) =>
     test(`refuses a script the walk does not read: ${shape}`, () => {
@@ -1797,6 +1829,16 @@ void test.each(
     ],
     ['a heredoc of data that is no shell', "cat <<'EOF'\necho $(\nEOF"],
     ['a quoted string that holds broken shell', `echo 'echo $(date'`],
+    // #8726: the common shapes of a script fed to a shell stay allowed.
+    [
+      'a literal heredoc that cat pipes into bash',
+      "cat <<'EOF' | bash\nls\nEOF",
+    ],
+    ['a literal echo piped into bash', 'echo ls | bash'],
+    ['an ssh command of literal words', 'ssh h ls'],
+    ['an ssh command that is one quoted script', 'ssh h "cd /x && ls"'],
+    ["a trap's action, walked as any command", "trap 'rm -f /tmp/x' EXIT"],
+    ['watch of literal words', 'watch -n 5 npm test'],
   ] as const,
   ([shape, command]) =>
     test(`reads ${shape}`, () => {

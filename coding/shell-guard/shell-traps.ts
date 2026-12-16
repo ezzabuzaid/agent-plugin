@@ -1758,6 +1758,8 @@ function unwalked(walked: UnwalkedScript): string {
       return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${walked.script}; write the command out.`;
     case 'unknown-option':
       return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${walked.script}; drop the option or write the command out.`;
+    case 'unknown-program':
+      return `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): ${walked.script}; write the program name out.`;
   }
 }
 
