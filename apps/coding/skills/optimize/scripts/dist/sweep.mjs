@@ -1,3 +1,4 @@
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   declareTables,
   defaultRng,
@@ -6,16 +7,16 @@ import {
   label,
   readMeta,
   writeMeta
-} from "./chunks/chunk-7FOIR4WT.mjs";
+} from "./chunks/chunk-A4EB3VJZ.mjs";
 import {
   ErrGroup,
   open
-} from "./chunks/chunk-3RKNRBAP.mjs";
+} from "./chunks/chunk-6LSHVSGL.mjs";
 import {
   H,
   et
-} from "./chunks/chunk-S3Z2F36T.mjs";
-import "./chunks/chunk-A6F2QY3V.mjs";
+} from "./chunks/chunk-TBPU2GFV.mjs";
+import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/sweep.ts
 import { hash as hash2 } from "node:crypto";
@@ -1026,9 +1027,13 @@ var Steps = class {
   values() {
     return Array.from({ length: Number(this.size) }, (_, step) => this.valueAt(step));
   }
+  /** The index of the step nearest to `value`, counted from `low`. */
+  index(value2) {
+    return Math.round((value2 - this.#low) / this.#width);
+  }
   /** The value of the step nearest to `value`. */
   nearest(value2) {
-    return this.valueAt(Math.round((value2 - this.#low) / this.#width));
+    return this.valueAt(this.index(value2));
   }
 };
 function inRange(range, value2) {
@@ -1301,6 +1306,9 @@ function clauseMatches(factor, clause, value2) {
   const canonical = canonicalValue(factor, value2);
   return typeof canonical === "number" && aboveLowerBounds(clause, canonical) && belowUpperBounds(clause, canonical);
 }
+function clauseHolds(factor, clause, value2) {
+  return clause !== void 0 && clauseMatches(factor, clause, value2) && clauseRefusal(factor, clause) === void 0;
+}
 function chosen(factors, values, into) {
   for (const [name, factor] of Object.entries(factors)) {
     into.set(name, factor);
@@ -1341,7 +1349,7 @@ function whyRefused(space, values) {
   const bans = space.bans;
   const ban = bans.find((candidate) => Object.entries(candidate.when).every(([name, clause]) => {
     const factor = factors.get(name);
-    return factor !== void 0 && clause !== void 0 && clauseMatches(factor, clause, entries.get(name)) && clauseRefusal(factor, clause) === void 0;
+    return factor !== void 0 && clauseHolds(factor, clause, entries.get(name));
   }));
   return ban === void 0 ? void 0 : `they match the ban "${ban.source}" on ${quoted(Object.keys(ban.when))}`;
 }
@@ -1628,6 +1636,9 @@ function split(factors, fix) {
   return result;
 }
 
+// node_modules/@zukhruf/search-space/dist/designs/full-factorial.js
+var fullFactorial = (counts) => counts.reduce((rows, count3) => rows.flatMap((row) => Array.from({ length: count3 }, (_, level) => [...row, level])), [[]]);
+
 // node_modules/@zukhruf/search-space/dist/designs/gsd.js
 var ReductionTooLargeError = class extends Error {
   name = "ReductionTooLargeError";
@@ -1696,7 +1707,6 @@ function partitionLevels(count3, parts, partition) {
 }
 
 // node_modules/@zukhruf/search-space/dist/designs/fractional.js
-var fullFactorial = (counts) => counts.reduce((rows, count3) => rows.flatMap((row) => Array.from({ length: count3 }, (_, level) => [...row, level])), [[]]);
 function subsetRows(counts, reduction) {
   const gridSize = counts.reduce((product2, count3) => product2 * count3, 1);
   if (counts.length < 2 || gridSize < reduction)
@@ -1792,15 +1802,7 @@ function grid(space) {
 }
 
 // node_modules/@zukhruf/search-space/dist/designs/response-surface.js
-function corners(k) {
-  let points = [[]];
-  for (let factor = 0; factor < k; factor++)
-    points = points.flatMap((point) => [
-      [...point, -1],
-      [...point, 1]
-    ]);
-  return points;
-}
+var corners = (k) => fullFactorial(new Array(k).fill(2)).map((row) => row.map((level) => level === 0 ? -1 : 1));
 var centre = (k) => new Array(k).fill(0);
 function faceCentered(k) {
   const faces = Array.from({ length: k }, (_, factor) => [-1, 1].map((code) => centre(k).with(factor, code))).flat();
@@ -1919,12 +1921,6 @@ function drawInto(space, n, random, choices, chosen2) {
     }
   }
 }
-function shuffle(items, random) {
-  for (let last = items.length - 1; last >= 1; last--) {
-    const [other] = random.integers(0, last + 1, 1);
-    [items[last], items[other]] = [items[other], items[last]];
-  }
-}
 function sample(space, n, random) {
   if (!Number.isInteger(n) || n < 1)
     throw new RangeError(`A sample holds a positive whole number of configurations, not ${n}.`);
@@ -1942,8 +1938,8 @@ function sample(space, n, random) {
   if (space.size.count > BigInt(LISTABLE))
     throw new SearchSpaceError(`${chosen2.size} of ${n} configurations after ${count(PATIENCE)} draws in a row added none; the grid of ${count(space.size.count)} is too large to list.${bans}`);
   const rest = [...grid(space)].filter((configuration) => !chosen2.has(configuration.id));
-  shuffle(rest, random);
-  return [...chosen2.values(), ...rest.slice(0, n - chosen2.size)];
+  const order2 = random.permutation(rest.length).slice(0, n - chosen2.size);
+  return [...chosen2.values(), ...order2.map((index) => rest[index])];
 }
 
 // node_modules/@zukhruf/search-space/dist/designs/runs.js
@@ -1951,12 +1947,6 @@ var wholeAtLeastOne = (name, value2) => {
   if (!Number.isInteger(value2) || value2 < 1)
     throw new RangeError(`${name} is a whole number of at least 1, not ${value2}.`);
 };
-function shuffle2(items, random) {
-  for (let last = items.length - 1; last >= 1; last--) {
-    const [other] = random.integers(0, last + 1, 1);
-    [items[last], items[other]] = [items[other], items[last]];
-  }
-}
 function runs(configurations, options) {
   const { randomize, replicates = 1, repeats = 1, blocks = ["all"] } = options;
   wholeAtLeastOne("replicates", replicates);
@@ -1967,9 +1957,7 @@ function runs(configurations, options) {
   const list = [];
   for (const block of blocks)
     for (let replicate = 0; replicate < replicates; replicate++) {
-      const standardOrders = configurations.map((_, index) => index);
-      if (randomize)
-        shuffle2(standardOrders, randomize);
+      const standardOrders = randomize ? randomize.permutation(configurations.length) : configurations.map((_, index) => index);
       for (const standardOrder of standardOrders)
         for (let repeat = 0; repeat < repeats; repeat++)
           list.push({
@@ -1983,6 +1971,9 @@ function runs(configurations, options) {
     }
   return list;
 }
+
+// node_modules/@zukhruf/search-space/dist/designs/screening.js
+var WALK = 2 ** 16;
 
 // node_modules/@zukhruf/shutdown/dist/shutdown.js
 import { convertProcessSignalToExitCode } from "node:util";

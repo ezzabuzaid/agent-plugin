@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
+
 // node_modules/covertable/dist/controller-k43DqhCo.js
 var et = class extends Error {
   constructor(t, e = []) {
@@ -786,7 +788,7 @@ var at = [
 async function St(n, t, e, s, i, o, a, c) {
   if (typeof SharedArrayBuffer > "u") return null;
   const r = globalThis, u = !(typeof r.Deno < "u") && typeof process < "u" && !!process.versions && (!!process.versions.node || !!process.versions.bun), l = [];
-  u && l.push(() => import("./optimize-parallel-node-B1mSwYfF-3V3QHX2M.mjs")), typeof r.Worker < "u" && l.push(() => import("./optimize-parallel-web-BiqxEfZr-CD7DNWNA.mjs"));
+  u && l.push(() => import("./optimize-parallel-node-B1mSwYfF-CI2WCDTZ.mjs")), typeof r.Worker < "u" && l.push(() => import("./optimize-parallel-web-BiqxEfZr-4AD5UPXG.mjs"));
   for (const f of l)
     try {
       return await (await f()).runCooperative(n, t, e, s, i, o, a, c);

@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
+
 // node_modules/@zukhruf/random/dist/seed/seed-sequence.js
 var MASK32 = 0xffffffffn;
 var POOL_SIZE = 4;

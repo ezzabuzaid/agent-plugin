@@ -1,3 +1,5 @@
+import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
+
 // node_modules/@zukhruf/async/dist/latch.js
 var Latch = class {
   /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
