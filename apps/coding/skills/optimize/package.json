@@ -12,10 +12,10 @@
     "@zukhruf/fs": "0.8.603",
     "@zukhruf/process": "0.8.603",
     "@zukhruf/random": "0.8.603",
-    "@zukhruf/search-space": "0.8.603",
+    "@zukhruf/search-space": "0.8.604",
     "@zukhruf/shutdown": "0.8.603",
     "@zukhruf/sqlite-open": "0.8.603",
-    "@zukhruf/statistics": "0.8.603"
+    "@zukhruf/statistics": "0.8.604"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
