@@ -22,7 +22,7 @@
         "env": { "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1" },
         "commands": [
           "rm -rf coding/.claude-plugin/types coding/tsconfig.json",
-          "claude --plugin-dir coding -p 'Reply with OK.' --model claude-sonnet-5-5 --max-turns 1 --tools '' --strict-mcp-config --setting-sources '' --no-session-persistence --disable-slash-commands",
+          "claude --plugin-dir coding -p 'Reply with OK.' --model claude-sonnet-5-5 --max-turns 1 --tools '' --strict-mcp-config --setting-sources user --no-session-persistence --disable-slash-commands",
           "test -f coding/.claude-plugin/types/claude-code/index.d.ts && test -f coding/tsconfig.json || { echo 'coding-mods:types: the session wrote no coding/.claude-plugin/types/claude-code/index.d.ts or coding/tsconfig.json' >&2; exit 1; }"
         ]
       }
