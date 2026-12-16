@@ -259,7 +259,9 @@ export class TaskSearch {
 
   #open(): DatabaseSync {
     try {
-      return open(this.#path, { readOnly: true });
+      // SqliteKeywordIndex loads @zukhruf/retrieval's native scoring into this
+      // connection, so it must allow extensions.
+      return open(this.#path, { readOnly: true, allowExtension: true });
     } catch (error) {
       if (error instanceof MissingError) {
         throw new SearchIndexMissingError(this.#path, { cause: error });
