@@ -26,7 +26,7 @@ The same knowledge: on macOS Claude Code's login is the Keychain item of service
 
 agent-backlog `packages/search/src/search-retrievers.ts`, `tools/google-tasks/src/search/task-search.ts` and agent-backlog's eval root `apps/eval` (made in retrieval-eval 8395a51, in agent-backlog since its 8eee3fe, #8172), whose copy is spelled out in each system file of `apps/eval/src/systems/` that searches by meaning (`grep -l QUERY_INSTRUCTION apps/eval/src/systems/*.ts` in agent-backlog lists them).
 
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger is met; Ezz chose not to extract now (2026-12-10).
+The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger is met; Ezz chose not to extract now (2026-12-10). Since agent-backlog 99bd5ee (2026-12-16, #8242, which closed #5733), agent-backlog's two copies put the instruction with @zukhruf/model-middleware's `embeddingInstructionMiddleware`, no longer a hand-written `transformParams`; this repo's `task-search.ts` moves onto it with #8243.
 
 ## M4: the stand-in for the embedding model
 
