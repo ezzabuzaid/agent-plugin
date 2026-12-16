@@ -77,8 +77,11 @@ async function start(): Promise<void> {
 async function ensure(): Promise<void> {
   const deadline = Date.now() + WAIT_MS;
   let told = false;
-  while (!(await used())) {
+  for (;;) {
+    // Installers before the set: a staging folder goes only when its install renames it
+    // to the set or fails, so no installer and no set after it means none finished.
     const running = await installers();
+    if (await used()) break;
     if (running.length === 0) {
       await install();
       continue;
