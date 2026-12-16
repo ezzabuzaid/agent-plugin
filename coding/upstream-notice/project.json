@@ -1,7 +1,0 @@
-{
-  "name": "upstream-notice",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/upstream-notice",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

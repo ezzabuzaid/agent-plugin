@@ -10,10 +10,15 @@
   "plugins": [
     {
       "name": "coding",
-      "description": "Progressive Guardrails output style, the write-test skill and its four test agents, the remove-code skill, the guardrail skill, the node-native skill, the lib-creator skill, the update-docs skill and its three docs agents, the automations skill, the house-rules skill, the rollover skill with its mod, and the hooks ezzs-way-of-coding, shell-guard, compile-guard, upstream-notice and format-on-write.",
-      "source": "./coding",
-      "version": "1.8.48",
+      "description": "Progressive Guardrails output style, the write-test skill and its four test agents, the remove-code skill, the guardrail skill, the node-native skill, the lib-creator skill, the update-docs skill and its three docs agents, the house-rules skill, the rollover skill with its mod, the researcher, reviewer and implementer agents, and the hooks shell-guard, compile-guard, upstream-notice and format-on-write.",
+      "source": "./apps/coding",
       "category": "development"
+    },
+    {
+      "name": "personal",
+      "description": "Ezz's own setup: the ezzs-way-of-coding hook and the automations skill.",
+      "source": "./apps/personal",
+      "category": "productivity"
     },
     {
       "name": "backlog-tickets",

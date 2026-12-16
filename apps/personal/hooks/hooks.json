@@ -1,0 +1,139 @@
+{
+  "description": "Ezz's coding reminders and guards: hooks/ezzs-way-of-coding/bundle/hook.mjs runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop.",
+  "hooks": {
+    "Setup": [
+      {
+        "matcher": "init|maintenance",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
+            "timeout": 5,
+            "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      }
+    ]
+  }
+}

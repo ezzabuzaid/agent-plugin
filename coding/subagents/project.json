@@ -1,8 +1,0 @@
-{
-  "name": "coding-subagents",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/subagents/src",
-  "projectType": "application",
-  "tags": ["scope:tools"],
-  "implicitDependencies": ["coding-bundle"]
-}

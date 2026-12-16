@@ -1,7 +1,0 @@
-{
-  "name": "format-on-write",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/format-on-write",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

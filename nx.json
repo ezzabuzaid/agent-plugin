@@ -49,9 +49,9 @@
     {
       "plugin": "@agent-plugin/nx-plugin",
       "options": {
-        "portable": ["coding/skills/house-rules"]
+        "portable": ["apps/coding/skills/house-rules"]
       },
-      "exclude": ["coding/evals/**", "**/fixtures/**", "**/__fixtures__/**"]
+      "exclude": ["evals/**", "**/fixtures/**", "**/__fixtures__/**"]
     }
   ],
   "targetDefaults": {

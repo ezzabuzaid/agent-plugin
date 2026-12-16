@@ -1,8 +1,0 @@
-{
-  "name": "compile-guard",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/compile-guard",
-  "projectType": "application",
-  "tags": ["scope:tools"],
-  "implicitDependencies": ["coding-bundle"]
-}

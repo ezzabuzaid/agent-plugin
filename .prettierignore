@@ -8,38 +8,48 @@ package-lock.json
 .sdk-it
 
 # Plugin content (skills, agents, plain-file hooks) that the standard's format check does not cover yet; each project folder under it is allowed back in (#6873).
-coding/*
-!coding/compile-guard/
-!coding/ezzs-way-of-coding/
-!coding/format-on-write/
-!coding/mods/
-!coding/shell-guard/
-!coding/upstream-notice/
+apps/coding/*
+!apps/coding/hooks/
+apps/coding/hooks/*
+!apps/coding/hooks/compile-guard/
+!apps/coding/hooks/format-on-write/
+!apps/coding/hooks/shell-guard/
+!apps/coding/hooks/subagents/
+!apps/coding/hooks/upstream-notice/
 # The committed bundles that each hook's build.ts makes of its source (#7099).
-coding/compile-guard/bundle/
-coding/ezzs-way-of-coding/bundle/
-coding/shell-guard/bundle/
-!coding/subagents/
-# The committed bundle that coding/subagents/build.ts makes of src/hook.ts, src/researcher/check-report.ts and src/reviewer/check-report.ts.
-coding/subagents/bundle/
-!coding/skills/
-coding/skills/*
-!coding/skills/automations/
-coding/skills/automations/*
-!coding/skills/automations/scripts/
-!coding/skills/node-native/
+apps/coding/hooks/compile-guard/bundle/
+apps/coding/hooks/shell-guard/bundle/
+# The committed bundle that apps/coding/hooks/subagents/build.ts makes of src/hook.ts and each agent's src/<agent>/check-report.ts.
+apps/coding/hooks/subagents/bundle/
+!apps/coding/mods/
+!apps/coding/skills/
+apps/coding/skills/*
+!apps/coding/skills/node-native/
 # The committed bundle that node-native's build.ts makes of scripts/src/probe.mjs.
-coding/skills/node-native/scripts/dist/
+apps/coding/skills/node-native/scripts/dist/
 # Catalog entries: a test matches each idiom seed against its idiom()'s source text, so a reformat changes what an entry claims (its eslint config ignores them too).
-coding/skills/node-native/catalog/
+apps/coding/skills/node-native/catalog/
 # The surface snapshot that surface.mjs --write lays out itself.
-coding/skills/node-native/surface.json
-!coding/skills/update-docs/
-coding/skills/update-docs/*
-!coding/skills/update-docs/scripts/
-!coding/skills/write-test/
+apps/coding/skills/node-native/surface.json
+!apps/coding/skills/update-docs/
+apps/coding/skills/update-docs/*
+!apps/coding/skills/update-docs/scripts/
+!apps/coding/skills/write-test/
 # The committed bundle that write-test's build.mjs makes of scripts/src/mutate.mjs.
-coding/skills/write-test/scripts/mutate.mjs
+apps/coding/skills/write-test/scripts/mutate.mjs
+apps/personal/*
+!apps/personal/hooks/
+apps/personal/hooks/*
+!apps/personal/hooks/ezzs-way-of-coding/
+apps/personal/hooks/ezzs-way-of-coding/bundle/
+!apps/personal/skills/
+apps/personal/skills/*
+!apps/personal/skills/automations/
+apps/personal/skills/automations/*
+!apps/personal/skills/automations/scripts/
+# The repo-only skills and the plugin evals, unformatted as they were inside the plugin folder.
+.claude/skills/
+evals/
 hooks/*
 !hooks/context-meter-statusline/
 !hooks/push-guard/

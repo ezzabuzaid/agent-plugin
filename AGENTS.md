@@ -1,6 +1,6 @@
 # Agents
 
-Nx monorepo on npm workspaces. The `coding` Claude Code plugin is in `coding/`, git hooks in `hooks/`, standalone skills in `skills/` and CLIs in `tools/`; README.md ("The hub of agent tools") says how each one reaches a session.
+Nx monorepo on npm workspaces. Runnable products (the two Claude Code plugins) are in `apps/`, shared libraries in `packages/`, repo tools in `tools/`.
 
 ## Commands
 

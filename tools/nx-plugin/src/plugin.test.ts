@@ -241,3 +241,28 @@ test('the portable scan of a skill reads its own files, not those of a project n
     });
   }
 });
+
+test('the project of a marketplace folder gets marketplace:check, its inputs each local plugin folder', async () => {
+  // Arrange
+  await using probe = await workspace({
+    'packages/market/package.json': JSON.stringify({ name: 'market' }),
+    'packages/market/.claude-plugin/marketplace.json': JSON.stringify({
+      plugins: [
+        { name: 'p', source: './plugins/p' },
+        { name: 'r', source: { source: 'github', repo: 'o/r' } },
+      ],
+    }),
+  });
+
+  // Act
+  const project = await probe.project('market');
+
+  // Assert
+  assert.partialDeepStrictEqual(project.targets['marketplace:check'], {
+    options: { cwd: 'packages/market' },
+    inputs: [
+      '{workspaceRoot}/packages/market/.claude-plugin/marketplace.json',
+      '{workspaceRoot}/packages/market/plugins/p/**/*',
+    ],
+  });
+});

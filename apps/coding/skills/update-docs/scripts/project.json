@@ -1,0 +1,8 @@
+{
+  "name": "update-docs",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/coding/skills/update-docs/scripts",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
+}

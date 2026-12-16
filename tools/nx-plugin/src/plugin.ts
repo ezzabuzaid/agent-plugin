@@ -8,6 +8,7 @@ import {
 } from '@nx/devkit';
 
 import { frontmatter } from './frontmatter.ts';
+import { localPlugins } from './marketplace.ts';
 import { projectRootFiles } from './project-roots.ts';
 
 export interface SkillOptions {
@@ -22,16 +23,22 @@ const checkScript = join(
   import.meta.dirname,
   `check-skill${extname(import.meta.filename)}`,
 );
+const marketplaceScript = join(
+  import.meta.dirname,
+  `check-marketplace${extname(import.meta.filename)}`,
+);
 
 /**
  * Makes each folder with a SKILL.md a project (ADR 0001) with a cached
  * `skill:check` target. A folder that already is a project gets the target
  * only. Any other skill is named `<name>-skill`, from the `name` of its
- * frontmatter (the folder name when it has none).
+ * frontmatter (the folder name when it has none). The project of a folder with
+ * a `.claude-plugin/marketplace.json` gets a cached `marketplace:check`
+ * target, which checks the paths that its local plugins fill in.
  */
 export const createNodes: CreateNodes<SkillOptions> = [
-  '{SKILL.md,**/SKILL.md,package.json,**/package.json,project.json,**/project.json}',
-  (files, options, context) => {
+  '{SKILL.md,**/SKILL.md,package.json,**/package.json,project.json,**/project.json,.claude-plugin/marketplace.json,**/.claude-plugin/marketplace.json}',
+  async (files, options, context) => {
     const roots = new Set(
       projectRootFiles(
         files.filter((file) =>
@@ -42,7 +49,22 @@ export const createNodes: CreateNodes<SkillOptions> = [
     );
     const skills = files.filter((file) => basename(file) === 'SKILL.md');
     const allRoots = [...roots, ...skills.map((file) => dirname(file))];
-    return createNodesFromFiles(
+    const marketplaces = await createNodesFromFiles(
+      (file) => {
+        const root = dirname(dirname(file));
+        return {
+          projects: {
+            [root]: {
+              targets: marketplaceTargets(context.workspaceRoot, root),
+            },
+          },
+        };
+      },
+      files.filter((file) => basename(file) === 'marketplace.json'),
+      options,
+      context,
+    );
+    const skillNodes = await createNodesFromFiles(
       (file, pluginOptions) => {
         const root = dirname(file);
         return {
@@ -67,8 +89,38 @@ export const createNodes: CreateNodes<SkillOptions> = [
       options,
       context,
     );
+    return [...marketplaces, ...skillNodes];
   },
 ];
+
+/**
+ * The plugin folders are not projects (Claude Code writes a tsconfig.json in a
+ * plugin it loads from its folder, which would make one a TypeScript project),
+ * and Nx gives their hooks and skills to the projects nested in them, so the
+ * cache inputs name each local plugin folder from the workspace root.
+ */
+function marketplaceTargets(
+  workspaceRoot: string,
+  root: string,
+): Record<string, TargetConfiguration> {
+  const script = relative(join(workspaceRoot, root), marketplaceScript);
+  const source = relative(workspaceRoot, dirname(marketplaceScript));
+  const manifest = join(root, '.claude-plugin', 'marketplace.json');
+  return {
+    'marketplace:check': {
+      executor: 'nx:run-commands',
+      options: { command: `node "${script}"`, cwd: '{projectRoot}' },
+      cache: true,
+      inputs: [
+        `{workspaceRoot}/${manifest}`,
+        ...localPlugins(
+          readFileSync(join(workspaceRoot, manifest), 'utf8'),
+        ).map((folder) => `{workspaceRoot}/${join(root, folder)}/**/*`),
+        ...(source.startsWith('..') ? [] : [`{workspaceRoot}/${source}/*.ts`]),
+      ],
+    },
+  };
+}
 
 function declaredName(workspaceRoot: string, root: string) {
   const read = frontmatter(

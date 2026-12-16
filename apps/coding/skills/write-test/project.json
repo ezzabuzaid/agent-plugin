@@ -1,0 +1,8 @@
+{
+  "name": "write-test-skill",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/coding/skills/write-test/scripts",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
+}

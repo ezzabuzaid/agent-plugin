@@ -1,0 +1,8 @@
+{
+  "name": "automations",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/personal/skills/automations/scripts",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
+}

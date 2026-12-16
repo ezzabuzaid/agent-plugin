@@ -25,10 +25,10 @@
       "path": "./hooks/push-guard"
     },
     {
-      "path": "./coding/upstream-notice"
+      "path": "./apps/coding/hooks/upstream-notice"
     },
     {
-      "path": "./coding/format-on-write"
+      "path": "./apps/coding/hooks/format-on-write"
     },
     {
       "path": "./skills/housekeeping"
@@ -40,31 +40,31 @@
       "path": "./skills/optimize"
     },
     {
-      "path": "./coding/shell-guard"
+      "path": "./apps/coding/hooks/shell-guard"
     },
     {
-      "path": "./coding/compile-guard"
+      "path": "./apps/coding/hooks/compile-guard"
     },
     {
-      "path": "./coding/ezzs-way-of-coding"
+      "path": "./apps/personal/hooks/ezzs-way-of-coding"
     },
     {
-      "path": "./coding/skills/automations/scripts"
+      "path": "./apps/personal/skills/automations/scripts"
     },
     {
-      "path": "./coding/skills/update-docs/scripts"
+      "path": "./apps/coding/skills/update-docs/scripts"
     },
     {
-      "path": "./coding/skills/write-test"
+      "path": "./apps/coding/skills/write-test"
     },
     {
-      "path": "./coding/skills/node-native"
+      "path": "./apps/coding/skills/node-native"
     },
     {
       "path": "./tools/coding-bundle"
     },
     {
-      "path": "./coding/subagents"
+      "path": "./apps/coding/hooks/subagents"
     },
     {
       "path": "./tools/nx-plugin"
@@ -76,7 +76,7 @@
       "path": "./hooks/context-meter-statusline"
     },
     {
-      "path": "./coding/mods"
+      "path": "./apps/coding/mods"
     }
   ]
 }

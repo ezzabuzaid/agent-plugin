@@ -1,0 +1,8 @@
+{
+  "name": "personal",
+  "description": "Ezz's own setup: the ezzs-way-of-coding hook (his coding reminders and guards on every hook event) and the automations skill (Claude Code prompts that run headless on a schedule on his Mac, through launchd and claude -p).",
+  "author": {
+    "name": "ezzabuzaid",
+    "email": "ezzabuzaid@gmail.com"
+  }
+}
