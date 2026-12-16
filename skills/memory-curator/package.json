@@ -11,10 +11,10 @@
     "@eltjs/elt-sqlite": "0.13.43",
     "@eltjs/vectorizer": "0.13.43",
     "@huggingface/transformers": "4.3.2",
-    "@zukhruf/async": "0.8.576",
-    "@zukhruf/retrieval": "0.8.576",
-    "@zukhruf/single-flight": "0.8.576",
-    "@zukhruf/sqlite-open": "0.8.576",
+    "@zukhruf/async": "0.8.578",
+    "@zukhruf/retrieval": "0.8.578",
+    "@zukhruf/single-flight": "0.8.578",
+    "@zukhruf/sqlite-open": "0.8.578",
     "ai": "7.1.1",
     "cac": "7.1.1",
     "zod": "^4.6.7"
@@ -22,12 +22,12 @@
   "devDependencies": {
     "@types/mdast": "4.0.4",
     "@types/node": "^26.6.11",
-    "@zukhruf/evals": "0.8.576",
-    "@zukhruf/fs": "^0.8.576",
-    "@zukhruf/parameterized-test": "0.8.576",
-    "@zukhruf/random": "0.8.576",
-    "@zukhruf/search-space": "0.8.576",
-    "@zukhruf/statistics": "0.8.576",
+    "@zukhruf/evals": "0.8.578",
+    "@zukhruf/fs": "^0.8.578",
+    "@zukhruf/parameterized-test": "0.8.578",
+    "@zukhruf/random": "0.8.578",
+    "@zukhruf/search-space": "0.8.578",
+    "@zukhruf/statistics": "0.8.578",
     "mdast-util-gfm-table": "2.0.1",
     "mdast-util-to-markdown": "2.2.6"
   }
