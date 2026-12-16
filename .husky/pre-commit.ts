@@ -52,6 +52,31 @@ await preCommit([
     run: ['optimize:build'],
     stage: ['apps/coding/skills/optimize/scripts/dist/**'],
   }),
+  new Codegen({
+    when: ['compile-guard'],
+    run: ['compile-guard:build'],
+    stage: ['apps/coding/hooks/compile-guard/bundle/**'],
+  }),
+  new Codegen({
+    when: ['shell-guard'],
+    run: ['shell-guard:build'],
+    stage: ['apps/coding/hooks/shell-guard/bundle/**'],
+  }),
+  new Codegen({
+    when: ['coding-subagents'],
+    run: ['coding-subagents:build'],
+    stage: ['apps/coding/hooks/subagents/bundle/**'],
+  }),
+  new Codegen({
+    when: ['node-native-skill'],
+    run: ['node-native-skill:build'],
+    stage: ['apps/coding/skills/node-native/scripts/dist/**'],
+  }),
+  new Codegen({
+    when: ['ezzs-way-of-coding'],
+    run: ['ezzs-way-of-coding:build'],
+    stage: ['apps/personal/hooks/ezzs-way-of-coding/bundle/**'],
+  }),
   new Format(),
   new NoNumericPins(),
   new NpmrcPolicy(),
