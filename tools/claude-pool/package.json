@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/net": "^0.8.579",
+    "@zukhruf/net": "^0.8.580",
     "@zukhruf/testing": "^0.8.580"
   }
 }
