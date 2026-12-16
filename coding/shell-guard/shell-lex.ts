@@ -195,9 +195,9 @@ function unwrap(
       value = valueOf(word.includes('=') ? option.length + 1 : word.length);
     } else {
       if (!/^-./.test(word)) break;
-      const k = [...word].findIndex(
-        (letter, i) => i > 0 && !wrapper.flags.includes(letter),
-      );
+      const k = word
+        .split('')
+        .findIndex((letter, i) => i > 0 && !wrapper.flags.includes(letter));
       if (k === -1) continue;
       if (!wrapper.values.includes(word[k]!)) return null;
       option = `-${word[k]}`;
@@ -714,8 +714,21 @@ export interface Script {
   cwd: string | null;
 }
 
+// A script the walk stops at instead of reading it, so a guard can refuse what it did not
+// check: `unknown-text`, an eval whose text depends on a value the walk does not know;
+// `depth`, a script nested past NESTED_DEPTH. `script` is that text as the command
+// spells it, or as far as the walk knows it.
+export interface UnwalkedScript {
+  kind: 'unwalked';
+  reason: 'depth' | 'unknown-text';
+  script: string;
+}
+
 export type Walk<T> =
-  { kind: 'stopped'; value: T } | { kind: 'finished' } | UnreadableCommand;
+  | { kind: 'stopped'; value: T }
+  | { kind: 'finished' }
+  | UnreadableCommand
+  | UnwalkedScript;
 
 interface Walker<T> {
   source: Buffer;
@@ -739,8 +752,9 @@ interface Walker<T> {
   substitution: Substitution | null;
 }
 
-// A nested shell runs a script that may start a shell again; past this depth the walk stops,
-// as it stops past as many scripts that eval, an alias or env -S makes, one in another.
+// A nested shell runs a script that may start a shell again; past this depth the walk stops
+// with an UnwalkedScript, as it does past as many scripts that eval, an alias or env -S
+// makes, one in another: a guard cannot pass what it did not read.
 const NESTED_DEPTH = 4;
 // fish is read as bash: a fish script that mvdan/sh cannot parse is refused as unreadable.
 const SHELL_LANGUAGES = new Map<string, ShellVariant>([
@@ -759,10 +773,10 @@ const SHELL_LANGUAGES = new Map<string, ShellVariant>([
 // here-string fed to a shell, function bodies (as written: a body runs when called), the
 // commands that find -exec, xargs, ssh and docker run|exec start (see runs), and the text
 // that eval, an alias, an array or env -S makes into a command.
-// The walk stops at the first call `visit` returns a value for. `onScript` gets each
-// script as it is parsed, before its calls: the agent's command first, then each nested
-// script in the order the walk reaches it, one with no call too. A $( ) is part of the
-// script around it.
+// The walk stops at the first call `visit` returns a value for, or at the first script it
+// cannot read (see UnwalkedScript). `onScript` gets each script as it is parsed, before
+// its calls: the agent's command first, then each nested script in the order the walk
+// reaches it, one with no call too. A $( ) is part of the script around it.
 export function walkCommands<T>(
   command: string,
   variant: ShellVariant,
@@ -1315,6 +1329,15 @@ function call<T>(
       .map(({ node }) => wordValue(walker.source, node, scope));
     if (values.every((value) => value !== null))
       reread(walker, values.join(' '), scope, filtered);
+    else
+      walker.stop = {
+        kind: 'unwalked',
+        reason: 'unknown-text',
+        script: builtin
+          .slice(1)
+          .map(({ node }) => sourceOf(walker.source, node))
+          .join(' '),
+      };
     return;
   }
   runs(walker, stmt, found.words, found.cwd, scope, filtered);
@@ -1409,7 +1432,10 @@ function reread<T>(
   scope: Scope,
   filtered: boolean,
 ): void {
-  if (walker.rereads >= NESTED_DEPTH) return;
+  if (walker.rereads >= NESTED_DEPTH) {
+    walker.stop = { kind: 'unwalked', reason: 'depth', script };
+    return;
+  }
   const result = walkScript(script, walker.variant, scope, {
     visit: walker.visit,
     onScript: walker.onScript,
@@ -1430,7 +1456,10 @@ function nested<T>(
   place: Place,
   filtered: boolean,
 ): void {
-  if (walker.depth >= NESTED_DEPTH) return;
+  if (walker.depth >= NESTED_DEPTH) {
+    walker.stop = { kind: 'unwalked', reason: 'depth', script };
+    return;
+  }
   const result = walkScript(
     script,
     variant,

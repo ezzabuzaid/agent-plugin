@@ -1225,6 +1225,27 @@ function assertDenied(command: string, reason: RegExp) {
   assert.match(output.hookSpecificOutput.permissionDecisionReason, reason);
 }
 
+// #8665: a script the walk does not read may run any git, so the hook refuses it.
+const UNWALKED = /cannot read a script this command runs/;
+const NESTED_PUSH = Array.from({ length: 5 }).reduce<string>(
+  (script) => `bash -c '${script.replaceAll("'", String.raw`'\''`)}'`,
+  'git push',
+);
+void test.each(
+  [
+    ['a git push nested 5 shells deep', NESTED_PUSH],
+    ['an eval of a variable', 'eval "$x"'],
+    [
+      'a called function that evals its argument',
+      `f() { eval "$1"; }; f 'git push'`,
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`refuses ${shape}`, () => {
+      assertDenied(command, UNWALKED);
+    }),
+);
+
 test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', () => {
   assertDeniedInZsh('npx nx run $p:lint', /zsh/);
   assertDeniedInZsh(

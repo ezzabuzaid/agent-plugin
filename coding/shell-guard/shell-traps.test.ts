@@ -1729,6 +1729,37 @@ void test.each(
     }),
 );
 
+// #8665: a script the walk does not read may run anything, so no check could pass it.
+void test.each(
+  [
+    [
+      'an eval of a variable',
+      'eval "$x"',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "$x"; write the command out.`,
+    ],
+    [
+      'a git push nested 5 shells deep',
+      Array.from({ length: 5 }).reduce<string>(
+        (script) => `bash -c ${singleQuoted(script)}`,
+        'git push',
+      ),
+      `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): git push; write the command out.`,
+    ],
+  ] as const,
+  ([shape, command, reason]) =>
+    test(`refuses a script the walk does not read: ${shape}`, () => {
+      assert.equal(
+        shellTrap({
+          command,
+          tool: 'Bash',
+          cwd: process.cwd(),
+          dialect: 'bash',
+        }),
+        reason,
+      );
+    }),
+);
+
 void test.each(
   [
     [

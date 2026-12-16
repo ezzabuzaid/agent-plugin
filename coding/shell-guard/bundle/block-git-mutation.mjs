@@ -2111,9 +2111,7 @@ function unwrap(wrapper, words, from, source) {
       value = valueOf(word.includes("=") ? option.length + 1 : word.length);
     } else {
       if (!/^-./.test(word)) break;
-      const k = [...word].findIndex(
-        (letter, i) => i > 0 && !wrapper.flags.includes(letter)
-      );
+      const k = word.split("").findIndex((letter, i) => i > 0 && !wrapper.flags.includes(letter));
       if (k === -1) continue;
       if (!wrapper.values.includes(word[k])) return null;
       option = `-${word[k]}`;
@@ -2615,6 +2613,12 @@ function call(walker, stmt, args, scope, filtered) {
     const values2 = builtin.slice(builtin[1]?.text === "--" ? 2 : 1).map(({ node }) => wordValue(walker.source, node, scope));
     if (values2.every((value) => value !== null))
       reread(walker, values2.join(" "), scope, filtered);
+    else
+      walker.stop = {
+        kind: "unwalked",
+        reason: "unknown-text",
+        script: builtin.slice(1).map(({ node }) => sourceOf(walker.source, node)).join(" ")
+      };
     return;
   }
   runs(walker, stmt, found.words, found.cwd, scope, filtered);
@@ -2667,7 +2671,10 @@ function respell(source, args, scope) {
   return [...elements.map(quote), ...words].join(" ");
 }
 function reread(walker, script, scope, filtered) {
-  if (walker.rereads >= NESTED_DEPTH) return;
+  if (walker.rereads >= NESTED_DEPTH) {
+    walker.stop = { kind: "unwalked", reason: "depth", script };
+    return;
+  }
   const result = walkScript(script, walker.variant, scope, {
     visit: walker.visit,
     onScript: walker.onScript,
@@ -2680,7 +2687,10 @@ function reread(walker, script, scope, filtered) {
   if (result.kind !== "finished") walker.stop = result;
 }
 function nested(walker, script, variant, place2, filtered) {
-  if (walker.depth >= NESTED_DEPTH) return;
+  if (walker.depth >= NESTED_DEPTH) {
+    walker.stop = { kind: "unwalked", reason: "depth", script };
+    return;
+  }
   const result = walkScript(
     script,
     variant,
@@ -4085,6 +4095,10 @@ function unreadable(walked2, dialect) {
     return `${start}: it is zsh syntax, but bash runs it.`;
   return `${start} (${walked2.message}); split it or quote it.`;
 }
+function unwalked(walked2) {
+  const why = walked2.reason === "depth" ? "it is nested more than 4 shells deep" : "its text depends on a value the guard cannot know";
+  return `Blocked: the shell guard cannot read a script this command runs (${why}): ${walked2.script}; write the command out.`;
+}
 function shellTrap({
   command: command3,
   tool,
@@ -4104,6 +4118,7 @@ function shellTrap({
     (script) => scripts.push(script)
   );
   if (walked2.kind === "unreadable") return unreadable(walked2, dialect);
+  if (walked2.kind === "unwalked") return unwalked(walked2);
   if (walked2.kind === "stopped") return walked2.value;
   for (const script of scripts) {
     const reason = trap(script);
@@ -4676,9 +4691,7 @@ function namedPaths(args, valueOptions) {
     }
     if (/^-[A-Za-z]+$/.test(token)) {
       const letters = token.slice(1);
-      const valueAt = [...letters].findIndex(
-        (letter) => valueOptions.has(`-${letter}`)
-      );
+      const valueAt = letters.split("").findIndex((letter) => valueOptions.has(`-${letter}`));
       if (valueAt === letters.length - 1) i += 1;
       continue;
     }
@@ -5175,7 +5188,10 @@ function interpreterBlocks(call2, words, cwd2, depth) {
 }
 function blockedGitCommands(command3, variant, cwd2, start, depth) {
   const walked2 = walkGit(command3, variant, cwd2, start, depth);
-  return walked2.kind === "unreadable" ? [] : walked2.blocked;
+  if (walked2.kind === "unreadable") return [];
+  if (walked2.kind === "unwalked")
+    return [{ subcommand: walked2.script, reason: `unwalked-${walked2.reason}` }];
+  return walked2.blocked;
 }
 function walkGit(command3, variant, cwd2, start, depth) {
   const found = [];
@@ -5236,7 +5252,7 @@ function walkGit(command3, variant, cwd2, start, depth) {
     },
     (script) => functions.push(...shellFunctions(script))
   );
-  if (walked2.kind === "unreadable") return walked2;
+  if (walked2.kind === "unreadable" || walked2.kind === "unwalked") return walked2;
   return { kind: "read", blocked: judge(found, cwd2) };
 }
 function shellFunctions(script) {
@@ -5433,14 +5449,19 @@ var REASONS = {
   "whole-index": "A commit without paths, or with -a or -i, takes everything staged in the shared .git/index, including files another session staged. Name the paths: `git commit -m <msg> -- <paths>`.",
   "piped-commit": "A pipe after git commit hides its exit status: the pipeline returns the last filter's status, so a later `&&` step runs even when the pre-commit hook refuses the commit. Drop the pipe (read the full commit output), or put `set -o pipefail;` first.",
   "checkout-clone": "Every session shares one checkout, and AGENTS.md forbids a clone, worktree or other copy of it, by its folder or its URL: a copy proves the copy, not what ships. Build and test in the checkout; the pre-push Build proves an exact commit in a snapshot. Read an old file with `git show <rev>:<path>`.",
-  "checkout-copy": "Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`."
+  "checkout-copy": "Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.",
+  "unwalked-depth": "A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.",
+  "unwalked-unknown-text": "A function this command calls runs eval on text that depends on a value the guard cannot know, so it may run any git command. Write the command out."
 };
 function block(command3, blocked) {
   const gitText = [
     ...new Set(
-      blocked.map(
-        ({ subcommand, reason: reason2 }) => reason2 === "checkout-copy" ? subcommand : `git ${subcommand}`
-      )
+      blocked.map(({ subcommand, reason: reason2 }) => {
+        if (reason2 === "checkout-copy") return subcommand;
+        if (reason2 === "unwalked-depth" || reason2 === "unwalked-unknown-text")
+          return `a script the guard cannot read (${subcommand})`;
+        return `git ${subcommand}`;
+      })
     )
   ].join(", ");
   const reasons = [...new Set(blocked.map(({ reason: reason2 }) => reason2))].map(
@@ -5486,6 +5507,14 @@ if (walked.kind === "unreadable") {
   logError("walk", walked.message);
   process.stderr.write(
     `Blocked: the git guard hook could not read this command (${walked.message}), so it cannot check it.
+`
+  );
+  process.exit(2);
+}
+if (walked.kind === "unwalked") {
+  logError("walk", `unwalked script (${walked.reason}): ${walked.script}`);
+  process.stderr.write(
+    `Blocked: the git guard hook could not read a script this command runs (${walked.reason === "depth" ? "nested more than 4 shells deep" : "eval text the guard cannot know"}): ${walked.script}; write the command out.
 `
   );
   process.exit(2);

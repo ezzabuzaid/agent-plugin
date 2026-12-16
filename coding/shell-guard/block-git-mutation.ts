@@ -19,6 +19,7 @@ import type {
   Script,
   ShellVariant,
   UnreadableCommand,
+  UnwalkedScript,
 } from './shell-lex.ts';
 
 interface HookInput {
@@ -567,9 +568,9 @@ function namedPaths(args: string[], valueOptions: Set<string>): string[] {
     }
     if (/^-[A-Za-z]+$/.test(token)) {
       const letters = token.slice(1);
-      const valueAt = [...letters].findIndex((letter) =>
-        valueOptions.has(`-${letter}`),
-      );
+      const valueAt = letters
+        .split('')
+        .findIndex((letter) => valueOptions.has(`-${letter}`));
       if (valueAt === letters.length - 1) i += 1;
       continue;
     }
@@ -1184,7 +1185,11 @@ type Reason =
   | 'whole-index'
   | 'checkout-clone'
   | 'checkout-copy'
-  | 'piped-commit';
+  | 'piped-commit'
+  // A called function's body runs a script the walk did not read (see UnwalkedScript);
+  // the subcommand is that script.
+  | 'unwalked-depth'
+  | 'unwalked-unknown-text';
 
 interface Blocked {
   subcommand: string;
@@ -1342,7 +1347,10 @@ function blockedGitCommands(
   depth: number,
 ): Blocked[] {
   const walked = walkGit(command, variant, cwd, start, depth);
-  return walked.kind === 'unreadable' ? [] : walked.blocked;
+  if (walked.kind === 'unreadable') return [];
+  if (walked.kind === 'unwalked')
+    return [{ subcommand: walked.script, reason: `unwalked-${walked.reason}` }];
+  return walked.blocked;
 }
 
 // `cwd` is the session's folder, which the rules that read a path use; `start` is the
@@ -1353,7 +1361,7 @@ function walkGit(
   cwd: string,
   start: string | null,
   depth: number,
-): { kind: 'read'; blocked: Blocked[] } | UnreadableCommand {
+): { kind: 'read'; blocked: Blocked[] } | UnreadableCommand | UnwalkedScript {
   const found: Found[] = [];
   const pipefail = new Set<Buffer>();
   const resyncs = new Set<BinaryCmd>();
@@ -1418,7 +1426,7 @@ function walkGit(
     },
     (script) => functions.push(...shellFunctions(script)),
   );
-  if (walked.kind === 'unreadable') return walked;
+  if (walked.kind === 'unreadable' || walked.kind === 'unwalked') return walked;
   return { kind: 'read', blocked: judge(found, cwd) };
 }
 
@@ -1735,14 +1743,21 @@ const REASONS: Record<Reason, string> = {
     'Every session shares one checkout, and AGENTS.md forbids a clone, worktree or other copy of it, by its folder or its URL: a copy proves the copy, not what ships. Build and test in the checkout; the pre-push Build proves an exact commit in a snapshot. Read an old file with `git show <rev>:<path>`.',
   'checkout-copy':
     'Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.',
+  'unwalked-depth':
+    'A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.',
+  'unwalked-unknown-text':
+    'A function this command calls runs eval on text that depends on a value the guard cannot know, so it may run any git command. Write the command out.',
 };
 
 function block(command: string, blocked: Blocked[]) {
   const gitText = [
     ...new Set(
-      blocked.map(({ subcommand, reason }) =>
-        reason === 'checkout-copy' ? subcommand : `git ${subcommand}`,
-      ),
+      blocked.map(({ subcommand, reason }) => {
+        if (reason === 'checkout-copy') return subcommand;
+        if (reason === 'unwalked-depth' || reason === 'unwalked-unknown-text')
+          return `a script the guard cannot read (${subcommand})`;
+        return `git ${subcommand}`;
+      }),
     ),
   ].join(', ');
   const reasons = [...new Set(blocked.map(({ reason }) => reason))].map(
@@ -1804,6 +1819,15 @@ if (walked.kind === 'unreadable') {
   logError('walk', walked.message);
   process.stderr.write(
     `Blocked: the git guard hook could not read this command (${walked.message}), so it cannot check it.\n`,
+  );
+  process.exit(2);
+}
+if (walked.kind === 'unwalked') {
+  // shellTrap refuses a script the walk did not read, so the walk gets one only when
+  // shell-traps.ts failed: the guard refuses what it cannot check.
+  logError('walk', `unwalked script (${walked.reason}): ${walked.script}`);
+  process.stderr.write(
+    `Blocked: the git guard hook could not read a script this command runs (${walked.reason === 'depth' ? 'nested more than 4 shells deep' : 'eval text the guard cannot know'}): ${walked.script}; write the command out.\n`,
   );
   process.exit(2);
 }

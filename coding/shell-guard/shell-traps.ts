@@ -27,6 +27,7 @@ import {
   type Script,
   type ShellVariant,
   type UnreadableCommand,
+  type UnwalkedScript,
   parseCommand,
   walkCommands,
   wordValue,
@@ -1748,6 +1749,15 @@ function unreadable(walked: UnreadableCommand, dialect: Dialect): string {
   return `${start} (${walked.message}); split it or quote it.`;
 }
 
+// A script the walk did not read may run anything, so no check could pass it.
+function unwalked(walked: UnwalkedScript): string {
+  const why =
+    walked.reason === 'depth'
+      ? 'it is nested more than 4 shells deep'
+      : 'its text depends on a value the guard cannot know';
+  return `Blocked: the shell guard cannot read a script this command runs (${why}): ${walked.script}; write the command out.`;
+}
+
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
 // Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
 // watch of a zukhruf release is allowed (#7258).
@@ -1783,6 +1793,7 @@ export function shellTrap({
     (script) => scripts.push(script),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
+  if (walked.kind === 'unwalked') return unwalked(walked);
   if (walked.kind === 'stopped') return walked.value;
   for (const script of scripts) {
     const reason = trap(script);

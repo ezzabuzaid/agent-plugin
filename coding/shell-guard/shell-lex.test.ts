@@ -454,6 +454,42 @@ test('the walk stops at the first call the visitor returns a value for', () => {
   assert.deepEqual(seen, ['ls', 'rm']);
 });
 
+test('the walk stops at an eval whose text it cannot know, with its words as written', () => {
+  const walked = walkCommands(
+    'eval "$x"; ls',
+    'bash',
+    '/start',
+    () => undefined,
+  );
+  assert.deepEqual(walked, {
+    kind: 'unwalked',
+    reason: 'unknown-text',
+    script: '"$x"',
+  });
+});
+
+test('the walk stops at a script nested more than 4 shells deep, with its text', () => {
+  const quote = (text: string) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
+  let command = 'git push';
+  for (let level = 0; level < 5; level++) command = `bash -c ${quote(command)}`;
+  const walked = walkCommands(command, 'bash', '/start', () => undefined);
+  assert.deepEqual(walked, {
+    kind: 'unwalked',
+    reason: 'depth',
+    script: 'git push',
+  });
+});
+
+test('the walk stops past 4 scripts that eval makes, one in another', () => {
+  const walked = walkCommands(
+    'eval eval eval eval eval ls',
+    'bash',
+    '/start',
+    () => undefined,
+  );
+  assert.deepEqual(walked, { kind: 'unwalked', reason: 'depth', script: 'ls' });
+});
+
 void test.each(
   [
     ['a syntax error', 'echo $(date', 'bash', 'echo $(date', 'bash'],
