@@ -13,6 +13,7 @@ coding/*
 !coding/compile-guard/
 !coding/ezzs-way-of-coding/
 !coding/format-on-write/
+!coding/mods/
 !coding/shell-guard/
 !coding/upstream-notice/
 # The committed bundles that each hook's build.ts makes of its source (#7099).
@@ -41,6 +42,7 @@ coding/skills/update-docs/*
 # The committed bundle that write-test's build.mjs makes of scripts/src/mutate.mjs.
 coding/skills/write-test/scripts/mutate.mjs
 hooks/*
+!hooks/context-meter-statusline/
 !hooks/push-guard/
 !hooks/session-ledger/
 skills/*

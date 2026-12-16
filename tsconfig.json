@@ -71,6 +71,12 @@
     },
     {
       "path": "./skills/harness-experiment-builder"
+    },
+    {
+      "path": "./hooks/context-meter-statusline"
+    },
+    {
+      "path": "./coding/mods"
     }
   ]
 }

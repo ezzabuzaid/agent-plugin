@@ -146,9 +146,18 @@ carries the error's kind: `turn.complete` says `reason: 'error'` and nothing mor
 The engine loads one hooks module per plugin, so `mods/hooks/hooks.json` names
 [`mods/hooks/register.ts`](./mods/hooks/register.ts), which registers both mods.
 
-The mods have their own tests: `claude plugin test coding/mods` from the repo root. Run it on
-`coding/mods`, not `coding`: the runner loads every `*.test.ts` under the folder, and the Node
-tests of the skills do not load there.
+`coding/mods` is the Nx project `coding-mods`. Its tests run with `npx nx run coding-mods:test`,
+which runs `claude plugin test coding/mods`: on `coding/mods`, not `coding`, because the runner
+loads every `*.test.ts` under the folder, and the Node tests of the skills do not load there.
+
+The mods import their types from `claude-code` and `claude-code/testing`. Claude Code writes
+those declarations, into `coding/.claude-plugin/types/` and `coding/tsconfig.json` (both
+gitignored), only when a session loads the plugin from its folder. `npx nx run coding-mods:types`
+runs one headless session for that (`claude --plugin-dir coding -p` on Sonnet 5.5, one turn, no
+tools, no MCP servers, no settings files, with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1`, without which a
+`-p` session writes no types). It is cached on the Claude Code version, `plugin.json` and
+`coding/mods`, so it calls the model once per change; `lint` and `typecheck` depend on it.
+`coding/mods/tsconfig.json` extends the generated config.
 
 ## upstream-notice hook
 

@@ -158,7 +158,9 @@ for (const app of apps) {
   for (const [label, pat] of Object.entries(PROBES)) {
     console.log(`\n— ${label} —`);
     const hits = grep(pat, root);
-    console.log(hits || '    (none found)');
+    // grep exits 1 with no output when nothing matches the pattern.
+    if (hits) console.log(hits);
+    else console.log('    (none found)');
   }
 
   console.log('\n— ENV FILES (keys only, values redacted) —');
