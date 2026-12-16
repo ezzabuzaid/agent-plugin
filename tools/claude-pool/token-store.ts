@@ -34,7 +34,7 @@ const KEYCHAIN_FALLBACK_ACCOUNT = 'claude-code-user';
  * when that is set, else CLAUDE_CONFIG_DIR, else `~/.claude`. On macOS the login is the Keychain item of account $USER
  * (else the OS user name) and service `Claude Code-credentials`, followed by `-` and the first 8 hex digits of the
  * folder's sha256 when one of the two variables names the folder (#7524). Elsewhere it is the file `.credentials.json`
- * in the folder. deepagents' `packages/agent/src/providers/claude/local-credentials.ts` holds the same rule (copy
+ * in the folder. deepagents' `packages/providers/src/claude/local-credentials.ts` holds the same rule (copy
  * ledger docs/copied-code.md C12).
  */
 export function nativeLogin(

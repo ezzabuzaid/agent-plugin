@@ -18,7 +18,7 @@ The copies are gone (agent-plugin #7544, 2026-12-07): `coding/shell-guard/agent-
 
 ## C12: where Claude Code keeps its own login
 
-`tools/claude-pool/token-store.ts` (`nativeLogin`) and deepagents `packages/agent/src/providers/claude/local-credentials.ts` (`credentialStore`), the first made 2026-12-07 for #7524.
+`tools/claude-pool/token-store.ts` (`nativeLogin`) and deepagents `packages/providers/src/claude/local-credentials.ts` (`credentialStore`), the first made 2026-12-07 for #7524.
 
 The same knowledge: on macOS Claude Code's login is the Keychain item of service `Claude Code-credentials`, followed by `-` and the first 8 hex digits of the sha256 of the NFC-normalized config folder when `CLAUDE_CONFIG_DIR` names it, and of account `$USER` or the OS user name; elsewhere it is `.credentials.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`. The different parts: claude-pool also follows `CLAUDE_SECURESTORAGE_CONFIG_DIR` (it names the folder before `CLAUDE_CONFIG_DIR`, and an empty one drops the suffix) and the `claude-code-user` account for a user name outside `[A-Za-z0-9._-]`, both read from Claude Code 2.1.332; deepagents lacks both, reads the item to refresh and write it, and falls back to the file on macOS when the item is missing. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7553 waits for a third reader.
 
