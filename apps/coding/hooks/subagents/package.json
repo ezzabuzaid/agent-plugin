@@ -17,6 +17,6 @@
     "@types/node": "^26.6.11",
     "@types/shell-quote": "^1.7.5",
     "@zukhruf/fs": "^0.8.594",
-    "@zukhruf/parameterized-test": "^0.8.593"
+    "@zukhruf/parameterized-test": "^0.8.594"
   }
 }

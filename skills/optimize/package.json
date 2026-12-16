@@ -5,17 +5,17 @@
   "type": "module",
   "dependencies": {
     "@zukhruf/async": "0.8.594",
-    "@zukhruf/checkpoint": "0.8.593",
+    "@zukhruf/checkpoint": "0.8.594",
     "@zukhruf/fs": "0.8.594",
     "@zukhruf/process": "0.8.594",
     "@zukhruf/random": "0.8.594",
     "@zukhruf/search-space": "0.8.594",
-    "@zukhruf/shutdown": "0.8.593",
+    "@zukhruf/shutdown": "0.8.594",
     "@zukhruf/sqlite-open": "0.8.594",
     "@zukhruf/statistics": "0.8.594"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@zukhruf/parameterized-test": "0.8.593"
+    "@zukhruf/parameterized-test": "0.8.594"
   }
 }

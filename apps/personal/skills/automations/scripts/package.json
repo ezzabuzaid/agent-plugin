@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@zukhruf/fs": "^0.8.594",
-    "@zukhruf/launchd": "^0.8.593",
+    "@zukhruf/launchd": "^0.8.594",
     "rrule-temporal": "^2.3.1",
     "shlex": "3.0.1",
     "yaml": "^2.9.1"
@@ -19,6 +19,6 @@
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
-    "@zukhruf/testing": "^0.8.593"
+    "@zukhruf/testing": "^0.8.594"
   }
 }

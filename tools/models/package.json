@@ -10,12 +10,12 @@
     "@zukhruf/async": "^0.8.594",
     "@zukhruf/fs": "^0.8.594",
     "@zukhruf/process": "^0.8.594",
-    "@zukhruf/ssh": "^0.8.593",
+    "@zukhruf/ssh": "^0.8.594",
     "esbuild": "^0.28.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.593"
+    "@zukhruf/parameterized-test": "^0.8.594"
   }
 }
