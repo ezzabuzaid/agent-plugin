@@ -37,6 +37,7 @@ hooks/*
 !hooks/push-guard/
 !hooks/session-ledger/
 skills/*
+!skills/harness-experiment-builder/
 !skills/housekeeping/
 !skills/memory-curator/
 !skills/optimize/
