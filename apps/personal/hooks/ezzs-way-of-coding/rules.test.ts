@@ -424,7 +424,7 @@ test('root sessions receive out-of-scope capture guidance', async (t) => {
         assert.match(context, /agent-backlog/);
         assert.match(
           context,
-          /A problem in the user's own hooks, skills or plugins \(agent-plugin, `~\/\.claude\/hooks`, `~\/\.agents\/skills`\) is filed in agent-plugin: `agent-backlog add --repo agent-plugin`; a problem in agent-backlog itself or its backlog-tickets mod is filed in `--repo agent-backlog`\./,
+          /A problem in the user's own hooks, skills or plugins \(agent-plugin, `~\/\.claude\/hooks`, `~\/\.agents\/skills`\) is filed in agent-plugin: `agent-backlog items create --repository agent-plugin`; a problem in agent-backlog itself or its backlog-tickets mod is filed in `--repository agent-backlog`\./,
         );
         assert.match(
           context,
@@ -604,7 +604,7 @@ test('bash error reminder ignores successful output that mentions failure words'
       'not start one. A missing or unreadable transcript, or any error, allows',
     ],
     [
-      'agent-backlog remove 104 --yes 2>&1 | tail -3; agent-backlog show 104 2>&1 | tail -3',
+      'agent-backlog items delete 104 --yes 2>&1 | tail -3; agent-backlog items inspect 104 2>&1 | tail -3',
       '■  Backlog item #104 was not found.',
     ],
     ['file README.md', 'README.md: ASCII text'],
@@ -1990,7 +1990,7 @@ test('stop stays quiet on a final message that reports, finishes or only mention
       'This section answers two questions a terminal cannot answer on its own:\n\n1. **What is the program in this pane doing right now?** That is OSC 7501.\n2. **After a restart, how do I start that program again where it stopped?** That is OSC 7577.',
       'The article covers three questions:\n- what runs\n- what waits\n- what resumes',
       'The design doc addresses two questions: who owns the lock, and when it expires.',
-      // A question recorded with agent-backlog ask waits in the backlog, not on this turn (#5847: mutex-7e, 2026-11-26).
+      // A question recorded with agent-backlog conditions add --question waits in the backlog, not on this turn (#5847: mutex-7e, 2026-11-26; the message quotes the CLI of then).
       '#5830 waits for your go, with its start question recorded (agent-backlog ask).',
       '#5830 needs your decision, and its question is recorded.',
       'The question is recorded on #5025 with my recommendation, and it waits for you without blocking anything.',
@@ -2347,12 +2347,12 @@ test('housekeeping counts a git commit or push only where a shell command starts
       ],
       [
         'a backlog description that names git',
-        'agent-backlog update 5410 --description "Track the file: .gitignore + git rm --cached src/gen.ts, then commit the regenerated file"',
+        'agent-backlog items update 5410 --description "Track the file: .gitignore + git rm --cached src/gen.ts, then commit the regenerated file"',
       ],
       ['a single-quoted argument', "echo 'next: git push origin main'"],
       [
         'a quoted argument that holds a whole command',
-        'agent-backlog add "Push: run the gate && git push origin main once it passes" --repo mutex',
+        'agent-backlog items create --title "Push: run the gate && git push origin main once it passes" --repository mutex',
       ],
       [
         'a heredoc body line that names a command',
@@ -2661,7 +2661,7 @@ test('neither Stop rule fires after a turn that only answers a question from the
         'a typed question',
         [
           userSays('how many items open?'),
-          bash('agent-backlog list --json'),
+          bash('agent-backlog items list --json'),
           said(answer),
         ],
       ],
@@ -2728,7 +2728,15 @@ test('the Stop rules still fire after a question when the turn wrote, or the que
         'a backlog write',
         [
           userSays('how many items open?'),
-          bash('agent-backlog add "x" --repo mutex'),
+          bash('agent-backlog items create --title "x" --repository mutex'),
+          said(answer),
+        ],
+      ],
+      [
+        'a condition write',
+        [
+          userSays('how many items open?'),
+          bash('agent-backlog conditions resolve 7 --message "go"'),
           said(answer),
         ],
       ],

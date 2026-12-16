@@ -10,7 +10,7 @@
 // sandbox HOME's ~/.claude/housekeeping/runs. gh and agent-backlog are the outer seams: the script
 // reaches them only as executables on PATH, and a real gh would read GitHub's live runs and a real agent-backlog the
 // user's own backlog. So each test puts a stand-in executable on PATH that answers only the exact call the contract
-// names and fails on any other; agent-backlog answers `list --session session --all-repos --json` with no item unless
+// names and fails on any other; agent-backlog answers `items list --session session --all --json` with no item unless
 // the test says otherwise. The child gets the runner's env with every input the script and git read replaced: PATH
 // (the stand-ins, git, node), HOME and XDG_CONFIG_HOME (an empty folder, so no user git config or hook runs), no GIT_*
 // variable and no CLAUDE_CODE_SESSION_ID. The rest passes through, so the script runs with the Node flags of the test
@@ -168,7 +168,7 @@ function sandbox({
     );
     chmodSync(file, 0o755);
   };
-  standIn('agent-backlog', { [listKey('session')]: '[]' });
+  standIn('agent-backlog', { [listKey('session')]: listed() });
   // A transcript of Bash calls, each [command, result]; subagent calls go to <id>/subagents/agent-1.jsonl.
   const transcript = (calls, subagentCalls = []) => {
     const file = join(root, 'session.jsonl');
@@ -429,9 +429,14 @@ function sandbox({
 const ghKey = (sha) =>
   `run list --commit ${sha} --json name,status,conclusion,url`;
 function listKey(id) {
-  return `list --session ${id} --all-repos --json`;
+  return `items list --session ${id} --all --json`;
 }
-const showKey = (id) => `show ${id} --json`;
+const showKey = (id) => `items inspect ${id} --json`;
+// The output of `items list --json` and `items inspect --json`: each wraps its items in its noun.
+function listed(...items) {
+  return JSON.stringify({ items, pagination: { next: null } });
+}
+const shown = (item) => JSON.stringify({ item });
 const lastLine = (out) => out.trimEnd().split('\n').at(-1);
 // The lines under one heading of the output, up to the next heading.
 const section = (out, heading) =>
@@ -707,8 +712,8 @@ test('with a ledger hook key missing from git config, the same open line says th
 test('a chain id that began before installed-at is open with its start and installed-at; one that began after is not', () => {
   using s = sandbox({ installedAt: '2026-11-26T10:00:30Z' });
   s.standIn('agent-backlog', {
-    [listKey('new')]: '[]',
-    [listKey('old')]: '[]',
+    [listKey('new')]: listed(),
+    [listKey('old')]: listed(),
   });
   s.session(
     [{ say: 'working' }, { at: 45 }, { say: 'still working' }],
@@ -893,8 +898,8 @@ const block = (ids, out) =>
 test("a run appends one block to the run log of the chain's first id: a header with the chain ids, then its exact output", () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
-    [listKey('new')]: '[]',
-    [listKey('old')]: '[]',
+    [listKey('new')]: listed(),
+    [listKey('old')]: listed(),
   });
   s.session([{ prompt: 'ship it' }], [], 'old');
 
@@ -1114,9 +1119,9 @@ test('a session after /clear lists the commits, pushes, items and requests of th
   );
   s.standIn('gh', { [ghKey(pushedCommit.sha)]: green });
   s.standIn('agent-backlog', {
-    [listKey('new')]: '[]',
-    [listKey('old')]: JSON.stringify([sessionItem(41)]),
-    [showKey(41)]: JSON.stringify(shownItem(41)),
+    [listKey('new')]: listed(),
+    [listKey('old')]: listed(sessionItem(41)),
+    [showKey(41)]: shown(shownItem(41)),
   });
   s.session([{ prompt: 'ship round 3' }], [], 'old');
 
@@ -1149,8 +1154,8 @@ test('a session derived from an id whose transcript is gone is open for that id,
   s.ledger([s.committed(c.sha)], 'old');
   s.reviewed(c.sha);
   s.standIn('agent-backlog', {
-    [listKey('new')]: '[]',
-    [listKey('old')]: '[]',
+    [listKey('new')]: listed(),
+    [listKey('old')]: listed(),
   });
 
   const r = s.check(
@@ -1168,7 +1173,8 @@ test('a session derived from an id whose transcript is gone is open for that id,
   assert.equal(lastLine(r.stdout), 'Open: 2');
 });
 
-// An item as `list --session <id> --json` prints it, and as `show <id> --json` prints it (agent-backlog d8799aefa).
+// An item as `items list --session <id> --json` prints it, and as `items inspect <id> --json` prints it (agent-backlog
+// d8799aefa; its sessionEvents' actions are the stored write names, not the command words).
 const sessionItem = (id, readiness = 'ready', actions = ['add']) => ({
   id,
   title: `item ${id}`,
@@ -1200,18 +1206,18 @@ const untilMet = {
 test("the session's ready items with a condition are open; its waiting and done items are not listed", () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
-    [listKey('session')]: JSON.stringify([
+    [listKey('session')]: listed(
       sessionItem(41),
       sessionItem(43, 'waiting', ['wait']),
       sessionItem(44, 'done', ['done']),
-    ]),
-    [showKey(41)]: JSON.stringify(shownItem(41, [untilMet])),
+    ),
+    [showKey(41)]: shown(shownItem(41, [untilMet])),
   });
 
   const r = s.check(
     s.transcript([
       [
-        'agent-backlog add "item 41" --kind defect --work-type internal --until "a third consumer"',
+        'agent-backlog items create --title "item 41" --kind defect --work-type internal --event "a third consumer"',
         '',
       ],
     ]),
@@ -1226,8 +1232,8 @@ test("the session's ready items with a condition are open; its waiting and done 
 test('a ready item the session filed with no condition is a CHECK line to mark, not open', () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
-    [listKey('session')]: JSON.stringify([sessionItem(41)]),
-    [showKey(41)]: JSON.stringify(shownItem(41)),
+    [listKey('session')]: listed(sessionItem(41)),
+    [showKey(41)]: shown(shownItem(41)),
   });
 
   const r = s.check(s.transcript([['ls', 'README.md']]));
@@ -1245,14 +1251,14 @@ test('a ready item the session filed with no condition is a CHECK line to mark, 
 test('an item added through a jq pipe is listed under Filed', () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
-    [listKey('session')]: JSON.stringify([sessionItem(41)]),
-    [showKey(41)]: JSON.stringify(shownItem(41)),
+    [listKey('session')]: listed(sessionItem(41)),
+    [showKey(41)]: shown(shownItem(41)),
   });
 
   const r = s.check(
     s.transcript([
       [
-        'agent-backlog add "item 41" --kind defect --work-type internal --json | jq -r \'"#\\(.id) \\(.title)"\'',
+        'agent-backlog items create --title "item 41" --kind defect --work-type internal --json | jq -r \'"#\\(.item.id) \\(.item.title)"\'',
         '#41 item 41\n',
       ],
     ]),
@@ -1272,7 +1278,7 @@ test("a failed read of the session's backlog items is open", () => {
 
   assert.equal(
     section(r.stdout, 'Ready items'),
-    '  OPEN could not read the backlog items of session session: unexpected call: agent-backlog list --session session --all-repos --json\n  none',
+    '  OPEN could not read the backlog items of session session: unexpected call: agent-backlog items list --session session --all --json\n  none',
   );
   assert.equal(lastLine(r.stdout), 'Open: 1');
 });
@@ -1859,7 +1865,7 @@ test('what the session created outside its repos and outside ~/.claude is listed
   assert.equal(lastLine(r.stdout), 'Nothing open. To mark: 2');
 });
 
-// R15 (#7514): two 5 MB dumps came from `agent-backlog list … > …/scratchpad/backlog.json`.
+// R15 (#7514): two 5 MB dumps came from `agent-backlog items list … > …/scratchpad/backlog.json`.
 test('a file a Bash redirection wrote outside the repos is listed to mark; a target with a variable or under /dev is not', () => {
   using s = sandbox();
   const round = join(s.home, '.claude', 'scratch', 'round');
@@ -1870,7 +1876,7 @@ test('a file a Bash redirection wrote outside the repos is listed to mark; a tar
   const r = s.check(
     s.session([
       {
-        bash: `agent-backlog list --all-repos --json > ${join(round, 'backlog.json')} 2>/dev/null`,
+        bash: `agent-backlog items list --all --json > ${join(round, 'backlog.json')} 2>/dev/null`,
         result: '',
       },
       { bash: `cd ${round} && echo more >> bl.json`, result: '' },

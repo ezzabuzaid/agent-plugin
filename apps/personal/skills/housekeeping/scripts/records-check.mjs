@@ -36,7 +36,7 @@
 //     - its tracked Markdown files (`git ls-files '*.md'`) and its AGENTS.md and CLAUDE.md, as they are on disk;
 //     - its project memory, ~/.claude/projects/<slug>/memory/*.md, where <slug> is the repo's absolute path with
 //       each character other than a letter or digit turned into `-` (Claude Code's own project folder name);
-//     - open backlog items, title and description, from `agent-backlog list --all-repos --status open --json`.
+//     - open backlog items, title and description, from `agent-backlog items list --all --status open --json`.
 //
 // Matches a path as the full repo-relative path only, at path boundaries: `src/a.ts` does not match `a.ts` alone,
 // `packages/x/src/a.ts` or `src/a.tsx`. A basename match is noise (42 basenames measured, mostly generic).
@@ -557,14 +557,14 @@ function openBacklog() {
       items: JSON.parse(
         execFileSync(
           'agent-backlog',
-          ['list', '--all-repos', '--status', 'open', '--json'],
+          ['items', 'list', '--all', '--status', 'open', '--json'],
           {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
             maxBuffer: 256 * 1024 * 1024,
           },
         ),
-      ),
+      ).items,
     };
   } catch (error) {
     return {

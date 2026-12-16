@@ -10,12 +10,12 @@ You review one commit that a coding session made. You did not write it and have 
    - every project's memory: `~/.claude/projects/*/memory/*.md`, each `MEMORY.md` index included (an index line is a record of its own);
    - `~/.claude/CLAUDE.md` and `~/.claude/plans/*.md`;
    - `~/.agents/skills/**/SKILL.md`;
-   - the open backlog: `agent-backlog list --all-repos --status open --json`;
+   - the open backlog: `agent-backlog items list --all --status open --json`;
    - each git repo directly under `~/Desktop/experiments` and `~/Desktop/January`, plus the commit's repo: `git -C <repo> grep -n -i -e <term>` (tracked files as they are now: Markdown, AGENTS.md, CLAUDE.md, docs, READMEs, config). Read repos under `~/Desktop/mo` only, and write nothing there.
 4. **Read whole, whatever the grep found:**
    - the touched package's `README.md`, `CONTEXT.md` and `docs/` (not its ADRs' history), and every docs-site page that names the touched API (`git grep -l <api name> -- '*.md' '*.mdx'`), the whole section that documents it, not the matching line;
    - every plan that the commit's issue ids, or its own items, name: its STATUS **and** its design or API sections, compared with what the commit shipped;
-   - the full body of every backlog item a search matched (`agent-backlog show <id>`), never its title alone.
+   - the full body of every backlog item a search matched (`agent-backlog items inspect <id>`), never its title alone.
 5. **Decide each hit in context.** Stale means the record's current claim is false after this commit. These are stale too:
    - a list, table or definition that names the members of a set (kinds, options, migrations, tokens, ways to start a run) and lacks the member this commit added: it claims to be the set;
    - a summary that repeats a detail this commit changed: a bottom line, overview table, frontmatter `description`, index line or STATUS line;

@@ -17,7 +17,8 @@
 //   The session ledger of every id, ~/.claude/ledger/<id>.jsonl, which git's own hooks write when a commit or a
 //   tracking-ref update happens (agent-plugin hooks/session-ledger/README.md): the session's commits and pushes come
 //   from it alone, never from the text of a command or its output.
-//   The backlog items each id wrote, from `agent-backlog list --session <id> --all-repos --json`, merged by item id:
+//   The backlog items each id wrote, from `agent-backlog items list --session <id> --all --json` (its `items`), merged
+//   by item id:
 //   agent-backlog records each write of a session when it happens.
 //
 // Each line is one of three kinds. `OPEN <text>`: a machine sees that it is not done. `CHECK <text>`: only the agent
@@ -75,9 +76,9 @@
 //                the session's own commits that `origin/<branch>..<branch>` lists. Other sessions' commits in a
 //                shared checkout are not listed. A failed fetch (no remote, offline) is open. With no ledger read:
 //                "not read: no session ledger".
-//   Ready items  the session's backlog items whose `readiness` is "ready" and that have a condition (`conditions` of
-//                `agent-backlog show <id> --json` not empty): the condition is met, so each is a step to take now,
-//                and open. A failed agent-backlog call is open.
+//   Ready items  the session's backlog items whose `readiness` is "ready" and that have a condition
+//                (`item.conditions` of `agent-backlog items inspect <id> --json` not empty): the condition is met, so
+//                each is a step to take now, and open. A failed agent-backlog call is open.
 //   Filed (yours: do it now, or say why it waits)
 //                the session's ready backlog items with no condition: CHECK each: done now when it is small and in
 //                this session's scope, else open with the check that shows why it waits. A filed item is not a reason
@@ -182,8 +183,8 @@
 // harness's task list; the skill takes it from ListAgents and the Stop reminder.
 //
 // Exit codes: 0 nothing open, 1 something open, 2 usage or transcript read error.
-// Commands it runs: git (config, rev-parse, fetch, log, show, ls-files, ls-tree), gh, agent-backlog (list, show). Fetch and the
-// run log are its only writes.
+// Commands it runs: git (config, rev-parse, fetch, log, show, ls-files, ls-tree), gh, agent-backlog (items list,
+// items inspect). Fetch and the run log are its only writes.
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -378,12 +379,13 @@ async function main() {
   for (const id of ids) {
     try {
       for (const item of backlog([
+        'items',
         'list',
         '--session',
         id,
-        '--all-repos',
+        '--all',
         '--json',
-      ]))
+      ]).items)
         items.set(item.id, item);
     } catch (error) {
       say(
@@ -398,7 +400,8 @@ async function main() {
     (i) => i.readiness === 'ready',
   )) {
     try {
-      (backlog(['show', String(item.id), '--json']).conditions.length > 0
+      (backlog(['items', 'inspect', String(item.id), '--json']).item.conditions
+        .length > 0
         ? steps
         : followUps
       ).push(item);

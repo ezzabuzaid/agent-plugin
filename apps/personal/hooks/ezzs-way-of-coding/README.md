@@ -132,7 +132,7 @@ including an answer format ("Reply **"A"** or **"B"**") and phrasings such as
 "yours, when you choose" or "your go"; a negation such as "none of them waits
 on you", "no item waits on you" or, with a qualifier, "Nothing in this sweep
 needs your decision" is a report (#7285). So are a question recorded with
-`agent-backlog ask` ("#5830 waits for your go, with its start question
+`agent-backlog conditions add --question` ("#5830 waits for your go, with its start question
 recorded (agent-backlog ask)": that clause and the clause it points back to
 go, another subject's ask in the sentence stays), a kind of item described
 with an article ("A backlog item that waits for your go", #5847), and a topic

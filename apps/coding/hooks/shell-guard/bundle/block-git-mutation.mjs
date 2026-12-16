@@ -4515,7 +4515,7 @@ function laterMutation(words) {
     return /\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i.test(
       words.slice(1).join(" ")
     );
-  return first === "agent-backlog" && ["done", "close", "complete"].includes(second) || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && ["merge", "create"].includes(third) || second === "release" && third === "create") || first === "pulumi" && ["up", "destroy"].includes(second) || first === "nx" && second === "release";
+  return first === "agent-backlog" && second === "items" && third === "complete" || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && ["merge", "create"].includes(third) || second === "release" && third === "create") || first === "pulumi" && ["up", "destroy"].includes(second) || first === "nx" && second === "release";
 }
 function gatedOnPipedMutation(call2, words, head) {
   const changed = mutation(words);
@@ -4536,7 +4536,7 @@ function nextMutation(words) {
   const [first, second, third] = words;
   if (first === "git")
     return ["commit", "push", "merge"].includes(gitSubcommand(words) ?? "");
-  return first === "agent-backlog" && ["done", "close", "complete"].includes(second) || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && third === "merge" || second === "release" && third === "create");
+  return first === "agent-backlog" && second === "items" && third === "complete" || first === "npm" && second === "publish" || first === "gh" && (second === "pr" && third === "merge" || second === "release" && third === "create");
 }
 function mutationThenSemicolon(call2, words) {
   if (!["commit", "push", "merge", "pull"].includes(gitSubcommand(words) ?? ""))

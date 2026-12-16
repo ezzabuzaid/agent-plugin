@@ -41,8 +41,8 @@ var [
   load("infra.ts", () => import("./infra-TCORBH6Y.mjs")),
   load("memory.ts", () => import("./memory-V77ZUPTS.mjs")),
   load("records.ts", () => import("./records-ZDI3TDUN.mjs")),
-  load("scope.ts", () => import("./scope-A3AEDMZH.mjs")),
-  load("stop.ts", () => import("./stop-7X4YKBR2.mjs")),
+  load("scope.ts", () => import("./scope-SXU4SYIX.mjs")),
+  load("stop.ts", () => import("./stop-ZDF6MRHP.mjs")),
   load("subagents.ts", () => import("./subagents-MCT6C5QN.mjs")),
   load("testing.ts", () => import("./testing-T5DKMXBJ.mjs")),
   load("verification.ts", () => import("./verification-H34FO752.mjs"))

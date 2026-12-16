@@ -12,7 +12,7 @@ import "./chunks/chunk-66BOEFZ3.mjs";
 import { parseArgs } from "node:util";
 async function rulesConfig() {
   try {
-    return (await import("./chunks/rules-KPD3UYAP.mjs")).ezzsWayOfCodingConfig;
+    return (await import("./chunks/rules-JZTYFUTE.mjs")).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}

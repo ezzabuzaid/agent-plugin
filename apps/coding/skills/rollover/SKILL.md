@@ -47,7 +47,7 @@ A session dies without one on an API error, a usage limit, a crash or a closed t
 2. Read it in a subagent when it is long (more than about 2 MB; with no subagent tool, read it yourself with `jq`), and give the subagent this list. Collect state, not a story:
    - the user's typed requests in order (string user messages, `queued_command` attachments whose origin is human, and typed dialog answers), the last few in full;
    - each AskUserQuestion it asked, with the answers;
-   - the plan files and backlog items it read or wrote. `agent-backlog list --session <id> --all-repos` records writes only since 2026-11-26; for an older session, take the `agent-backlog` commands from its Bash calls;
+   - the plan files and backlog items it read or wrote. `agent-backlog items list --session <id> --all` records writes only since 2026-11-26; for an older session, take the `agent-backlog` commands from its Bash calls;
    - its commits and pushes: `<config root>/ledger/<id>.jsonl` for a session that began after the ledger install (`<config root>/ledger/installed-at`), else `git log` over its time span in each repo it worked in;
    - each subagent, background shell and watch it started, with its output file and how far that output got. Files under the temp folder can be gone after a reboot or a few days; then read the logs its commands wrote elsewhere (the paths in its commands);
    - its last tool calls and results, and how it ended (the last entries: an API error, a limit message, or nothing).

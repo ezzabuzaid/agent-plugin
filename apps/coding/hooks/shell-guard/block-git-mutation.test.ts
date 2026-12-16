@@ -1530,7 +1530,7 @@ const PIPED_COMMIT = /A pipe after git commit hides its exit status/;
 // pre-commit hook refused the commit, because the pipeline's status was tail's.
 test('blocks a piped git commit that a later && depends on, unless pipefail is set', () => {
   assertBlocked(
-    'git add -- a.ts && git commit --only -m x -- a.ts 2>&1 | tail -1 && agent-backlog done 3915',
+    'git add -- a.ts && git commit --only -m x -- a.ts 2>&1 | tail -1 && agent-backlog items complete 3915',
     'commit',
     PIPED_COMMIT,
   );

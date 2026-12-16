@@ -10,7 +10,7 @@
 // ~/.claude/ledger/installed-at a time before the transcript's entries, unless the test is about a missing install);
 // the test writes the memory file there the way Claude Code does.
 // agent-backlog is the outer seam: a real one reads the user's own backlog, so each test puts a stand-in executable
-// on PATH that answers only `list --all-repos --status open --json` and fails on any other call. The test process's
+// on PATH that answers only `items list --all --status open --json` and fails on any other call. The test process's
 // own env is not changed.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -69,7 +69,7 @@ function sandbox({ backlog = [], installed = true } = {}) {
   const standIn = join(bin, 'agent-backlog');
   writeFileSync(
     standIn,
-    `#!${process.execPath}\nif (process.argv.slice(2).join(' ') !== 'list --all-repos --status open --json') { console.error('unexpected call'); process.exit(1); }\nprocess.stdout.write(${JSON.stringify(JSON.stringify(backlog))});\n`,
+    `#!${process.execPath}\nif (process.argv.slice(2).join(' ') !== 'items list --all --status open --json') { console.error('unexpected call'); process.exit(1); }\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ items: backlog, pagination: { next: null } }))});\n`,
   );
   chmodSync(standIn, 0o755);
   // NODE_OPTIONS passes through, so a write-test mutation run's --import carrier reaches the child.

@@ -84,21 +84,25 @@ test('denies a backtick that zsh would run: inside double quotes and in an unquo
   const quotes = /inside double quotes zsh runs each/;
   const heredoc = /in an unquoted heredoc/;
   assertDenied(
-    `agent-backlog add -d "run ${BT}npx nx lint x${BT} first"`,
+    `agent-backlog items create --description "run ${BT}npx nx lint x${BT} first"`,
     quotes,
   );
   assertDenied(`x="a $(echo "${BT}b${BT}")"`, quotes);
   assertDenied(`cat > f <<EOF\nrun ${BT}ls${BT}\nEOF`, heredoc);
   assertDenied(`cat <<-EOF\n\t${BT}x${BT}\n\tEOF`, heredoc);
-  assertDenied(`agent-backlog add -d "run ${BT}ls${BT}"`, quotes, {
-    tool: 'Monitor',
-  });
+  assertDenied(
+    `agent-backlog items create --description "run ${BT}ls${BT}"`,
+    quotes,
+    {
+      tool: 'Monitor',
+    },
+  );
   assertDenied(`cat <<-'EOF'\n\tx\n\tEOF\necho "${BT}ls${BT}"`, quotes);
 });
 
 test('allows a backtick that stays text: single quotes, escapes and a quoted heredoc', () => {
   assertAllowed(
-    `agent-backlog add -d "$(cat <<'EOF'\nrun ${BT}npx nx lint x${BT} first, don't\nEOF\n)"`,
+    `agent-backlog items create --description "$(cat <<'EOF'\nrun ${BT}npx nx lint x${BT} first, don't\nEOF\n)"`,
   );
   assertAllowed(`echo "a \\${BT}b\\${BT} c"`);
   assertAllowed(`echo 'a ${BT}b${BT}'`);
@@ -302,7 +306,7 @@ test('denies a later change or success claim that depends on a piped git change'
   assertDenied('git rebase main | tail -1 && git push', gated);
   assertDenied('git push | tail && git log | head && echo pushed', gated);
   assertDenied('git push | tail && npm publish', gated);
-  assertDenied('git push | tail && agent-backlog done 1', gated);
+  assertDenied('git push | tail && agent-backlog items complete 1', gated);
   assertDenied('git push | tail && echo landed', gated);
   assertDenied(
     'npm publish | tail && echo done',
@@ -313,6 +317,7 @@ test('denies a later change or success claim that depends on a piped git change'
     /the pipe hides the exit status of `gcloud`/,
   );
   assertAllowed('git push origin main | tail -1 && git log -1');
+  assertAllowed('git push | tail && agent-backlog items inspect 1');
   assertAllowed('set -o pipefail; git push | tail -1 && echo pushed');
   assertAllowed('git push && echo pushed');
   assertAllowed('git push --dry-run | tail && echo ok');
@@ -333,7 +338,7 @@ test('denies a commit chained with ; into another change', () => {
   assertDenied('git commit -m a -- a | tail -1; git commit -m b -- b', chained);
   assertDenied('git commit -m a -- a; git push', chained);
   assertDenied('git commit -m a -- a; npm publish', chained);
-  assertDenied('git commit -m a -- a; agent-backlog done 1', chained);
+  assertDenied('git commit -m a -- a; agent-backlog items complete 1', chained);
   assertDenied('echo m | git push; git commit -m a -- a', chained);
   assertAllowed('git commit -m a -- a | tail -1; git log -1');
   assertAllowed('git commit -m a -- a && git commit -m b -- b');

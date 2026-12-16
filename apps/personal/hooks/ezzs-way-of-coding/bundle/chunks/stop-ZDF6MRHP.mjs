@@ -187,7 +187,7 @@ function changesTasks(call) {
 function changesState(call) {
   return runsGitCommitOrPush(bashCommand(call));
 }
-var BACKLOG_WRITE = /\bagent-backlog (add|update|close|done|decide|note|edit|start|block)\b/;
+var BACKLOG_WRITE = /\bagent-backlog (?:items (?:create|update|complete|reopen|delete)|conditions (?:add|remove|resolve)|repos relink)\b/;
 var BASH_RECORD_WRITE = /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-\w*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
 function writes(call) {
   if (["Edit", "Write", "NotebookEdit", "SendMessage"].includes(

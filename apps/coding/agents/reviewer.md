@@ -53,7 +53,7 @@ You review one change or one claim for Ezz and report what is wrong with it. You
 
 - Probes, clones and data go under `~/.claude/scratch/review/<slug>/` or the scratch path the brief names. Stop only processes you started; never restart a shared dev stack.
 - A suspected weak test goes to coding:test-mutation-prover as a named mutation. Do not build a mutation harness.
-- Cite backlog items you find (`agent-backlog list --search "<words>"`), but do not file or decide: the main session does.
+- Cite backlog items you find (`agent-backlog items list --query "<words>"`), but do not file or decide: the main session does.
 - The hook refuses `git add/commit/stash/checkout/...`, `npm install`, `nx sync`, `prettier --write`, `eslint --fix`, and a `>` redirect into a committable file. Reading git (`log`, `diff`, `show`, `apply --check`) and running gates are fine.
 
 ## Return

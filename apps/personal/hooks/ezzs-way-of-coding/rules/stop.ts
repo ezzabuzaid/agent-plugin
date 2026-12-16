@@ -158,11 +158,11 @@ const MULTI_QUESTION_PATTERNS = [
 const OFFER_LEAD_PATTERN =
   /\b(want me to|should I|do you want|would you (like|prefer)|which (one|approach|option|of these)|can you (clarify|confirm)|let me know (if|whether))\b/i;
 
-// A question recorded with agent-backlog ask waits in the backlog, not on this turn: the
-// user rejected or deferred it (#5847: "#5830 waits for your go, with its start question
-// recorded (agent-backlog ask)"). The clause that says so goes, with the clause it
-// points back to ("its", "their") and the clause that points back to it ("and it waits
-// for you"). Another subject's ask in the same sentence stays: "The release needs your
+// A question recorded with agent-backlog conditions add --question waits in the backlog,
+// not on this turn: the user rejected or deferred it (#5847: "#5830 waits for your go,
+// with its start question recorded (agent-backlog ask)", in the CLI words of then). The
+// clause that says so goes, with the clause it points back to ("its", "their") and the
+// clause that points back to it ("and it waits for you"). Another subject's ask in the same sentence stays: "The release needs your
 // go, and #5830's question is recorded".
 const RECORDED_QUESTION = /\bquestions? (?:is |are )?recorded\b/i;
 const POINTS_BACK = /\b(?:its|their)\b/i;
@@ -267,7 +267,7 @@ function changesState(call: ToolCall): boolean {
 }
 
 const BACKLOG_WRITE =
-  /\bagent-backlog (add|update|close|done|decide|note|edit|start|block)\b/;
+  /\bagent-backlog (?:items (?:create|update|complete|reopen|delete)|conditions (?:add|remove|resolve)|repos relink)\b/;
 // A shell write into a record: memory, a plan, a STATUS or HANDOFF file.
 const BASH_RECORD_WRITE =
   /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-\w*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;

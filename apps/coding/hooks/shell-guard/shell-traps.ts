@@ -1181,8 +1181,7 @@ function laterMutation(words: string[]): boolean {
       words.slice(1).join(' '),
     );
   return (
-    (first === 'agent-backlog' &&
-      ['done', 'close', 'complete'].includes(second!)) ||
+    (first === 'agent-backlog' && second === 'items' && third === 'complete') ||
     (first === 'npm' && second === 'publish') ||
     (first === 'gh' &&
       ((second === 'pr' && ['merge', 'create'].includes(third!)) ||
@@ -1222,8 +1221,7 @@ function nextMutation(words: string[]): boolean {
   if (first === 'git')
     return ['commit', 'push', 'merge'].includes(gitSubcommand(words) ?? '');
   return (
-    (first === 'agent-backlog' &&
-      ['done', 'close', 'complete'].includes(second!)) ||
+    (first === 'agent-backlog' && second === 'items' && third === 'complete') ||
     (first === 'npm' && second === 'publish') ||
     (first === 'gh' &&
       ((second === 'pr' && third === 'merge') ||
