@@ -33090,6 +33090,18 @@ var hf = class e2 {
   }
 };
 
+// ../../../../node_modules/shlex/shlex.js
+function quote(s2) {
+  if (s2 === "") {
+    return "''";
+  }
+  const unsafeRe = /[^\w@%\-+=:,./]/;
+  if (!unsafeRe.test(s2)) {
+    return s2;
+  }
+  return ("'" + s2.replace(/('+)/g, `'"$1"'`) + "'").replace(/^''|''$/g, "");
+}
+
 // automations.ts
 var import_yaml = __toESM(require_dist(), 1);
 var HOME = homedir2();
@@ -33570,9 +33582,6 @@ function isMapping(value) {
 }
 function isMinute(value) {
   return Number.isInteger(value) && value >= 0 && value <= 59;
-}
-function quote(text) {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 var Sync = class {
   #launchd = Launchd.agents({ clock: globalThis });

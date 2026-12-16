@@ -27,6 +27,7 @@ import {
   getProcessor,
   walk,
 } from 'sh-syntax/sync';
+import { quote } from 'shlex';
 
 import { wasm } from './sh-wasm.ts';
 
@@ -2051,12 +2052,8 @@ function arrayCommand(
     return null;
   const elements = scope.arrays.get(expansion.param?.value ?? '');
   if (elements === undefined) return null;
-  return [...elements.map(singleQuoted), ...words].join(' ');
+  return [...elements.map(quote), ...words].join(' ');
 }
-
-// A word that bash reads as the literal text.
-const singleQuoted = (text: string) =>
-  `'${text.replaceAll("'", String.raw`'\''`)}'`;
 
 // A glob outside a backslash escape: `*`, `?` or a bracket class (a lone `[` is the test
 // command).
@@ -2145,7 +2142,7 @@ function expandedProgram<T>(
           ' ',
         ),
       )
-    : [...before, ...fields.map(singleQuoted), ...operands].join(' ');
+    : [...before, ...fields.map(quote), ...operands].join(' ');
 }
 
 // Walks the text that eval, an alias, an array or env -S makes into a command, in `scope`:

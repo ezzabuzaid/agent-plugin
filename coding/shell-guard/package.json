@@ -8,7 +8,8 @@
   },
   "dependencies": {
     "@zukhruf/keyring": "^0.8.576",
-    "sh-syntax": "0.8.7"
+    "sh-syntax": "0.8.7",
+    "shlex": "3.0.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

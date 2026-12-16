@@ -13,6 +13,7 @@
     "@zukhruf/fs": "^0.8.576",
     "@zukhruf/launchd": "^0.8.576",
     "rrule-temporal": "^2.3.1",
+    "shlex": "3.0.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

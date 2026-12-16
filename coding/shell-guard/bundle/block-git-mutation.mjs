@@ -42,6 +42,23 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
+// ../../node_modules/shlex/shlex.js
+function quote(s) {
+  if (s === "") {
+    return "''";
+  }
+  const unsafeRe = /[^\w@%\-+=:,./]/;
+  if (!unsafeRe.test(s)) {
+    return s;
+  }
+  return ("'" + s.replace(/('+)/g, `'"$1"'`) + "'").replace(/^''|''$/g, "");
+}
+var init_shlex = __esm({
+  "../../node_modules/shlex/shlex.js"() {
+    "use strict";
+  }
+});
+
 // ../../node_modules/sh-syntax/lib/shim.js
 import { randomFillSync } from "node:crypto";
 import _fs from "node:fs";
@@ -2854,7 +2871,7 @@ function arrayCommand(source, args, scope) {
     return null;
   const elements = scope.arrays.get(expansion.param?.value ?? "");
   if (elements === void 0) return null;
-  return [...elements.map(singleQuoted), ...words].join(" ");
+  return [...elements.map(quote), ...words].join(" ");
 }
 function programFields(source, word, scope, variant) {
   const fields = [];
@@ -2909,7 +2926,7 @@ function expandedProgram(walker, before, words, scope) {
     [...before, sourceOf(walker.source, program2.node), ...operands].join(
       " "
     )
-  ) : [...before, ...fields.map(singleQuoted), ...operands].join(" ");
+  ) : [...before, ...fields.map(quote), ...operands].join(" ");
 }
 function reread(walker, script, scope, filtered) {
   if (walker.rereads >= NESTED_DEPTH) {
@@ -3305,11 +3322,12 @@ ${script2}` : script2,
   const script = shellStdin(walker.source, stmt, scope) ?? walker.piped.get(stmt) ?? null;
   if (script !== null) nested(walker, script, variant, place2, filtered);
 }
-var unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, HELP, TIME, timeout, WRAPPERS, XARGS, SSH, WATCH, NPM_CONFIG, NPM_OPTIONS, NPM_EXEC, PNPM_EXEC, RUNNERS, SHELL_MODE_WORD, FIND_RUNS, DOCKER_RUN, DOCKER_GLOBAL_FLAGS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, startScope, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, ARITHMETIC, unknownText, unknownOption, unknownProgram, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, LOOP_WALKS, literalItem, ENV_VALUE_FLAGS, programWords, singleQuoted, GLOB, BRACE_EXPANSION, BLANKS, elsewhere, FOLDER_STACK, STDIN_REDIRECTS, stdinRedirect, SHELL_VALUE_OPTIONS, LONG_OPTION;
+var unquote, noOperands, assignments, DURATION, duration, plain, PRECOMMANDS, SHELL_PRECOMMANDS, HELP, TIME, timeout, WRAPPERS, XARGS, SSH, WATCH, NPM_CONFIG, NPM_OPTIONS, NPM_EXEC, PNPM_EXEC, RUNNERS, SHELL_MODE_WORD, FIND_RUNS, DOCKER_RUN, DOCKER_GLOBAL_FLAGS, LANGUAGES, startRuntime, ShellParser, parser, sourceOf, startScope, inner, unescape, unescapeDouble, ANSI_C, ANSI_C_ESCAPE, unescapeAnsiC, ARITHMETIC, unknownText, unknownOption, unknownProgram, NESTED_DEPTH, SHELL_LANGUAGES, STDOUT_TO_FILE, ALL_TO_FILE, LOOP_WALKS, literalItem, ENV_VALUE_FLAGS, programWords, GLOB, BRACE_EXPANSION, BLANKS, elsewhere, FOLDER_STACK, STDIN_REDIRECTS, stdinRedirect, SHELL_VALUE_OPTIONS, LONG_OPTION;
 var init_shell_lex = __esm({
   "shell-lex.ts"() {
     "use strict";
     init_sync();
+    init_shlex();
     init_sh_wasm();
     unquote = (word) => word.replace(/^(['"])(.*)\1$/s, "$2");
     noOperands = (_words, i) => i;
@@ -3850,7 +3868,6 @@ var init_shell_lex = __esm({
     );
     ENV_VALUE_FLAGS = "CPS";
     programWords = (found) => found.kind === "words" ? found.words : [];
-    singleQuoted = (text2) => `'${text2.replaceAll("'", String.raw`'\''`)}'`;
     GLOB = /[*?]|\[.*\]/;
     BRACE_EXPANSION = /\{[^{}]*(?:,|\.\.)[^{}]*\}/;
     BLANKS = /[ \t\n]+/;
@@ -4981,6 +4998,7 @@ var init_shell_traps = __esm({
 });
 
 // block-git-mutation.ts
+init_shlex();
 import { spawnSync as spawnSync2 } from "node:child_process";
 import {
   appendFileSync,
@@ -5725,13 +5743,13 @@ function stringMask(script) {
   const inside = new Array(script.length).fill(false);
   let i = 0;
   while (i < script.length) {
-    const quote = script[i];
-    if (quote !== "'" && quote !== '"' && quote !== "`") {
+    const quote2 = script[i];
+    if (quote2 !== "'" && quote2 !== '"' && quote2 !== "`") {
       i += 1;
       continue;
     }
-    const close = quote !== "`" && script.startsWith(quote.repeat(3), i) ? quote.repeat(3) : quote;
-    const multiline = close.length === 3 || quote === "`";
+    const close = quote2 !== "`" && script.startsWith(quote2.repeat(3), i) ? quote2.repeat(3) : quote2;
+    const multiline = close.length === 3 || quote2 === "`";
     let j = i + close.length;
     while (j < script.length && !script.startsWith(close, j)) {
       if (!multiline && script[j] === "\n") break;
@@ -5746,8 +5764,8 @@ function stringMask(script) {
   }
   return inside;
 }
-function shellText(quote, body) {
-  const text2 = quote === "`" ? body.replaceAll(/\$\{[^}]*\}/g, "$expr") : body;
+function shellText(quote2, body) {
+  const text2 = quote2 === "`" ? body.replaceAll(/\$\{[^}]*\}/g, "$expr") : body;
   return text2.replaceAll(/\\(.)/gs, (_, ch) => {
     if (ch === "n") return "\n";
     if (ch === "t") return "	";
@@ -5967,7 +5985,7 @@ function shellFunctions(script) {
       positionals: (moves ? [] : found).map((positional) => ({
         ...positional,
         quoted: quotes.some(
-          (quote) => quote.start - start < positional.start && positional.end <= quote.end - start
+          (quote2) => quote2.start - start < positional.start && positional.end <= quote2.end - start
         )
       })),
       end,
@@ -5984,7 +6002,6 @@ function calledFunction(functions, call2, name) {
   );
 }
 function withArguments(fn, args) {
-  const quote = (arg) => `'${arg.replaceAll("'", "'\\''")}'`;
   const escape = (arg) => arg.replaceAll(/[\\"$`]/g, "\\$&");
   let out = "";
   let at = 0;

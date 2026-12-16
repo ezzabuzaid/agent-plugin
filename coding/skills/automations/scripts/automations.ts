@@ -23,6 +23,7 @@ import {
   isAbsolutePath,
 } from '@zukhruf/launchd';
 import { RRuleTemporal } from 'rrule-temporal';
+import { quote } from 'shlex';
 import { parse as parseYaml } from 'yaml';
 
 const HOME = homedir();
@@ -631,10 +632,6 @@ type Minute = NonNullable<CalendarInterval['Minute']>;
 
 function isMinute(value: number): value is Minute {
   return Number.isInteger(value) && value >= 0 && value <= 59;
-}
-
-function quote(text: string): string {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
 /** One launchd agent for each active automation; the agents of paused and deleted automations go. */

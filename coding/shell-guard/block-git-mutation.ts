@@ -12,6 +12,7 @@ import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
 import type { BinaryCmd, Node, Word } from 'sh-syntax/sync';
+import { quote } from 'shlex';
 
 import type {
   Call,
@@ -1535,7 +1536,6 @@ function calledFunction(
 // A function body with its arguments in place of each plain $@, $* and $1…$9: quoted for
 // the shell outside "…", escaped inside it, where "$@" gives one word per argument.
 function withArguments(fn: ShellFunction, args: readonly string[]): string {
-  const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
   const escape = (arg: string) => arg.replaceAll(/[\\"$`]/g, '\\$&');
   let out = '';
   let at = 0;
