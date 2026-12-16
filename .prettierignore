@@ -39,6 +39,7 @@ hooks/*
 skills/*
 !skills/housekeeping/
 !skills/memory-curator/
+!skills/optimize/
 setup.mjs
 README.md
 .claude-plugin/
