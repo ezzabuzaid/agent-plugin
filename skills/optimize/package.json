@@ -4,18 +4,18 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@zukhruf/async": "0.8.578",
-    "@zukhruf/checkpoint": "0.8.578",
-    "@zukhruf/fs": "0.8.578",
-    "@zukhruf/process": "0.8.578",
-    "@zukhruf/random": "0.8.578",
-    "@zukhruf/search-space": "0.8.578",
-    "@zukhruf/shutdown": "0.8.578",
-    "@zukhruf/sqlite-open": "0.8.578",
-    "@zukhruf/statistics": "0.8.578"
+    "@zukhruf/async": "0.8.580",
+    "@zukhruf/checkpoint": "0.8.580",
+    "@zukhruf/fs": "0.8.580",
+    "@zukhruf/process": "0.8.580",
+    "@zukhruf/random": "0.8.580",
+    "@zukhruf/search-space": "0.8.580",
+    "@zukhruf/shutdown": "0.8.580",
+    "@zukhruf/sqlite-open": "0.8.580",
+    "@zukhruf/statistics": "0.8.580"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@zukhruf/parameterized-test": "0.8.578"
+    "@zukhruf/parameterized-test": "0.8.580"
   }
 }
