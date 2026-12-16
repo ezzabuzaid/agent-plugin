@@ -5,7 +5,7 @@ import { atomicWrite } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 import { Linear } from '@zukhruf/statistics';
 
-const usage = `Usage: node scripts/time.ts [--runs 10] [--warmup 1] [--json out.json] -- <command> [args...]
+const usage = `Usage: node scripts/dist/time.mjs [--runs 10] [--warmup 1] [--json out.json] -- <command> [args...]
 
 Runs <command> (no shell) --warmup times unrecorded, then --runs times, and
 prints the wall time of each recorded run as a Markdown summary: runs, median,

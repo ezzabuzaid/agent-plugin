@@ -3,5 +3,6 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/coding/skills/optimize/scripts",
   "projectType": "application",
-  "tags": ["scope:tools"]
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
 }

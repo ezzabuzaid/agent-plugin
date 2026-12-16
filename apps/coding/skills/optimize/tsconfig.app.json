@@ -9,6 +9,11 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["scripts/**/*.ts", "assets/**/*.ts"],
-  "exclude": ["scripts/**/*.test.ts", "scripts/testing/**"]
+  "include": ["build.ts", "scripts/**/*.ts", "assets/**/*.ts"],
+  "exclude": ["scripts/**/*.test.ts", "scripts/testing/**"],
+  "references": [
+    {
+      "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    }
+  ]
 }

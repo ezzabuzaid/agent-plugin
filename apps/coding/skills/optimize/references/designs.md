@@ -1,6 +1,6 @@
 # Declaring factors and choosing a design
 
-`sweep.ts` builds a [`@zukhruf/search-space`](https://www.npmjs.com/package/@zukhruf/search-space) `SearchSpace` from the `factors` and `bans` your experiment file exports. Its README has every rule; this page has what steps 5 to 7 need.
+`sweep.mjs` builds a [`@zukhruf/search-space`](https://www.npmjs.com/package/@zukhruf/search-space) `SearchSpace` from the `factors` and `bans` your experiment file exports. Its README has every rule; this page has what steps 5 to 7 need.
 
 ## Factors
 
@@ -70,6 +70,6 @@ A ban matches when every factor in `when` holds an accepted value: a list of lev
 | Failures caused only by two or three settings together         | `covering=2` (or `=3`)            | every pair (triple) of levels at least once |
 
 - `screen` takes a range's `low` and `high` as its other levels.
-- Every design adds the baseline, so `compare.ts` always has a reference.
+- Every design adds the baseline, so `compare.mjs` always has a reference.
 - A covering design answers "does any combination break?" (the oracle). It is not a timing design: it does not balance the factors.
 - No script fits a model to a response surface or a fractional design. Report each configuration's verdict, and fit main effects, interactions or a quadratic yourself only when the user asks.

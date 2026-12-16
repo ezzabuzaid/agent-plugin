@@ -1,4 +1,4 @@
-// An experiment for `node scripts/sweep.ts experiment.ts`: copy this file
+// An experiment for `node scripts/dist/sweep.mjs experiment.ts`: copy this file
 // beside the code under test, point the type import at this skill's
 // scripts/experiment.ts, and replace the command and the factors. Node erases
 // `import type`, so the file runs with no package installed.

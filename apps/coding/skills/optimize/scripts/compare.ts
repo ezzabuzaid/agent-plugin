@@ -22,7 +22,7 @@ import {
   readResponses,
 } from './sweep-store.ts';
 
-const usage = `Usage: node scripts/compare.ts [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json]
+const usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json]
 
 Compares each variant of a sweep with its baseline, pairing them by replicate:
 median and 95% bootstrap CI (2000 resamples), ratio of medians to the

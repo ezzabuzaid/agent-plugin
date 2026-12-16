@@ -1,6 +1,6 @@
 # Reading compare's table
 
-`compare.ts` pairs each variant with the baseline by replicate: replicate i of a variant ran in the same shuffled pass as replicate i of the baseline, so slow minutes of the machine hit both.
+`compare.mjs` pairs each variant with the baseline by replicate: replicate i of a variant ran in the same shuffled pass as replicate i of the baseline, so slow minutes of the machine hit both.
 
 | Column                  | Meaning                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------- |

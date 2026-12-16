@@ -51,6 +51,8 @@ apps/personal/skills/*
 apps/personal/skills/automations/*
 !apps/personal/skills/automations/scripts/
 !apps/personal/skills/housekeeping/
+# The committed bundles that housekeeping's build.mjs makes of src/close-check.mjs and src/records-check.mjs.
+apps/personal/skills/housekeeping/scripts/
 !apps/personal/skills/memory-curator/
 # Vendored byte for byte from castorini/umbrela (eval/umbrela/SOURCE.md).
 apps/personal/skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml

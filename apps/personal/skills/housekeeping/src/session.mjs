@@ -1,6 +1,6 @@
 // Reads what this session did from its Claude Code transcripts and its session ledger. Shared by close-check.mjs and
 // records-check.mjs; their header comments hold the contract. The transcripts are read through @deepagents/trajectory
-// (its README maps each Claude Code entry to an ATIF step), pinned in ../../package.json.
+// (its README maps each Claude Code entry to an ATIF step), pinned in ../package.json.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -436,7 +436,7 @@ function ledgerInstalledAt() {
 }
 
 const INSTALL = fileURLToPath(
-  new URL('../../../../../../hooks/session-ledger/install.sh', import.meta.url),
+  new URL('../../../../../hooks/session-ledger/install.sh', import.meta.url),
 );
 export const NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: sh ${INSTALL}`;
 const iso = (ms) =>

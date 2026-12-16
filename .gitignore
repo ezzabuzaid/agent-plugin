@@ -11,6 +11,7 @@ node_modules/
 dist/
 # The committed bundles that a plugin skill runs from its cache, with no node_modules (#7099).
 !apps/coding/skills/node-native/scripts/dist/
+!apps/coding/skills/optimize/scripts/dist/
 !apps/coding/skills/update-docs/scripts/dist/
 !apps/personal/skills/automations/scripts/dist/
 out-tsc/

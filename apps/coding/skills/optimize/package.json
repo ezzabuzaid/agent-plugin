@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "node build.ts"
+  },
   "dependencies": {
     "@zukhruf/async": "0.8.597",
     "@zukhruf/checkpoint": "0.8.597",

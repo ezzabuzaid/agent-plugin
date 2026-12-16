@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto';
 import { loadavg } from 'node:os';
-import { resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { ErrGroup } from '@zukhruf/async';
@@ -38,7 +38,7 @@ import {
   writeMeta,
 } from './sweep-store.ts';
 
-const usage = `Usage: node scripts/sweep.ts <experiment.ts> [--design screen] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
+const usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screen] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
 
 Runs the configurations of a design in a seeded random order, each replicate
 shuffled on its own, and stores each response in SQLite. A stopped sweep
@@ -480,7 +480,7 @@ async function main(): Promise<void> {
     }
   }
   console.log(
-    `done: ${list.length} runs in ${db}\nnext: node ${fileURLToPath(new URL('compare.ts', import.meta.url))} --db ${db}`,
+    `done: ${list.length} runs in ${db}\nnext: node ${join(import.meta.dirname, `compare${extname(import.meta.filename)}`)} --db ${db}`,
   );
 }
 

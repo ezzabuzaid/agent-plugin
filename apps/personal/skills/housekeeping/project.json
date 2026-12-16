@@ -1,7 +1,8 @@
 {
   "name": "housekeeping",
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "apps/personal/skills/housekeeping/scripts",
+  "sourceRoot": "apps/personal/skills/housekeeping/src",
   "projectType": "application",
-  "tags": ["scope:tools"]
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
 }

@@ -10,7 +10,7 @@
     "useUnknownInCatchVariables": false,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.test.mjs"],
+  "include": ["src/**/*.test.mjs"],
   "references": [
     {
       "path": "./tsconfig.app.json"

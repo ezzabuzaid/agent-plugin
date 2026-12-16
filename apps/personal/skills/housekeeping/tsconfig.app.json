@@ -10,6 +10,11 @@
     "useUnknownInCatchVariables": false,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mjs"],
-  "exclude": ["scripts/**/*.test.mjs"]
+  "include": ["build.mjs", "src/**/*.mjs"],
+  "exclude": ["src/**/*.test.mjs"],
+  "references": [
+    {
+      "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    }
+  ]
 }
