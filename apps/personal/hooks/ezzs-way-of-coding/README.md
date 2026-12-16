@@ -210,5 +210,5 @@ STATUS record written into a session's folder, or whose text sends a later
 reader to a file there: a task output (`…/tasks/…`), or a path that words such
 as "see", "log", "repro", "continue from" or a label colon point at. A brief
 that tells a subagent to build throwaway work in the scratchpad goes through.
-The evidence for these rules is in `skills/housekeeping/references/RULINGS.md`
+The evidence for these rules is in `apps/personal/skills/housekeeping/references/RULINGS.md`
 ("The 2026-11-26 forensics round").

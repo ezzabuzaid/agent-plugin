@@ -1,7 +1,0 @@
-{
-  "name": "housekeeping",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "skills/housekeeping/scripts",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

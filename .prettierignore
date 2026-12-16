@@ -24,6 +24,7 @@ apps/coding/hooks/subagents/bundle/
 !apps/coding/mods/
 !apps/coding/skills/
 apps/coding/skills/*
+!apps/coding/skills/harness-experiment-builder/
 !apps/coding/skills/node-native/
 # The committed bundle that node-native's build.ts makes of scripts/src/probe.mjs.
 apps/coding/skills/node-native/scripts/dist/
@@ -31,6 +32,7 @@ apps/coding/skills/node-native/scripts/dist/
 apps/coding/skills/node-native/catalog/
 # The surface snapshot that surface.mjs --write lays out itself.
 apps/coding/skills/node-native/surface.json
+!apps/coding/skills/optimize/
 !apps/coding/skills/update-docs/
 apps/coding/skills/update-docs/*
 !apps/coding/skills/update-docs/scripts/
@@ -47,6 +49,10 @@ apps/personal/skills/*
 !apps/personal/skills/automations/
 apps/personal/skills/automations/*
 !apps/personal/skills/automations/scripts/
+!apps/personal/skills/housekeeping/
+!apps/personal/skills/memory-curator/
+# Vendored byte for byte from castorini/umbrela (eval/umbrela/SOURCE.md).
+apps/personal/skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml
 # The repo-only skills and the plugin evals, unformatted as they were inside the plugin folder.
 .claude/skills/
 evals/
@@ -54,14 +60,7 @@ hooks/*
 !hooks/context-meter-statusline/
 !hooks/push-guard/
 !hooks/session-ledger/
-skills/*
-!skills/harness-experiment-builder/
-!skills/housekeeping/
-!skills/memory-curator/
-!skills/optimize/
 setup.mjs
 README.md
 .claude-plugin/
-# Vendored byte for byte from castorini/umbrela (eval/umbrela/SOURCE.md).
-skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml
 **/etc/*.api.md

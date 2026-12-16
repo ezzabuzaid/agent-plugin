@@ -58,7 +58,7 @@ The same parts: the `here=$(pwd -P)` loop that ends the hook for a repo under th
 
 ## C10: the walk over a search-space declaration (closed)
 
-The copy is gone: `smokeCover` in `skills/memory-curator/eval/run.ts` is deleted, and `--smoke` now calls `coveringArray(recallSpace, { strength: 1 })` of `@zukhruf/search-space` (faf6dd9, on littlebit e56eeaf). `skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) holds the only walk. Backlog #7483 closed with it.
+The copy is gone: `smokeCover` in `apps/personal/skills/memory-curator/eval/run.ts` is deleted, and `--smoke` now calls `coveringArray(recallSpace, { strength: 1 })` of `@zukhruf/search-space` (faf6dd9, on littlebit e56eeaf). `apps/personal/skills/memory-curator/eval/print.ts` (`walk`: one row for each level, with its factor, the level it sits under and its source) holds the only walk. Backlog #7483 closed with it.
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
@@ -66,7 +66,7 @@ The copies are gone (#7492 step 3): `scriptBlocks` in `apps/coding/hooks/shell-g
 
 ## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
-`skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `apps/coding/hooks/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
+`apps/personal/skills/memory-curator/eval/judge.ts` (`ask`, about lines 52-110) and `apps/coding/hooks/subagents/eval/harness.ts` (about lines 74-104), both in agent-plugin.
 
 The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''`, `--disable-slash-commands`, `--no-session-persistence`, an empty or chosen `--system-prompt` and `--output-format json`, the prompt on stdin, and claude-pool's `ANTHROPIC_BASE_URL` read from `~/.claude/settings.json` and passed back with `--settings`. The different parts: the judge pins `claude-sonnet-5-5` and an empty system prompt (UMBRELA's), and parses `result` and `is_error`; the harness runs its own prompts. Not IR knowledge: at strike 3 it belongs with agent-plugin's claude-pool tooling. Interim rule: mirror every fix in both copies and name both files in the commit; #7506 holds the trigger.
 

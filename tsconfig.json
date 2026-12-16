@@ -31,13 +31,13 @@
       "path": "./apps/coding/hooks/format-on-write"
     },
     {
-      "path": "./skills/housekeeping"
+      "path": "./apps/personal/skills/housekeeping"
     },
     {
-      "path": "./skills/memory-curator"
+      "path": "./apps/personal/skills/memory-curator"
     },
     {
-      "path": "./skills/optimize"
+      "path": "./apps/coding/skills/optimize"
     },
     {
       "path": "./apps/coding/hooks/shell-guard"
@@ -70,7 +70,7 @@
       "path": "./tools/nx-plugin"
     },
     {
-      "path": "./skills/harness-experiment-builder"
+      "path": "./apps/coding/skills/harness-experiment-builder"
     },
     {
       "path": "./hooks/context-meter-statusline"

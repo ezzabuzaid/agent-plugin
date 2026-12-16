@@ -288,6 +288,16 @@ The checks live in `hooks/subagents/src/implementer/`, on the same hook entry:
 
 `eval/implement.ts` runs the blind eval against general-purpose, one microVM per fixture and arm.
 
+## More skills
+
+Each says in its frontmatter when it applies:
+[`harness-experiment-builder`](./skills/harness-experiment-builder/SKILL.md),
+[`kickoff`](./skills/kickoff/SKILL.md), [`optimize`](./skills/optimize/SKILL.md),
+[`portless-target`](./skills/portless-target/SKILL.md),
+[`setup-agent-debug-logs`](./skills/setup-agent-debug-logs/SKILL.md) and
+[`socratic`](./skills/socratic/SKILL.md). `optimize` keeps its packages in its own folder:
+`npm ci --prefix apps/coding/skills/optimize` from the repo root.
+
 ## Install
 
 ```

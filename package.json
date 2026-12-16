@@ -15,7 +15,7 @@
     "apps/coding/hooks/upstream-notice",
     "hooks/push-guard",
     "hooks/session-ledger",
-    "skills/harness-experiment-builder",
+    "apps/coding/skills/harness-experiment-builder",
     "tools/claude-pool",
     "tools/coding-bundle",
     "tools/explore-agents-md",

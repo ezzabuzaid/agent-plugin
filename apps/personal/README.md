@@ -30,6 +30,18 @@ them at the next `sync`. macOS and Claude Code only.
 
 The script has its own tests: `npx nx run automations:test`.
 
+## More skills
+
+Each says in its frontmatter when it applies:
+[`claude-code-anatomy`](./skills/claude-code-anatomy/SKILL.md),
+[`codex-anatomy`](./skills/codex-anatomy/SKILL.md),
+[`housekeeping`](./skills/housekeeping/SKILL.md),
+[`memory-curator`](./skills/memory-curator/SKILL.md),
+[`reminders-curator`](./skills/reminders-curator/SKILL.md),
+[`session-review`](./skills/session-review/SKILL.md) and
+[`skill-forensics`](./skills/skill-forensics/SKILL.md). `housekeeping` and `memory-curator` keep
+their packages in their own folders: `npm ci --prefix apps/personal/skills/<name>` from the repo root.
+
 ## Install
 
 ```
