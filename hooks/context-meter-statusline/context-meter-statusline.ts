@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Status line wrapper: records the context use that Claude Code gives the status line
-// in ~/.claude/context-meter/<session id>.json (agent-plugin's coding/mods/e2e.py reads
+// in ~/.claude/context-meter/<session id>.json (agent-plugin's apps/coding/mods/e2e.py reads
 // it to prove a rollover), then shows the open-island status line with the same input.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

@@ -38,7 +38,7 @@ A session reads its hooks when it starts. A running session keeps its old hook p
 1. Write the violation as a real command, and find it in your own transcripts.
 2. Add the check to `shell-traps.ts`, and add its test to `shell-traps.test.ts`.
 3. Have an agent that did not write the check judge a random sample of its hits. That agent must not see your reasoning.
-4. Run the tests against a bundle built in a scratch copy with `GIT_GUARD_SCRIPT`, then build `bundle/` and commit it with the source. A session runs the bundle of the coding plugin version it loaded, so a change goes live with the next coding release, after each machine updates the plugin and restarts its sessions.
+4. Run the tests against a bundle built in a scratch copy with `GIT_GUARD_SCRIPT`, then build `bundle/` and commit it with the source. A session runs the bundle of the coding plugin commit it loaded, so a change goes live with the push of the commit that holds it, after each machine updates the plugin to that commit and restarts its sessions.
 
 ## The close-out check is read whole
 

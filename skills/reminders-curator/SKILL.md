@@ -13,14 +13,14 @@ more places.
 
 ## Locations
 
-- Hook + rules: `~/Desktop/January/agent-plugin/coding/ezzs-way-of-coding/`
+- Hook + rules: `~/Desktop/January/agent-plugin/apps/personal/hooks/ezzs-way-of-coding/`
   (rules live in `rules/<theme>.ts` files — evidence, change-safety, testing,
   collaboration, frontend, infra, failures, defaults — assembled by
   `rules/index.ts`; `rules.test.ts` is the black-box suite; Claude Code
-  executes the committed `bundle/hook.mjs` of the coding plugin on its hook
+  executes the committed `bundle/hook.mjs` of the personal plugin on its hook
   events, so a rule edit reaches sessions after `npx nx run
-  ezzs-way-of-coding:build`, a commit of `bundle/` and the next coding
-  release, once each machine updates the plugin)
+  ezzs-way-of-coding:build` and a push of the commit that holds `bundle/`,
+  once each machine updates the plugin to that commit)
 - Explorer CLI: `~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts`
 - Predicate reference: the package types at
   `node_modules/@deepagents/experimental/dist/coding-agent-reminders/types.d.ts`
