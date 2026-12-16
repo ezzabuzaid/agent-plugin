@@ -9,19 +9,19 @@ import { ConsumerGroup, type Format } from '@zukhruf/checkpoint';
 import { SqliteCheckpointStore } from '@zukhruf/checkpoint/sqlite';
 import { defaultRng } from '@zukhruf/random';
 import {
-  type Ban,
   type Configuration,
   type Factors,
   type Run,
-  type Scalar,
   SearchSpace,
   SearchSpaceError,
   coveringArray,
   fractional,
   grid,
+  neighbourhood,
   responseSurface,
   runs,
   sample,
+  screening,
 } from '@zukhruf/search-space';
 import { Shutdown } from '@zukhruf/shutdown';
 import { open } from '@zukhruf/sqlite-open';
@@ -30,15 +30,18 @@ import {
   type FactorValues,
   type Meta,
   type Response,
+  StaleSweepError,
   declareTables,
   insertResponses,
+  isBans,
   isFactorValues,
+  isFactors,
   label,
   readMeta,
   writeMeta,
 } from './sweep-store.ts';
 
-const usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screen] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
+const usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screening] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
 
 Runs the configurations of a design in a seeded random order, each replicate
 shuffled on its own, and stores each response in SQLite. A stopped sweep
@@ -56,18 +59,20 @@ design, seed and replicates.
              value is the response; output is what the run returned, held
              to the baseline's output (the oracle)
 
-  --design D       screen (default): the baseline and each other level of
-                   one factor at a time (a range: its low and high)
+  --design D       screening (default): few runs, balanced per factor, that
+                   show which factors matter (a range: its low and high)
+                   neighbourhood: each change of one factor of the baseline
                    grid | sample=N | response-surface[=face-centered|box-behnken]
                    | fractional=K | covering=T; the baseline is always added
-  --seed N         seeds the run order and sample= (default 1)
+  --seed N         seeds the run order, screening and sample= (default 1)
   --replicates N   runs of the whole design, each shuffled (default 10)
   --limit N        runs at once (default 1; keep 1 for timings)
   --db PATH        the SQLite file (default sweep.sqlite)
   -h, --help       print this help`;
 
 type Design =
-  | { readonly kind: 'screen' }
+  | { readonly kind: 'screening' }
+  | { readonly kind: 'neighbourhood' }
   | { readonly kind: 'grid' }
   | { readonly kind: 'sample'; readonly n: number }
   | {
@@ -109,7 +114,8 @@ function count(text: string | undefined, what: string): number {
 function parseDesign(text: string): Design {
   const [kind, argument] = text.split('=', 2);
   switch (kind) {
-    case 'screen':
+    case 'screening':
+    case 'neighbourhood':
     case 'grid': {
       if (argument !== undefined) {
         throw new UsageError(`--design ${kind} takes no "=".`);
@@ -145,7 +151,8 @@ function parseDesign(text: string): Design {
 
 function designName(design: Design): string {
   switch (design.kind) {
-    case 'screen':
+    case 'screening':
+    case 'neighbourhood':
     case 'grid': {
       return design.kind;
     }
@@ -164,61 +171,19 @@ function designName(design: Design): string {
   }
 }
 
-type Screen = {
-  readonly configurations: Configuration<Factors>[];
-  readonly skipped: string[];
-};
-
-/** The factors that exist under the baseline's levels: the top ones and those its chosen levels own. */
-function chosenFactors(
-  factors: Factors,
-  baseline: FactorValues,
-): [string, Factors[string]][] {
-  return Object.entries(factors).flatMap(([name, factor]) => {
-    if ('type' in factor) return [[name, factor]];
-    const chosen = factor.find((level) => level.value === baseline[name]);
-    return [
-      [name, factor],
-      ...(chosen?.factors === undefined
-        ? []
-        : chosenFactors(chosen.factors, baseline)),
-    ];
-  });
-}
-
-function screen(space: SearchSpace<Factors>, baseline: FactorValues): Screen {
-  const configurations: Configuration<Factors>[] = [];
-  const skipped: string[] = [];
-  for (const [name, factor] of chosenFactors(space.factors, baseline)) {
-    const candidates: Scalar[] =
-      'type' in factor
-        ? [factor.low, factor.high]
-        : factor.map((level) => level.value);
-    for (const candidate of candidates.filter(
-      (value) => value !== baseline[name],
-    )) {
-      try {
-        configurations.push(
-          space.configuration({
-            ...baseline,
-            [name]: candidate,
-          }),
-        );
-      } catch (error) {
-        if (!(error instanceof SearchSpaceError)) throw error;
-        skipped.push(`${name}=${String(candidate)}: ${error.message}`);
-      }
-    }
-  }
-  return { configurations, skipped };
-}
-
 function generated(
-  design: Exclude<Design, { readonly kind: 'screen' }>,
+  design: Design,
   space: SearchSpace<Factors>,
+  baseline: Configuration<Factors>,
   seed: number,
 ): Configuration<Factors>[] {
   switch (design.kind) {
+    case 'screening': {
+      return screening(space, { random: defaultRng(seed) });
+    }
+    case 'neighbourhood': {
+      return neighbourhood(space, baseline);
+    }
     case 'grid': {
       return [...grid(space)];
     }
@@ -237,24 +202,19 @@ function generated(
   }
 }
 
+/** The design's configurations; a design the space cannot give is a usage error with the package's reason. */
 function designed(
   design: Design,
   space: SearchSpace<Factors>,
-  baseline: FactorValues,
+  baseline: Configuration<Factors>,
   seed: number,
-): Screen {
-  if (design.kind === 'screen') return screen(space, baseline);
-  return { configurations: generated(design, space, seed), skipped: [] };
-}
-
-/** An object of factors; the SearchSpace constructor checks each factor. */
-function isFactors(value: unknown): value is Factors {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A list; the SearchSpace constructor checks each ban. */
-function isBans(value: unknown): value is readonly Ban<Factors>[] {
-  return Array.isArray(value);
+): Configuration<Factors>[] {
+  try {
+    return generated(design, space, baseline, seed);
+  } catch (error) {
+    if (!(error instanceof SearchSpaceError)) throw error;
+    throw new UsageError(`--design ${designName(design)}: ${error.message}`);
+  }
 }
 
 function isMeasure(value: unknown): value is Measure {
@@ -343,7 +303,7 @@ async function main(): Promise<void> {
   const { values: options, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      design: { type: 'string', default: 'screen' },
+      design: { type: 'string', default: 'screening' },
       seed: { type: 'string', default: '1' },
       replicates: { type: 'string', default: '10' },
       limit: { type: 'string', default: '1' },
@@ -372,13 +332,7 @@ async function main(): Promise<void> {
 
   const experiment = await loadExperiment(file);
   const { space, baseline } = experiment;
-  const { configurations, skipped } = designed(
-    design,
-    space,
-    baseline.values,
-    seed,
-  );
-  for (const reason of skipped) console.log(`skipped ${reason}`);
+  const configurations = designed(design, space, baseline, seed);
   const withBaseline = [
     baseline,
     ...configurations.filter(
@@ -390,6 +344,8 @@ async function main(): Promise<void> {
     replicates,
   });
   const asked = {
+    factors: space.factors,
+    bans: space.bans,
     design: designName(design),
     seed,
     replicates,
@@ -405,7 +361,7 @@ async function main(): Promise<void> {
   using database = open(db);
   SqliteCheckpointStore.declaration.apply(database, { rows: 'keep' });
   declareTables(database);
-  const stored = readMeta(database);
+  const stored = readMeta(database, db);
   const refused = stored && refusal(db, stored, asked);
   if (refused !== undefined) throw new RefusedError(refused);
 
@@ -491,7 +447,7 @@ try {
     console.error(`${error.message}\n\n${usage}`);
     process.exit(2);
   }
-  if (error instanceof RefusedError) {
+  if (error instanceof RefusedError || error instanceof StaleSweepError) {
     console.error(error.message);
     process.exit(1);
   }

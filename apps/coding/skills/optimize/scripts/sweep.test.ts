@@ -31,15 +31,120 @@ function responses(directory: string) {
   };
 }
 
-test('a screen of the toy gives a gain, a loss and noise against the baseline', async () => {
+/** Three two-level factors; index=on cuts the response by 20, cache and journal change nothing. */
+const oneFactorMatters = `export const factors = {
+  index: [
+    { value: 'off', source: 'today' },
+    { value: 'on', source: 'a plan line' },
+  ],
+  cache: [
+    { value: 'off', source: 'today' },
+    { value: 'on', source: 'a doc line' },
+  ],
+  journal: [
+    { value: 'delete', source: 'today' },
+    { value: 'wal', source: 'a doc line' },
+  ],
+};
+export const baseline = { index: 'off', cache: 'off', journal: 'delete' };
+let calls = 0;
+export async function measure(values: { index: string }) {
+  calls += 1;
+  const jitter = (((calls * 7919) % 13) - 6) / 3;
+  return { value: (values.index === 'on' ? 80 : 100) + jitter, output: 'rows: 42' };
+}
+`;
+
+test('a screening sweep shows the one factor that matters and the two that are noise', async () => {
+  await using directory = await new TemporaryFiles().directory('ibe-');
+  const experiment = join(directory.path, 'experiment.ts');
+  await writeFile(experiment, oneFactorMatters);
+
+  const swept = await cli(
+    'sweep',
+    [experiment, '--replicates', '3'],
+    directory.path,
+  );
+
+  assert.equal(swept.exitCode, 0, swept.stderr);
+  assert.match(swept.stdout, /^sweep screening, seed 1, 3 replicates:/);
+  const matters = { verdict: 'matters' };
+  const noise = { verdict: 'noise' };
+  assert.partialDeepStrictEqual(await compared(directory.path), {
+    design: 'screening',
+    mainEffects: [
+      {
+        branch: {},
+        factors: [
+          { name: 'index', levels: [matters, matters] },
+          { name: 'cache', levels: [noise, noise] },
+          { name: 'journal', levels: [noise, noise] },
+        ],
+      },
+    ],
+  });
+  const printed = await cli('compare', [], directory.path);
+  assert.match(
+    printed.stdout,
+    /^Main effects \(mean [\d.]+, residual df \d+\):$/m,
+  );
+  assert.match(
+    printed.stdout,
+    /^\| index \| on \| -[\d.]+ \| .* \| matters \|$/m,
+  );
+});
+
+test('main effects that the runs cannot fit leave a note and the per-variant table', async () => {
+  await using directory = await new TemporaryFiles().directory('ibe-');
+  const experiment = join(directory.path, 'experiment.ts');
+  await writeFile(
+    experiment,
+    `export const factors = {
+  speed: [
+    { value: 'slow', source: 'today' },
+    { value: 'fast', source: 'a profile line' },
+  ],
+};
+export const baseline = { speed: 'slow' };
+export async function measure(values: { speed: string }) {
+  return { value: values.speed === 'fast' ? 100 : 300, output: 'rows: 42' };
+}
+`,
+  );
+
+  const swept = await cli(
+    'sweep',
+    [experiment, '--replicates', '1'],
+    directory.path,
+  );
+
+  assert.equal(swept.exitCode, 0, swept.stderr);
+  const report = await compared(directory.path);
+  assert.partialDeepStrictEqual(report, {
+    design: 'screening',
+    rows: [{ label: 'baseline' }, { label: 'speed=fast', verdict: 'unpaired' }],
+  });
+  assert.ok(
+    typeof report === 'object' && report !== null && !('mainEffects' in report),
+  );
+  assert.match(JSON.stringify(report), /No main effects: /);
+});
+
+test('a neighbourhood sweep changes one factor of the baseline at a time: a gain, a loss and noise', async () => {
   await using directory = await new TemporaryFiles().directory('ibe-');
   const experiment = await writeToy(directory.path);
 
-  const swept = await cli('sweep', [experiment], directory.path);
+  const swept = await cli(
+    'sweep',
+    [experiment, '--design', 'neighbourhood'],
+    directory.path,
+  );
 
   assert.equal(swept.exitCode, 0, swept.stderr);
   assert.match(swept.stdout, /done: 40 runs in .*sweep\.sqlite/);
-  assert.partialDeepStrictEqual(await compared(directory.path), {
+  const report = await compared(directory.path);
+  assert.partialDeepStrictEqual(report, {
+    design: 'neighbourhood',
     rows: [
       { label: 'baseline', kind: 'baseline' },
       { label: 'batch=64', verdict: 'loss' },
@@ -47,6 +152,81 @@ test('a screen of the toy gives a gain, a loss and noise against the baseline', 
       { label: 'cache=on', verdict: 'gain' },
     ],
     notes: [],
+  });
+  assert.ok(
+    typeof report === 'object' && report !== null && !('mainEffects' in report),
+    'main effects come only from a screening sweep',
+  );
+});
+
+test('bans that leave a main effect inestimable refuse a screening sweep with the package reason', async () => {
+  await using directory = await new TemporaryFiles().directory('ibe-');
+  const experiment = join(directory.path, 'experiment.ts');
+  await writeFile(
+    experiment,
+    `export const factors = {
+  cache: [
+    { value: 'off', source: 'today' },
+    { value: 'on', source: 'a doc line' },
+  ],
+  warm: [
+    { value: 'no', source: 'today' },
+    { value: 'yes', source: 'a doc line' },
+  ],
+};
+export const bans = [
+  { when: { cache: ['off'], warm: ['yes'] }, source: 'nothing to warm' },
+  { when: { cache: ['on'], warm: ['no'] }, source: 'a cache is always warmed' },
+];
+export const baseline = { cache: 'off', warm: 'no' };
+export async function measure() {
+  return { value: 1, output: '' };
+}
+`,
+  );
+
+  const swept = await cli('sweep', [experiment], directory.path);
+
+  assert.equal(swept.exitCode, 2);
+  assert.match(
+    swept.stderr,
+    /^--design screening: The bans "nothing to warm", "a cache is always warmed" leave the main effects of "cache", "warm" inestimable/,
+  );
+});
+
+test('a database of an earlier sweep version is refused by sweep and compare', async () => {
+  await using directory = await new TemporaryFiles().directory('ibe-');
+  const experiment = await writeToy(directory.path);
+  {
+    using database = open(join(directory.path, 'sweep.sqlite'));
+    database.exec(`
+      CREATE TABLE meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        design TEXT NOT NULL,
+        seed INTEGER NOT NULL,
+        replicates INTEGER NOT NULL,
+        baseline TEXT NOT NULL,
+        baseline_values TEXT NOT NULL,
+        oracle TEXT NOT NULL,
+        runs INTEGER NOT NULL,
+        fingerprint TEXT NOT NULL
+      ) STRICT;
+      INSERT INTO meta VALUES (1, 'screen', 1, 10, 'b', '{"cache":"off","batch":1}', 'o', 40, 'f');
+    `);
+  }
+
+  const swept = await cli('sweep', [experiment], directory.path);
+  const compare = await cli('compare', [], directory.path);
+
+  for (const refused of [swept, compare]) {
+    assert.equal(refused.exitCode, 1);
+    assert.match(
+      refused.stderr,
+      /sweep\.sqlite holds a sweep of an earlier version of this skill, .* Start a new --db\./,
+    );
+  }
+  await assert.rejects(readFile(join(directory.path, 'calls.log')), {
+    code: 'ENOENT',
   });
 });
 
@@ -57,7 +237,8 @@ test('a variant whose output differs from the baseline is a WRONG ANSWER', async
   const swept = await cli('sweep', [experiment], directory.path);
 
   assert.equal(swept.exitCode, 0, swept.stderr);
-  assert.partialDeepStrictEqual(await compared(directory.path), {
+  const report = await compared(directory.path);
+  assert.partialDeepStrictEqual(report, {
     rows: [
       { label: 'baseline' },
       { label: 'batch=64', verdict: 'WRONG ANSWER' },
@@ -65,6 +246,13 @@ test('a variant whose output differs from the baseline is a WRONG ANSWER', async
       { label: 'cache=on', verdict: 'gain' },
     ],
   });
+  assert.ok(
+    typeof report === 'object' && report !== null && !('mainEffects' in report),
+  );
+  assert.match(
+    JSON.stringify(report),
+    /give a WRONG ANSWER; fix what breaks the oracle/,
+  );
 });
 
 test('with too few replicates a variant within the noise is underpowered', async () => {
@@ -172,7 +360,7 @@ test('a stopped sweep resumes without running its committed runs again', async (
       'sweep',
       [experiment],
       directory.path,
-    ).start({ stderr: 'ignore', ready: { line: /^run 5\/40 / } });
+    ).start({ stderr: 'ignore', ready: { line: /^run 5\/60 / } });
     started.signal('SIGINT');
     assert.deepEqual(await started.ended, { signal: 'SIGINT' });
   }
@@ -183,14 +371,14 @@ test('a stopped sweep resumes without running its committed runs again', async (
 
   assert.equal(resumed.exitCode, 0, resumed.stderr);
   assert.equal(typeof committed, 'number');
-  assert.ok(Number(committed) >= 5 && Number(committed) < 40);
-  assert.match(resumed.stdout, new RegExp(`40 runs, ${committed} done`));
+  assert.ok(Number(committed) >= 5 && Number(committed) < 60);
+  assert.match(resumed.stdout, new RegExp(`60 runs, ${committed} done`));
   assert.equal(
     (await callCount(directory.path)) - callsBefore,
-    1 + 40 - Number(committed),
+    1 + 60 - Number(committed),
     'one warm-up and each run that was not committed',
   );
-  assert.deepEqual(responses(directory.path), { n: 40, runs: 40 });
+  assert.deepEqual(responses(directory.path), { n: 60, runs: 60 });
 });
 
 test('a sweep with other options than the database holds is refused', async () => {
@@ -213,7 +401,7 @@ test('a sweep with other options than the database holds is refused', async () =
   assert.equal(refused.exitCode, 1);
   assert.match(
     refused.stderr,
-    /holds the sweep --design screen --seed 1 --replicates 2, not --design screen --seed 7 --replicates 2/,
+    /holds the sweep --design screening --seed 1 --replicates 2, not --design screening --seed 7 --replicates 2/,
   );
   assert.equal(await callCount(directory.path), callsBefore);
 });
@@ -233,8 +421,8 @@ test('the template in assets/ sweeps end to end with no package beside it', asyn
   );
 
   assert.equal(swept.exitCode, 0, swept.stderr);
-  assert.match(swept.stdout, /done: 6 runs in .*sweep\.sqlite/);
-  assert.match(swept.stdout, /^run \d\/6 replicate \d threadpool=16: \d/m);
+  assert.match(swept.stdout, /done: 8 runs in .*sweep\.sqlite/);
+  assert.match(swept.stdout, /^run \d\/8 replicate \d threadpool=16: \d/m);
 });
 
 test('an invalid declaration is refused with the SearchSpaceError text', async () => {

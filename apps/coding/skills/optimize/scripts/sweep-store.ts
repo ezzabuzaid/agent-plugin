@@ -1,11 +1,14 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 
-import type { Scalar } from '@zukhruf/search-space';
+import type { Ban, Factors, Scalar } from '@zukhruf/search-space';
 
 export type FactorValues = Readonly<Record<string, Scalar>>;
 
 /** What fixes the run list of a sweep, and the oracle its runs are held to. */
 export type Meta = {
+  /** The experiment's declaration, so compare.mjs rebuilds its SearchSpace without the experiment file. */
+  readonly factors: Factors;
+  readonly bans: readonly Ban<Factors>[];
   readonly design: string;
   readonly seed: number;
   readonly replicates: number;
@@ -32,6 +35,8 @@ export function declareTables(database: DatabaseSync): void {
   database.exec(`
     CREATE TABLE IF NOT EXISTS meta (
       id INTEGER PRIMARY KEY CHECK (id = 1),
+      factors TEXT NOT NULL,
+      bans TEXT NOT NULL,
       design TEXT NOT NULL,
       seed INTEGER NOT NULL,
       replicates INTEGER NOT NULL,
@@ -96,11 +101,66 @@ function factorValues(row: Row, column: string): FactorValues {
   return parsed;
 }
 
-export function readMeta(database: DatabaseSync): Meta | undefined {
-  const row = database.prepare('SELECT * FROM meta WHERE id = 1').get();
+/** An object of factors; the SearchSpace constructor checks each factor. */
+export function isFactors(value: unknown): value is Factors {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A list; the SearchSpace constructor checks each ban. */
+export function isBans(value: unknown): value is readonly Ban<Factors>[] {
+  return Array.isArray(value);
+}
+
+function json<T>(
+  row: Row,
+  column: string,
+  is: (value: unknown) => value is T,
+): T {
+  const parsed: unknown = JSON.parse(text(row, column));
+  if (!is(parsed)) {
+    throw new TypeError(
+      `The column ${column} holds ${text(row, column)}, not ${column}.`,
+    );
+  }
+  return parsed;
+}
+
+/** The database holds a sweep of an earlier version of this skill, whose meta lacks the experiment's declaration. */
+export class StaleSweepError extends Error {
+  override name = 'StaleSweepError';
+}
+
+function selectMeta(database: DatabaseSync, db: string): Row | undefined {
+  try {
+    return database
+      .prepare(
+        'SELECT factors, bans, design, seed, replicates, baseline, baseline_values, oracle, runs, fingerprint FROM meta WHERE id = 1',
+      )
+      .get();
+  } catch (error) {
+    if (
+      Error.isError(error) &&
+      'errcode' in error &&
+      error.errcode === 1 &&
+      error.message.startsWith('no such column:')
+    ) {
+      throw new StaleSweepError(
+        `${db} holds a sweep of an earlier version of this skill, which ran its designs in another order and kept no factors: it can neither resume nor be compared. Start a new --db.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
+/** Throws StaleSweepError when `db` holds a sweep of an earlier version of this skill. */
+export function readMeta(database: DatabaseSync, db: string): Meta | undefined {
+  const row = selectMeta(database, db);
   return row === undefined
     ? undefined
     : {
+        factors: json(row, 'factors', isFactors),
+        bans: json(row, 'bans', isBans),
         design: text(row, 'design'),
         seed: number(row, 'seed'),
         replicates: number(row, 'replicates'),
@@ -115,9 +175,11 @@ export function readMeta(database: DatabaseSync): Meta | undefined {
 export function writeMeta(database: DatabaseSync, meta: Meta): void {
   database
     .prepare(
-      'INSERT INTO meta (id, design, seed, replicates, baseline, baseline_values, oracle, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO meta (id, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
+      JSON.stringify(meta.factors),
+      JSON.stringify(meta.bans),
       meta.design,
       meta.seed,
       meta.replicates,

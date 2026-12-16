@@ -4,6 +4,12 @@ import { parseArgs } from 'node:util';
 
 import { atomicWrite } from '@zukhruf/fs';
 import { defaultRng } from '@zukhruf/random';
+import {
+  type Scalar,
+  SearchSpace,
+  SearchSpaceError,
+} from '@zukhruf/search-space';
+import { type Estimate, mainEffects } from '@zukhruf/search-space/analysis';
 import { MissingError, open } from '@zukhruf/sqlite-open';
 import {
   type ConfidenceInterval,
@@ -16,7 +22,9 @@ import {
 } from '@zukhruf/statistics';
 
 import {
+  type Meta,
   type Response,
+  StaleSweepError,
   label,
   readMeta,
   readResponses,
@@ -37,10 +45,17 @@ p it can reach, Holm-adjusted p across the variants, and a verdict:
                  the Holm-adjusted p is at most 0.05: a gain | loss needs both
   noise          none of the above
 
+A screening sweep also gets a table of main effects: how far each level of
+each factor moves the response from the mean, fitted on every run, with its
+95% t interval, and a verdict:
+
+  matters        the interval excludes 0
+  noise          the interval holds 0
+
   --db PATH            the sweep's SQLite file (default sweep.sqlite)
   --seed N             seeds the bootstrap and the permutations (default 1)
   --higher-is-better   a larger response is better (default: lower)
-  --json PATH          also write the rows as JSON
+  --json PATH          also write the rows and main effects as JSON
   -h, --help           print this help`;
 
 const alpha = 0.05;
@@ -82,6 +97,30 @@ type Row =
         readonly verdict: 'WRONG ANSWER' | 'unpaired';
       });
 
+type LevelEffect = {
+  readonly value: Scalar;
+  readonly effect: Estimate;
+  readonly verdict: 'matters' | 'noise';
+};
+
+/** The main effects of one branch of the space, each level with its verdict. */
+type BranchEffects = {
+  readonly branch: Readonly<Record<string, Scalar>>;
+  readonly mean: Estimate;
+  readonly residualDf: number;
+  readonly factors: readonly {
+    readonly name: string;
+    readonly levels: readonly LevelEffect[];
+  }[];
+};
+
+type Sweep = { readonly meta: Meta; readonly responses: readonly Response[] };
+
+type Effects =
+  | { readonly kind: 'not screened' }
+  | { readonly kind: 'fitted'; readonly branches: readonly BranchEffects[] }
+  | { readonly kind: 'unfit'; readonly reason: string };
+
 class RefusedError extends Error {
   override name = 'RefusedError';
 }
@@ -99,17 +138,21 @@ function openSweep(db: string): DatabaseSync {
   }
 }
 
-function compare(
-  db: string,
-  seed: number,
-  higherIsBetter: boolean,
-): { readonly rows: Row[]; readonly notes: string[] } {
+function read(db: string): Sweep {
   using database = openSweep(db);
-  const meta = readMeta(database);
+  const meta = readMeta(database, db);
   if (meta === undefined) {
     throw new RefusedError(`${db} holds no sweep yet.`);
   }
-  const responses = readResponses(database);
+  return { meta, responses: readResponses(database) };
+}
+
+function compare(
+  db: string,
+  { meta, responses }: Sweep,
+  seed: number,
+  higherIsBetter: boolean,
+): { readonly rows: Row[]; readonly notes: string[] } {
   const byConfiguration = Map.groupBy(
     responses,
     (response) => response.configuration,
@@ -257,6 +300,59 @@ function compare(
   };
 }
 
+/** The main effects of a screening sweep, fitted on every run of every configuration, the baseline's included. */
+function screened({ meta, responses }: Sweep): BranchEffects[] {
+  const space = new SearchSpace(meta.factors, { bans: meta.bans });
+  return mainEffects(
+    space,
+    responses.map((response) => ({
+      configuration: space.configuration(response.values),
+      value: response.value,
+    })),
+    { level: 1 - alpha },
+  ).map(({ branch, mean, residualDf, factors }) => ({
+    branch,
+    mean,
+    residualDf,
+    factors: factors.map(({ name, levels }) => ({
+      name,
+      levels: levels.map(({ value, effect }) => ({
+        value,
+        effect,
+        verdict:
+          effect.interval.low > 0 || effect.interval.high < 0
+            ? 'matters'
+            : 'noise',
+      })),
+    })),
+  }));
+}
+
+/**
+ * Too few runs, runs that cannot separate the factors, or a run whose output breaks the oracle leave the
+ * main effects unfit; compare's table still stands. A wrong answer's value measures no correct run, so an
+ * effect fitted with it would credit a factor for breaking the output.
+ */
+function fitEffects(sweep: Sweep): Effects {
+  if (sweep.meta.design !== 'screening') return { kind: 'not screened' };
+  const wrong = sweep.responses.filter(
+    (response) => response.output !== sweep.meta.oracle,
+  );
+  if (wrong.length > 0)
+    return {
+      kind: 'unfit',
+      reason: `No main effects: ${wrong.length} of ${sweep.responses.length} runs give a WRONG ANSWER; fix what breaks the oracle, then sweep again.`,
+    };
+  try {
+    return { kind: 'fitted', branches: screened(sweep) };
+  } catch (error) {
+    if (!(error instanceof RangeError || error instanceof SearchSpaceError)) {
+      throw error;
+    }
+    return { kind: 'unfit', reason: `No main effects: ${error.message}` };
+  }
+}
+
 function unfinished(db: string, done: number, runs: number): string[] {
   return done < runs
     ? [`${done} of ${runs} runs are in ${db}: the sweep has not finished.`]
@@ -299,6 +395,28 @@ function cells(row: Row): (string | number)[] {
   }
 }
 
+function effectsMarkdown(branches: readonly BranchEffects[]): string {
+  return branches
+    .map(({ branch, mean, residualDf, factors }) => {
+      const fixed = Object.entries(branch)
+        .map(([name, value]) => ` ${name}=${String(value)}`)
+        .join('');
+      return [
+        `Main effects${fixed === '' ? '' : ` of${fixed}`} (mean ${number(mean.estimate)}, residual df ${String(residualDf)}):`,
+        '',
+        '| factor | level | effect | 95% CI | verdict |',
+        '| --- | --- | --- | --- | --- |',
+        ...factors.flatMap(({ name, levels }) =>
+          levels.map(
+            ({ value, effect, verdict }) =>
+              `| ${name} | ${String(value)} | ${number(effect.estimate)} | ${range(effect.interval)} | ${verdict} |`,
+          ),
+        ),
+      ].join('\n');
+    })
+    .join('\n\n');
+}
+
 function markdown(rows: readonly Row[]): string {
   return [
     '| configuration | n | median | 95% CI | ratio | ratio 95% CI | p | Holm p | smallest p | verdict |',
@@ -330,13 +448,22 @@ async function main(): Promise<void> {
   }
   const db = resolve(options.db);
   const higherIsBetter = options['higher-is-better'];
-  const { rows, notes } = compare(db, seed, higherIsBetter);
+  const sweep = read(db);
+  const { rows, notes } = compare(db, sweep, seed, higherIsBetter);
+  const effects = fitEffects(sweep);
   console.log(markdown(rows));
-  for (const note of notes) console.log(`\n${note}`);
+  if (effects.kind === 'fitted') {
+    console.log(`\n${effectsMarkdown(effects.branches)}`);
+  }
+  const allNotes =
+    effects.kind === 'unfit' ? [...notes, effects.reason] : notes;
+  for (const note of allNotes) console.log(`\n${note}`);
   if (options.json !== undefined) {
+    const fitted =
+      effects.kind === 'fitted' ? { mainEffects: effects.branches } : {};
     await atomicWrite(
       options.json,
-      `${JSON.stringify({ db, higherIsBetter, rows, notes }, null, 2)}\n`,
+      `${JSON.stringify({ db, higherIsBetter, design: sweep.meta.design, rows, ...fitted, notes: allNotes }, null, 2)}\n`,
       { clock: globalThis },
     );
   }
@@ -345,7 +472,9 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (error) {
-  if (!(error instanceof RefusedError)) throw error;
+  if (!(error instanceof RefusedError || error instanceof StaleSweepError)) {
+    throw error;
+  }
   console.error(error.message);
   process.exit(1);
 }

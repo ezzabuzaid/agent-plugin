@@ -2,27 +2,129 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   Holm,
   IidBootstrap,
+  LeastSquares,
   Linear,
   PairedPermutation,
   PercentileInterval,
+  RankDeficientError,
   atomicWrite,
   mean
-} from "./chunks/chunk-BB3YOAUA.mjs";
+} from "./chunks/chunk-RJY3VGPS.mjs";
 import {
+  SearchSpace,
+  SearchSpaceError,
+  StaleSweepError,
+  branches,
   defaultRng,
   label,
+  quoted,
   readMeta,
   readResponses
-} from "./chunks/chunk-A4EB3VJZ.mjs";
+} from "./chunks/chunk-ETBVO2VX.mjs";
 import {
   MissingError,
   open
 } from "./chunks/chunk-6LSHVSGL.mjs";
+import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/compare.ts
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+
+// node_modules/@zukhruf/search-space/dist/analysis/main-effects.js
+function mainEffects(space, responses, { level = 0.95 } = {}) {
+  const all = branches(space.factors, "owners");
+  const grouped = Map.groupBy(responses.map((response) => run(space, response)), ({ values }) => (
+    // A configuration holds a value for every owner its levels choose, and two branches differ at an
+    // owner, so it matches one branch.
+    all.findIndex((slots) => slots.every((slot) => slot.kind !== "fixed" || values.get(slot.name) === slot.value))
+  ));
+  return all.flatMap((slots, index) => {
+    const group = grouped.get(index);
+    return group === void 0 ? [] : [fitBranch(slots, group, level)];
+  });
+}
+function run(space, { configuration, value }) {
+  if (!Number.isFinite(value))
+    throw new RangeError(`The response of ${JSON.stringify(configuration.values)} is ${value}, not a finite number`);
+  const checked = space.configuration(configuration.values);
+  return { values: new Map(Object.entries(checked.values)), value };
+}
+function fitBranch(slots, runs, level) {
+  const branch = Object.fromEntries(slots.flatMap((slot) => slot.kind === "fixed" ? [[slot.name, slot.value]] : []));
+  const coded = slots.flatMap((slot) => {
+    if (slot.kind === "fixed" || slot.kind === "levels" && slot.values.length === 1)
+      return [];
+    const held = new Set(runs.map(({ values: values2 }) => values2.get(slot.name)));
+    const values = slot.kind === "levels" ? slot.values.filter((value) => held.has(value)) : [...held].filter((value) => typeof value === "number").sort((a, b) => a - b);
+    return [{ name: slot.name, values }];
+  });
+  const constant = coded.filter(({ values }) => values.length < 2);
+  if (constant.length > 0)
+    throw new SearchSpaceError(`The runs of the branch ${JSON.stringify(branch)} hold one value of ${quoted(constant.map(({ name }) => name))}, so their effects cannot be separated from the mean; run at least two values of each factor.`);
+  const factorOf = coded.flatMap(({ name, values }) => values.slice(1).map(() => name));
+  const x = runs.map(({ values: row }) => [
+    1,
+    ...coded.flatMap(({ name, values }) => {
+      const at = values.indexOf(row.get(name));
+      const reference = values.length - 1;
+      return values.slice(0, reference).map((_, column2) => at === reference ? -1 : at === column2 ? 1 : 0);
+    })
+  ]);
+  const fit = fitModel(x, runs.map(({ value }) => value), branch, factorOf);
+  const estimate = (value, standardError) => {
+    const { low, high } = fit.interval(value, standardError, level);
+    return { estimate: value, standardError, interval: { low, high } };
+  };
+  let column = 1;
+  const factors = coded.map(({ name, values }) => {
+    const first = column;
+    const reference = values.length - 1;
+    column += reference;
+    const columns = Array.from({ length: reference }, (_, at) => first + at);
+    const levels = values.slice(0, reference).map((value, at) => ({
+      value,
+      effect: estimate(fit.coefficients[first + at], fit.standardErrors[first + at])
+    }));
+    const sum = columns.reduce((total, at) => total + fit.coefficients[at], 0);
+    const variance = columns.reduce((total, row) => total + columns.reduce((inner, at) => inner + fit.covariance[row][at], 0), 0);
+    return {
+      name,
+      levels: [
+        ...levels,
+        {
+          value: values[reference],
+          effect: estimate(-sum, Math.sqrt(variance))
+        }
+      ]
+    };
+  });
+  return {
+    branch,
+    mean: estimate(fit.coefficients[0], fit.standardErrors[0]),
+    factors,
+    residualDf: fit.residualDf
+  };
+}
+function fitModel(x, y, branch, factorOf) {
+  try {
+    return new LeastSquares(x, y);
+  } catch (error) {
+    if (error instanceof RankDeficientError) {
+      const aliased = [
+        ...new Set(error.dependentColumns.map((column) => factorOf[column - 1]))
+      ];
+      throw new SearchSpaceError(`The runs of the branch ${JSON.stringify(branch)} cannot separate the effects of ${quoted(aliased)} from the effects of the factors declared before them; run a design that varies them independently, such as screening.`, { cause: error });
+    }
+    const parameters = x[0].length;
+    if (error instanceof RangeError && x.length <= parameters)
+      throw new RangeError(x.length === parameters ? `The ${x.length} runs of the branch ${JSON.stringify(branch)} estimate its ${parameters} parameters exactly and leave no residual degrees of freedom; replicate the design to estimate the standard errors.` : `The ${x.length} runs of the branch ${JSON.stringify(branch)} are fewer than its ${parameters} parameters; run at least ${parameters} configurations, such as a screening design, and replicate the design to estimate the standard errors.`, { cause: error });
+    throw error;
+  }
+}
+
+// scripts/compare.ts
 var usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json]
 
 Compares each variant of a sweep with its baseline, pairing them by replicate:
@@ -38,10 +140,17 @@ p it can reach, Holm-adjusted p across the variants, and a verdict:
                  the Holm-adjusted p is at most 0.05: a gain | loss needs both
   noise          none of the above
 
+A screening sweep also gets a table of main effects: how far each level of
+each factor moves the response from the mean, fitted on every run, with its
+95% t interval, and a verdict:
+
+  matters        the interval excludes 0
+  noise          the interval holds 0
+
   --db PATH            the sweep's SQLite file (default sweep.sqlite)
   --seed N             seeds the bootstrap and the permutations (default 1)
   --higher-is-better   a larger response is better (default: lower)
-  --json PATH          also write the rows as JSON
+  --json PATH          also write the rows and main effects as JSON
   -h, --help           print this help`;
 var alpha = 0.05;
 var RefusedError = class extends Error {
@@ -58,13 +167,15 @@ function openSweep(db) {
     throw error;
   }
 }
-function compare(db, seed, higherIsBetter) {
+function read(db) {
   using database = openSweep(db);
-  const meta = readMeta(database);
+  const meta = readMeta(database, db);
   if (meta === void 0) {
     throw new RefusedError(`${db} holds no sweep yet.`);
   }
-  const responses = readResponses(database);
+  return { meta, responses: readResponses(database) };
+}
+function compare(db, { meta, responses }, seed, higherIsBetter) {
   const byConfiguration = Map.groupBy(
     responses,
     (response) => response.configuration
@@ -188,6 +299,48 @@ function compare(db, seed, higherIsBetter) {
     notes: unfinished(db, responses.length, meta.runs)
   };
 }
+function screened({ meta, responses }) {
+  const space = new SearchSpace(meta.factors, { bans: meta.bans });
+  return mainEffects(
+    space,
+    responses.map((response) => ({
+      configuration: space.configuration(response.values),
+      value: response.value
+    })),
+    { level: 1 - alpha }
+  ).map(({ branch, mean: mean2, residualDf, factors }) => ({
+    branch,
+    mean: mean2,
+    residualDf,
+    factors: factors.map(({ name, levels }) => ({
+      name,
+      levels: levels.map(({ value, effect }) => ({
+        value,
+        effect,
+        verdict: effect.interval.low > 0 || effect.interval.high < 0 ? "matters" : "noise"
+      }))
+    }))
+  }));
+}
+function fitEffects(sweep) {
+  if (sweep.meta.design !== "screening") return { kind: "not screened" };
+  const wrong = sweep.responses.filter(
+    (response) => response.output !== sweep.meta.oracle
+  );
+  if (wrong.length > 0)
+    return {
+      kind: "unfit",
+      reason: `No main effects: ${wrong.length} of ${sweep.responses.length} runs give a WRONG ANSWER; fix what breaks the oracle, then sweep again.`
+    };
+  try {
+    return { kind: "fitted", branches: screened(sweep) };
+  } catch (error) {
+    if (!(error instanceof RangeError || error instanceof SearchSpaceError)) {
+      throw error;
+    }
+    return { kind: "unfit", reason: `No main effects: ${error.message}` };
+  }
+}
 function unfinished(db, done, runs) {
   return done < runs ? [`${done} of ${runs} runs are in ${db}: the sweep has not finished.`] : [];
 }
@@ -224,6 +377,22 @@ function cells(row) {
     }
   }
 }
+function effectsMarkdown(branches2) {
+  return branches2.map(({ branch, mean: mean2, residualDf, factors }) => {
+    const fixed = Object.entries(branch).map(([name, value]) => ` ${name}=${String(value)}`).join("");
+    return [
+      `Main effects${fixed === "" ? "" : ` of${fixed}`} (mean ${number(mean2.estimate)}, residual df ${String(residualDf)}):`,
+      "",
+      "| factor | level | effect | 95% CI | verdict |",
+      "| --- | --- | --- | --- | --- |",
+      ...factors.flatMap(
+        ({ name, levels }) => levels.map(
+          ({ value, effect, verdict }) => `| ${name} | ${String(value)} | ${number(effect.estimate)} | ${range(effect.interval)} | ${verdict} |`
+        )
+      )
+    ].join("\n");
+  }).join("\n\n");
+}
 function markdown(rows) {
   return [
     "| configuration | n | median | 95% CI | ratio | ratio 95% CI | p | Holm p | smallest p | verdict |",
@@ -256,14 +425,22 @@ ${usage}`
   }
   const db = resolve(options.db);
   const higherIsBetter = options["higher-is-better"];
-  const { rows, notes } = compare(db, seed, higherIsBetter);
+  const sweep = read(db);
+  const { rows, notes } = compare(db, sweep, seed, higherIsBetter);
+  const effects = fitEffects(sweep);
   console.log(markdown(rows));
-  for (const note of notes) console.log(`
+  if (effects.kind === "fitted") {
+    console.log(`
+${effectsMarkdown(effects.branches)}`);
+  }
+  const allNotes = effects.kind === "unfit" ? [...notes, effects.reason] : notes;
+  for (const note of allNotes) console.log(`
 ${note}`);
   if (options.json !== void 0) {
+    const fitted = effects.kind === "fitted" ? { mainEffects: effects.branches } : {};
     await atomicWrite(
       options.json,
-      `${JSON.stringify({ db, higherIsBetter, rows, notes }, null, 2)}
+      `${JSON.stringify({ db, higherIsBetter, design: sweep.meta.design, rows, ...fitted, notes: allNotes }, null, 2)}
 `,
       { clock: globalThis }
     );
@@ -272,7 +449,9 @@ ${note}`);
 try {
   await main();
 } catch (error) {
-  if (!(error instanceof RefusedError)) throw error;
+  if (!(error instanceof RefusedError || error instanceof StaleSweepError)) {
+    throw error;
+  }
   console.error(error.message);
   process.exit(1);
 }

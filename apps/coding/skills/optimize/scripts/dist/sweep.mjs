@@ -1,25 +1,35 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  SearchSpace,
+  SearchSpaceError,
+  StaleSweepError,
+  coveringArray,
   declareTables,
   defaultRng,
+  fractional,
+  grid,
   insertResponses,
+  isBans,
   isFactorValues,
+  isFactors,
   label,
+  neighbourhood,
   readMeta,
+  responseSurface,
+  runs,
+  sample,
+  screening,
   writeMeta
-} from "./chunks/chunk-A4EB3VJZ.mjs";
+} from "./chunks/chunk-ETBVO2VX.mjs";
 import {
   ErrGroup,
   open
 } from "./chunks/chunk-6LSHVSGL.mjs";
-import {
-  H,
-  et
-} from "./chunks/chunk-TBPU2GFV.mjs";
+import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/sweep.ts
-import { hash as hash2 } from "node:crypto";
+import { hash } from "node:crypto";
 import { loadavg } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -438,13 +448,13 @@ var SqliteDeclaration = class {
           const full = removed.flatMap(({ found }) => {
             if (found?.object.type !== "table")
               return [];
-            const count3 = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier(found.object.name)}`).get()?.n);
-            return count3 === 0 ? [] : [
+            const count2 = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier(found.object.name)}`).get()?.n);
+            return count2 === 0 ? [] : [
               {
                 name: found.object.name,
                 kind: "table",
                 drift: "removed",
-                rows: count3
+                rows: count2
               }
             ];
           });
@@ -511,7 +521,7 @@ var SqliteDeclaration = class {
     const named2 = (trigger) => new Set(this.#objects.filter(({ type }) => type === "trigger" === trigger).map(({ name }) => name.toLowerCase()));
     const triggerNames = named2(true);
     const otherNames = named2(false);
-    return database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter(({ kind: owned2, name }) => !(owned2 === "trigger" ? triggerNames : otherNames).has(name.toLowerCase())).map((row) => ({ ...row, found: present(database, row) }));
+    return database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter(({ kind: owned, name }) => !(owned === "trigger" ? triggerNames : otherNames).has(name.toLowerCase())).map((row) => ({ ...row, found: present(database, row) }));
   }
   // Whether the ledger holds a row of this name for each declared object.
   #claimed(database) {
@@ -537,9 +547,9 @@ var SqliteDeclaration = class {
       database.exec(LEDGER_TABLE);
     const declared = new Set(this.#objects.map((object) => `${kind(object)} ${object.name.toLowerCase()}`));
     const forget = database.prepare(`DELETE FROM ${LEDGER} WHERE owner = ? AND kind = ? AND name = ?`);
-    for (const { kind: owned2, name } of database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name))
-      if (!declared.has(`${String(owned2)} ${String(name).toLowerCase()}`))
-        forget.run(this.#name, String(owned2), String(name));
+    for (const { kind: owned, name } of database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name))
+      if (!declared.has(`${String(owned)} ${String(name).toLowerCase()}`))
+        forget.run(this.#name, String(owned), String(name));
     const row = database.prepare(`INSERT INTO ${LEDGER} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
     for (const object of this.#objects)
       row.run(object.name, kind(object), this.#name);
@@ -966,1015 +976,6 @@ function named(key, row) {
   throw new CorruptCheckpointError(key, "key is not a JSON string");
 }
 
-// node_modules/@zukhruf/search-space/dist/space.js
-import { hash } from "node:crypto";
-var SearchSpaceError = class extends Error {
-  name = "SearchSpaceError";
-};
-function compareKeys(a, b) {
-  if (a < b)
-    return -1;
-  if (a > b)
-    return 1;
-  return 0;
-}
-var Configuration = class {
-  /** The SHA-256 of the values as JSON with sorted keys (ADR 0005). */
-  id;
-  values;
-  constructor(values) {
-    Object.freeze(values);
-    this.values = values;
-    const pairs = Object.entries(values).sort(([a], [b]) => compareKeys(a, b)).map(([key, value2]) => `${JSON.stringify(key)}:${JSON.stringify(value2)}`);
-    this.id = hash("sha256", `{${pairs.join(",")}}`, "hex");
-  }
-};
-var label2 = (value2) => typeof value2 === "string" ? `"${value2}"` : String(value2);
-var isScalar = (value2) => typeof value2 === "string" || typeof value2 === "boolean" || typeof value2 === "number" && Number.isFinite(value2);
-var quoted = (names2) => names2.map((name) => `"${name}"`).join(" and ");
-var isRange = (factor) => !Array.isArray(factor);
-var isStepped = (range) => "step" in range;
-var isContinuous = (range) => range.type === "float" && !isStepped(range);
-var isList = (clause) => Array.isArray(clause);
-var ON_STEP = 1e-8;
-function countDecimals(value2) {
-  const [, fraction, exponent] = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value2));
-  return Math.max(0, (fraction?.length ?? 0) - Number(exponent ?? 0));
-}
-var MAX_DECIMALS = 100;
-var decimalsIn = (range) => Math.max(countDecimals(range.low), countDecimals(range.high), countDecimals(range.step));
-var Steps = class {
-  /** The number of values, counted exactly. */
-  size;
-  #low;
-  #width;
-  #decimals;
-  constructor(range) {
-    this.#low = range.low;
-    if (isStepped(range)) {
-      this.#width = range.step;
-      this.#decimals = decimalsIn(range);
-    } else {
-      this.#width = 1;
-      this.#decimals = 0;
-    }
-    this.size = range.type === "int" ? (BigInt(range.high) - BigInt(range.low)) / BigInt(this.#width) + 1n : BigInt(Math.round((range.high - range.low) / this.#width)) + 1n;
-  }
-  valueAt(step) {
-    return Number((this.#low + step * this.#width).toFixed(this.#decimals));
-  }
-  /** Every value of the range, from `low` up. */
-  values() {
-    return Array.from({ length: Number(this.size) }, (_, step) => this.valueAt(step));
-  }
-  /** The index of the step nearest to `value`, counted from `low`. */
-  index(value2) {
-    return Math.round((value2 - this.#low) / this.#width);
-  }
-  /** The value of the step nearest to `value`. */
-  nearest(value2) {
-    return this.valueAt(this.index(value2));
-  }
-};
-function inRange(range, value2) {
-  if (typeof value2 !== "number" || !Number.isFinite(value2))
-    return false;
-  if (range.type === "int" && !Number.isInteger(value2))
-    return false;
-  if (!isStepped(range))
-    return value2 >= range.low && value2 <= range.high;
-  const step = (value2 - range.low) / range.step;
-  if (Math.abs(step - Math.round(step)) >= ON_STEP)
-    return false;
-  const snapped = new Steps(range).nearest(value2);
-  return snapped >= range.low && snapped <= range.high;
-}
-var RANGE_KEYS = /* @__PURE__ */ new Set(["type", "low", "high", "step", "log", "source"]);
-function checkRange(name, range) {
-  if (range === null || typeof range !== "object")
-    throw new SearchSpaceError(`The factor "${name}" is neither a list of levels nor a range.`);
-  const refuse = (why) => new SearchSpaceError(`The range of the factor "${name}" ${why}.`);
-  for (const key of Object.keys(range))
-    if (!RANGE_KEYS.has(key))
-      throw refuse(`has the key "${key}"; a range has type, low, high, source, and a step or a log scale`);
-  const type = range.type;
-  if (type !== "int" && type !== "float")
-    throw refuse(`has the type ${label2(type)}; a range is "int" or "float"`);
-  if (!Number.isFinite(range.low) || !Number.isFinite(range.high))
-    throw refuse(`goes from ${label2(range.low)} to ${label2(range.high)}; low and high are finite numbers`);
-  if (range.low >= range.high)
-    throw refuse(`has low ${range.low}, which is not below high ${range.high}`);
-  if (!Number.isFinite(range.high - range.low))
-    throw refuse(`spans ${range.high - range.low} from ${range.low} to ${range.high}; the span is a finite number`);
-  if ("step" in range && "log" in range)
-    throw refuse("sets both a step and a log scale; it takes at most one");
-  if ("log" in range) {
-    if (range.log !== true)
-      throw refuse(`has log ${label2(range.log)}; log is true when it is set`);
-    if (range.low <= 0)
-      throw refuse(`is on a log scale from ${range.low}; a log scale needs low above 0`);
-  }
-  if (range.type === "int" && (!Number.isInteger(range.low) || !Number.isInteger(range.high)))
-    throw refuse(`is "int" from ${range.low} to ${range.high}; an int range has whole-number bounds`);
-  if (isStepped(range)) {
-    if (!Number.isFinite(range.step) || range.step <= 0)
-      throw refuse(`has the step ${label2(range.step)}; a step is above 0`);
-    if (range.type === "int" && !Number.isInteger(range.step))
-      throw refuse(`is "int" with the step ${range.step}; an int range has a whole-number step`);
-    const steps = (range.high - range.low) / range.step;
-    if (!Number.isFinite(steps))
-      throw refuse(`has more steps of ${range.step} from ${range.low} to ${range.high} than a number can count`);
-    if (Math.abs(steps - Math.round(steps)) >= ON_STEP)
-      throw refuse(`spans ${range.high - range.low}, which is not a whole number of steps of ${range.step}`);
-    if (decimalsIn(range) > MAX_DECIMALS)
-      throw refuse(`has more than ${MAX_DECIMALS} decimals`);
-  }
-  if (typeof range.source !== "string" || range.source.trim() === "")
-    throw refuse("has no source; each range names why it is in the space");
-}
-var LEVEL_KEYS = /* @__PURE__ */ new Set(["value", "source", "factors"]);
-var clash = (name) => new SearchSpaceError(`The factor "${name}" can appear twice in one configuration; factors that appear together need distinct names, because a configuration's values are flat.`);
-function compile(factors, ancestors) {
-  const names2 = /* @__PURE__ */ new Set();
-  const nodes = [];
-  const continuous = [];
-  for (const [name, factor] of Object.entries(factors)) {
-    if (ancestors.has(name) || names2.has(name))
-      throw clash(name);
-    const compiled2 = compileFactor(name, factor, /* @__PURE__ */ new Set([...ancestors, name]));
-    for (const member of compiled2.names) {
-      if (names2.has(member))
-        throw clash(member);
-      names2.add(member);
-    }
-    if (compiled2.kind === "finite")
-      nodes.push(compiled2.node);
-    else
-      continuous.push(compiled2.factor);
-  }
-  const [first] = continuous;
-  return first === void 0 ? {
-    kind: "finite",
-    nodes,
-    names: names2,
-    size: nodes.reduce((product2, factor) => product2 * factor.size, 1n)
-  } : { kind: "continuous", factor: first, names: names2 };
-}
-function compileFactor(name, factor, within) {
-  if (isRange(factor)) {
-    checkRange(name, factor);
-    if (isContinuous(factor))
-      return { kind: "continuous", factor: name, names: /* @__PURE__ */ new Set([name]) };
-    const steps = new Steps(factor);
-    return {
-      kind: "finite",
-      node: {
-        kind: "steps",
-        name,
-        size: steps.size,
-        valueAt: (step) => steps.valueAt(step)
-      },
-      names: /* @__PURE__ */ new Set([name])
-    };
-  }
-  if (factor.length === 0)
-    throw new SearchSpaceError(`The factor "${name}" has no level.`);
-  const subtree = /* @__PURE__ */ new Set([name]);
-  const seen = /* @__PURE__ */ new Set();
-  const levels = [];
-  const continuous = [];
-  for (const level of factor) {
-    if (level === null || typeof level !== "object")
-      throw new SearchSpaceError(`A level of the factor "${name}" is ${label2(level)}; a level is an object with a value and a source.`);
-    if (!isScalar(level.value))
-      throw new SearchSpaceError(`A level of the factor "${name}" has the value ${label2(level.value)}; a value is a string, a boolean or a finite number.`);
-    for (const key2 of Object.keys(level))
-      if (!LEVEL_KEYS.has(key2))
-        throw new SearchSpaceError(`The level ${label2(level.value)} of the factor "${name}" has the key "${key2}"; a level has value, source and factors.`);
-    const key = `${typeof level.value}:${String(level.value)}`;
-    if (seen.has(key))
-      throw new SearchSpaceError(`The factor "${name}" has two levels with the value ${label2(level.value)}.`);
-    seen.add(key);
-    if (typeof level.source !== "string" || level.source.trim() === "")
-      throw new SearchSpaceError(`The level ${label2(level.value)} of the factor "${name}" has no source; each level names why it is in the space.`);
-    if (level.factors === void 0) {
-      levels.push({ value: level.value, factors: [], size: 1n });
-      continue;
-    }
-    const owned2 = level.factors;
-    if (owned2 === null || typeof owned2 !== "object" || Array.isArray(owned2) || Object.keys(owned2).length === 0)
-      throw new SearchSpaceError(`The level ${label2(level.value)} of the factor "${name}" has factors that are not an object naming at least one factor; a level that owns none leaves factors out.`);
-    const children = compile(level.factors, within);
-    for (const child of children.names)
-      subtree.add(child);
-    if (children.kind === "finite")
-      levels.push({
-        value: level.value,
-        factors: children.nodes,
-        size: children.size
-      });
-    else
-      continuous.push(children.factor);
-  }
-  const [first] = continuous;
-  return first === void 0 ? {
-    kind: "finite",
-    node: {
-      kind: "levels",
-      name,
-      levels,
-      size: levels.reduce((sum, level) => sum + level.size, 0n)
-    },
-    names: subtree
-  } : { kind: "continuous", factor: first, names: subtree };
-}
-function* declarationsIn(factors, path) {
-  for (const [name, factor] of Object.entries(factors)) {
-    yield { name, factor, path };
-    if (isRange(factor))
-      continue;
-    for (const [index, level] of factor.entries())
-      if (level.factors)
-        yield* declarationsIn(level.factors, [
-          ...path,
-          { levels: factor, index }
-        ]);
-  }
-}
-function together(a, b) {
-  for (let depth = 0; depth < Math.min(a.path.length, b.path.length); depth++) {
-    const [x, y] = [a.path[depth], b.path[depth]];
-    if (x.levels !== y.levels)
-      return true;
-    if (x.index !== y.index)
-      return false;
-  }
-  return true;
-}
-function someTogether(chosen2, rest) {
-  const [candidates, ...others] = rest;
-  if (candidates === void 0)
-    return true;
-  return candidates.some((candidate) => chosen2.every((other) => together(other, candidate)) && someTogether([...chosen2, candidate], others));
-}
-var BOUND_KEYS = /* @__PURE__ */ new Set(["gt", "gte", "lt", "lte"]);
-function clauseRefusal(factor, clause) {
-  if (clause === null || typeof clause !== "object")
-    return `gives ${label2(clause)}; a clause is a list of values or a bound`;
-  if (isList(clause)) {
-    if (clause.length === 0)
-      return "gives an empty list";
-    if (isRange(factor) && isContinuous(factor))
-      return "lists values of a continuous range, which holds no list of values; give a bound";
-    for (const value2 of clause)
-      if (isRange(factor) ? !inRange(factor, value2) : !factor.some((level) => level.value === value2))
-        return `lists ${label2(value2)}, which is not a value of the factor`;
-    return void 0;
-  }
-  if (!isRange(factor))
-    return "gives a bound, which only a range takes; list its levels";
-  const bounds = Object.entries(clause);
-  if (bounds.length === 0)
-    return "gives a bound with no bound in it";
-  for (const [key, bound] of bounds)
-    if (!BOUND_KEYS.has(key) || !Number.isFinite(bound))
-      return `gives the bound ${key} ${label2(bound)}; a bound is gt, gte, lt or lte with a finite number`;
-  if (!satisfiable(factor, clause))
-    return `gives the bound ${JSON.stringify(clause)}, which no value of the range from ${factor.low} to ${factor.high} satisfies`;
-  return void 0;
-}
-var aboveLowerBounds = (bound, value2) => (bound.gt === void 0 || value2 > bound.gt) && (bound.gte === void 0 || value2 >= bound.gte);
-var belowUpperBounds = (bound, value2) => (bound.lt === void 0 || value2 < bound.lt) && (bound.lte === void 0 || value2 <= bound.lte);
-function satisfiable(range, bound) {
-  if (isContinuous(range)) {
-    const lower = [
-      { at: range.low, open: false },
-      ...bound.gt === void 0 ? [] : [{ at: bound.gt, open: true }],
-      ...bound.gte === void 0 ? [] : [{ at: bound.gte, open: false }]
-    ];
-    const upper = [
-      { at: range.high, open: false },
-      ...bound.lt === void 0 ? [] : [{ at: bound.lt, open: true }],
-      ...bound.lte === void 0 ? [] : [{ at: bound.lte, open: false }]
-    ];
-    return lower.every((from) => upper.every((to) => from.at < to.at || from.at === to.at && !from.open && !to.open));
-  }
-  const steps = new Steps(range);
-  let [first, last] = [0n, steps.size];
-  while (first < last) {
-    const middle = (first + last) / 2n;
-    if (aboveLowerBounds(bound, steps.valueAt(Number(middle))))
-      last = middle;
-    else
-      first = middle + 1n;
-  }
-  return first < steps.size && belowUpperBounds(bound, steps.valueAt(Number(first)));
-}
-function checkBan(ban, position, declarations) {
-  if (ban === null || typeof ban !== "object")
-    throw new SearchSpaceError(`A ban is ${label2(ban)}; a ban is an object with when and source.`);
-  if (ban.when === null || typeof ban.when !== "object")
-    throw new SearchSpaceError(`The ban at position ${position} has the when ${label2(ban.when)}; when is an object of clauses.`);
-  const clauses = Object.entries(ban.when);
-  if (typeof ban.source !== "string" || ban.source.trim() === "")
-    throw new SearchSpaceError(`The ban on ${quoted(clauses.map(([name]) => name))} has no source; each ban names why it is in the space.`);
-  const refuse = (why) => new SearchSpaceError(`The ban "${ban.source}" ${why}.`);
-  if (clauses.length === 0)
-    throw refuse("names no factor");
-  const choices = clauses.map(([name, clause]) => {
-    const declared = declarations.get(name);
-    if (declared === void 0)
-      throw refuse(`names the factor "${name}", which the space does not have`);
-    const fitting = declared.filter((declaration) => clauseRefusal(declaration.factor, clause) === void 0);
-    if (fitting.length === 0)
-      throw refuse(`on the factor "${name}" ${clauseRefusal(declared[0].factor, clause)}`);
-    return fitting.map((declaration) => ({ declaration, clause }));
-  });
-  const clauseOn = new Map(choices.flat().map(({ declaration, clause }) => [declaration.factor, clause]));
-  const reachable = ({ path }) => path.every(({ levels, index }) => {
-    const clause = clauseOn.get(levels);
-    return clause === void 0 || !isList(clause) || clause.includes(levels[index].value);
-  });
-  if (!someTogether([], choices.map((fitting) => fitting.map(({ declaration }) => declaration).filter((declaration) => reachable(declaration)))))
-    throw refuse(`names ${quoted(clauses.map(([name]) => name))}, which never appear together in one configuration`);
-}
-var canonicalValue = (factor, value2) => isRange(factor) && !isContinuous(factor) && typeof value2 === "number" ? new Steps(factor).nearest(value2) : value2;
-function clauseMatches(factor, clause, value2) {
-  if (isList(clause)) {
-    return clause.some((item) => canonicalValue(factor, item) === canonicalValue(factor, value2));
-  }
-  const canonical = canonicalValue(factor, value2);
-  return typeof canonical === "number" && aboveLowerBounds(clause, canonical) && belowUpperBounds(clause, canonical);
-}
-function clauseHolds(factor, clause, value2) {
-  return clause !== void 0 && clauseMatches(factor, clause, value2) && clauseRefusal(factor, clause) === void 0;
-}
-function chosen(factors, values, into) {
-  for (const [name, factor] of Object.entries(factors)) {
-    into.set(name, factor);
-    if (isRange(factor))
-      continue;
-    const level = factor.find((candidate) => candidate.value === values.get(name));
-    if (level?.factors)
-      chosen(level.factors, values, into);
-  }
-}
-var trees = /* @__PURE__ */ new WeakMap();
-function compiledTree(space) {
-  const tree = trees.get(space);
-  if (!tree)
-    throw new TypeError("Not a SearchSpace built by this package.");
-  if (tree.kind === "continuous")
-    throw new SearchSpaceError(`The factor "${tree.factor}" is a continuous range, which has no grid; give it a step to put it in a grid.`);
-  return tree;
-}
-function whyRefused(space, values) {
-  if (values === null || typeof values !== "object")
-    return `${label2(values)} is not an object of factor values`;
-  const entries = new Map(Object.entries(values));
-  const factors = /* @__PURE__ */ new Map();
-  chosen(space.factors, entries, factors);
-  for (const [name, factor] of factors) {
-    if (!entries.has(name))
-      return `the factor "${name}" has no value`;
-    const value2 = entries.get(name);
-    if (isRange(factor) && !inRange(factor, value2))
-      return `${label2(value2)} is not a value of the range of the factor "${name}"`;
-    if (!isRange(factor) && !factor.some((level) => level.value === value2))
-      return `${label2(value2)} is not a level of the factor "${name}"`;
-  }
-  for (const name of entries.keys())
-    if (!factors.has(name))
-      return `"${name}" is not a factor under the chosen levels`;
-  const bans = space.bans;
-  const ban = bans.find((candidate) => Object.entries(candidate.when).every(([name, clause]) => {
-    const factor = factors.get(name);
-    return factor !== void 0 && clauseHolds(factor, clause, entries.get(name));
-  }));
-  return ban === void 0 ? void 0 : `they match the ban "${ban.source}" on ${quoted(Object.keys(ban.when))}`;
-}
-function deepFreeze(value2) {
-  if (value2 !== null && typeof value2 === "object") {
-    for (const child of Object.values(value2))
-      deepFreeze(child);
-    Object.freeze(value2);
-  }
-  return value2;
-}
-var SearchSpace = class {
-  /** The declaration, read-only; a change to the object passed in does not change the space. */
-  factors;
-  /** The forbidden combinations, read-only (ADR 0008). */
-  bans;
-  /** How many configurations the space holds, computed from the declaration without listing them. */
-  size;
-  constructor(factors, options) {
-    if (factors === null || typeof factors !== "object" || Object.keys(factors).length === 0)
-      throw new SearchSpaceError("A search space is declared as an object of at least one factor.");
-    const compiled2 = compile(factors, /* @__PURE__ */ new Set());
-    if (options !== void 0) {
-      if (options === null || typeof options !== "object")
-        throw new SearchSpaceError(`The options are ${label2(options)}; options are an object with bans.`);
-      if (!Array.isArray(options.bans))
-        throw new SearchSpaceError(`The bans are ${label2(options.bans)}; bans are a list.`);
-    }
-    try {
-      this.factors = deepFreeze(structuredClone(factors));
-      this.bans = options === void 0 ? Object.freeze([]) : deepFreeze(structuredClone(options.bans));
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "DataCloneError")
-        throw new SearchSpaceError(`The factors or the bans hold a value that cannot be copied: ${error.message}`);
-      throw error;
-    }
-    const declarations = Map.groupBy(declarationsIn(this.factors, []), (declaration) => declaration.name);
-    for (const [index, ban] of this.bans.entries())
-      checkBan(ban, index + 1, declarations);
-    if (compiled2.kind === "continuous") {
-      this.size = { kind: "infinite" };
-      trees.set(this, compiled2);
-      return;
-    }
-    const size = {
-      kind: this.bans.length === 0 ? "exact" : "atMost",
-      count: compiled2.size
-    };
-    this.size = size;
-    trees.set(this, { kind: "finite", factors: compiled2.nodes, size });
-  }
-  /** Whether `values` choose a legal value of each factor that exists under the chosen levels, nothing else, and match no ban. */
-  contains(values) {
-    return whyRefused(this, values) === void 0;
-  }
-  /** The configuration of `values`, such as a stored configuration to run again; a value on a step within float error takes the step's value. */
-  configuration(values) {
-    const refusal2 = whyRefused(this, values);
-    if (refusal2 !== void 0)
-      throw new SearchSpaceError(`The values ${JSON.stringify(values)} are not a configuration of this space: ${refusal2}.`);
-    const factors = /* @__PURE__ */ new Map();
-    chosen(this.factors, new Map(Object.entries(values)), factors);
-    const canonical = { ...values };
-    for (const [name, value2] of Object.entries(values)) {
-      const factor = factors.get(name);
-      if (factor !== void 0)
-        Object.assign(canonical, { [name]: canonicalValue(factor, value2) });
-    }
-    return new Configuration(canonical);
-  }
-};
-
-// node_modules/covertable/dist/index.js
-var h = (t, n = {}) => {
-  const e = new H(t, n), o = e.make();
-  if (e.stats.uncoveredPairs.length > 0)
-    throw new et(
-      `Unable to cover ${e.stats.uncoveredPairs.length} remaining pair(s) without violating constraints`,
-      e.stats.uncoveredPairs
-    );
-  return o;
-};
-
-// node_modules/@zukhruf/search-space/dist/designs/covering-array-core.js
-var absent = Object.freeze({});
-var present2 = (cell) => cell !== absent;
-var isLevels = (clause) => Array.isArray(clause);
-function cover(columns, bans, strength, salt) {
-  if (!Number.isInteger(strength) || strength < 1 || strength > columns.length)
-    throw new RangeError(`strength is a whole number from 1 to the number of columns (${columns.length}), not ${strength}.`);
-  const keys = new Map(columns.map((column, index) => [column.name, `c${index}`]));
-  const key = (name) => {
-    const found = keys.get(name);
-    if (found === void 0)
-      throw new RangeError(`No column is named '${name}'.`);
-    return found;
-  };
-  const conditional = /* @__PURE__ */ new Set();
-  const factors = {};
-  const constraints = [];
-  for (const column of columns) {
-    const left = key(column.name);
-    if (!("parent" in column)) {
-      factors[left] = [...column.values];
-      continue;
-    }
-    conditional.add(column.name);
-    const parent = key(column.parent);
-    factors[left] = [
-      ...new Set(column.branches.flatMap((branch) => branch.values)),
-      absent
-    ];
-    const owners = {
-      operator: "in",
-      left: parent,
-      values: column.branches.flatMap((branch) => branch.parentValues)
-    };
-    constraints.push({
-      operator: "or",
-      conditions: [
-        {
-          operator: "and",
-          conditions: [owners, { operator: "ne", left, value: absent }]
-        },
-        {
-          operator: "and",
-          conditions: [
-            { operator: "not", condition: owners },
-            { operator: "eq", left, value: absent }
-          ]
-        }
-      ]
-    });
-    for (const branch of column.branches)
-      constraints.push({
-        operator: "or",
-        conditions: [
-          {
-            operator: "not",
-            condition: {
-              operator: "in",
-              left: parent,
-              values: [...branch.parentValues]
-            }
-          },
-          { operator: "in", left, values: [...branch.values] }
-        ]
-      });
-  }
-  for (const ban of bans) {
-    const clauses = [];
-    for (const [name, clause] of Object.entries(ban.when)) {
-      const left = key(name);
-      if (conditional.has(name))
-        clauses.push({ operator: "ne", left, value: absent });
-      if (isLevels(clause)) {
-        clauses.push({ operator: "in", left, values: [...clause] });
-        continue;
-      }
-      for (const operator of ["gt", "gte", "lt", "lte"]) {
-        const value2 = clause[operator];
-        if (value2 !== void 0)
-          clauses.push({ operator, left, value: value2 });
-      }
-    }
-    constraints.push({
-      operator: "not",
-      condition: { operator: "and", conditions: clauses }
-    });
-  }
-  const rows = h(factors, {
-    strength,
-    constraints,
-    ...salt === void 0 ? {} : { salt }
-  });
-  return rows.map((row) => {
-    const named2 = {};
-    for (const column of columns) {
-      const value2 = row[key(column.name)];
-      if (value2 !== void 0 && present2(value2))
-        named2[column.name] = value2;
-    }
-    return named2;
-  });
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/covering-array.js
-function nonEmpty(items) {
-  const [first, ...rest] = items;
-  if (first === void 0)
-    throw new TypeError("A compiled factor or branch is never empty.");
-  return [first, ...rest];
-}
-var domain = (node) => nonEmpty(node.kind === "levels" ? node.levels.map((level) => level.value) : Array.from({ length: Number(node.size) }, (_, step) => node.valueAt(step)));
-var owned = (node) => node.kind === "levels" ? node.levels.flatMap((level) => level.factors.map((child) => ({ node: child, owner: level.value }))) : [];
-function mergeable(occurrences) {
-  const seen = /* @__PURE__ */ new Set();
-  const owning = /* @__PURE__ */ new Set();
-  for (const { node } of occurrences)
-    for (const [index, value2] of domain(node).entries()) {
-      const owns = node.kind === "levels" && node.levels[index].factors.length > 0;
-      if (seen.has(value2) && (owns || owning.has(value2)))
-        return false;
-      seen.add(value2);
-      if (owns)
-        owning.add(value2);
-    }
-  return true;
-}
-function flatten(factors) {
-  const columns = [];
-  const names2 = [];
-  const add = (name, column, children) => {
-    names2.push(name);
-    columns.push(column);
-    place(column.name, children);
-  };
-  const place = (parent, group) => {
-    const byName = Map.groupBy(group, (occurrence) => occurrence.node.name);
-    for (const [name, occurrences] of byName) {
-      const shares = mergeable(occurrences) ? [occurrences] : occurrences.map((occurrence) => [occurrence]);
-      for (const share of shares)
-        add(name, {
-          name: String(columns.length),
-          parent,
-          branches: nonEmpty(share.map(({ node, owner }) => ({
-            parentValues: [owner],
-            values: domain(node)
-          })))
-        }, share.flatMap(({ node }) => owned(node)));
-    }
-  };
-  for (const node of factors)
-    add(node.name, { name: String(columns.length), values: domain(node) }, owned(node));
-  return { columns, names: names2 };
-}
-function coveringArray(space, options) {
-  const { columns, names: names2 } = flatten(compiledTree(space).factors);
-  const columnsOf = Map.groupBy(names2.map((name, index) => ({ name, column: String(index) })), (entry) => entry.name);
-  const bans = space.bans.flatMap((ban) => {
-    const clauses = Object.entries(ban.when);
-    let whens = [{}];
-    for (const [name, clause] of clauses) {
-      if (clause === void 0)
-        continue;
-      whens = whens.flatMap((when) => (columnsOf.get(name) ?? []).map(({ column }) => ({
-        ...when,
-        [column]: clause
-      })));
-    }
-    return whens.map((when) => ({ when }));
-  });
-  return cover(columns, bans, options.strength).map((row) => {
-    const values = {};
-    for (const [column, value2] of Object.entries(row))
-      values[names2[Number(column)]] = value2;
-    if (space.contains(values))
-      return space.configuration(values);
-    throw new Error(`covertable gave a row this space does not contain: ${whyRefused(space, values)}.`);
-  });
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/branches.js
-function branches(factors, fix) {
-  return split(factors, fix);
-}
-function split(factors, fix) {
-  let result = [[]];
-  for (const [name, factor] of Object.entries(factors)) {
-    const alternatives = isRange(factor) ? [[{ kind: "range", name, range: factor }]] : fix === "levels" || factor.some((level) => level.factors) ? factor.flatMap((level) => (level.factors ? split(level.factors, fix) : [[]]).map((rest) => [
-      { kind: "fixed", name, value: level.value },
-      ...rest
-    ])) : [
-      [
-        {
-          kind: "levels",
-          name,
-          values: factor.map(({ value: value2 }) => value2)
-        }
-      ]
-    ];
-    result = result.flatMap((prefix) => alternatives.map((alternative) => [...prefix, ...alternative]));
-  }
-  return result;
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/full-factorial.js
-var fullFactorial = (counts) => counts.reduce((rows, count3) => rows.flatMap((row) => Array.from({ length: count3 }, (_, level) => [...row, level])), [[]]);
-
-// node_modules/@zukhruf/search-space/dist/designs/gsd.js
-var ReductionTooLargeError = class extends Error {
-  name = "ReductionTooLargeError";
-  constructor() {
-    super("reduction too large compared to factor levels");
-  }
-};
-function gsd(levels, reduction, n = 1) {
-  for (const count3 of levels)
-    if (!Number.isInteger(count3))
-      throw new RangeError(`levels holds whole numbers, not ${count3} (in [${levels.join(", ")}]).`);
-  if (!Number.isInteger(reduction) || reduction <= 1)
-    throw new RangeError(`reduction is a whole number larger than 1, not ${reduction}.`);
-  if (!Number.isInteger(n) || n <= 0)
-    throw new RangeError(`n is a whole number of at least 1, not ${n}.`);
-  const orthogonalArrays = makeOrthogonalArrays(reduction, levels.length);
-  const designs = orthogonalArrays.map((array) => {
-    const design = mapPartitionsToDesign(levels, reduction, array);
-    if (design.length === 0)
-      throw new ReductionTooLargeError();
-    return design;
-  });
-  return designs.slice(0, n);
-}
-function makeOrthogonalArrays(symbols, columns) {
-  let arrays = Array.from({ length: symbols }, (_, symbol) => [[symbol]]);
-  for (let width = 1; width < columns; width++) {
-    const previous = arrays;
-    arrays = previous.map((_, i) => [...previous.slice(i), ...previous.slice(0, i)].flatMap((other, constant) => other.map((row) => [constant, ...row])));
-  }
-  return arrays;
-}
-function mapPartitionsToDesign(levels, parts, orthogonalArray) {
-  let low = Infinity;
-  let high = -Infinity;
-  for (const row of orthogonalArray)
-    for (const symbol of row) {
-      if (symbol < low)
-        low = symbol;
-      if (symbol > high)
-        high = symbol;
-    }
-  if (parts !== high + 1 || low !== 0)
-    throw new Error("Orthogonal array indexing does not match partition structure");
-  const design = [];
-  for (const row of orthogonalArray) {
-    const sets = levels.map((count3, factor) => partitionLevels(count3, parts, row[factor] ?? 0));
-    if (sets.some((set) => set.length === 0))
-      continue;
-    for (const combination of product(sets))
-      design.push(combination.map((level) => level - 1));
-  }
-  return design;
-}
-function product(sets) {
-  return sets.reduce((combinations, set) => combinations.flatMap((prefix) => set.map((value2) => [...prefix, value2])), [[]]);
-}
-function partitionLevels(count3, parts, partition) {
-  const part = [];
-  for (let level = 0; level < count3; level++) {
-    const index = partition + 1 + level * parts;
-    if (index <= count3)
-      part.push(index);
-  }
-  return part;
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/fractional.js
-function subsetRows(counts, reduction) {
-  const gridSize = counts.reduce((product2, count3) => product2 * count3, 1);
-  if (counts.length < 2 || gridSize < reduction)
-    return fullFactorial(counts);
-  try {
-    return gsd(counts, reduction)[0];
-  } catch (error) {
-    if (error instanceof ReductionTooLargeError)
-      return fullFactorial(counts);
-    throw error;
-  }
-}
-function fractional(space, options) {
-  const { reduction } = options;
-  if (!Number.isInteger(reduction) || reduction < 2)
-    throw new RangeError(`reduction is a whole number of at least 2, not ${reduction}.`);
-  compiledTree(space);
-  return branches(space.factors, "owners").flatMap((branch) => {
-    const free = branch.flatMap((slot) => {
-      if (slot.kind === "fixed")
-        return [];
-      if (slot.kind === "levels")
-        return [slot.values];
-      if (isContinuous(slot.range))
-        throw new TypeError("compiledTree refuses a space with a continuous range.");
-      return [new Steps(slot.range).values()];
-    });
-    return subsetRows(free.map((values) => values.length), reduction).flatMap((row) => {
-      const values = {};
-      let column = 0;
-      for (const slot of branch)
-        values[slot.name] = slot.kind === "fixed" ? slot.value : free[column][row[column++]];
-      return space.contains(values) ? [space.configuration(values)] : [];
-    });
-  });
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/grid.js
-function decode2(factors, index, into) {
-  const digits = new Array(factors.length);
-  let rest = index;
-  for (let position = factors.length - 1; position >= 0; position--) {
-    const radix = Number(factors[position].size);
-    digits[position] = rest % radix;
-    rest = Math.floor(rest / radix);
-  }
-  factors.forEach((factor, position) => {
-    let digit = digits[position];
-    if (factor.kind === "steps") {
-      into[factor.name] = factor.valueAt(digit);
-      return;
-    }
-    for (const level of factor.levels) {
-      const size = Number(level.size);
-      if (digit < size) {
-        into[factor.name] = level.value;
-        decode2(level.factors, digit, into);
-        return;
-      }
-      digit -= size;
-    }
-  });
-}
-function grid(space) {
-  const { factors, size } = compiledTree(space);
-  if (size.count > BigInt(Number.MAX_SAFE_INTEGER))
-    throw new SearchSpaceError(`The space holds ${size.count} configurations, more than a grid can index: an index is a number, exact up to ${Number.MAX_SAFE_INTEGER}.`);
-  const length = Number(size.count);
-  const valuesAt = (index) => {
-    const values = {};
-    decode2(factors, index, values);
-    return values;
-  };
-  return {
-    length,
-    size,
-    at(index) {
-      if (!Number.isInteger(index) || index < 0 || index >= length)
-        throw new RangeError(`The index ${index} is outside the grid of ${length} configurations (0 to ${length - 1}).`);
-      const values = valuesAt(index);
-      if (!space.contains(values))
-        throw new RangeError(`The index ${index} is a hole in the grid: ${whyRefused(space, values)}.`);
-      return new Configuration(values);
-    },
-    *[Symbol.iterator]() {
-      for (let index = 0; index < length; index++) {
-        const values = valuesAt(index);
-        if (space.contains(values))
-          yield new Configuration(values);
-      }
-    }
-  };
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/response-surface.js
-var corners = (k) => fullFactorial(new Array(k).fill(2)).map((row) => row.map((level) => level === 0 ? -1 : 1));
-var centre = (k) => new Array(k).fill(0);
-function faceCentered(k) {
-  const faces = Array.from({ length: k }, (_, factor) => [-1, 1].map((code) => centre(k).with(factor, code))).flat();
-  return [...corners(k), ...faces, centre(k)];
-}
-function boxBehnken(k) {
-  const points = [];
-  for (let first = 0; first < k - 1; first++)
-    for (let second = first + 1; second < k; second++)
-      for (const [a, b] of corners(2))
-        points.push(centre(k).with(first, a).with(second, b));
-  return [...points, centre(k)];
-}
-function natural(range, code) {
-  if (code === -1)
-    return range.low;
-  if (code === 1)
-    return range.high;
-  if ("log" in range) {
-    const middle = Math.sqrt(range.low) * Math.sqrt(range.high);
-    return isContinuous(range) ? middle : new Steps(range).nearest(middle);
-  }
-  if (isContinuous(range))
-    return (range.low + range.high) / 2;
-  const steps = new Steps(range);
-  return steps.valueAt(Number(steps.size / 2n));
-}
-var DESIGNS = {
-  "face-centered": faceCentered,
-  "box-behnken": boxBehnken
-};
-function responseSurface(space, options) {
-  const chosen2 = /* @__PURE__ */ new Map();
-  for (const combination of branches(space.factors, "levels")) {
-    const ranges = combination.filter((slot) => slot.kind === "range");
-    const named2 = () => JSON.stringify(Object.fromEntries(combination.flatMap((slot) => slot.kind === "fixed" ? [[slot.name, slot.value]] : [])));
-    if (ranges.length === 0)
-      throw new SearchSpaceError(`The combination ${named2()} has no range factor; a response surface varies ranges.`);
-    if (options.design === "box-behnken" && ranges.length < 3)
-      throw new SearchSpaceError(`The combination ${named2()} has ${ranges.length} range factors (${ranges.map((slot) => `"${slot.name}"`).join(" and ")}); a Box-Behnken design needs at least 3.`);
-    const position = new Map(ranges.map((slot, index) => [slot.name, index]));
-    for (const point of DESIGNS[options.design](ranges.length)) {
-      const values = {};
-      for (const slot of combination)
-        values[slot.name] = slot.kind === "fixed" ? slot.value : natural(slot.range, point[position.get(slot.name)]);
-      if (!space.contains(values))
-        continue;
-      const configuration = space.configuration(values);
-      if (!chosen2.has(configuration.id))
-        chosen2.set(configuration.id, configuration);
-    }
-  }
-  return [...chosen2.values()];
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/sample.js
-var PATIENCE = 1e3;
-var LISTABLE = 2e5;
-var count = (value2) => value2.toLocaleString("en-US");
-function drawLog(range, random) {
-  const [low, high] = range.type === "int" ? [range.low - 0.5, range.high + 0.5] : [range.low, range.high];
-  const [unit] = random.random(1);
-  const drawn = Math.exp(Math.log(low) + unit * (Math.log(high) - Math.log(low)));
-  const value2 = range.type === "int" ? Math.round(drawn) : drawn;
-  return Math.min(range.high, Math.max(range.low, value2));
-}
-function drawRange(range, random) {
-  if ("log" in range)
-    return drawLog(range, random);
-  if (!isContinuous(range)) {
-    const steps = new Steps(range);
-    const [step] = random.integers(0, Number(steps.size), 1);
-    return steps.valueAt(step);
-  }
-  const [unit] = random.random(1);
-  return range.low + unit * (range.high - range.low);
-}
-var everyLevel = (levels) => levels;
-var holdsContinuous = (factors) => Object.values(factors).some((factor) => isRange(factor) ? isContinuous(factor) : factor.some((level) => level.factors !== void 0 && holdsContinuous(level.factors)));
-function continuousLevels() {
-  const choices = /* @__PURE__ */ new Map();
-  return (levels) => {
-    let chosen2 = choices.get(levels);
-    if (chosen2 === void 0) {
-      const holding = levels.filter((level) => level.factors !== void 0 && holdsContinuous(level.factors));
-      chosen2 = holding.length > 0 ? holding : levels;
-      choices.set(levels, chosen2);
-    }
-    return chosen2;
-  };
-}
-function draw(factors, random, choices, into) {
-  for (const [name, factor] of Object.entries(factors)) {
-    if (isRange(factor)) {
-      into[name] = drawRange(factor, random);
-      continue;
-    }
-    const levels = choices(factor);
-    const [index] = random.integers(0, levels.length, 1);
-    const level = levels[index];
-    into[name] = level.value;
-    if (level.factors)
-      draw(level.factors, random, choices, into);
-  }
-}
-function drawInto(space, n, random, choices, chosen2) {
-  for (let misses = 0; chosen2.size < n && misses < PATIENCE; ) {
-    const values = {};
-    draw(space.factors, random, choices, values);
-    const configuration = space.contains(values) ? space.configuration(values) : void 0;
-    if (!configuration || chosen2.has(configuration.id))
-      misses++;
-    else {
-      chosen2.set(configuration.id, configuration);
-      misses = 0;
-    }
-  }
-}
-function sample(space, n, random) {
-  if (!Number.isInteger(n) || n < 1)
-    throw new RangeError(`A sample holds a positive whole number of configurations, not ${n}.`);
-  const chosen2 = /* @__PURE__ */ new Map();
-  drawInto(space, n, random, everyLevel, chosen2);
-  if (chosen2.size === n)
-    return [...chosen2.values()];
-  const bans = space.bans.length === 0 ? "" : ` Bans: ${space.bans.map((ban) => `"${ban.source}"`).join(", ")}.`;
-  if (space.size.kind === "infinite") {
-    drawInto(space, n, random, continuousLevels(), chosen2);
-    if (chosen2.size === n)
-      return [...chosen2.values()];
-    throw new SearchSpaceError(space.bans.length === 0 ? `${chosen2.size} of ${n} configurations: ${count(PATIENCE)} draws in a row from the continuous ranges added none.` : `${chosen2.size} of ${n} configurations: the bans reject the draws from the continuous ranges.${bans}`);
-  }
-  if (space.size.count > BigInt(LISTABLE))
-    throw new SearchSpaceError(`${chosen2.size} of ${n} configurations after ${count(PATIENCE)} draws in a row added none; the grid of ${count(space.size.count)} is too large to list.${bans}`);
-  const rest = [...grid(space)].filter((configuration) => !chosen2.has(configuration.id));
-  const order2 = random.permutation(rest.length).slice(0, n - chosen2.size);
-  return [...chosen2.values(), ...order2.map((index) => rest[index])];
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/runs.js
-var wholeAtLeastOne = (name, value2) => {
-  if (!Number.isInteger(value2) || value2 < 1)
-    throw new RangeError(`${name} is a whole number of at least 1, not ${value2}.`);
-};
-function runs(configurations, options) {
-  const { randomize, replicates = 1, repeats = 1, blocks = ["all"] } = options;
-  wholeAtLeastOne("replicates", replicates);
-  wholeAtLeastOne("repeats", repeats);
-  const duplicate = blocks.find((name, index) => blocks.indexOf(name) !== index);
-  if (duplicate !== void 0)
-    throw new RangeError(`The block name '${duplicate}' is used twice; each block needs its own name.`);
-  const list = [];
-  for (const block of blocks)
-    for (let replicate = 0; replicate < replicates; replicate++) {
-      const standardOrders = randomize ? randomize.permutation(configurations.length) : configurations.map((_, index) => index);
-      for (const standardOrder of standardOrders)
-        for (let repeat = 0; repeat < repeats; repeat++)
-          list.push({
-            configuration: configurations[standardOrder],
-            order: list.length,
-            standardOrder,
-            replicate,
-            repeat,
-            block
-          });
-    }
-  return list;
-}
-
-// node_modules/@zukhruf/search-space/dist/designs/screening.js
-var WALK = 2 ** 16;
-
 // node_modules/@zukhruf/shutdown/dist/shutdown.js
 import { convertProcessSignalToExitCode } from "node:util";
 var terminationSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -2057,7 +1058,7 @@ var Shutdown = class {
 };
 
 // scripts/sweep.ts
-var usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screen] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
+var usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screening] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
 
 Runs the configurations of a design in a seeded random order, each replicate
 shuffled on its own, and stores each response in SQLite. A stopped sweep
@@ -2075,11 +1076,12 @@ design, seed and replicates.
              value is the response; output is what the run returned, held
              to the baseline's output (the oracle)
 
-  --design D       screen (default): the baseline and each other level of
-                   one factor at a time (a range: its low and high)
+  --design D       screening (default): few runs, balanced per factor, that
+                   show which factors matter (a range: its low and high)
+                   neighbourhood: each change of one factor of the baseline
                    grid | sample=N | response-surface[=face-centered|box-behnken]
                    | fractional=K | covering=T; the baseline is always added
-  --seed N         seeds the run order and sample= (default 1)
+  --seed N         seeds the run order, screening and sample= (default 1)
   --replicates N   runs of the whole design, each shuffled (default 10)
   --limit N        runs at once (default 1; keep 1 for timings)
   --db PATH        the SQLite file (default sweep.sqlite)
@@ -2090,7 +1092,7 @@ var UsageError = class extends Error {
 var RefusedError = class extends Error {
   name = "RefusedError";
 };
-function count2(text2, what) {
+function count(text2, what) {
   const value2 = Number(text2);
   if (text2 === void 0 || !Number.isInteger(value2) || value2 < 1) {
     throw new UsageError(
@@ -2102,7 +1104,8 @@ function count2(text2, what) {
 function parseDesign(text2) {
   const [kind2, argument] = text2.split("=", 2);
   switch (kind2) {
-    case "screen":
+    case "screening":
+    case "neighbourhood":
     case "grid": {
       if (argument !== void 0) {
         throw new UsageError(`--design ${kind2} takes no "=".`);
@@ -2110,13 +1113,13 @@ function parseDesign(text2) {
       return { kind: kind2 };
     }
     case "sample": {
-      return { kind: kind2, n: count2(argument, "--design sample=N") };
+      return { kind: kind2, n: count(argument, "--design sample=N") };
     }
     case "fractional": {
-      return { kind: kind2, reduction: count2(argument, "--design fractional=K") };
+      return { kind: kind2, reduction: count(argument, "--design fractional=K") };
     }
     case "covering": {
-      return { kind: kind2, strength: count2(argument, "--design covering=T") };
+      return { kind: kind2, strength: count(argument, "--design covering=T") };
     }
     case "response-surface": {
       if (argument === void 0 || argument === "face-centered" || argument === "box-behnken") {
@@ -2133,7 +1136,8 @@ function parseDesign(text2) {
 }
 function designName(design) {
   switch (design.kind) {
-    case "screen":
+    case "screening":
+    case "neighbourhood":
     case "grid": {
       return design.kind;
     }
@@ -2151,41 +1155,14 @@ function designName(design) {
     }
   }
 }
-function chosenFactors(factors, baseline) {
-  return Object.entries(factors).flatMap(([name, factor]) => {
-    if ("type" in factor) return [[name, factor]];
-    const chosen2 = factor.find((level) => level.value === baseline[name]);
-    return [
-      [name, factor],
-      ...chosen2?.factors === void 0 ? [] : chosenFactors(chosen2.factors, baseline)
-    ];
-  });
-}
-function screen(space, baseline) {
-  const configurations = [];
-  const skipped = [];
-  for (const [name, factor] of chosenFactors(space.factors, baseline)) {
-    const candidates = "type" in factor ? [factor.low, factor.high] : factor.map((level) => level.value);
-    for (const candidate of candidates.filter(
-      (value2) => value2 !== baseline[name]
-    )) {
-      try {
-        configurations.push(
-          space.configuration({
-            ...baseline,
-            [name]: candidate
-          })
-        );
-      } catch (error) {
-        if (!(error instanceof SearchSpaceError)) throw error;
-        skipped.push(`${name}=${String(candidate)}: ${error.message}`);
-      }
-    }
-  }
-  return { configurations, skipped };
-}
-function generated(design, space, seed) {
+function generated(design, space, baseline, seed) {
   switch (design.kind) {
+    case "screening": {
+      return screening(space, { random: defaultRng(seed) });
+    }
+    case "neighbourhood": {
+      return neighbourhood(space, baseline);
+    }
     case "grid": {
       return [...grid(space)];
     }
@@ -2204,14 +1181,12 @@ function generated(design, space, seed) {
   }
 }
 function designed(design, space, baseline, seed) {
-  if (design.kind === "screen") return screen(space, baseline);
-  return { configurations: generated(design, space, seed), skipped: [] };
-}
-function isFactors(value2) {
-  return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
-}
-function isBans(value2) {
-  return Array.isArray(value2);
+  try {
+    return generated(design, space, baseline, seed);
+  } catch (error) {
+    if (!(error instanceof SearchSpaceError)) throw error;
+    throw new UsageError(`--design ${designName(design)}: ${error.message}`);
+  }
 }
 function isMeasure(value2) {
   return typeof value2 === "function";
@@ -2241,7 +1216,7 @@ async function measured(experiment, values, signal) {
     `measure(${JSON.stringify(values)}) gave ${JSON.stringify(result)}; it must give { value: a finite number, output: a string }.`
   );
 }
-var sha256 = (text2) => hash2("sha256", text2);
+var sha256 = (text2) => hash("sha256", text2);
 var nextRun = {
   version: 1,
   encode: (order2) => order2,
@@ -2270,7 +1245,7 @@ async function main() {
   const { values: options, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      design: { type: "string", default: "screen" },
+      design: { type: "string", default: "screening" },
       seed: { type: "string", default: "1" },
       replicates: { type: "string", default: "10" },
       limit: { type: "string", default: "1" },
@@ -2293,18 +1268,12 @@ async function main() {
       `--seed must be a whole number of at least 0, not "${options.seed}".`
     );
   }
-  const replicates = count2(options.replicates, "--replicates");
-  const limit = count2(options.limit, "--limit");
+  const replicates = count(options.replicates, "--replicates");
+  const limit = count(options.limit, "--limit");
   const db = resolve(options.db);
   const experiment = await loadExperiment(file);
   const { space, baseline } = experiment;
-  const { configurations, skipped } = designed(
-    design,
-    space,
-    baseline.values,
-    seed
-  );
-  for (const reason of skipped) console.log(`skipped ${reason}`);
+  const configurations = designed(design, space, baseline, seed);
   const withBaseline = [
     baseline,
     ...configurations.filter(
@@ -2316,6 +1285,8 @@ async function main() {
     replicates
   });
   const asked = {
+    factors: space.factors,
+    bans: space.bans,
     design: designName(design),
     seed,
     replicates,
@@ -2330,7 +1301,7 @@ async function main() {
   using database = open(db);
   SqliteCheckpointStore.declaration.apply(database, { rows: "keep" });
   declareTables(database);
-  const stored3 = readMeta(database);
+  const stored3 = readMeta(database, db);
   const refused = stored3 && refusal(db, stored3, asked);
   if (refused !== void 0) throw new RefusedError(refused);
   const context = await new ConsumerGroup(
@@ -2415,7 +1386,7 @@ try {
 ${usage}`);
     process.exit(2);
   }
-  if (error instanceof RefusedError) {
+  if (error instanceof RefusedError || error instanceof StaleSweepError) {
     console.error(error.message);
     process.exit(1);
   }

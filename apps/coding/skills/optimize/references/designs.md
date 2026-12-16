@@ -59,17 +59,19 @@ A ban matches when every factor in `when` holds an accepted value: a list of lev
 
 ## Which design (`--design`)
 
-| Question                                                       | Design                            | Runs per replicate                          |
-| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
-| Which factors matter at all? (step 6)                          | `screen` (default)                | 1 + the other levels of each factor         |
-| Every combination, when it fits the budget                     | `grid`                            | the product of the level counts             |
-| Too many combinations for the budget                           | `sample=N`                        | N, seeded                                   |
-| The best value inside numeric ranges (batch size, concurrency) | `response-surface` (face-centred) | 2^k corners + 2k faces + 1 centre           |
-| Same, three or more ranges, no corners                         | `response-surface=box-behnken`    | fewer than face-centred for k ≥ 3           |
-| Main effects at a fraction of the grid's cost                  | `fractional=K`                    | about 1/K of the grid, balanced per factor  |
-| Failures caused only by two or three settings together         | `covering=2` (or `=3`)            | every pair (triple) of levels at least once |
+| Question                                                       | Design                            | Runs per replicate                                                                        |
+| -------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| Which factors matter at all? (step 6)                          | `screening` (default)             | about 1 + Σ(levels − 1), rounded up to balance: 8 for four two-level factors              |
+| Does any single change to the winner do better? (step 7)       | `neighbourhood`                   | each other level of one factor of the baseline; a stepped range: the step below and above |
+| Every combination, when it fits the budget                     | `grid`                            | the product of the level counts                                                           |
+| Too many combinations for the budget                           | `sample=N`                        | N, seeded                                                                                 |
+| The best value inside numeric ranges (batch size, concurrency) | `response-surface` (face-centred) | 2^k corners + 2k faces + 1 centre                                                         |
+| Same, three or more ranges, no corners                         | `response-surface=box-behnken`    | fewer than face-centred for k ≥ 3                                                         |
+| Main effects at a fraction of the grid's cost                  | `fractional=K`                    | about 1/K of the grid, balanced per factor                                                |
+| Failures caused only by two or three settings together         | `covering=2` (or `=3`)            | every pair (triple) of levels at least once                                               |
 
-- `screen` takes a range's `low` and `high` as its other levels.
+- `screening` takes a range's `low` and `high`. Its run size is fixed: a ban that leaves a factor's effect inestimable is refused, with the bans it names.
+- `neighbourhood` probes around the `baseline`, so set the winner as the baseline first. It refuses a continuous range: give it a `step`.
 - Every design adds the baseline, so `compare.mjs` always has a reference.
 - A covering design answers "does any combination break?" (the oracle). It is not a timing design: it does not balance the factors.
-- No script fits a model to a response surface or a fractional design. Report each configuration's verdict, and fit main effects, interactions or a quadratic yourself only when the user asks.
+- `compare.mjs` fits main effects to a `screening` sweep only. No script fits a model to a response surface or a fractional design. Report each configuration's verdict, and fit main effects, interactions or a quadratic yourself only when the user asks.

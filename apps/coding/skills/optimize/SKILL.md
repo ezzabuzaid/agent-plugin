@@ -10,12 +10,12 @@ A change chosen by guess usually tunes the wrong layer, and a timing without its
 
 The scripts do the deterministic work. Each runs from `${CLAUDE_SKILL_DIR}/scripts/dist/`, with its packages bundled in, so it needs no install; build.ts makes the bundles of `scripts/<name>.ts`. They need a Node.js that has `node:sqlite` and runs an experiment file written in TypeScript (tested on Node 26).
 
-| Script                     | Step    | Does                                                                                |
-| -------------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `scripts/dist/time.mjs`    | 1, 9    | times a command R times after a warm-up; median, range, load average                |
-| `scripts/dist/sweep.mjs`   | 4, 6, 7 | runs a design's configurations in seeded random order, resumable, oracle-checked    |
-| `scripts/dist/compare.mjs` | 6, 7    | each variant against the baseline: median CI, ratio CI, paired p, Holm p, a verdict |
-| `assets/experiment.ts`     | 5       | the template of the file `sweep.mjs` runs: factors, baseline, `measure`             |
+| Script                     | Step    | Does                                                                                                         |
+| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `scripts/dist/time.mjs`    | 1, 9    | times a command R times after a warm-up; median, range, load average                                         |
+| `scripts/dist/sweep.mjs`   | 4, 6, 7 | runs a design's configurations in seeded random order, resumable, oracle-checked                             |
+| `scripts/dist/compare.mjs` | 6, 7    | each variant against the baseline: median CI, ratio CI, paired p, Holm p, a verdict; a screen's main effects |
+| `assets/experiment.ts`     | 5       | the template of the file `sweep.mjs` runs: factors, baseline, `measure`                                      |
 
 Each script prints its usage with `--help`.
 
@@ -31,9 +31,9 @@ Each script prints its usage with `--help`.
    Check: two baseline runs give the same output.
 5. **List hypotheses with sources.** Each candidate change is a factor; each level names why it is worth trying (a doc line, a profile line, another tool's default). A level with no source is not tried. Copy `assets/experiment.ts` into a folder outside the project (with the sweep's database and results) and fill in `factors`, `baseline` and `measure`; [references/designs.md](references/designs.md) has the declaration shapes.
    Check: every level has a source you can open.
-6. **Screen.** One factor at a time against the baseline: `node ${CLAUDE_SKILL_DIR}/scripts/dist/sweep.mjs experiment.ts --replicates 10`, then `node ${CLAUDE_SKILL_DIR}/scripts/dist/compare.mjs`. Drop each factor whose verdict is noise. Keep `--limit 1` for timings.
-   Check: compare's table, and the list of factors that survive. [references/statistics.md](references/statistics.md) explains each column.
-7. **Optimize what survives.** Choose the design by the question ([references/designs.md](references/designs.md)) and pass it as `--design`. When settings run out, add code-level variants (an index, a lazy import, a cache) as new levels, each with its source. Stop at the budget the user set.
+6. **Screen.** A screening design, few balanced runs that vary every factor at once: `node ${CLAUDE_SKILL_DIR}/scripts/dist/sweep.mjs experiment.ts --replicates 10`, then `node ${CLAUDE_SKILL_DIR}/scripts/dist/compare.mjs`. Drop each factor whose every level's main effect is noise (its CI holds 0). Keep `--limit 1` for timings.
+   Check: compare's main-effects table, and the list of factors that survive. [references/statistics.md](references/statistics.md) explains each column.
+7. **Optimize what survives.** Choose the design by the question ([references/designs.md](references/designs.md)) and pass it as `--design`. Once a configuration wins, make it the `baseline` and run `--design neighbourhood`: no single change of one factor should beat it. When settings run out, add code-level variants (an index, a lazy import, a cache) as new levels, each with its source. Stop at the budget the user set.
    Check: the best configuration, its ratio CI, and no WRONG ANSWER.
 8. **Ship the winner small.** One minimal change, only in what the user asked you to change (a settings question is answered with the settings, not an edit); a test that fails without it and passes with it (show both); a before/after `time.mjs` table of the real task; the repository's own checks.
    Check: the red/green proof and the timing table go in the commit message.

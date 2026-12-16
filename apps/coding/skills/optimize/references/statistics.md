@@ -21,6 +21,19 @@
 
 Use `--higher-is-better` for throughput, recall or any score where more is better.
 
+## Main effects (screening)
+
+A `screening` sweep also gets one table of main effects, fitted on every run (the baseline's included) by least squares, as [`mainEffects`](https://www.npmjs.com/package/@zukhruf/search-space) of `@zukhruf/search-space/analysis` does. A sweep with any WRONG ANSWER gets no main effects, only a note: a wrong answer's value measures no correct run.
+
+| Column            | Meaning                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `effect`          | how far this level moves the response from the mean of all levels; a factor's effects sum to 0 |
+| `95% CI`          | the t interval of the effect                                                                   |
+| `verdict`         | **matters** when the CI excludes 0, **noise** when it holds 0                                  |
+| mean, residual df | in the heading: the fitted mean, and the runs left over after the fit (more replicates, more)  |
+
+A factor whose every level is noise is dropped. With too few runs to fit, compare prints a note instead of the table.
+
 ## Quality scores instead of timings
 
 For a score that is a mean over test cases (recall, a pass rate, reciprocal rank), compare per case rather than by medians of runs. [`@zukhruf/evals`](https://www.npmjs.com/package/@zukhruf/evals) does this: one `Experiment` per configuration, then `ManyToOneVerdicts` (variants against a baseline) or `AllPairsVerdicts` (every pair). Quality runs can go in parallel; timings cannot.
@@ -29,7 +42,7 @@ For a score that is a mean over test cases (recall, a pass rate, reciprocal rank
 
 - No unpaired permutation test: a design with one run per configuration (`sample=N`, one replicate) gives a ratio CI only.
 - No CPU time of a child process: the scripts measure wall time.
-- No model fit (main effects, interactions, ANOVA, quadratic surface).
+- No model fit beyond a screen's main effects (interactions, ANOVA, quadratic surface).
 
 ## Sources
 
