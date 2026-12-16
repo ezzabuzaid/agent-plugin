@@ -1,5 +1,5 @@
 /**
- * The exports `node scripts/sweep.ts <experiment.ts>` reads. An experiment
+ * The exports `node scripts/dist/sweep.mjs <experiment.ts>` reads. An experiment
  * file imports these with `import type` from a relative path, so Node erases
  * the import and the file runs with no package installed beside it.
  */
