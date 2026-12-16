@@ -15,10 +15,12 @@
     "coding/upstream-notice",
     "hooks/push-guard",
     "hooks/session-ledger",
+    "skills/harness-experiment-builder",
     "tools/claude-pool",
     "tools/explore-agents-md",
     "tools/google-tasks",
-    "tools/models"
+    "tools/models",
+    "tools/nx-plugin"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",

@@ -62,6 +62,12 @@
     },
     {
       "path": "./coding/subagents"
+    },
+    {
+      "path": "./tools/nx-plugin"
+    },
+    {
+      "path": "./skills/harness-experiment-builder"
     }
   ]
 }

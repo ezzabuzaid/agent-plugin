@@ -1,6 +1,7 @@
 ---
 name: rollover
-description: Rolls a session over to a fresh context when its context window is nearly full. The old context writes a short continuation (the live state and pointers to the records), the context is cleared, and the fresh context resumes from it as the same session. Use when the coding plugin's rollover message says the context reached its threshold; when a prompt says "Continue session <id> as if you were it" and names a continuation; when the user names a session that died without one ("continue where <id> left off", "pick up that dead session"); and when the user asks for a handoff or a handoff prompt ("give me a handoff", "give me handoff prompt", "you are almost out of context", "store the handoff in a file and give me the path"). Not for session hygiene: that is housekeeping.
+description: >-
+  Rolls a session over to a fresh context when its context window is nearly full. The old context writes a short continuation (the live state and pointers to the records), the context is cleared, and the fresh context resumes from it as the same session. Use when the coding plugin's rollover message says the context reached its threshold; when a prompt says "Continue session <id> as if you were it" and names a continuation; when the user names a session that died without one ("continue where <id> left off", "pick up that dead session"); and when the user asks for a handoff or a handoff prompt ("give me a handoff", "give me handoff prompt", "you are almost out of context", "store the handoff in a file and give me the path"). Not for session hygiene: that is housekeeping.
 ---
 
 # Rollover

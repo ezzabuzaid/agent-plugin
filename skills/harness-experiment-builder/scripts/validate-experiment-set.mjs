@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
 
 const FAILURE_STAGES = new Set([
   'task-understanding',
@@ -127,7 +128,9 @@ export function validateExperimentSet(value) {
 }
 
 if (import.meta.main) {
-  const path = process.argv[2];
+  const {
+    positionals: [path],
+  } = parseArgs({ allowPositionals: true });
   if (!path) {
     console.error(
       'Usage: node validate-experiment-set.mjs <experiment-set.json>',
@@ -144,7 +147,7 @@ if (import.meta.main) {
     }
     console.log(`Valid experiment set: ${path}`);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(Error.isError(error) ? error.message : String(error));
     process.exit(1);
   }
 }

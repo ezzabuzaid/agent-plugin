@@ -45,7 +45,14 @@
     "@zukhruf/nx/lint",
     "@zukhruf/nx/format",
     "@zukhruf/nx/test",
-    "@zukhruf/nx/api-report"
+    "@zukhruf/nx/api-report",
+    {
+      "plugin": "@agent-plugin/nx-plugin",
+      "options": {
+        "portable": ["coding/skills/house-rules"]
+      },
+      "exclude": ["coding/evals/**", "**/fixtures/**", "**/__fixtures__/**"]
+    }
   ],
   "targetDefaults": {
     "typecheck": {

@@ -1,6 +1,7 @@
 ---
 name: optimize
-description: Makes a number the user feels (wall time, latency, throughput, cost, recall) better by measured experiment, not by guess: baseline, find where the time goes, an oracle that rejects wrong answers, a seeded sweep with replicates, confidence intervals, then ship the winner small. Use when asked to make something faster, cheaper or better ("optimize", "tune", "why is it slow", "which settings are best", "is X faster than Y"), and before changing a setting or a design for performance.
+description: >-
+  Makes a number the user feels (wall time, latency, throughput, cost, recall) better by measured experiment, not by guess: baseline, find where the time goes, an oracle that rejects wrong answers, a seeded sweep with replicates, confidence intervals, then ship the winner small. Use when asked to make something faster, cheaper or better ("optimize", "tune", "why is it slow", "which settings are best", "is X faster than Y"), and before changing a setting or a design for performance.
 ---
 
 # Optimize
