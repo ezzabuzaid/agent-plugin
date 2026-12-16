@@ -7,8 +7,8 @@
     "claude-pool": "./cli.ts"
   },
   "dependencies": {
-    "@zukhruf/async": "^0.8.593",
-    "@zukhruf/fs": "^0.8.593",
+    "@zukhruf/async": "^0.8.594",
+    "@zukhruf/fs": "^0.8.594",
     "@zukhruf/keyring": "^0.8.593",
     "@zukhruf/launchd": "^0.8.593",
     "@zukhruf/shutdown": "^0.8.593",

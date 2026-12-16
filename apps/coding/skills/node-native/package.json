@@ -7,7 +7,7 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.593"
+    "@zukhruf/fs": "^0.8.594"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",

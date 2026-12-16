@@ -10,7 +10,7 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.593",
+    "@zukhruf/fs": "^0.8.594",
     "@zukhruf/launchd": "^0.8.593",
     "rrule-temporal": "^2.3.1",
     "shlex": "3.0.1",
