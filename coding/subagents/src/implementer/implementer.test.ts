@@ -971,6 +971,193 @@ test('a backticked Repo keeps a space in its path', async () => {
   assert.notEqual(decision(output), 'deny');
 });
 
+test('a Touch only glob with exclusions allows what it matches and refuses what it takes back', async (t) => {
+  await test.each(
+    [
+      ['Edit', { file_path: 'docs/recipes/x.md' }, 'allow'],
+      ['Edit', { file_path: 'packages/a/docs/recipes/y.md' }, 'allow'],
+      ['Edit', { file_path: 'GLOSSARY.md' }, 'allow'],
+      ['Edit', { file_path: 'docs/adr/x.md' }, 'deny'],
+      ['Edit', { file_path: 'packages/a/docs/adr/0001-x.md' }, 'deny'],
+      ['Edit', { file_path: 'packages/a/etc/a.api.md' }, 'deny'],
+      ['Edit', { file_path: 'src/a.ts' }, 'deny'],
+      [
+        'Bash',
+        {
+          command:
+            'npx prettier --write packages/assessor/docs/recipes/judge-the-pool.md',
+        },
+        'allow',
+      ],
+      ['Bash', { command: 'npx prettier --write docs/adr/x.md' }, 'deny'],
+      // A folder that holds an exclusion reaches it.
+      ['Bash', { command: 'rm -rf packages/a' }, 'deny'],
+    ] as const,
+    ([tool, toolInput, expected]) =>
+      t.test(`${tool} ${Object.values(toolInput)[0]}`, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: *.md files outside docs/adr, packages/*/docs/adr and packages/*/etc.`;
+
+        const output = await preTool(
+          tool,
+          'file_path' in toolInput
+            ? { file_path: join(repo, toolInput.file_path) }
+            : toolInput,
+          {
+            cwd: repo,
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        if (expected === 'deny') {
+          assert.equal(decision(output), 'deny');
+          assert.ok(
+            reason(output).includes(
+              'It reads the line as `*.md`, outside `docs/adr`, `packages/*/docs/adr`, `packages/*/etc`.',
+            ),
+            reason(output),
+          );
+        } else {
+          assert.notEqual(decision(output), 'deny');
+        }
+      }),
+  );
+});
+
+test('a Touch only line reads except, not, but not and a brace as written', async (t) => {
+  await test.each(
+    [
+      ['src/** except src/gen', 'src/a.ts', 'allow'],
+      ['src/** except src/gen', 'src/gen/a.ts', 'deny'],
+      ['src/**, docs/**. Not docs/adr, not docs/old.md', 'docs/x.md', 'allow'],
+      ['src/**, docs/**. Not docs/adr, not docs/old.md', 'docs/old.md', 'deny'],
+      [
+        'src/**, docs/**. Not docs/adr, not docs/old.md',
+        'docs/adr/a.md',
+        'deny',
+      ],
+      ['src/**, but not src/gen; docs/**', 'docs/x.md', 'allow'],
+      ['src/**, but not src/gen; docs/**', 'src/gen/x.ts', 'deny'],
+      ['src/{a,b}.ts', 'src/b.ts', 'allow'],
+      ['src/{a,b}.ts', 'src/c.ts', 'deny'],
+      ['`src/{a, b}.ts`', 'src/b.ts', 'allow'],
+    ] as const,
+    ([touchOnly, path, expected]) =>
+      t.test(`${touchOnly}: ${path}`, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: ${touchOnly}`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        if (expected === 'deny') {
+          assert.equal(decision(output), 'deny');
+          assert.match(reason(output), /writes only the paths in/);
+        } else {
+          assert.notEqual(decision(output), 'deny');
+        }
+      }),
+  );
+});
+
+test('a Bash write to a folder the line allows is refused when the folder holds an exclusion', async (t) => {
+  await test.each(
+    [
+      ['rm -rf docs', 'deny'],
+      ['rm -rf docs/guide', 'allow'],
+      ['rm -rf packages/a', 'deny'],
+      ['rm -rf packages/a/src', 'allow'],
+      ['npx prettier --write packages', 'deny'],
+    ] as const,
+    ([command, expected]) =>
+      t.test(command, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: docs, packages outside docs/adr and packages/*/etc`;
+
+        const output = await preTool(
+          'Bash',
+          { command },
+          {
+            cwd: repo,
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        if (expected === 'deny') {
+          assert.equal(decision(output), 'deny');
+          assert.match(
+            reason(output),
+            /outside `docs\/adr`, `packages\/\*\/etc`/,
+          );
+        } else {
+          assert.notEqual(decision(output), 'deny');
+        }
+      }),
+  );
+});
+
+test('a Touch only line in prose is reported with the write it lets through, not read as paths', async (t) => {
+  await test.each(
+    [
+      [
+        'an entry in prose',
+        'package.json, and the source files the bump breaks',
+        'src/a.ts',
+        /through unchecked[\s\S]*It reads the line as `package\.json`; it reads no path from "the source files the bump breaks"\./,
+      ],
+      [
+        'a line with no path',
+        'whatever the bump breaks',
+        'src/a.ts',
+        /It reads the line as no path; it reads no path from "whatever the bump breaks"\./,
+      ],
+      [
+        'an exclusion in prose, for a write the includes allow',
+        'src/**, not the generated files',
+        'src/a.ts',
+        /it reads no path from "the generated files"/,
+      ],
+      [
+        'a path the line reads',
+        'package.json, and the source files the bump breaks',
+        'package.json',
+        undefined,
+      ],
+    ] as const,
+    ([name, touchOnly, path, report]) =>
+      t.test(name, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await gitRepo(folder.path);
+        const brief = `Repo: ${repo}\nTouch only: ${touchOnly}`;
+
+        const output = await preTool(
+          'Write',
+          { file_path: join(repo, path) },
+          {
+            transcript_path: await transcript(folder.path, brief, []),
+            agent_id: 'i1',
+          },
+        );
+
+        assert.notEqual(decision(output), 'deny');
+        const context = specific(output, 'additionalContext') ?? '';
+        if (report === undefined) assert.doesNotMatch(context, /unchecked/);
+        else assert.match(context, report);
+      }),
+  );
+});
+
 // A message the main session sends to resume the implementer, as Claude Code
 // writes it into the subagent's transcript.
 const resumed = (text: string) => ({
@@ -1307,6 +1494,55 @@ test('an implementer hand-back with a complete report goes through', async (t) =
         );
 
         assert.notEqual(decision(output), 'deny');
+      }),
+  );
+});
+
+test('a hand-back whose Changed paths a Bash interpreter wrote outside Touch only is refused, naming them', async (t) => {
+  await test.each(
+    [
+      ['Touch only: src/**', undefined],
+      [
+        'Touch only: src/a.ts',
+        /These Changed paths are outside `Touch only: src\/a\.ts` \(from the first brief\)[^\n]*: src\/new\.ts src\/gone\.ts\./,
+      ],
+      [
+        'Touch only: src/a.ts, and the files the helper needs',
+        /The guard could not check these Changed paths against `Touch only: src\/a\.ts, and the files the helper needs`[^\n]*: src\/new\.ts src\/gone\.ts\./,
+      ],
+    ] as const,
+    ([touchOnly, refusal]) =>
+      t.test(touchOnly, async () => {
+        await using folder = await new TemporaryFiles().directory('impl-');
+        const repo = await changedRepo(folder.path);
+        // The write no tool guard sees: a script run by an interpreter.
+        await run(process.execPath, [
+          '-e',
+          `require('node:fs').writeFileSync(${JSON.stringify(join(repo, 'src/new.ts'))}, 'export const n = 2;\\n')`,
+        ]);
+        const report = join(folder.path, 'report.md');
+        await writeFile(report, goodReport(repo));
+        const session = await transcript(
+          folder.path,
+          `Repo: ${repo}\n${touchOnly}`,
+          [],
+        );
+
+        const output = await hook({
+          hook_event_name: 'PreToolUse',
+          transcript_path: session,
+          agent_id: 'i1',
+          agent_type: 'coding:implementer',
+          tool_name: 'SubagentHandback',
+          tool_use_id: 'toolu_current',
+          tool_input: { message: `Result: done\nReport: ${report}` },
+        });
+
+        if (refusal === undefined) assert.notEqual(decision(output), 'deny');
+        else {
+          assert.equal(decision(output), 'deny');
+          assert.match(reason(output), refusal);
+        }
       }),
   );
 });

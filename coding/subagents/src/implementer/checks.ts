@@ -30,7 +30,12 @@ import { readableBash } from '../readable.ts';
 import { gitSubcommand, programName, simpleCommands } from '../shell.ts';
 import { subagentSteps } from '../transcript.ts';
 import { WRITES, committable, isFolder } from '../writes.ts';
-import { checkoutRoot, implementerProblems } from './report.ts';
+import {
+  changed,
+  checkoutRoot,
+  implementerProblems,
+  reportRepo,
+} from './report.ts';
 
 const git = promisify(execFile);
 
@@ -609,6 +614,26 @@ const briefLine = (brief: string, label: string) =>
 // later message that resumed the implementer.
 type Source = 'the first brief' | 'a later message of the main session';
 
+// A path of a Touch only line: as the brief wrote it, and as the guard
+// compares it (absolute; a glob below the canonical Repo, else canonical).
+type Entry = { written: string; path: string };
+
+// Words of a Touch only line that name no path (`the files the bump breaks`):
+// the guard reads no path from them, and says so instead of guessing one.
+type Unread = { written: string; excludes: boolean };
+
+// The paths of a listed scope: what the line allows, what it takes back
+// (`*.md outside docs/adr`), and the entries it could not read.
+type Listed = {
+  kind: 'listed';
+  line: string;
+  source: Source;
+  repo?: string;
+  includes: Entry[];
+  excludes: Entry[];
+  unread: Unread[];
+};
+
 // Where the main session lets the implementer write: anywhere (no Touch only
 // line), the line's paths, or nowhere it can tell (a Touch only line with no
 // path on it or a list below it, relative paths and no Repo line, or a Repo
@@ -616,13 +641,7 @@ type Source = 'the first brief' | 'a later message of the main session';
 type Scope =
   | { kind: 'anywhere' }
   | { kind: 'not-one-line'; line: string; source: Source }
-  | {
-      kind: 'listed';
-      line: string;
-      source: Source;
-      repo?: string;
-      paths: string[];
-    }
+  | Listed
   | { kind: 'no-repo'; line: string; source: Source }
   | { kind: 'missing-repo'; repoLine: string };
 
@@ -681,46 +700,98 @@ function latestLine(messages: string[], label: string) {
   return undefined;
 }
 
-// The entries of a Touch only value, each the first path of its words: a
-// comma or semicolon ends an entry, and so does a bare `and` right after an
-// entry's path (`a and b`, `a, b and c`), not one inside a note after it
-// (`a — the parser and lexer`). A backticked span is one word, so a path in
-// backticks may hold a space, `;` or `and`.
+// The words that turn the entries after them into exclusions, to the end of
+// the line or the next `;`: `*.md outside docs/adr, packages/*/etc`,
+// `src/** except src/gen`, `docs/**. Not docs/adr`, `a/**, but not a/b`.
+const EXCLUDING = new Set(['outside', 'except', 'excluding', 'not']);
+
+const isGlob = (entry: string) => /[*?[{]/.test(entry);
+
+// A word that reads as a path: a glob, a path with a folder in it, a name with
+// an extension or a home path. A bare word is a path only alone in its entry
+// (`src`, `docs`): followed by more words it is prose (`the files it breaks`).
+const pathLike = (word: string) => /[/*?[{~.]/.test(word);
+
+// The entries of a Touch only value. A comma or semicolon ends an entry, and
+// so does a bare `and` right after an entry's path or at its start (`a and b`,
+// `a, b and c`, `a, and b`),
+// not one inside a note after it (`a — the parser and lexer`); an exclusion
+// word ends one too. An entry is its first word when that is a path; the
+// words after it are a note. A backticked span is one word, so a path in
+// backticks may hold a space, `;` or `and`, and a `{a,b}` brace is one word.
 function touchEntries(value: string) {
-  const entries: string[][] = [];
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  const unread: Unread[] = [];
+  let excluding = false;
   let words: string[] = [];
-  for (const [token] of withoutNotes(value).matchAll(
-    /`[^`]*`|[,;]|[^\s`,;]+/g,
-  )) {
-    if (
-      token === ',' ||
-      token === ';' ||
-      (token === 'and' && words.length === 1)
-    ) {
-      entries.push(words);
-      words = [];
-    } else words.push(token);
+  const end = () => {
+    const [first, ...rest] = words;
+    if (first !== undefined) {
+      const path = pathTokens(first)[0]?.replace(/\{[^}]*\}/g, (brace) =>
+        brace.replace(/,\s+/g, ','),
+      );
+      if (
+        path !== undefined &&
+        (first.startsWith('`') || pathLike(path) || rest.length === 0)
+      )
+        (excluding ? excludes : includes).push(path);
+      else unread.push({ written: words.join(' '), excludes: excluding });
+    }
+    words = [];
+  };
+  const tokens = withoutNotes(value)
+    .matchAll(/`[^`]*`|[,;]|(?:\{[^}`]*\}|[^\s`,;])+/g)
+    .map(([token]) => token)
+    .toArray();
+  for (const [index, token] of tokens.entries()) {
+    const word = token.toLowerCase();
+    if (token === ',') end();
+    else if (token === ';') {
+      end();
+      excluding = false;
+    } else if (EXCLUDING.has(word)) {
+      end();
+      excluding = true;
+    } else if (
+      (word === 'but' &&
+        EXCLUDING.has(tokens[index + 1]?.toLowerCase() ?? '')) ||
+      (token === 'and' && words.length <= 1)
+    )
+      end();
+    else words.push(token);
   }
-  return [...entries, words].flatMap((entry) =>
-    pathTokens(entry.join(' ')).slice(0, 1),
-  );
+  end();
+  return { includes, excludes, unread };
 }
 
-async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
-  const messages = mainSessionMessages((await subagentSteps(input)) ?? []);
+// An entry as the guard compares it. A glob with no folder in it matches at
+// any depth, as in .gitignore (`*.md` is `**/*.md`); a glob lies below the
+// canonical Repo, a file or folder is canonical as it is.
+async function placeEntry(root: string, written: string): Promise<Entry> {
+  if (!isGlob(written))
+    return { written, path: await canonical(resolve(root, written)) };
+  const rooted = written.includes('/') ? written : `**/${written}`;
+  return { written, path: resolve(root, rooted) };
+}
+
+async function scopeOf(steps: Step[]): Promise<Scope> {
+  const messages = mainSessionMessages(steps);
   const touch = latestLine(messages, 'Touch only');
   if (touch === undefined) return { kind: 'anywhere' };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
   if (value === '' || /^[-*]\s/.test(value))
     return { kind: 'not-one-line', line, source };
-  const entries = touchEntries(value);
+  const { includes, excludes, unread } = touchEntries(value);
   const repoValue = latestLine(messages, 'Repo')?.value ?? '';
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? '';
-  if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
+  if (
+    [...includes, ...excludes].some((entry) => !isAbsolute(entry)) &&
+    !isAbsolute(repo)
+  )
     return { kind: 'no-repo', line, source };
-  // Compared with each target's canonical path, so the entries are too: a
-  // glob below the canonical Repo, a file or folder canonical as it is.
+  // Compared with each target's canonical path, so the entries are too.
   const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
   if (root === undefined)
     return { kind: 'missing-repo', repoLine: `Repo: ${repoValue}` };
@@ -729,12 +800,13 @@ async function scopeOf(input: ClaudeHookInput): Promise<Scope> {
     line,
     source,
     repo: isAbsolute(repo) ? root : undefined,
-    paths: await Promise.all(
-      entries.map((entry) => {
-        const path = resolve(root, entry);
-        return /[*?[{]/.test(entry) ? path : canonical(path);
-      }),
+    includes: await Promise.all(
+      includes.map((entry) => placeEntry(root, entry)),
     ),
+    excludes: await Promise.all(
+      excludes.map((entry) => placeEntry(root, entry)),
+    ),
+    unread,
   };
 }
 
@@ -753,24 +825,131 @@ function refusalOf(
     case 'missing-repo':
       return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case 'listed':
-      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
   }
 }
 
+// What the guard read from a listed Touch only line, so a refusal or a report
+// shows the agent where the line and the guard part.
+function readAs({ includes, excludes, unread }: Listed) {
+  const quoted = (entries: { written: string }[]) =>
+    entries.map(({ written }) => `\`${written}\``).join(', ');
+  return [
+    `It reads the line as ${includes.length === 0 ? 'no path' : quoted(includes)}`,
+    excludes.length === 0 ? '' : `, outside ${quoted(excludes)}`,
+    unread.length === 0
+      ? '.'
+      : `; it reads no path from ${unread.map(({ written }) => `"${written}"`).join(', ')}.`,
+  ].join('');
+}
+
 // A Touch only path is a glob when it has glob syntax, else a file or folder.
-const touches = (path: string, entry: string) =>
-  /[*?[{]/.test(entry) ? matchesGlob(path, entry) : inside(path, entry);
+// A folder covers everything under it, for a glob too: `packages/*/docs/adr`
+// matches the files under each docs/adr.
+function touches(path: string, entry: string): boolean {
+  if (!isGlob(entry)) return inside(path, entry);
+  for (let at = path; ; at = dirname(at)) {
+    if (matchesGlob(at, entry)) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
+// Whether a folder at `path` may hold what an entry names, so a write to the
+// folder (`rm -rf docs`, `prettier --write .`) reaches it: each part of the
+// path matches the glob's part at the same depth, up to a `**`.
+function holds(path: string, entry: string): boolean {
+  if (!isGlob(entry)) return inside(entry, path);
+  const globs = entry.split(sep);
+  return path.split(sep).every((part, index) => {
+    const glob = globs[index];
+    return (
+      glob !== undefined &&
+      (globs.slice(0, index).includes('**') || matchesGlob(part, glob))
+    );
+  });
+}
+
+// How a listed scope judges a canonical path: an exclusion wins over an
+// include; a path no entry reaches is unchecked when the line holds words the
+// guard reads no path from (they may allow it), else outside. A path the
+// includes allow is unchecked too when an exclusion is unread.
+type Verdict = 'inside' | 'excluded' | 'outside' | 'unchecked';
+
+function judgePath(scope: Listed, path: string): Verdict {
+  if (
+    scope.excludes.some(
+      (entry) => touches(path, entry.path) || holds(path, entry.path),
+    )
+  )
+    return 'excluded';
+  const included = scope.includes.some((entry) => touches(path, entry.path));
+  const unread = scope.unread.some(({ excludes }) => excludes === included);
+  return unread ? 'unchecked' : included ? 'inside' : 'outside';
+}
+
+// The Changed paths of a hand-back report held to the brief's Touch only line.
+// The report lists every file the run changed, however it wrote it, so a
+// write no tool guard sees (a script run by python, node or perl) is judged
+// here, from what the agent itself reports.
+async function changedOutsideScope(
+  report: string,
+  steps: Step[],
+): Promise<string[]> {
+  const scope = await scopeOf(steps);
+  const list = changed(report);
+  const repo = reportRepo(report);
+  if (
+    scope.kind !== 'listed' ||
+    list?.kind !== 'list' ||
+    repo === undefined ||
+    !isAbsolute(repo)
+  )
+    return [];
+  const outside: string[] = [];
+  const unchecked: string[] = [];
+  for (const { path } of list.items) {
+    const verdict = judgePath(
+      scope,
+      await canonical(resolve(repo, expandHome(path))),
+    );
+    if (verdict === 'excluded' || verdict === 'outside') outside.push(path);
+    if (verdict === 'unchecked') unchecked.push(path);
+  }
+  const line = `\`${scope.line}\` (from ${scope.source})`;
+  return [
+    ...(outside.length === 0
+      ? []
+      : [
+          `These Changed paths are outside ${line}, whatever wrote them (a script, an interpreter or a tool): ${outside.join(' ')}. ${readAs(scope)} Name each in Open with why it changed; the main session keeps or restores it.`,
+        ]),
+    ...(unchecked.length === 0
+      ? []
+      : [
+          `The guard could not check these Changed paths against ${line}: ${unchecked.join(' ')}. ${readAs(scope)} Say in Open which part of the line allows each.`,
+        ]),
+  ];
+}
 
 const handback = handbackRules({
   agent: AGENT,
   id: 'implementer',
-  problems: async (message) => {
+  problems: async (message, steps) => {
     const { problems, report } = await handbackReport(message);
     return report === undefined
       ? problems
-      : [...problems, ...(await implementerProblems(report))];
+      : [
+          ...problems,
+          ...(await implementerProblems(report)),
+          ...(await changedOutsideScope(report, steps)),
+        ];
   },
 });
+
+// The writes the touch-only guard let through unchecked, for its reminder.
+const unchecked = new WeakMap<
+  ClaudeHookInput,
+  { scope: Listed; paths: string[] }
+>();
 
 // when() writes a guard's refusal and deny() returns it, for the same hook input.
 const refused = new WeakMap<ClaudeHookInput, string>();
@@ -843,27 +1022,32 @@ export const implementerGuards: GuardRule[] = [
       if (input.agent_type !== AGENT) return false;
       const targets = await writeTargets(input);
       if (targets.length === 0) return false;
-      const scope = await scopeOf(input);
+      const scope = await scopeOf((await subagentSteps(input)) ?? []);
       if (scope.kind === 'anywhere') return false;
       // A folder holding a checkout is committable too: `rm -rf ..` from it.
       const checkouts = [
         scope.kind === 'listed' ? scope.repo : undefined,
         await checkoutRoot(input.cwd ?? '/'),
       ].filter((root) => root !== undefined);
+      const letThrough: string[] = [];
       for (const target of targets) {
         const path = await targetPath(target);
-        if (
-          scope.kind === 'listed' &&
-          scope.paths.some((entry) => touches(path, entry))
-        )
-          continue;
+        const verdict =
+          scope.kind === 'listed' ? judgePath(scope, path) : undefined;
+        if (verdict === 'inside') continue;
         if (
           !(await committable(path)) &&
           !checkouts.some((root) => inside(root, path))
         )
           continue;
+        if (verdict === 'unchecked') {
+          letThrough.push(path);
+          continue;
+        }
         return refuse(input, refusalOf(scope, input, path));
       }
+      if (scope.kind === 'listed' && letThrough.length > 0)
+        unchecked.set(input, { scope, paths: letThrough });
       return false;
     },
     deny: denial,
@@ -871,4 +1055,24 @@ export const implementerGuards: GuardRule[] = [
   handback.guard,
 ];
 
-export const implementerReminders: ReminderRule[] = [handback.reminder];
+export const implementerReminders: ReminderRule[] = [
+  handback.reminder,
+  {
+    // A Touch only line in prose: the guard reads no path from some of its
+    // words, so it lets a write they may allow through and says so, instead
+    // of reading the words as paths and refusing a write the line allows.
+    id: 'implementer-touch-only-unchecked',
+    target: 'tool-result',
+    events: ['PreToolUse'],
+    when: (input: ClaudeHookInput) => unchecked.has(input),
+    message: (input) => {
+      const { scope, paths } = unchecked.get(input) ?? {
+        scope: undefined,
+        paths: [],
+      };
+      if (scope === undefined)
+        throw new Error('message() runs only for an input its when() matched.');
+      return `${AGENT}'s guard let ${input.tool_name} ${paths.join(' ')} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
+    },
+  },
+];

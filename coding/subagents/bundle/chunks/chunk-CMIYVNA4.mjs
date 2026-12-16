@@ -83,14 +83,17 @@ async function statusPaths(root) {
     )
   );
 }
+function reportRepo(report) {
+  const repoPath = report.match(/^Repo:\s*(\S+)\s*$/m)?.[1];
+  return repoPath === void 0 ? void 0 : expandHome(repoPath.replaceAll("`", ""));
+}
 async function implementerProblems(report) {
   const problems = [];
   if (!RESULT.test(report))
     problems.push(
       "The report has no `Result:` line (done, partial, or blocked: <why>)."
     );
-  const repoPath = report.match(/^Repo:\s*(\S+)\s*$/m)?.[1];
-  const repo = repoPath === void 0 ? void 0 : expandHome(repoPath.replaceAll("`", ""));
+  const repo = reportRepo(report);
   let root;
   if (repo === void 0 || !isAbsolute(repo))
     problems.push(
@@ -218,7 +221,9 @@ function implementerHandback(report, path) {
 }
 
 export {
+  changed,
   checkoutRoot,
+  reportRepo,
   implementerProblems,
   implementerHandback
 };

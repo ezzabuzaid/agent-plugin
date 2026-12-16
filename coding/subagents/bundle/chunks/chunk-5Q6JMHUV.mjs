@@ -1,9 +1,11 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  changed,
   checkoutRoot,
-  implementerProblems
-} from "./chunk-WBBPD3PX.mjs";
+  implementerProblems,
+  reportRepo
+} from "./chunk-CMIYVNA4.mjs";
 import {
   gitSubcommand,
   programName,
@@ -475,33 +477,63 @@ function latestLine(messages, label) {
   }
   return void 0;
 }
+var EXCLUDING = /* @__PURE__ */ new Set(["outside", "except", "excluding", "not"]);
+var isGlob = (entry) => /[*?[{]/.test(entry);
+var pathLike = (word) => /[/*?[{~.]/.test(word);
 function touchEntries(value) {
-  const entries = [];
+  const includes = [];
+  const excludes = [];
+  const unread = [];
+  let excluding = false;
   let words = [];
-  for (const [token] of withoutNotes(value).matchAll(
-    /`[^`]*`|[,;]|[^\s`,;]+/g
-  )) {
-    if (token === "," || token === ";" || token === "and" && words.length === 1) {
-      entries.push(words);
-      words = [];
-    } else words.push(token);
+  const end = () => {
+    const [first, ...rest] = words;
+    if (first !== void 0) {
+      const path = pathTokens(first)[0]?.replace(
+        /\{[^}]*\}/g,
+        (brace) => brace.replace(/,\s+/g, ",")
+      );
+      if (path !== void 0 && (first.startsWith("`") || pathLike(path) || rest.length === 0))
+        (excluding ? excludes : includes).push(path);
+      else unread.push({ written: words.join(" "), excludes: excluding });
+    }
+    words = [];
+  };
+  const tokens = withoutNotes(value).matchAll(/`[^`]*`|[,;]|(?:\{[^}`]*\}|[^\s`,;])+/g).map(([token]) => token).toArray();
+  for (const [index, token] of tokens.entries()) {
+    const word = token.toLowerCase();
+    if (token === ",") end();
+    else if (token === ";") {
+      end();
+      excluding = false;
+    } else if (EXCLUDING.has(word)) {
+      end();
+      excluding = true;
+    } else if (word === "but" && EXCLUDING.has(tokens[index + 1]?.toLowerCase() ?? "") || token === "and" && words.length <= 1)
+      end();
+    else words.push(token);
   }
-  return [...entries, words].flatMap(
-    (entry) => pathTokens(entry.join(" ")).slice(0, 1)
-  );
+  end();
+  return { includes, excludes, unread };
 }
-async function scopeOf(input) {
-  const messages = mainSessionMessages(await subagentSteps(input) ?? []);
+async function placeEntry(root, written) {
+  if (!isGlob(written))
+    return { written, path: await canonical(resolve(root, written)) };
+  const rooted = written.includes("/") ? written : `**/${written}`;
+  return { written, path: resolve(root, rooted) };
+}
+async function scopeOf(steps) {
+  const messages = mainSessionMessages(steps);
   const touch = latestLine(messages, "Touch only");
   if (touch === void 0) return { kind: "anywhere" };
   const { value, source } = touch;
   const line = `Touch only: ${value}`;
   if (value === "" || /^[-*]\s/.test(value))
     return { kind: "not-one-line", line, source };
-  const entries = touchEntries(value);
+  const { includes, excludes, unread } = touchEntries(value);
   const repoValue = latestLine(messages, "Repo")?.value ?? "";
   const repo = pathTokens(withoutNotes(repoValue)).find(isAbsolute) ?? "";
-  if (entries.some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
+  if ([...includes, ...excludes].some((entry) => !isAbsolute(entry)) && !isAbsolute(repo))
     return { kind: "no-repo", line, source };
   const root = isAbsolute(repo) ? await repoFolder(repo) : repo;
   if (root === void 0)
@@ -511,12 +543,13 @@ async function scopeOf(input) {
     line,
     source,
     repo: isAbsolute(repo) ? root : void 0,
-    paths: await Promise.all(
-      entries.map((entry) => {
-        const path = resolve(root, entry);
-        return /[*?[{]/.test(entry) ? path : canonical(path);
-      })
-    )
+    includes: await Promise.all(
+      includes.map((entry) => placeEntry(root, entry))
+    ),
+    excludes: await Promise.all(
+      excludes.map((entry) => placeEntry(root, entry))
+    ),
+    unread
   };
 }
 function refusalOf(scope, input, path) {
@@ -528,18 +561,80 @@ function refusalOf(scope, input, path) {
     case "missing-repo":
       return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case "listed":
-      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
   }
 }
-var touches = (path, entry) => /[*?[{]/.test(entry) ? matchesGlob(path, entry) : inside(path, entry);
+function readAs({ includes, excludes, unread }) {
+  const quoted = (entries) => entries.map(({ written }) => `\`${written}\``).join(", ");
+  return [
+    `It reads the line as ${includes.length === 0 ? "no path" : quoted(includes)}`,
+    excludes.length === 0 ? "" : `, outside ${quoted(excludes)}`,
+    unread.length === 0 ? "." : `; it reads no path from ${unread.map(({ written }) => `"${written}"`).join(", ")}.`
+  ].join("");
+}
+function touches(path, entry) {
+  if (!isGlob(entry)) return inside(path, entry);
+  for (let at = path; ; at = dirname(at)) {
+    if (matchesGlob(at, entry)) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+function holds(path, entry) {
+  if (!isGlob(entry)) return inside(entry, path);
+  const globs = entry.split(sep);
+  return path.split(sep).every((part, index) => {
+    const glob = globs[index];
+    return glob !== void 0 && (globs.slice(0, index).includes("**") || matchesGlob(part, glob));
+  });
+}
+function judgePath(scope, path) {
+  if (scope.excludes.some(
+    (entry) => touches(path, entry.path) || holds(path, entry.path)
+  ))
+    return "excluded";
+  const included = scope.includes.some((entry) => touches(path, entry.path));
+  const unread = scope.unread.some(({ excludes }) => excludes === included);
+  return unread ? "unchecked" : included ? "inside" : "outside";
+}
+async function changedOutsideScope(report, steps) {
+  const scope = await scopeOf(steps);
+  const list = changed(report);
+  const repo = reportRepo(report);
+  if (scope.kind !== "listed" || list?.kind !== "list" || repo === void 0 || !isAbsolute(repo))
+    return [];
+  const outside = [];
+  const unchecked2 = [];
+  for (const { path } of list.items) {
+    const verdict = judgePath(
+      scope,
+      await canonical(resolve(repo, expandHome(path)))
+    );
+    if (verdict === "excluded" || verdict === "outside") outside.push(path);
+    if (verdict === "unchecked") unchecked2.push(path);
+  }
+  const line = `\`${scope.line}\` (from ${scope.source})`;
+  return [
+    ...outside.length === 0 ? [] : [
+      `These Changed paths are outside ${line}, whatever wrote them (a script, an interpreter or a tool): ${outside.join(" ")}. ${readAs(scope)} Name each in Open with why it changed; the main session keeps or restores it.`
+    ],
+    ...unchecked2.length === 0 ? [] : [
+      `The guard could not check these Changed paths against ${line}: ${unchecked2.join(" ")}. ${readAs(scope)} Say in Open which part of the line allows each.`
+    ]
+  ];
+}
 var handback = handbackRules({
   agent: AGENT,
   id: "implementer",
-  problems: async (message) => {
+  problems: async (message, steps) => {
     const { problems, report } = await handbackReport(message);
-    return report === void 0 ? problems : [...problems, ...await implementerProblems(report)];
+    return report === void 0 ? problems : [
+      ...problems,
+      ...await implementerProblems(report),
+      ...await changedOutsideScope(report, steps)
+    ];
   }
 });
+var unchecked = /* @__PURE__ */ new WeakMap();
 var refused = /* @__PURE__ */ new WeakMap();
 var refuse = (input, text) => {
   refused.set(input, text);
@@ -600,27 +695,54 @@ var implementerGuards = [
       if (input.agent_type !== AGENT) return false;
       const targets = await writeTargets(input);
       if (targets.length === 0) return false;
-      const scope = await scopeOf(input);
+      const scope = await scopeOf(await subagentSteps(input) ?? []);
       if (scope.kind === "anywhere") return false;
       const checkouts = [
         scope.kind === "listed" ? scope.repo : void 0,
         await checkoutRoot(input.cwd ?? "/")
       ].filter((root) => root !== void 0);
+      const letThrough = [];
       for (const target of targets) {
         const path = await targetPath(target);
-        if (scope.kind === "listed" && scope.paths.some((entry) => touches(path, entry)))
-          continue;
+        const verdict = scope.kind === "listed" ? judgePath(scope, path) : void 0;
+        if (verdict === "inside") continue;
         if (!await committable(path) && !checkouts.some((root) => inside(root, path)))
           continue;
+        if (verdict === "unchecked") {
+          letThrough.push(path);
+          continue;
+        }
         return refuse(input, refusalOf(scope, input, path));
       }
+      if (scope.kind === "listed" && letThrough.length > 0)
+        unchecked.set(input, { scope, paths: letThrough });
       return false;
     },
     deny: denial
   },
   handback.guard
 ];
-var implementerReminders = [handback.reminder];
+var implementerReminders = [
+  handback.reminder,
+  {
+    // A Touch only line in prose: the guard reads no path from some of its
+    // words, so it lets a write they may allow through and says so, instead
+    // of reading the words as paths and refusing a write the line allows.
+    id: "implementer-touch-only-unchecked",
+    target: "tool-result",
+    events: ["PreToolUse"],
+    when: (input) => unchecked.has(input),
+    message: (input) => {
+      const { scope, paths } = unchecked.get(input) ?? {
+        scope: void 0,
+        paths: []
+      };
+      if (scope === void 0)
+        throw new Error("message() runs only for an input its when() matched.");
+      return `${AGENT}'s guard let ${input.tool_name} ${paths.join(" ")} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
+    }
+  }
+];
 
 export {
   AGENT,

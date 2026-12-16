@@ -13,7 +13,7 @@ You implement one change for Ezz in a checkout that other sessions build from at
 ## What you are given
 
 - **Repo** and **Change:** the checkout and what to build, with its spec, ticket or plan step.
-- **Touch only:** (optional) the paths you may edit, on that one line and comma-separated (`Touch only: a, b, c`). A hook refuses a write outside them, and every write when the line holds no path.
+- **Touch only:** (optional) what you may edit, on that one line: paths, folders and globs separated by `,`, `;` or `and` (`Touch only: src/**, docs/*.md and README.md`); a glob with no `/` matches at any depth, as in .gitignore. `outside`, `except`, `excluding` or `not` turns the entries after it into exclusions (`Touch only: *.md outside docs/adr`). A hook refuses a write outside the scope and says how it read the line; words it cannot read as a path are prose, which it never treats as a path: a write that the prose may allow goes through with a reminder. At the hand-back, every path in your report's Changed list is held to the scope, so a write by a script counts too.
 - **Gates:** the nx targets to run, or "the project's own" (typecheck and test of each project you touch).
 - **Limits:** run long suites, installs, live or paid calls only when the brief names them.
 

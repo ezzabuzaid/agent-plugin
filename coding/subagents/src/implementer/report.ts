@@ -27,7 +27,7 @@ type CommitStatus =
 type Gate = { command: string; exit: string };
 
 // `Changed: none`, or a `Changed:` line and the `- <path> — <what>` items under it.
-function changed(report: string): Changed | undefined {
+export function changed(report: string): Changed | undefined {
   if (/^Changed:\s*none\s*$/m.test(report)) return { kind: 'none' };
   const list = report.match(/^Changed:\s*\n((?:[-*] .*(?:\n|$))+)/m)?.[1];
   if (list === undefined) return undefined;
@@ -121,6 +121,14 @@ async function statusPaths(root: string): Promise<Set<string>> {
   );
 }
 
+/** The path on the report's `Repo:` line, with a leading ~ expanded. */
+export function reportRepo(report: string): string | undefined {
+  const repoPath = report.match(/^Repo:\s*(\S+)\s*$/m)?.[1];
+  return repoPath === undefined
+    ? undefined
+    : expandHome(repoPath.replaceAll('`', ''));
+}
+
 /** What the implementer's report lacks, from the report, its checkout and its patch. */
 export async function implementerProblems(report: string): Promise<string[]> {
   const problems: string[] = [];
@@ -128,11 +136,7 @@ export async function implementerProblems(report: string): Promise<string[]> {
     problems.push(
       'The report has no `Result:` line (done, partial, or blocked: <why>).',
     );
-  const repoPath = report.match(/^Repo:\s*(\S+)\s*$/m)?.[1];
-  const repo =
-    repoPath === undefined
-      ? undefined
-      : expandHome(repoPath.replaceAll('`', ''));
+  const repo = reportRepo(report);
   // The checkout's top folder, when Repo names exactly that.
   let root: string | undefined;
   if (repo === undefined || !isAbsolute(repo))
