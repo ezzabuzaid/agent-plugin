@@ -889,7 +889,10 @@ async function registryOf(dir, packages) {
         },
       },
     );
-    const { filename } = JSON.parse(stdout)[name];
+    // npm 12 keys `npm pack --json` by package name; npm 7-11 print an array.
+    // The git hooks run with another PATH than a shell, so either npm can answer.
+    const packed = JSON.parse(stdout);
+    const { filename } = Array.isArray(packed) ? packed[0] : packed[name];
     tarballs.set(name, await readFile(join(dir, 'tarballs', filename)));
   }
   const server = createServer((request, response) => {
