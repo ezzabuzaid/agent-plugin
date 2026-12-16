@@ -11,11 +11,11 @@
     "@zukhruf/random": "0.8.585",
     "@zukhruf/search-space": "0.8.585",
     "@zukhruf/shutdown": "0.8.585",
-    "@zukhruf/sqlite-open": "0.8.585",
+    "@zukhruf/sqlite-open": "0.8.586",
     "@zukhruf/statistics": "0.8.585"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@zukhruf/parameterized-test": "0.8.585"
+    "@zukhruf/parameterized-test": "0.8.586"
   }
 }
