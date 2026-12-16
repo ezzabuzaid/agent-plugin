@@ -493,12 +493,14 @@ function runningWork(input: ClaudeHookInput): string[] {
   const tasks: unknown = input.background_tasks;
   if (!Array.isArray(tasks)) return [];
   return tasks.map((task: unknown) => {
-    const name =
-      [stringField(task, 'type'), stringField(task, 'id')]
-        .filter(Boolean)
-        .join(' ') || 'a task';
+    const name = [stringField(task, 'type'), stringField(task, 'id')]
+      .filter(Boolean)
+      .join(' ');
     const description = stringField(task, 'description');
-    return description ? `${name} (${description})` : name;
+    if (name && description) return `${name} (${description})`;
+    // Claude Code sends background_tasks with no schema: a task with no type, id or
+    // description is still running work, so it is shown as Claude Code sent it.
+    return name || description || JSON.stringify(task);
   });
 }
 

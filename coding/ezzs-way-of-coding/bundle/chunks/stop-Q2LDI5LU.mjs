@@ -308,9 +308,10 @@ function runningWork(input) {
   const tasks = input.background_tasks;
   if (!Array.isArray(tasks)) return [];
   return tasks.map((task) => {
-    const name = [stringField(task, "type"), stringField(task, "id")].filter(Boolean).join(" ") || "a task";
+    const name = [stringField(task, "type"), stringField(task, "id")].filter(Boolean).join(" ");
     const description = stringField(task, "description");
-    return description ? `${name} (${description})` : name;
+    if (name && description) return `${name} (${description})`;
+    return name || description || JSON.stringify(task);
   });
 }
 var DEFERS_NEXT_WORK = /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{0,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;

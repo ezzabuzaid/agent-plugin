@@ -2459,7 +2459,8 @@ test('stop asks for an idle housekeeping round while any background work still r
         },
         'monitor m1 (CI run)',
       ],
-      [{ status: 'running' }, 'a task'],
+      [{ status: 'running', description: 'npm test' }, 'npm test'],
+      [{ status: 'running' }, '{"status":"running"}'],
     ] as const,
     ([task, named]) =>
       t.test(inspect(task), async () => {

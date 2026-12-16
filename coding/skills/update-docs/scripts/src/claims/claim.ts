@@ -57,7 +57,12 @@ export class Claim {
     for (const [path, draft] of drafts) {
       stamps.set(path, { kind: 'stamped', at, draft });
     }
-    return new Claim({ ...this, stamps });
+    return new Claim({
+      project: this.project,
+      stamps,
+      head: this.head,
+      at: this.at,
+    });
   }
 
   /** The claim without the released paths, or 'empty' when none is left. */
@@ -65,6 +70,13 @@ export class Claim {
     const stamps = new Map(
       [...this.stamps].filter(([path]) => !released.includes(path)),
     );
-    return stamps.size === 0 ? 'empty' : new Claim({ ...this, stamps });
+    return stamps.size === 0
+      ? 'empty'
+      : new Claim({
+          project: this.project,
+          stamps,
+          head: this.head,
+          at: this.at,
+        });
   }
 }

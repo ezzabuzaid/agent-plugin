@@ -7621,14 +7621,24 @@ var Claim = class _Claim {
     for (const [path, draft] of drafts) {
       stamps.set(path, { kind: "stamped", at, draft });
     }
-    return new _Claim({ ...this, stamps });
+    return new _Claim({
+      project: this.project,
+      stamps,
+      head: this.head,
+      at: this.at
+    });
   }
   /** The claim without the released paths, or 'empty' when none is left. */
   without(released) {
     const stamps = new Map(
       [...this.stamps].filter(([path]) => !released.includes(path))
     );
-    return stamps.size === 0 ? "empty" : new _Claim({ ...this, stamps });
+    return stamps.size === 0 ? "empty" : new _Claim({
+      project: this.project,
+      stamps,
+      head: this.head,
+      at: this.at
+    });
   }
 };
 
