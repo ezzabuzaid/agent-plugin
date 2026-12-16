@@ -1189,7 +1189,8 @@ type Reason =
   // A called function's body runs a script the walk did not read (see UnwalkedScript);
   // the subcommand is that script.
   | 'unwalked-depth'
-  | 'unwalked-unknown-text';
+  | 'unwalked-unknown-text'
+  | 'unwalked-unknown-option';
 
 interface Blocked {
   subcommand: string;
@@ -1746,7 +1747,9 @@ const REASONS: Record<Reason, string> = {
   'unwalked-depth':
     'A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.',
   'unwalked-unknown-text':
-    'A function this command calls runs eval on text that depends on a value the guard cannot know, so it may run any git command. Write the command out.',
+    "A function this command calls runs a script (an eval, or a shell's -c string or heredoc) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
+  'unwalked-unknown-option':
+    'A function this command calls runs a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
 };
 
 function block(command: string, blocked: Blocked[]) {
@@ -1754,7 +1757,7 @@ function block(command: string, blocked: Blocked[]) {
     ...new Set(
       blocked.map(({ subcommand, reason }) => {
         if (reason === 'checkout-copy') return subcommand;
-        if (reason === 'unwalked-depth' || reason === 'unwalked-unknown-text')
+        if (reason.startsWith('unwalked-'))
           return `a script the guard cannot read (${subcommand})`;
         return `git ${subcommand}`;
       }),
@@ -1823,11 +1826,16 @@ if (walked.kind === 'unreadable') {
   process.exit(2);
 }
 if (walked.kind === 'unwalked') {
+  const UNWALKED_WHY: Record<UnwalkedScript['reason'], string> = {
+    depth: 'nested more than 4 shells deep',
+    'unknown-text': 'its text depends on a value the guard cannot know',
+    'unknown-option': 'a wrapper option the guard does not know',
+  };
   // shellTrap refuses a script the walk did not read, so the walk gets one only when
   // shell-traps.ts failed: the guard refuses what it cannot check.
   logError('walk', `unwalked script (${walked.reason}): ${walked.script}`);
   process.stderr.write(
-    `Blocked: the git guard hook could not read a script this command runs (${walked.reason === 'depth' ? 'nested more than 4 shells deep' : 'eval text the guard cannot know'}): ${walked.script}; write the command out.\n`,
+    `Blocked: the git guard hook could not read a script this command runs (${UNWALKED_WHY[walked.reason]}): ${walked.script}; write the command out.\n`,
   );
   process.exit(2);
 }

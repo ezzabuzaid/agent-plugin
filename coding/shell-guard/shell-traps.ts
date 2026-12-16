@@ -1751,11 +1751,14 @@ function unreadable(walked: UnreadableCommand, dialect: Dialect): string {
 
 // A script the walk did not read may run anything, so no check could pass it.
 function unwalked(walked: UnwalkedScript): string {
-  const why =
-    walked.reason === 'depth'
-      ? 'it is nested more than 4 shells deep'
-      : 'its text depends on a value the guard cannot know';
-  return `Blocked: the shell guard cannot read a script this command runs (${why}): ${walked.script}; write the command out.`;
+  switch (walked.reason) {
+    case 'depth':
+      return `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): ${walked.script}; write the command out.`;
+    case 'unknown-text':
+      return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${walked.script}; write the command out.`;
+    case 'unknown-option':
+      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${walked.script}; drop the option or write the command out.`;
+  }
 }
 
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
@@ -1793,11 +1796,12 @@ export function shellTrap({
     (script) => scripts.push(script),
   );
   if (walked.kind === 'unreadable') return unreadable(walked, dialect);
-  if (walked.kind === 'unwalked') return unwalked(walked);
   if (walked.kind === 'stopped') return walked.value;
+  // A script the walk read before it stopped at one it could not read speaks first: its
+  // refusal names the fix.
   for (const script of scripts) {
     const reason = trap(script);
     if (reason) return reason;
   }
-  return null;
+  return walked.kind === 'unwalked' ? unwalked(walked) : null;
 }

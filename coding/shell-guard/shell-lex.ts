@@ -3,12 +3,15 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 
 import {
+  type ArithmExpr,
   type ArrayExpr,
+  BinAritOperator,
   BinCmdOperator,
   type BinaryCmd,
   type DeclClause,
   ErrorCode,
   type File,
+  type ForClause,
   LangVariant,
   type Node,
   ParseError,
@@ -17,6 +20,7 @@ import {
   type Redirect,
   ShSyntaxError,
   type Stmt,
+  UnAritOperator,
   type Word,
   type WordPart,
   processor as firstProcessor,
@@ -38,21 +42,27 @@ interface WordText {
 }
 
 // A word that runs the command after its own options, as its synopsis gives them:
-// `flags` take no value, `values` take the rest of the cluster or the next word, `long`
-// are whole words that take no value, `longValues` take `=value` or the next word, and
-// `operands` reads what stands between the options and the command. `path` is true for a
+// `flags` take no value, `values` take the rest of the cluster or the next word, `optional`
+// take the rest of the cluster only (xargs -i[R]), `long` are whole words that take no
+// value (or an optional `=value`), `longValues` take `=value` or the next word, `obsolete`
+// matches the whole words of an old syntax that take no value (nice's -N, --N and -+N),
+// and `operands` reads what stands between the options and the command. `path` is true for a
 // program, which a path such as /usr/bin/time also names. `folder` names the options whose
 // value is the folder the command starts in (env -C, sudo -D), and `split` env's -S,
-// whose string env splits into words that it reads in its place.
+// whose string env splits into words that it reads in its place. `none` names the options
+// after which it runs no command (command -v, sudo -l, --help).
 interface Wrapper {
   flags: string;
   values: string;
+  optional: string;
   long: string[];
   longValues: string[];
+  obsolete: RegExp;
   operands: (words: readonly WordText[], i: number) => number | null;
   path: boolean;
   folder: string[];
   split: string[];
+  none: string[];
 }
 
 const noOperands = (_words: readonly WordText[], i: number) => i;
@@ -68,16 +78,19 @@ const duration = (words: readonly WordText[], i: number) =>
 const plain = (path: boolean): Wrapper => ({
   flags: '',
   values: '',
+  optional: '',
   long: [],
   longValues: [],
+  obsolete: /(?!)/,
   operands: noOperands,
   path,
   folder: [],
   split: [],
+  none: [],
 });
 // zsh's precommand modifiers run a builtin such as cd in this shell.
 const PRECOMMANDS: [string, Wrapper][] = [
-  ['command', { ...plain(false), flags: 'p' }],
+  ['command', { ...plain(false), flags: 'p', none: ['-v', '-V'] }],
   ['builtin', plain(false)],
   ['noglob', plain(false)],
   ['nocorrect', plain(false)],
@@ -86,9 +99,17 @@ const SHELL_PRECOMMANDS = new Map<string, Wrapper>([
   ...PRECOMMANDS,
   ['time', plain(false)],
 ]);
-// The `time` keyword, and /usr/bin/time with its options. mvdan/sh leaves the options of
-// the keyword in the words of the command it times: `time -o f git …`.
-const TIME: Wrapper = { ...plain(true), flags: 'alhp', values: 'o' };
+const HELP = ['--help', '--version'];
+// The `time` keyword, and /usr/bin/time (GNU and BSD) with its options. mvdan/sh leaves the
+// options of the keyword in the words of the command it times: `time -o f git …`.
+const TIME: Wrapper = {
+  ...plain(true),
+  flags: 'ahlpqv',
+  values: 'fo',
+  long: ['--append', '--portability', '--quiet', '--verbose'],
+  longValues: ['--format', '--output'],
+  none: ['-V', ...HELP],
+};
 // GNU and BSD timeout.
 const timeout: Wrapper = {
   ...plain(true),
@@ -97,6 +118,7 @@ const timeout: Wrapper = {
   long: ['--foreground', '--preserve-status', '--verbose'],
   longValues: ['--kill-after', '--signal'],
   operands: duration,
+  none: HELP,
 };
 // xargs runs its command with more operands from stdin, so it is no wrapper: see runs.
 const WRAPPERS = new Map<string, Wrapper>([
@@ -105,18 +127,40 @@ const WRAPPERS = new Map<string, Wrapper>([
   ['time', TIME],
   ['timeout', timeout],
   ['gtimeout', timeout],
-  ['nice', { ...plain(true), values: 'n' }],
+  // GNU and BSD nice: -n N, --adjustment=N and the old -N; GNU's nice.c also reads --N
+  // and -+N, a sign and then digits.
+  [
+    'nice',
+    {
+      ...plain(true),
+      values: 'n',
+      obsolete: /^-[-+]?\d+$/,
+      longValues: ['--adjustment'],
+      none: HELP,
+    },
+  ],
   [
     'env',
     {
       ...plain(true),
       flags: 'iv0',
       values: 'uCPS',
-      long: ['-', '--ignore-environment', '--null'],
+      // GNU env's signal options take a value only after `=`.
+      long: [
+        '-',
+        '--ignore-environment',
+        '--null',
+        '--debug',
+        '--block-signal',
+        '--default-signal',
+        '--ignore-signal',
+        '--list-signal-handling',
+      ],
       longValues: ['--unset', '--chdir', '--split-string'],
       operands: assignments(/^[^=]+=/),
       folder: ['-C', '--chdir'],
       split: ['-S', '--split-string'],
+      none: HELP,
     },
   ],
   ['caffeinate', { ...plain(true), flags: 'dimsu', values: 'tw' }],
@@ -125,15 +169,18 @@ const WRAPPERS = new Map<string, Wrapper>([
     'sudo',
     {
       ...plain(true),
-      flags: 'AbEHiknPSs',
-      values: 'CDghpRTUu',
+      flags: 'AbBEHiknNPSs',
+      values: 'CDghpRrTtUu',
       long: [
         '--askpass',
         '--background',
+        '--bell',
         '--login',
+        '--no-update',
         '--non-interactive',
         '--preserve-env',
         '--preserve-groups',
+        '--reset-timestamp',
         '--set-home',
         '--shell',
         '--stdin',
@@ -147,10 +194,25 @@ const WRAPPERS = new Map<string, Wrapper>([
         '--host',
         '--other-user',
         '--prompt',
+        '--role',
+        '--type',
         '--user',
       ],
       operands: assignments(/^[A-Za-z_]\w*=/),
       folder: ['-D', '--chdir'],
+      // sudoedit's files, a list or a check of what may run, and a timestamp's removal.
+      none: [
+        '-e',
+        '-K',
+        '-l',
+        '-V',
+        '-v',
+        '--edit',
+        '--list',
+        '--remove-timestamp',
+        '--validate',
+        ...HELP,
+      ],
     },
   ],
 ]);
@@ -158,12 +220,15 @@ const WRAPPERS = new Map<string, Wrapper>([
 // What a wrapper and its options leave: the index of the next word, with the folders its
 // options name (null for one the walk does not know), or env's -S string with the words
 // before it (`options`, as written) and the index after it.
+// `unknown` is an option the wrapper's table does not hold.
 type Unwrapped =
   | { kind: 'next'; at: number; folders: (string | null)[] }
-  | { kind: 'split'; options: string[]; string: string | null; at: number };
+  | { kind: 'split'; options: string[]; string: string | null; at: number }
+  | { kind: 'unknown' };
 
-// The words after a wrapper's options from `from` on, or null when they do not fit its
-// synopsis. `source` gives a word as written.
+// The words after a wrapper's options from `from` on, or null when it runs no command: an
+// option such as --help says so, or the words do not fit its synopsis. `source` gives a
+// word as written.
 function unwrap(
   wrapper: Wrapper,
   words: readonly WordText[],
@@ -188,18 +253,30 @@ function unwrap(
     let option: string;
     let value: string | null;
     let before = '';
-    if (wrapper.long.includes(word.split('=')[0]!)) continue;
+    if (
+      wrapper.long.includes(word.split('=')[0]!) ||
+      wrapper.obsolete.test(word)
+    )
+      continue;
     if (word.startsWith('--')) {
       option = word.split('=')[0]!;
-      if (!wrapper.longValues.includes(option)) return null;
+      if (wrapper.none.includes(option)) return null;
+      if (!wrapper.longValues.includes(option)) return { kind: 'unknown' };
       value = valueOf(word.includes('=') ? option.length + 1 : word.length);
     } else {
       if (!/^-./.test(word)) break;
       const k = word
         .split('')
         .findIndex((letter, i) => i > 0 && !wrapper.flags.includes(letter));
-      if (k === -1) continue;
-      if (!wrapper.values.includes(word[k]!)) return null;
+      if (
+        word
+          .slice(1, k === -1 ? word.length : k + 1)
+          .split('')
+          .some((letter) => wrapper.none.includes(`-${letter}`))
+      )
+        return null;
+      if (k === -1 || wrapper.optional.includes(word[k]!)) continue;
+      if (!wrapper.values.includes(word[k]!)) return { kind: 'unknown' };
       option = `-${word[k]}`;
       before = word.slice(1, k);
       value = valueOf(k + 1);
@@ -237,10 +314,13 @@ function afterWrapper(
 
 // The programs that run a command given in their words, which the walk visits as a call of
 // its own (see runs). xargs adds operands from stdin after the command's words.
+// GNU's -e, -i and -l, and --eof, --replace and --max-lines, take their value only in the
+// same word.
 const XARGS: Wrapper = {
   ...plain(true),
   flags: '0oprtx',
   values: 'EIJLnPRSsad',
+  optional: 'eil',
   long: [
     '--null',
     '--no-run-if-empty',
@@ -248,18 +328,20 @@ const XARGS: Wrapper = {
     '--interactive',
     '--exit',
     '--open-tty',
+    '--show-limits',
+    '--eof',
+    '--replace',
+    '--max-lines',
   ],
   longValues: [
     '--arg-file',
     '--delimiter',
-    '--eof',
-    '--replace',
-    '--max-lines',
     '--max-args',
     '--max-procs',
     '--max-chars',
     '--process-slot-var',
   ],
+  none: HELP,
 };
 // ssh's options from OpenSSH's synopsis, then the host: the words after it are the command
 // the remote shell runs.
@@ -288,6 +370,7 @@ const WATCH: Wrapper = {
     '--no-rerun',
   ],
   longValues: ['--interval', '--equexit'],
+  none: HELP,
 };
 // The find actions that run a command up to `;` or `+`; -execdir and -okdir run it in the
 // folder of each file.
@@ -297,45 +380,141 @@ const FIND_RUNS = new Map([
   ['-execdir', 'file'],
   ['-okdir', 'file'],
 ]);
-// The options of `docker run` and `docker exec` that take no value; any other takes one,
-// after `=` or as the next word.
-const DOCKER_FLAGS = new Set([
-  '--rm',
-  '--init',
-  '--privileged',
-  '--interactive',
-  '--tty',
-  '--detach',
-  '--read-only',
-  '--publish-all',
-  '--no-healthcheck',
-  '--oom-kill-disable',
-  '--sig-proxy',
-  '--quiet',
-]);
+// The options of `docker run` and `docker exec` (`docker run --help`, `docker exec
+// --help`), then the image or container: the words after it are the command.
+const DOCKER_RUN: Wrapper = {
+  ...plain(true),
+  flags: 'dPiqt',
+  values: 'acehlmpuvw',
+  long: [
+    '--detach',
+    '--disable-content-trust',
+    '--init',
+    '--interactive',
+    '--no-healthcheck',
+    '--oom-kill-disable',
+    '--privileged',
+    '--publish-all',
+    '--quiet',
+    '--read-only',
+    '--rm',
+    '--sig-proxy',
+    '--tty',
+    '--use-api-socket',
+  ],
+  longValues: [
+    '--add-host',
+    '--annotation',
+    '--attach',
+    '--blkio-weight',
+    '--blkio-weight-device',
+    '--cap-add',
+    '--cap-drop',
+    '--cgroup-parent',
+    '--cgroupns',
+    '--cidfile',
+    '--cpu-count',
+    '--cpu-percent',
+    '--cpu-period',
+    '--cpu-quota',
+    '--cpu-rt-period',
+    '--cpu-rt-runtime',
+    '--cpu-shares',
+    '--cpus',
+    '--cpuset-cpus',
+    '--cpuset-mems',
+    '--detach-keys',
+    '--device',
+    '--device-cgroup-rule',
+    '--device-read-bps',
+    '--device-read-iops',
+    '--device-write-bps',
+    '--device-write-iops',
+    '--dns',
+    '--dns-option',
+    '--dns-search',
+    '--domainname',
+    '--entrypoint',
+    '--env',
+    '--env-file',
+    '--expose',
+    '--gpus',
+    '--group-add',
+    '--health-cmd',
+    '--health-interval',
+    '--health-retries',
+    '--health-start-interval',
+    '--health-start-period',
+    '--health-timeout',
+    '--hostname',
+    '--io-maxbandwidth',
+    '--io-maxiops',
+    '--ip',
+    '--ip6',
+    '--ipc',
+    '--isolation',
+    '--kernel-memory',
+    '--label',
+    '--label-file',
+    '--link',
+    '--link-local-ip',
+    '--log-driver',
+    '--log-opt',
+    '--mac-address',
+    '--memory',
+    '--memory-reservation',
+    '--memory-swap',
+    '--memory-swappiness',
+    '--mount',
+    '--name',
+    '--net',
+    '--net-alias',
+    '--network',
+    '--network-alias',
+    '--oom-score-adj',
+    '--pid',
+    '--pids-limit',
+    '--platform',
+    '--publish',
+    '--pull',
+    '--restart',
+    '--runtime',
+    '--security-opt',
+    '--shm-size',
+    '--stop-signal',
+    '--stop-timeout',
+    '--storage-opt',
+    '--sysctl',
+    '--tmpfs',
+    '--ulimit',
+    '--user',
+    '--userns',
+    '--uts',
+    '--volume',
+    '--volume-driver',
+    '--volumes-from',
+    '--workdir',
+  ],
+  operands: (words, i) => (i < words.length ? i + 1 : null),
+  none: ['--help'],
+};
 const DOCKER_GLOBAL_FLAGS = new Set(['-D', '--debug', '--tls', '--tlsverify']);
 
 // Where the command of `docker [container] run|exec … <image|container> <command>` starts,
-// or null when the words are no such call.
-function dockerCommand(words: readonly string[]): number | null {
+// or null when the words are no such call or run no command.
+function dockerCommand(
+  words: readonly WordText[],
+  source: (i: number) => string,
+): Unwrapped | null {
   let i = 1;
-  while (i < words.length && words[i]!.startsWith('-'))
-    i += words[i]!.includes('=') || DOCKER_GLOBAL_FLAGS.has(words[i]!) ? 1 : 2;
-  if (words[i] === 'container') i += 1;
-  if (words[i] !== 'run' && words[i] !== 'exec') return null;
-  for (i += 1; i < words.length; i += 1) {
-    const word = words[i]!;
-    if (word === '--') {
-      i += 1;
-      break;
-    }
-    if (!word.startsWith('-')) break;
-    if (word.includes('=') || DOCKER_FLAGS.has(word)) continue;
-    // -i, -t, -d and -P take no value, alone or in a cluster such as -it.
-    if (!word.startsWith('--') && /^-[itdP]+$/.test(word)) continue;
-    i += 1;
-  }
-  return i + 1 < words.length ? i + 1 : null;
+  while (i < words.length && words[i]!.text.startsWith('-'))
+    i +=
+      words[i]!.text.includes('=') || DOCKER_GLOBAL_FLAGS.has(words[i]!.text)
+        ? 1
+        : 2;
+  if (words[i]?.text === 'container') i += 1;
+  if (words[i]?.text !== 'run' && words[i]?.text !== 'exec') return null;
+  return unwrap(DOCKER_RUN, words, i + 1, source);
 }
 
 // ---- the parse tree: mvdan/sh through sh-syntax ------------------------------
@@ -467,11 +646,13 @@ export interface Known {
 // What the walk knows at a statement, with the variables that `export` (or `declare -x`)
 // gave to the commands it runs, until an `unset`, the aliases and the arrays whose every
 // element it knows, and the functions declared so far whose body changes the folder: a
-// call of one leaves it unknown.
+// call of one leaves it unknown. bash reads a whole line before it runs it, so an alias
+// the line defines (`lineAliases`) applies from the next line, or the next eval, on.
 interface Scope extends Known {
   vars: Map<string, string | null>;
   exported: Set<string>;
   aliases: Map<string, string>;
+  lineAliases: Map<string, string>;
   arrays: Map<string, readonly string[]>;
   movers: Set<string>;
 }
@@ -485,6 +666,7 @@ const startScope = (
   vars: new Map(environment),
   exported: new Set(environment.keys()),
   aliases: new Map(),
+  lineAliases: new Map(),
   arrays: new Map(),
   movers: new Set(),
 });
@@ -494,6 +676,7 @@ const inner = (scope: Scope): Scope => ({
   vars: new Map(scope.vars),
   exported: new Set(scope.exported),
   aliases: new Map(scope.aliases),
+  lineAliases: new Map(scope.lineAliases),
   arrays: new Map(scope.arrays),
   movers: new Set(scope.movers),
 });
@@ -570,6 +753,90 @@ function paramValue(
   return null;
 }
 
+// An integer constant of bash arithmetic: decimal, octal after a 0, or hex after 0x.
+function integer(text: string): bigint | null {
+  const trimmed = text.trim();
+  if (/^(?:0[xX][\dA-Fa-f]+|[1-9]\d*)$/.test(trimmed)) return BigInt(trimmed);
+  if (/^0[0-7]*$/.test(trimmed)) return BigInt(`0o${trimmed.slice(1) || '0'}`);
+  return null;
+}
+
+// bash's binary operators of 64-bit integers that assign nothing; division by zero is an
+// error, a negative power too.
+const ARITHMETIC = new Map<number, (x: bigint, y: bigint) => bigint | null>([
+  [BinAritOperator.Add, (x, y) => x + y],
+  [BinAritOperator.Sub, (x, y) => x - y],
+  [BinAritOperator.Mul, (x, y) => x * y],
+  [BinAritOperator.Quo, (x, y) => (y === 0n ? null : x / y)],
+  [BinAritOperator.Rem, (x, y) => (y === 0n ? null : x % y)],
+  [BinAritOperator.Pow, power],
+]);
+
+function power(base: bigint, exponent: bigint): bigint | null {
+  if (exponent < 0n) return null;
+  let result = 1n;
+  let square = base;
+  for (let rest = exponent; rest > 0n; rest >>= 1n) {
+    if (rest & 1n) result = BigInt.asIntN(64, result * square);
+    square = BigInt.asIntN(64, square * square);
+  }
+  return result;
+}
+
+// The value of an arithmetic expression whose operands are constants or variables the walk
+// knows, or null. A variable holds a constant here; one that holds an expression is null.
+function arithmValue(
+  source: Buffer,
+  expr: ArithmExpr | null,
+  scope: Known,
+): bigint | null {
+  if (expr === null) return null;
+  switch (expr.type) {
+    case 'Word': {
+      const [part, ...others] = expr.parts;
+      const name =
+        part?.type === 'Lit' && others.length === 0
+          ? /^[A-Za-z_]\w*$/.exec(part.value)?.[0]
+          : undefined;
+      const text =
+        name === undefined
+          ? wordValue(source, expr, scope)
+          : (scope.vars.get(name) ?? null);
+      return text === null ? null : integer(text);
+    }
+    case 'ParenArithm':
+      return arithmValue(source, expr.x, scope);
+    case 'UnaryArithm': {
+      const x = arithmValue(source, expr.x, scope);
+      if (x === null) return null;
+      if (expr.op === UnAritOperator.Plus) return x;
+      if (expr.op === UnAritOperator.Minus) return BigInt.asIntN(64, -x);
+      return null;
+    }
+    case 'BinaryArithm': {
+      const operate = ARITHMETIC.get(expr.op);
+      const x = arithmValue(source, expr.x, scope);
+      const y = arithmValue(source, expr.y, scope);
+      if (operate === undefined || x === null || y === null) return null;
+      const value = operate(x, y);
+      return value === null ? null : BigInt.asIntN(64, value);
+    }
+    default:
+      return null;
+  }
+}
+
+// The text of `$((…))`, or null when the walk does not know its value.
+function arithmExpansion(
+  source: Buffer,
+  part: WordPart,
+  scope: Known,
+): string | null {
+  if (part.type !== 'ArithmExp' || part.unsigned) return null;
+  const value = arithmValue(source, part.x, scope);
+  return value === null ? null : String(value);
+}
+
 // The literal value of a word, or null when an expansion the walk cannot resolve sits in it.
 export function wordValue(
   source: Buffer,
@@ -591,6 +858,8 @@ export function wordValue(
     else if (part.type === 'DblQuoted')
       value = wordValue(source, part, scope, true);
     else if (part.type === 'ParamExp') value = paramValue(source, part, scope);
+    else if (part.type === 'ArithmExp')
+      value = arithmExpansion(source, part, scope);
     if (value === null) return null;
     out += value;
   }
@@ -715,14 +984,27 @@ export interface Script {
 }
 
 // A script the walk stops at instead of reading it, so a guard can refuse what it did not
-// check: `unknown-text`, an eval whose text depends on a value the walk does not know;
-// `depth`, a script nested past NESTED_DEPTH. `script` is that text as the command
-// spells it, or as far as the walk knows it.
+// check: `unknown-text`, an eval, a shell's -c string, heredoc or here-string whose text
+// depends on a value the walk does not know; `depth`, a script nested past NESTED_DEPTH;
+// `unknown-option`, a wrapper with an option its table does not hold, so the walk cannot
+// tell where the command it runs starts. `script` is that text as the command spells it,
+// or as far as the walk knows it.
 export interface UnwalkedScript {
   kind: 'unwalked';
-  reason: 'depth' | 'unknown-text';
+  reason: 'depth' | 'unknown-text' | 'unknown-option';
   script: string;
 }
+
+const unknownText = (script: string): UnwalkedScript => ({
+  kind: 'unwalked',
+  reason: 'unknown-text',
+  script,
+});
+const unknownOption = (script: string): UnwalkedScript => ({
+  kind: 'unwalked',
+  reason: 'unknown-option',
+  script,
+});
 
 export type Walk<T> =
   | { kind: 'stopped'; value: T }
@@ -741,11 +1023,13 @@ interface Walker<T> {
   repeated: boolean;
   // How many scripts that eval, an alias or env -S makes stand around this one.
   rereads: number;
+  // How many loop bodies the walk of the agent's command walked per item: see forLoop.
+  loops: { walks: number };
   // The statements a `time` keyword holds, whose words begin with time's options.
   timed: Set<Stmt>;
   // The script that the left side of a pipe writes as literal text, by the statement on
   // its right side: a shell there with no script of its own runs it.
-  piped: Map<Stmt, string>;
+  piped: Map<Stmt, string | UnwalkedScript>;
   // The frames down to the statement being walked.
   path: PathFrame[];
   // The substitution being walked.
@@ -793,6 +1077,7 @@ export function walkCommands<T>(
       machine: 'local',
       repeated: false,
       rereads: 0,
+      loops: { walks: 0 },
     });
   } catch (error) {
     // The walk recurses once per nesting level, so a tree deep enough can overflow the
@@ -812,13 +1097,23 @@ interface Start<T> {
   machine: Machine;
   repeated: boolean;
   rereads: number;
+  loops: { walks: number };
 }
 
 function walkScript<T>(
   command: string,
   variant: ShellVariant,
   scope: Scope,
-  { visit, onScript, depth, filtered, machine, repeated, rereads }: Start<T>,
+  {
+    visit,
+    onScript,
+    depth,
+    filtered,
+    machine,
+    repeated,
+    rereads,
+    loops,
+  }: Start<T>,
 ): Walk<T> {
   const parsed = parseCommand(command, variant);
   if (parsed.kind === 'unreadable') return parsed;
@@ -839,13 +1134,31 @@ function walkScript<T>(
     machine,
     repeated,
     rereads,
+    loops,
     timed: new Set(),
     piped: new Map(),
     path: [],
     substitution: null,
   };
-  statements(walker, parsed.file.stmts, scope, filtered);
+  const stmts = parsed.file.stmts;
+  for (const [index, stmt] of stmts.entries()) {
+    const previous = stmts[index - 1];
+    if (
+      previous !== undefined &&
+      parsed.source.subarray(previous.end, stmt.start).includes('\n')
+    )
+      adoptAliases(scope);
+    framed(walker, { kind: 'list', list: stmts, index }, () =>
+      statement(walker, stmt, scope, filtered),
+    );
+  }
   return walker.stop ?? { kind: 'finished' };
+}
+
+// A new line, or an eval's text, is read after the line before it ran: its aliases apply.
+function adoptAliases(scope: Scope): void {
+  for (const [name, value] of scope.lineAliases) scope.aliases.set(name, value);
+  scope.lineAliases.clear();
 }
 
 const STDOUT_TO_FILE = new Set<number>([
@@ -1013,7 +1326,7 @@ function command<T>(
       return;
     case 'ForClause':
       substitutions(walker, stmt, cmd.loop, scope);
-      mayRun(scope, () => statements(walker, cmd.do, scope, filtered));
+      forLoop(walker, cmd, scope, filtered);
       return;
     case 'RepeatClause':
       substitutions(walker, stmt, cmd.count, scope);
@@ -1057,6 +1370,61 @@ function command<T>(
       substitutions(walker, stmt, cmd, scope);
       return;
   }
+}
+
+// The loop bodies the walk of one agent command may walk once per item, all its loops
+// together: past it a loop's body is walked once with its variable unknown.
+const LOOP_WALKS = 64;
+
+// A word of a for loop's list that bash does not split, glob or brace-expand.
+const literalItem = (word: Word) =>
+  word.parts.every(
+    (part) =>
+      part.type === 'SglQuoted' ||
+      part.type === 'DblQuoted' ||
+      (part.type === 'Lit' && !/[*?[{]/.test(part.value)),
+  );
+
+// `for name in word…` gives the variable each word in turn: when every word is literal
+// text the walk knows, the body is walked once per word with the variable set. Otherwise
+// (an expansion, a glob, the positional parameters of `for name; do`, a C-style loop, a
+// `select` the user answers) the body is walked once with the variable unknown. After the
+// loop the variable is unknown: a `break` can end it at any word.
+function forLoop<T>(
+  walker: Walker<T>,
+  cmd: ForClause,
+  scope: Scope,
+  filtered: boolean,
+): void {
+  const loop = cmd.loop;
+  const names =
+    loop?.type === 'WordIter'
+      ? [loop.name, ...loop.names].flatMap((name) => (name ? [name.value] : []))
+      : [];
+  const setAll = (value: string | null) => {
+    for (const name of names) {
+      scope.vars.set(name, value);
+      scope.arrays.delete(name);
+    }
+  };
+  const values =
+    loop?.type === 'WordIter' &&
+    !cmd.select &&
+    names.length === 1 &&
+    loop.items.length > 0 &&
+    loop.items.every(literalItem)
+      ? loop.items.map((item) => wordValue(walker.source, item, scope))
+      : [null];
+  const unrolled =
+    values.every((value) => value !== null) &&
+    walker.loops.walks + values.length <= LOOP_WALKS;
+  if (unrolled) walker.loops.walks += values.length;
+  for (const value of unrolled ? values : [null]) {
+    if (walker.stop) break;
+    setAll(value);
+    mayRun(scope, () => statements(walker, cmd.do, scope, filtered));
+  }
+  setAll(null);
 }
 
 // The parts of an `&&` list, which mvdan/sh nests on the left: `afterFirst` runs once
@@ -1223,10 +1591,12 @@ export function processEnvironment(
 // the precommands that keep a builtin in this shell (command, builtin, noglob, time), with
 // the folder that env -C or sudo -D gives it. `timed` says a `time` keyword holds the
 // statement, whose words begin with time's options. env -S gives the script that env reads
-// once its string is split.
+// once its string is split. A wrapper option the table does not hold, or an env -S string
+// the walk does not know, leaves the command (as written) unwalked.
 type Program =
   | { kind: 'words'; words: CallWord[]; cwd: string | null }
-  | { kind: 'split'; script: string };
+  | { kind: 'split'; script: string }
+  | UnwalkedScript;
 
 function program(
   source: Buffer,
@@ -1244,16 +1614,23 @@ function program(
   let next = timed ? unwrap(TIME, words, 0, written) : null;
   let at = 0;
   for (;;) {
+    if (next?.kind === 'unknown')
+      return unknownOption(args.map((_, i) => written(i)).join(' '));
     if (next?.kind === 'split') {
-      // A string the walk does not know leaves env as the program.
-      if (next.string === null) break;
+      const { options, string, at: after } = next;
+      if (string === null)
+        return {
+          kind: 'unwalked',
+          reason: 'unknown-text',
+          script: args.map((_, i) => written(i)).join(' '),
+        };
       return {
         kind: 'split',
         script: [
           'env',
-          ...next.options,
-          next.string,
-          ...args.slice(next.at).map((_, i) => written(next!.at + i)),
+          ...options,
+          string,
+          ...args.slice(after).map((_, i) => written(after + i)),
         ].join(' '),
       };
     }
@@ -1296,13 +1673,49 @@ function call<T>(
   scope: Scope,
   filtered: boolean,
 ): void {
-  const respelled = respell(walker.source, args, scope);
-  if (respelled !== null) {
-    reread(walker, respelled, scope, filtered);
+  const array = arrayCommand(walker.source, args, scope);
+  if (array !== null) {
+    reread(walker, array, scope, filtered);
     return;
   }
+  const alias = aliasCommand(walker.source, args, scope);
+  if (alias === null) {
+    programCall(walker, stmt, args, scope, filtered);
+    return;
+  }
+  if (alias.kind === 'unwalked') {
+    walker.stop = alias;
+    return;
+  }
+  // Whether the session's shell expands aliases the guard cannot know (bash -c and a script
+  // do not, unless `shopt -s expand_aliases` ran), so the call is walked as written and
+  // with the alias in its place; a folder the two leave apart is unknown. bash does not
+  // expand an alias again inside its own text.
+  const before = scope.cwd;
+  programCall(walker, stmt, args, scope, filtered);
+  if (walker.stop) return;
+  const written = scope.cwd;
+  scope.cwd = before;
+  for (const name of alias.expanded.keys()) scope.aliases.delete(name);
+  reread(walker, alias.command, scope, filtered);
+  for (const [name, value] of alias.expanded) scope.aliases.set(name, value);
+  if (scope.cwd !== written) scope.cwd = null;
+}
+
+// A call of the program its words name, past the wrappers in front of it.
+function programCall<T>(
+  walker: Walker<T>,
+  stmt: Stmt,
+  args: readonly Word[],
+  scope: Scope,
+  filtered: boolean,
+): void {
   const timed = walker.timed.has(stmt);
   const found = program(walker.source, args, scope, WRAPPERS, timed);
+  if (found.kind === 'unwalked') {
+    walker.stop = found;
+    return;
+  }
   if (found.kind === 'split') {
     reread(walker, found.script, inner(scope), filtered);
     return;
@@ -1327,17 +1740,16 @@ function call<T>(
     const values = builtin
       .slice(builtin[1]?.text === '--' ? 2 : 1)
       .map(({ node }) => wordValue(walker.source, node, scope));
-    if (values.every((value) => value !== null))
+    if (values.every((value) => value !== null)) {
+      adoptAliases(scope);
       reread(walker, values.join(' '), scope, filtered);
-    else
-      walker.stop = {
-        kind: 'unwalked',
-        reason: 'unknown-text',
-        script: builtin
+    } else
+      walker.stop = unknownText(
+        builtin
           .slice(1)
           .map(({ node }) => sourceOf(walker.source, node))
           .join(' '),
-      };
+      );
     return;
   }
   runs(walker, stmt, found.words, found.cwd, scope, filtered);
@@ -1382,13 +1794,54 @@ function defineAliases<T>(
     const definition = /^([^=\s/$`'"]+)=(.*)$/s.exec(
       wordValue(walker.source, node, scope) ?? '',
     );
-    if (definition) scope.aliases.set(definition[1]!, definition[2]!);
+    if (definition) scope.lineAliases.set(definition[1]!, definition[2]!);
   }
 }
 
-// The command an alias or a known array in the program's place spells out: `g reset` after
-// `alias g=git`, `"${a[@]}"` after `a=(git reset --hard)`. Null for any other program.
-function respell(
+// The command an alias in the program's place spells out: `g reset` after `alias g=git`
+// on an earlier line, with the aliases it expanded. Null for any other program. An alias
+// is a plain word: a quoted one, or one with an expansion, runs the program. An alias whose
+// value ends in a blank makes bash expand the next word as an alias too (`alias sudo='sudo
+// '`), and so on; bash's rule for an alias the line already expands there (`sudo sudo` with
+// that alias) the walk does not model, so it stops there.
+function aliasCommand(
+  source: Buffer,
+  args: readonly Word[],
+  scope: Scope,
+):
+  | { kind: 'alias'; expanded: Map<string, string>; command: string }
+  | UnwalkedScript
+  | null {
+  const name = (word: Word | undefined) => {
+    const [part, ...others] = word?.parts ?? [];
+    return part?.type === 'Lit' && others.length === 0 ? part.value : undefined;
+  };
+  const expanded = new Map<string, string>();
+  let at = 0;
+  for (;;) {
+    const word = name(args[at]);
+    const value = word === undefined ? undefined : scope.aliases.get(word);
+    if (word === undefined || value === undefined) break;
+    if (expanded.has(word))
+      return unknownText(args.map((arg) => sourceOf(source, arg)).join(' '));
+    expanded.set(word, value);
+    at += 1;
+    if (!/[ \t]$/.test(value)) break;
+  }
+  if (expanded.size === 0) return null;
+  return {
+    kind: 'alias',
+    expanded,
+    command: [
+      ...expanded.values(),
+      ...args.slice(at).map((word) => sourceOf(source, word)),
+    ].join(' '),
+  };
+}
+
+// The command a known array in the program's place spells out: `"${a[@]}"` after
+// `a=(git reset --hard)`. Null for any other program.
+function arrayCommand(
   source: Buffer,
   args: readonly Word[],
   scope: Scope,
@@ -1397,11 +1850,6 @@ function respell(
   if (first === undefined) return null;
   const words = rest.map((word) => sourceOf(source, word));
   const [part, ...others] = first.parts;
-  // An alias is a plain word: a quoted one, or one with an expansion, runs the program.
-  if (part?.type === 'Lit' && others.length === 0) {
-    const alias = scope.aliases.get(part.value);
-    return alias === undefined ? null : [alias, ...words].join(' ');
-  }
   const expansion =
     part?.type === 'DblQuoted' && part.parts.length === 1
       ? part.parts[0]
@@ -1444,18 +1892,24 @@ function reread<T>(
     machine: walker.machine,
     repeated: walker.repeated,
     rereads: walker.rereads + 1,
+    loops: walker.loops,
   });
   if (result.kind !== 'finished') walker.stop = result;
 }
 
-// Walks the script that a shell started by a call runs, from `place`.
+// Walks the script that a shell started by a call runs, from `place`; a script whose text
+// the walk does not know stops it.
 function nested<T>(
   walker: Walker<T>,
-  script: string,
+  script: string | UnwalkedScript,
   variant: ShellVariant,
   place: Place,
   filtered: boolean,
 ): void {
+  if (typeof script !== 'string') {
+    walker.stop = script;
+    return;
+  }
   if (walker.depth >= NESTED_DEPTH) {
     walker.stop = { kind: 'unwalked', reason: 'depth', script };
     return;
@@ -1472,6 +1926,7 @@ function nested<T>(
       machine: place.machine,
       repeated: walker.repeated || place.repeated,
       rereads: 0,
+      loops: walker.loops,
     },
   );
   if (result.kind !== 'finished') walker.stop = result;
@@ -1513,6 +1968,7 @@ function runs<T>(
       words,
       shell,
       { cwd, environment, machine: walker.machine, repeated: false },
+      scope,
       filtered,
     );
     return;
@@ -1543,10 +1999,14 @@ function runs<T>(
     }
   } else if (name === 'xargs') {
     const after = unwrap(XARGS, texts, 1, written);
-    if (after?.kind === 'next')
+    if (after?.kind === 'unknown')
+      walker.stop = unknownOption(words.map((_, i) => written(i)).join(' '));
+    else if (after?.kind === 'next')
       started(walker, stmt, words.slice(after.at), cwd, scope, filtered);
   } else if (name === 'ssh') {
     const after = unwrap(SSH, texts, 1, written);
+    if (after?.kind === 'unknown')
+      walker.stop = unknownOption(words.map((_, i) => written(i)).join(' '));
     if (after?.kind !== 'next') return;
     const command = words.slice(after.at);
     const script =
@@ -1554,11 +2014,15 @@ function runs<T>(
         ? command
             .map(({ node }) => filledText(walker.source, node, scope))
             .join(' ')
-        : (stdinScript(walker.source, stmt) ?? walker.piped.get(stmt) ?? null);
+        : (shellStdin(walker.source, stmt, scope) ??
+          walker.piped.get(stmt) ??
+          null);
     if (script !== null) nested(walker, script, 'bash', elsewhere, filtered);
   } else if (name === 'watch') {
     // watch joins its words and runs them through `sh -c`, again and again.
     const after = unwrap(WATCH, texts, 1, written);
+    if (after?.kind === 'unknown')
+      walker.stop = unknownOption(words.map((_, i) => written(i)).join(' '));
     if (after?.kind !== 'next' || after.at >= words.length) return;
     const script = words
       .slice(after.at)
@@ -1577,21 +2041,54 @@ function runs<T>(
       filtered,
     );
   } else if (name === 'docker') {
-    const at = dockerCommand(words.map(({ text }) => text));
-    if (at === null) return;
-    const command = programWords(
-      program(
-        walker.source,
-        words.slice(at).map(({ node }) => node),
-        scope,
-      ),
+    const after = dockerCommand(texts, written);
+    if (after?.kind === 'unknown') {
+      walker.stop = unknownOption(words.map((_, i) => written(i)).join(' '));
+      return;
+    }
+    if (after?.kind !== 'next' || after.at >= words.length) return;
+    const command = words.slice(after.at);
+    const found = program(
+      walker.source,
+      command.map(({ node }) => node),
+      scope,
     );
-    const variant = SHELL_LANGUAGES.get(
-      command[0]?.text.split('/').at(-1) ?? '',
-    );
-    if (variant !== undefined)
-      nestedShell(walker, stmt, command, variant, elsewhere, filtered);
+    if (found.kind === 'unwalked') {
+      walker.stop = found;
+      return;
+    }
+    const shell =
+      found.kind === 'words'
+        ? SHELL_LANGUAGES.get(found.words[0]?.text.split('/').at(-1) ?? '')
+        : undefined;
+    if (found.kind === 'words' && shell !== undefined)
+      nestedShell(walker, stmt, found.words, shell, elsewhere, scope, filtered);
+    else contained(walker, stmt, command, scope, filtered);
   }
+}
+
+// The command docker run or exec starts in a container that is no shell: a call on the
+// other machine, one level deeper, as ssh's command is. This shell fills in its words.
+function contained<T>(
+  walker: Walker<T>,
+  stmt: Stmt,
+  words: readonly CallWord[],
+  scope: Scope,
+  filtered: boolean,
+): void {
+  const { depth, machine } = walker;
+  walker.depth = depth + 1;
+  walker.machine = 'other';
+  started(
+    walker,
+    stmt,
+    words,
+    null,
+    { ...inner(scope), exported: new Set() },
+    filtered,
+  );
+  walker.depth = depth;
+  walker.machine = machine;
 }
 
 // A command that find or xargs runs: a call of its own, in a child process, past the
@@ -1610,6 +2107,10 @@ function started<T>(
     words.map(({ node }) => node),
     child,
   );
+  if (found.kind === 'unwalked') {
+    walker.stop = found;
+    return;
+  }
   if (found.kind === 'split') {
     reread(walker, found.script, child, filtered);
     return;
@@ -1664,13 +2165,15 @@ function literalOutput<T>(
   walker: Walker<T>,
   stmt: Stmt | null,
   scope: Scope,
-): string | null {
+): string | UnwalkedScript | null {
   if (stmt?.cmd?.type !== 'CallExpr') return null;
   const [name, ...operands] = programWords(
     program(walker.source, stmt.cmd.args, scope),
   );
   if (name?.text === 'cat')
-    return operands.length === 0 ? stdinScript(walker.source, stmt) : null;
+    return operands.length === 0
+      ? shellStdin(walker.source, stmt, scope)
+      : null;
   const values = operands.map((word) =>
     wordValue(walker.source, word.node, scope),
   );
@@ -1705,6 +2208,57 @@ export function stdinScript(source: Buffer, stmt: Stmt): string | null {
       return scriptText(source, redirect.word);
   }
   return null;
+}
+
+// The script a heredoc or here-string on `stmt` hands to a shell once this shell fills in
+// its expansions (a heredoc with a quoted delimiter stays as written), or null. One that
+// holds an expansion whose value the walk does not know is unwalked.
+function shellStdin(
+  source: Buffer,
+  stmt: Stmt,
+  scope: Known,
+): string | UnwalkedScript | null {
+  for (const redirect of stmt.redirs) {
+    if (
+      (redirect.op === RedirOperator.Hdoc ||
+        redirect.op === RedirOperator.DashHdoc) &&
+      redirect.hdoc
+    ) {
+      const body = heredocBody(source, redirect.hdoc);
+      const quoted = redirect.word?.parts.some(
+        (part) => part.type !== 'Lit' || part.value.includes('\\'),
+      );
+      return quoted
+        ? body
+        : (heredocValue(source, redirect.hdoc, scope) ??
+            unknownText(body.trimEnd()));
+    }
+    if (redirect.op === RedirOperator.WordHdoc && redirect.word)
+      return (
+        wordValue(source, redirect.word, scope) ??
+        unknownText(sourceOf(source, redirect.word))
+      );
+  }
+  return null;
+}
+
+// The body of a heredoc with an unquoted delimiter, its expansions filled in, or null when
+// the walk does not know one. A backslash there quotes only $ ` \ and a newline.
+function heredocValue(source: Buffer, word: Word, scope: Known): string | null {
+  let out = '';
+  for (const part of word.parts) {
+    const value =
+      part.type === 'Lit'
+        ? part.value.replaceAll(/\\([$`\\\n])/g, (_, ch: string) =>
+            ch === '\n' ? '' : ch,
+          )
+        : part.type === 'ParamExp'
+          ? paramValue(source, part, scope)
+          : arithmExpansion(source, part, scope);
+    if (value === null) return null;
+    out += value;
+  }
+  return out;
 }
 
 // The assignments and wrapper words in front of `program` in a simple command.
@@ -1750,6 +2304,7 @@ function nestedShell<T>(
   words: readonly CallWord[],
   variant: ShellVariant,
   place: Place,
+  scope: Known,
   filtered: boolean,
 ): void {
   let runsString = false;
@@ -1784,11 +2339,16 @@ function nestedShell<T>(
   }
   if (runsString) {
     if (operand === undefined) return;
-    // The option sets pipefail before the string runs, as a first `set` line does.
-    const script = scriptText(walker.source, operand.node);
+    // This shell fills in the string's expansions before the nested shell reads it. The
+    // option sets pipefail before the string runs, as a first `set` line does.
+    const script = wordValue(walker.source, operand.node, scope);
     nested(
       walker,
-      pipefail ? `set -o pipefail\n${script}` : script,
+      script === null
+        ? unknownText(sourceOf(walker.source, operand.node))
+        : pipefail
+          ? `set -o pipefail\n${script}`
+          : script,
       variant,
       place,
       filtered,
@@ -1800,6 +2360,6 @@ function nestedShell<T>(
   if (operand !== undefined && !readsStdin) return;
   // A heredoc or here-string on the shell replaces the pipe as its stdin.
   const script =
-    stdinScript(walker.source, stmt) ?? walker.piped.get(stmt) ?? null;
+    shellStdin(walker.source, stmt, scope) ?? walker.piped.get(stmt) ?? null;
   if (script !== null) nested(walker, script, variant, place, filtered);
 }

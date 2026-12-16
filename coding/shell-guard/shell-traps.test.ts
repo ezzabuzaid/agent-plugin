@@ -806,10 +806,22 @@ test('allows a link whose destination the command text does not hold', () => {
   );
   assertAllowed('ln -s ../p $DEST/node_modules/p', { cwd });
   assertAllowed('D=$(pwd); ln -s ../p $D/node_modules/p', { cwd });
-  assertAllowed('for p in a b; do ln -s ../$p node_modules/$p; done', { cwd });
+  assertAllowed('for p in $LIST; do ln -s ../$p node_modules/$p; done', {
+    cwd,
+  });
   assertAllowed('cd $X && ln -s ../p node_modules/p', { cwd });
   assertAllowed('cd - && ln -s ../p node_modules/p', { cwd });
   assertAllowed('ln -s ../p ~other/node_modules/p', { cwd });
+});
+
+// A loop over literal words gives its variable each word, so the walk knows where the link goes.
+test('refuses a link into node_modules that a loop over literal words makes', () => {
+  const cwd = '/Users/me/code/mutex';
+  assertDenied(
+    'for p in a b; do ln -s ../$p node_modules/$p; done',
+    /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules; /,
+    { cwd },
+  );
 });
 
 // Every trap finds its command with commandPositions. These are the forms it found before
@@ -1744,6 +1756,23 @@ void test.each(
         'git push',
       ),
       `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): git push; write the command out.`,
+    ],
+    // #8706: the outer shell fills in a -c string and an unquoted heredoc before the
+    // nested shell reads them, and a wrapper option outside its table hides the program.
+    [
+      'a -c string with an unknown value',
+      'bash -c "git $x"',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "git $x"; write the command out.`,
+    ],
+    [
+      'an unquoted heredoc to bash with an unknown value',
+      'bash <<EOF\ngit $x\nEOF',
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): git $x; write the command out.`,
+    ],
+    [
+      'a wrapper option the guard does not know',
+      'nice --bogus git push',
+      `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): nice --bogus git push; drop the option or write the command out.`,
     ],
   ] as const,
   ([shape, command, reason]) =>

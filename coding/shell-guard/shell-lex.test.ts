@@ -386,10 +386,11 @@ void test.each(
       ],
     ],
     [
-      'an alias and an array in the place of the program',
-      'alias l="ls -a"; l x; a=(git log); "${a[@]}" -1',
+      'an alias from an earlier line, as written and spelled out, and an array in the place of the program',
+      'alias l="ls -a"\nl x; a=(git log); "${a[@]}" -1',
       [
         '0:bash local /start alias l=ls -a',
+        '0:bash local /start l x',
         '0:bash local /start ls -a x',
         '0:bash local /start git log -1',
       ],
@@ -489,6 +490,265 @@ test('the walk stops past 4 scripts that eval makes, one in another', () => {
   );
   assert.deepEqual(walked, { kind: 'unwalked', reason: 'depth', script: 'ls' });
 });
+
+// #8706 (Ezz D5 'Refuse them'): the walk reaches the program that really runs, or stops
+// with an UnwalkedScript; it never passes over a command whose program it cannot know.
+const FINISHED = { kind: 'finished' } as const;
+const unknownText = (script: string) =>
+  ({ kind: 'unwalked', reason: 'unknown-text', script }) as const;
+void test.each(
+  [
+    [
+      'a -c string with an unknown value, which the outer shell fills in',
+      'bash -c "git $x"',
+      ['0:local bash -c "git $x"'],
+      unknownText('"git $x"'),
+    ],
+    [
+      'a -c string that is an unknown value',
+      'bash -c "$x"',
+      ['0:local bash -c "$x"'],
+      unknownText('"$x"'),
+    ],
+    [
+      'a -c string whose known value holds a second command',
+      `sub='push; rm -rf /'; bash -c "git $sub"`,
+      [
+        '0:local bash -c git push; rm -rf /',
+        '1:local git push',
+        '1:local rm -rf /',
+      ],
+      FINISHED,
+    ],
+    [
+      'an unquoted heredoc to bash with an unknown value',
+      'bash <<EOF\ngit $x\nEOF',
+      ['0:local bash'],
+      unknownText('git $x'),
+    ],
+    [
+      'an unquoted heredoc to bash with a known value',
+      'sub=push; bash <<EOF\ngit $sub\nEOF',
+      ['0:local bash', '1:local git push'],
+      FINISHED,
+    ],
+    [
+      'a quoted heredoc to bash, which keeps its text',
+      "bash <<'EOF'\ngit $x\nEOF",
+      ['0:local bash', '1:local git $x'],
+      FINISHED,
+    ],
+    [
+      'an unquoted heredoc that cat pipes into bash',
+      'cat <<EOF | bash\ngit $x\nEOF',
+      ['0:local cat', '0:local bash'],
+      unknownText('git $x'),
+    ],
+    [
+      'an env -S string with an unknown value',
+      'env -S "$x"',
+      [],
+      unknownText('env -S "$x"'),
+    ],
+    ['nice -N', 'nice -5 git push', ['0:local git push'], FINISHED],
+    [
+      'nice --adjustment=N',
+      'nice --adjustment=5 git push',
+      ['0:local git push'],
+      FINISHED,
+    ],
+    ['env --debug', 'env --debug git push', ['0:local git push'], FINISHED],
+    [
+      'env --default-signal=SIG',
+      'env --default-signal=PIPE git push',
+      ['0:local git push'],
+      FINISHED,
+    ],
+    [
+      'a wrapper option the table does not hold',
+      'nice --bogus git push',
+      [],
+      {
+        kind: 'unwalked',
+        reason: 'unknown-option',
+        script: 'nice --bogus git push',
+      },
+    ],
+    [
+      'a wrapper option after which it runs no command',
+      'command -v git',
+      ['0:local command -v git'],
+      FINISHED,
+    ],
+    [
+      'an alias defined on the same line, which does not apply to it',
+      'alias git=true; git push',
+      ['0:local alias git=true', '0:local git push'],
+      FINISHED,
+    ],
+    [
+      'an alias from an earlier line, as written and spelled out',
+      'alias git=true\ngit push',
+      ['0:local alias git=true', '0:local git push', '0:local true push'],
+      FINISHED,
+    ],
+    [
+      'an alias that names itself, spelled out once',
+      `alias ls='ls -a'\nls x`,
+      ['0:local alias ls=ls -a', '0:local ls x', '0:local ls -a x'],
+      FINISHED,
+    ],
+    [
+      "an alias in eval's text, read after the alias ran",
+      `alias g=git; eval 'g push'`,
+      [
+        '0:local alias g=git',
+        '0:local eval g push',
+        '0:local g push',
+        '0:local git push',
+      ],
+      FINISHED,
+    ],
+    [
+      'the program docker exec runs in a container',
+      'docker exec c git push',
+      ['0:local docker exec c git push', '1:other git push'],
+      FINISHED,
+    ],
+    [
+      'an alias whose value ends in a blank, which expands the next word too',
+      `alias sudo='sudo '\nalias g=git\nsudo g reset --hard`,
+      [
+        '0:local alias sudo=sudo ',
+        '0:local alias g=git',
+        '0:local g reset --hard',
+        '0:local git reset --hard',
+      ],
+      FINISHED,
+    ],
+    [
+      'an alias ending in a blank before its own name, which the walk does not model',
+      `alias sudo='sudo '\nsudo sudo ls`,
+      ['0:local alias sudo=sudo '],
+      unknownText('sudo sudo ls'),
+    ],
+    [
+      'a for loop over literal words, which gives its variable each word',
+      'for p in a b; do bash -c "cd packages/$p && npm test"; done',
+      [
+        '0:local bash -c cd packages/a && npm test',
+        '1:local cd packages/a',
+        '1:local npm test',
+        '0:local bash -c cd packages/b && npm test',
+        '1:local cd packages/b',
+        '1:local npm test',
+      ],
+      FINISHED,
+    ],
+    [
+      'a for loop over a glob, whose variable the walk does not know',
+      'for p in *.d; do bash -c "cd $p"; done',
+      ['0:local bash -c "cd $p"'],
+      unknownText('"cd $p"'),
+    ],
+    [
+      'a for loop variable after the loop, which a break can leave at any word',
+      'x=git; for x in a; do :; done; bash -c "$x reset --hard"',
+      ['0:local :', '0:local bash -c "$x reset --hard"'],
+      unknownText('"$x reset --hard"'),
+    ],
+    [
+      'a docker run option that takes no value',
+      'docker run --disable-content-trust img git reset --hard',
+      [
+        '0:local docker run --disable-content-trust img git reset --hard',
+        '1:other git reset --hard',
+      ],
+      FINISHED,
+    ],
+    [
+      'a short docker run option that takes no value',
+      'docker run -q img git reset --hard',
+      [
+        '0:local docker run -q img git reset --hard',
+        '1:other git reset --hard',
+      ],
+      FINISHED,
+    ],
+    [
+      'a docker run option the table does not hold',
+      'docker run --bogus img git reset --hard',
+      ['0:local docker run --bogus img git reset --hard'],
+      {
+        kind: 'unwalked',
+        reason: 'unknown-option',
+        script: 'docker run --bogus img git reset --hard',
+      },
+    ],
+    [
+      "xargs -i, whose replace string is only in the option's own word",
+      'xargs -i git reset --hard {}',
+      ['0:local xargs -i git reset --hard {}', '0:local git reset --hard {}'],
+      FINISHED,
+    ],
+    [
+      'an xargs option the table does not hold',
+      'xargs --bogus git reset --hard',
+      ['0:local xargs --bogus git reset --hard'],
+      {
+        kind: 'unwalked',
+        reason: 'unknown-option',
+        script: 'xargs --bogus git reset --hard',
+      },
+    ],
+    [
+      'an ssh option the table does not hold',
+      'ssh -Z h git push',
+      ['0:local ssh -Z h git push'],
+      {
+        kind: 'unwalked',
+        reason: 'unknown-option',
+        script: 'ssh -Z h git push',
+      },
+    ],
+    [
+      'arithmetic of literals in a -c string',
+      'bash -c "echo $((1+2)); ls"',
+      ['0:local bash -c echo 3; ls', '1:local echo 3', '1:local ls'],
+      FINISHED,
+    ],
+    [
+      'arithmetic of literals in an unquoted heredoc',
+      'bash <<EOF\necho $((1+2))\nEOF',
+      ['0:local bash', '1:local echo 3'],
+      FINISHED,
+    ],
+    [
+      'arithmetic of an unknown variable in a -c string',
+      'bash -c "echo $((x+2)); ls"',
+      ['0:local bash -c "echo $((x+2)); ls"'],
+      unknownText('"echo $((x+2)); ls"'),
+    ],
+    [
+      "GNU nice's obsolete --N",
+      'nice --10 npm test',
+      ['0:local npm test'],
+      FINISHED,
+    ],
+  ] as const,
+  ([shape, command, calls, result]) =>
+    test(`the walk reaches the program or stops: ${shape}`, () => {
+      const seen: string[] = [];
+      const walked = walkCommands(command, 'bash', '/start', (call: Call) => {
+        seen.push(
+          `${call.depth}:${call.machine} ${call.words.map((word) => word.text).join(' ')}`,
+        );
+        return undefined;
+      });
+      assert.deepEqual(seen, calls);
+      assert.deepEqual(walked, result);
+    }),
+);
 
 void test.each(
   [

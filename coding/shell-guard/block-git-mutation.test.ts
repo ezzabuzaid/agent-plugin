@@ -1246,6 +1246,88 @@ void test.each(
     }),
 );
 
+// #8706: the guard reaches the git that really runs, or refuses the line.
+void test.each(
+  [
+    [
+      'a -c string whose known value holds the subcommand',
+      `sub='reset --hard'; bash -c "git $sub"`,
+    ],
+    ['nice -N', 'nice -5 git reset --hard'],
+    ['nice --adjustment=N', 'nice --adjustment=5 git reset --hard'],
+    ['env --debug', 'env --debug git reset --hard'],
+    ['env --default-signal=SIG', 'env --default-signal=PIPE git reset --hard'],
+    ['an alias defined on the same line', 'alias git=true; git reset --hard'],
+    ['the program docker exec runs', 'docker exec c git reset --hard'],
+    [
+      'an alias whose value ends in a blank, which expands the next word too',
+      "alias sudo='sudo '\nalias g=git\nsudo g reset --hard",
+    ],
+    [
+      'a docker run option that takes no value',
+      'docker run --disable-content-trust img git reset --hard',
+    ],
+    [
+      'a short docker run option that takes no value',
+      'docker run -q img git reset --hard',
+    ],
+    ['xargs -i', 'xargs -i git reset --hard {}'],
+  ] as const,
+  ([shape, command]) =>
+    test(`blocks the git behind ${shape}`, () => {
+      assertBlocked(command, 'reset', GUARD);
+    }),
+);
+
+void test.each(
+  [
+    ['a -c string with an unknown value', 'bash -c "git $x"', UNWALKED],
+    [
+      'an unquoted heredoc to bash with an unknown value',
+      'bash <<EOF\ngit $x\nEOF',
+      UNWALKED,
+    ],
+    [
+      'a wrapper option the guard does not know',
+      'nice --bogus git push',
+      /cannot tell which command this runs/,
+    ],
+    [
+      'an xargs option the guard does not know',
+      'xargs --bogus git reset --hard',
+      /cannot tell which command this runs/,
+    ],
+    [
+      'an ssh option the guard does not know',
+      'ssh -Z h git push',
+      /cannot tell which command this runs/,
+    ],
+  ] as const,
+  ([shape, command, reason]) =>
+    test(`refuses ${shape}`, () => {
+      assertDenied(command, reason);
+    }),
+);
+
+test('allows an alias that names itself, spelled out once', () => {
+  assertAllowed(`alias ls='ls -a'\nls x`);
+});
+
+void test.each(
+  [
+    [
+      'a for loop over literal words, which gives its variable each word',
+      'for p in a b; do bash -c "cd packages/$p && npm test"; done',
+    ],
+    ['arithmetic of literals in a -c string', 'bash -c "echo $((1+2)); ls"'],
+    ["GNU nice's obsolete --N", 'nice --10 npm test'],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows ${shape}`, () => {
+      assertAllowed(command);
+    }),
+);
+
 test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', () => {
   assertDeniedInZsh('npx nx run $p:lint', /zsh/);
   assertDeniedInZsh(
@@ -1771,13 +1853,13 @@ void test.each(
       subcommand: null,
     },
     {
-      name: 'an alias names git, refused',
-      command: 'alias g=git; g reset --hard',
+      name: 'an alias from an earlier line names git, refused',
+      command: 'alias g=git\ng reset --hard',
       subcommand: 'reset',
     },
     {
-      name: 'an alias names git, read-only allowed',
-      command: 'alias g=git; g status',
+      name: 'an alias from an earlier line names git, read-only allowed',
+      command: 'alias g=git\ng status',
       subcommand: null,
     },
     {
