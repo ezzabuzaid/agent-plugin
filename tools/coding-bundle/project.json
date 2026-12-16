@@ -1,7 +1,7 @@
 {
   "name": "coding-bundle",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "coding/bundle/src",
+  "sourceRoot": "tools/coding-bundle/src",
   "projectType": "library",
   "tags": ["scope:tools"]
 }

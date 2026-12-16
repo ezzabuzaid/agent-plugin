@@ -500,7 +500,7 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
 
 // bundle/ is what the plugin ships: it installs from git with no node_modules.
 // The tests above run src/ so that mutation proofs reach the code; these two
-// guard the bundle itself (the same pair as coding/skills/automations; the build is coding/bundle's).
+// guard the bundle itself (the same pair as coding/skills/automations; the build is tools/coding-bundle's).
 const project = new URL('../..', import.meta.url).pathname;
 
 test('the committed bundle is what build.ts makes of the source', async () => {

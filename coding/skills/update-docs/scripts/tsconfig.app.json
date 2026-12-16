@@ -12,7 +12,7 @@
   "exclude": ["src/**/*.test.ts"],
   "references": [
     {
-      "path": "../../../bundle/tsconfig.app.json"
+      "path": "../../../../tools/coding-bundle/tsconfig.app.json"
     }
   ]
 }

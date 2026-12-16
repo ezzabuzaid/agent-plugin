@@ -9,7 +9,6 @@ package-lock.json
 
 # Plugin content (skills, agents, plain-file hooks) that the standard's format check does not cover yet; each project folder under it is allowed back in (#6873).
 coding/*
-!coding/bundle/
 !coding/compile-guard/
 !coding/ezzs-way-of-coding/
 !coding/format-on-write/

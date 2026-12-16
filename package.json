@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "coding/bundle",
     "coding/compile-guard",
     "coding/ezzs-way-of-coding",
     "coding/format-on-write",
@@ -18,6 +17,7 @@
     "hooks/session-ledger",
     "skills/harness-experiment-builder",
     "tools/claude-pool",
+    "tools/coding-bundle",
     "tools/explore-agents-md",
     "tools/google-tasks",
     "tools/models",
