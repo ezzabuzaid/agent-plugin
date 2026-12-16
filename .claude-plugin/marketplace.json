@@ -16,7 +16,7 @@
     },
     {
       "name": "personal",
-      "description": "Ezz's own setup: the ezzs-way-of-coding hook and the skills automations, housekeeping, memory-curator, reminders-curator, session-review, skill-forensics, claude-code-anatomy and codex-anatomy.",
+      "description": "Ezz's own setup: the ezzs-way-of-coding hook, the status-line mod and the skills automations, housekeeping, memory-curator, reminders-curator, session-review, skill-forensics, claude-code-anatomy and codex-anatomy.",
       "source": "./apps/personal",
       "category": "productivity"
     },
