@@ -5,7 +5,10 @@
  * (Command pattern, see cli/) wire itself onto the cac program, then dispatches. Holds no
  * command logic of its own.
  *
- *   node ~/.claude/skills/memory-curator/memory/cli.ts <summary|list|search|issues|export|show|recall> [...]
+ *   node <this skill's folder>/dist/cli.mjs <summary|list|search|issues|export|show|recall> [...]
+ *
+ * dist/cli.mjs is this file with its packages bundled in, made by build.ts; its entry,
+ * launch.ts, finds the native packages first.
  */
 import './startup.ts';
 

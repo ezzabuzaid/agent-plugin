@@ -44,6 +44,7 @@ apps/personal/*
 apps/personal/hooks/*
 !apps/personal/hooks/ezzs-way-of-coding/
 apps/personal/hooks/ezzs-way-of-coding/bundle/
+!apps/personal/hooks/native-deps/
 !apps/personal/mods/
 !apps/personal/skills/
 apps/personal/skills/*

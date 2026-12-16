@@ -16,6 +16,19 @@ It is the Nx project `ezzs-way-of-coding`: edit the source, run
 `npx nx run ezzs-way-of-coding:build` and commit the bundle with it; a test fails while the bundle
 is stale.
 
+## native-deps hook
+
+The skills run from committed bundles, but a bundle cannot carry a package that loads native files
+from its own folder. [`hooks/native-deps/install.ts`](./hooks/native-deps/install.ts) installs
+those packages, pinned by `hooks/native-deps/native/package-lock.json`, into
+`${CLAUDE_PLUGIN_DATA}/native/<lockfile hash>`: at SessionStart, as
+`node "${CLAUDE_PLUGIN_ROOT}/hooks/native-deps/install.ts" start "${CLAUDE_PLUGIN_DATA}"`, it starts
+the install in a detached process and returns at once; a skill runs it as `install.ts ensure`,
+which waits for that install, or installs the set when none ran, and prints the set's folder. The
+data folder outlives plugin versions, so a set installs once per lockfile, and an install removes
+the sets unused for a week. `memory-curator` loads onnxruntime-node, sharp and
+`@zukhruf/sqlite-open` from it. It imports only Node built-ins and runs as source.
+
 ## status-line mod
 
 [`mods/hooks/register.ts`](./mods/hooks/register.ts) draws the status line under the prompt,

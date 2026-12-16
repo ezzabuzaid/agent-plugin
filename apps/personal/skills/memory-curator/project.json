@@ -4,6 +4,7 @@
   "sourceRoot": "apps/personal/skills/memory-curator",
   "projectType": "application",
   "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle", "native-deps"],
   "targets": {
     "eval-print": {
       "executor": "nx:run-commands",

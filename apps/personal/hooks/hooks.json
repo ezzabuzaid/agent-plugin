@@ -1,5 +1,5 @@
 {
-  "description": "Ezz's coding reminders and guards: hooks/ezzs-way-of-coding/bundle/hook.mjs runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop.",
+  "description": "Ezz's coding reminders and guards: hooks/ezzs-way-of-coding/bundle/hook.mjs runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop. hooks/native-deps/install.ts runs at SessionStart: when the native packages that the skill bundles leave out (native/package-lock.json) are not yet in ${CLAUDE_PLUGIN_DATA}/native/<lockfile hash>, it starts their install there in a detached process and returns at once.",
   "hooks": {
     "Setup": [
       {
@@ -21,6 +21,16 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/ezzs-way-of-coding/bundle/hook.mjs\" \"$CLAUDE_CODE_ENTRYPOINT\"",
             "statusMessage": "Checking Ezz's coding reminders"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/native-deps/install.ts\" start \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 10,
+            "statusMessage": "Checking the native packages"
           }
         ]
       }

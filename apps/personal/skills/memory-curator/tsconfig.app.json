@@ -6,6 +6,11 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["memory/**/*.ts", "scripts/**/*.ts", "eval/**/*.ts"],
-  "exclude": ["**/*.test.ts"]
+  "include": ["build.ts", "memory/**/*.ts", "scripts/**/*.ts", "eval/**/*.ts"],
+  "exclude": ["**/*.test.ts"],
+  "references": [
+    {
+      "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    }
+  ]
 }

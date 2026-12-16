@@ -2,7 +2,7 @@
 
 ## Reading the corpus (the only entry point)
 
-`~/.claude/skills/memory-curator/memory/cli.ts` (run via `node`, no build, works from any cwd — the CLI and its deps are bundled with this skill: `npm install --prefix ~/.agents/skills/memory-curator` installs them in its own `node_modules`). Relevant commands:
+`<this skill's folder>/dist/cli.mjs` (run via `node`, works from any cwd; SKILL.md names the folder as `${CLAUDE_SKILL_DIR}` and passes the plugin's data folder as `CLAUDE_PLUGIN_DATA`). It is `memory/cli.ts` with its packages bundled in, made by `build.ts` from the entry `memory/launch.ts`. The packages that load native files (`onnxruntime-node`, `sharp`, `@zukhruf/sqlite-open`) stay out of it: the personal plugin's `hooks/native-deps` installs them, pinned by its `native/package-lock.json`, into `$CLAUDE_PLUGIN_DATA/native/<lockfile hash>` at session start, and the bundle loads them from there (waiting for a running install, or installing the set itself when none ran). Without `CLAUDE_PLUGIN_DATA` it resolves them from the `node_modules` beside the skill, as in the checkout. Relevant commands:
 
 | Command               | Use                                                                                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ Each memory is one `<type>_<slug>.md` under `~/.claude/projects/<encoded>/memory
 Prune with the helper. It deletes the file, removes its link from every `MEMORY*.md` index in the folder (a line that linked only that memory goes; a line that links others keeps them), and prints each edited index line and each `[[wikilink]]` to it that now dangles in the folder's other memories:
 
 ```
-node ~/.claude/skills/memory-curator/scripts/prune-memory.ts <abs-path-to-memory.md>
+node <this skill's folder>/scripts/prune-memory.ts <abs-path-to-memory.md>
 ```
 
 Never hand-edit an index for deletions (you'll desync it). Repoint each dangling `[[wikilink]]` the helper prints: to the canonical's slug when it is in the same folder, else to a plain-text pointer `<slug> (<project> memory)`, because a `[[wikilink]]` resolves only in its own folder. The helper refuses to prune an index file itself.

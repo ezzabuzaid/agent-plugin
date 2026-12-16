@@ -48,6 +48,11 @@ await preCommit([
     ],
   }),
   new Codegen({
+    when: ['memory-curator'],
+    run: ['memory-curator:build'],
+    stage: ['apps/personal/skills/memory-curator/dist/**'],
+  }),
+  new Codegen({
     when: ['optimize'],
     run: ['optimize:build'],
     stage: ['apps/coding/skills/optimize/scripts/dist/**'],
