@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { TemporaryFiles } from '@zukhruf/fs';
+
 const script = fileURLToPath(new URL('./surface.mjs', import.meta.url));
 
-async function surface(dir, args = [], { docs = join(dir, 'all.json') } = {}) {
+async function surface(
+  signal,
+  dir,
+  args = [],
+  { docs = join(dir, 'all.json') } = {},
+) {
   const child = spawn(
     process.execPath,
     [
@@ -25,7 +31,7 @@ async function surface(dir, args = [], { docs = join(dir, 'all.json') } = {}) {
       join(dir, 'catalog'),
       ...args,
     ],
-    { env: { PATH: process.env.PATH }, signal: AbortSignal.timeout(60_000), killSignal: 'SIGKILL' },
+    { env: { PATH: process.env.PATH }, signal, killSignal: 'SIGKILL' },
   );
   let stdout = '';
   let stderr = '';
@@ -39,11 +45,23 @@ const writeJson = (path, value) => writeFile(path, JSON.stringify(value));
 
 async function writeEntry(dir, id, entry) {
   await mkdir(join(dir, 'catalog'), { recursive: true });
-  await writeFile(join(dir, 'catalog', `${id}.mjs`), `export default ${JSON.stringify(entry)};\n`);
+  await writeFile(
+    join(dir, 'catalog', `${id}.mjs`),
+    `export default ${JSON.stringify(entry)};\n`,
+  );
 }
 
 const utilDocs = (...methods) => ({
-  modules: [{ textRaw: 'Util', name: 'util', type: 'module', source: 'doc/api/util.md', stability: 2, methods }],
+  modules: [
+    {
+      textRaw: 'Util',
+      name: 'util',
+      type: 'module',
+      source: 'doc/api/util.md',
+      stability: 2,
+      methods,
+    },
+  ],
 });
 
 // Captured from https://nodejs.org/docs/v26.13.0/api/all.json, without `desc`,
@@ -55,72 +73,102 @@ const styleText = {
   meta: {
     added: ['v21.7.0', 'v20.12.0'],
     changes: [
-      { version: 'v26.1.0', description: 'Add support for hexadecimal colors.' },
-      { version: ['v24.2.0', 'v22.17.0'], description: "Added the `'none'` format as a non-op format." },
-      { version: ['v23.5.0', 'v22.13.0'], description: 'styleText is now stable.' },
+      {
+        version: 'v26.1.0',
+        description: 'Add support for hexadecimal colors.',
+      },
+      {
+        version: ['v24.2.0', 'v22.17.0'],
+        description: "Added the `'none'` format as a non-op format.",
+      },
+      {
+        version: ['v23.5.0', 'v22.13.0'],
+        description: 'styleText is now stable.',
+      },
     ],
   },
 };
 
-test('a build on a Node that is not the LTS exits 2 and leaves the snapshot as it was', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('a build on a Node that is not the LTS exits 2 and leaves the snapshot as it was', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
-  await surface(dir.path, ['--write']);
+  await surface(t.signal, dir.path, ['--write']);
   const before = await readFile(join(dir.path, 'surface.json'), 'utf8');
   await writeJson(join(dir.path, 'index.json'), [
     { version: 'v0.0.1', lts: 'Elsewhere' },
     { version: process.version, lts: false },
   ]);
 
-  const { status, stderr, json } = await surface(dir.path, ['--write']);
+  const { status, stderr, json } = await surface(t.signal, dir.path, [
+    '--write',
+  ]);
 
   assert.equal(status, 2);
-  assert.ok(stderr.includes(`the LTS is v0.0.1 but this is Node ${process.version}`), stderr);
+  assert.ok(
+    stderr.includes(`the LTS is v0.0.1 but this is Node ${process.version}`),
+    stderr,
+  );
   assert.equal(json, null);
   assert.equal(await readFile(join(dir.path, 'surface.json'), 'utf8'), before);
 });
 
-test('docs that answer an HTTP error exit 2 naming the URL and write no snapshot', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
-  const server = createServer((request, response) => response.writeHead(404).end());
+test('docs that answer an HTTP error exit 2 naming the URL and write no snapshot', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
+  const server = createServer((_request, response) =>
+    response.writeHead(404).end(),
+  );
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {
-    const docs = `http://127.0.0.1:${server.address().port}/docs/${process.version}/api/all.json`;
+    const docs = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/docs/${process.version}/api/all.json`;
 
-    const { status, stderr } = await surface(dir.path, ['--write'], { docs });
+    const { status, stderr } = await surface(t.signal, dir.path, ['--write'], {
+      docs,
+    });
 
     assert.equal(status, 2);
     assert.ok(stderr.includes(`${docs} answered 404`), stderr);
-    await assert.rejects(readFile(join(dir.path, 'surface.json')), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(dir.path, 'surface.json')), {
+      code: 'ENOENT',
+    });
   } finally {
     server.close();
   }
 });
 
-test('a catalog api the surface does not have is reported as dangling and counts as drift', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('a catalog api the surface does not have is reported as dangling and counts as drift', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
-  await surface(dir.path, ['--write']);
+  await surface(t.signal, dir.path, ['--write']);
   await writeEntry(dir.path, 'style-text', {
     apis: ['util:util.styleText', 'util:util.colorize'],
     reviewedAt: process.version,
   });
 
-  const { status, json } = await surface(dir.path);
+  const { status, json } = await surface(t.signal, dir.path);
 
   assert.equal(status, 1);
-  assert.deepEqual(json.dangling, [{ entry: 'style-text', api: 'util:util.colorize' }]);
+  assert.deepEqual(json.dangling, [
+    { entry: 'style-text', api: 'util:util.colorize' },
+  ]);
   assert.deepEqual(json.new, []);
 });
 
-test('only doc changes that reached the LTS line after the entry was reviewed are listed for re-review', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
+test('only doc changes that reached the LTS line after the entry was reviewed are listed for re-review', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
   const major = Number(process.version.slice(1).split('.')[0]);
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(
     join(dir.path, 'all.json'),
     utilDocs({
@@ -129,24 +177,38 @@ test('only doc changes that reached the LTS line after the entry was reviewed ar
         added: ['v20.12.0'],
         changes: [
           { version: `v${major}.2.0`, description: 'after review, this line' },
-          { version: [`v${major}.3.0`, `v${major - 2}.20.0`], description: 'after review, backported' },
+          {
+            version: [`v${major}.3.0`, `v${major - 2}.20.0`],
+            description: 'after review, backported',
+          },
           { version: `v${major}.1.0`, description: 'in the reviewed release' },
           { version: `v${major}.0.0`, description: 'before review, this line' },
-          { version: [`v${major - 2}.10.0`, `v${major - 4}.30.0`], description: 'older majors only' },
+          {
+            version: [`v${major - 2}.10.0`, `v${major - 4}.30.0`],
+            description: 'older majors only',
+          },
           { version: `v${major + 1}.0.0`, description: 'newer major only' },
         ],
       },
     }),
   );
-  await surface(dir.path, ['--write']);
-  await writeEntry(dir.path, 'reviewed-this-line', { apis: ['util:util.styleText'], reviewedAt: `v${major}.1.0` });
-  await writeEntry(dir.path, 'reviewed-last-line', { apis: ['util:util.styleText'], reviewedAt: `v${major - 1}.5.0` });
+  await surface(t.signal, dir.path, ['--write']);
+  await writeEntry(dir.path, 'reviewed-this-line', {
+    apis: ['util:util.styleText'],
+    reviewedAt: `v${major}.1.0`,
+  });
+  await writeEntry(dir.path, 'reviewed-last-line', {
+    apis: ['util:util.styleText'],
+    reviewedAt: `v${major - 1}.5.0`,
+  });
 
-  const { status, json } = await surface(dir.path);
+  const { status, json } = await surface(t.signal, dir.path);
 
   assert.equal(status, 1);
   const listed = (entry) =>
-    json.changedSinceReview.filter((item) => item.entry === entry).map(({ version, change }) => [version, change]);
+    json.changedSinceReview
+      .filter((item) => item.entry === entry)
+      .map(({ version, change }) => [version, change]);
   assert.deepEqual(listed('reviewed-this-line'), [
     [`v${major}.2.0`, 'after review, this line'],
     [`v${major}.3.0`, 'after review, backported'],
@@ -160,48 +222,65 @@ test('only doc changes that reached the LTS line after the entry was reviewed ar
   ]);
 });
 
-test('docs that add one API over the snapshot report exactly that API as new', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('docs that add one API over the snapshot report exactly that API as new', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
-  await surface(dir.path, ['--write']);
+  await surface(t.signal, dir.path, ['--write']);
   await writeJson(
     join(dir.path, 'all.json'),
-    utilDocs(styleText, { textRaw: '`util.parseArgs([config])`', type: 'method', name: 'parseArgs' }),
+    utilDocs(styleText, {
+      textRaw: '`util.parseArgs([config])`',
+      type: 'method',
+      name: 'parseArgs',
+    }),
   );
 
-  const { status, json } = await surface(dir.path);
+  const { status, json } = await surface(t.signal, dir.path);
 
   assert.equal(status, 1);
   assert.deepEqual(json.new, ['util:util.parseArgs']);
   assert.deepEqual(json.removed, []);
 });
 
-test('docs that drop an API the snapshot has report exactly that API as removed', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('docs that drop an API the snapshot has report exactly that API as removed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(
     join(dir.path, 'all.json'),
-    utilDocs(styleText, { textRaw: '`util.parseArgs([config])`', type: 'method', name: 'parseArgs' }),
+    utilDocs(styleText, {
+      textRaw: '`util.parseArgs([config])`',
+      type: 'method',
+      name: 'parseArgs',
+    }),
   );
-  await surface(dir.path, ['--write']);
+  await surface(t.signal, dir.path, ['--write']);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
 
-  const { status, json } = await surface(dir.path);
+  const { status, json } = await surface(t.signal, dir.path);
 
   assert.equal(status, 1);
   assert.deepEqual(json.removed, ['util:util.parseArgs']);
   assert.deepEqual(json.new, []);
 });
 
-test('a build that matches the snapshot and the catalog exits 0 with nothing to review', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('a build that matches the snapshot and the catalog exits 0 with nothing to review', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
-  await writeEntry(dir.path, 'style-text', { apis: ['util:util.styleText'], reviewedAt: process.version });
-  await surface(dir.path, ['--write']);
+  await writeEntry(dir.path, 'style-text', {
+    apis: ['util:util.styleText'],
+    reviewedAt: process.version,
+  });
+  await surface(t.signal, dir.path, ['--write']);
 
-  const { status, json } = await surface(dir.path);
+  const { status, json } = await surface(t.signal, dir.path);
 
   assert.equal(status, 0);
   assert.deepEqual(json, {
@@ -214,24 +293,40 @@ test('a build that matches the snapshot and the catalog exits 0 with nothing to 
   });
 });
 
-test('--check compares only the LTS with the snapshot and never reads the docs', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('--check compares only the LTS with the snapshot and never reads the docs', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   await writeJson(join(dir.path, 'all.json'), utilDocs(styleText));
-  await surface(dir.path, ['--write']);
+  await surface(t.signal, dir.path, ['--write']);
   const missingDocs = join(dir.path, 'missing-all.json');
 
-  const current = await surface(dir.path, ['--check'], { docs: missingDocs });
-  await writeJson(join(dir.path, 'index.json'), [{ version: 'v999.0.0', lts: 'Future' }]);
-  const behind = await surface(dir.path, ['--check'], { docs: missingDocs });
+  const current = await surface(t.signal, dir.path, ['--check'], {
+    docs: missingDocs,
+  });
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: 'v999.0.0', lts: 'Future' },
+  ]);
+  const behind = await surface(t.signal, dir.path, ['--check'], {
+    docs: missingDocs,
+  });
 
-  assert.deepEqual([current.status, current.json], [0, { lts: process.version, snapshot: process.version }]);
-  assert.deepEqual([behind.status, behind.json], [1, { lts: 'v999.0.0', snapshot: process.version }]);
+  assert.deepEqual(
+    [current.status, current.json],
+    [0, { lts: process.version, snapshot: process.version }],
+  );
+  assert.deepEqual(
+    [behind.status, behind.json],
+    [1, { lts: 'v999.0.0', snapshot: process.version }],
+  );
 });
 
-test('--write records every documented kind and the running Node, one api per line in id order', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'surface-'));
-  await writeJson(join(dir.path, 'index.json'), [{ version: process.version, lts: 'Fixture' }]);
+test('--write records every documented kind and the running Node, one api per line in id order', async (t) => {
+  await using dir = await new TemporaryFiles().directory('surface-');
+  await writeJson(join(dir.path, 'index.json'), [
+    { version: process.version, lts: 'Fixture' },
+  ]);
   const bufferWarning =
     'Calling this constructor emits a deprecation warning when run from code outside the `node_modules` directory.';
   await writeJson(join(dir.path, 'all.json'), {
@@ -259,7 +354,8 @@ test('--write records every documented kind and the running Node, one api per li
             type: 'class',
             classMethods: [
               {
-                textRaw: 'Static method: `Buffer.alloc(size[, fill[, encoding]])`',
+                textRaw:
+                  'Static method: `Buffer.alloc(size[, fill[, encoding]])`',
                 name: 'alloc',
                 type: 'classMethod',
                 meta: { added: ['v5.10.0'], changes: [] },
@@ -270,7 +366,10 @@ test('--write records every documented kind and the running Node, one api per li
                 textRaw: '`new Buffer(array)`',
                 name: 'Buffer',
                 type: 'ctor',
-                meta: { changes: [{ version: 'v10.0.0', description: bufferWarning }], deprecated: ['v6.0.0'] },
+                meta: {
+                  changes: [{ version: 'v10.0.0', description: bufferWarning }],
+                  deprecated: ['v6.0.0'],
+                },
                 stability: 0,
                 stabilityText: 'Deprecated: Use `Buffer.from(array)` instead.',
               },
@@ -282,15 +381,27 @@ test('--write records every documented kind and the running Node, one api per li
                   added: ['v3.0.0'],
                   changes: [
                     { version: 'v10.0.0', description: bufferWarning },
-                    { version: 'v6.0.0', description: 'The `byteOffset` and `length` parameters are supported now.' },
+                    {
+                      version: 'v6.0.0',
+                      description:
+                        'The `byteOffset` and `length` parameters are supported now.',
+                    },
                   ],
                   deprecated: ['v6.0.0'],
                 },
                 stability: 0,
-                stabilityText: 'Deprecated: Use `Buffer.from(arrayBuffer[, byteOffset[, length]])` instead.',
+                stabilityText:
+                  'Deprecated: Use `Buffer.from(arrayBuffer[, byteOffset[, length]])` instead.',
               },
             ],
-            events: [{ textRaw: "Event: `'close'`", name: 'close', type: 'event', meta: { added: ['v0.7.7'], changes: [] } }],
+            events: [
+              {
+                textRaw: "Event: `'close'`",
+                name: 'close',
+                type: 'event',
+                meta: { added: ['v0.7.7'], changes: [] },
+              },
+            ],
           },
         ],
       },
@@ -349,7 +460,11 @@ test('--write records every documented kind and the running Node, one api per li
                 meta: {
                   added: ['v20.6.0'],
                   changes: [
-                    { version: ['v24.10.0', 'v22.21.0'], description: 'The `--env-file` flag is no longer experimental.' },
+                    {
+                      version: ['v24.10.0', 'v22.21.0'],
+                      description:
+                        'The `--env-file` flag is no longer experimental.',
+                    },
                   ],
                 },
               },
@@ -390,14 +505,22 @@ test('--write records every documented kind and the running Node, one api per li
             textRaw: '`fetch`',
             name: '`fetch`',
             type: 'misc',
-            meta: { added: ['v17.5.0', 'v16.15.0'], changes: [{ version: ['v21.0.0'], description: 'No longer experimental.' }] },
+            meta: {
+              added: ['v17.5.0', 'v16.15.0'],
+              changes: [
+                {
+                  version: ['v21.0.0'],
+                  description: 'No longer experimental.',
+                },
+              ],
+            },
           },
         ],
       },
     ],
   });
 
-  const { status } = await surface(dir.path, ['--write']);
+  const { status } = await surface(t.signal, dir.path, ['--write']);
   const text = await readFile(join(dir.path, 'surface.json'), 'utf8');
   const snapshot = JSON.parse(text);
 
@@ -410,7 +533,10 @@ test('--write records every documented kind and the running Node, one api per li
     stability: 2,
     changes: [
       { v: ['v26.1.0'], d: 'Add support for hexadecimal colors.' },
-      { v: ['v24.2.0', 'v22.17.0'], d: "Added the `'none'` format as a non-op format." },
+      {
+        v: ['v24.2.0', 'v22.17.0'],
+        d: "Added the `'none'` format as a non-op format.",
+      },
       { v: ['v23.5.0', 'v22.13.0'], d: 'styleText is now stable.' },
     ],
   });
@@ -424,10 +550,17 @@ test('--write records every documented kind and the running Node, one api per li
     ],
     changes: [
       { v: ['v10.0.0'], d: bufferWarning },
-      { v: ['v6.0.0'], d: 'The `byteOffset` and `length` parameters are supported now.' },
+      {
+        v: ['v6.0.0'],
+        d: 'The `byteOffset` and `length` parameters are supported now.',
+      },
     ],
   });
-  assert.deepEqual(snapshot.apis['buffer:Buffer.alloc'], { kind: 'classMethod', since: 'v5.10.0', stability: 2 });
+  assert.deepEqual(snapshot.apis['buffer:Buffer.alloc'], {
+    kind: 'classMethod',
+    since: 'v5.10.0',
+    stability: 2,
+  });
   assert.deepEqual(snapshot.apis['crypto:certificate.verifySpkac'], {
     kind: 'method',
     since: 'v0.11.8',
@@ -438,10 +571,23 @@ test('--write records every documented kind and the running Node, one api per li
     kind: 'flag',
     since: 'v20.6.0',
     stability: 2,
-    changes: [{ v: ['v24.10.0', 'v22.21.0'], d: 'The `--env-file` flag is no longer experimental.' }],
+    changes: [
+      {
+        v: ['v24.10.0', 'v22.21.0'],
+        d: 'The `--env-file` flag is no longer experimental.',
+      },
+    ],
   });
-  assert.deepEqual(snapshot.apis['cli:--require'], { kind: 'flag', since: 'v1.6.0', stability: 2 });
-  assert.deepEqual(snapshot.apis['cli:NODE_USE_ENV_PROXY'], { kind: 'env', since: 'v22.21.0', stability: 1.1 });
+  assert.deepEqual(snapshot.apis['cli:--require'], {
+    kind: 'flag',
+    since: 'v1.6.0',
+    stability: 2,
+  });
+  assert.deepEqual(snapshot.apis['cli:NODE_USE_ENV_PROXY'], {
+    kind: 'env',
+    since: 'v22.21.0',
+    stability: 1.1,
+  });
   assert.deepEqual(snapshot.apis['globals:fetch'], {
     kind: 'global',
     since: 'v16.15.0',
@@ -468,14 +614,20 @@ test('--write records every documented kind and the running Node, one api per li
     'regexp-v-flag',
     'import-attributes',
   ]) {
-    assert.deepEqual(snapshot.apis[`js:syntax:${name}`], { kind: 'syntax' }, name);
+    assert.deepEqual(
+      snapshot.apis[`js:syntax:${name}`],
+      { kind: 'syntax' },
+      name,
+    );
   }
   assert.deepEqual(
     Object.keys(snapshot.apis).filter((id) => id.startsWith('buffer:')),
     ['buffer:Buffer', 'buffer:Buffer.alloc', 'buffer:new Buffer'],
   );
   assert.deepEqual(
-    Object.keys(snapshot.apis).filter((id) => id.includes('[') && !id.includes('[Symbol.')),
+    Object.keys(snapshot.apis).filter(
+      (id) => id.includes('[') && !id.includes('[Symbol.'),
+    ),
     [],
   );
   assert.deepEqual(
@@ -483,7 +635,9 @@ test('--write records every documented kind and the running Node, one api per li
     [],
   );
   const apiLines = text.split('\n').filter((line) => line.startsWith('    "'));
-  const lineIds = apiLines.map((line) => JSON.parse(line.slice(0, line.indexOf('": {') + 1).trim()));
+  const lineIds = apiLines.map((line) =>
+    JSON.parse(line.slice(0, line.indexOf('": {') + 1).trim()),
+  );
   assert.deepEqual(lineIds, Object.keys(snapshot.apis));
   assert.deepEqual(lineIds, lineIds.toSorted());
 });

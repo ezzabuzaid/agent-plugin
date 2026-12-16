@@ -36,13 +36,21 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { parseSpec, readCatalog } from './catalog.mjs';
 
 const skill = fileURLToPath(new URL('..', import.meta.url));
 const KINDS = ['idiom', 'dependency', 'api'];
 const STATES = ['on', 'unmeasured', 'failed', 'off'];
 
-const kindOf = (item) => KINDS.find((kind) => kind in item);
+function kindOf(item) {
+  const kind = KINDS.find((name) => name in item);
+  if (kind === undefined)
+    throw new Error(
+      `${JSON.stringify(item)} names none of ${KINDS.join(', ')}`,
+    );
+  return kind;
+}
 
 // The subject a finding or a lint row is about, as one comparable key.
 const keyOf = (entry, item) => {
@@ -50,6 +58,7 @@ const keyOf = (entry, item) => {
   return kind === 'api' ? `api ${item.api}` : `${entry} ${kind} ${item[kind]}`;
 };
 
+/** @returns {'covered' | 'skillKeeps' | 'unmeasured' | 'noRule' | 'judged'} */
 function groupOf(kind, rules) {
   const states = new Set(rules.map(({ state }) => state));
   if (states.has('on')) return 'covered';
@@ -61,22 +70,30 @@ function groupOf(kind, rules) {
 function refuseUnknown(finding, entries, surface) {
   const where = `finding ${JSON.stringify(finding)}`;
   const kinds = KINDS.filter((kind) => kind in finding);
-  if (kinds.length !== 1) throw new Error(`${where} names ${kinds.length} of ${KINDS.join(', ')}`);
-  if (typeof finding.file !== 'string' || !Number.isInteger(finding.line)) throw new Error(`${where} has no file and line`);
-  const [kind] = kinds;
+  const [kind, ...more] = kinds;
+  if (kind === undefined || more.length > 0)
+    throw new Error(`${where} names ${kinds.length} of ${KINDS.join(', ')}`);
+  if (typeof finding.file !== 'string' || !Number.isInteger(finding.line))
+    throw new Error(`${where} has no file and line`);
   if (kind === 'api') {
     if (![0, 3].includes(surface.apis[finding.api]?.stability)) {
-      throw new Error(`${where}: ${finding.api} is not an API the surface marks deprecated or legacy`);
+      throw new Error(
+        `${where}: ${finding.api} is not an API the surface marks deprecated or legacy`,
+      );
     }
     return;
   }
   const entry = entries.get(finding.entry);
-  if (!entry) throw new Error(`${where}: the catalog has no entry ${finding.entry}`);
+  if (!entry)
+    throw new Error(`${where}: the catalog has no entry ${finding.entry}`);
   const known =
     kind === 'idiom'
       ? Object.keys(entry.idioms ?? {}).filter((key) => !key.includes(': '))
       : Object.keys(entry.replaces ?? {}).map((spec) => parseSpec(spec)?.name);
-  if (!known.includes(finding[kind])) throw new Error(`${where}: entry ${finding.entry} has no ${kind} ${finding[kind]}`);
+  if (!known.includes(finding[kind]))
+    throw new Error(
+      `${where}: entry ${finding.entry} has no ${kind} ${finding[kind]}`,
+    );
 }
 
 async function main() {
@@ -87,9 +104,12 @@ async function main() {
       surface: { type: 'string', default: join(skill, 'surface.json') },
     },
   });
-  if (positionals.length !== 1) throw new Error('usage: rules.mjs <findings.json>');
-  const findings = JSON.parse(await readFile(positionals[0], 'utf8'));
-  if (!Array.isArray(findings)) throw new Error(`${positionals[0]} is not an array of findings`);
+  const [path, ...extra] = positionals;
+  if (path === undefined || extra.length > 0)
+    throw new Error('usage: rules.mjs <findings.json>');
+  const findings = JSON.parse(await readFile(path, 'utf8'));
+  if (!Array.isArray(findings))
+    throw new Error(`${path} is not an array of findings`);
   const surface = JSON.parse(await readFile(values.surface, 'utf8'));
   const catalog = await readCatalog(values.catalog);
   const entries = new Map(catalog.map(({ id, entry }) => [id, entry]));
@@ -99,13 +119,29 @@ async function main() {
     catalog.flatMap(({ id, entry }) =>
       Object.values(entry.lint ?? {}).map((row) => {
         const state = STATES.find((name) => name in row);
-        return { key: keyOf(id, row), rule: { plugin: row.plugin, rule: row.rule, state, says: row[state] } };
+        if (state === undefined)
+          throw new Error(
+            `catalog entry ${id}: lint row ${row.rule} has none of ${STATES.join(', ')}`,
+          );
+        return {
+          key: keyOf(id, row),
+          rule: { plugin: row.plugin, rule: row.rule, state, says: row[state] },
+        };
       }),
     ),
     ({ key }) => key,
   );
-  const groups = { covered: [], unmeasured: [], noRule: [], judged: [], skillKeeps: [] };
-  for (const [key, sites] of Map.groupBy(findings, (finding) => keyOf(finding.entry, finding))) {
+  /** @type {Record<ReturnType<typeof groupOf>, object[]>} */
+  const groups = {
+    covered: [],
+    unmeasured: [],
+    noRule: [],
+    judged: [],
+    skillKeeps: [],
+  };
+  for (const [key, sites] of Map.groupBy(findings, (finding) =>
+    keyOf(finding.entry, finding),
+  )) {
     const [first] = sites;
     const kind = kindOf(first);
     const rules = (rulesBySubject.get(key) ?? []).map(({ rule }) => rule);

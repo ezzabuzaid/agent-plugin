@@ -46,24 +46,59 @@ import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
 import { readCatalog } from './catalog.mjs';
 
 const skill = fileURLToPath(new URL('..', import.meta.url));
 
-const API_TYPES = new Set(['class', 'ctor', 'method', 'classMethod', 'property', 'global']);
-const CHILDREN = ['miscs', 'modules', 'classes', 'methods', 'classMethods', 'properties', 'globals', 'signatures'];
+const API_TYPES = new Set([
+  'class',
+  'ctor',
+  'method',
+  'classMethod',
+  'property',
+  'global',
+]);
+const CHILDREN = [
+  'miscs',
+  'modules',
+  'classes',
+  'methods',
+  'classMethods',
+  'properties',
+  'globals',
+  'signatures',
+];
 const ROOTS = ['modules', 'miscs', 'globals', 'classes', 'methods'];
 const VERSION = /^v\d+\.\d+\.\d+$/;
-const NOT_MEMBERS = new Set(['length', 'name', 'prototype', 'caller', 'arguments', 'constructor']);
-const AsyncFunction = (async () => {}).constructor;
+/** @type {Set<string | symbol>} */
+const NOT_MEMBERS = new Set([
+  'length',
+  'name',
+  'prototype',
+  'caller',
+  'arguments',
+  'constructor',
+]);
+const AsyncFunction = /** @type {FunctionConstructor} */ (
+  (async () => {}).constructor
+);
+/** @type {[string, () => unknown][]} */
 const SYNTAX = [
-  ['class-extends', () => new Function('class Parent {} class Child extends Parent {}')],
+  [
+    'class-extends',
+    () => new Function('class Parent {} class Child extends Parent {}'),
+  ],
   ['using', () => new Function('{ using resource = null; }')],
   ['await-using', () => new AsyncFunction('{ await using resource = null; }')],
   ['regexp-modifiers', () => new RegExp('(?i:a)')],
   ['regexp-duplicate-named-groups', () => new RegExp('(?<a>x)|(?<a>y)')],
   ['regexp-v-flag', () => new RegExp('[\\p{L}--[a-z]]', 'v')],
-  ['import-attributes', () => new Function("return import('./data.json', { with: { type: 'json' } })")],
+  [
+    'import-attributes',
+    () =>
+      new Function("return import('./data.json', { with: { type: 'json' } })"),
+  ],
 ];
 
 async function load(source) {
@@ -91,16 +126,21 @@ function compare(a, b) {
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 }
 
-const versions = (value) => [value ?? []].flat().filter((version) => VERSION.test(version));
+const versions = (value) =>
+  [value ?? []].flat().filter((version) => VERSION.test(version));
 
 // The release of the LTS line that first carried a change. The docs list at
 // most one version per major for a change. A change listed only for older
 // majors was already in this major's first release; one listed only for newer
 // majors has not reached this line.
 function landedIn(changeVersions, major) {
-  const sameMajor = changeVersions.find((version) => parts(version)[0] === major);
+  const sameMajor = changeVersions.find(
+    (version) => parts(version)[0] === major,
+  );
   if (sameMajor) return sameMajor;
-  return changeVersions.some((version) => parts(version)[0] < major) ? `v${major}.0.0` : null;
+  return changeVersions.some((version) => parts(version)[0] < major)
+    ? `v${major}.0.0`
+    : null;
 }
 
 function flagName(raw) {
@@ -111,13 +151,25 @@ function flagName(raw) {
 function describe(node, doc) {
   const raw = (node.textRaw ?? '').replaceAll('`', '');
   if (API_TYPES.has(node.type)) {
-    return { kind: node.type, name: raw.replace(/^(Class|Static method):\s*/, '').replace(/\(.*$/s, '').trim() };
+    return {
+      kind: node.type,
+      name: raw
+        .replace(/^(Class|Static method):\s*/, '')
+        .replace(/\(.*$/s, '')
+        .trim(),
+    };
   }
-  if (doc === 'cli' && node.type === 'module' && raw.startsWith('-')) return { kind: 'flag', name: flagName(raw) };
-  if (doc === 'cli' && node.type === 'module' && /^[A-Z_][A-Z0-9_]*(=|$)/.test(raw)) {
+  if (doc === 'cli' && node.type === 'module' && raw.startsWith('-'))
+    return { kind: 'flag', name: flagName(raw) };
+  if (
+    doc === 'cli' &&
+    node.type === 'module' &&
+    /^[A-Z_][A-Z0-9_]*(=|$)/.test(raw)
+  ) {
     return { kind: 'env', name: raw.split('=')[0] };
   }
-  if (doc === 'globals' && node.type === 'misc' && /^[\w$]+$/.test(raw)) return { kind: 'global', name: raw };
+  if (doc === 'globals' && node.type === 'misc' && /^[\w$]+$/.test(raw))
+    return { kind: 'global', name: raw };
   return null;
 }
 
@@ -125,33 +177,54 @@ function documentedSurface(docs) {
   const apis = new Map();
   const visit = (node, inheritedDoc, inherited) => {
     const doc = node.source ? basename(node.source, '.md') : inheritedDoc;
-    const level = node.stability === undefined ? inherited : { stability: node.stability, text: node.stabilityText };
+    const level =
+      node.stability === undefined
+        ? inherited
+        : { stability: node.stability, text: node.stabilityText };
     const described = describe(node, doc);
-    if (described) record(apis, `${doc}:${described.name}`, described.kind, node.meta ?? {}, level);
-    for (const key of CHILDREN) for (const child of node[key] ?? []) visit(child, doc, level);
+    if (described)
+      record(
+        apis,
+        `${doc}:${described.name}`,
+        described.kind,
+        node.meta ?? {},
+        level,
+      );
+    for (const key of CHILDREN)
+      for (const child of node[key] ?? []) visit(child, doc, level);
   };
-  for (const key of ROOTS) for (const node of docs[key] ?? []) visit(node, null, undefined);
+  for (const key of ROOTS)
+    for (const node of docs[key] ?? []) visit(node, null, undefined);
   return apis;
 }
 
 function record(apis, id, kind, meta, level) {
-  const entry = apis.get(id) ?? { kind, added: new Set(), changes: new Map(), guidance: new Set() };
+  const entry = apis.get(id) ?? {
+    kind,
+    added: new Set(),
+    changes: new Map(),
+    guidance: new Set(),
+  };
   for (const version of versions(meta.added)) entry.added.add(version);
   for (const change of meta.changes ?? []) {
     const changeVersions = versions(change.version);
     if (changeVersions.length > 0) {
-      entry.changes.set(JSON.stringify([changeVersions, change.description]), { v: changeVersions, d: change.description });
+      entry.changes.set(JSON.stringify([changeVersions, change.description]), {
+        v: changeVersions,
+        d: change.description,
+      });
     }
   }
   if (level) {
     entry.stability ??= level.stability;
-    if (level.stability === 0 || level.stability === 3) entry.guidance.add(level.text);
+    if (level.stability === 0 || level.stability === 3)
+      entry.guidance.add(level.text);
   }
   apis.set(id, entry);
 }
 
 function serializable(entry) {
-  const since = [...entry.added].sort(compare)[0];
+  const since = [...entry.added].toSorted(compare)[0];
   const changes = [...entry.changes.values()];
   return {
     kind: entry.kind,
@@ -179,11 +252,21 @@ async function runtimeSurface() {
   const members = (owner, path, depth) => {
     for (const key of Reflect.ownKeys(owner)) {
       if (NOT_MEMBERS.has(key)) continue;
-      if (typeof key === 'symbol' && Symbol[key.description?.replace(/^Symbol\./, '')] !== key) continue;
-      const id = typeof key === 'symbol' ? `${path}[${key.description}]` : `${path}.${key}`;
+      if (typeof key === 'symbol') {
+        const wellKnown = key.description?.replace(/^Symbol\./, '');
+        if (wellKnown === undefined || Symbol[wellKnown] !== key) continue;
+      }
+      const id =
+        typeof key === 'symbol'
+          ? `${path}[${key.description}]`
+          : `${path}.${key}`;
       ids.set(id, { kind: 'runtime' });
       const value = depth > 0 ? read(owner, key) : undefined;
-      if (typeof value === 'function' && value.prototype && /^[A-Z]/.test(String(key))) {
+      if (
+        typeof value === 'function' &&
+        value.prototype &&
+        /^[A-Z]/.test(String(key))
+      ) {
         members(value, id, 0);
         members(value.prototype, `${id}.prototype`, 0);
       }
@@ -194,11 +277,19 @@ async function runtimeSurface() {
       if (typeof key === 'symbol') continue;
       ids.set(`js:${key}`, { kind: 'runtime' });
       const value = read(globalThis, key);
-      if (value === globalThis || value === null || (typeof value !== 'object' && typeof value !== 'function')) continue;
+      if (
+        value === globalThis ||
+        value === null ||
+        (typeof value !== 'object' && typeof value !== 'function')
+      )
+        continue;
       members(value, `js:${key}`, typeof value === 'object' ? 1 : 0);
-      if (typeof value === 'function' && value.prototype) members(value.prototype, `js:${key}.prototype`, 0);
+      if (typeof value === 'function' && value.prototype)
+        members(value.prototype, `js:${key}.prototype`, 0);
     }
-    for (const name of builtinModules.filter((builtin) => !builtin.startsWith('_'))) {
+    for (const name of builtinModules.filter(
+      (builtin) => !builtin.startsWith('_'),
+    )) {
       const specifier = name.startsWith('node:') ? name : `node:${name}`;
       const exported = process.getBuiltinModule(specifier);
       if (!exported) continue;
@@ -209,7 +300,8 @@ async function runtimeSurface() {
     await setImmediate();
     for (const listener of warningListeners) process.on('warning', listener);
   }
-  for (const key of Object.keys(import.meta)) ids.set(`js:import.meta.${key}`, { kind: 'runtime' });
+  for (const key of Object.keys(import.meta))
+    ids.set(`js:import.meta.${key}`, { kind: 'runtime' });
   for (const [name, attempt] of SYNTAX) {
     try {
       attempt();
@@ -224,7 +316,9 @@ async function runtimeSurface() {
 function serialize(surface) {
   const lines = Object.keys(surface.apis)
     .sort()
-    .map((id) => `    ${JSON.stringify(id)}: ${JSON.stringify(surface.apis[id])}`);
+    .map(
+      (id) => `    ${JSON.stringify(id)}: ${JSON.stringify(surface.apis[id])}`,
+    );
   return `{\n  "node": ${JSON.stringify(surface.node)},\n  "v8": ${JSON.stringify(surface.v8)},\n  "apis": {\n${lines.join(',\n')}\n  }\n}\n`;
 }
 
@@ -244,7 +338,12 @@ function drift(lts, snapshot, surface, entries) {
       for (const change of known.changes ?? []) {
         const landed = landedIn(change.v, major);
         if (landed && compare(landed, entry.reviewedAt) > 0) {
-          changedSinceReview.push({ entry: id, api, version: landed, change: change.d });
+          changedSinceReview.push({
+            entry: id,
+            api,
+            version: landed,
+            change: change.d,
+          });
         }
       }
     }
@@ -270,26 +369,46 @@ async function main() {
       catalog: { type: 'string', default: join(skill, 'catalog') },
     },
   });
-  if (values.check && values.write) throw new Error('--check and --write exclude each other');
+  if (values.check && values.write)
+    throw new Error('--check and --write exclude each other');
 
   const release = (await load(values.index)).find((candidate) => candidate.lts);
   if (!release) throw new Error(`${values.index} lists no LTS release`);
   const lts = release.version;
-  const snapshot = await loadIfPresent(values.surface, { node: null, apis: {} });
+  const snapshot = await loadIfPresent(values.surface, {
+    node: null,
+    apis: {},
+  });
 
   if (values.check) {
-    process.stdout.write(`${JSON.stringify({ lts, snapshot: snapshot.node })}\n`);
+    process.stdout.write(
+      `${JSON.stringify({ lts, snapshot: snapshot.node })}\n`,
+    );
     return lts === snapshot.node ? 0 : 1;
   }
 
   if (process.version !== lts) {
-    throw new Error(`the LTS is ${lts} but this is Node ${process.version}; run the build on ${lts}`);
+    throw new Error(
+      `the LTS is ${lts} but this is Node ${process.version}; run the build on ${lts}`,
+    );
   }
-  const docs = await load(values.docs ?? `https://nodejs.org/docs/${lts}/api/all.json`);
-  const apis = Object.fromEntries([...documentedSurface(docs)].map(([id, entry]) => [id, serializable(entry)]));
+  const docs = await load(
+    values.docs ?? `https://nodejs.org/docs/${lts}/api/all.json`,
+  );
+  const apis = Object.fromEntries(
+    [...documentedSurface(docs)].map(([id, entry]) => [
+      id,
+      serializable(entry),
+    ]),
+  );
   for (const [id, entry] of await runtimeSurface()) apis[id] = entry;
   const surface = { node: lts, v8: process.versions.v8, apis };
-  const report = drift(lts, snapshot, surface, await readCatalog(values.catalog));
+  const report = drift(
+    lts,
+    snapshot,
+    surface,
+    await readCatalog(values.catalog),
+  );
   if (values.write) await writeFile(values.surface, serialize(surface));
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   const drifted =

@@ -197,8 +197,8 @@ Rules:
 ### 4. Prove
 
 ```
-node scripts/probe.mjs
-node --test scripts/*.test.mjs
+node scripts/dist/probe.mjs
+npx nx run node-native-skill:test
 ```
 
 Every probe row must report `holds`:

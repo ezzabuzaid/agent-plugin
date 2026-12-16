@@ -20,15 +20,22 @@ import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d+[^/\s]*))?(\/[^\s]+)?$/;
+const SPEC =
+  /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d+[^/\s]*))?(\/[^\s]+)?$/;
 
 export function parseSpec(spec) {
   const match = SPEC.exec(spec);
-  return match ? { name: match[1], version: match[2], subpath: match[3] } : null;
+  return match
+    ? { name: match[1], version: match[2], subpath: match[3] }
+    : null;
 }
 
 export const memberOf = (key) => key.split(': ')[0];
 
+/**
+ * @param {string} directory
+ * @param {string[]} [ids]
+ */
 export async function readCatalog(directory, ids) {
   let files;
   try {

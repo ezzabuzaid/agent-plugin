@@ -53,7 +53,7 @@
 // is the one the surface snapshot was built on (`--surface`, default
 // surface.json in this script's skill directory): the current LTS.
 //
-//   node scripts/probe.mjs [--catalog <dir>] [--entry <id>]...
+//   node scripts/dist/probe.mjs [--catalog <dir>] [--entry <id>]...
 //     Installs every `<package>@<version>` the selected entries name into one
 //     scratch directory (removed afterwards) and runs their rows. Packages keep
 //     their real names, so a plugin finds its peer (eslint-plugin-unicorn needs
@@ -65,7 +65,7 @@
 //     @zukhruf/eslint@0.8.12 has it as an optional peer ^9.7 || ^10), which
 //     npm's peer check refuses as ERESOLVE. With `--entry`, only the selected
 //     entry files are read.
-//   node scripts/probe.mjs --site <probe.mjs> --from <workspace>
+//   node scripts/dist/probe.mjs --site <probe.mjs> --from <workspace>
 //     Runs one probe module of the same shape, whose `replaces` keys are bare
 //     package names resolved the way <workspace> resolves them; nothing is
 //     installed and nothing is written into <workspace>.
@@ -75,51 +75,81 @@
 // Exit 2: the run failed (install, import, timeout), reason on stderr.
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { inspect, isDeepStrictEqual, parseArgs, promisify } from 'node:util';
-import { parseSpec, readCatalog } from './catalog.mjs';
 
-const self = fileURLToPath(import.meta.url);
-const skill = fileURLToPath(new URL('..', import.meta.url));
+import { TemporaryFiles } from '@zukhruf/fs';
+
+import { parseSpec, readCatalog } from '../catalog.mjs';
+
+// The source in scripts/src and its bundle in scripts/dist sit at the same depth, so both find
+// the skill directory two levels up.
+const self = import.meta.filename;
+const skill = join(import.meta.dirname, '..', '..');
 
 async function settle(run) {
   try {
     return { value: await run() };
   } catch (error) {
-    return { threw: error?.code ?? error?.name ?? String(error), message: error?.message };
+    return {
+      threw: error?.code ?? error?.name ?? String(error),
+      message: error?.message,
+    };
   }
 }
 
 const preview = (outcome) =>
   'threw' in outcome
     ? `threw ${outcome.threw}`
-    : inspect(outcome.value, { depth: 4, breakLength: Infinity, maxStringLength: 200 });
+    : inspect(outcome.value, {
+        depth: 4,
+        breakLength: Infinity,
+        maxStringLength: 200,
+      });
 
 async function compare(row, side, ...args) {
   const claim = row.gap || row.improves ? 'differs' : 'equal';
-  const missing = ['native', side].filter((name) => typeof row[name] !== 'function');
-  if (missing.length > 0) return { claim, verdict: 'probe-error', other: `the row has no ${missing.join('() or ')}()` };
+  const missing = ['native', side].filter(
+    (name) => typeof row[name] !== 'function',
+  );
+  if (missing.length > 0)
+    return {
+      claim,
+      verdict: 'probe-error',
+      other: `the row has no ${missing.join('() or ')}()`,
+    };
   const native = await settle(() => row.native());
   const theirs = await settle(() => row[side](...args));
   const evidence = { native: preview(native), other: preview(theirs) };
   if ('threw' in theirs) return { claim, verdict: 'probe-error', ...evidence };
-  const equal = !('threw' in native) && isDeepStrictEqual(native.value, theirs.value);
-  if (row.gap) return { claim, verdict: equal ? 'gap-closed' : 'holds', ...evidence };
-  if (row.improves) return { claim, verdict: equal ? 'improvement-lost' : 'holds', ...evidence };
+  const equal =
+    !('threw' in native) && isDeepStrictEqual(native.value, theirs.value);
+  if (row.gap)
+    return { claim, verdict: equal ? 'gap-closed' : 'holds', ...evidence };
+  if (row.improves)
+    return {
+      claim,
+      verdict: equal ? 'improvement-lost' : 'holds',
+      ...evidence,
+    };
   return { claim, verdict: equal ? 'holds' : 'broken', ...evidence };
 }
 
 async function rulesOn({ from, config }, ESLint, load, cwd) {
   const { default: plugin } = await load(from);
-  const eslint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig: plugin.configs[config] });
+  const eslint = new ESLint({
+    cwd,
+    overrideConfigFile: true,
+    overrideConfig: plugin.configs[config],
+  });
   const on = new Set();
   for (const file of ['probe.mjs', 'probe.ts']) {
     const { rules } = await eslint.calculateConfigForFile(file);
-    for (const [rule, [severity]] of Object.entries(rules)) if (severity !== 0) on.add(rule);
+    for (const [rule, [severity]] of Object.entries(rules))
+      if (severity !== 0) on.add(rule);
   }
   return on;
 }
@@ -127,11 +157,14 @@ async function rulesOn({ from, config }, ESLint, load, cwd) {
 async function configMismatch(row, configs, resolve) {
   if ('on' in row) {
     const on = await resolve(configs[row.on]);
-    return on.has(row.rule) ? undefined : `${row.rule} is not on in ${row.on} of ${configs[row.on].from}`;
+    return on.has(row.rule)
+      ? undefined
+      : `${row.rule} is not on in ${row.on} of ${configs[row.on].from}`;
   }
   for (const [name, config] of Object.entries(configs)) {
     const on = await resolve(config);
-    if (on.has(row.rule)) return `${row.rule} is on in ${name} of ${config.from}, but the row says it is not on`;
+    if (on.has(row.rule))
+      return `${row.rule} is on in ${name} of ${config.from}, but the row says it is not on`;
   }
   return undefined;
 }
@@ -147,13 +180,24 @@ async function lint(row, load, configs, cwd) {
       [{ plugins: { [namespace]: plugin }, rules: { [row.rule]: 'error' } }],
       'probe.mjs',
     );
-    const reports = messages.filter((message) => message.ruleId === row.rule).map((message) => message.message);
-    if (reports.length === 0) return { claim, verdict: 'broken', other: preview({ value: messages }) };
-    const mismatch = configs && (await configMismatch(row, configs, (config) => rulesOn(config, ESLint, load, cwd)));
+    const reports = messages
+      .filter((message) => message.ruleId === row.rule)
+      .map((message) => message.message);
+    if (reports.length === 0)
+      return { claim, verdict: 'broken', other: preview({ value: messages }) };
+    const mismatch =
+      configs &&
+      (await configMismatch(row, configs, (config) =>
+        rulesOn(config, ESLint, load, cwd),
+      ));
     if (mismatch) return { claim, verdict: 'config-mismatch', other: mismatch };
     return { claim, verdict: 'holds', other: reports.join('; ') };
   } catch (error) {
-    return { claim, verdict: 'probe-error', other: preview({ threw: error?.message ?? String(error) }) };
+    return {
+      claim,
+      verdict: 'probe-error',
+      other: preview({ threw: error?.message ?? String(error) }),
+    };
   }
 }
 
@@ -168,10 +212,16 @@ async function child() {
   // package of that name, so the probe would compare Node with itself.
   const resolveSpec = (spec) => {
     const parsed = parseSpec(spec);
-    if (!parsed) throw new Error(`${spec} is not <package>[@<version>][/<subpath>]`);
-    const url = import.meta.resolve(`${parsed.name}${parsed.subpath ?? ''}`, parent);
+    if (!parsed)
+      throw new Error(`${spec} is not <package>[@<version>][/<subpath>]`);
+    const url = import.meta.resolve(
+      `${parsed.name}${parsed.subpath ?? ''}`,
+      parent,
+    );
     if (url.startsWith('node:')) {
-      throw new Error(`${spec} resolves to the Node built-in ${url}; key a file of the package (${parsed.name}@<version>/<file>)`);
+      throw new Error(
+        `${spec} resolves to the Node built-in ${url}; key a file of the package (${parsed.name}@<version>/<file>)`,
+      );
     }
     return url;
   };
@@ -183,33 +233,56 @@ async function child() {
       return { url, module: await import(url) };
     });
     if ('threw' in loaded) {
-      const other = loaded.message ? `${preview(loaded)}: ${loaded.message}` : preview(loaded);
-      rows.push({ group: spec, member: '*', claim: 'loads', verdict: 'probe-error', other });
+      const other = loaded.message
+        ? `${preview(loaded)}: ${loaded.message}`
+        : preview(loaded);
+      rows.push({
+        group: spec,
+        member: '*',
+        claim: 'loads',
+        verdict: 'probe-error',
+        other,
+      });
       continue;
     }
     const { module, url } = loaded.value;
     for (const [member, row] of Object.entries(members)) {
-      rows.push({ group: spec, member, ...(await compare(row, 'package', module, { url, load })) });
+      rows.push({
+        group: spec,
+        member,
+        ...(await compare(row, 'package', module, { url, load })),
+      });
     }
   }
   for (const [member, row] of Object.entries(entry.idioms ?? {})) {
     rows.push({ group: 'idioms', member, ...(await compare(row, 'idiom')) });
   }
   for (const [member, row] of Object.entries(entry.lint ?? {})) {
-    rows.push({ group: 'lint', member, ...(await lint(row, load, job.configs, job.from)) });
+    rows.push({
+      group: 'lint',
+      member,
+      ...(await lint(row, load, job.configs, job.from)),
+    });
   }
   process.stdout.write(JSON.stringify(rows));
 }
 
 async function runEntry({ id, module, flags, env }, from, configs) {
-  const probe = spawn(process.execPath, ['--experimental-import-meta-resolve', ...flags, self, '--child'], {
-    stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, ...env },
-    signal: AbortSignal.timeout(120_000),
-    killSignal: 'SIGKILL',
-  });
+  const probe = spawn(
+    process.execPath,
+    ['--experimental-import-meta-resolve', ...flags, self, '--child'],
+    {
+      stdio: ['pipe', 'pipe', 'inherit'],
+      env: { ...process.env, ...env },
+      signal: AbortSignal.timeout(120_000),
+      killSignal: 'SIGKILL',
+    },
+  );
   probe.stdin.end(JSON.stringify({ module, from, configs }));
-  const [output, [status]] = await Promise.all([text(probe.stdout), once(probe, 'close')]);
+  const [output, [status]] = await Promise.all([
+    text(probe.stdout),
+    once(probe, 'close'),
+  ]);
   if (status !== 0) throw new Error(`the probes of ${id} exited ${status}`);
   return JSON.parse(output).map((row) => ({
     entry: id,
@@ -219,38 +292,62 @@ async function runEntry({ id, module, flags, env }, from, configs) {
   }));
 }
 
-const runnable = ({ id, url, entry }) => ({ id, module: url, flags: entry.flags ?? [], env: entry.env ?? {}, entry });
+const runnable = ({ id, url, entry }) => ({
+  id,
+  module: url,
+  flags: entry.flags ?? [],
+  env: entry.env ?? {},
+  entry,
+});
 
 async function entriesIn(directory, selected) {
   const catalog = await readCatalog(directory, selected);
-  const missing = (selected ?? []).filter((id) => !catalog.some((entry) => entry.id === id));
-  if (missing.length > 0) throw new Error(`no catalog entry named ${missing.join(', ')} in ${directory}`);
-  if (catalog.length === 0) throw new Error(`no catalog entries in ${directory}`);
+  const missing = (selected ?? []).filter(
+    (id) => !catalog.some((entry) => entry.id === id),
+  );
+  if (missing.length > 0)
+    throw new Error(
+      `no catalog entry named ${missing.join(', ')} in ${directory}`,
+    );
+  if (catalog.length === 0)
+    throw new Error(`no catalog entries in ${directory}`);
   return catalog.map(runnable);
 }
 
 function installSpec(spec) {
   const parsed = parseSpec(spec);
-  if (!parsed?.version) throw new Error(`${spec} is not <package>@<version>[/<subpath>]`);
+  if (!parsed?.version)
+    throw new Error(`${spec} is not <package>@<version>[/<subpath>]`);
   return `${parsed.name}@${parsed.version}`;
 }
 
 // The `<package>@<version>` each entry needs installed; subpaths of one
 // version install once.
 function installsOf(entry) {
-  const lint = Object.values(entry.lint ?? {}).flatMap((row) => [`eslint@${row.eslint}`, row.plugin]);
+  const lint = Object.values(entry.lint ?? {}).flatMap((row) => [
+    `eslint@${row.eslint}`,
+    row.plugin,
+  ]);
   return [...Object.keys(entry.replaces ?? {}), ...lint].map(installSpec);
 }
 
 async function lintConfigs(directory) {
-  const { default: configs } = await import(pathToFileURL(join(directory, 'support', 'lint-configs.mjs')).href);
+  const { default: configs } = await import(
+    pathToFileURL(join(directory, 'support', 'lint-configs.mjs')).href
+  );
   return configs;
 }
 
 async function install(directory, specs) {
-  const versions = Map.groupBy(specs, (spec) => parseSpec(spec).name);
-  const conflicts = [...versions].filter(([, all]) => all.length > 1).map(([, all]) => all.join(' and '));
-  if (conflicts.length > 0) throw new Error(`the catalog probes two versions of one package: ${conflicts.join('; ')}`);
+  // Each spec comes from installSpec, so it parses.
+  const versions = Map.groupBy(specs, (spec) => parseSpec(spec)?.name);
+  const conflicts = [...versions]
+    .filter(([, all]) => all.length > 1)
+    .map(([, all]) => all.join(' and '));
+  if (conflicts.length > 0)
+    throw new Error(
+      `the catalog probes two versions of one package: ${conflicts.join('; ')}`,
+    );
   await writeFile(join(directory, 'package.json'), '{ "private": true }\n');
   try {
     await promisify(execFile)(
@@ -268,7 +365,12 @@ async function install(directory, specs) {
       { cwd: directory },
     );
   } catch (error) {
-    throw new Error(`npm install ${specs.join(' ')} failed: ${error.stderr?.trim() || error.message}`);
+    throw new Error(
+      `npm install ${specs.join(' ')} failed: ${error.stderr?.trim() || error.message}`,
+      {
+        cause: error,
+      },
+    );
   }
 }
 
@@ -277,11 +379,18 @@ async function refuseOffSurface(path) {
   try {
     surface = JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error(`no surface at ${path}; build it with surface.mjs --write first`);
+    if (error.code === 'ENOENT') {
+      throw new Error(
+        `no surface at ${path}; build it with surface.mjs --write first`,
+        { cause: error },
+      );
+    }
     throw error;
   }
   if (surface.node !== process.version) {
-    throw new Error(`the surface is ${surface.node} but this is Node ${process.version}; probe on ${surface.node}`);
+    throw new Error(
+      `the surface is ${surface.node} but this is Node ${process.version}; probe on ${surface.node}`,
+    );
   }
 }
 
@@ -307,16 +416,31 @@ async function main() {
     if (!values.from) throw new Error('--site needs --from <workspace>');
     const url = pathToFileURL(resolve(values.site)).href;
     const { default: entry } = await import(url);
-    rows = await runEntry(runnable({ id: basename(values.site, '.mjs'), url, entry }), resolve(values.from));
+    rows = await runEntry(
+      runnable({ id: basename(values.site, '.mjs'), url, entry }),
+      resolve(values.from),
+    );
   } else {
     const entries = await entriesIn(values.catalog, values.entry);
-    await using scratch = await mkdtempDisposable(join(tmpdir(), 'node-native-probe-'));
-    const configs = entries.some(({ entry }) => entry.lint) ? await lintConfigs(values.catalog) : undefined;
-    const configSpecs = Object.values(configs ?? {}).flatMap(({ from, peers }) => [from, ...peers]).map(installSpec);
-    const specs = [...new Set([...entries.flatMap(({ entry }) => installsOf(entry)), ...configSpecs])];
+    await using scratch = await new TemporaryFiles().directory(
+      'node-native-probe-',
+    );
+    const configs = entries.some(({ entry }) => entry.lint)
+      ? await lintConfigs(values.catalog)
+      : undefined;
+    const configSpecs = Object.values(configs ?? {})
+      .flatMap(({ from, peers }) => [from, ...peers])
+      .map(installSpec);
+    const specs = [
+      ...new Set([
+        ...entries.flatMap(({ entry }) => installsOf(entry)),
+        ...configSpecs,
+      ]),
+    ];
     if (specs.length > 0) await install(scratch.path, specs);
     rows = [];
-    for (const entry of entries) rows.push(...(await runEntry(entry, scratch.path, configs)));
+    for (const entry of entries)
+      rows.push(...(await runEntry(entry, scratch.path, configs)));
   }
   process.stdout.write(`${JSON.stringify({ rows }, null, 2)}\n`);
   return rows.every((row) => row.verdict === 'holds') ? 0 : 1;

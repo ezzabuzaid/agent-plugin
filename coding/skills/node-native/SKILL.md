@@ -37,7 +37,8 @@ description: >
   lint run. The report names the findings that can become a rule (step 7).
 
 All scripts live in `scripts/` next to this file; run them as
-`node <this skill's directory>/scripts/<name>.mjs`. Each script's header comment
+`node <this skill's directory>/scripts/<name>.mjs`, and the probe as
+`scripts/dist/probe.mjs`. Each script's header comment
 is its full contract. They run only on the Node the surface snapshot was built
 on (`surface.json` → `node`). If the running Node differs, stop and say which
 Node to use.
@@ -105,7 +106,7 @@ a **site probe**: a module shaped like a catalog entry's `replaces`, keyed by th
 bare package name, using the repo's real inputs, written to the scratchpad:
 
 ```
-node scripts/probe.mjs --site <scratchpad>/site-<name>.mjs --from <workspace dir>
+node scripts/dist/probe.mjs --site <scratchpad>/site-<name>.mjs --from <workspace dir>
 ```
 
 It loads the package the way that workspace resolves it and writes nothing

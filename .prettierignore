@@ -27,6 +27,13 @@ coding/skills/*
 !coding/skills/automations/
 coding/skills/automations/*
 !coding/skills/automations/scripts/
+!coding/skills/node-native/
+# The committed bundle that node-native's build.ts makes of scripts/src/probe.mjs.
+coding/skills/node-native/scripts/dist/
+# Catalog entries: a test matches each idiom seed against its idiom()'s source text, so a reformat changes what an entry claims (its eslint config ignores them too).
+coding/skills/node-native/catalog/
+# The surface snapshot that surface.mjs --write lays out itself.
+coding/skills/node-native/surface.json
 !coding/skills/update-docs/
 coding/skills/update-docs/*
 !coding/skills/update-docs/scripts/

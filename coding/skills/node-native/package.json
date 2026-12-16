@@ -1,0 +1,16 @@
+{
+  "name": "node-native-skill",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts"
+  },
+  "dependencies": {
+    "@zukhruf/fs": "^0.8.582"
+  },
+  "devDependencies": {
+    "@agent-plugin/coding-bundle": "*",
+    "@types/node": "^26.6.11"
+  }
+}

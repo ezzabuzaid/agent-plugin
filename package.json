@@ -9,6 +9,7 @@
     "coding/format-on-write",
     "coding/shell-guard",
     "coding/skills/automations/scripts",
+    "coding/skills/node-native",
     "coding/skills/update-docs/scripts",
     "coding/skills/write-test",
     "coding/subagents",

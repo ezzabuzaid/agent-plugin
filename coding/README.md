@@ -77,7 +77,7 @@ its findings.
 start it, after a new LTS ships. It rebuilds the surface snapshot (every API the LTS ships)
 and runs every probe again, so a gap that Node has closed shows up as `gap-closed`.
 
-The scripts have their own tests: `node --test skills/node-native/scripts/*.test.mjs`.
+The scripts have their own tests: `npx nx run node-native-skill:test` (the probe runs from its bundle, `scripts/dist/probe.mjs`, built from `scripts/src/probe.mjs` by `npx nx run node-native-skill:build`).
 
 ## lib-creator skill
 

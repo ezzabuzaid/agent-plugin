@@ -1,27 +1,41 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtempDisposable, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-const script = fileURLToPath(new URL('./probe.mjs', import.meta.url));
+import { TemporaryFiles } from '@zukhruf/fs';
+
+import { staleFiles } from '@agent-plugin/coding-bundle';
+
+import { options } from '../build.ts';
+
+const script = fileURLToPath(new URL('./src/probe.mjs', import.meta.url));
 
 // Every run names a surface snapshot; `node` is the Node it claims to be built
 // on, the running one unless a test says otherwise.
-async function probe(dir, args, { env = {}, node = process.version } = {}) {
+async function probe(
+  signal,
+  dir,
+  args,
+  { env = {}, node = process.version, entry = script } = {},
+) {
   const surface = join(dir, 'surface.json');
   await writeFile(surface, JSON.stringify({ node, apis: {} }));
-  const child = spawn(process.execPath, [script, '--surface', surface, ...args], {
-    env: { PATH: process.env.PATH, ...env },
-    signal: AbortSignal.timeout(120_000),
-    killSignal: 'SIGKILL',
-  });
+  const child = spawn(
+    process.execPath,
+    [entry, '--surface', surface, ...args],
+    {
+      env: { PATH: process.env.PATH, ...env },
+      signal,
+      killSignal: 'SIGKILL',
+    },
+  );
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (chunk) => (stdout += chunk));
@@ -41,9 +55,17 @@ async function workspaceWithGreeter(dir) {
   await write(join(dir, 'package.json'), '{ "private": true }\n');
   await write(
     join(dir, 'node_modules', 'greeter', 'package.json'),
-    JSON.stringify({ name: 'greeter', version: '1.0.0', type: 'module', exports: './index.js' }),
+    JSON.stringify({
+      name: 'greeter',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    }),
   );
-  await write(join(dir, 'node_modules', 'greeter', 'index.js'), 'export const greet = (name) => `Hello, ${name}!`;\n');
+  await write(
+    join(dir, 'node_modules', 'greeter', 'index.js'),
+    'export const greet = (name) => `Hello, ${name}!`;\n',
+  );
 }
 
 async function site(dir, source) {
@@ -64,27 +86,31 @@ const isolatedNpm = (dir, registry) => ({
 });
 
 const leftoverScratch = async (dir) =>
-  (await readdir(join(dir, 'tmp'))).filter((name) => name.startsWith('node-native-probe-'));
+  (await readdir(join(dir, 'tmp'))).filter((name) =>
+    name.startsWith('node-native-probe-'),
+  );
 
-test('a run on a Node other than the one the surface was built on is refused before anything is probed', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a run on a Node other than the one the surface was built on is refused before anything is probed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: { greet: { native: () => 'Hello, Ada!', package: (greeter) => greeter.greet('Ada') } } } };\n`,
   );
 
-  const offSurface = await probe(dir.path, args, { node: 'v0.0.1' });
+  const offSurface = await probe(t.signal, dir.path, args, { node: 'v0.0.1' });
 
   assert.equal(offSurface.status, 2);
   assert.ok(
-    offSurface.stderr.includes(`the surface is v0.0.1 but this is Node ${process.version}; probe on v0.0.1`),
+    offSurface.stderr.includes(
+      `the surface is v0.0.1 but this is Node ${process.version}; probe on v0.0.1`,
+    ),
     offSurface.stderr,
   );
   assert.equal(offSurface.json, null);
 });
 
-test('a mapping whose native side differs from the package, or throws, is reported broken', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a mapping whose native side differs from the package, or throws, is reported broken', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: {
@@ -94,23 +120,50 @@ test('a mapping whose native side differs from the package, or throws, is report
     } } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, args);
+  const { status, json } = await probe(t.signal, dir.path, args);
 
   assert.equal(status, 1);
   assert.deepEqual(
-    json.rows.map(({ entry, group, member, claim, verdict }) => ({ entry, group, member, claim, verdict })),
+    json.rows.map(({ entry, group, member, claim, verdict }) => ({
+      entry,
+      group,
+      member,
+      claim,
+      verdict,
+    })),
     [
-      { entry: 'site', group: 'greeter', member: 'differs', claim: 'equal', verdict: 'broken' },
-      { entry: 'site', group: 'greeter', member: 'throws', claim: 'equal', verdict: 'broken' },
-      { entry: 'site', group: 'greeter', member: 'throwsWhereThePackageReturnsNothing', claim: 'equal', verdict: 'broken' },
+      {
+        entry: 'site',
+        group: 'greeter',
+        member: 'differs',
+        claim: 'equal',
+        verdict: 'broken',
+      },
+      {
+        entry: 'site',
+        group: 'greeter',
+        member: 'throws',
+        claim: 'equal',
+        verdict: 'broken',
+      },
+      {
+        entry: 'site',
+        group: 'greeter',
+        member: 'throwsWhereThePackageReturnsNothing',
+        claim: 'equal',
+        verdict: 'broken',
+      },
     ],
   );
-  assert.ok(json.rows[0].native.includes('Hello, Ada.') && json.rows[0].other.includes('Hello, Ada!'));
+  assert.ok(
+    json.rows[0].native.includes('Hello, Ada.') &&
+      json.rows[0].other.includes('Hello, Ada!'),
+  );
   assert.ok(json.rows[1].native.includes('RangeError'));
 });
 
-test('a gap whose native side now matches the package is reported gap-closed', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a gap whose native side now matches the package is reported gap-closed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: { greet: {
@@ -120,7 +173,7 @@ test('a gap whose native side now matches the package is reported gap-closed', a
     } } } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, args);
+  const { status, json } = await probe(t.signal, dir.path, args);
 
   assert.equal(status, 1);
   assert.deepEqual(
@@ -129,8 +182,8 @@ test('a gap whose native side now matches the package is reported gap-closed', a
   );
 });
 
-test('a row where Node does better holds while the two differ, and is reported improvement-lost once they are equal', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a row where Node does better holds while the two differ, and is reported improvement-lost once they are equal', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: {
@@ -152,21 +205,25 @@ test('a row where Node does better holds while the two differ, and is reported i
     } } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, args);
+  const { status, json } = await probe(t.signal, dir.path, args);
 
   assert.equal(status, 1);
   assert.deepEqual(
     json.rows.map(({ member, claim, verdict }) => ({ member, claim, verdict })),
     [
       { member: 'greet: punctuation', claim: 'differs', verdict: 'holds' },
-      { member: 'greet: unchanged', claim: 'differs', verdict: 'improvement-lost' },
+      {
+        member: 'greet: unchanged',
+        claim: 'differs',
+        verdict: 'improvement-lost',
+      },
       { member: 'greet: empty name', claim: 'differs', verdict: 'holds' },
     ],
   );
 });
 
-test('a row whose package side throws, or that lacks a function to run, proves nothing and is reported probe-error', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a row whose package side throws, or that lacks a function to run, proves nothing and is reported probe-error', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { greeter: {
@@ -177,7 +234,7 @@ test('a row whose package side throws, or that lacks a function to run, proves n
     } } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, args);
+  const { status, json } = await probe(t.signal, dir.path, args);
 
   assert.equal(status, 1);
   assert.deepEqual(
@@ -185,62 +242,105 @@ test('a row whose package side throws, or that lacks a function to run, proves n
     [
       { member: 'mapped', verdict: 'probe-error', other: 'threw TypeError' },
       { member: 'gapped', verdict: 'probe-error', other: 'threw TypeError' },
-      { member: 'gapWithoutNative', verdict: 'probe-error', other: 'the row has no native()' },
-      { member: 'mappingWithoutPackage', verdict: 'probe-error', other: 'the row has no package()' },
+      {
+        member: 'gapWithoutNative',
+        verdict: 'probe-error',
+        other: 'the row has no native()',
+      },
+      {
+        member: 'mappingWithoutPackage',
+        verdict: 'probe-error',
+        other: 'the row has no package()',
+      },
     ],
   );
 });
 
-test('a site probe for a package the workspace does not have reports that it cannot load it', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a site probe for a package the workspace does not have reports that it cannot load it', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const args = await site(
     dir.path,
     `export default { replaces: { farewell: { wave: { native: () => 'Bye', package: (farewell) => farewell.wave() } } } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, args);
+  const { status, json } = await probe(t.signal, dir.path, args);
 
   assert.equal(status, 1);
   assert.deepEqual(
-    json.rows.map(({ group, member, claim, verdict }) => ({ group, member, claim, verdict })),
-    [{ group: 'farewell', member: '*', claim: 'loads', verdict: 'probe-error' }],
+    json.rows.map(({ group, member, claim, verdict }) => ({
+      group,
+      member,
+      claim,
+      verdict,
+    })),
+    [
+      {
+        group: 'farewell',
+        member: '*',
+        claim: 'loads',
+        verdict: 'probe-error',
+      },
+    ],
   );
-  assert.ok(json.rows[0].other.includes('ERR_MODULE_NOT_FOUND'), json.rows[0].other);
+  assert.ok(
+    json.rows[0].other.includes('ERR_MODULE_NOT_FOUND'),
+    json.rows[0].other,
+  );
 });
 
-test('a probe process that dies stops the run and names the entry', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a probe process that dies stops the run and names the entry', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await write(
     join(dir.path, 'catalog', 'exits.mjs'),
     `export default { apis: [], idioms: { exits: { native: () => process.exit(3), idiom: () => 0 } } };\n`,
   );
 
-  const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(status, 2);
   assert.ok(stderr.includes('the probes of exits exited 3'), stderr);
   assert.equal(json, null);
 });
 
-test('two entries that probe two versions of one package are refused before anything installs', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('two entries that probe two versions of one package are refused before anything installs', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
-  await write(join(dir.path, 'catalog', 'old.mjs'), `export default { apis: [], replaces: { 'greeter@1.0.0': {} } };\n`);
-  await write(join(dir.path, 'catalog', 'new.mjs'), `export default { apis: [], replaces: { 'greeter@2.0.0': {} } };\n`);
+  await write(
+    join(dir.path, 'catalog', 'old.mjs'),
+    `export default { apis: [], replaces: { 'greeter@1.0.0': {} } };\n`,
+  );
+  await write(
+    join(dir.path, 'catalog', 'new.mjs'),
+    `export default { apis: [], replaces: { 'greeter@2.0.0': {} } };\n`,
+  );
 
-  const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')], {
-    env: isolatedNpm(dir.path, 'http://127.0.0.1:9/'),
-  });
+  const { status, stderr, json } = await probe(
+    t.signal,
+    dir.path,
+    ['--catalog', join(dir.path, 'catalog')],
+    {
+      env: isolatedNpm(dir.path, 'http://127.0.0.1:9/'),
+    },
+  );
 
   assert.equal(status, 2);
-  assert.ok(stderr.includes('the catalog probes two versions of one package'), stderr);
-  assert.ok(stderr.includes('greeter@1.0.0') && stderr.includes('greeter@2.0.0'), stderr);
+  assert.ok(
+    stderr.includes('the catalog probes two versions of one package'),
+    stderr,
+  );
+  assert.ok(
+    stderr.includes('greeter@1.0.0') && stderr.includes('greeter@2.0.0'),
+    stderr,
+  );
   assert.ok(!stderr.includes('npm install'), stderr);
   assert.equal(json, null);
 });
 
-test('an install that fails stops the run, names what it tried to install and leaves no scratch behind', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('an install that fails stops the run, names what it tried to install and leaves no scratch behind', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   await write(
     join(dir.path, 'catalog', 'greeting.mjs'),
@@ -250,42 +350,77 @@ test('an install that fails stops the run, names what it tried to install and le
     } };\n`,
   );
 
-  const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')], {
-    env: isolatedNpm(dir.path, 'http://127.0.0.1:9/'),
-  });
+  const { status, stderr, json } = await probe(
+    t.signal,
+    dir.path,
+    ['--catalog', join(dir.path, 'catalog')],
+    {
+      env: isolatedNpm(dir.path, 'http://127.0.0.1:9/'),
+    },
+  );
 
   assert.equal(status, 2);
-  assert.ok(stderr.includes('npm install greeter@1.0.0 farewell@2.0.0 failed'), stderr);
+  assert.ok(
+    stderr.includes('npm install greeter@1.0.0 farewell@2.0.0 failed'),
+    stderr,
+  );
   assert.equal(json, null);
   assert.deepEqual(await leftoverScratch(dir.path), []);
 });
 
-test('an --entry the catalog does not have is refused instead of probing nothing', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
-  await write(join(dir.path, 'catalog', 'greeting.mjs'), `export default { apis: [] };\n`);
+test('an --entry the catalog does not have is refused instead of probing nothing', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await write(
+    join(dir.path, 'catalog', 'greeting.mjs'),
+    `export default { apis: [] };\n`,
+  );
 
-  const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog'), '--entry', 'greting']);
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+    '--entry',
+    'greting',
+  ]);
 
   assert.equal(status, 2);
-  assert.ok(stderr.includes(`no catalog entry named greting in ${join(dir.path, 'catalog')}`), stderr);
+  assert.ok(
+    stderr.includes(
+      `no catalog entry named greting in ${join(dir.path, 'catalog')}`,
+    ),
+    stderr,
+  );
   assert.equal(json, null);
 });
 
-test('a catalog with no entries is refused instead of reporting that every row holds', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a catalog with no entries is refused instead of reporting that every row holds', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'catalog'));
 
-  const empty = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
-  const missing = await probe(dir.path, ['--catalog', join(dir.path, 'catalgo')]);
+  const empty = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
+  const missing = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalgo'),
+  ]);
 
   assert.deepEqual([empty.status, empty.json], [2, null]);
-  assert.ok(empty.stderr.includes(`no catalog entries in ${join(dir.path, 'catalog')}`), empty.stderr);
+  assert.ok(
+    empty.stderr.includes(`no catalog entries in ${join(dir.path, 'catalog')}`),
+    empty.stderr,
+  );
   assert.deepEqual([missing.status, missing.json], [2, null]);
-  assert.ok(missing.stderr.includes(`no catalog entries in ${join(dir.path, 'catalgo')}`), missing.stderr);
+  assert.ok(
+    missing.stderr.includes(
+      `no catalog entries in ${join(dir.path, 'catalgo')}`,
+    ),
+    missing.stderr,
+  );
 });
 
-test('in a catalog run an open gap holds and a closed gap is reported gap-closed', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('in a catalog run an open gap holds and a closed gap is reported gap-closed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await write(
     join(dir.path, 'catalog', 'clone.mjs'),
     `export default { apis: [], idioms: {
@@ -307,7 +442,10 @@ test('in a catalog run an open gap holds and a closed gap is reported gap-closed
     } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(status, 1);
   assert.deepEqual(
@@ -320,16 +458,22 @@ test('in a catalog run an open gap holds and a closed gap is reported gap-closed
   );
 });
 
-test('an entry flag reaches the probe and is carried on its rows', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('an entry flag reaches the probe and is carried on its rows', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const row = `{ native: () => typeof gc, idiom: () => 'function' }`;
   await write(
     join(dir.path, 'catalog', 'collect.mjs'),
     `export default { apis: [], flags: ['--expose-gc'], idioms: { gc: ${row} } };\n`,
   );
-  await write(join(dir.path, 'catalog', 'collect-unflagged.mjs'), `export default { apis: [], idioms: { gc: ${row} } };\n`);
+  await write(
+    join(dir.path, 'catalog', 'collect-unflagged.mjs'),
+    `export default { apis: [], idioms: { gc: ${row} } };\n`,
+  );
 
-  const { status, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(status, 1);
   assert.deepEqual(
@@ -341,54 +485,89 @@ test('an entry flag reaches the probe and is carried on its rows', async () => {
   );
 });
 
-test('an entry’s env reaches the probe and is carried on its rows', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('an entry’s env reaches the probe and is carried on its rows', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const row = `{ native: () => process.env.NODE_NATIVE_PROBE, idiom: () => 'on' }`;
   await write(
     join(dir.path, 'catalog', 'debug-log.mjs'),
     `export default { apis: [], env: { NODE_NATIVE_PROBE: 'on' }, idioms: { enabled: ${row} } };\n`,
   );
-  await write(join(dir.path, 'catalog', 'debug-log-unset.mjs'), `export default { apis: [], idioms: { enabled: ${row} } };\n`);
+  await write(
+    join(dir.path, 'catalog', 'debug-log-unset.mjs'),
+    `export default { apis: [], idioms: { enabled: ${row} } };\n`,
+  );
 
-  const { status, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(status, 1);
   assert.deepEqual(
     json.rows.map(({ entry, env, verdict }) => ({ entry, env, verdict })),
     [
       { entry: 'debug-log-unset', env: undefined, verdict: 'broken' },
-      { entry: 'debug-log', env: { NODE_NATIVE_PROBE: 'on' }, verdict: 'holds' },
+      {
+        entry: 'debug-log',
+        env: { NODE_NATIVE_PROBE: 'on' },
+        verdict: 'holds',
+      },
     ],
   );
 });
 
-test('--entry reads only the entries it names, so a half-written sibling does not break the run', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('--entry reads only the entries it names, so a half-written sibling does not break the run', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await write(
     join(dir.path, 'catalog', 'ready.mjs'),
     `export default { apis: [], idioms: { same: { native: () => 1, idiom: () => 1 } } };\n`,
   );
-  await write(join(dir.path, 'catalog', 'half-written.mjs'), 'export default { apis: [], idioms: { same: { native: () =>\n');
+  await write(
+    join(dir.path, 'catalog', 'half-written.mjs'),
+    'export default { apis: [], idioms: { same: { native: () =>\n',
+  );
 
-  const selected = await probe(dir.path, ['--catalog', join(dir.path, 'catalog'), '--entry', 'ready']);
-  const everything = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const selected = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+    '--entry',
+    'ready',
+  ]);
+  const everything = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(selected.status, 0, selected.stderr);
-  assert.deepEqual(selected.json.rows.map(({ entry, verdict }) => ({ entry, verdict })), [{ entry: 'ready', verdict: 'holds' }]);
+  assert.deepEqual(
+    selected.json.rows.map(({ entry, verdict }) => ({ entry, verdict })),
+    [{ entry: 'ready', verdict: 'holds' }],
+  );
   assert.equal(everything.status, 2);
   assert.equal(everything.json, null);
 });
 
-test('a site probe can key a package subpath and gets that subpath’s export', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a site probe can key a package subpath and gets that subpath’s export', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const workspace = join(dir.path, 'workspace');
   await write(join(workspace, 'package.json'), '{ "private": true }\n');
   await write(
     join(workspace, 'node_modules', 'greeter', 'package.json'),
-    JSON.stringify({ name: 'greeter', version: '1.0.0', type: 'module', exports: { '.': './index.js', './loud': './loud.js' } }),
+    JSON.stringify({
+      name: 'greeter',
+      version: '1.0.0',
+      type: 'module',
+      exports: { '.': './index.js', './loud': './loud.js' },
+    }),
   );
-  await write(join(workspace, 'node_modules', 'greeter', 'index.js'), 'export const greet = (name) => `Hello, ${name}!`;\n');
-  await write(join(workspace, 'node_modules', 'greeter', 'loud.js'), 'export const shout = (name) => `HELLO, ${name}!`;\n');
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'index.js'),
+    'export const greet = (name) => `Hello, ${name}!`;\n',
+  );
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'loud.js'),
+    'export const shout = (name) => `HELLO, ${name}!`;\n',
+  );
   await write(
     join(dir.path, 'site.mjs'),
     `export default { replaces: {
@@ -397,7 +576,12 @@ test('a site probe can key a package subpath and gets that subpath’s export', 
     } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, ['--site', join(dir.path, 'site.mjs'), '--from', workspace]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
 
   assert.equal(status, 0);
   assert.deepEqual(
@@ -409,16 +593,27 @@ test('a site probe can key a package subpath and gets that subpath’s export', 
   );
 });
 
-test('the package side learns the URL its package or subpath loaded from, so it can run it in a child process', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('the package side learns the URL its package or subpath loaded from, so it can run it in a child process', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const workspace = join(dir.path, 'workspace');
   await write(join(workspace, 'package.json'), '{ "private": true }\n');
   await write(
     join(workspace, 'node_modules', 'greeter', 'package.json'),
-    JSON.stringify({ name: 'greeter', version: '1.0.0', type: 'module', exports: { '.': './index.js', './loud': './loud.js' } }),
+    JSON.stringify({
+      name: 'greeter',
+      version: '1.0.0',
+      type: 'module',
+      exports: { '.': './index.js', './loud': './loud.js' },
+    }),
   );
-  await write(join(workspace, 'node_modules', 'greeter', 'index.js'), 'export const greet = (name) => `Hello, ${name}!`;\n');
-  await write(join(workspace, 'node_modules', 'greeter', 'loud.js'), 'export const shout = (name) => `HELLO, ${name}!`;\n');
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'index.js'),
+    'export const greet = (name) => `Hello, ${name}!`;\n',
+  );
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'loud.js'),
+    'export const shout = (name) => `HELLO, ${name}!`;\n',
+  );
   await write(
     join(dir.path, 'site.mjs'),
     `import { execFileSync } from 'node:child_process';
@@ -433,7 +628,12 @@ test('the package side learns the URL its package or subpath loaded from, so it 
     } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, ['--site', join(dir.path, 'site.mjs'), '--from', workspace]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
 
   assert.equal(status, 0, JSON.stringify(json));
   assert.deepEqual(
@@ -445,16 +645,27 @@ test('the package side learns the URL its package or subpath loaded from, so it 
   );
 });
 
-test('the package side can load another export of an installed package', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('the package side can load another export of an installed package', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const workspace = join(dir.path, 'workspace');
   await write(join(workspace, 'package.json'), '{ "private": true }\n');
   await write(
     join(workspace, 'node_modules', 'greeter', 'package.json'),
-    JSON.stringify({ name: 'greeter', version: '1.0.0', type: 'module', exports: { '.': './index.js', './loud': './loud.js' } }),
+    JSON.stringify({
+      name: 'greeter',
+      version: '1.0.0',
+      type: 'module',
+      exports: { '.': './index.js', './loud': './loud.js' },
+    }),
   );
-  await write(join(workspace, 'node_modules', 'greeter', 'index.js'), 'export const greet = (name) => `Hello, ${name}!`;\n');
-  await write(join(workspace, 'node_modules', 'greeter', 'loud.js'), 'export const shout = (text) => text.toUpperCase();\n');
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'index.js'),
+    'export const greet = (name) => `Hello, ${name}!`;\n',
+  );
+  await write(
+    join(workspace, 'node_modules', 'greeter', 'loud.js'),
+    'export const shout = (text) => text.toUpperCase();\n',
+  );
   await write(
     join(dir.path, 'site.mjs'),
     `export default { replaces: {
@@ -469,32 +680,68 @@ test('the package side can load another export of an installed package', async (
     } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, ['--site', join(dir.path, 'site.mjs'), '--from', workspace]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
 
   assert.equal(status, 0, JSON.stringify(json));
   assert.deepEqual(
-    json.rows.map(({ group, member, verdict, other }) => ({ group, member, verdict, other })),
+    json.rows.map(({ group, member, verdict, other }) => ({
+      group,
+      member,
+      verdict,
+      other,
+    })),
     [
-      { group: 'greeter', member: 'greet', verdict: 'holds', other: "'HELLO, ADA!'" },
-      { group: 'greeter/loud', member: 'shout', verdict: 'holds', other: "'HELLO, ADA!'" },
+      {
+        group: 'greeter',
+        member: 'greet',
+        verdict: 'holds',
+        other: "'HELLO, ADA!'",
+      },
+      {
+        group: 'greeter/loud',
+        member: 'shout',
+        verdict: 'holds',
+        other: "'HELLO, ADA!'",
+      },
     ],
   );
 });
 
-test('a key that resolves to a Node built-in is refused, and a file of the package is probed', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a key that resolves to a Node built-in is refused, and a file of the package is probed', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const workspace = join(dir.path, 'workspace');
   await write(join(workspace, 'package.json'), '{ "private": true }\n');
   await write(
     join(workspace, 'node_modules', 'string_decoder', 'package.json'),
-    JSON.stringify({ name: 'string_decoder', version: '1.3.0', main: 'lib/string_decoder.js' }),
+    JSON.stringify({
+      name: 'string_decoder',
+      version: '1.3.0',
+      main: 'lib/string_decoder.js',
+    }),
   );
-  await write(join(workspace, 'node_modules', 'string_decoder', 'lib', 'string_decoder.js'), "exports.origin = 'npm';\n");
+  await write(
+    join(
+      workspace,
+      'node_modules',
+      'string_decoder',
+      'lib',
+      'string_decoder.js',
+    ),
+    "exports.origin = 'npm';\n",
+  );
   await write(
     join(workspace, 'node_modules', 'util', 'package.json'),
     JSON.stringify({ name: 'util', version: '0.12.5', main: 'util.js' }),
   );
-  await write(join(workspace, 'node_modules', 'util', 'types.js'), "exports.origin = 'npm';\n");
+  await write(
+    join(workspace, 'node_modules', 'util', 'types.js'),
+    "exports.origin = 'npm';\n",
+  );
   const origin = `{ origin: { native: () => 'npm', package: (module) => module.origin } }`;
   await write(
     join(dir.path, 'site.mjs'),
@@ -506,39 +753,94 @@ test('a key that resolves to a Node built-in is refused, and a file of the packa
     } };\n`,
   );
 
-  const { status, json } = await probe(dir.path, ['--site', join(dir.path, 'site.mjs'), '--from', workspace]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
 
   assert.equal(status, 1);
   assert.deepEqual(
-    json.rows.map(({ group, member, claim, verdict }) => ({ group, member, claim, verdict })),
+    json.rows.map(({ group, member, claim, verdict }) => ({
+      group,
+      member,
+      claim,
+      verdict,
+    })),
     [
-      { group: 'string_decoder', member: '*', claim: 'loads', verdict: 'probe-error' },
-      { group: 'string_decoder/lib/string_decoder.js', member: 'origin', claim: 'equal', verdict: 'holds' },
-      { group: 'util/types', member: '*', claim: 'loads', verdict: 'probe-error' },
-      { group: 'util/types.js', member: 'origin', claim: 'equal', verdict: 'holds' },
+      {
+        group: 'string_decoder',
+        member: '*',
+        claim: 'loads',
+        verdict: 'probe-error',
+      },
+      {
+        group: 'string_decoder/lib/string_decoder.js',
+        member: 'origin',
+        claim: 'equal',
+        verdict: 'holds',
+      },
+      {
+        group: 'util/types',
+        member: '*',
+        claim: 'loads',
+        verdict: 'probe-error',
+      },
+      {
+        group: 'util/types.js',
+        member: 'origin',
+        claim: 'equal',
+        verdict: 'holds',
+      },
     ],
   );
-  assert.ok(json.rows[0].other.includes('resolves to the Node built-in node:string_decoder'), json.rows[0].other);
-  assert.ok(json.rows[2].other.includes('resolves to the Node built-in node:util/types'), json.rows[2].other);
+  assert.ok(
+    json.rows[0].other.includes(
+      'resolves to the Node built-in node:string_decoder',
+    ),
+    json.rows[0].other,
+  );
+  assert.ok(
+    json.rows[2].other.includes(
+      'resolves to the Node built-in node:util/types',
+    ),
+    json.rows[2].other,
+  );
 });
 
 async function contents(directory) {
   const files = {};
-  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile()) files[join(entry.parentPath, entry.name)] = await readFile(join(entry.parentPath, entry.name), 'utf8');
+  for (const entry of await readdir(directory, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile())
+      files[join(entry.parentPath, entry.name)] = await readFile(
+        join(entry.parentPath, entry.name),
+        'utf8',
+      );
   }
   return files;
 }
 
-test('a site probe loads the package the workspace resolves and writes nothing into the workspace', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a site probe loads the package the workspace resolves and writes nothing into the workspace', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   const workspace = join(dir.path, 'workspace');
   await workspaceWithGreeter(workspace);
   await write(
     join(dir.path, 'probes', 'node_modules', 'greeter', 'package.json'),
-    JSON.stringify({ name: 'greeter', version: '9.0.0', type: 'module', exports: './index.js' }),
+    JSON.stringify({
+      name: 'greeter',
+      version: '9.0.0',
+      type: 'module',
+      exports: './index.js',
+    }),
   );
-  await write(join(dir.path, 'probes', 'node_modules', 'greeter', 'index.js'), 'export const greet = () => "wrong greeter";\n');
+  await write(
+    join(dir.path, 'probes', 'node_modules', 'greeter', 'index.js'),
+    'export const greet = () => "wrong greeter";\n',
+  );
   await write(
     join(dir.path, 'probes', 'site.mjs'),
     `export default { replaces: { greeter: { greet: {
@@ -548,7 +850,12 @@ test('a site probe loads the package the workspace resolves and writes nothing i
   );
   const before = await contents(workspace);
 
-  const { status, json } = await probe(dir.path, ['--site', join(dir.path, 'probes', 'site.mjs'), '--from', workspace]);
+  const { status, json } = await probe(t.signal, dir.path, [
+    '--site',
+    join(dir.path, 'probes', 'site.mjs'),
+    '--from',
+    workspace,
+  ]);
 
   assert.equal(status, 0);
   assert.deepEqual(
@@ -564,22 +871,41 @@ async function registryOf(dir, packages) {
   const tarballs = new Map();
   await mkdir(join(dir, 'tarballs'));
   for (const [name, files] of Object.entries(packages)) {
-    for (const [file, content] of Object.entries(files)) await write(join(dir, 'packages', name, file), content);
+    for (const [file, content] of Object.entries(files))
+      await write(join(dir, 'packages', name, file), content);
     const { stdout } = await promisify(execFile)(
       'npm',
-      ['pack', join(dir, 'packages', name), '--pack-destination', join(dir, 'tarballs'), '--json'],
-      { env: { PATH: process.env.PATH, ...isolatedNpm(dir, 'http://127.0.0.1:9/') } },
+      [
+        'pack',
+        join(dir, 'packages', name),
+        '--pack-destination',
+        join(dir, 'tarballs'),
+        '--json',
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          ...isolatedNpm(dir, 'http://127.0.0.1:9/'),
+        },
+      },
     );
     const { filename } = JSON.parse(stdout)[name];
     tarballs.set(name, await readFile(join(dir, 'tarballs', filename)));
   }
   const server = createServer((request, response) => {
-    const name = decodeURIComponent(request.url.slice(1).split('/-/')[0]);
+    const url = request.url ?? '/';
+    const name = decodeURIComponent(url.slice(1).split('/-/')[0] ?? '');
     const tarball = tarballs.get(name);
-    if (!tarball) return response.writeHead(404).end();
-    if (request.url.includes('/-/')) return response.writeHead(200).end(tarball);
+    if (!tarball) {
+      response.writeHead(404).end();
+      return;
+    }
+    if (url.includes('/-/')) {
+      response.writeHead(200).end(tarball);
+      return;
+    }
     const manifest = JSON.parse(packages[name]['package.json']);
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const base = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
     response.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({
         name,
@@ -589,8 +915,8 @@ async function registryOf(dir, packages) {
             ...manifest,
             dist: {
               tarball: `${base}/${name}/-/${name}-${manifest.version}.tgz`,
-              integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`,
-              shasum: createHash('sha1').update(tarball).digest('hex'),
+              integrity: `sha512-${hash('sha512', tarball, 'base64')}`,
+              shasum: hash('sha1', tarball, 'hex'),
             },
           },
         },
@@ -602,8 +928,8 @@ async function registryOf(dir, packages) {
   return server;
 }
 
-test('the catalog run installs packages under their real names, so a package finds its peer, and leaves no install behind', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('the catalog run installs packages under their real names, so a package finds its peer, and leaves no install behind', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   const server = await registryOf(dir.path, {
     'host-lib': {
@@ -624,7 +950,8 @@ test('the catalog run installs packages under their real names, so a package fin
         exports: './index.js',
         peerDependencies: { 'host-lib': '1.0.0' },
       }),
-      'index.js': "import { greet } from 'host-lib';\nexport const shout = (name) => greet(name).toUpperCase();\n",
+      'index.js':
+        "import { greet } from 'host-lib';\nexport const shout = (name) => greet(name).toUpperCase();\n",
     },
   });
   try {
@@ -639,16 +966,28 @@ test('the catalog run installs packages under their real names, so a package fin
 
     // With legacy peer deps, npm installs no peer on its own, as in a repo whose
     // .npmrc sets it: host-lib resolves for peer-lib only under its real name.
-    const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')], {
-      env: {
-        ...isolatedNpm(dir.path, `http://127.0.0.1:${server.address().port}/`),
-        npm_config_legacy_peer_deps: 'true',
+    const { status, stderr, json } = await probe(
+      t.signal,
+      dir.path,
+      ['--catalog', join(dir.path, 'catalog')],
+      {
+        env: {
+          ...isolatedNpm(
+            dir.path,
+            `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+          ),
+          npm_config_legacy_peer_deps: 'true',
+        },
       },
-    });
+    );
 
     assert.equal(status, 0, stderr);
     assert.deepEqual(
-      json.rows.map(({ group, member, verdict }) => ({ group, member, verdict })),
+      json.rows.map(({ group, member, verdict }) => ({
+        group,
+        member,
+        verdict,
+      })),
       [
         { group: 'host-lib@1.0.0', member: 'greet', verdict: 'holds' },
         { group: 'host-lib@1.0.0/extra', member: 'wave', verdict: 'holds' },
@@ -669,7 +1008,12 @@ test('the catalog run installs packages under their real names, so a package fin
 // TypeScript block, and no-other only as off.
 const lintPackages = {
   eslint: {
-    'package.json': JSON.stringify({ name: 'eslint', version: '1.0.0', type: 'module', exports: './index.js' }),
+    'package.json': JSON.stringify({
+      name: 'eslint',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    }),
     'index.js': `export class Linter {
       verify(code, [{ plugins, rules }]) {
         const [ruleId] = Object.keys(rules);
@@ -704,7 +1048,12 @@ const lintPackages = {
     };\n`,
   },
   'optional-lib': {
-    'package.json': JSON.stringify({ name: 'optional-lib', version: '1.0.0', type: 'module', exports: './index.js' }),
+    'package.json': JSON.stringify({
+      name: 'optional-lib',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    }),
     'index.js': "export const isBad = (code) => code.includes('bad');\n",
   },
 };
@@ -718,17 +1067,26 @@ const lintCatalog = async (dir, rows) => {
     join(dir, 'catalog', 'no-bad.mjs'),
     `export default { apis: [], lint: ${JSON.stringify(
       Object.fromEntries(
-        Object.entries(rows).map(([name, row]) => [name, { eslint: '1.0.0', plugin: 'config-lib@1.0.0/preset', code: 'bad();', ...row }]),
+        Object.entries(rows).map(([name, row]) => [
+          name,
+          {
+            eslint: '1.0.0',
+            plugin: 'config-lib@1.0.0/preset',
+            code: 'bad();',
+            ...row,
+          },
+        ]),
       ),
     )} };\n`,
   );
   return ['--catalog', join(dir, 'catalog')];
 };
 
-const verdicts = (json) => json.rows.map(({ member, verdict }) => ({ member, verdict }));
+const verdicts = (json) =>
+  json.rows.map(({ member, verdict }) => ({ member, verdict }));
 
-test('a lint row loads its plugin from a subpath, with the peers the config table installs, and holds while the config agrees', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a lint row loads its plugin from a subpath, with the peers the config table installs, and holds while the config agrees', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   const server = await registryOf(dir.path, lintPackages);
   try {
@@ -739,8 +1097,11 @@ test('a lint row loads its plugin from a subpath, with the peers the config tabl
       failedAndUnset: { rule: 'plugin/no-unset', failed: 'it fails' },
     });
 
-    const { status, stderr, json } = await probe(dir.path, args, {
-      env: isolatedNpm(dir.path, `http://127.0.0.1:${server.address().port}/`),
+    const { status, stderr, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
     });
 
     assert.equal(status, 0, JSON.stringify(json) + stderr);
@@ -755,8 +1116,8 @@ test('a lint row loads its plugin from a subpath, with the peers the config tabl
   }
 });
 
-test('a row that says on, whose rule the published config does not turn on, is a config-mismatch', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a row that says on, whose rule the published config does not turn on, is a config-mismatch', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   const server = await registryOf(dir.path, lintPackages);
   try {
@@ -765,8 +1126,11 @@ test('a row that says on, whose rule the published config does not turn on, is a
       absent: { rule: 'plugin/no-unset', on: 'preset/recommended' },
     });
 
-    const { status, json } = await probe(dir.path, args, {
-      env: isolatedNpm(dir.path, `http://127.0.0.1:${server.address().port}/`),
+    const { status, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
     });
 
     assert.equal(status, 1);
@@ -774,14 +1138,19 @@ test('a row that says on, whose rule the published config does not turn on, is a
       { member: 'setToOff', verdict: 'config-mismatch' },
       { member: 'absent', verdict: 'config-mismatch' },
     ]);
-    assert.ok(json.rows[0].other.includes('plugin/no-other is not on in preset/recommended of config-lib@1.0.0/preset'), json.rows[0].other);
+    assert.ok(
+      json.rows[0].other.includes(
+        'plugin/no-other is not on in preset/recommended of config-lib@1.0.0/preset',
+      ),
+      json.rows[0].other,
+    );
   } finally {
     server.close();
   }
 });
 
-test('a row that says failed, off or unmeasured, whose rule a published config turns on, is a config-mismatch', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a row that says failed, off or unmeasured, whose rule a published config turns on, is a config-mismatch', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   const server = await registryOf(dir.path, lintPackages);
   try {
@@ -791,8 +1160,11 @@ test('a row that says failed, off or unmeasured, whose rule a published config t
       unmeasured: { rule: 'plugin/no-worse', unmeasured: 'nothing judged it' },
     });
 
-    const { status, json } = await probe(dir.path, args, {
-      env: isolatedNpm(dir.path, `http://127.0.0.1:${server.address().port}/`),
+    const { status, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
     });
 
     assert.equal(status, 1);
@@ -801,40 +1173,95 @@ test('a row that says failed, off or unmeasured, whose rule a published config t
       { member: 'off', verdict: 'config-mismatch' },
       { member: 'unmeasured', verdict: 'config-mismatch' },
     ]);
-    assert.ok(json.rows[0].other.includes('plugin/no-bad is on in preset/recommended of config-lib@1.0.0/preset'), json.rows[0].other);
+    assert.ok(
+      json.rows[0].other.includes(
+        'plugin/no-bad is on in preset/recommended of config-lib@1.0.0/preset',
+      ),
+      json.rows[0].other,
+    );
   } finally {
     server.close();
   }
 });
 
-test('a row whose on names a config the table does not have proves nothing', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a row whose on names a config the table does not have proves nothing', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await mkdir(join(dir.path, 'tmp'));
   const server = await registryOf(dir.path, lintPackages);
   try {
-    const args = await lintCatalog(dir.path, { unknown: { rule: 'plugin/no-bad', on: 'preset/other' } });
+    const args = await lintCatalog(dir.path, {
+      unknown: { rule: 'plugin/no-bad', on: 'preset/other' },
+    });
 
-    const { status, json } = await probe(dir.path, args, {
-      env: isolatedNpm(dir.path, `http://127.0.0.1:${server.address().port}/`),
+    const { status, json } = await probe(t.signal, dir.path, args, {
+      env: isolatedNpm(
+        dir.path,
+        `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/`,
+      ),
     });
 
     assert.equal(status, 1);
-    assert.deepEqual(verdicts(json), [{ member: 'unknown', verdict: 'probe-error' }]);
+    assert.deepEqual(verdicts(json), [
+      { member: 'unknown', verdict: 'probe-error' },
+    ]);
   } finally {
     server.close();
   }
 });
 
-test('a lint row whose catalog has no config table stops the run', async () => {
-  await using dir = await mkdtempDisposable(join(tmpdir(), 'probe-'));
+test('a lint row whose catalog has no config table stops the run', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
   await write(
     join(dir.path, 'catalog', 'no-bad.mjs'),
     `export default { apis: [], lint: { row: { eslint: '1.0.0', plugin: 'p@1.0.0', rule: 'p/r', on: 'x/y', code: 'c' } } };\n`,
   );
 
-  const { status, stderr, json } = await probe(dir.path, ['--catalog', join(dir.path, 'catalog')]);
+  const { status, stderr, json } = await probe(t.signal, dir.path, [
+    '--catalog',
+    join(dir.path, 'catalog'),
+  ]);
 
   assert.equal(status, 2);
   assert.ok(stderr.includes('lint-configs.mjs'), stderr);
   assert.equal(json, null);
+});
+
+test('the committed bundle is what build.ts makes of the source', async () => {
+  assert.deepEqual(
+    await staleFiles(options),
+    [],
+    'scripts/dist is stale: run npm run build',
+  );
+});
+
+// Runs a copy of scripts/dist with no node_modules anywhere above it, the way the plugin cache
+// holds it, so a dependency the bundle missed fails here.
+test('the bundle runs alone, with no node_modules, and probes a catalog in a scratch folder it removes', async (t) => {
+  await using dir = await new TemporaryFiles().directory('probe-');
+  await mkdir(join(dir.path, 'tmp'));
+  const alone = join(dir.path, 'plugin');
+  await cp(fileURLToPath(new URL('./dist', import.meta.url)), alone, {
+    recursive: true,
+  });
+  await write(
+    join(dir.path, 'catalog', 'ready.mjs'),
+    `export default { apis: [], idioms: { same: { native: () => 1, idiom: () => 1 } } };\n`,
+  );
+
+  const { status, stderr, json } = await probe(
+    t.signal,
+    dir.path,
+    ['--catalog', join(dir.path, 'catalog')],
+    {
+      entry: join(alone, 'probe.mjs'),
+      env: { TMPDIR: join(dir.path, 'tmp') },
+    },
+  );
+
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    json.rows.map(({ entry, verdict }) => ({ entry, verdict })),
+    [{ entry: 'ready', verdict: 'holds' }],
+  );
+  assert.deepEqual(await leftoverScratch(dir.path), []);
 });

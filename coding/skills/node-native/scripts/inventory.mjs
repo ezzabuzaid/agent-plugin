@@ -55,13 +55,21 @@ import { builtinModules } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+
 import { memberOf, parseSpec, readCatalog } from './catalog.mjs';
 
 const skill = fileURLToPath(new URL('..', import.meta.url));
 const E18E = '3.4.0';
 const SOURCE = /\.[cm]?[jt]sx?$/;
-const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
-const BUILTINS = new Set(builtinModules.map((name) => name.replace(/^node:/, '')));
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'peerDependencies',
+  'optionalDependencies',
+];
+const BUILTINS = new Set(
+  builtinModules.map((name) => name.replace(/^node:/, '')),
+);
 const IMPORTS = [
   /\bimport\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*['"]([^'"]+)['"]/g,
   /\bexport\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*['"]([^'"]+)['"]/g,
@@ -70,7 +78,8 @@ const IMPORTS = [
 ];
 
 const packageOf = (specifier) => {
-  if (specifier.startsWith('node:') || BUILTINS.has(specifier)) return specifier.replace(/^node:/, '');
+  if (specifier.startsWith('node:') || BUILTINS.has(specifier))
+    return specifier.replace(/^node:/, '');
   const parts = specifier.split('/');
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 };
@@ -85,15 +94,23 @@ function bindingsOf(clause) {
   const locals = [];
   const aliases = {};
   const named = clause.match(/\{([^}]*)\}/)?.[1];
-  for (const part of (named ?? '').split(',').map((item) => item.trim()).filter(Boolean)) {
-    const [imported, local = imported] = part.replace(/^type\s+/, '').split(/\s+as\s+|\s*:\s*/);
+  for (const part of (named ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)) {
+    const [imported, local = imported] = part
+      .replace(/^type\s+/, '')
+      .split(/\s+as\s+|\s*:\s*/);
     if (imported === 'default') locals.push(local);
     else {
       imports.push(imported);
       aliases[imported] = local;
     }
   }
-  const rest = clause.replace(/\{[^}]*\}/, '').replace(/,/g, ' ').trim();
+  const rest = clause
+    .replace(/\{[^}]*\}/, '')
+    .replace(/,/g, ' ')
+    .trim();
   const namespace = rest.match(/\*\s+as\s+([\w$]+)/);
   if (namespace) locals.push(namespace[1]);
   else if (/^[\w$]+$/.test(rest)) locals.push(rest);
@@ -109,8 +126,17 @@ function importsIn(text) {
       const specifier = dynamic ? match[2] : match[3];
       const clause = (dynamic ? match[1] : match[2]) ?? '';
       const { imports, locals, aliases } =
-        dynamic && /^[\w$]+$/.test(clause) ? { imports: ['default'], locals: [clause], aliases: {} } : bindingsOf(clause);
-      found.push({ specifier, line: lineAt(text, match.index), typeOnly: !dynamic && Boolean(match[1]), imports, locals, aliases });
+        dynamic && /^[\w$]+$/.test(clause)
+          ? { imports: ['default'], locals: [clause], aliases: {} }
+          : bindingsOf(clause);
+      found.push({
+        specifier,
+        line: lineAt(text, match.index),
+        typeOnly: !dynamic && Boolean(match[1]),
+        imports,
+        locals,
+        aliases,
+      });
     }
   }
   return found;
@@ -121,19 +147,32 @@ function importsIn(text) {
 function membersUsed(text, locals) {
   const members = new Set();
   for (const local of locals) {
-    const chain = new RegExp(`(?<![\\w$.])${RegExp.escape(local)}((?:\\s*\\??\\.\\s*[\\w$]+)+)`, 'g');
+    const chain = new RegExp(
+      `(?<![\\w$.])${RegExp.escape(local)}((?:\\s*\\??\\.\\s*[\\w$]+)+)`,
+      'g',
+    );
     for (const match of text.matchAll(chain)) {
-      for (const name of match[1].split('.').map((part) => part.replace(/[\s?]/g, '')).filter(Boolean)) members.add(name);
+      for (const name of match[1]
+        .split('.')
+        .map((part) => part.replace(/[\s?]/g, ''))
+        .filter(Boolean))
+        members.add(name);
     }
   }
   return [...members].sort();
 }
 
 const calledDirectly = (text, locals) =>
-  locals.some((local) => new RegExp(`(?:(?<![\\w$.])${RegExp.escape(local)}\\s*\\(|\\bnew\\s+${RegExp.escape(local)}\\b)`).test(text));
+  locals.some((local) =>
+    new RegExp(
+      `(?:(?<![\\w$.])${RegExp.escape(local)}\\s*\\(|\\bnew\\s+${RegExp.escape(local)}\\b)`,
+    ).test(text),
+  );
 
 function linesMatching(text, pattern, skip) {
-  return [...text.matchAll(pattern)].map((match) => lineAt(text, match.index)).filter((line) => line !== skip);
+  return [...text.matchAll(pattern)]
+    .map((match) => lineAt(text, match.index))
+    .filter((line) => line !== skip);
 }
 
 // Deprecated and legacy APIs a file can be searched for: `<module>.<member>`
@@ -146,17 +185,29 @@ function deprecatedTargets(surface) {
     if (entry.stability !== 0 && entry.stability !== 3) continue;
     const name = api.slice(api.indexOf(':') + 1);
     const guidance = entry.guidance ?? [];
-    const ctor = name.match(/^new\s+([\w$]+)$/);
-    if (ctor && typeof globalThis[ctor[1]] === 'function') {
-      targets.push({ api, guidance, global: new RegExp(`\\bnew\\s+${RegExp.escape(ctor[1])}\\s*\\(`, 'g') });
+    const ctor = /^new\s+([\w$]+)$/.exec(name)?.[1];
+    if (ctor && typeof globalThis[ctor] === 'function') {
+      targets.push({
+        api,
+        guidance,
+        global: new RegExp(`\\bnew\\s+${RegExp.escape(ctor)}\\s*\\(`, 'g'),
+      });
       continue;
     }
     const dot = name.lastIndexOf('.');
     if (dot < 0) continue;
     const [owner, member] = [name.slice(0, dot), name.slice(dot + 1)];
-    if (BUILTINS.has(owner)) targets.push({ api, guidance, module: owner, member });
+    if (BUILTINS.has(owner))
+      targets.push({ api, guidance, module: owner, member });
     else if (/^[A-Z]/.test(owner) && typeof globalThis[owner] === 'function') {
-      targets.push({ api, guidance, global: new RegExp(`(?<![\\w$.])${RegExp.escape(owner)}\\.${RegExp.escape(member)}\\b`, 'g') });
+      targets.push({
+        api,
+        guidance,
+        global: new RegExp(
+          `(?<![\\w$.])${RegExp.escape(owner)}\\.${RegExp.escape(member)}\\b`,
+          'g',
+        ),
+      });
     }
   }
   return targets;
@@ -166,17 +217,29 @@ function deprecatedIn(file, text, imports, targets) {
   const hits = [];
   for (const target of targets) {
     if (target.global) {
-      for (const line of linesMatching(text, target.global)) hits.push({ file, line, api: target.api, guidance: target.guidance });
+      for (const line of linesMatching(text, target.global))
+        hits.push({ file, line, api: target.api, guidance: target.guidance });
       continue;
     }
-    for (const site of imports.filter((item) => packageOf(item.specifier) === target.module && !item.typeOnly)) {
+    for (const site of imports.filter(
+      (item) => packageOf(item.specifier) === target.module && !item.typeOnly,
+    )) {
       const local = site.aliases[target.member];
       const patterns = [
-        ...(local ? [new RegExp(`(?<![\\w$.])${RegExp.escape(local)}\\s*\\(`, 'g')] : []),
-        ...site.locals.map((local) => new RegExp(`(?<![\\w$.])${RegExp.escape(local)}\\s*\\.\\s*${RegExp.escape(target.member)}\\b`, 'g')),
+        ...(local
+          ? [new RegExp(`(?<![\\w$.])${RegExp.escape(local)}\\s*\\(`, 'g')]
+          : []),
+        ...site.locals.map(
+          (local) =>
+            new RegExp(
+              `(?<![\\w$.])${RegExp.escape(local)}\\s*\\.\\s*${RegExp.escape(target.member)}\\b`,
+              'g',
+            ),
+        ),
       ];
       for (const pattern of patterns) {
-        for (const line of linesMatching(text, pattern, site.line)) hits.push({ file, line, api: target.api, guidance: target.guidance });
+        for (const line of linesMatching(text, pattern, site.line))
+          hits.push({ file, line, api: target.api, guidance: target.guidance });
       }
     }
   }
@@ -188,7 +251,10 @@ async function readJson(path) {
   try {
     return JSON.parse(text);
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(`${path} is not valid JSON: ${error.message}`);
+    if (error instanceof SyntaxError)
+      throw new Error(`${path} is not valid JSON: ${error.message}`, {
+        cause: error,
+      });
     throw error;
   }
 }
@@ -221,7 +287,11 @@ async function runtimeOf(directory, files) {
       signals.push(`${file} types have node`);
     }
   }
-  return { runtime: manifest.browser || (dom && !node) ? 'browser' : 'node', signals, manifest };
+  return {
+    runtime: manifest.browser || (dom && !node) ? 'browser' : 'node',
+    signals,
+    manifest,
+  };
 }
 
 function shipsInNode(replacement, stabilities) {
@@ -229,21 +299,50 @@ function shipsInNode(replacement, stabilities) {
   if (known) return !known.has(0) && !known.has(3);
   const feature = replacement.nodeFeatureId;
   if (feature) {
-    const module = process.getBuiltinModule(feature.moduleName.replace(/^(?!node:)/, 'node:'));
-    return module !== undefined && (feature.exportName === undefined || feature.exportName in module);
+    const module = process.getBuiltinModule(
+      feature.moduleName.replace(/^(?!node:)/, 'node:'),
+    );
+    return (
+      module !== undefined &&
+      (feature.exportName === undefined || feature.exportName in module)
+    );
   }
   if (replacement.url?.type === 'node') return true;
-  return replacement.url?.type === 'mdn' && replacement.url.id.startsWith('Web/JavaScript/');
+  return (
+    replacement.url?.type === 'mdn' &&
+    replacement.url.id.startsWith('Web/JavaScript/')
+  );
 }
 
+/**
+ * @typedef {{
+ *   id: string,
+ *   type: string,
+ *   description?: string,
+ *   nodeFeatureId?: { moduleName: string, exportName?: string },
+ *   url?: { type: string, id: string },
+ * }} Replacement One replacement of a module-replacements manifest.
+ */
+
+/** @typedef {{ mappings: Record<string, { replacements: string[] }>, replacements: Record<string, Replacement> }} Manifest */
+
+/**
+ * @param {string} source
+ * @param {string} name
+ * @returns {Promise<Manifest>}
+ */
 async function manifest(source, name) {
-  const base = /^\d+\.\d+\.\d+$/.test(source) ? `https://unpkg.com/module-replacements@${source}/manifests` : source;
+  const base = /^\d+\.\d+\.\d+$/.test(source)
+    ? `https://unpkg.com/module-replacements@${source}/manifests`
+    : source;
   const url = `${base.replace(/\/$/, '')}/${name}.json`;
   const response = await fetch(url).catch((error) => {
-    throw new Error(`${url} could not be fetched: ${error.cause?.code ?? error.message}`);
+    throw new Error(
+      `${url} could not be fetched: ${error.cause?.code ?? error.message}`,
+    );
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.json();
+  return /** @type {Manifest} */ (await response.json());
 }
 
 async function e18eNative(source, surface) {
@@ -253,40 +352,62 @@ async function e18eNative(source, surface) {
   for (const [id, entry] of Object.entries(surface.apis)) {
     const name = id.slice(id.indexOf(':') + 1);
     if (!stabilities.has(name)) stabilities.set(name, new Set());
-    if (entry.stability !== undefined) stabilities.get(name).add(entry.stability);
+    if (entry.stability !== undefined)
+      stabilities.get(name).add(entry.stability);
   }
   const byPackage = new Map();
   for (const name of ['native', 'micro-utilities', 'preferred']) {
     const { mappings, replacements } = await manifest(source, name);
     for (const [moduleName, mapping] of Object.entries(mappings)) {
-      const shipped = mapping.replacements.map((id) => replacements[id]).filter((item) => item && shipsInNode(item, stabilities));
-      const native = shipped.filter((item) => item.type === 'native').map((item) => item.id);
-      const removal = shipped.find((item) => item.type === 'removal')?.description;
+      const shipped = mapping.replacements.flatMap((id) => {
+        const item = replacements[id];
+        return item && shipsInNode(item, stabilities) ? [item] : [];
+      });
+      const native = shipped
+        .filter((item) => item.type === 'native')
+        .map((item) => item.id);
+      const removal = shipped.find(
+        (item) => item.type === 'removal',
+      )?.description;
       if (native.length === 0 && !removal) continue;
       const known = byPackage.get(moduleName) ?? { native: [] };
       byPackage.set(moduleName, {
         native: [...new Set([...known.native, ...native])].sort(),
-        ...((known.removal ?? removal) && { removal: known.removal ?? removal }),
+        ...((known.removal ?? removal) && {
+          removal: known.removal ?? removal,
+        }),
       });
     }
   }
   return byPackage;
 }
 
-// A copy of refuseOffSurface in probe.mjs (strike 2; see docs/copies.md).
+// A copy of refuseOffSurface in src/probe.mjs (strike 2; see docs/copies.md).
 function refuseOffSurface(surface, path) {
   if (surface.node !== process.version) {
-    throw new Error(`the surface at ${path} is ${surface.node} but this is Node ${process.version}; run on ${surface.node}`);
+    throw new Error(
+      `the surface at ${path} is ${surface.node} but this is Node ${process.version}; run on ${surface.node}`,
+    );
   }
 }
 
 async function filesOf(repo) {
   const { stdout } = await promisify(execFile)(
     'git',
-    ['-C', repo, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    [
+      '-C',
+      repo,
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+    ],
     { maxBuffer: 512 * 1024 * 1024 },
   ).catch((error) => {
-    throw new Error(`${repo} is not a git work tree: ${error.stderr?.trim() || error.message}`);
+    throw new Error(
+      `${repo} is not a git work tree: ${error.stderr?.trim() || error.message}`,
+    );
   });
   return [...new Set(stdout.split('\0').filter(Boolean))].sort();
 }
@@ -300,45 +421,79 @@ async function main() {
       e18e: { type: 'string', default: E18E },
     },
   });
-  if (positionals.length !== 1) throw new Error('usage: inventory.mjs <repo>');
-  const repo = resolve(positionals[0]);
+  const [target, ...extra] = positionals;
+  if (target === undefined || extra.length > 0)
+    throw new Error('usage: inventory.mjs <repo>');
+  const repo = resolve(target);
   const surface = await readJson(values.surface);
   refuseOffSurface(surface, values.surface);
   const files = await filesOf(repo);
-  const [catalog, e18e] = await Promise.all([readCatalog(values.catalog), e18eNative(values.e18e, surface)]);
+  const [catalog, e18e] = await Promise.all([
+    readCatalog(values.catalog),
+    e18eNative(values.e18e, surface),
+  ]);
 
   const entriesByPackage = Map.groupBy(
     catalog.flatMap(({ id, entry }) =>
-      Object.entries(entry.replaces ?? {}).map(([spec, rows]) => ({
-        id,
-        name: parseSpec(spec).name,
-        rows: Object.entries(rows).map(([key, row]) => ({ member: memberOf(key), gap: row.gap, improves: row.improves })),
-      })),
+      Object.entries(entry.replaces ?? {}).map(([spec, rows]) => {
+        const parsed = parseSpec(spec);
+        if (!parsed)
+          throw new Error(
+            `catalog entry ${id}: ${spec} is not <package>@<version>[/<subpath>]`,
+          );
+        return {
+          id,
+          name: parsed.name,
+          rows: Object.entries(rows).map(([key, row]) => ({
+            member: memberOf(key),
+            gap: row.gap,
+            improves: row.improves,
+          })),
+        };
+      }),
     ),
     ({ name }) => name,
   );
   const mapOf = (name) => {
-    const rows = (entriesByPackage.get(name) ?? []).flatMap((covered) => covered.rows);
+    const rows = (entriesByPackage.get(name) ?? []).flatMap(
+      (covered) => covered.rows,
+    );
     return {
       mapped: new Set(rows.filter((row) => !row.gap).map((row) => row.member)),
-      gaps: Map.groupBy(rows.filter((row) => row.gap), (row) => row.member),
-      improvements: Map.groupBy(rows.filter((row) => row.improves), (row) => row.member),
+      gaps: Map.groupBy(
+        rows.filter((row) => row.gap),
+        (row) => row.member,
+      ),
+      improvements: Map.groupBy(
+        rows.filter((row) => row.improves),
+        (row) => row.member,
+      ),
     };
   };
   const seeds = catalog.flatMap(({ id, entry }) =>
     Object.entries(entry.idioms ?? {})
       .filter(([, row]) => row.seed)
-      .map(([idiom, row]) => ({ entry: id, idiom, pattern: new RegExp(row.seed, 'g') })),
+      .map(([idiom, row]) => ({
+        entry: id,
+        idiom,
+        pattern: new RegExp(row.seed, 'g'),
+      })),
   );
   const targets = deprecatedTargets(surface);
 
   // git lists a tracked package.json even after it is deleted from the work
   // tree; such a directory is no workspace any more.
-  const manifests = files.filter((file) => file === 'package.json' || file.endsWith('/package.json')).map((file) => dirname(file));
+  const manifests = files
+    .filter((file) => file === 'package.json' || file.endsWith('/package.json'))
+    .map((file) => dirname(file));
   const workspaces = new Map();
   for (const root of manifests) {
     const tsconfigs = files
-      .filter((file) => dirname(file) === root && /^tsconfig[\w.-]*\.json$/.test(basename(file)))
+      .filter(
+        (file) =>
+          dirname(file) === root &&
+          /^tsconfig[\w.-]*\.json$/.test(basename(file)),
+      )
       .map((file) => basename(file));
     let described;
     try {
@@ -348,8 +503,12 @@ async function main() {
       throw error;
     }
     const { runtime, signals, manifest } = described;
-    const declared = new Set(DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {})));
-    const covered = [...declared].filter((name) => entriesByPackage.has(name) || e18e.has(name)).sort();
+    const declared = new Set(
+      DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {})),
+    );
+    const covered = [...declared]
+      .filter((name) => entriesByPackage.has(name) || e18e.has(name))
+      .sort();
     workspaces.set(root, {
       path: root,
       runtime,
@@ -367,9 +526,13 @@ async function main() {
   }
   const roots = [...workspaces.keys()];
   const workspaceOf = (file) =>
-    roots.filter((root) => root === '.' || file.startsWith(`${root}/`)).sort((a, b) => b.length - a.length)[0];
+    roots
+      .filter((root) => root === '.' || file.startsWith(`${root}/`))
+      .sort((a, b) => b.length - a.length)[0];
 
-  for (const file of files.filter((name) => SOURCE.test(name) && !name.endsWith('.d.ts'))) {
+  for (const file of files.filter(
+    (name) => SOURCE.test(name) && !name.endsWith('.d.ts'),
+  )) {
     const root = workspaceOf(file);
     if (root === undefined) continue;
     const text = await readIfPresent(join(repo, file));
@@ -378,7 +541,9 @@ async function main() {
     const imports = importsIn(text);
     for (const dependency of workspace.dependencies) {
       const map = mapOf(dependency.package);
-      for (const site of imports.filter((item) => packageOf(item.specifier) === dependency.package)) {
+      for (const site of imports.filter(
+        (item) => packageOf(item.specifier) === dependency.package,
+      )) {
         const members = membersUsed(text, site.locals);
         const used = [
           ...new Set([
@@ -388,12 +553,16 @@ async function main() {
           ]),
         ].sort();
         const gaps = Object.fromEntries(
-          used.filter((name) => map.gaps.has(name)).map((name) => [name, map.gaps.get(name).map((row) => row.gap)]),
+          used.flatMap((name) => {
+            const rows = map.gaps.get(name);
+            return rows ? [[name, rows.map((row) => row.gap)]] : [];
+          }),
         );
         const improvements = Object.fromEntries(
-          used
-            .filter((name) => map.improvements.has(name))
-            .map((name) => [name, map.improvements.get(name).map((row) => row.improves)]),
+          used.flatMap((name) => {
+            const rows = map.improvements.get(name);
+            return rows ? [[name, rows.map((row) => row.improves)]] : [];
+          }),
         );
         dependency.sites.push({
           file,
@@ -413,11 +582,19 @@ async function main() {
     }
     workspace.deprecated.push(...deprecatedIn(file, text, imports, targets));
     for (const seed of seeds) {
-      for (const line of linesMatching(text, seed.pattern)) workspace.seeds.push({ file, line, entry: seed.entry, idiom: seed.idiom });
+      for (const line of linesMatching(text, seed.pattern))
+        workspace.seeds.push({
+          file,
+          line,
+          entry: seed.entry,
+          idiom: seed.idiom,
+        });
     }
   }
 
-  process.stdout.write(`${JSON.stringify({ repo, e18e: values.e18e, workspaces: [...workspaces.values()] }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ repo, e18e: values.e18e, workspaces: [...workspaces.values()] }, null, 2)}\n`,
+  );
   return 0;
 }
 
