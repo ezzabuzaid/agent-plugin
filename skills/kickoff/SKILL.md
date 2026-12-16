@@ -1,7 +1,6 @@
 ---
 name: kickoff
 description: Turns a one-line ask into a seven-field brief (Goal, Why, Scope, Done when, Output, Autonomy, Rules). A bug report or feedback is triaged first, and one that is not a bug or does not belong gets a verdict, not a brief; a fix or a feature that the design fights gets the refactor that makes it easy in its Scope. It drafts the fields the ask leaves open, asks them in one AskUserQuestion round, shows the brief and starts the work from it.
-disable-model-invocation: true
 argument-hint: '<goal, because why>'
 ---
 
