@@ -98,4 +98,4 @@ The build writes `main.wasm` first and the bundle after it, each to a draft rena
 npx nx run shell-guard:test
 ```
 
-The tests make their temporary folders with `TemporaryFiles` of `@zukhruf/fs` and declare their case tables with `test.each` of `@zukhruf/parameterized-test`, dev dependencies that the root `npm install` provides. The hook's one dependency is `sh-syntax`, which the bundle holds. `agent-shell.sh` runs the `keyring` command that the root `npm install` puts in `node_modules/.bin`.
+The tests make their temporary folders with `TemporaryFiles` of `@zukhruf/fs` and declare their case tables with `test.each` of `@zukhruf/parameterized-test`, dev dependencies that the root `npm install` provides. The hook's dependencies are `sh-syntax` (the parser) and `shlex` (its POSIX single quote, #8657), which the bundle holds. `agent-shell.sh` runs the `keyring` command that the root `npm install` puts in `node_modules/.bin`.
