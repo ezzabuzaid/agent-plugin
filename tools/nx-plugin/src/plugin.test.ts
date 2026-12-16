@@ -44,11 +44,23 @@ async function workspace(
   });
   await symlink(repoModules, join(directory.path, 'node_modules'));
   await run('git', ['init', '--quiet'], { cwd: directory.path });
+  // The probe workspace gets Nx folders of its own: an NX_* variable of the run around the
+  // test (the pre-push snapshot sets NX_WORKSPACE_DATA_DIRECTORY and NX_CACHE_DIRECTORY)
+  // would make its Nx write the probe's project graph over that run's graph.
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith('NX_')),
+    ),
+    NX_DAEMON: 'false',
+    NX_NO_CLOUD: 'true',
+    NX_WORKSPACE_DATA_DIRECTORY: join(directory.path, '.nx', 'workspace-data'),
+    NX_CACHE_DIRECTORY: join(directory.path, '.nx', 'cache'),
+  };
   const show = async (...args: string[]) =>
     (
       await run('node', [nx, 'show', ...args, '--json'], {
         cwd: directory.path,
-        env: { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' },
+        env,
       })
     ).stdout;
   const project = async (name: string): Promise<Project> =>
