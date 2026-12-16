@@ -1,0 +1,21 @@
+{
+  "name": "optimize",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@zukhruf/async": "0.8.568",
+    "@zukhruf/checkpoint": "0.8.568",
+    "@zukhruf/fs": "0.8.568",
+    "@zukhruf/process": "0.8.568",
+    "@zukhruf/random": "0.8.568",
+    "@zukhruf/search-space": "0.8.568",
+    "@zukhruf/shutdown": "0.8.568",
+    "@zukhruf/sqlite-open": "0.8.568",
+    "@zukhruf/statistics": "0.8.568"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@zukhruf/parameterized-test": "0.8.568"
+  }
+}

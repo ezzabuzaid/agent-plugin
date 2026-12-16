@@ -37,6 +37,9 @@
       "path": "./skills/memory-curator"
     },
     {
+      "path": "./skills/optimize"
+    },
+    {
       "path": "./coding/shell-guard"
     },
     {
