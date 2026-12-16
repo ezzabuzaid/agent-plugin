@@ -9,7 +9,7 @@
  * always goes through here. Each [[wikilink]] to the pruned memory left in the folder's other memories is reported,
  * for the curator to repoint.
  *
- *   node ~/.claude/skills/memory-curator/scripts/prune-memory.ts <abs-path-to-memory.md>
+ *   node <this skill's folder>/scripts/prune-memory.ts <abs-path-to-memory.md>
  */
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
