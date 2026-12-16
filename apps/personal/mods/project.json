@@ -1,0 +1,52 @@
+{
+  "name": "personal-mods",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/personal/mods",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "targets": {
+    "types": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/apps/personal/.claude-plugin/plugin.json",
+        { "runtime": "claude --version" }
+      ],
+      "outputs": [
+        "{workspaceRoot}/apps/personal/.claude-plugin/types",
+        "{workspaceRoot}/apps/personal/tsconfig.json"
+      ],
+      "options": {
+        "parallel": false,
+        "env": { "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1" },
+        "commands": [
+          "rm -rf apps/personal/.claude-plugin/types apps/personal/tsconfig.json",
+          "claude --plugin-dir apps/personal -p 'Reply with OK.' --model claude-sonnet-5-5 --max-turns 1 --tools '' --strict-mcp-config --setting-sources user --no-session-persistence --disable-slash-commands",
+          "test -f apps/personal/.claude-plugin/types/claude-code/index.d.ts && test -f apps/personal/tsconfig.json || { echo 'personal-mods:types: the session wrote no apps/personal/.claude-plugin/types/claude-code/index.d.ts or apps/personal/tsconfig.json' >&2; exit 1; }"
+        ]
+      }
+    },
+    "lint": {
+      "dependsOn": ["types", "..."]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["types", "..."],
+      "cache": true,
+      "inputs": ["default", { "dependentTasksOutputFiles": "**/*" }],
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "tsc -p tsconfig.json"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", { "runtime": "claude --version" }],
+      "options": {
+        "command": "claude plugin test apps/personal/mods"
+      }
+    }
+  }
+}

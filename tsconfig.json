@@ -73,10 +73,10 @@
       "path": "./apps/coding/skills/harness-experiment-builder"
     },
     {
-      "path": "./hooks/context-meter-statusline"
+      "path": "./apps/coding/mods"
     },
     {
-      "path": "./apps/coding/mods"
+      "path": "./apps/personal/mods"
     }
   ]
 }

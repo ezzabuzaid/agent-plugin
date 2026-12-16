@@ -1,7 +1,0 @@
-{
-  "name": "context-meter-statusline",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "hooks/context-meter-statusline",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

@@ -16,6 +16,31 @@ It is the Nx project `ezzs-way-of-coding`: edit the source, run
 `npx nx run ezzs-way-of-coding:build` and commit the bundle with it; a test fails while the bundle
 is stale.
 
+## status-line mod
+
+[`mods/hooks/register.ts`](./mods/hooks/register.ts) draws the status line under the prompt,
+`[Opus 5.5] 42% context · week 65% · 5h 12%`: the model's display name, the context use and each
+rate-limit window, floored, the line that Open Island's `open-island-statusline` script printed.
+It rewrites the `text` of the `StatusLine` render site from `$.session.usage()` and
+`$.session.model()`, so it needs no `statusLine` command in the settings and spawns no process.
+The engine gives a model's display name only with a context breakdown
+(`$.session.usage({ breakdown: 'summary' })`), so the mod asks for one when the model's id changes.
+
+At each `session.measure` (after each main-thread turn, and when a rate-limit window moves a
+whole point) it redraws the line and writes two files: the context use as
+`{"usedPercentage": 42}` to `~/.claude/context-meter/<session id>.json`, which
+[`apps/coding/mods/e2e.py`](../coding/mods/e2e.py) reads to prove a rollover, and the rate-limit
+windows in the shape of the status line input's `rate_limits` to `/tmp/open-island-rl.json`, which
+Open Island's notch panel reads. A settings command refreshed the line after each response; the
+mod refreshes it at the end of each turn, when a turn starts or ends, and when the terminal's width
+changes.
+
+`apps/personal/mods` is the Nx project `personal-mods`, set up as `coding-mods` is (see the
+[coding README](../coding/README.md#resume-mod)): `npx nx run personal-mods:test` runs
+`claude plugin test apps/personal/mods`, and `npx nx run personal-mods:types` runs one headless
+session that writes the declarations to `apps/personal/.claude-plugin/types/` and
+`apps/personal/tsconfig.json` (both gitignored); `lint` and `typecheck` depend on it.
+
 ## automations skill
 
 [`skills/automations`](./skills/automations/SKILL.md) makes, changes, pauses, runs and lists

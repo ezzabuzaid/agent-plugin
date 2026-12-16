@@ -44,6 +44,7 @@ apps/personal/*
 apps/personal/hooks/*
 !apps/personal/hooks/ezzs-way-of-coding/
 apps/personal/hooks/ezzs-way-of-coding/bundle/
+!apps/personal/mods/
 !apps/personal/skills/
 apps/personal/skills/*
 !apps/personal/skills/automations/
@@ -57,7 +58,6 @@ apps/personal/skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml
 .claude/skills/
 evals/
 hooks/*
-!hooks/context-meter-statusline/
 !hooks/push-guard/
 !hooks/session-ledger/
 setup.mjs
