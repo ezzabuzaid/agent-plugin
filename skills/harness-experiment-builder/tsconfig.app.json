@@ -6,16 +6,10 @@
     "checkJs": true,
     "noImplicitAny": false,
     "useUnknownInCatchVariables": false,
-    "types": [
-      "node"
-    ],
+    "types": ["node"],
     "outDir": "out-tsc/app",
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo"
   },
-  "include": [
-    "scripts/**/*.mjs"
-  ],
-  "exclude": [
-    "scripts/**/*.test.mjs"
-  ]
+  "include": ["scripts/**/*.mjs"],
+  "exclude": ["scripts/**/*.test.mjs"]
 }
