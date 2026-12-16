@@ -92,7 +92,7 @@ each entry, under each of those events, whose command runs
 
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../../../tools/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill
-(../../../../skills/reminders-curator) runs it to mine repeated guidance out of
+(../../skills/reminders-curator) runs it to mine repeated guidance out of
 those files and encode it here as rules.
 
 Out-of-scope follow-up capture works in every repository with no configuration:
