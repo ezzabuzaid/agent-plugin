@@ -15,7 +15,7 @@
 //   comments or another command's output never makes one, so a session that reads other sessions' transcripts
 //   (grep, node -e) does not take on their test runs or the folders they made.
 //   The session ledger of every id, ~/.claude/ledger/<id>.jsonl, which git's own hooks write when a commit or a
-//   tracking-ref update happens (agent-plugin hooks/session-ledger/README.md): the session's commits and pushes come
+//   tracking-ref update happens (agent-plugin apps/personal/git-hooks/session-ledger/README.md): the session's commits and pushes come
 //   from it alone, never from the text of a command or its output.
 //   The backlog items each id wrote, from `agent-backlog items list --session <id> --all --json` (its `items`), merged
 //   by item id:

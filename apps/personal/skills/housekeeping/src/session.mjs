@@ -339,7 +339,7 @@ export const firstLine = (error) =>
     .split('\n')[0];
 
 // The commits and pushes of the session (a sessionChain result), from the session ledger that git's own hooks write
-// when they happen (agent-plugin hooks/session-ledger/README.md): `~/.claude/ledger/<id>.jsonl`, one JSON line per fact.
+// when they happen (agent-plugin apps/personal/git-hooks/session-ledger/README.md): `~/.claude/ledger/<id>.jsonl`, one JSON line per fact.
 // Commits are the `kind: "commit"` lines ({ repo, sha, ref }, ref null on a detached HEAD); pushes are the `kind: "ref"`
 // lines with `by: "push"` ({ repo, remote and branch of refs/remotes/<remote>/<branch>, sha: new, at: the line's time
 // in ms since the epoch, NaN when it has none }), each once per repo and sha (the last such line), in the order of each one's first line.

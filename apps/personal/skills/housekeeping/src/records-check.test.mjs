@@ -2,7 +2,7 @@
 //
 // Seams. git is real: each test makes a throwaway repo and commits a real delete or rename (one test puts a git built
 // without Perl-compatible regexes in its place, the real one for every call but -P). The session ledger is a
-// record that git's hooks (agent-plugin hooks/session-ledger) write and the script only reads, so a test of the
+// record that git's hooks (agent-plugin apps/personal/git-hooks/session-ledger) write and the script only reads, so a test of the
 // session's commits writes the ledger line of each commit into ~/.claude/ledger/session.jsonl under HOME, in the shape
 // that README gives; the transcript (session.jsonl) gives only the session id. The project memory is a folder under
 // HOME, which the child gets as its input (an empty folder per test, so no user git config, hook or memory is read;

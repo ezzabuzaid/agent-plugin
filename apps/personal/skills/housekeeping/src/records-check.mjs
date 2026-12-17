@@ -6,7 +6,7 @@
 //
 // Reads
 //   The commits: each `kind: "commit"` line of the session ledger (~/.claude/ledger/<id>.jsonl, which git's own hook
-//   writes at each commit; agent-plugin hooks/session-ledger/README.md) of every id of the session, in its repo (one
+//   writes at each commit; agent-plugin apps/personal/git-hooks/session-ledger/README.md) of every id of the session, in its repo (one
 //   that no longer exists is skipped). The session is its id (CLAUDE_CODE_SESSION_ID, or the name of
 //   --transcript <path> without .jsonl) plus every id a `derived-from` entry of its transcripts names, recursively,
 //   as Claude Code writes one after a /clear (session.mjs sessionChain). Coverage comes from the ledger's own

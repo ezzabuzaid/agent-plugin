@@ -1,7 +1,7 @@
 // Black-box tests of close-check.mjs: each test runs the script as a child process, as the skill runs it.
 //
 // Seams. git is real: each test makes a throwaway repo with a bare remote and really commits and pushes there. The
-// session ledger is a record that git's hooks (agent-plugin hooks/session-ledger) write and the script only reads, so
+// session ledger is a record that git's hooks (agent-plugin apps/personal/git-hooks/session-ledger) write and the script only reads, so
 // each test writes the ledger lines of its commits and pushes into ~/.claude/ledger/<id>.jsonl under its HOME, in
 // the shape that README gives; the sandbox installs the ledger in its HOME as the personal plugin's git-hooks installer does (the two hook keys in
 // its git config, ~/.claude/ledger/installed-at a time before the transcript's entries), unless the test is about a
