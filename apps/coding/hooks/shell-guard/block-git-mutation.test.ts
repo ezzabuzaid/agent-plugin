@@ -2200,19 +2200,24 @@ void test.each(
 
 // #6301, #8849: when git's folder is unknown only because a `cd X;` before it may fail, and the
 // check passes in X, the refusal asks for `cd X && cmd`, which runs nothing when the cd fails.
+// #9132: it keeps the cd's whole && chain, so a variable the chain sets stays set.
 void test.each(
   [
     [
       'cd REPO; git config core.hooksPath .husky',
-      'git config core.hooksPath .husky',
+      'cd REPO && git config core.hooksPath .husky',
     ],
     [
       'cd REPO\ngit config core.hooksPath .husky',
-      'git config core.hooksPath .husky',
+      'cd REPO && git config core.hooksPath .husky',
+    ],
+    [
+      'cd REPO && S=/tmp/s; git config core.hooksPath .husky',
+      'cd REPO && S=/tmp/s && git config core.hooksPath .husky',
     ],
   ] as const,
-  ([shape, git]) =>
-    test(`asks for cd X && ${git} after ${shape.replaceAll('\n', ' ')}`, () => {
+  ([shape, hint]) =>
+    test(`asks for ${hint} after ${shape.replaceAll('\n', ' ')}`, () => {
       using folder = new TemporaryFiles().directorySync('git-guard-cd-hint-');
       const repo = join(folder.path, 'repo');
       assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
@@ -2222,7 +2227,10 @@ void test.each(
       const reason =
         runHook(command, folder.path)?.hookSpecificOutput
           ?.permissionDecisionReason ?? '';
-      assert.ok(reason.includes(`write \`cd ${repo} && ${git}\`.`), reason);
+      assert.ok(
+        reason.includes(`write \`${hint.replaceAll('REPO', repo)}\`.`),
+        reason,
+      );
     }),
 );
 

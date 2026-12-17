@@ -7565,9 +7565,21 @@ function untestedCd(command3, moves) {
   if (from === null || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0 || !untested(move, command3, moves))
     return null;
   return {
-    text: statementText(move.script, move.stmt),
+    text: andChain(move),
     folder: resolve3(from, operand.value)
   };
+}
+function andChain({ script, stmt, path }) {
+  const cd2 = statementText(script, stmt);
+  let chain = stmt;
+  for (const frame of path.toReversed()) {
+    if (frame.kind !== "binary") break;
+    if (frame.cmd.op !== BinCmdOperator.AndStmt) return cd2;
+    chain = frame.cmd;
+  }
+  if (chain === stmt) return cd2;
+  const list = spelled(script, chain);
+  return /(?<!<)<<(?!<)/.test(list) ? cd2 : list;
 }
 var cdHint = (cd2, command3) => `Bash runs it in the old folder when \`${cd2}\` fails, as a \`;\` or a newline comes between them: write \`${cd2} && ${command3}\`.`;
 

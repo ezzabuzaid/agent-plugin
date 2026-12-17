@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -22,6 +22,7 @@ import {
 } from '@zukhruf/shell';
 import {
   BinCmdOperator,
+  type BinaryCmd,
   type ForClause,
   type Node,
   type Stmt,
@@ -1358,6 +1359,24 @@ const inScratch = (folder: string) =>
     (root) => folder === root || folder.startsWith(`${root}/`),
   );
 
+// #9052: a relative path that a folder check reads in a folder the walk does not know
+// (`cd A || cd B; cmd` leaves one of two, `cd "$x" && cmd` any). The check cannot decide
+// the call there, so it throws this instead of letting the call through.
+class UnknownFolder extends Error {
+  readonly path: string;
+  constructor(path: string) {
+    super(`the folder that resolves ${path} is not known`);
+    this.path = path;
+  }
+}
+
+// A path of a call, from the folder the call runs in: an absolute path needs no folder.
+function within(cwd: string | null, path: string): string {
+  if (isAbsolute(path)) return resolve(path);
+  if (cwd === null) throw new UnknownFolder(path);
+  return resolve(cwd, path);
+}
+
 // The values of a call's words, from the program on: null for a word whose value the walk
 // does not know, such as the output of a command, a variable the command does not assign,
 // or `~user`, another user's home.
@@ -1410,7 +1429,9 @@ function linkDestination(
 
 // The walk drops the wrappers before ln (sudo, timeout…) and resolves the destination from
 // the folder the call runs in. When an earlier `cd` goes where the text does not say, or
-// the destination holds a value the walk does not know, the call is let through.
+// the destination holds a value the walk does not know, the call is let through. Unlike the
+// other folder checks, ln in an unknown folder is not refused (#9052): a 14-day replay
+// found 11 such links, all in scratch folders, and none a guard should refuse.
 function nodeModulesSymlink(
   call: Call,
   cwd: string | null,
@@ -1454,23 +1475,25 @@ function trackedFile(file: string): boolean {
   );
 }
 
-// A cp or mv whose last operand is a backup name, from the folder the call runs in. An
-// unknown folder or an operand the walk cannot read lets that path through.
+// A cp or mv whose last operand is a backup name, from the folder the call runs in. A
+// source the walk cannot read lets that path through. A last operand whose value the walk
+// does not know is a backup name when its text ends in one (`$S/x.bak`): an expansion as
+// written ends in a name character, `}` or `)`, so that end is literal text.
 function backupOfTrackedFile(
   call: Call,
   cwd: string | null,
 ): string | undefined {
   const name = call.program.value;
-  if ((name !== 'cp' && name !== 'mv') || cwd === null) return undefined;
-  const operands = values(call)
-    .slice(1)
-    .filter((word) => !word?.startsWith('-'));
+  if (name !== 'cp' && name !== 'mv') return undefined;
+  const operands = call.args.filter(
+    (word) => word.kind !== 'known' || !word.value.startsWith('-'),
+  );
   const backup = operands.at(-1);
-  if (operands.length < 2 || !backup || !BACKUP_NAME.test(backup))
+  if (operands.length < 2 || !backup || !BACKUP_NAME.test(wordText(backup)))
     return undefined;
   for (const source of operands.slice(0, -1)) {
-    if (source === null) continue;
-    const file = resolve(cwd, source);
+    if (source.kind !== 'known') continue;
+    const file = within(cwd, source.value);
     if (!trackedFile(file)) continue;
     return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
   }
@@ -1579,36 +1602,36 @@ function checkoutRoot(folder: string): string | null {
 // The folder a path operand of npm install names, or null when the operand names a
 // package. npm reads a spec as a path when it starts with `file:`, `.`, `/` or `~/`, and
 // resolves it against the folder npm runs in.
-function installPath(operand: string, pwd: string): string | null {
+function installPath(operand: string, pwd: string | null): string | null {
   const file = operand.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
   const spec = file ? file[1]! : operand;
   if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
-  return resolve(
+  return within(
     pwd,
     spec.startsWith('~/') ? join(homedir(), spec.slice(2)) : spec,
   );
 }
 
 // `npm link <pkg>` is refused wherever it runs. An install resolves its paths from the
-// folder the call runs in, or its --prefix; an unknown folder lets it through.
+// folder the call runs in, or its --prefix; an install of packages alone reads no folder.
 function unreleasedPackage(call: Call, cwd: string | null): string | undefined {
   if (call.program.value !== 'npm') return undefined;
   const npm = npmCall(values(call));
   const { subcommand } = npm;
   if (subcommand === undefined || subcommand === null) return undefined;
   if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
-  if (!NPM_INSTALL.has(subcommand) || npm.global || cwd === null)
+  if (!NPM_INSTALL.has(subcommand) || npm.global || npm.prefix === null)
     return undefined;
-  const prefix = npm.prefix === undefined ? cwd : npm.prefix;
-  if (prefix === null) return undefined;
-  const root = checkoutRoot(resolve(cwd, prefix));
-  if (root === null) return undefined;
-  for (const operand of npm.operands) {
+  const paths = npm.operands.flatMap((operand) => {
     const path = operand === null ? null : installPath(operand, cwd);
-    if (path !== null && path !== root && !path.startsWith(`${root}/`))
-      return UNRELEASED;
-  }
-  return undefined;
+    return path === null ? [] : [path];
+  });
+  if (paths.length === 0) return undefined;
+  const root = checkoutRoot(within(cwd, npm.prefix ?? '.'));
+  if (root === null) return undefined;
+  return paths.some((path) => path !== root && !path.startsWith(`${root}/`))
+    ? UNRELEASED
+    : undefined;
 }
 
 // ---- the close-out check read through a filter -----------------------------------
@@ -1646,24 +1669,24 @@ const NODE_NO_SCRIPT = new Set([
   '--check',
 ]);
 
-// The script file a call runs: the program itself, or the script node runs. `perl -e
-// 'alarm 120; exec @ARGV' <program>` is a timeout where none is installed: perl sets the
-// alarm and becomes the program.
-function scriptOf(words: readonly string[]): string | null {
-  const [name, option, code] = words;
+// The index of the script file a call runs in its words: the program itself, or the
+// script node runs. `perl -e 'alarm 120; exec @ARGV' <program>` is a timeout where none is
+// installed: perl sets the alarm and becomes the program.
+function scriptOf(words: readonly string[], from = 0): number | null {
+  const [name, option, code] = words.slice(from);
   if (
     name?.split('/').at(-1) === 'perl' &&
     option === '-e' &&
     /\bexec\s+@ARGV\b/.test(code ?? '')
   )
-    return scriptOf(words.slice(3));
+    return scriptOf(words, from + 3);
   if (name === undefined) return null;
-  if (name.split('/').at(-1) !== 'node') return name;
-  for (let i = 1; i < words.length; i += 1) {
+  if (name.split('/').at(-1) !== 'node') return from;
+  for (let i = from + 1; i < words.length; i += 1) {
     const word = words[i]!;
     if (NODE_NO_SCRIPT.has(word)) return null;
     if (NODE_VALUE_OPTIONS.has(word)) i += 1;
-    else if (!word.startsWith('-')) return word;
+    else if (!word.startsWith('-')) return i;
   }
   return null;
 }
@@ -1672,25 +1695,35 @@ function scriptOf(words: readonly string[]): string | null {
 // filtered on the left side of a pipe, under a stdout redirect on it or on a group
 // around it, and inside $( ), backticks or <( ). A relative path names the script
 // through the folder the call runs in (`cd skills/housekeeping && node
-// scripts/close-check.mjs`).
+// scripts/close-check.mjs`). A script word whose value the walk does not know is read
+// as written, and in an unknown folder it is let through.
 function closeCheckFiltered(
   call: Call,
   cwd: string | null,
 ): string | undefined {
   if (call.stdout !== 'redirected') return undefined;
-  const script = scriptOf(texts(call));
-  if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
+  const words = texts(call);
+  const at = scriptOf(words);
+  const script = at === null ? undefined : words[at];
+  if (
+    at === null ||
+    script === undefined ||
+    !/(?:^|\/)close-check\.mjs$/.test(script)
+  )
     return undefined;
-  const named =
-    CLOSE_CHECK.test(script) ||
-    (cwd !== null && CLOSE_CHECK.test(resolve(cwd, script)));
-  return named ? CLOSE_CHECK_FILTERED : undefined;
+  if (CLOSE_CHECK.test(script)) return CLOSE_CHECK_FILTERED;
+  if (cwd === null && at > 0 && call.args[at - 1]?.kind !== 'known')
+    return undefined;
+  return CLOSE_CHECK.test(within(cwd, script))
+    ? CLOSE_CHECK_FILTERED
+    : undefined;
 }
 
 // ---- the folder a call runs in ---------------------------------------------------
 
-// The checks that read the folder a call runs in. Each lets a call in an unknown folder
-// through.
+// The checks that read the folder a call runs in. In a folder the walk does not know, a
+// check decides a call whose paths are absolute, and throws UnknownFolder for a relative
+// path it needs the folder to read; nodeModulesSymlink lets such a call through instead.
 const FOLDER_CHECKS = [
   closeCheckFiltered,
   nodeModulesSymlink,
@@ -1698,25 +1731,61 @@ const FOLDER_CHECKS = [
   backupOfTrackedFile,
 ];
 
-const folderCheck = (call: Call, cwd: string | null) => {
-  for (const check of FOLDER_CHECKS) {
-    const reason = check(call, cwd);
-    if (reason) return reason;
+// The pipeline that holds a call, as the script spells it: a `cd X && ` before it keeps
+// what the pipe does with the call's output.
+function pipelineText({ script, stmt, path }: ProgramCommand): string {
+  let pipeline: Stmt | BinaryCmd = stmt;
+  for (const frame of path.toReversed()) {
+    if (frame.kind !== 'binary' || !isPipe(frame.cmd)) break;
+    pipeline = frame.cmd;
   }
-  return undefined;
-};
+  return pipeline === stmt
+    ? statementText(script, stmt)
+    : spelled(script, pipeline);
+}
 
-function afterUntestedCd(
+// A refusal, or the first relative path a check could not read in an unknown folder.
+function folderCheck(call: Call, cwd: string): string | undefined;
+function folderCheck(
+  call: Call,
+  cwd: string | null,
+): string | UnknownFolder | undefined;
+function folderCheck(
+  call: Call,
+  cwd: string | null,
+): string | UnknownFolder | undefined {
+  let unknown: UnknownFolder | undefined;
+  for (const check of FOLDER_CHECKS) {
+    try {
+      const reason = check(call, cwd);
+      if (reason) return reason;
+    } catch (error) {
+      if (!(error instanceof UnknownFolder)) throw error;
+      unknown ??= error;
+    }
+  }
+  return unknown;
+}
+
+// A refusal that needs no folder (an absolute path) stands as it is. Otherwise a call whose
+// folder the walk does not know is read in X after an untested `cd X` (#8849), and the
+// refusal asks for `cd X && cmd`; with no such cd, a check that needs the folder refuses it
+// (#9052). On another machine the hook holds none of the folder's files, so such a call is
+// let through.
+function folderRefusal(
   call: Call,
   moves: readonly ProgramCommand[],
 ): string | undefined {
+  const verdict = folderCheck(call, commandCwd(call));
+  if (typeof verdict === 'string') return verdict;
   const cd = untestedCd(call, moves);
-  if (cd === null) return undefined;
-  const reason = folderCheck(call, cd.folder);
-  return (
-    reason &&
-    `${reason} ${cdHint(cd.text, statementText(call.script, call.stmt))}`
-  );
+  if (cd !== null) {
+    const reason = folderCheck(call, cd.folder);
+    return reason && `${reason} ${cdHint(cd.text, pipelineText(call))}`;
+  }
+  if (verdict === undefined || call.place.kind !== 'local') return undefined;
+  const command = pipelineText(call);
+  return `Blocked: the shell guard cannot tell which folder this runs in (a cd to one of two folders, or to a value it cannot know), and it needs the folder to read ${verdict.path}: ${command}; run it in one known folder (\`cd <folder> && ${command}\`), or write ${verdict.path} as an absolute path.`;
 }
 
 // A `.` or `source` of a relative path after an untested `cd X`: the walk does not know the
@@ -1840,13 +1909,9 @@ export async function shellTrap({
     } else if (item.kind === 'program') {
       runner = item;
       const call: Call = { ...item, commands };
-      const cwd = commandCwd(call);
       const reason =
         sedInPlace(call) ??
-        folderCheck(call, cwd) ??
-        (cwd === null
-          ? afterUntestedCd(call, moves.get(call.script) ?? [])
-          : undefined) ??
+        folderRefusal(call, moves.get(call.script) ?? []) ??
         // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
         killByPattern(call, chosen) ??
         pgrepWatcher(call) ??

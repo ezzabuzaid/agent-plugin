@@ -57,6 +57,12 @@ function assertAllowed(command: string, options = {}) {
 }
 
 const BT = '`';
+// #9052: the refusal of a call whose relative path only the folder resolves, in a folder
+// the walk does not know.
+const UNKNOWN_FOLDER = (path: string, command: string) =>
+  new RegExp(
+    `^${RegExp.escape(`Blocked: the shell guard cannot tell which folder this runs in (a cd to one of two folders, or to a value it cannot know), and it needs the folder to read ${path}: ${command}; run it in one known folder (\`cd <folder> && ${command}\`), or write ${path} as an absolute path.`)}`,
+  );
 const unreadable = (where: string) =>
   `Blocked: the shell guard cannot read this command (${where}); split it or quote it.`;
 const ZSH_SYNTAX =
@@ -705,29 +711,60 @@ test('denies a link that an earlier cd, a variable, ~, $HOME or $PWD puts in the
   );
 });
 
-// #8849: bash runs the statement after `cd X;` in the old folder when the cd fails.
+// #8849: bash runs the statement after `cd X;` in the old folder when the cd fails. #9132:
+// the hint keeps the statement the cd stands in when it is an && list; a statement with a ||
+// goes on after a failure, so the hint keeps the cd alone.
 void test.each(
   [
-    ['a ;', 'cd /Users/me/code/app; ln -s ../p node_modules/p'],
-    ['a newline', 'cd /Users/me/code/app\nln -s ../p node_modules/p'],
+    [
+      'a ;',
+      'cd /Users/me/code/app; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app',
+    ],
+    [
+      'a newline',
+      'cd /Users/me/code/app\nln -s ../p node_modules/p',
+      'cd /Users/me/code/app',
+    ],
     [
       'an && chain it heads, then a ;',
       'cd /Users/me/code/app && echo x; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app && echo x',
     ],
     [
       'an && chain it ends, then a ;',
       'mkdir -p d && cd /Users/me/code/app; ln -s ../p node_modules/p',
+      'mkdir -p d && cd /Users/me/code/app',
     ],
     [
       'a || fallback that does not move, then a ;',
       'cd /Users/me/code/app || echo missing; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app',
+    ],
+    [
+      'an && chain with a || fallback, then a ;',
+      'cd /Users/me/code/app && ls d || mkdir d; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app',
+    ],
+    [
+      'an && chain with a heredoc, whose body follows it, then a newline',
+      "cd /Users/me/code/app && cat > /dev/null <<'EOF'\nx\nEOF\nln -s ../p node_modules/p",
+      'cd /Users/me/code/app',
+    ],
+    [
+      'an && chain with a here-string, then a ;',
+      'cd /Users/me/code/app && read v <<< x; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app && read v <<< x',
     ],
   ] as const,
-  ([end, command]) =>
-    test(`a link refused after a cd and ${end} asks for cd X && ln`, () => {
+  ([end, command, chain]) =>
+    test(`a link refused after a cd and ${end} asks for the cd's && list && ln`, () => {
       assertDenied(
         command,
-        /in \/Users\/me\/code\/app\/node_modules; .* write `cd \/Users\/me\/code\/app && ln -s \.\.\/p node_modules\/p`\./s,
+        new RegExp(
+          `in /Users/me/code/app/node_modules; .* write ${BT}${RegExp.escape(`${chain} && ln -s ../p node_modules/p`)}${BT}\\.`,
+          's',
+        ),
         { cwd: '/Users/me/code/mutex' },
       );
     }),
@@ -1372,6 +1409,80 @@ void test.each(
     }),
 );
 
+// #9052: a backup after a cd in a folder the walk does not know. After `cd X && S=…;` the
+// call runs in X or, when the cd fails, in the old folder with S unset; the guard reads it
+// in X and asks for `cd X && S=… && cmd`, which keeps S set (#9132). After one of two cds it
+// cannot tell the folder.
+void test.each(
+  [
+    [
+      'a backup into a variable set in the cd chain',
+      (repo: string) => `cd ${repo} && S=/tmp/s; cp task.ts $S/task.ts.orig`,
+      (repo: string) =>
+        new RegExp(
+          `${BACKUP_OF_TRACKED.source}.* write ${BT}${RegExp.escape(`cd ${repo} && S=/tmp/s && cp task.ts $S/task.ts.orig`)}${BT}\\.`,
+          's',
+        ),
+    ],
+    [
+      'a source and a quoted backup held in variables',
+      (repo: string) =>
+        `cd ${repo} && S=/tmp/s; f=task.ts; cp $f "$S/test.bak"`,
+      () => BACKUP_OF_TRACKED,
+    ],
+    [
+      'one of two cds',
+      (repo: string) => `cd ${repo} || cd /tmp; cp task.ts /tmp/x.bak`,
+      () => UNKNOWN_FOLDER('task.ts', 'cp task.ts /tmp/x.bak'),
+    ],
+  ] as const,
+  ([shape, command, refusal]) =>
+    test(`refuses a backup of a tracked file in a folder the walk does not know: ${shape}`, () => {
+      using repo = new TemporaryFiles().directorySync('shell-guard-tracked-', {
+        parent: homedir(),
+      });
+      writeFileSync(join(repo.path, 'task.ts'), 'export const x = 1;\n');
+      assert.equal(
+        spawnSync('git', ['init', '-q'], { cwd: repo.path }).status,
+        0,
+      );
+      assert.equal(
+        spawnSync('git', ['add', '--', 'task.ts'], { cwd: repo.path }).status,
+        0,
+      );
+      assertDenied(command(repo.path), refusal(repo.path), { cwd: '/' });
+    }),
+);
+
+void test.each(
+  [
+    [
+      'an untracked source in the folder of the cd',
+      (dir: string) => `cd ${dir} && S=/tmp/s; cp task.ts $S/task.ts.orig`,
+    ],
+    [
+      'an absolute source after one of two cds',
+      (dir: string) => `cd ${dir} || cd /tmp; cp ${dir}/task.ts /tmp/x.bak`,
+    ],
+    [
+      'a copy onto another name after one of two cds',
+      (dir: string) => `cd ${dir} || cd /tmp; cp task.ts /tmp/x.ts`,
+    ],
+    [
+      'a backup on another host',
+      () => `ssh devbox 'cd /a || cd /b; cp task.ts task.ts.bak'`,
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows a backup in a folder the walk does not know when no tracked file can be its source: ${shape}`, () => {
+      using dir = new TemporaryFiles().directorySync('shell-guard-untracked-', {
+        parent: homedir(),
+      });
+      writeFileSync(join(dir.path, 'task.ts'), 'export const x = 1;\n');
+      assertAllowed(command(dir.path), { cwd: '/' });
+    }),
+);
+
 // #6392, 2026-11-28: `GIT_INDEX_FILE=<private index> npx nx affected -t test` gave 4 false
 // failures: every git process the tests start inherits the variable, also the git init
 // repos in their temp folders. A whole gate runs on the normal index; only the one test
@@ -1770,13 +1881,83 @@ void test.each(
     }),
 );
 
-test('reads a nested command string in the folder the nested shell starts in', () => {
+// The walk does not know the value of "$folder", so a nested shell started after `cd
+// "$folder"` runs in a folder it does not know, where it cannot read the relative path (#9052).
+test('reads a nested command string in the folder the nested shell starts in, and refuses it in a folder the walk does not know', () => {
   const run = `bash -c 'node scripts/close-check.mjs | head'`;
   assertDenied(`cd /repo/skills/housekeeping && ${run}`, CLOSE_CHECK_FILTERED, {
     cwd: '/repo/tools',
   });
   assertAllowed(run, { cwd: '/repo/tools' });
-  assertAllowed(`cd "$folder" && ${run}`, { cwd: '/repo/tools' });
+  assertDenied(
+    `cd "$folder" && ${run}`,
+    UNKNOWN_FOLDER(
+      'scripts/close-check.mjs',
+      'node scripts/close-check.mjs | head',
+    ),
+    { cwd: '/repo/tools' },
+  );
+});
+
+// #9052: after `cd A || cd B` the folder is one of two, and the guard cannot tell which, so a
+// relative path that only the folder resolves to the close-out check is refused with a way
+// to name one folder.
+const ONE_OF_TWO = 'cd /a/housekeeping 2>/dev/null || cd /b/housekeeping';
+
+void test.each(
+  [
+    ['the node script', 'node scripts/close-check.mjs 2>&1 | tail -60'],
+    ['the script run directly', 'scripts/close-check.mjs | head'],
+    ['a nested shell', `bash -c 'node scripts/close-check.mjs | head'`],
+  ] as const,
+  ([shape, run]) =>
+    test(`refuses a filtered close-check run that a relative path names after one of two cds, and asks for one folder: ${shape}`, () => {
+      const inner = run.startsWith('bash')
+        ? 'node scripts/close-check.mjs | head'
+        : run;
+      assertDenied(
+        `${ONE_OF_TWO}; ${run}`,
+        UNKNOWN_FOLDER('scripts/close-check.mjs', inner),
+        { cwd: '/repo/tools' },
+      );
+    }),
+);
+
+void test.each(
+  [
+    ['an absolute path', `node ${CLOSE_CHECK} | head`, CLOSE_CHECK_FILTERED],
+    [
+      'a path that names housekeeping',
+      'node skills/housekeeping/scripts/close-check.mjs | head',
+      CLOSE_CHECK_FILTERED,
+    ],
+    ['an absolute path outside housekeeping', 'node /x/close-check.mjs | head'],
+    ['a run read whole', 'node scripts/close-check.mjs'],
+    ['a script of another name', 'node scripts/records-check.mjs | tail -3'],
+    [
+      'a script path whose value the walk does not know',
+      'node "$D/close-check.mjs" | head',
+    ],
+  ] as const,
+  ([shape, run, refusal]) =>
+    test(`decides a close-check run after one of two cds as in a known folder: ${shape}`, () => {
+      const command = `${ONE_OF_TWO}; ${run}`;
+      if (refusal) assertDenied(command, refusal, { cwd: '/repo/tools' });
+      else assertAllowed(command, { cwd: '/repo/tools' });
+    }),
+);
+
+// An absolute path is refused in any folder, so `cd X && cmd` would not help: the refusal
+// after an untested cd names no cd.
+test('refuses a filtered close-check run by its absolute path after an untested cd, with no cd hint', () => {
+  const command = `cd /repo/skills/housekeeping; node ${CLOSE_CHECK} | head`;
+  assertDenied(
+    command,
+    new RegExp(
+      `${CLOSE_CHECK_FILTERED.source} Command: ${RegExp.escape(command)}$`,
+    ),
+    { cwd: '/repo/tools' },
+  );
 });
 
 // The checks read the parse tree, so text the parser cannot read is refused, also when it is

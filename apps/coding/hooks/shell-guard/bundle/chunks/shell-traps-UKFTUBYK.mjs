@@ -14,7 +14,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-EEPP2XPL.mjs";
+} from "./chunk-PYIRNSRQ.mjs";
 import {
   BinCmdOperator,
   walk
@@ -25,7 +25,7 @@ import "./chunk-JFBSJDY3.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 function firstOf(stmts, find) {
   let found;
@@ -800,6 +800,18 @@ var SCRATCH_ROOTS = [
 var inScratch = (folder) => `${folder}/`.includes("/scratchpad/") || SCRATCH_ROOTS.some(
   (root) => folder === root || folder.startsWith(`${root}/`)
 );
+var UnknownFolder = class extends Error {
+  path;
+  constructor(path) {
+    super(`the folder that resolves ${path} is not known`);
+    this.path = path;
+  }
+};
+function within(cwd, path) {
+  if (isAbsolute(path)) return resolve(path);
+  if (cwd === null) throw new UnknownFolder(path);
+  return resolve(cwd, path);
+}
 function values(call) {
   return [
     call.program.value,
@@ -859,14 +871,16 @@ function trackedFile(file) {
 }
 function backupOfTrackedFile(call, cwd) {
   const name = call.program.value;
-  if (name !== "cp" && name !== "mv" || cwd === null) return void 0;
-  const operands = values(call).slice(1).filter((word) => !word?.startsWith("-"));
+  if (name !== "cp" && name !== "mv") return void 0;
+  const operands = call.args.filter(
+    (word) => word.kind !== "known" || !word.value.startsWith("-")
+  );
   const backup = operands.at(-1);
-  if (operands.length < 2 || !backup || !BACKUP_NAME.test(backup))
+  if (operands.length < 2 || !backup || !BACKUP_NAME.test(wordText(backup)))
     return void 0;
   for (const source of operands.slice(0, -1)) {
-    if (source === null) continue;
-    const file = resolve(cwd, source);
+    if (source.kind !== "known") continue;
+    const file = within(cwd, source.value);
     if (!trackedFile(file)) continue;
     return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
   }
@@ -948,7 +962,7 @@ function installPath(operand, pwd) {
   const file = operand.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
   const spec = file ? file[1] : operand;
   if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
-  return resolve(
+  return within(
     pwd,
     spec.startsWith("~/") ? join(homedir(), spec.slice(2)) : spec
   );
@@ -959,18 +973,16 @@ function unreleasedPackage(call, cwd) {
   const { subcommand } = npm;
   if (subcommand === void 0 || subcommand === null) return void 0;
   if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
-  if (!NPM_INSTALL.has(subcommand) || npm.global || cwd === null)
+  if (!NPM_INSTALL.has(subcommand) || npm.global || npm.prefix === null)
     return void 0;
-  const prefix = npm.prefix === void 0 ? cwd : npm.prefix;
-  if (prefix === null) return void 0;
-  const root = checkoutRoot(resolve(cwd, prefix));
-  if (root === null) return void 0;
-  for (const operand of npm.operands) {
+  const paths = npm.operands.flatMap((operand) => {
     const path = operand === null ? null : installPath(operand, cwd);
-    if (path !== null && path !== root && !path.startsWith(`${root}/`))
-      return UNRELEASED;
-  }
-  return void 0;
+    return path === null ? [] : [path];
+  });
+  if (paths.length === 0) return void 0;
+  const root = checkoutRoot(within(cwd, npm.prefix ?? "."));
+  if (root === null) return void 0;
+  return paths.some((path) => path !== root && !path.startsWith(`${root}/`)) ? UNRELEASED : void 0;
 }
 var CLOSE_CHECK = /(?:^|\/)housekeeping\/scripts\/close-check\.mjs$/;
 var CLOSE_CHECK_FILTERED = "Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.";
@@ -995,27 +1007,31 @@ var NODE_NO_SCRIPT = /* @__PURE__ */ new Set([
   "-c",
   "--check"
 ]);
-function scriptOf(words) {
-  const [name, option, code] = words;
+function scriptOf(words, from = 0) {
+  const [name, option, code] = words.slice(from);
   if (name?.split("/").at(-1) === "perl" && option === "-e" && /\bexec\s+@ARGV\b/.test(code ?? ""))
-    return scriptOf(words.slice(3));
+    return scriptOf(words, from + 3);
   if (name === void 0) return null;
-  if (name.split("/").at(-1) !== "node") return name;
-  for (let i = 1; i < words.length; i += 1) {
+  if (name.split("/").at(-1) !== "node") return from;
+  for (let i = from + 1; i < words.length; i += 1) {
     const word = words[i];
     if (NODE_NO_SCRIPT.has(word)) return null;
     if (NODE_VALUE_OPTIONS.has(word)) i += 1;
-    else if (!word.startsWith("-")) return word;
+    else if (!word.startsWith("-")) return i;
   }
   return null;
 }
 function closeCheckFiltered(call, cwd) {
   if (call.stdout !== "redirected") return void 0;
-  const script = scriptOf(texts(call));
-  if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
+  const words = texts(call);
+  const at = scriptOf(words);
+  const script = at === null ? void 0 : words[at];
+  if (at === null || script === void 0 || !/(?:^|\/)close-check\.mjs$/.test(script))
     return void 0;
-  const named = CLOSE_CHECK.test(script) || cwd !== null && CLOSE_CHECK.test(resolve(cwd, script));
-  return named ? CLOSE_CHECK_FILTERED : void 0;
+  if (CLOSE_CHECK.test(script)) return CLOSE_CHECK_FILTERED;
+  if (cwd === null && at > 0 && call.args[at - 1]?.kind !== "known")
+    return void 0;
+  return CLOSE_CHECK.test(within(cwd, script)) ? CLOSE_CHECK_FILTERED : void 0;
 }
 var FOLDER_CHECKS = [
   closeCheckFiltered,
@@ -1023,18 +1039,38 @@ var FOLDER_CHECKS = [
   unreleasedPackage,
   backupOfTrackedFile
 ];
-var folderCheck = (call, cwd) => {
-  for (const check of FOLDER_CHECKS) {
-    const reason = check(call, cwd);
-    if (reason) return reason;
+function pipelineText({ script, stmt, path }) {
+  let pipeline = stmt;
+  for (const frame of path.toReversed()) {
+    if (frame.kind !== "binary" || !isPipe(frame.cmd)) break;
+    pipeline = frame.cmd;
   }
-  return void 0;
-};
-function afterUntestedCd(call, moves) {
+  return pipeline === stmt ? statementText(script, stmt) : spelled(script, pipeline);
+}
+function folderCheck(call, cwd) {
+  let unknown;
+  for (const check of FOLDER_CHECKS) {
+    try {
+      const reason = check(call, cwd);
+      if (reason) return reason;
+    } catch (error) {
+      if (!(error instanceof UnknownFolder)) throw error;
+      unknown ??= error;
+    }
+  }
+  return unknown;
+}
+function folderRefusal(call, moves) {
+  const verdict = folderCheck(call, commandCwd(call));
+  if (typeof verdict === "string") return verdict;
   const cd = untestedCd(call, moves);
-  if (cd === null) return void 0;
-  const reason = folderCheck(call, cd.folder);
-  return reason && `${reason} ${cdHint(cd.text, statementText(call.script, call.stmt))}`;
+  if (cd !== null) {
+    const reason = folderCheck(call, cd.folder);
+    return reason && `${reason} ${cdHint(cd.text, pipelineText(call))}`;
+  }
+  if (verdict === void 0 || call.place.kind !== "local") return void 0;
+  const command = pipelineText(call);
+  return `Blocked: the shell guard cannot tell which folder this runs in (a cd to one of two folders, or to a value it cannot know), and it needs the folder to read ${verdict.path}: ${command}; run it in one known folder (\`cd <folder> && ${command}\`), or write ${verdict.path} as an absolute path.`;
 }
 function sourceAfterUntestedCd(item, moves) {
   const { by } = item;
@@ -1114,8 +1150,7 @@ async function shellTrap({
     } else if (item.kind === "program") {
       runner = item;
       const call = { ...item, commands };
-      const cwd2 = commandCwd(call);
-      const reason = sedInPlace(call) ?? folderCheck(call, cwd2) ?? (cwd2 === null ? afterUntestedCd(call, moves.get(call.script) ?? []) : void 0) ?? // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
+      const reason = sedInPlace(call) ?? folderRefusal(call, moves.get(call.script) ?? []) ?? // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
       killByPattern(call, chosen) ?? pgrepWatcher(call) ?? (tool === "Bash" ? zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail) : void 0) ?? fastWatch(call) ?? // Last, so a more specific refusal of the same call speaks first.
       killTimeoutAroundRunner(call);
       if (reason) return reason;
