@@ -7544,18 +7544,20 @@ var isAndOr = (cmd) => cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOpe
 var spelled = (script, node) => Buffer.from(script.text).subarray(node.start, node.end).toString();
 var statementText = (script, stmt) => spelled(script, stmt).replace(/\s*;$/, "");
 var FOLDER_MOVES = /* @__PURE__ */ new Set(["cd", "pushd", "popd"]);
-function untested(cd2, call2, moves) {
+function untestedMoves(cd2, call2, moves) {
   const at = cd2.path.findLastIndex(
     (frame) => frame.kind === "list" && call2.path.some(
       (outer) => outer.kind === "list" && outer.list === frame.list && outer.index > frame.index
     )
   );
   const statement2 = cd2.path[at];
-  return statement2?.kind === "list" && cd2.path.slice(at + 1).every((frame) => frame.kind === "binary" && isAndOr(frame.cmd)) && !moves.some(
-    (other) => other !== cd2 && other.path.some(
+  if (statement2?.kind !== "list" || !cd2.path.slice(at + 1).every((frame) => frame.kind === "binary" && isAndOr(frame.cmd)))
+    return null;
+  return moves.filter(
+    ({ path }) => path.some(
       (frame) => frame.kind === "list" && frame.list === statement2.list && frame.index === statement2.index
     )
-  );
+  ).length;
 }
 function untestedCd(command3, moves) {
   const move = moves.at(-1);
@@ -7563,24 +7565,27 @@ function untestedCd(command3, moves) {
     return null;
   const from = commandCwd(move);
   const [operand, ...more] = move.args;
-  if (from === null || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0 || !untested(move, command3, moves))
+  if (from === null || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0)
     return null;
+  const statementMoves = untestedMoves(move, command3, moves);
+  if (statementMoves === null) return null;
+  const list = andList(move);
+  if (list === null && statementMoves > 1) return null;
   return {
-    text: andChain(move),
+    text: list ?? statementText(move.script, move.stmt),
     folder: resolve3(from, operand.value)
   };
 }
-function andChain({ script, stmt, path }) {
-  const cd2 = statementText(script, stmt);
+function andList({ script, stmt, path }) {
   let chain = stmt;
   for (const frame of path.toReversed()) {
     if (frame.kind !== "binary") break;
-    if (frame.cmd.op !== BinCmdOperator.AndStmt) return cd2;
+    if (frame.cmd.op !== BinCmdOperator.AndStmt) return null;
     chain = frame.cmd;
   }
-  if (chain === stmt) return cd2;
+  if (chain === stmt) return null;
   const list = spelled(script, chain);
-  return /(?<!<)<<(?!<)/.test(list) ? cd2 : list;
+  return /(?<!<)<<(?!<)/.test(list) ? null : list;
 }
 var cdHint = (cd2, command3) => `Bash runs it in the old folder when \`${cd2}\` fails, as a \`;\` or a newline comes between them: write \`${cd2} && ${command3}\`.`;
 

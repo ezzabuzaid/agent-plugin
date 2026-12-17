@@ -727,6 +727,11 @@ void test.each(
       'cd /Users/me/code/app',
     ],
     [
+      'a ;, after a cd in a subshell of an earlier statement',
+      '(cd /private/tmp/x && ls); cd /Users/me/code/app; ln -s ../p node_modules/p',
+      'cd /Users/me/code/app',
+    ],
+    [
       'an && chain it heads, then a ;',
       'cd /Users/me/code/app && echo x; ln -s ../p node_modules/p',
       'cd /Users/me/code/app && echo x',
@@ -770,6 +775,57 @@ void test.each(
     }),
 );
 
+// #9131: cds joined by && in one statement reach one folder when each works, each cd from
+// the folder of the one before, and the hint keeps the whole && list.
+void test.each(
+  [
+    [
+      'a mkdir between them',
+      'cd /Users/me/code/app && mkdir -p d && cd d',
+      '/Users/me/code/app/d',
+    ],
+    [
+      'no step between them',
+      'cd /Users/me/code/app && cd d',
+      '/Users/me/code/app/d',
+    ],
+    [
+      'a relative cd, then an absolute one',
+      'cd app && cd /Users/me/code/x',
+      '/Users/me/code/x',
+    ],
+  ] as const,
+  ([shape, chain, folder]) =>
+    test(`a link refused after cds joined by && with ${shape}, then a ;, is read in the last cd's folder and asks for the && list && ln`, () => {
+      assertDenied(
+        `${chain}; ln -s ../p node_modules/p`,
+        new RegExp(
+          `in ${RegExp.escape(folder)}/node_modules; .* write ${BT}${RegExp.escape(`${chain} && ln -s ../p node_modules/p`)}${BT}\\.`,
+          's',
+        ),
+        { cwd: '/Users/me/code/mutex' },
+      );
+    }),
+);
+
+// #9131: the replay's ts71-rc-delta probes link in scratch folders.
+void test.each(
+  [
+    [
+      'a chain of two cds',
+      'cd ~/.claude/scratch/research/ts71-rc-delta && mkdir -p probe-api && cd probe-api && ln -sfn ../rc/package node_modules_rc_pkg; mkdir -p node_modules && ln -sfn ../../rc/package node_modules/typescript',
+    ],
+    [
+      'a function that links, run before and after a cd in a subshell',
+      `cd ~/.claude/scratch/research/ts71-rc-delta/lsp-probe && TSC=$PWD/../inst-rc/node_modules/typescript/bin/tsc; mk(){ rm -rf p && mkdir -p p/src/api p/src/other && ln -s ../node_modules p/node_modules; echo "$1" > p/tsconfig.json; }; mk '{}'; (cd p && node $TSC -p . --pretty false); mk '{}'; (cd p && node $TSC -p . --pretty false)`,
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows a scratch probe's link after ${shape}`, () => {
+      assertAllowed(command, { cwd: '/Users/me/code/mutex' });
+    }),
+);
+
 // The walk cannot read a relative `. file` in a folder it does not know, so the refusal of
 // that unread script asks for the same `cd X && cmd`.
 void test.each(
@@ -796,6 +852,18 @@ void test.each(
     [
       'one of two cds',
       'cd /private/tmp/x || cd /Users/me/code/app; ln -s ../p node_modules/p',
+    ],
+    [
+      'cds joined by && whose last operand the guard cannot know',
+      'cd /Users/me/code/app && cd "$X"; ln -s ../p node_modules/p',
+    ],
+    [
+      'cds joined by && and a || fallback',
+      'cd /Users/me/code && cd app || echo missing; ln -s ../p node_modules/p',
+    ],
+    [
+      'cds joined by && around a heredoc, whose body the hint cannot keep',
+      "cd /Users/me/code && cat > /dev/null <<'EOF' && cd app\nx\nEOF\nln -s ../p node_modules/p",
     ],
   ] as const,
   ([shape, command]) =>

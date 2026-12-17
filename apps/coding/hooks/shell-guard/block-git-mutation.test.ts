@@ -2215,6 +2215,11 @@ void test.each(
       'cd REPO && S=/tmp/s; git config core.hooksPath .husky',
       'cd REPO && S=/tmp/s && git config core.hooksPath .husky',
     ],
+    // #9131: cds joined by && reach the last cd's folder.
+    [
+      'cd REPO/.husky && cd ..; git config core.hooksPath .husky',
+      'cd REPO/.husky && cd .. && git config core.hooksPath .husky',
+    ],
   ] as const,
   ([shape, hint]) =>
     test(`asks for ${hint} after ${shape.replaceAll('\n', ' ')}`, () => {

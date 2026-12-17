@@ -98,16 +98,16 @@ export const statementText = (script: Script, stmt: Stmt) =>
 // The commands that move a script's folder.
 export const FOLDER_MOVES = new Set(['cd', 'pushd', 'popd']);
 
-// Whether a failed `cd` still lets the shell run the call in the old folder: the cd stands
+// How many moves stand in the statement of a `cd` whose failure still lets the shell run
+// the call in the old folder, the cd among them; null when the cd is not such. The cd stands
 // in a statement that comes before the call's in a list (`cd X; cmd`, `cd X` and a
-// newline), reached through `&&` and `||` sides only (`cd X && a; cmd`, `cd X || echo
-// no; cmd`): a failed cd skips the rest of its chain, not the statements after it. With
-// another move in that statement (`cd A || cd B; cmd`) the folder is one of two cds'.
-function untested(
+// newline), reached through `&&` and `||` sides only (`cd X && a; cmd`, `cd X || echo no;
+// cmd`): a failed cd skips the rest of its chain, not the statements after it.
+function untestedMoves(
   cd: ProgramCommand,
   call: ProgramCommand,
   moves: readonly ProgramCommand[],
-): boolean {
+): number | null {
   const at = cd.path.findLastIndex(
     (frame) =>
       frame.kind === 'list' &&
@@ -119,22 +119,21 @@ function untested(
       ),
   );
   const statement = cd.path[at];
-  return (
-    statement?.kind === 'list' &&
-    cd.path
+  if (
+    statement?.kind !== 'list' ||
+    !cd.path
       .slice(at + 1)
-      .every((frame) => frame.kind === 'binary' && isAndOr(frame.cmd)) &&
-    !moves.some(
-      (other) =>
-        other !== cd &&
-        other.path.some(
-          (frame) =>
-            frame.kind === 'list' &&
-            frame.list === statement.list &&
-            frame.index === statement.index,
-        ),
-    )
-  );
+      .every((frame) => frame.kind === 'binary' && isAndOr(frame.cmd))
+  )
+    return null;
+  return moves.filter(({ path }) =>
+    path.some(
+      (frame) =>
+        frame.kind === 'list' &&
+        frame.list === statement.list &&
+        frame.index === statement.index,
+    ),
+  ).length;
 }
 
 // #8849: bash runs the command after `cd X;` (or `cd X` and a newline) in the old folder
@@ -142,8 +141,8 @@ function untested(
 // its folder (of `moves`, in the order the walk met them) is such a `cd X`, this gives X,
 // the folder of a cd that works: a check reads the call there, and a refusal that holds in
 // X asks for `cd X && cmd`, which runs nothing when the cd fails (Ezz, 2026-12-17); `text`
-// is the cd's && list, which that hint keeps. Null when the command's folder is known or
-// the cd is not such.
+// is the cd's && list, which that hint keeps, the moves before the cd in it included. Null
+// when the command's folder is known or the cd is not such.
 export function untestedCd(
   command: ProgramCommand,
   moves: readonly ProgramCommand[],
@@ -161,33 +160,39 @@ export function untestedCd(
     from === null ||
     operand?.kind !== 'known' ||
     operand.value.startsWith('-') ||
-    more.length > 0 ||
-    !untested(move, command, moves)
+    more.length > 0
   )
     return null;
+  const statementMoves = untestedMoves(move, command, moves);
+  if (statementMoves === null) return null;
+  const list = andList(move);
+  // #9131: moves joined by `&&` alone (`cd A && mkdir -p d && cd d; cmd`) reach one folder
+  // when each works, the walk's folder at the last cd, and the hint keeps them all. Beside a
+  // `||` (`cd A || cd B; cmd`) the folder is one of two cds', and a hint of the last cd
+  // alone (a list with a heredoc) would run the call in the folder of the moves before it.
+  if (list === null && statementMoves > 1) return null;
   return {
-    text: andChain(move),
+    text: list ?? statementText(move.script, move.stmt),
     folder: resolve(from, operand.value),
   };
 }
 
 // The statement a cd stands in when it is an `&&` list, as the script spells it: `cd X &&
 // S=…` of `cd X && S=…; cmd`, so `${list} && cmd` keeps what the list sets (#9132), and runs
-// cmd only when the cd ran and worked. A statement with a `||` (`cd X && ls d || npm i`)
-// goes on after a failure, where `&& cmd` would skip what the script runs: the hint then
-// keeps the cd alone. So does a list that may hold a heredoc (`<<` but not `<<<`): its body
-// lies on the lines after the list, outside its text.
-function andChain({ script, stmt, path }: ProgramCommand): string {
-  const cd = statementText(script, stmt);
+// cmd only when the cd ran and worked. Null when the cd stands alone, or the list cannot be
+// kept: a statement with a `||` (`cd X && ls d || npm i`) goes on after a failure, where `&&
+// cmd` would skip what the script runs, and a list that may hold a heredoc (`<<` but not
+// `<<<`) has its body on the lines after it, outside its text.
+function andList({ script, stmt, path }: ProgramCommand): string | null {
   let chain: Stmt | BinaryCmd = stmt;
   for (const frame of path.toReversed()) {
     if (frame.kind !== 'binary') break;
-    if (frame.cmd.op !== BinCmdOperator.AndStmt) return cd;
+    if (frame.cmd.op !== BinCmdOperator.AndStmt) return null;
     chain = frame.cmd;
   }
-  if (chain === stmt) return cd;
+  if (chain === stmt) return null;
   const list = spelled(script, chain);
-  return /(?<!<)<<(?!<)/.test(list) ? cd : list;
+  return /(?<!<)<<(?!<)/.test(list) ? null : list;
 }
 
 // The end of a refusal of a command that runs after an untested `cd X`.
