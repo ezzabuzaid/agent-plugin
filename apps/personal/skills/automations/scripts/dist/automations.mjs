@@ -18005,7 +18005,7 @@ var require_dist = __commonJS({
 // automations.ts
 import { spawn as spawn2 } from "node:child_process";
 import { once as once10 } from "node:events";
-import { access as access2, readFile as readFile2, readdir as readdir2 } from "node:fs/promises";
+import { access as access2, readFile as readFile3, readdir as readdir2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { dirname, isAbsolute, join as join3 } from "node:path";
 import { parseArgs } from "node:util";
@@ -18385,7 +18385,7 @@ import { homedir, userInfo } from "node:os";
 import { join as join2 } from "node:path";
 
 // ../../../../../node_modules/@zukhruf/launchd/dist/job/job-file.js
-import { mkdir, readFile, readdir, rm as rm2 } from "node:fs/promises";
+import { mkdir, readFile as readFile2, readdir, rm as rm2 } from "node:fs/promises";
 import { join } from "node:path";
 
 // ../../../../../node_modules/plist/dist/parse.js
@@ -18499,7 +18499,7 @@ var JobFile = class _JobFile {
   /** Whether the file holds these bytes. No file: false. */
   async holds(content) {
     try {
-      return await readFile(this.path, "utf8") === content;
+      return await readFile2(this.path, "utf8") === content;
     } catch (error) {
       if (isErrno(error, "ENOENT"))
         return false;
@@ -33213,7 +33213,7 @@ var Automation = class _Automation {
     }
     let text;
     try {
-      text = await readFile2(join3(AUTOMATIONS, id3, "automation.md"), "utf8");
+      text = await readFile3(join3(AUTOMATIONS, id3, "automation.md"), "utf8");
     } catch (error) {
       if (isErrno(error, "ENOENT"))
         throw new AutomationError(id3, "the folder has no automation.md");
@@ -33324,7 +33324,7 @@ var Automation = class _Automation {
 var StateFile = class {
   static async read(folder) {
     try {
-      return JSON.parse(await readFile2(join3(folder, "state.json"), "utf8"));
+      return JSON.parse(await readFile3(join3(folder, "state.json"), "utf8"));
     } catch (error) {
       if (isErrno(error, "ENOENT")) return void 0;
       throw error;
@@ -33599,7 +33599,7 @@ var Sync = class {
     for (const automation of automations)
       if (await hasTimeLeft(automation, now)) scheduled.push(automation);
     if (scheduled.length > 0)
-      await atomicWrite(RUNNER, await readFile2(BUNDLE), { clock: globalThis });
+      await atomicWrite(RUNNER, await readFile3(BUNDLE), { clock: globalThis });
     for (const automation of scheduled) {
       const service = await this.#launchd.install(this.#job(automation));
       console.log(`installed ${service.label}`);

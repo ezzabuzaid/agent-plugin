@@ -79,7 +79,7 @@
 // scripts/src/probe.mjs
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFile, writeFile as writeFile2 } from "node:fs/promises";
+import { readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
 import { basename as basename2, join as join3, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
@@ -502,7 +502,7 @@ async function install(directory, specs) {
 async function refuseOffSurface(path) {
   let surface;
   try {
-    surface = JSON.parse(await readFile(path, "utf8"));
+    surface = JSON.parse(await readFile2(path, "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") {
       throw new Error(

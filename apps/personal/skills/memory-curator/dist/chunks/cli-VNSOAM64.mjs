@@ -49849,7 +49849,7 @@ function unrefed(timer) {
 }
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-record.js
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile5 } from "node:fs/promises";
 async function writeLeaderRecord(path, { epoch, processId, address: address2, leaseDuration }, clock) {
   const text3 = JSON.stringify({
     epoch: epoch.toString(),
@@ -49862,7 +49862,7 @@ async function writeLeaderRecord(path, { epoch, processId, address: address2, le
 async function readLeaderRecord(path) {
   let text3;
   try {
-    text3 = await readFile4(path, "utf8");
+    text3 = await readFile5(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
@@ -49989,7 +49989,7 @@ var LeaderObserver = class {
 };
 
 // node_modules/@zukhruf/election/dist/sqlite/sqlite-election.js
-import { mkdir as mkdir3, readFile as readFile5, rm as rm5 } from "node:fs/promises";
+import { mkdir as mkdir3, readFile as readFile6, rm as rm5 } from "node:fs/promises";
 import { join as join9 } from "node:path";
 
 // node_modules/@zukhruf/election/dist/sqlite/sqlite-attempt.js
@@ -50164,7 +50164,7 @@ var SqliteElection = class extends LeaderElection {
 };
 async function readCleanShutdown(path) {
   try {
-    return await readFile5(path, "utf8");
+    return await readFile6(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
@@ -50174,7 +50174,7 @@ async function readCleanShutdown(path) {
 async function readEpoch(path) {
   let text3;
   try {
-    text3 = await readFile5(path, "utf8");
+    text3 = await readFile6(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return 0n;

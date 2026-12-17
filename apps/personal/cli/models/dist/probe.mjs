@@ -19927,9 +19927,9 @@ var AppFolders = class {
     signal.throwIfAborted();
     const claimed = [];
     for (const row of rows) {
-      const glob = await readGlob(this.#home, row.pattern, this.name, signal);
-      yield* glob.problems;
-      for (const folder of glob.matches) {
+      const glob2 = await readGlob(this.#home, row.pattern, this.name, signal);
+      yield* glob2.problems;
+      for (const folder of glob2.matches) {
         let real;
         let isFile;
         try {
@@ -39896,7 +39896,7 @@ var DiskWalk = class {
 };
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js
-import { readFile, readdir as readdir5 } from "node:fs/promises";
+import { readFile as readFile2, readdir as readdir5 } from "node:fs/promises";
 import { join as join6, relative as relative3, sep as sep3 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/quantizations.js
@@ -39992,7 +39992,7 @@ var HuggingFaceCache = class {
         if (!entry.isFile())
           continue;
         const path10 = join6(entry.parentPath, entry.name);
-        const commit = (await readFile(path10, "utf8")).trim();
+        const commit = (await readFile2(path10, "utf8")).trim();
         const ref = relative3(refs, path10).split(sep3).join("/");
         refsOf.set(commit, [...refsOf.get(commit) ?? [], ref]);
       }
@@ -40230,7 +40230,7 @@ var LmStudio = class {
 };
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
-import { readFile as readFile2 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { join as join8, relative as relative4, sep as sep4 } from "node:path";
 var programs3 = /* @__PURE__ */ new Set(["ollama"]);
 var source3 = "Ollama";
@@ -40278,7 +40278,7 @@ var Ollama = class {
       signal.throwIfAborted();
       let text;
       try {
-        text = await readFile2(path10, "utf8");
+        text = await readFile3(path10, "utf8");
       } catch (error62) {
         if (isErrno(error62, "EISDIR"))
           continue;

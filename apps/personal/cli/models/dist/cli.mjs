@@ -803,12 +803,20 @@ var init_valid_name = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/file-system.js
+var init_file_system = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/file-system.js"() {
+    init_valid_name();
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/dir-file-system.js
 var init_dir_file_system = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/dir-file-system.js"() {
     init_directory_hash();
     init_errno();
     init_file_not_found_error();
+    init_file_system();
     init_valid_name();
   }
 });
@@ -915,6 +923,19 @@ var init_file_lock = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/glob.js
+var init_glob = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/glob.js"() {
+    init_file_not_found_error();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/fs/dist/read-file.js
+var init_read_file = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/read-file.js"() {
+  }
+});
+
 // ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
 var init_network_directory_error = __esm({
   "../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js"() {
@@ -967,6 +988,8 @@ var init_dist3 = __esm({
     init_file_stamps();
     init_errno();
     init_file_lock();
+    init_glob();
+    init_read_file();
     init_local_directory();
     init_network_directory_error();
     init_patiently();
@@ -22216,9 +22239,9 @@ var init_app_folders = __esm({
         signal.throwIfAborted();
         const claimed = [];
         for (const row of rows) {
-          const glob2 = await readGlob(this.#home, row.pattern, this.name, signal);
-          yield* glob2.problems;
-          for (const folder of glob2.matches) {
+          const glob3 = await readGlob(this.#home, row.pattern, this.name, signal);
+          yield* glob3.problems;
+          for (const folder of glob3.matches) {
             let real;
             let isFile;
             try {
@@ -42950,7 +42973,7 @@ var init_quantizations = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js
-import { readFile, readdir as readdir5 } from "node:fs/promises";
+import { readFile as readFile2, readdir as readdir5 } from "node:fs/promises";
 import { join as join6, relative as relative3, sep as sep3 } from "node:path";
 function revisionId(id, commit, refs) {
   if (refs.includes("main"))
@@ -43003,7 +43026,7 @@ var init_hugging_face_cache = __esm({
             if (!entry.isFile())
               continue;
             const path10 = join6(entry.parentPath, entry.name);
-            const commit = (await readFile(path10, "utf8")).trim();
+            const commit = (await readFile2(path10, "utf8")).trim();
             const ref = relative3(refs, path10).split(sep3).join("/");
             refsOf.set(commit, [...refsOf.get(commit) ?? [], ref]);
           }
@@ -43267,7 +43290,7 @@ var init_lm_studio = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
-import { readFile as readFile2 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { join as join8, relative as relative4, sep as sep4 } from "node:path";
 function ollamaName(manifestPath) {
   const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
@@ -43334,7 +43357,7 @@ var init_ollama = __esm({
           signal.throwIfAborted();
           let text2;
           try {
-            text2 = await readFile2(path10, "utf8");
+            text2 = await readFile3(path10, "utf8");
           } catch (error62) {
             if (isErrno(error62, "EISDIR"))
               continue;
@@ -43660,7 +43683,7 @@ var init_host = __esm({
 });
 
 // src/hosts.ts
-import { glob, readFile as readFile3 } from "node:fs/promises";
+import { glob as glob2, readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir2, hostname as hostname4 } from "node:os";
 import { isAbsolute as isAbsolute2, join as join10 } from "node:path";
 function words(text2) {
@@ -43681,7 +43704,7 @@ async function hostAliases(path10, home, read2) {
   read2.add(path10);
   let config2;
   try {
-    config2 = await readFile3(path10, "utf8");
+    config2 = await readFile4(path10, "utf8");
   } catch (error62) {
     if (isErrno(error62, "ENOENT")) return [];
     throw error62;
@@ -43697,7 +43720,7 @@ async function hostAliases(path10, home, read2) {
       );
     } else if (keyword === "include") {
       for (const pattern of rest2) {
-        const files = (await Array.fromAsync(glob(includeGlob(pattern, home)))).toSorted();
+        const files = (await Array.fromAsync(glob2(includeGlob(pattern, home)))).toSorted();
         for (const file2 of files) {
           aliases.push(...await hostAliases(file2, home, read2));
         }
@@ -51552,7 +51575,7 @@ var require_agent = __commonJS({
     var { Socket: Socket3 } = __require("net");
     var { Duplex: Duplex8 } = __require("stream");
     var { resolve: resolve3 } = __require("path");
-    var { readFile: readFile7 } = __require("fs");
+    var { readFile: readFile8 } = __require("fs");
     var { execFile: execFile2, spawn: spawn3 } = __require("child_process");
     var { isParsedKey, parseKey: parseKey2 } = require_keyParser();
     var {
@@ -51770,7 +51793,7 @@ var require_agent = __commonJS({
           cb = once13(cb);
           let socketPath = this.socketPath;
           let triedCygpath = false;
-          readFile7(socketPath, function readCygsocket(err, data) {
+          readFile8(socketPath, function readCygsocket(err, data) {
             if (err) {
               if (triedCygpath)
                 return cb(new Error("Invalid cygwin unix socket path"));
@@ -51779,7 +51802,7 @@ var require_agent = __commonJS({
                   return cb(new Error("Invalid cygwin unix socket path"));
                 triedCygpath = true;
                 socketPath = stdout.toString().replace(/[\r\n]/g, "");
-                readFile7(socketPath, readCygsocket);
+                readFile8(socketPath, readCygsocket);
               });
               return;
             }
@@ -64195,7 +64218,7 @@ var init_public_key = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/knownhosts.js
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFile, mkdir, readFile as readFile4 } from "node:fs/promises";
+import { appendFile, mkdir, readFile as readFile5 } from "node:fs/promises";
 import { dirname as dirname3 } from "node:path";
 function lookupName(hostname5, port2) {
   const host = hostname5.toLowerCase();
@@ -64206,7 +64229,7 @@ function algorithmsOf(type) {
 }
 async function readIfPresent(file2) {
   try {
-    return await readFile4(file2, "utf8");
+    return await readFile5(file2, "utf8");
   } catch (error62) {
     if (isErrno2(error62, "ENOENT"))
       return "";
@@ -64370,8 +64393,8 @@ var init_knownhosts = __esm({
       }
       matches(name) {
         let matched = false;
-        for (const { negated, glob: glob2 } of this.#patterns) {
-          if (!matchPattern(glob2, name))
+        for (const { negated, glob: glob3 } of this.#patterns) {
+          if (!matchPattern(glob3, name))
             continue;
           if (negated)
             return false;
@@ -67439,12 +67462,12 @@ var init_agent = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/identities.js
 import { once as once12 } from "node:events";
-import { readFile as readFile5 } from "node:fs/promises";
+import { readFile as readFile6 } from "node:fs/promises";
 import { connect as connect3 } from "node:net";
 async function readIdentityFile(file2) {
   let data;
   try {
-    data = await readFile5(file2);
+    data = await readFile6(file2);
   } catch (error62) {
     if (isErrno2(error62, "ENOENT"))
       return void 0;
@@ -68090,7 +68113,7 @@ var init_config = __esm({
 });
 
 // src/run-host.ts
-import { readFile as readFile6 } from "node:fs/promises";
+import { readFile as readFile7 } from "node:fs/promises";
 import { text } from "node:stream/consumers";
 function framed({ probe, walker: walker2 }) {
   return Buffer.concat([
@@ -68102,8 +68125,8 @@ function framed({ probe, walker: walker2 }) {
 }
 async function probeBundle() {
   const [probe, walker2] = await Promise.all([
-    readFile6(new URL("../dist/probe.mjs", import.meta.url)),
-    readFile6(new URL("../dist/walker.mjs", import.meta.url))
+    readFile7(new URL("../dist/probe.mjs", import.meta.url)),
+    readFile7(new URL("../dist/walker.mjs", import.meta.url))
   ]);
   return { probe, walker: walker2 };
 }
