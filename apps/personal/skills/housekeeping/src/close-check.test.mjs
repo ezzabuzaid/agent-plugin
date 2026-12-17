@@ -1204,8 +1204,35 @@ const untilMet = {
   met: { note: 'third', metAtMs: 1795000000000 },
   state: 'met',
 };
+// A waiting item as `items inspect --json` prints it, and its conditions in the shapes `conditions list --json` gives.
+const waitingItem = (id, conditions) => ({
+  ...shownItem(id, conditions),
+  readiness: 'waiting',
+});
+const until = (id, text) => ({
+  id,
+  itemId: 43,
+  kind: 'until',
+  text,
+  met: null,
+  state: 'not-met',
+});
+const thirdConsumer = until(2, 'a third consumer');
+const blockedBy = (id, blockingItemId, done = false) => ({
+  id,
+  itemId: 43,
+  kind: 'blocked-by',
+  blockingItemId,
+  blockingItemDone: done,
+  state: done ? 'met' : 'not-met',
+});
+const blocker = (id, readiness) => ({
+  ...shownItem(id),
+  status: readiness === 'done' ? 'done' : 'open',
+  readiness,
+});
 
-test("the session's ready items with a condition are open; its waiting and done items are not listed", () => {
+test("the session's ready items with a condition are open; its waiting and done items are not listed there", () => {
   using s = sandbox();
   s.standIn('agent-backlog', {
     [listKey('session')]: listed(
@@ -1214,6 +1241,7 @@ test("the session's ready items with a condition are open; its waiting and done 
       sessionItem(44, 'done', ['done']),
     ),
     [showKey(41)]: shown(shownItem(41, [untilMet])),
+    [showKey(43)]: shown(waitingItem(43, [thirdConsumer])),
   });
 
   const r = s.check(
@@ -1226,7 +1254,8 @@ test("the session's ready items with a condition are open; its waiting and done 
   );
 
   assert.equal(section(r.stdout, 'Ready items'), '  OPEN #41 item 41 (work)');
-  assert.doesNotMatch(r.stdout, /#43|#44/);
+  assert.doesNotMatch(section(r.stdout, 'Ready items'), /#43|#44/);
+  assert.doesNotMatch(r.stdout, /#44/);
   assert.equal(lastLine(r.stdout), 'Open: 1');
   assert.equal(r.status, 1);
 });
@@ -1283,6 +1312,170 @@ test("a failed read of the session's backlog items is open", () => {
     '  OPEN could not read the backlog items of session session: unexpected call: agent-backlog items list --session session --all --json\n  none',
   );
   assert.equal(lastLine(r.stdout), 'Open: 1');
+});
+
+// #8952: #8889 waited on zukhruf #8921, which was ready with no session working on it.
+test('a waiting item whose blocker is ready and named by no live session is open, under its item in the short form', () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(43, 'waiting', ['wait'])),
+    [showKey(43)]: shown(waitingItem(43, [blockedBy(1, 50)])),
+    [showKey(50)]: shown(blocker(50, 'ready')),
+  });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]), []);
+
+  assert.equal(
+    r.stdout,
+    [
+      'Waiting items',
+      '  #43 item 43 (work)',
+      '    OPEN blocked by #50 item 50 (work): open, ready; no session changed in the last 12 hours names #50',
+      'Open: 1',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(r.status, 1, r.stderr);
+});
+
+test("a ready blocker that a live session's transcript names is printed with that session, not open; the session's own transcript does not count", () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(43, 'waiting', ['wait'])),
+    [showKey(43)]: shown(waitingItem(43, [blockedBy(1, 50), blockedBy(2, 51)])),
+    [showKey(50)]: shown(blocker(50, 'ready')),
+    [showKey(51)]: shown(blocker(51, 'ready')),
+  });
+  const project = join(s.home, '.claude', 'projects', '-peer');
+  mkdirSync(project, { recursive: true });
+  writeFileSync(
+    join(project, 'peer.jsonl'),
+    `${JSON.stringify({
+      type: 'user',
+      cwd: '/peer/repo',
+      timestamp: SESSION_START,
+      message: { role: 'user', content: 'take #50 now; #510 is not it' },
+    })}\n`,
+  );
+  writeFileSync(
+    join(project, 'session.jsonl'),
+    `${JSON.stringify({ type: 'user', cwd: s.work, message: { role: 'user', content: 'wait on #51' } })}\n`,
+  );
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.match(
+    section(r.stdout, 'Waiting items'),
+    /^ {2}#43 item 43 \(work\)\n {4}blocked by #50 item 50 \(work\): open, ready; named by session peer in \/peer\/repo \(changed \S+\)\n {4}OPEN blocked by #51 item 51 \(work\): open, ready; no session changed in the last 12 hours names #51$/,
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 1');
+});
+
+test('an until condition that names no item, version, user act or third consumer is open as no trigger named', () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(43, 'waiting', ['wait'])),
+    [showKey(43)]: shown(
+      waitingItem(43, [
+        until(1, 'no running session was started from the nix package'),
+        thirdConsumer,
+        until(3, "Ezz's go to extract"),
+      ]),
+    ),
+  });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Waiting items'),
+    [
+      '  #43 item 43 (work)',
+      '    OPEN until "no running session was started from the nix package": no trigger named',
+      '    until "a third consumer"',
+      `    until "Ezz's go to extract"`,
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 1');
+});
+
+// #8952: #8916 waited on an @zukhruf/shell release that npm already had.
+test('an until condition whose named item is done, or whose named version npm has, is open as met, not resolved', () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(43, 'waiting', ['wait'])),
+    [showKey(43)]: shown(
+      waitingItem(43, [
+        until(1, 'the release that holds #50 part 5 is on npm'),
+        until(2, 'npm has @x/shell@>0.8.611 with the async walk'),
+        until(3, 'a released hub contains huggingface.js PR #2989 and #51'),
+        until(4, 'npm has @x/shell@>9.0.0'),
+      ]),
+    ),
+    [showKey(50)]: shown(blocker(50, 'done')),
+    [showKey(51)]: shown(blocker(51, 'waiting')),
+  });
+  s.standIn('npm', {
+    'view @x/shell@>0.8.611 version --json':
+      '[\n  "0.8.612",\n  "0.8.613"\n]\n',
+    'view @x/shell@>9.0.0 version --json': '"9.0.1"\n',
+  });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Waiting items'),
+    [
+      '  #43 item 43 (work)',
+      '    OPEN until "the release that holds #50 part 5 is on npm": met, not resolved: #50 is done (agent-backlog conditions resolve 1 --message <what happened>)',
+      '    OPEN until "npm has @x/shell@>0.8.611 with the async walk": met, not resolved: npm has @x/shell@0.8.613 (agent-backlog conditions resolve 2 --message <what happened>)',
+      '    until "a released hub contains huggingface.js PR #2989 and #51": #51 is open',
+      '    OPEN until "npm has @x/shell@>9.0.0": met, not resolved: npm has @x/shell@9.0.1 (agent-backlog conditions resolve 4 --message <what happened>)',
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Open: 3');
+});
+
+test("a waiting item's met conditions are shown as done, not open, beside the one it still waits on", () => {
+  using s = sandbox();
+  s.standIn('agent-backlog', {
+    [listKey('session')]: listed(sessionItem(43, 'waiting', ['wait'])),
+    [showKey(43)]: shown(
+      waitingItem(43, [
+        blockedBy(1, 50, true),
+        {
+          id: 2,
+          itemId: 43,
+          kind: 'published',
+          packageName: '@x/shell',
+          range: '>0.8.611',
+          check: {
+            state: 'met',
+            detail: '@x/shell@0.8.613 is published',
+            checkedAtMs: 1795000000000,
+          },
+          state: 'met',
+        },
+        { ...untilMet, id: 3 },
+        blockedBy(4, 51),
+      ]),
+    ),
+    [showKey(51)]: shown(blocker(51, 'waiting')),
+  });
+
+  const r = s.check(s.transcript([['ls', 'README.md']]));
+
+  assert.equal(
+    section(r.stdout, 'Waiting items'),
+    [
+      '  #43 item 43 (work)',
+      '    done: blocked by #50, which is done',
+      '    done: published @x/shell@>0.8.611: @x/shell@0.8.613 is published',
+      '    done: until "a third consumer": third',
+      '    blocked by #51 item 51 (work): open, waiting; no session changed in the last 12 hours names #51',
+    ].join('\n'),
+  );
+  assert.equal(lastLine(r.stdout), 'Nothing open.');
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test('a transcript that does not exist is a read error, exit 2', () => {
@@ -2062,6 +2255,8 @@ test('--all prints every line under every heading', () => {
       'Ready items',
       '  none',
       'Filed (yours: do it now, or say why it waits)',
+      '  none',
+      'Waiting items',
       '  none',
       'Docs of changed packages',
       '  none',

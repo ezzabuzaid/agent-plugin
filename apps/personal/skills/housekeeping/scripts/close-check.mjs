@@ -20,6 +20,8 @@
 //   The backlog items each id wrote, from `agent-backlog items list --session <id> --all --json` (its `items`), merged
 //   by item id:
 //   agent-backlog records each write of a session when it happens.
+//   The main transcripts of the other sessions changed in the last 12 hours, ~/.claude/projects/*/*.jsonl, only to
+//   find which names a blocker (Waiting items).
 //
 // Each line is one of three kinds. `OPEN <text>`: a machine sees that it is not done. `CHECK <text>`: only the agent
 // can say whether it is done, so it marks the line (done, with evidence; or open, with an item or a reason). A line
@@ -84,6 +86,27 @@
 //                this session's scope, else open with the check that shows why it waits. A filed item is not a reason
 //                by itself (the replay of 448389f7: #5629 was filed instead of a two-word fix). An item that is done
 //                or waits is in neither section.
+//   Waiting items
+//                the session's open backlog items whose `readiness` is not "ready" (waiting or unknown), each with
+//                every condition of `agent-backlog items inspect <id> --json`, which first runs the stale npm and git
+//                checks of its published and clean conditions, so each state is read at its source now (#8952). The
+//                item is open as "every condition is met now" when that read finds it ready. A met condition is
+//                `done: <condition>`. Else, by kind:
+//                blocked-by: the blocker's title, status and readiness (`items inspect <blocker> --json`), and the
+//                newest live session whose transcript has `#<blocker>`: a main transcript changed in the last 12
+//                hours (ClaudeCodeStore.sessions of @deepagents/trajectory), the chain's own excepted. Open when the
+//                blocker is ready and no live session names it: a blocker nobody works on is work to start, not a
+//                wait. 12 hours: no window in these scripts bounds a session by its age, and on 2026-12-17 the
+//                transcripts changed in the last 12 hours were the 29 long-lived sessions of #8952's case, while 24
+//                hours held 62.
+//                published, clean: the backlog's check detail. question: the question.
+//                until: the text, and what it names that would make it true, read now: each item (`#<id>`, not
+//                `PR #<id>`) with items inspect, each version (`<package>@<range>`) with `npm view <package>@<range>
+//                version --json` (E404: npm has none). Open as "met, not resolved" with the resolve command when an
+//                item is done or npm has a version. A text that names no item, no version, no act of the user (Ezz,
+//                the user) and no third consumer (Rule of Three, "a third …") is open as "no trigger named": nothing
+//                will make it true or notice it (Ezz 2026-12-17).
+//                A failed agent-backlog or npm call is open.
 //   Docs of changed packages
 //                for each repo (that still exists) of the ledger's commits, and each git repo that holds a file the
 //                session's Edit, Write, NotebookEdit or MultiEdit calls changed (committed or not, R30 #7514), each
@@ -184,7 +207,8 @@
 //
 // Exit codes: 0 nothing open, 1 something open, 2 usage or transcript read error.
 // Commands it runs: git (config, rev-parse, fetch, log, show, ls-files, ls-tree), gh, agent-backlog (items list,
-// items inspect). Fetch and the run log are its only writes.
+// items inspect), npm (view). Fetch, the run log and the check results items inspect stores in the backlog are its
+// only writes.
 //
 // Built from src/close-check.mjs by build.mjs: edit the source, then run `npm run build`.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
@@ -7564,6 +7588,7 @@ import {
   readdirSync,
   statSync
 } from "node:fs";
+import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { basename as basename3, dirname as dirname4, join as join7, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
@@ -9881,6 +9906,15 @@ async function main() {
   if (followUps.length === 0) say("none");
   for (const item of followUps)
     say(`#${item.id} ${item.title} (${item.repositoryName})`, "check");
+  print("Waiting items");
+  sayLines(
+    await waitingLines(
+      [...items.values()].filter(
+        (i) => i.status === "open" && i.readiness !== "ready"
+      ),
+      ids
+    )
+  );
   const read = commitFiles(commits);
   print("Docs of changed packages");
   sayLines(changedPackageDocs(read, tools));
@@ -9956,6 +9990,180 @@ var backlog = (args) => JSON.parse(
   })
 );
 var backlogFailure = (error) => error.code === "ENOENT" ? "agent-backlog not found" : firstLine(error);
+var LIVE_HOURS = 12;
+async function waitingLines(waiting, chainIds) {
+  const inspected = /* @__PURE__ */ new Map();
+  const inspect = (id) => {
+    if (!inspected.has(id)) {
+      try {
+        inspected.set(id, {
+          item: backlog(["items", "inspect", String(id), "--json"]).item
+        });
+      } catch (error) {
+        inspected.set(id, { error: backlogFailure(error) });
+      }
+    }
+    return inspected.get(id);
+  };
+  const shown = waiting.map((item) => ({ item, read: inspect(item.id) }));
+  const blockers = new Set(
+    shown.flatMap(
+      ({ read }) => (read.item?.conditions ?? []).filter((c) => c.kind === "blocked-by" && c.state !== "met").map((c) => c.blockingItemId)
+    )
+  );
+  const naming = await sessionsNaming(
+    [...blockers].filter((id) => inspect(id).item?.status === "open"),
+    chainIds
+  );
+  const lines = [];
+  for (const { item, read } of shown) {
+    const title = `#${item.id} ${item.title} (${item.repositoryName})`;
+    if (read.error !== void 0) {
+      lines.push({
+        text: `${title}: could not read its conditions: ${read.error}`,
+        mark: "open"
+      });
+      continue;
+    }
+    lines.push(
+      read.item.readiness === "ready" ? { text: `${title}: every condition is met now`, mark: "open" } : { text: title, mark: false }
+    );
+    for (const condition of read.item.conditions) {
+      const line = conditionLine(condition, inspect, naming);
+      lines.push({ text: `  ${line.text}`, mark: line.mark });
+    }
+  }
+  return lines;
+}
+function conditionLine(condition, inspect, naming) {
+  const met = condition.state === "met";
+  switch (condition.kind) {
+    case "blocked-by": {
+      const id = condition.blockingItemId;
+      if (met) return { text: `done: blocked by #${id}, which is done` };
+      const read = inspect(id);
+      if (read.error !== void 0)
+        return {
+          text: `blocked by #${id}: could not read it: ${read.error}`,
+          mark: "open"
+        };
+      const blocker = read.item;
+      const head2 = `blocked by #${id} ${clip(blocker.title)} (${blocker.repositoryName}): ${blocker.status}, ${blocker.readiness}`;
+      const session = naming.get(id);
+      if (session !== void 0)
+        return {
+          text: `${head2}; named by session ${session.id}${session.cwd === void 0 ? "" : ` in ${session.cwd}`} (changed ${iso2(session.changed.getTime())})`
+        };
+      return {
+        text: `${head2}; no session changed in the last ${LIVE_HOURS} hours names #${id}`,
+        mark: blocker.readiness === "ready" ? "open" : false
+      };
+    }
+    case "published":
+    case "clean": {
+      const name = condition.kind === "published" ? `published ${condition.packageName}@${condition.range}` : `clean ${condition.repositoryName}:${condition.glob}`;
+      if (condition.check === null) return { text: `${name}: not checked yet` };
+      return {
+        text: met ? `done: ${name}: ${clip(condition.check.detail)}` : `${name}: ${condition.state}: ${clip(condition.check.detail)}`
+      };
+    }
+    case "decision":
+      return {
+        text: met ? `done: question "${clip(condition.question)}": ${clip(condition.answer.text)}` : `question "${clip(condition.question)}"`
+      };
+    case "until":
+      return met ? {
+        text: `done: until "${clip(condition.text)}": ${clip(condition.met.note)}`
+      } : untilLine(condition, inspect);
+    default:
+      return { text: `${condition.kind}: ${condition.state}` };
+  }
+}
+function untilLine(condition, inspect) {
+  const { text } = condition;
+  const items = [...text.matchAll(/(?<!PR )#(\d+)(?!\w)/gi)].map(
+    (m) => Number(m[1])
+  );
+  const specs = [...text.matchAll(VERSION)].map((m) => m[1]);
+  const head2 = `until "${clip(text)}"`;
+  if (items.length === 0 && specs.length === 0)
+    return /\b(Ezz|the user)\b|\ba third\b/i.test(text) ? { text: head2 } : { text: `${head2}: no trigger named`, mark: "open" };
+  const found = [];
+  const done = [];
+  for (const id of new Set(items)) {
+    const read = inspect(id);
+    if (read.error !== void 0)
+      return {
+        text: `${head2}: could not read #${id}: ${read.error}`,
+        mark: "open"
+      };
+    (read.item.status === "done" ? done : found).push(
+      `#${id} is ${read.item.status}`
+    );
+  }
+  for (const spec of new Set(specs)) {
+    let versions;
+    try {
+      versions = npmVersions(spec);
+    } catch (error) {
+      return {
+        text: `${head2}: could not read ${spec} on npm: ${error.code === "ENOENT" ? "npm not found" : npmFailure(error)}`,
+        mark: "open"
+      };
+    }
+    if (versions.length > 0)
+      done.push(`npm has ${spec.replace(/@[^@]*$/, "")}@${versions.at(-1)}`);
+    else found.push(`npm has no ${spec}`);
+  }
+  if (done.length === 0) return { text: `${head2}: ${found.join("; ")}` };
+  return {
+    text: `${head2}: met, not resolved: ${done.join("; ")} (agent-backlog conditions resolve ${condition.id} --message <what happened>)`,
+    mark: "open"
+  };
+}
+var VERSION = /(?<![\w@/])((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*@[~^<>=]*\d[\w.<>=^~|*-]*)/gi;
+function npmVersions(spec) {
+  try {
+    const out = execFileSync2("npm", ["view", spec, "version", "--json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 6e4
+    });
+    return [out.trim() ? JSON.parse(out) : []].flat();
+  } catch (error) {
+    if (npmError(error)?.code === "E404") return [];
+    throw error;
+  }
+}
+function npmError(error) {
+  try {
+    return JSON.parse(String(error.stdout ?? "")).error;
+  } catch {
+    return void 0;
+  }
+}
+var npmFailure = (error) => npmError(error)?.summary ?? firstLine(error);
+async function sessionsNaming(itemIds, chainIds) {
+  const naming = /* @__PURE__ */ new Map();
+  if (itemIds.length === 0) return naming;
+  const store = new ClaudeCodeStore({ root: claudeRoot });
+  const since = new Date(Date.now() - LIVE_HOURS * 36e5);
+  for await (const session of store.sessions({ since })) {
+    if (chainIds.includes(session.id)) continue;
+    let text;
+    try {
+      text = await readFile4(session.session.transcriptPath, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    for (const id of itemIds)
+      if (!naming.has(id) && new RegExp(`#${id}(?!\\d)`).test(text))
+        naming.set(id, session);
+    if (naming.size === itemIds.length) break;
+  }
+  return naming;
+}
 var clip = (text) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > 160 ? `${line.slice(0, 159)}\u2026` : line;
