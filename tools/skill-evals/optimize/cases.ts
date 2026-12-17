@@ -73,13 +73,15 @@ type Harness = {
   ): Promise<void>;
 };
 
+// This folder is tools/skill-evals/optimize; the paths below are named from the repo root.
+const repoRoot = resolve(import.meta.dirname, '../../..');
+
 export const harness: Harness = await import(
-  pathToFileURL(
-    resolve(import.meta.dirname, '../../../hooks/subagents/eval/harness.ts'),
-  ).href
+  pathToFileURL(join(repoRoot, 'apps/coding/hooks/subagents/eval/harness.ts'))
+    .href
 );
 
-const skill = resolve(import.meta.dirname, '..');
+const skill = join(repoRoot, 'apps/coding/skills/optimize');
 // Run output and client fixtures stay outside the repo: agent-plugin is public.
 export const workspace = join(homedir(), '.claude/skill-workspaces/optimize');
 export const fixtures = join(workspace, 'fixtures');
@@ -254,8 +256,7 @@ type Settled = { result?: ClaudeJson; exit: number; stderr: string };
 // non-zero; undefined for a run that answered.
 function describeFailure(run: Settled): string | undefined {
   if (run.result?.is_error) {
-    const { terminal_reason, api_error_status, api_error, result } =
-      run.result;
+    const { terminal_reason, api_error_status, api_error, result } = run.result;
     const kind = [terminal_reason, api_error_status, api_error]
       .filter((part) => part !== undefined)
       .join(' ');

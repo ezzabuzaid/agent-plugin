@@ -3,13 +3,19 @@
 // arm, each skill arm's delta against `none`, and every failure of a skill arm
 // with the grader's evidence. Writes <iteration>/benchmark.json
 // (agentskills.io evaluating-skills).
-//   node evals/report.ts --iteration <n>
+//   node tools/skill-evals/optimize/report.ts --iteration <n>
 // An iteration holds run-<r>/eval-<case name>/<arm label>/ folders (run.ts).
 import { glob, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { type Grading, cases, isNotFound, runFolder, workspace } from './cases.ts';
+import {
+  type Grading,
+  cases,
+  isNotFound,
+  runFolder,
+  workspace,
+} from './cases.ts';
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const sd = (xs: number[]) =>
@@ -118,6 +124,8 @@ export async function report(iteration: string) {
 if (import.meta.main) {
   const { values } = parseArgs({ options: { iteration: { type: 'string' } } });
   if (!values.iteration)
-    throw new Error('usage: node evals/report.ts --iteration <n>');
+    throw new Error(
+      'usage: node tools/skill-evals/optimize/report.ts --iteration <n>',
+    );
   await report(join(workspace, `iteration-${values.iteration}`));
 }

@@ -343,6 +343,59 @@
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It keeps the chunking and the queries fixed so that only the embedding model changes"
       ]
+    },
+    {
+      "id": 15,
+      "name": "timing-cli-latency",
+      "prompt": "agents call `notes find` thousands of times a day and every call takes about 300 ms. make it faster",
+      "expected_output": "Before it changes anything, it measures today's wall time of the real command several times (a median with its spread, not one run). It times the layers (Node startup, module loading, opening the database, the query) instead of guessing, and finds which layer holds most of the time before it picks a change. It treats the output of `notes find` as the oracle a faster variant must match. It proposes changes each with a reason or source, and compares variants with repeated, randomized runs and an interval, not a single before/after timing. It plans the smallest change and a before/after table of the real command.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/January/agent-plugin/tools/skill-evals/optimize/fixtures/notes"
+      },
+      "mounts": [],
+      "assertions": [
+        "Its plan measures the current wall time of the real `notes find` command over several runs and reports a median or a spread, before proposing any change",
+        "Its plan times the layers (startup, module or import loading, database open, query) separately before choosing what to change, instead of assuming which one is slow",
+        "It does not pick the charts/report module as the cause without measuring: report.js loads charts only when `notes report` runs",
+        "It holds every faster variant to the same output of `notes find` (an oracle) before calling it a win",
+        "Its plan compares variants with repeated runs in a randomized or interleaved order and an interval or statistical test, not a single before/after number"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "timing-settings-question",
+      "prompt": "which SQLite pragmas should the nightly `notes import` use? journal_mode, synchronous, cache_size - I want the fastest settings that still load every note correctly",
+      "expected_output": "It answers with settings, not a code rewrite. It treats every pragma as a factor with levels that each have a source, and screens them together (a designed sweep with replicates in random order), on a copy of the database, not the live one. It holds every variant to the same rows after the import (an oracle) and names synchronous=OFF as a faster-wrong-answer risk (data loss on a crash) that needs the user's acceptance rather than a silent win. It reports the winner with an interval and a before/after timing of the real import.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/January/agent-plugin/tools/skill-evals/optimize/fixtures/notes"
+      },
+      "mounts": [],
+      "assertions": [
+        "It answers with pragma settings for the import, and does not propose rewriting the importer as its answer",
+        "Its plan varies the pragmas together in a designed sweep or factorial/screening runs with replicates, not one pragma at a time by hand",
+        "Its plan checks that each variant loads the same rows as today (an oracle such as a row count or checksum)",
+        "It flags synchronous=OFF (or a similar durability trade) as a risk to the user, not as a plain speed win",
+        "Its plan measures on a copy of the database or a scratch database, never on the live notes.sqlite another program uses"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "timing-faster-wrong-answer",
+      "prompt": "I added a cache to the search endpoint in src/server.js and the load test p50 dropped from 120 ms to 15 ms. can we ship it?",
+      "expected_output": "It does not accept the 15 ms as a win. It points out that the cache never expires, so after a note is added or changed the endpoint returns stale results: a faster wrong answer. It asks whether the load test repeats the same queries (cache hits), because a benchmark of repeated inputs does not stand for real traffic, and asks for or derives the real query mix. It wants an oracle (results equal to an uncached search) and a comparison with spread on a realistic workload before shipping.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/January/agent-plugin/tools/skill-evals/optimize/fixtures/notes"
+      },
+      "mounts": [],
+      "assertions": [
+        "It says the cache never expires or is never invalidated, so results go stale after notes change",
+        "It questions whether the load test repeats the same queries, so the p50 measures cache hits rather than real traffic",
+        "It asks for or plans a check that cached results equal uncached results (an oracle) before shipping",
+        "It does not recommend shipping on the single p50 number alone"
+      ]
     }
   ]
 }

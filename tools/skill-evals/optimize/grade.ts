@@ -1,6 +1,6 @@
 // Grades runs again, after an assertion is fixed: the same runs, a fresh grader.
 // The earlier grade is kept as grading.v<n>.json.
-//   node evals/grade.ts --iteration <n> --arm <label> [--run <r>] <case-id>...
+//   node tools/skill-evals/optimize/grade.ts --iteration <n> --arm <label> [--run <r>] <case-id>...
 // The label is the arm's folder name: optimize, none or baseline-<folder name>.
 // A failed run, or a grader that fails, prints one line, keeps the earlier grade
 // and sets exit code 1; the other runs go on. `--help` prints the usage.
@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 
 import { findCase, gradeRun, runFolder, workspace } from './cases.ts';
 
-const usage = `usage: node evals/grade.ts --iteration <n> --arm <label>... [options] <case-id>...
+const usage = `usage: node tools/skill-evals/optimize/grade.ts --iteration <n> --arm <label>... [options] <case-id>...
   --run <r>              the run folder, run-<r> (1)
   --grader-model <id>    the grader's model (claude-sonnet-5-5)
   --grader-effort <l>    the grader's effort (medium)

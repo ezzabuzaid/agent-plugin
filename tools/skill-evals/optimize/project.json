@@ -1,0 +1,7 @@
+{
+  "name": "optimize-evals",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/skill-evals/optimize",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

@@ -1,6 +1,6 @@
 # Evals of the optimize skill
 
-These evals measure what the skill adds. Each case runs in a fresh microVM, once for each arm, and a grader marks each assertion of the case as PASS or FAIL with a quote as evidence. The method follows agentskills.io "Evaluating skill output quality". Claude does not load these files when the skill runs: `SKILL.md` does not link them.
+These evals measure what the skill adds. Each case runs in a fresh microVM, once for each arm, and a grader marks each assertion of the case as PASS or FAIL with a quote as evidence. The method follows agentskills.io "Evaluating skill output quality". They live in `tools/skill-evals/optimize/`, outside every plugin, so they never ship with the skill: the coding plugin and `npx skills` copy the whole skill folder.
 
 ## What a run is
 
@@ -26,7 +26,7 @@ agent-plugin is a public repo. A fixture holds client code, real queries, judgme
 
 ## Before the first run
 
-1. Install msb (microsandbox) and Docker. Build and load the image: `evals/build-image.sh`.
+1. Install msb (microsandbox) and Docker. Build and load the image: `tools/skill-evals/optimize/build-image.sh`.
 2. Check that claude-pool runs and has an open account, from the repo root: `node tools/claude-pool/cli.ts status`.
 3. The datahub checkout is at `~/Desktop/mo/datahub` with `apps/backend/.env` and the data files that the cases mount.
 4. Freeze the staff data: `node ~/.claude/skill-workspaces/optimize/fixtures/freeze-staff.mjs`.
@@ -34,12 +34,12 @@ agent-plugin is a public repo. A fixture holds client code, real queries, judgme
 ## Run
 
 ```sh
-node evals/run.ts --iteration <n> --arm optimize --arm none --repeats 3 --parallel 3 <case-id>...
-node evals/report.ts --iteration <n>
-node evals/grade.ts --iteration <n> --arm optimize --run 2 <case-id>...
+node tools/skill-evals/optimize/run.ts --iteration <n> --arm optimize --arm none --repeats 3 --parallel 3 <case-id>...
+node tools/skill-evals/optimize/report.ts --iteration <n>
+node tools/skill-evals/optimize/grade.ts --iteration <n> --arm optimize --run 2 <case-id>...
 ```
 
-Run from the skill folder. Output goes to `~/.claude/skill-workspaces/optimize/iteration-<n>/run-<r>/eval-<case name>/<arm>/`, never into the repo. `run.ts` skips a job whose `grading.json` exists, so a stopped iteration resumes, and prints the report at the end. `report.ts` writes `benchmark.json` and lists each failure of a skill arm. `grade.ts` grades the same runs again and keeps the earlier grade as `grading.v<n>.json`. A run whose claude result is an error (a 429, say) is recorded with its reason in `run.json`'s `failure` and not graded; a failed run or grader prints one line naming the case, the arm and the error, the other jobs go on, and the exit code is 1. A failed job has no `grading.json`, so the next start runs it again. `--help` prints each script's options. Each VM takes 3 GB. A run cost about $0.60 with the skill and $0.45 without (Opus 5.5, 2026-12-01), plus about $0.05 to grade.
+Run from the repo root. Output goes to `~/.claude/skill-workspaces/optimize/iteration-<n>/run-<r>/eval-<case name>/<arm>/`, never into the repo. `run.ts` skips a job whose `grading.json` exists, so a stopped iteration resumes, and prints the report at the end. `report.ts` writes `benchmark.json` and lists each failure of a skill arm. `grade.ts` grades the same runs again and keeps the earlier grade as `grading.v<n>.json`. A run whose claude result is an error (a 429, say) is recorded with its reason in `run.json`'s `failure` and not graded; a failed run or grader prints one line naming the case, the arm and the error, the other jobs go on, and the exit code is 1. A failed job has no `grading.json`, so the next start runs it again. `--help` prints each script's options. Each VM takes 3 GB. A run cost about $0.60 with the skill and $0.45 without (Opus 5.5, 2026-12-01), plus about $0.05 to grade.
 
 ## The cases
 
@@ -48,6 +48,9 @@ Run from the skill folder. Output goes to `~/.claude/skill-workspaces/optimize/i
 | 1–4  | fixture `da-search` | The four prompts tuning-search was written from: staff hybrid, reranker, the edge at 256, 256 against 512 |
 | 5–8  | datahub             | The same four in the real repo, where its eval README already teaches the method                          |
 | 9–14 | fixture `da-search` | Held out: top-k, embedding model, overlap grid, RRF k, a 2-D grid, a new outside service (Voyage)         |
+| 15–17 | `fixtures/notes` (in git) | Timing, held out, so the merge does not weaken optimize's first purpose: a slow CLI whose heavy-looking module is not the cost, SQLite import pragmas (a settings answer with an oracle), a cache that looks 8× faster and returns stale results |
+
+`fixtures/notes` is an invented tool with no client data, so it stays in git beside the cases. Cases 1–14 gate the merge against the tuning-search snapshot; cases 15–17 against the optimize snapshot from before the merge (`~/.claude/skill-workspaces/optimize/baselines/`).
 
 ## Rules for changing the skill
 

@@ -20,7 +20,7 @@ import {
 } from './cases.ts';
 import { report } from './report.ts';
 
-const usage = `usage: node evals/run.ts --iteration <n> --arm <optimize|baseline:<folder>|none>... [options] <case-id>...
+const usage = `usage: node tools/skill-evals/optimize/run.ts --iteration <n> --arm <optimize|baseline:<folder>|none>... [options] <case-id>...
   --repeats <r>          runs of each case and arm (1)
   --parallel <p>         VMs at a time (1); each VM takes 3 GB, check free memory first
   --model <id>           the agent's model (claude-opus-5-5)

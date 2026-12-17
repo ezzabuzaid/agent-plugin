@@ -86,6 +86,9 @@
     },
     {
       "path": "./apps/personal/bin"
+    },
+    {
+      "path": "./tools/skill-evals/optimize"
     }
   ]
 }
