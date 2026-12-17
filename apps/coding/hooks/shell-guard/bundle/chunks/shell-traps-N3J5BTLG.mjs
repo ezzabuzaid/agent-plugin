@@ -3975,7 +3975,7 @@ var WRAPPERS = new Map([
   ]
 ]);
 function unwrap(wrapper, words, from, source) {
-  return wrapper.kind === "subcommands" ? subcommand(wrapper, words, from, source) : commandOptions(wrapper, words, from, source);
+  return wrapper.kind === "subcommands" ? unwrapSubcommand(wrapper, words, from, source).next : commandOptions(wrapper, words, from, source);
 }
 function npmRunner(npm, { runs: runs3 }, words, from) {
   const given2 = words.slice(from);
@@ -4135,32 +4135,37 @@ function meant(wrapper, words, from, source) {
     stay
   };
 }
-function subcommand(wrapper, words, from, source) {
+function unwrapSubcommand(wrapper, words, from, source) {
   const before = meant(wrapper, words, from, source);
+  const ends = (next2) => ({ subcommand: null, next: next2 });
   if (before.kind === "unknown-option")
-    return words.slice(from).some(({ written }) => wrapper.subcommands.has(unquote(written))) ? before : null;
+    return ends(words.slice(from).some(({ written }) => wrapper.subcommands.has(unquote(written))) ? before : null);
   if (before.kind === "alone")
-    return null;
+    return ends(null);
   if (before.kind !== "options")
-    return before;
+    return ends(before);
   if (before.call !== null)
-    return {
+    return ends({
       kind: "call",
       script: before.call.script,
       folders: before.folders
-    };
-  const then = words[before.at] === void 0 ? void 0 : wrapper.subcommands.get(unquote(words[before.at].written));
-  if (then === void 0)
-    return null;
+    });
+  const subcommand = words[before.at] === void 0 ? void 0 : unquote(words[before.at].written);
+  const then = subcommand === void 0 ? void 0 : wrapper.subcommands.get(subcommand);
+  if (subcommand === void 0 || then === void 0)
+    return ends(null);
   const after = unwrap(then, words, before.at + 1, source);
   if (after === null || after.kind === "split" || after.kind === "unknown-option")
-    return after;
-  return after.kind === "next" ? {
-    ...after,
-    folders: [...before.folders, ...after.folders],
-    options: [...before.options, ...after.options],
-    edits: [...before.edits, ...after.edits]
-  } : { ...after, folders: [...before.folders, ...after.folders] };
+    return { subcommand, next: after };
+  return {
+    subcommand,
+    next: after.kind === "next" ? {
+      ...after,
+      folders: [...before.folders, ...after.folders],
+      options: [...before.options, ...after.options],
+      edits: [...before.edits, ...after.edits]
+    } : { ...after, folders: [...before.folders, ...after.folders] }
+  };
 }
 var DURATION = /^(?:\s*\+?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|0x(?:[\da-f]+\.?[\da-f]*|\.[\da-f]+)(?:p[+-]?\d+)?|inf(?:inity)?)[smhd]?|\$\{?[A-Za-z_]\w*\}?)$/i;
 var optionAfterOperand = (words, at) => {
@@ -5307,12 +5312,14 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
   let words = given2;
   const written = (i) => nodeText(walker.source, words[i].node);
   const wrappers = [];
+  const runners = [];
   let at = 0;
   let cwd = scope.cwd;
   let npm = false;
   const found = (runs3, folder = cwd) => ({
     at,
     wrappers,
+    runners,
     cwd: folder,
     runs: runs3,
     words,
@@ -5332,9 +5339,22 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
       break;
     if (wrapper.kind === "npm")
       npm = true;
-    const next2 = wrapper.kind === "npm" ? npmRunner(yield* npmParser(walker), wrapper, words, at + 1) : unwrap(wrapper, words, at + 1, written);
+    let runner2 = null;
+    let next2;
+    if (wrapper.kind === "npm") {
+      runner2 = "npm";
+      next2 = npmRunner(yield* npmParser(walker), wrapper, words, at + 1);
+    } else if (wrapper.kind === "subcommands") {
+      const taken = unwrapSubcommand(wrapper, words, at + 1, written);
+      if (name === "pnpm" && taken.subcommand === "exec")
+        runner2 = "pnpm exec";
+      next2 = taken.next;
+    } else
+      next2 = unwrap(wrapper, words, at + 1, written);
     if (next2 === null)
       break;
+    if (runner2 !== null && !((next2.kind === "next" || next2.kind === "reordered") && next2.at >= words.length))
+      runners.push(runner2);
     if (next2.kind === "unknown-option")
       return found({ kind: "unknown-option" });
     if (next2.kind === "split")
@@ -5471,7 +5491,15 @@ function* call(walker, stmt, args, assigns, scope, filtered) {
     const written2 = yield* programCall(walker, stmt, words, assigns, scope, filtered, true);
     return merge(written2, unreadEnds(walker, other, walker.reach));
   }
-  const by = simpleCommand(walker, stmt, words, { at: 0, wrappers: [], cwd: scope.cwd, runs: null, words, reads: 1 }, assigns, scope, filtered, false);
+  const by = simpleCommand(walker, stmt, words, {
+    at: 0,
+    wrappers: [],
+    runners: [],
+    cwd: scope.cwd,
+    runs: null,
+    words,
+    reads: 1
+  }, assigns, scope, filtered, false);
   if (typeof respelled === "string")
     return yield* reread(walker, respelled, scope, filtered, by);
   const expanded = clone(scope);
@@ -5594,6 +5622,7 @@ function functionAt(walker, words, timed, scope) {
         found: {
           at,
           wrappers,
+          runners: [],
           cwd: scope.cwd,
           runs: null,
           words,
@@ -5627,7 +5656,15 @@ function* clauseCall(walker, stmt, args, assigns, called, scope, filtered, claus
   if (called.kind === "any")
     return merge(clause(scope), unreadEnds(walker, other, OUTSIDE));
   const words = lexemes(walker.source, args, scope);
-  const command3 = simpleCommand(walker, stmt, words, { at: 0, wrappers: [], cwd: scope.cwd, runs: null, words, reads: 1 }, assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported");
+  const command3 = simpleCommand(walker, stmt, words, {
+    at: 0,
+    wrappers: [],
+    runners: [],
+    cwd: scope.cwd,
+    runs: null,
+    words,
+    reads: 1
+  }, assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported");
   yield command3;
   if (called.kind === "imported")
     return merge(clause(scope), unreadEnds(walker, other, OUTSIDE));
@@ -6010,30 +6047,25 @@ function jumps(walker, words) {
   }
 }
 var isIntmax = (text) => DECIMAL.test(text) && BigInt.asIntN(64, BigInt(text)) === BigInt(text);
-var npmRuns = (name) => {
-  return WRAPPERS.get(name)?.kind === "npm";
-};
-function npmConfigMaySet(by, key) {
+function configMaySet(by, name) {
   if (by.place.kind === "remote")
     return true;
   const { variables, rest } = by.place.environment;
   if (rest !== "unset")
     return true;
-  const name = new RegExp(`^npm_config_${key.replaceAll("-", "[-_]")}$`, "i");
   return [...variables].some(([variable, value]) => name.test(variable) && value.kind !== "unset" && !(value.kind === "set" && value.value === ""));
 }
+var npmConfigMaySet = (by, key) => configMaySet(by, new RegExp(`^npm_config_${key.replaceAll("-", "[-_]")}$`, "i"));
+var PNPM_NODE_OPTIONS = /^(?:pnpm_config_node_options|PNPM_CONFIG_NODE_OPTIONS)$/;
 function configuredRuns(found, by) {
-  if (!npmExecs(found, by))
-    return found.runs;
   if (found.runs?.kind === "unknown-option")
     return found.runs;
-  if (PROGRAM_KEYS.some((key) => npmConfigMaySet(by, key)) || found.runs?.kind === "stdin" && npmConfigMaySet(by, "call") || by.name === "node-gyp" && npmConfigMaySet(by, "node-gyp"))
-    return { kind: "npm-environment" };
-  return found.runs;
+  const npm = found.runners.includes("npm") && (PROGRAM_KEYS.some((key) => npmConfigMaySet(by, key)) || found.runs?.kind === "stdin" && npmConfigMaySet(by, "call") || by.name === "node-gyp" && npmConfigMaySet(by, "node-gyp"));
+  const pnpm = found.runners.includes("pnpm exec") && configMaySet(by, PNPM_NODE_OPTIONS);
+  return npm || pnpm ? { kind: "npm-environment" } : found.runs;
 }
-var npmExecs = (found, by) => found.wrappers.some(({ name }) => npmRuns(name)) || found.runs !== null && npmRuns(by.name);
 function* npmShimmed(found, by, steps) {
-  if (!npmExecs(found, by) || !npmConfigMaySet(by, "node-gyp"))
+  if (!found.runners.includes("npm") || !npmConfigMaySet(by, "node-gyp"))
     return yield* steps;
   let step = steps.next();
   while (step.done !== true) {
@@ -7616,8 +7648,8 @@ function killByPattern(call2, chosen) {
 }
 var REGISTRY_READS = /* @__PURE__ */ new Set(["view", "info", "show", "v"]);
 function readsZukhrufRelease(words) {
-  const [subcommand2, ...rest] = words.slice(1).filter((word) => !word.startsWith("-"));
-  return REGISTRY_READS.has(subcommand2 ?? "") && rest.some((word) => word.startsWith("@zukhruf/"));
+  const [subcommand, ...rest] = words.slice(1).filter((word) => !word.startsWith("-"));
+  return REGISTRY_READS.has(subcommand ?? "") && rest.some((word) => word.startsWith("@zukhruf/"));
 }
 var RELEASE_WAIT = 'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
 function zukhrufReleaseWait(call2) {
@@ -7675,8 +7707,8 @@ function gitSubcommand(words) {
 function mutation(words) {
   const [first2, second, third] = words;
   if (first2 === "git") {
-    const subcommand2 = gitSubcommand(words);
-    return subcommand2 && ["push", "commit", "pull", "merge", "rebase"].includes(subcommand2) ? `git ${subcommand2}` : null;
+    const subcommand = gitSubcommand(words);
+    return subcommand && ["push", "commit", "pull", "merge", "rebase"].includes(subcommand) ? `git ${subcommand}` : null;
   }
   if (first2 === "gh" && (second === "pr" && ["merge", "create", "close", "edit"].includes(third) || second === "release" && third === "create" || second === "workflow" && third === "run"))
     return `gh ${second} ${third}`;
@@ -8162,8 +8194,8 @@ function npmCall(words) {
       global = true;
     else if (!word.startsWith("-")) operands2.push(word);
   }
-  const [subcommand2, ...rest] = operands2;
-  return { subcommand: subcommand2, operands: rest, prefix, global };
+  const [subcommand, ...rest] = operands2;
+  return { subcommand, operands: rest, prefix, global };
 }
 function checkoutRoot(folder) {
   for (let dir = folder; ; dir = dirname(dir)) {
@@ -8183,10 +8215,10 @@ function installPath(operand, pwd) {
 function unreleasedPackage(call2, cwd) {
   if (call2.program.value !== "npm") return void 0;
   const npm = npmCall(values3(call2));
-  const { subcommand: subcommand2 } = npm;
-  if (subcommand2 === void 0 || subcommand2 === null) return void 0;
-  if (NPM_LINK.has(subcommand2) && npm.operands.length > 0) return UNRELEASED;
-  if (!NPM_INSTALL.has(subcommand2) || npm.global || cwd === null)
+  const { subcommand } = npm;
+  if (subcommand === void 0 || subcommand === null) return void 0;
+  if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
+  if (!NPM_INSTALL.has(subcommand) || npm.global || cwd === null)
     return void 0;
   const prefix = npm.prefix === void 0 ? cwd : npm.prefix;
   if (prefix === null) return void 0;

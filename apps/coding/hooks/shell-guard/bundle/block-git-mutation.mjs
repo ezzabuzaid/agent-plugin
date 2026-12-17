@@ -1203,7 +1203,7 @@ if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-UKLSFMGE.mjs");
+  const { shellTrap } = await import("./chunks/shell-traps-N3J5BTLG.mjs");
   const trap = await shellTrap({
     command,
     tool: toolName,
