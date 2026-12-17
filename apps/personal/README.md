@@ -78,8 +78,8 @@ changes.
 
 `apps/personal/mods` is the Nx project `personal-mods`, set up as `coding-mods` is (see the
 [coding README](../coding/README.md#resume-mod)): `npx nx run personal-mods:test` runs
-`claude plugin test apps/personal/mods`, and `npx nx run personal-mods:types` runs one headless
-session that writes the declarations to `apps/personal/.claude-plugin/types/` and
+`claude plugin test apps/personal/mods`, and `npx nx run personal-mods:generate` loads the
+plugin, with no model call, and writes the declarations to `apps/personal/.claude-plugin/types/` and
 `apps/personal/tsconfig.json` (both gitignored); `lint` and `typecheck` depend on it.
 
 ## automations skill

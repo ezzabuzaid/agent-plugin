@@ -139,11 +139,9 @@ loads every `*.test.ts` under the folder, and the Node tests of the skills do no
 
 The mods import their types from `claude-code` and `claude-code/testing`. Claude Code writes
 those declarations, into `apps/coding/.claude-plugin/types/` and `apps/coding/tsconfig.json` (both
-gitignored), only when a session loads the plugin from its folder. `npx nx run coding-mods:types`
-runs one headless session for that (`claude --plugin-dir apps/coding -p` on Sonnet 5.5, one turn, no
-tools, no MCP servers, only the user settings (so their `env.ANTHROPIC_BASE_URL` routes it through claude-pool; with no settings it would use the direct login), with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1`, without which a
-`-p` session writes no types). It is cached on the Claude Code version, `plugin.json` and
-`apps/coding/mods`, so it calls the model once per change; `lint` and `typecheck` depend on it.
+gitignored), only when a session loads the plugin from its folder. `npx nx run coding-mods:generate`
+loads the plugin for that with `claude --plugin-dir apps/coding -p /reload-plugins` and
+`CLAUDE_CODE_PLUGIN_DIR_WATCH=1`, and makes no model call; `lint` and `typecheck` depend on it.
 `apps/coding/mods/tsconfig.json` extends the generated config.
 
 ## upstream-notice hook
