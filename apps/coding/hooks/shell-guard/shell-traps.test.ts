@@ -1116,8 +1116,8 @@ function withBrokenFile(
   for (const name of [
     'block-git-mutation.ts',
     'sh-wasm.ts',
-    'shell-lex.ts',
     'shell-traps.ts',
+    'shell-walk.ts',
   ]) {
     if (name !== file)
       copyFileSync(join(import.meta.dirname, name), join(dir, name));
@@ -1125,7 +1125,11 @@ function withBrokenFile(
   if (source !== null) writeFileSync(join(dir, file), source);
   // The copies resolve the packages the hook resolves: shell-guard's own @deepagents/trajectory,
   // not the older one at the workspace root.
-  for (const name of ['@deepagents/trajectory', 'sh-syntax', 'shlex']) {
+  for (const name of [
+    '@deepagents/trajectory',
+    '@zukhruf/shell',
+    'sh-syntax',
+  ]) {
     const link = join(dir, 'node_modules', name);
     mkdirSync(dirname(link), { recursive: true });
     symlinkSync(
@@ -1174,20 +1178,20 @@ void test.each(BROKEN_CHECKS, ([name, source]) =>
   }),
 );
 
-const BROKEN_LEXERS: [string, string | null][] = [
-  ['has a syntax error', 'export function tokenizeSegment( {\n'],
+const BROKEN_READERS: [string, string | null][] = [
+  ['has a syntax error', 'export const walkLine = ( {\n'],
   ['is missing', null],
 ];
 
-void test.each(BROKEN_LEXERS, ([name, source]) =>
-  test(`blocks every command and logs it when shell-lex.ts ${name}, because the guard cannot read them`, () => {
-    withBrokenFile('shell-lex.ts', source, (decide, log) => {
+void test.each(BROKEN_READERS, ([name, source]) =>
+  test(`blocks every command and logs it when shell-walk.ts ${name}, because the guard cannot read them`, () => {
+    withBrokenFile('shell-walk.ts', source, (decide, log) => {
       assert.deepEqual(decide('git reset --hard'), {
         status: 2,
         denied: false,
       });
       assert.deepEqual(decide('ls'), { status: 2, denied: false });
-      assert.match(log(), /stage=shell-lex/);
+      assert.match(log(), /stage=shell-walk/);
     });
   }),
 );

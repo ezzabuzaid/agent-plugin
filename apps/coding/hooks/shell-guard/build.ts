@@ -43,9 +43,10 @@ export const options: BundleOptions = {
   plugins: [
     {
       // Two modules of the source read sh-syntax's main.wasm, so the bundle takes
-      // its own in their place, which read the bundle's main.wasm: sh-wasm.ts, and
-      // sh-syntax/sync, whose first runtime reads ../../main.wasm of its own folder
-      // as it loads.
+      // its own in their place: sh-wasm.ts, which reads the bundle's main.wasm, and
+      // sh-syntax/sync, which starts a Go runtime from ../../main.wasm of its own
+      // folder as it loads. The hook's one runtime is shell-walk.ts's ShellParser,
+      // so the bundle's sh-syntax/sync gives its exports and starts none.
       name: 'main.wasm in the bundle',
       setup(build) {
         build.onResolve({ filter: /^sh-syntax\/sync$/ }, () => ({
@@ -69,11 +70,8 @@ export const options: BundleOptions = {
               contents: [
                 "import './lib/shim.js';",
                 "import './vendors/wasm_exec.cjs';",
-                "import { getProcessor } from './lib/sync/processor.js';",
-                "import { wasm } from './sh-wasm.ts';",
                 "export * from './lib/common.js';",
                 "export * from './lib/sync/processor.js';",
-                'export const processor = getProcessor(wasm());',
               ].join('\n'),
             };
           },

@@ -12,17 +12,17 @@ import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
 import { claudeCodeRoot } from '@deepagents/trajectory/root';
-import type { BinaryCmd, Node, Word } from 'sh-syntax/sync';
-import { quote } from 'shlex';
-
 import type {
-  Call,
-  PrefixWord,
+  Environment,
+  EnvironmentValue,
+  ProgramCommand,
+  Reached,
   Script,
   ShellVariant,
-  UnreadableCommand,
+  UnknownProgramCommand,
   UnwalkedScript,
-} from './shell-lex.ts';
+} from '@zukhruf/shell';
+import type { BinaryCmd } from 'sh-syntax/sync';
 
 interface HookInput {
   tool_name?: string;
@@ -36,18 +36,26 @@ interface HookInput {
 const CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 const LOG_PATH = join(CLAUDE, 'hooks', 'block-git-mutation.log');
 
-// The guard cannot read a command without this parser. A failed static import
+// The guard cannot read a command without the walk. A failed static import
 // exits 1, which lets the command run; only exit 2 blocks a PreToolUse call.
 const [
-  { processEnvironment, scriptText, stdinScript, walkCommands, wordValue },
-  { BinCmdOperator, walk },
+  {
+    FOLDER_MOVES,
+    cdHint,
+    commandCwd,
+    statementText,
+    texts,
+    untestedCd,
+    walkLine,
+  },
+  { BinCmdOperator },
 ] = await Promise.all([
-  import('./shell-lex.ts'),
+  import('./shell-walk.ts'),
   import('sh-syntax/sync'),
 ]).catch((err: unknown) => {
-  logError('shell-lex', err);
+  logError('shell-walk', err);
   process.stderr.write(
-    'Blocked: the git guard hook could not load shell-lex.ts, so it cannot check this command.\n',
+    'Blocked: the git guard hook could not load shell-walk.ts, so it cannot check this command.\n',
   );
   process.exit(2);
 });
@@ -184,7 +192,7 @@ function logError(stage: string, err: unknown) {
 // pipeline is `&&`: the pipeline's exit status is the filter's, so the `&&` runs even
 // when the call failed. `set -o pipefail` (or zsh's `setopt pipefail`) earlier in the
 // same script fixes it.
-function pipeHidesFailure(call: Call): boolean {
+function pipeHidesFailure(call: ProgramCommand): boolean {
   const pipe = (op: number) =>
     op === BinCmdOperator.Pipe || op === BinCmdOperator.PipeAll;
   let at = call.path.length - 1;
@@ -354,20 +362,23 @@ const COMMAND_HOOKS: Readonly<Record<string, readonly string[]>> = {
 };
 
 function changesHooks(
-  environment: ReadonlyMap<string, string | null>,
+  environment: Environment,
   subcommand: string,
   options: string[],
   cwd: string,
   folder: string | null,
 ): boolean {
-  // A value the hook cannot read (`GIT_CONFIG_PARAMETERS=$P`, null) may set either.
+  // A value the hook cannot read (`GIT_CONFIG_PARAMETERS=$P`) may set either; an unset
+  // name sets neither.
   if (
-    environment
+    environment.variables
       .entries()
       .some(
         ([name, value]) =>
           /^GIT_CONFIG_(?:KEY_\d+|PARAMETERS)$/.test(name) &&
-          (value === null || /core\.hookspath|\bhook\./i.test(value)),
+          value.kind !== 'unset' &&
+          (value.kind !== 'set' ||
+            /core\.hookspath|\bhook\./i.test(value.value)),
       )
   )
     return true;
@@ -534,11 +545,32 @@ function carriesTrailer(command: string, args: string[], cwd: string): boolean {
 // earlier export, then its own assignments and env wrapper), undefined for none. It is
 // private unless it is the checkout's own .git/index, which every session shares. A value
 // the hook cannot read (`GIT_INDEX_FILE=$I`, null) counts as private.
-function isPrivateIndex(index: string | null | undefined): boolean {
-  if (index === null) return true;
-  const path = index?.replace(/\/+$/, '');
-  return !!path && !path.endsWith('.git/index');
+function isPrivateIndex(index: string): boolean {
+  const path = index.replace(/\/+$/, '');
+  return path !== '' && !path.endsWith('.git/index');
 }
+
+// What a command's environment gives a variable: a name it does not hold is its rest, set or
+// not where the rest is unknown.
+const variable = (environment: Environment, name: string): EnvironmentValue =>
+  environment.variables.get(name) ??
+  (environment.rest === 'unset' ? { kind: 'unset' } : { kind: 'maybe-unset' });
+
+// Whether git uses an index of its own. A value the hook cannot read (`GIT_INDEX_FILE=$I`)
+// counts as private, as agents name their own index that way; a name that may be unset may
+// leave git on the shared .git/index, and an unset one does (`env -u GIT_INDEX_FILE`).
+function usesPrivateIndex(environment: Environment): boolean {
+  const index = variable(environment, 'GIT_INDEX_FILE');
+  if (index.kind === 'set') return isPrivateIndex(index.value);
+  return index.kind === 'unknown';
+}
+
+// Whether GIT_DIR or GIT_WORK_TREE may move git to a repo other than the one of its folder:
+// each that is not surely unset may.
+const movesRepository = (environment: Environment) =>
+  ['GIT_DIR', 'GIT_WORK_TREE'].some(
+    (name) => variable(environment, name).kind !== 'unset',
+  );
 
 // `GIT_INDEX_FILE=<private> git read-tree <tree>` fills an index that the shared
 // checkout does not use: that is how a session commits only its own hunks of a
@@ -680,7 +712,10 @@ function resyncDiff(subcommand: string, args: string[]): boolean {
 }
 
 // The pipe whose right side holds the call, or undefined.
-function pipeInto(call: Call, side: 'x' | 'y'): BinaryCmd | undefined {
+function pipeInto(
+  call: ProgramCommand,
+  side: 'x' | 'y',
+): BinaryCmd | undefined {
   const frame = call.path.at(-1);
   return frame?.kind === 'binary' &&
     frame.side === side &&
@@ -1189,38 +1224,35 @@ type Reason =
   | 'checkout-clone'
   | 'checkout-copy'
   | 'piped-commit'
-  // A called function's body runs a script the walk did not read (see UnwalkedScript);
-  // the subcommand is that script.
-  | 'unwalked-depth'
-  | 'unwalked-unknown-text'
-  | 'unwalked-unknown-option'
-  | 'unwalked-unknown-program';
+  // A shell command that a node or python script runs holds an item the walk did not
+  // read (D5); the subcommand is the command that holds it.
+  | `unwalked-${UnwalkedScript['reason'] | 'unknown-program'}`;
 
 interface Blocked {
   subcommand: string;
   reason: Reason;
+  // The `cd X && cmd` the refusal asks for, when the git command would pass in the folder
+  // of an untested `cd X` before it.
+  hint?: string;
 }
 
 interface GitCall {
-  prefix: string[];
   globalOptions: string[];
   subcommand: string;
   args: string[];
 }
 
-// `git` is a git command only when it is the command word: the walk's program at
-// `from`. If the command is something else (type git, which git, echo "use git", man
-// git), `git` is just an argument and must NOT be treated as a mutation.
-function gitCall(tokens: string[], from = 0): GitCall | null {
-  const gitIndex = from;
-  const program = tokens[gitIndex];
+// `git` is a git command only when it is the command word: the walk's program, past the
+// wrappers it takes off. If the command is something else (type git, which git, echo "use
+// git", man git), `git` is just an argument and must NOT be treated as a mutation.
+function gitCall(tokens: string[]): GitCall | null {
+  const program = tokens[0];
   if (program !== 'git' && !program?.endsWith('/git')) return null;
-  const subcommandIndex = skipGitGlobalOptions(tokens, gitIndex + 1);
+  const subcommandIndex = skipGitGlobalOptions(tokens, 1);
   const subcommand = tokens[subcommandIndex];
   if (subcommand === undefined || subcommand === UNREAD) return null;
   return {
-    prefix: tokens.slice(0, gitIndex),
-    globalOptions: tokens.slice(gitIndex + 1, subcommandIndex),
+    globalOptions: tokens.slice(1, subcommandIndex),
     subcommand,
     args: tokens.slice(subcommandIndex + 1),
   };
@@ -1234,14 +1266,17 @@ interface GitRun extends GitCall {
   isPrivate: boolean;
   piped: boolean;
   // The environment git starts with.
-  environment: ReadonlyMap<string, string | null>;
+  environment: Environment;
   // Whether a `git diff --cached -R` pipes into it.
   resync: boolean;
   script: string;
   // The folder git runs in, or null when the hook does not know it: a cd to an unknown
-  // path, pushd, popd, a function that moves, or GIT_DIR or GIT_WORK_TREE in its
+  // path, pushd, popd, a `cd X;` that may fail, or GIT_DIR or GIT_WORK_TREE in its
   // environment.
   folder: string | null;
+  // When the folder is unknown only because a `cd X;` before git may fail: X, and the
+  // `cd X && cmd` a refusal that would pass in X asks for.
+  untestedCd: { folder: string; hint: string } | null;
 }
 
 // What the walk found at a call, in the order the calls run: a git command, judged
@@ -1259,55 +1294,50 @@ function stagesNothing(args: string[]): boolean {
   );
 }
 
-// The words a simple command passes, its assignments first: each one's literal value
-// when the walk knows it, else its text after quote removal. `from` is where the walk's
-// program stands, past the wrappers it reads (timeout, gtimeout, nice, nohup, sudo, env…)
-// and the words of a command that runs it (find -exec, xargs); the words before it stay for
-// the environment. The call's words end where its command ends (find's `;`).
-function callWords(call: Call): { items: PrefixWord[]; from: number } {
-  const cmd = call.stmt.cmd;
-  if (cmd?.type !== 'CallExpr') return { items: [], from: 0 };
-  const item = (word: Word) => {
-    const value = wordValue(call.source, word, call);
-    return { text: value ?? scriptText(call.source, word), value };
-  };
-  const program = call.words[0]?.node;
-  const at = program === undefined ? -1 : cmd.args.indexOf(program);
-  const prefix = [
-    ...cmd.assigns.map(({ name, value }) => {
-      const word = value ? item(value) : { text: '', value: '' };
-      return {
-        text: `${name?.value ?? ''}=${word.text}`,
-        value:
-          word.value === null ? null : `${name?.value ?? ''}=${word.value}`,
-      };
-    }),
-    ...cmd.args.slice(0, at < 0 ? cmd.args.length : at).map(item),
-  ];
-  return {
-    items: [...prefix, ...call.words.map(({ node }) => item(node))],
-    from: prefix.length,
-  };
-}
+// The environment of a git command that a process call starts with its words: the hook
+// reads none of it.
+const NO_ENVIRONMENT: Environment = { variables: new Map(), rest: 'unset' };
+
+// A shell on another machine: the line does not say its environment.
+const REMOTE_ENVIRONMENT: Environment = {
+  variables: new Map(),
+  rest: 'unknown',
+};
 
 // The git commands of the scripts a call runs in another language: a node or python
 // script given inline or on a heredoc. The walk reads every shell script.
-function interpreterBlocks(
-  call: Call,
+async function interpreterBlocks(
+  call: ProgramCommand,
   words: string[],
   cwd: string,
   depth: number,
-): Blocked[] {
+): Promise<Blocked[]> {
+  const commands: { command: ScriptCommand; script: string }[] = [];
+  for (const script of inlineScripts(words))
+    for (const command of scriptGitCommands(script))
+      commands.push({ command, script });
+  if (
+    call.stdin !== null &&
+    words.some((word) => STDIN_INTERPRETERS.has(word.split('/').at(-1) ?? ''))
+  )
+    for (const command of scriptGitCommands(call.stdin))
+      commands.push({ command, script: call.stdin });
   const blocked: Blocked[] = [];
-  // A process call runs git in the shell's folder, unless the script gives it a cwd of
-  // its own (`execSync('git …', { cwd })`), a folder the hook does not read.
-  const run = (command: ScriptCommand, script: string) => {
-    const folder = /\bcwd\b/.test(script) ? null : call.cwd;
+  for (const { command, script } of commands) {
+    // A process call runs git in the shell's folder, unless the script gives it a cwd of
+    // its own (`execSync('git …', { cwd })`), a folder the hook does not read.
+    const folder = /\bcwd\b/.test(script) ? null : commandCwd(call);
     if (command.kind === 'shell') {
       blocked.push(
-        ...blockedGitCommands(command.text, 'bash', cwd, folder, depth + 1),
+        ...(await blockedGitCommands(
+          command.text,
+          'bash',
+          cwd,
+          folder,
+          depth + 1,
+        )),
       );
-      return;
+      continue;
     }
     const git = gitCall(command.words);
     if (git)
@@ -1318,250 +1348,137 @@ function interpreterBlocks(
               ...git,
               isPrivate: false,
               piped: false,
-              environment: new Map(),
+              environment: NO_ENVIRONMENT,
               resync: false,
               script: command.words.join(' '),
               folder,
+              untestedCd: null,
             },
           ],
           cwd,
         ),
       );
-  };
-  for (const script of inlineScripts(words))
-    for (const command of scriptGitCommands(script)) run(command, script);
-  const stdin = stdinScript(call.source, call.stmt);
-  if (
-    stdin !== null &&
-    words.some((word) => STDIN_INTERPRETERS.has(word.split('/').at(-1) ?? ''))
-  )
-    for (const command of scriptGitCommands(stdin)) run(command, stdin);
+  }
   return blocked;
 }
 
-// The git commands of `command` (a script in `variant`) that the rules block. A script
-// past two levels of nesting is not read. The Bash command is one the shell checks could
-// read (they refuse any other), so a script that the parser cannot read is a nested one: a
-// process call's string, or a function body with its call's arguments in place. The shell
-// that would run it cannot read it either, so it runs no git.
-function blockedGitCommands(
+// What the guard found in a script: the git commands the rules block; the first item the
+// walk did not read, which may run any git command (D5); or the parser's failure.
+type GitWalk =
+  | { kind: 'read'; blocked: Blocked[] }
+  | { kind: 'unread'; item: UnwalkedScript | UnknownProgramCommand }
+  | { kind: 'unreadable'; error: unknown };
+
+// The command that holds an item the walk did not read.
+const unreadCommand = (item: UnwalkedScript | UnknownProgramCommand) =>
+  item.kind === 'unknown-program'
+    ? statementText(item.script, item.stmt)
+    : statementText(item.by.script, item.by.stmt);
+
+// The git commands of a process call's string (a script in `variant`) that the rules
+// block. A script past two levels of nesting is not read. A string the parser cannot read
+// is one that the shell that would run it cannot read either, so it runs no git.
+async function blockedGitCommands(
   command: string,
   variant: ShellVariant,
   cwd: string,
   start: string | null,
   depth: number,
-): Blocked[] {
-  const walked = walkGit(command, variant, cwd, start, depth);
+): Promise<Blocked[]> {
+  const walked = await walkGit(command, variant, cwd, start, depth);
   if (walked.kind === 'unreadable') return [];
-  if (walked.kind === 'unwalked')
-    return [{ subcommand: walked.script, reason: `unwalked-${walked.reason}` }];
+  if (walked.kind === 'unread')
+    return [
+      {
+        subcommand: unreadCommand(walked.item),
+        reason: `unwalked-${walked.item.kind === 'unknown-program' ? 'unknown-program' : walked.item.reason}`,
+      },
+    ];
   return walked.blocked;
 }
 
 // `cwd` is the session's folder, which the rules that read a path use; `start` is the
-// folder the walk starts in.
-function walkGit(
+// folder the walk starts in. The walk reads each script the line runs, a function's body at
+// each call with its arguments, and the program behind each wrapper.
+async function walkGit(
   command: string,
   variant: ShellVariant,
   cwd: string,
   start: string | null,
   depth: number,
-): { kind: 'read'; blocked: Blocked[] } | UnreadableCommand | UnwalkedScript {
+): Promise<GitWalk> {
+  const items: Reached[] = [];
+  try {
+    for await (const item of walkLine(command, variant, start))
+      items.push(item);
+  } catch (error) {
+    // A text the parser cannot read, or a parser whose Go runtime broke on a deep tree.
+    return { kind: 'unreadable', error };
+  }
   const found: Found[] = [];
-  const pipefail = new Set<Buffer>();
+  const pipefail = new Set<Script>();
   const resyncs = new Set<BinaryCmd>();
-  const functions: ShellFunction[] = [];
-  const walked = walkCommands(
-    command,
-    variant,
-    start,
-    (call) => {
-      const { items, from } = callWords(call);
-      const words = items.map(({ text }) => text);
-      const program = words.slice(from);
-      if (setsPipefail(program)) pipefail.add(call.source);
-      if (depth < 2) {
-        found.push(interpreterBlocks(call, words, cwd, depth));
-        const called = calledFunction(functions, call, program[0]);
-        if (called)
-          found.push(
-            blockedGitCommands(
-              withArguments(called, program.slice(1)),
-              call.variant,
-              cwd,
-              call.cwd,
-              depth + 1,
-            ),
-          );
-      }
-      const git = gitCall(words, from);
-      if (git === null) {
-        const copier = copiesCheckout(program, cwd);
-        if (copier)
-          found.push([{ subcommand: copier, reason: 'checkout-copy' }]);
-        return undefined;
-      }
-      // The git of a function that reads its arguments is judged at each call, with the
-      // call's arguments, and the rest of that body with it (a commit there may cover what
-      // an add stages).
-      if (functions.some((fn) => fn.readsArguments && fn.holds(call)))
-        return undefined;
-      const environment = processEnvironment(
-        call.environment,
-        items.slice(0, from),
-      );
+  // The commands of each script that moved its folder, in the order the walk met them.
+  const moves = new Map<Script, ProgramCommand[]>();
+  for (const item of items) {
+    if (item.kind === 'unwalked' || item.kind === 'unknown-program')
+      return { kind: 'unread', item };
+    if (item.kind !== 'program') continue;
+    const words = texts(item);
+    if (setsPipefail(words)) pipefail.add(item.script);
+    if (depth < 2) found.push(await interpreterBlocks(item, words, cwd, depth));
+    const git = gitCall(words);
+    if (git === null) {
+      const copier = copiesCheckout(words, cwd);
+      if (copier) found.push([{ subcommand: copier, reason: 'checkout-copy' }]);
+    } else {
+      const environment =
+        item.place.kind === 'local'
+          ? item.place.environment
+          : REMOTE_ENVIRONMENT;
       if (resyncDiff(git.subcommand, git.args)) {
-        const pipe = pipeInto(call, 'x');
+        const pipe = pipeInto(item, 'x');
         if (pipe) resyncs.add(pipe);
       }
-      const into = pipeInto(call, 'y');
+      const into = pipeInto(item, 'y');
+      const moved = movesRepository(environment);
+      const cd = moved ? null : untestedCd(item, moves.get(item.script) ?? []);
       found.push({
         ...git,
-        isPrivate: isPrivateIndex(environment.get('GIT_INDEX_FILE')),
-        piped: !pipefail.has(call.source) && pipeHidesFailure(call),
+        isPrivate: usesPrivateIndex(environment),
+        piped: !pipefail.has(item.script) && pipeHidesFailure(item),
         environment,
         resync: into !== undefined && resyncs.has(into),
-        script: call.source.toString(),
-        folder:
-          environment.has('GIT_DIR') || environment.has('GIT_WORK_TREE')
-            ? null
-            : call.cwd,
+        script: item.script.text,
+        folder: moved ? null : commandCwd(item),
+        untestedCd: cd && {
+          folder: cd.folder,
+          hint: cdHint(cd.text, statementText(item.script, item.stmt)),
+        },
       });
-      return undefined;
-    },
-    (script) => functions.push(...shellFunctions(script)),
-  );
-  if (walked.kind === 'unreadable' || walked.kind === 'unwalked') return walked;
-  return { kind: 'read', blocked: judge(found, cwd) };
-}
-
-// A function a script defines: its names, its body as written, and whether a call
-// stands inside that body.
-interface ShellFunction {
-  names: string[];
-  body: Buffer;
-  // Whether the body reads its arguments ($1…$9, $@ or $*): its git is then judged at each
-  // call, not where it is defined.
-  readsArguments: boolean;
-  // Each plain $1…$9, $@ or $* of the body, by byte offset into it, and whether it stands
-  // inside "…". None when the body moves its arguments (shift, set --): the call's
-  // arguments then do not tell their values.
-  positionals: Positional[];
-  end: number;
-  source: Buffer;
-  holds: (call: Call) => boolean;
-}
-
-interface Positional {
-  start: number;
-  end: number;
-  name: string;
-  quoted: boolean;
-}
-
-function shellFunctions(script: Script): ShellFunction[] {
-  const functions: ShellFunction[] = [];
-  walk(script.stmts, (node: Node) => {
-    if (node.type !== 'FuncDecl' || node.body === null) return;
-    const { start, end } = node.body;
-    const quotes: { start: number; end: number }[] = [];
-    const found: Omit<Positional, 'quoted'>[] = [];
-    let moves = false;
-    walk(node.body, (part: Node) => {
-      if (part.type === 'CallExpr') {
-        const [first, second] = part.args.map((word) =>
-          script.source.subarray(word.start, word.end).toString(),
-        );
-        moves ||= first === 'shift' || (first === 'set' && second === '--');
-      }
-      if (part.type === 'DblQuoted') quotes.push(part);
-      else if (
-        part.type === 'ParamExp' &&
-        /^[1-9@*]$/.test(part.param?.value ?? '') &&
-        !part.excl &&
-        !part.length &&
-        !part.width &&
-        part.index === null &&
-        part.slice === null &&
-        part.repl === null &&
-        part.exp === null &&
-        part.modifiers.length === 0
-      )
-        found.push({
-          start: part.start - start,
-          end: part.end - start,
-          name: part.param!.value,
-        });
-    });
-    functions.push({
-      names: [node.name, ...node.names].flatMap((name) =>
-        name ? [name.value] : [],
-      ),
-      body: script.source.subarray(start, end),
-      readsArguments: found.length > 0,
-      positionals: (moves ? [] : found).map((positional) => ({
-        ...positional,
-        quoted: quotes.some(
-          (quote) =>
-            quote.start - start < positional.start &&
-            positional.end <= quote.end - start,
-        ),
-      })),
-      end,
-      source: script.source,
-      holds: (call) =>
-        call.source === script.source &&
-        call.stmt.start >= start &&
-        call.stmt.end <= end,
-    });
-  });
-  return functions;
-}
-
-// The function a call runs: one defined before it in the same script, which the call
-// does not stand in.
-function calledFunction(
-  functions: readonly ShellFunction[],
-  call: Call,
-  name: string | undefined,
-): ShellFunction | undefined {
-  if (name === undefined) return undefined;
-  return functions.findLast(
-    (fn) =>
-      fn.names.includes(name) &&
-      fn.source === call.source &&
-      fn.end <= call.stmt.start &&
-      !fn.holds(call),
-  );
-}
-
-// A function body with its arguments in place of each plain $@, $* and $1…$9: quoted for
-// the shell outside "…", escaped inside it, where "$@" gives one word per argument.
-function withArguments(fn: ShellFunction, args: readonly string[]): string {
-  const escape = (arg: string) => arg.replaceAll(/[\\"$`]/g, '\\$&');
-  let out = '';
-  let at = 0;
-  for (const { start, end, name, quoted } of fn.positionals) {
-    const values =
-      name === '@' || name === '*' ? args : [args[Number(name) - 1] ?? ''];
-    const value = quoted
-      ? values.map(escape).join(name === '@' ? '" "' : ' ')
-      : values.map(quote).join(' ');
-    out += fn.body.subarray(at, start).toString() + value;
-    at = end;
+    }
+    if (FOLDER_MOVES.has(item.name))
+      moves.set(item.script, [...(moves.get(item.script) ?? []), item]);
   }
-  return out + fn.body.subarray(at).toString();
+  return { kind: 'read', blocked: judge(found, cwd) };
 }
 
 function judge(found: Found[], cwd: string): Blocked[] {
   const blocked: Blocked[] = [];
-  const guard = (subcommand: string) =>
-    blocked.push({ subcommand, reason: 'guard' });
+  const guard = (subcommand: string, hint?: string) =>
+    blocked.push({ subcommand, reason: 'guard', ...(hint && { hint }) });
   for (const [at, call] of found.entries()) {
     if (Array.isArray(call)) {
       blocked.push(...call);
       continue;
     }
+    // A check that reads the folder git runs in refuses an unknown one. When that folder is
+    // unknown only because a `cd X;` before git may fail, and the check passes in X, the
+    // refusal asks for `cd X && cmd`.
+    const hintIn = (passes: (folder: string) => boolean) =>
+      call.untestedCd !== null && passes(call.untestedCd.folder)
+        ? call.untestedCd.hint
+        : undefined;
     const later = found
       .slice(at + 1)
       .filter((item): item is GitRun => !Array.isArray(item));
@@ -1585,19 +1502,17 @@ function judge(found: Found[], cwd: string): Blocked[] {
     }
 
     if (subcommand === 'commit' || subcommand === 'push') {
-      if (
+      const hooks = (folder: string | null) =>
+        changesHooks(call.environment, subcommand, globalOptions, cwd, folder);
+      const refused =
         skipsHooks(subcommand, args) ||
-        changesHooks(
-          call.environment,
-          subcommand,
-          globalOptions,
-          cwd,
-          call.folder,
-        ) ||
         (subcommand === 'commit' &&
-          (!readOnlyCommit(args) || carriesTrailer(script, args, cwd)))
-      )
-        guard(subcommand);
+          (!readOnlyCommit(args) || carriesTrailer(script, args, cwd)));
+      if (refused || hooks(call.folder))
+        guard(
+          subcommand,
+          refused ? undefined : hintIn((folder) => !hooks(folder)),
+        );
       else if (
         subcommand === 'commit' &&
         !isPrivate &&
@@ -1677,7 +1592,10 @@ function judge(found: Found[], cwd: string): Blocked[] {
         !readOnlyTag(args) &&
         !throwawayRepository(globalOptions, call.folder)
       )
-        guard(subcommand);
+        guard(
+          subcommand,
+          hintIn((folder) => throwawayRepository(globalOptions, folder)),
+        );
       continue;
     }
 
@@ -1707,7 +1625,10 @@ function judge(found: Found[], cwd: string): Blocked[] {
         !readOnlyConfig(args) &&
         !hooksPathConfig(args, globalOptions, call.folder)
       )
-        guard(subcommand);
+        guard(
+          subcommand,
+          hintIn((folder) => hooksPathConfig(args, globalOptions, folder)),
+        );
       continue;
     }
 
@@ -1748,13 +1669,15 @@ const REASONS: Record<Reason, string> = {
   'checkout-copy':
     'Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.',
   'unwalked-depth':
-    'A function this command calls runs a script nested more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.',
+    'A shell command that a node or python script of this command runs nests a script more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.',
   'unwalked-unknown-text':
-    "A function this command calls runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
+    "A shell command that a node or python script of this command runs runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
   'unwalked-unknown-option':
-    'A function this command calls runs a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
+    'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
+  'unwalked-npm-environment':
+    "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
   'unwalked-unknown-program':
-    'A function this command calls runs a program whose name brace expansion, a glob or a split by an IFS the command sets could change, so the guard cannot tell which program it is: it may be git. Write the program name out.',
+    'A shell command that a node or python script of this command runs names its program with a value the guard cannot know (a variable, brace expansion, a glob or a split by an IFS the command sets), so the guard cannot tell which program it is: it may be git. Write the program name out.',
 };
 
 function block(command: string, blocked: Blocked[]) {
@@ -1768,9 +1691,12 @@ function block(command: string, blocked: Blocked[]) {
       }),
     ),
   ].join(', ');
-  const reasons = [...new Set(blocked.map(({ reason }) => reason))].map(
-    (reason) => REASONS[reason],
-  );
+  const reasons = [
+    ...new Set(blocked.map(({ reason }) => reason))
+      .values()
+      .map((reason) => REASONS[reason]),
+    ...new Set(blocked.flatMap(({ hint }) => hint ?? [])),
+  ];
   const reason = `Blocked ${gitText}. ${reasons.join(' ')} Routes that stay open: discard your own edit to a file with \`git show HEAD:<path> > <path>\`; list tags with \`git for-each-ref refs/tags\`; work on the current branch and fix forward (no new branch, no revert); commit only your hunks of a shared file through a private index (\`GIT_INDEX_FILE=<scratch>/index git read-tree HEAD\`, stage and commit with the same variable, then \`git diff --cached -R --binary -- <paths> | git apply --cached\`). For anything else, give the user the exact command to run with \`!\`, and never reach it another way. Command: ${command}`;
   deny(reason);
 }
@@ -1819,30 +1745,41 @@ try {
 // git calls, and the tree copiers that copiesCheckout reads (#7216).
 if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 
-const walked = walkGit(command, 'bash', cwd, cwd, 0);
+const walked = await walkGit(command, 'bash', cwd, cwd, 0);
 
 if (walked.kind === 'unreadable') {
   // shellTrap refuses a command the parser cannot read, so the walk gets one only
   // when shell-traps.ts failed: the guard refuses it as it refuses input it cannot read.
-  logError('walk', walked.message);
+  const message = Error.isError(walked.error)
+    ? `${walked.error.name}: ${walked.error.message}`
+    : String(walked.error);
+  logError('walk', message);
   process.stderr.write(
-    `Blocked: the git guard hook could not read this command (${walked.message}), so it cannot check it.\n`,
+    `Blocked: the git guard hook could not read this command (${message}), so it cannot check it.\n`,
   );
   process.exit(2);
 }
-if (walked.kind === 'unwalked') {
-  const UNWALKED_WHY: Record<UnwalkedScript['reason'], string> = {
+if (walked.kind === 'unread') {
+  const UNWALKED_WHY: Record<
+    UnwalkedScript['reason'] | 'unknown-program',
+    string
+  > = {
     depth: 'nested more than 4 shells deep',
     'unknown-text': 'its text depends on a value the guard cannot know',
     'unknown-option': 'a wrapper option the guard does not know',
+    'npm-environment':
+      'its environment may set a config key of the package runner',
     'unknown-program':
-      'brace expansion, a glob or an IFS split could change its program name',
+      'its program name comes from a value the guard cannot know, brace expansion, a glob or an IFS split',
   };
+  const { item } = walked;
+  const why = item.kind === 'unknown-program' ? item.kind : item.reason;
+  const script = unreadCommand(item);
   // shellTrap refuses a script the walk did not read, so the walk gets one only when
-  // shell-traps.ts failed: the guard refuses what it cannot check.
-  logError('walk', `unwalked script (${walked.reason}): ${walked.script}`);
+  // shell-traps.ts failed: the guard refuses what it cannot check (D5).
+  logError('walk', `unwalked script (${why}): ${script}`);
   process.stderr.write(
-    `Blocked: the git guard hook could not read a script this command runs (${UNWALKED_WHY[walked.reason]}): ${walked.script}; write the command out.\n`,
+    `Blocked: the git guard hook could not read a script this command runs (${UNWALKED_WHY[why]}): ${script}; write the command out.\n`,
   );
   process.exit(2);
 }

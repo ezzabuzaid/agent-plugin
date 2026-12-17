@@ -14,17 +14,13 @@ import {
   UnAritOperator,
   UnTestOperator,
   getProcessor,
-  walk,
-  wasm
-} from "./chunk-GQMVU53T.mjs";
-import "./chunk-JFBSJDY3.mjs";
+  walk
+} from "./chunk-TE27HRC3.mjs";
 
-// shell-traps.ts
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join as join2, resolve as resolve3 } from "node:path";
-import { parseArgs } from "node:util";
+// shell-walk.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { resolve as resolve3 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/shell/dist/npm-exec.js
 var NPM_LOAD = { kind: "npm-load" };
@@ -92,8 +88,8 @@ function unknownKey(npm, key) {
 }
 var PROGRAM_KEYS = ["script-shell", "node-options", "editor"];
 var UNKNOWN = "\0";
-function npmExec(npm, runs3, words) {
-  const { args, origins } = runs3 === "npx" ? npxArgv(npm, words) : { args: [...words], origins: words.map((_, i) => i) };
+function npmExec(npm, runs2, words) {
+  const { args, origins } = runs2 === "npx" ? npxArgv(npm, words) : { args: [...words], origins: words.map((_, i) => i) };
   const unknown = (option) => ({ kind: "unknown-option", option });
   const short = Object.keys(npm.shorthands).find((key2) => key2.length > 1 && args.includes(`-${key2}`));
   if (short !== void 0)
@@ -338,15 +334,43 @@ var unescapeAnsiC = (text) => text.replaceAll(ANSI_C_ESCAPE, (escape, octal, hex
     return control === "?" ? "\x7F" : String.fromCharCode(control.charCodeAt(0) & 31);
   return ANSI_C[other ?? ""] ?? escape;
 }).split("\0")[0];
-function paramValue(source, part, known) {
-  const name = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})$/.exec(nodeText(source, part));
-  const key = name?.[1] ?? name?.[2];
-  if (key === void 0)
+function parameterName(source, part) {
+  const name = /^\$(?:([A-Za-z_]\w*|[1-9#@*])|\{[=~]*([A-Za-z_]\w*|\d+|[#@*])\})$/.exec(nodeText(source, part));
+  return name?.[1] ?? name?.[2] ?? null;
+}
+function joiner(known) {
+  const ifs = known.variables.value("IFS");
+  if (ifs === void 0)
+    return " ";
+  if (ifs === null)
     return null;
-  const value = known.variables.value(key);
-  if (value !== void 0)
-    return value;
-  return null;
+  const first2 = ifs.codePointAt(0);
+  return first2 === void 0 ? "" : String.fromCodePoint(first2);
+}
+function positionalValue(key, known) {
+  const { positional } = known;
+  if (positional === null)
+    return null;
+  if (key === "#")
+    return String(positional.length);
+  if (key === "@")
+    return positional.length === 1 ? positional[0] : null;
+  if (key === "*") {
+    const between = joiner(known);
+    return between === null || positional.includes(null) ? null : positional.join(between);
+  }
+  const at = Number(key);
+  if (at === 0)
+    return null;
+  return at > positional.length ? "" : positional[at - 1];
+}
+function paramValue(source, part, known) {
+  const key = parameterName(source, part);
+  if (key === null)
+    return null;
+  if (!/^[A-Za-z_]/.test(key))
+    return positionalValue(key, known);
+  return known.variables.value(key) ?? null;
 }
 var DECIMAL = /^-?(?:0|[1-9]\d*)$/;
 function arithmValue(source, x, known) {
@@ -435,55 +459,116 @@ function splitOnIfs(value, ifs) {
   pieces.push({ piece: value.slice(from), hard: hardBefore });
   return pieces;
 }
-function wordFields(source, word, known, role) {
-  const { variant } = known.options;
-  const tilde = tildes(word, known, role);
-  const unquoted = word.parts.map((part) => part.type === "Lit" ? part.value.replaceAll(/\\./gs, "_") : "_").join("");
-  if (BRACES.test(unquoted) || PATTERN.test(unquoted))
-    return null;
-  let ifs = DEFAULT_IFS;
+function separators(known) {
   const set = known.variables.value("IFS");
-  if (set !== void 0) {
-    ifs = variant === "zsh" && set !== DEFAULT_IFS ? null : set;
-  }
+  if (set === void 0)
+    return DEFAULT_IFS;
+  return known.options.variant === "zsh" && set !== DEFAULT_IFS ? null : set;
+}
+var quotedMany = (source, part) => part.type === "ParamExp" && (part.flags !== null || part.split === 1 || nodeText(source, part).includes("@"));
+var zshSetting = (flag, option) => flag === 0 ? option : flag === 1;
+function argumentFields(source, word, known, role) {
+  const { options, positional } = known;
+  const tilde = tildes(word, known, role);
+  const ifs = separators(known);
   const fields = [];
   let field = "";
   let open = false;
+  const add2 = (value) => {
+    field = field === null || value === null ? null : field + value;
+  };
+  const end = () => {
+    fields.push(field);
+    field = "";
+    open = false;
+  };
   for (const [i, part] of word.parts.entries()) {
-    const expands = part.type === "ParamExp" || part.type === "ArithmExp" && !part.unsigned;
     const last = i === word.parts.length - 1;
-    const value = partValue(source, part, i, last, known, tilde);
-    if (value === null)
-      return null;
-    if (!expands) {
-      field += value;
+    if (part.type === "DblQuoted") {
+      open = true;
+      for (const inner of part.parts) {
+        if (inner.type === "ParamExp" && parameterName(source, inner) === "@") {
+          if (positional === null)
+            return null;
+          if (positional.length === 0 && part.parts.length === 1)
+            open = false;
+          for (const [k, value] of positional.entries()) {
+            if (k > 0)
+              end();
+            add2(value);
+            open = true;
+          }
+          continue;
+        }
+        if (quotedMany(source, inner))
+          return null;
+        add2(partValue(source, inner, i, last, known, "quoted"));
+      }
+      continue;
+    }
+    if (part.type === "Lit" || part.type === "SglQuoted") {
+      add2(partValue(source, part, i, last, known, tilde));
       open = true;
       continue;
     }
-    if (ifs === null || PATTERN.test(value))
+    if (part.type !== "ParamExp" && !(part.type === "ArithmExp" && !part.unsigned))
       return null;
-    if (variant === "zsh" && part.type === "ParamExp") {
-      if (/[ \t\n]/.test(value))
-        return null;
-      field += value;
-      if (value !== "")
-        open = true;
-      continue;
+    const name = part.type === "ParamExp" ? parameterName(source, part) : null;
+    const values3 = name === "@" || name === "*" ? positional : [partValue(source, part, i, last, known, tilde)];
+    if (values3 === null)
+      return null;
+    let splits = true;
+    let globs = true;
+    if (options.variant === "zsh" && part.type === "ParamExp") {
+      splits = zshSetting(part.split, options.shWordSplit);
+      globs = zshSetting(part.globSubst, options.globSubst);
     }
-    for (const [k, { piece, hard }] of splitOnIfs(value, ifs).entries()) {
-      if (k > 0 && (open || hard)) {
-        fields.push(field);
-        field = "";
-        open = false;
+    for (const [k, value] of values3.entries()) {
+      if (value === null)
+        return null;
+      if (k > 0 && open)
+        end();
+      let pieces = [{ piece: value, hard: false }];
+      if (splits !== false) {
+        if (ifs === null)
+          return null;
+        const split = splitOnIfs(value, ifs);
+        if (splits === null && split.length > 1)
+          return null;
+        if (splits === true)
+          pieces = split;
       }
-      field += piece;
-      if (piece !== "")
-        open = true;
+      for (const [j, { piece, hard }] of pieces.entries()) {
+        if (globs !== false && PATTERN.test(piece))
+          return null;
+        if (j > 0 && (open || hard))
+          end();
+        add2(piece);
+        if (piece !== "")
+          open = true;
+      }
     }
   }
   if (open)
     fields.push(field);
   return fields;
+}
+function wordFields(source, word, known, role) {
+  const unquoted = word.parts.map((part) => part.type === "Lit" ? part.value.replaceAll(/\\./gs, "_") : "_").join("");
+  if (BRACES.test(unquoted) || PATTERN.test(unquoted))
+    return null;
+  const fields = argumentFields(source, word, known, role);
+  return fields?.every((value) => value !== null) ? fields : null;
+}
+function positionalFrom(source, words, known) {
+  const all = [];
+  for (const word of words) {
+    const fields = argumentFields(source, word, known, "word");
+    if (fields === null)
+      return null;
+    all.push(...fields);
+  }
+  return all;
 }
 function scriptText(source, word) {
   return word.parts.map((part) => {
@@ -495,6 +580,13 @@ function scriptText(source, word) {
       return unescapeDouble(nodeText(source, part).slice(1, -1));
     return nodeText(source, part);
   }).join("");
+}
+function commandWords(source, node, known) {
+  const fields = argumentFields(source, node, known, "word");
+  const text = scriptText(source, node);
+  if (fields === null)
+    return [{ kind: "unknown", text, node }];
+  return fields.map((value) => value === null ? { kind: "unknown", text, node } : { kind: "known", value, text, node });
 }
 function toWord(source, node, known, role) {
   const value = wordValue(source, node, known, role);
@@ -545,8 +637,8 @@ function stdinFed(source, stmt, known) {
         fed = { kind: "text", text: heredocBody(source, redirect.hdoc) };
         continue;
       }
-      const values4 = redirect.hdoc.parts.map((part) => part.type === "Lit" ? unescapeHeredoc(part.value) : part.type === "ParamExp" ? paramValue(source, part, known) : part.type === "ArithmExp" && !part.unsigned ? arithmValue(source, part.x, known)?.toString() ?? null : null);
-      fed = values4.every((value) => value !== null) ? { kind: "text", text: values4.join("") } : UNKNOWN2;
+      const values3 = redirect.hdoc.parts.map((part) => part.type === "Lit" ? unescapeHeredoc(part.value) : part.type === "ParamExp" ? paramValue(source, part, known) : part.type === "ArithmExp" && !part.unsigned ? arithmValue(source, part.x, known)?.toString() ?? null : null);
+      fed = values3.every((value) => value !== null) ? { kind: "text", text: values3.join("") } : UNKNOWN2;
     } else if (redirect.op === RedirOperator.WordHdoc && redirect.word) {
       const value = wordValue(source, redirect.word, known, "word");
       fed = value === null ? UNKNOWN2 : { kind: "text", text: `${value}
@@ -764,7 +856,9 @@ var ZSH_FIELDS = [
   "rcs",
   "posixBuiltins",
   "pathDirs",
-  "equals"
+  "equals",
+  "shWordSplit",
+  "globSubst"
 ];
 var MKSH_FIELDS = ["allexport", "physical"];
 var ALL_FIELDS = [
@@ -814,7 +908,9 @@ var ZSH_DEFAULTS = {
   rcs: true,
   posixBuiltins: false,
   pathDirs: false,
-  equals: true
+  equals: true,
+  shWordSplit: false,
+  globSubst: false
 };
 function defaults(variant) {
   if (variant === "zsh")
@@ -901,7 +997,8 @@ var LETTERS = {
     w: "chaseLinks",
     T: "cdableVars",
     f: "rcs",
-    Q: "pathDirs"
+    Q: "pathDirs",
+    y: "shWordSplit"
   },
   "zsh-sh": { a: "allexport" }
 };
@@ -943,7 +1040,9 @@ var ZSH_NAMES = {
   rcs: "rcs",
   posixbuiltins: "posixBuiltins",
   pathdirs: "pathDirs",
-  equals: "equals"
+  equals: "equals",
+  shwordsplit: "shWordSplit",
+  globsubst: "globSubst"
 };
 var setLetter = (options, letter, on) => {
   if (options.variant !== "zsh") {
@@ -1397,7 +1496,7 @@ function startVariable(rule, given2, own) {
       return UNSET;
   }
 }
-function startExports(variant, values4, exports) {
+function startExports(variant, values3, exports) {
   if (variant === "mksh")
     return;
   const unknown = { kind: "unknown" };
@@ -1405,17 +1504,17 @@ function startExports(variant, values4, exports) {
   for (const name of variant === "zsh" ? ["SHLVL", "_"] : ["SHLVL"]) {
     const given2 = exports.get(name);
     const value = variant !== "posix" || given2 !== void 0 && given2.kind !== "maybe-unset" ? unknown : { kind: "maybe-unset" };
-    values4.set(name, value);
+    values3.set(name, value);
     exports.set(name, value);
   }
   if (variant !== "zsh")
     return;
-  values4.set("OLDPWD", values4.get("PWD"));
+  values3.set("OLDPWD", values3.get("PWD"));
   exports.set("OLDPWD", unknown);
   for (const name of ["HOME", "LOGNAME"]) {
     const given2 = exports.get(name);
     if (given2 === void 0 || given2.kind === "maybe-unset") {
-      values4.set(name, unknown);
+      values3.set(name, unknown);
       exports.set(name, unknown);
     }
   }
@@ -1438,24 +1537,24 @@ function startScope(cwd, environment, variant) {
   }
   const ifs = exports.get("IFS");
   exports.delete("IFS");
-  const values4 = new Map(exports);
-  values4.set("IFS", ifs !== void 0 && variant === "mksh" ? { kind: "unknown" } : { kind: "set", value: DEFAULT_IFS });
+  const values3 = new Map(exports);
+  values3.set("IFS", ifs !== void 0 && variant === "mksh" ? { kind: "unknown" } : { kind: "set", value: DEFAULT_IFS });
   if (ifs !== void 0 && imports)
     exports.set("IFS", ifs);
   const environmentPwd = exports.get("PWD");
   const keeps = environmentPwd === void 0 ? environment.rest === "unset" || unset2.includes("PWD") : environmentPwd.kind === "set" && environmentPwd.value === cwd;
-  values4.set("PWD", cwd === null || !keeps ? { kind: "unknown" } : { kind: "set", value: cwd });
+  values3.set("PWD", cwd === null || !keeps ? { kind: "unknown" } : { kind: "set", value: cwd });
   const options = startOptions(variant, environment);
   if (isBashOptions(options) && options.posix !== false && !exports.has("POSIXLY_CORRECT") && (environment.rest === "unset" || unset2.includes("POSIXLY_CORRECT")))
-    values4.set("POSIXLY_CORRECT", options.posix === true && variant === "bash" ? { kind: "set", value: "y" } : { kind: "maybe-unset" });
+    values3.set("POSIXLY_CORRECT", options.posix === true && variant === "bash" ? { kind: "set", value: "y" } : { kind: "maybe-unset" });
   if (variant === "bash" || variant === "posix")
     for (const mirror of ["SHELLOPTS", "BASHOPTS"])
-      values4.set(mirror, variant === "bash" || exports.has(mirror) ? { kind: "unknown" } : { kind: "maybe-unset" });
+      values3.set(mirror, variant === "bash" || exports.has(mirror) ? { kind: "unknown" } : { kind: "maybe-unset" });
   if (exports.has("OLDPWD")) {
-    values4.set("OLDPWD", { kind: "maybe-unset" });
+    values3.set("OLDPWD", { kind: "maybe-unset" });
     exports.set("OLDPWD", { kind: "maybe-unset" });
   }
-  startExports(variant, values4, exports);
+  startExports(variant, values3, exports);
   const empty = variant === "zsh" && environment.rest === "unset";
   const own = (name) => ({
     paths: "all",
@@ -1466,7 +1565,7 @@ function startScope(cwd, environment, variant) {
   const exported = (rows, name) => rows.get(name)?.start === "exported";
   const starts2 = new Set(shells.flatMap((rows) => [...rows.keys()].filter((name) => !shells.some((other) => exported(other, name)))));
   const variables = new Variables([
-    ...[...values4].filter(([name]) => !starts2.has(name)).map(([name, value]) => {
+    ...[...values3].filter(([name]) => !starts2.has(name)).map(([name, value]) => {
       const given2 = exports.get(name);
       return [
         name,
@@ -1491,6 +1590,7 @@ function startScope(cwd, environment, variant) {
     }));
   return {
     cwd,
+    positional: null,
     variables,
     aliases: /* @__PURE__ */ new Map(),
     functions: new Map([...imported].map(([name, paths]) => [name, { kind: "unknown", paths }])),
@@ -1507,6 +1607,7 @@ function startScope(cwd, environment, variant) {
 }
 var clone = (scope) => ({
   cwd: scope.cwd,
+  positional: scope.positional,
   variables: scope.variables.clone(),
   aliases: new Map(scope.aliases),
   functions: new Map(scope.functions),
@@ -1515,7 +1616,8 @@ var clone = (scope) => ({
   locals: scope.locals.map((frame) => ({
     hidden: new Map(frame.hidden),
     unnamed: frame.unnamed,
-    restores: frame.restores
+    restores: frame.restores,
+    positional: frame.positional
   })),
   shadowed: scope.shadowed,
   unaliased: new Map(scope.unaliased),
@@ -1537,9 +1639,11 @@ var sameHidden = (a, b) => a === null || b === null ? a === b : sameVariable(a, 
 var sameSet = (a, b) => a.size === b.size && a.isSubsetOf(b);
 var joinHidden = (a, b) => a === null || b === null ? null : joinVariable(a, b);
 var sameRestores = (a, b) => a === null || b === null ? a === b : a.paths === b.paths && sameOptions(a.saved, b.saved);
-var sameFrame = (a, b) => sameRestores(a.restores, b.restores) && sameEach(a.hidden, b.hidden, sameHidden) && (a.unnamed === null || b.unnamed === null ? a.unnamed === b.unnamed : sameEach(a.unnamed, b.unnamed, sameHidden));
+var sameFrame = (a, b) => samePositional(a.positional, b.positional) && sameRestores(a.restores, b.restores) && sameEach(a.hidden, b.hidden, sameHidden) && (a.unnamed === null || b.unnamed === null ? a.unnamed === b.unnamed : sameEach(a.unnamed, b.unnamed, sameHidden));
 var sameTraps = (a, b) => [...a].every((x) => [...b].some((y) => sameTrap(x, y))) && [...b].every((y) => [...a].some((x) => sameTrap(x, y)));
-var same = (a, b) => a.cwd === b.cwd && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, b.locals[i])) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS);
+var samePositional = (a, b) => a === null || b === null ? a === b : a.length === b.length && a.every((value, i) => value === b[i]);
+var joinPositional = (a, b) => a === null || b === null || a.length !== b.length ? null : samePositional(a, b) ? a : a.map((value, i) => value === b[i] ? value : null);
+var same = (a, b) => a.cwd === b.cwd && samePositional(a.positional, b.positional) && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, b.locals[i])) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS);
 var samePassed = (a, b) => a === void 0 || b === void 0 ? a === b : a.kind === b.kind && (a.kind !== "set" || b.kind === "set" && a.value === b.value);
 function joinEach(a, b, same2, differ) {
   const joined2 = /* @__PURE__ */ new Map();
@@ -1567,7 +1671,8 @@ function joinFrame(a, b) {
   return {
     hidden: joinEach(a.hidden, b?.hidden ?? /* @__PURE__ */ new Map(), sameHidden, () => null),
     unnamed,
-    restores: joinRestores(a.restores, b?.restores ?? null)
+    restores: joinRestores(a.restores, b?.restores ?? null),
+    positional: b === void 0 ? a.positional : joinPositional(a.positional, b.positional)
   };
 }
 function joinReady(a, b) {
@@ -1597,7 +1702,12 @@ function joinFunction(x, y) {
   if (x?.kind === "unknown" || y?.kind === "unknown")
     return { kind: "unknown", paths };
   const declared = x ?? y;
-  return x === void 0 || y === void 0 || sameDeclaration(x.declaration, y.declaration) ? { kind: "maybe", declaration: declared.declaration } : { kind: "unknown", paths };
+  if (x !== void 0 && y !== void 0 && !sameDeclaration(x.declaration, y.declaration))
+    return { kind: "unknown", paths };
+  return {
+    kind: x?.kind === "redefinable" || y?.kind === "redefinable" ? "redefinable" : "maybe",
+    declaration: declared.declaration
+  };
 }
 function join(a, b) {
   if (a === void 0)
@@ -1606,6 +1716,7 @@ function join(a, b) {
     return a;
   return {
     cwd: a.cwd === b.cwd ? a.cwd : null,
+    positional: joinPositional(a.positional, b.positional),
     variables: a.variables.join(b.variables),
     aliases: joinEach(a.aliases, b.aliases, sameAlias, (x, y) => x === void 0 || y === void 0 ? x ?? y : {
       text: x.text === y.text ? x.text : null,
@@ -1854,14 +1965,14 @@ function appendedTo(variables, name) {
     return held.elements;
   return variables.surelyUnset(name) ? [] : void 0;
 }
-function assignElements(scope, name, values4, how) {
+function assignElements(scope, name, values3, how) {
   const variable = target(scope, name);
   if (variable === null) {
     forgetAll(scope);
     return;
   }
   markWritten(scope, variable);
-  writeElements(scope, variable, values4.map((value) => writtenValue(scope, variable, value, void 0, false)), how);
+  writeElements(scope, variable, values3.map((value) => writtenValue(scope, variable, value, void 0, false)), how);
   forgetReplaced(scope, variable);
 }
 function writeElements(scope, name, stored2, how) {
@@ -2050,6 +2161,7 @@ function returned(at, gives) {
   const frame = scope.locals.pop();
   if (!gives || frame === void 0)
     return scope;
+  scope.positional = frame.positional;
   if (frame.restores !== null) {
     const { saved, paths } = frame.restores;
     const { options } = scope;
@@ -2913,6 +3025,8 @@ function emulateCommand(options, words) {
     shOptionLetters: mode === "sh" || mode === "ksh",
     posixBuiltins: mode === "sh" || mode === "ksh",
     equals: mode === "zsh",
+    shWordSplit: mode === "sh" || mode === "ksh",
+    globSubst: mode !== "zsh",
     // Without -R emulate changes only the options of portability, not rcs; with -R it
     // resets the rest too, which the walk has not probed for rcs.
     rcs: has("-R") ? null : options.rcs
@@ -3142,11 +3256,11 @@ function arraySet(variant, words) {
     return null;
   if (array.name === null)
     return "unknown";
-  const values4 = words.slice(at);
+  const values3 = words.slice(at);
   return {
     name: array.name,
     how: array.how,
-    values: sorted ? values4.map(() => null) : values4
+    values: sorted ? values3.map(() => null) : values3
   };
 }
 
@@ -3213,9 +3327,13 @@ function unread(walker, scope) {
 }
 function unreadFrom(now, scope) {
   scope.cwd = null;
+  scope.positional = null;
   forgetAll(scope);
   for (const [name, alias] of scope.aliases)
-    scope.aliases.set(name, { text: null, ready: joinReady(alias.ready, now) });
+    scope.aliases.set(name, {
+      text: alias.text,
+      ready: joinReady(alias.ready, now)
+    });
   scope.unaliased.clear();
   scope.options = forgetOptions(scope.options);
   const { variables } = scope;
@@ -3227,8 +3345,8 @@ function unreadFrom(now, scope) {
       nameref: variable.nameref === void 0 ? void 0 : null
     }));
   variables.unlisted = "exported";
-  for (const name of scope.functions.keys())
-    scope.functions.set(name, { kind: "unknown", paths: "some" });
+  for (const [name, declared] of scope.functions)
+    scope.functions.set(name, declared.kind === "unknown" ? { kind: "unknown", paths: "some" } : { kind: "redefinable", declaration: declared.declaration });
   for (const name of scope.exportedFunctions.keys())
     scope.exportedFunctions.set(name, "some");
   for (const frame of scope.locals) {
@@ -3977,7 +4095,7 @@ var WRAPPERS = new Map([
 function unwrap(wrapper, words, from, source) {
   return wrapper.kind === "subcommands" ? unwrapSubcommand(wrapper, words, from, source).next : commandOptions(wrapper, words, from, source);
 }
-function npmRunner(npm, { runs: runs3 }, words, from) {
+function npmRunner(npm, { runs: runs2 }, words, from) {
   const given2 = words.slice(from);
   const texts2 = [];
   for (const { value, written } of given2) {
@@ -3992,7 +4110,7 @@ function npmRunner(npm, { runs: runs3 }, words, from) {
     } else
       return { kind: "unknown-option", option: text };
   }
-  const exec = npmExec(npm, runs3, texts2);
+  const exec = npmExec(npm, runs2, texts2);
   if (exec === null)
     return null;
   if (exec.kind === "unknown-option")
@@ -4514,7 +4632,7 @@ function* walkLine(parser, file, text, variant, start) {
     depth: 0,
     filtered: false,
     remote: null,
-    entrypoint: false,
+    unseenLayer: false,
     repeated: false,
     rereads: 0,
     outer: null,
@@ -4524,12 +4642,13 @@ function* walkLine(parser, file, text, variant, start) {
     memo: null
   });
 }
-function* walkScript(file, text, scope, { parser, files, npm, interactive, depth, filtered, remote, entrypoint, repeated, rereads, outer, oneRead, calls, silent, memo }) {
+function* walkScript(file, text, scope, { parser, files, npm, interactive, depth, filtered, remote, unseenLayer, repeated, rereads, outer, oneRead, calls, silent, memo }) {
   const source = Buffer.from(text);
   const { variant } = scope.options;
   const known = {
     cwd: scope.cwd,
     variables: scope.variables.clone(),
+    positional: scope.positional,
     options: scope.options
   };
   const script = {
@@ -4554,7 +4673,7 @@ function* walkScript(file, text, scope, { parser, files, npm, interactive, depth
     oneRead,
     top: null,
     remote,
-    entrypoint,
+    unseenLayer,
     repeated,
     script,
     timed: /* @__PURE__ */ new Set(),
@@ -4833,10 +4952,10 @@ function* command2(walker, stmt, scope, filtered) {
       return yield* loop(walker, scope, function* (head) {
         const status = yield* within(walker, inLoop(walker), () => condition(walker, cmd.cond, head, filtered));
         const checked = rounded(status.jumped);
-        const [runs3, stops] = cmd.until ? [status.failed, status.passed] : [status.passed, status.failed];
-        if (runs3 === void 0)
+        const [runs2, stops] = cmd.until ? [status.failed, status.passed] : [status.passed, status.failed];
+        if (runs2 === void 0)
           return { ...checked, stops };
-        const body = yield* round(walker, runs3, (at) => statements(walker, cmd.do, at, filtered));
+        const body = yield* round(walker, runs2, (at) => statements(walker, cmd.do, at, filtered));
         return {
           again: join(checked.again, body.again),
           out: merge(checked.out, body.out),
@@ -4917,7 +5036,7 @@ function* command2(walker, stmt, scope, filtered) {
       };
       if (isAnonymous(cmd)) {
         yield* substitutions(walker, stmt, cmd.args, scope);
-        return yield* functionBody(walker, stmt, declaration, [], scope, filtered, walker.calls);
+        return yield* functionBody(walker, stmt, declaration, [], scope, filtered, walker.calls, positionalFrom(walker.source, cmd.args, scope));
       }
       const exports = isBashOptions(scope.options);
       for (const name of [cmd.name, ...cmd.names]) {
@@ -5159,6 +5278,13 @@ function loopValues(walker, cmd, scope) {
   if (loop2?.type !== "WordIter" || loop2.name === null)
     return null;
   const names = [loop2.name, ...loop2.names].map(({ value }) => value);
+  if (loop2.inPos.line === 0 && !cmd.select && names.length === 1) {
+    const { positional } = scope;
+    return {
+      names,
+      values: positional?.every((value) => value !== null) ? positional : null
+    };
+  }
   const fields = loop2.inPos.line === 0 || cmd.select || scope.options.variant === "zsh" ? null : loop2.items.map((item) => wordFields(walker.source, item, scope, "word"));
   return {
     names,
@@ -5316,12 +5442,12 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
   let at = 0;
   let cwd = scope.cwd;
   let npm = false;
-  const found = (runs3, folder = cwd) => ({
+  const found = (runs2, folder = cwd) => ({
     at,
     wrappers,
     runners,
     cwd: folder,
-    runs: runs3,
+    runs: runs2,
     words,
     reads: npm ? words.length : at + 1
   });
@@ -5436,7 +5562,7 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     place: walker.remote ?? localPlace(found.cwd, environment, scope),
     assignments,
     wrappers,
-    args: words.slice(found.at + 1).map(word),
+    args: words.slice(found.at + 1).flatMap(({ node }) => commandWords(walker.source, node, scope)),
     redirects: stmt.redirs.map((node) => redirection(walker, node, scope)),
     stdin: stdinText(walker.source, stmt),
     stdout: filtered ? "redirected" : "inherited",
@@ -5453,7 +5579,7 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     kind: "program",
     program: program2,
     name: baseName(program2.value),
-    mayBeShadowed: mayBeShadowed || walker.entrypoint
+    mayBeShadowed: mayBeShadowed || walker.unseenLayer
   } : {
     ...shared,
     kind: "unknown-program",
@@ -5518,6 +5644,10 @@ function* call(walker, stmt, args, assigns, scope, filtered) {
       end.aliases.set(respelled.name, alias);
   return merge(written, read2);
 }
+var behindUnseenLayer = (walker) => ({
+  ...walker,
+  unseenLayer: true
+});
 function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) {
   const timed = walker.timed.has(stmt);
   const found = yield* program(walker, given2, scope, WRAPPERS, timed);
@@ -5536,14 +5666,16 @@ function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) 
     const ran2 = yield* programRuns(walker, stmt, words, found, assigns, scope, filtered, true);
     return merge(ran2, unreadEnds(walker, other, OUTSIDE));
   }
-  const command3 = simpleCommand(walker, stmt, words, lookup.found, assigns, scope, filtered, shadowed || called.kind === "unknown");
+  const command3 = simpleCommand(walker, stmt, words, lookup.found, assigns, scope, filtered, shadowed || called.kind === "unknown" || called.kind === "redefinable");
+  const redefined = called.kind === "redefinable" ? unreadEnds(walker, clone(scope), OUTSIDE) : null;
   yield command3;
   if (command3.kind === "unknown-program")
     return unreadEnds(walker, scope, walker.reach);
-  const ran = yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered);
+  const ran = yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(walker.source, words.slice(lookup.found.at + 1).map(({ node }) => node), scope));
   if (called.kind === "declared")
     return ran;
-  return merge(ran, lookup.found.at === found.at && found.runs === null ? yield* builtinCall(walker, stmt, words, found, command3, assigns, other, filtered) : yield* programRuns(walker, stmt, words, found, assigns, other, filtered, shadowed));
+  const ends = merge(ran, lookup.found.at === found.at && found.runs === null ? yield* builtinCall(walker, stmt, words, found, command3, assigns, other, filtered) : yield* programRuns(walker, stmt, words, found, assigns, other, filtered, shadowed || redefined !== null));
+  return redefined === null ? ends : merge(ends, redefined);
 }
 function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayBeShadowed) {
   if (found.runs?.kind === "split" && found.runs.script !== null) {
@@ -5555,9 +5687,9 @@ function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayB
   yield command3;
   if (command3.kind === "unknown-program")
     return found.wrappers.every(({ name }) => SHELL_PRECOMMANDS.has(name)) ? unreadEnds(walker, scope, walker.reach) : next(scope);
-  const runs3 = configuredRuns(found, command3);
-  if (runs3 !== null) {
-    yield* npmShimmed(found, command3, runner(walker, stmt, runs3, command3, scope, filtered));
+  const runs2 = configuredRuns(found, command3);
+  if (runs2 !== null) {
+    yield* npmShimmed(found, command3, runner(walker, stmt, runs2, command3, scope, filtered));
     return next(scope);
   }
   return yield* npmShimmed(found, command3, builtinCall(walker, stmt, words, found, command3, assigns, scope, filtered));
@@ -5636,10 +5768,10 @@ function functionAt(walker, words, timed, scope) {
   }
   return void 0;
 }
-function* functionRuns(walker, stmt, called, by, assigns, scope, filtered) {
+function* functionRuns(walker, stmt, called, by, assigns, scope, filtered, positional) {
   if (called.kind === "unknown")
     return yield* unknownCall(walker, by, scope);
-  return yield* functionCall(walker, stmt, called.declaration, by, assigns, scope, filtered);
+  return yield* functionCall(called.kind === "redefinable" ? behindUnseenLayer(walker) : walker, stmt, called.declaration, by, assigns, scope, filtered, positional);
 }
 function* declClause(walker, stmt, cmd, scope, filtered) {
   yield* substitutions(walker, stmt, cmd.assigns, scope);
@@ -5664,12 +5796,16 @@ function* clauseCall(walker, stmt, args, assigns, called, scope, filtered, claus
     runs: null,
     words,
     reads: 1
-  }, assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported");
+  }, assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported" || called.kind === "redefinable");
+  const redefined = called.kind === "redefinable" ? unreadEnds(walker, clone(scope), OUTSIDE) : null;
   yield command3;
   if (called.kind === "imported")
     return merge(clause(scope), unreadEnds(walker, other, OUTSIDE));
-  const ran = command3.kind === "program" ? yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered) : unreadEnds(walker, scope, walker.reach);
-  return called.kind === "declared" ? ran : merge(ran, clause(other));
+  const ran = command3.kind === "program" ? yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(walker.source, args.slice(1), scope)) : unreadEnds(walker, scope, walker.reach);
+  if (called.kind === "declared")
+    return ran;
+  const ends = merge(ran, clause(other));
+  return redefined === null ? ends : merge(ends, redefined);
 }
 var litWord = (lit) => ({
   type: "Word",
@@ -5724,14 +5860,14 @@ function assignWord(assign) {
 }
 var arithmWord = (expr) => expr.type === "Word" ? expr : unspelled(expr);
 var CALL_DEPTH = 8;
-function* functionCall(walker, stmt, declaration, by, assigns, scope, filtered) {
+function* functionCall(walker, stmt, declaration, by, assigns, scope, filtered, positional) {
   if (walker.calls >= CALL_DEPTH) {
     yield { kind: "unwalked", reason: "depth", by };
     return unreadEnds(walker, scope, OUTSIDE);
   }
-  return yield* functionBody(walker, stmt, declaration, assigns, scope, filtered, walker.calls + 1);
+  return yield* functionBody(walker, stmt, declaration, assigns, scope, filtered, walker.calls + 1, positional);
 }
-function* functionBody(walker, stmt, declaration, assigns, scope, filtered, calls) {
+function* functionBody(walker, stmt, declaration, assigns, scope, filtered, calls, positional) {
   const stdin = stdinScript(walker, stmt, scope);
   const body = {
     parser: walker.parser,
@@ -5745,7 +5881,7 @@ function* functionBody(walker, stmt, declaration, assigns, scope, filtered, call
     oneRead: declaration.oneRead,
     top: declaration.top,
     remote: walker.remote,
-    entrypoint: walker.entrypoint,
+    unseenLayer: walker.unseenLayer,
     repeated: walker.repeated,
     script: declaration.script,
     timed: /* @__PURE__ */ new Set(),
@@ -5760,11 +5896,13 @@ function* functionBody(walker, stmt, declaration, assigns, scope, filtered, call
     memo: walker.memo
   };
   const frame = {
+    positional: scope.positional,
     hidden: /* @__PURE__ */ new Map(),
     unnamed: null,
     restores: scope.options.variant === "zsh" ? { saved: scope.options, paths: "all" } : null
   };
   scope.locals.push(frame);
+  scope.positional = positional;
   for (const assign of assigns) {
     const name = assign.name === null ? null : target(scope, assign.name.value);
     if (name === null) {
@@ -5798,12 +5936,12 @@ function* builtinCall(walker, stmt, words, found, command3, assigns, scope, filt
   const skipped = isShadowed(scope.shadowed, name) ? next(clone(scope)) : /* @__PURE__ */ new Map();
   const prefix = posixlyPrefix(command3.assignments);
   const keeps = wrappedBy(kept.wrappers, "command", "builtin") ? false : keptPrefix(scope.options, name, prefix !== void 0);
-  const runs3 = (prefixed) => builtinRuns(walker, stmt, words, found, builtin, command3, prefixed, scope, filtered, kept.wrappers);
+  const runs2 = (prefixed) => builtinRuns(walker, stmt, words, found, builtin, command3, prefixed, scope, filtered, kept.wrappers);
   if (keeps !== false) {
     const after = keepPrefix(walker, assigns, keeps, scope);
-    return merge(after(yield* runs3([])), skipped);
+    return merge(after(yield* runs2([])), skipped);
   }
-  return merge(yield* posixlyPrefixed(prefix, scope, () => runs3(assigns)), skipped);
+  return merge(yield* posixlyPrefixed(prefix, scope, () => runs2(assigns)), skipped);
 }
 function keptPrefix(options, name, posixly) {
   if (!isBashOptions(options))
@@ -5815,13 +5953,13 @@ function keptPrefix(options, name, posixly) {
     return { kept: posix === true ? true : null, exported: null };
   return name === "local" ? { kept: null, exported: false } : false;
 }
-function* posixlyPrefixed(prefix, scope, runs3) {
+function* posixlyPrefixed(prefix, scope, runs2) {
   if (prefix === void 0 || !isBashOptions(scope.options))
-    return yield* runs3();
+    return yield* runs2();
   const held = scope.variables.get("POSIXLY_CORRECT");
   exportPrefix(prefix, scope);
   const during = scope.variables.get("POSIXLY_CORRECT");
-  const ends = yield* runs3();
+  const ends = yield* runs2();
   for (const end of ends.values()) {
     const now = end.variables.get("POSIXLY_CORRECT");
     end.variables.put("POSIXLY_CORRECT", sameVariable(now, during) ? held : joinVariable(held, now));
@@ -5858,7 +5996,12 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
   else if (name === "set") {
     setShellOptions(scope, setCommand(scope.options, values2(builtin)));
     writeArraySet(scope, arraySet(scope.options.variant, values2(builtin)));
-  } else if (name === "local" && scope.options.variant === "posix")
+    const given2 = setPositional(walker, builtin, scope);
+    if (given2 !== void 0)
+      scope.positional = given2;
+  } else if (name === "shift")
+    scope.positional = shifted(builtin, scope);
+  else if (name === "local" && scope.options.variant === "posix")
     saveOptions(scope, builtin.slice(1).some(({ value }) => value === null) ? null : builtin.slice(1).map(({ value }) => value));
   else if (name === "shopt")
     setShellOptions(scope, shoptCommand(scope.options, values2(builtin)));
@@ -5869,10 +6012,10 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
     if (emulated.kind === "sets")
       scope.options = emulated.options;
     else {
-      const runs3 = emulated.kind === "runs";
-      const texts2 = runs3 ? [emulated.text] : emulated.texts;
-      const after = runs3 ? scope.options : emulated.options;
-      const ends = runs3 ? /* @__PURE__ */ new Map() : next(clone(scope));
+      const runs2 = emulated.kind === "runs";
+      const texts2 = runs2 ? [emulated.text] : emulated.texts;
+      const after = runs2 ? scope.options : emulated.options;
+      const ends = runs2 ? /* @__PURE__ */ new Map() : next(clone(scope));
       for (const text of texts2) {
         const at = clone(scope);
         at.options = emulated.options;
@@ -5894,14 +6037,55 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
     yield* trap(walker, builtin, command3, scope, filtered);
     return next(scope);
   } else if (name === "eval") {
-    const values4 = builtin.slice(builtin[1]?.written === "--" ? 2 : 1).map(({ value }) => value);
-    if (values4.every((value) => value !== null))
-      return yield* reread(walker, values4.join(" "), scope, filtered, command3);
+    const values3 = builtin.slice(builtin[1]?.written === "--" ? 2 : 1).map(({ value }) => value);
+    if (values3.every((value) => value !== null))
+      return yield* reread(walker, values3.join(" "), scope, filtered, command3);
     yield { kind: "unwalked", reason: "unknown-text", by: command3 };
     return unreadEnds(walker, scope, walker.reach);
   }
   yield* runs(walker, stmt, words.slice(found.at), command3, scope, filtered);
   return next(scope);
+}
+function setPositional(walker, builtin, scope) {
+  const zsh = scope.options.variant === "zsh";
+  let sorted = false;
+  for (let at = 1; at < builtin.length; at += 1) {
+    const word = builtin[at].value;
+    if (word === null)
+      return null;
+    const ends = word === "--" || word === "-";
+    if (ends || !/^[-+]./.test(word)) {
+      const from = ends ? at + 1 : at;
+      if (word === "-" && from === builtin.length)
+        return void 0;
+      if (sorted)
+        return null;
+      return positionalFrom(walker.source, builtin.slice(from).map(({ node }) => node), scope);
+    }
+    const letters = word.slice(1);
+    if (zsh && letters.includes("A"))
+      return void 0;
+    if (zsh && letters.includes("s"))
+      sorted = true;
+    if (letters.endsWith("o"))
+      at += 1;
+  }
+  return void 0;
+}
+function shifted(builtin, scope) {
+  const { positional } = scope;
+  const words = builtin.slice(1).map(({ value }) => value);
+  const zsh = scope.options.variant === "zsh";
+  const fromEnd = zsh && words[0] === "-p";
+  const [count, ...names] = fromEnd ? words.slice(1) : words;
+  if (zsh && names.length > 0)
+    return positional;
+  if (count === null || positional === null)
+    return null;
+  const n = count === void 0 ? 1 : DECIMAL.test(count) ? Number(count) : -1;
+  if (n < 0 || n > positional.length)
+    return positional;
+  return fromEnd ? positional.slice(0, positional.length - n) : positional.slice(n);
 }
 function unset(words, scope) {
   let at = 1;
@@ -5983,15 +6167,15 @@ function maybeUnset(scope, names) {
   }
 }
 function enable(walker, words, scope) {
-  const values4 = words.slice(1).flatMap(({ value }) => value === null ? [] : [value]);
-  if (values4.length < words.length - 1) {
+  const values3 = words.slice(1).flatMap(({ value }) => value === null ? [] : [value]);
+  if (values3.length < words.length - 1) {
     unread(walker, scope);
     return;
   }
   let at = 0;
   let options = "";
-  for (; at < values4.length; at += 1) {
-    const value = values4[at];
+  for (; at < values3.length; at += 1) {
+    const value = values3[at];
     if (value === "--") {
       at += 1;
       break;
@@ -6002,7 +6186,7 @@ function enable(walker, words, scope) {
     if (value.includes("f"))
       at += 1;
   }
-  const names = values4.slice(at);
+  const names = values3.slice(at);
   if (/[dfn]/.test(options))
     shadow(scope, names);
   else if (options === "" && !("since" in scope.shadowed))
@@ -6077,12 +6261,12 @@ function* npmShimmed(found, by, steps) {
   }
   return step.value;
 }
-function* runner(walker, stmt, runs3, by, known, filtered) {
-  if (runs3.kind === "unknown-option" || runs3.kind === "npm-environment") {
-    yield { kind: "unwalked", reason: runs3.kind, by };
+function* runner(walker, stmt, runs2, by, known, filtered) {
+  if (runs2.kind === "unknown-option" || runs2.kind === "npm-environment") {
+    yield { kind: "unwalked", reason: runs2.kind, by };
     return;
   }
-  if (runs3.kind === "stdin") {
+  if (runs2.kind === "stdin") {
     const script = stdinScript(walker, stmt, known);
     if (script.kind === "unknown")
       yield { kind: "unwalked", reason: "unknown-text", by };
@@ -6090,24 +6274,24 @@ function* runner(walker, stmt, runs3, by, known, filtered) {
       yield* nested(walker, script.text, "posix", shellStart(walker, by), filtered, by);
     return;
   }
-  if (runs3.script === null) {
+  if (runs2.script === null) {
     yield { kind: "unwalked", reason: "unknown-text", by };
     return;
   }
-  yield* nested(walker, runs3.script, "posix", shellStart(walker, by), filtered, by);
+  yield* nested(walker, runs2.script, "posix", shellStart(walker, by), filtered, by);
 }
 function shellStart(walker, by) {
   return by.place.kind === "local" ? {
     cwd: by.place.cwd,
     environment: by.place.environment,
     remote: null,
-    entrypoint: false,
+    unseenLayer: false,
     repeated: false,
     oneRead: false
   } : {
     ...ELSEWHERE,
     remote: walker.remote,
-    entrypoint: walker.entrypoint
+    unseenLayer: walker.unseenLayer
   };
 }
 function exportPrefix(prefix, scope) {
@@ -6133,8 +6317,8 @@ function writeVariables(walker, stmt, words, scope) {
     forgetAll(scope);
     return;
   }
-  const values4 = rest.map(({ value }) => value);
-  for (const name of [...extra, ...values4]) {
+  const values3 = rest.map(({ value }) => value);
+  for (const name of [...extra, ...values3]) {
     const element = elementName(name);
     if (element !== null && !holdsNoWrite(scope, element.index))
       forgetAll(scope);
@@ -6142,22 +6326,22 @@ function writeVariables(walker, stmt, words, scope) {
       forget(scope, /^\w+/.exec(name)[0]);
   }
   if (printfTarget !== null) {
-    const [name, ...printed] = printfTarget[1] ? [printfTarget[1], ...values4.slice(1)] : values4.slice(1);
+    const [name, ...printed] = printfTarget[1] ? [printfTarget[1], ...values3.slice(1)] : values3.slice(1);
     const output = printfOutput(printed);
     if (name !== void 0 && output !== null)
       setVariable(scope, name, output);
     return;
   }
   const fed = stdinFed(walker.source, stmt, scope);
-  const named2 = values4.at(-1);
-  if (first2.written === "read" && fed.kind === "text" && (scope.variables.value("IFS") ?? DEFAULT_IFS) === DEFAULT_IFS && scope.variables.value("IFS") !== null && (values4.length === 1 || values4.length === 2 && values4[0] === "-r") && /^[A-Za-z_]\w*$/.test(named2)) {
+  const named2 = values3.at(-1);
+  if (first2.written === "read" && fed.kind === "text" && (scope.variables.value("IFS") ?? DEFAULT_IFS) === DEFAULT_IFS && scope.variables.value("IFS") !== null && (values3.length === 1 || values3.length === 2 && values3[0] === "-r") && /^[A-Za-z_]\w*$/.test(named2)) {
     const line = fed.text.split("\n")[0].replaceAll(/^[ \t]+|[ \t]+$/g, "");
-    if (values4[0] === "-r" || !line.includes("\\"))
+    if (values3[0] === "-r" || !line.includes("\\"))
       setVariable(scope, named2, line);
   }
 }
-function printfOutput(values4) {
-  const [format, ...rest] = values4;
+function printfOutput(values3) {
+  const [format, ...rest] = values3;
   if (format === "%s")
     return rest.join("");
   if (format === String.raw`%s\n`)
@@ -6183,8 +6367,8 @@ function defineAliases(walker, words, scope) {
   }
 }
 function unalias(walker, words, scope) {
-  const values4 = words.slice(1).map(({ value }) => value);
-  const names = values4[0] === "-a" ? [...scope.aliases.keys()] : values4.filter((value) => value !== null && value !== "--");
+  const values3 = words.slice(1).map(({ value }) => value);
+  const names = values3[0] === "-a" ? [...scope.aliases.keys()] : values3.filter((value) => value !== null && value !== "--");
   for (const name of names)
     if (name !== null && scope.aliases.has(name))
       scope.unaliased.set(name, readyNow(walker));
@@ -6248,8 +6432,8 @@ function aliasCommand(walker, args, scope) {
     return first2;
   let command3 = first2.text;
   let at = 1;
-  for (let following2 = readyAlias(args[at]); command3 !== null && following2?.kind === "alias" && /[ \t]$/.test(command3); following2 = readyAlias(args[at])) {
-    command3 = following2.text === null ? null : command3 + following2.text;
+  for (let following = readyAlias(args[at]); command3 !== null && following?.kind === "alias" && /[ \t]$/.test(command3); following = readyAlias(args[at])) {
+    command3 = following.text === null ? null : command3 + following.text;
     at += 1;
   }
   return {
@@ -6292,7 +6476,7 @@ function* reread(walker, script, scope, filtered, by, path = null) {
     depth: walker.depth,
     filtered,
     remote: walker.remote,
-    entrypoint: walker.entrypoint,
+    unseenLayer: walker.unseenLayer,
     repeated: walker.repeated,
     rereads: walker.rereads + 1,
     outer: walker,
@@ -6329,19 +6513,20 @@ function variableText(scope, name) {
     return void 0;
   return set?.paths === "all" ? set.text : null;
 }
+function sourceOperand(words, options) {
+  let at = 1;
+  if (options.variant === "bash" && words[at] === "-p")
+    at += 2;
+  if (words[at] === "--")
+    at += 1;
+  return at;
+}
 function sourceTries(builtin, scope) {
   const { options } = scope;
   const words = builtin.map(({ value }) => value);
   const unknown = [{ path: null, searched: false }];
-  let at = 1;
-  let list;
-  if (options.variant === "bash" && words[at] === "-p") {
-    list = words[at + 1] ?? null;
-    at += 2;
-  }
-  if (words[at] === "--")
-    at += 1;
-  const name = words[at];
+  const list = options.variant === "bash" && words[1] === "-p" ? words[2] ?? null : void 0;
+  const name = words[sourceOperand(words, options)];
   if (name === void 0 || name === null || name === "" || name.startsWith("-") || options.variant === "mksh")
     return unknown;
   const here = fromFolder(scope.cwd, name);
@@ -6386,10 +6571,10 @@ function readFile(files, path) {
     const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
     if (code === "ENOENT")
       return { kind: "missing" };
-    const unreadable2 = UNREADABLE.find((each) => each === code);
-    if (unreadable2 === void 0)
+    const unreadable = UNREADABLE.find((each) => each === code);
+    if (unreadable === void 0)
       throw error;
-    return { kind: "unreadable", code: unreadable2 };
+    return { kind: "unreadable", code: unreadable };
   }
 }
 function fileTree(walker, path, text, variant) {
@@ -6406,16 +6591,16 @@ function* sourceFile(walker, builtin, command3, assigns, scope, filtered, wrappe
   const after = sourcePrefix(walker, name, assigns, scope, wrappers);
   const { options } = scope;
   const reach = options.variant === "zsh" ? { loops: 0, function: true } : { ...walker.reach, function: true };
-  const unwalked2 = function* () {
+  const unwalked = function* () {
     yield { kind: "unwalked", reason: "unknown-text", by: command3 };
     return after(unreadEnds(walker, scope, { ...reach, function: false }));
   };
   if (walker.remote !== null)
-    return yield* unwalked2();
+    return yield* unwalked();
   let folder = false;
   for (const { path, searched } of sourceTries(builtin, scope)) {
     if (path === null || walker.files === null)
-      return yield* unwalked2();
+      return yield* unwalked();
     const read2 = readFile(walker.files, path);
     if (read2.kind === "missing")
       continue;
@@ -6426,19 +6611,40 @@ function* sourceFile(walker, builtin, command3, assigns, scope, filtered, wrappe
       }
       if (options.variant === "bash" || read2.code !== "EACCES")
         continue;
-      return yield* unwalked2();
+      return yield* unwalked();
     }
     if (fileTree(walker, path, read2.text, options.variant) === null)
-      return yield* unwalked2();
+      return yield* unwalked();
+    const back = sourcePositional(walker, builtin, scope);
     const ends = yield* within(walker, reach, () => reread(walker, read2.text, scope, filtered, command3, path));
     const out = /* @__PURE__ */ new Map();
-    for (const [edge, at] of ends)
+    for (const [edge, at] of ends) {
+      at.positional = back(at.positional);
       add(out, edge === "return" ? "next" : edge, at);
+    }
     return after(out);
   }
   if (folder)
     return after(options.variant === "bash" ? /* @__PURE__ */ new Map([["failed", scope]]) : next(scope));
   return after(sourceFailed(walker, name, scope, wrappers));
+}
+function sourcePositional(walker, builtin, scope) {
+  const { options } = scope;
+  const given2 = builtin.slice(sourceOperand(values2(builtin), options) + 1);
+  if (given2.length === 0)
+    return (left) => left;
+  const caller = scope.positional;
+  const words = positionalFrom(walker.source, given2.map(({ node }) => node), scope);
+  if (options.variant === "zsh") {
+    scope.positional = words;
+    return () => caller;
+  }
+  if (options.variant !== "bash") {
+    scope.positional = joinPositional(caller, words);
+    return (left) => joinPositional(caller, left);
+  }
+  scope.positional = words;
+  return (left) => words !== null && left === words ? caller : joinPositional(caller, left);
 }
 function sourceFailed(walker, name, scope, wrappers) {
   const { options } = scope;
@@ -6561,7 +6767,12 @@ var namedUnknown = (file) => (at) => {
 };
 var fixedFile = (tries) => () => tries;
 var NO_FLAGS = (start) => start;
-function* nested(walker, script, variant, start, filtered, by, startup = { files: NO_FILES, options: NO_FLAGS, interactive: false }) {
+function* nested(walker, script, variant, start, filtered, by, startup = {
+  positional: [],
+  files: NO_FILES,
+  options: NO_FLAGS,
+  interactive: false
+}) {
   if (walker.silent)
     return;
   if (walker.depth >= NESTED_DEPTH) {
@@ -6569,6 +6780,7 @@ function* nested(walker, script, variant, start, filtered, by, startup = { files
     return;
   }
   const scope = startScope(start.cwd, start.environment, variant);
+  scope.positional = startup.positional;
   const pwd = start.environment.variables.get("PWD");
   if (pwd === void 0 || pwd.kind === "unset")
     setVariable(scope, "PWD", null);
@@ -6584,7 +6796,7 @@ function* nested(walker, script, variant, start, filtered, by, startup = { files
     depth: walker.depth + 1,
     filtered,
     remote: start.remote,
-    entrypoint: start.entrypoint,
+    unseenLayer: start.unseenLayer,
     repeated: walker.repeated || start.repeated,
     rereads: 0,
     outer: null,
@@ -6678,7 +6890,7 @@ function* startupFile(walker, path, text, scope, startup, start, filtered) {
     depth: walker.depth + 1,
     filtered,
     remote: start.remote,
-    entrypoint: start.entrypoint,
+    unseenLayer: start.unseenLayer,
     repeated: walker.repeated || start.repeated,
     rereads: 0,
     outer: walker,
@@ -6745,12 +6957,17 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       }
       if (text === "none")
         continue;
-      yield* nested(walker, text, "bash", shellStart(walker, by), filtered, by, { files: UNKNOWN_FILES, options: NO_FLAGS, interactive: false });
+      yield* nested(walker, text, "bash", shellStart(walker, by), filtered, by, {
+        positional: [],
+        files: UNKNOWN_FILES,
+        options: NO_FLAGS,
+        interactive: false
+      });
     }
     const remote = {
       ...ELSEWHERE,
       remote: { kind: "remote", via: "ssh" },
-      entrypoint: walker.entrypoint
+      unseenLayer: walker.unseenLayer
     };
     const command3 = words.slice(after.at);
     const script = command3.length > 0 ? fedText(joinedScript(walker, command3, scope)) : typeof remoteCommand === "string" ? { kind: "text", text: remoteCommand } : stdinScript(walker, stmt, scope);
@@ -6796,6 +7013,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       yield { kind: "unwalked", reason: "unknown-text", by };
     else if (after.kind === "call" && after.script !== null) {
       yield* nested(walker, after.script, "posix", user, filtered, by, {
+        positional: [],
         files: UNKNOWN_FILES,
         options: NO_FLAGS,
         interactive: false
@@ -6826,7 +7044,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
     const container = {
       ...ELSEWHERE,
       remote: { kind: "remote", via: "docker" },
-      entrypoint: walker.entrypoint || start.kind === "image"
+      unseenLayer: walker.unseenLayer || start.kind === "image"
     };
     if (variant !== void 0)
       yield* nestedShell(walker, stmt, command3, variant, container, scope, filtered, by);
@@ -6834,7 +7052,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       yield* startedFrom({
         ...walker,
         remote: container.remote,
-        entrypoint: container.entrypoint
+        unseenLayer: container.unseenLayer
       }, stmt, found, { ...clone(scope), cwd: null }, filtered);
   }
 }
@@ -6927,13 +7145,13 @@ function* literalOutput(walker, stmt, scope) {
     const fed = stdinFed(walker.source, stmt, scope);
     return operands2.length === 0 && fed.kind === "text" ? fed.text : null;
   }
-  const values4 = operands2.map(({ value }) => value);
-  if (!values4.every((value) => value !== null))
+  const values3 = operands2.map(({ value }) => value);
+  if (!values3.every((value) => value !== null))
     return null;
   if (name?.written === "echo")
-    return values4.some((value) => value.startsWith("-")) ? null : `${values4.join(" ")}
+    return values3.some((value) => value.startsWith("-")) ? null : `${values3.join(" ")}
 `;
-  return name?.written === "printf" ? printfOutput(values4) : null;
+  return name?.written === "printf" ? printfOutput(values3) : null;
 }
 var fedText = (text) => text === null ? { kind: "unknown" } : { kind: "text", text };
 function stdinScript(walker, stmt, known) {
@@ -6947,7 +7165,9 @@ function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, 
   const { runsString, readsStdin } = flags;
   if (flags.unknown)
     yield { kind: "unwalked", reason: "unknown-option", by };
-  const operand = flags.operand === void 0 ? void 0 : words[flags.operand];
+  const at = flags.operand ?? words.length;
+  const operand = words[at];
+  const after = (from) => positionalFrom(walker.source, words.slice(from).map(({ node }) => node), known);
   if (runsString) {
     if (operand === void 0)
       return;
@@ -6960,6 +7180,7 @@ function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, 
     if (script2 === void 0)
       return;
     yield* nested(walker, script2, variant, { ...start, oneRead: variant === "zsh" }, filtered, by, {
+      positional: after(at + 2),
       files: readsAtStart(start, flags, shell2),
       options: flags.options,
       interactive: flags.starts.interactive
@@ -6973,6 +7194,7 @@ function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, 
     yield { kind: "unwalked", reason: "unknown-text", by };
   else if (script.kind === "text") {
     yield* nested(walker, script.text, variant, start, filtered, by, {
+      positional: after(at),
       files: readsAtStart(start, flags, shell2),
       options: flags.options,
       interactive: flags.starts.interactive
@@ -7139,15 +7361,15 @@ function syntaxError(text, variant, error) {
       column: error.pos.column + 1,
       reason: error.text
     }, { cause: error });
-  const place2 = PLACE.exec(error.message);
-  if (place2 === null || !(error instanceof ParseError) && error.code !== ErrorCode.Language)
+  const place = PLACE.exec(error.message);
+  if (place === null || !(error instanceof ParseError) && error.code !== ErrorCode.Language)
     return null;
   return new ShellSyntaxError({
     text,
     variant,
-    line: Number(place2[1]),
-    column: Number(place2[2]),
-    reason: place2[3]
+    line: Number(place[1]),
+    column: Number(place[2]),
+    reason: place[3]
   }, { cause: error });
 }
 function swallows(stmt) {
@@ -7267,7 +7489,16 @@ var ShellParser = class _ShellParser {
   }
 };
 
-// shell-traps.ts
+// bundle:sh-wasm.ts
+import { readFileSync } from "node:fs";
+
+// ../../../../node_modules/sh-syntax/main.wasm
+var main_default = "../main.wasm";
+
+// bundle:sh-wasm.ts
+var wasm = () => readFileSync(new URL(main_default, import.meta.url));
+
+// shell-walk.ts
 var shell = new ShellParser(await WebAssembly.compile(wasm()));
 var HOOK_ENVIRONMENT = {
   variables: new Map([
@@ -7278,1017 +7509,21 @@ var HOOK_ENVIRONMENT = {
   ]),
   rest: "unset"
 };
+var walkLine2 = (text, variant, cwd) => shell.parse(text, variant).walk({
+  cwd,
+  environment: HOOK_ENVIRONMENT,
+  read: (path) => readFileSync2(path, "utf8")
+});
 var wordText = (word) => word.kind === "known" ? word.value : word.text;
 var texts = (command3) => [
   command3.program.value,
   ...command3.args.map(wordText)
 ];
 var commandCwd = (command3) => command3.place.kind === "local" ? command3.place.cwd : null;
-function firstOf(stmts, find) {
-  let found;
-  walk(stmts, (node, parent, prop) => {
-    if (found !== void 0) return false;
-    found = find(node, parent, prop);
-    return found === void 0;
-  });
-  return found;
-}
-function literal(script, node) {
-  if (!node) return null;
-  const word = script.word(node);
-  return word.kind === "known" ? word.value : null;
-}
-var ZSH_MODIFIER = /^(?:[fgw]?[aAcehlPqQrstu]|F[^A-Za-z0-9\s])/;
-function modifiedVariable({ stmts }) {
-  const found = firstOf(stmts, (node) => {
-    if (node.type !== "Word" && node.type !== "DblQuoted") return void 0;
-    for (const [i, part] of node.parts.entries()) {
-      const next2 = node.parts[i + 1];
-      const name2 = part.type === "ParamExp" && part.short && part.param?.value;
-      if (!name2 || !/^(?:[A-Za-z_]\w*|\d)$/.test(name2) || next2?.type !== "Lit")
-        continue;
-      const word = next2.value.match(/^:([A-Za-z]\S*)/)?.[1];
-      const modifier2 = word?.match(ZSH_MODIFIER)?.[0];
-      if (word && modifier2)
-        return {
-          name: name2,
-          suffix: word.match(/^[A-Za-z][\w.-]*/)?.[0] ?? word,
-          modifier: modifier2
-        };
-    }
-    return void 0;
-  });
-  if (!found) return null;
-  const { name, suffix, modifier } = found;
-  return `Blocked: zsh reads \`$${name}:${suffix}\` as \`$${name}\` with the \`:${modifier}\` modifier, so the value changes before the command runs. Write \`\${${name}}:${suffix}\`.`;
-}
-var ZSH_RESERVED = /* @__PURE__ */ new Set(["status", "path"]);
-var ZSH_DECLARATIONS = /* @__PURE__ */ new Set(["integer", "float"]);
-function assignedNames(node, script) {
-  if (node.type === "Assign") return [node.name?.value ?? null];
-  if (node.type === "WordIter")
-    return [node.name, ...node.names].map((name) => name?.value ?? null);
-  if (node.type !== "CallExpr") return [];
-  const [program2, ...rest] = node.args.map((word) => literal(script, word));
-  if (ZSH_DECLARATIONS.has(program2 ?? ""))
-    return rest.map(
-      (word) => word?.match(/^([A-Za-z_]\w*)(?:=|$)/)?.[1] ?? null
-    );
-  if (program2 !== "read") return [];
-  const names = [];
-  for (let i = 0; i < rest.length; i += 1) {
-    const word = rest[i];
-    if (word === "-d" || word === "-u") i += 1;
-    else if (!word?.startsWith("-")) names.push(word?.split("?")[0] ?? null);
-  }
-  return names;
-}
-function reservedAssignment(script) {
-  const name = firstOf(
-    script.stmts,
-    (node) => assignedNames(node, script).find((name2) => ZSH_RESERVED.has(name2 ?? ""))
-  );
-  if (!name) return null;
-  return name === "status" ? "Blocked: zsh keeps `status` for the last exit code and makes it read-only, so this assignment fails. Use another name, such as `run_state`." : "Blocked: zsh ties `path` to PATH, so this assignment replaces PATH and the commands after it are not found. Use another name, such as `file_path`.";
-}
-var BACKTICK_IN_HEREDOC = "Blocked: in an unquoted heredoc (<<EOF) zsh runs each `...` as a command before cat or the program reads the text. Quote the delimiter: <<'EOF'. If you do need a value in the text, use $( ) and escape every backtick as \\`.";
-var BACKTICK_IN_QUOTES = "Blocked: inside double quotes zsh runs each `...` as a command, and the text then holds its output. For text with code spans, use single quotes, or D=$(cat <<'EOF' on one line, the text, then EOF and ) on their own lines. If you meant to run it, use \"$( )\".";
-function holder(node, prop) {
-  if (node.type === "DblQuoted") return "double";
-  if (node.type === "CmdSubst" || node.type === "ProcSubst") return "script";
-  return prop === "hdoc" ? "heredoc" : void 0;
-}
-function backtick({ stmts }) {
-  const holders = [];
-  let quoted = false;
-  let heredoc = false;
-  walk(stmts, {
-    enter(node, _parent, prop) {
-      if (node.type === "CmdSubst" && node.backquotes) {
-        if (holders.includes("heredoc")) heredoc = true;
-        else if (holders.findLast(Boolean) === "double") quoted = true;
-      }
-      holders.push(holder(node, prop));
-      return !heredoc;
-    },
-    exit() {
-      holders.pop();
-      return !heredoc;
-    }
-  });
-  if (heredoc) return BACKTICK_IN_HEREDOC;
-  return quoted ? BACKTICK_IN_QUOTES : null;
-}
-var OTHER_PIPESTATUS = {
-  zsh: {
-    name: "PIPESTATUS",
-    reason: "Blocked: PIPESTATUS is bash; in zsh it is always empty, so the check reads as success. Write $pipestatus[1] (1-based), or set -o pipefail. In a bash script, use a quoted heredoc so that zsh does not expand it first."
-  },
-  bash: {
-    name: "pipestatus",
-    reason: "Blocked: pipestatus is zsh; in bash it is always empty, so the check reads as success. Write ${PIPESTATUS[0]} (0-based), or set -o pipefail. In a zsh script, use a quoted heredoc so that bash does not expand it first."
-  }
-};
-function pipestatus({ stmts, variant }) {
-  if (variant !== "bash" && variant !== "zsh") return null;
-  const { name, reason } = OTHER_PIPESTATUS[variant];
-  return firstOf(
-    stmts,
-    (node) => node.type === "ParamExp" && node.param?.value === name ? reason : void 0
-  ) ?? null;
-}
-var QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
-var OPTION_COMMANDS = /* @__PURE__ */ new Set(["setopt", "unsetopt", "emulate"]);
-function optionSetBefore(script, at, option) {
-  return firstOf(script.stmts, (node) => {
-    if (node.type !== "CallExpr" || node.start >= at) return void 0;
-    const [name, ...words] = node.args.map(
-      (word) => literal(script, word)?.toLowerCase().replaceAll("_", "") ?? ""
-    );
-    if (!OPTION_COMMANDS.has(name ?? "")) return void 0;
-    return name === "emulate" || words.includes(name === "setopt" ? option : `no${option}`) ? true : void 0;
-  }) ?? false;
-}
-function bareQualifier(script) {
-  const remedy = "the word matches nothing, and a loop runs once on the literal pattern. Use find <dir> -maxdepth 1, or ls -A <dir> | while read -r n.";
-  return firstOf(script.stmts, (node, parent, prop) => {
-    if (node.type !== "Word" || parent?.type === "Assign" && prop === "value")
-      return void 0;
-    const last = node.parts.at(-1);
-    const before = node.parts.at(-2);
-    if (last?.type !== "Lit" || before?.type !== "Lit") return void 0;
-    const qualifier = last.value.match(/^\(([^)]*)\)$/)?.[1];
-    const globbed = node.parts.some(
-      (part) => part !== last && part.type === "Lit" && /[*?\]]/.test(part.value.replaceAll(/\\./gs, ""))
-    );
-    if (qualifier === void 0 || !globbed) return void 0;
-    const prefix = spelled(script, { start: node.start, end: last.start });
-    if (qualifier.startsWith("#q"))
-      return optionSetBefore(script, last.start, "extendedglob") ? void 0 : `Blocked: \`${prefix}(${qualifier})\` needs extendedglob, which is off here, so ${remedy}`;
-    if (!QUALIFIER.test(qualifier) || optionSetBefore(script, last.start, "bareglobqual"))
-      return void 0;
-    return `Blocked: the Bash tool's zsh runs with NO_BARE_GLOB_QUAL, so \`(${qualifier})\` in \`${prefix}(${qualifier})\` is not a glob qualifier: ${remedy}`;
-  }) ?? null;
-}
-function trap2(script) {
-  const zsh = script.variant === "zsh";
-  const checks = [
-    ...zsh ? [modifiedVariable, reservedAssignment] : [],
-    backtick,
-    pipestatus,
-    ...zsh && script.depth === 0 ? [bareQualifier] : []
-  ];
-  for (const check of checks) {
-    const reason = check(script);
-    if (reason) return reason;
-  }
-  return null;
-}
-var SED_IN_PLACE = "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
-var isSed = (word) => /^(?:\/usr\/bin\/)?sed$/.test(word);
-function sedAt(words) {
-  if (words[0]?.split("/").at(-1) === "fd") return words.findIndex(isSed);
-  return words[0] !== void 0 && isSed(words[0]) ? 0 : -1;
-}
-function sedInPlace(call2) {
-  if (call2.place.kind === "remote") return void 0;
-  const words = texts(call2);
-  const at = sedAt(words);
-  if (at === -1) return void 0;
-  for (let k = at + 1; k < words.length; k += 1) {
-    const word = words[k];
-    if (word === "-e" || word === "-f") {
-      k += 1;
-      continue;
-    }
-    if (word.startsWith("--in-place")) return SED_IN_PLACE;
-    if (!word.startsWith("-")) return void 0;
-    if (/^-[A-Za-dg-z]*i$/.test(word)) return SED_IN_PLACE;
-  }
-  return void 0;
-}
-function runs2(call2, node, test) {
-  let found = false;
-  walk(node, (child) => {
-    if (found) return false;
-    found = child.type === "Stmt" && test(statementWords(call2, child));
-    return !found;
-  });
-  return found;
-}
-var frameStmt = (frame) => frame.kind === "list" ? frame.list[frame.index] : frame.side === "x" ? frame.cmd.x : frame.cmd.y;
-function loopsAround(call2) {
-  const loops = [];
-  const paths = [call2.path];
-  for (let around = call2.substitution; around; around = around.outer)
-    paths.push(around.path);
-  for (const path of paths)
-    for (const [i, frame] of path.entries()) {
-      if (i === 0 || frame.kind !== "list") continue;
-      let holder2 = frameStmt(path[i - 1])?.cmd;
-      if (holder2?.type === "TimeClause" || holder2?.type === "CoprocClause")
-        holder2 = holder2.stmt?.cmd;
-      else if (holder2?.type === "FuncDecl") holder2 = holder2.body?.cmd;
-      if (holder2?.type === "WhileClause" && (holder2.cond === frame.list || holder2.do === frame.list))
-        loops.push(holder2);
-      else if (holder2?.type === "ForClause" && holder2.do === frame.list)
-        loops.push(holder2);
-    }
-  return loops;
-}
-function piped2(call2, side) {
-  const top = pipeTop(call2);
-  if (top === null) return [];
-  return call2.path.slice(top).flatMap((frame) => {
-    if (frame.kind !== "binary" || !isPipe(frame.cmd)) return [];
-    if (side === "after")
-      return frame.side === "x" && frame.cmd.y ? [frame.cmd.y] : [];
-    return frame.side === "y" && frame.cmd.x ? [frame.cmd.x] : [];
-  });
-}
-var PGREP_VALUE_FLAGS = /* @__PURE__ */ new Set([
-  "-d",
-  "-F",
-  "-G",
-  "-g",
-  "-J",
-  "-M",
-  "-N",
-  "-P",
-  "-t",
-  "-U",
-  "-u",
-  "-L"
-]);
-function pgrepCall(call2) {
-  const words = call2.args;
-  let flags = "";
-  for (let i = 0; i < words.length; i += 1) {
-    const text = wordText(words[i]);
-    if (!text.startsWith("-") || text.length === 1)
-      return { flags, pattern: words[i] };
-    flags += text.slice(1);
-    if (PGREP_VALUE_FLAGS.has(text)) i += 1;
-  }
-  return { flags, pattern: void 0 };
-}
-function pgrepWatcher(call2) {
-  if (call2.program.value !== "pgrep") return void 0;
-  const { flags, pattern } = pgrepCall(call2);
-  if (!flags.includes("f") || pattern === void 0) return void 0;
-  if (!loopsAround(call2).some(({ type }) => type === "WhileClause"))
-    return void 0;
-  if (pattern.kind === "unknown") return void 0;
-  const source = pattern.value;
-  let matcher;
-  try {
-    matcher = new RegExp(source);
-  } catch {
-    return void 0;
-  }
-  return matcher.test(call2.script.text) ? "Blocked: this loop waits on a `pgrep -f` pattern that matches its own text, so a second such shell keeps it alive for ever. Wait on the PID (`while kill -0 <pid> 2>/dev/null; do sleep 5; done`), or with no PID bracket one letter: `pgrep -f '[n]x run a:test'`." : void 0;
-}
-var KILL_BY_PATTERN = "Blocked: this kill picks targets by a pattern, so it can hit other sessions' runs and any shell holding that text. List them with `pgrep -fl <pattern>`, then run `kill <pids you started>` in its own call (for children of your own PID use `pgrep -P <pid>`).";
-var KILL_TIMEOUT = "Blocked: `timeout -s KILL` around nx leaves its test running: nx starts the test runner in a process group of its own, which the KILL never reaches, so it runs on as an orphan. Use the default signal (`gtimeout 900 npx nx run \u2026`): nx stops its tasks on TERM. Add `-k 30` to kill what is left 30 s after the TERM.";
-var NX_LAUNCHERS = ["npx", "pnpm", "pnpx", "yarn", "bunx"];
-var KILL_SIGNAL = /^(?:SIG)?KILL$|^9$/;
-function killTimeoutIn(words) {
-  const at = words.findIndex(
-    (word) => /^g?timeout$/.test(word.split("/").at(-1) ?? "")
-  );
-  if (at < 0) return false;
-  for (let i = at + 1; i < words.length && words[i].startsWith("-"); i += 1) {
-    const word = words[i];
-    if (word === "-s" || word === "--signal") {
-      if (KILL_SIGNAL.test(words[i + 1] ?? "")) return true;
-      i += 1;
-    } else if (word.startsWith("--signal="))
-      return KILL_SIGNAL.test(word.slice("--signal=".length));
-    else if (word.startsWith("-s") && KILL_SIGNAL.test(word.slice(2)))
-      return true;
-    else if (word === "-k" || word === "--kill-after") i += 1;
-  }
-  return false;
-}
-function killTimeoutAroundRunner(call2) {
-  const [program2, ...args] = texts(call2);
-  const nx = program2 === "nx" || NX_LAUNCHERS.includes(program2 ?? "") && args.find((word) => !word.startsWith("-")) === "nx";
-  if (!nx) return void 0;
-  const wrappers = call2.wrappers.flatMap(({ name, words }) => [
-    name,
-    ...words.map(wordText)
-  ]);
-  return killTimeoutIn(wrappers) ? KILL_TIMEOUT : void 0;
-}
-function killProbe(words) {
-  const [first2, second] = words.slice(1);
-  return first2 === "-0" || first2 === "-s" && second === "0";
-}
-var kills = (words) => words[0] === "kill" && !killProbe(words);
-function selectsByPattern(call2) {
-  const [name, ...args] = texts(call2);
-  if (name === "pgrep")
-    return !(args.at(-1) ?? "").endsWith("$") && (args.some((arg) => /^-[a-zA-Z]*f/.test(arg)) || !args.some((arg) => /^-[a-zA-Z]*[Px]/.test(arg)));
-  return name === "ps" && !args.some((arg) => /^-p\b/.test(arg)) && piped2(call2, "after").some(
-    (stmt) => runs2(call2, stmt, ([program2]) => program2 === "grep")
-  );
-}
-function selectionKilled(call2, chosen) {
-  for (let around = call2.substitution; around; around = around.outer) {
-    const cmd = around.stmt.cmd;
-    if (cmd?.type === "CallExpr" && cmd.args.length > 0) {
-      if (kills(statementWords(call2, around.stmt))) return true;
-    } else if (cmd?.type === "CallExpr" || cmd?.type === "DeclClause") {
-      for (const assign of cmd.type === "CallExpr" ? cmd.assigns : cmd.args)
-        if (assign.name && holdsSubstitution(assign.value))
-          chosen.add(assign.name.value);
-    } else if (cmd?.type === "ForClause" && cmd.loop?.type === "WordIter") {
-      if (cmd.loop.name) chosen.add(cmd.loop.name.value);
-    }
-  }
-  let killed = false;
-  walk(piped2(call2, "after"), (node) => {
-    if (killed) return false;
-    if (node.type === "Stmt") {
-      const words = statementWords(call2, node);
-      const at = words[0] === "xargs" ? words.indexOf("kill") : -1;
-      killed = at !== -1 && kills(words.slice(at));
-    } else if (node.type === "WhileClause") {
-      const [name, ...operands2] = statementWords(call2, node.cond[0] ?? null);
-      const variable = operands2.find((word) => !word.startsWith("-"));
-      if (name === "read" && variable) chosen.add(variable);
-    }
-    return !killed;
-  });
-  return killed;
-}
-function holdsSubstitution(word) {
-  let found = false;
-  walk(word, (node) => {
-    found ||= node.type === "CmdSubst";
-    return !found;
-  });
-  return found;
-}
-function readsVariable(word, names) {
-  let found = false;
-  walk(word, (node) => {
-    found ||= node.type === "ParamExp" && names.has(node.param?.value ?? "");
-    return !found;
-  });
-  return found;
-}
-function killByPattern(call2, chosen) {
-  const names = chosen.get(call2.script) ?? /* @__PURE__ */ new Set();
-  chosen.set(call2.script, names);
-  if (selectsByPattern(call2) && selectionKilled(call2, names))
-    return KILL_BY_PATTERN;
-  if (!kills(texts(call2))) return void 0;
-  return call2.args.some(({ node }) => readsVariable(node, names)) ? KILL_BY_PATTERN : void 0;
-}
-var REGISTRY_READS = /* @__PURE__ */ new Set(["view", "info", "show", "v"]);
-function readsZukhrufRelease(words) {
-  const [subcommand, ...rest] = words.slice(1).filter((word) => !word.startsWith("-"));
-  return REGISTRY_READS.has(subcommand ?? "") && rest.some((word) => word.startsWith("@zukhruf/"));
-}
-var RELEASE_WAIT = 'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
-function zukhrufReleaseWait(call2) {
-  const words = texts(call2);
-  if (words[0] !== "npm" || !readsZukhrufRelease(words)) return void 0;
-  if (call2.repeated) return RELEASE_WAIT;
-  return loopsAround(call2).some(
-    (loop2) => loop2.type === "WhileClause" || runs2(call2, loop2.do, ([program2]) => program2 === "sleep")
-  ) ? RELEASE_WAIT : void 0;
-}
-var LAUNCHERS = /* @__PURE__ */ new Set(["pnpm", "yarn"]);
-function programWords(words) {
-  let i = 0;
-  if (LAUNCHERS.has(words[0] ?? ""))
-    for (i = 1; words[i]?.startsWith("-"); i += 1) ;
-  return words.slice(i).map((word) => word.split("/").pop());
-}
-function testOrBuild(words) {
-  const [first2, second] = words;
-  if (first2 === "nx") {
-    if ([
-      "run",
-      "run-many",
-      "affected",
-      "test",
-      "build",
-      "lint",
-      "typecheck",
-      "e2e"
-    ].includes(second))
-      return "nx";
-    return second && /^[@\w./-]+:[\w:-]+$/.test(second) ? "nx" : null;
-  }
-  if (first2 === "node" && words.includes("--test")) return "node --test";
-  if (first2 === "cargo" && ["test", "build", "check", "clippy", "nextest", "run"].includes(second))
-    return "cargo";
-  if (first2 === "gh" && second === "run" && words[2] === "watch" && words.includes("--exit-status"))
-    return "gh run watch";
-  return null;
-}
-function verification(words) {
-  if (testOrBuild(words)) return true;
-  const [first2, second] = words;
-  if (first2 === "tsc" || first2 === "eslint") return true;
-  if (first2 === "prettier") return words.includes("--check");
-  return first2 === "npm" && (second === "test" || second === "run" && /^(test|build|lint|typecheck)/.test(words[2] ?? ""));
-}
-function gitSubcommand(words) {
-  if (words[0] !== "git") return null;
-  let i = 1;
-  while (i < words.length && (words[i].startsWith("-") || words[i - 1] === "-C" || words[i - 1] === "-c"))
-    i += 1;
-  return words[i] ?? null;
-}
-function mutation(words) {
-  const [first2, second, third] = words;
-  if (first2 === "git") {
-    const subcommand = gitSubcommand(words);
-    return subcommand && ["push", "commit", "pull", "merge", "rebase"].includes(subcommand) ? `git ${subcommand}` : null;
-  }
-  if (first2 === "gh" && (second === "pr" && ["merge", "create", "close", "edit"].includes(third) || second === "release" && third === "create" || second === "workflow" && third === "run"))
-    return `gh ${second} ${third}`;
-  if (first2 === "npm" && second === "publish") return "npm publish";
-  if (first2 === "pulumi" && ["up", "destroy", "refresh"].includes(second))
-    return `pulumi ${second}`;
-  if (first2 === "gcloud" && words.some(
-    (word) => ["deploy", "create", "delete", "update"].includes(word)
-  ))
-    return "gcloud";
-  if (first2 === "docker" && ["push", "build", "compose"].includes(second))
-    return `docker ${second}`;
-  if (first2 === "kubectl" && ["apply", "delete"].includes(second))
-    return `kubectl ${second}`;
-  if (first2 === "terraform" && ["apply", "destroy"].includes(second))
-    return `terraform ${second}`;
-  return null;
-}
 var isPipe = (cmd) => cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll;
 var isAndOr = (cmd) => cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOperator.OrStmt;
-var binaryOf = (stmt) => stmt?.cmd?.type === "BinaryCmd" ? stmt.cmd : null;
-var pipeFrame = (frame) => frame?.kind === "binary" && isPipe(frame.cmd);
-var andOrFrame = (frame) => frame?.kind === "binary" && isAndOr(frame.cmd);
-function rawWords(call2, stmt) {
-  const [command3] = (stmt && call2.commands.get(stmt)) ?? [];
-  return command3 ? texts(command3) : [];
-}
-var statementWords = (call2, stmt) => programWords(rawWords(call2, stmt));
-function firstCommand(stmt) {
-  let at = stmt;
-  for (; ; ) {
-    const cmd = at?.cmd;
-    if (cmd?.type === "BinaryCmd") at = cmd.x;
-    else if ((cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts.length > 0)
-      at = cmd.stmts[0];
-    else return at;
-  }
-}
-function lastCommand(stmt) {
-  let at = stmt;
-  for (let cmd = binaryOf(at); cmd && isPipe(cmd); cmd = binaryOf(at))
-    at = cmd.y;
-  return at;
-}
-function pipeTop(call2) {
-  const { path } = call2;
-  let at = path.length - 1;
-  while (at >= 0 && path[at].kind === "list") at -= 1;
-  if (!pipeFrame(path[at])) return null;
-  while (pipeFrame(path[at - 1])) at -= 1;
-  return at;
-}
-function headedPipe(call2) {
-  const top = pipeTop(call2);
-  const frame = top === null ? void 0 : call2.path[top];
-  return frame?.kind === "binary" && firstCommand(frame.cmd.x) === call2.stmt ? top : null;
-}
-function statementAt(call2, at) {
-  const { path } = call2;
-  if (at === path.length) return call2.stmt;
-  const frame = path[at];
-  const parent = path[at - 1];
-  let stmt = parent?.kind === "list" ? parent.list[parent.index] : parent?.side === "x" ? parent.cmd.x : parent?.cmd.y ?? null;
-  const holder2 = stmt?.cmd;
-  if (holder2?.type === "FuncDecl") stmt = holder2.body;
-  else if (holder2?.type === "TimeClause" || holder2?.type === "CoprocClause")
-    stmt = holder2.stmt;
-  const cmd = stmt?.cmd;
-  if (frame.kind === "binary") return cmd === frame.cmd ? stmt : null;
-  return (cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts === frame.list ? stmt : null;
-}
-function andOrSteps(stmt) {
-  if (stmt === null) return [];
-  const body = stmt.cmd?.type === "FuncDecl" ? stmt.cmd.body : null;
-  const chained = binaryOf(body);
-  if (chained && isAndOr(chained)) {
-    const [definition, ...rest] = andOrSteps(body);
-    return [{ stmt, op: definition.op }, ...rest];
-  }
-  const cmd = binaryOf(stmt);
-  if (!cmd || !isAndOr(cmd)) return [{ stmt, op: null }];
-  const left = andOrSteps(cmd.x);
-  const last = left.at(-1);
-  if (last) last.op = cmd.op === BinCmdOperator.AndStmt ? "&&" : "||";
-  return [...left, ...andOrSteps(cmd.y)];
-}
-function place(call2, at) {
-  const unit = statementAt(call2, at);
-  let root = at;
-  while (andOrFrame(call2.path[root - 1])) root -= 1;
-  const steps = andOrSteps(root === at ? unit : statementAt(call2, root));
-  const index = steps.findIndex(({ stmt }) => stmt === unit);
-  return unit === null || index === -1 ? null : { steps, index, outer: root - 1 };
-}
-function following(call2, at) {
-  const where = place(call2, at);
-  if (where === null) return null;
-  const { steps, index, outer } = where;
-  const step = steps[index];
-  if (step.op) return { op: step.op, next: steps[index + 1].stmt };
-  const frame = call2.path[outer];
-  if (frame?.kind !== "list") return { op: "end" };
-  if (frame.list[frame.index].background) return { op: "&" };
-  const next2 = frame.list[frame.index + 1];
-  if (next2) return { op: ";", next: next2 };
-  return statementAt(call2, outer) ? following(call2, outer) : { op: "end" };
-}
-function preceding(call2, at) {
-  const where = place(call2, at);
-  if (where === null || where.index !== 0) return null;
-  const frame = call2.path[where.outer];
-  if (frame?.kind !== "list") return null;
-  if (frame.index > 0) return frame;
-  return statementAt(call2, where.outer) ? preceding(call2, where.outer) : null;
-}
-function lastPipeline(stmt) {
-  let at = stmt;
-  for (; ; ) {
-    const cmd = at.cmd;
-    if (cmd?.type === "BinaryCmd" && isAndOr(cmd) && cmd.y) at = cmd.y;
-    else if ((cmd?.type === "Subshell" || cmd?.type === "Block") && cmd.stmts.length > 0)
-      at = cmd.stmts.at(-1);
-    else if (cmd?.type === "CallExpr" && cmd.args.length === 0 && cmd.assigns.length === 1) {
-      const part = cmd.assigns[0].value?.parts[0];
-      if (part?.type !== "CmdSubst" || part.stmts.length === 0) return at;
-      at = part.stmts.at(-1);
-    } else return at;
-  }
-}
-function firstStep(stmt) {
-  const first2 = firstCommand(stmt);
-  const cmd = first2?.cmd;
-  if (cmd?.type === "IfClause" || cmd?.type === "WhileClause")
-    return firstStep(cmd.cond[0] ?? null);
-  if (cmd?.type === "ForClause") return cmd.loop;
-  if (cmd?.type === "CaseClause") return cmd.word;
-  return first2;
-}
-function later(call2, at) {
-  const out = [];
-  for (let i = at - 1; i >= 0; i -= 1) {
-    const frame = call2.path[i];
-    if (frame.kind === "list") out.push(...frame.list.slice(frame.index + 1));
-    else if (frame.side === "x" && frame.cmd.y) out.push(frame.cmd.y);
-  }
-  return out;
-}
-function readsPipestatusIn(stmts) {
-  let found = false;
-  walk(stmts, (node) => {
-    if (found) return false;
-    found = node.type === "ParamExp" && /^pipestatus$/i.test(node.param?.value ?? "");
-    return !found;
-  });
-  return found;
-}
-function readsStatus(node) {
-  let found = false;
-  walk(node, (node2) => {
-    if (found || node2.type === "CmdSubst") return false;
-    found = node2.type === "ParamExp" && node2.param?.value === "?";
-    return !found;
-  });
-  return found;
-}
-var optionName2 = (word) => word.toLowerCase().replaceAll("_", "");
-function setsPipefail(words) {
-  if (words[0] === "setopt")
-    return words.slice(1).some((word) => optionName2(word) === "pipefail");
-  return words[0] === "set" && words.some(
-    (word, i) => i > 1 && optionName2(word) === "pipefail" && /^-\w*o$/.test(words[i - 1])
-  );
-}
-var PIPEFAIL_SHELLS = /* @__PURE__ */ new Set(["bash", "zsh", "ksh", "mksh", "sh", "dash"]);
-function startsWithPipefail(command3) {
-  const words = texts(command3);
-  return PIPEFAIL_SHELLS.has(basename(words[0])) && words.some(
-    (word, i) => i > 1 && optionName2(word) === "pipefail" && /^-\w*o$/.test(words[i - 1])
-  );
-}
-function hiddenFailure(call2, pipefail) {
-  const words = programWords(texts(call2));
-  if (setsPipefail(words)) {
-    pipefail.add(call2.script);
-    return void 0;
-  }
-  const head = headedPipe(call2);
-  const piped3 = head !== null && !pipefail.has(call2.script) ? head : null;
-  const unread2 = piped3 !== null && !readsPipestatusIn(later(call2, piped3)) ? piped3 : null;
-  if (unread2 !== null) {
-    const gated = gatedOnPipedRun(call2, words, unread2) ?? gatedOnPipedMutation(call2, words, unread2);
-    if (gated !== void 0) return gated;
-  }
-  return commitAfterVerification(call2, words) ?? mutationThenSemicolon(call2, words) ?? (piped3 === null ? void 0 : exitAfterPipe(call2, words, piped3)) ?? privateIndexGate(call2, words) ?? (unread2 === null ? void 0 : pipedWatch(call2, words, unread2));
-}
-function statusPlace(call2, head) {
-  const holder2 = call2.substitution;
-  const cmd = holder2?.stmt.cmd;
-  const part = cmd?.type === "CallExpr" && cmd.args.length === 0 ? cmd.assigns.flatMap((assign) => assign.value?.parts ?? []).flatMap((p) => p.type === "DblQuoted" ? p.parts : [p]).findLast((p) => p.type === "CmdSubst") : void 0;
-  const scope = call2.path[0];
-  const last = part?.type === "CmdSubst" && scope?.kind === "list" && part.stmts === scope.list ? part.stmts.at(-1) : void 0;
-  if (!holder2 || !last || following(call2, head)?.op !== "end" || lastPipeline(last) !== statementAt(call2, head))
-    return { call: call2, at: head };
-  const { stmt, path, outer } = holder2;
-  return {
-    call: { ...call2, stmt, path, substitution: outer },
-    at: path.length
-  };
-}
-function gatedOnPipedRun(call2, words, head) {
-  if (!testOrBuild(words) || words.includes("--help")) return void 0;
-  const pipe = call2.path[head];
-  const status = statusPlace(call2, head);
-  if (pipe?.kind !== "binary" || following(status.call, status.at)?.op !== "&&")
-    return void 0;
-  const filter = rawWords(call2, lastCommand(pipe.cmd.y));
-  if (/^(grep|rg|egrep)$/.test(filter[0] ?? "")) {
-    if (filter.some((word) => /^-[a-zA-Z]*q/.test(word) || word === "--quiet"))
-      return void 0;
-    const pattern = filter.slice(1).filter((word) => !word.startsWith("-")).join(" ");
-    if (pattern && !/err|fail|✖|warn/i.test(pattern)) return void 0;
-  }
-  return "Blocked: a pipe after a test or build hides its exit status, so the `&&` step runs after a failure. Write `cmd > <scratch>/x.log 2>&1 && next`, or put `set -o pipefail;` first and drop any `| head`, which then fails with 141.";
-}
-function laterMutation(words) {
-  const [first2, second, third] = words;
-  if (first2 === "git")
-    return ["commit", "push", "merge", "rebase", "cherry-pick"].includes(
-      gitSubcommand(words) ?? ""
-    );
-  if (first2 === "echo" || first2 === "printf" || first2 === "print")
-    return /\b(pushed|committed|merged|deployed|released|published|done|ok|success\w*|landed)\b/i.test(
-      words.slice(1).join(" ")
-    );
-  return first2 === "agent-backlog" && second === "items" && third === "complete" || first2 === "npm" && second === "publish" || first2 === "gh" && (second === "pr" && ["merge", "create"].includes(third) || second === "release" && third === "create") || first2 === "pulumi" && ["up", "destroy"].includes(second) || first2 === "nx" && second === "release";
-}
-function gatedOnPipedMutation(call2, words, head) {
-  const changed = mutation(words);
-  if (!changed || changed === "git commit") return void 0;
-  if (words.includes("--dry-run") || words.includes("-n") && changed.startsWith("git "))
-    return void 0;
-  const status = statusPlace(call2, head);
-  const at = place(status.call, status.at);
-  if (!at) return void 0;
-  for (let i = at.index; at.steps[i].op === "&&"; i += 1) {
-    const step = statementWords(call2, firstCommand(at.steps[i + 1].stmt));
-    if (laterMutation(step))
-      return `Blocked: the pipe hides the exit status of \`${changed}\`, so the next step runs after a failure. Drop the pipe, or put \`set -o pipefail;\` first.`;
-  }
-  return void 0;
-}
-function nextMutation(words) {
-  const [first2, second, third] = words;
-  if (first2 === "git")
-    return ["commit", "push", "merge"].includes(gitSubcommand(words) ?? "");
-  return first2 === "agent-backlog" && second === "items" && third === "complete" || first2 === "npm" && second === "publish" || first2 === "gh" && (second === "pr" && third === "merge" || second === "release" && third === "create");
-}
-function mutationThenSemicolon(call2, words) {
-  if (!["commit", "push", "merge", "pull"].includes(gitSubcommand(words) ?? ""))
-    return void 0;
-  if (words.includes("--dry-run") || words.includes("--help")) return void 0;
-  const next2 = following(call2, pipeTop(call2) ?? call2.path.length);
-  return next2?.op === ";" && nextMutation(statementWords(call2, firstCommand(next2.next))) ? "Blocked: a commit can be refused, and `;` runs the next step anyway. Chain with `&&`, or use one Bash call per commit and read each result." : void 0;
-}
-var ECHO_STEPS = /* @__PURE__ */ new Set(["echo", "printf", ":", "true"]);
-function commitAfterVerification(call2, words) {
-  if (gitSubcommand(words) !== "commit" || words.includes("--dry-run"))
-    return void 0;
-  const top = pipeTop(call2);
-  if (top !== null && headedPipe(call2) === null) return void 0;
-  const before = preceding(call2, top ?? call2.path.length);
-  if (before === null) return void 0;
-  for (let i = before.index - 1; i >= 0; i -= 1) {
-    const stmt = before.list[i];
-    if (stmt.background) return void 0;
-    const last = lastPipeline(stmt);
-    const echo = ECHO_STEPS.has(rawWords(call2, lastCommand(last))[0] ?? "");
-    if (echo && last === stmt && binaryOf(stmt) === null) continue;
-    if (echo || !verification(statementWords(call2, firstCommand(last))))
-      return void 0;
-    return "Blocked: a verification followed by `;` does not stop the commit. Write `verify && git commit \u2026`.";
-  }
-  return void 0;
-}
-var FIRST_STATUS = {
-  zsh: "${pipestatus[1]}",
-  bash: "${PIPESTATUS[0]}",
-  mksh: "${PIPESTATUS[0]}",
-  posix: null
-};
-function exitAfterPipe(call2, words, head) {
-  if (!testOrBuild(words) && !mutation(words) && !verification(words))
-    return void 0;
-  const next2 = following(call2, head);
-  if (next2?.op !== ";" || !readsStatus(firstStep(next2.next))) return void 0;
-  const firstStatus = FIRST_STATUS[call2.script.variant];
-  const advice = firstStatus === null ? "Redirect the run to a file." : `Write \`${firstStatus}\`, or redirect to a file.`;
-  return `Blocked: \`$?\` here is the status of the last filter, not of the run. ${advice}`;
-}
-function pipedWatch(call2, words, head) {
-  if (testOrBuild(words) !== "gh run watch" || words.includes("--help"))
-    return void 0;
-  const viewed = later(call2, head).some(
-    (stmt) => runs2(
-      call2,
-      stmt,
-      ([gh, run, view]) => gh === "gh" && run === "run" && view === "view"
-    )
-  );
-  return viewed ? void 0 : "Blocked: `--exit-status` exists only for its exit code, and a pipe replaces it. Drop the pipe, or use `gh run view <id> --json status,conclusion`.";
-}
-function fastWatch(call2) {
-  const words = programWords(texts(call2));
-  const [gh, run, watch, ...args] = words;
-  if (gh !== "gh" || run !== "run" || watch !== "watch") return void 0;
-  const { values: values4 } = parseArgs({
-    args,
-    options: {
-      interval: { type: "string", short: "i" },
-      help: { type: "boolean" }
-    },
-    strict: false,
-    allowPositionals: true
-  });
-  if (values4.help === true || Number(values4.interval) >= 60) return void 0;
-  return "Blocked: `gh run watch` polls every 3 s unless told otherwise, and those polls spend the account's shared 5,000/hour GitHub REST quota (#7598). Add `--interval 60` or more.";
-}
-function privateIndexGate(call2, words) {
-  if (words[0] !== "nx" || !["affected", "run-many"].includes(words[1]))
-    return void 0;
-  const targets = words.flatMap(
-    (word, i) => word === "-t" || word === "--target" || word === "--targets" ? [words[i + 1] ?? ""] : word.startsWith("--target") ? [word.split("=")[1] ?? ""] : []
-  );
-  if (!targets.some((target2) => target2.split(",").includes("test")))
-    return void 0;
-  const index = call2.place.kind === "local" ? call2.place.environment.variables.get("GIT_INDEX_FILE") : void 0;
-  return index !== void 0 && index.kind !== "unset" ? "Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>." : void 0;
-}
-var RELEASE_ROUTE = "push the package (a push to its main releases it), then `npm install` the published version (`npm view <pkg> version` shows when npm has it)";
-var SCRATCH_ROOTS = [
-  tmpdir(),
-  "/tmp",
-  "/private/tmp",
-  "/var/folders",
-  "/private/var/folders",
-  join2(homedir(), ".claude/scratch")
-].filter((root) => Boolean(root)).map((root) => resolve3(root));
-var inScratch = (folder) => `${folder}/`.includes("/scratchpad/") || SCRATCH_ROOTS.some(
-  (root) => folder === root || folder.startsWith(`${root}/`)
-);
-function values3(call2) {
-  return [
-    call2.program.value,
-    ...call2.args.map((word) => word.kind === "known" ? word.value : null)
-  ];
-}
-function linkDestination(words) {
-  let symbolic = false;
-  let folder;
-  const operands2 = [];
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i] ?? null;
-    if (word === null) operands2.push(word);
-    else if (word === "--") {
-      operands2.push(...words.slice(i + 1));
-      break;
-    } else if (word.startsWith("--")) {
-      if (word === "--symbolic") symbolic = true;
-      else if (word.startsWith("--target-directory="))
-        folder = word.slice("--target-directory=".length);
-      else if (word === "--target-directory") folder = words[i += 1];
-      else if (word === "--suffix") i += 1;
-    } else if (word.startsWith("-") && word.length > 1) {
-      for (let k = 1; k < word.length; k += 1) {
-        if (word[k] === "s") symbolic = true;
-        if (word[k] !== "t" && word[k] !== "S") continue;
-        const value = word.slice(k + 1) || words[i += 1];
-        if (word[k] === "t") folder = value;
-        break;
-      }
-    } else operands2.push(word);
-  }
-  if (!symbolic) return null;
-  if (folder !== void 0)
-    return operands2.length > 0 ? { word: folder, folder: true } : null;
-  return operands2.length > 1 ? { word: operands2.at(-1), folder: operands2.length > 2 } : null;
-}
-function nodeModulesSymlink(call2, cwd) {
-  if (call2.program.value !== "ln" || cwd === null) return void 0;
-  const destination = linkDestination(values3(call2).slice(1));
-  if (!destination || destination.word === null) return void 0;
-  const resolved = resolve3(cwd, destination.word);
-  const holder2 = destination.folder || destination.word.endsWith("/") ? resolved : dirname(resolved);
-  const segments = holder2.split("/");
-  const nodeModules = segments.indexOf("node_modules");
-  if (nodeModules === -1 || inScratch(segments.slice(0, nodeModules).join("/") || "/"))
-    return void 0;
-  return `Blocked: this \`ln -s\` makes a link by hand in ${holder2}; npm never records it and the next \`npm install\` deletes it. Run \`npm install\` at the repo root for this repo's own workspaces, and \`npm rebuild <pkg>\` for a \`.bin\` link. For another checkout's package, ${RELEASE_ROUTE}. Links in a scratch folder are allowed.`;
-}
-var BACKUP_NAME = /\.(?:bak|orig|keep)$/;
-function trackedFile(file) {
-  if (inScratch(dirname(file))) return false;
-  return spawnSync("git", ["ls-files", "--error-unmatch", "--", file], {
-    cwd: dirname(file),
-    stdio: "ignore"
-  }).status === 0;
-}
-function backupOfTrackedFile(call2, cwd) {
-  const name = call2.program.value;
-  if (name !== "cp" && name !== "mv" || cwd === null) return void 0;
-  const operands2 = values3(call2).slice(1).filter((word) => !word?.startsWith("-"));
-  const backup = operands2.at(-1);
-  if (operands2.length < 2 || !backup || !BACKUP_NAME.test(backup))
-    return void 0;
-  for (const source of operands2.slice(0, -1)) {
-    if (source === null) continue;
-    const file = resolve3(cwd, source);
-    if (!trackedFile(file)) continue;
-    return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
-  }
-  return void 0;
-}
-var UNRELEASED = `Blocked: this consumes an unreleased package from another checkout (\`npm link <pkg>\`, or \`npm install\` of a path outside this repo). Instead, ${RELEASE_ROUTE}.`;
-var NPM_LINK = /* @__PURE__ */ new Set(["link", "ln"]);
-var NPM_INSTALL = /* @__PURE__ */ new Set([
-  "install",
-  "i",
-  "add",
-  "in",
-  "ins",
-  "inst",
-  "insta",
-  "instal",
-  "isnt",
-  "isnta",
-  "isntal",
-  "isntall",
-  "install-test",
-  "it"
-]);
-var NPM_VALUE_OPTIONS = /* @__PURE__ */ new Set([
-  "-w",
-  "--workspace",
-  "-C",
-  "--prefix",
-  "-L",
-  "--location",
-  "--tag",
-  "--registry",
-  "--omit",
-  "--include",
-  "--install-strategy",
-  "--loglevel",
-  "--cache",
-  "--userconfig",
-  "--globalconfig",
-  "--save-prefix",
-  "--before",
-  "--min-release-age",
-  "--allow-scripts",
-  "--cpu",
-  "--os",
-  "--libc",
-  "--lockfile-version",
-  "--script-shell",
-  "--otp"
-]);
-function npmCall(words) {
-  const operands2 = [];
-  let prefix;
-  let global = false;
-  for (let i = 1; i < words.length; i += 1) {
-    const word = words[i] ?? null;
-    if (word === null) operands2.push(word);
-    else if (NPM_VALUE_OPTIONS.has(word)) {
-      const value = words[i += 1];
-      if (word === "-C" || word === "--prefix") prefix = value;
-      if ((word === "-L" || word === "--location") && value === "global")
-        global = true;
-    } else if (word.startsWith("--prefix="))
-      prefix = word.slice("--prefix=".length);
-    else if (word === "-g" || word === "--global" || word === "--location=global")
-      global = true;
-    else if (!word.startsWith("-")) operands2.push(word);
-  }
-  const [subcommand, ...rest] = operands2;
-  return { subcommand, operands: rest, prefix, global };
-}
-function checkoutRoot(folder) {
-  for (let dir = folder; ; dir = dirname(dir)) {
-    if (existsSync(join2(dir, ".git"))) return dir;
-    if (dirname(dir) === dir) return null;
-  }
-}
-function installPath(operand, pwd) {
-  const file = operand.match(/^file:(?:\/\/(?=\/))?(.*)$/s);
-  const spec = file ? file[1] : operand;
-  if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
-  return resolve3(
-    pwd,
-    spec.startsWith("~/") ? join2(homedir(), spec.slice(2)) : spec
-  );
-}
-function unreleasedPackage(call2, cwd) {
-  if (call2.program.value !== "npm") return void 0;
-  const npm = npmCall(values3(call2));
-  const { subcommand } = npm;
-  if (subcommand === void 0 || subcommand === null) return void 0;
-  if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
-  if (!NPM_INSTALL.has(subcommand) || npm.global || cwd === null)
-    return void 0;
-  const prefix = npm.prefix === void 0 ? cwd : npm.prefix;
-  if (prefix === null) return void 0;
-  const root = checkoutRoot(resolve3(cwd, prefix));
-  if (root === null) return void 0;
-  for (const operand of npm.operands) {
-    const path = operand === null ? null : installPath(operand, cwd);
-    if (path !== null && path !== root && !path.startsWith(`${root}/`))
-      return UNRELEASED;
-  }
-  return void 0;
-}
-var CLOSE_CHECK = /(?:^|\/)housekeeping\/scripts\/close-check\.mjs$/;
-var CLOSE_CHECK_FILTERED = "Blocked: close-check prints every duty: read it whole. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line.";
-var NODE_VALUE_OPTIONS = /* @__PURE__ */ new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "-C",
-  "--conditions",
-  "--env-file",
-  "--env-file-if-exists",
-  "--input-type",
-  "--title"
-]);
-var NODE_NO_SCRIPT = /* @__PURE__ */ new Set([
-  "-e",
-  "--eval",
-  "-p",
-  "--print",
-  "-c",
-  "--check"
-]);
-function scriptOf(words) {
-  const [name, option, code] = words;
-  if (name?.split("/").at(-1) === "perl" && option === "-e" && /\bexec\s+@ARGV\b/.test(code ?? ""))
-    return scriptOf(words.slice(3));
-  if (name === void 0) return null;
-  if (name.split("/").at(-1) !== "node") return name;
-  for (let i = 1; i < words.length; i += 1) {
-    const word = words[i];
-    if (NODE_NO_SCRIPT.has(word)) return null;
-    if (NODE_VALUE_OPTIONS.has(word)) i += 1;
-    else if (!word.startsWith("-")) return word;
-  }
-  return null;
-}
-function closeCheckFiltered(call2, cwd) {
-  if (call2.stdout !== "redirected") return void 0;
-  const script = scriptOf(texts(call2));
-  if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
-    return void 0;
-  const named2 = CLOSE_CHECK.test(script) || cwd !== null && CLOSE_CHECK.test(resolve3(cwd, script));
-  return named2 ? CLOSE_CHECK_FILTERED : void 0;
-}
-var FOLDER_CHECKS = [
-  closeCheckFiltered,
-  nodeModulesSymlink,
-  unreleasedPackage,
-  backupOfTrackedFile
-];
-var folderCheck = (call2, cwd) => {
-  for (const check of FOLDER_CHECKS) {
-    const reason = check(call2, cwd);
-    if (reason) return reason;
-  }
-  return void 0;
-};
+var spelled = (script, node) => Buffer.from(script.text).subarray(node.start, node.end).toString();
+var statementText = (script, stmt) => spelled(script, stmt).replace(/\s*;$/, "");
 var FOLDER_MOVES = /* @__PURE__ */ new Set(["cd", "pushd", "popd"]);
 function untested(cd2, call2, moves) {
   const at = cd2.path.findLastIndex(
@@ -8317,122 +7552,19 @@ function untestedCd(command3, moves) {
   };
 }
 var cdHint = (cd2, command3) => `Bash runs it in the old folder when \`${cd2}\` fails, as a \`;\` or a newline comes between them: write \`${cd2} && ${command3}\`.`;
-function afterUntestedCd(call2, moves) {
-  const cd2 = untestedCd(call2, moves);
-  if (cd2 === null) return void 0;
-  const reason = folderCheck(call2, cd2.folder);
-  return reason && `${reason} ${cdHint(cd2.text, statementText(call2.script, call2.stmt))}`;
-}
-function sourceAfterUntestedCd(item, moves) {
-  const { by } = item;
-  const [file] = by.args;
-  if (by.name !== "." && by.name !== "source" || file?.kind !== "known" || file.value.startsWith("/"))
-    return null;
-  const cd2 = untestedCd(by, moves);
-  return cd2 && cdHint(cd2.text, runnerText(by));
-}
-function unreadable(error, dialect) {
-  const start = "Blocked: the shell guard cannot read this command";
-  if (!(error instanceof ShellSyntaxError))
-    return `${start} (${Error.isError(error) ? `${error.name}: ${error.message}` : String(error)}); split it or quote it.`;
-  if (dialect === "bash" && error.variant === "bash" && readsAsZsh(error.text))
-    return `${start}: it is zsh syntax, but bash runs it.`;
-  return `${start} (line ${error.line}:${error.column}: ${error.reason}); split it or quote it.`;
-}
-function readsAsZsh(text) {
-  try {
-    shell.parse(text, "zsh");
-    return true;
-  } catch (error) {
-    if (error instanceof ShellSyntaxError) return false;
-    throw error;
-  }
-}
-var spelled = (script, node) => Buffer.from(script.text).subarray(node.start, node.end).toString();
-var statementText = (script, stmt) => spelled(script, stmt).replace(/\s*;$/, "");
-function runnerText({ script, stmt, path }) {
-  const frame = path.at(-1);
-  return frame?.kind === "binary" && frame.side === "y" && isPipe(frame.cmd) ? spelled(script, frame.cmd) : statementText(script, stmt);
-}
-function unwalked(item) {
-  if (item.kind === "unknown-program") {
-    const command3 = statementText(item.script, item.stmt);
-    return /[$`]/.test(item.program.text) ? `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): ${command3}; write the program name out.` : `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): ${command3}; write the program name out.`;
-  }
-  const by = runnerText(item.by);
-  switch (item.reason) {
-    case "depth":
-      return `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): ${by}; write the command out.`;
-    case "unknown-text":
-      return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${by}; write the command out.`;
-    case "unknown-option":
-      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${by}; drop the option or write the command out.`;
-    case "npm-environment":
-      return `Blocked: the shell guard cannot tell which command this runs (its environment may set a config key of the package runner: npm's script-shell or node-options, pnpm's node-options): ${by}; run it in a command of its own.`;
-  }
-}
-async function shellTrap({
-  command: command3,
-  tool,
-  cwd,
-  dialect
-}) {
-  const items = [];
-  let failure = null;
-  try {
-    for await (const item of shell.parse(command3, dialect).walk({
-      cwd,
-      environment: HOOK_ENVIRONMENT,
-      read: (path) => readFileSync(path, "utf8")
-    }))
-      items.push(item);
-  } catch (error) {
-    failure = { error };
-  }
-  const commands = /* @__PURE__ */ new Map();
-  for (const item of items)
-    if (item.kind === "program")
-      commands.set(item.stmt, [...commands.get(item.stmt) ?? [], item]);
-  const pipefail = /* @__PURE__ */ new Set();
-  const chosen = /* @__PURE__ */ new Map();
-  const moves = /* @__PURE__ */ new Map();
-  const scripts = [];
-  let unread2 = null;
-  let unreadHint = null;
-  let runner2 = null;
-  for (const item of items) {
-    if (item.kind === "script") {
-      scripts.push(item);
-      if (runner2 !== null && item.depth === runner2.script.depth + 1 && startsWithPipefail(runner2))
-        pipefail.add(item);
-    } else if (item.kind === "program") {
-      runner2 = item;
-      const call2 = { ...item, commands };
-      const cwd2 = commandCwd(call2);
-      const reason = sedInPlace(call2) ?? folderCheck(call2, cwd2) ?? (cwd2 === null ? afterUntestedCd(call2, moves.get(call2.script) ?? []) : void 0) ?? // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
-      killByPattern(call2, chosen) ?? pgrepWatcher(call2) ?? (tool === "Bash" ? zukhrufReleaseWait(call2) ?? hiddenFailure(call2, pipefail) : void 0) ?? fastWatch(call2) ?? // Last, so a more specific refusal of the same call speaks first.
-      killTimeoutAroundRunner(call2);
-      if (reason) return reason;
-      if (FOLDER_MOVES.has(item.name))
-        moves.set(item.script, [...moves.get(item.script) ?? [], item]);
-    } else if (unread2 === null) {
-      unread2 = item;
-      if (item.kind === "unwalked")
-        unreadHint = sourceAfterUntestedCd(
-          item,
-          moves.get(item.by.script) ?? []
-        );
-    }
-  }
-  if (unread2 === null && failure !== null)
-    return unreadable(failure.error, dialect);
-  for (const script of scripts) {
-    const reason = trap2(script);
-    if (reason) return reason;
-  }
-  if (unread2 === null) return null;
-  return unreadHint === null ? unwalked(unread2) : `${unwalked(unread2)} ${unreadHint}`;
-}
+
 export {
-  shellTrap
+  ShellSyntaxError,
+  shell,
+  walkLine2 as walkLine,
+  wordText,
+  texts,
+  commandCwd,
+  isPipe,
+  isAndOr,
+  spelled,
+  statementText,
+  FOLDER_MOVES,
+  untestedCd,
+  cdHint
 };

@@ -1908,10 +1908,10 @@ var getProcessor = (getWasm) => {
     }
     return run(runtime);
   };
-  function processor2(textOrAst, options) {
+  function processor(textOrAst, options) {
     return withRuntime((current) => invoke(current.exports, textOrAst, options));
   }
-  processor2.createInteractiveParser = (options = {}) => {
+  processor.createInteractiveParser = (options = {}) => {
     let pending = "";
     let incomplete = false;
     return {
@@ -1935,21 +1935,9 @@ var getProcessor = (getWasm) => {
       }
     };
   };
-  processor2.splitBraces = (word) => withRuntime((current) => invokeSplitBraces(current.exports, word));
-  return processor2;
+  processor.splitBraces = (word) => withRuntime((current) => invokeSplitBraces(current.exports, word));
+  return processor;
 };
-
-// bundle:sh-wasm.ts
-import { readFileSync } from "node:fs";
-
-// ../../../../node_modules/sh-syntax/main.wasm
-var main_default = "../main.wasm";
-
-// bundle:sh-wasm.ts
-var wasm = () => readFileSync(new URL(main_default, import.meta.url));
-
-// bundle:sh-syntax/sync
-var processor = getProcessor(wasm());
 
 export {
   walk,
@@ -1971,9 +1959,7 @@ export {
   ShSyntaxError,
   ParseError,
   InputError,
-  getProcessor,
-  wasm,
-  processor
+  getProcessor
 };
 /*! Bundled license information:
 

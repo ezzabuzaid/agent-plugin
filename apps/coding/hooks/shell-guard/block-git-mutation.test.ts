@@ -173,6 +173,48 @@ test('allows a commit from a private index and a commit dry run', () => {
   assertAllowed('git commit --dry-run');
 });
 
+// The Bash tool's shell starts from the environment the hook gets, so the guard reads a
+// GIT_INDEX_FILE that Claude Code itself was started with, and the line can still unset it.
+void test.each(
+  [
+    ['/tmp/scratch/x.index', 'git add a.ts', null],
+    ['/tmp/scratch/x.index', 'unset GIT_INDEX_FILE; git add a.ts', 'add'],
+    ['.git/index', 'git add a.ts', 'add'],
+  ] as const,
+  ([index, command, blocked]) =>
+    test(`with GIT_INDEX_FILE=${index} in the hook's environment, ${command} is ${blocked === null ? 'allowed' : 'refused'}`, () => {
+      const output = runHook(command, process.cwd(), {
+        ...RUNNER_ENV,
+        GIT_INDEX_FILE: index,
+      });
+      if (blocked === null) {
+        assert.equal(output, null, command);
+        return;
+      }
+      const reason = output?.hookSpecificOutput?.permissionDecisionReason;
+      assert.match(reason, new RegExp(`Blocked git ${blocked}\\b`), command);
+      assert.match(reason, SHARED_INDEX, command);
+    }),
+);
+
+// The shell splits an unquoted expansion into fields: `$P` names each path it holds, and
+// `"$P"` names one path, which the paths that `git add` staged are not.
+void test.each(
+  [
+    [`P='a.ts b.md'; git add -- $P && git commit --only -m x -- $P`, null],
+    [
+      `P='a.ts b.md'; git add -- $P && git commit --only -m x -- "$P"`,
+      ['add', SHARED_INDEX],
+    ],
+    ['E=; git $E reset --hard', ['reset', GUARD]],
+  ] as const,
+  ([command, blocked]) =>
+    test(`field splitting: ${command} is ${blocked === null ? 'allowed' : 'refused'}`, () => {
+      if (blocked === null) assertAllowed(command);
+      else assertBlocked(command, blocked[0], blocked[1]);
+    }),
+);
+
 test('blocks staging in the shared index that the same command does not commit', () => {
   assertBlocked('git add a.ts', 'add', SHARED_INDEX);
   assertBlocked('git add -A && git commit -m x', 'add', SHARED_INDEX);
@@ -1264,8 +1306,8 @@ void test.each(
     ['a git push nested 5 shells deep', NESTED_PUSH],
     ['an eval of a variable', 'eval "$x"'],
     [
-      'a called function that evals its argument',
-      `f() { eval "$1"; }; f 'git push'`,
+      'a called function that evals an argument the walk cannot know',
+      `f() { eval "$1"; }; f "$x"`,
     ],
   ] as const,
   ([shape, command]) =>
@@ -2083,7 +2125,8 @@ void test.each(
     ['F10', 'g(){ git "$@"; }', null],
     ['F10', 'f() { git "$@"; }; f reset --hard', ['reset', GUARD]],
     ['F10', 'f() { git -C /tmp/x "$1"; }; f status', null],
-    ['F10', 'function g { git reset --hard; }', ['reset', GUARD]],
+    // #6301: the walk reads a body at its calls, and bash runs no body that is never called.
+    ['F10', 'function g { git reset --hard; }', null],
     [
       'F10',
       `c() { local m="$1"; shift; git diff --cached -R --binary -- "$@" | git apply --cached; }; c 'a; b' a.ts`,
@@ -2104,12 +2147,14 @@ void test.each(
 
 // Review #7588 F5 (Main session, 2026-12-07): `git config core.hooksPath` is judged in the
 // folder git runs in, after each cd the walk can follow: the replay's cd shapes pass when
-// that folder's repo holds the hook, and an unknown cd or a pushd stays refused.
+// that folder's repo holds the hook, and an unknown cd or a pushd stays refused. #6301: a
+// `cd X;` (or `cd X` and a newline) that fails leaves bash in the old folder, where git then
+// sets the old repo's hooksPath, so git after one runs in a folder the guard does not know.
 void test.each(
   [
     ['cd REPO && git config core.hooksPath .husky', null],
     ['cd REPO && git config core.hooksPath .husky/_', null],
-    ['cd REPO; git config core.hooksPath .husky', null],
+    ['cd REPO; git config core.hooksPath .husky', 'deny'],
     ['cd REPO/src && git config core.hooksPath .husky', null],
     [
       'cd REPO && echo "cached=$(git diff --cached --name-only | wc -l)" && git config core.hooksPath .husky',
@@ -2117,11 +2162,11 @@ void test.each(
     ],
     [
       "cd REPO && python3 - <<'EOF'\nprint(1)\nEOF\ngit config core.hooksPath .husky",
-      null,
+      'deny',
     ],
     [
       'S=TOP; cd "$S"\nexport GIT_CONFIG_NOSYSTEM=1\ncd repo\ngit config core.hooksPath .husky',
-      null,
+      'deny',
     ],
     ['S=/tmp/x; cd REPO && git config core.hooksPath .husky && cp a b', null],
     ['cd "$D" && git config core.hooksPath .husky', 'deny'],
@@ -2150,6 +2195,34 @@ void test.each(
         expected ?? undefined,
         command,
       );
+    }),
+);
+
+// #6301, #8849: when git's folder is unknown only because a `cd X;` before it may fail, and the
+// check passes in X, the refusal asks for `cd X && cmd`, which runs nothing when the cd fails.
+void test.each(
+  [
+    [
+      'cd REPO; git config core.hooksPath .husky',
+      'git config core.hooksPath .husky',
+    ],
+    [
+      'cd REPO\ngit config core.hooksPath .husky',
+      'git config core.hooksPath .husky',
+    ],
+  ] as const,
+  ([shape, git]) =>
+    test(`asks for cd X && ${git} after ${shape.replaceAll('\n', ' ')}`, () => {
+      using folder = new TemporaryFiles().directorySync('git-guard-cd-hint-');
+      const repo = join(folder.path, 'repo');
+      assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+      mkdirSync(join(repo, '.husky'));
+      writeFileSync(join(repo, '.husky', 'pre-commit'), '');
+      const command = shape.replaceAll('REPO', repo);
+      const reason =
+        runHook(command, folder.path)?.hookSpecificOutput
+          ?.permissionDecisionReason ?? '';
+      assert.ok(reason.includes(`write \`cd ${repo} && ${git}\`.`), reason);
     }),
 );
 

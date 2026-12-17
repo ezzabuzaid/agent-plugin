@@ -62,7 +62,7 @@ The copy is gone: `smokeCover` in `apps/personal/skills/memory-curator/eval/run.
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
-The copies are gone (#7492 step 3): `scriptBlocks` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. Since agent-plugin ba2b86a (#6301 step 1) shell-traps.ts reads nested shells through @zukhruf/shell's walk; the mvdan/sh walker in `apps/coding/hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`) serves only block-git-mutation's `walkGit` until #6301 step 2 deletes it. Both read a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
+The copies are gone (#7492 step 3): `scriptBlocks` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The mvdan/sh walker `apps/coding/hooks/shell-guard/shell-lex.ts` is deleted (#6301 step 2): shell-traps.ts and block-git-mutation's `walkGit` both read shell text through @zukhruf/shell's walk, on the one parser of `apps/coding/hooks/shell-guard/shell-walk.ts`. The walk reads a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
 ## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
@@ -72,7 +72,7 @@ The same parts: `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting
 
 ## C13: a command that moves git to another repo (closed)
 
-The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder the mvdan/sh walker tracks for the git call (`Call.cwd`), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.
+The copies are gone (#7492 step 2, family 6): `throwawayRepository` and `repoHookFolder` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` no longer test the whole command with the `cd`/`GIT_DIR` regex. Each judges from the folder @zukhruf/shell's walk gives the git call (its `place`; shell-lex.ts's `Call.cwd` until #6301 step 2), and refuses only when that folder is unknown (a cd to an unknown path, pushd/popd, a function that moves, `GIT_DIR` or `GIT_WORK_TREE` set). Backlog #7563 closes with it.
 
 ## C15: is the upstream a rewrite of what this checkout holds
 

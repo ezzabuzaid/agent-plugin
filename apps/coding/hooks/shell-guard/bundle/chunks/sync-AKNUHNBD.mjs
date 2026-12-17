@@ -20,9 +20,8 @@ import {
   createSourceIndex,
   getProcessor,
   isIncomplete,
-  processor,
   walk
-} from "./chunk-GQMVU53T.mjs";
+} from "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 export {
   BinAritOperator,
@@ -44,6 +43,5 @@ export {
   createSourceIndex,
   getProcessor,
   isIncomplete,
-  processor,
   walk
 };
