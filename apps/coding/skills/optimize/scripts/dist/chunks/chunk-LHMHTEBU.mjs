@@ -23639,13 +23639,11 @@ var spent = Object.freeze({ [Symbol.dispose]: () => {
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
 
-// node_modules/@zukhruf/sqlite-open/dist/unavailable-error.js
-import { closeSync, openSync } from "node:fs";
-
 // node_modules/@zukhruf/sqlite-open/dist/result-code.js
 var SQLITE_BUSY = 5;
 var SQLITE_CANTOPEN = 14;
 var SQLITE_READONLY_DIRECTORY = 1544;
+var SQLITE_CONSTRAINT_UNIQUE = 2067;
 function sqliteResultCode(error) {
   if (!Error.isError(error) || !("errcode" in error) || typeof error.errcode !== "number") {
     return void 0;
@@ -23654,6 +23652,7 @@ function sqliteResultCode(error) {
 }
 
 // node_modules/@zukhruf/sqlite-open/dist/unavailable-error.js
+import { closeSync, openSync } from "node:fs";
 var missingCodes = /* @__PURE__ */ new Set(["ENOENT", "ENOTDIR"]);
 var deniedCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM"]);
 var UnavailableError = class extends Error {
@@ -24312,6 +24311,8 @@ export {
   ErrGroup,
   Lock,
   poll,
+  SQLITE_CONSTRAINT_UNIQUE,
+  sqliteResultCode,
   MissingError,
   open,
   IidBootstrap,

@@ -27,6 +27,13 @@ export type Declared = {
   readonly measures: readonly Score[];
 };
 
+/**
+ * The cases a quality sweep holds out: compare decides on every other case
+ * (dev), and `compare --test` scores these once. The ids are sorted, so the
+ * same split in another order is the same split.
+ */
+export type Split = { readonly test: readonly [string, ...string[]] };
+
 /** A timing sweep holds every run to the SHA-256 of the warm-up baseline's output: every run must print the same. */
 export type TimingMeta = Plan & {
   readonly kind: 'timing';
@@ -34,7 +41,12 @@ export type TimingMeta = Plan & {
 };
 
 /** A quality sweep's oracle is the labels its measure scores against; its rule decides. */
-export type QualityMeta = Plan & Declared & { readonly kind: 'quality' };
+export type QualityMeta = Plan &
+  Declared & {
+    readonly kind: 'quality';
+    /** Absent when the sweep compares two configurations under a rule fixed in advance. */
+    readonly split?: Split;
+  };
 
 export type Meta = TimingMeta | QualityMeta;
 
@@ -76,6 +88,7 @@ export function declareTables(database: DatabaseSync): void {
       oracle TEXT CHECK ((kind = 'timing') = (oracle IS NOT NULL)),
       rule TEXT CHECK ((kind = 'quality') = (rule IS NOT NULL)),
       measures TEXT CHECK ((kind = 'quality') = (measures IS NOT NULL)),
+      split TEXT CHECK (kind = 'quality' OR split IS NULL),
       runs INTEGER NOT NULL,
       fingerprint TEXT NOT NULL
     ) STRICT;
@@ -102,6 +115,11 @@ export function declareTables(database: DatabaseSync): void {
       case_id TEXT NOT NULL,
       value REAL NOT NULL,
       PRIMARY KEY (run, measure, case_id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS test_read (
+      once INTEGER NOT NULL UNIQUE CHECK (once = 1),
+      at TEXT NOT NULL,
+      configurations TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS smoke (
       smoke TEXT NOT NULL,
@@ -193,6 +211,20 @@ export function isDecisionRule(value: unknown): value is DecisionRule {
   );
 }
 
+/** A split as the database stores it: a non-empty list of sorted, distinct case ids. */
+export function isSplit(value: unknown): value is Split {
+  if (!isObject(value) || Object.keys(value).join() !== 'test') return false;
+  const test = value['test'];
+  return (
+    Array.isArray(test) &&
+    test.length > 0 &&
+    test.every(
+      (id: unknown, at) =>
+        typeof id === 'string' && (at === 0 || String(test[at - 1]) < id),
+    )
+  );
+}
+
 function json<T>(
   row: Row,
   column: string,
@@ -216,7 +248,7 @@ function selectMeta(database: DatabaseSync, db: string): Row | undefined {
   try {
     return database
       .prepare(
-        'SELECT kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint FROM meta WHERE id = 1',
+        'SELECT kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, split, runs, fingerprint FROM meta WHERE id = 1',
       )
       .get();
   } catch (error) {
@@ -256,12 +288,15 @@ export function readMeta(database: DatabaseSync, db: string): Meta | undefined {
       return { ...plan, kind, oracle: text(row, 'oracle') };
     }
     case 'quality': {
-      return {
+      const declared = {
         ...plan,
         kind,
         rule: json(row, 'rule', isDecisionRule),
         measures: json(row, 'measures', isMeasures),
       };
+      return row['split'] === null
+        ? declared
+        : { ...declared, split: json(row, 'split', isSplit) };
     }
     default: {
       throw new TypeError(`The column kind holds ${kind}.`);
@@ -270,7 +305,9 @@ export function readMeta(database: DatabaseSync, db: string): Meta | undefined {
 }
 
 /** The canonical JSON (RFC 8785) of a declaration, so a reordered key is the same rule. */
-export function canonicalJson(value: DecisionRule | readonly Score[]): string {
+export function canonicalJson(
+  value: DecisionRule | readonly Score[] | Split,
+): string {
   const canonical = canonicalize(value);
   if (canonical === undefined) {
     throw new TypeError(`${String(value)} has no JSON.`);
@@ -281,7 +318,7 @@ export function canonicalJson(value: DecisionRule | readonly Score[]): string {
 export function writeMeta(database: DatabaseSync, meta: Meta): void {
   database
     .prepare(
-      'INSERT INTO meta (id, kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO meta (id, kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, split, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       meta.kind,
@@ -295,6 +332,9 @@ export function writeMeta(database: DatabaseSync, meta: Meta): void {
       meta.kind === 'timing' ? meta.oracle : null,
       meta.kind === 'quality' ? canonicalJson(meta.rule) : null,
       meta.kind === 'quality' ? canonicalJson(meta.measures) : null,
+      meta.kind === 'quality' && meta.split !== undefined
+        ? canonicalJson(meta.split)
+        : null,
       meta.runs,
       meta.fingerprint,
     );
@@ -398,6 +438,36 @@ export function readCases(database: DatabaseSync): string[] | undefined {
   return rows.length === 0
     ? undefined
     : rows.map((row) => text(row, 'case_id'));
+}
+
+/** The one reading of a sweep's test split: when, and for which configurations. */
+export type TestRead = {
+  readonly at: string;
+  readonly configurations: readonly string[];
+};
+
+const isLabels = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((one) => typeof one === 'string');
+
+export function readTestRead(database: DatabaseSync): TestRead | undefined {
+  const row = database
+    .prepare('SELECT at, configurations FROM test_read')
+    .get();
+  return row === undefined
+    ? undefined
+    : {
+        at: text(row, 'at'),
+        configurations: json(row, 'configurations', isLabels),
+      };
+}
+
+/** Records the test split's one reading; a second insert fails on the UNIQUE once. */
+export function insertTestRead(database: DatabaseSync, read: TestRead): void {
+  database
+    .prepare(
+      'INSERT INTO test_read (once, at, configurations) VALUES (1, ?, ?)',
+    )
+    .run(read.at, JSON.stringify(read.configurations));
 }
 
 export type Smoked = {

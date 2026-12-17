@@ -21,7 +21,7 @@ A new setting returns outputs that nobody graded yet. Do not count them as wrong
 
 ## Split the cases when you choose among several
 
-Choosing the best of three or more settings on the cases you report favours the luckiest one. Choose on dev cases, and score the test cases once, for the chosen setting and the runner-up only. After that the test split is spent: the next decision needs fresh cases (#7435). A comparison of two settings under a rule fixed in advance needs no split.
+Choosing the best of three or more settings on the cases you report favours the luckiest one. Choose on dev cases, and score the test cases once, for the chosen setting and the runner-up only. After that the test split is spent: the next decision needs fresh cases (#7435). The scripts hold you to it: a quality experiment that compares three or more configurations exports a `split`, `compare.mjs` decides on the dev cases, and `compare.mjs --test` scores the test cases once and refuses a second time. A comparison of two settings under a rule fixed in advance needs no split.
 
 ## Check the edge of the range
 
@@ -33,7 +33,7 @@ When the winner holds the smallest or the largest value that ran, a value past i
 
 ## Before data leaves the project
 
-Before you send the user's text to an outside service that the system does not already use (a reranker API, another embedding provider, a paid judge), or spend beyond the cost you stated, ask in the same round as the rule: data that leaves cannot be called back (tuning-search evals, case 14).
+Before you send the user's text to an outside service that the system does not already use (a reranker API, another embedding provider), or spend beyond the cost you stated, ask in the same round as the rule: data that leaves cannot be called back (tuning-search evals, case 14). The Claude of this session grading new outputs is not such a service: in the 2026-12-17 gate, plans that asked "is it OK to send the text to a Claude judge?" failed the rule to grade by default.
 
 ## Keep the eval folder durable
 

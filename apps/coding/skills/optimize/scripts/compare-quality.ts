@@ -40,6 +40,8 @@ type Log = RunLog<null, Weighted>;
 
 /** One configuration of the sweep: its runs as a RunLog whose id is its label. */
 type Configuration = {
+  /** The configuration's id in the sweep. */
+  readonly id: string;
   readonly values: FactorValues;
   readonly runs: number;
   readonly log: Log;
@@ -51,6 +53,12 @@ export type QualityComparison = {
   readonly changes: readonly [Configuration, ...Configuration[]];
   readonly verdicts: readonly ChangeVerdicts[];
   readonly decisions: readonly Decision[];
+  /**
+   * The variants in the order of choice: each that ships before each that
+   * does not, then by the mean of the rule's first measure, in its direction.
+   * The first is the winner, the second the runner-up.
+   */
+  readonly ranked: readonly [Configuration, ...Configuration[]];
   /** The configuration with the best mean of the rule's first measure, in its direction. */
   readonly best: { readonly label: string; readonly values: FactorValues };
 };
@@ -92,6 +100,7 @@ function configuration(
     samples(runs),
   );
   return {
+    id: first.configuration,
     values: first.values,
     runs: runs.length,
     log,
@@ -116,11 +125,9 @@ export function compareQuality(
 ): QualityComparison {
   const configurations = [
     ...Map.groupBy(responses, (response) => response.configuration),
-  ].flatMap(([id, runs]) => {
+  ].flatMap(([, runs]) => {
     const [first, ...rest] = runs;
-    return first === undefined
-      ? []
-      : [{ id, ...configuration(meta, [first, ...rest]) }];
+    return first === undefined ? [] : [configuration(meta, [first, ...rest])];
   });
   const baseline = configurations.find(({ id }) => id === meta.baseline);
   if (baseline === undefined) {
@@ -178,13 +185,35 @@ export function compareQuality(
     (a, b) => (value(b) > value(a) ? b : a),
     baseline,
   );
+  const ships = (at: number) => (decisions[at]?.decision === 'ship' ? 1 : 0);
+  const [winner = head, ...others] = changes
+    .map((change, at) => ({ change, ships: ships(at), value: value(change) }))
+    .toSorted((a, b) => b.ships - a.ships || b.value - a.value)
+    .map(({ change }) => change);
   return {
     baseline,
     changes,
     verdicts,
     decisions,
+    ranked: [winner, ...others],
     best: { label: best.log.info.label, values: best.values },
   };
+}
+
+/** Each run with the scores of `cases` only. */
+export function restricted(
+  responses: readonly QualityResponse[],
+  cases: readonly string[],
+): QualityResponse[] {
+  return responses.map((response) => ({
+    ...response,
+    scores: new Map(
+      [...response.scores].map(([measure, scores]) => [
+        measure,
+        new Map([...scores].filter(([id]) => cases.includes(id))),
+      ]),
+    ),
+  }));
 }
 
 const status = (outcome: MeasureOutcome | undefined) =>

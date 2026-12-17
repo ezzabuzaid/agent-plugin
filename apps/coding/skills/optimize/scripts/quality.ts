@@ -7,7 +7,7 @@ import {
 import { defaultRng } from '@zukhruf/random';
 import { Linear, PercentileInterval } from '@zukhruf/statistics';
 
-import type { Declared, Scores } from './sweep-store.ts';
+import type { Declared, Scores, Split } from './sweep-store.ts';
 
 /** The measures a rule names, in its order: its success measures, its guardrails, then its secondaries. */
 export function ruleMeasures(rule: DecisionRule): string[] {
@@ -130,4 +130,61 @@ export function checkedScores(
 export function caseIds(scores: Scores): string[] {
   const [first] = scores.values();
   return [...(first?.keys() ?? [])].toSorted();
+}
+
+/**
+ * The split an experiment exports, `{ test: [case ids] }`, its ids sorted, or
+ * why it is no split: another key, a test list that is empty, holds a
+ * non-string or names a case twice.
+ */
+export function exportedSplit(
+  value: unknown,
+): { readonly split: Split } | { readonly refused: string } {
+  const shape =
+    'split must be { test: [case ids] }, the cases held out of the choice';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { refused: `${shape}, not ${JSON.stringify(value)}.` };
+  }
+  const keys = Object.keys(value);
+  if (keys.join() !== 'test' || !('test' in value)) {
+    return {
+      refused: `${shape}; it has the keys ${keys.join(', ') || 'none'}. Every case it does not name is a dev case.`,
+    };
+  }
+  const { test } = value;
+  if (!Array.isArray(test) || !test.every((id) => typeof id === 'string')) {
+    return { refused: `${shape}: test is not a list of case ids.` };
+  }
+  const sorted = test.toSorted();
+  const [first, ...rest] = sorted;
+  if (first === undefined) {
+    return { refused: `${shape}: test names no case.` };
+  }
+  const twice = sorted.filter((id, at) => id === sorted[at - 1]);
+  if (twice.length > 0) {
+    return {
+      refused: `${shape}: test names ${[...new Set(twice)].join(', ')} twice.`,
+    };
+  }
+  return { split: { test: [first, ...rest] } };
+}
+
+/** The cases of `cases` that `split` does not hold out, sorted. */
+export function devCases(split: Split, cases: readonly string[]): string[] {
+  return cases.filter((id) => !split.test.includes(id)).toSorted();
+}
+
+/** Why `split` cannot split `cases`, or undefined when it can: a test case that is none of them, or no dev case left. */
+export function refusedSplit(
+  split: Split,
+  cases: readonly string[],
+): string | undefined {
+  const unknown = split.test.filter((id) => !cases.includes(id));
+  if (unknown.length > 0) {
+    return `The split holds out ${unknown.join(', ')}, which measure did not score; it scored ${cases.join(', ')}.`;
+  }
+  if (devCases(split, cases).length === 0) {
+    return `The split holds out every case measure scored, so no dev case is left to choose on.`;
+  }
+  return undefined;
 }

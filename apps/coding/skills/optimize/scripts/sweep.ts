@@ -30,7 +30,13 @@ import { open } from '@zukhruf/sqlite-open';
 import { transaction } from '@zukhruf/sqlite-transaction';
 import { mean } from '@zukhruf/statistics';
 
-import { caseIds, checkedScores, refusedDeclaration } from './quality.ts';
+import {
+  caseIds,
+  checkedScores,
+  exportedSplit,
+  refusedDeclaration,
+  refusedSplit,
+} from './quality.ts';
 import {
   type Declared,
   type FactorValues,
@@ -39,6 +45,7 @@ import {
   type QualityResponse,
   type Response,
   type Scores,
+  type Split,
   StaleSweepError,
   canonicalJson,
   declareTables,
@@ -86,6 +93,14 @@ factors, bans and baseline, and:
   measure    (values, signal, { smoke }) => Promise<{ [measure]: { [case id]:
              score } }>: the score of each case, the same cases in every
              configuration; the labels it scores against are the oracle
+  split      { test: [case ids] }: the cases held out of the choice; every
+             other case is a dev case. compare decides on the dev cases, and
+             compare --test scores the test cases once, for the dev winner
+             and the runner-up. A design of three or more configurations
+             needs it: choosing the best of several on the cases you report
+             favours the luckiest one, so sweep refuses it without a split.
+             Two configurations under a rule fixed in advance need none. The
+             database stores it and refuses a later run whose split differs
 
   --design D       screening (default): few runs, balanced per factor, that
                    show which factors matter (a range: its low and high)
@@ -130,10 +145,14 @@ type Experiment = {
   readonly space: SearchSpace<Factors>;
   readonly baseline: Configuration<Factors>;
   readonly measure: Measure;
-} & ({ readonly kind: 'timing' } | (Declared & { readonly kind: 'quality' }));
+} & ({ readonly kind: 'timing' } | Quality);
 
-type Asked = Plan &
-  ({ readonly kind: 'timing' } | (Declared & { readonly kind: 'quality' }));
+type Quality = Declared & {
+  readonly kind: 'quality';
+  readonly split?: Split;
+};
+
+type Asked = Plan & ({ readonly kind: 'timing' } | Quality);
 
 class UsageError extends Error {
   override name = 'UsageError';
@@ -268,7 +287,15 @@ async function loadExperiment(file: string): Promise<Experiment> {
   const module: Record<string, unknown> = await import(
     pathToFileURL(resolve(file)).href
   );
-  const { factors, bans = [], baseline, measure, measures, rule } = module;
+  const {
+    factors,
+    bans = [],
+    baseline,
+    measure,
+    measures,
+    rule,
+    split,
+  } = module;
   if (
     !isFactors(factors) ||
     !isBans(bans) ||
@@ -281,6 +308,11 @@ async function loadExperiment(file: string): Promise<Experiment> {
   }
   const declared = { ...declaredSpace(file, factors, bans, baseline), measure };
   if (measures === undefined && rule === undefined) {
+    if (split !== undefined) {
+      throw new UsageError(
+        `${file}: split holds out cases of a quality experiment; a timing experiment has no cases.`,
+      );
+    }
     return { ...declared, kind: 'timing' };
   }
   if (!isMeasures(measures) || !isDecisionRule(rule)) {
@@ -290,7 +322,13 @@ async function loadExperiment(file: string): Promise<Experiment> {
   }
   const refused = refusedDeclaration({ rule, measures });
   if (refused !== undefined) throw new UsageError(`${file}: ${refused}`);
-  return { ...declared, kind: 'quality', rule, measures };
+  const quality = { ...declared, kind: 'quality', rule, measures } as const;
+  if (split === undefined) return quality;
+  const exported = exportedSplit(split);
+  if ('refused' in exported) {
+    throw new UsageError(`${file}: ${exported.refused}`);
+  }
+  return { ...quality, split: exported.split };
 }
 
 /** The space and the baseline's configuration; a declaration the package refuses is a usage error with its reason. */
@@ -356,6 +394,11 @@ function refusal(db: string, stored: Meta, asked: Asked) {
       if (before !== now) {
         return `${db} holds a sweep decided by the ${part} ${before}, not ${now}: the decision is fixed before any score. Give another --db to sweep with the new ${part}.`;
       }
+    }
+    const held = (split: Split | undefined) =>
+      split === undefined ? 'no split' : `the split ${canonicalJson(split)}`;
+    if (held(stored.split) !== held(asked.split)) {
+      return `${db} holds a sweep with ${held(stored.split)}, not ${held(asked.split)}: the cases held out are fixed before any score. Give another --db to sweep with the new split.`;
     }
   }
   return undefined;
@@ -457,9 +500,19 @@ const means = (scores: Scores) =>
     )
     .join(', ');
 
-/** Each run of a quality sweep scores the cases of the first run, or the sweep refuses it before its commit. */
+/** Refused when `split` holds out a case that is not one of `cases`, or every case. */
+function checkSplit(split: Split | undefined, cases: readonly string[]): void {
+  const refused = split && refusedSplit(split, cases);
+  if (refused !== undefined) throw new RefusedError(refused);
+}
+
+/**
+ * Each run of a quality sweep scores the cases of the first run, and the
+ * split holds out some of them, or the sweep refuses the run before its
+ * commit.
+ */
 function qualityRun(
-  experiment: Experiment & Declared,
+  experiment: Experiment & Quality,
   first: readonly string[] | undefined,
 ): Kind<QualityResponse> {
   let cases = first;
@@ -480,6 +533,7 @@ function qualityRun(
           `measure(${JSON.stringify(values)}) scored the cases ${scored.join(', ')}, not the cases of the first run, ${cases.join(', ')}: every configuration scores the same cases, so each case pairs a variant with the baseline.`,
         );
       }
+      checkSplit(experiment.split, scored);
       return {
         run: run.order,
         configuration: run.configuration.id,
@@ -611,6 +665,15 @@ async function main(): Promise<void> {
       (configuration) => configuration.id !== baseline.id,
     ),
   ];
+  if (
+    experiment.kind === 'quality' &&
+    experiment.split === undefined &&
+    withBaseline.length > 2
+  ) {
+    throw new RefusedError(
+      `--design ${designName(design)} gives ${withBaseline.length} configurations, and ${options.file} exports no split: choosing the best of three or more on the cases you report favours the luckiest one. Export split = { test: [case ids] }, the cases held out of the choice: compare decides on the other (dev) cases, and compare --test scores the test cases once, for the dev winner and the runner-up.`,
+    );
+  }
   using shutdown = new Shutdown();
   if (options.smoke) {
     await smoke(experiment, withBaseline, options, shutdown.signal);
@@ -643,6 +706,7 @@ async function main(): Promise<void> {
           kind: 'quality',
           rule: experiment.rule,
           measures: experiment.measures,
+          ...(experiment.split && { split: experiment.split }),
         };
 
   using database = open(db);

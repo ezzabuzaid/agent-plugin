@@ -9,6 +9,7 @@ import {
   coveringArray,
   declareTables,
   defaultRng,
+  exportedSplit,
   fractional,
   grid,
   insertQualityResponses,
@@ -24,17 +25,18 @@ import {
   readCases,
   readMeta,
   refusedDeclaration,
+  refusedSplit,
   responseSurface,
   runs,
   sample,
   screening,
   writeMeta
-} from "./chunks/chunk-X36UISJC.mjs";
+} from "./chunks/chunk-3VQZQPFB.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-3J3MFH4P.mjs";
+} from "./chunks/chunk-LHMHTEBU.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -1098,6 +1100,14 @@ factors, bans and baseline, and:
   measure    (values, signal, { smoke }) => Promise<{ [measure]: { [case id]:
              score } }>: the score of each case, the same cases in every
              configuration; the labels it scores against are the oracle
+  split      { test: [case ids] }: the cases held out of the choice; every
+             other case is a dev case. compare decides on the dev cases, and
+             compare --test scores the test cases once, for the dev winner
+             and the runner-up. A design of three or more configurations
+             needs it: choosing the best of several on the cases you report
+             favours the luckiest one, so sweep refuses it without a split.
+             Two configurations under a rule fixed in advance need none. The
+             database stores it and refuses a later run whose split differs
 
   --design D       screening (default): few runs, balanced per factor, that
                    show which factors matter (a range: its low and high)
@@ -1222,7 +1232,15 @@ function isMeasure(value2) {
 }
 async function loadExperiment(file) {
   const module = await import(pathToFileURL(resolve(file)).href);
-  const { factors, bans = [], baseline, measure, measures, rule } = module;
+  const {
+    factors,
+    bans = [],
+    baseline,
+    measure,
+    measures,
+    rule,
+    split
+  } = module;
   if (!isFactors(factors) || !isBans(bans) || !isFactorValues(baseline) || !isMeasure(measure)) {
     throw new UsageError(
       `${file} must export factors (an object of factors), optionally bans (a list), baseline (its values) and measure(values, signal, trial).`
@@ -1230,6 +1248,11 @@ async function loadExperiment(file) {
   }
   const declared = { ...declaredSpace(file, factors, bans, baseline), measure };
   if (measures === void 0 && rule === void 0) {
+    if (split !== void 0) {
+      throw new UsageError(
+        `${file}: split holds out cases of a quality experiment; a timing experiment has no cases.`
+      );
+    }
     return { ...declared, kind: "timing" };
   }
   if (!isMeasures(measures) || !isDecisionRule(rule)) {
@@ -1239,7 +1262,13 @@ async function loadExperiment(file) {
   }
   const refused = refusedDeclaration({ rule, measures });
   if (refused !== void 0) throw new UsageError(`${file}: ${refused}`);
-  return { ...declared, kind: "quality", rule, measures };
+  const quality = { ...declared, kind: "quality", rule, measures };
+  if (split === void 0) return quality;
+  const exported = exportedSplit(split);
+  if ("refused" in exported) {
+    throw new UsageError(`${file}: ${exported.refused}`);
+  }
+  return { ...quality, split: exported.split };
 }
 function declaredSpace(file, factors, bans, baseline) {
   try {
@@ -1279,6 +1308,10 @@ function refusal(db, stored3, asked) {
       if (before !== now) {
         return `${db} holds a sweep decided by the ${part} ${before}, not ${now}: the decision is fixed before any score. Give another --db to sweep with the new ${part}.`;
       }
+    }
+    const held = (split) => split === void 0 ? "no split" : `the split ${canonicalJson(split)}`;
+    if (held(stored3.split) !== held(asked.split)) {
+      return `${db} holds a sweep with ${held(stored3.split)}, not ${held(asked.split)}: the cases held out are fixed before any score. Give another --db to sweep with the new split.`;
     }
   }
   return void 0;
@@ -1350,6 +1383,10 @@ var timingRun = (experiment) => ({
 var means = (scores) => [...scores].map(
   ([name, cases]) => `${name} ${Number(mean([...cases.values()]).toPrecision(4))}`
 ).join(", ");
+function checkSplit(split, cases) {
+  const refused = split && refusedSplit(split, cases);
+  if (refused !== void 0) throw new RefusedError(refused);
+}
 function qualityRun(experiment, first) {
   let cases = first;
   return {
@@ -1369,6 +1406,7 @@ function qualityRun(experiment, first) {
           `measure(${JSON.stringify(values)}) scored the cases ${scored.join(", ")}, not the cases of the first run, ${cases.join(", ")}: every configuration scores the same cases, so each case pairs a variant with the baseline.`
         );
       }
+      checkSplit(experiment.split, scored);
       return {
         run: run.order,
         configuration: run.configuration.id,
@@ -1489,6 +1527,11 @@ async function main() {
       (configuration) => configuration.id !== baseline.id
     )
   ];
+  if (experiment.kind === "quality" && experiment.split === void 0 && withBaseline.length > 2) {
+    throw new RefusedError(
+      `--design ${designName(design)} gives ${withBaseline.length} configurations, and ${options.file} exports no split: choosing the best of three or more on the cases you report favours the luckiest one. Export split = { test: [case ids] }, the cases held out of the choice: compare decides on the other (dev) cases, and compare --test scores the test cases once, for the dev winner and the runner-up.`
+    );
+  }
   using shutdown = new Shutdown();
   if (options.smoke) {
     await smoke(experiment, withBaseline, options, shutdown.signal);
@@ -1516,7 +1559,8 @@ async function main() {
     ...plan,
     kind: "quality",
     rule: experiment.rule,
-    measures: experiment.measures
+    measures: experiment.measures,
+    ...experiment.split && { split: experiment.split }
   };
   using database = open(db);
   SqliteCheckpointStore.declaration.apply(database, { rows: "keep" });

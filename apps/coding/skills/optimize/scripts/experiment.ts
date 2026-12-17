@@ -7,7 +7,8 @@
  * experiment exports `factors`, optional `bans`, `baseline` and a `measure`
  * that gives one response and the output it computed. A quality experiment
  * also exports `measures` and the decision `rule`, and its `measure` gives a
- * score of each case for each measure.
+ * score of each case for each measure; it exports a `split` when it chooses
+ * among three or more configurations.
  */
 import type { DecisionRule, Score } from '@zukhruf/evals';
 import type { Ban, Factors, Values } from '@zukhruf/search-space';
@@ -42,6 +43,7 @@ export type TimingExperiment<F extends Factors> = {
   readonly measure: Measure<F>;
   readonly measures?: never;
   readonly rule?: never;
+  readonly split?: never;
 };
 
 /** Each measure of a quality experiment with its direction, as @zukhruf/evals reads a score. */
@@ -66,6 +68,18 @@ export type QualityMeasure<F extends Factors, M extends string> = (
 ) => Promise<CaseScores<M>>;
 
 /**
+ * The cases a quality experiment holds out of the choice, fixed before any
+ * score: compare decides on every other case (dev), and `compare --test`
+ * scores these once, for the dev winner and the runner-up. Choosing the best
+ * of three or more configurations on the cases you report favours the
+ * luckiest one, so the sweep refuses such a design without a split; two
+ * configurations under a rule fixed in advance need none.
+ */
+export type Split<C extends string = string> = {
+  readonly test: readonly [C, ...C[]];
+};
+
+/**
  * The module shape of a quality experiment. The labels its measure scores
  * against are its oracle. `rule` is fixed before any score: the sweep stores
  * it and refuses a later run whose rule or measures differ.
@@ -77,6 +91,7 @@ export type QualityExperiment<F extends Factors, M extends string> = {
   readonly measures: Measures<M>;
   readonly rule: DecisionRule<M>;
   readonly measure: QualityMeasure<F, M>;
+  readonly split?: Split;
 };
 
 export type Experiment<F extends Factors, M extends string = string> =

@@ -6,7 +6,7 @@ import {
   Linear,
   PairedPermutation,
   PercentileInterval
-} from "./chunk-3J3MFH4P.mjs";
+} from "./chunk-LHMHTEBU.mjs";
 import {
   H,
   et
@@ -2857,6 +2857,47 @@ function caseIds(scores) {
   const [first] = scores.values();
   return [...first?.keys() ?? []].toSorted();
 }
+function exportedSplit(value) {
+  const shape = "split must be { test: [case ids] }, the cases held out of the choice";
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { refused: `${shape}, not ${JSON.stringify(value)}.` };
+  }
+  const keys = Object.keys(value);
+  if (keys.join() !== "test" || !("test" in value)) {
+    return {
+      refused: `${shape}; it has the keys ${keys.join(", ") || "none"}. Every case it does not name is a dev case.`
+    };
+  }
+  const { test } = value;
+  if (!Array.isArray(test) || !test.every((id) => typeof id === "string")) {
+    return { refused: `${shape}: test is not a list of case ids.` };
+  }
+  const sorted = test.toSorted();
+  const [first, ...rest] = sorted;
+  if (first === void 0) {
+    return { refused: `${shape}: test names no case.` };
+  }
+  const twice = sorted.filter((id, at) => id === sorted[at - 1]);
+  if (twice.length > 0) {
+    return {
+      refused: `${shape}: test names ${[...new Set(twice)].join(", ")} twice.`
+    };
+  }
+  return { split: { test: [first, ...rest] } };
+}
+function devCases(split2, cases) {
+  return cases.filter((id) => !split2.test.includes(id)).toSorted();
+}
+function refusedSplit(split2, cases) {
+  const unknown = split2.test.filter((id) => !cases.includes(id));
+  if (unknown.length > 0) {
+    return `The split holds out ${unknown.join(", ")}, which measure did not score; it scored ${cases.join(", ")}.`;
+  }
+  if (devCases(split2, cases).length === 0) {
+    return `The split holds out every case measure scored, so no dev case is left to choose on.`;
+  }
+  return void 0;
+}
 
 // node_modules/canonicalize/lib/canonicalize.js
 function serializeString(value) {
@@ -3020,6 +3061,7 @@ function declareTables(database) {
       oracle TEXT CHECK ((kind = 'timing') = (oracle IS NOT NULL)),
       rule TEXT CHECK ((kind = 'quality') = (rule IS NOT NULL)),
       measures TEXT CHECK ((kind = 'quality') = (measures IS NOT NULL)),
+      split TEXT CHECK (kind = 'quality' OR split IS NULL),
       runs INTEGER NOT NULL,
       fingerprint TEXT NOT NULL
     ) STRICT;
@@ -3046,6 +3088,11 @@ function declareTables(database) {
       case_id TEXT NOT NULL,
       value REAL NOT NULL,
       PRIMARY KEY (run, measure, case_id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS test_read (
+      once INTEGER NOT NULL UNIQUE CHECK (once = 1),
+      at TEXT NOT NULL,
+      configurations TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS smoke (
       smoke TEXT NOT NULL,
@@ -3103,6 +3150,13 @@ function isMeasures(value) {
 function isDecisionRule(value) {
   return isObject(value) && Array.isArray(value["success"]) && Array.isArray(value["guardrails"]) && Array.isArray(value["secondaries"]);
 }
+function isSplit(value) {
+  if (!isObject(value) || Object.keys(value).join() !== "test") return false;
+  const test = value["test"];
+  return Array.isArray(test) && test.length > 0 && test.every(
+    (id, at) => typeof id === "string" && (at === 0 || String(test[at - 1]) < id)
+  );
+}
 function json(row, column, is) {
   const parsed = JSON.parse(text(row, column));
   if (!is(parsed)) {
@@ -3118,7 +3172,7 @@ var StaleSweepError = class extends Error {
 function selectMeta(database, db) {
   try {
     return database.prepare(
-      "SELECT kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint FROM meta WHERE id = 1"
+      "SELECT kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, split, runs, fingerprint FROM meta WHERE id = 1"
     ).get();
   } catch (error) {
     if (Error.isError(error) && "errcode" in error && error.errcode === 1 && error.message.startsWith("no such column:")) {
@@ -3150,12 +3204,13 @@ function readMeta(database, db) {
       return { ...plan, kind, oracle: text(row, "oracle") };
     }
     case "quality": {
-      return {
+      const declared = {
         ...plan,
         kind,
         rule: json(row, "rule", isDecisionRule),
         measures: json(row, "measures", isMeasures)
       };
+      return row["split"] === null ? declared : { ...declared, split: json(row, "split", isSplit) };
     }
     default: {
       throw new TypeError(`The column kind holds ${kind}.`);
@@ -3171,7 +3226,7 @@ function canonicalJson(value) {
 }
 function writeMeta(database, meta) {
   database.prepare(
-    "INSERT INTO meta (id, kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO meta (id, kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, split, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).run(
     meta.kind,
     JSON.stringify(meta.factors),
@@ -3184,6 +3239,7 @@ function writeMeta(database, meta) {
     meta.kind === "timing" ? meta.oracle : null,
     meta.kind === "quality" ? canonicalJson(meta.rule) : null,
     meta.kind === "quality" ? canonicalJson(meta.measures) : null,
+    meta.kind === "quality" && meta.split !== void 0 ? canonicalJson(meta.split) : null,
     meta.runs,
     meta.fingerprint
   );
@@ -3259,6 +3315,19 @@ function readCases(database) {
   ).all();
   return rows2.length === 0 ? void 0 : rows2.map((row) => text(row, "case_id"));
 }
+var isLabels = (value) => Array.isArray(value) && value.every((one) => typeof one === "string");
+function readTestRead(database) {
+  const row = database.prepare("SELECT at, configurations FROM test_read").get();
+  return row === void 0 ? void 0 : {
+    at: text(row, "at"),
+    configurations: json(row, "configurations", isLabels)
+  };
+}
+function insertTestRead(database, read) {
+  database.prepare(
+    "INSERT INTO test_read (once, at, configurations) VALUES (1, ?, ?)"
+  ).run(read.at, JSON.stringify(read.configurations));
+}
 function insertSmoke(database, smoke, smoked) {
   const insert = database.prepare(
     "INSERT INTO smoke (smoke, configuration, configuration_values, measured) VALUES (?, ?, ?, ?)"
@@ -3310,6 +3379,9 @@ export {
   refusedDeclaration,
   checkedScores,
   caseIds,
+  exportedSplit,
+  devCases,
+  refusedSplit,
   declareTables,
   isFactorValues,
   isFactors,
@@ -3325,6 +3397,8 @@ export {
   insertQualityResponses,
   readQualityResponses,
   readCases,
+  readTestRead,
+  insertTestRead,
   insertSmoke,
   label2 as label
 };

@@ -1,7 +1,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   atomicWrite
-} from "./chunks/chunk-BTT4PTVA.mjs";
+} from "./chunks/chunk-PWNZFKWE.mjs";
 import {
   Heatmap,
   ManyToOneVerdicts,
@@ -16,8 +16,11 @@ import {
   StaleSweepError,
   Table,
   branches,
+  caseIds,
   count,
   defaultRng,
+  devCases,
+  insertTestRead,
   label,
   pairTests,
   pairedComparison,
@@ -25,10 +28,11 @@ import {
   readMeta,
   readQualityResponses,
   readResponses,
+  readTestRead,
   ruleMeasures,
   signed,
   simultaneousNotation
-} from "./chunks/chunk-X36UISJC.mjs";
+} from "./chunks/chunk-3VQZQPFB.mjs";
 import {
   Holm,
   IidBootstrap,
@@ -38,9 +42,11 @@ import {
   PairedPermutation,
   PercentileInterval,
   RankDeficientError,
+  SQLITE_CONSTRAINT_UNIQUE,
   mean,
-  open
-} from "./chunks/chunk-3J3MFH4P.mjs";
+  open,
+  sqliteResultCode
+} from "./chunks/chunk-LHMHTEBU.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -72,8 +78,8 @@ function fitBranch(slots, runs, level) {
   const coded = slots.flatMap((slot2) => {
     if (slot2.kind === "fixed" || slot2.kind === "levels" && slot2.values.length === 1)
       return [];
-    const held = new Set(runs.map(({ values: values2 }) => values2.get(slot2.name)));
-    const values = slot2.kind === "levels" ? slot2.values.filter((value3) => held.has(value3)) : [...held].filter((value3) => typeof value3 === "number").sort((a, b) => a - b);
+    const held2 = new Set(runs.map(({ values: values2 }) => values2.get(slot2.name)));
+    const values = slot2.kind === "levels" ? slot2.values.filter((value3) => held2.has(value3)) : [...held2].filter((value3) => typeof value3 === "number").sort((a, b) => a - b);
     return [{ name: slot2.name, values }];
   });
   const constant = coded.filter(({ values }) => values.length < 2);
@@ -421,9 +427,9 @@ function domain(values) {
       { low: fromHigh - 4 * step, high: fromHigh }
     ].filter((end) => end.low <= low && end.high >= high);
     const inside = ends.find((end) => end.low >= 0 && end.high <= 1);
-    const chosen = unit && inside !== void 0 ? inside : ends[0];
-    if (chosen !== void 0)
-      return chosen;
+    const chosen2 = unit && inside !== void 0 ? inside : ends[0];
+    if (chosen2 !== void 0)
+      return chosen2;
   }
   return { low, high };
 }
@@ -1460,12 +1466,12 @@ function encode(tokens, start) {
     token.value = value3 + reference;
   }
 }
-function improve(items, chosen, mistake, before, after) {
+function improve(items, chosen2, mistake, before, after) {
   for (const attention3 of mistake.attention) {
-    const current = chosen.get(attention3) || attention3.sequences[0];
+    const current = chosen2.get(attention3) || attention3.sequences[0];
     for (const sequence of attention3.sequences) {
       if (sequence === current) continue;
-      const trial = new Map(chosen);
+      const trial = new Map(chosen2);
       trial.set(attention3, sequence);
       const tokens = render(items, trial, before, after);
       const next = check(tokens, before, after);
@@ -1642,19 +1648,19 @@ function attentionItem(node2, attention3, state, tracker) {
   tracker.move(sequence);
   return { children, sequences };
 }
-function fix(items, chosen, before, after) {
-  let tokens = render(items, chosen, before, after);
+function fix(items, chosen2, before, after) {
+  let tokens = render(items, chosen2, before, after);
   let mistake = check(tokens, before, after);
   while (mistake) {
-    const next = improve(items, chosen, mistake, before, after);
+    const next = improve(items, chosen2, mistake, before, after);
     if (!next) return;
-    chosen = next.chosen;
+    chosen2 = next.chosen;
     tokens = next.tokens;
     mistake = next.mistake;
   }
   return tokens;
 }
-function guess(items, chosen, before, after) {
+function guess(items, chosen2, before, after) {
   let previous = before;
   let index = -1;
   while (++index < items.length) {
@@ -1668,12 +1674,12 @@ function guess(items, chosen, before, after) {
       const marker = value3.charAt(0);
       return marker !== previous.charAt(0) && marker !== next.charAt(0) || items.length === 1 && builtins.has(marker) && value3.length > before.length;
     }) || item.sequences[0];
-    if (sequence !== item.sequences[0]) chosen.set(item, sequence);
-    guess(item.children, chosen, sequence, sequence);
+    if (sequence !== item.sequences[0]) chosen2.set(item, sequence);
+    guess(item.children, chosen2, sequence, sequence);
     previous = sequence;
   }
 }
-function render(items, chosen, before, after) {
+function render(items, chosen2, before, after) {
   const tokens = [];
   let encodeAfter;
   let previous = lastCharacter(before);
@@ -1690,14 +1696,14 @@ function render(items, chosen, before, after) {
       if (token.value) previous = lastCharacter(token.value);
       continue;
     }
-    const sequence = chosen.get(item) || item.sequences[0];
+    const sequence = chosen2.get(item) || item.sequences[0];
     const marker = sequence.charAt(0);
     const next = items[index + 1];
     const outsideBefore = previous;
     let outsideAfter = firstCharacter(
-      next === void 0 ? after : typeof next === "string" ? next : chosen.get(next) || next.sequences[0]
+      next === void 0 ? after : typeof next === "string" ? next : chosen2.get(next) || next.sequences[0]
     );
-    const inside = render(item.children, chosen, sequence, sequence);
+    const inside = render(item.children, chosen2, sequence, sequence);
     let end = inside.length;
     while (end && inside[end - 1].value === "\\\n") end--;
     const breaks = inside.splice(end);
@@ -5468,8 +5474,8 @@ var ledOf = ({ primary, family }, { baseline, change }) => {
     return `No difference beyond chance on ${name}${corrected(family)} (${differenceIn(primary)})`;
   return `${change} is ${primary.result} than ${baseline} beyond chance on ${name}${corrected(family)}: ${differenceIn(primary)}`;
 };
-var claimOf = (verdicts, labels) => {
-  const led = ledOf(verdicts, labels);
+var claimOf = (verdicts, labels2) => {
+  const led = ledOf(verdicts, labels2);
   const { secondaries } = verdicts;
   if (secondaries.length === 0)
     return led;
@@ -5723,6 +5729,7 @@ function configuration(meta, runs) {
     samples(runs)
   );
   return {
+    id: first.configuration,
     values: first.values,
     runs: runs.length,
     log,
@@ -5733,9 +5740,9 @@ var mean2 = ({ identified }, measure2) => identified.experiment.total(measure2).
 function compareQuality(db, meta, responses, seed) {
   const configurations = [
     ...Map.groupBy(responses, (response) => response.configuration)
-  ].flatMap(([id, runs]) => {
+  ].flatMap(([, runs]) => {
     const [first, ...rest] = runs;
-    return first === void 0 ? [] : [{ id, ...configuration(meta, [first, ...rest]) }];
+    return first === void 0 ? [] : [configuration(meta, [first, ...rest])];
   });
   const baseline = configurations.find(({ id }) => id === meta.baseline);
   if (baseline === void 0) {
@@ -5790,13 +5797,27 @@ function compareQuality(db, meta, responses, seed) {
     (a, b) => value3(b) > value3(a) ? b : a,
     baseline
   );
+  const ships = (at) => decisions[at]?.decision === "ship" ? 1 : 0;
+  const [winner = head, ...others] = changes.map((change, at) => ({ change, ships: ships(at), value: value3(change) })).toSorted((a, b) => b.ships - a.ships || b.value - a.value).map(({ change }) => change);
   return {
     baseline,
     changes,
     verdicts,
     decisions,
+    ranked: [winner, ...others],
     best: { label: best.log.info.label, values: best.values }
   };
+}
+function restricted(responses, cases) {
+  return responses.map((response) => ({
+    ...response,
+    scores: new Map(
+      [...response.scores].map(([measure2, scores2]) => [
+        measure2,
+        new Map([...scores2].filter(([id]) => cases.includes(id)))
+      ])
+    )
+  }));
 }
 var status = (outcome) => outcome === void 0 || outcome.status === "untested" ? "untested" : `${signed2(outcome.difference)} ${outcome.status}`;
 function decisionsMarkdown({ baseline, changes, decisions }, meta) {
@@ -5935,7 +5956,7 @@ function edgeLine(edge) {
 }
 
 // scripts/compare.ts
-var usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json] [--report PATH]
+var usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json] [--report PATH] [--test]
 
 A timing sweep: compares each variant with its baseline, pairing them by replicate:
 median and 95% bootstrap CI (2000 resamples), ratio of medians to the
@@ -5975,6 +5996,15 @@ better | worse | inconclusive | untested. Both use 10000 paired bootstrap
 and permutation resamples. compare also writes a report page of each
 variant's verdicts and each case's scores as PATH.html and PATH.md.
 
+A quality sweep whose experiment exports a split decides on its dev cases
+only (every case the split does not hold out): the tables, the edge and the
+report page. It names the dev winner and the runner-up: the variants that
+ship before those that do not, then by the mean of the rule's first measure
+in its direction. compare --test then scores the test cases once, for the
+dev winner and the runner-up against the baseline, under the same rule, and
+records in the db that the test split was read: a second --test is refused,
+as the next decision needs fresh cases.
+
 Both kinds flag an edge: when the best configuration (timing: the best
 median that is not a WRONG ANSWER; quality: the best mean of the rule's
 first measure) holds the smallest or largest value of a numeric factor that
@@ -5988,6 +6018,9 @@ ran in this sweep, compare names the factor and the next value to try.
                        verdicts), main effects and edges as JSON
   --report PATH        quality: the report page, PATH.html and PATH.md
                        (default: <db name>-report beside the db)
+  --test               quality with a split: score the test cases once, for
+                       the dev winner and the runner-up; once the sweep has
+                       finished
   -h, --help           print this help`;
 var alpha = 0.05;
 var plain2 = ({ low, high }) => ({ low, high });
@@ -6007,7 +6040,12 @@ function read(db) {
   if (meta === void 0) {
     throw new RefusedError(`${db} holds no sweep yet.`);
   }
-  return meta.kind === "timing" ? { kind: "timing", meta, responses: readResponses(database) } : { kind: "quality", meta, responses: readQualityResponses(database) };
+  return meta.kind === "timing" ? { kind: "timing", meta, responses: readResponses(database) } : {
+    kind: "quality",
+    meta,
+    responses: readQualityResponses(database),
+    testRead: readTestRead(database)
+  };
 }
 function compare(db, { meta, responses }, seed, higherIsBetter) {
   const byConfiguration = Map.groupBy(
@@ -6266,10 +6304,38 @@ ${edgeLine(edge)}`);
     );
   }
 }
-async function quality(db, { meta, responses }, seed, json, report) {
-  const compared = compareQuality(db, meta, responses, seed);
+var sweptCases = (responses) => responses[0] === void 0 ? [] : caseIds(responses[0].scores);
+var chosen = ({ ranked }) => ranked.slice(0, 2);
+var labels = (comparison) => chosen(comparison).map(({ log }) => log.info.label);
+function chosenJson(comparison) {
+  const [winner, runnerUp] = labels(comparison);
+  return { winner, ...runnerUp !== void 0 && { runnerUp } };
+}
+var held = (split, responses) => ({
+  split,
+  dev: devCases(split, sweptCases(responses))
+});
+function splitNotes(comparison, { split, dev }, testRead) {
+  const [winner, runnerUp] = labels(comparison);
+  const named = runnerUp === void 0 ? `${winner}` : `${winner} and ${runnerUp}`;
+  return [
+    `dev: decided on ${dev.length} dev cases; ${split.test.length} test cases are held out. dev winner: ${winner}${runnerUp === void 0 ? "" : `; runner-up: ${runnerUp}`}.`,
+    testRead === void 0 ? `next: compare --test scores the ${split.test.length} test cases once, for ${named}.` : `test: the test split was read at ${testRead.at} for ${testRead.configurations.join(" and ")}; it is spent: the next decision needs fresh cases.`
+  ];
+}
+async function quality(db, { meta, responses, testRead }, seed, json, report) {
+  const cases = meta.split && held(meta.split, responses);
+  const compared = compareQuality(
+    db,
+    meta,
+    cases === void 0 ? responses : restricted(responses, cases.dev),
+    seed
+  );
   const edged = edges(meta.factors, ranValues(responses), compared.best);
-  const notes = unfinished(db, responses.length, meta.runs);
+  const notes = [
+    ...unfinished(db, responses.length, meta.runs),
+    ...cases === void 0 ? [] : splitNotes(compared, cases, testRead)
+  ];
   const page = reportPage(db, compared, meta);
   const html2 = `${report}.html`;
   const markdownPage = `${report}.md`;
@@ -6285,6 +6351,11 @@ ${edgeLine(edge)}`);
   console.log(`
 report: ${html2} and ${markdownPage}`);
   if (json !== void 0) {
+    const splitJson = cases && {
+      split: { dev: cases.dev, test: cases.split.test },
+      chosen: chosenJson(compared),
+      ...testRead && { testRead }
+    };
     await atomicWrite(
       json,
       `${JSON.stringify(
@@ -6294,11 +6365,83 @@ report: ${html2} and ${markdownPage}`);
           design: meta.design,
           rule: meta.rule,
           measures: meta.measures,
+          ...splitJson,
           decisions: compared.decisions,
           verdicts: compared.verdicts,
           notes,
           edges: edged,
           report: { html: html2, markdown: markdownPage }
+        },
+        null,
+        2
+      )}
+`,
+      { clock: globalThis }
+    );
+  }
+}
+function spend(db, read2) {
+  using database = open(db);
+  try {
+    insertTestRead(database, read2);
+  } catch (error) {
+    if (sqliteResultCode(error)?.extendedCode !== SQLITE_CONSTRAINT_UNIQUE) {
+      throw error;
+    }
+    const spent = readTestRead(database);
+    throw new RefusedError(
+      `The test split is spent${spent === void 0 ? "" : `: it was read at ${spent.at} for ${spent.configurations.join(" and ")}`}; the next decision needs fresh cases.`
+    );
+  }
+}
+async function qualityTest(db, { meta, responses }, split, seed, json) {
+  if (responses.length < meta.runs) {
+    throw new RefusedError(
+      `${responses.length} of ${meta.runs} runs are in ${db}: the sweep has not finished, and the test split is read once. Finish the sweep, then run --test.`
+    );
+  }
+  const { dev } = held(split, responses);
+  const decided = compareQuality(db, meta, restricted(responses, dev), seed);
+  const scored = /* @__PURE__ */ new Set([
+    meta.baseline,
+    ...chosen(decided).map(({ id }) => id)
+  ]);
+  const tested = compareQuality(
+    db,
+    meta,
+    restricted(
+      responses.filter(({ configuration: configuration2 }) => scored.has(configuration2)),
+      split.test
+    ),
+    seed
+  );
+  const read2 = {
+    at: (/* @__PURE__ */ new Date()).toISOString(),
+    configurations: labels(decided)
+  };
+  spend(db, read2);
+  console.log(decisionsMarkdown(tested, meta));
+  console.log(`
+${verdictsMarkdown(tested)}`);
+  console.log(
+    `
+test: ${split.test.length} test cases, read once at ${read2.at} for ${read2.configurations.join(" and ")}; the test split is now spent: the next decision needs fresh cases.`
+  );
+  if (json !== void 0) {
+    await atomicWrite(
+      json,
+      `${JSON.stringify(
+        {
+          db,
+          kind: "quality",
+          design: meta.design,
+          rule: meta.rule,
+          measures: meta.measures,
+          split: { dev, test: split.test },
+          chosen: chosenJson(decided),
+          testRead: read2,
+          decisions: tested.decisions,
+          verdicts: tested.verdicts
         },
         null,
         2
@@ -6322,6 +6465,7 @@ async function main() {
       "higher-is-better": { type: "boolean", default: false },
       json: { type: "string" },
       report: { type: "string" },
+      test: { type: "boolean", default: false },
       help: { type: "boolean", short: "h" }
     }
   });
@@ -6343,6 +6487,11 @@ async function main() {
         `--report writes the page of a quality sweep; ${db} holds a timing sweep.`
       );
     }
+    if (options.test) {
+      misuse(
+        `--test scores the test split of a quality sweep; ${db} holds a timing sweep.`
+      );
+    }
     await timing(db, sweep, seed, options["higher-is-better"], options.json);
     return;
   }
@@ -6350,6 +6499,21 @@ async function main() {
     misuse(
       `--higher-is-better is of a timing sweep; ${db} holds a quality sweep, which reads each measure's direction from the measures it stored.`
     );
+  }
+  if (options.test) {
+    const { split } = sweep.meta;
+    if (split === void 0) {
+      misuse(
+        `--test scores the test split, and ${db} holds a sweep whose experiment exports no split.`
+      );
+    }
+    if (options.report !== void 0) {
+      misuse(
+        "--report writes the page of the dev cases; --test prints the decisions on the test cases."
+      );
+    }
+    await qualityTest(db, sweep, split, seed, options.json);
+    return;
   }
   await quality(
     db,

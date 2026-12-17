@@ -9,6 +9,7 @@ import type {
   Factors,
   Measures,
   QualityMeasure,
+  Split,
 } from '../scripts/experiment.ts';
 
 // Each level names its source: why it is worth a run.
@@ -61,7 +62,15 @@ const cases = [
   { id: 'paired', query: 'paired', relevant: [2] },
   { id: 'test-runner', query: 'node', relevant: [0, 3] },
   { id: 'sqlite', query: 'sqlite', relevant: [1] },
-];
+] as const;
+
+// The cases held out of the choice, picked before any score: compare decides
+// on the others (dev), and `compare --test` scores these once, for the dev
+// winner and the runner-up; then they are spent. A design of three or more
+// configurations needs a split; two under a rule fixed in advance need none.
+export const split: Split<(typeof cases)[number]['id']> = {
+  test: ['sqlite'],
+};
 
 // Runs the system once with these values and scores each case:
 // { [measure]: { [case id]: score } }, the same cases in every configuration.

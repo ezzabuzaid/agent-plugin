@@ -10,7 +10,12 @@ import {
   SearchSpaceError,
 } from '@zukhruf/search-space';
 import { type Estimate, mainEffects } from '@zukhruf/search-space/analysis';
-import { MissingError, open } from '@zukhruf/sqlite-open';
+import {
+  MissingError,
+  SQLITE_CONSTRAINT_UNIQUE,
+  open,
+  sqliteResultCode,
+} from '@zukhruf/sqlite-open';
 import {
   type ConfidenceInterval,
   Holm,
@@ -22,26 +27,33 @@ import {
 } from '@zukhruf/statistics';
 
 import {
+  type QualityComparison,
   compareQuality,
   decisionsMarkdown,
   reportPage,
+  restricted,
   verdictsMarkdown,
 } from './compare-quality.ts';
 import { type Edge, edgeLine, edges } from './edge.ts';
 import { RefusedError, number, probability, range } from './format.ts';
+import { caseIds, devCases } from './quality.ts';
 import {
   type QualityMeta,
   type QualityResponse,
   type Response,
+  type Split,
   StaleSweepError,
+  type TestRead,
   type TimingMeta,
+  insertTestRead,
   label,
   readMeta,
   readQualityResponses,
   readResponses,
+  readTestRead,
 } from './sweep-store.ts';
 
-const usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json] [--report PATH]
+const usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json] [--report PATH] [--test]
 
 A timing sweep: compares each variant with its baseline, pairing them by replicate:
 median and 95% bootstrap CI (2000 resamples), ratio of medians to the
@@ -81,6 +93,15 @@ better | worse | inconclusive | untested. Both use 10000 paired bootstrap
 and permutation resamples. compare also writes a report page of each
 variant's verdicts and each case's scores as PATH.html and PATH.md.
 
+A quality sweep whose experiment exports a split decides on its dev cases
+only (every case the split does not hold out): the tables, the edge and the
+report page. It names the dev winner and the runner-up: the variants that
+ship before those that do not, then by the mean of the rule's first measure
+in its direction. compare --test then scores the test cases once, for the
+dev winner and the runner-up against the baseline, under the same rule, and
+records in the db that the test split was read: a second --test is refused,
+as the next decision needs fresh cases.
+
 Both kinds flag an edge: when the best configuration (timing: the best
 median that is not a WRONG ANSWER; quality: the best mean of the rule's
 first measure) holds the smallest or largest value of a numeric factor that
@@ -94,6 +115,9 @@ ran in this sweep, compare names the factor and the next value to try.
                        verdicts), main effects and edges as JSON
   --report PATH        quality: the report page, PATH.html and PATH.md
                        (default: <db name>-report beside the db)
+  --test               quality with a split: score the test cases once, for
+                       the dev winner and the runner-up; once the sweep has
+                       finished
   -h, --help           print this help`;
 
 const alpha = 0.05;
@@ -157,13 +181,14 @@ type Sweep = {
   readonly responses: readonly Response[];
 };
 
-type Read =
-  | (Sweep & { readonly kind: 'timing' })
-  | {
-      readonly kind: 'quality';
-      readonly meta: QualityMeta;
-      readonly responses: readonly QualityResponse[];
-    };
+type QualityRead = {
+  readonly kind: 'quality';
+  readonly meta: QualityMeta;
+  readonly responses: readonly QualityResponse[];
+  readonly testRead: TestRead | undefined;
+};
+
+type Read = (Sweep & { readonly kind: 'timing' }) | QualityRead;
 
 type Effects =
   | { readonly kind: 'not screened' }
@@ -191,7 +216,12 @@ function read(db: string): Read {
   }
   return meta.kind === 'timing'
     ? { kind: 'timing', meta, responses: readResponses(database) }
-    : { kind: 'quality', meta, responses: readQualityResponses(database) };
+    : {
+        kind: 'quality',
+        meta,
+        responses: readQualityResponses(database),
+        testRead: readTestRead(database),
+      };
 }
 
 function compare(
@@ -520,16 +550,64 @@ async function timing(
   }
 }
 
+/** The case ids of the sweep's first run, sorted. */
+const sweptCases = (responses: readonly QualityResponse[]) =>
+  responses[0] === undefined ? [] : caseIds(responses[0].scores);
+
+/** The dev winner and the runner-up, when there is one. */
+const chosen = ({ ranked }: QualityComparison) => ranked.slice(0, 2);
+
+const labels = (comparison: QualityComparison) =>
+  chosen(comparison).map(({ log }) => log.info.label);
+
+function chosenJson(comparison: QualityComparison) {
+  const [winner, runnerUp] = labels(comparison);
+  return { winner, ...(runnerUp !== undefined && { runnerUp }) };
+}
+
+/** A split and the dev cases it leaves of the sweep's cases. */
+type Held = { readonly split: Split; readonly dev: readonly string[] };
+
+const held = (split: Split, responses: readonly QualityResponse[]): Held => ({
+  split,
+  dev: devCases(split, sweptCases(responses)),
+});
+
+function splitNotes(
+  comparison: QualityComparison,
+  { split, dev }: Held,
+  testRead: TestRead | undefined,
+): string[] {
+  const [winner, runnerUp] = labels(comparison);
+  const named =
+    runnerUp === undefined ? `${winner}` : `${winner} and ${runnerUp}`;
+  return [
+    `dev: decided on ${dev.length} dev cases; ${split.test.length} test cases are held out. dev winner: ${winner}${runnerUp === undefined ? '' : `; runner-up: ${runnerUp}`}.`,
+    testRead === undefined
+      ? `next: compare --test scores the ${split.test.length} test cases once, for ${named}.`
+      : `test: the test split was read at ${testRead.at} for ${testRead.configurations.join(' and ')}; it is spent: the next decision needs fresh cases.`,
+  ];
+}
+
 async function quality(
   db: string,
-  { meta, responses }: Extract<Read, { readonly kind: 'quality' }>,
+  { meta, responses, testRead }: QualityRead,
   seed: number,
   json: string | undefined,
   report: string,
 ): Promise<void> {
-  const compared = compareQuality(db, meta, responses, seed);
+  const cases = meta.split && held(meta.split, responses);
+  const compared = compareQuality(
+    db,
+    meta,
+    cases === undefined ? responses : restricted(responses, cases.dev),
+    seed,
+  );
   const edged = edges(meta.factors, ranValues(responses), compared.best);
-  const notes = unfinished(db, responses.length, meta.runs);
+  const notes = [
+    ...unfinished(db, responses.length, meta.runs),
+    ...(cases === undefined ? [] : splitNotes(compared, cases, testRead)),
+  ];
   const page = reportPage(db, compared, meta);
   const html = `${report}.html`;
   const markdownPage = `${report}.md`;
@@ -541,6 +619,11 @@ async function quality(
   for (const edge of edged) console.log(`\n${edgeLine(edge)}`);
   console.log(`\nreport: ${html} and ${markdownPage}`);
   if (json !== undefined) {
+    const splitJson = cases && {
+      split: { dev: cases.dev, test: cases.split.test },
+      chosen: chosenJson(compared),
+      ...(testRead && { testRead }),
+    };
     await atomicWrite(
       json,
       `${JSON.stringify(
@@ -550,11 +633,93 @@ async function quality(
           design: meta.design,
           rule: meta.rule,
           measures: meta.measures,
+          ...splitJson,
           decisions: compared.decisions,
           verdicts: compared.verdicts,
           notes,
           edges: edged,
           report: { html, markdown: markdownPage },
+        },
+        null,
+        2,
+      )}\n`,
+      { clock: globalThis },
+    );
+  }
+}
+
+/** Records the test split's one reading, or refuses a second. */
+function spend(db: string, read: TestRead): void {
+  using database = open(db);
+  try {
+    insertTestRead(database, read);
+  } catch (error) {
+    if (sqliteResultCode(error)?.extendedCode !== SQLITE_CONSTRAINT_UNIQUE) {
+      throw error;
+    }
+    const spent = readTestRead(database);
+    throw new RefusedError(
+      `The test split is spent${spent === undefined ? '' : `: it was read at ${spent.at} for ${spent.configurations.join(' and ')}`}; the next decision needs fresh cases.`,
+    );
+  }
+}
+
+/**
+ * Scores the test cases once, for the dev winner and the runner-up against
+ * the baseline, under the stored rule, and records the reading in the db.
+ */
+async function qualityTest(
+  db: string,
+  { meta, responses }: QualityRead,
+  split: Split,
+  seed: number,
+  json: string | undefined,
+): Promise<void> {
+  if (responses.length < meta.runs) {
+    throw new RefusedError(
+      `${responses.length} of ${meta.runs} runs are in ${db}: the sweep has not finished, and the test split is read once. Finish the sweep, then run --test.`,
+    );
+  }
+  const { dev } = held(split, responses);
+  const decided = compareQuality(db, meta, restricted(responses, dev), seed);
+  const scored = new Set([
+    meta.baseline,
+    ...chosen(decided).map(({ id }) => id),
+  ]);
+  const tested = compareQuality(
+    db,
+    meta,
+    restricted(
+      responses.filter(({ configuration }) => scored.has(configuration)),
+      split.test,
+    ),
+    seed,
+  );
+  const read: TestRead = {
+    at: new Date().toISOString(),
+    configurations: labels(decided),
+  };
+  spend(db, read);
+  console.log(decisionsMarkdown(tested, meta));
+  console.log(`\n${verdictsMarkdown(tested)}`);
+  console.log(
+    `\ntest: ${split.test.length} test cases, read once at ${read.at} for ${read.configurations.join(' and ')}; the test split is now spent: the next decision needs fresh cases.`,
+  );
+  if (json !== undefined) {
+    await atomicWrite(
+      json,
+      `${JSON.stringify(
+        {
+          db,
+          kind: 'quality',
+          design: meta.design,
+          rule: meta.rule,
+          measures: meta.measures,
+          split: { dev, test: split.test },
+          chosen: chosenJson(decided),
+          testRead: read,
+          decisions: tested.decisions,
+          verdicts: tested.verdicts,
         },
         null,
         2,
@@ -577,6 +742,7 @@ async function main(): Promise<void> {
       'higher-is-better': { type: 'boolean', default: false },
       json: { type: 'string' },
       report: { type: 'string' },
+      test: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -598,6 +764,11 @@ async function main(): Promise<void> {
         `--report writes the page of a quality sweep; ${db} holds a timing sweep.`,
       );
     }
+    if (options.test) {
+      misuse(
+        `--test scores the test split of a quality sweep; ${db} holds a timing sweep.`,
+      );
+    }
     await timing(db, sweep, seed, options['higher-is-better'], options.json);
     return;
   }
@@ -605,6 +776,21 @@ async function main(): Promise<void> {
     misuse(
       `--higher-is-better is of a timing sweep; ${db} holds a quality sweep, which reads each measure's direction from the measures it stored.`,
     );
+  }
+  if (options.test) {
+    const { split } = sweep.meta;
+    if (split === undefined) {
+      misuse(
+        `--test scores the test split, and ${db} holds a sweep whose experiment exports no split.`,
+      );
+    }
+    if (options.report !== undefined) {
+      misuse(
+        '--report writes the page of the dev cases; --test prints the decisions on the test cases.',
+      );
+    }
+    await qualityTest(db, sweep, split, seed, options.json);
+    return;
   }
   await quality(
     db,
