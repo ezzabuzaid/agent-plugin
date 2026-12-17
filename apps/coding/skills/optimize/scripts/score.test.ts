@@ -108,6 +108,25 @@ test('a judged query the run lacks scores 0 and counts in the mean', async () =>
   assert.match(stdout, /^\| bm25 \| 1 \| 0\.2153 \| 0\.125 \| 0\.15 \|$/m);
 });
 
+// Catches a JSON Lines run line with an empty list counted as an answered
+// query: @zukhruf/evals' JsonLinesRun leaves it out, as a TREC run cannot hold
+// it, so -c scores it 0 as a query the run lacks.
+test('a run line with no document is a query the run lacks', async () => {
+  await using directory = await new TemporaryFiles().directory('score-');
+  const grades =
+    goldenGrades + jsonl([{ query: 'q4', ref: 'doc-0', grade: 1 }]);
+  const run = goldenRun + jsonl([{ query: 'q4', top: [] }]);
+
+  const { json } = await scored(
+    directory.path,
+    { 'grades.jsonl': grades, 'bm25.jsonl': run },
+    ['--qrels', 'grades.jsonl', 'bm25.jsonl'],
+  );
+
+  assert.equal(json.runs.bm25?.answered, 1);
+  assert.equal(json.runs.bm25?.scores['nDCG@10']?.q4, 0);
+});
+
 // Catches a mean that drops a judged query with no relevant document, which
 // trec_eval and pytrec_eval score 0.
 test('a judged query that grades no document above 0 scores 0 and is counted', async () => {

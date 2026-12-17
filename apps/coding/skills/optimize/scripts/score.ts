@@ -5,29 +5,40 @@ import {
   type Coverage,
   JsonVerdicts,
   type Measure,
-  MemoryCorpus,
   type Qrels,
   RelevanceEvaluator,
   type Run,
   type RunEvaluation,
-  TestCollection,
   Unjudged,
   compareRuns,
+  parseMeasure,
 } from '@zukhruf/evals/ranking';
 import { atomicWrite } from '@zukhruf/fs';
 
 import { verdictsMarkdown } from './compare-quality.ts';
 import { RefusedError, number } from './format.ts';
-import { measureBases, measureNamed } from './measure-names.ts';
 import {
   type Fields,
   defaultFields,
+  jsonLinesFormats,
   readQrels,
   readRun,
   runArgument,
 } from './ranking-files.ts';
 
 const defaultMeasures = ['nDCG@10', 'RR@10', 'Unjudged@10'];
+// The canonical bases of parseMeasure, for --help: @zukhruf/evals exports no list of them.
+const measureBases = [
+  'nDCG',
+  'P',
+  'R',
+  'RR',
+  'AP',
+  'Success',
+  'Bpref',
+  'infAP',
+  'Unjudged',
+];
 const resamples = 10_000;
 
 const usage = `Usage: node scripts/dist/score.mjs --qrels GRADES RUN [RUN...] [--measure NAME]... [--depth 10] [--per-query] [--json PATH] [--baseline RUN] [--seed 1] [--field ROLE=KEY]...
@@ -163,25 +174,6 @@ function wholeNumber(flag: string, value: string, least: number): number {
   return parsed;
 }
 
-/** The test collection of `qrels`: the queries and documents it judges, as the evaluator reads only the grades. */
-function collection(qrels: Qrels): TestCollection {
-  const judged = new Set(
-    qrels.queries
-      .values()
-      .flatMap((query) => qrels.case(query).expected.keys()),
-  );
-  return new TestCollection({
-    corpus: new MemoryCorpus(
-      new Map(
-        judged.values().map((id) => [id, { title: undefined, text: '' }]),
-      ),
-    ),
-    queries: new Map(qrels.queries.values().map((query) => [query, query])),
-    qrels,
-    ignoreIdenticalIds: false,
-  });
-}
-
 const record = (map: ReadonlyMap<string, number>) => Object.fromEntries(map);
 
 function table(
@@ -247,15 +239,30 @@ async function main(): Promise<void> {
   if (positionals.length === 0) misuse('Give one run file or more.');
   const depth = wholeNumber('--depth', options.depth, 1);
   const seed = wholeNumber('--seed', options.seed, 0);
-  const keys = fields(options.field);
+  let jsonLines: ReturnType<typeof jsonLinesFormats>;
+  try {
+    jsonLines = jsonLinesFormats(fields(options.field));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    misuse(`--field: ${error.message}`);
+  }
   const measures: Measure[] = [];
   for (const name of options.measure ?? defaultMeasures) {
+    let measure: Measure;
     try {
-      measures.push(measureNamed(name));
+      measure = parseMeasure(name);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       misuse(error.message);
     }
+    // The --json scores are keyed by the measure's name, which a quality
+    // experiment reads under the name it asked for.
+    if (measure.name !== name) {
+      misuse(
+        `${name} is not the name of a measure; @zukhruf/evals names it ${measure.name}`,
+      );
+    }
+    measures.push(measure);
   }
   const declared = new Set(measures.map(({ name }) => name));
   if (declared.size !== measures.length) {
@@ -277,17 +284,17 @@ async function main(): Promise<void> {
   }
 
   const qrelsPath = resolve(options.qrels);
-  const qrels = await readQrels(qrelsPath, keys);
+  const qrels = await readQrels(qrelsPath, jsonLines.qrels);
   const runs = await Promise.all(
     arguments_.map(({ name, path }) =>
-      readRun({ name, path: resolve(path) }, keys),
+      readRun({ name, path: resolve(path) }, jsonLines.run),
     ),
   );
   const coverageMeasure = new Unjudged({ k: depth });
   const evaluated = declared.has(coverageMeasure.name)
     ? measures
     : [...measures, coverageMeasure];
-  const evaluator = new RelevanceEvaluator(collection(qrels), evaluated);
+  const evaluator = new RelevanceEvaluator(qrels, evaluated);
   const evaluations = runs.map((run) => evaluator.evaluate(run));
   const coverage: Coverage = {
     k: depth,

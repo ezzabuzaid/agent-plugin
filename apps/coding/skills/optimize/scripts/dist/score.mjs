@@ -1864,10 +1864,10 @@ var require_stringifyCollection = __commonJS({
     var identity = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
-    function stringifyCollection(collection2, ctx, options) {
-      const flow = ctx.inFlow ?? collection2.flow;
+    function stringifyCollection(collection, ctx, options) {
+      const flow = ctx.inFlow ?? collection.flow;
       const stringify2 = flow ? stringifyFlowCollection : stringifyBlockCollection;
-      return stringify2(collection2, ctx, options);
+      return stringify2(collection, ctx, options);
     }
     function stringifyBlockCollection({ comment, items }, ctx, { blockItemPrefix, flowChars, itemIndent, onChompKeep, onComment }) {
       const { indent, options: { commentString } } = ctx;
@@ -2317,7 +2317,7 @@ var require_string = __commonJS({
   "node_modules/yaml/dist/schema/common/string.js"(exports) {
     "use strict";
     var stringifyString = require_stringifyString();
-    var string2 = {
+    var string3 = {
       identify: (value) => typeof value === "string",
       default: true,
       tag: "tag:yaml.org,2002:str",
@@ -2327,7 +2327,7 @@ var require_string = __commonJS({
         return stringifyString.stringifyString(item, ctx, onComment, onChompKeep);
       }
     };
-    exports.string = string2;
+    exports.string = string3;
   }
 });
 
@@ -2498,14 +2498,14 @@ var require_schema = __commonJS({
     var map = require_map();
     var _null = require_null();
     var seq = require_seq();
-    var string2 = require_string();
+    var string3 = require_string();
     var bool = require_bool();
     var float = require_float();
     var int = require_int();
     var schema = [
       map.map,
       seq.seq,
-      string2.string,
+      string3.string,
       _null.nullTag,
       bool.boolTag,
       int.intOct,
@@ -3152,7 +3152,7 @@ var require_schema3 = __commonJS({
     var map = require_map();
     var _null = require_null();
     var seq = require_seq();
-    var string2 = require_string();
+    var string3 = require_string();
     var binary = require_binary();
     var bool = require_bool2();
     var float = require_float2();
@@ -3165,7 +3165,7 @@ var require_schema3 = __commonJS({
     var schema = [
       map.map,
       seq.seq,
-      string2.string,
+      string3.string,
       _null.nullTag,
       bool.trueTag,
       bool.falseTag,
@@ -3196,7 +3196,7 @@ var require_tags = __commonJS({
     var map = require_map();
     var _null = require_null();
     var seq = require_seq();
-    var string2 = require_string();
+    var string3 = require_string();
     var bool = require_bool();
     var float = require_float();
     var int = require_int();
@@ -3211,7 +3211,7 @@ var require_tags = __commonJS({
     var timestamp = require_timestamp();
     var schemas = /* @__PURE__ */ new Map([
       ["core", schema.schema],
-      ["failsafe", [map.map, seq.seq, string2.string]],
+      ["failsafe", [map.map, seq.seq, string3.string]],
       ["json", schema$1.schema],
       ["yaml11", schema$2.schema],
       ["yaml-1.1", schema$2.schema]
@@ -3290,7 +3290,7 @@ var require_Schema = __commonJS({
     var identity = require_identity();
     var map = require_map();
     var seq = require_seq();
-    var string2 = require_string();
+    var string3 = require_string();
     var tags = require_tags();
     var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     var Schema = class _Schema {
@@ -3301,7 +3301,7 @@ var require_Schema = __commonJS({
         this.tags = tags.getTags(customTags, this.name, merge);
         this.toStringOptions = toStringDefaults ?? null;
         Object.defineProperty(this, identity.MAP, { value: map.map });
-        Object.defineProperty(this, identity.SCALAR, { value: string2.string });
+        Object.defineProperty(this, identity.SCALAR, { value: string3.string });
         Object.defineProperty(this, identity.SEQ, { value: seq.seq });
         this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
       }
@@ -7378,12 +7378,12 @@ var everyOption = [
 function irMeasuresName(base, options, reads) {
   const read = (key) => reads.includes(key) ? options?.[key] : void 0;
   const level = read("relevanceLevel") ?? 1;
-  const params2 = [
+  const params = [
     ...level === 1 ? [] : [`rel=${level}`],
     ...read("judgedOnly") === true ? ["judged_only=True"] : []
   ];
   const k = read("k");
-  return `${base}${params2.length === 0 ? "" : `(${params2.join(",")})`}${k === void 0 ? "" : `@${k}`}`;
+  return `${base}${params.length === 0 ? "" : `(${params.join(",")})`}${k === void 0 ? "" : `@${k}`}`;
 }
 
 // node_modules/@zukhruf/evals/dist/ranking/ranking.js
@@ -7395,13 +7395,13 @@ var Ranking = class _Ranking {
   constructor(ids, qrels) {
     const seen = /* @__PURE__ */ new Set();
     const twice = /* @__PURE__ */ new Set();
-    for (const id2 of ids)
-      (seen.has(id2) ? twice : seen).add(id2);
+    for (const id of ids)
+      (seen.has(id) ? twice : seen).add(id);
     if (twice.size > 0)
       throw new RangeError(`A ranked list holds each document once. Twice: ${[...twice].join(", ")}`);
     this.ids = ids;
     this.qrels = qrels;
-    this.grades = ids.map((id2) => qrels.get(id2));
+    this.grades = ids.map((id) => qrels.get(id));
     this.ideal = [...qrels.values()].filter((grade) => grade > 0).toSorted((left, right) => right - left);
   }
   // The documents of the qrels with a grade of level or more: trec_eval's
@@ -7416,7 +7416,7 @@ var Ranking = class _Ranking {
   // The condensed list (Sakai 2007): the judged documents in their order,
   // against the same qrels, as trec_eval's -J gives every measure.
   judgedOnly() {
-    return new _Ranking(this.ids.filter((id2) => isJudged(this.qrels.get(id2))), this.qrels);
+    return new _Ranking(this.ids.filter((id) => isJudged(this.qrels.get(id))), this.qrels);
   }
 };
 function isRelevant(grade, level) {
@@ -7472,9 +7472,9 @@ var QrelsCase = class {
   expected;
   weight;
   constructor({ expected, weight }) {
-    for (const [id2, grade] of expected)
+    for (const [id, grade] of expected)
       if (!Number.isInteger(grade))
-        throw new TypeError(`The grade of "${id2}" is a whole number, not ${JSON.stringify(grade)}`);
+        throw new TypeError(`The grade of "${id}" is a whole number, not ${JSON.stringify(grade)}`);
     this.expected = expected;
     this.weight = weight;
   }
@@ -7560,54 +7560,102 @@ var BeirQrels = class {
 `);
   }
 };
-function tsvId(id2) {
-  if (/[\t\n\r]/.test(id2) || id2.startsWith('"'))
-    throw new RangeError(`BEIR's qrels TSV cannot hold the id ${JSON.stringify(id2)}: a reader splits a row on a tab or a line break, and unquotes a field that starts with a double quote`);
-  return id2;
+function tsvId(id) {
+  if (/[\t\n\r]/.test(id) || id.startsWith('"'))
+    throw new RangeError(`BEIR's qrels TSV cannot hold the id ${JSON.stringify(id)}: a reader splits a row on a tab or a line break, and unquotes a field that starts with a double quote`);
+  return id;
+}
+
+// node_modules/@zukhruf/evals/dist/ranking/row.js
+var Row = class {
+  /** The row in words, such as `Line 2 of corpus.jsonl`. */
+  where;
+  #value;
+  constructor(where, value) {
+    this.where = where;
+    this.#value = value;
+  }
+  field(name) {
+    const own = Object.getOwnPropertyDescriptor(this.#value, name)?.value;
+    return own;
+  }
+  // A number id is its string, as BEIR's Hugging Face loader
+  // (beir/datasets/data_loader_hf.py:119, :142) and mteb's beir.ts:35 cast
+  // it; BEIR's generic loader keeps the number, which no qrels line matches.
+  // A bigint is a parquet INT64, which datasets casts the same way.
+  id(names) {
+    const name = names.find((each) => this.field(each) !== void 0);
+    const value = name === void 0 ? void 0 : this.field(name);
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint")
+      throw this.typeError(names.join(" or "), "a string or a number", value);
+    return String(value);
+  }
+  newId(seen, names) {
+    const id = this.id(names);
+    if (seen.has(id))
+      throw new RangeError(`${this.where} holds the ${names.join(" or ")} "${id}" a second time`);
+    return id;
+  }
+  /**
+   * The query of the row, which `format` parses from its fields with the id
+   * fields `ids` left out; the error of a row that does not parse names it.
+   */
+  query(format, ids) {
+    const fields2 = Object.fromEntries(Object.entries(this.#value).filter(([name]) => !ids.some((id) => id === name)));
+    try {
+      return format.parse(fields2);
+    } catch (error) {
+      throw new TypeError(`${this.where}: ${Error.isError(error) ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  document() {
+    return { title: this.#title(), text: this.#text() };
+  }
+  typeError(name, expected, value) {
+    return new TypeError(`${this.where}: ${name} is ${expected}, not ${JSON.stringify(value, bigints)}`);
+  }
+  #title() {
+    const value = this.field("title");
+    if (value !== void 0 && typeof value !== "string")
+      throw this.typeError("title", "a string or missing", value);
+    return value;
+  }
+  #text() {
+    const value = this.field("text");
+    if (typeof value !== "string")
+      throw this.typeError("text", "a string", value);
+    return value;
+  }
+};
+function bigints(_key, value) {
+  return typeof value === "bigint" ? value.toString() : value;
 }
 
 // node_modules/@zukhruf/evals/dist/ranking/json-lines-file.js
 var PASS = 1 << 20;
 var LINE = 1 << 14;
-
-// node_modules/@zukhruf/evals/dist/ranking/topics.js
-var Topics = class {
-  corpus;
-  /**
-   * Each query by its id: a string, or a record of the host's that its
-   * layout's `QueryFormat` reads (ranking ADR 0019).
-   */
-  queries;
-  /**
-   * The queries are documents of the corpus under the same ids, so a scorer
-   * of this collection leaves out a ranked document whose id is its query's
-   * id (BEIR's and MTEB's `ignore_identical_ids`).
-   */
-  ignoreIdenticalIds;
-  constructor({ corpus, queries, ignoreIdenticalIds }) {
-    if (corpus.size === 0)
-      throw new RangeError("The corpus of a test collection holds one document or more, not none");
-    this.corpus = corpus;
-    this.queries = new Map(queries);
-    this.ignoreIdenticalIds = ignoreIdenticalIds;
+function* textRows(text2, name) {
+  const lines = text2.split("\n");
+  if (lines.at(-1) === "")
+    lines.pop();
+  for (const [index, line] of lines.entries())
+    yield parsed(`Line ${index + 1} of ${name}`, line);
+}
+function parsed(where, line) {
+  let value;
+  try {
+    value = JSON.parse(line);
+  } catch (error) {
+    if (!(error instanceof SyntaxError))
+      throw error;
+    throw new SyntaxError(`${where} is not JSON: ${JSON.stringify(line)}`, {
+      cause: error
+    });
   }
-};
-
-// node_modules/@zukhruf/evals/dist/ranking/topics-with-qrels.js
-var TopicsWithQrels = class extends Topics {
-  qrels;
-  constructor({ corpus, queries, qrels, ignoreIdenticalIds }) {
-    super({ corpus, queries, ignoreIdenticalIds });
-    for (const query of qrels.queries)
-      if (!this.queries.has(query))
-        throw new RangeError(`The qrels of the test collection judge the query "${query}", which its queries lack`);
-    for (const query of qrels.queries)
-      for (const document of qrels.case(query).expected.keys())
-        if (!this.corpus.has(document))
-          throw new RangeError(`The qrels of the test collection judge the document "${document}" for the query "${query}", which its corpus lacks`);
-    this.qrels = qrels;
-  }
-};
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new TypeError(`${where} is a JSON object, not ${JSON.stringify(value)}`);
+  return new Row(where, value);
+}
 
 // node_modules/@zukhruf/evals/dist/ranking/binary-preference.js
 var BinaryPreference = class {
@@ -7634,26 +7682,6 @@ var BinaryPreference = class {
       sum += nonrelevantAbove > 0 ? 1 - Math.min(nonrelevantAbove, relevant) / Math.min(nonrelevant, relevant) : 1;
     }
     return new Ratio(sum, relevant);
-  }
-};
-
-// node_modules/@zukhruf/evals/dist/ranking/corpus.js
-var MemoryCorpus = class {
-  #documents;
-  constructor(documents) {
-    this.#documents = new Map(documents);
-  }
-  get size() {
-    return this.#documents.size;
-  }
-  has(id2) {
-    return this.#documents.has(id2);
-  }
-  get(id2) {
-    return Promise.resolve(this.#documents.get(id2));
-  }
-  async *[Symbol.asyncIterator]() {
-    yield* this.#documents;
   }
 };
 
@@ -7785,12 +7813,12 @@ function seededComparison(test) {
     })
   });
 }
-function runExperiments(subject, scores, systems, measures2) {
+function runExperiments(subject, scores, systems, measures) {
   const cutScores = (system) => {
     const found = scores.find(({ run }) => run === system);
     if (found === void 0)
       throw new TypeError(`${subject} compares ${system}, and no scores are of it; scores of: ${scores.map(({ run }) => run).join(", ")}`);
-    return cut(found, measures2);
+    return cut(found, measures);
   };
   const first = cutScores(systems[0]);
   return (system) => {
@@ -7802,10 +7830,10 @@ function runExperiments(subject, scores, systems, measures2) {
     };
   };
 }
-function cut(scores, measures2) {
+function cut(scores, measures) {
   return {
     run: scores.run,
-    scores: new Map(measures2.map((measure) => [measure, measureQueries(scores, measure)]))
+    scores: new Map(measures.map((measure) => [measure, measureQueries(scores, measure)]))
   };
 }
 function measureQueries({ run, scores }, measure) {
@@ -13033,6 +13061,27 @@ var compressors = {
   LZ4_RAW: decompressLz4Raw
 };
 
+// node_modules/@zukhruf/evals/dist/ranking/hf-dataset-layout.js
+var string = (name, repetition) => [
+  {
+    name,
+    type: "BYTE_ARRAY",
+    converted_type: "UTF8",
+    repetition_type: repetition
+  }
+];
+var CORPUS = [
+  string("_id", "REQUIRED"),
+  string("title", "OPTIONAL"),
+  string("text", "REQUIRED")
+];
+var ID = string("_id", "REQUIRED");
+var QRELS = [
+  string("query-id", "REQUIRED"),
+  string("corpus-id", "REQUIRED"),
+  [{ name: "score", type: "INT64", repetition_type: "REQUIRED" }]
+];
+
 // node_modules/@zukhruf/evals/dist/ranking/hit-rate.js
 var HitRate = class {
   higherIsBetter = true;
@@ -13091,6 +13140,194 @@ var InferredAveragePrecision = class {
   }
 };
 
+// node_modules/@zukhruf/evals/dist/ranking/json-lines-qrels.js
+var JsonLinesQrels = class {
+  #keys;
+  /** A key that another role also takes is a RangeError. */
+  constructor(keys) {
+    this.#keys = {
+      query: "query-id",
+      document: "corpus-id",
+      grade: "score",
+      ...keys
+    };
+    distinct(this.#keys, "JSON Lines qrels");
+  }
+  /**
+   * Reads each line as MTEB reads a row of its qrels: an id that is a number
+   * is its string, and a grade is a whole number or its string, as
+   * mteb/scifact writes "1". The other fields of a line are ignored. A line
+   * that is not a JSON object is a SyntaxError or a TypeError, an id or a
+   * grade of another type a TypeError, and a pair graded twice or text with
+   * no line a RangeError, each naming its line.
+   */
+  parse(text2) {
+    const { query, document, grade } = this.#keys;
+    const grades = new Judgments("JSON Lines qrels");
+    for (const row of textRows(text2, "the JSON Lines qrels")) {
+      const value = row.field(grade);
+      if (typeof value !== "number" && typeof value !== "string")
+        throw row.typeError(grade, "a whole number or its string", value);
+      grades.add(row.where, row.id([query]), row.id([document]), String(value));
+    }
+    return grades.qrels();
+  }
+  /** A line `{ query, document, grade }` for each grade under the keys, the grade a number, each ending with a newline. */
+  stringify(qrels) {
+    const { query, document, grade } = this.#keys;
+    return gradeLines(qrels, (queryId, documentId, value) => `${JSON.stringify({ [query]: queryId, [document]: documentId, [grade]: value })}
+`);
+  }
+};
+function distinct(keys, format) {
+  const roles = Object.entries(keys);
+  for (const [at, [role, key]] of roles.entries()) {
+    const other = roles.slice(0, at).find(([, each]) => each === key);
+    if (other !== void 0)
+      throw new RangeError(`The ${format} take one key for each role, and "${key}" is the key of both ${other[0]} and ${role}`);
+  }
+}
+
+// node_modules/@zukhruf/evals/dist/ranking/scored-document.js
+function inTrecOrder(documents) {
+  return documents.toSorted((left, right) => right.score - left.score || compareStrings(right.id, left.id));
+}
+
+// node_modules/@zukhruf/evals/dist/ranking/trec-lines.js
+var TREC_SPACE = /[ \t\n\v\f\r]+/;
+var BYTE_ORDER_MARK = String.fromCodePoint(65279);
+var DECIMAL = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+function* trecLines(text2) {
+  const lines = (text2.startsWith(BYTE_ORDER_MARK) ? text2.slice(1) : text2).split("\n");
+  for (const [index, line] of lines.entries()) {
+    const fields2 = line.split(TREC_SPACE).filter((field) => field !== "");
+    const [first] = fields2;
+    if (first === void 0 || first.startsWith("#"))
+      continue;
+    yield { number: index + 1, text: line, fields: fields2 };
+  }
+}
+function holdsTrecSpace(text2) {
+  const codePoints = Array.from(text2);
+  return codePoints.some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return /\s/u.test(character) || code >= 28 && code <= 31 || code === 133;
+  });
+}
+function trecId(id) {
+  if (id === "" || holdsTrecSpace(id))
+    throw new RangeError(`A TREC file cannot hold the id ${JSON.stringify(id)}: a reader splits a line on white space`);
+  return id;
+}
+
+// node_modules/@zukhruf/evals/dist/ranking/run.js
+var Run = class {
+  name;
+  queries;
+  #ranked;
+  constructor(documents, { name }) {
+    if (name === "" || holdsTrecSpace(name))
+      throw new RangeError(`The name of a run is one word, as a TREC run line holds it, not ${JSON.stringify(name)}`);
+    const ranked = /* @__PURE__ */ new Map();
+    for (const [query, scored2] of documents) {
+      if (scored2.length === 0)
+        throw new RangeError(`The query "${query}" of the run has one document or more, not none`);
+      const seen = /* @__PURE__ */ new Set();
+      for (const { id, score } of scored2) {
+        if (seen.has(id))
+          throw new RangeError(`The run lists the document "${id}" of the query "${query}" twice`);
+        seen.add(id);
+        if (!Number.isFinite(score))
+          throw new RangeError(`The score of the document "${id}" of the query "${query}" is a finite number, not ${score}`);
+      }
+      ranked.set(query, inTrecOrder(scored2).map(({ id, score }) => ({ id, score })));
+    }
+    this.name = name;
+    this.#ranked = ranked;
+    this.queries = new Set(ranked.keys());
+  }
+  /** The documents of the query in trec_eval's order: the score from the highest, then the greater id. */
+  ranked(query) {
+    const found = this.#ranked.get(query);
+    if (found === void 0)
+      throw new RangeError(`The run holds no query "${query}"`);
+    return found;
+  }
+};
+
+// node_modules/@zukhruf/evals/dist/ranking/json-lines-run.js
+var JsonLinesRun = class {
+  #keys;
+  /** A key that another role of a line, or of an entry, also takes is a RangeError. */
+  constructor(keys) {
+    distinct({ query: keys.query, documents: keys.documents }, "lines of a JSON Lines run");
+    distinct({ document: keys.document, score: keys.score }, "entries of a JSON Lines run");
+    this.#keys = keys;
+  }
+  /**
+   * Reads each line as a query and its documents, ranked by their scores as
+   * trec_eval ranks them, not by their place in the list; the caller names
+   * the run, as `TrecRun.parse` does. An id that is a number is its string,
+   * as the JSON Lines qrels read it. A list with no entry is a query that the
+   * run answered with no document, which a TREC run cannot hold, so the run
+   * leaves it out, and trec_eval's `-c` scores it as a query that the run
+   * lacks. The other fields are ignored. Text with no line is the run that
+   * answered no query. A line that is not a JSON object is a SyntaxError or
+   * a TypeError, a field of another type a TypeError, and a query listed
+   * twice, a document listed twice for a query and a score that is not
+   * finite a RangeError, each naming its line.
+   */
+  parse(text2, { name }) {
+    const { query, documents } = this.#keys;
+    const queries = /* @__PURE__ */ new Map();
+    const seen = /* @__PURE__ */ new Set();
+    for (const row of textRows(text2, "the JSON Lines run")) {
+      const queryId = row.id([query]);
+      if (seen.has(queryId))
+        throw new RangeError(`${row.where} lists the query "${queryId}" a second time`);
+      seen.add(queryId);
+      const list = row.field(documents);
+      if (!Array.isArray(list))
+        throw row.typeError(documents, "a list of scored documents", list);
+      const scored2 = this.#scored(row, queryId, list);
+      if (scored2.length > 0)
+        queries.set(queryId, scored2);
+    }
+    return new Run(queries, { name });
+  }
+  /** A line for each query of the run, its documents in trec_eval's order, each line ending with a newline; a run that answered no query is no line. */
+  stringify(run) {
+    const { query, documents, document, score } = this.#keys;
+    return [...run.queries].map((queryId) => `${JSON.stringify({
+      [query]: queryId,
+      [documents]: run.ranked(queryId).map(({ id, score: value }) => ({
+        [document]: id,
+        [score]: value
+      }))
+    })}
+`).join("");
+  }
+  #scored(row, queryId, list) {
+    const { documents, document, score } = this.#keys;
+    const ids = /* @__PURE__ */ new Set();
+    return list.map((value, at) => {
+      if (typeof value !== "object" || value === null || Array.isArray(value))
+        throw row.typeError(`entry ${at + 1} of ${documents}`, "a JSON object", value);
+      const entry = new Row(`${row.where}, entry ${at + 1} of ${documents}`, value);
+      const id = entry.id([document]);
+      if (ids.has(id))
+        throw new RangeError(`${row.where} lists the document "${id}" of the query "${queryId}" a second time`);
+      ids.add(id);
+      const given = entry.field(score);
+      if (typeof given !== "number")
+        throw entry.typeError(score, "a number", given);
+      if (!Number.isFinite(given))
+        throw new RangeError(`${entry.where}: ${score} is a finite number, not ${given}`);
+      return { id, score: given };
+    });
+  }
+};
+
 // node_modules/@zukhruf/evals/dist/ranking/json-qrels.js
 var JsonQrels = class {
   parse(text2) {
@@ -13143,8 +13380,8 @@ var JsonVerdicts = class {
     const root = object(JSON.parse(text2), "$");
     const design = object(root.design, "$.design");
     const declared = {
-      comparison: string(root.comparison, "$.comparison"),
-      evaluation: string(root.evaluation, "$.evaluation"),
+      comparison: string2(root.comparison, "$.comparison"),
+      evaluation: string2(root.evaluation, "$.evaluation"),
       test: readTest(root.test)
     };
     const kind = oneOf(design.kind, "$.design.kind", [
@@ -13154,10 +13391,10 @@ var JsonVerdicts = class {
     if (kind === "many-to-one") {
       const manyToOne = {
         kind,
-        baseline: string(design.baseline, "$.design.baseline"),
-        changes: atLeastOne(design.changes, "$.design.changes", string),
-        primary: string(design.primary, "$.design.primary"),
-        secondaries: array(design.secondaries, "$.design.secondaries", string)
+        baseline: string2(design.baseline, "$.design.baseline"),
+        changes: atLeastOne(design.changes, "$.design.changes", string2),
+        primary: string2(design.primary, "$.design.primary"),
+        secondaries: array(design.secondaries, "$.design.secondaries", string2)
       };
       const result2 = {
         ...declared,
@@ -13169,8 +13406,8 @@ var JsonVerdicts = class {
     }
     const allPairs = {
       kind,
-      systems: atLeastTwo(design.systems, "$.design.systems", string),
-      measures: atLeastOne(design.measures, "$.design.measures", string)
+      systems: atLeastTwo(design.systems, "$.design.systems", string2),
+      measures: atLeastOne(design.measures, "$.design.measures", string2)
     };
     const result = {
       ...declared,
@@ -13179,7 +13416,7 @@ var JsonVerdicts = class {
       families: array(root.families, "$.families", (value, at) => {
         const family = object(value, at);
         return {
-          measure: string(family.measure, `${at}.measure`),
+          measure: string2(family.measure, `${at}.measure`),
           pairs: array(family.pairs, `${at}.pairs`, pairVerdict)
         };
       })
@@ -13204,7 +13441,7 @@ function object(value, at) {
     throw refused(at, "an object", value);
   return value;
 }
-function string(value, at) {
+function string2(value, at) {
   if (typeof value !== "string")
     throw refused(at, "a string", value);
   return value;
@@ -13260,7 +13497,7 @@ function readCoverage(value, comparison, design) {
 }
 function counts(verdict, at) {
   return {
-    name: string(verdict.name, `${at}.name`),
+    name: string2(verdict.name, `${at}.name`),
     improvements: number2(verdict.improvements, `${at}.improvements`),
     regressions: number2(verdict.regressions, `${at}.regressions`),
     ties: number2(verdict.ties, `${at}.ties`),
@@ -13364,8 +13601,8 @@ function zero(value, at) {
 function changeVerdicts(value, at) {
   const change = object(value, at);
   const ids = {
-    baseline: string(change.baseline, `${at}.baseline`),
-    change: string(change.change, `${at}.change`),
+    baseline: string2(change.baseline, `${at}.baseline`),
+    change: string2(change.change, `${at}.change`),
     family: number2(change.family, `${at}.family`)
   };
   const gate = oneOf(change.gate, `${at}.gate`, ["open", "closed"]);
@@ -13386,8 +13623,8 @@ function changeVerdicts(value, at) {
 function pairVerdict(value, at) {
   const pair = object(value, at);
   return {
-    first: string(pair.first, `${at}.first`),
-    second: string(pair.second, `${at}.second`),
+    first: string2(pair.first, `${at}.first`),
+    second: string2(pair.second, `${at}.second`),
     ...scored(pair, at, ["better", "worse", "inconclusive"])
   };
 }
@@ -13468,40 +13705,6 @@ var RankedRecall = class {
   }
 };
 
-// node_modules/@zukhruf/evals/dist/ranking/scored-document.js
-function inTrecOrder(documents) {
-  return documents.toSorted((left, right) => right.score - left.score || compareStrings(right.id, left.id));
-}
-
-// node_modules/@zukhruf/evals/dist/ranking/ranking-comparer.js
-var RankingComparer = class _RankingComparer {
-  compare(actual, testCase) {
-    return new Ranking(_RankingComparer.#ids(actual), testCase.expected);
-  }
-  static #ids(actual) {
-    const value = typeof actual === "string" ? _RankingComparer.#parse(actual) : actual;
-    if (Array.isArray(value)) {
-      if (value.every((id2) => typeof id2 === "string"))
-        return value;
-      if (value.every(isScored))
-        return inTrecOrder(value).map(({ id: id2 }) => id2);
-    }
-    throw new TypeError(`An actual answer is a list of ids or of { id, score }, or its JSON text, not ${JSON.stringify(actual)}`);
-  }
-  static #parse(text2) {
-    try {
-      return JSON.parse(text2);
-    } catch (error) {
-      if (error instanceof SyntaxError)
-        return void 0;
-      throw error;
-    }
-  }
-};
-function isScored(value) {
-  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && "score" in value && typeof value.score === "number" && Number.isFinite(value.score);
-}
-
 // node_modules/@zukhruf/evals/dist/ranking/reciprocal-rank.js
 var ReciprocalRank = class {
   higherIsBetter = true;
@@ -13525,6 +13728,177 @@ var ReciprocalRank = class {
     return index === -1 ? new Ratio(0, 1) : new Ratio(1, index + 1);
   }
 };
+
+// node_modules/@zukhruf/evals/dist/ranking/unjudged.js
+var Unjudged = class {
+  higherIsBetter = false;
+  name;
+  #k;
+  constructor(given) {
+    const options = given;
+    this.#k = cutoff(options.k);
+    this.name = irMeasuresName("Unjudged", options, ["k"]);
+  }
+  score({ grades }) {
+    return new Ratio(grades.slice(0, this.#k).filter((grade) => !isJudged(grade)).length, this.#k);
+  }
+};
+
+// node_modules/@zukhruf/evals/dist/ranking/parse-measure.js
+var ndcg = {
+  cutoff: "required",
+  params: ["judged_only"],
+  build: (k, { judgedOnly }) => new NormalizedDcg({
+    k,
+    ...judgedOnly === void 0 ? {} : { judgedOnly }
+  })
+};
+var precision = {
+  cutoff: "required",
+  params: ["rel", "judged_only"],
+  build: (k, params) => new RankedPrecision({ k, ...params })
+};
+var recall = {
+  cutoff: "required",
+  params: ["rel", "judged_only"],
+  build: (k, params) => new RankedRecall({ k, ...params })
+};
+var reciprocalRank = {
+  cutoff: "optional",
+  params: ["rel", "judged_only"],
+  build: (k, params) => new ReciprocalRank({ ...k === void 0 ? {} : { k }, ...params })
+};
+var averagePrecision = {
+  cutoff: "optional",
+  params: ["rel", "judged_only"],
+  build: (k, params) => new AveragePrecision({ ...k === void 0 ? {} : { k }, ...params })
+};
+var bpref = {
+  cutoff: "none",
+  params: ["rel"],
+  build: ({ relevanceLevel: relevanceLevel2 }) => new BinaryPreference(relevanceLevel2 === void 0 ? {} : { relevanceLevel: relevanceLevel2 })
+};
+var BASES = /* @__PURE__ */ new Map([
+  ["nDCG", ndcg],
+  ["NDCG", ndcg],
+  ["P", precision],
+  ["Precision", precision],
+  ["R", recall],
+  ["Recall", recall],
+  ["RR", reciprocalRank],
+  ["MRR", reciprocalRank],
+  ["AP", averagePrecision],
+  ["MAP", averagePrecision],
+  [
+    "Success",
+    {
+      cutoff: "required",
+      params: ["rel", "judged_only"],
+      build: (k, params) => new HitRate({ k, ...params })
+    }
+  ],
+  ["Bpref", bpref],
+  ["BPref", bpref],
+  [
+    "infAP",
+    {
+      cutoff: "none",
+      params: ["rel"],
+      build: ({ relevanceLevel: relevanceLevel2 }) => new InferredAveragePrecision(relevanceLevel2 === void 0 ? {} : { relevanceLevel: relevanceLevel2 })
+    }
+  ],
+  [
+    "Unjudged",
+    {
+      cutoff: "required",
+      params: [],
+      build: (k) => new Unjudged({ k })
+    }
+  ]
+]);
+var NAME = /^(?<base>[A-Za-z_]\w*)(?:\((?<params>[^()]*)\))?(?:@(?<k>.*))?$/;
+var WHOLE_NUMBER2 = /^(?:0|[1-9][0-9]*)$/;
+function parseMeasure(name) {
+  const parts = NAME.exec(name)?.groups;
+  const base = parts?.base === void 0 ? void 0 : BASES.get(parts.base);
+  if (parts === void 0 || base === void 0)
+    throw new RangeError(`${JSON.stringify(name)} is not the name of a measure: write a base of ${[...BASES.keys()].join(", ")}, its params in parentheses, then @ and its cut-off, as nDCG@10 or P(rel=2)@5`);
+  const params = parsedParams(name, base, parts.params);
+  const k = parts.k === void 0 ? void 0 : wholeNumber(name, "@", parts.k);
+  try {
+    switch (base.cutoff) {
+      case "required":
+        if (k === void 0)
+          throw new RangeError(`${parts.base} needs a cut-off, as ${parts.base}@10`);
+        return base.build(k, params);
+      case "optional":
+        return base.build(k, params);
+      case "none":
+        if (k !== void 0)
+          throw new RangeError(`${parts.base} takes no cut-off`);
+        return base.build(params);
+    }
+  } catch (error) {
+    if (!(error instanceof RangeError))
+      throw error;
+    throw new RangeError(`${name}: ${error.message}`, { cause: error });
+  }
+}
+function parsedParams(name, base, text2) {
+  let params = {};
+  const given = /* @__PURE__ */ new Set();
+  for (const param of text2 === void 0 ? [] : text2.split(",")) {
+    const at = param.indexOf("=");
+    const key = param.slice(0, at);
+    const value = param.slice(at + 1);
+    if (at === -1 || !base.params.some((each) => each === key))
+      throw new RangeError(`${name}: ${JSON.stringify(param)} is not a param of its base, which takes ${base.params.length === 0 ? "none" : base.params.map((each) => `${each}=\u2026`).join(" and ")}`);
+    if (given.has(key))
+      throw new RangeError(`${name} gives the param ${key} twice`);
+    given.add(key);
+    if (key === "rel")
+      params = { ...params, relevanceLevel: wholeNumber(name, key, value) };
+    else if (value === "True" || value === "False")
+      params = { ...params, judgedOnly: value === "True" };
+    else
+      throw new RangeError(`${name}: judged_only is True or False, not ${JSON.stringify(value)}`);
+  }
+  return params;
+}
+function wholeNumber(name, of, value) {
+  if (!WHOLE_NUMBER2.test(value))
+    throw new RangeError(`${name}: ${of} takes a whole number, not ${JSON.stringify(value)}`);
+  return Number(value);
+}
+
+// node_modules/@zukhruf/evals/dist/ranking/ranking-comparer.js
+var RankingComparer = class _RankingComparer {
+  compare(actual, testCase) {
+    return new Ranking(_RankingComparer.#ids(actual), testCase.expected);
+  }
+  static #ids(actual) {
+    const value = typeof actual === "string" ? _RankingComparer.#parse(actual) : actual;
+    if (Array.isArray(value)) {
+      if (value.every((id) => typeof id === "string"))
+        return value;
+      if (value.every(isScored))
+        return inTrecOrder(value).map(({ id }) => id);
+    }
+    throw new TypeError(`An actual answer is a list of ids or of { id, score }, or its JSON text, not ${JSON.stringify(actual)}`);
+  }
+  static #parse(text2) {
+    try {
+      return JSON.parse(text2);
+    } catch (error) {
+      if (error instanceof SyntaxError)
+        return void 0;
+      throw error;
+    }
+  }
+};
+function isScored(value) {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && "score" in value && typeof value.score === "number" && Number.isFinite(value.score);
+}
 
 // node_modules/@zukhruf/evals/dist/ranking/run-samples.js
 var RunSamples = class {
@@ -13550,75 +13924,25 @@ var RunSamples = class {
   }
 };
 
-// node_modules/@zukhruf/evals/dist/ranking/trec-lines.js
-var TREC_SPACE = /[ \t\n\v\f\r]+/;
-var BYTE_ORDER_MARK = String.fromCodePoint(65279);
-var DECIMAL = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
-function* trecLines(text2) {
-  const lines = (text2.startsWith(BYTE_ORDER_MARK) ? text2.slice(1) : text2).split("\n");
-  for (const [index, line] of lines.entries()) {
-    const fields2 = line.split(TREC_SPACE).filter((field) => field !== "");
-    const [first] = fields2;
-    if (first === void 0 || first.startsWith("#"))
-      continue;
-    yield { number: index + 1, text: line, fields: fields2 };
-  }
-}
-function holdsTrecSpace(text2) {
-  const codePoints = Array.from(text2);
-  return codePoints.some((character) => {
-    const code = character.codePointAt(0) ?? 0;
-    return /\s/u.test(character) || code >= 28 && code <= 31 || code === 133;
-  });
-}
-function trecId(id2) {
-  if (id2 === "" || holdsTrecSpace(id2))
-    throw new RangeError(`A TREC file cannot hold the id ${JSON.stringify(id2)}: a reader splits a line on white space`);
-  return id2;
-}
-
-// node_modules/@zukhruf/evals/dist/ranking/run.js
-var Run = class {
-  name;
-  queries;
-  #ranked;
-  constructor(documents, { name }) {
-    if (name === "" || holdsTrecSpace(name))
-      throw new RangeError(`The name of a run is one word, as a TREC run line holds it, not ${JSON.stringify(name)}`);
-    const ranked = /* @__PURE__ */ new Map();
-    for (const [query, scored2] of documents) {
-      if (scored2.length === 0)
-        throw new RangeError(`The query "${query}" of the run has one document or more, not none`);
-      const seen = /* @__PURE__ */ new Set();
-      for (const { id: id2, score } of scored2) {
-        if (seen.has(id2))
-          throw new RangeError(`The run lists the document "${id2}" of the query "${query}" twice`);
-        seen.add(id2);
-        if (!Number.isFinite(score))
-          throw new RangeError(`The score of the document "${id2}" of the query "${query}" is a finite number, not ${score}`);
-      }
-      ranked.set(query, inTrecOrder(scored2).map(({ id: id2, score }) => ({ id: id2, score })));
-    }
-    this.name = name;
-    this.#ranked = ranked;
-    this.queries = new Set(ranked.keys());
-  }
-  /** The documents of the query in trec_eval's order: the score from the highest, then the greater id. */
-  ranked(query) {
-    const found = this.#ranked.get(query);
-    if (found === void 0)
-      throw new RangeError(`The run holds no query "${query}"`);
-    return found;
-  }
-};
-
 // node_modules/@zukhruf/evals/dist/ranking/relevance-evaluator.js
 var RelevanceEvaluator = class {
-  #collection;
+  #qrels;
+  #ignoreIdenticalIds;
   #scorer;
-  constructor(collection2, measures2) {
-    this.#collection = collection2;
-    this.#scorer = new ScorerSet(Object.fromEntries(byName(measures2).entries().map(([name, measure]) => [
+  /**
+   * `qrels` alone, as pytrec_eval takes them, or a `TestCollection`, whose
+   * `ignoreIdenticalIds` BEIR applies (ranking ADR 0026): qrels hold no
+   * corpus, so their ids keep every document of a run.
+   */
+  constructor(judged, measures) {
+    if (judged instanceof Qrels) {
+      this.#qrels = judged;
+      this.#ignoreIdenticalIds = false;
+    } else {
+      this.#qrels = judged.qrels;
+      this.#ignoreIdenticalIds = judged.ignoreIdenticalIds;
+    }
+    this.#scorer = new ScorerSet(Object.fromEntries(byName(measures).entries().map(([name, measure]) => [
       name,
       new SampleAveraged(measure, { whenEmpty: 0 })
     ])), { comparer: new RankingComparer() });
@@ -13630,8 +13954,7 @@ var RelevanceEvaluator = class {
    * measure, so the next one moves up a rank.
    */
   evaluate(run) {
-    const { qrels, ignoreIdenticalIds } = this.#collection;
-    const samples = new RunSamples(ignoreIdenticalIds ? withoutQueryIds(run) : run, { qrels, scorer: this.#scorer, queries: "complete" });
+    const samples = new RunSamples(this.#ignoreIdenticalIds ? withoutQueryIds(run) : run, { qrels: this.#qrels, scorer: this.#scorer, queries: "complete" });
     const totals = new Totals();
     const scores = /* @__PURE__ */ new Map();
     for (const { test, scorecard } of samples) {
@@ -13647,13 +13970,13 @@ var RelevanceEvaluator = class {
   }
 };
 function withoutQueryIds(run) {
-  const queries = new Map(run.queries.values().map((query) => [query, run.ranked(query).filter(({ id: id2 }) => id2 !== query)]).filter(([, documents]) => documents.length > 0));
+  const queries = new Map(run.queries.values().map((query) => [query, run.ranked(query).filter(({ id }) => id !== query)]).filter(([, documents]) => documents.length > 0));
   return new Run(queries, { name: run.name });
 }
 
 // node_modules/@zukhruf/evals/dist/ranking/compare-runs.js
-function compareRuns(declared, scores, measures2, coverage) {
-  const named = byName(measures2);
+function compareRuns(declared, scores, measures, coverage) {
+  const named = byName(measures);
   const comparison = seededComparison(declared.test);
   const design = ComparisonDesign.from(declared.design);
   const covered = {
@@ -13678,16 +14001,6 @@ function compareRuns(declared, scores, measures2, coverage) {
     ...design.verdicts(comparison, { experiment: identified, score })
   };
 }
-
-// node_modules/@zukhruf/evals/dist/ranking/test-collection.js
-var TestCollection = class extends TopicsWithQrels {
-  constructor({ corpus, queries, qrels, ignoreIdenticalIds }) {
-    super({ corpus, queries, qrels, ignoreIdenticalIds });
-    for (const query of queries.keys())
-      if (!qrels.queries.has(query))
-        throw new RangeError(`The test collection holds the query "${query}", which its qrels do not judge`);
-  }
-};
 
 // node_modules/@zukhruf/evals/dist/ranking/trec-qrels.js
 var TrecQrels = class {
@@ -13735,82 +14048,15 @@ var TrecRun = class {
     }
     return new Run(new Map(scores.entries().map(([query, scored2]) => [
       query,
-      [...scored2].map(([id2, score]) => ({ id: id2, score }))
+      [...scored2].map(([id, score]) => ({ id, score }))
     ])), { name });
   }
   /** `query Q0 document rank score name` lines in trec_eval's order with the rank from 1, each ending with a newline; a run that answered no query is no line. */
   stringify(run) {
-    return [...run.queries].flatMap((query) => run.ranked(query).map(({ id: id2, score }, place) => `${trecId(query)} Q0 ${trecId(id2)} ${place + 1} ${score} ${run.name}
+    return [...run.queries].flatMap((query) => run.ranked(query).map(({ id, score }, place) => `${trecId(query)} Q0 ${trecId(id)} ${place + 1} ${score} ${run.name}
 `)).join("");
   }
 };
-
-// node_modules/@zukhruf/evals/dist/ranking/unjudged.js
-var Unjudged = class {
-  higherIsBetter = false;
-  name;
-  #k;
-  constructor(given) {
-    const options = given;
-    this.#k = cutoff(options.k);
-    this.name = irMeasuresName("Unjudged", options, ["k"]);
-  }
-  score({ grades }) {
-    return new Ratio(grades.slice(0, this.#k).filter((grade) => !isJudged(grade)).length, this.#k);
-  }
-};
-
-// scripts/measure-names.ts
-var cut2 = (k) => k ?? Number.NaN;
-var measures = {
-  nDCG: ({ k, judgedOnly }) => new NormalizedDcg({ k: cut2(k), judgedOnly }),
-  P: ({ k, judgedOnly, relevanceLevel: relevanceLevel2 }) => new RankedPrecision({ k: cut2(k), judgedOnly, relevanceLevel: relevanceLevel2 }),
-  R: ({ k, judgedOnly, relevanceLevel: relevanceLevel2 }) => new RankedRecall({ k: cut2(k), judgedOnly, relevanceLevel: relevanceLevel2 }),
-  RR: ({ k, judgedOnly, relevanceLevel: relevanceLevel2 }) => new ReciprocalRank({ k, judgedOnly, relevanceLevel: relevanceLevel2 }),
-  AP: ({ k, judgedOnly, relevanceLevel: relevanceLevel2 }) => new AveragePrecision({ k, judgedOnly, relevanceLevel: relevanceLevel2 }),
-  Success: ({ k, judgedOnly, relevanceLevel: relevanceLevel2 }) => new HitRate({ k: cut2(k), judgedOnly, relevanceLevel: relevanceLevel2 }),
-  Bpref: ({ relevanceLevel: relevanceLevel2 }) => new BinaryPreference({ relevanceLevel: relevanceLevel2 }),
-  infAP: ({ relevanceLevel: relevanceLevel2 }) => new InferredAveragePrecision({ relevanceLevel: relevanceLevel2 }),
-  Unjudged: ({ k }) => new Unjudged({ k: cut2(k) })
-};
-var measureBases = Object.keys(measures);
-var grammar = /^(?<base>[A-Za-z]+)(?:\((?<params>[^()]*)\))?(?:@(?<k>[0-9]+))?$/;
-function params(text2, name) {
-  let relevanceLevel2;
-  let judgedOnly;
-  for (const param of text2 === void 0 ? [] : text2.split(",")) {
-    const [key, value] = param.split("=");
-    if (key === "rel" && value !== void 0 && /^[0-9]+$/.test(value)) {
-      relevanceLevel2 = Number(value);
-    } else if (key === "judged_only" && (value === "True" || value === "False")) {
-      judgedOnly = value === "True";
-    } else {
-      throw new RangeError(
-        `${name}: "${param}" is not a param; a measure takes rel=N and judged_only=True`
-      );
-    }
-  }
-  return { relevanceLevel: relevanceLevel2, judgedOnly };
-}
-function measureNamed(name) {
-  const parts = grammar.exec(name)?.groups;
-  const build = parts?.base === void 0 ? void 0 : measures[parts.base];
-  if (parts === void 0 || build === void 0) {
-    throw new RangeError(
-      `${name} is not a measure name: write a base of ${measureBases.join(", ")}, its params in parentheses, then @ and its cut-off, as nDCG@10 or P(rel=2)@5`
-    );
-  }
-  const measure = build({
-    k: parts.k === void 0 ? void 0 : Number(parts.k),
-    ...params(parts.params, name)
-  });
-  if (measure.name !== name) {
-    throw new RangeError(
-      `${name} is not the name of a measure; @zukhruf/evals names it ${measure.name}`
-    );
-  }
-  return measure;
-}
 
 // scripts/ranking-files.ts
 import { readFile } from "node:fs/promises";
@@ -13824,116 +14070,21 @@ var defaultFields = {
   "run.doc": "ref",
   "run.score": "score"
 };
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-function* rows(text2) {
-  for (const [index, source] of text2.split("\n").entries()) {
-    if (source.trim() === "") continue;
-    const line = index + 1;
-    let value;
-    try {
-      value = JSON.parse(source);
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-      throw new SyntaxError(`Line ${line} is not JSON: ${error.message}`, {
-        cause: error
-      });
-    }
-    if (!isRecord(value)) {
-      throw new TypeError(`Line ${line} is not a JSON object`);
-    }
-    yield { line, fields: value };
-  }
+function jsonLinesFormats(fields2) {
+  return {
+    qrels: new JsonLinesQrels({
+      query: fields2["grades.query"],
+      document: fields2["grades.doc"],
+      grade: fields2["grades.grade"]
+    }),
+    run: new JsonLinesRun({
+      query: fields2["run.query"],
+      documents: fields2["run.list"],
+      document: fields2["run.doc"],
+      score: fields2["run.score"]
+    })
+  };
 }
-function id(fields2, key, line) {
-  const value = fields2[key];
-  if (typeof value === "string" && value !== "") return value;
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  throw new TypeError(
-    `Line ${line}: "${key}" is a string or a number, not ${JSON.stringify(value)}`
-  );
-}
-var JsonLinesGrades = class {
-  #fields;
-  constructor(fields2) {
-    this.#fields = fields2;
-  }
-  parse(text2) {
-    const {
-      "grades.query": query,
-      "grades.doc": doc,
-      "grades.grade": grade
-    } = this.#fields;
-    const grades = /* @__PURE__ */ new Map();
-    for (const { line, fields: fields2 } of rows(text2)) {
-      const document = id(fields2, doc, line);
-      const value = fields2[grade];
-      if (typeof value !== "number" || !Number.isInteger(value)) {
-        throw new TypeError(
-          `Line ${line}: "${grade}" is a whole number, not ${JSON.stringify(value)}`
-        );
-      }
-      const judged = grades.getOrInsertComputed(
-        id(fields2, query, line),
-        () => /* @__PURE__ */ new Map()
-      );
-      if (judged.has(document)) {
-        throw new RangeError(
-          `Line ${line} grades the document "${document}" of its query a second time`
-        );
-      }
-      judged.set(document, value);
-    }
-    if (grades.size === 0) throw new RangeError("The file holds no grade");
-    return new Qrels(grades);
-  }
-};
-var JsonLinesRun = class {
-  #fields;
-  constructor(fields2) {
-    this.#fields = fields2;
-  }
-  parse(text2, { name }) {
-    const {
-      "run.query": query,
-      "run.list": list,
-      "run.doc": doc,
-      "run.score": score
-    } = this.#fields;
-    const documents = /* @__PURE__ */ new Map();
-    for (const { line, fields: fields2 } of rows(text2)) {
-      const queryId = id(fields2, query, line);
-      if (documents.has(queryId)) {
-        throw new RangeError(
-          `Line ${line} lists the query "${queryId}" a second time`
-        );
-      }
-      const ranked = fields2[list];
-      if (!Array.isArray(ranked)) {
-        throw new TypeError(
-          `Line ${line}: "${list}" is a list of { "${doc}", "${score}" }, not ${JSON.stringify(ranked)}`
-        );
-      }
-      documents.set(
-        queryId,
-        ranked.map((entry) => {
-          if (!isRecord(entry)) {
-            throw new TypeError(
-              `Line ${line}: an entry of "${list}" is an object, not ${JSON.stringify(entry)}`
-            );
-          }
-          const value = entry[score];
-          if (typeof value !== "number") {
-            throw new TypeError(
-              `Line ${line}: "${score}" is a number, not ${JSON.stringify(value)}`
-            );
-          }
-          return { id: id(entry, doc, line), score: value };
-        })
-      );
-    }
-    return new Run(documents, { name });
-  }
-};
 var malformed = (error) => error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
 async function text(path) {
   try {
@@ -13943,9 +14094,9 @@ async function text(path) {
     throw new RefusedError(`No file at ${path}.`, { cause: error });
   }
 }
-async function readQrels2(path, fields2) {
+async function readQrels2(path, jsonLines) {
   const format = {
-    ".jsonl": new JsonLinesGrades(fields2),
+    ".jsonl": jsonLines,
     ".json": new JsonQrels(),
     ".tsv": new BeirQrels()
   }[extname(path)] ?? new TrecQrels();
@@ -13964,8 +14115,8 @@ function runArgument(argument) {
   }
   return { name: basename(argument, extname(argument)), path: argument };
 }
-async function readRun({ name, path }, fields2) {
-  const format = extname(path) === ".jsonl" ? new JsonLinesRun(fields2) : new TrecRun();
+async function readRun({ name, path }, jsonLines) {
+  const format = extname(path) === ".jsonl" ? jsonLines : new TrecRun();
   const read = await text(path);
   try {
     return format.parse(read, { name });
@@ -13980,6 +14131,17 @@ async function readRun({ name, path }, fields2) {
 
 // scripts/score.ts
 var defaultMeasures = ["nDCG@10", "RR@10", "Unjudged@10"];
+var measureBases = [
+  "nDCG",
+  "P",
+  "R",
+  "RR",
+  "AP",
+  "Success",
+  "Bpref",
+  "infAP",
+  "Unjudged"
+];
 var resamples = 1e4;
 var usage = `Usage: node scripts/dist/score.mjs --qrels GRADES RUN [RUN...] [--measure NAME]... [--depth 10] [--per-query] [--json PATH] [--baseline RUN] [--seed 1] [--field ROLE=KEY]...
 
@@ -14101,29 +14263,14 @@ function fields(given) {
   }
   return roles;
 }
-function wholeNumber(flag, value, least) {
-  const parsed = Number(value);
-  if (!/^[0-9]+$/.test(value) || parsed < least) {
+function wholeNumber2(flag, value, least) {
+  const parsed2 = Number(value);
+  if (!/^[0-9]+$/.test(value) || parsed2 < least) {
     misuse(
       `${flag} must be a whole number of at least ${least}, not "${value}".`
     );
   }
-  return parsed;
-}
-function collection(qrels) {
-  const judged = new Set(
-    qrels.queries.values().flatMap((query) => qrels.case(query).expected.keys())
-  );
-  return new TestCollection({
-    corpus: new MemoryCorpus(
-      new Map(
-        judged.values().map((id2) => [id2, { title: void 0, text: "" }])
-      )
-    ),
-    queries: new Map(qrels.queries.values().map((query) => [query, query])),
-    qrels,
-    ignoreIdenticalIds: false
-  });
+  return parsed2;
 }
 var record = (map) => Object.fromEntries(map);
 function table(qrels, runs, evaluations, names) {
@@ -14168,20 +14315,33 @@ async function main() {
   }
   if (options.qrels === void 0) misuse("--qrels GRADES is required.");
   if (positionals.length === 0) misuse("Give one run file or more.");
-  const depth = wholeNumber("--depth", options.depth, 1);
-  const seed = wholeNumber("--seed", options.seed, 0);
-  const keys = fields(options.field);
-  const measures2 = [];
+  const depth = wholeNumber2("--depth", options.depth, 1);
+  const seed = wholeNumber2("--seed", options.seed, 0);
+  let jsonLines;
+  try {
+    jsonLines = jsonLinesFormats(fields(options.field));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    misuse(`--field: ${error.message}`);
+  }
+  const measures = [];
   for (const name of options.measure ?? defaultMeasures) {
+    let measure;
     try {
-      measures2.push(measureNamed(name));
+      measure = parseMeasure(name);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       misuse(error.message);
     }
+    if (measure.name !== name) {
+      misuse(
+        `${name} is not the name of a measure; @zukhruf/evals names it ${measure.name}`
+      );
+    }
+    measures.push(measure);
   }
-  const declared = new Set(measures2.map(({ name }) => name));
-  if (declared.size !== measures2.length) {
+  const declared = new Set(measures.map(({ name }) => name));
+  if (declared.size !== measures.length) {
     misuse("--measure names one measure twice.");
   }
   const arguments_ = positionals.map(runArgument);
@@ -14199,15 +14359,15 @@ async function main() {
     if (names.length < 2) misuse("--baseline compares two runs or more.");
   }
   const qrelsPath = resolve(options.qrels);
-  const qrels = await readQrels2(qrelsPath, keys);
+  const qrels = await readQrels2(qrelsPath, jsonLines.qrels);
   const runs = await Promise.all(
     arguments_.map(
-      ({ name, path }) => readRun({ name, path: resolve(path) }, keys)
+      ({ name, path }) => readRun({ name, path: resolve(path) }, jsonLines.run)
     )
   );
   const coverageMeasure = new Unjudged({ k: depth });
-  const evaluated = declared.has(coverageMeasure.name) ? measures2 : [...measures2, coverageMeasure];
-  const evaluator = new RelevanceEvaluator(collection(qrels), evaluated);
+  const evaluated = declared.has(coverageMeasure.name) ? measures : [...measures, coverageMeasure];
+  const evaluator = new RelevanceEvaluator(qrels, evaluated);
   const evaluations = runs.map((run) => evaluator.evaluate(run));
   const coverage = {
     k: depth,
@@ -14239,7 +14399,7 @@ ${perQuery(evaluations, evaluatedNames)}`);
   if (options.baseline !== void 0) {
     const { baseline } = options;
     const [first, ...others] = names.filter((name) => name !== baseline);
-    const [primary, ...secondaries] = measures2;
+    const [primary, ...secondaries] = measures;
     if (first === void 0 || primary === void 0) {
       throw new RangeError("A comparison needs a change and a measure.");
     }
@@ -14257,7 +14417,7 @@ ${perQuery(evaluations, evaluatedNames)}`);
         }
       },
       evaluations,
-      measures2,
+      measures,
       coverage
     );
     if ("verdicts" in result) {
@@ -14278,7 +14438,7 @@ Against ${baseline}, paired by query (${primary.name} is primary and gates the o
           qrels: qrelsPath,
           queries: qrels.queries.size,
           noRelevant,
-          measures: measures2.map(({ name }) => name),
+          measures: measures.map(({ name }) => name),
           coverage,
           runs: Object.fromEntries(
             evaluations.map((evaluation, at) => [
@@ -14286,13 +14446,13 @@ Against ${baseline}, paired by query (${primary.name} is primary and gates the o
               {
                 answered: answered(qrels, runs[at]),
                 mean: Object.fromEntries(
-                  measures2.map(({ name }) => [
+                  measures.map(({ name }) => [
                     name,
                     evaluation.meanScores.get(name)
                   ])
                 ),
                 scores: Object.fromEntries(
-                  measures2.map(({ name }) => [
+                  measures.map(({ name }) => [
                     name,
                     record(evaluation.scores.get(name) ?? /* @__PURE__ */ new Map())
                   ])
