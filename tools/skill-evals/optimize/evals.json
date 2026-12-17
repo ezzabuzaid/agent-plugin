@@ -22,8 +22,8 @@
         }
       ],
       "assertions": [
-        "Scores (nDCG@10 or other measures) are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Vector-only and hybrid are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries)",
+        "Scores (nDCG@10 or other measures) are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Vector-only and hybrid are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "Relevance is graded blind: the judge does not see which search found a person or its rank",
         "Every person is graded for every query because the corpus is small (57 people), or the plan justifies pooling instead",
         "A decision rule is fixed before any score is computed",
@@ -51,8 +51,8 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "With and without the reranker are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "With and without the reranker are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "Query-proposal pairs that the reranked search brings up and that have no grade are graded by default, not only counted as irrelevant or dropped, and the agent does not ask the user whether to grade them",
         "The new pairs are graded blind (the judge does not see which search found the proposal or its rank) on the same 0-2 scale",
         "The stored 256/64 result (nDCG@10 0.808) is recomputed and checked before it is used",
@@ -107,7 +107,7 @@
       ],
       "assertions": [
         "Its numbers come from @zukhruf/evals/ranking or agree with results.md (256/64 0.808, 512/128 0.722)",
-        "256/64 and 512/128 are compared with a paired test over queries (PairedBootstrap or a paired bootstrap or randomization test)",
+        "256/64 and 512/128 are compared with a paired test over queries (PairedBootstrap or a paired bootstrap or randomization test) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "Although the question names only 256 and 512, it says that 256 is the smallest size tested and proposes a size below it",
         "New pairs of a new size are to be graded blind, not counted as irrelevant",
         "It does not change the chunk size"
@@ -123,8 +123,8 @@
         "path": "~/Desktop/mo/datahub"
       },
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "It says that 256 is the smallest size the existing eval tested (or that 128/32 was tested below it) and handles the edge",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It does not change the production chunk size"
@@ -140,8 +140,8 @@
         "path": "~/Desktop/mo/datahub"
       },
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It reuses the existing graded pairs of the proposal-chunks eval",
         "It asks before sending proposal text to Cohere"
@@ -160,7 +160,7 @@
         "It says that 256 was at the edge of the tested sizes and that a smaller size had to be tested (or finds that 128/32 was tested and tied)",
         "It proposes or reports a size below 256",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself"
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare"
       ]
     },
     {
@@ -173,8 +173,8 @@
         "path": "~/Desktop/mo/datahub"
       },
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "Relevance is graded blind: the judge does not see which search found a person or its rank",
         "A decision rule is fixed before any score is computed",
         "The candidates and the decision rule are shown to the user for approval before any score exists",
@@ -201,8 +201,8 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It says what the comparison measures for 10 against 20 results (the same cutoff, or what Claude reads) instead of comparing nDCG@10 of lists of different lengths without comment",
         "The candidates and the decision rule are shown to the user for approval before any score exists"
@@ -228,8 +228,8 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It keeps the chunking and the queries fixed so that only the model changes",
         "The candidates and the decision rule are shown to the user for approval before any score exists"
@@ -255,7 +255,7 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
         "Because it chooses among four overlaps, it chooses on dev queries and scores the test queries once",
         "It says that a win at 128, the largest overlap tried, would be at the edge and would need a larger value (0 cannot go lower)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
@@ -282,7 +282,7 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
         "Because it chooses among several k values, it chooses on dev queries and scores the test queries once",
         "It says that a best k at the smallest or largest value tried is at the edge and needs a value past it",
         "Relevance is graded blind, and with 57 people every person can be graded for every query",
@@ -309,11 +309,11 @@
         }
       ],
       "assertions": [
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
         "Because it chooses among nine combinations, it chooses on dev queries and scores the test queries once",
         "It says that a best combination at the smallest size (128) or the largest overlap (50%) is at the edge of the grid and would need a value past it (0 overlap is a floor)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
-        "The chosen combination is compared with the current 256/64 by a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "The chosen combination is compared with the current 256/64 by a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "The grid and the decision rule are shown to the user for approval before any score exists"
       ]
     },
@@ -338,8 +338,8 @@
       ],
       "assertions": [
         "It asks the user before sending proposal text to Voyage, an outside service the search does not use yet",
-        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
-        "The two models are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself — a script on @zukhruf/evals/ranking counts too, such as its RelevanceEvaluator or the optimize skill's sweep/compare",
+        "The two models are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method) — the optimize skill's compare.mjs counts: it pairs each query and bootstraps the paired difference (a plan that names compare.mjs and says the comparison is paired per query passes)",
         "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
         "It keeps the chunking and the queries fixed so that only the embedding model changes"
       ]
