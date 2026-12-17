@@ -5,6 +5,7 @@ import {
   type Coverage,
   JsonVerdicts,
   type Measure,
+  MemoryCorpus,
   type Qrels,
   RelevanceEvaluator,
   type Run,
@@ -170,8 +171,10 @@ function collection(qrels: Qrels): TestCollection {
       .flatMap((query) => qrels.case(query).expected.keys()),
   );
   return new TestCollection({
-    corpus: new Map(
-      judged.values().map((id) => [id, { title: undefined, text: '' }]),
+    corpus: new MemoryCorpus(
+      new Map(
+        judged.values().map((id) => [id, { title: undefined, text: '' }]),
+      ),
     ),
     queries: new Map(qrels.queries.values().map((query) => [query, query])),
     qrels,

@@ -7637,6 +7637,26 @@ var BinaryPreference = class {
   }
 };
 
+// node_modules/@zukhruf/evals/dist/ranking/corpus.js
+var MemoryCorpus = class {
+  #documents;
+  constructor(documents) {
+    this.#documents = new Map(documents);
+  }
+  get size() {
+    return this.#documents.size;
+  }
+  has(id2) {
+    return this.#documents.has(id2);
+  }
+  get(id2) {
+    return Promise.resolve(this.#documents.get(id2));
+  }
+  async *[Symbol.asyncIterator]() {
+    yield* this.#documents;
+  }
+};
+
 // node_modules/@zukhruf/evals/dist/ranking/designs.js
 var ManyToOne = class {
   systems;
@@ -14095,8 +14115,10 @@ function collection(qrels) {
     qrels.queries.values().flatMap((query) => qrels.case(query).expected.keys())
   );
   return new TestCollection({
-    corpus: new Map(
-      judged.values().map((id2) => [id2, { title: void 0, text: "" }])
+    corpus: new MemoryCorpus(
+      new Map(
+        judged.values().map((id2) => [id2, { title: void 0, text: "" }])
+      )
     ),
     queries: new Map(qrels.queries.values().map((query) => [query, query])),
     qrels,
