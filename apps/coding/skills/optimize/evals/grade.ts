@@ -2,26 +2,37 @@
 // The earlier grade is kept as grading.v<n>.json.
 //   node evals/grade.ts --iteration <n> --arm <label> [--run <r>] <case-id>...
 // The label is the arm's folder name: optimize, none or baseline-<folder name>.
+// A failed run, or a grader that fails, prints one line, keeps the earlier grade
+// and sets exit code 1; the other runs go on. `--help` prints the usage.
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { findCase, gradeRun, runFolder, workspace } from './cases.ts';
 
+const usage = `usage: node evals/grade.ts --iteration <n> --arm <label>... [options] <case-id>...
+  --run <r>              the run folder, run-<r> (1)
+  --grader-model <id>    the grader's model (claude-sonnet-5-5)
+  --grader-effort <l>    the grader's effort (medium)
+A label is an arm's folder name: optimize, none or baseline-<folder name>.
+Claude goes through claude-pool, which picks the account.`;
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    help: { type: 'boolean', short: 'h' },
     iteration: { type: 'string' },
     arm: { type: 'string', multiple: true },
     run: { type: 'string', default: '1' },
     'grader-model': { type: 'string', default: 'claude-sonnet-5-5' },
     'grader-effort': { type: 'string', default: 'medium' },
-    account: { type: 'string', default: 'pclaude' },
   },
 });
+if (values.help) {
+  console.log(usage);
+  process.exit(0);
+}
 if (!values.iteration || !values.arm || positionals.length === 0)
-  throw new Error(
-    'usage: node evals/grade.ts --iteration <n> --arm <label>... [--run <r>] <case-id>...',
-  );
+  throw new Error(usage);
 
 const root = join(
   workspace,
@@ -32,12 +43,16 @@ for (const id of positionals)
   for (const label of values.arm) {
     const item = findCase(Number(id));
     const out = runFolder(root, item, label);
-    const summary = await gradeRun({
+    const graded = await gradeRun({
       item,
       out,
       model: values['grader-model'],
       effort: values['grader-effort'],
-      account: values.account,
     });
-    console.log(out, JSON.stringify(summary));
+    if (graded.ok) {
+      console.log(out, JSON.stringify(graded.summary));
+      continue;
+    }
+    console.error(`case ${item.id} arm ${label}: ${graded.reason}`);
+    process.exitCode = 1;
   }

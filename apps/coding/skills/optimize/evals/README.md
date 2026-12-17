@@ -6,7 +6,7 @@ These evals measure what the skill adds. Each case runs in a fresh microVM, once
 
 - **A clean room.** A microVM (microsandbox) from the image `claude-clean:2.1.333-git`: Node 26 and Claude Code 2.1.333, with an empty home. No memory, user settings, skills or hooks reach the agent. `sandboxed()` of `apps/coding/hooks/subagents/eval/harness.ts` starts the VM.
 - **The repo, read-only.** The case's `repo` is a fixture folder or a checkout, mounted at `/work/<repo name>`. The agent starts there. The case's data files (`mounts`) are mounted at their guest paths under `/data`.
-- **Network to two hosts only:** `api.anthropic.com` and `api.openai.com`. Claude signs in with the token of a claude-pool account (`--account`, default `pclaude`). OpenAI calls use the key in `--openai-env` (default datahub's `apps/backend/.env`). msb `--secret` gives the guest placeholders and swaps the real values into requests to their own host only.
+- **Network to two places only:** claude-pool on the host and `api.openai.com`. Claude goes through claude-pool as the host's own sessions do, signed in as the host's Claude Code login, and the pool picks the account and moves a session off an account that hits a limit; no run names an account. OpenAI calls use the key in `--openai-env` (default datahub's `apps/backend/.env`), which msb `--secret` swaps into requests to `api.openai.com` only, the guest seeing a placeholder.
 - **The same pins in every arm:** `--model claude-opus-5-5 --effort high --permission-mode plan`. The agent plans and answers; it changes nothing. Its plan file is kept in `outputs/plans/`. The flags `--model`, `--effort` and `--permission-mode` change the pins, for example a cheap model for a mechanics proof. Compare only runs with the same pins.
 - **The grader:** Claude Sonnet 5 (`--grader-model`, `--grader-effort`) in its own clean VM, with the answer, the plan and the assertions. It is not told the arm, but a skill arm's answer can name the skill's terms.
 
@@ -27,7 +27,7 @@ agent-plugin is a public repo. A fixture holds client code, real queries, judgme
 ## Before the first run
 
 1. Install msb (microsandbox) and Docker. Build and load the image: `evals/build-image.sh`.
-2. Check the claude-pool account's limits, from the repo root: `node tools/claude-pool/cli.ts status`.
+2. Check that claude-pool runs and has an open account, from the repo root: `node tools/claude-pool/cli.ts status`.
 3. The datahub checkout is at `~/Desktop/mo/datahub` with `apps/backend/.env` and the data files that the cases mount.
 4. Freeze the staff data: `node ~/.claude/skill-workspaces/optimize/fixtures/freeze-staff.mjs`.
 
@@ -39,7 +39,7 @@ node evals/report.ts --iteration <n>
 node evals/grade.ts --iteration <n> --arm optimize --run 2 <case-id>...
 ```
 
-Run from the skill folder. Output goes to `~/.claude/skill-workspaces/optimize/iteration-<n>/run-<r>/eval-<case name>/<arm>/`, never into the repo. `run.ts` skips a job whose `grading.json` exists, so a stopped iteration resumes, and prints the report at the end. `report.ts` writes `benchmark.json` and lists each failure of a skill arm. `grade.ts` grades the same runs again and keeps the earlier grade as `grading.v<n>.json`. Each VM takes 3 GB. A run cost about $0.60 with the skill and $0.45 without (Opus 5.5, 2026-12-01), plus about $0.05 to grade.
+Run from the skill folder. Output goes to `~/.claude/skill-workspaces/optimize/iteration-<n>/run-<r>/eval-<case name>/<arm>/`, never into the repo. `run.ts` skips a job whose `grading.json` exists, so a stopped iteration resumes, and prints the report at the end. `report.ts` writes `benchmark.json` and lists each failure of a skill arm. `grade.ts` grades the same runs again and keeps the earlier grade as `grading.v<n>.json`. A run whose claude result is an error (a 429, say) is recorded with its reason in `run.json`'s `failure` and not graded; a failed run or grader prints one line naming the case, the arm and the error, the other jobs go on, and the exit code is 1. A failed job has no `grading.json`, so the next start runs it again. `--help` prints each script's options. Each VM takes 3 GB. A run cost about $0.60 with the skill and $0.45 without (Opus 5.5, 2026-12-01), plus about $0.05 to grade.
 
 ## The cases
 

@@ -19,18 +19,23 @@
 //   attachment and refused tool results count as refusals;
 // - the prompt goes on stdin: as an argument in a microVM its `---` lines made
 //   the CLI drop it (2026-12-04 dry run: "no stdin data received");
-// - the claude-pool proxy cannot serve a microVM: it rotates only for a member's
-//   real token, and msb swaps secrets only inside TLS, which the proxy's plain
-//   HTTP lacks (probed 2026-12-04: 403 "Request blocked by secret policy"), so a
-//   VM signs in with one pool account's token (claude-pool's store) through msb --secret;
+// - a VM's Claude goes through claude-pool like the host's sessions, so the pool
+//   picks the subscription (Ezz 2026-12-17: "just use the pool"). The pool rotates
+//   only a caller it knows as a member, by its bearer, and msb swaps secrets only
+//   inside TLS, which the pool's plain HTTP lacks (probed 2026-12-04: 403 "Request
+//   blocked by secret policy"), so the guest gets the host login's access token as
+//   is, through `-e NAME` (msb copies the host's value; probed 2026-12-17 on msb
+//   0.8.5), never in an argv;
 // - msb domain rules match an HTTPS host only with --tls-intercept: without it
 //   registry.npmjs.org resolved but the connection was reset (probed 2026-12-05);
-// - a VM reaches a host model server only by IP: under --net-default deny the rule
+// - a VM reaches a host server only by IP rule: under --net-default deny the rule
 //   allow@host.microsandbox.internal:tcp:<port> got msb's 403 for plain HTTP, while
 //   allow@172.16.0.5:tcp:<port> reached the host's 127.0.0.1 server and the internet
-//   stayed blocked (msb 0.7.16, probed 2026-12-06). The gateway is 172.16.0.5 in a
-//   172.16.0.4/30 and parallel VMs may get other /30s, so the rule is 172.16.0.0/12
-//   on that one port.
+//   stayed blocked (msb 0.7.16, probed 2026-12-06). Each VM's gateway sits in its own
+//   /30 (172.16.0.5 and 172.16.0.9 for two parallel VMs), and the name
+//   host.microsandbox.internal resolves to the VM's own one (msb 0.8.5, probed
+//   2026-12-17), so a guest names the host by that name and the rule is
+//   172.16.0.0/12 on the one port.
 import { execFile } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -149,40 +154,81 @@ export async function claude(
   return JSON.parse((await pending).stdout);
 }
 
-// The part of tools/claude-pool/token-store.ts that poolToken uses. It is loaded at run time, so
-// this project takes no build reference on tools/claude-pool.
-type ClaudePoolTokenStore = {
-  tokenStore(): { read(entry: unknown): Promise<{ token: string }> };
+// The parts of tools/claude-pool that sandboxed() uses: its config file (the port it
+// listens on) and its token store (the host's own Claude Code login, its `native`
+// entry). They are loaded at run time, so this project takes no build reference on
+// tools/claude-pool.
+type ClaudePoolConfig = {
+  configPath(): string;
+  readConfig(path: string): Promise<{ port: number }>;
 };
+type ClaudePoolTokenStore = {
+  tokenStore(): {
+    read(entry: { source: 'native' }): Promise<{
+      token: string;
+      expiresAt: number;
+    }>;
+  };
+};
+const claudePool = <T>(file: string): Promise<T> =>
+  import(pathToFileURL(join(repo, 'tools/claude-pool', file)).href);
 
-// The claude-pool account a microVM signs in with, and its OAuth token from claude-pool's own
-// store (the OS keyring, through @zukhruf/keyring).
-async function poolToken(alias: string): Promise<string> {
-  const accounts = JSON.parse(
-    await readFile(
-      join(homedir(), '.config/claude-pool/accounts.json'),
-      'utf8',
-    ),
-  );
-  const entry = [
-    ...(accounts.rotation ?? []),
-    ...(accounts.excluded ?? []),
-  ].find((account: { alias: string }) => account.alias === alias);
-  if (!entry) throw new Error(`claude-pool has no account ${alias}`);
-  const { tokenStore }: ClaudePoolTokenStore = await import(
-    pathToFileURL(join(repo, 'tools/claude-pool/token-store.ts')).href
-  );
-  return (await tokenStore().read(entry)).token;
+// A run is killed after this long, so the login it starts with must outlast it.
+const runMinutes = 45;
+
+// The guest env and network of a run through claude-pool (see sandboxed()). The guest
+// sends what the host's own sessions send: the host's Claude Code login as its bearer
+// and Claude Code's x-claude-code-session-id. The pool knows that bearer as a member
+// (its token, or its account's email), pins the session to an account and moves it
+// when that account hits a limit; no account is named here.
+async function pooled(hosts: string[], secrets: Secret[]) {
+  const { configPath, readConfig } =
+    await claudePool<ClaudePoolConfig>('config.ts');
+  const { port } = await readConfig(configPath());
+  const { tokenStore } =
+    await claudePool<ClaudePoolTokenStore>('token-store.ts');
+  const login = await tokenStore().read({ source: 'native' });
+  // Checked before the VM starts, because a run is long and its guest cannot refresh
+  // the login: an expired bearer gets a 401 from the pool mid-run.
+  if (login.expiresAt < Date.now() + runMinutes * 60_000)
+    throw new Error(
+      `the host's Claude Code login expires at ${new Date(login.expiresAt).toISOString()}, within a run's ${runMinutes} minutes; run claude on the host to refresh it`,
+    );
+  const outside = [...hosts, ...secrets.map((secret) => secret.host)];
+  return {
+    guest: {
+      ANTHROPIC_BASE_URL: `http://host.microsandbox.internal:${port}`,
+    },
+    inherited: ['CLAUDE_CODE_OAUTH_TOKEN'],
+    network: [
+      '--net-rule',
+      `allow@172.16.0.0/12:tcp:${port}`,
+      '--net-rule',
+      'allow@dns',
+      ...outside.flatMap((host) => ['--net-rule', `allow@${host}:tcp:443`]),
+      ...(outside.length > 0 ? ['--tls-intercept'] : []),
+      ...secrets.flatMap((secret) => [
+        '--secret',
+        `${secret.name}@${secret.host}`,
+      ]),
+    ],
+    host: {
+      ...process.env,
+      ...Object.fromEntries(
+        secrets.map((secret) => [secret.name, secret.value]),
+      ),
+      CLAUDE_CODE_OAUTH_TOKEN: login.token,
+    },
+  };
 }
 
 // One `claude -p` run in a fresh microsandbox microVM (claude-clean image): an
 // empty home, so no CLAUDE.md, memory, settings or skills reach the agent;
 // `readOnly` folders mounted at their host paths, so citations resolve on the
 // host; `writable` mounted at its host path as the start folder; the guest's
-// ~/.claude/projects mounted out to `projects` for the transcripts. Network is
-// denied except api.anthropic.com and `hosts`. The guest sees a placeholder
-// token; msb swaps the pool account's real one into requests to
-// api.anthropic.com only. A run that installs or tests in the guest (the
+// ~/.claude/projects mounted out to `projects` for the transcripts. Claude goes
+// through claude-pool, signed in as the host's own Claude Code login (pooled());
+// network is denied except the pool's port and `hosts`. A run that installs or tests in the guest (the
 // implementer eval) passes `wrapper`, a guest program handed the `claude -p …`
 // command as its arguments, whose stdout must be claude's alone; `env` for its
 // parameters; `owned` for private volumes removed with the VM (`/work:kind=disk,size=8G`);
@@ -214,45 +260,21 @@ export async function sandboxed(
     workdir?: string;
   } & (
     | {
-        account: string;
         hosts: string[];
         secrets?: Secret[];
         endpoint?: never;
       }
     | {
         endpoint: Endpoint;
-        account?: never;
         hosts?: never;
         secrets?: never;
       }
   ),
 ): Promise<RunResult> {
   await mkdir(options.projects, { recursive: true });
-  const secrets = options.secrets ?? [];
   const signIn = options.endpoint
     ? local(options.endpoint)
-    : {
-        guest: {},
-        network: [
-          ...[
-            'api.anthropic.com',
-            ...options.hosts,
-            ...secrets.map((secret) => secret.host),
-          ].flatMap((host) => ['--net-rule', `allow@${host}:tcp:443`]),
-          '--tls-intercept',
-          ...[
-            'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
-            ...secrets.map((secret) => `${secret.name}@${secret.host}`),
-          ].flatMap((secret) => ['--secret', secret]),
-        ],
-        host: {
-          ...process.env,
-          ...Object.fromEntries(
-            secrets.map((secret) => [secret.name, secret.value]),
-          ),
-          CLAUDE_CODE_OAUTH_TOKEN: await poolToken(options.account),
-        },
-      };
+    : await pooled(options.hosts, options.secrets ?? []);
   const pending = run(
     'msb',
     [
@@ -267,6 +289,7 @@ export async function sandboxed(
       ...Object.entries({ ...options.env, ...signIn.guest }).flatMap(
         ([key, value]) => ['-e', `${key}=${value}`],
       ),
+      ...signIn.inherited.flatMap((key) => ['-e', key]),
       '-v',
       `${options.writable}:${options.writable}`,
       '-v',
@@ -313,6 +336,7 @@ function local({ baseUrl, model }: Endpoint) {
       ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     },
+    inherited: [],
     network: [
       '--net-rule',
       `allow@172.16.0.0/12:tcp:${url.port || (url.protocol === 'https:' ? '443' : '80')}`,

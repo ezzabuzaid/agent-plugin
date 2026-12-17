@@ -11,18 +11,16 @@
 // config.json: { "key": "<key.jsonl path>", "out": "<folder outside ~/.claude and any repo>",
 //   "arms": [{ "name", "plugin": "<plugin folder holding agents/reviewer.md>",
 //     "sandbox"?: true, "mounts"?: ["<host folder>"],
-//     "endpoint"?: { "baseUrl": "http://host.microsandbox.internal:<port>", "model": "<id>" } } × 2],
-//   "account"?: "<claude-pool alias a sandbox arm signs in as>" }.
+//     "endpoint"?: { "baseUrl": "http://host.microsandbox.internal:<port>", "model": "<id>" } } × 2] }.
 // A sandbox arm runs in a microsandbox microVM (claude-clean image): an empty home, so no
 // CLAUDE.md, memory, settings or skills reach the agent; the fixture repo, the plugin and
-// `mounts` read-only at their host paths; network to api.anthropic.com only, signed in
-// with a claude-pool account's token (config `account`, default pclaude); see
-// harness.ts sandboxed().
+// `mounts` read-only at their host paths; network to claude-pool's port only, which
+// picks the account; see harness.ts sandboxed().
 // A sandbox arm with `endpoint` runs its whole session against that local
 // Anthropic-compatible server on the host (--model and every alias = its `model`),
-// with no account; the VM may reach only that port on 172.16.0.0/12, because msb
-// refused the host name for plain HTTP and the VM gateway's IP worked (probe in
-// harness.ts). `endpoint` on a non-sandbox arm is rejected at config load.
+// not through claude-pool; the VM may reach only that port on 172.16.0.0/12, because
+// msb refused a host-name rule for plain HTTP and the VM gateway's IP worked (probe
+// in harness.ts). `endpoint` on a non-sandbox arm is rejected at config load.
 // A plugin folder is the coding plugin itself, or a fixture plugin named
 // `coding` whose hooks point at the coding bundle, so both arms run as the
 // agent type coding:reviewer under the same hooks.
@@ -104,8 +102,9 @@ type RunRecord = {
   projects?: string;
 };
 
-const config: { key: string; out: string; arms: Arm[]; account?: string } =
-  JSON.parse(await readFile(configPath, 'utf8'));
+const config: { key: string; out: string; arms: Arm[] } = JSON.parse(
+  await readFile(configPath, 'utf8'),
+);
 if (config.arms.length !== 2)
   throw new Error('config.arms must hold exactly two arms');
 // The type forbids it, but the config is JSON.
@@ -156,9 +155,7 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
         readOnly: [fixture.repo, resolve(arm.plugin), ...(arm.mounts ?? [])],
         writable: dirname(reportPath),
         projects,
-        ...(arm.endpoint
-          ? { endpoint: arm.endpoint }
-          : { hosts: [], account: config.account ?? 'pclaude' }),
+        ...(arm.endpoint ? { endpoint: arm.endpoint } : { hosts: [] }),
         args: [
           '--plugin-dir',
           resolve(arm.plugin),

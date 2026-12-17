@@ -9,7 +9,6 @@
 //   node eval/implement.ts table <config.json>       the totals per arm
 //
 // config.json: { "key": "<key.jsonl path>", "out": "<folder outside ~/.claude and any repo>",
-//   "account"?: "<claude-pool alias the VMs sign in as, default lclaude>",
 //   "fixtures"?: [<n>, …] (only these) }.
 // Each key line: { "n", "kind", "project", "sha", "brief": "<fixture>/brief.md",
 // "hidden": [<repo-relative test files>], "setup", "test", … }; the fixture folder
@@ -103,7 +102,6 @@ const houseRules = await readFile(
 const config: {
   key: string;
   out: string;
-  account?: string;
   fixtures?: number[];
 } = JSON.parse(await readFile(configPath, 'utf8'));
 const out = resolve(config.out);
@@ -208,7 +206,6 @@ async function implement(fixture: Fixture, arm: (typeof ARMS)[number]) {
     writable: files,
     projects,
     hosts: ['registry.npmjs.org'],
-    account: config.account ?? 'lclaude',
     memory: '4G',
     owned: ['/work:kind=disk,size=8G'],
     env: {

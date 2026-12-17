@@ -32,6 +32,9 @@ export type Grading = {
 type ClaudeJson = {
   result?: string;
   is_error?: boolean;
+  terminal_reason?: string;
+  api_error_status?: number;
+  api_error?: string;
   duration_ms?: number;
   num_turns?: number;
   total_cost_usd?: number;
@@ -48,7 +51,7 @@ type ClaudeJson = {
 };
 
 // The part of apps/coding/hooks/subagents/eval/harness.ts that these evals use. It is
-// loaded at run time, as harness.ts loads claude-pool's token store, so this project
+// loaded at run time, as harness.ts loads claude-pool's config and token store, so this project
 // takes no build reference on coding-subagents.
 type Harness = {
   sandboxed(options: {
@@ -60,7 +63,6 @@ type Harness = {
     memory?: string;
     mounts?: { host: string; guest: string; readOnly: boolean }[];
     workdir?: string;
-    account: string;
     hosts: string[];
     secrets?: { name: string; host: string; value: string }[];
   }): Promise<ClaudeJson>;
@@ -128,15 +130,16 @@ export const runFolder = (root: string, item: Case, label: string) =>
 
 // One case in a fresh microVM: the repo read-only at /work/<repo name>, the
 // case's data at its guest path, the skill (if the arm has one) at
-// /root/.claude/skills/<name>, network to api.anthropic.com and api.openai.com
+// /root/.claude/skills/<name>, network to claude-pool and api.openai.com
 // only. Writes outputs/result.json, outputs/plans/ (the agent's plan files),
-// outputs/projects/ (its transcripts), run.json and timing.json.
+// outputs/projects/ (its transcripts), run.json and timing.json. A run that failed
+// (claude's error, or a VM that gave no result) has its reason in run.json's
+// `failure` and must not be graded: it holds no answer.
 export async function runCase(options: {
   item: Case;
   arm: Arm;
   out: string;
   pins: Pins;
-  account: string;
   openaiEnv: string;
   fixtures: string;
 }) {
@@ -194,7 +197,6 @@ export async function runCase(options: {
         pins.permissionMode,
       ],
       input: arm.kind === 'skill' ? `/${arm.name} ${item.prompt}` : item.prompt,
-      account: options.account,
       hosts: [],
       secrets: [
         { name: 'OPENAI_API_KEY', host: 'api.openai.com', value: openaiKey },
@@ -202,11 +204,13 @@ export async function runCase(options: {
     }),
   );
   const seconds = Math.round((performance.now() - start) / 1000);
+  const result = run.result ?? {};
   await writeFile(
     join(out, 'outputs/result.json'),
-    JSON.stringify(run.result, null, 1),
+    JSON.stringify(result, null, 1),
   );
   if (run.stderr) await writeFile(join(out, 'outputs/stderr.txt'), run.stderr);
+  const failure = describeFailure(run);
   await writeFile(
     join(out, 'run.json'),
     JSON.stringify({
@@ -215,9 +219,10 @@ export async function runCase(options: {
       ...pins,
       exit: run.exit,
       wall_seconds: seconds,
+      ...(failure === undefined ? {} : { failure }),
     }),
   );
-  const usage = run.result.usage ?? {};
+  const usage = result.usage ?? {};
   await writeFile(
     join(out, 'timing.json'),
     JSON.stringify(
@@ -227,21 +232,43 @@ export async function runCase(options: {
           (usage.output_tokens ?? 0) +
           (usage.cache_read_input_tokens ?? 0) +
           (usage.cache_creation_input_tokens ?? 0),
-        duration_ms: run.result.duration_ms,
-        num_turns: run.result.num_turns,
-        cost_usd: run.result.total_cost_usd,
-        models: Object.keys(run.result.modelUsage ?? {}),
-        is_error: run.result.is_error,
+        duration_ms: result.duration_ms,
+        num_turns: result.num_turns,
+        cost_usd: result.total_cost_usd,
+        models: Object.keys(result.modelUsage ?? {}),
+        is_error: result.is_error,
       },
       null,
       1,
     ),
   );
+  return failure === undefined
+    ? { ok: true as const }
+    : { ok: false as const, reason: failure };
+}
+
+type Settled = { result?: ClaudeJson; exit: number; stderr: string };
+
+// Why a run failed: claude's own error (`is_error`, such as "api_error 429
+// usage_limit_reached: You've hit your weekly limit"), else a VM that exited
+// non-zero; undefined for a run that answered.
+function describeFailure(run: Settled): string | undefined {
+  if (run.result?.is_error) {
+    const { terminal_reason, api_error_status, api_error, result } =
+      run.result;
+    const kind = [terminal_reason, api_error_status, api_error]
+      .filter((part) => part !== undefined)
+      .join(' ');
+    return `${kind || 'error'}: ${result ?? ''}`;
+  }
+  if (run.exit !== 0)
+    return `msb exited ${run.exit}: ${run.stderr.trim().split('\n').at(-1) ?? ''}`;
+  return undefined;
 }
 
 // A run whose VM exits non-zero still has claude's JSON (or none) on stdout,
 // which execFile's error carries with the exit code.
-async function settled(pending: Promise<ClaudeJson>) {
+async function settled(pending: Promise<ClaudeJson>): Promise<Settled> {
   try {
     return { result: await pending, exit: 0, stderr: '' };
   } catch (error) {
@@ -262,11 +289,11 @@ async function settled(pending: Promise<ClaudeJson>) {
   }
 }
 
-function parsed(stdout: string): ClaudeJson {
+function parsed(stdout: string): ClaudeJson | undefined {
   try {
     return JSON.parse(stdout);
   } catch (error) {
-    if (error instanceof SyntaxError) return {};
+    if (error instanceof SyntaxError) return undefined;
     throw error;
   }
 }
@@ -274,18 +301,27 @@ function parsed(stdout: string): ClaudeJson {
 // The grader: Claude in a fresh microVM with no repo and no skill. It reads the
 // run's answer and plan, marks each assertion PASS or FAIL with a quote as
 // evidence, and is not told the arm. An earlier grade is kept as
-// grading.v<n>.json. Writes <run>/grading.json.
+// grading.v<n>.json. Writes <run>/grading.json. A failed run is not graded, and
+// neither is a run whose grader failed with a claude result (a 429, say): each
+// returns its reason. A grader VM that gives no claude result throws.
 export async function gradeRun(options: {
   item: Case;
   out: string;
   model: string;
   effort: string;
-  account: string;
 }) {
   const { item, out } = options;
+  const recorded: { failure?: string } = JSON.parse(
+    await readFile(join(out, 'run.json'), 'utf8'),
+  );
+  if (recorded.failure !== undefined)
+    return {
+      ok: false as const,
+      reason: `the run failed: ${recorded.failure}`,
+    };
   const answer = parsed(
     await readFile(join(out, 'outputs/result.json'), 'utf8'),
-  ).result;
+  )?.result;
   const plans = await Promise.all(
     (await Array.fromAsync(glob(join(out, 'outputs/plans/*')))).map((plan) =>
       readFile(plan, 'utf8'),
@@ -302,17 +338,25 @@ export async function gradeRun(options: {
   ].join('\n\n');
   const grader = join(out, 'grader');
   await mkdir(grader, { recursive: true });
-  const result = await harness.sandboxed({
-    readOnly: [],
-    writable: grader,
-    projects: join(grader, 'projects'),
-    memory: '2G',
-    args: ['--model', options.model, '--effort', options.effort],
-    input: prompt,
-    account: options.account,
-    hosts: [],
-  });
-  const text = result.result ?? '';
+  const run = await settled(
+    harness.sandboxed({
+      readOnly: [],
+      writable: grader,
+      projects: join(grader, 'projects'),
+      memory: '2G',
+      args: ['--model', options.model, '--effort', options.effort],
+      input: prompt,
+      hosts: [],
+    }),
+  );
+  if (run.result === undefined)
+    throw new Error(
+      `the grader of ${out} exited ${run.exit} with no claude result: ${run.stderr.trim()}`,
+    );
+  const failure = describeFailure(run);
+  if (failure !== undefined)
+    return { ok: false as const, reason: `the grader failed: ${failure}` };
+  const text = run.result.result ?? '';
   const graded: Pick<Grading, 'assertion_results'> = JSON.parse(
     text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
   );
@@ -329,7 +373,7 @@ export async function gradeRun(options: {
   };
   await keepEarlier(join(out, 'grading.json'));
   await writeFile(join(out, 'grading.json'), JSON.stringify(grading, null, 1));
-  return grading.summary;
+  return { ok: true as const, summary: grading.summary };
 }
 
 async function keepEarlier(file: string) {
