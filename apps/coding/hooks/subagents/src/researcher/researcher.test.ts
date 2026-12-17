@@ -218,7 +218,8 @@ test('where no memory command is on PATH, a researcher hand-back after the faile
           type: 'tool_result',
           tool_use_id: 'toolu_recall',
           is_error: true,
-          content: 'Exit code 127\n/bin/bash: line 1: memory: command not found',
+          content:
+            'Exit code 127\n/bin/bash: line 1: memory: command not found',
         },
       ],
     },
