@@ -54,3 +54,15 @@ test('a bare `explore-agents-md` on PATH runs the explore-agents-md bundle', asy
     [join(root.path, 'tree/repo')],
   );
 });
+
+test('a bare `google-tasks` on PATH runs the google-tasks bundle', async () => {
+  await using root = await new TemporaryFiles().directory('bin-google-tasks-');
+
+  const result = spawnSync('google-tasks', ['tasklists'], {
+    encoding: 'utf8',
+    env: { HOME: root.path, PATH: await linked(root.path, 'google-tasks') },
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /No task lists found/);
+});

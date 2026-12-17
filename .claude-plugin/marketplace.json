@@ -16,7 +16,7 @@
     },
     {
       "name": "personal",
-      "description": "Ezz's own setup: the ezzs-way-of-coding hook, the native-deps hook (installs memory-curator's native packages into the plugin's data folder), the git hooks push-guard and session-ledger with their installer, the status-line mod and the skills automations, housekeeping, memory-curator, reminders-curator, session-review, skill-forensics, claude-code-anatomy and codex-anatomy.",
+      "description": "Ezz's own setup: the ezzs-way-of-coding hook, the native-deps hook (installs the native packages of memory-curator and google-tasks into the plugin's data folder), the git hooks push-guard and session-ledger with their installer, the status-line mod and the skills automations, housekeeping, memory-curator, reminders-curator, session-review, skill-forensics, claude-code-anatomy and codex-anatomy.",
       "source": "./apps/personal",
       "category": "productivity"
     },

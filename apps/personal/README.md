@@ -27,7 +27,23 @@ the install in a detached process and returns at once; a skill runs it as `insta
 which waits for that install, or installs the set when none ran, and prints the set's folder. The
 data folder outlives plugin versions, so a set installs once per lockfile, and an install removes
 the sets unused for a week. `memory-curator` loads onnxruntime-node, sharp and
-`@zukhruf/sqlite-open` from it. It imports only Node built-ins and runs as source.
+`@zukhruf/sqlite-open` from it, and `google-tasks` loads `@zukhruf/keyring` (with its
+`@napi-rs/keyring`) and `@zukhruf/sqlite-open`. It imports only Node built-ins and runs as source.
+
+## bin/ commands
+
+Claude Code puts an enabled plugin's `bin/` on the Bash tool's PATH, so these run as bare commands.
+Each imports a committed bundle; `memory` and `google-tasks` first set `CLAUDE_PLUGIN_DATA` from
+their own path in the plugin cache, so their bundles find the native set:
+
+- `memory`: the [`memory-curator`](./skills/memory-curator/SKILL.md) CLI.
+- `models`: [`cli/models`](./cli/models/), the model files on Ezz's hosts.
+- `explore-agents-md`: [`cli/explore-agents-md`](./cli/explore-agents-md/), the AGENTS.md and
+  CLAUDE.md files under a root.
+- `google-tasks`: [`cli/google-tasks`](./cli/google-tasks/), Google Tasks in a local SQLite cache.
+
+Each CLI under `cli/` is an Nx project: edit the source, run `npx nx run <project>:build` and commit
+`dist/` with it; a test fails while the bundle is stale.
 
 ## git hooks
 

@@ -3,5 +3,6 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/personal/cli/google-tasks/src",
   "projectType": "application",
-  "tags": ["scope:tools"]
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["native-deps"]
 }

@@ -7,6 +7,10 @@ const env = z.object({
   OPENROUTER_API_KEY: z.string().optional(),
   // The port of serve; 8347 when unset.
   PORT: z.string().optional(),
+  // The personal plugin's data folder, which bin/google-tasks sets: launch.ts loads the
+  // native packages from the set the native-deps hook installs there. Unset or empty, Node
+  // resolves them from the checkout's node_modules.
+  CLAUDE_PLUGIN_DATA: z.string().optional(),
 });
 
 const result = env.safeParse(process.env);

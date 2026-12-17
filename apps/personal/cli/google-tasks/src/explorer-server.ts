@@ -5,12 +5,12 @@ import {
   type ServerResponse,
   createServer,
 } from 'node:http';
-import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 
 import { API_BASE, accessToken } from './google-api.ts';
 
-const EXPLORER_PATH = join(import.meta.dirname, 'explorer.html');
+// The page from src/ and from the bundle's dist/main.mjs: the plugin ships src/explorer.html as it is.
+const EXPLORER_PATH = new URL('../src/explorer.html', import.meta.url);
 
 /**
  * The web explorer: `explorer.html`, and a proxy of the Google Tasks API

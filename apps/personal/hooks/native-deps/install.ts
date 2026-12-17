@@ -5,7 +5,7 @@
 //   node install.ts ensure <data dir>   prints the set's folder; waits for a running install,
 //                                       or installs the set first
 // A bundle carries every package but those that load native files from their own folder
-// (onnxruntime-node, sharp, @zukhruf/sqlite-open). Claude Code's own install of a plugin's
+// (native/package.json: memory-curator's and google-tasks' native packages). Claude Code's own install of a plugin's
 // package.json runs again for each plugin version, and the version changes with every
 // commit; the data folder outlives versions, so a set installs once per lockfile.
 // Layout under <data dir>/native/:

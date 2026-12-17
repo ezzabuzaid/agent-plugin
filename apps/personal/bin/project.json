@@ -3,6 +3,13 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/personal/bin",
   "projectType": "application",
-  "tags": ["scope:tools"],
-  "implicitDependencies": ["memory-curator", "models", "explore-agents-md"]
+  "tags": [
+    "scope:tools"
+  ],
+  "implicitDependencies": [
+    "memory-curator",
+    "models",
+    "explore-agents-md",
+    "google-tasks"
+  ]
 }

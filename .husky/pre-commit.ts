@@ -63,6 +63,11 @@ await preCommit([
     stage: ['apps/personal/cli/explore-agents-md/dist/**'],
   }),
   new Codegen({
+    when: ['google-tasks'],
+    run: ['google-tasks:build'],
+    stage: ['apps/personal/cli/google-tasks/dist/**'],
+  }),
+  new Codegen({
     when: ['optimize'],
     run: ['optimize:build'],
     stage: ['apps/coding/skills/optimize/scripts/dist/**'],

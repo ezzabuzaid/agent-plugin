@@ -41,7 +41,8 @@ export const options = {
       out: 'cli',
     },
   ],
-  external: Object.keys(nativePackages),
+  // The packages of the native set this skill loads; google-tasks loads others from the same set.
+  external: ['@zukhruf/sqlite-open', 'onnxruntime-node', 'sharp'],
 };
 
 if (import.meta.main) await writeBundle(options);

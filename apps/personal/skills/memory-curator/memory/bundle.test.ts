@@ -57,9 +57,10 @@ test('the native set pins each package the bundle leaves out at the version the 
     new URL('../package-lock.json', import.meta.url),
   );
 
-  assert.deepEqual(options.external, Object.keys(nativePackages));
   assert.deepEqual(native.packages['']?.dependencies, nativePackages);
-  for (const [name, version] of Object.entries(nativePackages)) {
+  for (const name of options.external) {
+    const version = nativePackages[name];
+    assert.ok(version, `the native set does not hold ${name}`);
     assert.equal(skill.packages[`node_modules/${name}`]?.version, version);
     assert.equal(native.packages[`node_modules/${name}`]?.version, version);
   }
@@ -91,7 +92,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
   // offline; the installer's own tests cover the rest of what it does.
   const bin = join(root.path, 'bin');
   await mkdir(bin);
-  const links = Object.keys(nativePackages).map((name) => {
+  const links = options.external.map((name) => {
     const target = new URL(`../node_modules/${name}`, import.meta.url).pathname;
     return `mkdir -p "$(dirname node_modules/${name})" && ln -s '${target}' node_modules/${name}`;
   });
