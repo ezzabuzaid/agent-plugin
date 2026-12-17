@@ -3902,7 +3902,7 @@ __export(shell_traps_exports, {
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir as homedir2, tmpdir } from "node:os";
-import { dirname, join, resolve as resolve2 } from "node:path";
+import { dirname, join as join2, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 function firstOf(stmts, find) {
   let found;
@@ -4725,7 +4725,7 @@ function npmCall(words) {
 }
 function checkoutRoot(folder) {
   for (let dir = folder; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, ".git"))) return dir;
+    if (existsSync(join2(dir, ".git"))) return dir;
     if (dirname(dir) === dir) return null;
   }
 }
@@ -4735,7 +4735,7 @@ function installPath(operand, pwd) {
   if (!file && !/^(?:[./]|~\/)/.test(spec)) return null;
   return resolve2(
     pwd,
-    spec.startsWith("~/") ? join(homedir2(), spec.slice(2)) : spec
+    spec.startsWith("~/") ? join2(homedir2(), spec.slice(2)) : spec
   );
 }
 function unreleasedPackage(call2) {
@@ -4920,7 +4920,7 @@ var init_shell_traps = __esm({
       "/private/tmp",
       "/var/folders",
       "/private/var/folders",
-      join(homedir2(), ".claude/scratch")
+      join2(homedir2(), ".claude/scratch")
     ].filter((root) => Boolean(root)).map((root) => resolve2(root));
     inScratch = (folder) => `${folder}/`.includes("/scratchpad/") || SCRATCH_ROOTS.some(
       (root) => folder === root || folder.startsWith(`${root}/`)
@@ -4998,7 +4998,6 @@ var init_shell_traps = __esm({
 });
 
 // block-git-mutation.ts
-init_shlex();
 import { spawnSync as spawnSync2 } from "node:child_process";
 import {
   appendFileSync,
@@ -5007,10 +5006,20 @@ import {
   realpathSync
 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { dirname as dirname2, isAbsolute as isAbsolute2, join as join2, relative, resolve as resolve3 } from "node:path";
+import { dirname as dirname2, isAbsolute as isAbsolute2, join as join3, relative, resolve as resolve3 } from "node:path";
 import { stdin } from "node:process";
 import { text } from "node:stream/consumers";
-var LOG_PATH = join2(homedir3(), ".claude", "hooks", "block-git-mutation.log");
+
+// node_modules/@deepagents/trajectory/dist/chunk-OK5SWKZH.js
+import { join } from "node:path";
+function claudeCodeRoot(env) {
+  return env.CLAUDE_CONFIG_DIR || join(env.HOME, ".claude");
+}
+
+// block-git-mutation.ts
+init_shlex();
+var CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir3() });
+var LOG_PATH = join3(CLAUDE, "hooks", "block-git-mutation.log");
 var [
   { processEnvironment: processEnvironment2, scriptText: scriptText2, stdinScript: stdinScript2, walkCommands: walkCommands2, wordValue: wordValue2 },
   { BinCmdOperator: BinCmdOperator2, walk: walk2 }
@@ -5331,7 +5340,7 @@ function repoHookFolder(hooks, globalOptions, folder, hooksPath) {
     const hookFolder = realpathSync(resolve3(root, hooksPath));
     const inside = relative(root, hookFolder);
     if (inside.startsWith("..") || isAbsolute2(inside)) return false;
-    return hooks.some((hook) => existsSync2(join2(hookFolder, hook)));
+    return hooks.some((hook) => existsSync2(join3(hookFolder, hook)));
   } catch (error) {
     if (UNREADABLE_FILE.has(errorCode(error))) return false;
     throw error;
@@ -5498,13 +5507,13 @@ function clonesCheckout(args, cwd2) {
   if (source && !repository) folders.push(source.replace(/^file:\/\//, ""));
   return folders.some(
     (folder) => existsSync2(
-      join2(resolve3(cwd2, folder.replace(/^~(?=\/|$)/, homedir3())), ".git")
+      join3(resolve3(cwd2, folder.replace(/^~(?=\/|$)/, homedir3())), ".git")
     )
   );
 }
 var TREE_COPIERS = /* @__PURE__ */ new Set(["cp", "rsync", "ditto", "tar"]);
 function isCheckout(folder) {
-  return existsSync2(join2(folder.replace(/\/+$/, ""), ".git"));
+  return existsSync2(join3(folder.replace(/\/+$/, ""), ".git"));
 }
 function archivesIntoCheckout(args, cwd2) {
   const at = args.findIndex((arg) => arg === "-o" || arg === "--output");
@@ -5580,9 +5589,9 @@ function inThrowawayFolder(path) {
       return !rel.startsWith("..") && !isAbsolute2(rel) && rest.test(rel);
     };
     return inside(
-      join2("/tmp", `claude-${process.getuid?.()}`),
+      join3("/tmp", `claude-${process.getuid?.()}`),
       /^[^/]+\/[^/]+\/scratchpad(?:\/|$)/
-    ) || inside(join2(homedir3(), ".claude", "scratch"), /^[^/]/);
+    ) || inside(join3(CLAUDE, "scratch"), /^[^/]/);
   } catch {
     return false;
   }

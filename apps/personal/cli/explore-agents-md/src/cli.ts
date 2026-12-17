@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import * as clack from '@clack/prompts';
-import { claudeCodeRoot } from '@deepagents/trajectory';
+import { claudeCodeRoot } from '@deepagents/trajectory/root';
 
 import {
   type AgentsMdFolder,

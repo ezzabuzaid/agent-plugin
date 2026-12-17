@@ -1030,8 +1030,8 @@ test('leaves other tools alone', () => {
   });
 });
 
-// A copy of the real entry beside a file that is broken on purpose. HOME is the child's input, so
-// the error goes to a log this test can read and the real log stays clean.
+// A copy of the real entry beside a file that is broken on purpose. HOME is the child's input and
+// CLAUDE_CONFIG_DIR is unset, so the error goes to a log this test can read and the real log stays clean.
 function withBrokenFile(
   file: string,
   source: string | null,
@@ -1054,13 +1054,17 @@ function withBrokenFile(
       copyFileSync(join(import.meta.dirname, name), join(dir, name));
   }
   if (source !== null) writeFileSync(join(dir, file), source);
-  // shell-lex.ts imports the parser, so the copies resolve the packages the hook resolves.
-  symlinkSync(
-    dirname(
-      dirname(fileURLToPath(import.meta.resolve('sh-syntax/package.json'))),
-    ),
-    join(dir, 'node_modules'),
-  );
+  // The copies resolve the packages the hook resolves: shell-guard's own @deepagents/trajectory,
+  // not the older one at the workspace root.
+  for (const name of ['@deepagents/trajectory', 'sh-syntax', 'shlex']) {
+    const link = join(dir, 'node_modules', name);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(
+      dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`))),
+      link,
+    );
+  }
+  const { CLAUDE_CONFIG_DIR: _, ...env } = process.env;
   const decide = (command: string) => {
     const result = spawnSync('node', [join(dir, 'block-git-mutation.ts')], {
       input: JSON.stringify({
@@ -1069,7 +1073,7 @@ function withBrokenFile(
         tool_input: { command },
       }),
       encoding: 'utf8',
-      env: { ...process.env, HOME: home },
+      env: { ...env, HOME: home },
     });
     return { status: result.status, denied: result.stdout.includes('"deny"') };
   };

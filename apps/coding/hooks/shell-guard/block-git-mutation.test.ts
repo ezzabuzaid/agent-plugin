@@ -24,11 +24,16 @@ const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
   new URL('./bundle/block-git-mutation.mjs', import.meta.url).pathname;
 
+// The runner's env without CLAUDE_CONFIG_DIR, so the hook's config folder is ~/.claude
+// also when the suite runs in a claude-pool profile.
+const { CLAUDE_CONFIG_DIR: _, ...RUNNER_ENV } = process.env;
+
 // Claude Code sends the session's working directory as `cwd` with every call.
-function runHook(command: string, cwd = process.cwd()) {
+function runHook(command: string, cwd = process.cwd(), env = RUNNER_ENV) {
   const result = spawnSync('node', [SCRIPT], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
     encoding: 'utf8',
+    env,
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout ? JSON.parse(result.stdout) : null;
@@ -672,6 +677,25 @@ test('allows git tag in a repo under ~/.claude/scratch, also named by -C with a 
   assert.equal(runHook('git tag v1', repo), null, repo);
   const tilde = `~/${repo.slice(homedir().length + 1)}`;
   assert.equal(runHook(`git -C ${tilde} tag v1`, process.cwd()), null, tilde);
+});
+
+test('allows git tag in a repo under the scratch folder of CLAUDE_CONFIG_DIR, which ~/.claude/scratch stands for only when it is unset', () => {
+  using config = new TemporaryFiles().directorySync('git-guard-config-');
+  const repo = join(config.path, 'scratch', 'work');
+  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0);
+
+  const inProfile = runHook('git tag v1', repo, {
+    ...RUNNER_ENV,
+    CLAUDE_CONFIG_DIR: config.path,
+  });
+  const withoutProfile = runHook('git tag v1', repo);
+
+  assert.equal(inProfile, null, repo);
+  assert.equal(
+    withoutProfile?.hookSpecificOutput?.permissionDecision,
+    'deny',
+    repo,
+  );
 });
 
 test('blocks git tag in a scratchpad repo whose remote is a network URL, a checkout, or a bare repo outside the scratchpad', () => {

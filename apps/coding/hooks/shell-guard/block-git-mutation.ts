@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
+import { claudeCodeRoot } from '@deepagents/trajectory/root';
 import type { BinaryCmd, Node, Word } from 'sh-syntax/sync';
 import { quote } from 'shlex';
 
@@ -32,7 +33,8 @@ interface HookInput {
   };
 }
 
-const LOG_PATH = join(homedir(), '.claude', 'hooks', 'block-git-mutation.log');
+const CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
+const LOG_PATH = join(CLAUDE, 'hooks', 'block-git-mutation.log');
 
 // The guard cannot read a command without this parser. A failed static import
 // exits 1, which lets the command run; only exit 2 blocks a PreToolUse call.
@@ -863,7 +865,7 @@ function inThrowawayFolder(path: string): boolean {
       inside(
         join('/tmp', `claude-${process.getuid?.()}`),
         /^[^/]+\/[^/]+\/scratchpad(?:\/|$)/,
-      ) || inside(join(homedir(), '.claude', 'scratch'), /^[^/]/)
+      ) || inside(join(CLAUDE, 'scratch'), /^[^/]/)
     );
   } catch {
     return false;

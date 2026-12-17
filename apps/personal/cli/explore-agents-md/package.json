@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@deepagents/trajectory": "7.115.0",
+    "@deepagents/trajectory": "7.116.0",
     "@clack/prompts": "^1.9.0",
     "zod": "^4.6.7"
   },
