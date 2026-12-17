@@ -3,12 +3,12 @@ import { basename, join } from 'node:path';
 
 import { under } from './paths.ts';
 
-/** The ~/.claude folder of the user the tool runs for. */
+/** The Claude Code config folder of the user the tool runs for. */
 export class ClaudeHome {
   readonly root: string;
 
-  constructor(home: string) {
-    this.root = join(home, '.claude');
+  constructor(root: string) {
+    this.root = root;
   }
 
   /** The folder of one transcript folder per working directory. */

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 
 import * as clack from '@clack/prompts';
+import { claudeCodeRoot } from '@deepagents/trajectory';
 
 import {
   type AgentsMdFolder,
@@ -15,6 +16,7 @@ import {
 import { serve } from './server.ts';
 
 const HOME = homedir();
+const CLAUDE = claudeCodeRoot({ ...process.env, HOME });
 
 function formatSize(bytes?: number): string {
   if (bytes === undefined) return '';
@@ -88,12 +90,15 @@ if ((command !== undefined && command !== 'serve') || extra.length > 0) {
 }
 
 const roots =
-  values.root && values.root.length > 0 ? values.root : defaultRoots(HOME);
+  values.root && values.root.length > 0
+    ? values.root
+    : defaultRoots(HOME, CLAUDE);
 
 if (command === 'serve') {
   const server = serve({
     port: process.env.PORT === undefined ? 3895 : Number(process.env.PORT),
     home: HOME,
+    claude: CLAUDE,
     cwd: process.cwd(),
     roots,
   });

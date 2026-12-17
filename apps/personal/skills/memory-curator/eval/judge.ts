@@ -15,6 +15,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { claudeCodeRoot } from '@deepagents/trajectory';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { isErrno } from '@zukhruf/fs';
 import z from 'zod';
@@ -56,7 +57,13 @@ const pool = z
   })
   .parse(
     JSON.parse(
-      readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8'),
+      readFileSync(
+        join(
+          claudeCodeRoot({ ...process.env, HOME: homedir() }),
+          'settings.json',
+        ),
+        'utf8',
+      ),
     ),
   ).env?.ANTHROPIC_BASE_URL;
 

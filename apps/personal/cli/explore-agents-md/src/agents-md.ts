@@ -4,10 +4,13 @@ import { basename, join, relative, resolve } from 'node:path';
 
 import { isUnreadable } from './unreadable.ts';
 
-/** The folders under a home that a scan reads when no root is given. */
-export function defaultRoots(home: string): string[] {
+/**
+ * The folders a scan reads when no root is given: Claude Code's config folder
+ * `claude` and the usual code folders under the home.
+ */
+export function defaultRoots(home: string, claude: string): string[] {
   return [
-    join(home, '.claude'),
+    claude,
     join(home, 'Desktop'),
     join(home, 'Documents'),
     join(home, 'Projects'),

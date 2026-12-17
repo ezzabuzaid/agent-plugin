@@ -15,7 +15,7 @@ import './startup.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { ClaudeCodeStore } from '@deepagents/trajectory';
+import { ClaudeCodeStore, claudeCodeRoot } from '@deepagents/trajectory';
 import { cac } from 'cac';
 
 import type { CommandContext } from './cli/command.ts';
@@ -24,7 +24,9 @@ import { KNOWN_TYPES } from './domain.ts';
 import { CACHE_HOME, MODEL_CACHE_DIR } from './model-cache.ts';
 
 const ctx: CommandContext = {
-  store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
+  store: new ClaudeCodeStore({
+    root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
+  }),
   cache: {
     // Every copy of the skill shares the models and the index; recall processes share a refresh.
     index: join(CACHE_HOME, 'memory-curator', 'index', 'recall.sqlite'),

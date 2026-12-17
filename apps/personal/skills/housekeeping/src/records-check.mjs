@@ -60,7 +60,6 @@
 // usage or read error.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -69,6 +68,7 @@ import { SessionReadError } from '@deepagents/trajectory';
 import {
   NO_LEDGER,
   UsageError,
+  claudeRoot,
   firstLine,
   git,
   repoRoot,
@@ -538,8 +538,7 @@ function repoDocs(repo) {
 
 function memoryFiles(repo) {
   const dir = join(
-    homedir(),
-    '.claude',
+    claudeRoot,
     'projects',
     repo.replace(/[^A-Za-z0-9]/g, '-'),
     'memory',

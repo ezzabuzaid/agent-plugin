@@ -21,7 +21,7 @@ import type {
   GuardRule,
   ReminderRule,
 } from '@deepagents/experimental/coding-agent-reminders';
-import type { Step } from '@deepagents/trajectory';
+import { type Step, claudeCodeRoot } from '@deepagents/trajectory';
 
 import { codeOf, expandHome } from '../files.ts';
 import { handbackRules } from '../handback-rules.ts';
@@ -589,7 +589,7 @@ function claudeOwnIn(path: string, claude: string, removes: boolean) {
 // everything under that may go.
 async function claudeOwn({ path, kind }: Target): Promise<boolean> {
   if (kind === 'patch') return false;
-  const claude = join(homedir(), '.claude');
+  const claude = claudeCodeRoot({ ...process.env, HOME: homedir() });
   const removes = kind === 'remove';
   const judged = removes ? fixedPrefix(path) : path;
   const real = await targetPath({ path: judged, kind });

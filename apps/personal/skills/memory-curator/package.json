@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "4.0.40",
-    "@deepagents/trajectory": "7.99.2",
+    "@deepagents/trajectory": "7.115.0",
     "@eltjs/chunking": "0.13.43",
     "@eltjs/elt": "0.13.43",
     "@eltjs/elt-sqlite": "0.13.43",

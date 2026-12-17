@@ -40,8 +40,8 @@ const USAGE = `Usage:
   update-docs release <project> [--revert] [<path>...]`;
 
 export interface Environment {
-  /** The user's home folder, which holds ~/.claude. */
-  readonly home: string;
+  /** Claude Code's config folder: ~/.claude, or CLAUDE_CONFIG_DIR. */
+  readonly claude: string;
   /** The root of the repository whose library projects the tool documents. */
   readonly repoRoot: string;
   /** The environment of each process the tool starts: git. */
@@ -59,8 +59,8 @@ export class UpdateDocs {
   readonly #git: Git;
   readonly #workspace: Workspace;
 
-  constructor({ home, repoRoot, variables }: Environment) {
-    this.#claude = new ClaudeHome(home);
+  constructor({ claude, repoRoot, variables }: Environment) {
+    this.#claude = new ClaudeHome(claude);
     this.#repoRoot = repoRoot;
     this.#state = this.#claude.repoState(repoRoot);
     this.#git = new Git(repoRoot, variables);

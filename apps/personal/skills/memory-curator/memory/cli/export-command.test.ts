@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { sealedEnv } from './sealed-env.ts';
+
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
@@ -34,7 +36,7 @@ test('export lists no MEMORY*.md index file as a memory when the index is split'
   );
 
   const { stdout } = await run(process.execPath, [cli, 'export'], {
-    env: { ...process.env, HOME: home.path },
+    env: sealedEnv(home.path),
   });
 
   const [project] = JSON.parse(stdout);
@@ -65,7 +67,7 @@ test('export reports no index for a folder whose only index files are split ones
   );
 
   const { stdout } = await run(process.execPath, [cli, 'export'], {
-    env: { ...process.env, HOME: home.path },
+    env: sealedEnv(home.path),
   });
 
   const [project] = JSON.parse(stdout);

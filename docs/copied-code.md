@@ -115,3 +115,12 @@ Source: @deepagents/trajectory 7.115.0 `claudeCodeRoot` (deepagents 6476a87e). C
 `ledger.ts` and `install.ts` import only Node built-ins (the installer copies `ledger.ts` into the data folder with no `node_modules`), so they can load no env schema; they take the folder as an argument and read no environment.
 
 The same part: the folder is `CLAUDE_CONFIG_DIR` when it is set and not empty, else `.claude` under the home folder (`env.CLAUDE_CONFIG_DIR || join(home, '.claude')`; an empty value counts as unset, as in Claude Code 2.1.351, and as the shell's `:-` reads it). The different part: the source takes the env as an argument; the shell copies read the shell's own variables, and claude-pool reads `process.env` and `homedir()`. Interim rule: mirror a fix in every copy and name each copy's file in the commit.
+
+## C21: a test runner's environment without CLAUDE_CONFIG_DIR
+
+Source: `apps/personal/skills/memory-curator/memory/cli/sealed-env.ts` (`sealedEnv`), shared by memory-curator's four CLI tests. Copies, made 2026-12-17 for #8954, in other packages:
+
+- `apps/coding/skills/update-docs/scripts/src/update-docs.test.ts` (`sealedEnv`, byte-identical).
+- `apps/personal/skills/housekeeping/src/close-check.test.mjs` (inline filter).
+
+The same part: a child run gets `process.env` without `CLAUDE_CONFIG_DIR`, so a test inside a claude-pool session reads the temporary HOME's Claude folder, not the session's. The different part: housekeeping also drops `GIT_*` and `CLAUDE_CODE_SESSION_ID` and sets its own `PATH`. Interim rule: mirror a fix in each copy and name each copy's file in the commit.

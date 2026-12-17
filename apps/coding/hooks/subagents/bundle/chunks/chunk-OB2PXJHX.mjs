@@ -2,8 +2,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   __commonJS,
-  __require,
-  __toESM
+  __require
 } from "./chunk-KTVEKAIS.mjs";
 
 // ../../../../node_modules/yaml/dist/nodes/identity.js
@@ -67,13 +66,13 @@ var require_identity = __commonJS({
 var require_visit = __commonJS({
   "../../../../node_modules/yaml/dist/visit.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove node");
     function visit(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity2.isDocument(node)) {
+      if (identity.isDocument(node)) {
         const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -85,12 +84,12 @@ var require_visit = __commonJS({
     visit.REMOVE = REMOVE;
     function visit_(key, node, visitor, path) {
       const ctrl = callVisitor(key, node, visitor, path);
-      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visit_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity2.isCollection(node)) {
+        if (identity.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = visit_(i, node.items[i], visitor, path);
@@ -103,7 +102,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity2.isPair(node)) {
+        } else if (identity.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = visit_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -121,7 +120,7 @@ var require_visit = __commonJS({
     }
     async function visitAsync(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity2.isDocument(node)) {
+      if (identity.isDocument(node)) {
         const cd = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -133,12 +132,12 @@ var require_visit = __commonJS({
     visitAsync.REMOVE = REMOVE;
     async function visitAsync_(key, node, visitor, path) {
       const ctrl = await callVisitor(key, node, visitor, path);
-      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visitAsync_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity2.isCollection(node)) {
+        if (identity.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = await visitAsync_(i, node.items[i], visitor, path);
@@ -151,7 +150,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity2.isPair(node)) {
+        } else if (identity.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = await visitAsync_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -188,31 +187,31 @@ var require_visit = __commonJS({
     function callVisitor(key, node, visitor, path) {
       if (typeof visitor === "function")
         return visitor(key, node, path);
-      if (identity2.isMap(node))
+      if (identity.isMap(node))
         return visitor.Map?.(key, node, path);
-      if (identity2.isSeq(node))
+      if (identity.isSeq(node))
         return visitor.Seq?.(key, node, path);
-      if (identity2.isPair(node))
+      if (identity.isPair(node))
         return visitor.Pair?.(key, node, path);
-      if (identity2.isScalar(node))
+      if (identity.isScalar(node))
         return visitor.Scalar?.(key, node, path);
-      if (identity2.isAlias(node))
+      if (identity.isAlias(node))
         return visitor.Alias?.(key, node, path);
       return void 0;
     }
     function replaceNode(key, path, node) {
       const parent = path[path.length - 1];
-      if (identity2.isCollection(parent)) {
+      if (identity.isCollection(parent)) {
         parent.items[key] = node;
-      } else if (identity2.isPair(parent)) {
+      } else if (identity.isPair(parent)) {
         if (key === "key")
           parent.key = node;
         else
           parent.value = node;
-      } else if (identity2.isDocument(parent)) {
+      } else if (identity.isDocument(parent)) {
         parent.contents = node;
       } else {
-        const pt = identity2.isAlias(parent) ? "alias" : "scalar";
+        const pt = identity.isAlias(parent) ? "alias" : "scalar";
         throw new Error(`Cannot replace node with ${pt} parent`);
       }
     }
@@ -225,7 +224,7 @@ var require_visit = __commonJS({
 var require_directives = __commonJS({
   "../../../../node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var visit = require_visit();
     var escapeChars = {
       "!": "%21",
@@ -368,10 +367,10 @@ var require_directives = __commonJS({
         const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
         const tagEntries = Object.entries(this.tags);
         let tagNames;
-        if (doc && tagEntries.length > 0 && identity2.isNode(doc.contents)) {
+        if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
           const tags = {};
           visit.visit(doc.contents, (_key, node) => {
-            if (identity2.isNode(node) && node.tag)
+            if (identity.isNode(node) && node.tag)
               tags[node.tag] = true;
           });
           tagNames = Object.keys(tags);
@@ -396,7 +395,7 @@ var require_directives = __commonJS({
 var require_anchors = __commonJS({
   "../../../../node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var visit = require_visit();
     function anchorIsValid(anchor) {
       if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
@@ -443,7 +442,7 @@ var require_anchors = __commonJS({
         setAnchors: () => {
           for (const source of aliasObjects) {
             const ref = sourceObjects.get(source);
-            if (typeof ref === "object" && ref.anchor && (identity2.isScalar(ref.node) || identity2.isCollection(ref.node))) {
+            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
               ref.node.anchor = ref.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
@@ -516,12 +515,12 @@ var require_applyReviver = __commonJS({
 var require_toJS = __commonJS({
   "../../../../node_modules/yaml/dist/nodes/toJS.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     function toJS(value, arg, ctx) {
       if (Array.isArray(value))
         return value.map((v, i) => toJS(v, String(i), ctx));
       if (value && typeof value.toJSON === "function") {
-        if (!ctx || !identity2.hasAnchor(value))
+        if (!ctx || !identity.hasAnchor(value))
           return value.toJSON(arg, ctx);
         const data = { aliasCount: 0, count: 1, res: void 0 };
         ctx.anchors.set(value, data);
@@ -547,11 +546,11 @@ var require_Node = __commonJS({
   "../../../../node_modules/yaml/dist/nodes/Node.js"(exports) {
     "use strict";
     var applyReviver = require_applyReviver();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     var NodeBase = class {
       constructor(type) {
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: type });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: type });
       }
       /** Create a copy of this node.  */
       clone() {
@@ -562,7 +561,7 @@ var require_Node = __commonJS({
       }
       /** A plain JavaScript representation of this node. */
       toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
-        if (!identity2.isDocument(doc))
+        if (!identity.isDocument(doc))
           throw new TypeError("A document argument is required");
         const ctx = {
           anchors: /* @__PURE__ */ new Map(),
@@ -589,12 +588,12 @@ var require_Alias = __commonJS({
     "use strict";
     var anchors = require_anchors();
     var visit = require_visit();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var Alias = class extends Node.NodeBase {
       constructor(source) {
-        super(identity2.ALIAS);
+        super(identity.ALIAS);
         this.source = source;
         Object.defineProperty(this, "tag", {
           set() {
@@ -616,7 +615,7 @@ var require_Alias = __commonJS({
           nodes = [];
           visit.visit(doc, {
             Node: (_key, node) => {
-              if (identity2.isAlias(node) || identity2.hasAnchor(node))
+              if (identity.isAlias(node) || identity.hasAnchor(node))
                 nodes.push(node);
             }
           });
@@ -678,11 +677,11 @@ var require_Alias = __commonJS({
       }
     };
     function getAliasCount(doc, node, anchors2) {
-      if (identity2.isAlias(node)) {
+      if (identity.isAlias(node)) {
         const source = node.resolve(doc);
         const anchor = anchors2 && source && anchors2.get(source);
         return anchor ? anchor.count * anchor.aliasCount : 0;
-      } else if (identity2.isCollection(node)) {
+      } else if (identity.isCollection(node)) {
         let count = 0;
         for (const item of node.items) {
           const c = getAliasCount(doc, item, anchors2);
@@ -690,7 +689,7 @@ var require_Alias = __commonJS({
             count = c;
         }
         return count;
-      } else if (identity2.isPair(node)) {
+      } else if (identity.isPair(node)) {
         const kc = getAliasCount(doc, node.key, anchors2);
         const vc = getAliasCount(doc, node.value, anchors2);
         return Math.max(kc, vc);
@@ -705,13 +704,13 @@ var require_Alias = __commonJS({
 var require_Scalar = __commonJS({
   "../../../../node_modules/yaml/dist/nodes/Scalar.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var isScalarValue = (value) => !value || typeof value !== "function" && typeof value !== "object";
     var Scalar = class extends Node.NodeBase {
       constructor(value) {
-        super(identity2.SCALAR);
+        super(identity.SCALAR);
         this.value = value;
       }
       toJSON(arg, ctx) {
@@ -736,7 +735,7 @@ var require_createNode = __commonJS({
   "../../../../node_modules/yaml/dist/doc/createNode.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var defaultTagPrefix = "tag:yaml.org,2002:";
     function findTagObject(value, tagName, tags) {
@@ -750,12 +749,12 @@ var require_createNode = __commonJS({
       return tags.find((t) => t.identify?.(value) && !t.format);
     }
     function createNode(value, tagName, ctx) {
-      if (identity2.isDocument(value))
+      if (identity.isDocument(value))
         value = value.contents;
-      if (identity2.isNode(value))
+      if (identity.isNode(value))
         return value;
-      if (identity2.isPair(value)) {
-        const map = ctx.schema[identity2.MAP].createNode?.(ctx.schema, null, ctx);
+      if (identity.isPair(value)) {
+        const map = ctx.schema[identity.MAP].createNode?.(ctx.schema, null, ctx);
         map.items.push(value);
         return map;
       }
@@ -787,7 +786,7 @@ var require_createNode = __commonJS({
             ref.node = node2;
           return node2;
         }
-        tagObj = value instanceof Map ? schema[identity2.MAP] : Symbol.iterator in Object(value) ? schema[identity2.SEQ] : schema[identity2.MAP];
+        tagObj = value instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value) ? schema[identity.SEQ] : schema[identity.MAP];
       }
       if (onTagObj) {
         onTagObj(tagObj);
@@ -811,7 +810,7 @@ var require_Collection = __commonJS({
   "../../../../node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     function collectionFromPath(schema, path, value) {
       let v = value;
@@ -855,7 +854,7 @@ var require_Collection = __commonJS({
         const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
         if (schema)
           copy.schema = schema;
-        copy.items = copy.items.map((it) => identity2.isNode(it) || identity2.isPair(it) ? it.clone(schema) : it);
+        copy.items = copy.items.map((it) => identity.isNode(it) || identity.isPair(it) ? it.clone(schema) : it);
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -871,7 +870,7 @@ var require_Collection = __commonJS({
         else {
           const [key, ...rest] = path;
           const node = this.get(key, true);
-          if (identity2.isCollection(node))
+          if (identity.isCollection(node))
             node.addIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -888,7 +887,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
-        if (identity2.isCollection(node))
+        if (identity.isCollection(node))
           return node.deleteIn(rest);
         else
           throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
@@ -902,16 +901,16 @@ var require_Collection = __commonJS({
         const [key, ...rest] = path;
         const node = this.get(key, true);
         if (rest.length === 0)
-          return !keepScalar && identity2.isScalar(node) ? node.value : node;
+          return !keepScalar && identity.isScalar(node) ? node.value : node;
         else
-          return identity2.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+          return identity.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
       }
       hasAllNullValues(allowScalar) {
         return this.items.every((node) => {
-          if (!identity2.isPair(node))
+          if (!identity.isPair(node))
             return false;
           const n = node.value;
-          return n == null || allowScalar && identity2.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
+          return n == null || allowScalar && identity.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
         });
       }
       /**
@@ -922,7 +921,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
-        return identity2.isCollection(node) ? node.hasIn(rest) : false;
+        return identity.isCollection(node) ? node.hasIn(rest) : false;
       }
       /**
        * Sets a value in this collection. For `!!set`, `value` needs to be a
@@ -934,7 +933,7 @@ var require_Collection = __commonJS({
           this.set(key, value);
         } else {
           const node = this.get(key, true);
-          if (identity2.isCollection(node))
+          if (identity.isCollection(node))
             node.setIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -1390,7 +1389,7 @@ var require_stringify = __commonJS({
   "../../../../node_modules/yaml/dist/stringify/stringify.js"(exports) {
     "use strict";
     var anchors = require_anchors();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringifyComment = require_stringifyComment();
     var stringifyString = require_stringifyString();
     function createStringifyContext(doc, options) {
@@ -1443,7 +1442,7 @@ var require_stringify = __commonJS({
       }
       let tagObj = void 0;
       let obj;
-      if (identity2.isScalar(item)) {
+      if (identity.isScalar(item)) {
         obj = item.value;
         let match = tags.filter((t) => t.identify?.(obj));
         if (match.length > 1) {
@@ -1466,7 +1465,7 @@ var require_stringify = __commonJS({
       if (!doc.directives)
         return "";
       const props = [];
-      const anchor = (identity2.isScalar(node) || identity2.isCollection(node)) && node.anchor;
+      const anchor = (identity.isScalar(node) || identity.isCollection(node)) && node.anchor;
       if (anchor && anchors.anchorIsValid(anchor)) {
         anchors$1.add(anchor);
         props.push(`&${anchor}`);
@@ -1477,9 +1476,9 @@ var require_stringify = __commonJS({
       return props.join(" ");
     }
     function stringify(item, ctx, onComment, onChompKeep) {
-      if (identity2.isPair(item))
+      if (identity.isPair(item))
         return item.toString(ctx, onComment, onChompKeep);
-      if (identity2.isAlias(item)) {
+      if (identity.isAlias(item)) {
         if (ctx.doc.directives)
           return item.toString(ctx);
         if (ctx.resolvedAliases?.has(item)) {
@@ -1493,15 +1492,15 @@ var require_stringify = __commonJS({
         }
       }
       let tagObj = void 0;
-      const node = identity2.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+      const node = identity.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
       tagObj ?? (tagObj = getTagObject(ctx.doc.schema.tags, node));
       const props = stringifyProps(node, tagObj, ctx);
       if (props.length > 0)
         ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
-      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity2.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
       if (!props)
         return str;
-      return identity2.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
 ${ctx.indent}${str}`;
     }
     exports.createStringifyContext = createStringifyContext;
@@ -1513,23 +1512,23 @@ ${ctx.indent}${str}`;
 var require_stringifyPair = __commonJS({
   "../../../../node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyPair({ key, value }, ctx, onComment, onChompKeep) {
       const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
-      let keyComment = identity2.isNode(key) && key.comment || null;
+      let keyComment = identity.isNode(key) && key.comment || null;
       if (simpleKeys) {
         if (keyComment) {
           throw new Error("With simple keys, key nodes cannot have comments");
         }
-        if (identity2.isCollection(key) || !identity2.isNode(key) && typeof key === "object") {
+        if (identity.isCollection(key) || !identity.isNode(key) && typeof key === "object") {
           const msg = "With simple keys, collection cannot be used as a key value";
           throw new Error(msg);
         }
       }
-      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity2.isCollection(key) || (identity2.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
+      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity.isCollection(key) || (identity.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
       ctx = Object.assign({}, ctx, {
         allNullValues: false,
         implicitKey: !explicitKey && (simpleKeys || !allNullValues),
@@ -1570,7 +1569,7 @@ ${indent}:`;
           str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
       }
       let vsb, vcb, valueComment;
-      if (identity2.isNode(value)) {
+      if (identity.isNode(value)) {
         vsb = !!value.spaceBefore;
         vcb = value.commentBefore;
         valueComment = value.comment;
@@ -1582,10 +1581,10 @@ ${indent}:`;
           value = doc.createNode(value);
       }
       ctx.implicitKey = false;
-      if (!explicitKey && !keyComment && identity2.isScalar(value))
+      if (!explicitKey && !keyComment && identity.isScalar(value))
         ctx.indentAtStart = str.length + 1;
       chompKeep = false;
-      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity2.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
+      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
         ctx.indent = ctx.indent.substring(2);
       }
       let valueCommentDone = false;
@@ -1605,7 +1604,7 @@ ${stringifyComment.indentComment(cs, ctx.indent)}`;
           ws += `
 ${ctx.indent}`;
         }
-      } else if (!explicitKey && identity2.isCollection(value)) {
+      } else if (!explicitKey && identity.isCollection(value)) {
         const vs0 = valueStr[0];
         const nl0 = valueStr.indexOf("\n");
         const hasNewline = nl0 !== -1;
@@ -1668,7 +1667,7 @@ var require_log = __commonJS({
 var require_merge = __commonJS({
   "../../../../node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var MERGE_KEY = "<<";
     var merge = {
@@ -1681,10 +1680,10 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx, key) => (merge.identify(key) || identity2.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+    var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (identity2.isSeq(source))
+      if (identity.isSeq(source))
         for (const it of source.items)
           mergeValue(ctx, map, it);
       else if (Array.isArray(source))
@@ -1695,7 +1694,7 @@ var require_merge = __commonJS({
     }
     function mergeValue(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (!identity2.isMap(source))
+      if (!identity.isMap(source))
         throw new Error("Merge sources must be maps or map aliases");
       const srcMap = source.toJSON(null, ctx, Map);
       for (const [key, value2] of srcMap) {
@@ -1716,7 +1715,7 @@ var require_merge = __commonJS({
       return map;
     }
     function resolveAliasValue(ctx, value) {
-      return ctx && identity2.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
+      return ctx && identity.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
     }
     exports.addMergeToJSMap = addMergeToJSMap;
     exports.isMergeKey = isMergeKey;
@@ -1731,10 +1730,10 @@ var require_addPairToJSMap = __commonJS({
     var log = require_log();
     var merge = require_merge();
     var stringify = require_stringify();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx, map, { key, value }) {
-      if (identity2.isNode(key) && key.addToJSMap)
+      if (identity.isNode(key) && key.addToJSMap)
         key.addToJSMap(ctx, map, value);
       else if (merge.isMergeKey(ctx, key))
         merge.addMergeToJSMap(ctx, map, value);
@@ -1765,7 +1764,7 @@ var require_addPairToJSMap = __commonJS({
         return "";
       if (typeof jsKey !== "object")
         return String(jsKey);
-      if (identity2.isNode(key) && ctx?.doc) {
+      if (identity.isNode(key) && ctx?.doc) {
         const strCtx = stringify.createStringifyContext(ctx.doc, {});
         strCtx.anchors = /* @__PURE__ */ new Set();
         for (const node of ctx.anchors.keys())
@@ -1795,7 +1794,7 @@ var require_Pair = __commonJS({
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
     var addPairToJSMap = require_addPairToJSMap();
-    var identity2 = require_identity();
+    var identity = require_identity();
     function createPair(key, value, ctx) {
       const k = createNode.createNode(key, void 0, ctx);
       const v = createNode.createNode(value, void 0, ctx);
@@ -1803,15 +1802,15 @@ var require_Pair = __commonJS({
     }
     var Pair = class _Pair {
       constructor(key, value = null) {
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.PAIR });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.PAIR });
         this.key = key;
         this.value = value;
       }
       clone(schema) {
         let { key, value } = this;
-        if (identity2.isNode(key))
+        if (identity.isNode(key))
           key = key.clone(schema);
-        if (identity2.isNode(value))
+        if (identity.isNode(value))
           value = value.clone(schema);
         return new _Pair(key, value);
       }
@@ -1832,7 +1831,7 @@ var require_Pair = __commonJS({
 var require_stringifyCollection = __commonJS({
   "../../../../node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyCollection(collection, ctx, options) {
@@ -1848,14 +1847,14 @@ var require_stringifyCollection = __commonJS({
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment2 = null;
-        if (identity2.isNode(item)) {
+        if (identity.isNode(item)) {
           if (!chompKeep && item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
           if (item.comment)
             comment2 = item.comment;
-        } else if (identity2.isPair(item)) {
-          const ik = identity2.isNode(item.key) ? item.key : null;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (!chompKeep && ik.spaceBefore)
               lines.push("");
@@ -1903,14 +1902,14 @@ ${indent}${line}` : "\n";
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment = null;
-        if (identity2.isNode(item)) {
+        if (identity.isNode(item)) {
           if (item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, false);
           if (item.comment)
             comment = item.comment;
-        } else if (identity2.isPair(item)) {
-          const ik = identity2.isNode(item.key) ? item.key : null;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (ik.spaceBefore)
               lines.push("");
@@ -1918,7 +1917,7 @@ ${indent}${line}` : "\n";
             if (ik.comment)
               reqNewline = true;
           }
-          const iv = identity2.isNode(item.value) ? item.value : null;
+          const iv = identity.isNode(item.value) ? item.value : null;
           if (iv) {
             if (iv.comment)
               comment = iv.comment;
@@ -1986,16 +1985,16 @@ var require_YAMLMap = __commonJS({
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k = identity2.isScalar(key) ? key.value : key;
+      const k = identity.isScalar(key) ? key.value : key;
       for (const it of items) {
-        if (identity2.isPair(it)) {
+        if (identity.isPair(it)) {
           if (it.key === key || it.key === k)
             return it;
-          if (identity2.isScalar(it.key) && it.key.value === k)
+          if (identity.isScalar(it.key) && it.key.value === k)
             return it;
         }
       }
@@ -2006,7 +2005,7 @@ var require_YAMLMap = __commonJS({
         return "tag:yaml.org,2002:map";
       }
       constructor(schema) {
-        super(identity2.MAP, schema);
+        super(identity.MAP, schema);
         this.items = [];
       }
       /**
@@ -2044,7 +2043,7 @@ var require_YAMLMap = __commonJS({
        */
       add(pair, overwrite) {
         let _pair;
-        if (identity2.isPair(pair))
+        if (identity.isPair(pair))
           _pair = pair;
         else if (!pair || typeof pair !== "object" || !("key" in pair)) {
           _pair = new Pair.Pair(pair, pair?.value);
@@ -2055,7 +2054,7 @@ var require_YAMLMap = __commonJS({
         if (prev) {
           if (!overwrite)
             throw new Error(`Key ${_pair.key} already set`);
-          if (identity2.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
+          if (identity.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
             prev.value.value = _pair.value;
           else
             prev.value = _pair.value;
@@ -2079,7 +2078,7 @@ var require_YAMLMap = __commonJS({
       get(key, keepScalar) {
         const it = findPair(this.items, key);
         const node = it?.value;
-        return (!keepScalar && identity2.isScalar(node) ? node.value : node) ?? void 0;
+        return (!keepScalar && identity.isScalar(node) ? node.value : node) ?? void 0;
       }
       has(key) {
         return !!findPair(this.items, key);
@@ -2104,7 +2103,7 @@ var require_YAMLMap = __commonJS({
         if (!ctx)
           return JSON.stringify(this);
         for (const item of this.items) {
-          if (!identity2.isPair(item))
+          if (!identity.isPair(item))
             throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
         }
         if (!ctx.allNullValues && this.hasAllNullValues(false))
@@ -2127,7 +2126,7 @@ var require_YAMLMap = __commonJS({
 var require_map = __commonJS({
   "../../../../node_modules/yaml/dist/schema/common/map.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var YAMLMap = require_YAMLMap();
     var map = {
       collection: "map",
@@ -2135,7 +2134,7 @@ var require_map = __commonJS({
       nodeClass: YAMLMap.YAMLMap,
       tag: "tag:yaml.org,2002:map",
       resolve(map2, onError) {
-        if (!identity2.isMap(map2))
+        if (!identity.isMap(map2))
           onError("Expected a mapping for this tag");
         return map2;
       },
@@ -2152,7 +2151,7 @@ var require_YAMLSeq = __commonJS({
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var toJS = require_toJS();
     var YAMLSeq = class extends Collection.Collection {
@@ -2160,7 +2159,7 @@ var require_YAMLSeq = __commonJS({
         return "tag:yaml.org,2002:seq";
       }
       constructor(schema) {
-        super(identity2.SEQ, schema);
+        super(identity.SEQ, schema);
         this.items = [];
       }
       add(value) {
@@ -2186,7 +2185,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           return void 0;
         const it = this.items[idx];
-        return !keepScalar && identity2.isScalar(it) ? it.value : it;
+        return !keepScalar && identity.isScalar(it) ? it.value : it;
       }
       /**
        * Checks if the collection includes a value with the key `key`.
@@ -2210,7 +2209,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           throw new Error(`Expected a valid index, not ${key}.`);
         const prev = this.items[idx];
-        if (identity2.isScalar(prev) && Scalar.isScalarValue(value))
+        if (identity.isScalar(prev) && Scalar.isScalarValue(value))
           prev.value = value;
         else
           this.items[idx] = value;
@@ -2252,7 +2251,7 @@ var require_YAMLSeq = __commonJS({
       }
     };
     function asItemIndex(key) {
-      let idx = identity2.isScalar(key) ? key.value : key;
+      let idx = identity.isScalar(key) ? key.value : key;
       if (idx && typeof idx === "string")
         idx = Number(idx);
       return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
@@ -2265,7 +2264,7 @@ var require_YAMLSeq = __commonJS({
 var require_seq = __commonJS({
   "../../../../node_modules/yaml/dist/schema/common/seq.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var YAMLSeq = require_YAMLSeq();
     var seq = {
       collection: "seq",
@@ -2273,7 +2272,7 @@ var require_seq = __commonJS({
       nodeClass: YAMLSeq.YAMLSeq,
       tag: "tag:yaml.org,2002:seq",
       resolve(seq2, onError) {
-        if (!identity2.isSeq(seq2))
+        if (!identity.isSeq(seq2))
           onError("Expected a sequence for this tag");
         return seq2;
       },
@@ -2627,17 +2626,17 @@ var require_binary = __commonJS({
 var require_pairs = __commonJS({
   "../../../../node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLSeq = require_YAMLSeq();
     function resolvePairs(seq, onError) {
-      if (identity2.isSeq(seq)) {
+      if (identity.isSeq(seq)) {
         for (let i = 0; i < seq.items.length; ++i) {
           let item = seq.items[i];
-          if (identity2.isPair(item))
+          if (identity.isPair(item))
             continue;
-          else if (identity2.isMap(item)) {
+          else if (identity.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
             const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
@@ -2651,7 +2650,7 @@ ${cn.comment}` : item.comment;
             }
             item = pair;
           }
-          seq.items[i] = identity2.isPair(item) ? item : new Pair.Pair(item);
+          seq.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
         }
       } else
         onError("Expected a sequence for this tag");
@@ -2705,7 +2704,7 @@ ${cn.comment}` : item.comment;
 var require_omap = __commonJS({
   "../../../../node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -2732,7 +2731,7 @@ var require_omap = __commonJS({
           ctx.onCreate(map);
         for (const pair of this.items) {
           let key, value;
-          if (identity2.isPair(pair)) {
+          if (identity.isPair(pair)) {
             key = toJS.toJS(pair.key, "", ctx);
             value = toJS.toJS(pair.value, key, ctx);
           } else {
@@ -2762,7 +2761,7 @@ var require_omap = __commonJS({
         const pairs$1 = pairs.resolvePairs(seq, onError);
         const seenKeys = [];
         for (const { key } of pairs$1.items) {
-          if (identity2.isScalar(key)) {
+          if (identity.isScalar(key)) {
             if (seenKeys.includes(key.value)) {
               onError(`Ordered maps must not include duplicate keys: ${key.value}`);
             } else {
@@ -2943,7 +2942,7 @@ var require_int2 = __commonJS({
 var require_set = __commonJS({
   "../../../../node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
@@ -2953,7 +2952,7 @@ var require_set = __commonJS({
       }
       add(key) {
         let pair;
-        if (identity2.isPair(key))
+        if (identity.isPair(key))
           pair = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
           pair = new Pair.Pair(key.key, null);
@@ -2969,7 +2968,7 @@ var require_set = __commonJS({
        */
       get(key, keepPair) {
         const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity2.isPair(pair) ? identity2.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
       }
       set(key, value) {
         if (typeof value !== "boolean")
@@ -3013,7 +3012,7 @@ var require_set = __commonJS({
       tag: "tag:yaml.org,2002:set",
       createNode: (schema, iterable, ctx) => YAMLSet.from(schema, iterable, ctx),
       resolve(map, onError) {
-        if (identity2.isMap(map)) {
+        if (identity.isMap(map)) {
           if (map.hasAllNullValues(true))
             return Object.assign(new YAMLSet(), map);
           else
@@ -3258,7 +3257,7 @@ var require_tags = __commonJS({
 var require_Schema = __commonJS({
   "../../../../node_modules/yaml/dist/schema/Schema.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var map = require_map();
     var seq = require_seq();
     var string = require_string();
@@ -3271,9 +3270,9 @@ var require_Schema = __commonJS({
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
         this.tags = tags.getTags(customTags, this.name, merge);
         this.toStringOptions = toStringDefaults ?? null;
-        Object.defineProperty(this, identity2.MAP, { value: map.map });
-        Object.defineProperty(this, identity2.SCALAR, { value: string.string });
-        Object.defineProperty(this, identity2.SEQ, { value: seq.seq });
+        Object.defineProperty(this, identity.MAP, { value: map.map });
+        Object.defineProperty(this, identity.SCALAR, { value: string.string });
+        Object.defineProperty(this, identity.SEQ, { value: seq.seq });
         this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
       }
       clone() {
@@ -3290,7 +3289,7 @@ var require_Schema = __commonJS({
 var require_stringifyDocument = __commonJS({
   "../../../../node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options) {
@@ -3317,7 +3316,7 @@ var require_stringifyDocument = __commonJS({
       let chompKeep = false;
       let contentComment = null;
       if (doc.contents) {
-        if (identity2.isNode(doc.contents)) {
+        if (identity.isNode(doc.contents)) {
           if (doc.contents.spaceBefore && hasDirectives)
             lines.push("");
           if (doc.contents.commentBefore) {
@@ -3372,7 +3371,7 @@ var require_Document = __commonJS({
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var toJS = require_toJS();
     var Schema = require_Schema();
@@ -3387,7 +3386,7 @@ var require_Document = __commonJS({
         this.comment = null;
         this.errors = [];
         this.warnings = [];
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.DOC });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.DOC });
         let _replacer = null;
         if (typeof replacer === "function" || Array.isArray(replacer)) {
           _replacer = replacer;
@@ -3423,7 +3422,7 @@ var require_Document = __commonJS({
        */
       clone() {
         const copy = Object.create(_Document.prototype, {
-          [identity2.NODE_TYPE]: { value: identity2.DOC }
+          [identity.NODE_TYPE]: { value: identity.DOC }
         });
         copy.commentBefore = this.commentBefore;
         copy.comment = this.comment;
@@ -3433,7 +3432,7 @@ var require_Document = __commonJS({
         if (this.directives)
           copy.directives = this.directives.clone();
         copy.schema = this.schema.clone();
-        copy.contents = identity2.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+        copy.contents = identity.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -3496,7 +3495,7 @@ var require_Document = __commonJS({
           sourceObjects
         };
         const node = createNode.createNode(value, tag, ctx);
-        if (flow && identity2.isCollection(node))
+        if (flow && identity.isCollection(node))
           node.flow = true;
         setAnchors();
         return node;
@@ -3536,7 +3535,7 @@ var require_Document = __commonJS({
        * `true` (collections are always returned intact).
        */
       get(key, keepScalar) {
-        return identity2.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
       }
       /**
        * Returns item at `path`, or `undefined` if not found. By default unwraps
@@ -3545,14 +3544,14 @@ var require_Document = __commonJS({
        */
       getIn(path, keepScalar) {
         if (Collection.isEmptyPath(path))
-          return !keepScalar && identity2.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity2.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+          return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
        */
       has(key) {
-        return identity2.isCollection(this.contents) ? this.contents.has(key) : false;
+        return identity.isCollection(this.contents) ? this.contents.has(key) : false;
       }
       /**
        * Checks if the document includes a value at `path`.
@@ -3560,7 +3559,7 @@ var require_Document = __commonJS({
       hasIn(path) {
         if (Collection.isEmptyPath(path))
           return this.contents !== void 0;
-        return identity2.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3667,7 +3666,7 @@ var require_Document = __commonJS({
       }
     };
     function assertCollection(contents) {
-      if (identity2.isCollection(contents))
+      if (identity.isCollection(contents))
         return true;
       throw new Error("Expected a YAML collection as document contents");
     }
@@ -3938,12 +3937,12 @@ var require_util_flow_indent_check = __commonJS({
 var require_util_map_includes = __commonJS({
   "../../../../node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     function mapIncludes(ctx, items, search) {
       const { uniqueKeys } = ctx.options;
       if (uniqueKeys === false)
         return false;
-      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity2.isScalar(a) && identity2.isScalar(b) && a.value === b.value;
+      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
       return items.some((pair) => isEqual(pair.key, search));
     }
     exports.mapIncludes = mapIncludes;
@@ -4156,7 +4155,7 @@ var require_resolve_end = __commonJS({
 var require_resolve_flow_collection = __commonJS({
   "../../../../node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4235,7 +4234,7 @@ var require_resolve_flow_collection = __commonJS({
             }
             if (prevItemComment) {
               let prev = coll.items[coll.items.length - 1];
-              if (identity2.isPair(prev))
+              if (identity.isPair(prev))
                 prev = prev.value ?? prev.key;
               if (prev.comment)
                 prev.comment += "\n" + prevItemComment;
@@ -4350,7 +4349,7 @@ var require_resolve_flow_collection = __commonJS({
 var require_compose_collection = __commonJS({
   "../../../../node_modules/yaml/dist/compose/compose-collection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4400,7 +4399,7 @@ var require_compose_collection = __commonJS({
       }
       const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
       const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
-      const node = identity2.isNode(res) ? res : new Scalar.Scalar(res);
+      const node = identity.isNode(res) ? res : new Scalar.Scalar(res);
       node.range = coll.range;
       node.tag = tagName;
       if (tag?.format)
@@ -4819,7 +4818,7 @@ var require_resolve_flow_scalar = __commonJS({
 var require_compose_scalar = __commonJS({
   "../../../../node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -4828,17 +4827,17 @@ var require_compose_scalar = __commonJS({
       const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
       let tag;
       if (ctx.options.stringKeys && ctx.atKey) {
-        tag = ctx.schema[identity2.SCALAR];
+        tag = ctx.schema[identity.SCALAR];
       } else if (tagName)
         tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
       else if (token.type === "scalar")
         tag = findScalarTagByTest(ctx, value, token, onError);
       else
-        tag = ctx.schema[identity2.SCALAR];
+        tag = ctx.schema[identity.SCALAR];
       let scalar;
       try {
         const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
-        scalar = identity2.isScalar(res) ? res : new Scalar.Scalar(res);
+        scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
@@ -4858,7 +4857,7 @@ var require_compose_scalar = __commonJS({
     }
     function findScalarTagByName(schema, value, tagName, tagToken, onError) {
       if (tagName === "!")
-        return schema[identity2.SCALAR];
+        return schema[identity.SCALAR];
       const matchWithTest = [];
       for (const tag of schema.tags) {
         if (!tag.collection && tag.tag === tagName) {
@@ -4877,12 +4876,12 @@ var require_compose_scalar = __commonJS({
         return kt;
       }
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
-      return schema[identity2.SCALAR];
+      return schema[identity.SCALAR];
     }
     function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity2.SCALAR];
+      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity.SCALAR];
       if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity2.SCALAR];
+        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
         if (tag.tag !== compat.tag) {
           const ts = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
@@ -4931,7 +4930,7 @@ var require_compose_node = __commonJS({
   "../../../../node_modules/yaml/dist/compose/compose-node.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var composeCollection = require_compose_collection();
     var composeScalar = require_compose_scalar();
     var resolveEnd = require_resolve_end();
@@ -4977,7 +4976,7 @@ var require_compose_node = __commonJS({
       node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
-      if (atKey && ctx.options.stringKeys && (!identity2.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+      if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
         onError(tag ?? token, "NON_STRING_KEY", msg);
       }
@@ -5083,7 +5082,7 @@ var require_composer = __commonJS({
     var directives = require_directives();
     var Document = require_Document();
     var errors = require_errors();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var composeDoc = require_compose_doc();
     var resolveEnd = require_resolve_end();
     function getErrorPos(src) {
@@ -5145,9 +5144,9 @@ var require_composer = __commonJS({
 ${comment}` : comment;
           } else if (afterEmptyLine || doc.directives.docStart || !dc) {
             doc.commentBefore = comment;
-          } else if (identity2.isCollection(dc) && !dc.flow && dc.items.length > 0) {
+          } else if (identity.isCollection(dc) && !dc.flow && dc.items.length > 0) {
             let it = dc.items[0];
-            if (identity2.isPair(it))
+            if (identity.isPair(it))
               it = it.key;
             const cb = it.commentBefore;
             it.commentBefore = cb ? `${comment}
@@ -7195,7 +7194,7 @@ var require_public_api = __commonJS({
     var Document = require_Document();
     var errors = require_errors();
     var log = require_log();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
     function parseOptions(options) {
@@ -7273,7 +7272,7 @@ var require_public_api = __commonJS({
         if (!keepUndefined)
           return void 0;
       }
-      if (identity2.isDocument(value) && !_replacer)
+      if (identity.isDocument(value) && !_replacer)
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
@@ -7293,7 +7292,7 @@ var require_dist = __commonJS({
     var Schema = require_Schema();
     var errors = require_errors();
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
@@ -7311,14 +7310,14 @@ var require_dist = __commonJS({
     exports.YAMLParseError = errors.YAMLParseError;
     exports.YAMLWarning = errors.YAMLWarning;
     exports.Alias = Alias.Alias;
-    exports.isAlias = identity2.isAlias;
-    exports.isCollection = identity2.isCollection;
-    exports.isDocument = identity2.isDocument;
-    exports.isMap = identity2.isMap;
-    exports.isNode = identity2.isNode;
-    exports.isPair = identity2.isPair;
-    exports.isScalar = identity2.isScalar;
-    exports.isSeq = identity2.isSeq;
+    exports.isAlias = identity.isAlias;
+    exports.isCollection = identity.isCollection;
+    exports.isDocument = identity.isDocument;
+    exports.isMap = identity.isMap;
+    exports.isNode = identity.isNode;
+    exports.isPair = identity.isPair;
+    exports.isScalar = identity.isScalar;
+    exports.isSeq = identity.isSeq;
     exports.Pair = Pair.Pair;
     exports.Scalar = Scalar.Scalar;
     exports.YAMLMap = YAMLMap.YAMLMap;
@@ -7336,12 +7335,6 @@ var require_dist = __commonJS({
   }
 });
 
-// ../../../../node_modules/@deepagents/trajectory/dist/index.js
-import { readFile, readdir } from "node:fs/promises";
-import { join as join2 } from "node:path";
-import { basename, dirname, join } from "node:path";
-var import_yaml = __toESM(require_dist(), 1);
-
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
 
@@ -7351,745 +7344,6 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
-// ../../../../node_modules/@deepagents/trajectory/dist/index.js
-var ATIF_SCHEMA_VERSION = "ATIF-v1.8";
-var SessionReadError = class extends Error {
-  name = "SessionReadError";
-  path;
-  constructor(path, message, options) {
-    super(`${message}: ${path}`, options);
-    this.path = path;
-  }
-};
-function* walkSteps(trajectory) {
-  const trajectoryId = trajectory.trajectory_id ?? trajectory.session_id;
-  if (trajectoryId == null) {
-    throw new TypeError(
-      "the trajectory has neither a trajectory_id nor a session_id"
-    );
-  }
-  for (const step of trajectory.steps) yield { trajectoryId, step };
-  for (const subagent of trajectory.subagent_trajectories ?? []) {
-    yield* walkSteps(subagent);
-  }
-}
-var INTERRUPTS = /* @__PURE__ */ new Map([
-  ["[Request interrupted by user]", "response"],
-  ["[Request interrupted by user for tool use]", "tool_use"]
-]);
-var PASTED = /<pasted_content(?:\s[^>]*)?>([\s\S]*?)<\/pasted_content(?:\s[^>]*)?>/g;
-function claudeCodeInterrupts(trajectory) {
-  return [...walkSteps(trajectory)].flatMap(({ trajectoryId, step }) => {
-    const during = interruptDuring(step);
-    return during ? [{ trajectoryId, stepId: step.step_id, during }] : [];
-  });
-}
-function claudeCodeToolDenials(trajectory) {
-  return [...callResults(trajectory)].flatMap(
-    (call) => {
-      const denialKind = call.claudeCode?.tool_denial_kind;
-      if (typeof denialKind !== "string") return [];
-      const text3 = textOf(call.result.content);
-      const decision = rejection(record(call.claudeCode?.permission_decision));
-      const located = {
-        trajectoryId: call.trajectoryId,
-        stepId: call.stepId,
-        toolCallId: call.toolCallId,
-        tool: call.tool
-      };
-      if (decision?.reasonType === "hook") {
-        const event = decision.reasonCode?.replace(/^hook:/, "") ?? "";
-        const prefix = `${event}:${call.tool} hook error: `;
-        return [
-          {
-            kind: "hook",
-            ...located,
-            event,
-            reason: text3.startsWith(prefix) ? text3.slice(prefix.length) : text3
-          }
-        ];
-      }
-      return [
-        {
-          kind: "permission",
-          ...located,
-          denialKind,
-          ...decision ? { decision } : {},
-          message: text3
-        }
-      ];
-    }
-  );
-}
-function claudeCodeAnswers(trajectory) {
-  return [...callResults(trajectory)].flatMap((call) => {
-    if (call.tool !== "AskUserQuestion") return [];
-    if (call.claudeCode?.tool_denial_kind !== void 0) return [];
-    const result = record(call.claudeCode?.tool_use_result);
-    const answers = record(result?.answers);
-    if (!answers) return [];
-    const annotations = record(result?.annotations);
-    const questions = Array.isArray(result?.questions) ? result.questions : [];
-    return [
-      {
-        trajectoryId: call.trajectoryId,
-        stepId: call.stepId,
-        toolCallId: call.toolCallId,
-        answers: questions.flatMap((entry) => {
-          const question = record(entry)?.question;
-          if (typeof question !== "string") return [];
-          const chosen = answers[question];
-          if (typeof chosen !== "string") return [];
-          const notes = record(annotations?.[question])?.notes;
-          return [
-            {
-              question,
-              answer: chosen,
-              ...typeof notes === "string" ? { notes } : {}
-            }
-          ];
-        })
-      }
-    ];
-  });
-}
-function claudeCodePrompts(trajectory) {
-  return [...walkSteps(trajectory)].flatMap(
-    ({ trajectoryId, step }) => {
-      if (step.source !== "user" || typeof step.message !== "string") return [];
-      const origin = record(step.extra?.claude_code)?.origin;
-      if (origin !== void 0 && origin !== "human") return [];
-      const located = { trajectoryId, stepId: step.step_id };
-      const message = step.message;
-      const bash = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/.exec(message);
-      if (bash) return [{ form: "bash", ...located, text: bash[1] ?? "" }];
-      const name = /<command-name>([\s\S]*?)<\/command-name>/.exec(message);
-      if (name && /^\s*<command-(?:name|message)>/.test(message)) {
-        const command = name[1] ?? "";
-        const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(message)?.[1] ?? "";
-        return [
-          {
-            form: "command",
-            ...located,
-            text: args === "" ? command : `${command} ${args}`,
-            name: command,
-            args
-          }
-        ];
-      }
-      if (origin !== "human") return [];
-      const pasted = [];
-      const text3 = message.replace(PASTED, (_block, content) => {
-        pasted.push(content.trim());
-        return "";
-      });
-      return [{ form: "typed", ...located, text: text3.trim(), pasted }];
-    }
-  );
-}
-function interruptDuring(step) {
-  if (step.source !== "user" || typeof step.message !== "string") {
-    return void 0;
-  }
-  if (record(step.extra?.claude_code)?.origin !== void 0) return void 0;
-  return INTERRUPTS.get(step.message);
-}
-function* callResults(trajectory) {
-  for (const { trajectoryId, step } of walkSteps(trajectory)) {
-    if (step.source !== "agent") continue;
-    for (const result of step.observation?.results ?? []) {
-      const toolCallId = result.source_call_id ?? "";
-      yield {
-        trajectoryId,
-        stepId: step.step_id,
-        toolCallId,
-        tool: step.tool_calls?.find((call) => call.tool_call_id === toolCallId)?.function_name ?? "",
-        result,
-        claudeCode: record(result.extra?.claude_code)
-      };
-    }
-  }
-}
-function rejection(decision) {
-  if (decision?.decision !== "reject" || typeof decision.source !== "string") {
-    return void 0;
-  }
-  const optional = ["reasonType", "reasonCode", "ruleSource", "classifierCategory"].flatMap((key) => {
-    const value = decision[key];
-    return typeof value === "string" ? [[key, value]] : [];
-  });
-  return {
-    decision: "reject",
-    source: decision.source,
-    ...Object.fromEntries(optional)
-  };
-}
-function textOf(content) {
-  if (typeof content === "string") return content;
-  return (content ?? []).flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
-}
-function record(value) {
-  return isRecord(value) ? value : void 0;
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-var claudeCodeFacts = {
-  interrupts: (trajectory) => claudeCodeInterrupts(trajectory).map(({ trajectoryId, stepId }) => ({
-    trajectoryId,
-    stepId
-  })),
-  toolDenials: (trajectory) => claudeCodeToolDenials(trajectory).map((denial) => ({
-    trajectoryId: denial.trajectoryId,
-    stepId: denial.stepId,
-    toolCallId: denial.toolCallId,
-    tool: denial.tool,
-    by: denial.kind,
-    reason: denial.kind === "hook" ? denial.reason : denial.message
-  })),
-  answers: (trajectory) => claudeCodeAnswers(trajectory).map(({ trajectoryId, stepId, answers }) => ({
-    trajectoryId,
-    stepId,
-    answers
-  })),
-  prompts: (trajectory) => claudeCodePrompts(trajectory).map(
-    ({ trajectoryId, stepId, form, text: text3 }) => ({
-      trajectoryId,
-      stepId,
-      form,
-      text: text3
-    })
-  )
-};
-var SUBAGENT_FILE = /^agent-(.+)\.jsonl$/;
-var placeInChain = /* @__PURE__ */ Symbol("placeInChain");
-var ClaudeCodeSession = class _ClaudeCodeSession {
-  sessionId;
-  transcriptPath;
-  /** The run this segment belongs to: the first session id of its /clear chain (ADR 0007). */
-  runId;
-  /** The next segment's transcript, when the chain continues after this one. */
-  continuedBy;
-  constructor(sessionId, transcriptPath, runId, continuedBy) {
-    this.sessionId = sessionId;
-    this.transcriptPath = transcriptPath;
-    this.runId = runId;
-    this.continuedBy = continuedBy;
-  }
-  /** The session of a main transcript path, such as a hook's `transcript_path`. */
-  static fromTranscriptPath(path) {
-    const name = basename(path);
-    if (!name.endsWith(".jsonl") || basename(dirname(path)) === "subagents") {
-      throw new TypeError(
-        `not a Claude Code main transcript (expected <session-id>.jsonl; a subagent file is a ClaudeCodeSubagent): ${path}`
-      );
-    }
-    const sessionId = name.slice(0, -".jsonl".length);
-    return new _ClaudeCodeSession(sessionId, path, sessionId, void 0);
-  }
-  /** The chain gives each segment its run and its successor. */
-  static [placeInChain](session, runId, continuedBy) {
-    return new _ClaudeCodeSession(
-      session.sessionId,
-      session.transcriptPath,
-      runId,
-      continuedBy
-    );
-  }
-  /** The folder that holds this session's subagent transcripts. */
-  get subagentsPath() {
-    return join(dirname(this.transcriptPath), this.sessionId, "subagents");
-  }
-};
-var ClaudeCodeSubagent = class _ClaudeCodeSubagent {
-  agentId;
-  /** The session that started this subagent. */
-  sessionId;
-  transcriptPath;
-  constructor(agentId, sessionId, transcriptPath) {
-    this.agentId = agentId;
-    this.sessionId = sessionId;
-    this.transcriptPath = transcriptPath;
-  }
-  /** The subagent of a subagent transcript path, such as a hook's `agent_transcript_path`. */
-  static fromTranscriptPath(path) {
-    const match = SUBAGENT_FILE.exec(basename(path));
-    const subagents = dirname(path);
-    if (!match || basename(subagents) !== "subagents") {
-      throw new TypeError(
-        `not a Claude Code subagent transcript (expected <session-id>/subagents/agent-<id>.jsonl): ${path}`
-      );
-    }
-    return new _ClaudeCodeSubagent(match[1], basename(dirname(subagents)), path);
-  }
-  /** The `.meta.json` file beside the transcript, which names the call that spawned it. */
-  get metaPath() {
-    return this.transcriptPath.replace(/\.jsonl$/, ".meta.json");
-  }
-  /** ATIF's per-document id of this subagent's trajectory. */
-  get trajectoryId() {
-    return `agent-${this.agentId}`;
-  }
-};
-var ClaudeCodeAdapter = class {
-  agent = "claude-code";
-  facts = claudeCodeFacts;
-  async read(session, options = {}) {
-    const path = session.transcriptPath;
-    let text3;
-    try {
-      text3 = await readFile(path, "utf8");
-    } catch (cause) {
-      throw new SessionReadError(path, "could not read the transcript", {
-        cause
-      });
-    }
-    const diagnostics = [];
-    const steps = [];
-    const messages = /* @__PURE__ */ new Map();
-    const calls = /* @__PURE__ */ new Map();
-    const meta = {};
-    const unmapped = /* @__PURE__ */ new Map();
-    let version;
-    const isMain = session instanceof ClaudeCodeSession;
-    for (const { entry, line } of entries(text3, path, diagnostics)) {
-      version ??= stringOr(entry.version);
-      if (isMain && entry.isSidechain === true) {
-        diagnostics.push({
-          code: "sidechain_entry",
-          path,
-          line,
-          message: "an isSidechain row inside a main transcript belongs to a subagent"
-        });
-        continue;
-      }
-      if (entry.type === "assistant") {
-        const step = agentStep(entry, messages, steps.length + 1);
-        if (step.step_id === steps.length + 1) steps.push(step);
-        for (const call of step.tool_calls ?? [])
-          calls.set(call.tool_call_id, step);
-      } else if (entry.type === "user" && toolResults(entry).length > 0) {
-        for (const block of toolResults(entry)) {
-          const id = stringOr(block.tool_use_id) ?? "";
-          const caller = calls.get(id);
-          if (!caller) {
-            diagnostics.push({
-              code: "orphan_tool_result",
-              path,
-              line,
-              message: `no call ${id} in the transcript for this tool result`
-            });
-            continue;
-          }
-          caller.observation ??= { results: [] };
-          caller.observation.results.push(observationResult(entry, block));
-        }
-      } else if (entry.type === "user") {
-        steps.push(personStep(entry, steps.length + 1));
-      } else if (entry.type === "attachment" && record2(entry.attachment)?.type === "queued_command") {
-        steps.push(queuedStep(entry, steps.length + 1));
-      } else if (entry.type === "attachment") {
-        steps.push(attachmentStep(entry, steps.length + 1));
-      } else if (entry.type === "system") {
-        steps.push(systemRowStep(entry, steps.length + 1));
-      } else if (!collectSessionEntry(entry, meta)) {
-        const type = stringOr(entry.type) ?? "(no type)";
-        unmapped.set(type, (unmapped.get(type) ?? 0) + 1);
-      }
-    }
-    for (const [entryType, count] of unmapped) {
-      diagnostics.push({
-        code: "unmapped_entry",
-        path,
-        entryType,
-        count,
-        message: `${count} ${entryType} entries are bookkeeping with no step`
-      });
-    }
-    const [first, ...rest] = steps;
-    if (!first) {
-      throw new SessionReadError(path, "the transcript holds no step");
-    }
-    const model = steps.find(
-      (step) => step.source === "agent" && step.model_name != null
-    )?.model_name;
-    const trajectory = {
-      schema_version: ATIF_SCHEMA_VERSION,
-      ...isMain ? {
-        session_id: session.runId,
-        ...session.continuedBy ? { continued_trajectory_ref: session.continuedBy } : {}
-      } : {
-        session_id: session.sessionId,
-        trajectory_id: session.trajectoryId
-      },
-      agent: {
-        name: this.agent,
-        version: version ?? "unknown",
-        ...model ? { model_name: model } : {}
-      },
-      steps: [first, ...rest],
-      final_metrics: finalMetrics(steps),
-      ...Object.keys(meta).length > 0 ? { extra: { claude_code: meta } } : {}
-    };
-    if (isMain && options.subagents !== false) {
-      const embedded = await this.#subagents(session, trajectory, diagnostics);
-      if (embedded.length > 0) trajectory.subagent_trajectories = embedded;
-    }
-    return { trajectory, diagnostics };
-  }
-  /**
-   * Each `<session>/subagents/agent-*.jsonl`, in name order, as an embedded
-   * trajectory. The spawning call's result refers to it through the meta
-   * file's `toolUseId`, searched in the root and in every other subagent, so a
-   * subagent that another subagent started links too.
-   */
-  async #subagents(session, root, diagnostics) {
-    let names;
-    try {
-      names = await readdir(session.subagentsPath);
-    } catch (error) {
-      if (errnoCode(error) === "ENOENT") return [];
-      throw new SessionReadError(
-        session.subagentsPath,
-        "could not list the subagents",
-        {
-          cause: error
-        }
-      );
-    }
-    const embedded = [];
-    for (const name of names.filter((file) => /^agent-.+\.jsonl$/.test(file)).toSorted()) {
-      const subagent = ClaudeCodeSubagent.fromTranscriptPath(
-        join2(session.subagentsPath, name)
-      );
-      try {
-        const result = await this.read(subagent, { subagents: false });
-        diagnostics.push(...result.diagnostics);
-        embedded.push({ subagent, trajectory: result.trajectory });
-      } catch (error) {
-        if (!(error instanceof SessionReadError)) throw error;
-        diagnostics.push({
-          code: "unreadable_subagent",
-          path: subagent.transcriptPath,
-          message: error.message
-        });
-      }
-    }
-    const results = /* @__PURE__ */ new Map();
-    for (const trajectory of [
-      root,
-      ...embedded.map((entry) => entry.trajectory)
-    ]) {
-      for (const step of trajectory.steps) {
-        for (const result of step.observation?.results ?? []) {
-          if (result.source_call_id) results.set(result.source_call_id, result);
-        }
-      }
-    }
-    for (const { subagent, trajectory } of embedded) {
-      const spawnedBy = stringOr(
-        record2(await readJson(subagent.metaPath))?.toolUseId
-      );
-      const result = spawnedBy ? results.get(spawnedBy) : void 0;
-      if (!result) {
-        diagnostics.push({
-          code: "unlinked_subagent",
-          path: subagent.transcriptPath,
-          message: spawnedBy ? `no result of call ${spawnedBy} spawned this subagent` : "no meta file names the call that spawned this subagent"
-        });
-        continue;
-      }
-      result.subagent_trajectory_ref = [
-        ...result.subagent_trajectory_ref ?? [],
-        {
-          trajectory_id: trajectory.trajectory_id,
-          session_id: trajectory.session_id
-        }
-      ];
-    }
-    return embedded.map((entry) => entry.trajectory);
-  }
-};
-function personStep(entry, stepId) {
-  const origin = record2(entry.origin)?.kind;
-  const isMeta = entry.isMeta === true;
-  const message = textOf2(record2(entry.message)?.content);
-  const claudeCode = {
-    ...identity(entry),
-    ...typeof origin === "string" ? { origin } : {},
-    ...isMeta ? { is_meta: true } : {},
-    ...typeof entry.sourceToolUseID === "string" ? { source_tool_use_id: entry.sourceToolUseID } : {}
-  };
-  const source = typeof origin === "string" || !isMeta ? "user" : "system";
-  return {
-    step_id: stepId,
-    source,
-    timestamp: stringOr(entry.timestamp),
-    message,
-    extra: { claude_code: claudeCode }
-  };
-}
-function agentStep(entry, messages, nextStepId) {
-  const message = record2(entry.message) ?? {};
-  const id = stringOr(message.id) ?? stringOr(entry.uuid) ?? String(nextStepId);
-  let known = messages.get(id);
-  if (!known) {
-    const claudeCode2 = { ...identity(entry), message_id: id };
-    known = {
-      claudeCode: claudeCode2,
-      step: {
-        step_id: nextStepId,
-        source: "agent",
-        timestamp: stringOr(entry.timestamp),
-        message: "",
-        extra: { claude_code: claudeCode2 }
-      }
-    };
-    messages.set(id, known);
-  }
-  const { step, claudeCode } = known;
-  const model = stringOr(message.model);
-  if (model && model !== SYNTHETIC_MODEL) step.model_name = model;
-  const requestId = stringOr(entry.requestId);
-  if (requestId) claudeCode.request_id = requestId;
-  const stopReason = stringOr(message.stop_reason);
-  if (stopReason) claudeCode.stop_reason = stopReason;
-  const usage = record2(message.usage);
-  if (usage) step.metrics = metricsOf(usage);
-  for (const block of Array.isArray(message.content) ? message.content : []) {
-    const part = record2(block);
-    if (part?.type === "text" && typeof part.text === "string") {
-      step.message = step.message === "" ? part.text : `${String(step.message)}
-${part.text}`;
-    } else if (part?.type === "thinking" && typeof part.thinking === "string") {
-      step.reasoning_content = step.reasoning_content == null ? part.thinking : `${step.reasoning_content}
-${part.thinking}`;
-    } else if (part?.type === "tool_use") {
-      step.tool_calls ??= [];
-      step.tool_calls.push({
-        tool_call_id: stringOr(part.id) ?? "",
-        function_name: stringOr(part.name) ?? "",
-        arguments: record2(part.input) ?? {}
-      });
-    }
-  }
-  return step;
-}
-var SYNTHETIC_MODEL = "<synthetic>";
-function metricsOf(usage) {
-  const input = numberOr(usage.input_tokens);
-  const cacheCreation = numberOr(usage.cache_creation_input_tokens);
-  const cacheRead = numberOr(usage.cache_read_input_tokens);
-  return {
-    prompt_tokens: input + cacheCreation + cacheRead,
-    completion_tokens: numberOr(usage.output_tokens),
-    cached_tokens: cacheRead,
-    extra: {
-      input_tokens: input,
-      cache_creation_input_tokens: cacheCreation,
-      cache_read_input_tokens: cacheRead
-    }
-  };
-}
-function toolResults(entry) {
-  const content = record2(entry.message)?.content;
-  return Array.isArray(content) ? content.flatMap(
-    (block) => isRecord2(block) && block.type === "tool_result" ? [block] : []
-  ) : [];
-}
-function observationResult(entry, block) {
-  const content = typeof block.content === "string" ? block.content : textParts(block.content);
-  return {
-    source_call_id: stringOr(block.tool_use_id),
-    content,
-    extra: {
-      claude_code: {
-        ...identity(entry),
-        is_error: block.is_error === true,
-        ...entry.toolUseResult === void 0 ? {} : { tool_use_result: entry.toolUseResult },
-        ...typeof entry.toolDenialKind === "string" ? { tool_denial_kind: entry.toolDenialKind } : {},
-        ...isRecord2(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
-      }
-    }
-  };
-}
-function textParts(content) {
-  if (!Array.isArray(content)) return [];
-  return content.flatMap(
-    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
-  );
-}
-function numberOr(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-function attachmentStep(entry, stepId) {
-  const attachment = record2(entry.attachment) ?? {};
-  const content = attachment.content;
-  let message = "";
-  if (Array.isArray(content)) {
-    message = content.filter((part) => typeof part === "string").join("\n");
-  } else if (typeof content === "string") {
-    message = content;
-  }
-  return {
-    step_id: stepId,
-    source: "system",
-    timestamp: stringOr(entry.timestamp),
-    message,
-    extra: { claude_code: { ...identity(entry), attachment } }
-  };
-}
-function systemRowStep(entry, stepId) {
-  return {
-    step_id: stepId,
-    source: "system",
-    timestamp: stringOr(entry.timestamp),
-    message: typeof entry.content === "string" ? entry.content : "",
-    extra: { claude_code: { ...identity(entry), system: entry } }
-  };
-}
-function collectSessionEntry(entry, meta) {
-  switch (entry.type) {
-    case "derived-from":
-      meta.derived_from = Array.isArray(entry.sessions) ? entry.sessions : [];
-      return true;
-    case "ai-title":
-      if (typeof entry.aiTitle === "string") meta.ai_title = entry.aiTitle;
-      return true;
-    case "custom-title":
-      if (typeof entry.customTitle === "string")
-        meta.custom_title = entry.customTitle;
-      return true;
-    case "summary":
-      if (typeof entry.summary === "string") {
-        const summaries = Array.isArray(meta.summaries) ? meta.summaries : [];
-        meta.summaries = [...summaries, entry.summary];
-      }
-      return true;
-    case "pr-link": {
-      const links = Array.isArray(meta.pr_links) ? meta.pr_links : [];
-      meta.pr_links = [...links, entry];
-      return true;
-    }
-    default:
-      return false;
-  }
-}
-function finalMetrics(steps) {
-  let prompt = 0;
-  let completion = 0;
-  let cached = 0;
-  for (const step of steps) {
-    if (step.source !== "agent" || !step.metrics) continue;
-    prompt += step.metrics.prompt_tokens ?? 0;
-    completion += step.metrics.completion_tokens ?? 0;
-    cached += step.metrics.cached_tokens ?? 0;
-  }
-  return {
-    total_prompt_tokens: prompt,
-    total_completion_tokens: completion,
-    total_cached_tokens: cached,
-    total_steps: steps.length
-  };
-}
-function queuedStep(entry, stepId) {
-  const attachment = record2(entry.attachment) ?? {};
-  const origin = record2(attachment.origin)?.kind;
-  return {
-    step_id: stepId,
-    source: "user",
-    timestamp: stringOr(entry.timestamp),
-    message: typeof attachment.prompt === "string" ? attachment.prompt : "",
-    extra: {
-      claude_code: {
-        ...identity(entry),
-        ...typeof origin === "string" ? { origin } : {},
-        queued: true
-      }
-    }
-  };
-}
-function identity(entry) {
-  const keys = {
-    uuid: entry.uuid,
-    parent_uuid: entry.parentUuid,
-    timestamp: entry.timestamp,
-    cwd: entry.cwd,
-    entrypoint: entry.entrypoint,
-    prompt_id: entry.promptId
-  };
-  return Object.fromEntries(
-    Object.entries(keys).filter(([, value]) => value !== void 0)
-  );
-}
-function textOf2(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.flatMap(
-    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : []
-  ).join("\n");
-}
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function record2(value) {
-  return isRecord2(value) ? value : void 0;
-}
-function errnoCode(error) {
-  return isRecord2(error) ? error.code : void 0;
-}
-function stringOr(value) {
-  return typeof value === "string" ? value : void 0;
-}
-function* entries(text3, path, diagnostics) {
-  const lines = text3.split("\n");
-  for (const [index, raw] of lines.entries()) {
-    if (raw.trim() === "") continue;
-    const line = index + 1;
-    const entry = parseObject(raw);
-    if (entry) {
-      yield { entry, line };
-    } else if (index === lines.length - 1) {
-      diagnostics.push({
-        code: "partial_last_line",
-        path,
-        line,
-        message: "the last line is not yet complete JSON; the agent may still be writing it"
-      });
-    } else {
-      diagnostics.push({
-        code: "invalid_json_line",
-        path,
-        line,
-        message: "the line is not a JSON object"
-      });
-    }
-  }
-}
-function parseObject(raw) {
-  try {
-    const value = JSON.parse(raw);
-    return record2(value);
-  } catch {
-    return void 0;
-  }
-}
-async function readJson(path) {
-  try {
-    return JSON.parse(await readFile(path, "utf8"));
-  } catch {
-    return void 0;
-  }
-}
-var HEAD_BYTES = 64 * 1024;
-var UUID = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
-var ROLLOUT_FILE_NAME = new RegExp(
-  `^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-(${UUID})(?:_(${UUID}))?\\.jsonl$`
-);
-
 export {
-  SessionReadError,
-  ClaudeCodeSession,
-  ClaudeCodeSubagent,
-  ClaudeCodeAdapter
+  require_dist
 };

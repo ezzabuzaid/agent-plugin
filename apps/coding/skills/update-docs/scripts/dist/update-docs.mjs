@@ -7369,1382 +7369,10 @@ var require_dist = __commonJS({
 // src/main.ts
 import { homedir } from "node:os";
 
-// src/errors.ts
-var UpdateDocsError = class extends Error {
-};
-var NotInRepository = class extends UpdateDocsError {
-  name = "NotInRepository";
-  constructor(directory) {
-    super(
-      `${directory} is not inside a git repository: run update-docs from the repository whose docs it updates`
-    );
-  }
-};
-var UsageError = class extends UpdateDocsError {
-  name = "UsageError";
-};
-var UnknownProject = class extends UpdateDocsError {
-  name = "UnknownProject";
-  constructor(project, known) {
-    super(
-      `No library project is named "${project}". Projects: ${known.join(", ")}`
-    );
-  }
-};
-var ReportInvalid = class extends UpdateDocsError {
-  name = "ReportInvalid";
-  path;
-  constructor(file, path, problem) {
-    super(`The report ${file} is invalid at ${path}: ${problem}`);
-    this.path = path;
-  }
-};
-var LedgerCorrupt = class extends UpdateDocsError {
-  name = "LedgerCorrupt";
-  constructor(file, path, problem) {
-    super(`The ledger ${file} is invalid at ${path}: ${problem}`);
-  }
-};
-var ConfigMissing = class extends UpdateDocsError {
-  name = "ConfigMissing";
-  constructor(file) {
-    super(
-      `This repo has no ${file}: write it as {"guide": "<the docs guide>", "map": "<the map file at the root>", "refuse": [{"glob": "<paths no run may claim>", "reason": "<why>"}]}`
-    );
-  }
-};
-var ConfigInvalid = class extends UpdateDocsError {
-  name = "ConfigInvalid";
-  constructor(file, path, problem) {
-    super(`The config ${file} is invalid at ${path}: ${problem}`);
-  }
-};
-var ClaimCorrupt = class extends UpdateDocsError {
-  name = "ClaimCorrupt";
-  constructor(file, path, problem) {
-    super(`The claim ${file} is invalid at ${path}: ${problem}`);
-  }
-};
-var ClaimRefused = class extends UpdateDocsError {
-  name = "ClaimRefused";
-  path;
-  refusal;
-  constructor(path, refusal, detail) {
-    super(`Cannot claim ${path}: ${detail}`);
-    this.path = path;
-    this.refusal = refusal;
-  }
-};
-var ProjectClaimed = class extends UpdateDocsError {
-  name = "ProjectClaimed";
-  constructor({ project, at, stamped, untouched, drafted }) {
-    super(
-      [
-        `${project} already has an open claim, made at ${at}: commit it or release it first. If the run that made it is gone, undo it:`,
-        ...stamped.length > 0 ? [`  release ${project} --revert ${stamped.join(" ")}`] : [],
-        ...untouched.length > 0 ? [`  release ${project} ${untouched.join(" ")}`] : [],
-        ...drafted.map(
-          (path) => `  ${path} has no stamp and differs from HEAD, so no run can tell its draft from another session's edit: read git diff -- ${path}, put back what the gone run wrote, then run release ${project} ${path}`
-        )
-      ].join("\n")
-    );
-  }
-};
-var NoClaim = class extends UpdateDocsError {
-  name = "NoClaim";
-  constructor(project) {
-    super(`${project} has no open claim`);
-  }
-};
-var NotClaimed = class extends UpdateDocsError {
-  name = "NotClaimed";
-  constructor(project, paths) {
-    super(`The claim of ${project} does not hold ${paths.join(", ")}`);
-  }
-};
-var NotStamped = class extends UpdateDocsError {
-  name = "NotStamped";
-  paths;
-  constructor(project, command, paths) {
-    super(
-      `${command} needs a stamp of ${paths.join(", ")}: run stamp ${project} ${paths.join(" ")} once its writer has handed back`
-    );
-    this.paths = paths;
-  }
-};
-var StampMismatch = class extends UpdateDocsError {
-  name = "StampMismatch";
-  paths;
-  /** `drafts` shows what the run's drafts changed, so a person can undo them. */
-  constructor(paths, drafts) {
-    super(
-      `Changed after the stamp, so another session may have edited them: ${paths.join(", ")}${drafts}`
-    );
-    this.paths = paths;
-  }
-};
-var ClaimOvertaken = class extends UpdateDocsError {
-  name = "ClaimOvertaken";
-  paths;
-  /** `drafts` shows what the run's drafts changed, so a person can undo them. */
-  constructor(paths, how, drafts) {
-    super(`${how} since the claim: ${paths.join(", ")}${drafts}`);
-    this.paths = paths;
-  }
-};
-var NothingToCommit = class extends UpdateDocsError {
-  name = "NothingToCommit";
-  constructor(project) {
-    super(
-      `No claimed path of ${project} differs from HEAD; the claim stays open`
-    );
-  }
-};
-var SubjectRefused = class extends UpdateDocsError {
-  name = "SubjectRefused";
-  constructor(text, problem) {
-    super(`The subject "${text}" ${problem}`);
-  }
-};
-var CommitRefused = class extends UpdateDocsError {
-  name = "CommitRefused";
-  constructor(output) {
-    super(`git commit failed; nothing was committed:
-${output.trimEnd()}`);
-  }
-};
-var CommitNotAsClaimed = class extends UpdateDocsError {
-  name = "CommitNotAsClaimed";
-  sha;
-  constructor(sha, problem) {
-    super(`Commit ${sha} landed, but ${problem}; check it by hand`);
-    this.sha = sha;
-  }
-};
-
-// src/git.ts
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-var run = promisify(execFile);
-var GitFailed = class extends Error {
-  name = "GitFailed";
-  exitCode;
-  constructor(args, exitCode, stderr) {
-    super(`git ${args.join(" ")} exited ${exitCode}: ${stderr.trim()}`);
-    this.exitCode = exitCode;
-  }
-};
-var Git = class _Git {
-  directory;
-  #variables;
-  constructor(directory, variables) {
-    this.directory = directory;
-    this.#variables = variables;
-  }
-  /** Another git working tree, run with the same environment. */
-  at(directory) {
-    return new _Git(directory, this.#variables);
-  }
-  async run(args) {
-    try {
-      const { stdout } = await run("git", ["-C", this.directory, ...args], {
-        encoding: "utf8",
-        env: this.#variables,
-        maxBuffer: 512 * 1024 * 1024
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
-  }
-  /** Output that may not be text, such as a blob. */
-  async bytes(args) {
-    try {
-      const { stdout } = await run("git", ["-C", this.directory, ...args], {
-        encoding: "buffer",
-        env: this.#variables,
-        maxBuffer: 512 * 1024 * 1024
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
-  }
-  /** git grep exits 1 when nothing matches: that is an empty result. */
-  async grep(args) {
-    try {
-      return await this.run(["grep", ...args]);
-    } catch (error) {
-      if (error instanceof GitFailed && error.exitCode === 1) {
-        return "";
-      }
-      throw error;
-    }
-  }
-};
-function isExit(error) {
-  return Error.isError(error) && "code" in error && typeof error.code === "number" && "stderr" in error && (typeof error.stderr === "string" || Buffer.isBuffer(error.stderr));
-}
-
-// src/update-docs.ts
-import { join as join11, posix as posix2, relative, resolve as resolve2, sep as sep2 } from "node:path";
-import { parseArgs } from "node:util";
-
-// src/claims/claim.ts
-function draftState(draft) {
-  return draft.kind === "absent" ? draft : { kind: "file", sha256: draft.sha256 };
-}
-var Claim = class _Claim {
-  project;
-  /** Each claimed path, in the order claimed, with its stamp. */
-  stamps;
-  head;
-  at;
-  constructor(fields) {
-    this.project = fields.project;
-    this.stamps = fields.stamps;
-    this.head = fields.head;
-    this.at = fields.at;
-  }
-  get paths() {
-    return [...this.stamps.keys()];
-  }
-  /** The claim with the given paths stamped as they hold now. */
-  stamped(at, drafts) {
-    const stamps = new Map(this.stamps);
-    for (const [path, draft] of drafts) {
-      stamps.set(path, { kind: "stamped", at, draft });
-    }
-    return new _Claim({
-      project: this.project,
-      stamps,
-      head: this.head,
-      at: this.at
-    });
-  }
-  /** The claim without the released paths, or 'empty' when none is left. */
-  without(released) {
-    const stamps = new Map(
-      [...this.stamps].filter(([path]) => !released.includes(path))
-    );
-    return stamps.size === 0 ? "empty" : new _Claim({
-      project: this.project,
-      stamps,
-      head: this.head,
-      at: this.at
-    });
-  }
-};
-
-// src/claims/path-state.ts
-import { hash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-async function readPathState(repoRoot, path) {
-  try {
-    const content = await readFile(join(repoRoot, path));
-    return {
-      kind: "file",
-      sha256: hash("sha256", content)
-    };
-  } catch (error) {
-    if (Error.isError(error) && "code" in error && error.code === "ENOENT") {
-      return { kind: "absent" };
-    }
-    throw error;
-  }
-}
-function formatPathState(state) {
-  return state.kind === "absent" ? "absent" : `sha256:${state.sha256}`;
-}
-function parsePathState(text) {
-  if (text === "absent") {
-    return { kind: "absent" };
-  }
-  const match = /^sha256:([\da-f]{64})$/.exec(text);
-  return match?.[1] === void 0 ? "invalid" : { kind: "file", sha256: match[1] };
-}
-function samePathState(a, b) {
-  return formatPathState(a) === formatPathState(b);
-}
-
-// src/claims/claim-guard.ts
-var ClaimGuard = class {
-  #repoRoot;
-  #paths;
-  constructor(repoRoot, paths) {
-    this.#repoRoot = repoRoot;
-    this.#paths = paths;
-  }
-  async asLeft(claim, paths, command) {
-    const stamped = [];
-    const unstamped = [];
-    for (const path of paths) {
-      const stamp = claim.stamps.get(path);
-      if (stamp?.kind === "stamped") {
-        stamped.push([path, stamp.draft]);
-      } else {
-        unstamped.push(path);
-      }
-    }
-    if (unstamped.length > 0) {
-      throw new NotStamped(claim.project, command, unstamped);
-    }
-    const changed = [];
-    for (const [path, draft] of stamped) {
-      const now = await readPathState(this.#repoRoot, path);
-      if (!samePathState(draftState(draft), now)) {
-        changed.push(path);
-      }
-    }
-    if (changed.length > 0) {
-      throw new StampMismatch(changed, await this.#drafts(claim, changed));
-    }
-    const committed = await this.#paths.changedBetween(
-      claim.head,
-      "HEAD",
-      paths
-    );
-    if (committed.length > 0) {
-      throw new ClaimOvertaken(
-        committed,
-        "A commit changed them",
-        await this.#drafts(claim, committed)
-      );
-    }
-    const staged = await this.#paths.staged(paths);
-    if (staged.length > 0) {
-      throw new ClaimOvertaken(
-        staged,
-        "Another session staged them",
-        await this.#drafts(claim, staged)
-      );
-    }
-  }
-  /**
-   * What the run's drafts of these paths changed since the claim, with what a
-   * person does next: the tool can neither commit nor revert a draft that
-   * another session's edit now shares the file with.
-   */
-  async #drafts(claim, paths) {
-    const diffs = [];
-    for (const path of paths) {
-      const stamp = claim.stamps.get(path);
-      if (stamp?.kind === "stamped" && stamp.draft.kind === "file") {
-        diffs.push(
-          await this.#paths.draftDiff(claim.head, path, stamp.draft.blob)
-        );
-      }
-    }
-    return diffs.length === 0 ? "" : `
-The draft's own changes, which a person takes out of the file by hand before running release ${claim.project} ${paths.join(" ")}:
-${diffs.join("")}`;
-  }
-};
-
-// src/claims/claim-store.ts
-import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile as readFile2,
-  readdir,
-  rename,
-  rm,
-  writeFile
-} from "node:fs/promises";
+// node_modules/@deepagents/trajectory/dist/index.js
+import { readFile, readdir } from "node:fs/promises";
 import { join as join2 } from "node:path";
-
-// src/ledger/shape.ts
-var ROOT = "";
-var Shape = class {
-  #fail;
-  constructor(fail) {
-    this.#fail = (path, problem) => fail(path === ROOT ? "the document" : path, problem);
-  }
-  /** An object with exactly the given keys. */
-  object(value, path, keys) {
-    const record4 = this.record(value, path);
-    for (const key of Object.keys(record4)) {
-      if (!keys.some((each) => each === key)) {
-        throw this.#fail(field(path, key), "unknown key");
-      }
-    }
-    for (const key of keys) {
-      if (!Object.hasOwn(record4, key)) {
-        throw this.#fail(field(path, key), "missing");
-      }
-    }
-    return new Map(keys.map((key) => [key, record4[key]]));
-  }
-  /** A map from names to values, such as the ledger's projects. */
-  record(value, path) {
-    if (!isRecord(value)) {
-      throw this.#fail(path, "expected an object");
-    }
-    return value;
-  }
-  list(value, path, item) {
-    if (!Array.isArray(value)) {
-      throw this.#fail(path, "expected an array");
-    }
-    return value.map((each, index) => item(each, `${path}[${index}]`));
-  }
-  text(value, path) {
-    if (typeof value !== "string") {
-      throw this.#fail(path, "expected a string");
-    }
-    if (value.trim() === "") {
-      throw this.#fail(path, "must not be empty");
-    }
-    return value;
-  }
-  oneOf(value, path, options) {
-    const text = this.text(value, path);
-    const option = options.find((each) => each === text);
-    if (option === void 0) {
-      throw this.#fail(path, `expected one of ${options.join(", ")}`);
-    }
-    return option;
-  }
-  instant(value, path) {
-    const text = this.text(value, path);
-    try {
-      return Temporal.Instant.from(text).toString();
-    } catch (error) {
-      if (error instanceof RangeError) {
-        throw this.#fail(path, "expected an ISO 8601 instant");
-      }
-      throw error;
-    }
-  }
-};
-function field(path, key) {
-  return path === ROOT ? key : `${path}.${key}`;
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// src/claims/claim-store.ts
-var ClaimStore = class {
-  #folder;
-  constructor(folder) {
-    this.#folder = folder;
-  }
-  /**
-   * Records a new claim. A project with an open claim gets no second one:
-   * the open claim comes back instead, so the caller can say how to undo it.
-   */
-  async create(claim) {
-    await mkdir(this.#folder, { recursive: true });
-    try {
-      await writeFile(this.#file(claim.project), serialize(claim), {
-        flag: "wx"
-      });
-      return { kind: "created" };
-    } catch (error) {
-      if (Error.isError(error) && "code" in error && error.code === "EEXIST") {
-        return { kind: "open", claim: await this.read(claim.project) };
-      }
-      throw error;
-    }
-  }
-  async read(project) {
-    const file = this.#file(project);
-    let text;
-    try {
-      text = await readFile2(file, "utf8");
-    } catch (error) {
-      if (isMissing(error)) {
-        throw new NoClaim(project);
-      }
-      throw error;
-    }
-    return parse(file, text);
-  }
-  /** Every open claim; before the first claim there are none. */
-  async all() {
-    let names2;
-    try {
-      names2 = await readdir(this.#folder);
-    } catch (error) {
-      if (isMissing(error)) {
-        return [];
-      }
-      throw error;
-    }
-    return Promise.all(
-      names2.filter((name) => name.endsWith(".json") && !name.startsWith(".")).map((name) => this.read(name.slice(0, -".json".length)))
-    );
-  }
-  /** Writes a temporary file beside the claim, then renames it over it. */
-  async replace(claim) {
-    const temporary = join2(this.#folder, `.claim-${randomUUID()}.json`);
-    await writeFile(temporary, serialize(claim));
-    await rename(temporary, this.#file(claim.project));
-  }
-  async remove(project) {
-    await rm(this.#file(project));
-  }
-  #file(project) {
-    return join2(this.#folder, `${project}.json`);
-  }
-};
-function serialize(claim) {
-  return `${JSON.stringify(
-    {
-      project: claim.project,
-      head: claim.head,
-      at: claim.at,
-      paths: Object.fromEntries(
-        [...claim.stamps].map(([path, stamp]) => [
-          path,
-          stamp.kind === "unstamped" ? { kind: "unstamped" } : stamp.draft.kind === "absent" ? { kind: "stamped", at: stamp.at, state: "absent" } : {
-            kind: "stamped",
-            at: stamp.at,
-            state: formatPathState(stamp.draft),
-            blob: stamp.draft.blob
-          }
-        ])
-      )
-    },
-    null,
-    2
-  )}
-`;
-}
-function parse(file, text) {
-  const shape = new Shape(
-    (path, problem) => new ClaimCorrupt(file, path, problem)
-  );
-  let value;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new ClaimCorrupt(file, "the document", error.message);
-    }
-    throw error;
-  }
-  const claim = shape.object(value, ROOT, ["project", "head", "at", "paths"]);
-  const paths = shape.record(claim.get("paths"), "paths");
-  return new Claim({
-    project: shape.text(claim.get("project"), "project"),
-    head: shape.text(claim.get("head"), "head"),
-    at: shape.instant(claim.get("at"), "at"),
-    stamps: new Map(
-      Object.entries(paths).map(([path, each]) => {
-        const at = `paths.${path}`;
-        const kind = shape.oneOf(shape.record(each, at).kind, `${at}.kind`, [
-          "unstamped",
-          "stamped"
-        ]);
-        if (kind === "unstamped") {
-          shape.object(each, at, ["kind"]);
-          return [path, { kind }];
-        }
-        const record4 = shape.record(each, at);
-        const state = parsePathState(shape.text(record4.state, `${at}.state`));
-        if (state === "invalid") {
-          throw new ClaimCorrupt(
-            file,
-            `${at}.state`,
-            "expected absent or sha256:<hex>"
-          );
-        }
-        let draft;
-        if (state.kind === "absent") {
-          shape.object(each, at, ["kind", "at", "state"]);
-          draft = state;
-        } else {
-          const stamp = shape.object(each, at, ["kind", "at", "state", "blob"]);
-          draft = {
-            kind: "file",
-            sha256: state.sha256,
-            blob: shape.text(stamp.get("blob"), `${at}.blob`)
-          };
-        }
-        return [
-          path,
-          { kind, at: shape.instant(record4.at, `${at}.at`), draft }
-        ];
-      })
-    )
-  });
-}
-function isMissing(error) {
-  return Error.isError(error) && "code" in error && error.code === "ENOENT";
-}
-
-// src/claims/claimed-paths.ts
-import { mkdir as mkdir2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
-import { dirname, join as join3 } from "node:path";
-var ClaimedPaths = class {
-  #git;
-  constructor(git) {
-    this.#git = git;
-  }
-  async head() {
-    return (await this.#git.run(["rev-parse", "--verify", "HEAD"])).trim();
-  }
-  /** The paths whose working tree or index differs from HEAD, untracked too. */
-  async uncommitted(paths) {
-    const status = await this.#literal([
-      "status",
-      "--porcelain=v1",
-      "-z",
-      "--untracked-files=all",
-      "--",
-      ...paths
-    ]);
-    return paths.filter(
-      (path) => status.split("\0").some((entry) => entry.slice(3) === path)
-    );
-  }
-  /** The paths a commit between the two revisions changed; all with none. */
-  async changedBetween(from, to, paths) {
-    return names(
-      await this.#literal([
-        "diff",
-        "--name-only",
-        "-z",
-        from,
-        to,
-        "--",
-        ...paths
-      ])
-    );
-  }
-  /** The paths whose entry in the shared index differs from HEAD. */
-  async staged(paths) {
-    return names(
-      await this.#literal([
-        "diff",
-        "--cached",
-        "--name-only",
-        "-z",
-        "--",
-        ...paths
-      ])
-    );
-  }
-  /** Keeps a path's content as a git blob, and gives the blob's id. */
-  async keep(path) {
-    return (await this.#git.run(["hash-object", "-w", "--", path])).trim();
-  }
-  /**
-   * What a draft changed: the diff from the path at a revision (or no file)
-   * to the draft's blob.
-   */
-  async draftDiff(revision, path, blob) {
-    const entry = await this.#literal(["ls-tree", "-z", revision, "--", path]);
-    const from = entry === "" ? await this.#emptyBlob() : `${revision}:${path}`;
-    return this.#git.run(["diff", "--no-color", from, blob]);
-  }
-  /** git knows the empty blob of its object format without storing it. */
-  async #emptyBlob() {
-    const format = (await this.#git.run(["rev-parse", "--show-object-format"])).trim();
-    return format === "sha256" ? "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813" : "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
-  }
-  /** Puts a path back as it was at a revision: its content, or no file. */
-  async restore(revision, path) {
-    const entry = await this.#literal(["ls-tree", "-z", revision, "--", path]);
-    if (entry === "") {
-      await rm2(join3(this.#git.directory, path), { force: true });
-      return;
-    }
-    const file = join3(this.#git.directory, path);
-    await mkdir2(dirname(file), { recursive: true });
-    await writeFile2(
-      file,
-      await this.#git.bytes(["cat-file", "blob", `${revision}:${path}`])
-    );
-  }
-  /** The paths a commit changed relative to its own parent. */
-  async changedBy(commit) {
-    return names(
-      await this.#git.run([
-        "diff-tree",
-        "--no-commit-id",
-        "--name-only",
-        "-r",
-        "-z",
-        commit
-      ])
-    );
-  }
-  #literal(args) {
-    return this.#git.run(["--literal-pathspecs", ...args]);
-  }
-};
-function names(output) {
-  return output.split("\0").filter(Boolean);
-}
-
-// src/claims/path-commit.ts
-var PathCommit = class {
-  #git;
-  constructor(git) {
-    this.#git = git;
-  }
-  /** The new commit's sha; on a refusal the paths are unstaged again. */
-  async commit(paths, messages) {
-    let summary;
-    try {
-      await this.#literal(["add", "--", ...paths]);
-      summary = await this.#literal([
-        "commit",
-        "--only",
-        ...messages.flatMap((message) => ["-m", message]),
-        "--",
-        ...paths
-      ]);
-    } catch (error) {
-      if (error instanceof GitFailed) {
-        await this.#literal(["reset", "-q", "--", ...paths]);
-        throw new CommitRefused(error.message);
-      }
-      throw error;
-    }
-    return this.#sha(summary);
-  }
-  /**
-   * The new commit, from git's own summary line ("[main 1a2b3c4] subject"):
-   * HEAD may already name a peer's later commit.
-   */
-  async #sha(summary) {
-    const short = /^\[.* ([\da-f]{4,})\] /.exec(summary)?.[1];
-    if (short === void 0) {
-      throw new TypeError(`git commit printed no summary line: ${summary}`);
-    }
-    return (await this.#git.run(["rev-parse", "--verify", `${short}^{commit}`])).trim();
-  }
-  #literal(args) {
-    return this.#git.run(["--literal-pathspecs", ...args]);
-  }
-};
-
-// src/claude-home.ts
-import { hash as hash2 } from "node:crypto";
-import { basename, join as join4 } from "node:path";
-
-// src/paths.ts
-import { sep } from "node:path";
-function under(path, prefix) {
-  return path === prefix || path.startsWith(prefix.endsWith(sep) ? prefix : prefix + sep);
-}
-
-// src/claude-home.ts
-var ClaudeHome = class {
-  root;
-  constructor(home) {
-    this.root = join4(home, ".claude");
-  }
-  /** The folder of one transcript folder per working directory. */
-  get projects() {
-    return join4(this.root, "projects");
-  }
-  /** The folder of the tool's machine-wide config and each repo's state. */
-  get state() {
-    return join4(this.root, "plans", "update-docs");
-  }
-  /**
-   * The folder of one repository's ledger, claims, run reports and work.
-   * The hash of the path keeps apart two repos whose paths differ only in
-   * punctuation, such as a/b and a-b.
-   */
-  repoState(repoRoot) {
-    return join4(
-      this.state,
-      `${basename(repoRoot)}-${hash2("sha256", repoRoot).slice(0, 12)}`
-    );
-  }
-  /** A session that ran here was a tool or hook run, not the user's work. */
-  holds(path) {
-    return under(path, this.root);
-  }
-};
-
-// src/commands/claim-command.ts
-var ClaimCommand = class {
-  #workspace;
-  #config;
-  #paths;
-  #store;
-  constructor(parts) {
-    this.#workspace = parts.workspace;
-    this.#config = parts.config;
-    this.#paths = parts.paths;
-    this.#store = parts.store;
-  }
-  /** `paths` are relative to the workspace, with forward slashes. */
-  async run(name, paths, now) {
-    const project = await this.#workspace.project(name);
-    await this.#refuseOpen(project.name);
-    for (const path of paths) {
-      this.#inScope(project, path);
-    }
-    const [uncommitted] = await this.#paths.uncommitted(paths);
-    if (uncommitted !== void 0) {
-      throw new ClaimRefused(
-        uncommitted,
-        "uncommitted",
-        "it has uncommitted changes, maybe another session is editing it"
-      );
-    }
-    const claim = new Claim({
-      project: project.name,
-      stamps: new Map(paths.map((path) => [path, { kind: "unstamped" }])),
-      head: await this.#paths.head(),
-      at: now.toString()
-    });
-    const created = await this.#store.create(claim);
-    if (created.kind === "open") {
-      throw await this.#claimed(created.claim);
-    }
-    const others = (await this.#store.all()).filter(
-      (other) => other.project !== project.name
-    );
-    for (const other of others) {
-      const shared = other.paths.find((path) => paths.includes(path));
-      if (shared !== void 0) {
-        await this.#store.remove(project.name);
-        throw new ClaimRefused(
-          shared,
-          "claimed",
-          `the open claim of ${other.project} holds it`
-        );
-      }
-    }
-    return { exitCode: 0, stdout: "" };
-  }
-  async #refuseOpen(project) {
-    let open3;
-    try {
-      open3 = await this.#store.read(project);
-    } catch (error) {
-      if (error instanceof NoClaim) {
-        return;
-      }
-      throw error;
-    }
-    throw await this.#claimed(open3);
-  }
-  async #claimed(open3) {
-    const stamped = open3.paths.filter(
-      (path) => open3.stamps.get(path)?.kind === "stamped"
-    );
-    const unstamped = open3.paths.filter((path) => !stamped.includes(path));
-    const drafted = await this.#paths.uncommitted(unstamped);
-    return new ProjectClaimed({
-      project: open3.project,
-      at: open3.at,
-      stamped,
-      untouched: unstamped.filter((path) => !drafted.includes(path)),
-      drafted
-    });
-  }
-  #inScope(project, path) {
-    if (!path.endsWith(".md")) {
-      throw new ClaimRefused(path, "not-markdown", "it is not a .md file");
-    }
-    const refusal = this.#config.refusal(path);
-    if (refusal !== void 0) {
-      throw new ClaimRefused(path, "repo-config", refusal.reason);
-    }
-    if (!path.startsWith(`${project.root}/`) && path !== this.#config.map) {
-      throw new ClaimRefused(
-        path,
-        "outside-project",
-        `it is neither under ${project.root}/ nor the map ${this.#config.map}`
-      );
-    }
-  }
-};
-
-// src/commands/commit-command.ts
-var CommitCommand = class {
-  #workspace;
-  #store;
-  #guard;
-  #paths;
-  #committer;
-  constructor(parts) {
-    this.#workspace = parts.workspace;
-    this.#store = parts.store;
-    this.#guard = parts.guard;
-    this.#paths = parts.paths;
-    this.#committer = parts.committer;
-  }
-  /** `body` holds the commit's paragraphs after the subject, if any. */
-  async run(name, text, body) {
-    const subject = this.#subject(text);
-    const project = await this.#workspace.project(name);
-    const claim = await this.#store.read(project.name);
-    await this.#guard.asLeft(claim, claim.paths, "commit");
-    const changed = await this.#paths.uncommitted(claim.paths);
-    if (changed.length === 0) {
-      throw new NothingToCommit(project.name);
-    }
-    const sha = await this.#committer.commit(changed, [
-      `docs(${project.name}): ${subject}`,
-      ...body
-    ]);
-    await this.#store.remove(project.name);
-    await this.#landedAsClaimed(sha, changed);
-    return { exitCode: 0, stdout: `${sha}
-` };
-  }
-  #subject(text) {
-    if (text.trim() === "") {
-      throw new SubjectRefused(text, "is empty");
-    }
-    if (text.includes("\n")) {
-      throw new SubjectRefused(text, "spans lines: put the rest in --body");
-    }
-    if (text.includes("): ")) {
-      throw new SubjectRefused(
-        text,
-        'holds "): ", which the commit-msg hook refuses: write "(#3840); "'
-      );
-    }
-    return text;
-  }
-  /**
-   * A hook can stage more into the commit, such as the pre-commit Sync step
-   * staging a tsconfig, so the commit may hold more than the claim changed.
-   */
-  async #landedAsClaimed(sha, changed) {
-    const files = await this.#paths.changedBy(sha);
-    const extra = files.filter((file) => !changed.includes(file));
-    const missing = changed.filter((file) => !files.includes(file));
-    if (extra.length > 0 || missing.length > 0) {
-      throw new CommitNotAsClaimed(
-        sha,
-        `it holds ${files.join(", ")} where the claim changed ${changed.join(", ")}`
-      );
-    }
-  }
-};
-
-// src/since.ts
-var Since = class _Since {
-  static ever = new _Since({ kind: "ever" });
-  #window;
-  constructor(window) {
-    this.#window = window;
-  }
-  static from(instant2) {
-    return new _Since({ kind: "from", instant: instant2 });
-  }
-  /** The earliest of several starts, for one read that serves them all. */
-  static earliest(starts) {
-    let earliest = "none";
-    for (const start of starts) {
-      if (start.#window.kind === "ever") {
-        return _Since.ever;
-      }
-      if (earliest === "none" || Temporal.Instant.compare(start.#window.instant, earliest) < 0) {
-        earliest = start.#window.instant;
-      }
-    }
-    return earliest === "none" ? _Since.ever : _Since.from(earliest);
-  }
-  /** The start as a Date, for a listing that takes one: the epoch for "ever". */
-  toDate() {
-    return new Date(
-      this.#window.kind === "ever" ? 0 : this.#window.instant.epochMilliseconds
-    );
-  }
-  includes(instant2) {
-    return this.#window.kind === "ever" || Temporal.Instant.compare(instant2, this.#window.instant) >= 0;
-  }
-  /** A timestamp that does not parse is outside every window but "ever". */
-  includesText(timestamp) {
-    if (this.#window.kind === "ever") {
-      return true;
-    }
-    try {
-      return this.includes(Temporal.Instant.from(timestamp));
-    } catch (error) {
-      if (error instanceof RangeError) {
-        return false;
-      }
-      throw error;
-    }
-  }
-  gitArgs() {
-    return this.#window.kind === "ever" ? [] : [`--since=${this.#window.instant.toString()}`];
-  }
-  /** Consumer commits are read only when a window bounds them. */
-  get bounded() {
-    return this.#window.kind === "from";
-  }
-};
-function parseInstant(text, option) {
-  try {
-    return Temporal.Instant.from(text);
-  } catch (error) {
-    if (error instanceof RangeError) {
-      throw new UsageError(
-        `${option} takes an ISO 8601 instant with an offset, such as 2026-11-16T09:00:00Z; got "${text}"`
-      );
-    }
-    throw error;
-  }
-}
-
-// src/commands/delta-command.ts
-var DeltaCommand = class {
-  #workspace;
-  #evidence;
-  constructor(workspace, evidence) {
-    this.#workspace = workspace;
-    this.#evidence = evidence;
-  }
-  async run(ledger) {
-    const projects = await this.#workspace.projects();
-    const ran = projects.flatMap((project) => {
-      const run2 = ledger.runs.get(project.name);
-      return run2 === void 0 ? [] : [{ project, lastRun: run2.lastRun }];
-    });
-    const collected = await this.#evidence.collect(
-      ran.map(({ project, lastRun }) => ({
-        project,
-        since: Since.from(Temporal.Instant.from(lastRun))
-      }))
-    );
-    const changed = ran.flatMap(({ project, lastRun }) => {
-      const records = collected.get(project.name) ?? [];
-      const count = (source) => records.filter((record4) => record4.source === source).length;
-      const counts = {
-        packageCommit: count("package-commit"),
-        consumerCommit: count("consumer-commit"),
-        transcript: count("transcript")
-      };
-      return Object.values(counts).some((value) => value > 0) ? [{ project: project.name, lastRun, counts }] : [];
-    });
-    const neverRun = projects.filter((project) => !ledger.runs.has(project.name)).map((project) => project.name);
-    return {
-      exitCode: 0,
-      stdout: `${JSON.stringify({ changed, neverRun }, null, 2)}
-`
-    };
-  }
-};
-
-// src/commands/evidence-command.ts
-var EvidenceCommand = class {
-  #workspace;
-  #evidence;
-  #budget;
-  constructor(workspace, evidence, budget) {
-    this.#workspace = workspace;
-    this.#evidence = evidence;
-    this.#budget = budget;
-  }
-  async run(name, since) {
-    const project = await this.#workspace.project(name);
-    const collected = await this.#evidence.collect([{ project, since }]);
-    const records = this.#budget.cut(collected.get(project.name) ?? []);
-    return {
-      exitCode: 0,
-      stdout: records.map((record4) => `${JSON.stringify(record4)}
-`).join("")
-    };
-  }
-};
-
-// src/commands/finish-command.ts
-import { mkdir as mkdir3, writeFile as writeFile3 } from "node:fs/promises";
-import { join as join5 } from "node:path";
-var FinishCommand = class {
-  #workspace;
-  #git;
-  #runs;
-  constructor(workspace, git, runs) {
-    this.#workspace = workspace;
-    this.#git = git;
-    this.#runs = runs;
-  }
-  async run(name, started, report, reportFile, ledger) {
-    const project = await this.#workspace.project(name);
-    const commits = await this.#commits(report, reportFile);
-    await mkdir3(this.#runs, { recursive: true });
-    const stamp = started.toString().replaceAll(":", "-");
-    await writeFile3(
-      join5(this.#runs, `${stamp}-${project.name}.json`),
-      report.text
-    );
-    await ledger.finished(project.name, {
-      lastRun: started.toString(),
-      commits,
-      queued: report.queued,
-      open: report.open,
-      blocked: report.blocked
-    }).write();
-    return { exitCode: 0, stdout: "" };
-  }
-  /** Each reported commit, with its full sha and date from the workspace. */
-  async #commits(report, file) {
-    return Promise.all(
-      report.committed.map(async ({ sha, subject }, index) => {
-        try {
-          const [full = "", at = ""] = (await this.#git.run([
-            "show",
-            "-s",
-            "--format=%H%n%cI",
-            "--end-of-options",
-            `${sha}^{commit}`
-          ])).split("\n");
-          return { sha: full, subject, at };
-        } catch (error) {
-          if (error instanceof GitFailed) {
-            throw new ReportInvalid(
-              file,
-              `committed[${index}].sha`,
-              `no commit ${sha} in the workspace`
-            );
-          }
-          throw error;
-        }
-      })
-    );
-  }
-};
-
-// src/commands/open-command.ts
-var OpenCommand = class {
-  run(ledger) {
-    const lines = [...ledger.runs].toSorted(([a], [b]) => a.localeCompare(b)).flatMap(
-      ([project, run2]) => run2.open.map(
-        ({ title, target }) => `${project}: ${title} (${target})
-`
-      )
-    );
-    return { exitCode: lines.length > 0 ? 0 : 1, stdout: lines.join("") };
-  }
-};
-
-// src/commands/release-command.ts
-var ReleaseCommand = class {
-  #store;
-  #guard;
-  #paths;
-  constructor(store, guard, paths) {
-    this.#store = store;
-    this.#guard = guard;
-    this.#paths = paths;
-  }
-  /** No paths given releases every claimed path. */
-  async run(project, release, given) {
-    const claim = await this.#store.read(project);
-    const paths = given.length === 0 ? claim.paths : given;
-    const unknown = paths.filter((path) => !claim.paths.includes(path));
-    if (unknown.length > 0) {
-      throw new NotClaimed(project, unknown);
-    }
-    if (release === "revert") {
-      await this.#guard.asLeft(claim, paths, "release --revert");
-      for (const path of paths) {
-        await this.#paths.restore(claim.head, path);
-      }
-    }
-    const rest = claim.without(paths);
-    await (rest === "empty" ? this.#store.remove(project) : this.#store.replace(rest));
-    return { exitCode: 0, stdout: "" };
-  }
-};
-
-// src/commands/repo-command.ts
-var RepoCommand = class {
-  #state;
-  #config;
-  constructor(state, config) {
-    this.#state = state;
-    this.#config = config;
-  }
-  run() {
-    return {
-      exitCode: 0,
-      stdout: `${JSON.stringify(
-        {
-          state: this.#state,
-          guide: this.#config.guide,
-          map: this.#config.map
-        },
-        null,
-        2
-      )}
-`
-    };
-  }
-};
-
-// src/commands/show-command.ts
-var ShowCommand = class {
-  #workspace;
-  constructor(workspace) {
-    this.#workspace = workspace;
-  }
-  async run(name, ledger) {
-    const project = await this.#workspace.project(name);
-    const run2 = ledger.runs.get(project.name);
-    return {
-      exitCode: 0,
-      stdout: `${JSON.stringify(run2 ?? { state: "never-run" }, null, 2)}
-`
-    };
-  }
-};
-
-// src/commands/stamp-command.ts
-var StampCommand = class {
-  #repoRoot;
-  #store;
-  #paths;
-  constructor(repoRoot, store, paths) {
-    this.#repoRoot = repoRoot;
-    this.#store = store;
-    this.#paths = paths;
-  }
-  /** No paths given stamps every claimed path. */
-  async run(project, given, now) {
-    const claim = await this.#store.read(project);
-    const paths = given.length === 0 ? claim.paths : given;
-    const unknown = paths.filter((path) => !claim.paths.includes(path));
-    if (unknown.length > 0) {
-      throw new NotClaimed(project, unknown);
-    }
-    const drafts = /* @__PURE__ */ new Map();
-    for (const path of paths) {
-      const state = await readPathState(this.#repoRoot, path);
-      drafts.set(
-        path,
-        state.kind === "absent" ? state : { ...state, blob: await this.#paths.keep(path) }
-      );
-    }
-    await this.#store.replace(claim.stamped(now.toString(), drafts));
-    return {
-      exitCode: 0,
-      stdout: [...drafts].map(([path, draft]) => `${path} ${formatPathState(draft)}
-`).join("")
-    };
-  }
-};
-
-// src/evidence/evidence-budget.ts
-var BUDGET = 12e4;
-var TIERS = [
-  "transcript:prompt",
-  "consumer-commit",
-  "consumer-site",
-  "package-commit",
-  "transcript:assistant-text",
-  "transcript:tool-input"
-];
-var EvidenceBudget = class {
-  cut(records) {
-    const ordered = TIERS.flatMap(
-      (tier) => this.#ordered(records.filter((record4) => tierOf(record4) === tier))
-    );
-    const kept = [];
-    let size = 0;
-    for (const record4 of ordered) {
-      const bytes = lineBytes(record4);
-      if (size + bytes > BUDGET) {
-        break;
-      }
-      kept.push(record4);
-      size += bytes;
-    }
-    if (kept.length === ordered.length) {
-      return kept;
-    }
-    let omitted = this.#omitted(ordered, kept);
-    while (size + lineBytes(omitted) > BUDGET) {
-      const last = kept.pop();
-      if (last === void 0) {
-        break;
-      }
-      size -= lineBytes(last);
-      omitted = this.#omitted(ordered, kept);
-    }
-    return [...kept, omitted];
-  }
-  /**
-   * Newest first. Transcript texts and tool inputs go by session, the session
-   * with the newest record first, so a cut drops whole older sessions.
-   */
-  #ordered(records) {
-    const latest = /* @__PURE__ */ new Map();
-    for (const record4 of records) {
-      if (record4.source === "transcript") {
-        const seen = latest.get(record4.session);
-        const at = instant(record4);
-        if (seen === void 0 || Temporal.Instant.compare(at, seen) > 0) {
-          latest.set(record4.session, at);
-        }
-      }
-    }
-    const bySession = (a, b) => {
-      if (a.source !== "transcript" || b.source !== "transcript" || a.kind === "prompt" || a.session === b.session) {
-        return 0;
-      }
-      const [endA, endB] = [latest.get(a.session), latest.get(b.session)];
-      return (endA === void 0 || endB === void 0 ? 0 : Temporal.Instant.compare(endB, endA)) || a.session.localeCompare(b.session);
-    };
-    return records.toSorted((a, b) => bySession(a, b) || newestFirst(a, b));
-  }
-  #omitted(ordered, kept) {
-    const left = ordered.slice(kept.length);
-    const count = (tier) => left.filter((record4) => tierOf(record4) === tier).length;
-    const oldest = kept.toSorted(newestFirst).at(-1);
-    return {
-      source: "omitted",
-      omitted: {
-        "transcript:prompt": count("transcript:prompt"),
-        "consumer-commit": count("consumer-commit"),
-        "consumer-site": count("consumer-site"),
-        "package-commit": count("package-commit"),
-        "transcript:assistant-text": count("transcript:assistant-text"),
-        "transcript:tool-input": count("transcript:tool-input")
-      },
-      oldestKept: oldest === void 0 ? null : oldest.ts
-    };
-  }
-};
-function tierOf(record4) {
-  return record4.source === "transcript" ? transcriptTier(record4) : record4.source;
-}
-function transcriptTier(record4) {
-  return `transcript:${record4.kind}`;
-}
-function instant(record4) {
-  return Temporal.Instant.from(record4.ts);
-}
-function newestFirst(a, b) {
-  return Temporal.Instant.compare(instant(b), instant(a)) || a.ref.localeCompare(b.ref);
-}
-function lineBytes(record4) {
-  return Buffer.byteLength(`${JSON.stringify(record4)}
-`);
-}
-
-// src/evidence/consumer-repos.ts
-import { readFile as readFile4, realpath } from "node:fs/promises";
-import { join as join7 } from "node:path";
-
-// ../../../../../node_modules/@deepagents/trajectory/dist/index.js
-import { readFile as readFile3, readdir as readdir2 } from "node:fs/promises";
-import { join as join22 } from "node:path";
-import { basename as basename2, dirname as dirname2, join as join6 } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 // ../../../../../node_modules/diff/libesm/util/string.js
 function hasOnlyWinLineEndings(string) {
@@ -9300,12 +7928,13 @@ function applyStructuredPatch(source, patch, options = {}) {
   return resultLines.join("\n");
 }
 
-// ../../../../../node_modules/@deepagents/trajectory/dist/index.js
+// node_modules/@deepagents/trajectory/dist/index.js
 var import_yaml = __toESM(require_dist(), 1);
-import { readFile as readFile22, readdir as readdir22, stat } from "node:fs/promises";
-import { dirname as dirname22, isAbsolute, join as join32, resolve } from "node:path";
-import { open as open2, readFile as readFile32, readdir as readdir3, stat as stat2 } from "node:fs/promises";
-import { basename as basename22, dirname as dirname3, join as join42 } from "node:path";
+import { readFile as readFile2, readdir as readdir2, stat } from "node:fs/promises";
+import { dirname as dirname2, isAbsolute, join as join3, resolve } from "node:path";
+import { join as join4 } from "node:path";
+import { open as open2, readFile as readFile3, readdir as readdir3, stat as stat2 } from "node:fs/promises";
+import { basename as basename2, dirname as dirname3, join as join5 } from "node:path";
 
 // ../../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
@@ -9316,7 +7945,7 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
-// ../../../../../node_modules/@deepagents/trajectory/dist/index.js
+// node_modules/@deepagents/trajectory/dist/index.js
 var ATIF_SCHEMA_VERSION = "ATIF-v1.8";
 var SessionReadError = class extends Error {
   name = "SessionReadError";
@@ -9494,9 +8123,9 @@ function textOf(content) {
   return (content ?? []).flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
 }
 function record(value) {
-  return isRecord2(value) ? value : void 0;
+  return isRecord(value) ? value : void 0;
 }
-function isRecord2(value) {
+function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var claudeCodeFacts = {
@@ -9543,8 +8172,8 @@ var ClaudeCodeSession = class _ClaudeCodeSession {
   }
   /** The session of a main transcript path, such as a hook's `transcript_path`. */
   static fromTranscriptPath(path) {
-    const name = basename2(path);
-    if (!name.endsWith(".jsonl") || basename2(dirname2(path)) === "subagents") {
+    const name = basename(path);
+    if (!name.endsWith(".jsonl") || basename(dirname(path)) === "subagents") {
       throw new TypeError(
         `not a Claude Code main transcript (expected <session-id>.jsonl; a subagent file is a ClaudeCodeSubagent): ${path}`
       );
@@ -9563,7 +8192,7 @@ var ClaudeCodeSession = class _ClaudeCodeSession {
   }
   /** The folder that holds this session's subagent transcripts. */
   get subagentsPath() {
-    return join6(dirname2(this.transcriptPath), this.sessionId, "subagents");
+    return join(dirname(this.transcriptPath), this.sessionId, "subagents");
   }
 };
 var ClaudeCodeSubagent = class _ClaudeCodeSubagent {
@@ -9578,14 +8207,14 @@ var ClaudeCodeSubagent = class _ClaudeCodeSubagent {
   }
   /** The subagent of a subagent transcript path, such as a hook's `agent_transcript_path`. */
   static fromTranscriptPath(path) {
-    const match = SUBAGENT_FILE.exec(basename2(path));
-    const subagents = dirname2(path);
-    if (!match || basename2(subagents) !== "subagents") {
+    const match = SUBAGENT_FILE.exec(basename(path));
+    const subagents = dirname(path);
+    if (!match || basename(subagents) !== "subagents") {
       throw new TypeError(
         `not a Claude Code subagent transcript (expected <session-id>/subagents/agent-<id>.jsonl): ${path}`
       );
     }
-    return new _ClaudeCodeSubagent(match[1], basename2(dirname2(subagents)), path);
+    return new _ClaudeCodeSubagent(match[1], basename(dirname(subagents)), path);
   }
   /** The `.meta.json` file beside the transcript, which names the call that spawned it. */
   get metaPath() {
@@ -9603,7 +8232,7 @@ var ClaudeCodeAdapter = class {
     const path = session.transcriptPath;
     let text3;
     try {
-      text3 = await readFile3(path, "utf8");
+      text3 = await readFile(path, "utf8");
     } catch (cause) {
       throw new SessionReadError(path, "could not read the transcript", {
         cause
@@ -9711,7 +8340,7 @@ var ClaudeCodeAdapter = class {
   async #subagents(session, root, diagnostics) {
     let names2;
     try {
-      names2 = await readdir2(session.subagentsPath);
+      names2 = await readdir(session.subagentsPath);
     } catch (error) {
       if (errnoCode(error) === "ENOENT") return [];
       throw new SessionReadError(
@@ -9725,7 +8354,7 @@ var ClaudeCodeAdapter = class {
     const embedded = [];
     for (const name of names2.filter((file) => /^agent-.+\.jsonl$/.test(file)).toSorted()) {
       const subagent = ClaudeCodeSubagent.fromTranscriptPath(
-        join22(session.subagentsPath, name)
+        join2(session.subagentsPath, name)
       );
       try {
         const result = await this.read(subagent, { subagents: false });
@@ -9859,7 +8488,7 @@ function metricsOf(usage) {
 function toolResults(entry) {
   const content = record2(entry.message)?.content;
   return Array.isArray(content) ? content.flatMap(
-    (block) => isRecord22(block) && block.type === "tool_result" ? [block] : []
+    (block) => isRecord2(block) && block.type === "tool_result" ? [block] : []
   ) : [];
 }
 function observationResult(entry, block) {
@@ -9873,7 +8502,7 @@ function observationResult(entry, block) {
         is_error: block.is_error === true,
         ...entry.toolUseResult === void 0 ? {} : { tool_use_result: entry.toolUseResult },
         ...typeof entry.toolDenialKind === "string" ? { tool_denial_kind: entry.toolDenialKind } : {},
-        ...isRecord22(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
+        ...isRecord2(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
       }
     }
   };
@@ -9881,7 +8510,7 @@ function observationResult(entry, block) {
 function textParts(content) {
   if (!Array.isArray(content)) return [];
   return content.flatMap(
-    (block) => isRecord22(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
+    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
   );
 }
 function numberOr(value) {
@@ -9991,17 +8620,17 @@ function textOf2(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.flatMap(
-    (block) => isRecord22(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : []
+    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : []
   ).join("\n");
 }
-function isRecord22(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function record2(value) {
-  return isRecord22(value) ? value : void 0;
+  return isRecord2(value) ? value : void 0;
 }
 function errnoCode(error) {
-  return isRecord22(error) ? error.code : void 0;
+  return isRecord2(error) ? error.code : void 0;
 }
 function stringOr(value) {
   return typeof value === "string" ? value : void 0;
@@ -10041,7 +8670,7 @@ function parseObject(raw) {
 }
 async function readJson(path) {
   try {
-    return JSON.parse(await readFile3(path, "utf8"));
+    return JSON.parse(await readFile(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -10068,7 +8697,7 @@ var ClaudeCodeMemoryFolder = class {
    * parse is a diagnostic, never a record (ADR 0011).
    */
   async read() {
-    const entries2 = await readdir22(this.path, { withFileTypes: true });
+    const entries2 = await readdir2(this.path, { withFileTypes: true });
     const memories = [];
     const diagnostics = [];
     let index;
@@ -10076,15 +8705,15 @@ var ClaudeCodeMemoryFolder = class {
       (a, b) => a.name.localeCompare(b.name)
     )) {
       if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-      const path = join32(this.path, entry.name);
+      const path = join3(this.path, entry.name);
       if (entry.name === INDEX) {
-        const text4 = await readFile22(path, "utf8");
+        const text4 = await readFile2(path, "utf8");
         index = { path, text: text4, loaded: loadedPart(text4) };
         continue;
       }
       if (entry.name.startsWith("MEMORY")) continue;
       const [text3, info] = await Promise.all([
-        readFile22(path, "utf8"),
+        readFile2(path, "utf8"),
         stat(path)
       ]);
       const parsed = parseMemory(path, text3, info.mtime);
@@ -10168,7 +8797,7 @@ function callActivity(step, toolCallId, tool) {
 function inFolder(value, folder) {
   if (typeof value !== "string" || !isAbsolute(value)) return void 0;
   const path = resolve(value);
-  return path.endsWith(".md") && dirname22(path) === folder ? path : void 0;
+  return path.endsWith(".md") && dirname2(path) === folder ? path : void 0;
 }
 function patched(text3, hunks) {
   if (!hunks.every(isHunk)) return void 0;
@@ -10242,13 +8871,13 @@ function parseMemory(path, text3, changed) {
   const { name, description } = frontmatter;
   const type = stamps?.type;
   if (typeof name !== "string" || name.trim() === "") {
-    return field2(path, "name is missing or empty");
+    return field(path, "name is missing or empty");
   }
   if (typeof description !== "string" || description.trim() === "") {
-    return field2(path, "description is missing or empty");
+    return field(path, "description is missing or empty");
   }
   if (!isMemoryType(type)) {
-    return field2(
+    return field(
       path,
       `type ${JSON.stringify(type)} is not user, feedback, project or reference`
     );
@@ -10266,7 +8895,7 @@ function parseMemory(path, text3, changed) {
     frontmatter
   };
 }
-function field2(path, message) {
+function field(path, message) {
   return { code: "invalid_memory_field", path, message };
 }
 function toDate(value) {
@@ -10290,6 +8919,9 @@ function isMemoryType(value) {
 function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function claudeCodeRoot(env) {
+  return env.CLAUDE_CONFIG_DIR || join4(env.HOME, ".claude");
+}
 var HEAD_BYTES = 64 * 1024;
 var ClaudeCodeStore = class {
   root;
@@ -10309,7 +8941,7 @@ var ClaudeCodeStore = class {
     for (const project of await this.#projects()) {
       for (const name of await listOrEmpty(project)) {
         if (!name.endsWith(".jsonl")) continue;
-        const path = join42(project, name);
+        const path = join5(project, name);
         const changed = (await stat2(path)).mtimeMs;
         if (changed >= since) found2.push({ path, changed });
       }
@@ -10337,7 +8969,7 @@ var ClaudeCodeStore = class {
    */
   async memoryWrites(listing, trajectory) {
     const folder = new ClaudeCodeMemoryFolder({
-      path: join42(dirname3(listing.session.transcriptPath), "memory")
+      path: join5(dirname3(listing.session.transcriptPath), "memory")
     });
     const { events, diagnostics } = folder.activity(trajectory);
     const writes = events.flatMap(
@@ -10359,14 +8991,14 @@ var ClaudeCodeStore = class {
   async session(sessionId) {
     if (!isSessionId(sessionId)) return void 0;
     for (const project of await this.#projects()) {
-      const path = join42(project, `${sessionId}.jsonl`);
+      const path = join5(project, `${sessionId}.jsonl`);
       if (await isFile(path)) return ClaudeCodeSession.fromTranscriptPath(path);
     }
     return void 0;
   }
   /**
    * The segments of the session's /clear chain, oldest first (ADR 0007, as
-   * agent-plugin housekeeping's `lib/session.mjs` walks it). It follows every
+   * agent-plugin housekeeping's `apps/personal/skills/housekeeping/src/session.mjs` walks it). It follows every
    * `claude_code_session` a `derived-from` entry names, whatever its `via`,
    * skips ids already in the chain (a resume names its own session), and looks
    * beside the current transcript before every project. Each segment carries
@@ -10389,7 +9021,7 @@ var ClaudeCodeStore = class {
       found2.push(next.segment);
       for (const id of await derivedFrom(next.segment.transcriptPath)) {
         if (seen.has(id)) continue;
-        const beside = join42(
+        const beside = join5(
           dirname3(next.segment.transcriptPath),
           `${id}.jsonl`
         );
@@ -10418,24 +9050,24 @@ var ClaudeCodeStore = class {
    */
   async *memoryFolders() {
     for (const project of await this.#projects()) {
-      const path = join42(project, "memory");
+      const path = join5(project, "memory");
       if (!await isFolder(path)) continue;
       yield {
-        project: basename22(project),
+        project: basename2(project),
         folder: new ClaudeCodeMemoryFolder({ path })
       };
     }
   }
   async #projects() {
-    const projects = join42(this.root, "projects");
+    const projects = join5(this.root, "projects");
     const names2 = await listOrEmpty(projects);
-    return names2.map((name) => join42(projects, name));
+    return names2.map((name) => join5(projects, name));
   }
 };
 async function derivedFrom(path) {
   let text3;
   try {
-    text3 = await readFile32(path, "utf8");
+    text3 = await readFile3(path, "utf8");
   } catch (cause) {
     throw new SessionReadError(path, "could not read the transcript", {
       cause
@@ -10523,6 +9155,1378 @@ var ROLLOUT_FILE_NAME = new RegExp(
   `^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-(${UUID})(?:_(${UUID}))?\\.jsonl$`
 );
 
+// src/errors.ts
+var UpdateDocsError = class extends Error {
+};
+var NotInRepository = class extends UpdateDocsError {
+  name = "NotInRepository";
+  constructor(directory) {
+    super(
+      `${directory} is not inside a git repository: run update-docs from the repository whose docs it updates`
+    );
+  }
+};
+var UsageError = class extends UpdateDocsError {
+  name = "UsageError";
+};
+var UnknownProject = class extends UpdateDocsError {
+  name = "UnknownProject";
+  constructor(project, known) {
+    super(
+      `No library project is named "${project}". Projects: ${known.join(", ")}`
+    );
+  }
+};
+var ReportInvalid = class extends UpdateDocsError {
+  name = "ReportInvalid";
+  path;
+  constructor(file, path, problem) {
+    super(`The report ${file} is invalid at ${path}: ${problem}`);
+    this.path = path;
+  }
+};
+var LedgerCorrupt = class extends UpdateDocsError {
+  name = "LedgerCorrupt";
+  constructor(file, path, problem) {
+    super(`The ledger ${file} is invalid at ${path}: ${problem}`);
+  }
+};
+var ConfigMissing = class extends UpdateDocsError {
+  name = "ConfigMissing";
+  constructor(file) {
+    super(
+      `This repo has no ${file}: write it as {"guide": "<the docs guide>", "map": "<the map file at the root>", "refuse": [{"glob": "<paths no run may claim>", "reason": "<why>"}]}`
+    );
+  }
+};
+var ConfigInvalid = class extends UpdateDocsError {
+  name = "ConfigInvalid";
+  constructor(file, path, problem) {
+    super(`The config ${file} is invalid at ${path}: ${problem}`);
+  }
+};
+var ClaimCorrupt = class extends UpdateDocsError {
+  name = "ClaimCorrupt";
+  constructor(file, path, problem) {
+    super(`The claim ${file} is invalid at ${path}: ${problem}`);
+  }
+};
+var ClaimRefused = class extends UpdateDocsError {
+  name = "ClaimRefused";
+  path;
+  refusal;
+  constructor(path, refusal, detail) {
+    super(`Cannot claim ${path}: ${detail}`);
+    this.path = path;
+    this.refusal = refusal;
+  }
+};
+var ProjectClaimed = class extends UpdateDocsError {
+  name = "ProjectClaimed";
+  constructor({ project, at, stamped, untouched, drafted }) {
+    super(
+      [
+        `${project} already has an open claim, made at ${at}: commit it or release it first. If the run that made it is gone, undo it:`,
+        ...stamped.length > 0 ? [`  release ${project} --revert ${stamped.join(" ")}`] : [],
+        ...untouched.length > 0 ? [`  release ${project} ${untouched.join(" ")}`] : [],
+        ...drafted.map(
+          (path) => `  ${path} has no stamp and differs from HEAD, so no run can tell its draft from another session's edit: read git diff -- ${path}, put back what the gone run wrote, then run release ${project} ${path}`
+        )
+      ].join("\n")
+    );
+  }
+};
+var NoClaim = class extends UpdateDocsError {
+  name = "NoClaim";
+  constructor(project) {
+    super(`${project} has no open claim`);
+  }
+};
+var NotClaimed = class extends UpdateDocsError {
+  name = "NotClaimed";
+  constructor(project, paths) {
+    super(`The claim of ${project} does not hold ${paths.join(", ")}`);
+  }
+};
+var NotStamped = class extends UpdateDocsError {
+  name = "NotStamped";
+  paths;
+  constructor(project, command, paths) {
+    super(
+      `${command} needs a stamp of ${paths.join(", ")}: run stamp ${project} ${paths.join(" ")} once its writer has handed back`
+    );
+    this.paths = paths;
+  }
+};
+var StampMismatch = class extends UpdateDocsError {
+  name = "StampMismatch";
+  paths;
+  /** `drafts` shows what the run's drafts changed, so a person can undo them. */
+  constructor(paths, drafts) {
+    super(
+      `Changed after the stamp, so another session may have edited them: ${paths.join(", ")}${drafts}`
+    );
+    this.paths = paths;
+  }
+};
+var ClaimOvertaken = class extends UpdateDocsError {
+  name = "ClaimOvertaken";
+  paths;
+  /** `drafts` shows what the run's drafts changed, so a person can undo them. */
+  constructor(paths, how, drafts) {
+    super(`${how} since the claim: ${paths.join(", ")}${drafts}`);
+    this.paths = paths;
+  }
+};
+var NothingToCommit = class extends UpdateDocsError {
+  name = "NothingToCommit";
+  constructor(project) {
+    super(
+      `No claimed path of ${project} differs from HEAD; the claim stays open`
+    );
+  }
+};
+var SubjectRefused = class extends UpdateDocsError {
+  name = "SubjectRefused";
+  constructor(text, problem) {
+    super(`The subject "${text}" ${problem}`);
+  }
+};
+var CommitRefused = class extends UpdateDocsError {
+  name = "CommitRefused";
+  constructor(output) {
+    super(`git commit failed; nothing was committed:
+${output.trimEnd()}`);
+  }
+};
+var CommitNotAsClaimed = class extends UpdateDocsError {
+  name = "CommitNotAsClaimed";
+  sha;
+  constructor(sha, problem) {
+    super(`Commit ${sha} landed, but ${problem}; check it by hand`);
+    this.sha = sha;
+  }
+};
+
+// src/git.ts
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+var run = promisify(execFile);
+var GitFailed = class extends Error {
+  name = "GitFailed";
+  exitCode;
+  constructor(args, exitCode, stderr) {
+    super(`git ${args.join(" ")} exited ${exitCode}: ${stderr.trim()}`);
+    this.exitCode = exitCode;
+  }
+};
+var Git = class _Git {
+  directory;
+  #variables;
+  constructor(directory, variables) {
+    this.directory = directory;
+    this.#variables = variables;
+  }
+  /** Another git working tree, run with the same environment. */
+  at(directory) {
+    return new _Git(directory, this.#variables);
+  }
+  async run(args) {
+    try {
+      const { stdout } = await run("git", ["-C", this.directory, ...args], {
+        encoding: "utf8",
+        env: this.#variables,
+        maxBuffer: 512 * 1024 * 1024
+      });
+      return stdout;
+    } catch (error) {
+      if (isExit(error)) {
+        throw new GitFailed(args, error.code, String(error.stderr));
+      }
+      throw error;
+    }
+  }
+  /** Output that may not be text, such as a blob. */
+  async bytes(args) {
+    try {
+      const { stdout } = await run("git", ["-C", this.directory, ...args], {
+        encoding: "buffer",
+        env: this.#variables,
+        maxBuffer: 512 * 1024 * 1024
+      });
+      return stdout;
+    } catch (error) {
+      if (isExit(error)) {
+        throw new GitFailed(args, error.code, String(error.stderr));
+      }
+      throw error;
+    }
+  }
+  /** git grep exits 1 when nothing matches: that is an empty result. */
+  async grep(args) {
+    try {
+      return await this.run(["grep", ...args]);
+    } catch (error) {
+      if (error instanceof GitFailed && error.exitCode === 1) {
+        return "";
+      }
+      throw error;
+    }
+  }
+};
+function isExit(error) {
+  return Error.isError(error) && "code" in error && typeof error.code === "number" && "stderr" in error && (typeof error.stderr === "string" || Buffer.isBuffer(error.stderr));
+}
+
+// src/update-docs.ts
+import { join as join15, posix as posix2, relative, resolve as resolve2, sep as sep2 } from "node:path";
+import { parseArgs } from "node:util";
+
+// src/claims/claim.ts
+function draftState(draft) {
+  return draft.kind === "absent" ? draft : { kind: "file", sha256: draft.sha256 };
+}
+var Claim = class _Claim {
+  project;
+  /** Each claimed path, in the order claimed, with its stamp. */
+  stamps;
+  head;
+  at;
+  constructor(fields) {
+    this.project = fields.project;
+    this.stamps = fields.stamps;
+    this.head = fields.head;
+    this.at = fields.at;
+  }
+  get paths() {
+    return [...this.stamps.keys()];
+  }
+  /** The claim with the given paths stamped as they hold now. */
+  stamped(at, drafts) {
+    const stamps = new Map(this.stamps);
+    for (const [path, draft] of drafts) {
+      stamps.set(path, { kind: "stamped", at, draft });
+    }
+    return new _Claim({
+      project: this.project,
+      stamps,
+      head: this.head,
+      at: this.at
+    });
+  }
+  /** The claim without the released paths, or 'empty' when none is left. */
+  without(released) {
+    const stamps = new Map(
+      [...this.stamps].filter(([path]) => !released.includes(path))
+    );
+    return stamps.size === 0 ? "empty" : new _Claim({
+      project: this.project,
+      stamps,
+      head: this.head,
+      at: this.at
+    });
+  }
+};
+
+// src/claims/path-state.ts
+import { hash } from "node:crypto";
+import { readFile as readFile4 } from "node:fs/promises";
+import { join as join6 } from "node:path";
+async function readPathState(repoRoot, path) {
+  try {
+    const content = await readFile4(join6(repoRoot, path));
+    return {
+      kind: "file",
+      sha256: hash("sha256", content)
+    };
+  } catch (error) {
+    if (Error.isError(error) && "code" in error && error.code === "ENOENT") {
+      return { kind: "absent" };
+    }
+    throw error;
+  }
+}
+function formatPathState(state) {
+  return state.kind === "absent" ? "absent" : `sha256:${state.sha256}`;
+}
+function parsePathState(text) {
+  if (text === "absent") {
+    return { kind: "absent" };
+  }
+  const match = /^sha256:([\da-f]{64})$/.exec(text);
+  return match?.[1] === void 0 ? "invalid" : { kind: "file", sha256: match[1] };
+}
+function samePathState(a, b) {
+  return formatPathState(a) === formatPathState(b);
+}
+
+// src/claims/claim-guard.ts
+var ClaimGuard = class {
+  #repoRoot;
+  #paths;
+  constructor(repoRoot, paths) {
+    this.#repoRoot = repoRoot;
+    this.#paths = paths;
+  }
+  async asLeft(claim, paths, command) {
+    const stamped = [];
+    const unstamped = [];
+    for (const path of paths) {
+      const stamp = claim.stamps.get(path);
+      if (stamp?.kind === "stamped") {
+        stamped.push([path, stamp.draft]);
+      } else {
+        unstamped.push(path);
+      }
+    }
+    if (unstamped.length > 0) {
+      throw new NotStamped(claim.project, command, unstamped);
+    }
+    const changed = [];
+    for (const [path, draft] of stamped) {
+      const now = await readPathState(this.#repoRoot, path);
+      if (!samePathState(draftState(draft), now)) {
+        changed.push(path);
+      }
+    }
+    if (changed.length > 0) {
+      throw new StampMismatch(changed, await this.#drafts(claim, changed));
+    }
+    const committed = await this.#paths.changedBetween(
+      claim.head,
+      "HEAD",
+      paths
+    );
+    if (committed.length > 0) {
+      throw new ClaimOvertaken(
+        committed,
+        "A commit changed them",
+        await this.#drafts(claim, committed)
+      );
+    }
+    const staged = await this.#paths.staged(paths);
+    if (staged.length > 0) {
+      throw new ClaimOvertaken(
+        staged,
+        "Another session staged them",
+        await this.#drafts(claim, staged)
+      );
+    }
+  }
+  /**
+   * What the run's drafts of these paths changed since the claim, with what a
+   * person does next: the tool can neither commit nor revert a draft that
+   * another session's edit now shares the file with.
+   */
+  async #drafts(claim, paths) {
+    const diffs = [];
+    for (const path of paths) {
+      const stamp = claim.stamps.get(path);
+      if (stamp?.kind === "stamped" && stamp.draft.kind === "file") {
+        diffs.push(
+          await this.#paths.draftDiff(claim.head, path, stamp.draft.blob)
+        );
+      }
+    }
+    return diffs.length === 0 ? "" : `
+The draft's own changes, which a person takes out of the file by hand before running release ${claim.project} ${paths.join(" ")}:
+${diffs.join("")}`;
+  }
+};
+
+// src/claims/claim-store.ts
+import { randomUUID } from "node:crypto";
+import {
+  mkdir,
+  readFile as readFile5,
+  readdir as readdir4,
+  rename,
+  rm,
+  writeFile
+} from "node:fs/promises";
+import { join as join7 } from "node:path";
+
+// src/ledger/shape.ts
+var ROOT = "";
+var Shape = class {
+  #fail;
+  constructor(fail) {
+    this.#fail = (path, problem) => fail(path === ROOT ? "the document" : path, problem);
+  }
+  /** An object with exactly the given keys. */
+  object(value, path, keys) {
+    const record4 = this.record(value, path);
+    for (const key of Object.keys(record4)) {
+      if (!keys.some((each) => each === key)) {
+        throw this.#fail(field2(path, key), "unknown key");
+      }
+    }
+    for (const key of keys) {
+      if (!Object.hasOwn(record4, key)) {
+        throw this.#fail(field2(path, key), "missing");
+      }
+    }
+    return new Map(keys.map((key) => [key, record4[key]]));
+  }
+  /** A map from names to values, such as the ledger's projects. */
+  record(value, path) {
+    if (!isRecord5(value)) {
+      throw this.#fail(path, "expected an object");
+    }
+    return value;
+  }
+  list(value, path, item) {
+    if (!Array.isArray(value)) {
+      throw this.#fail(path, "expected an array");
+    }
+    return value.map((each, index) => item(each, `${path}[${index}]`));
+  }
+  text(value, path) {
+    if (typeof value !== "string") {
+      throw this.#fail(path, "expected a string");
+    }
+    if (value.trim() === "") {
+      throw this.#fail(path, "must not be empty");
+    }
+    return value;
+  }
+  oneOf(value, path, options) {
+    const text = this.text(value, path);
+    const option = options.find((each) => each === text);
+    if (option === void 0) {
+      throw this.#fail(path, `expected one of ${options.join(", ")}`);
+    }
+    return option;
+  }
+  instant(value, path) {
+    const text = this.text(value, path);
+    try {
+      return Temporal.Instant.from(text).toString();
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw this.#fail(path, "expected an ISO 8601 instant");
+      }
+      throw error;
+    }
+  }
+};
+function field2(path, key) {
+  return path === ROOT ? key : `${path}.${key}`;
+}
+function isRecord5(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// src/claims/claim-store.ts
+var ClaimStore = class {
+  #folder;
+  constructor(folder) {
+    this.#folder = folder;
+  }
+  /**
+   * Records a new claim. A project with an open claim gets no second one:
+   * the open claim comes back instead, so the caller can say how to undo it.
+   */
+  async create(claim) {
+    await mkdir(this.#folder, { recursive: true });
+    try {
+      await writeFile(this.#file(claim.project), serialize(claim), {
+        flag: "wx"
+      });
+      return { kind: "created" };
+    } catch (error) {
+      if (Error.isError(error) && "code" in error && error.code === "EEXIST") {
+        return { kind: "open", claim: await this.read(claim.project) };
+      }
+      throw error;
+    }
+  }
+  async read(project) {
+    const file = this.#file(project);
+    let text;
+    try {
+      text = await readFile5(file, "utf8");
+    } catch (error) {
+      if (isMissing(error)) {
+        throw new NoClaim(project);
+      }
+      throw error;
+    }
+    return parse(file, text);
+  }
+  /** Every open claim; before the first claim there are none. */
+  async all() {
+    let names2;
+    try {
+      names2 = await readdir4(this.#folder);
+    } catch (error) {
+      if (isMissing(error)) {
+        return [];
+      }
+      throw error;
+    }
+    return Promise.all(
+      names2.filter((name) => name.endsWith(".json") && !name.startsWith(".")).map((name) => this.read(name.slice(0, -".json".length)))
+    );
+  }
+  /** Writes a temporary file beside the claim, then renames it over it. */
+  async replace(claim) {
+    const temporary = join7(this.#folder, `.claim-${randomUUID()}.json`);
+    await writeFile(temporary, serialize(claim));
+    await rename(temporary, this.#file(claim.project));
+  }
+  async remove(project) {
+    await rm(this.#file(project));
+  }
+  #file(project) {
+    return join7(this.#folder, `${project}.json`);
+  }
+};
+function serialize(claim) {
+  return `${JSON.stringify(
+    {
+      project: claim.project,
+      head: claim.head,
+      at: claim.at,
+      paths: Object.fromEntries(
+        [...claim.stamps].map(([path, stamp]) => [
+          path,
+          stamp.kind === "unstamped" ? { kind: "unstamped" } : stamp.draft.kind === "absent" ? { kind: "stamped", at: stamp.at, state: "absent" } : {
+            kind: "stamped",
+            at: stamp.at,
+            state: formatPathState(stamp.draft),
+            blob: stamp.draft.blob
+          }
+        ])
+      )
+    },
+    null,
+    2
+  )}
+`;
+}
+function parse(file, text) {
+  const shape = new Shape(
+    (path, problem) => new ClaimCorrupt(file, path, problem)
+  );
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new ClaimCorrupt(file, "the document", error.message);
+    }
+    throw error;
+  }
+  const claim = shape.object(value, ROOT, ["project", "head", "at", "paths"]);
+  const paths = shape.record(claim.get("paths"), "paths");
+  return new Claim({
+    project: shape.text(claim.get("project"), "project"),
+    head: shape.text(claim.get("head"), "head"),
+    at: shape.instant(claim.get("at"), "at"),
+    stamps: new Map(
+      Object.entries(paths).map(([path, each]) => {
+        const at = `paths.${path}`;
+        const kind = shape.oneOf(shape.record(each, at).kind, `${at}.kind`, [
+          "unstamped",
+          "stamped"
+        ]);
+        if (kind === "unstamped") {
+          shape.object(each, at, ["kind"]);
+          return [path, { kind }];
+        }
+        const record4 = shape.record(each, at);
+        const state = parsePathState(shape.text(record4.state, `${at}.state`));
+        if (state === "invalid") {
+          throw new ClaimCorrupt(
+            file,
+            `${at}.state`,
+            "expected absent or sha256:<hex>"
+          );
+        }
+        let draft;
+        if (state.kind === "absent") {
+          shape.object(each, at, ["kind", "at", "state"]);
+          draft = state;
+        } else {
+          const stamp = shape.object(each, at, ["kind", "at", "state", "blob"]);
+          draft = {
+            kind: "file",
+            sha256: state.sha256,
+            blob: shape.text(stamp.get("blob"), `${at}.blob`)
+          };
+        }
+        return [
+          path,
+          { kind, at: shape.instant(record4.at, `${at}.at`), draft }
+        ];
+      })
+    )
+  });
+}
+function isMissing(error) {
+  return Error.isError(error) && "code" in error && error.code === "ENOENT";
+}
+
+// src/claims/claimed-paths.ts
+import { mkdir as mkdir2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
+import { dirname as dirname4, join as join8 } from "node:path";
+var ClaimedPaths = class {
+  #git;
+  constructor(git) {
+    this.#git = git;
+  }
+  async head() {
+    return (await this.#git.run(["rev-parse", "--verify", "HEAD"])).trim();
+  }
+  /** The paths whose working tree or index differs from HEAD, untracked too. */
+  async uncommitted(paths) {
+    const status = await this.#literal([
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--",
+      ...paths
+    ]);
+    return paths.filter(
+      (path) => status.split("\0").some((entry) => entry.slice(3) === path)
+    );
+  }
+  /** The paths a commit between the two revisions changed; all with none. */
+  async changedBetween(from, to, paths) {
+    return names(
+      await this.#literal([
+        "diff",
+        "--name-only",
+        "-z",
+        from,
+        to,
+        "--",
+        ...paths
+      ])
+    );
+  }
+  /** The paths whose entry in the shared index differs from HEAD. */
+  async staged(paths) {
+    return names(
+      await this.#literal([
+        "diff",
+        "--cached",
+        "--name-only",
+        "-z",
+        "--",
+        ...paths
+      ])
+    );
+  }
+  /** Keeps a path's content as a git blob, and gives the blob's id. */
+  async keep(path) {
+    return (await this.#git.run(["hash-object", "-w", "--", path])).trim();
+  }
+  /**
+   * What a draft changed: the diff from the path at a revision (or no file)
+   * to the draft's blob.
+   */
+  async draftDiff(revision, path, blob) {
+    const entry = await this.#literal(["ls-tree", "-z", revision, "--", path]);
+    const from = entry === "" ? await this.#emptyBlob() : `${revision}:${path}`;
+    return this.#git.run(["diff", "--no-color", from, blob]);
+  }
+  /** git knows the empty blob of its object format without storing it. */
+  async #emptyBlob() {
+    const format = (await this.#git.run(["rev-parse", "--show-object-format"])).trim();
+    return format === "sha256" ? "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813" : "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+  }
+  /** Puts a path back as it was at a revision: its content, or no file. */
+  async restore(revision, path) {
+    const entry = await this.#literal(["ls-tree", "-z", revision, "--", path]);
+    if (entry === "") {
+      await rm2(join8(this.#git.directory, path), { force: true });
+      return;
+    }
+    const file = join8(this.#git.directory, path);
+    await mkdir2(dirname4(file), { recursive: true });
+    await writeFile2(
+      file,
+      await this.#git.bytes(["cat-file", "blob", `${revision}:${path}`])
+    );
+  }
+  /** The paths a commit changed relative to its own parent. */
+  async changedBy(commit) {
+    return names(
+      await this.#git.run([
+        "diff-tree",
+        "--no-commit-id",
+        "--name-only",
+        "-r",
+        "-z",
+        commit
+      ])
+    );
+  }
+  #literal(args) {
+    return this.#git.run(["--literal-pathspecs", ...args]);
+  }
+};
+function names(output) {
+  return output.split("\0").filter(Boolean);
+}
+
+// src/claims/path-commit.ts
+var PathCommit = class {
+  #git;
+  constructor(git) {
+    this.#git = git;
+  }
+  /** The new commit's sha; on a refusal the paths are unstaged again. */
+  async commit(paths, messages) {
+    let summary;
+    try {
+      await this.#literal(["add", "--", ...paths]);
+      summary = await this.#literal([
+        "commit",
+        "--only",
+        ...messages.flatMap((message) => ["-m", message]),
+        "--",
+        ...paths
+      ]);
+    } catch (error) {
+      if (error instanceof GitFailed) {
+        await this.#literal(["reset", "-q", "--", ...paths]);
+        throw new CommitRefused(error.message);
+      }
+      throw error;
+    }
+    return this.#sha(summary);
+  }
+  /**
+   * The new commit, from git's own summary line ("[main 1a2b3c4] subject"):
+   * HEAD may already name a peer's later commit.
+   */
+  async #sha(summary) {
+    const short = /^\[.* ([\da-f]{4,})\] /.exec(summary)?.[1];
+    if (short === void 0) {
+      throw new TypeError(`git commit printed no summary line: ${summary}`);
+    }
+    return (await this.#git.run(["rev-parse", "--verify", `${short}^{commit}`])).trim();
+  }
+  #literal(args) {
+    return this.#git.run(["--literal-pathspecs", ...args]);
+  }
+};
+
+// src/claude-home.ts
+import { hash as hash2 } from "node:crypto";
+import { basename as basename3, join as join9 } from "node:path";
+
+// src/paths.ts
+import { sep } from "node:path";
+function under(path, prefix) {
+  return path === prefix || path.startsWith(prefix.endsWith(sep) ? prefix : prefix + sep);
+}
+
+// src/claude-home.ts
+var ClaudeHome = class {
+  root;
+  constructor(root) {
+    this.root = root;
+  }
+  /** The folder of one transcript folder per working directory. */
+  get projects() {
+    return join9(this.root, "projects");
+  }
+  /** The folder of the tool's machine-wide config and each repo's state. */
+  get state() {
+    return join9(this.root, "plans", "update-docs");
+  }
+  /**
+   * The folder of one repository's ledger, claims, run reports and work.
+   * The hash of the path keeps apart two repos whose paths differ only in
+   * punctuation, such as a/b and a-b.
+   */
+  repoState(repoRoot) {
+    return join9(
+      this.state,
+      `${basename3(repoRoot)}-${hash2("sha256", repoRoot).slice(0, 12)}`
+    );
+  }
+  /** A session that ran here was a tool or hook run, not the user's work. */
+  holds(path) {
+    return under(path, this.root);
+  }
+};
+
+// src/commands/claim-command.ts
+var ClaimCommand = class {
+  #workspace;
+  #config;
+  #paths;
+  #store;
+  constructor(parts) {
+    this.#workspace = parts.workspace;
+    this.#config = parts.config;
+    this.#paths = parts.paths;
+    this.#store = parts.store;
+  }
+  /** `paths` are relative to the workspace, with forward slashes. */
+  async run(name, paths, now) {
+    const project = await this.#workspace.project(name);
+    await this.#refuseOpen(project.name);
+    for (const path of paths) {
+      this.#inScope(project, path);
+    }
+    const [uncommitted] = await this.#paths.uncommitted(paths);
+    if (uncommitted !== void 0) {
+      throw new ClaimRefused(
+        uncommitted,
+        "uncommitted",
+        "it has uncommitted changes, maybe another session is editing it"
+      );
+    }
+    const claim = new Claim({
+      project: project.name,
+      stamps: new Map(paths.map((path) => [path, { kind: "unstamped" }])),
+      head: await this.#paths.head(),
+      at: now.toString()
+    });
+    const created = await this.#store.create(claim);
+    if (created.kind === "open") {
+      throw await this.#claimed(created.claim);
+    }
+    const others = (await this.#store.all()).filter(
+      (other) => other.project !== project.name
+    );
+    for (const other of others) {
+      const shared = other.paths.find((path) => paths.includes(path));
+      if (shared !== void 0) {
+        await this.#store.remove(project.name);
+        throw new ClaimRefused(
+          shared,
+          "claimed",
+          `the open claim of ${other.project} holds it`
+        );
+      }
+    }
+    return { exitCode: 0, stdout: "" };
+  }
+  async #refuseOpen(project) {
+    let open3;
+    try {
+      open3 = await this.#store.read(project);
+    } catch (error) {
+      if (error instanceof NoClaim) {
+        return;
+      }
+      throw error;
+    }
+    throw await this.#claimed(open3);
+  }
+  async #claimed(open3) {
+    const stamped = open3.paths.filter(
+      (path) => open3.stamps.get(path)?.kind === "stamped"
+    );
+    const unstamped = open3.paths.filter((path) => !stamped.includes(path));
+    const drafted = await this.#paths.uncommitted(unstamped);
+    return new ProjectClaimed({
+      project: open3.project,
+      at: open3.at,
+      stamped,
+      untouched: unstamped.filter((path) => !drafted.includes(path)),
+      drafted
+    });
+  }
+  #inScope(project, path) {
+    if (!path.endsWith(".md")) {
+      throw new ClaimRefused(path, "not-markdown", "it is not a .md file");
+    }
+    const refusal = this.#config.refusal(path);
+    if (refusal !== void 0) {
+      throw new ClaimRefused(path, "repo-config", refusal.reason);
+    }
+    if (!path.startsWith(`${project.root}/`) && path !== this.#config.map) {
+      throw new ClaimRefused(
+        path,
+        "outside-project",
+        `it is neither under ${project.root}/ nor the map ${this.#config.map}`
+      );
+    }
+  }
+};
+
+// src/commands/commit-command.ts
+var CommitCommand = class {
+  #workspace;
+  #store;
+  #guard;
+  #paths;
+  #committer;
+  constructor(parts) {
+    this.#workspace = parts.workspace;
+    this.#store = parts.store;
+    this.#guard = parts.guard;
+    this.#paths = parts.paths;
+    this.#committer = parts.committer;
+  }
+  /** `body` holds the commit's paragraphs after the subject, if any. */
+  async run(name, text, body) {
+    const subject = this.#subject(text);
+    const project = await this.#workspace.project(name);
+    const claim = await this.#store.read(project.name);
+    await this.#guard.asLeft(claim, claim.paths, "commit");
+    const changed = await this.#paths.uncommitted(claim.paths);
+    if (changed.length === 0) {
+      throw new NothingToCommit(project.name);
+    }
+    const sha = await this.#committer.commit(changed, [
+      `docs(${project.name}): ${subject}`,
+      ...body
+    ]);
+    await this.#store.remove(project.name);
+    await this.#landedAsClaimed(sha, changed);
+    return { exitCode: 0, stdout: `${sha}
+` };
+  }
+  #subject(text) {
+    if (text.trim() === "") {
+      throw new SubjectRefused(text, "is empty");
+    }
+    if (text.includes("\n")) {
+      throw new SubjectRefused(text, "spans lines: put the rest in --body");
+    }
+    if (text.includes("): ")) {
+      throw new SubjectRefused(
+        text,
+        'holds "): ", which the commit-msg hook refuses: write "(#3840); "'
+      );
+    }
+    return text;
+  }
+  /**
+   * A hook can stage more into the commit, such as the pre-commit Sync step
+   * staging a tsconfig, so the commit may hold more than the claim changed.
+   */
+  async #landedAsClaimed(sha, changed) {
+    const files = await this.#paths.changedBy(sha);
+    const extra = files.filter((file) => !changed.includes(file));
+    const missing = changed.filter((file) => !files.includes(file));
+    if (extra.length > 0 || missing.length > 0) {
+      throw new CommitNotAsClaimed(
+        sha,
+        `it holds ${files.join(", ")} where the claim changed ${changed.join(", ")}`
+      );
+    }
+  }
+};
+
+// src/since.ts
+var Since = class _Since {
+  static ever = new _Since({ kind: "ever" });
+  #window;
+  constructor(window) {
+    this.#window = window;
+  }
+  static from(instant2) {
+    return new _Since({ kind: "from", instant: instant2 });
+  }
+  /** The earliest of several starts, for one read that serves them all. */
+  static earliest(starts) {
+    let earliest = "none";
+    for (const start of starts) {
+      if (start.#window.kind === "ever") {
+        return _Since.ever;
+      }
+      if (earliest === "none" || Temporal.Instant.compare(start.#window.instant, earliest) < 0) {
+        earliest = start.#window.instant;
+      }
+    }
+    return earliest === "none" ? _Since.ever : _Since.from(earliest);
+  }
+  /** The start as a Date, for a listing that takes one: the epoch for "ever". */
+  toDate() {
+    return new Date(
+      this.#window.kind === "ever" ? 0 : this.#window.instant.epochMilliseconds
+    );
+  }
+  includes(instant2) {
+    return this.#window.kind === "ever" || Temporal.Instant.compare(instant2, this.#window.instant) >= 0;
+  }
+  /** A timestamp that does not parse is outside every window but "ever". */
+  includesText(timestamp) {
+    if (this.#window.kind === "ever") {
+      return true;
+    }
+    try {
+      return this.includes(Temporal.Instant.from(timestamp));
+    } catch (error) {
+      if (error instanceof RangeError) {
+        return false;
+      }
+      throw error;
+    }
+  }
+  gitArgs() {
+    return this.#window.kind === "ever" ? [] : [`--since=${this.#window.instant.toString()}`];
+  }
+  /** Consumer commits are read only when a window bounds them. */
+  get bounded() {
+    return this.#window.kind === "from";
+  }
+};
+function parseInstant(text, option) {
+  try {
+    return Temporal.Instant.from(text);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new UsageError(
+        `${option} takes an ISO 8601 instant with an offset, such as 2026-11-16T09:00:00Z; got "${text}"`
+      );
+    }
+    throw error;
+  }
+}
+
+// src/commands/delta-command.ts
+var DeltaCommand = class {
+  #workspace;
+  #evidence;
+  constructor(workspace, evidence) {
+    this.#workspace = workspace;
+    this.#evidence = evidence;
+  }
+  async run(ledger) {
+    const projects = await this.#workspace.projects();
+    const ran = projects.flatMap((project) => {
+      const run2 = ledger.runs.get(project.name);
+      return run2 === void 0 ? [] : [{ project, lastRun: run2.lastRun }];
+    });
+    const collected = await this.#evidence.collect(
+      ran.map(({ project, lastRun }) => ({
+        project,
+        since: Since.from(Temporal.Instant.from(lastRun))
+      }))
+    );
+    const changed = ran.flatMap(({ project, lastRun }) => {
+      const records = collected.get(project.name) ?? [];
+      const count = (source) => records.filter((record4) => record4.source === source).length;
+      const counts = {
+        packageCommit: count("package-commit"),
+        consumerCommit: count("consumer-commit"),
+        transcript: count("transcript")
+      };
+      return Object.values(counts).some((value) => value > 0) ? [{ project: project.name, lastRun, counts }] : [];
+    });
+    const neverRun = projects.filter((project) => !ledger.runs.has(project.name)).map((project) => project.name);
+    return {
+      exitCode: 0,
+      stdout: `${JSON.stringify({ changed, neverRun }, null, 2)}
+`
+    };
+  }
+};
+
+// src/commands/evidence-command.ts
+var EvidenceCommand = class {
+  #workspace;
+  #evidence;
+  #budget;
+  constructor(workspace, evidence, budget) {
+    this.#workspace = workspace;
+    this.#evidence = evidence;
+    this.#budget = budget;
+  }
+  async run(name, since) {
+    const project = await this.#workspace.project(name);
+    const collected = await this.#evidence.collect([{ project, since }]);
+    const records = this.#budget.cut(collected.get(project.name) ?? []);
+    return {
+      exitCode: 0,
+      stdout: records.map((record4) => `${JSON.stringify(record4)}
+`).join("")
+    };
+  }
+};
+
+// src/commands/finish-command.ts
+import { mkdir as mkdir3, writeFile as writeFile3 } from "node:fs/promises";
+import { join as join10 } from "node:path";
+var FinishCommand = class {
+  #workspace;
+  #git;
+  #runs;
+  constructor(workspace, git, runs) {
+    this.#workspace = workspace;
+    this.#git = git;
+    this.#runs = runs;
+  }
+  async run(name, started, report, reportFile, ledger) {
+    const project = await this.#workspace.project(name);
+    const commits = await this.#commits(report, reportFile);
+    await mkdir3(this.#runs, { recursive: true });
+    const stamp = started.toString().replaceAll(":", "-");
+    await writeFile3(
+      join10(this.#runs, `${stamp}-${project.name}.json`),
+      report.text
+    );
+    await ledger.finished(project.name, {
+      lastRun: started.toString(),
+      commits,
+      queued: report.queued,
+      open: report.open,
+      blocked: report.blocked
+    }).write();
+    return { exitCode: 0, stdout: "" };
+  }
+  /** Each reported commit, with its full sha and date from the workspace. */
+  async #commits(report, file) {
+    return Promise.all(
+      report.committed.map(async ({ sha, subject }, index) => {
+        try {
+          const [full = "", at = ""] = (await this.#git.run([
+            "show",
+            "-s",
+            "--format=%H%n%cI",
+            "--end-of-options",
+            `${sha}^{commit}`
+          ])).split("\n");
+          return { sha: full, subject, at };
+        } catch (error) {
+          if (error instanceof GitFailed) {
+            throw new ReportInvalid(
+              file,
+              `committed[${index}].sha`,
+              `no commit ${sha} in the workspace`
+            );
+          }
+          throw error;
+        }
+      })
+    );
+  }
+};
+
+// src/commands/open-command.ts
+var OpenCommand = class {
+  run(ledger) {
+    const lines = [...ledger.runs].toSorted(([a], [b]) => a.localeCompare(b)).flatMap(
+      ([project, run2]) => run2.open.map(
+        ({ title, target }) => `${project}: ${title} (${target})
+`
+      )
+    );
+    return { exitCode: lines.length > 0 ? 0 : 1, stdout: lines.join("") };
+  }
+};
+
+// src/commands/release-command.ts
+var ReleaseCommand = class {
+  #store;
+  #guard;
+  #paths;
+  constructor(store, guard, paths) {
+    this.#store = store;
+    this.#guard = guard;
+    this.#paths = paths;
+  }
+  /** No paths given releases every claimed path. */
+  async run(project, release, given) {
+    const claim = await this.#store.read(project);
+    const paths = given.length === 0 ? claim.paths : given;
+    const unknown = paths.filter((path) => !claim.paths.includes(path));
+    if (unknown.length > 0) {
+      throw new NotClaimed(project, unknown);
+    }
+    if (release === "revert") {
+      await this.#guard.asLeft(claim, paths, "release --revert");
+      for (const path of paths) {
+        await this.#paths.restore(claim.head, path);
+      }
+    }
+    const rest = claim.without(paths);
+    await (rest === "empty" ? this.#store.remove(project) : this.#store.replace(rest));
+    return { exitCode: 0, stdout: "" };
+  }
+};
+
+// src/commands/repo-command.ts
+var RepoCommand = class {
+  #state;
+  #config;
+  constructor(state, config) {
+    this.#state = state;
+    this.#config = config;
+  }
+  run() {
+    return {
+      exitCode: 0,
+      stdout: `${JSON.stringify(
+        {
+          state: this.#state,
+          guide: this.#config.guide,
+          map: this.#config.map
+        },
+        null,
+        2
+      )}
+`
+    };
+  }
+};
+
+// src/commands/show-command.ts
+var ShowCommand = class {
+  #workspace;
+  constructor(workspace) {
+    this.#workspace = workspace;
+  }
+  async run(name, ledger) {
+    const project = await this.#workspace.project(name);
+    const run2 = ledger.runs.get(project.name);
+    return {
+      exitCode: 0,
+      stdout: `${JSON.stringify(run2 ?? { state: "never-run" }, null, 2)}
+`
+    };
+  }
+};
+
+// src/commands/stamp-command.ts
+var StampCommand = class {
+  #repoRoot;
+  #store;
+  #paths;
+  constructor(repoRoot, store, paths) {
+    this.#repoRoot = repoRoot;
+    this.#store = store;
+    this.#paths = paths;
+  }
+  /** No paths given stamps every claimed path. */
+  async run(project, given, now) {
+    const claim = await this.#store.read(project);
+    const paths = given.length === 0 ? claim.paths : given;
+    const unknown = paths.filter((path) => !claim.paths.includes(path));
+    if (unknown.length > 0) {
+      throw new NotClaimed(project, unknown);
+    }
+    const drafts = /* @__PURE__ */ new Map();
+    for (const path of paths) {
+      const state = await readPathState(this.#repoRoot, path);
+      drafts.set(
+        path,
+        state.kind === "absent" ? state : { ...state, blob: await this.#paths.keep(path) }
+      );
+    }
+    await this.#store.replace(claim.stamped(now.toString(), drafts));
+    return {
+      exitCode: 0,
+      stdout: [...drafts].map(([path, draft]) => `${path} ${formatPathState(draft)}
+`).join("")
+    };
+  }
+};
+
+// src/evidence/evidence-budget.ts
+var BUDGET = 12e4;
+var TIERS = [
+  "transcript:prompt",
+  "consumer-commit",
+  "consumer-site",
+  "package-commit",
+  "transcript:assistant-text",
+  "transcript:tool-input"
+];
+var EvidenceBudget = class {
+  cut(records) {
+    const ordered = TIERS.flatMap(
+      (tier) => this.#ordered(records.filter((record4) => tierOf(record4) === tier))
+    );
+    const kept = [];
+    let size = 0;
+    for (const record4 of ordered) {
+      const bytes = lineBytes(record4);
+      if (size + bytes > BUDGET) {
+        break;
+      }
+      kept.push(record4);
+      size += bytes;
+    }
+    if (kept.length === ordered.length) {
+      return kept;
+    }
+    let omitted = this.#omitted(ordered, kept);
+    while (size + lineBytes(omitted) > BUDGET) {
+      const last = kept.pop();
+      if (last === void 0) {
+        break;
+      }
+      size -= lineBytes(last);
+      omitted = this.#omitted(ordered, kept);
+    }
+    return [...kept, omitted];
+  }
+  /**
+   * Newest first. Transcript texts and tool inputs go by session, the session
+   * with the newest record first, so a cut drops whole older sessions.
+   */
+  #ordered(records) {
+    const latest = /* @__PURE__ */ new Map();
+    for (const record4 of records) {
+      if (record4.source === "transcript") {
+        const seen = latest.get(record4.session);
+        const at = instant(record4);
+        if (seen === void 0 || Temporal.Instant.compare(at, seen) > 0) {
+          latest.set(record4.session, at);
+        }
+      }
+    }
+    const bySession = (a, b) => {
+      if (a.source !== "transcript" || b.source !== "transcript" || a.kind === "prompt" || a.session === b.session) {
+        return 0;
+      }
+      const [endA, endB] = [latest.get(a.session), latest.get(b.session)];
+      return (endA === void 0 || endB === void 0 ? 0 : Temporal.Instant.compare(endB, endA)) || a.session.localeCompare(b.session);
+    };
+    return records.toSorted((a, b) => bySession(a, b) || newestFirst(a, b));
+  }
+  #omitted(ordered, kept) {
+    const left = ordered.slice(kept.length);
+    const count = (tier) => left.filter((record4) => tierOf(record4) === tier).length;
+    const oldest = kept.toSorted(newestFirst).at(-1);
+    return {
+      source: "omitted",
+      omitted: {
+        "transcript:prompt": count("transcript:prompt"),
+        "consumer-commit": count("consumer-commit"),
+        "consumer-site": count("consumer-site"),
+        "package-commit": count("package-commit"),
+        "transcript:assistant-text": count("transcript:assistant-text"),
+        "transcript:tool-input": count("transcript:tool-input")
+      },
+      oldestKept: oldest === void 0 ? null : oldest.ts
+    };
+  }
+};
+function tierOf(record4) {
+  return record4.source === "transcript" ? transcriptTier(record4) : record4.source;
+}
+function transcriptTier(record4) {
+  return `transcript:${record4.kind}`;
+}
+function instant(record4) {
+  return Temporal.Instant.from(record4.ts);
+}
+function newestFirst(a, b) {
+  return Temporal.Instant.compare(instant(b), instant(a)) || a.ref.localeCompare(b.ref);
+}
+function lineBytes(record4) {
+  return Buffer.byteLength(`${JSON.stringify(record4)}
+`);
+}
+
+// src/evidence/consumer-repos.ts
+import { readFile as readFile6, realpath } from "node:fs/promises";
+import { join as join11 } from "node:path";
+
 // src/evidence/excerpt.ts
 var TEXT_EXCERPT = 1500;
 var TOOL_INPUT_EXCERPT = 800;
@@ -10577,10 +10581,10 @@ var ConsumerRepos = class {
   }
   /** The prefixes the user excluded; no config file means none. */
   async #excluded() {
-    const file = join7(this.#claude.state, "config.json");
+    const file = join11(this.#claude.state, "config.json");
     let text;
     try {
-      text = await readFile4(file, "utf8");
+      text = await readFile6(file, "utf8");
     } catch (error) {
       if (isMissing2(error)) {
         return [];
@@ -10705,9 +10709,9 @@ var PackageHistory = class {
 };
 
 // src/evidence/transcripts.ts
-import { readFile as readFile5 } from "node:fs/promises";
+import { readFile as readFile7 } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { basename as basename3, dirname as dirname4 } from "node:path";
+import { basename as basename4, dirname as dirname5 } from "node:path";
 
 // src/evidence/transcript-selection.ts
 var PER_SESSION = 12;
@@ -10789,7 +10793,7 @@ var TranscriptArchive = class {
     const next = sessions[Symbol.iterator]();
     const worker = async () => {
       for (const listed of next) {
-        const buffer = await readFile5(listed.session.transcriptPath);
+        const buffer = await readFile7(listed.session.transcriptPath);
         if (needles.some((needle) => buffer.includes(needle))) {
           for (const record4 of await this.#records(listed, watches)) {
             found2.get(record4.project)?.push(record4.record);
@@ -10848,7 +10852,7 @@ var TranscriptArchive = class {
     }
     if (!prompted) return [];
     const origin = under(cwd, this.#repoRoot) ? "workspace" : "consumer";
-    const file = `${basename3(dirname4(session.transcriptPath))}/${basename3(session.transcriptPath)}`;
+    const file = `${basename4(dirname5(session.transcriptPath))}/${basename4(session.transcriptPath)}`;
     const records = [];
     for (const step of before) {
       const uuid = claudeCodeOf2(step)?.uuid;
@@ -10891,7 +10895,7 @@ function typedPrompt(step) {
 }
 function claudeCodeOf2(step) {
   const claudeCode = step.extra?.claude_code;
-  return isRecord(claudeCode) ? claudeCode : void 0;
+  return isRecord5(claudeCode) ? claudeCode : void 0;
 }
 function* found(step) {
   const prompt = typedPrompt(step);
@@ -10953,8 +10957,8 @@ var Evidence = class {
 
 // src/ledger/ledger.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdir as mkdir4, readFile as readFile6, rename as rename2, writeFile as writeFile4 } from "node:fs/promises";
-import { dirname as dirname5, join as join8 } from "node:path";
+import { mkdir as mkdir4, readFile as readFile8, rename as rename2, writeFile as writeFile4 } from "node:fs/promises";
+import { dirname as dirname6, join as join12 } from "node:path";
 
 // src/ledger/items.ts
 var QUEUED_KINDS = [
@@ -11024,7 +11028,7 @@ var Ledger = class _Ledger {
   static async read(file) {
     let text;
     try {
-      text = await readFile6(file, "utf8");
+      text = await readFile8(file, "utf8");
     } catch (error) {
       if (Error.isError(error) && "code" in error && error.code === "ENOENT") {
         return new _Ledger(file, /* @__PURE__ */ new Map());
@@ -11119,8 +11123,8 @@ var Ledger = class _Ledger {
   }
   /** Writes a temporary file beside the ledger, then renames it over it. */
   async write() {
-    await mkdir4(dirname5(this.#file), { recursive: true });
-    const temporary = join8(dirname5(this.#file), `.ledger-${randomUUID2()}.json`);
+    await mkdir4(dirname6(this.#file), { recursive: true });
+    const temporary = join12(dirname6(this.#file), `.ledger-${randomUUID2()}.json`);
     const projects = Object.fromEntries(
       [...this.#projects].toSorted(([a], [b]) => a.localeCompare(b))
     );
@@ -11131,7 +11135,7 @@ var Ledger = class _Ledger {
 };
 
 // src/ledger/run-report.ts
-import { readFile as readFile7 } from "node:fs/promises";
+import { readFile as readFile9 } from "node:fs/promises";
 var RunReport = class _RunReport {
   committed;
   queued;
@@ -11147,7 +11151,7 @@ var RunReport = class _RunReport {
     this.open = fields.open;
   }
   static async read(file) {
-    const text = await readFile7(file, "utf8");
+    const text = await readFile9(file, "utf8");
     const fail = (path, problem) => new ReportInvalid(file, path, problem);
     let value;
     try {
@@ -11198,8 +11202,8 @@ var RunReport = class _RunReport {
 };
 
 // src/workspace/repo-config.ts
-import { readFile as readFile8 } from "node:fs/promises";
-import { join as join9, matchesGlob } from "node:path";
+import { readFile as readFile10 } from "node:fs/promises";
+import { join as join13, matchesGlob } from "node:path";
 var RepoConfig = class _RepoConfig {
   static file = ".claude/update-docs.json";
   guide;
@@ -11211,10 +11215,10 @@ var RepoConfig = class _RepoConfig {
     this.refuse = fields.refuse;
   }
   static async read(repoRoot) {
-    const file = join9(repoRoot, _RepoConfig.file);
+    const file = join13(repoRoot, _RepoConfig.file);
     let text;
     try {
-      text = await readFile8(file, "utf8");
+      text = await readFile10(file, "utf8");
     } catch (error) {
       if (Error.isError(error) && "code" in error && error.code === "ENOENT") {
         throw new ConfigMissing(file);
@@ -11253,8 +11257,8 @@ var RepoConfig = class _RepoConfig {
 };
 
 // src/workspace/workspace.ts
-import { readFile as readFile9 } from "node:fs/promises";
-import { join as join10, posix } from "node:path";
+import { readFile as readFile11 } from "node:fs/promises";
+import { join as join14, posix } from "node:path";
 
 // src/workspace/project.ts
 var Project = class {
@@ -11311,7 +11315,7 @@ var Workspace = class {
   }
   async #manifest(file) {
     const value = JSON.parse(
-      await readFile9(join10(this.#git.directory, file), "utf8")
+      await readFile11(join14(this.#git.directory, file), "utf8")
     );
     if (typeof value === "object" && value !== null && "name" in value && typeof value.name === "string") {
       return {
@@ -11342,8 +11346,8 @@ var UpdateDocs = class {
   #state;
   #git;
   #workspace;
-  constructor({ home, repoRoot, variables }) {
-    this.#claude = new ClaudeHome(home);
+  constructor({ claude, repoRoot, variables }) {
+    this.#claude = new ClaudeHome(claude);
     this.#repoRoot = repoRoot;
     this.#state = this.#claude.repoState(repoRoot);
     this.#git = new Git(repoRoot, variables);
@@ -11401,7 +11405,7 @@ ${USAGE}`);
         return new FinishCommand(
           this.#workspace,
           this.#git,
-          join11(this.#state, "runs")
+          join15(this.#state, "runs")
         ).run(
           project,
           parseInstant(values.started, "--started"),
@@ -11473,10 +11477,10 @@ ${USAGE}`);
     return new Evidence(this.#claude, this.#git);
   }
   #ledger() {
-    return Ledger.read(join11(this.#state, "ledger.json"));
+    return Ledger.read(join15(this.#state, "ledger.json"));
   }
   #claims() {
-    return new ClaimStore(join11(this.#state, "claims"));
+    return new ClaimStore(join15(this.#state, "claims"));
   }
   /** A command that takes one project and the given options. */
   #withProject(args, options) {
@@ -11532,7 +11536,7 @@ ${USAGE}`);
 // src/main.ts
 try {
   const { exitCode, stdout } = await new UpdateDocs({
-    home: homedir(),
+    claude: claudeCodeRoot({ ...process.env, HOME: homedir() }),
     repoRoot: await repositoryRoot(),
     variables: process.env
   }).run(process.argv.slice(2));

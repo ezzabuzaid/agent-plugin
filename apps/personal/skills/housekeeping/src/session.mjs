@@ -11,9 +11,13 @@ import {
   ClaudeCodeSession,
   ClaudeCodeStore,
   SessionReadError,
+  claudeCodeRoot,
 } from '@deepagents/trajectory';
 
 export class UsageError extends Error {}
+
+// Claude Code's config folder: CLAUDE_CONFIG_DIR when set, else ~/.claude.
+export const claudeRoot = claudeCodeRoot({ ...process.env, HOME: homedir() });
 
 // The session: its own id plus every id it was derived from. After a /clear, Claude Code starts a new transcript whose
 // `derived-from` entry names the old id, and the new context gets a new CLAUDE_CODE_SESSION_ID, while subagents started
@@ -24,7 +28,7 @@ export class UsageError extends Error {}
 // began: the time of its first step that has one (NaN when none has). A transcript that cannot be read throws
 // SessionReadError, a subagent's too: its calls are the session's work.
 export async function sessionChain(transcriptOption, { subagents }) {
-  const store = new ClaudeCodeStore({ root: join(homedir(), '.claude') });
+  const store = new ClaudeCodeStore({ root: claudeRoot });
   let session;
   if (transcriptOption) {
     session = ClaudeCodeSession.fromTranscriptPath(transcriptOption);
@@ -37,7 +41,7 @@ export async function sessionChain(transcriptOption, { subagents }) {
     session = await store.session(id);
     if (!session)
       throw new UsageError(
-        `no transcript for session ${id} under ${join(homedir(), '.claude', 'projects')}`,
+        `no transcript for session ${id} under ${join(claudeRoot, 'projects')}`,
       );
   }
   const { sessions, missing } = await store.chain(session);
@@ -356,10 +360,7 @@ export function sessionLedger({ ids, missing, started }) {
   for (const id of ids) {
     let text;
     try {
-      text = readFileSync(
-        join(homedir(), '.claude', 'ledger', `${id}.jsonl`),
-        'utf8',
-      );
+      text = readFileSync(join(claudeRoot, 'ledger', `${id}.jsonl`), 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw error;
@@ -405,10 +406,7 @@ export function sessionLedger({ ids, missing, started }) {
 function ledgerInstalledAt() {
   let marker;
   try {
-    marker = readFileSync(
-      join(homedir(), '.claude', 'ledger', 'installed-at'),
-      'utf8',
-    );
+    marker = readFileSync(join(claudeRoot, 'ledger', 'installed-at'), 'utf8');
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;

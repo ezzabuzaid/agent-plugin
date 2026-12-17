@@ -108,6 +108,7 @@ async function expandHookEntries(
   sourceType: HookSourceType,
   baseLabel: string,
   home: string,
+  claude: string,
   manifestNames: Map<string, string | undefined>,
 ): Promise<Hook[]> {
   if (!isRecord(config) || !isRecord(config['hooks'])) return [];
@@ -119,7 +120,7 @@ async function expandHookEntries(
   const source = plugin ? `Plugin: ${plugin.pluginName}` : baseLabel;
   const rootDir =
     sourceType === 'user'
-      ? join(home, '.claude/hooks')
+      ? join(claude, 'hooks')
       : (plugin?.pluginRoot ?? dirname(configPath));
 
   const hooks: Hook[] = [];
@@ -199,11 +200,16 @@ async function readJson(path: string): Promise<unknown> {
 
 /**
  * Every hook of the user's settings, cwd's project settings and the plugin
- * cache's hooks.json files, sorted by event and then source.
+ * cache's hooks.json files, sorted by event and then source. `claude` is
+ * Claude Code's config folder; `home` expands a hook command's `~/`.
  */
-export async function indexHooks(home: string, cwd: string): Promise<Hook[]> {
+export async function indexHooks(
+  home: string,
+  claude: string,
+  cwd: string,
+): Promise<Hook[]> {
   const settings = [
-    { path: join(home, '.claude/settings.json'), type: 'user', label: 'User' },
+    { path: join(claude, 'settings.json'), type: 'user', label: 'User' },
     {
       path: join(cwd, '.claude/settings.json'),
       type: 'project',
@@ -226,13 +232,12 @@ export async function indexHooks(home: string, cwd: string): Promise<Hook[]> {
         type,
         label,
         home,
+        claude,
         manifestNames,
       )),
     );
   }
-  for (const path of await findHooksJsonFiles(
-    join(home, '.claude/plugins/cache'),
-  )) {
+  for (const path of await findHooksJsonFiles(join(claude, 'plugins/cache'))) {
     all.push(
       ...(await expandHookEntries(
         await readJson(path),
@@ -240,6 +245,7 @@ export async function indexHooks(home: string, cwd: string): Promise<Hook[]> {
         'plugin',
         'Plugin',
         home,
+        claude,
         manifestNames,
       )),
     );

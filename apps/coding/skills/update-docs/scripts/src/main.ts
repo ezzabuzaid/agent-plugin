@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
 
+import { claudeCodeRoot } from '@deepagents/trajectory';
+
 import { NotInRepository, UpdateDocsError } from './errors.ts';
 import { Git, GitFailed } from './git.ts';
 import { UpdateDocs } from './update-docs.ts';
 
 try {
   const { exitCode, stdout } = await new UpdateDocs({
-    home: homedir(),
+    claude: claudeCodeRoot({ ...process.env, HOME: homedir() }),
     repoRoot: await repositoryRoot(),
     variables: process.env,
   }).run(process.argv.slice(2));

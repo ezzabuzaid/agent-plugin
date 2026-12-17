@@ -14,11 +14,12 @@ import {
 } from "./chunk-Q5GMDFQB.mjs";
 import {
   WRITES,
+  claudeCodeRoot,
   committable,
   handbackRules,
   isFolder,
   subagentSteps
-} from "./chunk-B6VF5QQZ.mjs";
+} from "./chunk-DGJI25UY.mjs";
 import {
   codeOf,
   expandHome,
@@ -440,7 +441,7 @@ function claudeOwnIn(path, claude, removes) {
 }
 async function claudeOwn({ path, kind }) {
   if (kind === "patch") return false;
-  const claude = join(homedir(), ".claude");
+  const claude = claudeCodeRoot({ ...process.env, HOME: homedir() });
   const removes = kind === "remove";
   const judged = removes ? fixedPrefix(path) : path;
   const real = await targetPath({ path: judged, kind });

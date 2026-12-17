@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { sealedEnv } from './sealed-env.ts';
+
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
@@ -29,7 +31,7 @@ test('show finds a memory by the frontmatter name that export prints', async () 
     process.execPath,
     [cli, 'show', 'work-while-subagents-run'],
     {
-      env: { ...process.env, HOME: home.path },
+      env: sealedEnv(home.path),
     },
   );
 
@@ -56,7 +58,7 @@ test('show still finds a memory by its file basename', async () => {
     process.execPath,
     [cli, 'show', 'feedback_work_while_subagents_run'],
     {
-      env: { ...process.env, HOME: home.path },
+      env: sealedEnv(home.path),
     },
   );
 
@@ -94,7 +96,7 @@ test('show lists every memory that carries a name when two projects share it', a
     process.execPath,
     [cli, 'show', 'ci-before-safe-to-close'],
     {
-      env: { ...process.env, HOME: home.path },
+      env: sealedEnv(home.path),
     },
   );
 

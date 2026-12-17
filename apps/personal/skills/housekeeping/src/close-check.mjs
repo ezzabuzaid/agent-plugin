@@ -204,6 +204,7 @@ import {
   NO_LEDGER,
   UsageError,
   bashCalls,
+  claudeRoot,
   commandsIn,
   expand,
   firstLine,
@@ -454,13 +455,7 @@ async function main() {
 
   const last = () =>
     `${open === 0 ? 'Nothing open.' : `Open: ${open}`}${toMark > 0 ? ` To mark: ${toMark}` : ''}`;
-  const log = join(
-    homedir(),
-    '.claude',
-    'housekeeping',
-    'runs',
-    `${ids[0]}.log`,
-  );
+  const log = join(claudeRoot, 'housekeeping', 'runs', `${ids[0]}.log`);
   try {
     mkdirSync(dirname(log), { recursive: true });
     appendFileSync(
@@ -883,13 +878,7 @@ function changedPackageDocs(read, tools) {
 // A review file as the record reviewer writes it (references/record-reviewer.md, Write): `missing` when there is
 // none, `unreadable` when it breaks the shape, else its STALE texts (none: an empty list).
 function readReview(sha) {
-  const file = join(
-    homedir(),
-    '.claude',
-    'housekeeping',
-    'reviews',
-    `${sha}.md`,
-  );
+  const file = join(claudeRoot, 'housekeeping', 'reviews', `${sha}.md`);
   let text;
   try {
     text = readFileSync(file, 'utf8');
@@ -1247,8 +1236,7 @@ function bornSince(path, start) {
 
 // Under ~/.claude only scratch is clean-up; the rest (plans, memory, settings) are records.
 function outsideRepos(path) {
-  const claude = join(homedir(), '.claude');
-  if (inside(path, claude) && !inside(path, join(claude, 'scratch')))
+  if (inside(path, claudeRoot) && !inside(path, join(claudeRoot, 'scratch')))
     return false;
   if (!existsSync(path)) return false;
   return repoRoot(dirname(path)) === null;
@@ -1288,7 +1276,7 @@ function createdOutsideRepos(tools, calls) {
     .sort();
   const home = homedir();
   const bases = [
-    join(home, '.claude', 'scratch'),
+    join(claudeRoot, 'scratch'),
     '/private/tmp',
     '/tmp',
     '/private/var/folders',
@@ -1322,7 +1310,7 @@ const literalWrites = (writes, dir) =>
 // Each memory file (~/.claude/projects/<slug>/memory/<name>.md, not an index MEMORY*.md) that an Edit-like call or a
 // redirection wrote, as it is on disk: OPEN when no MEMORY*.md of its folder names it, else CHECK.
 function memoryLines(tools, calls) {
-  const projects = join(homedir(), '.claude', 'projects');
+  const projects = join(claudeRoot, 'projects');
   const written = new Set();
   for (const { file } of editedFiles(tools)) written.add(file);
   for (const call of calls)
@@ -1353,7 +1341,7 @@ function memoryLines(tools, calls) {
 }
 
 function planLines(tools) {
-  const plansDir = join(homedir(), '.claude', 'plans');
+  const plansDir = join(claudeRoot, 'plans');
   const plans = new Set();
   for (const call of tools) {
     if (!EDIT_TOOLS.has(call.name) || typeof call.input.file_path !== 'string')

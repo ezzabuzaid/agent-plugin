@@ -10,7 +10,7 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@deepagents/trajectory": "7.108.5"
+    "@deepagents/trajectory": "7.115.0"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",

@@ -34,6 +34,19 @@ import {
 } from './errors.ts';
 import { UpdateDocs } from './update-docs.ts';
 
+// The runner's environment under a temporary HOME, without CLAUDE_CONFIG_DIR, so a run inside a
+// claude-pool session reads the temporary HOME's Claude folder, not the session's.
+function sealedEnv(home: string): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([name]) => name !== 'CLAUDE_CONFIG_DIR',
+      ),
+    ),
+    HOME: home,
+  };
+}
+
 async function write(root: string, files: Record<string, string>) {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -260,7 +273,7 @@ test('finish rejects a report with an empty title, names the field, and leaves t
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await workspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -315,7 +328,7 @@ test('finish rejects a report with an unknown key and a wrong type, each by its 
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await workspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -401,7 +414,7 @@ test('a transcript bundle keeps the prompt, tool input and assistant text that n
     hook.prompt('2026-03-03T10:00:00Z', 'judge @zukhruf/pool'),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -455,7 +468,7 @@ test('a prompt the user typed while the agent worked, naming the package, is a p
     ),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -489,7 +502,7 @@ test('--since drops the transcript lines and files older than the start', async 
   const old = new Date('2026-04-01T00:00:00Z');
   await utimes(staleFile, old, old);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -557,7 +570,7 @@ test('a repo a session ran in that declares the package gives its call sites; on
     }),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -601,7 +614,7 @@ test('a package commit that changes only Markdown is no evidence, and one that c
     '2026-03-01T00:00:00Z',
   );
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -655,7 +668,7 @@ test("delta right after finish lists nothing for the project, though the run's d
     }),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -704,7 +717,7 @@ test('delta counts a code commit made after the last run, and lists projects tha
     }),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -778,7 +791,7 @@ test('the projects are the tracked project.json files of type library wherever t
     }),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -814,7 +827,11 @@ test("repo prints the folder that holds this repo's state, and the guide and map
     '2026-01-01T00:00:00Z',
   );
   const tool = (root: string) =>
-    new UpdateDocs({ home: home.path, repoRoot: root, variables: process.env });
+    new UpdateDocs({
+      claude: join(home.path, '.claude'),
+      repoRoot: root,
+      variables: process.env,
+    });
   const missing = (error: unknown) =>
     error instanceof ConfigMissing &&
     error.message.includes(join(bare.path, '.claude/update-docs.json'));
@@ -867,7 +884,7 @@ test('open exits 0 and prints each open item, and exits 1 when every item is blo
     }),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -907,7 +924,7 @@ test('claim refuses a path a peer has edited or not committed, a non-Markdown pa
     'packages/pool/docs/draft.md': '# a peer has not committed this\n',
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -948,7 +965,7 @@ test("claim refuses a path a glob of the repo's config refuses, at the root or i
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1005,7 +1022,7 @@ test("claim takes the map file the repo's config names, and refuses another file
     '2026-01-03T00:00:00Z',
   );
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1036,7 +1053,11 @@ test('two repos with a project of the same name keep apart their claims and thei
   await docsWorkspace(one.path);
   await docsWorkspace(two.path);
   const tool = (root: string) =>
-    new UpdateDocs({ home: home.path, repoRoot: root, variables: process.env });
+    new UpdateDocs({
+      claude: join(home.path, '.claude'),
+      repoRoot: root,
+      variables: process.env,
+    });
   await write(home.path, {
     'report.json': JSON.stringify({
       committed: [],
@@ -1080,7 +1101,7 @@ test('claim run as a command exits 2 with the reason on stderr', async () => {
     {
       cwd: repo.path,
       encoding: 'utf8',
-      env: { ...process.env, HOME: home.path },
+      env: sealedEnv(home.path),
     },
   );
 
@@ -1103,7 +1124,7 @@ test('a command run from a folder outside any git repository exits 2 with one li
     {
       cwd: elsewhere.path,
       encoding: 'utf8',
-      env: { ...process.env, HOME: home.path },
+      env: sealedEnv(home.path),
     },
   );
 
@@ -1127,7 +1148,7 @@ test("a command run from a folder inside the repo works on the repo's own claims
       {
         cwd,
         encoding: 'utf8',
-        env: { ...process.env, HOME: home.path },
+        env: sealedEnv(home.path),
       },
     );
   const claimed = main(join(repo.path, 'packages/pool'), [
@@ -1156,7 +1177,7 @@ test("claim refuses the context map that another project's claim holds, and a se
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1193,7 +1214,7 @@ test('commit refuses when a claimed file changed after the stamp, commits nothin
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1236,7 +1257,7 @@ test("commit makes one docs commit of exactly the claimed paths that changed, ke
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1330,7 +1351,7 @@ test('a failing pre-commit hook stops the commit, leaves the shared index as it 
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1390,7 +1411,7 @@ test('commit refuses with no stamp, a subject the commit-msg hook would refuse, 
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1422,7 +1443,7 @@ test('release --revert puts a drafted file back and deletes a created one', asyn
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1460,7 +1481,7 @@ test('release --revert refuses without a stamp and when a file changed after the
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1507,7 +1528,7 @@ test('a claim of a project whose run died after stamping one draft refuses with 
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1564,7 +1585,7 @@ test('a stamp of one claimed path lets release --revert put that path back, whil
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1616,7 +1637,7 @@ test('a second stamp of a path its writer rewrote lets commit take the rewrite',
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1647,7 +1668,7 @@ test("release --revert of a draft that another session changed after its stamp r
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1685,7 +1706,7 @@ test("release --revert of a draft whose file another session committed after the
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1726,7 +1747,7 @@ test('release without --revert gives back the listed paths, or all of them, and 
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1793,7 +1814,7 @@ test('a session in the workspace gives its prompts and assistant texts but no to
     beside.toolUse('2026-03-03T10:00:01Z', { command: 'ls @zukhruf/pool' }),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1852,7 +1873,7 @@ test('a line a resumed session copied from an earlier one is given once, by the 
     resumed.text('2026-03-02T10:00:00Z', 'cat @zukhruf/pool'),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1895,7 +1916,7 @@ test('a session gives at most 12 records, its prompts and then its newest others
     work.prompt('2026-03-01T10:04:00Z', 'and @zukhruf/pool leases?'),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -1941,7 +1962,7 @@ test('a session gives the lines before its first /update-docs command and none f
     work.prompt('2026-03-01T10:00:05Z', 'also @zukhruf/pool leases'),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -2004,7 +2025,7 @@ test("show prints a project's ledger entry or that it never ran, and finish repl
     ),
   });
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -2100,7 +2121,7 @@ test('a bundle over 120,000 bytes keeps every prompt ahead of the package commit
     ]);
   }
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -2200,7 +2221,7 @@ test('a bundle under 120,000 bytes has every record and no omitted record', asyn
     work.prompt('2026-03-01T10:00:00Z', 'why does @zukhruf/pool drop a job?'),
   ]);
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });
@@ -2260,7 +2281,7 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
     );
   }
   const tool = new UpdateDocs({
-    home: home.path,
+    claude: join(home.path, '.claude'),
     repoRoot: repo.path,
     variables: process.env,
   });

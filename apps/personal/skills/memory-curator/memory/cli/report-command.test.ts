@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { sealedEnv } from './sealed-env.ts';
+
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
@@ -32,7 +34,7 @@ test('export reports a file whose frontmatter does not parse as a diagnostic, no
   );
 
   const { stdout } = await run(process.execPath, [cli, 'export'], {
-    env: { ...process.env, HOME: home.path },
+    env: sealedEnv(home.path),
   });
 
   const [project] = JSON.parse(stdout);
@@ -61,7 +63,7 @@ test('issues and summary name the file that does not parse', async () => {
     join(memoryDir, 'feedback_no_type.md'),
     '---\nname: no-type\ndescription: no type\n---\nBody.\n',
   );
-  const env = { ...process.env, HOME: home.path };
+  const env = sealedEnv(home.path);
 
   const issues = await run(process.execPath, [cli, 'issues'], { env });
   const summary = await run(process.execPath, [cli, 'summary'], { env });
@@ -89,7 +91,7 @@ test('export loads only the projects whose id contains the --project filter', as
   const { stdout } = await run(
     process.execPath,
     [cli, 'export', '--project', 'Desktop-api'],
-    { env: { ...process.env, HOME: home.path } },
+    { env: sealedEnv(home.path) },
   );
 
   assert.deepEqual(
@@ -111,7 +113,7 @@ test('export loads memories in both the flat and the metadata layout', async () 
   );
 
   const { stdout } = await run(process.execPath, [cli, 'export'], {
-    env: { ...process.env, HOME: home.path },
+    env: sealedEnv(home.path),
   });
 
   const [project] = JSON.parse(stdout);

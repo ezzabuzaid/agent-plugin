@@ -65,20 +65,20 @@ async function entriesOf(dir: string) {
 }
 
 /**
- * The instructions Claude Code loads: ~/.claude's CLAUDE.md and rules/*.md,
+ * The instructions Claude Code loads: its config folder's (`claude`, ~/.claude
+ * by default) CLAUDE.md and rules/*.md,
  * and cwd's CLAUDE.md, AGENTS.md, .claude/rules/*.md and
  * .claude/skills/<name>/SKILL.md.
  */
-export async function indexRules(home: string, cwd: string): Promise<Rule[]> {
-  const globalDir = join(home, '.claude');
+export async function indexRules(claude: string, cwd: string): Promise<Rule[]> {
   const candidates: Promise<Rule | undefined>[] = [
-    ruleAt(join(globalDir, 'CLAUDE.md'), 'global', 'root', 'CLAUDE.md'),
+    ruleAt(join(claude, 'CLAUDE.md'), 'global', 'root', 'CLAUDE.md'),
   ];
-  for (const entry of await entriesOf(join(globalDir, 'rules'))) {
+  for (const entry of await entriesOf(join(claude, 'rules'))) {
     if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
     candidates.push(
       ruleAt(
-        join(globalDir, 'rules', entry.name),
+        join(claude, 'rules', entry.name),
         'global',
         'rules',
         `rules/${entry.name}`,

@@ -18,7 +18,15 @@ async function explorer(files: Record<string, string>) {
   );
   const home = join(tree.path, 'home');
   const cwd = join(tree.path, 'project');
-  const server = stack.use(serve({ port: 0, home, cwd, roots: [cwd] }));
+  const server = stack.use(
+    serve({
+      port: 0,
+      home,
+      claude: join(home, '.claude'),
+      cwd,
+      roots: [cwd],
+    }),
+  );
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address === 'object');
@@ -231,6 +239,7 @@ test('serve listens on the loopback address only, so no other machine on the net
   await using server = serve({
     port: 0,
     home: tree.path,
+    claude: join(tree.path, '.claude'),
     cwd: tree.path,
     roots: [tree.path],
   });

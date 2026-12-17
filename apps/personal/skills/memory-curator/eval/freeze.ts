@@ -18,6 +18,7 @@ import {
   ClaudeCodeStore,
   SessionReadError,
   type Trajectory,
+  claudeCodeRoot,
 } from '@deepagents/trajectory';
 
 import {
@@ -30,7 +31,9 @@ import {
   paths,
 } from './data.ts';
 
-const source = new ClaudeCodeStore({ root: join(homedir(), '.claude') });
+const source = new ClaudeCodeStore({
+  root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
+});
 // The session that designs this eval (agent-plugin #7435).
 const DESIGNING_SESSIONS = new Set(['01149fe3-9a32-48cc-8c3b-a06c937802e7']);
 const RECALL = /cli\.ts\s+recall\s+(?:--?[\w-]+(?:[ =]\S+)?\s+)*(["'])(.+?)\1/g;

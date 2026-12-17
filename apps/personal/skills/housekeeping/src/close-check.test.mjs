@@ -87,7 +87,9 @@ function sandbox({
   writeFileSync(join(bin, 'git'), `#!/bin/sh\nexec '${realGit}' "$@"\n`);
   chmodSync(join(bin, 'git'), 0o755);
   const inherited = Object.entries(process.env).filter(
-    ([name]) => !name.startsWith('GIT_') && name !== 'CLAUDE_CODE_SESSION_ID',
+    ([name]) =>
+      !name.startsWith('GIT_') &&
+      !['CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR'].includes(name),
   );
   const env = {
     ...Object.fromEntries(inherited),

@@ -20,8 +20,10 @@ const EXPLORER_PATH = new URL('../src/explorer.html', import.meta.url);
 export interface ServeOptions {
   /** The port to listen on; 0 takes a free one. */
   readonly port: number;
-  /** The home whose ~/.claude holds the user's skills, hooks and rules. */
+  /** The user's home: ~ in hook commands, ~/.agents/skills and the agents tab's labels. */
   readonly home: string;
+  /** Claude Code's config folder (~/.claude, or CLAUDE_CONFIG_DIR): the user's skills, hooks, rules and plugins. */
+  readonly claude: string;
   /** The project whose .claude holds the project's skills, hooks and rules. */
   readonly cwd: string;
   /** The roots the agents tab scans for CLAUDE.md and AGENTS.md. */
@@ -45,11 +47,11 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
  * scanned folders.
  */
 export function serve(options: ServeOptions): Server {
-  const { port, home, cwd, roots } = options;
+  const { port, home, claude, cwd, roots } = options;
   // The folders /api/tree, /api/file and /api/open-vscode may reach.
   const safeRoots = [
-    ...skillSources(home, cwd).map((source) => source.path),
-    join(home, '.claude'),
+    ...skillSources(home, claude, cwd).map((source) => source.path),
+    claude,
     join(cwd, '.claude'),
     cwd,
     ...roots,
@@ -76,11 +78,11 @@ export function serve(options: ServeOptions): Server {
 
     switch (url.pathname) {
       case '/api/skills': {
-        sendJson(res, 200, await indexSkills(home, cwd));
+        sendJson(res, 200, await indexSkills(home, claude, cwd));
         return;
       }
       case '/api/hooks': {
-        sendJson(res, 200, await indexHooks(home, cwd));
+        sendJson(res, 200, await indexHooks(home, claude, cwd));
         return;
       }
       case '/api/agents': {
@@ -88,7 +90,7 @@ export function serve(options: ServeOptions): Server {
         return;
       }
       case '/api/rules': {
-        sendJson(res, 200, await indexRules(home, cwd));
+        sendJson(res, 200, await indexRules(claude, cwd));
         return;
       }
       case '/api/tree': {

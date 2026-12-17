@@ -17,12 +17,15 @@ export interface Skill {
   extra: Record<string, string>;
 }
 
-/** The folders that hold skills: the user's, ~/.agents, plugins and cwd's. */
-export function skillSources(home: string, cwd: string) {
+/**
+ * The folders that hold skills: the user's and the plugins' under Claude
+ * Code's config folder `claude`, ~/.agents and cwd's.
+ */
+export function skillSources(home: string, claude: string, cwd: string) {
   return [
     {
       label: 'User Skills',
-      path: join(home, '.claude/skills'),
+      path: join(claude, 'skills'),
       type: 'user',
     },
     {
@@ -32,7 +35,7 @@ export function skillSources(home: string, cwd: string) {
     },
     {
       label: 'Plugin Skills',
-      path: join(home, '.claude/plugins/cache'),
+      path: join(claude, 'plugins/cache'),
       type: 'plugin',
     },
     {
@@ -115,11 +118,15 @@ async function topLevelSkillFiles(dir: string): Promise<string[]> {
  * name. Plugin skills are found at any depth of the plugin cache; the others
  * one folder below their source.
  */
-export async function indexSkills(home: string, cwd: string): Promise<Skill[]> {
+export async function indexSkills(
+  home: string,
+  claude: string,
+  cwd: string,
+): Promise<Skill[]> {
   const skills: Skill[] = [];
   const seen = new Set<string>();
 
-  for (const source of skillSources(home, cwd)) {
+  for (const source of skillSources(home, claude, cwd)) {
     const files =
       source.type === 'plugin'
         ? await findSkillFiles(source.path)

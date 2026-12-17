@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
+import { sealedEnv } from './sealed-env.ts';
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
@@ -18,7 +19,7 @@ async function recallEnvironment(home: string): Promise<NodeJS.ProcessEnv> {
   const cache = join(home, '.cache', 'memory-curator');
   await mkdir(cache, { recursive: true });
   await symlink(MODEL_CACHE_DIR, join(cache, 'transformers'), 'dir');
-  const environment: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+  const environment = sealedEnv(home);
   delete environment.XDG_CACHE_HOME;
   return environment;
 }

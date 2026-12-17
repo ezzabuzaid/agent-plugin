@@ -148,13 +148,13 @@ var require_identity = __commonJS({
 var require_visit = __commonJS({
   "node_modules/yaml/dist/visit.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP3 = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove node");
     function visit3(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity.isDocument(node)) {
+      if (identity2.isDocument(node)) {
         const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -166,12 +166,12 @@ var require_visit = __commonJS({
     visit3.REMOVE = REMOVE;
     function visit_(key, node, visitor, path) {
       const ctrl = callVisitor(key, node, visitor, path);
-      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
+      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visit_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity.isCollection(node)) {
+        if (identity2.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = visit_(i, node.items[i], visitor, path);
@@ -184,7 +184,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity.isPair(node)) {
+        } else if (identity2.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = visit_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -202,7 +202,7 @@ var require_visit = __commonJS({
     }
     async function visitAsync(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity.isDocument(node)) {
+      if (identity2.isDocument(node)) {
         const cd = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -214,12 +214,12 @@ var require_visit = __commonJS({
     visitAsync.REMOVE = REMOVE;
     async function visitAsync_(key, node, visitor, path) {
       const ctrl = await callVisitor(key, node, visitor, path);
-      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
+      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visitAsync_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity.isCollection(node)) {
+        if (identity2.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = await visitAsync_(i, node.items[i], visitor, path);
@@ -232,7 +232,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity.isPair(node)) {
+        } else if (identity2.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = await visitAsync_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -269,31 +269,31 @@ var require_visit = __commonJS({
     function callVisitor(key, node, visitor, path) {
       if (typeof visitor === "function")
         return visitor(key, node, path);
-      if (identity.isMap(node))
+      if (identity2.isMap(node))
         return visitor.Map?.(key, node, path);
-      if (identity.isSeq(node))
+      if (identity2.isSeq(node))
         return visitor.Seq?.(key, node, path);
-      if (identity.isPair(node))
+      if (identity2.isPair(node))
         return visitor.Pair?.(key, node, path);
-      if (identity.isScalar(node))
+      if (identity2.isScalar(node))
         return visitor.Scalar?.(key, node, path);
-      if (identity.isAlias(node))
+      if (identity2.isAlias(node))
         return visitor.Alias?.(key, node, path);
       return void 0;
     }
     function replaceNode(key, path, node) {
       const parent = path[path.length - 1];
-      if (identity.isCollection(parent)) {
+      if (identity2.isCollection(parent)) {
         parent.items[key] = node;
-      } else if (identity.isPair(parent)) {
+      } else if (identity2.isPair(parent)) {
         if (key === "key")
           parent.key = node;
         else
           parent.value = node;
-      } else if (identity.isDocument(parent)) {
+      } else if (identity2.isDocument(parent)) {
         parent.contents = node;
       } else {
-        const pt = identity.isAlias(parent) ? "alias" : "scalar";
+        const pt = identity2.isAlias(parent) ? "alias" : "scalar";
         throw new Error(`Cannot replace node with ${pt} parent`);
       }
     }
@@ -306,7 +306,7 @@ var require_visit = __commonJS({
 var require_directives = __commonJS({
   "node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var visit3 = require_visit();
     var escapeChars = {
       "!": "%21",
@@ -449,10 +449,10 @@ var require_directives = __commonJS({
         const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
         const tagEntries = Object.entries(this.tags);
         let tagNames;
-        if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
+        if (doc && tagEntries.length > 0 && identity2.isNode(doc.contents)) {
           const tags = {};
           visit3.visit(doc.contents, (_key, node) => {
-            if (identity.isNode(node) && node.tag)
+            if (identity2.isNode(node) && node.tag)
               tags[node.tag] = true;
           });
           tagNames = Object.keys(tags);
@@ -477,7 +477,7 @@ var require_directives = __commonJS({
 var require_anchors = __commonJS({
   "node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var visit3 = require_visit();
     function anchorIsValid(anchor) {
       if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
@@ -524,7 +524,7 @@ var require_anchors = __commonJS({
         setAnchors: () => {
           for (const source2 of aliasObjects) {
             const ref = sourceObjects.get(source2);
-            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
+            if (typeof ref === "object" && ref.anchor && (identity2.isScalar(ref.node) || identity2.isCollection(ref.node))) {
               ref.node.anchor = ref.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
@@ -597,12 +597,12 @@ var require_applyReviver = __commonJS({
 var require_toJS = __commonJS({
   "node_modules/yaml/dist/nodes/toJS.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     function toJS(value3, arg, ctx2) {
       if (Array.isArray(value3))
         return value3.map((v, i) => toJS(v, String(i), ctx2));
       if (value3 && typeof value3.toJSON === "function") {
-        if (!ctx2 || !identity.hasAnchor(value3))
+        if (!ctx2 || !identity2.hasAnchor(value3))
           return value3.toJSON(arg, ctx2);
         const data = { aliasCount: 0, count: 1, res: void 0 };
         ctx2.anchors.set(value3, data);
@@ -628,11 +628,11 @@ var require_Node = __commonJS({
   "node_modules/yaml/dist/nodes/Node.js"(exports) {
     "use strict";
     var applyReviver = require_applyReviver();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var toJS = require_toJS();
     var NodeBase = class {
       constructor(type) {
-        Object.defineProperty(this, identity.NODE_TYPE, { value: type });
+        Object.defineProperty(this, identity2.NODE_TYPE, { value: type });
       }
       /** Create a copy of this node.  */
       clone() {
@@ -643,7 +643,7 @@ var require_Node = __commonJS({
       }
       /** A plain JavaScript representation of this node. */
       toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
-        if (!identity.isDocument(doc))
+        if (!identity2.isDocument(doc))
           throw new TypeError("A document argument is required");
         const ctx2 = {
           anchors: /* @__PURE__ */ new Map(),
@@ -670,12 +670,12 @@ var require_Alias = __commonJS({
     "use strict";
     var anchors = require_anchors();
     var visit3 = require_visit();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var Alias = class extends Node.NodeBase {
       constructor(source2) {
-        super(identity.ALIAS);
+        super(identity2.ALIAS);
         this.source = source2;
         Object.defineProperty(this, "tag", {
           set() {
@@ -697,7 +697,7 @@ var require_Alias = __commonJS({
           nodes = [];
           visit3.visit(doc, {
             Node: (_key, node) => {
-              if (identity.isAlias(node) || identity.hasAnchor(node))
+              if (identity2.isAlias(node) || identity2.hasAnchor(node))
                 nodes.push(node);
             }
           });
@@ -759,11 +759,11 @@ var require_Alias = __commonJS({
       }
     };
     function getAliasCount(doc, node, anchors2) {
-      if (identity.isAlias(node)) {
+      if (identity2.isAlias(node)) {
         const source2 = node.resolve(doc);
         const anchor = anchors2 && source2 && anchors2.get(source2);
         return anchor ? anchor.count * anchor.aliasCount : 0;
-      } else if (identity.isCollection(node)) {
+      } else if (identity2.isCollection(node)) {
         let count = 0;
         for (const item of node.items) {
           const c = getAliasCount(doc, item, anchors2);
@@ -771,7 +771,7 @@ var require_Alias = __commonJS({
             count = c;
         }
         return count;
-      } else if (identity.isPair(node)) {
+      } else if (identity2.isPair(node)) {
         const kc = getAliasCount(doc, node.key, anchors2);
         const vc = getAliasCount(doc, node.value, anchors2);
         return Math.max(kc, vc);
@@ -786,13 +786,13 @@ var require_Alias = __commonJS({
 var require_Scalar = __commonJS({
   "node_modules/yaml/dist/nodes/Scalar.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var isScalarValue = (value3) => !value3 || typeof value3 !== "function" && typeof value3 !== "object";
     var Scalar = class extends Node.NodeBase {
       constructor(value3) {
-        super(identity.SCALAR);
+        super(identity2.SCALAR);
         this.value = value3;
       }
       toJSON(arg, ctx2) {
@@ -817,7 +817,7 @@ var require_createNode = __commonJS({
   "node_modules/yaml/dist/doc/createNode.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var defaultTagPrefix = "tag:yaml.org,2002:";
     function findTagObject(value3, tagName, tags) {
@@ -831,12 +831,12 @@ var require_createNode = __commonJS({
       return tags.find((t) => t.identify?.(value3) && !t.format);
     }
     function createNode(value3, tagName, ctx2) {
-      if (identity.isDocument(value3))
+      if (identity2.isDocument(value3))
         value3 = value3.contents;
-      if (identity.isNode(value3))
+      if (identity2.isNode(value3))
         return value3;
-      if (identity.isPair(value3)) {
-        const map = ctx2.schema[identity.MAP].createNode?.(ctx2.schema, null, ctx2);
+      if (identity2.isPair(value3)) {
+        const map = ctx2.schema[identity2.MAP].createNode?.(ctx2.schema, null, ctx2);
         map.items.push(value3);
         return map;
       }
@@ -868,7 +868,7 @@ var require_createNode = __commonJS({
             ref.node = node2;
           return node2;
         }
-        tagObj = value3 instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value3) ? schema[identity.SEQ] : schema[identity.MAP];
+        tagObj = value3 instanceof Map ? schema[identity2.MAP] : Symbol.iterator in Object(value3) ? schema[identity2.SEQ] : schema[identity2.MAP];
       }
       if (onTagObj) {
         onTagObj(tagObj);
@@ -892,7 +892,7 @@ var require_Collection = __commonJS({
   "node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Node = require_Node();
     function collectionFromPath(schema, path, value3) {
       let v = value3;
@@ -936,7 +936,7 @@ var require_Collection = __commonJS({
         const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
         if (schema)
           copy.schema = schema;
-        copy.items = copy.items.map((it) => identity.isNode(it) || identity.isPair(it) ? it.clone(schema) : it);
+        copy.items = copy.items.map((it) => identity2.isNode(it) || identity2.isPair(it) ? it.clone(schema) : it);
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -952,7 +952,7 @@ var require_Collection = __commonJS({
         else {
           const [key, ...rest] = path;
           const node = this.get(key, true);
-          if (identity.isCollection(node))
+          if (identity2.isCollection(node))
             node.addIn(rest, value3);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value3));
@@ -969,7 +969,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
-        if (identity.isCollection(node))
+        if (identity2.isCollection(node))
           return node.deleteIn(rest);
         else
           throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
@@ -983,16 +983,16 @@ var require_Collection = __commonJS({
         const [key, ...rest] = path;
         const node = this.get(key, true);
         if (rest.length === 0)
-          return !keepScalar && identity.isScalar(node) ? node.value : node;
+          return !keepScalar && identity2.isScalar(node) ? node.value : node;
         else
-          return identity.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+          return identity2.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
       }
       hasAllNullValues(allowScalar) {
         return this.items.every((node) => {
-          if (!identity.isPair(node))
+          if (!identity2.isPair(node))
             return false;
           const n = node.value;
-          return n == null || allowScalar && identity.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
+          return n == null || allowScalar && identity2.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
         });
       }
       /**
@@ -1003,7 +1003,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
-        return identity.isCollection(node) ? node.hasIn(rest) : false;
+        return identity2.isCollection(node) ? node.hasIn(rest) : false;
       }
       /**
        * Sets a value in this collection. For `!!set`, `value` needs to be a
@@ -1015,7 +1015,7 @@ var require_Collection = __commonJS({
           this.set(key, value3);
         } else {
           const node = this.get(key, true);
-          if (identity.isCollection(node))
+          if (identity2.isCollection(node))
             node.setIn(rest, value3);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value3));
@@ -1471,7 +1471,7 @@ var require_stringify = __commonJS({
   "node_modules/yaml/dist/stringify/stringify.js"(exports) {
     "use strict";
     var anchors = require_anchors();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var stringifyComment = require_stringifyComment();
     var stringifyString = require_stringifyString();
     function createStringifyContext(doc, options2) {
@@ -1524,7 +1524,7 @@ var require_stringify = __commonJS({
       }
       let tagObj = void 0;
       let obj;
-      if (identity.isScalar(item)) {
+      if (identity2.isScalar(item)) {
         obj = item.value;
         let match = tags.filter((t) => t.identify?.(obj));
         if (match.length > 1) {
@@ -1547,7 +1547,7 @@ var require_stringify = __commonJS({
       if (!doc.directives)
         return "";
       const props = [];
-      const anchor = (identity.isScalar(node) || identity.isCollection(node)) && node.anchor;
+      const anchor = (identity2.isScalar(node) || identity2.isCollection(node)) && node.anchor;
       if (anchor && anchors.anchorIsValid(anchor)) {
         anchors$1.add(anchor);
         props.push(`&${anchor}`);
@@ -1558,9 +1558,9 @@ var require_stringify = __commonJS({
       return props.join(" ");
     }
     function stringify(item, ctx2, onComment, onChompKeep) {
-      if (identity.isPair(item))
+      if (identity2.isPair(item))
         return item.toString(ctx2, onComment, onChompKeep);
-      if (identity.isAlias(item)) {
+      if (identity2.isAlias(item)) {
         if (ctx2.doc.directives)
           return item.toString(ctx2);
         if (ctx2.resolvedAliases?.has(item)) {
@@ -1574,15 +1574,15 @@ var require_stringify = __commonJS({
         }
       }
       let tagObj = void 0;
-      const node = identity.isNode(item) ? item : ctx2.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+      const node = identity2.isNode(item) ? item : ctx2.doc.createNode(item, { onTagObj: (o) => tagObj = o });
       tagObj ?? (tagObj = getTagObject(ctx2.doc.schema.tags, node));
       const props = stringifyProps(node, tagObj, ctx2);
       if (props.length > 0)
         ctx2.indentAtStart = (ctx2.indentAtStart ?? 0) + props.length + 1;
-      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx2, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx2, onComment, onChompKeep) : node.toString(ctx2, onComment, onChompKeep);
+      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx2, onComment, onChompKeep) : identity2.isScalar(node) ? stringifyString.stringifyString(node, ctx2, onComment, onChompKeep) : node.toString(ctx2, onComment, onChompKeep);
       if (!props)
         return str;
-      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+      return identity2.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
 ${ctx2.indent}${str}`;
     }
     exports.createStringifyContext = createStringifyContext;
@@ -1594,23 +1594,23 @@ ${ctx2.indent}${str}`;
 var require_stringifyPair = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyPair({ key, value: value3 }, ctx2, onComment, onChompKeep) {
       const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx2;
-      let keyComment = identity.isNode(key) && key.comment || null;
+      let keyComment = identity2.isNode(key) && key.comment || null;
       if (simpleKeys) {
         if (keyComment) {
           throw new Error("With simple keys, key nodes cannot have comments");
         }
-        if (identity.isCollection(key) || !identity.isNode(key) && typeof key === "object") {
+        if (identity2.isCollection(key) || !identity2.isNode(key) && typeof key === "object") {
           const msg = "With simple keys, collection cannot be used as a key value";
           throw new Error(msg);
         }
       }
-      let explicitKey = !simpleKeys && (!key || keyComment && value3 == null && !ctx2.inFlow || identity.isCollection(key) || (identity.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
+      let explicitKey = !simpleKeys && (!key || keyComment && value3 == null && !ctx2.inFlow || identity2.isCollection(key) || (identity2.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
       ctx2 = Object.assign({}, ctx2, {
         allNullValues: false,
         implicitKey: !explicitKey && (simpleKeys || !allNullValues),
@@ -1651,7 +1651,7 @@ ${indent}:`;
           str += stringifyComment.lineComment(str, ctx2.indent, commentString(keyComment));
       }
       let vsb, vcb, valueComment;
-      if (identity.isNode(value3)) {
+      if (identity2.isNode(value3)) {
         vsb = !!value3.spaceBefore;
         vcb = value3.commentBefore;
         valueComment = value3.comment;
@@ -1663,10 +1663,10 @@ ${indent}:`;
           value3 = doc.createNode(value3);
       }
       ctx2.implicitKey = false;
-      if (!explicitKey && !keyComment && identity.isScalar(value3))
+      if (!explicitKey && !keyComment && identity2.isScalar(value3))
         ctx2.indentAtStart = str.length + 1;
       chompKeep = false;
-      if (!indentSeq && indentStep.length >= 2 && !ctx2.inFlow && !explicitKey && identity.isSeq(value3) && !value3.flow && !value3.tag && !value3.anchor) {
+      if (!indentSeq && indentStep.length >= 2 && !ctx2.inFlow && !explicitKey && identity2.isSeq(value3) && !value3.flow && !value3.tag && !value3.anchor) {
         ctx2.indent = ctx2.indent.substring(2);
       }
       let valueCommentDone = false;
@@ -1686,7 +1686,7 @@ ${stringifyComment.indentComment(cs, ctx2.indent)}`;
           ws += `
 ${ctx2.indent}`;
         }
-      } else if (!explicitKey && identity.isCollection(value3)) {
+      } else if (!explicitKey && identity2.isCollection(value3)) {
         const vs0 = valueStr[0];
         const nl0 = valueStr.indexOf("\n");
         const hasNewline = nl0 !== -1;
@@ -1749,7 +1749,7 @@ var require_log = __commonJS({
 var require_merge = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var MERGE_KEY = "<<";
     var merge2 = {
@@ -1762,10 +1762,10 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx2, key) => (merge2.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx2?.doc.schema.tags.some((tag) => tag.tag === merge2.tag && tag.default);
+    var isMergeKey = (ctx2, key) => (merge2.identify(key) || identity2.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx2?.doc.schema.tags.some((tag) => tag.tag === merge2.tag && tag.default);
     function addMergeToJSMap(ctx2, map, value3) {
       const source2 = resolveAliasValue(ctx2, value3);
-      if (identity.isSeq(source2))
+      if (identity2.isSeq(source2))
         for (const it of source2.items)
           mergeValue(ctx2, map, it);
       else if (Array.isArray(source2))
@@ -1776,7 +1776,7 @@ var require_merge = __commonJS({
     }
     function mergeValue(ctx2, map, value3) {
       const source2 = resolveAliasValue(ctx2, value3);
-      if (!identity.isMap(source2))
+      if (!identity2.isMap(source2))
         throw new Error("Merge sources must be maps or map aliases");
       const srcMap = source2.toJSON(null, ctx2, Map);
       for (const [key, value4] of srcMap) {
@@ -1797,7 +1797,7 @@ var require_merge = __commonJS({
       return map;
     }
     function resolveAliasValue(ctx2, value3) {
-      return ctx2 && identity.isAlias(value3) ? value3.resolve(ctx2.doc, ctx2) : value3;
+      return ctx2 && identity2.isAlias(value3) ? value3.resolve(ctx2.doc, ctx2) : value3;
     }
     exports.addMergeToJSMap = addMergeToJSMap;
     exports.isMergeKey = isMergeKey;
@@ -1812,10 +1812,10 @@ var require_addPairToJSMap = __commonJS({
     var log = require_log();
     var merge2 = require_merge();
     var stringify = require_stringify();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx2, map, { key, value: value3 }) {
-      if (identity.isNode(key) && key.addToJSMap)
+      if (identity2.isNode(key) && key.addToJSMap)
         key.addToJSMap(ctx2, map, value3);
       else if (merge2.isMergeKey(ctx2, key))
         merge2.addMergeToJSMap(ctx2, map, value3);
@@ -1846,7 +1846,7 @@ var require_addPairToJSMap = __commonJS({
         return "";
       if (typeof jsKey !== "object")
         return String(jsKey);
-      if (identity.isNode(key) && ctx2?.doc) {
+      if (identity2.isNode(key) && ctx2?.doc) {
         const strCtx = stringify.createStringifyContext(ctx2.doc, {});
         strCtx.anchors = /* @__PURE__ */ new Set();
         for (const node of ctx2.anchors.keys())
@@ -1876,7 +1876,7 @@ var require_Pair = __commonJS({
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
     var addPairToJSMap = require_addPairToJSMap();
-    var identity = require_identity();
+    var identity2 = require_identity();
     function createPair(key, value3, ctx2) {
       const k = createNode.createNode(key, void 0, ctx2);
       const v = createNode.createNode(value3, void 0, ctx2);
@@ -1884,15 +1884,15 @@ var require_Pair = __commonJS({
     }
     var Pair = class _Pair {
       constructor(key, value3 = null) {
-        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.PAIR });
+        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.PAIR });
         this.key = key;
         this.value = value3;
       }
       clone(schema) {
         let { key, value: value3 } = this;
-        if (identity.isNode(key))
+        if (identity2.isNode(key))
           key = key.clone(schema);
-        if (identity.isNode(value3))
+        if (identity2.isNode(value3))
           value3 = value3.clone(schema);
         return new _Pair(key, value3);
       }
@@ -1913,7 +1913,7 @@ var require_Pair = __commonJS({
 var require_stringifyCollection = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyCollection(collection, ctx2, options2) {
@@ -1929,14 +1929,14 @@ var require_stringifyCollection = __commonJS({
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment2 = null;
-        if (identity.isNode(item)) {
+        if (identity2.isNode(item)) {
           if (!chompKeep && item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx2, lines, item.commentBefore, chompKeep);
           if (item.comment)
             comment2 = item.comment;
-        } else if (identity.isPair(item)) {
-          const ik = identity.isNode(item.key) ? item.key : null;
+        } else if (identity2.isPair(item)) {
+          const ik = identity2.isNode(item.key) ? item.key : null;
           if (ik) {
             if (!chompKeep && ik.spaceBefore)
               lines.push("");
@@ -1984,14 +1984,14 @@ ${indent}${line}` : "\n";
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment = null;
-        if (identity.isNode(item)) {
+        if (identity2.isNode(item)) {
           if (item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx2, lines, item.commentBefore, false);
           if (item.comment)
             comment = item.comment;
-        } else if (identity.isPair(item)) {
-          const ik = identity.isNode(item.key) ? item.key : null;
+        } else if (identity2.isPair(item)) {
+          const ik = identity2.isNode(item.key) ? item.key : null;
           if (ik) {
             if (ik.spaceBefore)
               lines.push("");
@@ -1999,7 +1999,7 @@ ${indent}${line}` : "\n";
             if (ik.comment)
               reqNewline = true;
           }
-          const iv = identity.isNode(item.value) ? item.value : null;
+          const iv = identity2.isNode(item.value) ? item.value : null;
           if (iv) {
             if (iv.comment)
               comment = iv.comment;
@@ -2067,16 +2067,16 @@ var require_YAMLMap = __commonJS({
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k = identity.isScalar(key) ? key.value : key;
+      const k = identity2.isScalar(key) ? key.value : key;
       for (const it of items) {
-        if (identity.isPair(it)) {
+        if (identity2.isPair(it)) {
           if (it.key === key || it.key === k)
             return it;
-          if (identity.isScalar(it.key) && it.key.value === k)
+          if (identity2.isScalar(it.key) && it.key.value === k)
             return it;
         }
       }
@@ -2087,7 +2087,7 @@ var require_YAMLMap = __commonJS({
         return "tag:yaml.org,2002:map";
       }
       constructor(schema) {
-        super(identity.MAP, schema);
+        super(identity2.MAP, schema);
         this.items = [];
       }
       /**
@@ -2125,7 +2125,7 @@ var require_YAMLMap = __commonJS({
        */
       add(pair, overwrite) {
         let _pair;
-        if (identity.isPair(pair))
+        if (identity2.isPair(pair))
           _pair = pair;
         else if (!pair || typeof pair !== "object" || !("key" in pair)) {
           _pair = new Pair.Pair(pair, pair?.value);
@@ -2136,7 +2136,7 @@ var require_YAMLMap = __commonJS({
         if (prev) {
           if (!overwrite)
             throw new Error(`Key ${_pair.key} already set`);
-          if (identity.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
+          if (identity2.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
             prev.value.value = _pair.value;
           else
             prev.value = _pair.value;
@@ -2160,7 +2160,7 @@ var require_YAMLMap = __commonJS({
       get(key, keepScalar) {
         const it = findPair(this.items, key);
         const node = it?.value;
-        return (!keepScalar && identity.isScalar(node) ? node.value : node) ?? void 0;
+        return (!keepScalar && identity2.isScalar(node) ? node.value : node) ?? void 0;
       }
       has(key) {
         return !!findPair(this.items, key);
@@ -2185,7 +2185,7 @@ var require_YAMLMap = __commonJS({
         if (!ctx2)
           return JSON.stringify(this);
         for (const item of this.items) {
-          if (!identity.isPair(item))
+          if (!identity2.isPair(item))
             throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
         }
         if (!ctx2.allNullValues && this.hasAllNullValues(false))
@@ -2208,7 +2208,7 @@ var require_YAMLMap = __commonJS({
 var require_map = __commonJS({
   "node_modules/yaml/dist/schema/common/map.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var YAMLMap = require_YAMLMap();
     var map = {
       collection: "map",
@@ -2216,7 +2216,7 @@ var require_map = __commonJS({
       nodeClass: YAMLMap.YAMLMap,
       tag: "tag:yaml.org,2002:map",
       resolve(map2, onError) {
-        if (!identity.isMap(map2))
+        if (!identity2.isMap(map2))
           onError("Expected a mapping for this tag");
         return map2;
       },
@@ -2233,7 +2233,7 @@ var require_YAMLSeq = __commonJS({
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var toJS = require_toJS();
     var YAMLSeq = class extends Collection.Collection {
@@ -2241,7 +2241,7 @@ var require_YAMLSeq = __commonJS({
         return "tag:yaml.org,2002:seq";
       }
       constructor(schema) {
-        super(identity.SEQ, schema);
+        super(identity2.SEQ, schema);
         this.items = [];
       }
       add(value3) {
@@ -2267,7 +2267,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           return void 0;
         const it = this.items[idx];
-        return !keepScalar && identity.isScalar(it) ? it.value : it;
+        return !keepScalar && identity2.isScalar(it) ? it.value : it;
       }
       /**
        * Checks if the collection includes a value with the key `key`.
@@ -2291,7 +2291,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           throw new Error(`Expected a valid index, not ${key}.`);
         const prev = this.items[idx];
-        if (identity.isScalar(prev) && Scalar.isScalarValue(value3))
+        if (identity2.isScalar(prev) && Scalar.isScalarValue(value3))
           prev.value = value3;
         else
           this.items[idx] = value3;
@@ -2333,7 +2333,7 @@ var require_YAMLSeq = __commonJS({
       }
     };
     function asItemIndex(key) {
-      let idx = identity.isScalar(key) ? key.value : key;
+      let idx = identity2.isScalar(key) ? key.value : key;
       if (idx && typeof idx === "string")
         idx = Number(idx);
       return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
@@ -2346,7 +2346,7 @@ var require_YAMLSeq = __commonJS({
 var require_seq = __commonJS({
   "node_modules/yaml/dist/schema/common/seq.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var YAMLSeq = require_YAMLSeq();
     var seq2 = {
       collection: "seq",
@@ -2354,7 +2354,7 @@ var require_seq = __commonJS({
       nodeClass: YAMLSeq.YAMLSeq,
       tag: "tag:yaml.org,2002:seq",
       resolve(seq3, onError) {
-        if (!identity.isSeq(seq3))
+        if (!identity2.isSeq(seq3))
           onError("Expected a sequence for this tag");
         return seq3;
       },
@@ -2708,17 +2708,17 @@ var require_binary = __commonJS({
 var require_pairs = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLSeq = require_YAMLSeq();
     function resolvePairs(seq2, onError) {
-      if (identity.isSeq(seq2)) {
+      if (identity2.isSeq(seq2)) {
         for (let i = 0; i < seq2.items.length; ++i) {
           let item = seq2.items[i];
-          if (identity.isPair(item))
+          if (identity2.isPair(item))
             continue;
-          else if (identity.isMap(item)) {
+          else if (identity2.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
             const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
@@ -2732,7 +2732,7 @@ ${cn.comment}` : item.comment;
             }
             item = pair;
           }
-          seq2.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
+          seq2.items[i] = identity2.isPair(item) ? item : new Pair.Pair(item);
         }
       } else
         onError("Expected a sequence for this tag");
@@ -2786,7 +2786,7 @@ ${cn.comment}` : item.comment;
 var require_omap = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var toJS = require_toJS();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -2813,7 +2813,7 @@ var require_omap = __commonJS({
           ctx2.onCreate(map);
         for (const pair of this.items) {
           let key, value3;
-          if (identity.isPair(pair)) {
+          if (identity2.isPair(pair)) {
             key = toJS.toJS(pair.key, "", ctx2);
             value3 = toJS.toJS(pair.value, key, ctx2);
           } else {
@@ -2843,7 +2843,7 @@ var require_omap = __commonJS({
         const pairs$1 = pairs.resolvePairs(seq2, onError);
         const seenKeys = [];
         for (const { key } of pairs$1.items) {
-          if (identity.isScalar(key)) {
+          if (identity2.isScalar(key)) {
             if (seenKeys.includes(key.value)) {
               onError(`Ordered maps must not include duplicate keys: ${key.value}`);
             } else {
@@ -3024,7 +3024,7 @@ var require_int2 = __commonJS({
 var require_set = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
@@ -3034,7 +3034,7 @@ var require_set = __commonJS({
       }
       add(key) {
         let pair;
-        if (identity.isPair(key))
+        if (identity2.isPair(key))
           pair = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
           pair = new Pair.Pair(key.key, null);
@@ -3050,7 +3050,7 @@ var require_set = __commonJS({
        */
       get(key, keepPair) {
         const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        return !keepPair && identity2.isPair(pair) ? identity2.isScalar(pair.key) ? pair.key.value : pair.key : pair;
       }
       set(key, value3) {
         if (typeof value3 !== "boolean")
@@ -3094,7 +3094,7 @@ var require_set = __commonJS({
       tag: "tag:yaml.org,2002:set",
       createNode: (schema, iterable, ctx2) => YAMLSet.from(schema, iterable, ctx2),
       resolve(map, onError) {
-        if (identity.isMap(map)) {
+        if (identity2.isMap(map)) {
           if (map.hasAllNullValues(true))
             return Object.assign(new YAMLSet(), map);
           else
@@ -3339,7 +3339,7 @@ var require_tags = __commonJS({
 var require_Schema = __commonJS({
   "node_modules/yaml/dist/schema/Schema.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var map = require_map();
     var seq2 = require_seq();
     var string3 = require_string();
@@ -3352,9 +3352,9 @@ var require_Schema = __commonJS({
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
         this.tags = tags.getTags(customTags, this.name, merge2);
         this.toStringOptions = toStringDefaults ?? null;
-        Object.defineProperty(this, identity.MAP, { value: map.map });
-        Object.defineProperty(this, identity.SCALAR, { value: string3.string });
-        Object.defineProperty(this, identity.SEQ, { value: seq2.seq });
+        Object.defineProperty(this, identity2.MAP, { value: map.map });
+        Object.defineProperty(this, identity2.SCALAR, { value: string3.string });
+        Object.defineProperty(this, identity2.SEQ, { value: seq2.seq });
         this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
       }
       clone() {
@@ -3371,7 +3371,7 @@ var require_Schema = __commonJS({
 var require_stringifyDocument = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var stringify = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options2) {
@@ -3398,7 +3398,7 @@ var require_stringifyDocument = __commonJS({
       let chompKeep = false;
       let contentComment = null;
       if (doc.contents) {
-        if (identity.isNode(doc.contents)) {
+        if (identity2.isNode(doc.contents)) {
           if (doc.contents.spaceBefore && hasDirectives)
             lines.push("");
           if (doc.contents.commentBefore) {
@@ -3453,7 +3453,7 @@ var require_Document = __commonJS({
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var toJS = require_toJS();
     var Schema = require_Schema();
@@ -3468,7 +3468,7 @@ var require_Document = __commonJS({
         this.comment = null;
         this.errors = [];
         this.warnings = [];
-        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.DOC });
+        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.DOC });
         let _replacer = null;
         if (typeof replacer === "function" || Array.isArray(replacer)) {
           _replacer = replacer;
@@ -3504,7 +3504,7 @@ var require_Document = __commonJS({
        */
       clone() {
         const copy = Object.create(_Document.prototype, {
-          [identity.NODE_TYPE]: { value: identity.DOC }
+          [identity2.NODE_TYPE]: { value: identity2.DOC }
         });
         copy.commentBefore = this.commentBefore;
         copy.comment = this.comment;
@@ -3514,7 +3514,7 @@ var require_Document = __commonJS({
         if (this.directives)
           copy.directives = this.directives.clone();
         copy.schema = this.schema.clone();
-        copy.contents = identity.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+        copy.contents = identity2.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -3577,7 +3577,7 @@ var require_Document = __commonJS({
           sourceObjects
         };
         const node = createNode.createNode(value3, tag, ctx2);
-        if (flow && identity.isCollection(node))
+        if (flow && identity2.isCollection(node))
           node.flow = true;
         setAnchors();
         return node;
@@ -3617,7 +3617,7 @@ var require_Document = __commonJS({
        * `true` (collections are always returned intact).
        */
       get(key, keepScalar) {
-        return identity.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+        return identity2.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
       }
       /**
        * Returns item at `path`, or `undefined` if not found. By default unwraps
@@ -3626,14 +3626,14 @@ var require_Document = __commonJS({
        */
       getIn(path, keepScalar) {
         if (Collection.isEmptyPath(path))
-          return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+          return !keepScalar && identity2.isScalar(this.contents) ? this.contents.value : this.contents;
+        return identity2.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
        */
       has(key) {
-        return identity.isCollection(this.contents) ? this.contents.has(key) : false;
+        return identity2.isCollection(this.contents) ? this.contents.has(key) : false;
       }
       /**
        * Checks if the document includes a value at `path`.
@@ -3641,7 +3641,7 @@ var require_Document = __commonJS({
       hasIn(path) {
         if (Collection.isEmptyPath(path))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+        return identity2.isCollection(this.contents) ? this.contents.hasIn(path) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3748,7 +3748,7 @@ var require_Document = __commonJS({
       }
     };
     function assertCollection(contents) {
-      if (identity.isCollection(contents))
+      if (identity2.isCollection(contents))
         return true;
       throw new Error("Expected a YAML collection as document contents");
     }
@@ -4019,12 +4019,12 @@ var require_util_flow_indent_check = __commonJS({
 var require_util_map_includes = __commonJS({
   "node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     function mapIncludes(ctx2, items, search) {
       const { uniqueKeys } = ctx2.options;
       if (uniqueKeys === false)
         return false;
-      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
+      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity2.isScalar(a) && identity2.isScalar(b) && a.value === b.value;
       return items.some((pair) => isEqual(pair.key, search));
     }
     exports.mapIncludes = mapIncludes;
@@ -4237,7 +4237,7 @@ var require_resolve_end = __commonJS({
 var require_resolve_flow_collection = __commonJS({
   "node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4316,7 +4316,7 @@ var require_resolve_flow_collection = __commonJS({
             }
             if (prevItemComment) {
               let prev = coll.items[coll.items.length - 1];
-              if (identity.isPair(prev))
+              if (identity2.isPair(prev))
                 prev = prev.value ?? prev.key;
               if (prev.comment)
                 prev.comment += "\n" + prevItemComment;
@@ -4431,7 +4431,7 @@ var require_resolve_flow_collection = __commonJS({
 var require_compose_collection = __commonJS({
   "node_modules/yaml/dist/compose/compose-collection.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4481,7 +4481,7 @@ var require_compose_collection = __commonJS({
       }
       const coll = resolveCollection(CN, ctx2, token, onError, tagName, tag);
       const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx2.options) ?? coll;
-      const node = identity.isNode(res) ? res : new Scalar.Scalar(res);
+      const node = identity2.isNode(res) ? res : new Scalar.Scalar(res);
       node.range = coll.range;
       node.tag = tagName;
       if (tag?.format)
@@ -4900,7 +4900,7 @@ var require_resolve_flow_scalar = __commonJS({
 var require_compose_scalar = __commonJS({
   "node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
     "use strict";
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Scalar = require_Scalar();
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -4909,17 +4909,17 @@ var require_compose_scalar = __commonJS({
       const tagName = tagToken ? ctx2.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
       let tag;
       if (ctx2.options.stringKeys && ctx2.atKey) {
-        tag = ctx2.schema[identity.SCALAR];
+        tag = ctx2.schema[identity2.SCALAR];
       } else if (tagName)
         tag = findScalarTagByName(ctx2.schema, value3, tagName, tagToken, onError);
       else if (token.type === "scalar")
         tag = findScalarTagByTest(ctx2, value3, token, onError);
       else
-        tag = ctx2.schema[identity.SCALAR];
+        tag = ctx2.schema[identity2.SCALAR];
       let scalar;
       try {
         const res = tag.resolve(value3, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx2.options);
-        scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
+        scalar = identity2.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
@@ -4939,7 +4939,7 @@ var require_compose_scalar = __commonJS({
     }
     function findScalarTagByName(schema, value3, tagName, tagToken, onError) {
       if (tagName === "!")
-        return schema[identity.SCALAR];
+        return schema[identity2.SCALAR];
       const matchWithTest = [];
       for (const tag of schema.tags) {
         if (!tag.collection && tag.tag === tagName) {
@@ -4958,12 +4958,12 @@ var require_compose_scalar = __commonJS({
         return kt;
       }
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
-      return schema[identity.SCALAR];
+      return schema[identity2.SCALAR];
     }
     function findScalarTagByTest({ atKey, directives, schema }, value3, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value3)) || schema[identity.SCALAR];
+      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value3)) || schema[identity2.SCALAR];
       if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value3)) ?? schema[identity.SCALAR];
+        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value3)) ?? schema[identity2.SCALAR];
         if (tag.tag !== compat.tag) {
           const ts = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
@@ -5012,7 +5012,7 @@ var require_compose_node = __commonJS({
   "node_modules/yaml/dist/compose/compose-node.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var composeCollection = require_compose_collection();
     var composeScalar = require_compose_scalar();
     var resolveEnd = require_resolve_end();
@@ -5058,7 +5058,7 @@ var require_compose_node = __commonJS({
       node ?? (node = composeEmptyNode(ctx2, token.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
-      if (atKey && ctx2.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+      if (atKey && ctx2.options.stringKeys && (!identity2.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
         onError(tag ?? token, "NON_STRING_KEY", msg);
       }
@@ -5164,7 +5164,7 @@ var require_composer = __commonJS({
     var directives = require_directives();
     var Document = require_Document();
     var errors = require_errors();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var composeDoc = require_compose_doc();
     var resolveEnd = require_resolve_end();
     function getErrorPos(src) {
@@ -5226,9 +5226,9 @@ var require_composer = __commonJS({
 ${comment}` : comment;
           } else if (afterEmptyLine || doc.directives.docStart || !dc) {
             doc.commentBefore = comment;
-          } else if (identity.isCollection(dc) && !dc.flow && dc.items.length > 0) {
+          } else if (identity2.isCollection(dc) && !dc.flow && dc.items.length > 0) {
             let it = dc.items[0];
-            if (identity.isPair(it))
+            if (identity2.isPair(it))
               it = it.key;
             const cb = it.commentBefore;
             it.commentBefore = cb ? `${comment}
@@ -5407,10 +5407,10 @@ var require_cst_scalar = __commonJS({
         case "|":
         case ">": {
           const he = source2.indexOf("\n");
-          const head = source2.substring(0, he);
+          const head2 = source2.substring(0, he);
           const body = source2.substring(he + 1) + "\n";
           const props = [
-            { type: "block-scalar-header", offset, indent, source: head }
+            { type: "block-scalar-header", offset, indent, source: head2 }
           ];
           if (!addEndtoBlockProps(props, end))
             props.push({ type: "newline", offset: -1, indent, source: "\n" });
@@ -5470,19 +5470,19 @@ var require_cst_scalar = __commonJS({
     }
     function setBlockScalarValue(token, source2) {
       const he = source2.indexOf("\n");
-      const head = source2.substring(0, he);
+      const head2 = source2.substring(0, he);
       const body = source2.substring(he + 1) + "\n";
       if (token.type === "block-scalar") {
         const header = token.props[0];
         if (header.type !== "block-scalar-header")
           throw new Error("Invalid block scalar header");
-        header.source = head;
+        header.source = head2;
         token.source = body;
       } else {
         const { offset } = token;
         const indent = "indent" in token ? token.indent : -1;
         const props = [
-          { type: "block-scalar-header", offset, indent, source: head }
+          { type: "block-scalar-header", offset, indent, source: head2 }
         ];
         if (!addEndtoBlockProps(props, "end" in token ? token.end : void 0))
           props.push({ type: "newline", offset: -1, indent, source: "\n" });
@@ -7276,7 +7276,7 @@ var require_public_api = __commonJS({
     var Document = require_Document();
     var errors = require_errors();
     var log = require_log();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
     function parseOptions(options2) {
@@ -7354,7 +7354,7 @@ var require_public_api = __commonJS({
         if (!keepUndefined)
           return void 0;
       }
-      if (identity.isDocument(value3) && !_replacer)
+      if (identity2.isDocument(value3) && !_replacer)
         return value3.toString(options2);
       return new Document.Document(value3, _replacer, options2).toString(options2);
     }
@@ -7374,7 +7374,7 @@ var require_dist = __commonJS({
     var Schema = require_Schema();
     var errors = require_errors();
     var Alias = require_Alias();
-    var identity = require_identity();
+    var identity2 = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
@@ -7392,14 +7392,14 @@ var require_dist = __commonJS({
     exports.YAMLParseError = errors.YAMLParseError;
     exports.YAMLWarning = errors.YAMLWarning;
     exports.Alias = Alias.Alias;
-    exports.isAlias = identity.isAlias;
-    exports.isCollection = identity.isCollection;
-    exports.isDocument = identity.isDocument;
-    exports.isMap = identity.isMap;
-    exports.isNode = identity.isNode;
-    exports.isPair = identity.isPair;
-    exports.isScalar = identity.isScalar;
-    exports.isSeq = identity.isSeq;
+    exports.isAlias = identity2.isAlias;
+    exports.isCollection = identity2.isCollection;
+    exports.isDocument = identity2.isDocument;
+    exports.isMap = identity2.isMap;
+    exports.isNode = identity2.isNode;
+    exports.isPair = identity2.isPair;
+    exports.isScalar = identity2.isScalar;
+    exports.isSeq = identity2.isSeq;
     exports.Pair = Pair.Pair;
     exports.Scalar = Scalar.Scalar;
     exports.YAMLMap = YAMLMap.YAMLMap;
@@ -7414,8561 +7414,6 @@ var require_dist = __commonJS({
     exports.stringify = publicApi.stringify;
     exports.visit = visit3.visit;
     exports.visitAsync = visit3.visitAsync;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/types/atif.types.js
-var require_atif_types = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/types/atif.types.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.ATIF_SCHEMA_VERSION = void 0;
-    exports.ATIF_SCHEMA_VERSION = "ATIF-v1.7";
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/types/constants.js
-var require_constants = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/types/constants.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.AGENT_TRACE_CONTENT_SHA256_REGEX = exports.AGENT_TRACE_SESSION_ID_REGEX = exports.AGENT_TRACE_ENVIRONMENTS = exports.MAX_AGENT_TRACE_OBJECT_BYTES = exports.AGENT_TRACE_METADATA_OBJECT_FILENAME = exports.AGENT_TRACE_RAW_OBJECT_FILENAME = exports.AGENT_TRACE_ATIF_OBJECT_FILENAME = exports.isAgentTraceAgent = exports.AGENT_TRACE_AGENTS = void 0;
-    exports.AGENT_TRACE_AGENTS = [
-      "claude-code",
-      "devin",
-      "pi",
-      "opencode",
-      "codex",
-      "cursor",
-      "other"
-    ];
-    var isAgentTraceAgent = (value3) => exports.AGENT_TRACE_AGENTS.includes(value3);
-    exports.isAgentTraceAgent = isAgentTraceAgent;
-    exports.AGENT_TRACE_ATIF_OBJECT_FILENAME = "trajectory.atif.json.gz";
-    exports.AGENT_TRACE_RAW_OBJECT_FILENAME = "raw.json.gz";
-    exports.AGENT_TRACE_METADATA_OBJECT_FILENAME = "metadata.json";
-    exports.MAX_AGENT_TRACE_OBJECT_BYTES = 100 * 1024 * 1024;
-    exports.AGENT_TRACE_ENVIRONMENTS = [
-      "local",
-      "conductor-local",
-      "conductor-cloud",
-      "claude-code-web",
-      "cursor-cloud",
-      "devin-cloud",
-      "github-actions",
-      "ci",
-      "imported"
-    ];
-    exports.AGENT_TRACE_SESSION_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
-    exports.AGENT_TRACE_CONTENT_SHA256_REGEX = /^[a-f0-9]{64}$/;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/types/ingest-api.types.js
-var require_ingest_api_types = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/types/ingest-api.types.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/types/raw-envelope.types.js
-var require_raw_envelope_types = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/types/raw-envelope.types.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/types/summary.types.js
-var require_summary_types = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/types/summary.types.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/step-token-breakdown.js
-var require_step_token_breakdown = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/step-token-breakdown.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.getAtifCacheCreationTokens = exports.getAtifStepTokens = void 0;
-    var getAtifStepTokens = (metrics) => {
-      if (!metrics) {
-        return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-      }
-      const cacheRead = metrics.cached_tokens ?? 0;
-      const cacheWrite = (0, exports.getAtifCacheCreationTokens)(metrics);
-      return {
-        input: Math.max(0, (metrics.prompt_tokens ?? 0) - cacheRead - cacheWrite),
-        output: metrics.completion_tokens ?? 0,
-        cacheRead,
-        cacheWrite
-      };
-    };
-    exports.getAtifStepTokens = getAtifStepTokens;
-    var getAtifCacheCreationTokens = (metrics) => {
-      const cacheCreation = metrics.extra?.["cache_creation_input_tokens"];
-      return typeof cacheCreation === "number" ? cacheCreation : 0;
-    };
-    exports.getAtifCacheCreationTokens = getAtifCacheCreationTokens;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/tool-result-duration.js
-var require_tool_result_duration = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/tool-result-duration.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.getToolResultDurationMs = exports.ATIF_EXTRA_DURATION_MS = void 0;
-    exports.ATIF_EXTRA_DURATION_MS = "duration_ms";
-    var getToolResultDurationMs = (result) => {
-      const value3 = result.extra?.[exports.ATIF_EXTRA_DURATION_MS];
-      return typeof value3 === "number" && Number.isFinite(value3) && value3 >= 0 ? value3 : null;
-    };
-    exports.getToolResultDurationMs = getToolResultDurationMs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/walk-trajectories.js
-var require_walk_trajectories = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/walk-trajectories.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.walkAtifTrajectories = void 0;
-    var walkAtifTrajectories = (root) => {
-      const result = [];
-      const visit3 = (trajectory, isSubagent) => {
-        result.push({ index: result.length, isSubagent, trajectory });
-        for (const subagent of trajectory.subagent_trajectories ?? []) {
-          visit3(subagent, true);
-        }
-      };
-      visit3(root, false);
-      return result;
-    };
-    exports.walkAtifTrajectories = walkAtifTrajectories;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/git/branch-names.js
-var require_branch_names = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/git/branch-names.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.normaliseBranchName = exports.isDefaultBranchName = exports.DEFAULT_BRANCH_NAMES = void 0;
-    exports.DEFAULT_BRANCH_NAMES = /* @__PURE__ */ new Set([
-      "main",
-      "master",
-      "develop",
-      "development",
-      "dev",
-      "trunk",
-      "staging",
-      "production",
-      "prod",
-      "release",
-      "head"
-    ]);
-    var isDefaultBranchName = (name10) => exports.DEFAULT_BRANCH_NAMES.has(name10.toLowerCase());
-    exports.isDefaultBranchName = isDefaultBranchName;
-    var REF_PREFIX_REGEX = /^(?:refs\/heads\/|refs\/remotes\/[^/]+\/|origin\/)/;
-    var INVALID_BRANCH_REGEX = /[\s~^:?*[\\]|\.\.|@\{|^[-/.]|[/.]$|\.lock$/;
-    var MAX_BRANCH_NAME_LENGTH = 255;
-    var normaliseBranchName = (ref) => {
-      const name10 = ref.trim().replace(/^\+/, "").replace(REF_PREFIX_REGEX, "");
-      if (name10.length === 0 || name10.length > MAX_BRANCH_NAME_LENGTH || INVALID_BRANCH_REGEX.test(name10) || (0, exports.isDefaultBranchName)(name10)) {
-        return null;
-      }
-      return name10;
-    };
-    exports.normaliseBranchName = normaliseBranchName;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/git/normalize-git-remote-url.js
-var require_normalize_git_remote_url = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/git/normalize-git-remote-url.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.normalizeGitRemoteUrl = void 0;
-    var normalizeGitRemoteUrl = (url2) => {
-      const location = parseRemoteLocation(url2.trim());
-      if (!location) {
-        return null;
-      }
-      const path = location.path.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
-      if (!location.host || !path) {
-        return null;
-      }
-      return `${location.host.toLowerCase()}/${path}`;
-    };
-    exports.normalizeGitRemoteUrl = normalizeGitRemoteUrl;
-    var SCP_LIKE_REMOTE_REGEX = /^(?:[^@/]+@)?([^:/]{2,}):(?!\/\/)(.+)$/;
-    var parseRemoteLocation = (url2) => {
-      if (!url2.includes("://")) {
-        const match = SCP_LIKE_REMOTE_REGEX.exec(url2);
-        return match ? { host: match[1] ?? "", path: match[2] ?? "" } : null;
-      }
-      try {
-        const parsed = new URL(url2);
-        return { host: parsed.hostname, path: decodeURIComponent(parsed.pathname) };
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/git/pull-request-url.js
-var require_pull_request_url = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/git/pull-request-url.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parsePullRequestUrl = exports.findPullRequestUrls = void 0;
-    var PULL_REQUEST_URL_REGEX = /https?:\/\/([A-Za-z0-9.-]+)(?::\d+)?\/([\w.~-]+(?:\/[\w.~-]+)+?)(?:\/-)?\/(?:pull|merge_requests|pull-requests)\/(\d{1,9})(?!\d)/g;
-    var findPullRequestUrls = (text3) => {
-      const results = [];
-      for (const match of text3.matchAll(PULL_REQUEST_URL_REGEX)) {
-        const [, host, path, number3] = match;
-        if (host && path && number3) {
-          results.push({
-            repository: `${host}/${path}`.toLowerCase(),
-            number: Number(number3)
-          });
-        }
-      }
-      return results;
-    };
-    exports.findPullRequestUrls = findPullRequestUrls;
-    var parsePullRequestUrl = (url2) => (0, exports.findPullRequestUrls)(url2)[0] ?? null;
-    exports.parsePullRequestUrl = parsePullRequestUrl;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/utils/json-guards.js
-var require_json_guards = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/utils/json-guards.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.asArray = exports.asNumber = exports.asNonEmptyString = exports.asString = exports.asRecord = void 0;
-    var asRecord = (value3) => typeof value3 === "object" && value3 !== null && !Array.isArray(value3) ? value3 : null;
-    exports.asRecord = asRecord;
-    var asString = (value3) => typeof value3 === "string" ? value3 : null;
-    exports.asString = asString;
-    var asNonEmptyString = (value3) => typeof value3 === "string" && value3.length > 0 ? value3 : null;
-    exports.asNonEmptyString = asNonEmptyString;
-    var asNumber = (value3) => typeof value3 === "number" && Number.isFinite(value3) ? value3 : null;
-    exports.asNumber = asNumber;
-    var asArray3 = (value3) => Array.isArray(value3) ? value3 : null;
-    exports.asArray = asArray3;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/activity-stats.js
-var require_activity_stats = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/activity-stats.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.computeActivityStats = void 0;
-    var computeActivityStats = (root, allTrajectories) => {
-      const userSteps = root.steps.filter((step) => step.source === "user");
-      const compactions = userSteps.filter((step) => step.extra?.["is_compact_summary"] === true);
-      const prompts = userSteps.filter((step) => step.extra?.["is_compact_summary"] !== true && step.extra?.["origin_kind"] === void 0);
-      const toolCallCounts = /* @__PURE__ */ new Map();
-      let toolErrorCount = 0;
-      for (const step of allTrajectories.flatMap((t) => t.steps)) {
-        for (const call of step.tool_calls ?? []) {
-          toolCallCounts.set(call.function_name, (toolCallCounts.get(call.function_name) ?? 0) + 1);
-        }
-        for (const result of step.observation?.results ?? []) {
-          if (result.extra?.["is_error"] === true) {
-            toolErrorCount++;
-          }
-        }
-      }
-      return {
-        userPromptCount: prompts.length,
-        compactionCount: compactions.length,
-        toolCallCount: [...toolCallCounts.values()].reduce((a, b) => a + b, 0),
-        toolErrorCount,
-        toolCallCounts: [...toolCallCounts.entries()].map(([toolName, count]) => ({ toolName, count })).sort((a, b) => b.count - a.count || a.toolName.localeCompare(b.toolName))
-      };
-    };
-    exports.computeActivityStats = computeActivityStats;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/title-from-prompt.js
-var require_title_from_prompt = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/title-from-prompt.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.titleFromPrompt = void 0;
-    var MAX_TITLE_CHARS = 200;
-    var titleFromPrompt = (prompt) => {
-      const firstLine = prompt?.split("\n").map((line) => line.trim()).find((line) => line.length > 0);
-      if (!firstLine) {
-        return null;
-      }
-      return firstLine.length > MAX_TITLE_CHARS ? `${firstLine.slice(0, MAX_TITLE_CHARS - 1)}\u2026` : firstLine;
-    };
-    exports.titleFromPrompt = titleFromPrompt;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/token-totals.js
-var require_token_totals = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/token-totals.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.countModels = exports.addTokenTotals = exports.sumStepTokens = void 0;
-    var step_token_breakdown_1 = require_step_token_breakdown();
-    var ZERO_TOKEN_TOTALS = {
-      promptTokens: 0,
-      completionTokens: 0,
-      cachedTokens: 0,
-      cacheCreationTokens: 0
-    };
-    var sumStepTokens = (steps) => steps.reduce((totals, step) => {
-      const metrics = step.metrics;
-      if (!metrics) {
-        return totals;
-      }
-      return (0, exports.addTokenTotals)(totals, {
-        promptTokens: metrics.prompt_tokens ?? 0,
-        completionTokens: metrics.completion_tokens ?? 0,
-        cachedTokens: metrics.cached_tokens ?? 0,
-        cacheCreationTokens: (0, step_token_breakdown_1.getAtifCacheCreationTokens)(metrics)
-      });
-    }, ZERO_TOKEN_TOTALS);
-    exports.sumStepTokens = sumStepTokens;
-    var addTokenTotals = (a, b) => ({
-      promptTokens: a.promptTokens + b.promptTokens,
-      completionTokens: a.completionTokens + b.completionTokens,
-      cachedTokens: a.cachedTokens + b.cachedTokens,
-      cacheCreationTokens: a.cacheCreationTokens + b.cacheCreationTokens
-    });
-    exports.addTokenTotals = addTokenTotals;
-    var countModels = (trajectories) => {
-      const counts2 = /* @__PURE__ */ new Map();
-      for (const trajectory of trajectories) {
-        for (const step of trajectory.steps) {
-          if (step.source === "agent" && step.model_name) {
-            counts2.set(step.model_name, (counts2.get(step.model_name) ?? 0) + 1);
-          }
-        }
-      }
-      return [...counts2.entries()].sort((a, b) => b[1] - a[1]);
-    };
-    exports.countModels = countModels;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/stats-from-atif.js
-var require_stats_from_atif = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/stats-from-atif.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.statsFromAtif = void 0;
-    var json_guards_1 = require_json_guards();
-    var activity_stats_1 = require_activity_stats();
-    var title_from_prompt_1 = require_title_from_prompt();
-    var token_totals_1 = require_token_totals();
-    var walk_trajectories_1 = require_walk_trajectories();
-    var statsFromAtif = (root) => {
-      const all2 = (0, walk_trajectories_1.walkAtifTrajectories)(root).map(({ trajectory }) => trajectory);
-      const extra = root.extra ?? {};
-      const gitBranch = (0, json_guards_1.asNonEmptyString)(extra["gitBranch"]);
-      const timestamps = all2.flatMap((trajectory) => trajectory.steps).flatMap(({ timestamp }) => timestamp && !Number.isNaN(Date.parse(timestamp)) ? [new Date(timestamp).toISOString()] : []).sort();
-      const models = (0, token_totals_1.countModels)(all2).map(([model]) => model);
-      const rootModel = (0, json_guards_1.asNonEmptyString)(root.agent.model_name);
-      return {
-        cwd: (0, json_guards_1.asNonEmptyString)(extra["cwd"]),
-        gitBranch,
-        gitBranches: gitBranch ? [gitBranch] : [],
-        pullRequests: [],
-        agentVersion: (0, json_guards_1.asNonEmptyString)(root.agent.version),
-        entrypoint: null,
-        permissionModes: [],
-        title: (0, json_guards_1.asNonEmptyString)(extra["title"]) ?? (0, title_from_prompt_1.titleFromPrompt)(firstPrompt(root)),
-        models: models.length === 0 && rootModel ? [rootModel] : models,
-        startedAt: timestamps[0] ?? null,
-        endedAt: timestamps.at(-1) ?? null,
-        stepCount: root.steps.length,
-        subagentCount: all2.length - 1,
-        totals: tokenTotals(root, all2),
-        reportedCostUsd: (0, json_guards_1.asNumber)(root.final_metrics?.total_cost_usd),
-        activity: (0, activity_stats_1.computeActivityStats)(root, all2)
-      };
-    };
-    exports.statsFromAtif = statsFromAtif;
-    var tokenTotals = (root, all2) => {
-      const summed = all2.map((trajectory) => (0, token_totals_1.sumStepTokens)(trajectory.steps)).reduce(token_totals_1.addTokenTotals);
-      const metrics = root.final_metrics;
-      return {
-        promptTokens: Math.round((0, json_guards_1.asNumber)(metrics?.total_prompt_tokens) ?? summed.promptTokens),
-        completionTokens: Math.round((0, json_guards_1.asNumber)(metrics?.total_completion_tokens) ?? summed.completionTokens),
-        cachedTokens: Math.round((0, json_guards_1.asNumber)(metrics?.total_cached_tokens) ?? summed.cachedTokens),
-        cacheCreationTokens: Math.round((0, json_guards_1.asNumber)((0, json_guards_1.asRecord)(metrics?.extra)?.["total_cache_creation_tokens"]) ?? summed.cacheCreationTokens)
-      };
-    };
-    var firstPrompt = (root) => {
-      const message = root.steps.find((step) => step.source === "user")?.message;
-      if (typeof message === "string") {
-        return message;
-      }
-      return message?.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/validate-atif-trajectory.js
-var require_validate_atif_trajectory = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/validate-atif-trajectory.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.validateAtifTrajectory = void 0;
-    var json_guards_1 = require_json_guards();
-    var STEP_SOURCES = /* @__PURE__ */ new Set(["system", "user", "agent"]);
-    var validateAtifTrajectory = (value3) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      const schemaVersion = (0, json_guards_1.asNonEmptyString)(record4?.["schema_version"]);
-      if (!record4 || !schemaVersion?.startsWith("ATIF-")) {
-        return invalid4('schema_version must be a string starting "ATIF-"');
-      }
-      const error = findTrajectoryError(record4, "");
-      return error ? invalid4(error) : { trajectory: record4, error: null };
-    };
-    exports.validateAtifTrajectory = validateAtifTrajectory;
-    var findTrajectoryError = (record4, path) => {
-      if (!(0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(record4["agent"])?.["name"])) {
-        return `${path}agent.name must be a non-empty string`;
-      }
-      const steps = (0, json_guards_1.asArray)(record4["steps"]);
-      if (!steps) {
-        return `${path}steps must be an array`;
-      }
-      for (const [index, step] of steps.entries()) {
-        const error = findStepError(step, `${path}steps[${index}]`);
-        if (error) {
-          return error;
-        }
-      }
-      const subagents = record4["subagent_trajectories"];
-      if (subagents === void 0) {
-        return null;
-      }
-      if (!Array.isArray(subagents)) {
-        return `${path}subagent_trajectories must be an array`;
-      }
-      for (const [index, subagent] of subagents.entries()) {
-        const subagentPath = `${path}subagent_trajectories[${index}]`;
-        const subagentRecord = (0, json_guards_1.asRecord)(subagent);
-        const error = subagentRecord ? findTrajectoryError(subagentRecord, `${subagentPath}.`) : `${subagentPath} must be an object`;
-        if (error) {
-          return error;
-        }
-      }
-      return null;
-    };
-    var findStepError = (value3, path) => {
-      const step = (0, json_guards_1.asRecord)(value3);
-      if (!step) {
-        return `${path} must be an object`;
-      }
-      if (typeof step["step_id"] !== "number") {
-        return `${path}.step_id must be a number`;
-      }
-      if (!STEP_SOURCES.has(step["source"])) {
-        return `${path}.source must be "system", "user" or "agent"`;
-      }
-      const message = step["message"];
-      if (typeof message !== "string" && !Array.isArray(message)) {
-        return `${path}.message must be a string or an array`;
-      }
-      if (!isArrayOf(step["tool_calls"], isToolCall)) {
-        return `${path}.tool_calls must be an array of calls with a tool_call_id and function_name`;
-      }
-      const observation = step["observation"];
-      if (observation !== void 0 && !isArrayOf((0, json_guards_1.asRecord)(observation)?.["results"] ?? null, isObject)) {
-        return `${path}.observation.results must be an array of objects`;
-      }
-      return null;
-    };
-    var isArrayOf = (value3, isItem) => value3 === void 0 || Array.isArray(value3) && value3.every(isItem);
-    var isObject = (value3) => (0, json_guards_1.asRecord)(value3) !== null;
-    var isToolCall = (value3) => {
-      const call = (0, json_guards_1.asRecord)(value3);
-      return typeof call?.["tool_call_id"] === "string" && typeof call["function_name"] === "string";
-    };
-    var invalid4 = (error) => ({
-      trajectory: null,
-      error
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/link-subagent.js
-var require_link_subagent = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/link-subagent.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.linkSubagentToToolCall = void 0;
-    var linkSubagentToToolCall = (trajectories, toolCallId, ref) => {
-      const step = trajectories.flatMap((trajectory) => trajectory.steps).find((candidate) => candidate.tool_calls?.some((call) => call.tool_call_id === toolCallId));
-      if (!step) {
-        return false;
-      }
-      step.observation ??= { results: [] };
-      let result = step.observation.results.find((candidate) => candidate.source_call_id === toolCallId);
-      if (!result) {
-        result = { source_call_id: toolCallId };
-        step.observation.results.push(result);
-      }
-      result.subagent_trajectory_ref = [
-        ...result.subagent_trajectory_ref ?? [],
-        ref
-      ];
-      return true;
-    };
-    exports.linkSubagentToToolCall = linkSubagentToToolCall;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/build-leaf-trajectory.js
-var require_build_leaf_trajectory = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/build-leaf-trajectory.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildLeafTrajectory = void 0;
-    var atif_types_1 = require_atif_types();
-    var token_totals_1 = require_token_totals();
-    var buildLeafTrajectory = ({ sessionId, trajectoryId, agentName, agentVersion, steps, totals, extra, totalCostUsd }) => {
-      const trajectory = {
-        schema_version: atif_types_1.ATIF_SCHEMA_VERSION,
-        session_id: sessionId,
-        ...trajectoryId ? { trajectory_id: trajectoryId } : {},
-        agent: { name: agentName, version: agentVersion },
-        steps,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          ...totalCostUsd !== void 0 ? { total_cost_usd: totalCostUsd } : {},
-          total_steps: steps.length,
-          extra: { total_cache_creation_tokens: totals.cacheCreationTokens }
-        },
-        extra
-      };
-      const mostUsedModel = (0, token_totals_1.countModels)([trajectory])[0]?.[0];
-      if (mostUsedModel) {
-        trajectory.agent.model_name = mostUsedModel;
-      }
-      return trajectory;
-    };
-    exports.buildLeafTrajectory = buildLeafTrajectory;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/utils/assert-never.js
-var require_assert_never = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/utils/assert-never.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.assertNever = void 0;
-    var assertNever = (value3, message) => {
-      throw new Error(message ?? `Unexpected value: ${JSON.stringify(value3)}`);
-    };
-    exports.assertNever = assertNever;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/usage-to-metrics.js
-var require_usage_to_metrics = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/usage-to-metrics.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.isZeroUsage = exports.usageToMetrics = exports.SYNTHETIC_MODEL = void 0;
-    exports.SYNTHETIC_MODEL = "<synthetic>";
-    var usageToMetrics = (usage) => ({
-      prompt_tokens: usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens,
-      completion_tokens: usage.outputTokens,
-      cached_tokens: usage.cacheReadInputTokens,
-      extra: {
-        input_tokens: usage.inputTokens,
-        cache_creation_input_tokens: usage.cacheCreationInputTokens,
-        cache_read_input_tokens: usage.cacheReadInputTokens,
-        ...usage.thinkingTokens !== null ? { thinking_tokens: usage.thinkingTokens } : {},
-        ...usage.serviceTier ? { service_tier: usage.serviceTier } : {},
-        ...usage.cacheCreation ? { cache_creation: usage.cacheCreation } : {}
-      }
-    });
-    exports.usageToMetrics = usageToMetrics;
-    var isZeroUsage = (usage) => usage.inputTokens === 0 && usage.outputTokens === 0 && usage.cacheCreationInputTokens === 0 && usage.cacheReadInputTokens === 0;
-    exports.isZeroUsage = isZeroUsage;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/agent-step-accumulator.js
-var require_agent_step_accumulator = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/agent-step-accumulator.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.finalizeAgentStep = exports.addAssistantEntry = exports.createAgentStepAccumulator = void 0;
-    var usage_to_metrics_1 = require_usage_to_metrics();
-    var createAgentStepAccumulator = (messageId, timestamp) => ({
-      step: {
-        step_id: 0,
-        ...timestamp ? { timestamp } : {},
-        source: "agent",
-        message: ""
-      },
-      messageId,
-      texts: [],
-      reasoning: [],
-      toolCalls: [],
-      usage: null,
-      model: null,
-      stopReason: null,
-      requestId: null,
-      otherBlockTypes: /* @__PURE__ */ new Set()
-    });
-    exports.createAgentStepAccumulator = createAgentStepAccumulator;
-    var addAssistantEntry = (accumulator, entry) => {
-      const newToolCallIds = [];
-      for (const block of entry.blocks) {
-        switch (block.type) {
-          case "text":
-            accumulator.texts.push(block.text);
-            break;
-          case "thinking":
-            accumulator.reasoning.push(block.thinking);
-            break;
-          case "tool_use":
-            accumulator.toolCalls.push({
-              tool_call_id: block.id,
-              function_name: block.name,
-              arguments: block.input
-            });
-            newToolCallIds.push(block.id);
-            break;
-          case "other":
-            accumulator.otherBlockTypes.add(block.originalType);
-            break;
-        }
-      }
-      accumulator.usage = entry.usage ?? accumulator.usage;
-      accumulator.model = entry.model ?? accumulator.model;
-      accumulator.stopReason = entry.stopReason ?? accumulator.stopReason;
-      accumulator.requestId = entry.requestId ?? accumulator.requestId;
-      return newToolCallIds;
-    };
-    exports.addAssistantEntry = addAssistantEntry;
-    var finalizeAgentStep = (accumulator) => {
-      const { step, usage, model } = accumulator;
-      const isSynthetic = model === usage_to_metrics_1.SYNTHETIC_MODEL;
-      step.message = joinNonEmpty(accumulator.texts);
-      const reasoning = joinNonEmpty(accumulator.reasoning);
-      if (reasoning) {
-        step.reasoning_content = reasoning;
-      }
-      if (model && !isSynthetic) {
-        step.model_name = model;
-      }
-      if (accumulator.toolCalls.length > 0) {
-        step.tool_calls = accumulator.toolCalls;
-      }
-      if (usage && !(isSynthetic && (0, usage_to_metrics_1.isZeroUsage)(usage))) {
-        step.metrics = (0, usage_to_metrics_1.usageToMetrics)(usage);
-      }
-      if (!isSynthetic) {
-        step.llm_call_count = 1;
-      }
-      step.extra = {
-        ...step.extra,
-        message_id: accumulator.messageId,
-        ...accumulator.requestId ? { request_id: accumulator.requestId } : {},
-        ...accumulator.stopReason ? { stop_reason: accumulator.stopReason } : {},
-        ...isSynthetic ? { synthetic: true } : {},
-        ...accumulator.otherBlockTypes.size > 0 ? { unconverted_block_types: [...accumulator.otherBlockTypes] } : {}
-      };
-    };
-    exports.finalizeAgentStep = finalizeAgentStep;
-    var joinNonEmpty = (parts) => parts.filter((part) => part.length > 0).join("\n\n");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/elapsed-ms.js
-var require_elapsed_ms = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/elapsed-ms.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.getElapsedMs = void 0;
-    var getElapsedMs = (from, to) => {
-      if (!from || !to) {
-        return null;
-      }
-      const elapsedMs = Date.parse(to) - Date.parse(from);
-      return Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : null;
-    };
-    exports.getElapsedMs = getElapsedMs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/atif/truncate-observation-content.js
-var require_truncate_observation_content = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/atif/truncate-observation-content.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.truncateObservationContent = exports.MAX_OBSERVATION_CONTENT_CHARS = void 0;
-    exports.MAX_OBSERVATION_CONTENT_CHARS = 256 * 1024;
-    var truncateObservationContent = (content2) => {
-      if (content2.length <= exports.MAX_OBSERVATION_CONTENT_CHARS) {
-        return { content: content2, originalLength: null };
-      }
-      return {
-        content: `${content2.slice(0, exports.MAX_OBSERVATION_CONTENT_CHARS)}
-[truncated]`,
-        originalLength: content2.length
-      };
-    };
-    exports.truncateObservationContent = truncateObservationContent;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/build-steps.js
-var require_build_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/build-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildSteps = void 0;
-    var tool_result_duration_1 = require_tool_result_duration();
-    var assert_never_1 = require_assert_never();
-    var agent_step_accumulator_1 = require_agent_step_accumulator();
-    var elapsed_ms_1 = require_elapsed_ms();
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var buildSteps = (entries) => {
-      const context = {
-        steps: [],
-        accumulatorsByMessageId: /* @__PURE__ */ new Map(),
-        stepsByToolCallId: /* @__PURE__ */ new Map(),
-        toolCallTimestamps: /* @__PURE__ */ new Map(),
-        anonymousMessageCount: 0
-      };
-      for (const entry of entries) {
-        switch (entry.kind) {
-          case "assistant":
-            addAssistant(context, entry);
-            break;
-          case "user":
-            addUser(context, entry);
-            break;
-          default:
-            (0, assert_never_1.assertNever)(entry);
-        }
-      }
-      context.accumulatorsByMessageId.forEach(agent_step_accumulator_1.finalizeAgentStep);
-      context.steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return context.steps;
-    };
-    exports.buildSteps = buildSteps;
-    var addAssistant = (context, entry) => {
-      const messageId = entry.messageId ?? `anonymous-${++context.anonymousMessageCount}`;
-      let accumulator = context.accumulatorsByMessageId.get(messageId);
-      if (!accumulator) {
-        accumulator = (0, agent_step_accumulator_1.createAgentStepAccumulator)(messageId, entry.timestamp);
-        context.accumulatorsByMessageId.set(messageId, accumulator);
-        context.steps.push(accumulator.step);
-      }
-      for (const toolCallId of (0, agent_step_accumulator_1.addAssistantEntry)(accumulator, entry)) {
-        context.stepsByToolCallId.set(toolCallId, accumulator.step);
-        if (entry.timestamp) {
-          context.toolCallTimestamps.set(toolCallId, entry.timestamp);
-        }
-      }
-    };
-    var addUser = (context, entry) => {
-      const texts = [];
-      for (const block of entry.blocks) {
-        if (block.type === "text") {
-          texts.push(block.text);
-        } else if (block.type === "tool_result") {
-          attachToolResult(context, block, entry.timestamp);
-        }
-      }
-      if (entry.isMeta || texts.length === 0) {
-        return;
-      }
-      context.steps.push({
-        step_id: 0,
-        ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-        source: "user",
-        message: texts.join("\n\n"),
-        extra: {
-          ...entry.uuid ? { uuid: entry.uuid } : {},
-          ...entry.originKind ? { origin_kind: entry.originKind } : {},
-          ...entry.isCompactSummary ? { is_compact_summary: true } : {}
-        }
-      });
-    };
-    var attachToolResult = (context, block, timestamp) => {
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(block.content);
-      const durationMs = (0, elapsed_ms_1.getElapsedMs)(context.toolCallTimestamps.get(block.toolUseId), timestamp);
-      const extra = {
-        is_error: block.isError,
-        ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {},
-        ...durationMs !== null ? { [tool_result_duration_1.ATIF_EXTRA_DURATION_MS]: durationMs } : {}
-      };
-      const step = context.stepsByToolCallId.get(block.toolUseId);
-      if (step) {
-        step.observation ??= { results: [] };
-        step.observation.results.push({
-          source_call_id: block.toolUseId,
-          content: content2,
-          extra
-        });
-        return;
-      }
-      context.steps.push({
-        step_id: 0,
-        ...timestamp ? { timestamp } : {},
-        source: "system",
-        message: "",
-        observation: {
-          results: [
-            { content: content2, extra: { ...extra, orphan_tool_use_id: block.toolUseId } }
-          ]
-        }
-      });
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-pull-request-link.js
-var require_parse_pull_request_link = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-pull-request-link.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parsePullRequestLink = void 0;
-    var json_guards_1 = require_json_guards();
-    var parsePullRequestLink = (line) => {
-      const number3 = (0, json_guards_1.asNumber)(line["prNumber"]);
-      const url2 = (0, json_guards_1.asNonEmptyString)(line["prUrl"]);
-      if (number3 === null || url2 === null) {
-        return null;
-      }
-      return {
-        number: number3,
-        url: url2,
-        repository: (0, json_guards_1.asNonEmptyString)(line["prRepository"])
-      };
-    };
-    exports.parsePullRequestLink = parsePullRequestLink;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/transcript.types.js
-var require_transcript_types = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/transcript.types.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.IMAGE_PLACEHOLDER = void 0;
-    exports.IMAGE_PLACEHOLDER = "[image omitted]";
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/tool-result-content.js
-var require_tool_result_content = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/tool-result-content.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.flattenToolResultContent = void 0;
-    var json_guards_1 = require_json_guards();
-    var transcript_types_1 = require_transcript_types();
-    var flattenToolResultContent = (content2) => {
-      if (typeof content2 === "string") {
-        return content2;
-      }
-      if (!Array.isArray(content2)) {
-        return content2 === null || content2 === void 0 ? "" : JSON.stringify(content2);
-      }
-      return content2.map(flattenContentItem).join("\n");
-    };
-    exports.flattenToolResultContent = flattenToolResultContent;
-    var flattenContentItem = (item) => {
-      const record4 = (0, json_guards_1.asRecord)(item);
-      switch ((0, json_guards_1.asString)(record4?.["type"])) {
-        case "text":
-          return (0, json_guards_1.asString)(record4?.["text"]) ?? "";
-        case "image":
-          return transcript_types_1.IMAGE_PLACEHOLDER;
-        case "tool_reference":
-          return `[tool_reference: ${(0, json_guards_1.asString)(record4?.["tool_name"]) ?? "unknown"}]`;
-        default:
-          return typeof item === "string" ? item : JSON.stringify(item);
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-message-lines.js
-var require_parse_message_lines = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-message-lines.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseUserLine = exports.parseAssistantLine = void 0;
-    var json_guards_1 = require_json_guards();
-    var tool_result_content_1 = require_tool_result_content();
-    var transcript_types_1 = require_transcript_types();
-    var parseAssistantLine = (line) => {
-      const message = (0, json_guards_1.asRecord)(line["message"]);
-      if (!message) {
-        return null;
-      }
-      return {
-        kind: "assistant",
-        timestamp: (0, json_guards_1.asNonEmptyString)(line["timestamp"]),
-        messageId: (0, json_guards_1.asNonEmptyString)(message["id"]),
-        model: (0, json_guards_1.asNonEmptyString)(message["model"]),
-        stopReason: (0, json_guards_1.asNonEmptyString)(message["stop_reason"]),
-        requestId: (0, json_guards_1.asNonEmptyString)(line["requestId"]),
-        blocks: ((0, json_guards_1.asArray)(message["content"]) ?? []).flatMap(parseAssistantBlock),
-        usage: parseUsage(message["usage"])
-      };
-    };
-    exports.parseAssistantLine = parseAssistantLine;
-    var parseUserLine = (line) => {
-      const message = (0, json_guards_1.asRecord)(line["message"]);
-      if (!message) {
-        return null;
-      }
-      const content2 = message["content"];
-      const blocks = typeof content2 === "string" ? [{ type: "text", text: content2 }] : ((0, json_guards_1.asArray)(content2) ?? []).flatMap(parseUserBlock);
-      return {
-        kind: "user",
-        uuid: (0, json_guards_1.asNonEmptyString)(line["uuid"]),
-        timestamp: (0, json_guards_1.asNonEmptyString)(line["timestamp"]),
-        isMeta: line["isMeta"] === true,
-        isCompactSummary: line["isCompactSummary"] === true,
-        originKind: injectedOriginKind((0, json_guards_1.asRecord)(line["origin"])?.["kind"]),
-        blocks
-      };
-    };
-    exports.parseUserLine = parseUserLine;
-    var injectedOriginKind = (value3) => {
-      const kind2 = (0, json_guards_1.asNonEmptyString)(value3);
-      return kind2 === "human" ? null : kind2;
-    };
-    var parseAssistantBlock = (value3) => {
-      const block = (0, json_guards_1.asRecord)(value3);
-      const type = (0, json_guards_1.asString)(block?.["type"]);
-      if (!block || !type) {
-        return [];
-      }
-      switch (type) {
-        case "text":
-          return [{ type: "text", text: (0, json_guards_1.asString)(block["text"]) ?? "" }];
-        case "thinking":
-          return [
-            { type: "thinking", thinking: (0, json_guards_1.asString)(block["thinking"]) ?? "" }
-          ];
-        case "tool_use": {
-          const id2 = (0, json_guards_1.asNonEmptyString)(block["id"]);
-          if (!id2) {
-            return [];
-          }
-          return [
-            {
-              type: "tool_use",
-              id: id2,
-              name: (0, json_guards_1.asString)(block["name"]) ?? "unknown",
-              input: (0, json_guards_1.asRecord)(block["input"]) ?? {}
-            }
-          ];
-        }
-        default:
-          return [{ type: "other", originalType: type }];
-      }
-    };
-    var parseUserBlock = (value3) => {
-      const block = (0, json_guards_1.asRecord)(value3);
-      const type = (0, json_guards_1.asString)(block?.["type"]);
-      if (!block || !type) {
-        return [];
-      }
-      switch (type) {
-        case "text":
-          return [{ type: "text", text: (0, json_guards_1.asString)(block["text"]) ?? "" }];
-        case "image":
-          return [{ type: "text", text: transcript_types_1.IMAGE_PLACEHOLDER }];
-        case "tool_result": {
-          const toolUseId = (0, json_guards_1.asNonEmptyString)(block["tool_use_id"]);
-          if (!toolUseId) {
-            return [];
-          }
-          return [
-            {
-              type: "tool_result",
-              toolUseId,
-              content: (0, tool_result_content_1.flattenToolResultContent)(block["content"]),
-              isError: block["is_error"] === true
-            }
-          ];
-        }
-        default:
-          return [{ type: "other", originalType: type }];
-      }
-    };
-    var parseUsage = (value3) => {
-      const usage = (0, json_guards_1.asRecord)(value3);
-      if (!usage) {
-        return null;
-      }
-      return {
-        inputTokens: (0, json_guards_1.asNumber)(usage["input_tokens"]) ?? 0,
-        outputTokens: (0, json_guards_1.asNumber)(usage["output_tokens"]) ?? 0,
-        cacheCreationInputTokens: (0, json_guards_1.asNumber)(usage["cache_creation_input_tokens"]) ?? 0,
-        cacheReadInputTokens: (0, json_guards_1.asNumber)(usage["cache_read_input_tokens"]) ?? 0,
-        thinkingTokens: (0, json_guards_1.asNumber)((0, json_guards_1.asRecord)(usage["output_tokens_details"])?.["thinking_tokens"]),
-        serviceTier: (0, json_guards_1.asNonEmptyString)(usage["service_tier"]),
-        cacheCreation: (0, json_guards_1.asRecord)(usage["cache_creation"])
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-transcript.js
-var require_parse_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseTranscript = void 0;
-    var json_guards_1 = require_json_guards();
-    var parse_pull_request_link_1 = require_parse_pull_request_link();
-    var parse_message_lines_1 = require_parse_message_lines();
-    var parseTranscript = (text3) => {
-      const entries = [];
-      const metadata3 = createEmptyMetadata();
-      for (const rawLine of text3.split("\n")) {
-        if (!rawLine.trim()) {
-          continue;
-        }
-        const line = parseJsonLine(rawLine);
-        if (!line) {
-          metadata3.malformedLineCount++;
-          continue;
-        }
-        updateMetadata(metadata3, line);
-        const entry = toEntry(line);
-        if (entry) {
-          entries.push(entry);
-        }
-      }
-      return { entries, metadata: metadata3 };
-    };
-    exports.parseTranscript = parseTranscript;
-    var toEntry = (line) => {
-      switch (line["type"]) {
-        case "assistant":
-          return (0, parse_message_lines_1.parseAssistantLine)(line);
-        case "user":
-          return (0, parse_message_lines_1.parseUserLine)(line);
-        default:
-          return null;
-      }
-    };
-    var updateMetadata = (metadata3, line) => {
-      metadata3.cwd ??= (0, json_guards_1.asNonEmptyString)(line["cwd"]);
-      metadata3.slug ??= (0, json_guards_1.asNonEmptyString)(line["slug"]);
-      metadata3.entrypoint ??= (0, json_guards_1.asNonEmptyString)(line["entrypoint"]);
-      const gitBranch = (0, json_guards_1.asNonEmptyString)(line["gitBranch"]);
-      metadata3.gitBranch = gitBranch ?? metadata3.gitBranch;
-      addUnique(metadata3.gitBranches, gitBranch);
-      addUnique(metadata3.permissionModes, (0, json_guards_1.asNonEmptyString)(line["permissionMode"]));
-      metadata3.version = (0, json_guards_1.asNonEmptyString)(line["version"]) ?? metadata3.version;
-      const timestamp = (0, json_guards_1.asNonEmptyString)(line["timestamp"]);
-      if (timestamp && !Number.isNaN(Date.parse(timestamp))) {
-        if (!metadata3.startedAt || timestamp < metadata3.startedAt) {
-          metadata3.startedAt = timestamp;
-        }
-        if (!metadata3.endedAt || timestamp > metadata3.endedAt) {
-          metadata3.endedAt = timestamp;
-        }
-      }
-      switch (line["type"]) {
-        case "ai-title":
-          metadata3.aiTitle = (0, json_guards_1.asNonEmptyString)(line["aiTitle"]) ?? metadata3.aiTitle;
-          break;
-        case "custom-title":
-          metadata3.customTitle = (0, json_guards_1.asNonEmptyString)(line["customTitle"]) ?? metadata3.customTitle;
-          break;
-        case "summary":
-          metadata3.summaryTitle = (0, json_guards_1.asNonEmptyString)(line["summary"]) ?? metadata3.summaryTitle;
-          break;
-        case "cost-state":
-          metadata3.reportedCostUsd = (0, json_guards_1.asNumber)(line["totalCostUSD"]) ?? metadata3.reportedCostUsd;
-          break;
-        case "pr-link": {
-          const pullRequest = (0, parse_pull_request_link_1.parsePullRequestLink)(line);
-          if (pullRequest && !metadata3.pullRequests.some(({ url: url2 }) => url2 === pullRequest.url)) {
-            metadata3.pullRequests.push(pullRequest);
-          }
-          break;
-        }
-      }
-    };
-    var addUnique = (values, value3) => {
-      if (value3 !== null && !values.includes(value3)) {
-        values.push(value3);
-      }
-    };
-    var parseJsonLine = (rawLine) => {
-      try {
-        const parsed = (0, json_guards_1.asRecord)(JSON.parse(rawLine));
-        return parsed && (0, json_guards_1.asString)(parsed["type"]) !== null ? parsed : null;
-      } catch {
-        return null;
-      }
-    };
-    var createEmptyMetadata = () => ({
-      cwd: null,
-      gitBranch: null,
-      gitBranches: [],
-      entrypoint: null,
-      permissionModes: [],
-      pullRequests: [],
-      version: null,
-      slug: null,
-      startedAt: null,
-      endedAt: null,
-      aiTitle: null,
-      customTitle: null,
-      summaryTitle: null,
-      reportedCostUsd: null,
-      malformedLineCount: 0
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/convert-transcript.js
-var require_convert_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/convert-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertTranscript = void 0;
-    var build_leaf_trajectory_1 = require_build_leaf_trajectory();
-    var token_totals_1 = require_token_totals();
-    var build_steps_1 = require_build_steps();
-    var parse_transcript_1 = require_parse_transcript();
-    var CLAUDE_CODE_AGENT_NAME = "claude-code";
-    var convertTranscript = ({ text: text3, sessionId, trajectoryId, extra }) => {
-      const { entries, metadata: metadata3 } = (0, parse_transcript_1.parseTranscript)(text3);
-      const steps = (0, build_steps_1.buildSteps)(entries);
-      const totals = (0, token_totals_1.sumStepTokens)(steps);
-      const trajectory = (0, build_leaf_trajectory_1.buildLeafTrajectory)({
-        sessionId,
-        trajectoryId,
-        agentName: CLAUDE_CODE_AGENT_NAME,
-        agentVersion: metadata3.version ?? "unknown",
-        steps,
-        totals,
-        extra: {
-          ...extra,
-          ...metadata3.malformedLineCount > 0 ? { malformed_line_count: metadata3.malformedLineCount } : {}
-        }
-      });
-      return { trajectory, metadata: metadata3, totals };
-    };
-    exports.convertTranscript = convertTranscript;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-subagent-meta.js
-var require_parse_subagent_meta = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/parse-subagent-meta.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseSubagentMeta = void 0;
-    var json_guards_1 = require_json_guards();
-    var parseSubagentMeta = (text3) => {
-      let record4 = null;
-      try {
-        record4 = text3 ? (0, json_guards_1.asRecord)(JSON.parse(text3)) : null;
-      } catch {
-        record4 = null;
-      }
-      return {
-        agentType: (0, json_guards_1.asNonEmptyString)(record4?.["agentType"]),
-        description: (0, json_guards_1.asNonEmptyString)(record4?.["description"]),
-        toolUseId: (0, json_guards_1.asNonEmptyString)(record4?.["toolUseId"]),
-        spawnDepth: (0, json_guards_1.asNumber)(record4?.["spawnDepth"])
-      };
-    };
-    exports.parseSubagentMeta = parseSubagentMeta;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/convert-session.js
-var require_convert_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/convert-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertClaudeCodeSession = void 0;
-    var activity_stats_1 = require_activity_stats();
-    var link_subagent_1 = require_link_subagent();
-    var token_totals_1 = require_token_totals();
-    var convert_transcript_1 = require_convert_transcript();
-    var parse_subagent_meta_1 = require_parse_subagent_meta();
-    var convertClaudeCodeSession = (transcripts, converterVersion) => {
-      const { sessionId } = transcripts;
-      const main = (0, convert_transcript_1.convertTranscript)({
-        text: transcripts.mainText,
-        sessionId,
-        trajectoryId: null,
-        extra: {}
-      });
-      const subagents = transcripts.subagents.map((subagent) => convertSubagent(sessionId, subagent));
-      const subagentTrajectories = subagents.map(({ converted }) => converted.trajectory);
-      const allTrajectories = [main.trajectory, ...subagentTrajectories];
-      for (const { trajectoryId, meta: meta2 } of subagents) {
-        if (meta2.toolUseId) {
-          (0, link_subagent_1.linkSubagentToToolCall)(allTrajectories, meta2.toolUseId, {
-            trajectory_id: trajectoryId,
-            session_id: sessionId,
-            extra: { agent_type: meta2.agentType, description: meta2.description }
-          });
-        }
-      }
-      const all2 = [main, ...subagents.map(({ converted }) => converted)];
-      const totals = all2.map((c) => c.totals).reduce(token_totals_1.addTokenTotals);
-      const metadata3 = main.metadata;
-      const title = metadata3.customTitle ?? metadata3.aiTitle ?? metadata3.summaryTitle;
-      const root = {
-        ...main.trajectory,
-        notes: `Converted from Claude Code transcripts by meticulous-agent-traces ${converterVersion}. final_metrics totals include every embedded subagent trajectory; total_steps counts root steps only.`,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          total_steps: main.trajectory.steps.length,
-          extra: {
-            includes_subagent_trajectories: true,
-            total_cache_creation_tokens: totals.cacheCreationTokens,
-            total_steps_including_subagents: allTrajectories.reduce((sum3, trajectory) => sum3 + trajectory.steps.length, 0),
-            ...metadata3.reportedCostUsd !== null ? { claude_code_reported_cost_usd: metadata3.reportedCostUsd } : {}
-          }
-        },
-        extra: {
-          ...main.trajectory.extra,
-          cwd: metadata3.cwd,
-          gitBranch: metadata3.gitBranch,
-          title,
-          slug: metadata3.slug
-        },
-        ...subagentTrajectories.length > 0 ? { subagent_trajectories: subagentTrajectories } : {}
-      };
-      return {
-        trajectory: root,
-        stats: {
-          cwd: metadata3.cwd,
-          gitBranch: metadata3.gitBranch,
-          gitBranches: metadata3.gitBranches,
-          pullRequests: metadata3.pullRequests,
-          agentVersion: metadata3.version,
-          entrypoint: metadata3.entrypoint,
-          permissionModes: metadata3.permissionModes,
-          title,
-          models: (0, token_totals_1.countModels)(allTrajectories).map(([model]) => model),
-          ...getTimeRange(all2.map((c) => c.metadata)),
-          stepCount: main.trajectory.steps.length,
-          subagentCount: subagents.length,
-          totals,
-          reportedCostUsd: metadata3.reportedCostUsd,
-          activity: (0, activity_stats_1.computeActivityStats)(root, allTrajectories)
-        }
-      };
-    };
-    exports.convertClaudeCodeSession = convertClaudeCodeSession;
-    var convertSubagent = (sessionId, subagent) => {
-      const meta2 = (0, parse_subagent_meta_1.parseSubagentMeta)(subagent.metaText);
-      const trajectoryId = `agent-${subagent.agentId}`;
-      const converted = (0, convert_transcript_1.convertTranscript)({
-        text: subagent.text,
-        sessionId,
-        trajectoryId,
-        extra: {
-          agent_id: subagent.agentId,
-          agent_type: meta2.agentType,
-          description: meta2.description,
-          parent_tool_use_id: meta2.toolUseId,
-          spawn_depth: meta2.spawnDepth
-        }
-      });
-      return { converted, meta: meta2, trajectoryId };
-    };
-    var getTimeRange = (metadatas) => {
-      const starts = metadatas.flatMap((m) => m.startedAt ? [m.startedAt] : []);
-      const ends = metadatas.flatMap((m) => m.endedAt ? [m.endedAt] : []);
-      return {
-        startedAt: starts.sort()[0] ?? null,
-        endedAt: ends.sort().at(-1) ?? null
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/build-claude-code-payload.js
-var require_build_claude_code_payload = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/build-claude-code-payload.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildClaudeCodePayload = void 0;
-    var convert_session_1 = require_convert_session();
-    var buildClaudeCodePayload = ({ sessionId, projectDirName, main, subagents }, converterVersion) => {
-      const { trajectory, stats } = (0, convert_session_1.convertClaudeCodeSession)({
-        sessionId,
-        mainText: main.content,
-        subagents: subagents.map(({ agentId, jsonl, meta: meta2 }) => ({
-          agentId,
-          text: jsonl.content,
-          metaText: meta2?.content ?? null
-        }))
-      }, converterVersion);
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent: "claude-code",
-          sessionId,
-          projectDirName,
-          files: [
-            main,
-            ...subagents.flatMap(({ jsonl, meta: meta2 }) => meta2 ? [jsonl, meta2] : [jsonl])
-          ]
-        },
-        trajectory,
-        stats
-      };
-    };
-    exports.buildClaudeCodePayload = buildClaudeCodePayload;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/rewrite-raw-file.js
-var require_rewrite_raw_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/rewrite-raw-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.keepOnly = exports.forEachObject = exports.rewriteJsonFile = exports.rewriteJsonLinesFile = void 0;
-    var rewriteJsonLinesFile = (file, rewrite) => {
-      let changed = false;
-      const lines = file.content.split("\n").map((line) => {
-        const parsed = parseJson(line);
-        if (parsed === void 0 || !rewrite(parsed)) {
-          return line;
-        }
-        changed = true;
-        return JSON.stringify(parsed);
-      });
-      return changed ? withContent(file, lines.join("\n")) : file;
-    };
-    exports.rewriteJsonLinesFile = rewriteJsonLinesFile;
-    var rewriteJsonFile = (file, rewrite, format = (value3) => JSON.stringify(value3)) => {
-      const parsed = parseJson(file.content);
-      if (parsed === void 0 || !rewrite(parsed)) {
-        return file;
-      }
-      return withContent(file, format(parsed));
-    };
-    exports.rewriteJsonFile = rewriteJsonFile;
-    var forEachObject = (value3, visit3) => {
-      if (Array.isArray(value3)) {
-        value3.forEach((item) => (0, exports.forEachObject)(item, visit3));
-        return;
-      }
-      if (typeof value3 !== "object" || value3 === null) {
-        return;
-      }
-      const record4 = value3;
-      visit3(record4);
-      Object.values(record4).forEach((child) => (0, exports.forEachObject)(child, visit3));
-    };
-    exports.forEachObject = forEachObject;
-    var keepOnly = (record4, kept, extra) => {
-      for (const key of Object.keys(record4)) {
-        if (!kept.has(key)) {
-          delete record4[key];
-        }
-      }
-      Object.assign(record4, extra);
-    };
-    exports.keepOnly = keepOnly;
-    var parseJson = (text3) => {
-      if (text3.trim() === "") {
-        return void 0;
-      }
-      try {
-        return JSON.parse(text3);
-      } catch {
-        return void 0;
-      }
-    };
-    var withContent = (file, content2) => ({
-      ...file,
-      content: content2,
-      sizeBytes: Buffer.byteLength(content2, "utf8")
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/tool-output-filter.js
-var require_tool_output_filter = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/tool-output-filter.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.matchesAny = exports.createToolOutputFilter = exports.EXCLUDED_TOOL_OUTPUT = void 0;
-    exports.EXCLUDED_TOOL_OUTPUT = "[OMITTED: tool output excluded by excludeToolOutputRegex]";
-    var createToolOutputFilter = (regexes, excludedCallIds) => ({
-      isExcluded: ({ names: names3 = [], callId }) => !!callId && excludedCallIds.has(callId) || names3.some((name10) => !!name10 && (0, exports.matchesAny)(regexes, name10))
-    });
-    exports.createToolOutputFilter = createToolOutputFilter;
-    var matchesAny = (regexes, name10) => regexes.some((regex) => regex.test(name10));
-    exports.matchesAny = matchesAny;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/strip-claude-code-tool-outputs.js
-var require_strip_claude_code_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/claude-code/strip-claude-code-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripClaudeCodeToolOutputs = void 0;
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var json_guards_1 = require_json_guards();
-    var KEPT_RESULT_KEYS = /* @__PURE__ */ new Set(["type", "tool_use_id", "is_error"]);
-    var LINE_OUTPUT_KEYS = ["toolUseResult", "mcpMeta"];
-    var AGENT_PROGRESS = "agent_progress";
-    var stripClaudeCodeToolOutputs = (files, filter3) => {
-      const namesById = collectToolNames(files);
-      const isExcluded = (id2) => !!id2 && filter3.isExcluded({ callId: id2, names: [namesById.get(id2)] });
-      return files.map((file) => isJsonLines(file) ? (0, rewrite_raw_file_1.rewriteJsonLinesFile)(file, (line) => stripLine(line, isExcluded)) : file);
-    };
-    exports.stripClaudeCodeToolOutputs = stripClaudeCodeToolOutputs;
-    var stripLine = (line, isExcluded) => {
-      const record4 = (0, json_guards_1.asRecord)(line);
-      if (!record4) {
-        return false;
-      }
-      let changed = stripProgress(record4, isExcluded);
-      (0, rewrite_raw_file_1.forEachObject)(record4, (object3) => {
-        const type = (0, json_guards_1.asString)(object3["type"]);
-        if (type?.endsWith("tool_result") && isExcluded((0, json_guards_1.asNonEmptyString)(object3["tool_use_id"]))) {
-          (0, rewrite_raw_file_1.keepOnly)(object3, KEPT_RESULT_KEYS, { content: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT });
-          changed = true;
-        }
-      });
-      if (changed) {
-        for (const key of LINE_OUTPUT_KEYS) {
-          if (key in record4) {
-            record4[key] = tool_output_filter_1.EXCLUDED_TOOL_OUTPUT;
-          }
-        }
-      }
-      return changed;
-    };
-    var stripProgress = (record4, isExcluded) => {
-      const data = (0, json_guards_1.asRecord)(record4["data"]);
-      const dataType = (0, json_guards_1.asString)(data?.["type"]);
-      if (record4["type"] !== "progress" || !data || dataType === AGENT_PROGRESS || !(isExcluded((0, json_guards_1.asNonEmptyString)(record4["parentToolUseID"])) || isExcluded((0, json_guards_1.asNonEmptyString)(record4["toolUseID"])))) {
-        return false;
-      }
-      record4["data"] = { type: dataType, output: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT };
-      return true;
-    };
-    var collectToolNames = (files) => {
-      const names3 = /* @__PURE__ */ new Map();
-      for (const file of files.filter(isJsonLines)) {
-        for (const line of file.content.split("\n")) {
-          if (!line.includes("tool_use")) {
-            continue;
-          }
-          try {
-            (0, rewrite_raw_file_1.forEachObject)(JSON.parse(line), (object3) => {
-              const id2 = (0, json_guards_1.asNonEmptyString)(object3["id"]);
-              const name10 = (0, json_guards_1.asNonEmptyString)(object3["name"]);
-              if (id2 && name10 && (0, json_guards_1.asString)(object3["type"])?.endsWith("tool_use")) {
-                names3.set(id2, name10);
-              }
-            });
-          } catch {
-          }
-        }
-      }
-      return names3;
-    };
-    var isJsonLines = (file) => file.relativePath.endsWith(".jsonl");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/find-git-dirs.js
-var require_find_git_dirs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/find-git-dirs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readTextOrNull = exports.findGitDirs = void 0;
-    var fs_1 = __require("fs");
-    var path_1 = __require("path");
-    var MAX_PARENT_DIRS = 64;
-    var findGitDirs = (startDir) => {
-      let dir = (0, path_1.resolve)(startDir);
-      for (let depth = 0; depth < MAX_PARENT_DIRS; depth++) {
-        const dotGit = (0, path_1.join)(dir, ".git");
-        const gitDir = resolveDotGit(dotGit);
-        if (gitDir) {
-          return { gitDir, commonDir: readCommonDir(gitDir) };
-        }
-        const parent = (0, path_1.dirname)(dir);
-        if (parent === dir) {
-          return null;
-        }
-        dir = parent;
-      }
-      return null;
-    };
-    exports.findGitDirs = findGitDirs;
-    var resolveDotGit = (dotGit) => {
-      try {
-        const stats = (0, fs_1.statSync)(dotGit);
-        if (stats.isDirectory()) {
-          return dotGit;
-        }
-        if (!stats.isFile()) {
-          return null;
-        }
-      } catch {
-        return null;
-      }
-      const match = /^gitdir:\s*(.+)$/m.exec((0, exports.readTextOrNull)(dotGit) ?? "");
-      const target = match?.[1]?.trim();
-      if (!target) {
-        return null;
-      }
-      return (0, path_1.isAbsolute)(target) ? target : (0, path_1.resolve)((0, path_1.dirname)(dotGit), target);
-    };
-    var readCommonDir = (gitDir) => {
-      const commonDir = (0, exports.readTextOrNull)((0, path_1.join)(gitDir, "commondir"))?.trim();
-      if (!commonDir) {
-        return gitDir;
-      }
-      return (0, path_1.isAbsolute)(commonDir) ? commonDir : (0, path_1.resolve)(gitDir, commonDir);
-    };
-    var readTextOrNull = (path) => {
-      try {
-        return (0, fs_1.readFileSync)(path, "utf8");
-      } catch {
-        return null;
-      }
-    };
-    exports.readTextOrNull = readTextOrNull;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/read-git-branch.js
-var require_read_git_branch = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/read-git-branch.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readGitBranch = void 0;
-    var path_1 = __require("path");
-    var find_git_dirs_1 = require_find_git_dirs();
-    var readGitBranch = (cwd) => {
-      const gitDirs = cwd ? (0, find_git_dirs_1.findGitDirs)(cwd) : null;
-      const head = gitDirs ? (0, find_git_dirs_1.readTextOrNull)((0, path_1.join)(gitDirs.gitDir, "HEAD")) : null;
-      return /^ref: refs\/heads\/(.+)$/m.exec(head ?? "")?.[1]?.trim() || null;
-    };
-    exports.readGitBranch = readGitBranch;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/usage-to-metrics.js
-var require_usage_to_metrics2 = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/usage-to-metrics.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.usageToMetrics = void 0;
-    var usageToMetrics = (usage, responseId) => ({
-      prompt_tokens: usage.inputTokens,
-      completion_tokens: usage.outputTokens,
-      cached_tokens: usage.cachedInputTokens,
-      extra: {
-        cache_creation_input_tokens: usage.cacheWriteInputTokens,
-        reasoning_output_tokens: usage.reasoningOutputTokens,
-        total_tokens: usage.totalTokens,
-        ...responseId ? { response_id: responseId } : {}
-      }
-    });
-    exports.usageToMetrics = usageToMetrics;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/codex-step-accumulator.js
-var require_codex_step_accumulator = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/codex-step-accumulator.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.finalizeStep = exports.addUsage = exports.addModelOutput = exports.createStepAccumulator = void 0;
-    var usage_to_metrics_1 = require_usage_to_metrics2();
-    var createStepAccumulator = (position, model, effort) => ({
-      step: {
-        step_id: 0,
-        ...position.timestamp ? { timestamp: position.timestamp } : {},
-        source: "agent",
-        ...model ? { model_name: model } : {},
-        ...effort ? { reasoning_effort: effort } : {},
-        message: "",
-        ...position.copied ? { is_copied_context: true } : {},
-        ...position.reverted ? { extra: { reverted: true } } : {}
-      },
-      texts: [],
-      reasoning: [],
-      encryptedReasoning: false,
-      toolCalls: [],
-      messageIds: [],
-      phases: [],
-      sawToolOutput: false,
-      metered: false
-    });
-    exports.createStepAccumulator = createStepAccumulator;
-    var addModelOutput = (accumulator, entry) => {
-      switch (entry.kind) {
-        case "assistant":
-          accumulator.texts.push(entry.text);
-          addUnique(accumulator.messageIds, entry.messageId);
-          addUnique(accumulator.phases, entry.phase);
-          break;
-        case "reasoning":
-          accumulator.reasoning.push(entry.summary, entry.content);
-          accumulator.encryptedReasoning ||= entry.encrypted;
-          break;
-        case "tool-call":
-          accumulator.toolCalls.push(entry.call);
-          break;
-      }
-    };
-    exports.addModelOutput = addModelOutput;
-    var addUsage = (accumulator, usage, responseId) => {
-      accumulator.step.metrics = (0, usage_to_metrics_1.usageToMetrics)(usage, responseId);
-      accumulator.metered = true;
-    };
-    exports.addUsage = addUsage;
-    var finalizeStep = (accumulator) => {
-      const { step } = accumulator;
-      step.message = joinNonEmpty(accumulator.texts);
-      const reasoning = joinNonEmpty(accumulator.reasoning);
-      if (reasoning) {
-        step.reasoning_content = reasoning;
-      }
-      if (accumulator.toolCalls.length > 0) {
-        step.tool_calls = accumulator.toolCalls;
-      }
-      if (!step.is_copied_context) {
-        step.llm_call_count = 1;
-      }
-      const isUsageOnly = accumulator.texts.length === 0 && accumulator.reasoning.length === 0 && accumulator.toolCalls.length === 0;
-      const extra = {
-        ...step.extra,
-        ...accumulator.messageIds.length > 0 ? { message_ids: accumulator.messageIds } : {},
-        ...accumulator.phases.length > 0 ? { phases: accumulator.phases } : {},
-        ...accumulator.encryptedReasoning ? { encrypted_reasoning: true } : {},
-        ...isUsageOnly ? { usage_only: true } : {}
-      };
-      if (Object.keys(extra).length > 0) {
-        step.extra = extra;
-      }
-    };
-    exports.finalizeStep = finalizeStep;
-    var addUnique = (values, value3) => {
-      if (value3 !== null && !values.includes(value3)) {
-        values.push(value3);
-      }
-    };
-    var joinNonEmpty = (parts) => parts.filter((part) => part.length > 0).join("\n\n");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/detect-tool-error.js
-var require_detect_tool_error = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/detect-tool-error.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.outputLooksFailed = void 0;
-    var json_guards_1 = require_json_guards();
-    var HEADER_CHARS = 512;
-    var EXIT_CODE_PATTERNS = [
-      /^Process exited with code (-?\d+)$/m,
-      /^Exit code: (-?\d+)$/m
-    ];
-    var outputLooksFailed = (content2) => {
-      const header = content2.slice(0, HEADER_CHARS);
-      for (const pattern of EXIT_CODE_PATTERNS) {
-        const code = pattern.exec(header)?.[1];
-        if (code !== void 0) {
-          return Number(code) !== 0;
-        }
-      }
-      return legacyShellExitCode(content2) !== 0;
-    };
-    exports.outputLooksFailed = outputLooksFailed;
-    var legacyShellExitCode = (content2) => {
-      if (!content2.startsWith("{")) {
-        return 0;
-      }
-      try {
-        const parsed = (0, json_guards_1.asRecord)(JSON.parse(content2));
-        return (0, json_guards_1.asNumber)((0, json_guards_1.asRecord)(parsed?.["metadata"])?.["exit_code"]) ?? 0;
-      } catch {
-        return 0;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/build-codex-steps.js
-var require_build_codex_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/build-codex-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildCodexSteps = void 0;
-    var tool_result_duration_1 = require_tool_result_duration();
-    var assert_never_1 = require_assert_never();
-    var elapsed_ms_1 = require_elapsed_ms();
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var codex_step_accumulator_1 = require_codex_step_accumulator();
-    var detect_tool_error_1 = require_detect_tool_error();
-    var buildCodexSteps = (entries, events) => {
-      const context = {
-        steps: [],
-        open: null,
-        stepsByCallId: /* @__PURE__ */ new Map(),
-        callTimestamps: /* @__PURE__ */ new Map(),
-        events,
-        model: null,
-        effort: null
-      };
-      for (const entry of entries) {
-        addEntry(context, entry);
-      }
-      closeStep(context);
-      context.steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return context.steps;
-    };
-    exports.buildCodexSteps = buildCodexSteps;
-    var addEntry = (context, entry) => {
-      switch (entry.kind) {
-        case "turn-context":
-          closeStep(context);
-          context.model = entry.model ?? context.model;
-          context.effort = entry.effort ?? context.effort;
-          break;
-        case "turn-boundary":
-          closeStep(context);
-          break;
-        case "user":
-        case "compaction":
-          closeStep(context);
-          context.steps.push(toUserStep(entry));
-          break;
-        case "assistant":
-        case "reasoning":
-        case "tool-call": {
-          const accumulator = openStep(context, entry);
-          (0, codex_step_accumulator_1.addModelOutput)(accumulator, entry);
-          if (entry.kind === "tool-call") {
-            context.stepsByCallId.set(entry.call.tool_call_id, accumulator.step);
-            if (entry.timestamp) {
-              context.callTimestamps.set(entry.call.tool_call_id, entry.timestamp);
-            }
-          }
-          break;
-        }
-        case "tool-output":
-          attachToolOutput(context, entry);
-          break;
-        case "usage":
-          if (!entry.copied) {
-            const accumulator = context.open && !context.open.metered ? context.open : openStep(context, entry, { fresh: true });
-            (0, codex_step_accumulator_1.addUsage)(accumulator, entry.usage, entry.responseId);
-            closeStep(context);
-          }
-          break;
-        default:
-          (0, assert_never_1.assertNever)(entry);
-      }
-    };
-    var openStep = (context, entry, { fresh } = { fresh: false }) => {
-      if (context.open && (fresh || context.open.sawToolOutput)) {
-        closeStep(context);
-      }
-      if (!context.open) {
-        context.open = (0, codex_step_accumulator_1.createStepAccumulator)(entry, context.model, context.effort);
-        context.steps.push(context.open.step);
-      }
-      return context.open;
-    };
-    var closeStep = (context) => {
-      if (context.open) {
-        (0, codex_step_accumulator_1.finalizeStep)(context.open);
-        context.open = null;
-      }
-    };
-    var toUserStep = (entry) => {
-      const extra = {
-        ...entry.kind === "user" && entry.originKind ? { origin_kind: entry.originKind } : {},
-        ...entry.kind === "compaction" ? { is_compact_summary: true } : {},
-        ...entry.reverted ? { reverted: true } : {}
-      };
-      return {
-        step_id: 0,
-        ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-        source: "user",
-        message: entry.kind === "user" ? entry.text : entry.summary,
-        ...entry.copied ? { is_copied_context: true } : {},
-        ...Object.keys(extra).length > 0 ? { extra } : {}
-      };
-    };
-    var attachToolOutput = (context, entry) => {
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(entry.content);
-      const durationMs = context.events.durationMsByCallId.get(entry.callId) ?? (0, elapsed_ms_1.getElapsedMs)(context.callTimestamps.get(entry.callId), entry.timestamp);
-      const extra = {
-        is_error: context.events.failedCallIds.has(entry.callId) || (0, detect_tool_error_1.outputLooksFailed)(entry.content),
-        ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {},
-        ...durationMs !== null ? { [tool_result_duration_1.ATIF_EXTRA_DURATION_MS]: durationMs } : {}
-      };
-      const step = context.stepsByCallId.get(entry.callId);
-      if (step) {
-        step.observation ??= { results: [] };
-        step.observation.results.push({
-          source_call_id: entry.callId,
-          content: content2,
-          extra
-        });
-        if (context.open?.step === step) {
-          context.open.sawToolOutput = true;
-        }
-        return;
-      }
-      context.steps.push({
-        step_id: 0,
-        ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-        source: "system",
-        message: "",
-        observation: {
-          results: [
-            { content: content2, extra: { ...extra, orphan_tool_call_id: entry.callId } }
-          ]
-        }
-      });
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-token-usage.js
-var require_parse_token_usage = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-token-usage.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.isZeroUsage = exports.parseTokenUsage = void 0;
-    var json_guards_1 = require_json_guards();
-    var parseTokenUsage = (value3) => {
-      const usage = (0, json_guards_1.asRecord)(value3);
-      const inputTokens = (0, json_guards_1.asNumber)(usage?.["input_tokens"]);
-      const outputTokens = (0, json_guards_1.asNumber)(usage?.["output_tokens"]);
-      if (!usage || inputTokens === null || outputTokens === null) {
-        return null;
-      }
-      return {
-        inputTokens,
-        cachedInputTokens: (0, json_guards_1.asNumber)(usage["cached_input_tokens"]) ?? 0,
-        cacheWriteInputTokens: (0, json_guards_1.asNumber)(usage["cache_write_input_tokens"]) ?? 0,
-        outputTokens,
-        reasoningOutputTokens: (0, json_guards_1.asNumber)(usage["reasoning_output_tokens"]) ?? 0,
-        totalTokens: (0, json_guards_1.asNumber)(usage["total_tokens"]) ?? inputTokens + outputTokens
-      };
-    };
-    exports.parseTokenUsage = parseTokenUsage;
-    var isZeroUsage = (usage) => usage.inputTokens === 0 && usage.outputTokens === 0;
-    exports.isZeroUsage = isZeroUsage;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-event-msg.js
-var require_parse_event_msg = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-event-msg.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.recordSpawnFromOutput = exports.parseEventMsg = exports.createEventMsgState = void 0;
-    var json_guards_1 = require_json_guards();
-    var parse_token_usage_1 = require_parse_token_usage();
-    var FAILED_STATUSES = /* @__PURE__ */ new Set(["failed", "declined", "error"]);
-    var createEventMsgState = () => ({
-      usageRecordPending: false,
-      lastTokenCountTotal: null,
-      failedCallIds: /* @__PURE__ */ new Set(),
-      durationMsByCallId: /* @__PURE__ */ new Map(),
-      spawnCallIds: /* @__PURE__ */ new Map(),
-      spawnAgentCallIds: /* @__PURE__ */ new Set()
-    });
-    exports.createEventMsgState = createEventMsgState;
-    var parseEventMsg = (payload, state) => {
-      switch (payload["type"]) {
-        case "token_count":
-          return parseTokenCount(payload, state);
-        case "task_started":
-        case "task_complete":
-        case "turn_aborted":
-          return [{ kind: "turn-boundary" }];
-        case "item_completed":
-          recordCompletedItem((0, json_guards_1.asRecord)(payload["item"]), state);
-          return [];
-        case "collab_agent_spawn_end":
-          recordSpawn(state, payload["new_thread_id"], payload["call_id"]);
-          return [];
-        case "exec_command_end":
-          if (((0, json_guards_1.asNumber)(payload["exit_code"]) ?? 0) !== 0) {
-            recordFailure(state, payload["call_id"]);
-          }
-          recordDuration(state, payload["call_id"], payload["duration"]);
-          return [];
-        case "patch_apply_end":
-          if (payload["success"] === false) {
-            recordFailure(state, payload["call_id"]);
-          }
-          return [];
-        default:
-          return [];
-      }
-    };
-    exports.parseEventMsg = parseEventMsg;
-    var recordSpawnFromOutput = (body, state) => {
-      if (body.kind === "tool-call" && body.call.function_name === "spawn_agent") {
-        state.spawnAgentCallIds.add(body.call.tool_call_id);
-      }
-      if (body.kind !== "tool-output" || !state.spawnAgentCallIds.has(body.callId)) {
-        return;
-      }
-      const agentId = /"agent_id"\s*:\s*"([^"]+)"/.exec(body.content)?.[1];
-      if (agentId && !state.spawnCallIds.has(agentId)) {
-        state.spawnCallIds.set(agentId, body.callId);
-      }
-    };
-    exports.recordSpawnFromOutput = recordSpawnFromOutput;
-    var parseTokenCount = (payload, state) => {
-      const info = (0, json_guards_1.asRecord)(payload["info"]);
-      const total = (0, parse_token_usage_1.parseTokenUsage)(info?.["total_token_usage"]);
-      if (!info || !total) {
-        return [];
-      }
-      const totalKey = JSON.stringify(total);
-      const isRepeat = totalKey === state.lastTokenCountTotal;
-      const supersededByRecord = state.usageRecordPending;
-      state.lastTokenCountTotal = totalKey;
-      state.usageRecordPending = false;
-      const last = (0, parse_token_usage_1.parseTokenUsage)(info["last_token_usage"]);
-      if (isRepeat || supersededByRecord || !last || (0, parse_token_usage_1.isZeroUsage)(last)) {
-        return [];
-      }
-      return [{ kind: "usage", usage: last, responseId: null }];
-    };
-    var recordCompletedItem = (item, state) => {
-      const callId = (0, json_guards_1.asNonEmptyString)(item?.["id"]);
-      if (!item || !callId) {
-        return;
-      }
-      const status3 = (0, json_guards_1.asNonEmptyString)(item["status"]);
-      const exitCode = (0, json_guards_1.asNumber)(item["exit_code"]);
-      if (status3 !== null && FAILED_STATUSES.has(status3) || exitCode !== null && exitCode !== 0 || item["success"] === false) {
-        state.failedCallIds.add(callId);
-      }
-      if (item["type"] === "CollabAgentToolCall" && item["tool"] === "spawn_agent") {
-        for (const threadId of (0, json_guards_1.asArray)(item["receiver_thread_ids"]) ?? []) {
-          recordSpawn(state, threadId, callId);
-        }
-      }
-    };
-    var recordSpawn = (state, threadId, callId) => {
-      const thread = (0, json_guards_1.asNonEmptyString)(threadId);
-      const call = (0, json_guards_1.asNonEmptyString)(callId);
-      if (thread && call) {
-        state.spawnCallIds.set(thread, call);
-      }
-    };
-    var recordFailure = (state, callId) => {
-      const call = (0, json_guards_1.asNonEmptyString)(callId);
-      if (call) {
-        state.failedCallIds.add(call);
-      }
-    };
-    var recordDuration = (state, callId, duration) => {
-      const call = (0, json_guards_1.asNonEmptyString)(callId);
-      const record4 = (0, json_guards_1.asRecord)(duration);
-      const secs = (0, json_guards_1.asNumber)(record4?.["secs"]);
-      if (!call || secs === null || secs < 0) {
-        return;
-      }
-      const nanos = (0, json_guards_1.asNumber)(record4?.["nanos"]) ?? 0;
-      state.durationMsByCallId.set(call, Math.round(secs * 1e3 + nanos / 1e6));
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/classify-user-message.js
-var require_classify_user_message = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/classify-user-message.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.classifyUserMessage = void 0;
-    var json_guards_1 = require_json_guards();
-    var KEPT_KINDS = /* @__PURE__ */ new Set([
-      "multi_agent.subagent_notification",
-      "multi_agent.inter_agent_message",
-      "multi_agent.inter_agent_completion_message",
-      "shell.user_command"
-    ]);
-    var KEPT_TAGS = [
-      "subagent_notification",
-      "user_shell_command",
-      "turn_aborted"
-    ];
-    var CONTEXT_PREFIXES = [
-      "<environment_context>",
-      "<user_instructions>",
-      "# AGENTS.md instructions",
-      "<skill>",
-      "<codex_internal_context",
-      "<goal_context>",
-      "<agent_message_board_notification>",
-      "<permissions instructions>"
-    ];
-    var classifyUserMessage = (text3, contentItemKinds) => {
-      const kinds = ((0, json_guards_1.asArray)(contentItemKinds) ?? []).flatMap((kind2) => {
-        const value3 = (0, json_guards_1.asString)(kind2);
-        return value3 ? [value3] : [];
-      });
-      if (kinds.length > 0) {
-        if (kinds.some((kind2) => kind2.startsWith("user."))) {
-          return { kind: "prompt" };
-        }
-        const kept = kinds.find((kind2) => KEPT_KINDS.has(kind2));
-        return kept ? { kind: "injected", originKind: kept } : { kind: "context" };
-      }
-      const trimmed = text3.trimStart();
-      const tag = KEPT_TAGS.find((name10) => trimmed.startsWith(`<${name10}>`));
-      if (tag) {
-        return { kind: "injected", originKind: tag };
-      }
-      return CONTEXT_PREFIXES.some((prefix) => trimmed.startsWith(prefix)) ? { kind: "context" } : { kind: "prompt" };
-    };
-    exports.classifyUserMessage = classifyUserMessage;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/content-to-text.js
-var require_content_to_text = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/content-to-text.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.contentToText = exports.IMAGE_PLACEHOLDER = void 0;
-    var json_guards_1 = require_json_guards();
-    exports.IMAGE_PLACEHOLDER = "[image omitted]";
-    var AUDIO_PLACEHOLDER = "[audio omitted]";
-    var contentToText = (content2) => {
-      const text3 = (0, json_guards_1.asString)(content2);
-      if (text3 !== null) {
-        return text3;
-      }
-      return ((0, json_guards_1.asArray)(content2) ?? []).flatMap((item) => {
-        const record4 = (0, json_guards_1.asRecord)(item);
-        switch (record4?.["type"]) {
-          case "input_text":
-          case "output_text":
-          case "text":
-          case "reasoning_text":
-          case "summary_text":
-            return [(0, json_guards_1.asString)(record4["text"]) ?? ""];
-          case "input_image":
-          case "image":
-            return [exports.IMAGE_PLACEHOLDER];
-          case "input_audio":
-            return [AUDIO_PLACEHOLDER];
-          default:
-            return [];
-        }
-      }).join("\n");
-    };
-    exports.contentToText = contentToText;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-response-item.js
-var require_parse_response_item = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-response-item.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseResponseItem = void 0;
-    var json_guards_1 = require_json_guards();
-    var classify_user_message_1 = require_classify_user_message();
-    var content_to_text_1 = require_content_to_text();
-    var parseResponseItem = (item, syntheticId) => {
-      switch (item["type"]) {
-        case "message":
-          return parseMessage(item);
-        case "reasoning":
-          return [
-            {
-              kind: "reasoning",
-              summary: (0, content_to_text_1.contentToText)(item["summary"]),
-              content: (0, content_to_text_1.contentToText)(item["content"]),
-              encrypted: (0, json_guards_1.asNonEmptyString)(item["encrypted_content"]) !== null
-            }
-          ];
-        case "function_call":
-          return toolCall(item, (0, json_guards_1.asString)(item["call_id"]), {
-            arguments: parseArguments(item["arguments"]),
-            extra: withDefined({ namespace: (0, json_guards_1.asNonEmptyString)(item["namespace"]) })
-          });
-        case "custom_tool_call":
-          return toolCall(item, (0, json_guards_1.asString)(item["call_id"]), {
-            arguments: { input: (0, json_guards_1.asString)(item["input"]) ?? "" },
-            extra: withDefined({ namespace: (0, json_guards_1.asNonEmptyString)(item["namespace"]) })
-          });
-        case "local_shell_call":
-          return toolCall(item, (0, json_guards_1.asString)(item["call_id"]) ?? (0, json_guards_1.asString)(item["id"]), {
-            name: "local_shell",
-            arguments: (0, json_guards_1.asRecord)(item["action"]) ?? {}
-          });
-        case "tool_search_call":
-          return toolCall(item, (0, json_guards_1.asString)(item["call_id"]) ?? syntheticId(), {
-            name: "tool_search",
-            arguments: (0, json_guards_1.asRecord)(item["arguments"]) ?? {}
-          });
-        case "web_search_call":
-          return toolCall(item, (0, json_guards_1.asString)(item["id"]) ?? syntheticId(), {
-            name: "web_search",
-            arguments: (0, json_guards_1.asRecord)(item["action"]) ?? {},
-            extra: withDefined({ status: (0, json_guards_1.asNonEmptyString)(item["status"]) })
-          });
-        case "image_generation_call":
-          return parseImageGeneration(item, syntheticId);
-        case "function_call_output":
-        case "custom_tool_call_output":
-          return toolOutput((0, json_guards_1.asString)(item["call_id"]), (0, content_to_text_1.contentToText)(item["output"]));
-        case "tool_search_output":
-          return toolOutput((0, json_guards_1.asString)(item["call_id"]), describeTools(item["tools"]));
-        case "agent_message":
-          return [
-            {
-              kind: "user",
-              text: (0, content_to_text_1.contentToText)(item["content"]),
-              originKind: "agent_message"
-            }
-          ];
-        default:
-          return [];
-      }
-    };
-    exports.parseResponseItem = parseResponseItem;
-    var parseMessage = (item) => {
-      const text3 = (0, content_to_text_1.contentToText)(item["content"]);
-      if (item["role"] === "assistant") {
-        return [
-          {
-            kind: "assistant",
-            messageId: (0, json_guards_1.asNonEmptyString)(item["id"]),
-            text: text3,
-            phase: (0, json_guards_1.asNonEmptyString)(item["phase"])
-          }
-        ];
-      }
-      if (item["role"] !== "user") {
-        return [];
-      }
-      const passthrough = (0, json_guards_1.asRecord)(item["internal_chat_message_metadata_passthrough"]);
-      const classified = (0, classify_user_message_1.classifyUserMessage)(text3, passthrough?.["content_item_kinds"]);
-      switch (classified.kind) {
-        case "prompt":
-          return [{ kind: "user", text: text3, originKind: null }];
-        case "injected":
-          return [{ kind: "user", text: text3, originKind: classified.originKind }];
-        case "context":
-          return [];
-      }
-    };
-    var parseImageGeneration = (item, syntheticId) => {
-      const callId = (0, json_guards_1.asString)(item["id"]) ?? syntheticId();
-      return [
-        ...toolCall(item, callId, {
-          name: "image_generation",
-          arguments: withDefined({
-            revised_prompt: (0, json_guards_1.asNonEmptyString)(item["revised_prompt"])
-          })
-        }),
-        ...toolOutput(callId, content_to_text_1.IMAGE_PLACEHOLDER)
-      ];
-    };
-    var toolCall = (item, callId, call) => {
-      const name10 = call.name ?? (0, json_guards_1.asNonEmptyString)(item["name"]);
-      if (!callId || !name10) {
-        return [];
-      }
-      const toolCallEntry = {
-        tool_call_id: callId,
-        function_name: name10,
-        arguments: call.arguments,
-        ...call.extra && Object.keys(call.extra).length > 0 ? { extra: call.extra } : {}
-      };
-      return [{ kind: "tool-call", call: toolCallEntry }];
-    };
-    var toolOutput = (callId, content2) => callId ? [{ kind: "tool-output", callId, content: content2 }] : [];
-    var parseArguments = (value3) => {
-      const raw = (0, json_guards_1.asString)(value3);
-      if (raw === null) {
-        return (0, json_guards_1.asRecord)(value3) ?? {};
-      }
-      try {
-        return (0, json_guards_1.asRecord)(JSON.parse(raw)) ?? { raw_arguments: raw };
-      } catch {
-        return { raw_arguments: raw };
-      }
-    };
-    var describeTools = (tools) => ((0, json_guards_1.asArray)(tools) ?? []).map((tool3) => {
-      const record4 = (0, json_guards_1.asRecord)(tool3);
-      return (0, json_guards_1.asString)(record4?.["name"]) ?? (0, json_guards_1.asString)(record4?.["type"]) ?? "";
-    }).filter((name10) => name10.length > 0).join("\n");
-    var withDefined = (values) => Object.fromEntries(Object.entries(values).filter(([, value3]) => value3 !== null));
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-session-meta.js
-var require_parse_session_meta = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-session-meta.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseSessionMeta = void 0;
-    var json_guards_1 = require_json_guards();
-    var parseSessionMeta = (payload) => {
-      const source2 = payload["source"];
-      const threadSpawn = (0, json_guards_1.asRecord)((0, json_guards_1.asRecord)((0, json_guards_1.asRecord)(source2)?.["subagent"])?.["thread_spawn"]);
-      const historyBase = (0, json_guards_1.asRecord)(payload["history_base"]);
-      const baseRolloutId = (0, json_guards_1.asNonEmptyString)(historyBase?.["thread_id"]);
-      const baseEnd = (0, json_guards_1.asNumber)(historyBase?.["end_ordinal_exclusive"]);
-      return {
-        threadId: (0, json_guards_1.asNonEmptyString)(payload["id"]),
-        sessionId: (0, json_guards_1.asNonEmptyString)(payload["session_id"]),
-        parentThreadId: (0, json_guards_1.asNonEmptyString)(payload["parent_thread_id"]) ?? (0, json_guards_1.asNonEmptyString)(threadSpawn?.["parent_thread_id"]),
-        forkedFromId: (0, json_guards_1.asNonEmptyString)(payload["forked_from_id"]),
-        cwd: (0, json_guards_1.asNonEmptyString)(payload["cwd"]),
-        originator: (0, json_guards_1.asNonEmptyString)(payload["originator"]),
-        cliVersion: (0, json_guards_1.asNonEmptyString)(payload["cli_version"]),
-        source: describeSource(source2),
-        agentNickname: (0, json_guards_1.asNonEmptyString)(payload["agent_nickname"]) ?? (0, json_guards_1.asNonEmptyString)(threadSpawn?.["agent_nickname"]),
-        agentRole: (0, json_guards_1.asNonEmptyString)(payload["agent_role"]) ?? (0, json_guards_1.asNonEmptyString)(threadSpawn?.["agent_role"]),
-        agentPath: (0, json_guards_1.asNonEmptyString)(payload["agent_path"]) ?? (0, json_guards_1.asNonEmptyString)(threadSpawn?.["agent_path"]),
-        spawnDepth: (0, json_guards_1.asNumber)(threadSpawn?.["depth"]),
-        gitBranch: (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(payload["git"])?.["branch"]),
-        historyBase: baseRolloutId && baseEnd !== null ? { rolloutId: baseRolloutId, endOrdinalExclusive: baseEnd } : null,
-        subagentHistoryStartOrdinal: (0, json_guards_1.asNumber)(payload["subagent_history_start_ordinal"])
-      };
-    };
-    exports.parseSessionMeta = parseSessionMeta;
-    var describeSource = (source2) => {
-      const asText = (0, json_guards_1.asNonEmptyString)(source2);
-      if (asText) {
-        return asText;
-      }
-      const [variant, value3] = Object.entries((0, json_guards_1.asRecord)(source2) ?? {})[0] ?? [];
-      if (!variant) {
-        return null;
-      }
-      const detail = (0, json_guards_1.asString)(value3) ?? Object.keys((0, json_guards_1.asRecord)(value3) ?? {})[0];
-      return detail ? `${variant}_${detail}` : variant;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-rollout-line.js
-var require_parse_rollout_line = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-rollout-line.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseSessionMetaLine = exports.parseRolloutLine = void 0;
-    var json_guards_1 = require_json_guards();
-    var parse_session_meta_1 = require_parse_session_meta();
-    var parseRolloutLine = (rawLine) => {
-      let parsed;
-      try {
-        parsed = (0, json_guards_1.asRecord)(JSON.parse(rawLine));
-      } catch {
-        return null;
-      }
-      const type = (0, json_guards_1.asNonEmptyString)(parsed?.["type"]);
-      const payload = (0, json_guards_1.asRecord)(parsed?.["payload"]);
-      if (!parsed || !type || !payload) {
-        return null;
-      }
-      const timestamp = (0, json_guards_1.asNonEmptyString)(parsed["timestamp"]);
-      return {
-        timestamp: timestamp && !Number.isNaN(Date.parse(timestamp)) ? timestamp : null,
-        ordinal: (0, json_guards_1.asNumber)(parsed["ordinal"]),
-        type,
-        payload
-      };
-    };
-    exports.parseRolloutLine = parseRolloutLine;
-    var parseSessionMetaLine2 = (rawLine) => {
-      const line = rawLine ? (0, exports.parseRolloutLine)(rawLine) : null;
-      return line?.type === "session_meta" ? (0, parse_session_meta_1.parseSessionMeta)(line.payload) : null;
-    };
-    exports.parseSessionMetaLine = parseSessionMetaLine2;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/rollout-file-context.js
-var require_rollout_file_context = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/rollout-file-context.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.findRevertCutoffs = exports.toPosition = void 0;
-    var parse_rollout_line_1 = require_parse_rollout_line();
-    var toPosition = (line, context) => ({
-      timestamp: line.timestamp,
-      copied: line.ordinal !== null && context.copiedBefore !== null && line.ordinal < context.copiedBefore,
-      reverted: line.ordinal !== null && context.revertedFrom !== null && line.ordinal >= context.revertedFrom
-    });
-    exports.toPosition = toPosition;
-    var findRevertCutoffs = (files) => {
-      const cutoffs = /* @__PURE__ */ new Map();
-      const head = files[files.length - 1];
-      if (!head) {
-        return cutoffs;
-      }
-      const byRolloutId = /* @__PURE__ */ new Map();
-      for (const file of files) {
-        byRolloutId.set(file.rolloutId, file);
-      }
-      const live = /* @__PURE__ */ new Set([head.rolloutId]);
-      let current = head;
-      while (true) {
-        const base = (0, parse_rollout_line_1.parseSessionMetaLine)(firstLineOf(current.text))?.historyBase;
-        if (!base || live.has(base.rolloutId)) {
-          break;
-        }
-        const parent = byRolloutId.get(base.rolloutId);
-        if (!parent) {
-          break;
-        }
-        live.add(base.rolloutId);
-        cutoffs.set(base.rolloutId, base.endOrdinalExclusive);
-        current = parent;
-      }
-      for (const file of files) {
-        if (!live.has(file.rolloutId)) {
-          cutoffs.set(file.rolloutId, 0);
-        }
-      }
-      return cutoffs;
-    };
-    exports.findRevertCutoffs = findRevertCutoffs;
-    var firstLineOf = (text3) => {
-      const newline = text3.indexOf("\n");
-      return newline >= 0 ? text3.slice(0, newline) : text3;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/thread-metadata.js
-var require_thread_metadata = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/thread-metadata.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.recordTimestamp = exports.recordSessionMeta = exports.createEmptyMetadata = void 0;
-    var createEmptyMetadata = () => ({
-      meta: null,
-      cliVersion: null,
-      cwd: null,
-      gitBranches: [],
-      collaborationModes: [],
-      startedAt: null,
-      endedAt: null,
-      malformedLineCount: 0
-    });
-    exports.createEmptyMetadata = createEmptyMetadata;
-    var recordSessionMeta = (metadata3, meta2) => {
-      metadata3.meta ??= meta2;
-      metadata3.cliVersion = meta2.cliVersion ?? metadata3.cliVersion;
-      metadata3.cwd ??= meta2.cwd;
-      if (meta2.gitBranch && !metadata3.gitBranches.includes(meta2.gitBranch)) {
-        metadata3.gitBranches.push(meta2.gitBranch);
-      }
-    };
-    exports.recordSessionMeta = recordSessionMeta;
-    var recordTimestamp = (metadata3, timestamp) => {
-      if (!timestamp) {
-        return;
-      }
-      if (!metadata3.startedAt || timestamp < metadata3.startedAt) {
-        metadata3.startedAt = timestamp;
-      }
-      if (!metadata3.endedAt || timestamp > metadata3.endedAt) {
-        metadata3.endedAt = timestamp;
-      }
-    };
-    exports.recordTimestamp = recordTimestamp;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-thread.js
-var require_parse_thread = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/parse-thread.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseThread = void 0;
-    var json_guards_1 = require_json_guards();
-    var parse_event_msg_1 = require_parse_event_msg();
-    var parse_response_item_1 = require_parse_response_item();
-    var parse_rollout_line_1 = require_parse_rollout_line();
-    var parse_session_meta_1 = require_parse_session_meta();
-    var parse_token_usage_1 = require_parse_token_usage();
-    var rollout_file_context_1 = require_rollout_file_context();
-    var thread_metadata_1 = require_thread_metadata();
-    var parseThread = (files) => {
-      const revertCutoffs = (0, rollout_file_context_1.findRevertCutoffs)(files);
-      const parsed = {
-        entries: [],
-        metadata: (0, thread_metadata_1.createEmptyMetadata)(),
-        events: (0, parse_event_msg_1.createEventMsgState)()
-      };
-      let syntheticIdCount = 0;
-      const syntheticId = () => `codex-item-${++syntheticIdCount}`;
-      for (const file of files) {
-        const context = {
-          revertedFrom: revertCutoffs.get(file.rolloutId) ?? null,
-          copiedBefore: null,
-          sawSessionMeta: false
-        };
-        for (const rawLine of file.text.split("\n")) {
-          if (!rawLine.trim()) {
-            continue;
-          }
-          const line = (0, parse_rollout_line_1.parseRolloutLine)(rawLine);
-          if (!line) {
-            parsed.metadata.malformedLineCount++;
-            continue;
-          }
-          const position = (0, rollout_file_context_1.toPosition)(line, context);
-          if (!position.copied) {
-            (0, thread_metadata_1.recordTimestamp)(parsed.metadata, line.timestamp);
-          }
-          for (const body of toEntries(line, parsed, context, syntheticId)) {
-            (0, parse_event_msg_1.recordSpawnFromOutput)(body, parsed.events);
-            parsed.entries.push({ ...body, ...position });
-          }
-        }
-      }
-      return parsed;
-    };
-    exports.parseThread = parseThread;
-    var toEntries = (line, parsed, context, syntheticId) => {
-      const { payload } = line;
-      switch (line.type) {
-        case "session_meta":
-          if (!context.sawSessionMeta) {
-            context.sawSessionMeta = true;
-            const meta2 = (0, parse_session_meta_1.parseSessionMeta)(payload);
-            context.copiedBefore = meta2.subagentHistoryStartOrdinal;
-            (0, thread_metadata_1.recordSessionMeta)(parsed.metadata, meta2);
-          }
-          return [];
-        case "turn_context":
-          return [parseTurnContext(payload, parsed.metadata)];
-        case "response_item":
-          return (0, parse_response_item_1.parseResponseItem)(payload, syntheticId);
-        case "event_msg":
-          return (0, parse_event_msg_1.parseEventMsg)(payload, parsed.events);
-        case "token_usage_record": {
-          parsed.events.usageRecordPending = true;
-          const usage = (0, parse_token_usage_1.parseTokenUsage)(payload["usage"]);
-          const responseId = (0, json_guards_1.asNonEmptyString)(payload["response_id"]);
-          return usage ? [{ kind: "usage", usage, responseId }] : [];
-        }
-        case "compacted":
-          return [
-            { kind: "compaction", summary: (0, json_guards_1.asString)(payload["message"]) ?? "" }
-          ];
-        case "inter_agent_communication":
-          return [
-            {
-              kind: "user",
-              text: (0, json_guards_1.asString)(payload["content"]) ?? "",
-              originKind: "inter_agent_communication"
-            }
-          ];
-        default:
-          return [];
-      }
-    };
-    var parseTurnContext = (payload, metadata3) => {
-      const collaborationMode = (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(payload["collaboration_mode"])?.["mode"]);
-      if (collaborationMode && !metadata3.collaborationModes.includes(collaborationMode)) {
-        metadata3.collaborationModes.push(collaborationMode);
-      }
-      const cwd = (0, json_guards_1.asNonEmptyString)(payload["cwd"]);
-      metadata3.cwd ??= cwd;
-      return {
-        kind: "turn-context",
-        model: (0, json_guards_1.asNonEmptyString)(payload["model"]),
-        effort: (0, json_guards_1.asNonEmptyString)(payload["effort"])
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/convert-codex-thread.js
-var require_convert_codex_thread = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/convert-codex-thread.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertCodexThread = void 0;
-    var build_leaf_trajectory_1 = require_build_leaf_trajectory();
-    var token_totals_1 = require_token_totals();
-    var build_codex_steps_1 = require_build_codex_steps();
-    var parse_thread_1 = require_parse_thread();
-    var CODEX_AGENT_NAME = "codex";
-    var convertCodexThread = ({ files, sessionId, trajectoryId, extra }) => {
-      const { entries, metadata: metadata3, events } = (0, parse_thread_1.parseThread)(files);
-      const steps = (0, build_codex_steps_1.buildCodexSteps)(entries, events);
-      const totals = (0, token_totals_1.sumStepTokens)(steps);
-      const trajectory = (0, build_leaf_trajectory_1.buildLeafTrajectory)({
-        sessionId,
-        trajectoryId,
-        agentName: CODEX_AGENT_NAME,
-        agentVersion: metadata3.cliVersion ?? "unknown",
-        steps,
-        totals,
-        extra: {
-          ...extra,
-          ...metadata3.malformedLineCount > 0 ? { malformed_line_count: metadata3.malformedLineCount } : {}
-        }
-      });
-      return { trajectory, metadata: metadata3, totals, spawnCallIds: events.spawnCallIds };
-    };
-    exports.convertCodexThread = convertCodexThread;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/session-stats.js
-var require_session_stats = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/session-stats.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildSessionStats = void 0;
-    var buildSessionStats = ({ main, all: all2, gitBranch, title, models, stepCount, subagentCount, totals, activity }) => {
-      const starts = all2.flatMap((m) => m.startedAt ? [m.startedAt] : []);
-      const ends = all2.flatMap((m) => m.endedAt ? [m.endedAt] : []);
-      return {
-        cwd: main.cwd,
-        gitBranch,
-        gitBranches: main.gitBranches.length > 0 ? main.gitBranches : gitBranch ? [gitBranch] : [],
-        pullRequests: [],
-        agentVersion: main.cliVersion,
-        entrypoint: main.meta?.originator ?? null,
-        permissionModes: main.collaborationModes,
-        title,
-        models,
-        startedAt: starts.sort()[0] ?? null,
-        endedAt: ends.sort().at(-1) ?? null,
-        stepCount,
-        subagentCount,
-        totals,
-        reportedCostUsd: null,
-        activity
-      };
-    };
-    exports.buildSessionStats = buildSessionStats;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/convert-codex-session.js
-var require_convert_codex_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/convert-codex-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertCodexSession = void 0;
-    var activity_stats_1 = require_activity_stats();
-    var link_subagent_1 = require_link_subagent();
-    var title_from_prompt_1 = require_title_from_prompt();
-    var token_totals_1 = require_token_totals();
-    var convert_codex_thread_1 = require_convert_codex_thread();
-    var session_stats_1 = require_session_stats();
-    var convertCodexSession2 = (input, converterVersion) => {
-      const { sessionId } = input;
-      const main = (0, convert_codex_thread_1.convertCodexThread)({
-        files: input.root,
-        sessionId,
-        trajectoryId: null,
-        extra: {}
-      });
-      const subagents = input.subagents.map((subagent) => convertSubagent(sessionId, subagent.threadId, subagent.files));
-      const all2 = [main, ...subagents.map(({ converted }) => converted)];
-      const subagentTrajectories = subagents.map(({ converted }) => converted.trajectory);
-      const allTrajectories = [main.trajectory, ...subagentTrajectories];
-      linkSubagents(all2, subagents, allTrajectories, sessionId);
-      const totals = all2.map((c) => c.totals).reduce(token_totals_1.addTokenTotals);
-      const { meta: meta2 } = main.metadata;
-      const title = input.threadName ?? (0, title_from_prompt_1.titleFromPrompt)(firstPrompt(main.trajectory));
-      const gitBranch = main.metadata.gitBranches.at(-1) ?? input.readFallbackGitBranch(main.metadata.cwd);
-      const root = {
-        ...main.trajectory,
-        notes: `Converted from Codex rollout files by meticulous-agent-traces ${converterVersion}. final_metrics totals include every embedded subagent trajectory; total_steps counts root steps only.`,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          total_steps: main.trajectory.steps.length,
-          extra: {
-            includes_subagent_trajectories: true,
-            total_cache_creation_tokens: totals.cacheCreationTokens,
-            total_steps_including_subagents: allTrajectories.reduce((sum3, trajectory) => sum3 + trajectory.steps.length, 0)
-          }
-        },
-        extra: {
-          ...main.trajectory.extra,
-          cwd: main.metadata.cwd,
-          gitBranch,
-          title,
-          originator: meta2?.originator ?? null,
-          source: meta2?.source ?? null,
-          ...meta2?.forkedFromId ? { forked_from_id: meta2.forkedFromId } : {}
-        },
-        ...subagentTrajectories.length > 0 ? { subagent_trajectories: subagentTrajectories } : {}
-      };
-      return {
-        trajectory: root,
-        stats: (0, session_stats_1.buildSessionStats)({
-          main: main.metadata,
-          all: all2.map((c) => c.metadata),
-          gitBranch,
-          title,
-          models: (0, token_totals_1.countModels)(allTrajectories).map(([model]) => model),
-          stepCount: main.trajectory.steps.length,
-          subagentCount: subagents.length,
-          totals,
-          activity: (0, activity_stats_1.computeActivityStats)(root, allTrajectories)
-        })
-      };
-    };
-    exports.convertCodexSession = convertCodexSession2;
-    var convertSubagent = (sessionId, threadId, files) => {
-      const trajectoryId = `agent-${threadId}`;
-      const converted = (0, convert_codex_thread_1.convertCodexThread)({
-        files,
-        sessionId,
-        trajectoryId,
-        extra: {}
-      });
-      const meta2 = converted.metadata.meta;
-      converted.trajectory.extra = {
-        ...converted.trajectory.extra,
-        agent_id: threadId,
-        agent_nickname: meta2?.agentNickname ?? null,
-        agent_role: meta2?.agentRole ?? null,
-        agent_path: meta2?.agentPath ?? null,
-        parent_thread_id: meta2?.parentThreadId ?? null,
-        spawn_depth: meta2?.spawnDepth ?? null,
-        source: meta2?.source ?? null
-      };
-      return { threadId, trajectoryId, converted };
-    };
-    var linkSubagents = (all2, subagents, allTrajectories, sessionId) => {
-      const spawnCallIds = new Map(all2.flatMap((c) => [...c.spawnCallIds]));
-      for (const { threadId, trajectoryId, converted } of subagents) {
-        const callId = spawnCallIds.get(threadId);
-        const meta2 = converted.metadata.meta;
-        if (callId) {
-          (0, link_subagent_1.linkSubagentToToolCall)(allTrajectories, callId, {
-            trajectory_id: trajectoryId,
-            session_id: sessionId,
-            extra: {
-              agent_nickname: meta2?.agentNickname ?? null,
-              agent_role: meta2?.agentRole ?? null
-            }
-          });
-        }
-      }
-    };
-    var firstPrompt = (trajectory) => {
-      const step = trajectory.steps.find((candidate) => candidate.source === "user" && !candidate.is_copied_context && candidate.extra?.["origin_kind"] === void 0 && candidate.extra?.["is_compact_summary"] !== true);
-      return typeof step?.message === "string" ? step.message : null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/rollout-file-name.js
-var require_rollout_file_name = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/rollout-file-name.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseRolloutFileName = void 0;
-    var UUID = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
-    var ROLLOUT_FILE_NAME_REGEX = new RegExp(`^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-(${UUID})(?:_(${UUID}))?\\.jsonl$`);
-    var parseRolloutFileName3 = (name10) => {
-      const match = ROLLOUT_FILE_NAME_REGEX.exec(name10);
-      const [, timestamp, threadId, rolloutId] = match ?? [];
-      if (!timestamp || !threadId) {
-        return null;
-      }
-      return { timestamp, threadId, rolloutId: rolloutId ?? threadId };
-    };
-    exports.parseRolloutFileName = parseRolloutFileName3;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/build-codex-payload.js
-var require_build_codex_payload = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/build-codex-payload.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildCodexPayload = void 0;
-    var path_1 = __require("path");
-    var read_git_branch_1 = require_read_git_branch();
-    var convert_codex_session_1 = require_convert_codex_session();
-    var rollout_file_name_1 = require_rollout_file_name();
-    var buildCodexPayload = ({ sessionId, root, subagents, threadName }, converterVersion) => {
-      const { trajectory, stats } = (0, convert_codex_session_1.convertCodexSession)({
-        sessionId,
-        root: toTexts(root),
-        subagents: subagents.map((thread) => ({
-          threadId: thread.threadId,
-          files: toTexts(thread)
-        })),
-        threadName,
-        readFallbackGitBranch: read_git_branch_1.readGitBranch
-      }, converterVersion);
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent: "codex",
-          sessionId,
-          projectDirName: null,
-          files: [root, ...subagents].flatMap((thread) => thread.files)
-        },
-        trajectory,
-        stats
-      };
-    };
-    exports.buildCodexPayload = buildCodexPayload;
-    var toTexts = ({ threadId, files }) => files.map((file) => ({
-      rolloutId: (0, rollout_file_name_1.parseRolloutFileName)((0, path_1.basename)(file.relativePath))?.rolloutId ?? threadId,
-      text: file.content
-    }));
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/codex-home-layout.js
-var require_codex_home_layout = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/codex-home-layout.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.CODEX_SESSION_INDEX_FILE = exports.CODEX_ROLLOUT_DIRS = void 0;
-    exports.CODEX_ROLLOUT_DIRS = ["sessions", "archived_sessions"];
-    exports.CODEX_SESSION_INDEX_FILE = "session_index.jsonl";
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/read-codex-thread-name.js
-var require_read_codex_thread_name = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/read-codex-thread-name.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readCodexThreadName = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var json_guards_1 = require_json_guards();
-    var codex_home_layout_1 = require_codex_home_layout();
-    var readCodexThreadName = async (codexHome, threadId) => {
-      let text3;
-      try {
-        text3 = await (0, promises_1.readFile)((0, path_1.join)(codexHome, codex_home_layout_1.CODEX_SESSION_INDEX_FILE), "utf8");
-      } catch {
-        return null;
-      }
-      let name10 = null;
-      for (const line of text3.split("\n")) {
-        if (!line.includes(threadId)) {
-          continue;
-        }
-        try {
-          const entry = (0, json_guards_1.asRecord)(JSON.parse(line));
-          if (entry?.["id"] === threadId) {
-            name10 = (0, json_guards_1.asNonEmptyString)(entry["thread_name"]) ?? name10;
-          }
-        } catch {
-        }
-      }
-      return name10;
-    };
-    exports.readCodexThreadName = readCodexThreadName;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/codex/strip-codex-tool-outputs.js
-var require_strip_codex_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/codex/strip-codex-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripCodexToolOutputs = void 0;
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var json_guards_1 = require_json_guards();
-    var KEPT_EVENT_KEYS = /* @__PURE__ */ new Set([
-      "type",
-      "id",
-      "call_id",
-      "turn_id",
-      "status",
-      "exit_code",
-      "duration",
-      "success",
-      "process_id",
-      "new_thread_id",
-      "sender_thread_id",
-      "receiver_thread_id",
-      "internal_chat_message_metadata_passthrough"
-    ]);
-    var KEPT_ITEM_KEYS = /* @__PURE__ */ new Set([
-      "type",
-      "id",
-      "status",
-      "exit_code",
-      "duration_ms",
-      "command",
-      "cwd",
-      "process_id",
-      "source",
-      "tool",
-      "server",
-      "arguments",
-      "sender_thread_id",
-      "receiver_thread_ids"
-    ]);
-    var stripCodexToolOutputs = (files, filter3) => {
-      const namesByCallId = collectCallNames(files);
-      const isExcluded = (callId) => !!callId && filter3.isExcluded({ callId, names: [namesByCallId.get(callId)] });
-      return files.map((file) => (0, rewrite_raw_file_1.rewriteJsonLinesFile)(file, (line) => {
-        let changed = false;
-        (0, rewrite_raw_file_1.forEachObject)(line, (object3) => {
-          changed = stripObject(object3, isExcluded) || changed;
-        });
-        return changed;
-      }));
-    };
-    exports.stripCodexToolOutputs = stripCodexToolOutputs;
-    var stripObject = (object3, isExcluded) => {
-      const type = (0, json_guards_1.asString)(object3["type"]) ?? "";
-      const item = (0, json_guards_1.asRecord)(object3["item"]);
-      if (type.startsWith("item_") && item) {
-        if (!isExcluded((0, json_guards_1.asNonEmptyString)(item["id"]))) {
-          return false;
-        }
-        (0, rewrite_raw_file_1.keepOnly)(item, KEPT_ITEM_KEYS, { output: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT });
-        return true;
-      }
-      if (type.endsWith("_call") || type.endsWith("_begin") || !isExcluded((0, json_guards_1.asNonEmptyString)(object3["call_id"]))) {
-        return false;
-      }
-      (0, rewrite_raw_file_1.keepOnly)(object3, KEPT_EVENT_KEYS, { output: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT });
-      return true;
-    };
-    var collectCallNames = (files) => {
-      const names3 = /* @__PURE__ */ new Map();
-      for (const file of files) {
-        for (const line of file.content.split("\n")) {
-          if (!line.includes('"call_id"')) {
-            continue;
-          }
-          try {
-            (0, rewrite_raw_file_1.forEachObject)(JSON.parse(line), (object3) => {
-              const callId = (0, json_guards_1.asNonEmptyString)(object3["call_id"]);
-              const name10 = (0, json_guards_1.asNonEmptyString)(object3["name"]);
-              if (callId && name10) {
-                names3.set(callId, name10);
-              }
-            });
-          } catch {
-          }
-        }
-      }
-      return names3;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/decode-project-dir-name.js
-var require_decode_project_dir_name = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/decode-project-dir-name.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.decodeProjectDirName = void 0;
-    var fs_1 = __require("fs");
-    var path_1 = __require("path");
-    var MAX_DIRECTORIES_READ = 200;
-    var decodeProjectDirName = (name10) => {
-      if (!name10) {
-        return null;
-      }
-      const budget = { remaining: MAX_DIRECTORIES_READ };
-      const drive = /^([A-Za-z])-(.+)$/.exec(name10);
-      if (process.platform === "win32" && drive) {
-        return findPath(`${drive[1]}:\\`, drive[2] ?? "", budget);
-      }
-      return findPath("/", name10, budget);
-    };
-    exports.decodeProjectDirName = decodeProjectDirName;
-    var findPath = (dir, remaining, budget) => {
-      if (remaining.length === 0) {
-        return dir;
-      }
-      if (budget.remaining-- <= 0) {
-        return null;
-      }
-      for (const entry of listDirectories(dir)) {
-        const encoded = encodeSegment(entry);
-        if (encoded.length === 0) {
-          continue;
-        }
-        const rest = remaining === encoded ? "" : remaining.startsWith(`${encoded}-`) ? remaining.slice(encoded.length + 1) : null;
-        const found = rest === null ? null : findPath((0, path_1.join)(dir, entry), rest, budget);
-        if (found) {
-          return found;
-        }
-      }
-      return null;
-    };
-    var encodeSegment = (segment) => segment.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-    var listDirectories = (dir) => {
-      try {
-        return (0, fs_1.readdirSync)(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() || entry.isSymbolicLink()).map((entry) => entry.name).sort();
-      } catch {
-        return [];
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/collect-cursor-metadata.js
-var require_collect_cursor_metadata = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/collect-cursor-metadata.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.collectCursorMetadata = void 0;
-    var json_guards_1 = require_json_guards();
-    var decode_project_dir_name_1 = require_decode_project_dir_name();
-    var collectCursorMetadata = ({ events, transcript, transcriptMtimeMs, projectDirName }) => {
-      const metadata3 = {
-        cwd: null,
-        agentVersion: null,
-        composerModes: [],
-        startedAt: null,
-        endedAt: null,
-        isBackgroundAgent: false
-      };
-      for (const { event } of events) {
-        const payload = event?.payload;
-        if (!payload) {
-          continue;
-        }
-        const workspaceRoot = (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asArray)(payload["workspace_roots"])?.[0]);
-        metadata3.cwd ??= event.projectDir ?? workspaceRoot;
-        metadata3.agentVersion = (0, json_guards_1.asNonEmptyString)(payload["cursor_version"]) ?? metadata3.agentVersion;
-        const mode = (0, json_guards_1.asNonEmptyString)(payload["composer_mode"]);
-        if (mode && !metadata3.composerModes.includes(mode)) {
-          metadata3.composerModes.push(mode);
-        }
-        metadata3.isBackgroundAgent ||= payload["is_background_agent"] === true;
-      }
-      metadata3.cwd ??= (0, decode_project_dir_name_1.decodeProjectDirName)(projectDirName);
-      const activityTimes = [
-        ...events.map(({ timestamp }) => timestamp),
-        ...(transcript?.entries ?? []).flatMap((entry) => entry.kind === "user" && entry.timestamp ? [entry.timestamp] : [])
-      ];
-      const endTimes = [
-        ...activityTimes,
-        ...transcriptMtimeMs !== null ? [new Date(transcriptMtimeMs).toISOString()] : []
-      ];
-      metadata3.startedAt = activityTimes.sort()[0] ?? null;
-      metadata3.endedAt = endTimes.sort().at(-1) ?? null;
-      return metadata3;
-    };
-    exports.collectCursorMetadata = collectCursorMetadata;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/match-weights.js
-var require_match_weights = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/match-weights.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.canonicalToolName = exports.toolMatchWeight = exports.promptsMatch = exports.normalizeText = void 0;
-    var MIN_CONTAINED_PROMPT_CHARS = 20;
-    var TOOL_NAME_ALIASES = {
-      strreplace: "write",
-      edit: "write",
-      multiedit: "write",
-      applypatch: "write",
-      editnotebook: "write",
-      bash: "shell",
-      runterminalcommand: "shell",
-      runterminalcmd: "shell",
-      readfile: "read",
-      rg: "grep",
-      ripgrep: "grep",
-      glob: "list",
-      ls: "list",
-      deletefile: "delete",
-      webfetch: "fetch",
-      agent: "task",
-      subagent: "task"
-    };
-    var TOOL_WEIGHT_SAME_NAME = 4;
-    var TOOL_WEIGHT_ALIAS = 3;
-    var TOOL_WEIGHT_POSITION_ONLY = 1;
-    var normalizeText = (text3) => text3.replace(/\s+/g, " ").trim();
-    exports.normalizeText = normalizeText;
-    var promptsMatch = (transcriptText, prompt) => {
-      const a = (0, exports.normalizeText)(transcriptText);
-      const b = (0, exports.normalizeText)(prompt);
-      if (a.length === 0 || b.length === 0) {
-        return false;
-      }
-      const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-      return shorter === longer || shorter.length >= MIN_CONTAINED_PROMPT_CHARS && longer.includes(shorter);
-    };
-    exports.promptsMatch = promptsMatch;
-    var toolMatchWeight = (transcriptName, hookName) => {
-      if (transcriptName.toLowerCase() === hookName.toLowerCase()) {
-        return TOOL_WEIGHT_SAME_NAME;
-      }
-      return (0, exports.canonicalToolName)(transcriptName) === (0, exports.canonicalToolName)(hookName) ? TOOL_WEIGHT_ALIAS : TOOL_WEIGHT_POSITION_ONLY;
-    };
-    exports.toolMatchWeight = toolMatchWeight;
-    var canonicalToolName = (name10) => {
-      const lower = name10.toLowerCase().replace(/^mcp:/, "").replace(/[^a-z0-9]/g, "");
-      return TOOL_NAME_ALIASES[lower] ?? lower;
-    };
-    exports.canonicalToolName = canonicalToolName;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/align-sequences.js
-var require_align_sequences = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/align-sequences.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.alignSequences = void 0;
-    var MAX_TABLE_CELLS = 4e6;
-    var GREEDY_LOOKAHEAD = 200;
-    var alignSequences = (a, b, weight) => {
-      if (a.length === 0 || b.length === 0) {
-        return [];
-      }
-      if ((a.length + 1) * (b.length + 1) > MAX_TABLE_CELLS) {
-        return alignGreedily(a, b, weight);
-      }
-      const width = b.length + 1;
-      const scores = new Int32Array((a.length + 1) * width);
-      const at = (i2, j2) => scores[i2 * width + j2] ?? 0;
-      for (let i2 = 1; i2 <= a.length; i2++) {
-        for (let j2 = 1; j2 <= b.length; j2++) {
-          const pairWeight = weight(a[i2 - 1], b[j2 - 1]);
-          const skip = Math.max(at(i2 - 1, j2), at(i2, j2 - 1));
-          scores[i2 * width + j2] = pairWeight > 0 ? Math.max(skip, at(i2 - 1, j2 - 1) + pairWeight) : skip;
-        }
-      }
-      const pairs = [];
-      let i = a.length;
-      let j = b.length;
-      while (i > 0 && j > 0) {
-        const pairWeight = weight(a[i - 1], b[j - 1]);
-        if (pairWeight > 0 && at(i, j) === at(i - 1, j - 1) + pairWeight) {
-          pairs.push([i - 1, j - 1]);
-          i--;
-          j--;
-        } else if (at(i, j) === at(i - 1, j)) {
-          i--;
-        } else {
-          j--;
-        }
-      }
-      return pairs.reverse();
-    };
-    exports.alignSequences = alignSequences;
-    var alignGreedily = (a, b, weight) => {
-      const pairs = [];
-      let next = 0;
-      a.forEach((item, i) => {
-        const end = Math.min(b.length, next + GREEDY_LOOKAHEAD);
-        for (let j = next; j < end; j++) {
-          if (weight(item, b[j]) > 0) {
-            pairs.push([i, j]);
-            next = j + 1;
-            return;
-          }
-        }
-      });
-      return pairs;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/align-anchors.js
-var require_align_anchors = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/align-anchors.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.alignAnchors = exports.toolUseKey = void 0;
-    var align_sequences_1 = require_align_sequences();
-    var match_weights_1 = require_match_weights();
-    var toolUseKey = (entryIndex, useIndex) => `${entryIndex}:${useIndex}`;
-    exports.toolUseKey = toolUseKey;
-    var alignAnchors = (entries, events) => {
-      const matches2 = {
-        entryByEvent: /* @__PURE__ */ new Map(),
-        promptEventByEntry: /* @__PURE__ */ new Map(),
-        toolEventByUse: /* @__PURE__ */ new Map()
-      };
-      const promptPairs = alignPrompts(entries, events);
-      for (const [entryIndex, eventIndex] of promptPairs) {
-        matches2.promptEventByEntry.set(entryIndex, eventIndex);
-        matches2.entryByEvent.set(eventIndex, entryIndex);
-      }
-      const entryBounds = [
-        0,
-        ...promptPairs.map(([entry]) => entry),
-        entries.length
-      ];
-      const eventBounds = [
-        0,
-        ...promptPairs.map(([, event]) => event),
-        events.length
-      ];
-      for (let segment = 0; segment < entryBounds.length - 1; segment++) {
-        alignSegmentTools(entries, events, [entryBounds[segment] ?? 0, entryBounds[segment + 1] ?? 0], [eventBounds[segment] ?? 0, eventBounds[segment + 1] ?? 0], matches2);
-      }
-      return matches2;
-    };
-    exports.alignAnchors = alignAnchors;
-    var alignPrompts = (entries, events) => {
-      const userEntries = indexesWhere(entries, (entry) => entry.kind === "user");
-      const promptEvents = indexesWhere(events, (event) => event.kind === "prompt");
-      const pairs = (0, align_sequences_1.alignSequences)(userEntries, promptEvents, (entryIndex, eventIndex) => {
-        const entry = entries[entryIndex];
-        const event = events[eventIndex];
-        return entry?.kind === "user" && event?.kind === "prompt" && (0, match_weights_1.promptsMatch)(entry.text, event.prompt) ? 1 : 0;
-      });
-      return pairs.map(([a, b]) => [userEntries[a] ?? 0, promptEvents[b] ?? 0]);
-    };
-    var alignSegmentTools = (entries, events, [entryStart, entryEnd], [eventStart, eventEnd], matches2) => {
-      const uses = [];
-      for (let entryIndex = entryStart; entryIndex < entryEnd; entryIndex++) {
-        const entry = entries[entryIndex];
-        if (entry?.kind === "assistant") {
-          entry.toolUses.forEach((use, useIndex) => uses.push({ entryIndex, useIndex, name: use.name }));
-        }
-      }
-      const toolEvents = [];
-      for (let eventIndex = eventStart; eventIndex < eventEnd; eventIndex++) {
-        const event = events[eventIndex];
-        if (event?.kind === "tool") {
-          toolEvents.push({ eventIndex, name: event.toolName });
-        }
-      }
-      for (const [a, b] of (0, align_sequences_1.alignSequences)(uses, toolEvents, (use, event) => (0, match_weights_1.toolMatchWeight)(use.name, event.name))) {
-        const use = uses[a];
-        const event = toolEvents[b];
-        if (use && event) {
-          matches2.toolEventByUse.set((0, exports.toolUseKey)(use.entryIndex, use.useIndex), event.eventIndex);
-          matches2.entryByEvent.set(event.eventIndex, use.entryIndex);
-        }
-      }
-    };
-    var indexesWhere = (items, predicate) => items.flatMap((item, index) => predicate(item) ? [index] : []);
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/claim-text-events.js
-var require_claim_text_events = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/claim-text-events.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.claimTextEvents = void 0;
-    var match_weights_1 = require_match_weights();
-    var claimTextEvents = (entries, events, matches2) => {
-      const claims = {
-        thoughtsByEntry: /* @__PURE__ */ new Map(),
-        responsesByEntry: /* @__PURE__ */ new Map()
-      };
-      const upperBounds = nextPairedEntries(events.length, matches2, entries.length - 1);
-      let anchor = -1;
-      events.forEach((event, eventIndex) => {
-        const paired = matches2.entryByEvent.get(eventIndex);
-        if (paired !== void 0) {
-          anchor = Math.max(anchor, paired);
-          return;
-        }
-        if (event.kind !== "thought" && event.kind !== "response") {
-          return;
-        }
-        const upper = upperBounds[eventIndex] ?? entries.length - 1;
-        const window2 = {
-          anchor: anchor >= 0 ? anchor : lastUserEntryAtOrBefore(entries, upper),
-          upper
-        };
-        const target = event.kind === "thought" ? findThoughtEntry(entries, event.text, window2, claims.thoughtsByEntry) : findResponseEntry(entries, event.text, window2);
-        if (target !== null) {
-          const byEntry = event.kind === "thought" ? claims.thoughtsByEntry : claims.responsesByEntry;
-          byEntry.set(target, [...byEntry.get(target) ?? [], eventIndex]);
-          matches2.entryByEvent.set(eventIndex, target);
-          anchor = Math.max(anchor, target);
-        }
-      });
-      return claims;
-    };
-    exports.claimTextEvents = claimTextEvents;
-    var findThoughtEntry = (entries, text3, { anchor, upper }, thoughtsByEntry) => {
-      const needle = (0, match_weights_1.normalizeText)(text3);
-      if (needle.length === 0) {
-        return null;
-      }
-      const candidates = assistantEntriesIn(entries, Math.max(anchor, 0), upper);
-      const containing = candidates.find(([, entry]) => (0, match_weights_1.normalizeText)(`${entry.text} ${entry.reasoning ?? ""}`).includes(needle));
-      if (containing) {
-        return containing[0];
-      }
-      const turnEnd = nextUserEntry(entries, Math.max(anchor, 0));
-      const redacted = candidates.find(([index, entry]) => index > anchor && index < turnEnd && entry.reasoningRedacted && !thoughtsByEntry.has(index));
-      return redacted?.[0] ?? null;
-    };
-    var findResponseEntry = (entries, text3, { anchor, upper }) => {
-      const from = Math.max(anchor, 0);
-      const turnEnd = nextUserEntry(entries, Math.max(anchor, 0));
-      const candidates = assistantEntriesIn(entries, from, Math.min(upper, turnEnd - 1));
-      const needle = (0, match_weights_1.normalizeText)(text3);
-      const containing = [...candidates].reverse().find(([, entry]) => needle.length > 0 && (0, match_weights_1.normalizeText)(entry.text).includes(needle));
-      if (containing) {
-        return containing[0];
-      }
-      const turnFinished = turnEnd < entries.length || entries.slice(from, turnEnd).some((entry) => entry.kind === "turn_ended");
-      return turnFinished ? candidates.at(-1)?.[0] ?? null : null;
-    };
-    var assistantEntriesIn = (entries, from, to) => {
-      const found = [];
-      for (let index = from; index <= to && index < entries.length; index++) {
-        const entry = entries[index];
-        if (entry?.kind === "assistant") {
-          found.push([index, entry]);
-        }
-      }
-      return found;
-    };
-    var lastUserEntryAtOrBefore = (entries, index) => {
-      for (let candidate = Math.min(index, entries.length - 1); candidate >= 0; candidate--) {
-        if (entries[candidate]?.kind === "user") {
-          return candidate;
-        }
-      }
-      return -1;
-    };
-    var nextUserEntry = (entries, after) => {
-      const index = entries.findIndex((entry, i) => i > after && entry.kind === "user");
-      return index === -1 ? entries.length : index;
-    };
-    var nextPairedEntries = (eventCount, matches2, fallback) => {
-      const bounds = new Array(eventCount).fill(fallback);
-      let next = fallback;
-      for (let index = eventCount - 1; index >= 0; index--) {
-        bounds[index] = next;
-        const paired = matches2.entryByEvent.get(index);
-        if (paired !== void 0) {
-          next = paired;
-        }
-      }
-      return bounds;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/build-cursor-timeline.js
-var require_build_cursor_timeline = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/merge/build-cursor-timeline.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildCursorTimeline = void 0;
-    var assert_never_1 = require_assert_never();
-    var align_anchors_1 = require_align_anchors();
-    var claim_text_events_1 = require_claim_text_events();
-    var buildCursorTimeline = (entries, events) => {
-      const matches2 = (0, align_anchors_1.alignAnchors)(entries, events);
-      const claims = (0, claim_text_events_1.claimTextEvents)(entries, events, matches2);
-      const unpairedAfterEntry = placeUnpairedEvents(entries, events, matches2);
-      const timeline = [
-        ...unpairedAfterEntry.get(-1) ?? []
-      ];
-      entries.forEach((entry, index) => {
-        timeline.push(toItem(entry, index, events, matches2, claims));
-        timeline.push(...unpairedAfterEntry.get(index) ?? []);
-      });
-      return timeline;
-    };
-    exports.buildCursorTimeline = buildCursorTimeline;
-    var placeUnpairedEvents = (entries, events, matches2) => {
-      const placed = /* @__PURE__ */ new Map();
-      const firstPaired = events.findIndex((_, eventIndex) => matches2.entryByEvent.has(eventIndex));
-      let anchor = (matches2.entryByEvent.get(firstPaired) ?? entries.length) - 1;
-      events.forEach((event, eventIndex) => {
-        const paired = matches2.entryByEvent.get(eventIndex);
-        if (paired !== void 0) {
-          anchor = Math.max(anchor, paired);
-          return;
-        }
-        const after = event.kind === "stop" && anchor >= 0 ? endOfTurn(entries, anchor) : anchor;
-        placed.set(after, [...placed.get(after) ?? [], { kind: "event", event }]);
-      });
-      return placed;
-    };
-    var endOfTurn = (entries, from) => {
-      for (let index = from + 1; index < entries.length; index++) {
-        const kind2 = entries[index]?.kind;
-        if (kind2 === "turn_ended") {
-          return index;
-        }
-        if (kind2 === "user") {
-          return index - 1;
-        }
-      }
-      return entries.length - 1;
-    };
-    var toItem = (entry, index, events, matches2, claims) => {
-      switch (entry.kind) {
-        case "user": {
-          const [event] = pickEvents(events, [matches2.promptEventByEntry.get(index)], "prompt");
-          return { kind: "prompt", entry, event: event ?? null };
-        }
-        case "assistant":
-          return {
-            kind: "message",
-            entry,
-            toolEvents: entry.toolUses.map((_, useIndex) => {
-              const eventIndex = matches2.toolEventByUse.get((0, align_anchors_1.toolUseKey)(index, useIndex));
-              return pickEvents(events, [eventIndex], "tool")[0] ?? null;
-            }),
-            thoughts: pickEvents(events, claims.thoughtsByEntry.get(index) ?? [], "thought"),
-            responses: pickEvents(events, claims.responsesByEntry.get(index) ?? [], "response")
-          };
-        case "turn_ended":
-          return { kind: "turn_ended", entry };
-        default:
-          return (0, assert_never_1.assertNever)(entry);
-      }
-    };
-    var pickEvents = (events, indexes, kind2) => indexes.flatMap((eventIndex) => {
-      const event = eventIndex === void 0 ? void 0 : events[eventIndex];
-      return event?.kind === kind2 ? [event] : [];
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/cursor-step-context.js
-var require_cursor_step_context = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/cursor-step-context.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.newEventAgentStep = exports.nextToolCallId = exports.noteModel = exports.pushAgentStep = exports.finishTurn = exports.createStepContext = void 0;
-    var createStepContext = () => ({
-      steps: [],
-      openStep: null,
-      turn: emptyTurn(),
-      toolCallCount: 0
-    });
-    exports.createStepContext = createStepContext;
-    var finishTurn = (context) => {
-      const { model, agentSteps } = context.turn;
-      for (const step of agentSteps) {
-        if (model && !step.model_name) {
-          step.model_name = model;
-        }
-      }
-      context.turn = emptyTurn();
-    };
-    exports.finishTurn = finishTurn;
-    var pushAgentStep = (context, step) => {
-      context.steps.push(step);
-      context.turn.agentSteps.push(step);
-    };
-    exports.pushAgentStep = pushAgentStep;
-    var noteModel = (context, model) => {
-      if (model) {
-        context.turn.model = model;
-      }
-    };
-    exports.noteModel = noteModel;
-    var nextToolCallId = (context) => `call_${++context.toolCallCount}`;
-    exports.nextToolCallId = nextToolCallId;
-    var newEventAgentStep = (event) => ({
-      step_id: 0,
-      timestamp: event.timestamp,
-      source: "agent",
-      ...event.model ? { model_name: event.model } : {},
-      message: "",
-      extra: event.generationId ? { generation_id: event.generationId } : {}
-    });
-    exports.newEventAgentStep = newEventAgentStep;
-    var emptyTurn = () => ({
-      agentSteps: [],
-      model: null,
-      responseUsageSteps: []
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-turn-boundary-steps.js
-var require_add_turn_boundary_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-turn-boundary-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.addTurnEnded = exports.addPromptStep = void 0;
-    var cursor_step_context_1 = require_cursor_step_context();
-    var addPromptStep = (context, entry, event) => {
-      context.openStep = null;
-      (0, cursor_step_context_1.finishTurn)(context);
-      (0, cursor_step_context_1.noteModel)(context, event?.model ?? null);
-      const timestamp = event?.timestamp ?? entry?.timestamp ?? null;
-      context.steps.push({
-        step_id: 0,
-        ...timestamp ? { timestamp } : {},
-        source: "user",
-        message: event?.prompt ?? entry?.text ?? "",
-        extra: {
-          ...event?.generationId ? { generation_id: event.generationId } : {},
-          ...event?.composerMode ? { composer_mode: event.composerMode } : {},
-          ...event && event.attachments.length > 0 ? { attachments: event.attachments } : {}
-        }
-      });
-    };
-    exports.addPromptStep = addPromptStep;
-    var addTurnEnded = (context, entry) => {
-      context.openStep = null;
-      const outcome = {
-        ...entry.status ? { turn_status: entry.status } : {},
-        ...entry.error ? { turn_error: entry.error } : {}
-      };
-      const last = context.turn.agentSteps.at(-1);
-      if (last) {
-        last.extra = { ...last.extra, ...outcome };
-      } else if (entry.error) {
-        context.steps.push({
-          step_id: 0,
-          source: "system",
-          message: `Turn ended with ${entry.status ?? "an error"}: ${entry.error}`,
-          extra: outcome
-        });
-      }
-    };
-    exports.addTurnEnded = addTurnEnded;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/apply-cursor-usage.js
-var require_apply_cursor_usage = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/apply-cursor-usage.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.applyStop = exports.applyResponseUsage = void 0;
-    var cursor_step_context_1 = require_cursor_step_context();
-    var applyResponseUsage = (context, step, usage) => {
-      if (usage) {
-        step.metrics = usageToMetrics(usage);
-        context.turn.responseUsageSteps.push(step);
-      }
-    };
-    exports.applyResponseUsage = applyResponseUsage;
-    var applyStop = (context, event) => {
-      context.openStep = null;
-      (0, cursor_step_context_1.noteModel)(context, event.model);
-      let target = context.turn.agentSteps.at(-1) ?? null;
-      if (event.usage) {
-        for (const step of context.turn.responseUsageSteps) {
-          delete step.metrics;
-        }
-        context.turn.responseUsageSteps = [];
-        if (!target) {
-          target = {
-            step_id: 0,
-            timestamp: event.timestamp,
-            source: "agent",
-            ...event.model ? { model_name: event.model } : {},
-            message: ""
-          };
-          (0, cursor_step_context_1.pushAgentStep)(context, target);
-        }
-        target.metrics = addMetrics(target.metrics, usageToMetrics(event.usage));
-      }
-      if (target) {
-        target.extra = {
-          ...target.extra,
-          ...event.status ? { stop_status: event.status } : {},
-          ...event.loopCount ? { loop_count: event.loopCount } : {}
-        };
-      }
-    };
-    exports.applyStop = applyStop;
-    var usageToMetrics = (usage) => ({
-      prompt_tokens: usage.inputTokens,
-      completion_tokens: usage.outputTokens,
-      cached_tokens: usage.cacheReadTokens,
-      extra: {
-        cache_creation_input_tokens: usage.cacheWriteTokens,
-        usage_scope: "generation"
-      }
-    });
-    var addMetrics = (existing, added) => {
-      if (!existing) {
-        return added;
-      }
-      const cacheCreation = (metrics) => {
-        const value3 = metrics.extra?.["cache_creation_input_tokens"];
-        return typeof value3 === "number" ? value3 : 0;
-      };
-      return {
-        prompt_tokens: (existing.prompt_tokens ?? 0) + (added.prompt_tokens ?? 0),
-        completion_tokens: (existing.completion_tokens ?? 0) + (added.completion_tokens ?? 0),
-        cached_tokens: (existing.cached_tokens ?? 0) + (added.cached_tokens ?? 0),
-        extra: {
-          ...added.extra,
-          cache_creation_input_tokens: cacheCreation(existing) + cacheCreation(added)
-        }
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/tool-call-parts.js
-var require_tool_call_parts = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/tool-call-parts.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.toToolResult = exports.toToolCall = void 0;
-    var tool_result_duration_1 = require_tool_result_duration();
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var toToolCall = (id2, functionName, args, hookToolName) => ({
-      tool_call_id: id2,
-      function_name: functionName,
-      arguments: args,
-      ...hookToolName && hookToolName !== functionName ? { extra: { hook_tool_name: hookToolName } } : {}
-    });
-    exports.toToolCall = toToolCall;
-    var toToolResult = (id2, event) => {
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(event.output);
-      return {
-        source_call_id: id2,
-        content: content2,
-        extra: {
-          is_error: event.isError,
-          ...event.durationMs !== null ? { [tool_result_duration_1.ATIF_EXTRA_DURATION_MS]: event.durationMs } : {},
-          ...event.failureType ? { failure_type: event.failureType } : {},
-          ...event.isInterrupt ? { is_interrupt: true } : {},
-          ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {}
-        }
-      };
-    };
-    exports.toToolResult = toToolResult;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-event-step.js
-var require_add_event_step = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-event-step.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.addEventStep = void 0;
-    var assert_never_1 = require_assert_never();
-    var json_guards_1 = require_json_guards();
-    var add_turn_boundary_steps_1 = require_add_turn_boundary_steps();
-    var apply_cursor_usage_1 = require_apply_cursor_usage();
-    var cursor_step_context_1 = require_cursor_step_context();
-    var tool_call_parts_1 = require_tool_call_parts();
-    var addEventStep = (context, event) => {
-      switch (event.kind) {
-        case "prompt":
-          (0, add_turn_boundary_steps_1.addPromptStep)(context, null, event);
-          return;
-        case "thought":
-          addThought(context, event);
-          return;
-        case "tool":
-          addTool(context, event);
-          return;
-        case "response":
-          addResponse(context, event);
-          return;
-        case "stop":
-          (0, apply_cursor_usage_1.applyStop)(context, event);
-          return;
-        case "compaction":
-          addCompaction(context, event);
-          return;
-        case "subagent_start":
-        case "subagent_stop":
-          return;
-        default:
-          (0, assert_never_1.assertNever)(event);
-      }
-    };
-    exports.addEventStep = addEventStep;
-    var addThought = (context, event) => {
-      (0, cursor_step_context_1.noteModel)(context, event.model);
-      context.openStep = null;
-      if (event.text.length === 0) {
-        return;
-      }
-      const step = (0, cursor_step_context_1.newEventAgentStep)(event);
-      step.reasoning_content = event.text;
-      if (event.durationMs !== null) {
-        step.extra = { ...step.extra, thinking_duration_ms: event.durationMs };
-      }
-      (0, cursor_step_context_1.pushAgentStep)(context, step);
-      context.openStep = step;
-    };
-    var addTool = (context, event) => {
-      (0, cursor_step_context_1.noteModel)(context, event.model);
-      const id2 = event.toolUseId ?? (0, cursor_step_context_1.nextToolCallId)(context);
-      let step = context.openStep;
-      if (!step) {
-        step = (0, cursor_step_context_1.newEventAgentStep)(event);
-        (0, cursor_step_context_1.pushAgentStep)(context, step);
-      }
-      step.tool_calls = [
-        ...step.tool_calls ?? [],
-        (0, tool_call_parts_1.toToolCall)(id2, event.toolName, (0, json_guards_1.asRecord)(event.toolInput) ?? { input: event.toolInput }, null)
-      ];
-      step.observation = {
-        results: [...step.observation?.results ?? [], (0, tool_call_parts_1.toToolResult)(id2, event)]
-      };
-    };
-    var addResponse = (context, event) => {
-      (0, cursor_step_context_1.noteModel)(context, event.model);
-      const open14 = context.openStep;
-      context.openStep = null;
-      if (event.text.length === 0 && !event.usage) {
-        return;
-      }
-      let step = open14 && !open14.tool_calls ? open14 : null;
-      if (step) {
-        step.message = event.text;
-      } else {
-        step = (0, cursor_step_context_1.newEventAgentStep)(event);
-        step.message = event.text;
-        (0, cursor_step_context_1.pushAgentStep)(context, step);
-      }
-      (0, apply_cursor_usage_1.applyResponseUsage)(context, step, event.usage);
-    };
-    var addCompaction = (context, event) => {
-      context.openStep = null;
-      context.steps.push({
-        step_id: 0,
-        timestamp: event.timestamp,
-        source: "user",
-        message: "",
-        extra: {
-          is_compact_summary: true,
-          ...event.trigger ? { compaction_trigger: event.trigger } : {},
-          ...event.contextTokens !== null ? { context_tokens: event.contextTokens } : {}
-        }
-      });
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-message-step.js
-var require_add_message_step = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/add-message-step.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.addMessageStep = void 0;
-    var apply_cursor_usage_1 = require_apply_cursor_usage();
-    var cursor_step_context_1 = require_cursor_step_context();
-    var tool_call_parts_1 = require_tool_call_parts();
-    var addMessageStep = (context, { entry, toolEvents, thoughts, responses }) => {
-      context.openStep = null;
-      const events = [
-        ...thoughts,
-        ...toolEvents.flatMap((e) => e ? [e] : []),
-        ...responses
-      ].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-      events.forEach((event) => (0, cursor_step_context_1.noteModel)(context, event.model));
-      const toolCalls = [];
-      const results = [];
-      entry.toolUses.forEach((use, index) => {
-        const event = toolEvents[index] ?? null;
-        const id2 = event?.toolUseId ?? use.id ?? (0, cursor_step_context_1.nextToolCallId)(context);
-        toolCalls.push((0, tool_call_parts_1.toToolCall)(id2, use.name, use.input, event?.toolName ?? null));
-        if (event) {
-          results.push((0, tool_call_parts_1.toToolResult)(id2, event));
-        }
-      });
-      const { message, reasoning } = separateReasoning(entry, thoughts);
-      const first = events[0];
-      const model = events.find((event) => event.model)?.model;
-      const generationId = events.find((event) => event.generationId)?.generationId;
-      const step = {
-        step_id: 0,
-        ...first ? { timestamp: first.timestamp } : {},
-        source: "agent",
-        ...model ? { model_name: model } : {},
-        message,
-        ...reasoning ? { reasoning_content: reasoning } : {},
-        ...toolCalls.length > 0 ? { tool_calls: toolCalls } : {},
-        ...results.length > 0 ? { observation: { results } } : {},
-        llm_call_count: 1,
-        extra: {
-          ...generationId ? { generation_id: generationId } : {},
-          ...entry.reasoningRedacted && !reasoning ? { reasoning_redacted: true } : {},
-          ...entry.otherBlockTypes.length > 0 ? { unconverted_block_types: entry.otherBlockTypes } : {}
-        }
-      };
-      (0, cursor_step_context_1.pushAgentStep)(context, step);
-      const usage = responses.flatMap((response) => response.usage ? [response.usage] : []).at(-1);
-      (0, apply_cursor_usage_1.applyResponseUsage)(context, step, usage ?? null);
-    };
-    exports.addMessageStep = addMessageStep;
-    var separateReasoning = (entry, thoughts) => {
-      let message = entry.text;
-      const reasoning = entry.reasoning ? [entry.reasoning] : [];
-      for (const { text: text3 } of thoughts) {
-        if (text3.length > 0 && message.includes(text3)) {
-          message = message.replace(text3, "").replace(/\n{3,}/g, "\n\n").trim();
-        }
-        if (!reasoning.some((part) => part.includes(text3))) {
-          reasoning.push(text3);
-        }
-      }
-      const joined = reasoning.filter((part) => part.length > 0).join("\n\n");
-      return { message, reasoning: joined.length > 0 ? joined : null };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/build-cursor-steps.js
-var require_build_cursor_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/steps/build-cursor-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildCursorSteps = void 0;
-    var assert_never_1 = require_assert_never();
-    var add_event_step_1 = require_add_event_step();
-    var add_message_step_1 = require_add_message_step();
-    var add_turn_boundary_steps_1 = require_add_turn_boundary_steps();
-    var cursor_step_context_1 = require_cursor_step_context();
-    var buildCursorSteps = (timeline) => {
-      const context = (0, cursor_step_context_1.createStepContext)();
-      for (const item of timeline) {
-        switch (item.kind) {
-          case "prompt":
-            (0, add_turn_boundary_steps_1.addPromptStep)(context, item.entry, item.event);
-            break;
-          case "message":
-            (0, add_message_step_1.addMessageStep)(context, item);
-            break;
-          case "turn_ended":
-            (0, add_turn_boundary_steps_1.addTurnEnded)(context, item.entry);
-            break;
-          case "event":
-            (0, add_event_step_1.addEventStep)(context, item.event);
-            break;
-          default:
-            (0, assert_never_1.assertNever)(item);
-        }
-      }
-      (0, cursor_step_context_1.finishTurn)(context);
-      context.steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return context.steps;
-    };
-    exports.buildCursorSteps = buildCursorSteps;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-trajectory.js
-var require_convert_cursor_trajectory = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-trajectory.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertCursorTrajectory = void 0;
-    var build_leaf_trajectory_1 = require_build_leaf_trajectory();
-    var token_totals_1 = require_token_totals();
-    var build_cursor_timeline_1 = require_build_cursor_timeline();
-    var build_cursor_steps_1 = require_build_cursor_steps();
-    var CURSOR_AGENT_NAME = "cursor";
-    var convertCursorTrajectory = ({ sessionId, trajectoryId, transcript, events, agentVersion, extra }) => {
-      const steps = (0, build_cursor_steps_1.buildCursorSteps)((0, build_cursor_timeline_1.buildCursorTimeline)(transcript?.entries ?? [], events));
-      const totals = (0, token_totals_1.sumStepTokens)(steps);
-      const trajectory = (0, build_leaf_trajectory_1.buildLeafTrajectory)({
-        sessionId,
-        trajectoryId,
-        agentName: CURSOR_AGENT_NAME,
-        agentVersion: agentVersion ?? "unknown",
-        steps,
-        totals,
-        extra: {
-          ...extra,
-          ...transcript?.overview ? { overview: transcript.overview } : {},
-          ...transcript && transcript.malformedLineCount > 0 ? { malformed_line_count: transcript.malformedLineCount } : {}
-        }
-      });
-      return { trajectory, totals };
-    };
-    exports.convertCursorTrajectory = convertCursorTrajectory;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-subagents.js
-var require_convert_cursor_subagents = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-subagents.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertCursorSubagents = void 0;
-    var path_1 = __require("path");
-    var match_weights_1 = require_match_weights();
-    var convert_cursor_trajectory_1 = require_convert_cursor_trajectory();
-    var convertCursorSubagents = ({ sessionId, rootEvents, subagents, agentVersion }) => {
-      const rootOwnEvents = rootEvents.filter((event) => !event.parentToolCallId);
-      const delegated = groupByParentToolCall(rootEvents);
-      const stops = rootOwnEvents.filter((event) => event.kind === "subagent_stop");
-      const convert = (trajectoryId, source2, stop, parentToolCallId) => ({
-        trajectoryId,
-        parentToolCallId,
-        task: stop?.task ?? firstPrompt(source2.transcript),
-        converted: (0, convert_cursor_trajectory_1.convertCursorTrajectory)({
-          sessionId,
-          trajectoryId,
-          transcript: source2.transcript,
-          events: source2.events,
-          agentVersion,
-          extra: {
-            subagent_type: stop?.subagentType ?? null,
-            description: stop?.description ?? null,
-            subagent_status: stop?.status ?? null,
-            ...stop?.durationMs ? { duration_ms: stop.durationMs } : {}
-          }
-        })
-      });
-      const converted = subagents.map((subagent) => {
-        const stop = stops.find((candidate) => describesChild(candidate, subagent.subagentId, firstPrompt(subagent.transcript))) ?? null;
-        const parentToolCallId = stop?.subagentId ?? null;
-        const reported = parentToolCallId ? delegated.get(parentToolCallId) ?? [] : [];
-        delegated.delete(parentToolCallId ?? "");
-        return convert(`subagent-${subagent.subagentId}`, {
-          transcript: subagent.transcript,
-          events: byTime([...subagent.events, ...reported])
-        }, stop, parentToolCallId);
-      });
-      for (const [parentToolCallId, events] of delegated) {
-        const stop = stops.find((candidate) => candidate.subagentId === parentToolCallId) ?? null;
-        converted.push(convert(`tool-call-${parentToolCallId.replace(/\s+/g, "_")}`, { transcript: null, events }, stop, parentToolCallId));
-      }
-      return { rootOwnEvents, converted };
-    };
-    exports.convertCursorSubagents = convertCursorSubagents;
-    var describesChild = (stop, childId, childPrompt) => {
-      const transcriptName = stop.agentTranscriptPath ? (0, path_1.basename)(stop.agentTranscriptPath) : null;
-      return stop.childConversationId === childId || transcriptName === `${childId}.jsonl` || transcriptName === `${childId}.txt` || stop.task !== null && childPrompt !== null && (0, match_weights_1.normalizeText)(stop.task) === (0, match_weights_1.normalizeText)(childPrompt);
-    };
-    var groupByParentToolCall = (events) => {
-      const groups = /* @__PURE__ */ new Map();
-      for (const event of events) {
-        if (event.parentToolCallId) {
-          groups.set(event.parentToolCallId, [
-            ...groups.get(event.parentToolCallId) ?? [],
-            event
-          ]);
-        }
-      }
-      return groups;
-    };
-    var byTime = (events) => [...events].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-    var firstPrompt = (transcript) => {
-      const entry = transcript?.entries.find((candidate) => candidate.kind === "user");
-      return entry?.kind === "user" ? entry.text : null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/link-cursor-subagents.js
-var require_link_cursor_subagents = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/link-cursor-subagents.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.linkCursorSubagents = void 0;
-    var link_subagent_1 = require_link_subagent();
-    var match_weights_1 = require_match_weights();
-    var linkCursorSubagents = (sessionId, root, subagents) => {
-      const all2 = [root, ...subagents.map(({ converted }) => converted.trajectory)];
-      const linked = /* @__PURE__ */ new Set();
-      for (const { trajectoryId, parentToolCallId, task, converted } of subagents) {
-        const trajectory = converted.trajectory;
-        const ref = {
-          trajectory_id: trajectoryId,
-          session_id: sessionId,
-          extra: {
-            subagent_type: trajectory.extra?.["subagent_type"] ?? null,
-            description: trajectory.extra?.["description"] ?? null
-          }
-        };
-        let callId = parentToolCallId && (0, link_subagent_1.linkSubagentToToolCall)(all2, parentToolCallId, ref) ? parentToolCallId : null;
-        if (!callId) {
-          callId = findTaskCall(all2, task, linked);
-          if (callId) {
-            (0, link_subagent_1.linkSubagentToToolCall)(all2, callId, ref);
-          }
-        }
-        if (callId) {
-          linked.add(callId);
-        }
-        trajectory.extra = { ...trajectory.extra, parent_tool_use_id: callId };
-      }
-    };
-    exports.linkCursorSubagents = linkCursorSubagents;
-    var findTaskCall = (trajectories, task, linked) => {
-      const needle = (0, match_weights_1.normalizeText)(task ?? "");
-      if (needle.length === 0) {
-        return null;
-      }
-      const call = trajectories.flatMap((trajectory) => trajectory.steps).flatMap((step) => step.tool_calls ?? []).find((candidate) => !linked.has(candidate.tool_call_id) && (0, match_weights_1.canonicalToolName)(candidate.function_name) === "task" && stringArguments(candidate).some((value3) => (0, match_weights_1.normalizeText)(value3) === needle));
-      return call?.tool_call_id ?? null;
-    };
-    var stringArguments = (call) => Object.values(call.arguments).filter((value3) => typeof value3 === "string");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-session.js
-var require_convert_cursor_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/convert/convert-cursor-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertCursorSession = void 0;
-    var activity_stats_1 = require_activity_stats();
-    var title_from_prompt_1 = require_title_from_prompt();
-    var token_totals_1 = require_token_totals();
-    var convert_cursor_subagents_1 = require_convert_cursor_subagents();
-    var convert_cursor_trajectory_1 = require_convert_cursor_trajectory();
-    var link_cursor_subagents_1 = require_link_cursor_subagents();
-    var convertCursorSession = (input, converterVersion) => {
-      const { sessionId, metadata: metadata3, gitBranch } = input;
-      const { rootOwnEvents, converted: subagents } = (0, convert_cursor_subagents_1.convertCursorSubagents)({
-        sessionId,
-        rootEvents: input.events,
-        subagents: input.subagents,
-        agentVersion: metadata3.agentVersion
-      });
-      const main = (0, convert_cursor_trajectory_1.convertCursorTrajectory)({
-        sessionId,
-        trajectoryId: null,
-        transcript: input.transcript,
-        events: rootOwnEvents,
-        agentVersion: metadata3.agentVersion,
-        extra: {}
-      });
-      (0, link_cursor_subagents_1.linkCursorSubagents)(sessionId, main.trajectory, subagents);
-      const subagentTrajectories = subagents.map(({ converted }) => converted.trajectory);
-      const allTrajectories = [main.trajectory, ...subagentTrajectories];
-      const totals = [main, ...subagents.map(({ converted }) => converted)].map((converted) => converted.totals).reduce(token_totals_1.addTokenTotals);
-      const firstPrompt = main.trajectory.steps.find((step) => step.source === "user" && step.extra?.["is_compact_summary"] !== true);
-      const title = (0, title_from_prompt_1.titleFromPrompt)(typeof firstPrompt?.message === "string" ? firstPrompt.message : null);
-      const root = {
-        ...main.trajectory,
-        notes: `Converted from Cursor agent transcripts and hook events by meticulous-agent-traces ${converterVersion}. Transcripts hold messages and tool calls without timestamps, tool results or usage; hook events, where installed, add those (usage per generation, on its last agent step) and are matched to transcript entries by prompt text and tool order. final_metrics totals include every embedded subagent trajectory; total_steps counts root steps only.`,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          total_steps: main.trajectory.steps.length,
-          extra: {
-            includes_subagent_trajectories: true,
-            total_cache_creation_tokens: totals.cacheCreationTokens,
-            total_steps_including_subagents: allTrajectories.reduce((sum3, trajectory) => sum3 + trajectory.steps.length, 0)
-          }
-        },
-        extra: {
-          ...main.trajectory.extra,
-          cwd: metadata3.cwd,
-          gitBranch,
-          title,
-          composer_modes: metadata3.composerModes,
-          has_transcript: input.transcript !== null,
-          hook_event_count: input.events.length,
-          ...metadata3.isBackgroundAgent ? { is_background_agent: true } : {},
-          ...input.malformedEventCount > 0 ? { malformed_event_count: input.malformedEventCount } : {}
-        },
-        ...subagentTrajectories.length > 0 ? { subagent_trajectories: subagentTrajectories } : {}
-      };
-      return {
-        trajectory: root,
-        stats: {
-          cwd: metadata3.cwd,
-          gitBranch,
-          gitBranches: gitBranch ? [gitBranch] : [],
-          pullRequests: [],
-          agentVersion: metadata3.agentVersion,
-          entrypoint: metadata3.isBackgroundAgent ? "background-agent" : null,
-          permissionModes: metadata3.composerModes,
-          title,
-          models: (0, token_totals_1.countModels)(allTrajectories).map(([model]) => model),
-          startedAt: metadata3.startedAt,
-          endedAt: metadata3.endedAt,
-          stepCount: main.trajectory.steps.length,
-          subagentCount: subagents.length,
-          totals,
-          reportedCostUsd: null,
-          activity: (0, activity_stats_1.computeActivityStats)(root, allTrajectories)
-        }
-      };
-    };
-    exports.convertCursorSession = convertCursorSession;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/events/parse-cursor-hook-events.js
-var require_parse_cursor_hook_events = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/events/parse-cursor-hook-events.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseCursorHookEvents = void 0;
-    var json_guards_1 = require_json_guards();
-    var parseCursorHookEvents = (timedEvents) => {
-      const events = [];
-      let malformedEventCount = 0;
-      for (const { event, timestamp } of timedEvents) {
-        if (!event?.payload) {
-          malformedEventCount++;
-          continue;
-        }
-        const name10 = (0, json_guards_1.asNonEmptyString)(event.payload["hook_event_name"]) ?? event.event;
-        const parsed = toEvent(name10, event.payload, timestamp);
-        if (parsed) {
-          events.push(parsed);
-        }
-      }
-      return { events, malformedEventCount };
-    };
-    exports.parseCursorHookEvents = parseCursorHookEvents;
-    var toEvent = (name10, payload, timestamp) => {
-      const base = {
-        timestamp,
-        generationId: (0, json_guards_1.asNonEmptyString)(payload["generation_id"]),
-        model: (0, json_guards_1.asNonEmptyString)(payload["model"]),
-        parentToolCallId: (0, json_guards_1.asNonEmptyString)(payload["parent_tool_call_id"])
-      };
-      const text3 = (key) => (0, json_guards_1.asNonEmptyString)(payload[key]);
-      switch (name10) {
-        case "beforeSubmitPrompt": {
-          const prompt = (0, json_guards_1.asString)(payload["prompt"]);
-          return prompt === null ? null : {
-            ...base,
-            kind: "prompt",
-            prompt,
-            attachments: (0, json_guards_1.asArray)(payload["attachments"]) ?? [],
-            composerMode: text3("composer_mode")
-          };
-        }
-        case "afterAgentThought":
-          return {
-            ...base,
-            kind: "thought",
-            text: (0, json_guards_1.asString)(payload["text"]) ?? "",
-            durationMs: (0, json_guards_1.asNumber)(payload["duration_ms"])
-          };
-        case "afterAgentResponse":
-          return {
-            ...base,
-            kind: "response",
-            text: (0, json_guards_1.asString)(payload["text"]) ?? "",
-            usage: readUsage(payload)
-          };
-        case "postToolUse":
-        case "postToolUseFailure": {
-          const isError = name10 === "postToolUseFailure";
-          return {
-            ...base,
-            kind: "tool",
-            toolName: text3("tool_name") ?? "unknown",
-            toolInput: payload["tool_input"] ?? null,
-            toolUseId: text3("tool_use_id"),
-            output: isError ? (0, json_guards_1.asString)(payload["error_message"]) ?? "" : stringify(payload["tool_output"]),
-            isError,
-            durationMs: (0, json_guards_1.asNumber)(payload["duration"]),
-            failureType: text3("failure_type"),
-            isInterrupt: payload["is_interrupt"] === true,
-            cwd: text3("cwd")
-          };
-        }
-        case "stop":
-          return {
-            ...base,
-            kind: "stop",
-            status: text3("status"),
-            loopCount: (0, json_guards_1.asNumber)(payload["loop_count"]),
-            usage: readUsage(payload)
-          };
-        case "subagentStart":
-          return {
-            ...base,
-            kind: "subagent_start",
-            subagentId: text3("subagent_id"),
-            toolCallId: text3("tool_call_id")
-          };
-        case "subagentStop":
-          return {
-            ...base,
-            kind: "subagent_stop",
-            subagentId: text3("subagent_id"),
-            childConversationId: text3("child_conversation_id"),
-            agentTranscriptPath: text3("agent_transcript_path"),
-            subagentType: text3("subagent_type"),
-            status: text3("status"),
-            task: text3("task"),
-            description: text3("description"),
-            summary: text3("summary"),
-            durationMs: (0, json_guards_1.asNumber)(payload["duration_ms"])
-          };
-        case "preCompact":
-          return {
-            ...base,
-            kind: "compaction",
-            trigger: text3("trigger"),
-            contextTokens: (0, json_guards_1.asNumber)(payload["context_tokens"])
-          };
-        default:
-          return null;
-      }
-    };
-    var readUsage = (payload) => {
-      const counts2 = [
-        "input_tokens",
-        "output_tokens",
-        "cache_read_tokens",
-        "cache_write_tokens"
-      ].map((key) => (0, json_guards_1.asNumber)(payload[key]));
-      if (counts2.every((count) => count === null)) {
-        return null;
-      }
-      const [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens] = counts2.map((count) => count ?? 0);
-      return {
-        inputTokens: inputTokens ?? 0,
-        outputTokens: outputTokens ?? 0,
-        cacheReadTokens: cacheReadTokens ?? 0,
-        cacheWriteTokens: cacheWriteTokens ?? 0
-      };
-    };
-    var stringify = (value3) => {
-      if (typeof value3 === "string") {
-        return value3;
-      }
-      return value3 === null || value3 === void 0 ? "" : JSON.stringify(value3);
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-hook-event-file.js
-var require_strip_hook_event_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-hook-event-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripHookEventFile = void 0;
-    var json_guards_1 = require_json_guards();
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var OUTPUT_KEYS = [
-      "tool_output",
-      "tool_response",
-      "tool_result",
-      "error_message",
-      "output",
-      "result"
-    ];
-    var stripHookEventFile = (file, filter3, outputKeysOfOtherEvents) => (0, rewrite_raw_file_1.rewriteJsonFile)(file, (event) => {
-      const payload = (0, json_guards_1.asRecord)((0, json_guards_1.asRecord)(event)?.["payload"]);
-      if (!payload) {
-        return false;
-      }
-      const keys = filter3.isExcluded({
-        names: [(0, json_guards_1.asNonEmptyString)(payload["tool_name"])],
-        callId: (0, json_guards_1.asNonEmptyString)(payload["tool_use_id"])
-      }) ? OUTPUT_KEYS : outputKeysOfOtherEvents?.(payload);
-      const present2 = (keys ?? []).filter((key) => key in payload);
-      for (const key of present2) {
-        payload[key] = tool_output_filter_1.EXCLUDED_TOOL_OUTPUT;
-      }
-      return present2.length > 0;
-    });
-    exports.stripHookEventFile = stripHookEventFile;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/strip-cursor-tool-outputs.js
-var require_strip_cursor_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/strip-cursor-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripCursorToolOutputs = void 0;
-    var strip_hook_event_file_1 = require_strip_hook_event_file();
-    var json_guards_1 = require_json_guards();
-    var SUBAGENT_OUTPUT_KEYS = ["summary"];
-    var stripCursorToolOutputs = (files, filter3) => files.map((file) => (0, strip_hook_event_file_1.stripHookEventFile)(file, filter3, (payload) => filter3.isExcluded({ callId: (0, json_guards_1.asNonEmptyString)(payload["subagent_id"]) }) ? SUBAGENT_OUTPUT_KEYS : []));
-    exports.stripCursorToolOutputs = stripCursorToolOutputs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/clean-message-text.js
-var require_clean_message_text = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/clean-message-text.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.splitRedactedReasoning = exports.cleanUserText = void 0;
-    var TIMESTAMP_TAG_REGEX = /<timestamp>([\s\S]*?)<\/timestamp>/;
-    var USER_QUERY_REGEX = /<user_query>([\s\S]*?)<\/user_query>/g;
-    var PROMPT_TIMESTAMP_REGEX = /^[A-Za-z]+, ([A-Za-z]{3}) (\d{1,2}), (\d{4}), (\d{1,2}):(\d{2}) (AM|PM) \(UTC(?:([+-])(\d{1,2})(?::(\d{2}))?)?\)$/;
-    var MONTHS = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec"
-    ];
-    var REDACTED_REASONING = "[REDACTED]";
-    var cleanUserText = (raw) => {
-      const timestampTag = TIMESTAMP_TAG_REGEX.exec(raw)?.[1];
-      const withoutTimestamp = raw.replace(TIMESTAMP_TAG_REGEX, "");
-      const queries2 = [...withoutTimestamp.matchAll(USER_QUERY_REGEX)].map((match) => (match[1] ?? "").trim());
-      return {
-        text: queries2.length > 0 ? queries2.join("\n\n") : withoutTimestamp.trim(),
-        timestamp: timestampTag ? parsePromptTimestamp(timestampTag.trim()) : null
-      };
-    };
-    exports.cleanUserText = cleanUserText;
-    var splitRedactedReasoning = (text3) => {
-      if (text3 === REDACTED_REASONING) {
-        return { text: "", reasoningRedacted: true };
-      }
-      const suffix = `
-
-${REDACTED_REASONING}`;
-      return text3.endsWith(suffix) ? { text: text3.slice(0, -suffix.length), reasoningRedacted: true } : { text: text3, reasoningRedacted: false };
-    };
-    exports.splitRedactedReasoning = splitRedactedReasoning;
-    var parsePromptTimestamp = (text3) => {
-      const match = PROMPT_TIMESTAMP_REGEX.exec(text3);
-      if (!match) {
-        return null;
-      }
-      const [, month, day3, year, hour, minute, meridiem, sign, offsetHours, offsetMinutes] = match;
-      const monthIndex = MONTHS.indexOf(month ?? "");
-      if (monthIndex < 0) {
-        return null;
-      }
-      const hour24 = Number(hour) % 12 + (meridiem === "PM" ? 12 : 0);
-      const offset = (sign === "-" ? -1 : 1) * (Number(offsetHours ?? 0) * 60 + Number(offsetMinutes ?? 0));
-      const ms = Date.UTC(Number(year), monthIndex, Number(day3), hour24, Number(minute)) - offset * 6e4;
-      return Number.isNaN(ms) ? null : new Date(ms).toISOString();
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-jsonl-transcript.js
-var require_parse_cursor_jsonl_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-jsonl-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseCursorJsonlTranscript = void 0;
-    var json_guards_1 = require_json_guards();
-    var clean_message_text_1 = require_clean_message_text();
-    var parseCursorJsonlTranscript = (text3) => {
-      const parsed = {
-        entries: [],
-        overview: null,
-        malformedLineCount: 0
-      };
-      for (const line of text3.split("\n")) {
-        if (line.trim().length === 0) {
-          continue;
-        }
-        const record4 = parseLine(line);
-        if (!record4) {
-          parsed.malformedLineCount++;
-          continue;
-        }
-        if (record4["type"] === "metadata") {
-          parsed.overview ??= (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(record4["metadata"])?.["overview"]);
-          continue;
-        }
-        const entry = toEntry(record4);
-        if (entry) {
-          parsed.entries.push(entry);
-        } else {
-          parsed.malformedLineCount++;
-        }
-      }
-      return parsed;
-    };
-    exports.parseCursorJsonlTranscript = parseCursorJsonlTranscript;
-    var parseLine = (line) => {
-      try {
-        return (0, json_guards_1.asRecord)(JSON.parse(line));
-      } catch {
-        return null;
-      }
-    };
-    var toEntry = (record4) => {
-      if (record4["type"] === "turn_ended") {
-        return {
-          kind: "turn_ended",
-          status: (0, json_guards_1.asNonEmptyString)(record4["status"]),
-          error: (0, json_guards_1.asNonEmptyString)(record4["error"])
-        };
-      }
-      const blocks = (0, json_guards_1.asArray)((0, json_guards_1.asRecord)(record4["message"])?.["content"]);
-      if (!blocks) {
-        return null;
-      }
-      switch (record4["role"]) {
-        case "user":
-          return { kind: "user", ...(0, clean_message_text_1.cleanUserText)(joinTexts(blocks)) };
-        case "assistant":
-          return toAssistantEntry(blocks);
-        default:
-          return null;
-      }
-    };
-    var toAssistantEntry = (blocks) => {
-      const toolUses = [];
-      const reasoning = [];
-      const otherBlockTypes = /* @__PURE__ */ new Set();
-      for (const block of blocks.map(json_guards_1.asRecord)) {
-        const type = (0, json_guards_1.asString)(block?.["type"]);
-        if (type === "tool_use") {
-          toolUses.push(toToolUse(block ?? {}));
-        } else if (type === "thinking") {
-          reasoning.push((0, json_guards_1.asString)(block?.["thinking"]) ?? "");
-        } else if (type !== "text") {
-          otherBlockTypes.add(type ?? "unknown");
-        }
-      }
-      return {
-        kind: "assistant",
-        ...(0, clean_message_text_1.splitRedactedReasoning)(joinTexts(blocks)),
-        reasoning: reasoning.length > 0 ? reasoning.join("\n\n") : null,
-        toolUses,
-        otherBlockTypes: [...otherBlockTypes]
-      };
-    };
-    var toToolUse = (block) => {
-      const input = block["input"];
-      return {
-        id: (0, json_guards_1.asNonEmptyString)(block["id"]),
-        name: (0, json_guards_1.asNonEmptyString)(block["name"]) ?? "unknown",
-        input: (0, json_guards_1.asRecord)(input) ?? (input === void 0 ? {} : { input })
-      };
-    };
-    var joinTexts = (blocks) => blocks.map(json_guards_1.asRecord).filter((block) => block?.["type"] === "text").map((block) => (0, json_guards_1.asString)(block?.["text"]) ?? "").join("\n\n");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-text-transcript.js
-var require_parse_cursor_text_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-text-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseCursorTextTranscript = void 0;
-    var clean_message_text_1 = require_clean_message_text();
-    var ROLE_MARKER_REGEX = /^(user|assistant|A):$/;
-    var TURN_ENDED_REGEX = /^Turn ended: (success|error|aborted)[.:]?\s*(.*)$/;
-    var TOOL_CALL_PREFIX = "[Tool call] ";
-    var TOOL_RESULT_PREFIX = "[Tool result] ";
-    var THINKING_PREFIX = "[Thinking]";
-    var TOOL_ARGUMENT_REGEX = /^ {2}([^:]+): (.*)$/;
-    var parseCursorTextTranscript = (text3) => {
-      const entries = [];
-      let open14 = null;
-      const close = () => {
-        if (open14) {
-          entries.push(toEntry(open14));
-          open14 = null;
-        }
-      };
-      for (const line of text3.split(/\r?\n/)) {
-        const role = ROLE_MARKER_REGEX.exec(line.trim())?.[1];
-        const turnEnded = TURN_ENDED_REGEX.exec(line.trim());
-        if (role) {
-          close();
-          open14 = newMessage(role === "user" ? "user" : "assistant");
-        } else if (turnEnded) {
-          close();
-          entries.push({
-            kind: "turn_ended",
-            status: turnEnded[1] ?? null,
-            error: turnEnded[2] || null
-          });
-        } else if (open14) {
-          addLine(open14, line);
-        }
-      }
-      close();
-      return { entries, overview: null, malformedLineCount: 0 };
-    };
-    exports.parseCursorTextTranscript = parseCursorTextTranscript;
-    var newMessage = (role) => ({
-      role,
-      lines: [],
-      reasoning: [],
-      toolUses: []
-    });
-    var addLine = (message, line) => {
-      const lastToolUse = message.toolUses.at(-1);
-      const argument = TOOL_ARGUMENT_REGEX.exec(line);
-      if (message.role === "user") {
-        message.lines.push(line);
-      } else if (line.startsWith(TOOL_CALL_PREFIX)) {
-        message.toolUses.push({
-          id: null,
-          name: line.slice(TOOL_CALL_PREFIX.length).trim() || "unknown",
-          input: {}
-        });
-      } else if (argument && lastToolUse) {
-        lastToolUse.input[argument[1] ?? ""] = parseArgumentValue(argument[2] ?? "");
-      } else if (line.startsWith(THINKING_PREFIX)) {
-        message.reasoning.push(line.slice(THINKING_PREFIX.length).trim());
-      } else if (!line.startsWith(TOOL_RESULT_PREFIX)) {
-        message.lines.push(line);
-      }
-    };
-    var toEntry = (message) => {
-      const text3 = message.lines.join("\n").trim();
-      if (message.role === "user") {
-        return { kind: "user", ...(0, clean_message_text_1.cleanUserText)(text3) };
-      }
-      return {
-        kind: "assistant",
-        text: text3,
-        reasoning: message.reasoning.length > 0 ? message.reasoning.join("\n") : null,
-        reasoningRedacted: false,
-        toolUses: message.toolUses,
-        otherBlockTypes: []
-      };
-    };
-    var parseArgumentValue = (value3) => {
-      if (value3.startsWith("{") || value3.startsWith("[")) {
-        try {
-          return JSON.parse(value3);
-        } catch {
-          return value3;
-        }
-      }
-      return value3;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-transcript.js
-var require_parse_cursor_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/cursor/transcript/parse-cursor-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseCursorTranscript = void 0;
-    var parse_cursor_jsonl_transcript_1 = require_parse_cursor_jsonl_transcript();
-    var parse_cursor_text_transcript_1 = require_parse_cursor_text_transcript();
-    var parseCursorTranscript = (file) => file.relativePath.endsWith(".txt") ? (0, parse_cursor_text_transcript_1.parseCursorTextTranscript)(file.content) : (0, parse_cursor_jsonl_transcript_1.parseCursorJsonlTranscript)(file.content);
-    exports.parseCursorTranscript = parseCursorTranscript;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/devin/collect-devin-metadata.js
-var require_collect_devin_metadata = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/devin/collect-devin-metadata.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.collectDevinMetadata = void 0;
-    var title_from_prompt_1 = require_title_from_prompt();
-    var json_guards_1 = require_json_guards();
-    var collectDevinMetadata = (events) => {
-      const metadata3 = {
-        cwd: null,
-        title: null,
-        startedAt: events[0]?.timestamp ?? null,
-        endedAt: events.at(-1)?.timestamp ?? null,
-        startSource: null,
-        endReason: null,
-        malformedEventCount: 0
-      };
-      for (const { event } of events) {
-        if (!event?.payload) {
-          metadata3.malformedEventCount++;
-          continue;
-        }
-        const { payload } = event;
-        metadata3.cwd ??= event.projectDir ?? event.cwd;
-        switch ((0, json_guards_1.asNonEmptyString)(payload["hook_event_name"]) ?? event.event) {
-          case "UserPromptSubmit":
-            metadata3.title ??= (0, title_from_prompt_1.titleFromPrompt)((0, json_guards_1.asString)(payload["prompt"]));
-            break;
-          case "SessionStart":
-            metadata3.startSource ??= (0, json_guards_1.asNonEmptyString)(payload["source"]);
-            break;
-          case "SessionEnd":
-            metadata3.endReason = (0, json_guards_1.asNonEmptyString)(payload["reason"]);
-            break;
-        }
-      }
-      return metadata3;
-    };
-    exports.collectDevinMetadata = collectDevinMetadata;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/devin/build-devin-steps.js
-var require_build_devin_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/devin/build-devin-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildDevinSteps = void 0;
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var json_guards_1 = require_json_guards();
-    var buildDevinSteps = (events) => {
-      const steps = [];
-      let toolCallCount = 0;
-      for (const { event, timestamp } of events) {
-        if (!event?.payload) {
-          continue;
-        }
-        const eventName = (0, json_guards_1.asNonEmptyString)(event.payload["hook_event_name"]) ?? event.event;
-        const step = toStep(eventName, event.payload, timestamp, () => {
-          toolCallCount++;
-          return `call_${toolCallCount}`;
-        });
-        if (step) {
-          steps.push(step);
-        }
-      }
-      steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return steps;
-    };
-    exports.buildDevinSteps = buildDevinSteps;
-    var toStep = (eventName, payload, timestamp, nextToolCallId) => {
-      const promptId = (0, json_guards_1.asNonEmptyString)(payload["prompt_id"]);
-      const base = {
-        step_id: 0,
-        timestamp,
-        extra: promptId ? { prompt_id: promptId } : {}
-      };
-      switch (eventName) {
-        case "UserPromptSubmit": {
-          const prompt = (0, json_guards_1.asString)(payload["prompt"]);
-          return prompt === null ? null : { ...base, source: "user", message: prompt };
-        }
-        case "PostToolUse":
-          return toToolStep(payload, base, nextToolCallId());
-        case "Stop": {
-          const message = (0, json_guards_1.asNonEmptyString)(payload["last_assistant_message"]);
-          return message ? { ...base, source: "agent", message } : null;
-        }
-        case "PostCompaction":
-          return {
-            ...base,
-            source: "user",
-            message: (0, json_guards_1.asString)(payload["summary"]) ?? "",
-            extra: { ...base.extra, is_compact_summary: true }
-          };
-        default:
-          return null;
-      }
-    };
-    var toToolStep = (payload, base, toolCallId) => {
-      const toolInput = payload["tool_input"];
-      const response = (0, json_guards_1.asRecord)(payload["tool_response"]);
-      const success = typeof response?.["success"] === "boolean" ? response["success"] : null;
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(response ? describeResponse(response) : stringify(payload["tool_response"]));
-      return {
-        ...base,
-        source: "agent",
-        message: "",
-        tool_calls: [
-          {
-            tool_call_id: toolCallId,
-            function_name: (0, json_guards_1.asNonEmptyString)(payload["tool_name"]) ?? "unknown",
-            arguments: (0, json_guards_1.asRecord)(toolInput) ?? { input: toolInput ?? null }
-          }
-        ],
-        observation: {
-          results: [
-            {
-              source_call_id: toolCallId,
-              content: content2,
-              extra: {
-                is_error: success === false,
-                ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {}
-              }
-            }
-          ]
-        }
-      };
-    };
-    var describeResponse = (response) => {
-      const output = stringify(response["output"]);
-      const error = stringify(response["error"]);
-      return [output, error ? `Error: ${error}` : ""].filter((part) => part.length > 0).join("\n");
-    };
-    var stringify = (value3) => {
-      if (typeof value3 === "string") {
-        return value3;
-      }
-      return value3 === null || value3 === void 0 ? "" : JSON.stringify(value3);
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/devin/convert-devin-session.js
-var require_convert_devin_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/devin/convert-devin-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertDevinSession = void 0;
-    var atif_types_1 = require_atif_types();
-    var activity_stats_1 = require_activity_stats();
-    var build_devin_steps_1 = require_build_devin_steps();
-    var DEVIN_AGENT_NAME = "devin";
-    var convertDevinSession = ({ sessionId, events, metadata: metadata3, gitBranch }, converterVersion) => {
-      const steps = (0, build_devin_steps_1.buildDevinSteps)(events);
-      const trajectory = {
-        schema_version: atif_types_1.ATIF_SCHEMA_VERSION,
-        session_id: sessionId,
-        agent: { name: DEVIN_AGENT_NAME, version: "unknown" },
-        steps,
-        notes: `Rebuilt from Devin lifecycle hook events by meticulous-agent-traces ${converterVersion}. Devin's hooks expose prompts, tool calls and each turn's final message, but not the model, token usage or intermediate assistant messages.`,
-        final_metrics: { total_steps: steps.length },
-        extra: {
-          cwd: metadata3.cwd,
-          gitBranch,
-          title: metadata3.title,
-          session_start_source: metadata3.startSource,
-          session_end_reason: metadata3.endReason,
-          ...metadata3.malformedEventCount > 0 ? { malformed_event_count: metadata3.malformedEventCount } : {}
-        }
-      };
-      return {
-        trajectory,
-        stats: {
-          cwd: metadata3.cwd,
-          gitBranch,
-          gitBranches: gitBranch ? [gitBranch] : [],
-          pullRequests: [],
-          agentVersion: null,
-          entrypoint: metadata3.startSource,
-          permissionModes: [],
-          title: metadata3.title,
-          models: [],
-          startedAt: metadata3.startedAt,
-          endedAt: metadata3.endedAt,
-          stepCount: steps.length,
-          subagentCount: 0,
-          totals: {
-            promptTokens: 0,
-            completionTokens: 0,
-            cachedTokens: 0,
-            cacheCreationTokens: 0
-          },
-          reportedCostUsd: null,
-          activity: (0, activity_stats_1.computeActivityStats)(trajectory, [trajectory])
-        }
-      };
-    };
-    exports.convertDevinSession = convertDevinSession;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/devin/redact-devin-event-files.js
-var require_redact_devin_event_files = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/devin/redact-devin-event-files.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.redactDevinEventFiles = exports.REDACTED_ENV_VALUE = void 0;
-    var json_guards_1 = require_json_guards();
-    exports.REDACTED_ENV_VALUE = "[REDACTED]";
-    var redactDevinEventFiles = (files) => files.map(redactFile);
-    exports.redactDevinEventFiles = redactDevinEventFiles;
-    var redactFile = (file) => {
-      let parsed;
-      try {
-        parsed = JSON.parse(file.content);
-      } catch {
-        return file;
-      }
-      const env = (0, json_guards_1.asRecord)((0, json_guards_1.asRecord)((0, json_guards_1.asRecord)(parsed)?.["payload"])?.["tool_input"])?.["env"];
-      const envRecord = (0, json_guards_1.asRecord)(env);
-      if (!envRecord || Object.keys(envRecord).length === 0) {
-        return file;
-      }
-      for (const key of Object.keys(envRecord)) {
-        envRecord[key] = exports.REDACTED_ENV_VALUE;
-      }
-      const content2 = JSON.stringify(parsed);
-      return {
-        ...file,
-        content: content2,
-        sizeBytes: Buffer.byteLength(content2, "utf8")
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/devin/strip-devin-tool-outputs.js
-var require_strip_devin_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/devin/strip-devin-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripDevinToolOutputs = void 0;
-    var strip_hook_event_file_1 = require_strip_hook_event_file();
-    var stripDevinToolOutputs = (files, filter3) => files.map((file) => (0, strip_hook_event_file_1.stripHookEventFile)(file, filter3));
-    exports.stripDevinToolOutputs = stripDevinToolOutputs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/opencode-tokens.js
-var require_opencode_tokens = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/opencode-tokens.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.openCodeTokensToMetrics = exports.tokenSemanticsForVersion = exports.isZeroOpenCodeTokens = exports.addOpenCodeTokens = exports.parseOpenCodeTokens = exports.ZERO_OPENCODE_TOKENS = void 0;
-    var json_guards_1 = require_json_guards();
-    exports.ZERO_OPENCODE_TOKENS = {
-      input: 0,
-      output: 0,
-      reasoning: 0,
-      cacheRead: 0,
-      cacheWrite: 0
-    };
-    var parseOpenCodeTokens = (value3) => {
-      const tokens2 = (0, json_guards_1.asRecord)(value3);
-      if (!tokens2) {
-        return null;
-      }
-      const cache = (0, json_guards_1.asRecord)(tokens2["cache"]);
-      return {
-        input: (0, json_guards_1.asNumber)(tokens2["input"]) ?? 0,
-        output: (0, json_guards_1.asNumber)(tokens2["output"]) ?? 0,
-        reasoning: (0, json_guards_1.asNumber)(tokens2["reasoning"]) ?? 0,
-        cacheRead: (0, json_guards_1.asNumber)(cache?.["read"]) ?? 0,
-        cacheWrite: (0, json_guards_1.asNumber)(cache?.["write"]) ?? 0
-      };
-    };
-    exports.parseOpenCodeTokens = parseOpenCodeTokens;
-    var addOpenCodeTokens = (a, b) => ({
-      input: a.input + b.input,
-      output: a.output + b.output,
-      reasoning: a.reasoning + b.reasoning,
-      cacheRead: a.cacheRead + b.cacheRead,
-      cacheWrite: a.cacheWrite + b.cacheWrite
-    });
-    exports.addOpenCodeTokens = addOpenCodeTokens;
-    var isZeroOpenCodeTokens = (tokens2) => tokens2.input === 0 && tokens2.output === 0 && tokens2.reasoning === 0 && tokens2.cacheRead === 0 && tokens2.cacheWrite === 0;
-    exports.isZeroOpenCodeTokens = isZeroOpenCodeTokens;
-    var FIRST_VERSION_EXCLUDING_REASONING = [1, 3, 16];
-    var tokenSemanticsForVersion = (version2) => {
-      const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(version2 ?? "")?.slice(1).map(Number);
-      if (!parts) {
-        return { outputIncludesReasoning: false };
-      }
-      const firstDifference = parts.findIndex((part, index) => part !== FIRST_VERSION_EXCLUDING_REASONING[index]);
-      return {
-        outputIncludesReasoning: firstDifference !== -1 && (parts[firstDifference] ?? 0) < (FIRST_VERSION_EXCLUDING_REASONING[firstDifference] ?? 0)
-      };
-    };
-    exports.tokenSemanticsForVersion = tokenSemanticsForVersion;
-    var openCodeTokensToMetrics = (tokens2, costUsd, { outputIncludesReasoning }) => ({
-      prompt_tokens: tokens2.input + tokens2.cacheRead + tokens2.cacheWrite,
-      completion_tokens: outputIncludesReasoning ? tokens2.output : tokens2.output + tokens2.reasoning,
-      cached_tokens: tokens2.cacheRead,
-      ...costUsd !== null ? { cost_usd: costUsd } : {},
-      extra: {
-        input_tokens: tokens2.input,
-        output_tokens: tokens2.output,
-        reasoning_tokens: tokens2.reasoning,
-        cache_read_input_tokens: tokens2.cacheRead,
-        cache_creation_input_tokens: tokens2.cacheWrite
-      }
-    });
-    exports.openCodeTokensToMetrics = openCodeTokensToMetrics;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/tool-part-to-call.js
-var require_tool_part_to_call = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/tool-part-to-call.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.toolPartToCall = void 0;
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var json_guards_1 = require_json_guards();
-    var TASK_TOOL_NAME = "task";
-    var TASK_OUTPUT_SESSION_ID_REGEX = /<task id="([^"]+)"/;
-    var toolPartToCall = (part) => {
-      const state = (0, json_guards_1.asRecord)(part["state"]) ?? {};
-      const status3 = (0, json_guards_1.asString)(state["status"]);
-      const toolName = (0, json_guards_1.asNonEmptyString)(part["tool"]) ?? "unknown";
-      const toolCallId = (0, json_guards_1.asNonEmptyString)(part["callID"]) ?? (0, json_guards_1.asNonEmptyString)(part["id"]) ?? "";
-      const title = (0, json_guards_1.asNonEmptyString)(state["title"]);
-      const isFinished = status3 === "completed" || status3 === "error";
-      const call = {
-        tool_call_id: toolCallId,
-        function_name: toolName,
-        arguments: (0, json_guards_1.asRecord)(state["input"]) ?? {},
-        ...title || !isFinished ? {
-          extra: {
-            ...title ? { title } : {},
-            ...!isFinished ? { status: status3 ?? "unknown" } : {}
-          }
-        } : {}
-      };
-      return {
-        call,
-        result: isFinished ? toResult(toolCallId, state, status3 === "error") : null,
-        childSessionId: toolName === TASK_TOOL_NAME ? findChildSessionId(state) : null
-      };
-    };
-    exports.toolPartToCall = toolPartToCall;
-    var toResult = (toolCallId, state, isError) => {
-      const raw = (0, json_guards_1.asString)(state[isError ? "error" : "output"]) ?? "";
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(raw);
-      const time = (0, json_guards_1.asRecord)(state["time"]);
-      const attachments = Array.isArray(state["attachments"]) ? state["attachments"].length : 0;
-      return {
-        source_call_id: toolCallId,
-        content: content2,
-        extra: {
-          is_error: isError,
-          ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {},
-          ...(0, json_guards_1.asNumber)(time?.["compacted"]) !== null ? { pruned_from_context: true } : {},
-          ...attachments > 0 ? { attachment_count: attachments } : {}
-        }
-      };
-    };
-    var findChildSessionId = (state) => (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(state["metadata"])?.["sessionId"]) ?? TASK_OUTPUT_SESSION_ID_REGEX.exec((0, json_guards_1.asString)(state["output"]) ?? "")?.[1] ?? null;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/collect-assistant-parts.js
-var require_collect_assistant_parts = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/collect-assistant-parts.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.collectAssistantParts = void 0;
-    var json_guards_1 = require_json_guards();
-    var opencode_tokens_1 = require_opencode_tokens();
-    var tool_part_to_call_1 = require_tool_part_to_call();
-    var IGNORED_PART_TYPES = /* @__PURE__ */ new Set(["step-start", "snapshot"]);
-    var collectAssistantParts = (parts) => {
-      const collected = {
-        texts: [],
-        reasoning: [],
-        toolCalls: [],
-        results: [],
-        subagentLinks: [],
-        patchedFiles: [],
-        otherPartTypes: /* @__PURE__ */ new Set(),
-        stepTokens: opencode_tokens_1.ZERO_OPENCODE_TOKENS,
-        llmCallCount: 0,
-        retryCount: 0
-      };
-      for (const part of parts) {
-        addPart(collected, part);
-      }
-      return collected;
-    };
-    exports.collectAssistantParts = collectAssistantParts;
-    var addPart = (collected, part) => {
-      const type = (0, json_guards_1.asString)(part["type"]) ?? "unknown";
-      switch (type) {
-        case "text":
-          collected.texts.push((0, json_guards_1.asString)(part["text"]) ?? "");
-          break;
-        case "reasoning":
-          collected.reasoning.push((0, json_guards_1.asString)(part["text"]) ?? "");
-          break;
-        case "tool": {
-          const { call, result, childSessionId } = (0, tool_part_to_call_1.toolPartToCall)(part);
-          collected.toolCalls.push(call);
-          if (result) {
-            collected.results.push(result);
-          }
-          if (childSessionId) {
-            collected.subagentLinks.push({
-              toolCallId: call.tool_call_id,
-              childSessionId
-            });
-          }
-          break;
-        }
-        case "step-finish":
-          collected.llmCallCount++;
-          collected.stepTokens = (0, opencode_tokens_1.addOpenCodeTokens)(collected.stepTokens, (0, opencode_tokens_1.parseOpenCodeTokens)(part["tokens"]) ?? opencode_tokens_1.ZERO_OPENCODE_TOKENS);
-          break;
-        case "patch":
-          for (const file of Array.isArray(part["files"]) ? part["files"] : []) {
-            if (typeof file === "string") {
-              collected.patchedFiles.push(file);
-            }
-          }
-          break;
-        case "retry":
-          collected.retryCount++;
-          break;
-        default:
-          if (!IGNORED_PART_TYPES.has(type)) {
-            collected.otherPartTypes.add(type);
-          }
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/message-time.js
-var require_message_time = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/message-time.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.messageTimeMs = exports.messageTimestamp = void 0;
-    var json_guards_1 = require_json_guards();
-    var messageTimestamp = (info, field2) => {
-      const ms = (0, exports.messageTimeMs)(info, field2);
-      return ms !== null ? new Date(ms).toISOString() : null;
-    };
-    exports.messageTimestamp = messageTimestamp;
-    var messageTimeMs = (info, field2) => {
-      const ms = (0, json_guards_1.asNumber)((0, json_guards_1.asRecord)(info["time"])?.[field2]);
-      return ms !== null && ms > 0 && ms < 864e13 ? ms : null;
-    };
-    exports.messageTimeMs = messageTimeMs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/assistant-message-to-steps.js
-var require_assistant_message_to_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/assistant-message-to-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.assistantMessageToSteps = void 0;
-    var json_guards_1 = require_json_guards();
-    var collect_assistant_parts_1 = require_collect_assistant_parts();
-    var message_time_1 = require_message_time();
-    var opencode_tokens_1 = require_opencode_tokens();
-    var assistantMessageToSteps = ({ info, parts }, compaction, tokenSemantics) => {
-      const collected = (0, collect_assistant_parts_1.collectAssistantParts)(parts);
-      const tokens2 = collected.llmCallCount > 0 ? collected.stepTokens : (0, opencode_tokens_1.parseOpenCodeTokens)(info["tokens"]) ?? opencode_tokens_1.ZERO_OPENCODE_TOKENS;
-      const costUsd = (0, json_guards_1.asNumber)(info["cost"]);
-      const hasUsage = !(0, opencode_tokens_1.isZeroOpenCodeTokens)(tokens2) || (costUsd ?? 0) > 0;
-      const modelId = (0, json_guards_1.asNonEmptyString)(info["modelID"]);
-      const timestamp = (0, message_time_1.messageTimestamp)(info, "created");
-      const message = joinNonEmpty(collected.texts);
-      const reasoning = joinNonEmpty(collected.reasoning);
-      const agentStep = {
-        step_id: 0,
-        ...timestamp ? { timestamp } : {},
-        source: "agent",
-        ...modelId ? { model_name: modelId } : {},
-        message: compaction ? "" : message,
-        ...reasoning ? { reasoning_content: reasoning } : {},
-        ...collected.toolCalls.length > 0 ? { tool_calls: collected.toolCalls } : {},
-        ...collected.results.length > 0 ? { observation: { results: collected.results } } : {},
-        ...hasUsage ? { metrics: (0, opencode_tokens_1.openCodeTokensToMetrics)(tokens2, costUsd, tokenSemantics) } : {},
-        ...collected.llmCallCount > 0 ? { llm_call_count: collected.llmCallCount } : {},
-        extra: {
-          ...describeMessage(info),
-          ...compaction ? { compaction: true, compaction_auto: compaction.auto } : {},
-          ...collected.patchedFiles.length > 0 ? { patched_files: collected.patchedFiles } : {},
-          ...collected.retryCount > 0 ? { retry_count: collected.retryCount } : {},
-          ...collected.otherPartTypes.size > 0 ? { unconverted_part_types: [...collected.otherPartTypes] } : {}
-        }
-      };
-      if (!compaction) {
-        return { steps: [agentStep], subagentLinks: collected.subagentLinks };
-      }
-      const completedAt = (0, message_time_1.messageTimestamp)(info, "completed") ?? timestamp;
-      const summaryStep = {
-        step_id: 0,
-        ...completedAt ? { timestamp: completedAt } : {},
-        source: "user",
-        message,
-        extra: { message_id: info["id"], is_compact_summary: true }
-      };
-      return {
-        steps: [agentStep, summaryStep],
-        subagentLinks: collected.subagentLinks
-      };
-    };
-    exports.assistantMessageToSteps = assistantMessageToSteps;
-    var describeMessage = (info) => {
-      const error = (0, json_guards_1.asRecord)(info["error"]);
-      const fields = {
-        message_id: info["id"],
-        provider_id: (0, json_guards_1.asNonEmptyString)(info["providerID"]),
-        agent: (0, json_guards_1.asNonEmptyString)(info["agent"]),
-        finish_reason: (0, json_guards_1.asNonEmptyString)(info["finish"]),
-        variant: (0, json_guards_1.asNonEmptyString)(info["variant"]),
-        error: error ? {
-          name: (0, json_guards_1.asNonEmptyString)(error["name"]),
-          message: (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(error["data"])?.["message"])
-        } : null
-      };
-      return Object.fromEntries(Object.entries(fields).filter(([, value3]) => value3 !== null));
-    };
-    var joinNonEmpty = (parts) => parts.filter((part) => part.length > 0).join("\n\n");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/user-message-to-step.js
-var require_user_message_to_step = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/user-message-to-step.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.userMessageToStep = void 0;
-    var json_guards_1 = require_json_guards();
-    var message_time_1 = require_message_time();
-    var userMessageToStep = ({ info, parts }) => {
-      const typed = [];
-      const synthetic = [];
-      const subtaskPrompts = [];
-      const attachments = [];
-      const mentionedAgents = [];
-      for (const part of parts) {
-        const text3 = (0, json_guards_1.asString)(part["text"]);
-        switch ((0, json_guards_1.asString)(part["type"])) {
-          case "text":
-            if (text3 && part["ignored"] !== true) {
-              if (part["synthetic"] === true) {
-                synthetic.push(part);
-              } else {
-                typed.push(text3);
-              }
-            }
-            break;
-          case "subtask":
-            subtaskPrompts.push((0, json_guards_1.asString)(part["prompt"]) ?? "");
-            break;
-          case "file":
-            attachments.push({
-              mime: (0, json_guards_1.asNonEmptyString)(part["mime"]),
-              filename: (0, json_guards_1.asNonEmptyString)(part["filename"])
-            });
-            break;
-          case "agent":
-            mentionedAgents.push((0, json_guards_1.asString)(part["name"]) ?? "");
-            break;
-        }
-      }
-      const message = typed.join("\n\n") || synthetic.map((part) => (0, json_guards_1.asString)(part["text"])).join("\n\n") || subtaskPrompts.join("\n\n");
-      if (!message && attachments.length === 0) {
-        return null;
-      }
-      const originKind = typed.length > 0 ? null : describeOrigin(synthetic, subtaskPrompts);
-      const timestamp = (0, message_time_1.messageTimestamp)(info, "created");
-      return {
-        step_id: 0,
-        ...timestamp ? { timestamp } : {},
-        source: "user",
-        message,
-        extra: {
-          message_id: info["id"],
-          ...(0, json_guards_1.asNonEmptyString)(info["agent"]) ? { agent: info["agent"] } : {},
-          ...originKind ? { origin_kind: originKind } : {},
-          ...attachments.length > 0 ? { attachments } : {},
-          ...mentionedAgents.length > 0 ? { mentioned_agents: mentionedAgents } : {}
-        }
-      };
-    };
-    exports.userMessageToStep = userMessageToStep;
-    var describeOrigin = (synthetic, subtaskPrompts) => {
-      if (synthetic.some((part) => (0, json_guards_1.asRecord)(part["metadata"])?.["compaction_continue"] === true)) {
-        return "compaction-continue";
-      }
-      if (synthetic.length > 0) {
-        return "synthetic";
-      }
-      return subtaskPrompts.length > 0 ? "subtask" : null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/build-opencode-steps.js
-var require_build_opencode_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/build-opencode-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildOpenCodeSteps = void 0;
-    var json_guards_1 = require_json_guards();
-    var assistant_message_to_steps_1 = require_assistant_message_to_steps();
-    var user_message_to_step_1 = require_user_message_to_step();
-    var buildOpenCodeSteps = (messages, tokenSemantics) => {
-      const compactionRequests = findCompactionRequests(messages);
-      const built = {
-        steps: [],
-        subagentLinks: [],
-        unconvertedMessageCount: 0
-      };
-      for (const message of messages) {
-        switch ((0, json_guards_1.asString)(message.info["role"])) {
-          case "user": {
-            const step = (0, user_message_to_step_1.userMessageToStep)(message);
-            if (step) {
-              built.steps.push(step);
-            }
-            break;
-          }
-          case "assistant": {
-            const parentId = (0, json_guards_1.asNonEmptyString)(message.info["parentID"]);
-            const isSummary = message.info["summary"] === true;
-            const { steps, subagentLinks } = (0, assistant_message_to_steps_1.assistantMessageToSteps)(message, isSummary ? {
-              auto: parentId ? compactionRequests.get(parentId) ?? false : false
-            } : null, tokenSemantics);
-            built.steps.push(...steps);
-            built.subagentLinks.push(...subagentLinks);
-            break;
-          }
-          default:
-            built.unconvertedMessageCount++;
-        }
-      }
-      built.steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return built;
-    };
-    exports.buildOpenCodeSteps = buildOpenCodeSteps;
-    var findCompactionRequests = (messages) => {
-      const requests = /* @__PURE__ */ new Map();
-      for (const { info, parts } of messages) {
-        const id2 = (0, json_guards_1.asNonEmptyString)(info["id"]);
-        const compaction = parts.find((part) => part["type"] === "compaction");
-        if (id2 && compaction) {
-          requests.set(id2, compaction["auto"] === true);
-        }
-      }
-      return requests;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/convert-opencode-transcript.js
-var require_convert_opencode_transcript = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/convert-opencode-transcript.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertOpenCodeTranscript = void 0;
-    var build_leaf_trajectory_1 = require_build_leaf_trajectory();
-    var token_totals_1 = require_token_totals();
-    var json_guards_1 = require_json_guards();
-    var build_opencode_steps_1 = require_build_opencode_steps();
-    var message_time_1 = require_message_time();
-    var opencode_tokens_1 = require_opencode_tokens();
-    var OPENCODE_AGENT_NAME = "opencode";
-    var convertOpenCodeTranscript = ({ session, rootSessionId, trajectoryId, extra }) => {
-      const version2 = (0, json_guards_1.asNonEmptyString)(session.info["version"]);
-      const { steps, subagentLinks, unconvertedMessageCount } = (0, build_opencode_steps_1.buildOpenCodeSteps)(session.messages, (0, opencode_tokens_1.tokenSemanticsForVersion)(version2));
-      const totals = (0, token_totals_1.sumStepTokens)(steps);
-      const costUsd = steps.reduce((sum3, step) => sum3 + (step.metrics?.cost_usd ?? 0), 0);
-      const trajectory = (0, build_leaf_trajectory_1.buildLeafTrajectory)({
-        sessionId: rootSessionId,
-        trajectoryId,
-        agentName: OPENCODE_AGENT_NAME,
-        agentVersion: version2 ?? "unknown",
-        steps,
-        totals,
-        totalCostUsd: costUsd,
-        extra: {
-          ...extra,
-          ...unconvertedMessageCount > 0 ? { unconverted_message_count: unconvertedMessageCount } : {}
-        }
-      });
-      const createdTimes = session.messages.flatMap(({ info }) => (0, message_time_1.messageTimeMs)(info, "created") ?? []);
-      const endTimes = session.messages.flatMap(({ info }) => (0, message_time_1.messageTimeMs)(info, "completed") ?? (0, message_time_1.messageTimeMs)(info, "created") ?? []);
-      return {
-        trajectory,
-        totals,
-        costUsd,
-        subagentLinks,
-        startedAtMs: createdTimes.reduce((min2, time) => min2 === null ? time : Math.min(min2, time), null),
-        endedAtMs: endTimes.reduce((max3, time) => max3 === null ? time : Math.max(max3, time), null)
-      };
-    };
-    exports.convertOpenCodeTranscript = convertOpenCodeTranscript;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/resolve-session-title.js
-var require_resolve_session_title = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/resolve-session-title.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.resolveSessionTitle = void 0;
-    var title_from_prompt_1 = require_title_from_prompt();
-    var json_guards_1 = require_json_guards();
-    var DEFAULT_TITLE_REGEX = /^(New session|Child session) - \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-    var resolveSessionTitle = (info, trajectory) => {
-      const title = (0, json_guards_1.asNonEmptyString)(info["title"]);
-      if (title && !DEFAULT_TITLE_REGEX.test(title)) {
-        return title;
-      }
-      const firstPrompt = trajectory.steps.find((step) => step.source === "user" && step.extra?.["origin_kind"] === void 0 && step.extra?.["is_compact_summary"] !== true);
-      return typeof firstPrompt?.message === "string" ? (0, title_from_prompt_1.titleFromPrompt)(firstPrompt.message) : null;
-    };
-    exports.resolveSessionTitle = resolveSessionTitle;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/convert-opencode-session.js
-var require_convert_opencode_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/convert/convert-opencode-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertOpenCodeSession = void 0;
-    var activity_stats_1 = require_activity_stats();
-    var link_subagent_1 = require_link_subagent();
-    var token_totals_1 = require_token_totals();
-    var json_guards_1 = require_json_guards();
-    var convert_opencode_transcript_1 = require_convert_opencode_transcript();
-    var resolve_session_title_1 = require_resolve_session_title();
-    var convertOpenCodeSession = (exported, { gitBranch, converterVersion }) => {
-      const rootSessionId = (0, json_guards_1.asNonEmptyString)(exported.info["id"]) ?? "unknown";
-      const main = (0, convert_opencode_transcript_1.convertOpenCodeTranscript)({
-        session: exported,
-        rootSessionId,
-        trajectoryId: null,
-        extra: {}
-      });
-      const children = exported.childSessions.map((child) => ({
-        childSessionId: (0, json_guards_1.asNonEmptyString)(child.info["id"]) ?? "unknown",
-        converted: convertChild(rootSessionId, child)
-      }));
-      linkChildren(rootSessionId, main, children);
-      const all2 = [main, ...children.map(({ converted }) => converted)];
-      const allTrajectories = all2.map(({ trajectory }) => trajectory);
-      const totals = all2.map((c) => c.totals).reduce(token_totals_1.addTokenTotals);
-      const totalCostUsd = all2.reduce((sum3, c) => sum3 + c.costUsd, 0);
-      const reportedCostUsd = sumReportedCost([
-        exported,
-        ...exported.childSessions
-      ]);
-      const cwd = (0, json_guards_1.asNonEmptyString)(exported.info["directory"]);
-      const title = (0, resolve_session_title_1.resolveSessionTitle)(exported.info, main.trajectory);
-      const root = {
-        ...main.trajectory,
-        notes: `Converted from the OpenCode database by meticulous-agent-traces ${converterVersion}. final_metrics totals include every embedded subagent trajectory; total_steps counts root steps only.`,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          total_cost_usd: totalCostUsd,
-          total_steps: main.trajectory.steps.length,
-          extra: {
-            includes_subagent_trajectories: true,
-            total_cache_creation_tokens: totals.cacheCreationTokens,
-            total_steps_including_subagents: allTrajectories.reduce((sum3, trajectory) => sum3 + trajectory.steps.length, 0)
-          }
-        },
-        extra: {
-          ...main.trajectory.extra,
-          cwd,
-          gitBranch,
-          title,
-          slug: (0, json_guards_1.asNonEmptyString)(exported.info["slug"]),
-          opencode_agent: (0, json_guards_1.asNonEmptyString)(exported.info["agent"]),
-          opencode_project_id: (0, json_guards_1.asNonEmptyString)(exported.info["projectID"]),
-          ...exported.malformedRows.length > 0 ? { malformed_row_count: exported.malformedRows.length } : {}
-        },
-        ...children.length > 0 ? {
-          subagent_trajectories: children.map(({ converted }) => converted.trajectory)
-        } : {}
-      };
-      return {
-        trajectory: root,
-        stats: {
-          cwd,
-          gitBranch,
-          gitBranches: gitBranch ? [gitBranch] : [],
-          pullRequests: [],
-          agentVersion: (0, json_guards_1.asNonEmptyString)(exported.info["version"]),
-          entrypoint: null,
-          permissionModes: [],
-          title,
-          models: (0, token_totals_1.countModels)(allTrajectories).map(([model]) => model),
-          ...getTimeRange(all2),
-          stepCount: main.trajectory.steps.length,
-          subagentCount: children.length,
-          totals,
-          reportedCostUsd,
-          activity: (0, activity_stats_1.computeActivityStats)(root, allTrajectories)
-        }
-      };
-    };
-    exports.convertOpenCodeSession = convertOpenCodeSession;
-    var convertChild = (rootSessionId, child) => {
-      const childSessionId = (0, json_guards_1.asNonEmptyString)(child.info["id"]) ?? "unknown";
-      return (0, convert_opencode_transcript_1.convertOpenCodeTranscript)({
-        session: child,
-        rootSessionId,
-        trajectoryId: childSessionId,
-        extra: {
-          opencode_session_id: childSessionId,
-          parent_session_id: (0, json_guards_1.asNonEmptyString)(child.info["parentID"]),
-          agent_type: (0, json_guards_1.asNonEmptyString)(child.info["agent"]),
-          title: (0, json_guards_1.asNonEmptyString)(child.info["title"])
-        }
-      });
-    };
-    var linkChildren = (rootSessionId, main, children) => {
-      const childIds = new Set(children.map(({ childSessionId }) => childSessionId));
-      const agentTypes = new Map(children.map(({ childSessionId, converted }) => [
-        childSessionId,
-        converted.trajectory.extra?.["agent_type"] ?? null
-      ]));
-      for (const parent of [main, ...children.map(({ converted }) => converted)]) {
-        for (const { toolCallId, childSessionId } of parent.subagentLinks) {
-          if (childIds.has(childSessionId)) {
-            (0, link_subagent_1.linkSubagentToToolCall)([parent.trajectory], toolCallId, {
-              trajectory_id: childSessionId,
-              session_id: rootSessionId,
-              extra: { agent_type: agentTypes.get(childSessionId) ?? null }
-            });
-          }
-        }
-      }
-    };
-    var sumReportedCost = (sessions) => {
-      const costs = sessions.flatMap(({ info }) => (0, json_guards_1.asNumber)(info["cost"]) ?? []);
-      return costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null;
-    };
-    var getTimeRange = (transcripts) => {
-      const starts = transcripts.flatMap((t) => t.startedAtMs ?? []);
-      const ends = transcripts.flatMap((t) => t.endedAtMs ?? []);
-      return {
-        startedAt: starts.length > 0 ? new Date(Math.min(...starts)).toISOString() : null,
-        endedAt: ends.length > 0 ? new Date(Math.max(...ends)).toISOString() : null
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/format-opencode-export.js
-var require_format_opencode_export = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/format-opencode-export.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.formatOpenCodeExport = void 0;
-    var formatOpenCodeExport = (exported) => `${JSON.stringify(exported, null, 2)}
-`;
-    exports.formatOpenCodeExport = formatOpenCodeExport;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/opencode/strip-opencode-tool-outputs.js
-var require_strip_opencode_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/opencode/strip-opencode-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripOpenCodeToolOutputs = void 0;
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var json_guards_1 = require_json_guards();
-    var format_opencode_export_1 = require_format_opencode_export();
-    var OUTPUT_KEYS = ["output", "error"];
-    var DROPPED_KEYS = ["attachments"];
-    var KEPT_METADATA_KEYS = ["sessionId"];
-    var stripOpenCodeToolOutputs = (files, filter3) => files.map((file) => (0, rewrite_raw_file_1.rewriteJsonFile)(file, (exported) => {
-      const excluded = toolParts(exported).filter((part) => filter3.isExcluded({
-        names: [(0, json_guards_1.asNonEmptyString)(part["tool"])],
-        callId: (0, json_guards_1.asNonEmptyString)(part["callID"]) ?? (0, json_guards_1.asNonEmptyString)(part["id"])
-      }));
-      excluded.forEach(stripPart);
-      return excluded.length > 0;
-    }, format_opencode_export_1.formatOpenCodeExport));
-    exports.stripOpenCodeToolOutputs = stripOpenCodeToolOutputs;
-    var stripPart = (part) => {
-      const state = (0, json_guards_1.asRecord)(part["state"]);
-      if (!state) {
-        return;
-      }
-      for (const key of OUTPUT_KEYS) {
-        if (key in state) {
-          state[key] = tool_output_filter_1.EXCLUDED_TOOL_OUTPUT;
-        }
-      }
-      for (const key of DROPPED_KEYS) {
-        delete state[key];
-      }
-      const metadata3 = (0, json_guards_1.asRecord)(state["metadata"]);
-      if (metadata3) {
-        state["metadata"] = Object.fromEntries(KEPT_METADATA_KEYS.filter((key) => key in metadata3).map((key) => [
-          key,
-          metadata3[key]
-        ]));
-      }
-    };
-    var toolParts = (exported) => {
-      const root = (0, json_guards_1.asRecord)(exported);
-      const sessions = [root, ...(0, json_guards_1.asArray)(root?.["childSessions"]) ?? []];
-      return sessions.flatMap((session) => records((0, json_guards_1.asRecord)(session)?.["messages"]).flatMap((message) => records(message["parts"]).filter((part) => part["type"] === "tool")));
-    };
-    var records = (value3) => ((0, json_guards_1.asArray)(value3) ?? []).flatMap((item) => {
-      const record4 = (0, json_guards_1.asRecord)(item);
-      return record4 ? [record4] : [];
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/pi-usage.js
-var require_pi_usage = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/pi-usage.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.piUsageToMetrics = exports.parsePiUsage = void 0;
-    var json_guards_1 = require_json_guards();
-    var parsePiUsage = (value3) => {
-      const usage = (0, json_guards_1.asRecord)(value3);
-      if (!usage) {
-        return null;
-      }
-      return {
-        input: (0, json_guards_1.asNumber)(usage["input"]) ?? 0,
-        output: (0, json_guards_1.asNumber)(usage["output"]) ?? 0,
-        cacheRead: (0, json_guards_1.asNumber)(usage["cacheRead"]) ?? 0,
-        cacheWrite: (0, json_guards_1.asNumber)(usage["cacheWrite"]) ?? 0,
-        cacheWrite1h: (0, json_guards_1.asNumber)(usage["cacheWrite1h"]),
-        reasoning: (0, json_guards_1.asNumber)(usage["reasoning"]),
-        costUsd: (0, json_guards_1.asNumber)((0, json_guards_1.asRecord)(usage["cost"])?.["total"])
-      };
-    };
-    exports.parsePiUsage = parsePiUsage;
-    var piUsageToMetrics = (usage) => ({
-      prompt_tokens: usage.input + usage.cacheRead + usage.cacheWrite,
-      completion_tokens: usage.output,
-      cached_tokens: usage.cacheRead,
-      ...usage.costUsd !== null ? { cost_usd: usage.costUsd } : {},
-      extra: {
-        input_tokens: usage.input,
-        cache_creation_input_tokens: usage.cacheWrite,
-        cache_read_input_tokens: usage.cacheRead,
-        ...usage.cacheWrite1h !== null ? { cache_creation_1h_input_tokens: usage.cacheWrite1h } : {},
-        ...usage.reasoning !== null ? { reasoning_tokens: usage.reasoning } : {}
-      }
-    });
-    exports.piUsageToMetrics = piUsageToMetrics;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-agent-step.js
-var require_build_pi_agent_step = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-agent-step.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildOrphanToolResultStep = exports.buildPiToolResult = exports.buildPiAgentStep = void 0;
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var pi_usage_1 = require_pi_usage();
-    var buildPiAgentStep = (entry, message) => {
-      const step = {
-        step_id: 0,
-        ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-        source: "agent",
-        message: joinNonEmpty(message.texts),
-        llm_call_count: 1
-      };
-      const reasoning = joinNonEmpty(message.reasoning);
-      if (reasoning) {
-        step.reasoning_content = reasoning;
-      }
-      const model = message.responseModel ?? message.model;
-      if (model) {
-        step.model_name = model;
-      }
-      if (message.thinkingLevel) {
-        step.reasoning_effort = message.thinkingLevel;
-      }
-      if (message.toolCalls.length > 0) {
-        step.tool_calls = message.toolCalls.map((call) => ({
-          tool_call_id: call.id,
-          function_name: call.name,
-          arguments: call.arguments
-        }));
-      }
-      if (message.usage) {
-        step.metrics = (0, pi_usage_1.piUsageToMetrics)(message.usage);
-      }
-      step.extra = {
-        entry_id: entry.id,
-        ...message.provider ? { provider: message.provider } : {},
-        ...message.api ? { api: message.api } : {},
-        ...message.responseModel && message.model !== message.responseModel ? { requested_model: message.model } : {},
-        ...message.responseId ? { response_id: message.responseId } : {},
-        ...message.stopReason ? { stop_reason: message.stopReason } : {},
-        ...message.errorMessage ? { error_message: message.errorMessage } : {},
-        ...message.redactedThinkingCount > 0 ? { redacted_thinking_block_count: message.redactedThinkingCount } : {},
-        ...message.otherBlockTypes.length > 0 ? { unconverted_block_types: message.otherBlockTypes } : {}
-      };
-      return step;
-    };
-    exports.buildPiAgentStep = buildPiAgentStep;
-    var buildPiToolResult = (message) => {
-      const { content: content2, originalLength } = (0, truncate_observation_content_1.truncateObservationContent)(message.content.texts.join("\n"));
-      return {
-        content: content2,
-        extra: {
-          is_error: message.isError,
-          ...message.toolName ? { tool_name: message.toolName } : {},
-          ...message.content.imageCount > 0 ? { image_count: message.content.imageCount } : {},
-          ...message.usage ? { nested_metrics: (0, pi_usage_1.piUsageToMetrics)(message.usage) } : {},
-          ...originalLength !== null ? { truncated: true, original_length_chars: originalLength } : {}
-        }
-      };
-    };
-    exports.buildPiToolResult = buildPiToolResult;
-    var buildOrphanToolResultStep = (entry, message) => {
-      const result = (0, exports.buildPiToolResult)(message);
-      return {
-        step_id: 0,
-        ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-        source: "system",
-        message: "",
-        observation: {
-          results: [
-            {
-              content: result.content,
-              extra: { ...result.extra, orphan_tool_call_id: message.toolCallId }
-            }
-          ]
-        }
-      };
-    };
-    exports.buildOrphanToolResultStep = buildOrphanToolResultStep;
-    var joinNonEmpty = (parts) => parts.filter((part) => part.length > 0).join("\n\n");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/describe-bash-execution.js
-var require_describe_bash_execution = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/describe-bash-execution.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.describeBashExecution = void 0;
-    var truncate_observation_content_1 = require_truncate_observation_content();
-    var describeBashExecution = (message) => {
-      const { content: output } = (0, truncate_observation_content_1.truncateObservationContent)(message.output);
-      let text3 = `Ran \`${message.command}\`
-`;
-      text3 += output ? `\`\`\`
-${output}
-\`\`\`` : "(no output)";
-      if (message.cancelled) {
-        text3 += "\n\n(command cancelled)";
-      } else if (message.exitCode !== null && message.exitCode !== 0) {
-        text3 += `
-
-Command exited with code ${message.exitCode}`;
-      }
-      if (message.truncated && message.fullOutputPath) {
-        text3 += `
-
-[Output truncated. Full output: ${message.fullOutputPath}]`;
-      }
-      return text3;
-    };
-    exports.describeBashExecution = describeBashExecution;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-user-step.js
-var require_build_pi_user_step = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-user-step.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildBashExecutionStep = exports.buildCustomMessageStep = exports.buildBranchSummaryStep = exports.buildCompactionSummaryStep = exports.buildPromptStep = void 0;
-    var json_guards_1 = require_json_guards();
-    var describe_bash_execution_1 = require_describe_bash_execution();
-    var pi_usage_1 = require_pi_usage();
-    var buildPiUserStep = (entry, message, extra) => ({
-      step_id: 0,
-      ...entry.timestamp ? { timestamp: entry.timestamp } : {},
-      source: "user",
-      message,
-      extra: { entry_id: entry.id, ...extra }
-    });
-    var buildPromptStep = (entry, content2) => content2.texts.length > 0 || content2.imageCount > 0 ? buildPiUserStep(entry, content2.texts.join("\n\n"), {
-      ...content2.imageCount > 0 ? { image_count: content2.imageCount } : {}
-    }) : null;
-    exports.buildPromptStep = buildPromptStep;
-    var buildCompactionSummaryStep = (entry, summary, tokensBefore) => buildPiUserStep(entry, (0, json_guards_1.asString)(summary) ?? "", {
-      is_compact_summary: true,
-      tokens_before: (0, json_guards_1.asNumber)(tokensBefore),
-      ...summaryUsageExtra(entry)
-    });
-    exports.buildCompactionSummaryStep = buildCompactionSummaryStep;
-    var buildBranchSummaryStep = (entry, summary, fromId) => buildPiUserStep(entry, (0, json_guards_1.asString)(summary) ?? "", {
-      origin_kind: "branch_summary",
-      from_entry_id: (0, json_guards_1.asNonEmptyString)(fromId),
-      ...summaryUsageExtra(entry)
-    });
-    exports.buildBranchSummaryStep = buildBranchSummaryStep;
-    var buildCustomMessageStep = (entry, content2, customType, display) => buildPiUserStep(entry, content2.texts.join("\n\n"), {
-      origin_kind: "custom_message",
-      custom_type: customType,
-      display
-    });
-    exports.buildCustomMessageStep = buildCustomMessageStep;
-    var buildBashExecutionStep = (entry, message) => buildPiUserStep(entry, (0, describe_bash_execution_1.describeBashExecution)(message), {
-      origin_kind: "bash_execution",
-      exit_code: message.exitCode,
-      ...message.excludeFromContext ? { exclude_from_context: true } : {}
-    });
-    exports.buildBashExecutionStep = buildBashExecutionStep;
-    var summaryUsageExtra = (entry) => {
-      const usage = (0, pi_usage_1.parsePiUsage)(entry.raw["usage"]);
-      return usage ? { summary_metrics: (0, pi_usage_1.piUsageToMetrics)(usage) } : {};
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/parse-pi-message.js
-var require_parse_pi_message = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/parse-pi-message.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseContent = exports.parsePiMessage = void 0;
-    var json_guards_1 = require_json_guards();
-    var pi_usage_1 = require_pi_usage();
-    var parsePiMessage = (value3) => {
-      const message = (0, json_guards_1.asRecord)(value3);
-      const role = (0, json_guards_1.asString)(message?.["role"]);
-      if (!message || role === null) {
-        return null;
-      }
-      switch (role) {
-        case "user":
-          return { role, ...(0, exports.parseContent)(message["content"]) };
-        case "assistant":
-          return parseAssistant(message);
-        case "toolResult":
-          return {
-            role,
-            toolCallId: (0, json_guards_1.asNonEmptyString)(message["toolCallId"]),
-            toolName: (0, json_guards_1.asNonEmptyString)(message["toolName"]),
-            content: (0, exports.parseContent)(message["content"]),
-            isError: message["isError"] === true,
-            usage: (0, pi_usage_1.parsePiUsage)(message["usage"])
-          };
-        case "bashExecution":
-          return {
-            role,
-            command: (0, json_guards_1.asString)(message["command"]) ?? "",
-            output: (0, json_guards_1.asString)(message["output"]) ?? "",
-            exitCode: (0, json_guards_1.asNumber)(message["exitCode"]),
-            cancelled: message["cancelled"] === true,
-            truncated: message["truncated"] === true,
-            fullOutputPath: (0, json_guards_1.asNonEmptyString)(message["fullOutputPath"]),
-            excludeFromContext: message["excludeFromContext"] === true
-          };
-        // Version 2 files call extension messages `hookMessage`.
-        case "custom":
-        case "hookMessage":
-          return {
-            role: "custom",
-            customType: (0, json_guards_1.asNonEmptyString)(message["customType"]),
-            display: message["display"] !== false,
-            ...(0, exports.parseContent)(message["content"])
-          };
-        case "branchSummary":
-          return {
-            role,
-            summary: (0, json_guards_1.asString)(message["summary"]) ?? "",
-            fromId: (0, json_guards_1.asNonEmptyString)(message["fromId"])
-          };
-        case "compactionSummary":
-          return {
-            role,
-            summary: (0, json_guards_1.asString)(message["summary"]) ?? "",
-            tokensBefore: (0, json_guards_1.asNumber)(message["tokensBefore"])
-          };
-        case "system":
-          return { role };
-        default:
-          return { role: "other", originalRole: role };
-      }
-    };
-    exports.parsePiMessage = parsePiMessage;
-    var parseContent = (value3) => {
-      const text3 = (0, json_guards_1.asString)(value3);
-      if (text3 !== null) {
-        return { texts: [text3], imageCount: 0 };
-      }
-      const content2 = { texts: [], imageCount: 0 };
-      for (const block of (0, json_guards_1.asArray)(value3) ?? []) {
-        const record4 = (0, json_guards_1.asRecord)(block);
-        if (record4?.["type"] === "text") {
-          content2.texts.push((0, json_guards_1.asString)(record4["text"]) ?? "");
-        } else if (record4?.["type"] === "image") {
-          content2.imageCount++;
-        }
-      }
-      return content2;
-    };
-    exports.parseContent = parseContent;
-    var parseAssistant = (message) => {
-      const parsed = {
-        role: "assistant",
-        texts: [],
-        reasoning: [],
-        redactedThinkingCount: 0,
-        toolCalls: [],
-        otherBlockTypes: [],
-        provider: (0, json_guards_1.asNonEmptyString)(message["provider"]),
-        api: (0, json_guards_1.asNonEmptyString)(message["api"]),
-        model: (0, json_guards_1.asNonEmptyString)(message["model"]),
-        responseModel: (0, json_guards_1.asNonEmptyString)(message["responseModel"]),
-        responseId: (0, json_guards_1.asNonEmptyString)(message["responseId"]),
-        thinkingLevel: (0, json_guards_1.asNonEmptyString)(message["thinkingLevel"]),
-        stopReason: (0, json_guards_1.asNonEmptyString)(message["stopReason"]),
-        errorMessage: (0, json_guards_1.asNonEmptyString)(message["errorMessage"]),
-        usage: (0, pi_usage_1.parsePiUsage)(message["usage"])
-      };
-      for (const block of (0, json_guards_1.asArray)(message["content"]) ?? []) {
-        addAssistantBlock(parsed, (0, json_guards_1.asRecord)(block));
-      }
-      return parsed;
-    };
-    var addAssistantBlock = (parsed, block) => {
-      const type = (0, json_guards_1.asString)(block?.["type"]);
-      if (!block || type === null) {
-        return;
-      }
-      const id2 = (0, json_guards_1.asNonEmptyString)(block["id"]);
-      const name10 = (0, json_guards_1.asNonEmptyString)(block["name"]);
-      if (type === "text") {
-        parsed.texts.push((0, json_guards_1.asString)(block["text"]) ?? "");
-      } else if (type === "thinking") {
-        const thinking = (0, json_guards_1.asString)(block["thinking"]) ?? "";
-        parsed.reasoning.push(thinking);
-        if (block["redacted"] === true && !thinking) {
-          parsed.redactedThinkingCount++;
-        }
-      } else if (type === "toolCall" && id2 && name10) {
-        parsed.toolCalls.push({
-          id: id2,
-          name: name10,
-          arguments: (0, json_guards_1.asRecord)(block["arguments"]) ?? {}
-        });
-      } else if (!parsed.otherBlockTypes.includes(type)) {
-        parsed.otherBlockTypes.push(type);
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-steps.js
-var require_build_pi_steps = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-steps.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildPiSteps = void 0;
-    var assert_never_1 = require_assert_never();
-    var json_guards_1 = require_json_guards();
-    var build_pi_agent_step_1 = require_build_pi_agent_step();
-    var build_pi_user_step_1 = require_build_pi_user_step();
-    var parse_pi_message_1 = require_parse_pi_message();
-    var NON_CONVERSATION_ENTRY_TYPES = /* @__PURE__ */ new Set([
-      "model_change",
-      "thinking_level_change",
-      "session_info",
-      "label",
-      "custom",
-      "usage",
-      "context_edit"
-    ]);
-    var buildPiSteps = (path) => {
-      const context = {
-        steps: [],
-        stepsByToolCallId: /* @__PURE__ */ new Map(),
-        unconvertedTypes: /* @__PURE__ */ new Set()
-      };
-      for (const entry of path) {
-        addEntry(context, entry);
-      }
-      context.steps.forEach((step, index) => {
-        step.step_id = index + 1;
-      });
-      return {
-        steps: context.steps,
-        unconvertedTypes: [...context.unconvertedTypes]
-      };
-    };
-    exports.buildPiSteps = buildPiSteps;
-    var addEntry = (context, entry) => {
-      const { raw } = entry;
-      switch (entry.type) {
-        case "message": {
-          const message = (0, parse_pi_message_1.parsePiMessage)(raw["message"]);
-          if (message) {
-            addMessage(context, entry, message);
-          }
-          return;
-        }
-        case "compaction":
-          context.steps.push((0, build_pi_user_step_1.buildCompactionSummaryStep)(entry, raw["summary"], raw["tokensBefore"]));
-          return;
-        case "branch_summary":
-          context.steps.push((0, build_pi_user_step_1.buildBranchSummaryStep)(entry, raw["summary"], raw["fromId"]));
-          return;
-        case "custom_message":
-          context.steps.push((0, build_pi_user_step_1.buildCustomMessageStep)(entry, (0, parse_pi_message_1.parseContent)(raw["content"]), (0, json_guards_1.asNonEmptyString)(raw["customType"]), raw["display"] !== false));
-          return;
-        default:
-          if (!NON_CONVERSATION_ENTRY_TYPES.has(entry.type)) {
-            context.unconvertedTypes.add(entry.type);
-          }
-      }
-    };
-    var addMessage = (context, entry, message) => {
-      const { steps } = context;
-      switch (message.role) {
-        case "user": {
-          const step = (0, build_pi_user_step_1.buildPromptStep)(entry, message);
-          if (step) {
-            steps.push(step);
-          }
-          return;
-        }
-        case "assistant": {
-          const step = (0, build_pi_agent_step_1.buildPiAgentStep)(entry, message);
-          steps.push(step);
-          for (const call of message.toolCalls) {
-            context.stepsByToolCallId.set(call.id, step);
-          }
-          return;
-        }
-        case "toolResult":
-          attachToolResult(context, entry, message);
-          return;
-        case "bashExecution":
-          steps.push((0, build_pi_user_step_1.buildBashExecutionStep)(entry, message));
-          return;
-        case "custom":
-          steps.push((0, build_pi_user_step_1.buildCustomMessageStep)(entry, message, message.customType, message.display));
-          return;
-        case "compactionSummary":
-          steps.push((0, build_pi_user_step_1.buildCompactionSummaryStep)(entry, message.summary, message.tokensBefore));
-          return;
-        case "branchSummary":
-          steps.push((0, build_pi_user_step_1.buildBranchSummaryStep)(entry, message.summary, message.fromId));
-          return;
-        case "system":
-          return;
-        case "other":
-          context.unconvertedTypes.add(`message:${message.originalRole}`);
-          return;
-        default:
-          (0, assert_never_1.assertNever)(message);
-      }
-    };
-    var attachToolResult = (context, entry, message) => {
-      const { toolCallId } = message;
-      const step = toolCallId ? context.stepsByToolCallId.get(toolCallId) : void 0;
-      if (!step || !toolCallId) {
-        context.steps.push((0, build_pi_agent_step_1.buildOrphanToolResultStep)(entry, message));
-        return;
-      }
-      step.observation ??= { results: [] };
-      step.observation.results.push({
-        source_call_id: toolCallId,
-        ...(0, build_pi_agent_step_1.buildPiToolResult)(message)
-      });
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/collect-pi-metadata.js
-var require_collect_pi_metadata = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/collect-pi-metadata.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.collectPiMetadata = void 0;
-    var json_guards_1 = require_json_guards();
-    var pi_usage_1 = require_pi_usage();
-    var collectPiMetadata = ({ header, entries }) => {
-      const timestamps = [
-        header?.timestamp ?? null,
-        ...entries.map((e) => e.timestamp)
-      ].filter((t) => t !== null && !Number.isNaN(Date.parse(t))).sort();
-      const latestSessionInfo = entries.filter((entry) => entry.type === "session_info").at(-1);
-      return {
-        cwd: header?.cwd ?? null,
-        name: (0, json_guards_1.asString)(latestSessionInfo?.raw["name"])?.trim() || null,
-        startedAt: timestamps[0] ?? null,
-        endedAt: timestamps.at(-1) ?? null,
-        reportedCostUsd: sumReportedCost(entries)
-      };
-    };
-    exports.collectPiMetadata = collectPiMetadata;
-    var sumReportedCost = (entries) => {
-      let total = null;
-      for (const entry of entries) {
-        const cost = (0, pi_usage_1.parsePiUsage)(findUsage(entry))?.costUsd ?? null;
-        if (cost !== null) {
-          total = (total ?? 0) + cost;
-        }
-      }
-      return total;
-    };
-    var findUsage = (entry) => {
-      switch (entry.type) {
-        case "usage":
-        case "compaction":
-        case "branch_summary":
-          return entry.raw["usage"];
-        case "message": {
-          const message = (0, json_guards_1.asRecord)(entry.raw["message"]);
-          const role = message?.["role"];
-          return role === "assistant" || role === "toolResult" ? message?.["usage"] : null;
-        }
-        default:
-          return null;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/select-active-branch.js
-var require_select_active_branch = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/select-active-branch.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.selectActiveBranch = void 0;
-    var selectActiveBranch = (entries) => {
-      const byId = new Map(entries.map((entry) => [entry.id, entry]));
-      const path = [];
-      const onPath = /* @__PURE__ */ new Set();
-      let current = entries.at(-1);
-      while (current && !onPath.has(current.id)) {
-        path.push(current);
-        onPath.add(current.id);
-        current = current.parentId ? byId.get(current.parentId) : void 0;
-      }
-      path.reverse();
-      const parentIds = new Set(entries.map((entry) => entry.parentId));
-      const abandoned = entries.filter((entry) => !onPath.has(entry.id));
-      return {
-        path,
-        abandonedEntryCount: abandoned.length,
-        abandonedBranchCount: abandoned.filter((entry) => !parentIds.has(entry.id)).length
-      };
-    };
-    exports.selectActiveBranch = selectActiveBranch;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/convert-pi-session.js
-var require_convert_pi_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/convert-pi-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.convertPiSession = void 0;
-    var atif_types_1 = require_atif_types();
-    var activity_stats_1 = require_activity_stats();
-    var title_from_prompt_1 = require_title_from_prompt();
-    var token_totals_1 = require_token_totals();
-    var build_pi_steps_1 = require_build_pi_steps();
-    var collect_pi_metadata_1 = require_collect_pi_metadata();
-    var select_active_branch_1 = require_select_active_branch();
-    var PI_AGENT_NAME = "pi";
-    var convertPiSession = ({ sessionId, parsed, gitBranch }, converterVersion) => {
-      const metadata3 = (0, collect_pi_metadata_1.collectPiMetadata)(parsed);
-      const branch = (0, select_active_branch_1.selectActiveBranch)(parsed.entries);
-      const { steps, unconvertedTypes } = (0, build_pi_steps_1.buildPiSteps)(branch.path);
-      const totals = (0, token_totals_1.sumStepTokens)(steps);
-      const firstPrompt = steps.find((step) => step.source === "user" && step.extra?.["origin_kind"] === void 0);
-      const title = metadata3.name ?? (0, title_from_prompt_1.titleFromPrompt)(typeof firstPrompt?.message === "string" ? firstPrompt.message : null);
-      const header = parsed.header;
-      const trajectory = {
-        schema_version: atif_types_1.ATIF_SCHEMA_VERSION,
-        session_id: sessionId,
-        agent: { name: PI_AGENT_NAME, version: "unknown" },
-        steps,
-        notes: `Converted from a Pi session file by meticulous-agent-traces ${converterVersion}. Only the active branch is converted; abandoned branches remain in the raw upload. Token totals cover assistant messages on the active branch, while pi_reported_cost_usd mirrors Pi's own session stats (every branch, plus compaction, branch-summary and tool usage). Pi does not record its version.`,
-        final_metrics: {
-          total_prompt_tokens: totals.promptTokens,
-          total_completion_tokens: totals.completionTokens,
-          total_cached_tokens: totals.cachedTokens,
-          total_steps: steps.length,
-          extra: {
-            total_cache_creation_tokens: totals.cacheCreationTokens,
-            ...metadata3.reportedCostUsd !== null ? { pi_reported_cost_usd: metadata3.reportedCostUsd } : {}
-          }
-        },
-        extra: {
-          cwd: metadata3.cwd,
-          gitBranch,
-          title,
-          pi_session_version: header?.version ?? null,
-          ...header?.id && header.id !== sessionId ? { header_session_id: header.id } : {},
-          ...header?.parentSession ? { parent_session: header.parentSession } : {},
-          abandoned_entry_count: branch.abandonedEntryCount,
-          abandoned_branch_count: branch.abandonedBranchCount,
-          ...unconvertedTypes.length > 0 ? { unconverted_entry_types: unconvertedTypes } : {},
-          ...parsed.malformedLineCount > 0 ? { malformed_line_count: parsed.malformedLineCount } : {}
-        }
-      };
-      const models = (0, token_totals_1.countModels)([trajectory]).map(([model]) => model);
-      if (models[0]) {
-        trajectory.agent.model_name = models[0];
-      }
-      return {
-        trajectory,
-        stats: {
-          cwd: metadata3.cwd,
-          gitBranch,
-          gitBranches: gitBranch ? [gitBranch] : [],
-          pullRequests: [],
-          agentVersion: null,
-          entrypoint: null,
-          permissionModes: [],
-          title,
-          models,
-          startedAt: metadata3.startedAt,
-          endedAt: metadata3.endedAt,
-          stepCount: steps.length,
-          subagentCount: 0,
-          totals,
-          reportedCostUsd: metadata3.reportedCostUsd,
-          activity: (0, activity_stats_1.computeActivityStats)(trajectory, [trajectory])
-        }
-      };
-    };
-    exports.convertPiSession = convertPiSession;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/parse-pi-session.js
-var require_parse_pi_session = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/parse-pi-session.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parsePiSession = void 0;
-    var json_guards_1 = require_json_guards();
-    var parsePiSession = (text3) => {
-      const lines = text3.split("\n").filter((line) => line.trim());
-      const parsed = {
-        header: null,
-        entries: [],
-        malformedLineCount: 0
-      };
-      for (const [index, rawLine] of lines.entries()) {
-        const line = parseJsonLine(rawLine);
-        if (!line) {
-          parsed.malformedLineCount++;
-          continue;
-        }
-        if (line["type"] === "session" && !parsed.header) {
-          parsed.header = toHeader(line);
-          continue;
-        }
-        parsed.entries.push(toEntry(line, index, parsed.entries.at(-1)));
-      }
-      return parsed;
-    };
-    exports.parsePiSession = parsePiSession;
-    var toEntry = (line, index, previous) => {
-      const id2 = (0, json_guards_1.asNonEmptyString)(line["id"]);
-      return {
-        type: (0, json_guards_1.asString)(line["type"]) ?? "",
-        id: id2 ?? `line-${index + 1}`,
-        parentId: id2 ? (0, json_guards_1.asNonEmptyString)(line["parentId"]) : previous?.id ?? null,
-        timestamp: (0, json_guards_1.asNonEmptyString)(line["timestamp"]),
-        raw: line
-      };
-    };
-    var toHeader = (line) => ({
-      id: (0, json_guards_1.asNonEmptyString)(line["id"]),
-      version: (0, json_guards_1.asNumber)(line["version"]) ?? 1,
-      cwd: (0, json_guards_1.asNonEmptyString)(line["cwd"]),
-      timestamp: (0, json_guards_1.asNonEmptyString)(line["timestamp"]),
-      parentSession: (0, json_guards_1.asNonEmptyString)(line["parentSession"])
-    });
-    var parseJsonLine = (rawLine) => {
-      try {
-        const parsed = (0, json_guards_1.asRecord)(JSON.parse(rawLine));
-        return parsed && (0, json_guards_1.asString)(parsed["type"]) !== null ? parsed : null;
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-payload.js
-var require_build_pi_payload = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/build-pi-payload.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildPiPayload = void 0;
-    var read_git_branch_1 = require_read_git_branch();
-    var convert_pi_session_1 = require_convert_pi_session();
-    var parse_pi_session_1 = require_parse_pi_session();
-    var buildPiPayload = ({ sessionId, projectDirName, file }, converterVersion) => {
-      const parsed = (0, parse_pi_session_1.parsePiSession)(file.content);
-      const { trajectory, stats } = (0, convert_pi_session_1.convertPiSession)({
-        sessionId,
-        parsed,
-        // Pi doesn't record the branch, so this is the one checked out at upload time.
-        gitBranch: (0, read_git_branch_1.readGitBranch)(parsed.header?.cwd ?? null)
-      }, converterVersion);
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent: "pi",
-          sessionId,
-          projectDirName,
-          files: [file]
-        },
-        trajectory,
-        stats
-      };
-    };
-    exports.buildPiPayload = buildPiPayload;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/pi/strip-pi-tool-outputs.js
-var require_strip_pi_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/pi/strip-pi-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripPiToolOutputs = void 0;
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var json_guards_1 = require_json_guards();
-    var KEPT_RESULT_KEYS = /* @__PURE__ */ new Set([
-      "role",
-      "toolCallId",
-      "toolName",
-      "isError",
-      "timestamp",
-      "usage"
-    ]);
-    var stripPiToolOutputs = (files, filter3) => files.map((file) => (0, rewrite_raw_file_1.rewriteJsonLinesFile)(file, (line) => {
-      const message = (0, json_guards_1.asRecord)((0, json_guards_1.asRecord)(line)?.["message"]);
-      if (message?.["role"] !== "toolResult" || !filter3.isExcluded({
-        names: [(0, json_guards_1.asNonEmptyString)(message["toolName"])],
-        callId: (0, json_guards_1.asNonEmptyString)(message["toolCallId"])
-      })) {
-        return false;
-      }
-      (0, rewrite_raw_file_1.keepOnly)(message, KEPT_RESULT_KEYS, {
-        content: [{ type: "text", text: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT }]
-      });
-      return true;
-    }));
-    exports.stripPiToolOutputs = stripPiToolOutputs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/hook-events/parse-spooled-event.js
-var require_parse_spooled_event = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/hook-events/parse-spooled-event.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readSpooledEventSessionId = exports.parseSpooledEvent = void 0;
-    var constants_1 = require_constants();
-    var json_guards_1 = require_json_guards();
-    var parseSpooledEvent = (text3) => {
-      let parsed;
-      try {
-        parsed = JSON.parse(text3);
-      } catch {
-        return null;
-      }
-      const record4 = (0, json_guards_1.asRecord)(parsed);
-      const event = (0, json_guards_1.asNonEmptyString)(record4?.["event"]);
-      if (!record4 || !event) {
-        return null;
-      }
-      return {
-        event,
-        projectDir: (0, json_guards_1.asNonEmptyString)(record4["projectDir"]),
-        cwd: (0, json_guards_1.asNonEmptyString)(record4["cwd"]),
-        payload: (0, json_guards_1.asRecord)(record4["payload"])
-      };
-    };
-    exports.parseSpooledEvent = parseSpooledEvent;
-    var readSpooledEventSessionId = (text3, sessionIdField) => {
-      const fallbackRegex = new RegExp(`"${sessionIdField}"\\s*:\\s*"([A-Za-z0-9_-]{1,128})"`);
-      const sessionId = (0, json_guards_1.asNonEmptyString)((0, exports.parseSpooledEvent)(text3)?.payload?.[sessionIdField]) ?? fallbackRegex.exec(text3)?.[1] ?? null;
-      return sessionId && constants_1.AGENT_TRACE_SESSION_ID_REGEX.test(sessionId) ? sessionId : null;
-    };
-    exports.readSpooledEventSessionId = readSpooledEventSessionId;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/detect-environment.js
-var require_detect_environment = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/detect-environment.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.detectEnvironment = exports.ENVIRONMENT_ID_ENV_VAR = exports.ENVIRONMENT_ENV_VAR = void 0;
-    exports.ENVIRONMENT_ENV_VAR = "METICULOUS_AGENT_TRACES_ENVIRONMENT";
-    exports.ENVIRONMENT_ID_ENV_VAR = "METICULOUS_AGENT_TRACES_ENVIRONMENT_ID";
-    var detectEnvironment = (env) => {
-      const override = env[exports.ENVIRONMENT_ENV_VAR]?.trim();
-      if (override) {
-        return {
-          environment: override,
-          environmentId: env[exports.ENVIRONMENT_ID_ENV_VAR]?.trim() || null
-        };
-      }
-      if (env["CLAUDE_CODE_REMOTE"] === "true") {
-        return detected("claude-code-web", env["CLAUDE_CODE_REMOTE_SESSION_ID"]);
-      }
-      if (env["CONDUCTOR_WORKSPACE_ID"]) {
-        return detected(env["CONDUCTOR_IS_LOCAL"] === "0" ? "conductor-cloud" : "conductor-local", env["CONDUCTOR_WORKSPACE_ID"]);
-      }
-      if (env["CURSOR_AGENT_SOCKET"]) {
-        return detected("cursor-cloud", void 0);
-      }
-      if (env["GITHUB_ACTIONS"] === "true") {
-        return detected("github-actions", env["GITHUB_RUN_ID"]);
-      }
-      if (env["CI"] && env["CI"] !== "false" && env["CI"] !== "0") {
-        return detected("ci", void 0);
-      }
-      return detected("local", void 0);
-    };
-    exports.detectEnvironment = detectEnvironment;
-    var detected = (environment, environmentId) => ({
-      environment,
-      environmentId: environmentId || null
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/parse-git-config.js
-var require_parse_git_config = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/parse-git-config.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.getLastGitConfigValue = exports.parseGitConfig = void 0;
-    var SECTION_REGEX = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]/;
-    var KEY_REGEX = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=(.*))?$/;
-    var parseGitConfig = (text3) => {
-      const entries = [];
-      let section = null;
-      let subsection = null;
-      for (const line of joinContinuations(text3)) {
-        let rest = line.trim();
-        const sectionMatch = SECTION_REGEX.exec(rest);
-        if (sectionMatch) {
-          ({ section, subsection } = parseSectionHeader(sectionMatch[1] ?? "", sectionMatch[2]));
-          rest = rest.slice(sectionMatch[0].length).trim();
-        }
-        if (!rest || rest.startsWith("#") || rest.startsWith(";") || !section) {
-          continue;
-        }
-        const keyMatch = KEY_REGEX.exec(rest);
-        if (!keyMatch) {
-          continue;
-        }
-        entries.push({
-          section,
-          subsection,
-          key: (keyMatch[1] ?? "").toLowerCase(),
-          value: keyMatch[2] === void 0 ? "true" : parseValue(keyMatch[2])
-        });
-      }
-      return entries;
-    };
-    exports.parseGitConfig = parseGitConfig;
-    var getLastGitConfigValue = (entries, section, subsection, key) => {
-      for (let i = entries.length - 1; i >= 0; i--) {
-        const entry = entries[i];
-        if (entry && entry.section === section && entry.subsection === subsection && entry.key === key) {
-          return entry.value;
-        }
-      }
-      return null;
-    };
-    exports.getLastGitConfigValue = getLastGitConfigValue;
-    var parseSectionHeader = (name10, quotedSubsection) => {
-      if (quotedSubsection !== void 0) {
-        return {
-          section: name10.toLowerCase(),
-          subsection: quotedSubsection.replace(/\\(.)/g, "$1")
-        };
-      }
-      const dot2 = name10.indexOf(".");
-      if (dot2 === -1) {
-        return { section: name10.toLowerCase(), subsection: null };
-      }
-      return {
-        section: name10.slice(0, dot2).toLowerCase(),
-        subsection: name10.slice(dot2 + 1).toLowerCase()
-      };
-    };
-    var parseValue = (raw) => {
-      let result = "";
-      let inQuotes = false;
-      for (let i = 0; i < raw.length; i++) {
-        const char = raw[i];
-        if (char === "\\" && i + 1 < raw.length) {
-          const next = raw[++i];
-          result += next === "n" ? "\n" : next === "t" ? "	" : next ?? "";
-        } else if (char === '"') {
-          inQuotes = !inQuotes;
-        } else if ((char === "#" || char === ";") && !inQuotes) {
-          break;
-        } else {
-          result += char;
-        }
-      }
-      return result.trim();
-    };
-    var joinContinuations = (text3) => {
-      const lines = [];
-      let pending = "";
-      for (const line of text3.split(/\r?\n/)) {
-        if (/(^|[^\\])(\\\\)*\\$/.test(line)) {
-          pending += line.slice(0, -1);
-          continue;
-        }
-        lines.push(pending + line);
-        pending = "";
-      }
-      if (pending) {
-        lines.push(pending);
-      }
-      return lines;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/read-git-config.js
-var require_read_git_config = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/read-git-config.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readGitConfig = void 0;
-    var os_1 = __require("os");
-    var path_1 = __require("path");
-    var find_git_dirs_1 = require_find_git_dirs();
-    var parse_git_config_1 = require_parse_git_config();
-    var MAX_INCLUDE_DEPTH = 10;
-    var readGitConfig = (path, gitDirs, depth = 0) => {
-      const text3 = (0, find_git_dirs_1.readTextOrNull)(path);
-      if (text3 === null || depth > MAX_INCLUDE_DEPTH) {
-        return [];
-      }
-      return (0, parse_git_config_1.parseGitConfig)(text3).flatMap((entry) => {
-        const includePath = getIncludePath(entry, gitDirs, (0, path_1.dirname)(path));
-        return includePath ? (0, exports.readGitConfig)(includePath, gitDirs, depth + 1) : [entry];
-      });
-    };
-    exports.readGitConfig = readGitConfig;
-    var matchesGitDirCondition = (condition2, gitDirs, configDir) => {
-      const match = /^gitdir(\/i)?:(.+)$/.exec(condition2);
-      if (!match?.[2]) {
-        return false;
-      }
-      const regex = gitDirPatternToRegex(match[2], configDir, !!match[1]);
-      return gitDirs.some((gitDir) => regex.test(`${gitDir}/`));
-    };
-    var getIncludePath = (entry, gitDirs, configDir) => {
-      if (entry.key !== "path") {
-        return null;
-      }
-      const isInclude = entry.section === "include" && entry.subsection === null;
-      const isMatchingIncludeIf = entry.section === "includeif" && entry.subsection !== null && matchesGitDirCondition(entry.subsection, gitDirs, configDir);
-      if (!isInclude && !isMatchingIncludeIf) {
-        return null;
-      }
-      const expanded = expandHome(entry.value);
-      return (0, path_1.isAbsolute)(expanded) ? expanded : (0, path_1.resolve)(configDir, expanded);
-    };
-    var gitDirPatternToRegex = (rawPattern, configDir, caseInsensitive) => {
-      let pattern = expandHome(rawPattern);
-      if (pattern.startsWith("./")) {
-        pattern = (0, path_1.join)(configDir, pattern.slice(2));
-      } else if (!(0, path_1.isAbsolute)(pattern)) {
-        pattern = `**/${pattern}`;
-      }
-      if (pattern.endsWith("/")) {
-        pattern += "**";
-      }
-      const source2 = pattern.split(/(\*\*\/|\*\*|\*|\?)/).map((part) => {
-        switch (part) {
-          case "**/":
-            return "(?:.*/)?";
-          case "**":
-            return ".*";
-          case "*":
-            return "[^/]*";
-          case "?":
-            return "[^/]";
-          default:
-            return part.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-        }
-      }).join("");
-      return new RegExp(`^${source2}/?$`, caseInsensitive ? "i" : "");
-    };
-    var expandHome = (path) => path === "~" || path.startsWith("~/") ? (0, path_1.join)((0, os_1.homedir)(), path.slice(1)) : path;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/strip-url-credentials.js
-var require_strip_url_credentials = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/strip-url-credentials.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripUrlCredentials = void 0;
-    var stripUrlCredentials = (remoteUrl) => {
-      const trimmed = remoteUrl.trim();
-      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-        return trimmed;
-      }
-      try {
-        const url2 = new URL(trimmed);
-        if (url2.protocol === "ssh:" || url2.protocol === "git+ssh:") {
-          url2.password = "";
-        } else {
-          url2.username = "";
-          url2.password = "";
-        }
-        return url2.toString();
-      } catch {
-        return trimmed.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, "$1");
-      }
-    };
-    exports.stripUrlCredentials = stripUrlCredentials;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/identity/resolve-identity.js
-var require_resolve_identity = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/identity/resolve-identity.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.createIdentityResolver = void 0;
-    var os_1 = __require("os");
-    var path_1 = __require("path");
-    var detect_environment_1 = require_detect_environment();
-    var find_git_dirs_1 = require_find_git_dirs();
-    var normalize_git_remote_url_1 = require_normalize_git_remote_url();
-    var parse_git_config_1 = require_parse_git_config();
-    var read_git_config_1 = require_read_git_config();
-    var strip_url_credentials_1 = require_strip_url_credentials();
-    var createIdentityResolver = () => {
-      const cache = /* @__PURE__ */ new Map();
-      return (cwd) => {
-        const key = cwd ?? "";
-        const cached = cache.get(key);
-        if (cached) {
-          return cached;
-        }
-        const identity = resolveIdentity(cwd);
-        cache.set(key, identity);
-        return identity;
-      };
-    };
-    exports.createIdentityResolver = createIdentityResolver;
-    var resolveIdentity = (cwd) => {
-      const gitDirs = cwd ? (0, find_git_dirs_1.findGitDirs)(cwd) : null;
-      const conditionDirs = gitDirs ? [gitDirs.gitDir, gitDirs.commonDir] : [];
-      const repoEntries = gitDirs ? [
-        ...(0, read_git_config_1.readGitConfig)((0, path_1.join)(gitDirs.commonDir, "config"), conditionDirs),
-        ...(0, read_git_config_1.readGitConfig)((0, path_1.join)(gitDirs.gitDir, "config.worktree"), conditionDirs)
-      ] : [];
-      const remoteUrl = (0, parse_git_config_1.getLastGitConfigValue)(repoEntries, "remote", "origin", "url");
-      return {
-        userEmail: resolveUserEmail(repoEntries, conditionDirs),
-        gitRemoteUrl: remoteUrl ? (0, strip_url_credentials_1.stripUrlCredentials)(remoteUrl) : null,
-        gitRepository: remoteUrl ? (0, normalize_git_remote_url_1.normalizeGitRemoteUrl)(remoteUrl) : null,
-        osUsername: safely(() => (0, os_1.userInfo)().username),
-        hostname: safely(() => (0, os_1.hostname)()),
-        platform: process.platform,
-        osRelease: safely(() => (0, os_1.release)()),
-        timeZone: safely(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
-        ...(0, detect_environment_1.detectEnvironment)(process.env)
-      };
-    };
-    var resolveUserEmail = (repoEntries, conditionDirs) => {
-      const xdgConfigHome = process.env["XDG_CONFIG_HOME"] || (0, path_1.join)((0, os_1.homedir)(), ".config");
-      const candidates = [
-        () => repoEntries,
-        () => (0, read_git_config_1.readGitConfig)((0, path_1.join)((0, os_1.homedir)(), ".gitconfig"), conditionDirs),
-        () => (0, read_git_config_1.readGitConfig)((0, path_1.join)(xdgConfigHome, "git", "config"), conditionDirs)
-      ];
-      for (const readEntries of candidates) {
-        const email = (0, parse_git_config_1.getLastGitConfigValue)(readEntries(), "user", null, "email");
-        if (email) {
-          return email;
-        }
-      }
-      return null;
-    };
-    var safely = (read) => {
-      try {
-        return read() || null;
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/redact/secret-patterns.js
-var require_secret_patterns = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/redact/secret-patterns.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.SECRET_PATTERNS = void 0;
-    var VALUE = String.raw`[A-Za-z0-9_\-./+=]`;
-    var marker10 = (name10) => `[REDACTED:${name10}]`;
-    var token = (name10, source2) => ({
-      name: name10,
-      regex: new RegExp(source2, "g"),
-      replacement: marker10(name10)
-    });
-    exports.SECRET_PATTERNS = [
-      token("private-key", String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`),
-      token("meticulous-ingest-token", String.raw`\batit-[A-Za-z0-9_-]{16,}`),
-      token("meticulous-api-token", String.raw`\bprat-[A-Za-z0-9_-]{16,}`),
-      token("conductor-token", String.raw`\bcond[a-z]?_[A-Za-z0-9_-]{20,}`),
-      // GitHub App installation tokens are `ghs_<appId>_<jwt>` (~520 chars, with
-      // `.`, `_`, and `-`). Match the whole token before the jwt rule so the
-      // `ghs_<appId>_` prefix is not left behind.
-      token("github-token", String.raw`\b(?:gh[pousr]_[A-Za-z0-9._-]{30,}|github_pat_[A-Za-z0-9_]{22,})`),
-      token("anthropic-key", String.raw`\bsk-ant-[A-Za-z0-9_-]{20,}`),
-      token("openai-key", String.raw`\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}`),
-      token("aws-access-key-id", String.raw`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`),
-      token("slack-token", String.raw`\bxox[abprs]-[A-Za-z0-9-]{10,}`),
-      token("google-api-key", String.raw`\bAIza[0-9A-Za-z_-]{35}`),
-      token("stripe-key", String.raw`\b[rs]k_live_[0-9A-Za-z]{20,}`),
-      token("npm-token", String.raw`\bnpm_[A-Za-z0-9]{36}`),
-      token("jwt", String.raw`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`),
-      {
-        name: "url-password",
-        regex: new RegExp(String.raw`(?<prefix>\b[a-z][a-z0-9+.-]*://[^\s:/@"\\]+:)[^\s@/"\\]{3,}(?=@)`, "g"),
-        replacement: `$<prefix>${marker10("password")}`
-      },
-      {
-        name: "secret-assignment",
-        regex: new RegExp(String.raw`(?<prefix>\b[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY|_AUTH)\b(?:\\?")?\s*[=:]\s*(?:\\?")?)${VALUE}{8,}`, "g"),
-        replacement: `$<prefix>${marker10("secret")}`
-      }
-    ];
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/redact/redact-secrets.js
-var require_redact_secrets = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/redact/redact-secrets.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.redactSecrets = void 0;
-    var secret_patterns_1 = require_secret_patterns();
-    var redactSecrets = (text3) => secret_patterns_1.SECRET_PATTERNS.reduce((redacted, { regex, replacement }) => redacted.replace(regex, (...args) => isAlreadyRedacted(args) ? String(args[0]) : expand(replacement, args)), text3);
-    exports.redactSecrets = redactSecrets;
-    var isAlreadyRedacted = (args) => String(args[0]).includes("[REDACTED:");
-    var expand = (replacement, args) => {
-      const last = args.at(-1);
-      const groups = typeof last === "object" && last !== null ? last : {};
-      return replacement.replace(/\$<(\w+)>/g, (_, name10) => groups[name10] ?? "");
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-atif-tool-outputs.js
-var require_strip_atif_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-atif-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripAtifToolOutputs = exports.collectExcludedCallIds = void 0;
-    var json_guards_1 = require_json_guards();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var ORPHAN_CALL_ID_KEYS = ["orphan_tool_use_id", "orphan_tool_call_id"];
-    var DROPPED_RESULT_EXTRA_KEYS = /* @__PURE__ */ new Set([
-      "truncated",
-      "original_length_chars",
-      "image_count",
-      "attachment_count"
-    ]);
-    var collectExcludedCallIds = (trajectory, regexes) => {
-      const callIds = /* @__PURE__ */ new Set();
-      for (const step of allSteps(trajectory)) {
-        for (const call of step.tool_calls ?? []) {
-          const names3 = [
-            call.function_name,
-            (0, json_guards_1.asNonEmptyString)(call.extra?.["hook_tool_name"])
-          ];
-          if (names3.some((name10) => !!name10 && (0, tool_output_filter_1.matchesAny)(regexes, name10))) {
-            callIds.add(call.tool_call_id);
-          }
-        }
-      }
-      return callIds;
-    };
-    exports.collectExcludedCallIds = collectExcludedCallIds;
-    var stripAtifToolOutputs = (trajectory, filter3) => ({
-      ...trajectory,
-      steps: trajectory.steps.map((step) => stripStep(step, filter3)),
-      ...trajectory.subagent_trajectories ? {
-        subagent_trajectories: trajectory.subagent_trajectories.map((subagent) => (0, exports.stripAtifToolOutputs)(subagent, filter3))
-      } : {}
-    });
-    exports.stripAtifToolOutputs = stripAtifToolOutputs;
-    var stripStep = (step, filter3) => step.observation ? {
-      ...step,
-      observation: {
-        ...step.observation,
-        results: step.observation.results.map((result) => stripResult(result, filter3))
-      }
-    } : step;
-    var stripResult = (result, filter3) => {
-      const extra = result.extra ?? {};
-      const callId = result.source_call_id ?? ORPHAN_CALL_ID_KEYS.map((key) => (0, json_guards_1.asNonEmptyString)(extra[key])).find((id2) => id2 !== null) ?? null;
-      if (!filter3.isExcluded({
-        callId,
-        names: [(0, json_guards_1.asNonEmptyString)(extra["tool_name"])]
-      })) {
-        return result;
-      }
-      return {
-        ...result,
-        content: tool_output_filter_1.EXCLUDED_TOOL_OUTPUT,
-        extra: {
-          ...Object.fromEntries(Object.entries(extra).filter(([key]) => !DROPPED_RESULT_EXTRA_KEYS.has(key))),
-          tool_output_excluded: true
-        }
-      };
-    };
-    var allSteps = (trajectory) => [
-      ...trajectory.steps,
-      ...(trajectory.subagent_trajectories ?? []).flatMap(allSteps)
-    ];
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-atif-raw-files.js
-var require_strip_atif_raw_files = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/strip-atif-raw-files.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.stripAtifRawFiles = void 0;
-    var validate_atif_trajectory_1 = require_validate_atif_trajectory();
-    var rewrite_raw_file_1 = require_rewrite_raw_file();
-    var strip_atif_tool_outputs_1 = require_strip_atif_tool_outputs();
-    var stripAtifRawFiles = (files, filter3) => files.map((file) => (0, rewrite_raw_file_1.rewriteJsonFile)(file, (value3) => {
-      const { trajectory } = (0, validate_atif_trajectory_1.validateAtifTrajectory)(value3);
-      if (!trajectory) {
-        return false;
-      }
-      const before = JSON.stringify(trajectory);
-      Object.assign(trajectory, (0, strip_atif_tool_outputs_1.stripAtifToolOutputs)(trajectory, filter3));
-      return JSON.stringify(trajectory) !== before;
-    }));
-    exports.stripAtifRawFiles = stripAtifRawFiles;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/tool-output-strippers.js
-var require_tool_output_strippers = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/tool-output-strippers.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.TOOL_OUTPUT_STRIPPERS = void 0;
-    var strip_claude_code_tool_outputs_1 = require_strip_claude_code_tool_outputs();
-    var strip_codex_tool_outputs_1 = require_strip_codex_tool_outputs();
-    var strip_cursor_tool_outputs_1 = require_strip_cursor_tool_outputs();
-    var strip_devin_tool_outputs_1 = require_strip_devin_tool_outputs();
-    var strip_opencode_tool_outputs_1 = require_strip_opencode_tool_outputs();
-    var strip_pi_tool_outputs_1 = require_strip_pi_tool_outputs();
-    var strip_atif_raw_files_1 = require_strip_atif_raw_files();
-    exports.TOOL_OUTPUT_STRIPPERS = {
-      "claude-code": strip_claude_code_tool_outputs_1.stripClaudeCodeToolOutputs,
-      devin: strip_devin_tool_outputs_1.stripDevinToolOutputs,
-      pi: strip_pi_tool_outputs_1.stripPiToolOutputs,
-      opencode: strip_opencode_tool_outputs_1.stripOpenCodeToolOutputs,
-      codex: strip_codex_tool_outputs_1.stripCodexToolOutputs,
-      cursor: strip_cursor_tool_outputs_1.stripCursorToolOutputs,
-      other: strip_atif_raw_files_1.stripAtifRawFiles
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/exclude-tool-outputs.js
-var require_exclude_tool_outputs = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/tool-output-exclusion/exclude-tool-outputs.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.excludeToolOutputs = void 0;
-    var strip_atif_tool_outputs_1 = require_strip_atif_tool_outputs();
-    var strip_atif_raw_files_1 = require_strip_atif_raw_files();
-    var tool_output_filter_1 = require_tool_output_filter();
-    var tool_output_strippers_1 = require_tool_output_strippers();
-    var excludeToolOutputs = (payload, regexes) => {
-      if (regexes.length === 0) {
-        return payload;
-      }
-      const filter3 = (0, tool_output_filter_1.createToolOutputFilter)(regexes, (0, strip_atif_tool_outputs_1.collectExcludedCallIds)(payload.trajectory, regexes));
-      const { envelope } = payload;
-      const stripRawFiles = envelope.rawFormat === "atif" ? strip_atif_raw_files_1.stripAtifRawFiles : tool_output_strippers_1.TOOL_OUTPUT_STRIPPERS[envelope.agent];
-      return {
-        ...payload,
-        trajectory: (0, strip_atif_tool_outputs_1.stripAtifToolOutputs)(payload.trajectory, filter3),
-        envelope: {
-          ...envelope,
-          files: stripRawFiles(envelope.files, filter3)
-        }
-      };
-    };
-    exports.excludeToolOutputs = excludeToolOutputs;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/file-trace-agents.js
-var require_file_trace_agents = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/file-trace-agents.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.FILE_TRACE_AGENTS = void 0;
-    var constants_1 = require_constants();
-    exports.FILE_TRACE_AGENTS = constants_1.AGENT_TRACE_AGENTS.filter((agent) => agent !== "devin");
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/stat-trace-file.js
-var require_stat_trace_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/stat-trace-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.toTraceFile = exports.statTraceFile = exports.statOrNull = void 0;
-    var promises_1 = __require("fs/promises");
-    var statOrNull = async (path) => {
-      try {
-        return await (0, promises_1.stat)(path);
-      } catch {
-        return null;
-      }
-    };
-    exports.statOrNull = statOrNull;
-    var statTraceFile = async (path) => {
-      const stats = await (0, exports.statOrNull)(path);
-      return stats?.isFile() ? (0, exports.toTraceFile)(path, stats, false) : null;
-    };
-    exports.statTraceFile = statTraceFile;
-    var toTraceFile = async (path, stats, explicit) => ({
-      path,
-      realPath: await (0, promises_1.realpath)(path),
-      explicit,
-      sizeBytes: stats.size,
-      mtimeMs: stats.mtimeMs
-    });
-    exports.toTraceFile = toTraceFile;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/collect-trace-files.js
-var require_collect_trace_files = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/collect-trace-files.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.collectTraceFiles = exports.MAX_TRACE_FILE_BYTES = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var stat_trace_file_1 = require_stat_trace_file();
-    exports.MAX_TRACE_FILE_BYTES = 256 * 1024 * 1024;
-    var TRACE_FILE_EXTENSIONS = /* @__PURE__ */ new Set([".jsonl", ".json", ".txt"]);
-    var SKIPPED_DIR_NAMES = /* @__PURE__ */ new Set(["node_modules", ".git"]);
-    var collectTraceFiles = async (paths) => {
-      const collector = new TraceFileCollector();
-      for (const input of paths) {
-        const path = (0, path_1.resolve)(input);
-        const stats = await (0, stat_trace_file_1.statOrNull)(path);
-        if (!stats) {
-          collector.skip(path, "not found");
-        } else if (stats.isDirectory()) {
-          await collector.crawl(path);
-        } else if (stats.isFile()) {
-          await collector.add(path, stats, true);
-        } else {
-          collector.skip(path, "not a file or directory");
-        }
-      }
-      return { files: [...collector.files.values()], skipped: collector.skipped };
-    };
-    exports.collectTraceFiles = collectTraceFiles;
-    var TraceFileCollector = class {
-      files = /* @__PURE__ */ new Map();
-      skipped = [];
-      skip(path, reason) {
-        this.skipped.push({ path, reason });
-      }
-      async crawl(dir) {
-        let entries;
-        try {
-          entries = await (0, promises_1.readdir)(dir, { withFileTypes: true });
-        } catch (error) {
-          this.skip(dir, `unreadable: ${String(error)}`);
-          return;
-        }
-        entries.sort((a, b) => a.name.localeCompare(b.name));
-        for (const entry of entries) {
-          const path = (0, path_1.join)(dir, entry.name);
-          if (entry.isDirectory()) {
-            if (!SKIPPED_DIR_NAMES.has(entry.name)) {
-              await this.crawl(path);
-            }
-            continue;
-          }
-          if (!TRACE_FILE_EXTENSIONS.has((0, path_1.extname)(entry.name))) {
-            continue;
-          }
-          const stats = await (0, stat_trace_file_1.statOrNull)(path);
-          if (stats?.isFile()) {
-            await this.add(path, stats, false);
-          }
-        }
-      }
-      async add(path, stats, explicit) {
-        if (stats.size > exports.MAX_TRACE_FILE_BYTES) {
-          this.skip(path, `larger than ${exports.MAX_TRACE_FILE_BYTES} bytes`);
-          return;
-        }
-        const file = await (0, stat_trace_file_1.toTraceFile)(path, stats, explicit);
-        const existing = this.files.get(file.realPath);
-        if (existing) {
-          existing.explicit ||= explicit;
-          return;
-        }
-        this.files.set(file.realPath, file);
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/read-head-lines.js
-var require_read_head_lines = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/read-head-lines.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readHeadLines = void 0;
-    var promises_1 = __require("fs/promises");
-    var CHUNK_BYTES = 64 * 1024;
-    var readHeadLines = async (path, maxLines, maxBytes) => {
-      const handle = await (0, promises_1.open)(path, "r");
-      try {
-        const chunks = [];
-        let total = 0;
-        let newlines = 0;
-        let reachedEnd = false;
-        while (total < maxBytes && newlines < maxLines) {
-          const chunk = Buffer.alloc(Math.min(CHUNK_BYTES, maxBytes - total));
-          const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
-          if (bytesRead === 0) {
-            reachedEnd = true;
-            break;
-          }
-          const data = chunk.subarray(0, bytesRead);
-          chunks.push(data);
-          total += bytesRead;
-          newlines += data.filter((byte) => byte === 10).length;
-        }
-        const lines = Buffer.concat(chunks).toString("utf8").split("\n");
-        if (!reachedEnd) {
-          lines.pop();
-        }
-        return lines.slice(0, maxLines);
-      } finally {
-        await handle.close();
-      }
-    };
-    exports.readHeadLines = readHeadLines;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/claude-code-file-names.js
-var require_claude_code_file_names = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/claude-code-file-names.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.claudeCodeSubagentMetaName = exports.isClaudeCodeSubagentMetaName = exports.CLAUDE_CODE_SUBAGENT_META_REGEX = exports.CLAUDE_CODE_SUBAGENT_JSONL_REGEX = void 0;
-    var path_1 = __require("path");
-    exports.CLAUDE_CODE_SUBAGENT_JSONL_REGEX = /^agent-([A-Za-z0-9_-]+)\.jsonl$/;
-    exports.CLAUDE_CODE_SUBAGENT_META_REGEX = /^agent-([A-Za-z0-9_-]+)\.meta\.json$/;
-    var isClaudeCodeSubagentMetaName = (path) => exports.CLAUDE_CODE_SUBAGENT_META_REGEX.test((0, path_1.basename)(path));
-    exports.isClaudeCodeSubagentMetaName = isClaudeCodeSubagentMetaName;
-    var claudeCodeSubagentMetaName = (agentId) => `agent-${agentId}.meta.json`;
-    exports.claudeCodeSubagentMetaName = claudeCodeSubagentMetaName;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/sniff-trace-content.js
-var require_sniff_trace_content = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/sniff-trace-content.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.isCursorTextTranscript = exports.sniffJsonFormat = exports.sniffJsonlFormat = void 0;
-    var json_guards_1 = require_json_guards();
-    var sniffJsonlFormat = (records) => {
-      if (isCodexRollout(records)) {
-        return "codex";
-      }
-      if (isPiSession(records)) {
-        return "pi";
-      }
-      if (isCursorJsonlTranscript(records)) {
-        return "cursor";
-      }
-      return isClaudeCodeTranscript(records) ? "claude-code" : null;
-    };
-    exports.sniffJsonlFormat = sniffJsonlFormat;
-    var sniffJsonFormat = (value3) => {
-      if (isAtifDocument(value3)) {
-        return "atif";
-      }
-      return isOpenCodeExport(value3) ? "opencode" : null;
-    };
-    exports.sniffJsonFormat = sniffJsonFormat;
-    var isCursorTextTranscript = (text3) => /^user:\s*$/m.test(text3) && text3.includes("<user_query>");
-    exports.isCursorTextTranscript = isCursorTextTranscript;
-    var isCodexRollout = ([first]) => first?.["type"] === "session_meta" && !!(0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(first["payload"])?.["id"]);
-    var isPiSession = ([first]) => first?.["type"] === "session" && !!(0, json_guards_1.asNonEmptyString)(first["id"]) && !("payload" in first);
-    var CURSOR_MARKER_TYPES = /* @__PURE__ */ new Set(["metadata", "turn_ended"]);
-    var isCursorJsonlTranscript = (records) => {
-      const messages = records.filter((record4) => !CURSOR_MARKER_TYPES.has(record4["type"]));
-      return messages.length > 0 && messages.every((record4) => typeof record4["role"] === "string" && !("type" in record4));
-    };
-    var CLAUDE_CODE_ID_KEYS = ["sessionId", "uuid", "leafUuid"];
-    var isClaudeCodeTranscript = (records) => records.every((record4) => !("role" in record4)) && records.some((record4) => typeof record4["type"] === "string" && CLAUDE_CODE_ID_KEYS.some((key) => typeof record4[key] === "string"));
-    var isAtifDocument = (value3) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      return !!(0, json_guards_1.asNonEmptyString)(record4?.["schema_version"])?.startsWith("ATIF-") && (0, json_guards_1.asRecord)(record4?.["agent"]) !== null && (0, json_guards_1.asArray)(record4?.["steps"]) !== null;
-    };
-    var isOpenCodeExport = (value3) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      return !!(0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(record4?.["info"])?.["id"])?.startsWith("ses_") && (0, json_guards_1.asArray)(record4?.["messages"]) !== null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-json-file.js
-var require_detect_json_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-json-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.detectJsonFile = void 0;
-    var assert_never_1 = require_assert_never();
-    var json_guards_1 = require_json_guards();
-    var claude_code_file_names_1 = require_claude_code_file_names();
-    var sniff_trace_content_1 = require_sniff_trace_content();
-    var detectJsonFile = (file, value3, agentOverride) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      if ((0, claude_code_file_names_1.isClaudeCodeSubagentMetaName)(file.path) && (!agentOverride || agentOverride === "claude-code")) {
-        return record4 ? { ...file, format: "claude-code-subagent-meta" } : null;
-      }
-      const format = agentOverride ? jsonFormatOf(agentOverride) : (0, sniff_trace_content_1.sniffJsonFormat)(value3);
-      switch (format) {
-        case null:
-          return null;
-        case "atif":
-          return {
-            ...file,
-            format,
-            sessionId: (0, json_guards_1.asNonEmptyString)(record4?.["session_id"]),
-            agentName: (0, json_guards_1.asNonEmptyString)((0, json_guards_1.asRecord)(record4?.["agent"])?.["name"])
-          };
-        case "opencode": {
-          const info = (0, json_guards_1.asRecord)(record4?.["info"]);
-          return {
-            ...file,
-            format,
-            id: (0, json_guards_1.asNonEmptyString)(info?.["id"]),
-            parentId: (0, json_guards_1.asNonEmptyString)(info?.["parentID"])
-          };
-        }
-        default:
-          return (0, assert_never_1.assertNever)(format);
-      }
-    };
-    exports.detectJsonFile = detectJsonFile;
-    var jsonFormatOf = (agent) => {
-      switch (agent) {
-        case "opencode":
-          return "opencode";
-        case "other":
-          return "atif";
-        case "claude-code":
-        case "codex":
-        case "pi":
-        case "cursor":
-          return null;
-        default:
-          return (0, assert_never_1.assertNever)(agent);
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-jsonl-file.js
-var require_detect_jsonl_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-jsonl-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.detectJsonlFile = void 0;
-    var parse_rollout_line_1 = require_parse_rollout_line();
-    var assert_never_1 = require_assert_never();
-    var json_guards_1 = require_json_guards();
-    var sniff_trace_content_1 = require_sniff_trace_content();
-    var detectJsonlFile = (file, headLines, agentOverride) => {
-      const records = headLines.flatMap(parseRecord);
-      const format = agentOverride ? jsonlFormatOf(agentOverride) : (0, sniff_trace_content_1.sniffJsonlFormat)(records);
-      switch (format) {
-        case null:
-          return null;
-        case "codex":
-          return {
-            ...file,
-            format,
-            meta: (0, parse_rollout_line_1.parseSessionMetaLine)(headLines.find((line) => parseRecord(line).length > 0) ?? null)
-          };
-        case "pi":
-          return {
-            ...file,
-            format,
-            headerId: records[0]?.["type"] === "session" ? (0, json_guards_1.asNonEmptyString)(records[0]["id"]) : null
-          };
-        case "cursor":
-          return { ...file, format };
-        case "claude-code":
-          return {
-            ...file,
-            format,
-            sessionId: firstString(records, "sessionId"),
-            agentId: firstString(records, "agentId"),
-            isSidechain: records.some((record4) => record4["isSidechain"] === true)
-          };
-        default:
-          return (0, assert_never_1.assertNever)(format);
-      }
-    };
-    exports.detectJsonlFile = detectJsonlFile;
-    var jsonlFormatOf = (agent) => {
-      switch (agent) {
-        case "claude-code":
-        case "codex":
-        case "pi":
-        case "cursor":
-          return agent;
-        case "opencode":
-        case "other":
-          return null;
-        default:
-          return (0, assert_never_1.assertNever)(agent);
-      }
-    };
-    var parseRecord = (line) => {
-      if (!line.trim()) {
-        return [];
-      }
-      try {
-        const record4 = (0, json_guards_1.asRecord)(JSON.parse(line));
-        return record4 ? [record4] : [];
-      } catch {
-        return [];
-      }
-    };
-    var firstString = (records, key) => records.map((record4) => (0, json_guards_1.asNonEmptyString)(record4[key])).find(Boolean) ?? null;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-trace-file.js
-var require_detect_trace_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/detect/detect-trace-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.detectTraceFile = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var read_head_lines_1 = require_read_head_lines();
-    var detect_json_file_1 = require_detect_json_file();
-    var detect_jsonl_file_1 = require_detect_jsonl_file();
-    var sniff_trace_content_1 = require_sniff_trace_content();
-    var HEAD_LINES = 20;
-    var HEAD_BYTES2 = 4 * 1024 * 1024;
-    var TEXT_HEAD_BYTES = 64 * 1024;
-    var detectTraceFile = async (file, agentOverride) => {
-      switch ((0, path_1.extname)(file.path)) {
-        case ".jsonl":
-          return (0, detect_jsonl_file_1.detectJsonlFile)(file, await (0, read_head_lines_1.readHeadLines)(file.path, HEAD_LINES, HEAD_BYTES2), agentOverride);
-        case ".json":
-          return (0, detect_json_file_1.detectJsonFile)(file, parseJson(await (0, promises_1.readFile)(file.path, "utf8")), agentOverride);
-        case ".txt": {
-          if (agentOverride && agentOverride !== "cursor") {
-            return null;
-          }
-          const head = await (0, read_head_lines_1.readHeadLines)(file.path, Infinity, TEXT_HEAD_BYTES);
-          return agentOverride || (0, sniff_trace_content_1.isCursorTextTranscript)(head.join("\n")) ? { ...file, format: "cursor" } : null;
-        }
-        default:
-          return null;
-      }
-    };
-    exports.detectTraceFile = detectTraceFile;
-    var parseJson = (text3) => {
-      try {
-        return JSON.parse(text3);
-      } catch {
-        return void 0;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/session-id.js
-var require_session_id = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/session-id.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.fileStem = exports.isValidSessionId = exports.resolveSessionId = void 0;
-    var path_1 = __require("path");
-    var constants_1 = require_constants();
-    var MAX_SESSION_ID_LENGTH = 128;
-    var resolveSessionId = (candidates) => {
-      const present2 = candidates.filter((c) => !!c);
-      return present2.find((c) => constants_1.AGENT_TRACE_SESSION_ID_REGEX.test(c)) ?? present2.map(sanitizeSessionId).find((c) => c !== null) ?? null;
-    };
-    exports.resolveSessionId = resolveSessionId;
-    var isValidSessionId = (value3) => !!value3 && constants_1.AGENT_TRACE_SESSION_ID_REGEX.test(value3);
-    exports.isValidSessionId = isValidSessionId;
-    var fileStem = (path) => (0, path_1.basename)(path, (0, path_1.extname)(path));
-    exports.fileStem = fileStem;
-    var sanitizeSessionId = (value3) => {
-      const sanitized = value3.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, MAX_SESSION_ID_LENGTH);
-      return /[A-Za-z0-9]/.test(sanitized) ? sanitized : null;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/keep-latest.js
-var require_keep_latest = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/keep-latest.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.keepLatestPerKey = void 0;
-    var keepLatestPerKey = (items, keyOf3, fileOf, skipped) => {
-      const latest = /* @__PURE__ */ new Map();
-      for (const item of items) {
-        const key = keyOf3(item);
-        const existing = latest.get(key);
-        if (!existing) {
-          latest.set(key, item);
-          continue;
-        }
-        const [kept, dropped] = fileOf(item).mtimeMs > fileOf(existing).mtimeMs ? [item, existing] : [existing, item];
-        latest.set(key, kept);
-        skipped.push({
-          path: fileOf(dropped).path,
-          reason: `session ${key} is also in ${fileOf(kept).path}, which is newer`
-        });
-      }
-      return [...latest.values()];
-    };
-    exports.keepLatestPerKey = keepLatestPerKey;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/atif/resolve-atif-agent.js
-var require_resolve_atif_agent = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/atif/resolve-atif-agent.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.resolveAtifAgent = void 0;
-    var constants_1 = require_constants();
-    var AGENT_NAME_ALIASES = {
-      claude: "claude-code",
-      "codex-cli": "codex",
-      "cursor-agent": "cursor",
-      "open-code": "opencode"
-    };
-    var resolveAtifAgent = (agentName) => {
-      const normalised = (agentName ?? "").trim().toLowerCase().replace(/[\s_]+/g, "-");
-      if ((0, constants_1.isAgentTraceAgent)(normalised)) {
-        return normalised;
-      }
-      return AGENT_NAME_ALIASES[normalised] ?? "other";
-    };
-    exports.resolveAtifAgent = resolveAtifAgent;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/atif/group-atif-sessions.js
-var require_group_atif_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/atif/group-atif-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupAtifSessions = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var stats_from_atif_1 = require_stats_from_atif();
-    var validate_atif_trajectory_1 = require_validate_atif_trajectory();
-    var session_id_1 = require_session_id();
-    var keep_latest_1 = require_keep_latest();
-    var resolve_atif_agent_1 = require_resolve_atif_agent();
-    var groupAtifSessions = (files, { agentOverride }) => {
-      const skipped = [];
-      const identified = files.flatMap((file) => {
-        const sessionId = (0, session_id_1.resolveSessionId)([file.sessionId, (0, session_id_1.fileStem)(file.path)]);
-        if (!sessionId) {
-          skipped.push({ path: file.path, reason: "has no usable session id" });
-          return [];
-        }
-        const agent = agentOverride === "other" ? "other" : (0, resolve_atif_agent_1.resolveAtifAgent)(file.agentName);
-        return [{ agent, sessionId, file }];
-      });
-      const sessions = (0, keep_latest_1.keepLatestPerKey)(identified, ({ agent, sessionId }) => `${agent}/${sessionId}`, ({ file }) => file, skipped).map(({ agent, sessionId, file }) => ({
-        agent,
-        sessionId,
-        sourcePaths: [file.path],
-        prepare: () => prepareAtifPayload(agent, sessionId, file)
-      }));
-      return { sessions, skipped };
-    };
-    exports.groupAtifSessions = groupAtifSessions;
-    var prepareAtifPayload = async (agent, sessionId, file) => {
-      const content2 = await (0, promises_1.readFile)(file.path, "utf8");
-      const { trajectory, error } = (0, validate_atif_trajectory_1.validateAtifTrajectory)(JSON.parse(content2));
-      if (!trajectory) {
-        throw new Error(`${file.path} isn't a valid ATIF trajectory: ${error}`);
-      }
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent,
-          sessionId,
-          projectDirName: null,
-          rawFormat: "atif",
-          files: [
-            {
-              relativePath: (0, path_1.basename)(file.path),
-              mtimeMs: file.mtimeMs,
-              sizeBytes: Buffer.byteLength(content2),
-              content: content2
-            }
-          ]
-        },
-        trajectory,
-        stats: (0, stats_from_atif_1.statsFromAtif)(trajectory)
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/read-trace-file.js
-var require_read_trace_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/collect/read-trace-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.readTraceFile = void 0;
-    var promises_1 = __require("fs/promises");
-    var readTraceFile = async (file, relativePath) => {
-      const buffer = await (0, promises_1.readFile)(file.path);
-      return {
-        relativePath,
-        mtimeMs: file.mtimeMs,
-        sizeBytes: buffer.length,
-        content: buffer.toString("utf8")
-      };
-    };
-    exports.readTraceFile = readTraceFile;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/classify-claude-code-file.js
-var require_classify_claude_code_file = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/classify-claude-code-file.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.classifyClaudeCodeFile = void 0;
-    var path_1 = __require("path");
-    var claude_code_file_names_1 = require_claude_code_file_names();
-    var session_id_1 = require_session_id();
-    var classifyClaudeCodeFile = (file) => {
-      const subagentDir = (0, path_1.dirname)(file.path);
-      const pathAgentId = claude_code_file_names_1.CLAUDE_CODE_SUBAGENT_JSONL_REGEX.exec((0, path_1.basename)(file.path))?.[1];
-      if (pathAgentId && (0, path_1.basename)(subagentDir) === "subagents") {
-        const parentSessionId = (0, path_1.basename)((0, path_1.dirname)(subagentDir));
-        return {
-          kind: "subagent",
-          parentSessionId: (0, session_id_1.isValidSessionId)(parentSessionId) ? parentSessionId : file.sessionId,
-          agentId: pathAgentId
-        };
-      }
-      if (file.isSidechain && file.agentId) {
-        return {
-          kind: "subagent",
-          parentSessionId: file.sessionId,
-          agentId: file.agentId
-        };
-      }
-      const stem = (0, session_id_1.fileStem)(file.path);
-      const sessionId = (0, session_id_1.isValidSessionId)(stem) ? stem : (0, session_id_1.isValidSessionId)(file.sessionId) ? file.sessionId : null;
-      return sessionId ? { kind: "main", sessionId } : { kind: "unidentified" };
-    };
-    exports.classifyClaudeCodeFile = classifyClaudeCodeFile;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/find-claude-code-subagents.js
-var require_find_claude_code_subagents = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/find-claude-code-subagents.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.findSubagentMeta = exports.findClaudeCodeSubagentsOnDisk = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var stat_trace_file_1 = require_stat_trace_file();
-    var claude_code_file_names_1 = require_claude_code_file_names();
-    var session_id_1 = require_session_id();
-    var findClaudeCodeSubagentsOnDisk = async (mainPath) => {
-      const dir = (0, path_1.join)((0, path_1.dirname)(mainPath), (0, session_id_1.fileStem)(mainPath), "subagents");
-      let names3;
-      try {
-        names3 = (await (0, promises_1.readdir)(dir)).sort();
-      } catch {
-        return [];
-      }
-      const subagents = [];
-      for (const name10 of names3) {
-        const agentId = claude_code_file_names_1.CLAUDE_CODE_SUBAGENT_JSONL_REGEX.exec(name10)?.[1];
-        const jsonl = agentId ? await (0, stat_trace_file_1.statTraceFile)((0, path_1.join)(dir, name10)) : null;
-        if (agentId && jsonl) {
-          subagents.push({
-            agentId,
-            jsonl,
-            meta: await (0, exports.findSubagentMeta)(jsonl.path, agentId)
-          });
-        }
-      }
-      return subagents;
-    };
-    exports.findClaudeCodeSubagentsOnDisk = findClaudeCodeSubagentsOnDisk;
-    var findSubagentMeta = async (jsonlPath, agentId) => (0, path_1.basename)(jsonlPath) === `agent-${agentId}.jsonl` ? (0, stat_trace_file_1.statTraceFile)((0, path_1.join)((0, path_1.dirname)(jsonlPath), (0, claude_code_file_names_1.claudeCodeSubagentMetaName)(agentId))) : null;
-    exports.findSubagentMeta = findSubagentMeta;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/group-claude-code-sessions.js
-var require_group_claude_code_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/claude-code/group-claude-code-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupClaudeCodeSessions = void 0;
-    var path_1 = __require("path");
-    var build_claude_code_payload_1 = require_build_claude_code_payload();
-    var assert_never_1 = require_assert_never();
-    var claude_code_file_names_1 = require_claude_code_file_names();
-    var read_trace_file_1 = require_read_trace_file();
-    var keep_latest_1 = require_keep_latest();
-    var classify_claude_code_file_1 = require_classify_claude_code_file();
-    var find_claude_code_subagents_1 = require_find_claude_code_subagents();
-    var groupClaudeCodeSessions = async (files, metaFiles, { converterVersion }) => {
-      const skipped = [];
-      const { mains, looseSubagents } = classifyFiles(files, skipped);
-      const subagentsBySession = /* @__PURE__ */ new Map();
-      for (const main of mains) {
-        subagentsBySession.set(main.sessionId, await (0, find_claude_code_subagents_1.findClaudeCodeSubagentsOnDisk)(main.file.path));
-      }
-      for (const loose of looseSubagents) {
-        await attachLooseSubagent(loose, subagentsBySession, skipped);
-      }
-      const usedPaths = new Set([...subagentsBySession.values()].flat().flatMap(({ jsonl, meta: meta2 }) => meta2 ? [jsonl, meta2] : [jsonl]).map((file) => file.realPath));
-      for (const meta2 of metaFiles) {
-        if (meta2.explicit && !usedPaths.has(meta2.realPath)) {
-          skipped.push({
-            path: meta2.path,
-            reason: "describes a subagent whose transcript wasn't found"
-          });
-        }
-      }
-      const sessions = mains.map((main) => toSession(main, subagentsBySession.get(main.sessionId) ?? [], converterVersion));
-      return { sessions, skipped };
-    };
-    exports.groupClaudeCodeSessions = groupClaudeCodeSessions;
-    var classifyFiles = (files, skipped) => {
-      const mains = [];
-      const looseSubagents = [];
-      for (const file of files) {
-        const role = (0, classify_claude_code_file_1.classifyClaudeCodeFile)(file);
-        switch (role.kind) {
-          case "main":
-            mains.push({ sessionId: role.sessionId, file });
-            break;
-          case "subagent":
-            looseSubagents.push({ ...role, file });
-            break;
-          case "unidentified":
-            skipped.push({ path: file.path, reason: "has no session id" });
-            break;
-          default:
-            (0, assert_never_1.assertNever)(role);
-        }
-      }
-      return {
-        mains: (0, keep_latest_1.keepLatestPerKey)(mains, ({ sessionId }) => sessionId, ({ file }) => file, skipped),
-        looseSubagents
-      };
-    };
-    var attachLooseSubagent = async ({ parentSessionId, agentId, file }, subagentsBySession, skipped) => {
-      const siblings = parentSessionId ? subagentsBySession.get(parentSessionId) : void 0;
-      if (!siblings) {
-        skipped.push({
-          path: file.path,
-          reason: `subagent of session ${parentSessionId ?? "(unknown)"}, whose main transcript wasn't given`
-        });
-        return;
-      }
-      if (siblings.some((subagent) => subagent.agentId === agentId)) {
-        return;
-      }
-      siblings.push({
-        agentId,
-        jsonl: file,
-        meta: await (0, find_claude_code_subagents_1.findSubagentMeta)(file.path, agentId)
-      });
-    };
-    var toSession = ({ sessionId, file }, subagents, converterVersion) => ({
-      agent: "claude-code",
-      sessionId,
-      sourcePaths: [
-        file.path,
-        ...subagents.flatMap(({ jsonl, meta: meta2 }) => meta2 ? [jsonl.path, meta2.path] : [jsonl.path])
-      ],
-      prepare: async () => {
-        const subagentDir = (0, path_1.join)(sessionId, "subagents");
-        return (0, build_claude_code_payload_1.buildClaudeCodePayload)({
-          sessionId,
-          projectDirName: (0, path_1.basename)((0, path_1.dirname)(file.path)),
-          main: await (0, read_trace_file_1.readTraceFile)(file, (0, path_1.basename)(file.path)),
-          subagents: await Promise.all(subagents.map(async ({ agentId, jsonl, meta: meta2 }) => ({
-            agentId,
-            jsonl: await (0, read_trace_file_1.readTraceFile)(jsonl, (0, path_1.join)(subagentDir, `agent-${agentId}.jsonl`)),
-            meta: meta2 ? await (0, read_trace_file_1.readTraceFile)(meta2, (0, path_1.join)(subagentDir, (0, claude_code_file_names_1.claudeCodeSubagentMetaName)(agentId))) : null
-          })))
-        }, converterVersion);
-      }
-    });
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/codex/find-codex-home.js
-var require_find_codex_home = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/codex/find-codex-home.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.relativeToCodexHome = exports.findCodexHome = void 0;
-    var path_1 = __require("path");
-    var codex_home_layout_1 = require_codex_home_layout();
-    var stat_trace_file_1 = require_stat_trace_file();
-    var findCodexHome = async (rolloutPath) => {
-      if (!rolloutPath) {
-        return null;
-      }
-      for (let dir = (0, path_1.dirname)(rolloutPath); ; dir = (0, path_1.dirname)(dir)) {
-        for (const rolloutDir of codex_home_layout_1.CODEX_ROLLOUT_DIRS) {
-          if ((await (0, stat_trace_file_1.statOrNull)((0, path_1.join)(dir, rolloutDir)))?.isDirectory()) {
-            return dir;
-          }
-        }
-        if ((0, path_1.dirname)(dir) === dir) {
-          return null;
-        }
-      }
-    };
-    exports.findCodexHome = findCodexHome;
-    var relativeToCodexHome = (codexHome, path) => codexHome && path.startsWith(`${codexHome}${path_1.sep}`) ? (0, path_1.relative)(codexHome, path) : (0, path_1.basename)(path);
-    exports.relativeToCodexHome = relativeToCodexHome;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/codex/group-codex-sessions.js
-var require_group_codex_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/codex/group-codex-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupCodexSessions = void 0;
-    var path_1 = __require("path");
-    var build_codex_payload_1 = require_build_codex_payload();
-    var read_codex_thread_name_1 = require_read_codex_thread_name();
-    var rollout_file_name_1 = require_rollout_file_name();
-    var read_trace_file_1 = require_read_trace_file();
-    var session_id_1 = require_session_id();
-    var find_codex_home_1 = require_find_codex_home();
-    var groupCodexSessions = async (files, { converterVersion }) => {
-      const skipped = [];
-      const threads = groupThreads(files, skipped);
-      const members = /* @__PURE__ */ new Map();
-      for (const thread of threads.values()) {
-        const rootId = findRootId(thread.threadId, threads);
-        members.set(rootId, [...members.get(rootId) ?? [], thread]);
-      }
-      const sessions = [];
-      for (const [rootId, sessionThreads] of members) {
-        const root = threads.get(rootId);
-        if (!root || !(0, session_id_1.isValidSessionId)(rootId)) {
-          skipped.push(...sessionThreads.flatMap(({ rollouts }) => rollouts.map(({ file }) => ({
-            path: file.path,
-            reason: `thread id ${rootId} isn't a valid session id`
-          }))));
-          continue;
-        }
-        const subagents = sessionThreads.filter((thread) => thread !== root).sort((a, b) => a.threadId.localeCompare(b.threadId));
-        sessions.push(await toSession(rootId, root, subagents, converterVersion));
-      }
-      return { sessions, skipped };
-    };
-    exports.groupCodexSessions = groupCodexSessions;
-    var toSession = async (sessionId, root, subagents, converterVersion) => {
-      const codexHome = await (0, find_codex_home_1.findCodexHome)(root.rollouts[0]?.file.path ?? null);
-      const readThread = async ({ threadId, rollouts }) => ({
-        threadId,
-        files: await Promise.all(rollouts.map(({ file }) => (0, read_trace_file_1.readTraceFile)(file, (0, find_codex_home_1.relativeToCodexHome)(codexHome, file.path))))
-      });
-      return {
-        agent: "codex",
-        sessionId,
-        sourcePaths: [root, ...subagents].flatMap(({ rollouts }) => rollouts.map(({ file }) => file.path)),
-        prepare: async () => (0, build_codex_payload_1.buildCodexPayload)({
-          sessionId,
-          root: await readThread(root),
-          subagents: await Promise.all(subagents.map(readThread)),
-          threadName: codexHome ? await (0, read_codex_thread_name_1.readCodexThreadName)(codexHome, sessionId) : null
-        }, converterVersion)
-      };
-    };
-    var groupThreads = (files, skipped) => {
-      const threads = /* @__PURE__ */ new Map();
-      const seenRolloutIds = /* @__PURE__ */ new Set();
-      for (const file of files) {
-        const name10 = (0, rollout_file_name_1.parseRolloutFileName)((0, path_1.basename)(file.path));
-        const threadId = file.meta?.threadId ?? name10?.threadId ?? null;
-        if (!threadId) {
-          skipped.push({ path: file.path, reason: "has no Codex thread id" });
-          continue;
-        }
-        const rolloutId = name10?.threadId === threadId ? name10.rolloutId : threadId;
-        if (seenRolloutIds.has(rolloutId)) {
-          skipped.push({
-            path: file.path,
-            reason: `another file holds rollout ${rolloutId}`
-          });
-          continue;
-        }
-        seenRolloutIds.add(rolloutId);
-        const thread = threads.get(threadId) ?? {
-          threadId,
-          rollouts: [],
-          parentId: null
-        };
-        thread.rollouts.push({ file, rolloutId, timestamp: name10?.timestamp ?? "" });
-        threads.set(threadId, thread);
-      }
-      for (const thread of threads.values()) {
-        thread.rollouts.sort(compareRollouts(thread.threadId));
-        thread.parentId = parentIdOf(thread);
-      }
-      return threads;
-    };
-    var compareRollouts = (threadId) => (a, b) => a.timestamp.localeCompare(b.timestamp) || Number(a.rolloutId !== threadId) - Number(b.rolloutId !== threadId) || a.rolloutId.localeCompare(b.rolloutId);
-    var parentIdOf = ({ threadId, rollouts }) => {
-      const meta2 = rollouts[0]?.file.meta;
-      return meta2?.sessionId && meta2.sessionId !== threadId ? meta2.sessionId : meta2?.parentThreadId ?? null;
-    };
-    var findRootId = (threadId, threads) => {
-      const seen = /* @__PURE__ */ new Set([threadId]);
-      let current = threadId;
-      for (; ; ) {
-        const parentId = threads.get(current)?.parentId;
-        if (!parentId || !threads.has(parentId) || seen.has(parentId)) {
-          return current;
-        }
-        seen.add(parentId);
-        current = parentId;
-      }
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/cursor/cursor-transcript-layout.js
-var require_cursor_transcript_layout = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/cursor/cursor-transcript-layout.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.findCursorSubagentsOnDisk = exports.cursorRelativePath = exports.cursorProjectDirOf = exports.subagentParentIdOf = exports.isNestedTranscript = void 0;
-    var promises_1 = __require("fs/promises");
-    var path_1 = __require("path");
-    var stat_trace_file_1 = require_stat_trace_file();
-    var session_id_1 = require_session_id();
-    var TRANSCRIPTS_DIR_NAME = "agent-transcripts";
-    var TRANSCRIPT_EXTENSIONS = [".jsonl", ".txt"];
-    var isNestedTranscript = (path) => (0, path_1.basename)((0, path_1.dirname)(path)) === (0, session_id_1.fileStem)(path);
-    exports.isNestedTranscript = isNestedTranscript;
-    var subagentParentIdOf = (path) => (0, path_1.basename)((0, path_1.dirname)(path)) === "subagents" ? (0, path_1.basename)((0, path_1.dirname)((0, path_1.dirname)(path))) : null;
-    exports.subagentParentIdOf = subagentParentIdOf;
-    var cursorProjectDirOf = (rootPath) => {
-      const transcriptsDir = (0, exports.isNestedTranscript)(rootPath) ? (0, path_1.dirname)((0, path_1.dirname)(rootPath)) : (0, path_1.dirname)(rootPath);
-      return (0, path_1.basename)(transcriptsDir) === TRANSCRIPTS_DIR_NAME ? (0, path_1.dirname)(transcriptsDir) : null;
-    };
-    exports.cursorProjectDirOf = cursorProjectDirOf;
-    var cursorRelativePath = (projectDir, rootPath, path) => {
-      const fromBase = (0, path_1.relative)(projectDir ? (0, path_1.dirname)(projectDir) : (0, path_1.dirname)(rootPath), path);
-      if (fromBase.startsWith("..")) {
-        return (0, path_1.join)("transcript", "subagents", (0, path_1.basename)(path));
-      }
-      return projectDir ? fromBase : (0, path_1.join)("transcript", fromBase);
-    };
-    exports.cursorRelativePath = cursorRelativePath;
-    var findCursorSubagentsOnDisk = async (rootPath) => {
-      if (!(0, exports.isNestedTranscript)(rootPath)) {
-        return [];
-      }
-      const dir = (0, path_1.join)((0, path_1.dirname)(rootPath), "subagents");
-      let names3;
-      try {
-        names3 = (await (0, promises_1.readdir)(dir)).sort();
-      } catch {
-        return [];
-      }
-      const found = /* @__PURE__ */ new Map();
-      for (const extension of TRANSCRIPT_EXTENSIONS) {
-        for (const name10 of names3.filter((n) => n.endsWith(extension))) {
-          const subagentId = name10.slice(0, -extension.length);
-          if (found.has(subagentId) || !(0, session_id_1.isValidSessionId)(subagentId)) {
-            continue;
-          }
-          const file = await (0, stat_trace_file_1.statTraceFile)((0, path_1.join)(dir, name10));
-          if (file) {
-            found.set(subagentId, file);
-          }
-        }
-      }
-      return [...found].map(([subagentId, file]) => ({ subagentId, file }));
-    };
-    exports.findCursorSubagentsOnDisk = findCursorSubagentsOnDisk;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/cursor/group-cursor-sessions.js
-var require_group_cursor_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/cursor/group-cursor-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupCursorSessions = void 0;
-    var path_1 = __require("path");
-    var collect_cursor_metadata_1 = require_collect_cursor_metadata();
-    var convert_cursor_session_1 = require_convert_cursor_session();
-    var parse_cursor_transcript_1 = require_parse_cursor_transcript();
-    var read_git_branch_1 = require_read_git_branch();
-    var read_trace_file_1 = require_read_trace_file();
-    var session_id_1 = require_session_id();
-    var keep_latest_1 = require_keep_latest();
-    var cursor_transcript_layout_1 = require_cursor_transcript_layout();
-    var groupCursorSessions = async (files, { converterVersion }) => {
-      const skipped = [];
-      const roots = [];
-      const loose = [];
-      for (const file of files) {
-        const id2 = (0, session_id_1.fileStem)(file.path);
-        const parentId = (0, cursor_transcript_layout_1.subagentParentIdOf)(file.path);
-        if (!(0, session_id_1.isValidSessionId)(id2)) {
-          skipped.push({ path: file.path, reason: "its name isn't a session id" });
-        } else if (parentId) {
-          loose.push({ parentId, subagent: { subagentId: id2, file } });
-        } else {
-          roots.push({ sessionId: id2, file, subagents: [] });
-        }
-      }
-      const kept = (0, keep_latest_1.keepLatestPerKey)(roots, ({ sessionId }) => sessionId, ({ file }) => file, skipped);
-      for (const root of kept) {
-        root.subagents = await (0, cursor_transcript_layout_1.findCursorSubagentsOnDisk)(root.file.path);
-      }
-      for (const { parentId, subagent } of loose) {
-        const root = kept.find(({ sessionId }) => sessionId === parentId);
-        if (!root) {
-          skipped.push({
-            path: subagent.file.path,
-            reason: `subagent of conversation ${parentId}, whose transcript wasn't given`
-          });
-        } else if (!root.subagents.some((s) => s.subagentId === subagent.subagentId)) {
-          root.subagents.push(subagent);
-        }
-      }
-      const sessions = kept.map((root) => ({
-        agent: "cursor",
-        sessionId: root.sessionId,
-        sourcePaths: [root.file, ...root.subagents.map((s) => s.file)].map((file) => file.path),
-        prepare: () => prepareCursorPayload(root, converterVersion)
-      }));
-      return { sessions, skipped };
-    };
-    exports.groupCursorSessions = groupCursorSessions;
-    var prepareCursorPayload = async ({ sessionId, file, subagents }, converterVersion) => {
-      const projectDir = (0, cursor_transcript_layout_1.cursorProjectDirOf)(file.path);
-      const projectDirName = projectDir ? (0, path_1.basename)(projectDir) : null;
-      const read = (traceFile) => (0, read_trace_file_1.readTraceFile)(traceFile, (0, cursor_transcript_layout_1.cursorRelativePath)(projectDir, file.path, traceFile.path));
-      const rootFile = await read(file);
-      const subagentFiles = await Promise.all(subagents.map(async (subagent) => ({
-        subagentId: subagent.subagentId,
-        raw: await read(subagent.file)
-      })));
-      const transcript = (0, parse_cursor_transcript_1.parseCursorTranscript)(rootFile);
-      const metadata3 = (0, collect_cursor_metadata_1.collectCursorMetadata)({
-        events: [],
-        transcript,
-        transcriptMtimeMs: file.mtimeMs,
-        projectDirName
-      });
-      const { trajectory, stats } = (0, convert_cursor_session_1.convertCursorSession)({
-        sessionId,
-        transcript,
-        events: [],
-        subagents: subagentFiles.map(({ subagentId, raw }) => ({
-          subagentId,
-          transcript: (0, parse_cursor_transcript_1.parseCursorTranscript)(raw),
-          events: []
-        })),
-        metadata: metadata3,
-        gitBranch: (0, read_git_branch_1.readGitBranch)(metadata3.cwd),
-        malformedEventCount: 0
-      }, converterVersion);
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent: "cursor",
-          sessionId,
-          projectDirName,
-          files: [rootFile, ...subagentFiles.map(({ raw }) => raw)]
-        },
-        trajectory,
-        stats
-      };
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/opencode/prepare-opencode-payload.js
-var require_prepare_opencode_payload = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/opencode/prepare-opencode-payload.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.prepareOpenCodePayload = void 0;
-    var promises_1 = __require("fs/promises");
-    var convert_opencode_session_1 = require_convert_opencode_session();
-    var format_opencode_export_1 = require_format_opencode_export();
-    var read_git_branch_1 = require_read_git_branch();
-    var json_guards_1 = require_json_guards();
-    var prepareOpenCodePayload = async (sessionId, [root, ...descendants], converterVersion) => {
-      if (!root) {
-        throw new Error(`OpenCode session ${sessionId} has no export`);
-      }
-      const [rootExport, ...descendantExports] = await Promise.all([root, ...descendants].map(readExport));
-      const childSessions = withoutDuplicates(sessionId, [
-        ...rootExport.childSessions,
-        ...descendantExports.flatMap(({ info, messages, childSessions: nested }) => [
-          { info, messages },
-          ...nested
-        ])
-      ]);
-      const merged = {
-        info: rootExport.info,
-        messages: rootExport.messages,
-        childSessions,
-        malformedRows: [rootExport, ...descendantExports].flatMap((exported) => exported.malformedRows)
-      };
-      const content2 = (0, format_opencode_export_1.formatOpenCodeExport)(merged);
-      const { trajectory, stats } = (0, convert_opencode_session_1.convertOpenCodeSession)(merged, {
-        gitBranch: (0, read_git_branch_1.readGitBranch)((0, json_guards_1.asNonEmptyString)(merged.info["directory"])),
-        converterVersion
-      });
-      return {
-        envelope: {
-          envelopeVersion: 1,
-          agent: "opencode",
-          sessionId,
-          projectDirName: null,
-          files: [
-            {
-              relativePath: `export/${sessionId}.json`,
-              mtimeMs: Math.max(root.mtimeMs, ...descendants.map((f) => f.mtimeMs)),
-              sizeBytes: Buffer.byteLength(content2),
-              content: content2
-            }
-          ]
-        },
-        trajectory,
-        stats
-      };
-    };
-    exports.prepareOpenCodePayload = prepareOpenCodePayload;
-    var readExport = async (file) => {
-      const record4 = (0, json_guards_1.asRecord)(JSON.parse(await (0, promises_1.readFile)(file.path, "utf8")));
-      const session = toExportSession(record4);
-      if (!session) {
-        throw new Error(`${file.path} isn't an \`opencode export\` file`);
-      }
-      return {
-        ...session,
-        childSessions: ((0, json_guards_1.asArray)(record4?.["childSessions"]) ?? []).flatMap((child) => {
-          const childSession = toExportSession(child);
-          return childSession ? [childSession] : [];
-        }),
-        malformedRows: (0, json_guards_1.asArray)(record4?.["malformedRows"]) ?? []
-      };
-    };
-    var toExportSession = (value3) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      const info = (0, json_guards_1.asRecord)(record4?.["info"]);
-      const messages = (0, json_guards_1.asArray)(record4?.["messages"]);
-      if (!info || !messages) {
-        return null;
-      }
-      return {
-        info,
-        messages: messages.flatMap((message) => {
-          const messageRecord = (0, json_guards_1.asRecord)(message);
-          const messageInfo = (0, json_guards_1.asRecord)(messageRecord?.["info"]);
-          const parts = ((0, json_guards_1.asArray)(messageRecord?.["parts"]) ?? []).flatMap(toRecords);
-          return messageInfo ? [{ info: messageInfo, parts }] : [];
-        })
-      };
-    };
-    var withoutDuplicates = (rootId, sessions) => {
-      const seen = /* @__PURE__ */ new Set([rootId]);
-      return sessions.filter((session) => {
-        const id2 = (0, json_guards_1.asNonEmptyString)(session.info["id"]) ?? "";
-        if (seen.has(id2)) {
-          return false;
-        }
-        seen.add(id2);
-        return true;
-      });
-    };
-    var toRecords = (value3) => {
-      const record4 = (0, json_guards_1.asRecord)(value3);
-      return record4 ? [record4] : [];
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/opencode/group-opencode-sessions.js
-var require_group_opencode_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/opencode/group-opencode-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupOpenCodeSessions = void 0;
-    var session_id_1 = require_session_id();
-    var keep_latest_1 = require_keep_latest();
-    var prepare_opencode_payload_1 = require_prepare_opencode_payload();
-    var groupOpenCodeSessions = (files, { converterVersion }) => {
-      const skipped = [];
-      const identified = files.filter((file) => {
-        if ((0, session_id_1.isValidSessionId)(file.id)) {
-          return true;
-        }
-        skipped.push({ path: file.path, reason: "has no valid session id" });
-        return false;
-      });
-      const byId = new Map((0, keep_latest_1.keepLatestPerKey)(identified, (file) => file.id ?? "", (file) => file, skipped).map((file) => [file.id ?? "", file]));
-      const trees = /* @__PURE__ */ new Map();
-      for (const file of byId.values()) {
-        const rootId = findRootId(file, byId);
-        const tree = trees.get(rootId) ?? [];
-        if (file.id === rootId) {
-          tree.unshift(file);
-        } else {
-          tree.push(file);
-        }
-        trees.set(rootId, tree);
-      }
-      const sessions = [...trees].map(([rootId, tree]) => ({
-        agent: "opencode",
-        sessionId: rootId,
-        sourcePaths: tree.map((file) => file.path),
-        prepare: () => (0, prepare_opencode_payload_1.prepareOpenCodePayload)(rootId, [...tree].sort((a, b) => depthOf(a, byId) - depthOf(b, byId)), converterVersion)
-      }));
-      return { sessions, skipped };
-    };
-    exports.groupOpenCodeSessions = groupOpenCodeSessions;
-    var findRootId = (file, byId) => {
-      const seen = /* @__PURE__ */ new Set();
-      let current = file;
-      for (let parent = parentOf(current, byId); parent && !seen.has(parent.id ?? ""); parent = parentOf(current, byId)) {
-        seen.add(current.id ?? "");
-        current = parent;
-      }
-      return current.id ?? "";
-    };
-    var depthOf = (file, byId) => {
-      let depth = 0;
-      for (let parent = parentOf(file, byId); parent && depth < byId.size; parent = parentOf(parent, byId)) {
-        depth++;
-      }
-      return depth;
-    };
-    var parentOf = (file, byId) => file.parentId ? byId.get(file.parentId) : void 0;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/pi/group-pi-sessions.js
-var require_group_pi_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/pi/group-pi-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupPiSessions = void 0;
-    var path_1 = __require("path");
-    var build_pi_payload_1 = require_build_pi_payload();
-    var read_trace_file_1 = require_read_trace_file();
-    var session_id_1 = require_session_id();
-    var keep_latest_1 = require_keep_latest();
-    var SESSION_FILE_REGEX = /^[^_]+_(.+)\.jsonl$/;
-    var PROJECT_DIR_REGEX = /^--.*--$/;
-    var groupPiSessions = (files, { converterVersion }) => {
-      const skipped = [];
-      const identified = files.flatMap((file) => {
-        const sessionId = (0, session_id_1.resolveSessionId)([
-          file.headerId,
-          SESSION_FILE_REGEX.exec((0, path_1.basename)(file.path))?.[1] ?? null,
-          (0, session_id_1.fileStem)(file.path)
-        ]);
-        if (!sessionId) {
-          skipped.push({ path: file.path, reason: "has no usable session id" });
-          return [];
-        }
-        return [{ sessionId, file }];
-      });
-      const sessions = (0, keep_latest_1.keepLatestPerKey)(identified, ({ sessionId }) => sessionId, ({ file }) => file, skipped).map(({ sessionId, file }) => {
-        const dirName = (0, path_1.basename)((0, path_1.dirname)(file.path));
-        return {
-          agent: "pi",
-          sessionId,
-          sourcePaths: [file.path],
-          prepare: async () => (0, build_pi_payload_1.buildPiPayload)({
-            sessionId,
-            projectDirName: PROJECT_DIR_REGEX.test(dirName) ? dirName : null,
-            file: await (0, read_trace_file_1.readTraceFile)(file, (0, path_1.basename)(file.path))
-          }, converterVersion)
-        };
-      });
-      return { sessions, skipped };
-    };
-    exports.groupPiSessions = groupPiSessions;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/group-trace-sessions.js
-var require_group_trace_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/group/group-trace-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.groupTraceSessions = void 0;
-    var group_atif_sessions_1 = require_group_atif_sessions();
-    var group_claude_code_sessions_1 = require_group_claude_code_sessions();
-    var group_codex_sessions_1 = require_group_codex_sessions();
-    var group_cursor_sessions_1 = require_group_cursor_sessions();
-    var group_opencode_sessions_1 = require_group_opencode_sessions();
-    var group_pi_sessions_1 = require_group_pi_sessions();
-    var groupTraceSessions = async (files, context) => {
-      const byFormat = splitByFormat(files);
-      const groups = [
-        await (0, group_claude_code_sessions_1.groupClaudeCodeSessions)(byFormat["claude-code"], byFormat["claude-code-subagent-meta"], context),
-        await (0, group_codex_sessions_1.groupCodexSessions)(byFormat.codex, context),
-        await (0, group_cursor_sessions_1.groupCursorSessions)(byFormat.cursor, context),
-        (0, group_opencode_sessions_1.groupOpenCodeSessions)(byFormat.opencode, context),
-        (0, group_pi_sessions_1.groupPiSessions)(byFormat.pi, context),
-        (0, group_atif_sessions_1.groupAtifSessions)(byFormat.atif, context)
-      ];
-      const skipped = groups.flatMap((group) => group.skipped);
-      return {
-        sessions: withoutDuplicateSessions(groups.flatMap((group) => group.sessions), skipped),
-        skipped
-      };
-    };
-    exports.groupTraceSessions = groupTraceSessions;
-    var splitByFormat = (files) => {
-      const byFormat = {
-        "claude-code": [],
-        "claude-code-subagent-meta": [],
-        codex: [],
-        pi: [],
-        cursor: [],
-        opencode: [],
-        atif: []
-      };
-      for (const file of files) {
-        byFormat[file.format].push(file);
-      }
-      return byFormat;
-    };
-    var withoutDuplicateSessions = (sessions, skipped) => {
-      const seen = /* @__PURE__ */ new Map();
-      return sessions.filter((session) => {
-        const key = `${session.agent}/${session.sessionId}`;
-        const existing = seen.get(key);
-        if (!existing) {
-          seen.set(key, session);
-          return true;
-        }
-        skipped.push(...session.sourcePaths.map((path) => ({
-          path,
-          reason: `${key} is also read from ${existing.sourcePaths[0] ?? ""}`
-        })));
-        return false;
-      });
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/from-files/find-trace-sessions.js
-var require_find_trace_sessions = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/from-files/find-trace-sessions.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.findTraceSessions = void 0;
-    var collect_trace_files_1 = require_collect_trace_files();
-    var detect_trace_file_1 = require_detect_trace_file();
-    var group_trace_sessions_1 = require_group_trace_sessions();
-    var findTraceSessions = async (paths, { agentOverride = null, converterVersion, onUnrecognisedFile }) => {
-      const { files, skipped } = await (0, collect_trace_files_1.collectTraceFiles)(paths);
-      const detected = [];
-      let unrecognisedCount = 0;
-      for (const file of files) {
-        let result;
-        try {
-          result = await (0, detect_trace_file_1.detectTraceFile)(file, agentOverride);
-        } catch (error) {
-          skipped.push({ path: file.path, reason: `unreadable: ${String(error)}` });
-          continue;
-        }
-        if (result) {
-          detected.push(result);
-        } else if (file.explicit) {
-          skipped.push({
-            path: file.path,
-            reason: "not a recognised trace format"
-          });
-        } else {
-          unrecognisedCount++;
-          onUnrecognisedFile?.(file.path);
-        }
-      }
-      const grouped2 = await (0, group_trace_sessions_1.groupTraceSessions)(detected, {
-        converterVersion,
-        agentOverride
-      });
-      return {
-        sessions: grouped2.sessions,
-        skipped: [...skipped, ...grouped2.skipped],
-        unrecognisedCount
-      };
-    };
-    exports.findTraceSessions = findTraceSessions;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/user-config/compile-regex.js
-var require_compile_regex = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/user-config/compile-regex.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.compileRegex = void 0;
-    var compileRegex = (value3) => {
-      if (typeof value3 !== "string") {
-        return void 0;
-      }
-      try {
-        return new RegExp(value3);
-      } catch {
-        return void 0;
-      }
-    };
-    exports.compileRegex = compileRegex;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/user-config/traces-user-config.js
-var require_traces_user_config = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/user-config/traces-user-config.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parseTracesUserConfig = exports.loadTracesUserConfig = exports.getTracesUserConfigPath = void 0;
-    var fs_1 = __require("fs");
-    var os_1 = __require("os");
-    var path_1 = __require("path");
-    var compile_regex_1 = require_compile_regex();
-    var getTracesUserConfigPath = () => (0, path_1.join)((0, os_1.homedir)(), ".meticulous", "traces-config.json");
-    exports.getTracesUserConfigPath = getTracesUserConfigPath;
-    var parseNullableRegex = (value3) => value3 === null ? null : (0, compile_regex_1.compileRegex)(value3);
-    var FIELDS = {
-      enabled: {
-        defaultValue: true,
-        parse: (value3) => typeof value3 === "boolean" ? value3 : void 0
-      },
-      allowedRepoRegex: {
-        defaultValue: null,
-        parse: parseNullableRegex
-      },
-      excludeToolOutputRegex: {
-        defaultValue: null,
-        parse: parseNullableRegex
-      }
-    };
-    var loadTracesUserConfig = (path = (0, exports.getTracesUserConfigPath)()) => {
-      let contents;
-      try {
-        contents = (0, fs_1.readFileSync)(path, "utf8");
-      } catch (error) {
-        if (error.code !== "ENOENT") {
-          return invalidFile(`unreadable (${String(error)})`);
-        }
-        contents = null;
-      }
-      return (0, exports.parseTracesUserConfig)(contents);
-    };
-    exports.loadTracesUserConfig = loadTracesUserConfig;
-    var parseTracesUserConfig = (contents) => {
-      if (contents === null) {
-        return { config: buildDefaultConfig(), problems: [] };
-      }
-      const record4 = parseRecord(contents);
-      if (!record4) {
-        return invalidFile("not a JSON object");
-      }
-      const problems = [];
-      const config2 = buildConfig((key) => readField(key, record4[key], problems));
-      return {
-        // Someone who wrote this file most likely did so to restrict uploads, so
-        // a setting we can't honour stops them all.
-        config: problems.length > 0 ? { ...config2, enabled: false } : config2,
-        problems
-      };
-    };
-    exports.parseTracesUserConfig = parseTracesUserConfig;
-    var buildConfig = (resolve6) => ({
-      enabled: resolve6("enabled"),
-      allowedRepoRegex: resolve6("allowedRepoRegex"),
-      excludeToolOutputRegex: resolve6("excludeToolOutputRegex")
-    });
-    var buildDefaultConfig = () => buildConfig((key) => FIELDS[key].defaultValue);
-    var invalidFile = (problem) => ({
-      config: { ...buildDefaultConfig(), enabled: false },
-      problems: [problem]
-    });
-    var readField = (key, raw, problems) => {
-      const spec = FIELDS[key];
-      if (raw === void 0) {
-        return spec.defaultValue;
-      }
-      const parsed = spec.parse(raw);
-      if (parsed === void 0) {
-        problems.push(`"${key}" has an invalid value: ${JSON.stringify(raw)}`);
-        return spec.defaultValue;
-      }
-      return parsed;
-    };
-    var parseRecord = (contents) => {
-      let parsed;
-      try {
-        parsed = JSON.parse(contents);
-      } catch {
-        return null;
-      }
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        return null;
-      }
-      return parsed;
-    };
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/upload/build-summary.js
-var require_build_summary = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/upload/build-summary.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.buildSummary = void 0;
-    var buildSummary = (stats, identity, uploaderVersion) => ({
-      userEmail: identity.userEmail,
-      osUsername: identity.osUsername,
-      hostname: identity.hostname,
-      cwd: stats.cwd,
-      gitBranch: stats.gitBranch,
-      gitRemoteUrl: identity.gitRemoteUrl,
-      agentVersion: stats.agentVersion,
-      title: stats.title,
-      models: stats.models,
-      startedAt: stats.startedAt,
-      endedAt: stats.endedAt,
-      stepCount: stats.stepCount,
-      subagentCount: stats.subagentCount,
-      totalPromptTokens: stats.totals.promptTokens,
-      totalCompletionTokens: stats.totals.completionTokens,
-      totalCachedTokens: stats.totals.cachedTokens,
-      totalCacheCreationTokens: stats.totals.cacheCreationTokens,
-      uploaderVersion,
-      platform: identity.platform,
-      osRelease: identity.osRelease,
-      timeZone: identity.timeZone,
-      gitRepository: identity.gitRepository,
-      gitBranches: stats.gitBranches,
-      pullRequests: stats.pullRequests,
-      entrypoint: stats.entrypoint,
-      permissionModes: stats.permissionModes,
-      userPromptCount: stats.activity.userPromptCount,
-      compactionCount: stats.activity.compactionCount,
-      toolCallCount: stats.activity.toolCallCount,
-      toolErrorCount: stats.activity.toolErrorCount,
-      toolCallCounts: stats.activity.toolCallCounts,
-      reportedCostUsd: stats.reportedCostUsd,
-      environment: identity.environment,
-      environmentId: identity.environmentId
-    });
-    exports.buildSummary = buildSummary;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/upload/compute-content-sha256.js
-var require_compute_content_sha256 = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/upload/compute-content-sha256.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.computeContentSha256 = void 0;
-    var crypto_1 = __require("crypto");
-    var computeContentSha256 = (files) => {
-      const hash11 = (0, crypto_1.createHash)("sha256");
-      for (const file of files) {
-        hash11.update(`${Buffer.byteLength(file.relativePath)}:${file.relativePath}`);
-        hash11.update(`${file.sizeBytes}:`);
-        hash11.update(file.content);
-      }
-      return hash11.digest("hex");
-    };
-    exports.computeContentSha256 = computeContentSha256;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/upload/prepare-session-upload.js
-var require_prepare_session_upload = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/upload/prepare-session-upload.js"(exports) {
-    "use strict";
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.prepareSessionUpload = void 0;
-    var util_1 = __require("util");
-    var zlib_1 = __require("zlib");
-    var redact_secrets_1 = require_redact_secrets();
-    var exclude_tool_outputs_1 = require_exclude_tool_outputs();
-    var compute_content_sha256_1 = require_compute_content_sha256();
-    var gzip = (0, util_1.promisify)(zlib_1.gzip);
-    var prepareSessionUpload = async (converted, excludeToolOutputRegexes) => {
-      const payload = (0, exclude_tool_outputs_1.excludeToolOutputs)(converted, excludeToolOutputRegexes);
-      const files = payload.envelope.files.map((file) => {
-        const content2 = (0, redact_secrets_1.redactSecrets)(file.content);
-        return { ...file, content: content2, sizeBytes: Buffer.byteLength(content2) };
-      });
-      const atifJson = (0, redact_secrets_1.redactSecrets)(JSON.stringify(payload.trajectory));
-      const { stats } = payload;
-      return {
-        atifJson,
-        atifGzipped: await gzip(atifJson),
-        rawGzipped: await gzip(JSON.stringify({ ...payload.envelope, files })),
-        contentSha256: (0, compute_content_sha256_1.computeContentSha256)(files),
-        stats: { ...stats, title: stats.title && (0, redact_secrets_1.redactSecrets)(stats.title) }
-      };
-    };
-    exports.prepareSessionUpload = prepareSessionUpload;
-  }
-});
-
-// node_modules/@alwaysmeticulous/agent-traces/dist/index.js
-var require_dist2 = __commonJS({
-  "node_modules/@alwaysmeticulous/agent-traces/dist/index.js"(exports) {
-    "use strict";
-    var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
-      if (k2 === void 0) k2 = k;
-      var desc = Object.getOwnPropertyDescriptor(m, k);
-      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-        desc = { enumerable: true, get: function() {
-          return m[k];
-        } };
-      }
-      Object.defineProperty(o, k2, desc);
-    }) : (function(o, m, k, k2) {
-      if (k2 === void 0) k2 = k;
-      o[k2] = m[k];
-    }));
-    var __exportStar = exports && exports.__exportStar || function(m, exports2) {
-      for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p)) __createBinding(exports2, m, p);
-    };
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.asArray = exports.prepareSessionUpload = exports.computeContentSha256 = exports.buildSummary = exports.parseTracesUserConfig = exports.loadTracesUserConfig = exports.getTracesUserConfigPath = exports.compileRegex = exports.findTraceSessions = exports.FILE_TRACE_AGENTS = exports.TOOL_OUTPUT_STRIPPERS = exports.stripAtifRawFiles = exports.EXCLUDED_TOOL_OUTPUT = exports.createToolOutputFilter = exports.excludeToolOutputs = exports.redactSecrets = exports.createIdentityResolver = exports.readGitBranch = exports.readSpooledEventSessionId = exports.parseSpooledEvent = exports.stripPiToolOutputs = exports.parsePiSession = exports.convertPiSession = exports.buildPiPayload = exports.stripOpenCodeToolOutputs = exports.formatOpenCodeExport = exports.tokenSemanticsForVersion = exports.convertOpenCodeSession = exports.stripDevinToolOutputs = exports.redactDevinEventFiles = exports.convertDevinSession = exports.collectDevinMetadata = exports.parseCursorTranscript = exports.stripCursorToolOutputs = exports.parseCursorHookEvents = exports.convertCursorSession = exports.collectCursorMetadata = exports.stripCodexToolOutputs = exports.parseRolloutFileName = exports.readCodexThreadName = exports.parseSessionMetaLine = exports.convertCodexSession = exports.CODEX_SESSION_INDEX_FILE = exports.CODEX_ROLLOUT_DIRS = exports.buildCodexPayload = exports.stripClaudeCodeToolOutputs = exports.convertClaudeCodeSession = exports.buildClaudeCodePayload = exports.validateAtifTrajectory = exports.statsFromAtif = void 0;
-    exports.asString = exports.asRecord = exports.asNumber = exports.asNonEmptyString = void 0;
-    __exportStar(require_atif_types(), exports);
-    __exportStar(require_constants(), exports);
-    __exportStar(require_ingest_api_types(), exports);
-    __exportStar(require_raw_envelope_types(), exports);
-    __exportStar(require_summary_types(), exports);
-    __exportStar(require_step_token_breakdown(), exports);
-    __exportStar(require_tool_result_duration(), exports);
-    __exportStar(require_walk_trajectories(), exports);
-    __exportStar(require_branch_names(), exports);
-    __exportStar(require_normalize_git_remote_url(), exports);
-    __exportStar(require_pull_request_url(), exports);
-    var stats_from_atif_1 = require_stats_from_atif();
-    Object.defineProperty(exports, "statsFromAtif", { enumerable: true, get: function() {
-      return stats_from_atif_1.statsFromAtif;
-    } });
-    var validate_atif_trajectory_1 = require_validate_atif_trajectory();
-    Object.defineProperty(exports, "validateAtifTrajectory", { enumerable: true, get: function() {
-      return validate_atif_trajectory_1.validateAtifTrajectory;
-    } });
-    var build_claude_code_payload_1 = require_build_claude_code_payload();
-    Object.defineProperty(exports, "buildClaudeCodePayload", { enumerable: true, get: function() {
-      return build_claude_code_payload_1.buildClaudeCodePayload;
-    } });
-    var convert_session_1 = require_convert_session();
-    Object.defineProperty(exports, "convertClaudeCodeSession", { enumerable: true, get: function() {
-      return convert_session_1.convertClaudeCodeSession;
-    } });
-    var strip_claude_code_tool_outputs_1 = require_strip_claude_code_tool_outputs();
-    Object.defineProperty(exports, "stripClaudeCodeToolOutputs", { enumerable: true, get: function() {
-      return strip_claude_code_tool_outputs_1.stripClaudeCodeToolOutputs;
-    } });
-    var build_codex_payload_1 = require_build_codex_payload();
-    Object.defineProperty(exports, "buildCodexPayload", { enumerable: true, get: function() {
-      return build_codex_payload_1.buildCodexPayload;
-    } });
-    var codex_home_layout_1 = require_codex_home_layout();
-    Object.defineProperty(exports, "CODEX_ROLLOUT_DIRS", { enumerable: true, get: function() {
-      return codex_home_layout_1.CODEX_ROLLOUT_DIRS;
-    } });
-    Object.defineProperty(exports, "CODEX_SESSION_INDEX_FILE", { enumerable: true, get: function() {
-      return codex_home_layout_1.CODEX_SESSION_INDEX_FILE;
-    } });
-    var convert_codex_session_1 = require_convert_codex_session();
-    Object.defineProperty(exports, "convertCodexSession", { enumerable: true, get: function() {
-      return convert_codex_session_1.convertCodexSession;
-    } });
-    var parse_rollout_line_1 = require_parse_rollout_line();
-    Object.defineProperty(exports, "parseSessionMetaLine", { enumerable: true, get: function() {
-      return parse_rollout_line_1.parseSessionMetaLine;
-    } });
-    var read_codex_thread_name_1 = require_read_codex_thread_name();
-    Object.defineProperty(exports, "readCodexThreadName", { enumerable: true, get: function() {
-      return read_codex_thread_name_1.readCodexThreadName;
-    } });
-    var rollout_file_name_1 = require_rollout_file_name();
-    Object.defineProperty(exports, "parseRolloutFileName", { enumerable: true, get: function() {
-      return rollout_file_name_1.parseRolloutFileName;
-    } });
-    var strip_codex_tool_outputs_1 = require_strip_codex_tool_outputs();
-    Object.defineProperty(exports, "stripCodexToolOutputs", { enumerable: true, get: function() {
-      return strip_codex_tool_outputs_1.stripCodexToolOutputs;
-    } });
-    var collect_cursor_metadata_1 = require_collect_cursor_metadata();
-    Object.defineProperty(exports, "collectCursorMetadata", { enumerable: true, get: function() {
-      return collect_cursor_metadata_1.collectCursorMetadata;
-    } });
-    var convert_cursor_session_1 = require_convert_cursor_session();
-    Object.defineProperty(exports, "convertCursorSession", { enumerable: true, get: function() {
-      return convert_cursor_session_1.convertCursorSession;
-    } });
-    var parse_cursor_hook_events_1 = require_parse_cursor_hook_events();
-    Object.defineProperty(exports, "parseCursorHookEvents", { enumerable: true, get: function() {
-      return parse_cursor_hook_events_1.parseCursorHookEvents;
-    } });
-    var strip_cursor_tool_outputs_1 = require_strip_cursor_tool_outputs();
-    Object.defineProperty(exports, "stripCursorToolOutputs", { enumerable: true, get: function() {
-      return strip_cursor_tool_outputs_1.stripCursorToolOutputs;
-    } });
-    var parse_cursor_transcript_1 = require_parse_cursor_transcript();
-    Object.defineProperty(exports, "parseCursorTranscript", { enumerable: true, get: function() {
-      return parse_cursor_transcript_1.parseCursorTranscript;
-    } });
-    var collect_devin_metadata_1 = require_collect_devin_metadata();
-    Object.defineProperty(exports, "collectDevinMetadata", { enumerable: true, get: function() {
-      return collect_devin_metadata_1.collectDevinMetadata;
-    } });
-    var convert_devin_session_1 = require_convert_devin_session();
-    Object.defineProperty(exports, "convertDevinSession", { enumerable: true, get: function() {
-      return convert_devin_session_1.convertDevinSession;
-    } });
-    var redact_devin_event_files_1 = require_redact_devin_event_files();
-    Object.defineProperty(exports, "redactDevinEventFiles", { enumerable: true, get: function() {
-      return redact_devin_event_files_1.redactDevinEventFiles;
-    } });
-    var strip_devin_tool_outputs_1 = require_strip_devin_tool_outputs();
-    Object.defineProperty(exports, "stripDevinToolOutputs", { enumerable: true, get: function() {
-      return strip_devin_tool_outputs_1.stripDevinToolOutputs;
-    } });
-    var convert_opencode_session_1 = require_convert_opencode_session();
-    Object.defineProperty(exports, "convertOpenCodeSession", { enumerable: true, get: function() {
-      return convert_opencode_session_1.convertOpenCodeSession;
-    } });
-    var opencode_tokens_1 = require_opencode_tokens();
-    Object.defineProperty(exports, "tokenSemanticsForVersion", { enumerable: true, get: function() {
-      return opencode_tokens_1.tokenSemanticsForVersion;
-    } });
-    var format_opencode_export_1 = require_format_opencode_export();
-    Object.defineProperty(exports, "formatOpenCodeExport", { enumerable: true, get: function() {
-      return format_opencode_export_1.formatOpenCodeExport;
-    } });
-    var strip_opencode_tool_outputs_1 = require_strip_opencode_tool_outputs();
-    Object.defineProperty(exports, "stripOpenCodeToolOutputs", { enumerable: true, get: function() {
-      return strip_opencode_tool_outputs_1.stripOpenCodeToolOutputs;
-    } });
-    var build_pi_payload_1 = require_build_pi_payload();
-    Object.defineProperty(exports, "buildPiPayload", { enumerable: true, get: function() {
-      return build_pi_payload_1.buildPiPayload;
-    } });
-    var convert_pi_session_1 = require_convert_pi_session();
-    Object.defineProperty(exports, "convertPiSession", { enumerable: true, get: function() {
-      return convert_pi_session_1.convertPiSession;
-    } });
-    var parse_pi_session_1 = require_parse_pi_session();
-    Object.defineProperty(exports, "parsePiSession", { enumerable: true, get: function() {
-      return parse_pi_session_1.parsePiSession;
-    } });
-    var strip_pi_tool_outputs_1 = require_strip_pi_tool_outputs();
-    Object.defineProperty(exports, "stripPiToolOutputs", { enumerable: true, get: function() {
-      return strip_pi_tool_outputs_1.stripPiToolOutputs;
-    } });
-    var parse_spooled_event_1 = require_parse_spooled_event();
-    Object.defineProperty(exports, "parseSpooledEvent", { enumerable: true, get: function() {
-      return parse_spooled_event_1.parseSpooledEvent;
-    } });
-    Object.defineProperty(exports, "readSpooledEventSessionId", { enumerable: true, get: function() {
-      return parse_spooled_event_1.readSpooledEventSessionId;
-    } });
-    var read_git_branch_1 = require_read_git_branch();
-    Object.defineProperty(exports, "readGitBranch", { enumerable: true, get: function() {
-      return read_git_branch_1.readGitBranch;
-    } });
-    var resolve_identity_1 = require_resolve_identity();
-    Object.defineProperty(exports, "createIdentityResolver", { enumerable: true, get: function() {
-      return resolve_identity_1.createIdentityResolver;
-    } });
-    var redact_secrets_1 = require_redact_secrets();
-    Object.defineProperty(exports, "redactSecrets", { enumerable: true, get: function() {
-      return redact_secrets_1.redactSecrets;
-    } });
-    var exclude_tool_outputs_1 = require_exclude_tool_outputs();
-    Object.defineProperty(exports, "excludeToolOutputs", { enumerable: true, get: function() {
-      return exclude_tool_outputs_1.excludeToolOutputs;
-    } });
-    var tool_output_filter_1 = require_tool_output_filter();
-    Object.defineProperty(exports, "createToolOutputFilter", { enumerable: true, get: function() {
-      return tool_output_filter_1.createToolOutputFilter;
-    } });
-    Object.defineProperty(exports, "EXCLUDED_TOOL_OUTPUT", { enumerable: true, get: function() {
-      return tool_output_filter_1.EXCLUDED_TOOL_OUTPUT;
-    } });
-    var strip_atif_raw_files_1 = require_strip_atif_raw_files();
-    Object.defineProperty(exports, "stripAtifRawFiles", { enumerable: true, get: function() {
-      return strip_atif_raw_files_1.stripAtifRawFiles;
-    } });
-    var tool_output_strippers_1 = require_tool_output_strippers();
-    Object.defineProperty(exports, "TOOL_OUTPUT_STRIPPERS", { enumerable: true, get: function() {
-      return tool_output_strippers_1.TOOL_OUTPUT_STRIPPERS;
-    } });
-    var file_trace_agents_1 = require_file_trace_agents();
-    Object.defineProperty(exports, "FILE_TRACE_AGENTS", { enumerable: true, get: function() {
-      return file_trace_agents_1.FILE_TRACE_AGENTS;
-    } });
-    var find_trace_sessions_1 = require_find_trace_sessions();
-    Object.defineProperty(exports, "findTraceSessions", { enumerable: true, get: function() {
-      return find_trace_sessions_1.findTraceSessions;
-    } });
-    var compile_regex_1 = require_compile_regex();
-    Object.defineProperty(exports, "compileRegex", { enumerable: true, get: function() {
-      return compile_regex_1.compileRegex;
-    } });
-    var traces_user_config_1 = require_traces_user_config();
-    Object.defineProperty(exports, "getTracesUserConfigPath", { enumerable: true, get: function() {
-      return traces_user_config_1.getTracesUserConfigPath;
-    } });
-    Object.defineProperty(exports, "loadTracesUserConfig", { enumerable: true, get: function() {
-      return traces_user_config_1.loadTracesUserConfig;
-    } });
-    Object.defineProperty(exports, "parseTracesUserConfig", { enumerable: true, get: function() {
-      return traces_user_config_1.parseTracesUserConfig;
-    } });
-    var build_summary_1 = require_build_summary();
-    Object.defineProperty(exports, "buildSummary", { enumerable: true, get: function() {
-      return build_summary_1.buildSummary;
-    } });
-    var compute_content_sha256_1 = require_compute_content_sha256();
-    Object.defineProperty(exports, "computeContentSha256", { enumerable: true, get: function() {
-      return compute_content_sha256_1.computeContentSha256;
-    } });
-    var prepare_session_upload_1 = require_prepare_session_upload();
-    Object.defineProperty(exports, "prepareSessionUpload", { enumerable: true, get: function() {
-      return prepare_session_upload_1.prepareSessionUpload;
-    } });
-    var json_guards_1 = require_json_guards();
-    Object.defineProperty(exports, "asArray", { enumerable: true, get: function() {
-      return json_guards_1.asArray;
-    } });
-    Object.defineProperty(exports, "asNonEmptyString", { enumerable: true, get: function() {
-      return json_guards_1.asNonEmptyString;
-    } });
-    Object.defineProperty(exports, "asNumber", { enumerable: true, get: function() {
-      return json_guards_1.asNumber;
-    } });
-    Object.defineProperty(exports, "asRecord", { enumerable: true, get: function() {
-      return json_guards_1.asRecord;
-    } });
-    Object.defineProperty(exports, "asString", { enumerable: true, get: function() {
-      return json_guards_1.asString;
-    } });
   }
 });
 
@@ -16079,7 +7524,7 @@ ${error.message}`;
 });
 
 // node_modules/@vercel/oidc/dist/index.js
-var require_dist3 = __commonJS({
+var require_dist2 = __commonJS({
   "node_modules/@vercel/oidc/dist/index.js"(exports, module) {
     "use strict";
     var __defProp = Object.defineProperty;
@@ -20100,7 +11545,7 @@ var require_main80 = __commonJS({
       }
       return this;
     });
-    setReadOnly(Complex64Array.prototype, "entries", function entries() {
+    setReadOnly(Complex64Array.prototype, "entries", function entries2() {
       var self2;
       var iter;
       var len;
@@ -20415,7 +11860,7 @@ var require_main80 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(Complex64Array.prototype, "join", function join13(separator) {
+    setReadOnly(Complex64Array.prototype, "join", function join15(separator) {
       var out;
       var buf;
       var sep;
@@ -21527,7 +12972,7 @@ var require_main83 = __commonJS({
       }
       return this;
     });
-    setReadOnly(Complex128Array.prototype, "entries", function entries() {
+    setReadOnly(Complex128Array.prototype, "entries", function entries2() {
       var buffer;
       var self2;
       var iter;
@@ -21850,7 +13295,7 @@ var require_main83 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(Complex128Array.prototype, "join", function join13(separator) {
+    setReadOnly(Complex128Array.prototype, "join", function join15(separator) {
       var out;
       var buf;
       var sep;
@@ -22782,7 +14227,7 @@ var require_main84 = __commonJS({
       }
       return this;
     });
-    setReadOnly(BooleanArray.prototype, "entries", function entries() {
+    setReadOnly(BooleanArray.prototype, "entries", function entries2() {
       var self2;
       var iter;
       var len;
@@ -23082,7 +14527,7 @@ var require_main84 = __commonJS({
       }
       return -1;
     });
-    setReadOnly(BooleanArray.prototype, "join", function join13(separator) {
+    setReadOnly(BooleanArray.prototype, "join", function join15(separator) {
       var buf;
       var out;
       var i;
@@ -34259,17 +25704,576 @@ var require_lib203 = __commonJS({
 
 // memory/cli.ts
 import { homedir as homedir2 } from "node:os";
-import { join as join12 } from "node:path";
+import { join as join14 } from "node:path";
+
+// node_modules/@deepagents/trajectory/dist/index.js
+import { readFile, readdir } from "node:fs/promises";
+import { join as join2 } from "node:path";
+import { basename, dirname, join } from "node:path";
+
+// node_modules/diff/libesm/util/string.js
+function hasOnlyWinLineEndings(string3) {
+  return string3.includes("\r\n") && !string3.startsWith("\n") && !string3.match(/[^\r]\n/);
+}
+function hasOnlyUnixLineEndings(string3) {
+  return !string3.includes("\r\n") && string3.includes("\n");
+}
+
+// node_modules/diff/libesm/patch/line-endings.js
+function unixToWin(patch) {
+  if (Array.isArray(patch)) {
+    return patch.map((p) => unixToWin(p));
+  }
+  return Object.assign(Object.assign({}, patch), { hunks: patch.hunks.map((hunk) => Object.assign(Object.assign({}, hunk), { lines: hunk.lines.map((line, i) => {
+    var _a;
+    return line.startsWith("\\") || line.endsWith("\r") || ((_a = hunk.lines[i + 1]) === null || _a === void 0 ? void 0 : _a.startsWith("\\")) ? line : line + "\r";
+  }) })) });
+}
+function winToUnix(patch) {
+  if (Array.isArray(patch)) {
+    return patch.map((p) => winToUnix(p));
+  }
+  return Object.assign(Object.assign({}, patch), { hunks: patch.hunks.map((hunk) => Object.assign(Object.assign({}, hunk), { lines: hunk.lines.map((line) => line.endsWith("\r") ? line.substring(0, line.length - 1) : line) })) });
+}
+function isUnix(patch) {
+  if (!Array.isArray(patch)) {
+    patch = [patch];
+  }
+  return !patch.some((index) => index.hunks.some((hunk) => hunk.lines.some((line) => !line.startsWith("\\") && line.endsWith("\r"))));
+}
+function isWin(patch) {
+  if (!Array.isArray(patch)) {
+    patch = [patch];
+  }
+  return patch.some((index) => index.hunks.some((hunk) => hunk.lines.some((line) => line.endsWith("\r")))) && patch.every((index) => index.hunks.every((hunk) => hunk.lines.every((line, i) => {
+    var _a;
+    return line.startsWith("\\") || line.endsWith("\r") || ((_a = hunk.lines[i + 1]) === null || _a === void 0 ? void 0 : _a.startsWith("\\"));
+  })));
+}
+
+// node_modules/diff/libesm/patch/parse.js
+function parsePatch(uniDiff) {
+  const diffstr = uniDiff.split(/\n/), list = [];
+  let i = 0;
+  function isGitDiffHeader(line) {
+    return /^diff --git /.test(line);
+  }
+  function isDiffHeader(line) {
+    return isGitDiffHeader(line) || /^Index:\s/.test(line) || /^diff(?: -r \w+)+\s/.test(line);
+  }
+  function isFileHeader(line) {
+    return /^(---|\+\+\+)\s/.test(line);
+  }
+  function isHunkHeader(line) {
+    return /^@@\s/.test(line);
+  }
+  function parseIndex() {
+    var _a;
+    const index = {};
+    index.hunks = [];
+    list.push(index);
+    let seenDiffHeader = false;
+    while (i < diffstr.length) {
+      const line = diffstr[i];
+      if (isFileHeader(line) || isHunkHeader(line)) {
+        break;
+      }
+      if (isGitDiffHeader(line)) {
+        if (seenDiffHeader) {
+          return;
+        }
+        seenDiffHeader = true;
+        index.isGit = true;
+        const paths = parseGitDiffHeader(line);
+        if (paths) {
+          index.oldFileName = paths.oldFileName;
+          index.newFileName = paths.newFileName;
+        }
+        i++;
+        while (i < diffstr.length) {
+          const extLine = diffstr[i];
+          if (isFileHeader(extLine) || isHunkHeader(extLine) || isDiffHeader(extLine)) {
+            break;
+          }
+          const renameFromMatch = /^rename from (.*)/.exec(extLine);
+          if (renameFromMatch) {
+            index.oldFileName = "a/" + unquoteIfQuoted(renameFromMatch[1]);
+            index.isRename = true;
+          }
+          const renameToMatch = /^rename to (.*)/.exec(extLine);
+          if (renameToMatch) {
+            index.newFileName = "b/" + unquoteIfQuoted(renameToMatch[1]);
+            index.isRename = true;
+          }
+          const copyFromMatch = /^copy from (.*)/.exec(extLine);
+          if (copyFromMatch) {
+            index.oldFileName = "a/" + unquoteIfQuoted(copyFromMatch[1]);
+            index.isCopy = true;
+          }
+          const copyToMatch = /^copy to (.*)/.exec(extLine);
+          if (copyToMatch) {
+            index.newFileName = "b/" + unquoteIfQuoted(copyToMatch[1]);
+            index.isCopy = true;
+          }
+          const newFileModeMatch = /^new file mode (\d+)/.exec(extLine);
+          if (newFileModeMatch) {
+            index.isCreate = true;
+            index.newMode = newFileModeMatch[1];
+          }
+          const deletedFileModeMatch = /^deleted file mode (\d+)/.exec(extLine);
+          if (deletedFileModeMatch) {
+            index.isDelete = true;
+            index.oldMode = deletedFileModeMatch[1];
+          }
+          const oldModeMatch = /^old mode (\d+)/.exec(extLine);
+          if (oldModeMatch) {
+            index.oldMode = oldModeMatch[1];
+          }
+          const newModeMatch = /^new mode (\d+)/.exec(extLine);
+          if (newModeMatch) {
+            index.newMode = newModeMatch[1];
+          }
+          if (/^Binary files /.test(extLine)) {
+            index.isBinary = true;
+          }
+          i++;
+        }
+        continue;
+      } else if (isDiffHeader(line)) {
+        if (seenDiffHeader) {
+          return;
+        }
+        seenDiffHeader = true;
+        const headerMatch = /^(?:Index:|diff(?: -r \w+)+)\s+/.exec(line);
+        if (headerMatch) {
+          index.index = line.substring(headerMatch[0].length).trim();
+        }
+      }
+      i++;
+    }
+    parseFileHeader(index);
+    parseFileHeader(index);
+    if (index.oldFileName === void 0 !== (index.newFileName === void 0)) {
+      throw new Error("Missing " + (index.oldFileName !== void 0 ? '"+++ ..."' : '"--- ..."') + " file header for " + ((_a = index.oldFileName) !== null && _a !== void 0 ? _a : index.newFileName));
+    }
+    while (i < diffstr.length) {
+      const line = diffstr[i];
+      if (isDiffHeader(line) || isFileHeader(line) || /^===================================================================/.test(line)) {
+        break;
+      } else if (isHunkHeader(line)) {
+        index.hunks.push(parseHunk());
+      } else {
+        i++;
+      }
+    }
+  }
+  function parseGitDiffHeader(line) {
+    const rest = line.substring("diff --git ".length);
+    if (rest.startsWith('"')) {
+      const oldPath = parseQuotedFileName(rest);
+      if (oldPath === null) {
+        return null;
+      }
+      const afterOld = rest.substring(oldPath.rawLength + 1);
+      let newFileName;
+      if (afterOld.startsWith('"')) {
+        const newPath = parseQuotedFileName(afterOld);
+        if (newPath === null) {
+          return null;
+        }
+        newFileName = newPath.fileName;
+      } else {
+        newFileName = afterOld;
+      }
+      return {
+        oldFileName: oldPath.fileName,
+        newFileName
+      };
+    }
+    const quoteIdx = rest.indexOf('"');
+    if (quoteIdx > 0) {
+      const oldFileName = rest.substring(0, quoteIdx - 1);
+      const newPath = parseQuotedFileName(rest.substring(quoteIdx));
+      if (newPath === null) {
+        return null;
+      }
+      return {
+        oldFileName,
+        newFileName: newPath.fileName
+      };
+    }
+    if (rest.startsWith("a/")) {
+      const splits = [];
+      let idx = 0;
+      while (true) {
+        idx = rest.indexOf(" b/", idx + 1);
+        if (idx === -1) {
+          break;
+        }
+        splits.push(idx);
+      }
+      if (splits.length > 0) {
+        const mid = splits[Math.floor(splits.length / 2)];
+        return {
+          oldFileName: rest.substring(0, mid),
+          newFileName: rest.substring(mid + 1)
+        };
+      }
+    }
+    return null;
+  }
+  function unquoteIfQuoted(s) {
+    if (s.startsWith('"')) {
+      const parsed = parseQuotedFileName(s);
+      if (parsed) {
+        return parsed.fileName;
+      }
+    }
+    return s;
+  }
+  function parseQuotedFileName(s) {
+    if (!s.startsWith('"')) {
+      return null;
+    }
+    let result = "";
+    let j = 1;
+    while (j < s.length) {
+      if (s[j] === '"') {
+        return { fileName: result, rawLength: j + 1 };
+      }
+      if (s[j] === "\\" && j + 1 < s.length) {
+        j++;
+        switch (s[j]) {
+          case "a":
+            result += "\x07";
+            break;
+          case "b":
+            result += "\b";
+            break;
+          case "f":
+            result += "\f";
+            break;
+          case "n":
+            result += "\n";
+            break;
+          case "r":
+            result += "\r";
+            break;
+          case "t":
+            result += "	";
+            break;
+          case "v":
+            result += "\v";
+            break;
+          case "\\":
+            result += "\\";
+            break;
+          case '"':
+            result += '"';
+            break;
+          case "0":
+          case "1":
+          case "2":
+          case "3":
+          case "4":
+          case "5":
+          case "6":
+          case "7": {
+            if (j + 2 >= s.length || s[j + 1] < "0" || s[j + 1] > "7" || s[j + 2] < "0" || s[j + 2] > "7") {
+              return null;
+            }
+            const bytes = [parseInt(s.substring(j, j + 3), 8)];
+            j += 3;
+            while (s[j] === "\\" && s[j + 1] >= "0" && s[j + 1] <= "7") {
+              if (j + 3 >= s.length || s[j + 2] < "0" || s[j + 2] > "7" || s[j + 3] < "0" || s[j + 3] > "7") {
+                return null;
+              }
+              bytes.push(parseInt(s.substring(j + 1, j + 4), 8));
+              j += 4;
+            }
+            result += new TextDecoder("utf-8").decode(new Uint8Array(bytes));
+            continue;
+          }
+          // Note that in C, there are also three kinds of hex escape sequences:
+          // - \xhh
+          // - \uhhhh
+          // - \Uhhhhhhhh
+          // We do not bother to parse them here because, so far as we know,
+          // they are never emitted by any tools that generate unified diff
+          // format diffs, and so for now jsdiff does not consider them legal.
+          default:
+            return null;
+        }
+      } else {
+        result += s[j];
+      }
+      j++;
+    }
+    return null;
+  }
+  function parseFileHeader(index) {
+    const fileHeaderMatch = /^(---|\+\+\+)\s+/.exec(diffstr[i]);
+    if (fileHeaderMatch) {
+      const prefix = fileHeaderMatch[1], data = diffstr[i].substring(3).trim().split("	", 2), header = (data[1] || "").trim();
+      let fileName = data[0];
+      if (fileName.startsWith('"')) {
+        fileName = unquoteIfQuoted(fileName);
+      } else {
+        fileName = fileName.replace(/\\\\/g, "\\");
+      }
+      if (prefix === "---") {
+        index.oldFileName = fileName;
+        index.oldHeader = header;
+      } else {
+        index.newFileName = fileName;
+        index.newHeader = header;
+      }
+      i++;
+    }
+  }
+  function parseHunk() {
+    var _a;
+    const chunkHeaderIndex = i, chunkHeaderLine = diffstr[i++], chunkHeader = chunkHeaderLine.split(/@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    const hunk = {
+      oldStart: +chunkHeader[1],
+      oldLines: typeof chunkHeader[2] === "undefined" ? 1 : +chunkHeader[2],
+      newStart: +chunkHeader[3],
+      newLines: typeof chunkHeader[4] === "undefined" ? 1 : +chunkHeader[4],
+      lines: []
+    };
+    if (hunk.oldLines === 0) {
+      hunk.oldStart += 1;
+    }
+    if (hunk.newLines === 0) {
+      hunk.newStart += 1;
+    }
+    let addCount = 0, removeCount = 0;
+    for (; i < diffstr.length && (removeCount < hunk.oldLines || addCount < hunk.newLines || ((_a = diffstr[i]) === null || _a === void 0 ? void 0 : _a.startsWith("\\"))); i++) {
+      const operation = diffstr[i].length == 0 && i != diffstr.length - 1 ? " " : diffstr[i][0];
+      if (operation === "+" || operation === "-" || operation === " " || operation === "\\") {
+        hunk.lines.push(diffstr[i]);
+        if (operation === "+") {
+          addCount++;
+        } else if (operation === "-") {
+          removeCount++;
+        } else if (operation === " ") {
+          addCount++;
+          removeCount++;
+        }
+      } else {
+        throw new Error(`Hunk at line ${chunkHeaderIndex + 1} contained invalid line ${diffstr[i]}`);
+      }
+    }
+    if (!addCount && hunk.newLines === 1) {
+      hunk.newLines = 0;
+    }
+    if (!removeCount && hunk.oldLines === 1) {
+      hunk.oldLines = 0;
+    }
+    if (addCount !== hunk.newLines) {
+      throw new Error("Added line count did not match for hunk at line " + (chunkHeaderIndex + 1));
+    }
+    if (removeCount !== hunk.oldLines) {
+      throw new Error("Removed line count did not match for hunk at line " + (chunkHeaderIndex + 1));
+    }
+    if (i < diffstr.length && diffstr[i] && /^[+ -]/.test(diffstr[i]) && !isFileHeader(diffstr[i])) {
+      throw new Error("Hunk at line " + (chunkHeaderIndex + 1) + " has more lines than expected (expected " + hunk.oldLines + " old lines and " + hunk.newLines + " new lines)");
+    }
+    return hunk;
+  }
+  while (i < diffstr.length) {
+    parseIndex();
+  }
+  return list;
+}
+
+// node_modules/diff/libesm/util/distance-iterator.js
+function distance_iterator_default(start, minLine, maxLine) {
+  let wantForward = true, backwardExhausted = false, forwardExhausted = false, localOffset = 1;
+  return function iterator() {
+    if (wantForward && !forwardExhausted) {
+      if (backwardExhausted) {
+        localOffset++;
+      } else {
+        wantForward = false;
+      }
+      if (start + localOffset <= maxLine) {
+        return start + localOffset;
+      }
+      forwardExhausted = true;
+    }
+    if (!backwardExhausted) {
+      if (!forwardExhausted) {
+        wantForward = true;
+      }
+      if (minLine <= start - localOffset) {
+        return start - localOffset++;
+      }
+      backwardExhausted = true;
+      return iterator();
+    }
+    return void 0;
+  };
+}
+
+// node_modules/diff/libesm/patch/apply.js
+function applyPatch(source2, patch, options2 = {}) {
+  let patches;
+  if (typeof patch === "string") {
+    patches = parsePatch(patch);
+  } else if (Array.isArray(patch)) {
+    patches = patch;
+  } else {
+    patches = [patch];
+  }
+  if (patches.length > 1) {
+    throw new Error("applyPatch only works with a single input.");
+  }
+  return applyStructuredPatch(source2, patches[0], options2);
+}
+function applyStructuredPatch(source2, patch, options2 = {}) {
+  if (options2.autoConvertLineEndings || options2.autoConvertLineEndings == null) {
+    if (hasOnlyWinLineEndings(source2) && isUnix(patch)) {
+      patch = unixToWin(patch);
+    } else if (hasOnlyUnixLineEndings(source2) && isWin(patch)) {
+      patch = winToUnix(patch);
+    }
+  }
+  const lines = source2.split("\n"), hunks = patch.hunks, compareLine = options2.compareLine || ((lineNumber, line, operation, patchContent) => line === patchContent), fuzzFactor = options2.fuzzFactor || 0;
+  let minLine = 0;
+  if (fuzzFactor < 0 || !Number.isInteger(fuzzFactor)) {
+    throw new Error("fuzzFactor must be a non-negative integer");
+  }
+  if (!hunks.length) {
+    return source2;
+  }
+  let prevLine = "", removeEOFNL = false, addEOFNL = false;
+  for (let i = 0; i < hunks[hunks.length - 1].lines.length; i++) {
+    const line = hunks[hunks.length - 1].lines[i];
+    if (line[0] == "\\") {
+      if (prevLine[0] == "+") {
+        removeEOFNL = true;
+      } else if (prevLine[0] == "-") {
+        addEOFNL = true;
+      }
+    }
+    prevLine = line;
+  }
+  if (removeEOFNL) {
+    if (addEOFNL) {
+      if (!fuzzFactor && lines[lines.length - 1] == "") {
+        return false;
+      }
+    } else if (lines[lines.length - 1] == "") {
+      lines.pop();
+    } else if (!fuzzFactor) {
+      return false;
+    }
+  } else if (addEOFNL) {
+    if (lines[lines.length - 1] != "") {
+      lines.push("");
+    } else if (!fuzzFactor) {
+      return false;
+    }
+  }
+  function applyHunk(hunkLines, toPos, maxErrors, hunkLinesI = 0, lastContextLineMatched = true, patchedLines = [], patchedLinesLength = 0) {
+    let nConsecutiveOldContextLines = 0;
+    let nextContextLineMustMatch = false;
+    for (; hunkLinesI < hunkLines.length; hunkLinesI++) {
+      const hunkLine = hunkLines[hunkLinesI], operation = hunkLine.length > 0 ? hunkLine[0] : " ", content2 = hunkLine.length > 0 ? hunkLine.substr(1) : hunkLine;
+      if (operation === "-") {
+        if (compareLine(toPos + 1, lines[toPos], operation, content2)) {
+          toPos++;
+          nConsecutiveOldContextLines = 0;
+        } else {
+          if (!maxErrors || lines[toPos] == null) {
+            return null;
+          }
+          patchedLines[patchedLinesLength] = lines[toPos];
+          return applyHunk(hunkLines, toPos + 1, maxErrors - 1, hunkLinesI, false, patchedLines, patchedLinesLength + 1);
+        }
+      }
+      if (operation === "+") {
+        if (!lastContextLineMatched) {
+          return null;
+        }
+        patchedLines[patchedLinesLength] = content2;
+        patchedLinesLength++;
+        nConsecutiveOldContextLines = 0;
+        nextContextLineMustMatch = true;
+      }
+      if (operation === " ") {
+        nConsecutiveOldContextLines++;
+        patchedLines[patchedLinesLength] = lines[toPos];
+        if (compareLine(toPos + 1, lines[toPos], operation, content2)) {
+          patchedLinesLength++;
+          lastContextLineMatched = true;
+          nextContextLineMustMatch = false;
+          toPos++;
+        } else {
+          if (nextContextLineMustMatch || !maxErrors) {
+            return null;
+          }
+          return lines[toPos] && (applyHunk(hunkLines, toPos + 1, maxErrors - 1, hunkLinesI + 1, false, patchedLines, patchedLinesLength + 1) || applyHunk(hunkLines, toPos + 1, maxErrors - 1, hunkLinesI, false, patchedLines, patchedLinesLength + 1)) || applyHunk(hunkLines, toPos, maxErrors - 1, hunkLinesI + 1, false, patchedLines, patchedLinesLength);
+        }
+      }
+    }
+    patchedLinesLength -= nConsecutiveOldContextLines;
+    toPos -= nConsecutiveOldContextLines;
+    patchedLines.length = patchedLinesLength;
+    return {
+      patchedLines,
+      oldLineLastI: toPos - 1
+    };
+  }
+  const resultLines = [];
+  let prevHunkOffset = 0;
+  for (let i = 0; i < hunks.length; i++) {
+    const hunk = hunks[i];
+    let hunkResult;
+    const maxLine = lines.length - hunk.oldLines + fuzzFactor;
+    let toPos;
+    for (let maxErrors = 0; maxErrors <= fuzzFactor; maxErrors++) {
+      toPos = hunk.oldStart + prevHunkOffset - 1;
+      const iterator = distance_iterator_default(toPos, minLine, maxLine);
+      for (; toPos !== void 0; toPos = iterator()) {
+        hunkResult = applyHunk(hunk.lines, toPos, maxErrors);
+        if (hunkResult) {
+          break;
+        }
+      }
+      if (hunkResult) {
+        break;
+      }
+    }
+    if (!hunkResult) {
+      return false;
+    }
+    for (let i2 = minLine; i2 < toPos; i2++) {
+      resultLines.push(lines[i2]);
+    }
+    for (let i2 = 0; i2 < hunkResult.patchedLines.length; i2++) {
+      const line = hunkResult.patchedLines[i2];
+      resultLines.push(line);
+    }
+    minLine = hunkResult.oldLineLastI + 1;
+    prevHunkOffset = toPos + 1 - hunk.oldStart;
+  }
+  for (let i = minLine; i < lines.length; i++) {
+    resultLines.push(lines[i]);
+  }
+  return resultLines.join("\n");
+}
 
 // node_modules/@deepagents/trajectory/dist/index.js
 var import_yaml = __toESM(require_dist(), 1);
-var import_agent_traces = __toESM(require_dist2(), 1);
-import { basename, dirname, join } from "node:path";
 import { readFile as readFile2, readdir as readdir2, stat } from "node:fs/promises";
 import { dirname as dirname2, isAbsolute, join as join3, resolve } from "node:path";
+import { join as join4 } from "node:path";
 import { open, readFile as readFile3, readdir as readdir3, stat as stat2 } from "node:fs/promises";
-import { basename as basename2, dirname as dirname3, join as join4 } from "node:path";
-var import_agent_traces2 = __toESM(require_dist2(), 1);
+import { basename as basename2, dirname as dirname3, join as join5 } from "node:path";
+import { MissingError, open as open2 } from "@zukhruf/sqlite-open";
+var ATIF_SCHEMA_VERSION = "ATIF-v1.8";
 var SessionReadError = class extends Error {
   name = "SessionReadError";
   path;
@@ -34278,6 +26282,207 @@ var SessionReadError = class extends Error {
     this.path = path;
   }
 };
+function* walkSteps(trajectory) {
+  const trajectoryId = trajectory.trajectory_id ?? trajectory.session_id;
+  if (trajectoryId == null) {
+    throw new TypeError(
+      "the trajectory has neither a trajectory_id nor a session_id"
+    );
+  }
+  for (const step of trajectory.steps) yield { trajectoryId, step };
+  for (const subagent of trajectory.subagent_trajectories ?? []) {
+    yield* walkSteps(subagent);
+  }
+}
+var INTERRUPTS = /* @__PURE__ */ new Map([
+  ["[Request interrupted by user]", "response"],
+  ["[Request interrupted by user for tool use]", "tool_use"]
+]);
+var PASTED = /<pasted_content(?:\s[^>]*)?>([\s\S]*?)<\/pasted_content(?:\s[^>]*)?>/g;
+function claudeCodeInterrupts(trajectory) {
+  return [...walkSteps(trajectory)].flatMap(({ trajectoryId, step }) => {
+    const during = interruptDuring(step);
+    return during ? [{ trajectoryId, stepId: step.step_id, during }] : [];
+  });
+}
+function claudeCodeToolDenials(trajectory) {
+  return [...callResults(trajectory)].flatMap(
+    (call) => {
+      const denialKind = call.claudeCode?.tool_denial_kind;
+      if (typeof denialKind !== "string") return [];
+      const text3 = textOf(call.result.content);
+      const decision = rejection(record2(call.claudeCode?.permission_decision));
+      const located = {
+        trajectoryId: call.trajectoryId,
+        stepId: call.stepId,
+        toolCallId: call.toolCallId,
+        tool: call.tool
+      };
+      if (decision?.reasonType === "hook") {
+        const event = decision.reasonCode?.replace(/^hook:/, "") ?? "";
+        const prefix = `${event}:${call.tool} hook error: `;
+        return [
+          {
+            kind: "hook",
+            ...located,
+            event,
+            reason: text3.startsWith(prefix) ? text3.slice(prefix.length) : text3
+          }
+        ];
+      }
+      return [
+        {
+          kind: "permission",
+          ...located,
+          denialKind,
+          ...decision ? { decision } : {},
+          message: text3
+        }
+      ];
+    }
+  );
+}
+function claudeCodeAnswers(trajectory) {
+  return [...callResults(trajectory)].flatMap((call) => {
+    if (call.tool !== "AskUserQuestion") return [];
+    if (call.claudeCode?.tool_denial_kind !== void 0) return [];
+    const result = record2(call.claudeCode?.tool_use_result);
+    const answers = record2(result?.answers);
+    if (!answers) return [];
+    const annotations = record2(result?.annotations);
+    const questions = Array.isArray(result?.questions) ? result.questions : [];
+    return [
+      {
+        trajectoryId: call.trajectoryId,
+        stepId: call.stepId,
+        toolCallId: call.toolCallId,
+        answers: questions.flatMap((entry) => {
+          const question = record2(entry)?.question;
+          if (typeof question !== "string") return [];
+          const chosen = answers[question];
+          if (typeof chosen !== "string") return [];
+          const notes = record2(annotations?.[question])?.notes;
+          return [
+            {
+              question,
+              answer: chosen,
+              ...typeof notes === "string" ? { notes } : {}
+            }
+          ];
+        })
+      }
+    ];
+  });
+}
+function claudeCodePrompts(trajectory) {
+  return [...walkSteps(trajectory)].flatMap(
+    ({ trajectoryId, step }) => {
+      if (step.source !== "user" || typeof step.message !== "string") return [];
+      const origin = record2(step.extra?.claude_code)?.origin;
+      if (origin !== void 0 && origin !== "human") return [];
+      const located = { trajectoryId, stepId: step.step_id };
+      const message = step.message;
+      const bash = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/.exec(message);
+      if (bash) return [{ form: "bash", ...located, text: bash[1] ?? "" }];
+      const name10 = /<command-name>([\s\S]*?)<\/command-name>/.exec(message);
+      if (name10 && /^\s*<command-(?:name|message)>/.test(message)) {
+        const command = name10[1] ?? "";
+        const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(message)?.[1] ?? "";
+        return [
+          {
+            form: "command",
+            ...located,
+            text: args === "" ? command : `${command} ${args}`,
+            name: command,
+            args
+          }
+        ];
+      }
+      if (origin !== "human") return [];
+      const pasted = [];
+      const text3 = message.replace(PASTED, (_block, content2) => {
+        pasted.push(content2.trim());
+        return "";
+      });
+      return [{ form: "typed", ...located, text: text3.trim(), pasted }];
+    }
+  );
+}
+function interruptDuring(step) {
+  if (step.source !== "user" || typeof step.message !== "string") {
+    return void 0;
+  }
+  if (record2(step.extra?.claude_code)?.origin !== void 0) return void 0;
+  return INTERRUPTS.get(step.message);
+}
+function* callResults(trajectory) {
+  for (const { trajectoryId, step } of walkSteps(trajectory)) {
+    if (step.source !== "agent") continue;
+    for (const result of step.observation?.results ?? []) {
+      const toolCallId = result.source_call_id ?? "";
+      yield {
+        trajectoryId,
+        stepId: step.step_id,
+        toolCallId,
+        tool: step.tool_calls?.find((call) => call.tool_call_id === toolCallId)?.function_name ?? "",
+        result,
+        claudeCode: record2(result.extra?.claude_code)
+      };
+    }
+  }
+}
+function rejection(decision) {
+  if (decision?.decision !== "reject" || typeof decision.source !== "string") {
+    return void 0;
+  }
+  const optional2 = ["reasonType", "reasonCode", "ruleSource", "classifierCategory"].flatMap((key) => {
+    const value3 = decision[key];
+    return typeof value3 === "string" ? [[key, value3]] : [];
+  });
+  return {
+    decision: "reject",
+    source: decision.source,
+    ...Object.fromEntries(optional2)
+  };
+}
+function textOf(content2) {
+  if (typeof content2 === "string") return content2;
+  return (content2 ?? []).flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
+}
+function record2(value3) {
+  return isRecord(value3) ? value3 : void 0;
+}
+function isRecord(value3) {
+  return typeof value3 === "object" && value3 !== null && !Array.isArray(value3);
+}
+var claudeCodeFacts = {
+  interrupts: (trajectory) => claudeCodeInterrupts(trajectory).map(({ trajectoryId, stepId }) => ({
+    trajectoryId,
+    stepId
+  })),
+  toolDenials: (trajectory) => claudeCodeToolDenials(trajectory).map((denial) => ({
+    trajectoryId: denial.trajectoryId,
+    stepId: denial.stepId,
+    toolCallId: denial.toolCallId,
+    tool: denial.tool,
+    by: denial.kind,
+    reason: denial.kind === "hook" ? denial.reason : denial.message
+  })),
+  answers: (trajectory) => claudeCodeAnswers(trajectory).map(({ trajectoryId, stepId, answers }) => ({
+    trajectoryId,
+    stepId,
+    answers
+  })),
+  prompts: (trajectory) => claudeCodePrompts(trajectory).map(
+    ({ trajectoryId, stepId, form, text: text3 }) => ({
+      trajectoryId,
+      stepId,
+      form,
+      text: text3
+    })
+  )
+};
+var SUBAGENT_FILE = /^agent-(.+)\.jsonl$/;
 var placeInChain = /* @__PURE__ */ Symbol("placeInChain");
 var ClaudeCodeSession = class _ClaudeCodeSession {
   sessionId;
@@ -34317,6 +26522,486 @@ var ClaudeCodeSession = class _ClaudeCodeSession {
     return join(dirname(this.transcriptPath), this.sessionId, "subagents");
   }
 };
+var ClaudeCodeSubagent = class _ClaudeCodeSubagent {
+  agentId;
+  /** The session that started this subagent. */
+  sessionId;
+  transcriptPath;
+  constructor(agentId, sessionId, transcriptPath) {
+    this.agentId = agentId;
+    this.sessionId = sessionId;
+    this.transcriptPath = transcriptPath;
+  }
+  /** The subagent of a subagent transcript path, such as a hook's `agent_transcript_path`. */
+  static fromTranscriptPath(path) {
+    const match = SUBAGENT_FILE.exec(basename(path));
+    const subagents = dirname(path);
+    if (!match || basename(subagents) !== "subagents") {
+      throw new TypeError(
+        `not a Claude Code subagent transcript (expected <session-id>/subagents/agent-<id>.jsonl): ${path}`
+      );
+    }
+    return new _ClaudeCodeSubagent(match[1], basename(dirname(subagents)), path);
+  }
+  /** The `.meta.json` file beside the transcript, which names the call that spawned it. */
+  get metaPath() {
+    return this.transcriptPath.replace(/\.jsonl$/, ".meta.json");
+  }
+  /** ATIF's per-document id of this subagent's trajectory. */
+  get trajectoryId() {
+    return `agent-${this.agentId}`;
+  }
+};
+var ClaudeCodeAdapter = class {
+  agent = "claude-code";
+  facts = claudeCodeFacts;
+  async read(session, options2 = {}) {
+    const path = session.transcriptPath;
+    let text3;
+    try {
+      text3 = await readFile(path, "utf8");
+    } catch (cause) {
+      throw new SessionReadError(path, "could not read the transcript", {
+        cause
+      });
+    }
+    const diagnostics = [];
+    const steps = [];
+    const messages = /* @__PURE__ */ new Map();
+    const calls = /* @__PURE__ */ new Map();
+    const meta2 = {};
+    const unmapped = /* @__PURE__ */ new Map();
+    let version2;
+    const isMain = session instanceof ClaudeCodeSession;
+    for (const { entry, line } of entries(text3, path, diagnostics)) {
+      version2 ??= stringOr(entry.version);
+      if (isMain && entry.isSidechain === true) {
+        diagnostics.push({
+          code: "sidechain_entry",
+          path,
+          line,
+          message: "an isSidechain row inside a main transcript belongs to a subagent"
+        });
+        continue;
+      }
+      if (entry.type === "assistant") {
+        const step = agentStep(entry, messages, steps.length + 1);
+        if (step.step_id === steps.length + 1) steps.push(step);
+        for (const call of step.tool_calls ?? [])
+          calls.set(call.tool_call_id, step);
+      } else if (entry.type === "user" && toolResults(entry).length > 0) {
+        for (const block of toolResults(entry)) {
+          const id2 = stringOr(block.tool_use_id) ?? "";
+          const caller = calls.get(id2);
+          if (!caller) {
+            diagnostics.push({
+              code: "orphan_tool_result",
+              path,
+              line,
+              message: `no call ${id2} in the transcript for this tool result`
+            });
+            continue;
+          }
+          caller.observation ??= { results: [] };
+          caller.observation.results.push(observationResult(entry, block));
+        }
+      } else if (entry.type === "user") {
+        steps.push(personStep(entry, steps.length + 1));
+      } else if (entry.type === "attachment" && record22(entry.attachment)?.type === "queued_command") {
+        steps.push(queuedStep(entry, steps.length + 1));
+      } else if (entry.type === "attachment") {
+        steps.push(attachmentStep(entry, steps.length + 1));
+      } else if (entry.type === "system") {
+        steps.push(systemRowStep(entry, steps.length + 1));
+      } else if (!collectSessionEntry(entry, meta2)) {
+        const type = stringOr(entry.type) ?? "(no type)";
+        unmapped.set(type, (unmapped.get(type) ?? 0) + 1);
+      }
+    }
+    for (const [entryType, count] of unmapped) {
+      diagnostics.push({
+        code: "unmapped_entry",
+        path,
+        entryType,
+        count,
+        message: `${count} ${entryType} entries are bookkeeping with no step`
+      });
+    }
+    const [first, ...rest] = steps;
+    if (!first) {
+      throw new SessionReadError(path, "the transcript holds no step");
+    }
+    const model = steps.find(
+      (step) => step.source === "agent" && step.model_name != null
+    )?.model_name;
+    const trajectory = {
+      schema_version: ATIF_SCHEMA_VERSION,
+      ...isMain ? {
+        session_id: session.runId,
+        ...session.continuedBy ? { continued_trajectory_ref: session.continuedBy } : {}
+      } : {
+        session_id: session.sessionId,
+        trajectory_id: session.trajectoryId
+      },
+      agent: {
+        name: this.agent,
+        version: version2 ?? "unknown",
+        ...model ? { model_name: model } : {}
+      },
+      steps: [first, ...rest],
+      final_metrics: finalMetrics(steps),
+      ...Object.keys(meta2).length > 0 ? { extra: { claude_code: meta2 } } : {}
+    };
+    if (isMain && options2.subagents !== false) {
+      const embedded = await this.#subagents(session, trajectory, diagnostics);
+      if (embedded.length > 0) trajectory.subagent_trajectories = embedded;
+    }
+    return { trajectory, diagnostics };
+  }
+  /**
+   * Each `<session>/subagents/agent-*.jsonl`, in name order, as an embedded
+   * trajectory. The spawning call's result refers to it through the meta
+   * file's `toolUseId`, searched in the root and in every other subagent, so a
+   * subagent that another subagent started links too.
+   */
+  async #subagents(session, root, diagnostics) {
+    let names3;
+    try {
+      names3 = await readdir(session.subagentsPath);
+    } catch (error) {
+      if (errnoCode(error) === "ENOENT") return [];
+      throw new SessionReadError(
+        session.subagentsPath,
+        "could not list the subagents",
+        {
+          cause: error
+        }
+      );
+    }
+    const embedded = [];
+    for (const name10 of names3.filter((file) => /^agent-.+\.jsonl$/.test(file)).toSorted()) {
+      const subagent = ClaudeCodeSubagent.fromTranscriptPath(
+        join2(session.subagentsPath, name10)
+      );
+      try {
+        const result = await this.read(subagent, { subagents: false });
+        diagnostics.push(...result.diagnostics);
+        embedded.push({ subagent, trajectory: result.trajectory });
+      } catch (error) {
+        if (!(error instanceof SessionReadError)) throw error;
+        diagnostics.push({
+          code: "unreadable_subagent",
+          path: subagent.transcriptPath,
+          message: error.message
+        });
+      }
+    }
+    const results = /* @__PURE__ */ new Map();
+    for (const trajectory of [
+      root,
+      ...embedded.map((entry) => entry.trajectory)
+    ]) {
+      for (const step of trajectory.steps) {
+        for (const result of step.observation?.results ?? []) {
+          if (result.source_call_id) results.set(result.source_call_id, result);
+        }
+      }
+    }
+    for (const { subagent, trajectory } of embedded) {
+      const spawnedBy = stringOr(
+        record22(await readJson(subagent.metaPath))?.toolUseId
+      );
+      const result = spawnedBy ? results.get(spawnedBy) : void 0;
+      if (!result) {
+        diagnostics.push({
+          code: "unlinked_subagent",
+          path: subagent.transcriptPath,
+          message: spawnedBy ? `no result of call ${spawnedBy} spawned this subagent` : "no meta file names the call that spawned this subagent"
+        });
+        continue;
+      }
+      result.subagent_trajectory_ref = [
+        ...result.subagent_trajectory_ref ?? [],
+        {
+          trajectory_id: trajectory.trajectory_id,
+          session_id: trajectory.session_id
+        }
+      ];
+    }
+    return embedded.map((entry) => entry.trajectory);
+  }
+};
+function personStep(entry, stepId) {
+  const origin = record22(entry.origin)?.kind;
+  const isMeta = entry.isMeta === true;
+  const message = textOf2(record22(entry.message)?.content);
+  const claudeCode = {
+    ...identity(entry),
+    ...typeof origin === "string" ? { origin } : {},
+    ...isMeta ? { is_meta: true } : {},
+    ...typeof entry.sourceToolUseID === "string" ? { source_tool_use_id: entry.sourceToolUseID } : {}
+  };
+  const source2 = typeof origin === "string" || !isMeta ? "user" : "system";
+  return {
+    step_id: stepId,
+    source: source2,
+    timestamp: stringOr(entry.timestamp),
+    message,
+    extra: { claude_code: claudeCode }
+  };
+}
+function agentStep(entry, messages, nextStepId) {
+  const message = record22(entry.message) ?? {};
+  const id2 = stringOr(message.id) ?? stringOr(entry.uuid) ?? String(nextStepId);
+  let known = messages.get(id2);
+  if (!known) {
+    const claudeCode2 = { ...identity(entry), message_id: id2 };
+    known = {
+      claudeCode: claudeCode2,
+      step: {
+        step_id: nextStepId,
+        source: "agent",
+        timestamp: stringOr(entry.timestamp),
+        message: "",
+        extra: { claude_code: claudeCode2 }
+      }
+    };
+    messages.set(id2, known);
+  }
+  const { step, claudeCode } = known;
+  const model = stringOr(message.model);
+  if (model && model !== SYNTHETIC_MODEL) step.model_name = model;
+  const requestId = stringOr(entry.requestId);
+  if (requestId) claudeCode.request_id = requestId;
+  const stopReason = stringOr(message.stop_reason);
+  if (stopReason) claudeCode.stop_reason = stopReason;
+  const usage = record22(message.usage);
+  if (usage) step.metrics = metricsOf(usage);
+  for (const block of Array.isArray(message.content) ? message.content : []) {
+    const part = record22(block);
+    if (part?.type === "text" && typeof part.text === "string") {
+      step.message = step.message === "" ? part.text : `${String(step.message)}
+${part.text}`;
+    } else if (part?.type === "thinking" && typeof part.thinking === "string") {
+      step.reasoning_content = step.reasoning_content == null ? part.thinking : `${step.reasoning_content}
+${part.thinking}`;
+    } else if (part?.type === "tool_use") {
+      step.tool_calls ??= [];
+      step.tool_calls.push({
+        tool_call_id: stringOr(part.id) ?? "",
+        function_name: stringOr(part.name) ?? "",
+        arguments: record22(part.input) ?? {}
+      });
+    }
+  }
+  return step;
+}
+var SYNTHETIC_MODEL = "<synthetic>";
+function metricsOf(usage) {
+  const input = numberOr(usage.input_tokens);
+  const cacheCreation = numberOr(usage.cache_creation_input_tokens);
+  const cacheRead = numberOr(usage.cache_read_input_tokens);
+  return {
+    prompt_tokens: input + cacheCreation + cacheRead,
+    completion_tokens: numberOr(usage.output_tokens),
+    cached_tokens: cacheRead,
+    extra: {
+      input_tokens: input,
+      cache_creation_input_tokens: cacheCreation,
+      cache_read_input_tokens: cacheRead
+    }
+  };
+}
+function toolResults(entry) {
+  const content2 = record22(entry.message)?.content;
+  return Array.isArray(content2) ? content2.flatMap(
+    (block) => isRecord2(block) && block.type === "tool_result" ? [block] : []
+  ) : [];
+}
+function observationResult(entry, block) {
+  const content2 = typeof block.content === "string" ? block.content : textParts(block.content);
+  return {
+    source_call_id: stringOr(block.tool_use_id),
+    content: content2,
+    extra: {
+      claude_code: {
+        ...identity(entry),
+        is_error: block.is_error === true,
+        ...entry.toolUseResult === void 0 ? {} : { tool_use_result: entry.toolUseResult },
+        ...typeof entry.toolDenialKind === "string" ? { tool_denial_kind: entry.toolDenialKind } : {},
+        ...isRecord2(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
+      }
+    }
+  };
+}
+function textParts(content2) {
+  if (!Array.isArray(content2)) return [];
+  return content2.flatMap(
+    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
+  );
+}
+function numberOr(value3) {
+  return typeof value3 === "number" && Number.isFinite(value3) ? value3 : 0;
+}
+function attachmentStep(entry, stepId) {
+  const attachment = record22(entry.attachment) ?? {};
+  const content2 = attachment.content;
+  let message = "";
+  if (Array.isArray(content2)) {
+    message = content2.filter((part) => typeof part === "string").join("\n");
+  } else if (typeof content2 === "string") {
+    message = content2;
+  }
+  return {
+    step_id: stepId,
+    source: "system",
+    timestamp: stringOr(entry.timestamp),
+    message,
+    extra: { claude_code: { ...identity(entry), attachment } }
+  };
+}
+function systemRowStep(entry, stepId) {
+  return {
+    step_id: stepId,
+    source: "system",
+    timestamp: stringOr(entry.timestamp),
+    message: typeof entry.content === "string" ? entry.content : "",
+    extra: { claude_code: { ...identity(entry), system: entry } }
+  };
+}
+function collectSessionEntry(entry, meta2) {
+  switch (entry.type) {
+    case "derived-from":
+      meta2.derived_from = Array.isArray(entry.sessions) ? entry.sessions : [];
+      return true;
+    case "ai-title":
+      if (typeof entry.aiTitle === "string") meta2.ai_title = entry.aiTitle;
+      return true;
+    case "custom-title":
+      if (typeof entry.customTitle === "string")
+        meta2.custom_title = entry.customTitle;
+      return true;
+    case "summary":
+      if (typeof entry.summary === "string") {
+        const summaries = Array.isArray(meta2.summaries) ? meta2.summaries : [];
+        meta2.summaries = [...summaries, entry.summary];
+      }
+      return true;
+    case "pr-link": {
+      const links = Array.isArray(meta2.pr_links) ? meta2.pr_links : [];
+      meta2.pr_links = [...links, entry];
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+function finalMetrics(steps) {
+  let prompt = 0;
+  let completion = 0;
+  let cached = 0;
+  for (const step of steps) {
+    if (step.source !== "agent" || !step.metrics) continue;
+    prompt += step.metrics.prompt_tokens ?? 0;
+    completion += step.metrics.completion_tokens ?? 0;
+    cached += step.metrics.cached_tokens ?? 0;
+  }
+  return {
+    total_prompt_tokens: prompt,
+    total_completion_tokens: completion,
+    total_cached_tokens: cached,
+    total_steps: steps.length
+  };
+}
+function queuedStep(entry, stepId) {
+  const attachment = record22(entry.attachment) ?? {};
+  const origin = record22(attachment.origin)?.kind;
+  return {
+    step_id: stepId,
+    source: "user",
+    timestamp: stringOr(entry.timestamp),
+    message: typeof attachment.prompt === "string" ? attachment.prompt : "",
+    extra: {
+      claude_code: {
+        ...identity(entry),
+        ...typeof origin === "string" ? { origin } : {},
+        queued: true
+      }
+    }
+  };
+}
+function identity(entry) {
+  const keys = {
+    uuid: entry.uuid,
+    parent_uuid: entry.parentUuid,
+    timestamp: entry.timestamp,
+    cwd: entry.cwd,
+    entrypoint: entry.entrypoint,
+    prompt_id: entry.promptId
+  };
+  return Object.fromEntries(
+    Object.entries(keys).filter(([, value3]) => value3 !== void 0)
+  );
+}
+function textOf2(content2) {
+  if (typeof content2 === "string") return content2;
+  if (!Array.isArray(content2)) return "";
+  return content2.flatMap(
+    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : []
+  ).join("\n");
+}
+function isRecord2(value3) {
+  return typeof value3 === "object" && value3 !== null && !Array.isArray(value3);
+}
+function record22(value3) {
+  return isRecord2(value3) ? value3 : void 0;
+}
+function errnoCode(error) {
+  return isRecord2(error) ? error.code : void 0;
+}
+function stringOr(value3) {
+  return typeof value3 === "string" ? value3 : void 0;
+}
+function* entries(text3, path, diagnostics) {
+  const lines = text3.split("\n");
+  for (const [index, raw] of lines.entries()) {
+    if (raw.trim() === "") continue;
+    const line = index + 1;
+    const entry = parseObject(raw);
+    if (entry) {
+      yield { entry, line };
+    } else if (index === lines.length - 1) {
+      diagnostics.push({
+        code: "partial_last_line",
+        path,
+        line,
+        message: "the last line is not yet complete JSON; the agent may still be writing it"
+      });
+    } else {
+      diagnostics.push({
+        code: "invalid_json_line",
+        path,
+        line,
+        message: "the line is not a JSON object"
+      });
+    }
+  }
+}
+function parseObject(raw) {
+  try {
+    const value3 = JSON.parse(raw);
+    return record22(value3);
+  } catch {
+    return void 0;
+  }
+}
+async function readJson(path) {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return void 0;
+  }
+}
 var INDEX = "MEMORY.md";
 var INDEX_LINES = 200;
 var INDEX_CHARACTERS = 25e3;
@@ -34349,8 +27034,8 @@ var ClaudeCodeMemoryFolder = class {
       if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
       const path = join3(this.path, entry.name);
       if (entry.name === INDEX) {
-        const text22 = await readFile2(path, "utf8");
-        index = { path, text: text22, loaded: loadedPart(text22) };
+        const text4 = await readFile2(path, "utf8");
+        index = { path, text: text4, loaded: loadedPart(text4) };
         continue;
       }
       if (entry.name.startsWith("MEMORY")) continue;
@@ -34377,7 +27062,7 @@ var ClaudeCodeMemoryFolder = class {
     const folder = resolve(this.path);
     const events = [];
     const writes = [];
-    for (const { trajectoryId, step } of stepsOf(trajectory)) {
+    for (const { trajectoryId, step } of walkSteps(trajectory)) {
       for (const event of stepActivity(step, trajectoryId, folder)) {
         events.push(event);
         if (event.kind !== "read" && event.kind !== "recalled") {
@@ -34388,25 +27073,13 @@ var ClaudeCodeMemoryFolder = class {
     return { events, diagnostics: changedOutsideTools(writes) };
   }
 };
-function* stepsOf(trajectory) {
-  const trajectoryId = trajectory.trajectory_id ?? trajectory.session_id;
-  if (trajectoryId == null) {
-    throw new TypeError(
-      "the trajectory has neither a trajectory_id nor a session_id"
-    );
-  }
-  for (const step of trajectory.steps) yield { trajectoryId, step };
-  for (const subagent of trajectory.subagent_trajectories ?? []) {
-    yield* stepsOf(subagent);
-  }
-}
 function stepActivity(step, trajectoryId, folder) {
   if (step.source === "system") {
-    const attachment = record2(claudeCodeOf(step.extra)?.attachment);
+    const attachment = record3(claudeCodeOf(step.extra)?.attachment);
     if (attachment?.type !== "relevant_memories") return [];
     const memories = Array.isArray(attachment.memories) ? attachment.memories : [];
     return memories.flatMap((memory) => {
-      const path = inFolder(record2(memory)?.path, folder);
+      const path = inFolder(record3(memory)?.path, folder);
       return path === void 0 ? [] : [{ kind: "recalled", path, trajectoryId, stepId: step.step_id }];
     });
   }
@@ -34428,7 +27101,7 @@ function callActivity(step, toolCallId, tool3) {
     return void 0;
   }
   if (tool3 === "Read") return { kind: "read", toolCallId };
-  const result = record2(claudeCode.tool_use_result);
+  const result = record3(claudeCode.tool_use_result);
   if (result === void 0) return void 0;
   const before = typeof result.originalFile === "string" ? result.originalFile : null;
   if (tool3 === "Write") {
@@ -34443,7 +27116,7 @@ function callActivity(step, toolCallId, tool3) {
     };
   }
   if (tool3 === "Edit") {
-    const after = before !== null && Array.isArray(result.structuredPatch) ? applyPatch(before, result.structuredPatch) ?? null : null;
+    const after = before !== null && Array.isArray(result.structuredPatch) ? patched(before, result.structuredPatch) ?? null : null;
     return { kind: "edited", toolCallId, after, before };
   }
   return void 0;
@@ -34453,35 +27126,20 @@ function inFolder(value3, folder) {
   const path = resolve(value3);
   return path.endsWith(".md") && dirname2(path) === folder ? path : void 0;
 }
-function applyPatch(text3, hunks) {
-  const lines = text3.split("\n");
-  const out = [];
-  let at = 0;
-  for (const value3 of hunks) {
-    const hunk = record2(value3);
-    if (typeof hunk?.oldStart !== "number" || typeof hunk.oldLines !== "number" || !Array.isArray(hunk.lines)) {
-      return void 0;
-    }
-    const start = hunk.oldLines === 0 ? hunk.oldStart : hunk.oldStart - 1;
-    if (start < at || start > lines.length) return void 0;
-    out.push(...lines.slice(at, start));
-    at = start;
-    for (const line of hunk.lines) {
-      if (typeof line !== "string") return void 0;
-      const body = line.slice(1);
-      if (line.startsWith("+")) {
-        out.push(body);
-      } else if (line.startsWith("-") || line.startsWith(" ")) {
-        if (lines[at] !== body) return void 0;
-        if (line.startsWith(" ")) out.push(body);
-        at++;
-      } else {
-        return void 0;
-      }
-    }
-  }
-  out.push(...lines.slice(at));
-  return out.join("\n");
+function patched(text3, hunks) {
+  if (!hunks.every(isHunk)) return void 0;
+  const result = applyPatch(text3, {
+    oldFileName: void 0,
+    newFileName: void 0,
+    oldHeader: void 0,
+    newHeader: void 0,
+    hunks
+  });
+  return result === false ? void 0 : result;
+}
+function isHunk(value3) {
+  const hunk = record3(value3);
+  return typeof hunk?.oldStart === "number" && typeof hunk.oldLines === "number" && typeof hunk.newStart === "number" && typeof hunk.newLines === "number" && Array.isArray(hunk.lines) && hunk.lines.every((line) => typeof line === "string");
 }
 function changedOutsideTools(writes) {
   const diagnostics = [];
@@ -34502,10 +27160,10 @@ function changedOutsideTools(writes) {
   return diagnostics;
 }
 function claudeCodeOf(extra) {
-  return record2(extra?.claude_code);
+  return record3(extra?.claude_code);
 }
-function record2(value3) {
-  return isRecord2(value3) ? value3 : void 0;
+function record3(value3) {
+  return isRecord3(value3) ? value3 : void 0;
 }
 function parseMemory(path, text3, changed) {
   const content2 = text3.replace(/^\uFEFF/, "");
@@ -34527,14 +27185,14 @@ function parseMemory(path, text3, changed) {
       message: `the frontmatter is not valid YAML: ${Error.isError(error) ? error.message : String(error)}`
     };
   }
-  if (!isRecord2(frontmatter)) {
+  if (!isRecord3(frontmatter)) {
     return {
       code: "invalid_memory_frontmatter",
       path,
       message: "the frontmatter is not a YAML mapping"
     };
   }
-  const metadata3 = isRecord2(frontmatter.metadata) ? frontmatter.metadata : void 0;
+  const metadata3 = isRecord3(frontmatter.metadata) ? frontmatter.metadata : void 0;
   const layout = metadata3 !== void 0 && "type" in metadata3 ? "metadata" : "flat";
   const stamps = layout === "metadata" ? metadata3 : frontmatter;
   const { name: name10, description } = frontmatter;
@@ -34585,18 +27243,22 @@ function loadedPart(text3) {
 function isMemoryType(value3) {
   return TYPES.some((type) => type === value3);
 }
-function isRecord2(value3) {
+function isRecord3(value3) {
   return typeof value3 === "object" && value3 !== null && !Array.isArray(value3);
+}
+function claudeCodeRoot(env) {
+  return env.CLAUDE_CONFIG_DIR || join4(env.HOME, ".claude");
 }
 var HEAD_BYTES = 64 * 1024;
 var ClaudeCodeStore = class {
   root;
+  adapter = new ClaudeCodeAdapter();
   constructor(options2) {
     this.root = options2.root;
   }
   /**
    * Each main transcript (`projects/<project>/<id>.jsonl`) changed at or after
-   * `since`, newest first, with the first `cwd` of its first 64 KB (ADR 0008's
+   * `since`, newest first, with the first `cwd` and `entrypoint` of its first 64 KB (ADR 0008's
    * amendment). It never reads a whole transcript, and subagent transcripts are
    * not sessions.
    */
@@ -34606,30 +27268,64 @@ var ClaudeCodeStore = class {
     for (const project of await this.#projects()) {
       for (const name10 of await listOrEmpty(project)) {
         if (!name10.endsWith(".jsonl")) continue;
-        const path = join4(project, name10);
+        const path = join5(project, name10);
         const changed = (await stat2(path)).mtimeMs;
         if (changed >= since) found.push({ path, changed });
       }
     }
-    for (const { path } of found.toSorted((a, b) => b.changed - a.changed)) {
+    for (const { path, changed } of found.toSorted(
+      (a, b) => b.changed - a.changed
+    )) {
+      const session = ClaudeCodeSession.fromTranscriptPath(path);
+      const { cwd, entrypoint } = await head(path);
       yield {
-        session: ClaudeCodeSession.fromTranscriptPath(path),
-        cwd: await headCwd(path)
+        session,
+        id: session.sessionId,
+        cwd,
+        entrypoint,
+        headless: entrypoint === "sdk-cli",
+        changed: new Date(changed)
       };
     }
+  }
+  /**
+   * Each `Write` and `Edit` the trajectory made to its project's memory
+   * folder (`projects/<project>/memory`, beside the transcript), from
+   * `ClaudeCodeMemoryFolder.activity()`'s created, updated and edited events.
+   * A folder that `autoMemoryDirectory` moves elsewhere is not followed.
+   */
+  async memoryWrites(listing, trajectory) {
+    const folder = new ClaudeCodeMemoryFolder({
+      path: join5(dirname3(listing.session.transcriptPath), "memory")
+    });
+    const { events, diagnostics } = folder.activity(trajectory);
+    const writes = events.flatMap(
+      (event) => event.kind === "read" || event.kind === "recalled" ? [] : [
+        {
+          trajectoryId: event.trajectoryId,
+          stepId: event.stepId,
+          toolCallId: event.toolCallId,
+          path: event.path,
+          kind: event.kind,
+          after: event.after,
+          before: event.before
+        }
+      ]
+    );
+    return { writes, diagnostics };
   }
   /** The session whose transcript a project holds, or undefined when none does. */
   async session(sessionId) {
     if (!isSessionId(sessionId)) return void 0;
     for (const project of await this.#projects()) {
-      const path = join4(project, `${sessionId}.jsonl`);
+      const path = join5(project, `${sessionId}.jsonl`);
       if (await isFile(path)) return ClaudeCodeSession.fromTranscriptPath(path);
     }
     return void 0;
   }
   /**
    * The segments of the session's /clear chain, oldest first (ADR 0007, as
-   * agent-plugin housekeeping's `lib/session.mjs` walks it). It follows every
+   * agent-plugin housekeeping's `apps/personal/skills/housekeeping/src/session.mjs` walks it). It follows every
    * `claude_code_session` a `derived-from` entry names, whatever its `via`,
    * skips ids already in the chain (a resume names its own session), and looks
    * beside the current transcript before every project. Each segment carries
@@ -34652,7 +27348,7 @@ var ClaudeCodeStore = class {
       found.push(next.segment);
       for (const id2 of await derivedFrom(next.segment.transcriptPath)) {
         if (seen.has(id2)) continue;
-        const beside = join4(
+        const beside = join5(
           dirname3(next.segment.transcriptPath),
           `${id2}.jsonl`
         );
@@ -34681,7 +27377,7 @@ var ClaudeCodeStore = class {
    */
   async *memoryFolders() {
     for (const project of await this.#projects()) {
-      const path = join4(project, "memory");
+      const path = join5(project, "memory");
       if (!await isFolder(path)) continue;
       yield {
         project: basename2(project),
@@ -34690,9 +27386,9 @@ var ClaudeCodeStore = class {
     }
   }
   async #projects() {
-    const projects = join4(this.root, "projects");
+    const projects = join5(this.root, "projects");
     const names3 = await listOrEmpty(projects);
-    return names3.map((name10) => join4(projects, name10));
+    return names3.map((name10) => join5(projects, name10));
   }
 };
 async function derivedFrom(path) {
@@ -34713,43 +27409,48 @@ async function derivedFrom(path) {
     } catch {
       continue;
     }
-    if (!isRecord3(entry) || entry.type !== "derived-from" || !Array.isArray(entry.sessions)) {
+    if (!isRecord4(entry) || entry.type !== "derived-from" || !Array.isArray(entry.sessions)) {
       continue;
     }
     for (const from of entry.sessions) {
-      if (isRecord3(from) && from.type === "claude_code_session" && typeof from.id === "string") {
+      if (isRecord4(from) && from.type === "claude_code_session" && typeof from.id === "string") {
         ids.push(from.id);
       }
     }
   }
   return ids;
 }
-async function headCwd(path) {
+async function head(path) {
   await using file = await open(path).catch((error) => {
-    const code = isRecord3(error) ? error.code : void 0;
+    const code = isRecord4(error) ? error.code : void 0;
     if (code === "ENOENT" || code === "EACCES") return void 0;
     throw error;
   });
-  if (file === void 0) return void 0;
-  const head = Buffer.alloc(HEAD_BYTES);
-  const { bytesRead } = await file.read(head, 0, HEAD_BYTES, 0);
-  for (const line of head.toString("utf8", 0, bytesRead).split("\n")) {
-    if (!line.includes('"cwd"')) continue;
+  if (file === void 0) return { cwd: void 0, entrypoint: void 0 };
+  let cwd;
+  let entrypoint;
+  const bytes = Buffer.alloc(HEAD_BYTES);
+  const { bytesRead } = await file.read(bytes, 0, HEAD_BYTES, 0);
+  for (const line of bytes.toString("utf8", 0, bytesRead).split("\n")) {
+    if (cwd !== void 0 && entrypoint !== void 0) break;
+    if (!line.includes('"cwd"') && !line.includes('"entrypoint"')) continue;
     let entry;
     try {
       entry = JSON.parse(line);
     } catch {
       continue;
     }
-    if (isRecord3(entry) && typeof entry.cwd === "string") return entry.cwd;
+    if (!isRecord4(entry)) continue;
+    if (typeof entry.cwd === "string") cwd ??= entry.cwd;
+    if (typeof entry.entrypoint === "string") entrypoint ??= entry.entrypoint;
   }
-  return void 0;
+  return { cwd, entrypoint };
 }
 async function listOrEmpty(path) {
   try {
     return await readdir3(path);
   } catch (error) {
-    const code = isRecord3(error) ? error.code : void 0;
+    const code = isRecord4(error) ? error.code : void 0;
     if (code === "ENOENT" || code === "ENOTDIR") return [];
     throw error;
   }
@@ -34758,7 +27459,7 @@ async function isFile(path) {
   try {
     return (await stat2(path)).isFile();
   } catch (error) {
-    if (isRecord3(error) && error.code === "ENOENT") return false;
+    if (isRecord4(error) && error.code === "ENOENT") return false;
     throw error;
   }
 }
@@ -34766,16 +27467,20 @@ async function isFolder(path) {
   try {
     return (await stat2(path)).isDirectory();
   } catch (error) {
-    if (isRecord3(error) && error.code === "ENOENT") return false;
+    if (isRecord4(error) && error.code === "ENOENT") return false;
     throw error;
   }
 }
 function isSessionId(id2) {
   return id2 !== "" && id2 !== "." && id2 !== ".." && !/[/\\]/.test(id2);
 }
-function isRecord3(value3) {
+function isRecord4(value3) {
   return typeof value3 === "object" && value3 !== null && !Array.isArray(value3);
 }
+var UUID = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
+var ROLLOUT_FILE_NAME = new RegExp(
+  `^rollout-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2})-(${UUID})(?:_(${UUID}))?\\.jsonl$`
+);
 
 // node_modules/cac/dist/index.js
 var BRACKETS_AND_REST_RE = /[<[].+/;
@@ -35486,7 +28191,7 @@ async function loadProjects(store, projectFilter) {
         label,
         dir: folder.path,
         hasIndex: index !== void 0,
-        memories: memories.map((record4) => new Memory({ project, projectLabel: label, record: record4 })).sort((a, b) => b.mtimeMs - a.mtimeMs),
+        memories: memories.map((record5) => new Memory({ project, projectLabel: label, record: record5 })).sort((a, b) => b.mtimeMs - a.mtimeMs),
         diagnostics
       })
     );
@@ -35534,7 +28239,7 @@ Top ${result.ranked.length} for: "${query}"
 
 // memory/retrieval/memory-index.ts
 import { mkdir as mkdir4 } from "node:fs/promises";
-import { dirname as dirname7, join as join9 } from "node:path";
+import { dirname as dirname7, join as join11 } from "node:path";
 
 // node_modules/@eltjs/elt/dist/core/formats/field-format.js
 var FieldFormat = class {
@@ -35746,23 +28451,23 @@ var Deduplication = class {
       throw new TypeError(`Key/cursor field ${field2} requires one non-null scalar schema type`);
     return type;
   }
-  value(record4, field2) {
-    if (record4 === null || typeof record4 !== "object" || !Object.hasOwn(record4, field2))
+  value(record5, field2) {
+    if (record5 === null || typeof record5 !== "object" || !Object.hasOwn(record5, field2))
       throw new TypeError(`Record is missing key/cursor field ${field2}`);
-    const value3 = Reflect.get(record4, field2);
+    const value3 = Reflect.get(record5, field2);
     const type = this.type(field2);
     const format = this.format(field2);
     if (type === "string" && typeof value3 === "string" && value3.isWellFormed() && (format === null || format.accepts(value3)) || type === "boolean" && typeof value3 === "boolean" || type === "number" && typeof value3 === "number" && Number.isFinite(value3) || type === "integer" && typeof value3 === "number" && Number.isSafeInteger(value3))
       return value3;
     throw new TypeError(format === null ? `Key/cursor field ${field2} requires non-null ${type}` : `Key/cursor field ${field2} requires a canonical ${format.name} value`);
   }
-  key(record4) {
-    return JSON.stringify(this.primaryKey.map((field2) => this.value(record4, field2)));
+  key(record5) {
+    return JSON.stringify(this.primaryKey.map((field2) => this.value(record5, field2)));
   }
-  cursor(record4) {
+  cursor(record5) {
     if (this.cursorField === void 0)
       throw new TypeError("Deduplication has no cursor field");
-    const value3 = this.value(record4, this.cursorField);
+    const value3 = this.value(record5, this.cursorField);
     if (typeof value3 === "boolean")
       throw new TypeError("Cursor cannot be boolean");
     return value3;
@@ -35772,9 +28477,9 @@ var Deduplication = class {
 // node_modules/@eltjs/elt/dist/core/document-parser.js
 var DocumentParser = class {
   identity;
-  constructor(identity) {
-    this.identity = identity;
-    if (!identity || identity.includes("\0"))
+  constructor(identity2) {
+    this.identity = identity2;
+    if (!identity2 || identity2.includes("\0"))
       throw new TypeError("A parser requires a stable identity");
   }
   // Whether this parser can read a file of this name, asked before a source
@@ -36522,7 +29227,7 @@ var CopyConfiguration = class {
 };
 
 // node_modules/@eltjs/elt/dist/core/file-content.js
-import { open as open2 } from "node:fs/promises";
+import { open as open3 } from "node:fs/promises";
 var FileContent = class {
   path;
   constructor(path) {
@@ -36532,7 +29237,7 @@ var FileContent = class {
   async *chunks(size) {
     if (!Number.isSafeInteger(size) || size <= 0)
       throw new TypeError("Chunk size must be a positive integer");
-    await using file = await open2(this.path);
+    await using file = await open3(this.path);
     let remaining = (await file.stat()).size;
     while (remaining > 0) {
       const chunk = new Uint8Array(Math.min(size, remaining));
@@ -36594,8 +29299,8 @@ var FileTransfer = class {
       field: read.name
     });
   }
-  async record(record4) {
-    let data = record4;
+  async record(record5) {
+    let data = record5;
     for (const read of this.reads) {
       const storage = read.file.storage;
       if (storage === void 0)
@@ -37598,15 +30303,15 @@ function refuseTakenColumns({ dataset, rule, reserved, key }) {
   }
 }
 function reusedRow({ key, inputHash, rule, status: status3 }, made) {
-  const head = { key, inputHash, rule };
+  const head2 = { key, inputHash, rule };
   if (status3 === "empty")
-    return { ...head, status: status3, error: null };
+    return { ...head2, status: status3, error: null };
   if (status3 !== "computed")
     return null;
   if ("values" in made)
-    return { ...head, status: status3, error: null, values: made.values };
+    return { ...head2, status: status3, error: null, values: made.values };
   const [first, ...rest] = made.parts;
-  return first === void 0 ? null : { ...head, status: status3, error: null, parts: [first, ...rest] };
+  return first === void 0 ? null : { ...head2, status: status3, error: null, parts: [first, ...rest] };
 }
 async function refreshComputed(refresh) {
   const { status: status3, signal } = refresh;
@@ -37618,10 +30323,10 @@ async function refreshComputed(refresh) {
     }
     if (ofTableRule(refresh)) {
       const { rule } = refresh;
-      await update(refresh, inputs, (head, result) => "parts" in result ? partsRow(rule, head, result.parts) : unmade(head, result));
+      await update(refresh, inputs, (head2, result) => "parts" in result ? partsRow(rule, head2, result.parts) : unmade(head2, result));
     } else {
       const { rule } = refresh;
-      await update(refresh, inputs, (head, result) => "value" in result ? valuesRow(rule.output, head, result.value) : unmade(head, result));
+      await update(refresh, inputs, (head2, result) => "value" in result ? valuesRow(rule.output, head2, result.value) : unmade(head2, result));
     }
   } catch (error) {
     if (signal?.aborted !== true && !(error instanceof EscalatedFailure))
@@ -37641,8 +30346,8 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
     if (signal?.aborted)
       return;
     const inputHash = hash("sha256", JSON.stringify(input));
-    const identity = await rule.identity(input);
-    addressed.push({ key, input, inputHash, identity });
+    const identity2 = await rule.identity(input);
+    addressed.push({ key, input, inputHash, identity: identity2 });
   }
   const unsupported = [];
   const due = [];
@@ -37651,9 +30356,9 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
     for (const [key, row] of stored3)
       if ((row.status === "computed" || row.status === "empty") && row.rule !== "unsupported")
         holders.set(address(row.inputHash, row.rule), key);
-    for (const { key, input, inputHash, identity } of addressed) {
+    for (const { key, input, inputHash, identity: identity2 } of addressed) {
       const before = stored3.get(key);
-      if (identity === null) {
+      if (identity2 === null) {
         if (before?.status === "computed")
           continue;
         if (before?.rule === "unsupported" && before.inputHash === inputHash)
@@ -37667,19 +30372,19 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
         });
         continue;
       }
-      if (before !== void 0 && before.inputHash === inputHash && before.rule === identity) {
+      if (before !== void 0 && before.inputHash === inputHash && before.rule === identity2) {
         if (before.status !== "failed" || trigger.kind === "commit")
           continue;
       }
-      const attempt2 = `${key}\0${inputHash}\0${identity}`;
+      const attempt2 = `${key}\0${inputHash}\0${identity2}`;
       if (trigger.tried.has(attempt2))
         continue;
       if (trigger.kind === "commit")
         trigger.tried.add(attempt2);
-      due.push({ key, input, inputHash, rule: identity });
+      due.push({ key, input, inputHash, rule: identity2 });
     }
-    return new Set(due.flatMap(({ inputHash, rule: identity }) => {
-      const holder = holders.get(address(inputHash, identity));
+    return new Set(due.flatMap(({ inputHash, rule: identity2 }) => {
+      const holder = holders.get(address(inputHash, identity2));
       return holder === void 0 ? [] : [holder];
     }));
   });
@@ -37734,7 +30439,7 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
           const result = results[index];
           if (result === void 0 || isGone(result))
             return [];
-          return group.map(({ key, inputHash, rule: identity }) => made({ key, inputHash, rule: identity }, result));
+          return group.map(({ key, inputHash, rule: identity2 }) => made({ key, inputHash, rule: identity2 }, result));
         }), batch.reduce((settled2, group) => settled2 + group.length, 0));
       });
     }
@@ -37751,20 +30456,20 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
 function isGone(result) {
   return typeof result === "object" && result !== null && "gone" in result;
 }
-function unmade(head, result) {
-  return "error" in result ? { ...head, status: "failed", error: result.error } : { ...head, status: "empty", error: null };
+function unmade(head2, result) {
+  return "error" in result ? { ...head2, status: "failed", error: result.error } : { ...head2, status: "empty", error: null };
 }
-function valuesRow(columns2, head, values) {
+function valuesRow(columns2, head2, values) {
   const misfit = misfits(columns2, values);
-  return misfit === void 0 ? { ...head, status: "computed", error: null, values } : { ...head, status: "failed", error: misfit };
+  return misfit === void 0 ? { ...head2, status: "computed", error: null, values } : { ...head2, status: "failed", error: misfit };
 }
-function partsRow(rule, head, parts) {
+function partsRow(rule, head2, parts) {
   for (const [seq2, values] of parts.entries()) {
     const misfit = misfits(rule.output, values) ?? misfits(rule.place, values);
     if (misfit !== void 0)
-      return { ...head, status: "failed", error: `Part ${seq2}: ${misfit}` };
+      return { ...head2, status: "failed", error: `Part ${seq2}: ${misfit}` };
   }
-  return { ...head, status: "computed", error: null, parts };
+  return { ...head2, status: "computed", error: null, parts };
 }
 function misfits(columns2, values) {
   for (const [name10, column2] of Object.entries(columns2)) {
@@ -38237,33 +30942,33 @@ function partitionIdentity(stream) {
   return new Deduplication(stream, stream.partitionKey);
 }
 function assertPartitions(stream, partitions) {
-  const identity = partitionIdentity(stream);
+  const identity2 = partitionIdentity(stream);
   if (!Array.isArray(partitions))
     throw new TypeError(`Stream ${stream.name} lists no partitions`);
   const keys = /* @__PURE__ */ new Set();
   for (const partition of partitions) {
-    const { key } = readPartition(identity, partition);
+    const { key } = readPartition(identity2, partition);
     if (keys.has(key))
       throw new TypeError(`Stream ${stream.name} lists partition ${key} twice`);
     keys.add(key);
   }
 }
-function readPartition(identity, value3) {
-  if (value3 === null || typeof value3 !== "object" || Object.keys(value3).length !== identity.primaryKey.length)
-    throw new TypeError(`Stream ${identity.stream.name} partitions carry exactly ${JSON.stringify(identity.primaryKey)}`);
+function readPartition(identity2, value3) {
+  if (value3 === null || typeof value3 !== "object" || Object.keys(value3).length !== identity2.primaryKey.length)
+    throw new TypeError(`Stream ${identity2.stream.name} partitions carry exactly ${JSON.stringify(identity2.primaryKey)}`);
   return {
-    key: identity.key(value3),
-    partition: Object.freeze(Object.fromEntries(identity.primaryKey.map((field2) => [
+    key: identity2.key(value3),
+    partition: Object.freeze(Object.fromEntries(identity2.primaryKey.map((field2) => [
       field2,
-      identity.value(value3, field2)
+      identity2.value(value3, field2)
     ])))
   };
 }
 function readPartitions(stream, value3) {
   if (!Array.isArray(value3))
     throw new TypeError(`Stream ${stream.name} kept partitions that are not a list`);
-  const identity = partitionIdentity(stream);
-  return value3.map((entry) => readPartition(identity, entry).partition);
+  const identity2 = partitionIdentity(stream);
+  return value3.map((entry) => readPartition(identity2, entry).partition);
 }
 function assertInPartition(stream, partition, value3) {
   for (const [field2, expected] of Object.entries(partition)) {
@@ -38516,9 +31221,9 @@ var Source = class {
   partitionsOf({ stream }) {
     const listed = this.partitions(stream);
     assertPartitions(stream, listed);
-    const identity = partitionIdentity(stream);
+    const identity2 = partitionIdentity(stream);
     return listed.map((entry) => {
-      const { key, partition } = readPartition(identity, entry);
+      const { key, partition } = readPartition(identity2, entry);
       return { scope: JSON.stringify(key), partition };
     });
   }
@@ -39673,7 +32378,7 @@ var Pipeline = class {
         return { copy, unknown: { error } };
       }
     }));
-    await using record4 = await this.history.begin(connection, steps.map((copy) => ({ copy, coverage: source2.coverage(copy.from) })), this.#now());
+    await using record5 = await this.history.begin(connection, steps.map((copy) => ({ copy, coverage: source2.coverage(copy.from) })), this.#now());
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
       const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.copy] : []), connection, committed, signal, this.#clock);
       const outcomes = [
@@ -39694,7 +32399,7 @@ var Pipeline = class {
           }
         ] : [])
       ];
-      await record4.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.copy.from.name, answer.upstream]] : [])), this.#now());
+      await record5.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.copy.from.name, answer.upstream]] : [])), this.#now());
       passChannels.finish.publish(new PassFinished(connection, outcomes));
       if (escalated !== void 0)
         throw escalated;
@@ -39713,11 +32418,11 @@ var Pipeline = class {
     const failureType2 = connection.source.failureType(failure);
     const streams = connection.steps.filter((copy, index, steps) => stopped2.includes(copy.from.name) && steps.findIndex(({ from }) => from.name === copy.from.name) === index);
     try {
-      await using record4 = await this.history.begin(connection, streams.map((copy) => ({
+      await using record5 = await this.history.begin(connection, streams.map((copy) => ({
         copy,
         coverage: connection.source.coverage(copy.from)
       })), this.#now());
-      await record4.fail(failure, failureType2, this.#now());
+      await record5.fail(failure, failureType2, this.#now());
     } catch (error) {
       throw new SuppressedError(error, failure, `Connection ${connection.name} stopped (${errorMessage(failure)}), and its sync history could not record why: ${errorMessage(error)}`);
     }
@@ -39909,8 +32614,8 @@ var ClosedWorld = class extends DeletionPolicy {
 
 // node_modules/@zukhruf/snapshot-differential/dist/fingerprint.js
 import { hash as hash3 } from "node:crypto";
-function fingerprintOf(name10, record4) {
-  return hash3("sha256", canonical(name10, record4), "base64url");
+function fingerprintOf(name10, record5) {
+  return hash3("sha256", canonical(name10, record5), "base64url");
 }
 function canonical(name10, value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "boolean" || typeof value3 === "number" && Number.isFinite(value3) && !Object.is(value3, -0))
@@ -39982,7 +32687,7 @@ var SnapshotDifferential = class {
   policy;
   #key;
   #fingerprint;
-  constructor({ name: name10, primaryKey, key, expiresBy, policy, fingerprint = (record4) => fingerprintOf(name10, record4) }) {
+  constructor({ name: name10, primaryKey, key, expiresBy, policy, fingerprint = (record5) => fingerprintOf(name10, record5) }) {
     this.name = name10;
     this.primaryKey = primaryKey;
     this.#key = key;
@@ -40004,20 +32709,20 @@ var SnapshotDifferential = class {
     this.#checkStateEvery(stateEvery);
     let changes = 0;
     index.begin();
-    for await (const record4 of records) {
-      const key = this.#claim(index, record4);
-      const fingerprint = this.#fingerprintOf(record4, key);
+    for await (const record5 of records) {
+      const key = this.#claim(index, record5);
+      const fingerprint = this.#fingerprintOf(record5, key);
       const before = index.saved(key);
-      if (rereads?.(record4) ?? true)
-        index.put(key, this.#entry(record4, fingerprint));
+      if (rereads?.(record5) ?? true)
+        index.put(key, this.#entry(record5, fingerprint));
       else
         index.drop(key);
       if (before === void 0)
-        yield { type: "insert", record: record4 };
+        yield { type: "insert", record: record5 };
       else if (fingerprintIn(before) !== fingerprint)
         yield {
           type: "update",
-          record: record4,
+          record: record5,
           savedFingerprint: fingerprintIn(before)
         };
       else
@@ -40063,17 +32768,17 @@ var SnapshotDifferential = class {
         continue;
       }
       const records = /* @__PURE__ */ new Map();
-      for await (const record4 of group.records()) {
-        const key = this.#claim(index, record4);
-        const fingerprint = this.#fingerprintOf(record4, key);
-        records.set(key, this.#entry(record4, fingerprint));
+      for await (const record5 of group.records()) {
+        const key = this.#claim(index, record5);
+        const fingerprint = this.#fingerprintOf(record5, key);
+        records.set(key, this.#entry(record5, fingerprint));
         const before2 = index.saved(key);
         if (before2 === void 0)
-          yield { type: "insert", record: record4 };
+          yield { type: "insert", record: record5 };
         else if (fingerprintIn(before2) !== fingerprint)
           yield {
             type: "update",
-            record: record4,
+            record: record5,
             savedFingerprint: fingerprintIn(before2)
           };
         else
@@ -40121,15 +32826,15 @@ var SnapshotDifferential = class {
   *#judge(vanished, settle) {
     for (const { key, saved, group } of vanished) {
       const expiresBy = expiryIn(saved);
-      const record4 = {
+      const record5 = {
         key: this.#keyObject(key),
         ...expiresBy === null ? {} : { expiresBy },
         ...group === void 0 ? {} : { group }
       };
-      const verdict = this.policy.vanished(record4);
+      const verdict = this.policy.vanished(record5);
       settle(key, saved, verdict);
       if (verdict === "deleted")
-        yield { type: "delete", key: record4.key };
+        yield { type: "delete", key: record5.key };
     }
   }
   // A SQLite index saves its text in UTF-8, where a lone surrogate becomes
@@ -40145,14 +32850,14 @@ var SnapshotDifferential = class {
     if (!group.fingerprint.isWellFormed())
       throw new TypeError(`Snapshot ${this.name} returned group ${group.key} with a fingerprint that is not well-formed Unicode`);
   }
-  #fingerprintOf(record4, key) {
-    const fingerprint = this.#fingerprint(record4);
+  #fingerprintOf(record5, key) {
+    const fingerprint = this.#fingerprint(record5);
     if (!fingerprint.isWellFormed())
       throw new TypeError(`Snapshot ${this.name} gave ${this.#keyText(key)} a fingerprint that is not well-formed Unicode`);
     return fingerprint;
   }
-  #claim(index, record4) {
-    const key = keyOf(this.#key(record4));
+  #claim(index, record5) {
+    const key = keyOf(this.#key(record5));
     this.#claimKey(index, key);
     return key;
   }
@@ -40160,10 +32865,10 @@ var SnapshotDifferential = class {
     if (!index.see(key))
       throw new TypeError(`Snapshot ${this.name} returned ${this.#keyText(key)} twice in one scan`);
   }
-  #entry(record4, fingerprint) {
+  #entry(record5, fingerprint) {
     if (this.expiresBy === void 0)
       return fingerprint;
-    const expiresBy = record4[this.expiresBy];
+    const expiresBy = record5[this.expiresBy];
     if (!isTimestamp2(expiresBy))
       throw new TypeError(`Snapshot ${this.name} records must carry ${this.expiresBy} as a timestamp to expire`);
     return [fingerprint, expiresBy];
@@ -40298,7 +33003,7 @@ function differentialOf(deduplication, policy, fingerprint) {
   return new SnapshotDifferential({
     name: stream.name,
     primaryKey: stream.primaryKey,
-    key: (record4) => deduplication.primaryKey.map((field2) => deduplication.value(record4, field2)),
+    key: (record5) => deduplication.primaryKey.map((field2) => deduplication.value(record5, field2)),
     expiresBy: stream.expiresBy,
     policy,
     ...fingerprint === void 0 ? {} : { fingerprint }
@@ -40338,9 +33043,9 @@ var IterableSource = class extends Source {
   catalog;
   configErrors;
   #members = /* @__PURE__ */ new Map();
-  constructor({ identity, streams, configErrors = [] }) {
+  constructor({ identity: identity2, streams, configErrors = [] }) {
     super();
-    this.identity = identity;
+    this.identity = identity2;
     this.configErrors = Object.freeze([...configErrors]);
     const built = {};
     for (const [name10, declaration] of Object.entries(streams)) {
@@ -40735,8 +33440,8 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
 
 // node_modules/@eltjs/elt/dist/storage/database-files.js
 import { createHash, hash as hash4, randomUUID as randomUUID2 } from "node:crypto";
-import { open as open6 } from "node:fs/promises";
-import { join as join5 } from "node:path";
+import { open as open7 } from "node:fs/promises";
+import { join as join7 } from "node:path";
 
 // node_modules/@zukhruf/fs/dist/atomic-write.js
 import { chmod, rm, writeFile } from "node:fs/promises";
@@ -40808,16 +33513,16 @@ function assertValidName(name10) {
 }
 
 // node_modules/@zukhruf/fs/dist/durable-write.js
-import { open as open4, rm as rm2 } from "node:fs/promises";
+import { open as open5, rm as rm2 } from "node:fs/promises";
 import { dirname as dirname4 } from "node:path";
 
 // node_modules/@zukhruf/fs/dist/sync-directory.js
 import { constants } from "node:fs";
-import { open as open3 } from "node:fs/promises";
+import { open as open4 } from "node:fs/promises";
 async function syncDirectory(path) {
   if (process.platform === "win32")
     return;
-  await using handle = await open3(path, constants.O_RDONLY | constants.O_DIRECTORY);
+  await using handle = await open4(path, constants.O_RDONLY | constants.O_DIRECTORY);
   try {
     await handle.sync();
   } catch (error) {
@@ -40839,7 +33544,7 @@ async function durableWrite(path, content2, { clock, mode }) {
   await syncDirectory(dirname4(path));
 }
 async function writeSynced(path, content2, mode) {
-  await using handle = await open4(path, "wx", mode);
+  await using handle = await open5(path, "wx", mode);
   if (mode !== void 0)
     await handle.chmod(mode);
   await handle.writeFile(content2);
@@ -40847,7 +33552,7 @@ async function writeSynced(path, content2, mode) {
 }
 
 // node_modules/@zukhruf/fs/dist/file-lock.js
-import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open5, sqliteResultCode } from "@zukhruf/sqlite-open";
+import { DeniedError, MissingError as MissingError2, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open6, sqliteResultCode } from "@zukhruf/sqlite-open";
 var held = /* @__PURE__ */ new Set();
 var FileLock = class _FileLock {
   #path;
@@ -40858,7 +33563,7 @@ var FileLock = class _FileLock {
   }
   /** Opens the file, and creates it empty when it is absent. Takes no lock. */
   static open(path) {
-    return new _FileLock(path, open5(path, { journal: new UnchangedJournal(), timeout: 0 }));
+    return new _FileLock(path, open6(path, { journal: new UnchangedJournal(), timeout: 0 }));
   }
   /**
    * Whether a handle holds the lock on the file at `path` now. It reads
@@ -40869,9 +33574,9 @@ var FileLock = class _FileLock {
   static check(path) {
     let database;
     try {
-      database = open5(path, { readOnly: true, timeout: 0 });
+      database = open6(path, { readOnly: true, timeout: 0 });
     } catch (error) {
-      if (error instanceof MissingError)
+      if (error instanceof MissingError2)
         return "missing";
       throw error;
     }
@@ -41015,7 +33720,7 @@ import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-o
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname as dirname6, join as join2 } from "node:path";
+import { dirname as dirname6, join as join6 } from "node:path";
 var removal = {
   recursive: true,
   force: true,
@@ -41026,11 +33731,11 @@ var TemporaryFiles = class {
   async directory(prefix, { parent = tmpdir(), files = {} } = {}) {
     const tree = validFiles(files);
     await using resources = new AsyncDisposableStack();
-    const created = await mkdtemp(join2(parent, prefix));
+    const created = await mkdtemp(join6(parent, prefix));
     resources.defer(() => rm3(created, removal));
     const path = await realpath(created);
     for (const [file, content2] of tree) {
-      const target = join2(path, file);
+      const target = join6(path, file);
       await mkdir(dirname6(target), { recursive: true });
       await writeFile2(target, content2);
     }
@@ -41042,11 +33747,11 @@ var TemporaryFiles = class {
   directorySync(prefix, { parent = tmpdir(), files = {} } = {}) {
     const tree = validFiles(files);
     using resources = new DisposableStack();
-    const created = mkdtempSync(join2(parent, prefix));
+    const created = mkdtempSync(join6(parent, prefix));
     resources.defer(() => rmSync(created, removal));
     const path = realpathSync(created);
     for (const [file, content2] of tree) {
-      const target = join2(path, file);
+      const target = join6(path, file);
       mkdirSync(dirname6(target), { recursive: true });
       writeFileSync(target, content2);
     }
@@ -41056,10 +33761,10 @@ var TemporaryFiles = class {
   }
 };
 function validFiles(files) {
-  const entries = Object.entries(files);
-  for (const [file] of entries)
+  const entries2 = Object.entries(files);
+  for (const [file] of entries2)
     assertValidName(file);
-  return entries;
+  return entries2;
 }
 
 // node_modules/@eltjs/elt/dist/storage/database-files.js
@@ -41122,8 +33827,8 @@ var DatabaseFiles = class extends FileStorage {
       throw this.#missing(ref);
     const folder = await new TemporaryFiles().directory("elt-file-");
     try {
-      const path = join5(folder.path, name10);
-      await using file = await open6(path, "wx", 384);
+      const path = join7(folder.path, name10);
+      await using file = await open7(path, "wx", 384);
       for (let n = 1; chunk !== void 0; n++) {
         await file.writeFile(chunk);
         signal?.throwIfAborted();
@@ -41181,7 +33886,7 @@ function quoteIdentifier(name10) {
 }
 
 // node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
-import { open as open7 } from "@zukhruf/sqlite-open";
+import { open as open8 } from "@zukhruf/sqlite-open";
 
 // node_modules/@zukhruf/sqlite-transaction/dist/transaction.js
 var SAVEPOINT = "zukhruf_transaction";
@@ -41251,7 +33956,7 @@ var SqliteDeclaration = class {
   // declaration closes it.
   constructor(statements, options2) {
     this.#name = declarationName(options2);
-    using blank = (options2.devDatabase ?? (() => open7(":memory:")))();
+    using blank = (options2.devDatabase ?? (() => open8(":memory:")))();
     empty(blank);
     this.statements = Object.freeze([...statements]);
     this.#objects = this.statements.map((statement) => declare(blank, statement));
@@ -41666,15 +34371,15 @@ function order(left, right) {
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
-import { open as open10 } from "@zukhruf/sqlite-open";
+import { open as open11 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/open-destination.js
 import { chmodSync } from "node:fs";
-import { PersistentWriteAheadLog, open as open8 } from "@zukhruf/sqlite-open";
+import { PersistentWriteAheadLog, open as open9 } from "@zukhruf/sqlite-open";
 var busyTimeout = 3e4;
 function openDestination(path) {
   using opened = new DisposableStack();
-  const database = opened.use(open8(path, {
+  const database = opened.use(open9(path, {
     journal: new PersistentWriteAheadLog(),
     timeout: busyTimeout
   }));
@@ -42428,8 +35133,8 @@ var SQLiteWriter = class extends Writer {
   get written() {
     return [...this.shown, '"committed_in"', version];
   }
-  encode(record4) {
-    return this.table.columns.map((column2) => column2.encode(record4));
+  encode(record5) {
+    return this.table.columns.map((column2) => column2.encode(record5));
   }
   // The columns and values of a deletion's stage row. Only a load that
   // identifies rows by key can remove one.
@@ -42704,9 +35409,9 @@ var SQLiteWriter = class extends Writer {
     const staging = (table) => `CREATE TEMP TABLE ${table} (${seq} INTEGER PRIMARY KEY, ${op} TEXT NOT NULL, ${this.table.columns.map((column2) => `${column2.quotedName} ${column2.storageType}`).join(", ")}, ${version} TEXT)`;
     let mode;
     let reloads = wholeStream;
-    const open14 = (at) => at === "reload" || at === "continue";
-    const into = () => open14(mode) ? hidden : this.table.quotedRaw;
-    const tables = () => [this.table.raw, ...open14(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
+    const open15 = (at) => at === "reload" || at === "continue";
+    const into = () => open15(mode) ? hidden : this.table.quotedRaw;
+    const tables = () => [this.table.raw, ...open15(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
       const target = this.#declaration(this.table.raw).drift(database).drift;
@@ -42722,7 +35427,7 @@ var SQLiteWriter = class extends Writer {
         database.exec(`DROP TABLE IF EXISTS ${hidden}`);
         this.#reloaded(database);
       }
-      if (!open14(next))
+      if (!open15(next))
         this.#view.refuse(database, target === "stale");
       if (next === "evolve") {
         this.#evolve(database, load);
@@ -42742,14 +35447,14 @@ var SQLiteWriter = class extends Writer {
       reloads
     };
     const columns2 = this.table.columns.map((column2) => column2.quotedName);
-    const record4 = database.prepare(`INSERT INTO ${stage} (${op}, ${columns2.join(", ")}, ${version}) VALUES ('R', ${columns2.map(() => "?").join(", ")}, ?)`);
+    const record5 = database.prepare(`INSERT INTO ${stage} (${op}, ${columns2.join(", ")}, ${version}) VALUES ('R', ${columns2.map(() => "?").join(", ")}, ?)`);
     let resets = [];
     const drop2 = () => {
       database.exec(`DELETE FROM ${stage}`);
       resets = [];
     };
     const claimTarget = () => {
-      if (open14(mode)) {
+      if (open15(mode)) {
         this.own(database, writer);
         return false;
       }
@@ -42761,7 +35466,7 @@ var SQLiteWriter = class extends Writer {
     return {
       fresh,
       get reloading() {
-        return open14(mode);
+        return open15(mode);
       },
       values: this.values(database, tables),
       apply: async (operation) => {
@@ -42781,7 +35486,7 @@ var SQLiteWriter = class extends Writer {
           if (mode === "load") {
             mode = "reload";
             reloads = new SomePartitions([partition]);
-          } else if (open14(mode) && reloads instanceof SomePartitions)
+          } else if (open15(mode) && reloads instanceof SomePartitions)
             reloads = reloads.with(partition);
           return;
         }
@@ -42791,7 +35496,7 @@ var SQLiteWriter = class extends Writer {
           return;
         }
         const values = this.encode(operation.data);
-        record4.run(...values, rowHash(this.table.columns, values));
+        record5.run(...values, rowHash(this.table.columns, values));
       },
       // Each commit is one transaction, the checkpoint's when one commits
       // with it; a failed one leaves the database as the last commit left it.
@@ -42803,10 +35508,10 @@ var SQLiteWriter = class extends Writer {
             database.exec(`CREATE TABLE ${this.table.definition(hidden)}`);
             this.build(database, hidden);
           }
-          if (open14(mode))
+          if (open15(mode))
             this.#reload(database, reloads);
           const replacing = claim2();
-          const history = open14(mode) ? null : this.history;
+          const history = open15(mode) ? null : this.history;
           for (const partition of resets) {
             const [rows, values] = this.#scope(partition);
             history?.keep(database, committedIn, `FROM ${into()} AS "_elt_old"${rows}`, values);
@@ -42815,7 +35520,7 @@ var SQLiteWriter = class extends Writer {
           const stamp = { loadedAt, committedIn };
           if (replacing)
             this.#replace(database, stage, stamp);
-          else if (open14(mode) && reloads instanceof SomePartitions) {
+          else if (open15(mode) && reloads instanceof SomePartitions) {
             const [within, values] = this.#within(reloads.partitions);
             database.prepare(`INSERT INTO ${reloadStage} SELECT * FROM ${stage} WHERE (${within}) IS TRUE OR (${op} = 'D' AND (${within}) IS NULL)`).run(...values, ...values);
             database.prepare(`DELETE FROM ${stage} WHERE (${within}) IS TRUE`).run(...values);
@@ -42841,7 +35546,7 @@ var SQLiteWriter = class extends Writer {
       // The swap is one transaction, the checkpoint's when one commits with
       // it.
       complete: async (checkpoint) => {
-        if (!open14(mode))
+        if (!open15(mode))
           return;
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
@@ -42898,7 +35603,7 @@ var SQLiteAppendWriter = class extends SQLiteWriter {
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
 import { constants as constants2 } from "node:sqlite";
-import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open9, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open10, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
 var asOfFunctions = {
   _elt_unversioned(reason) {
     throw new Error(String(reason));
@@ -42919,7 +35624,7 @@ var asOfFunctions = {
 };
 function reader(path) {
   try {
-    return open9(path, { readOnly: true, timeout: busyTimeout });
+    return open10(path, { readOnly: true, timeout: busyTimeout });
   } catch (error) {
     if (error instanceof UnavailableError2)
       return null;
@@ -43206,15 +35911,15 @@ var SQLiteColumn = class _SQLiteColumn {
     const check = this.array ? ` CHECK (json_valid(${this.quotedName}) AND json_type(${this.quotedName}) = 'array')` : canonical2(this.kind, this.quotedName, typeof this.type === "string" ? void 0 : this.type);
     return `${this.quotedName} ${this.storageType}${this.isPrimaryKey ? " PRIMARY KEY NOT NULL" : ""}${check}`;
   }
-  encode(record4) {
-    if (record4 === null || typeof record4 !== "object" || Array.isArray(record4))
+  encode(record5) {
+    if (record5 === null || typeof record5 !== "object" || Array.isArray(record5))
       throw new TypeError(`Record is missing field ${JSON.stringify(this.field)}`);
-    if (!Object.hasOwn(record4, this.field)) {
+    if (!Object.hasOwn(record5, this.field)) {
       if (this.optional)
         return null;
       throw new TypeError(`Record is missing field ${JSON.stringify(this.field)}`);
     }
-    const value3 = Reflect.get(record4, this.field);
+    const value3 = Reflect.get(record5, this.field);
     if (value3 === null && this.nullable)
       return null;
     const { type } = this;
@@ -43487,16 +36192,16 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
     database.exec(`DELETE FROM ${into} AS "_elt_old" WHERE ${deleted}`);
     const accepted = this.#accepted(stage);
     const guard = this.#guard;
-    const replaces = (record4, row) => `${record4}.${version} IS NOT ${row}.${version}${guard === void 0 ? "" : ` AND ${record4}.${guard.quotedName} COLLATE BINARY > ${row}.${guard.quotedName}`}`;
+    const replaces = (record5, row) => `${record5}.${version} IS NOT ${row}.${version}${guard === void 0 ? "" : ` AND ${record5}.${guard.quotedName} COLLATE BINARY > ${row}.${guard.quotedName}`}`;
     history?.keep(database, committedIn, `FROM ${stage} AS "_elt_new" JOIN ${into} AS "_elt_old" ON ${this.#same('"_elt_new"', '"_elt_old"')} WHERE "_elt_new".${seq} IN (${accepted}) AND ${replaces('"_elt_new"', '"_elt_old"')}`);
     const columns2 = this.table.columns.map((column2) => column2.quotedName);
     database.prepare(`INSERT INTO ${into} AS "_elt_target" (${this.written.join(", ")}) SELECT ${columns2.join(", ")}, ?, ?, ${version} FROM ${stage} WHERE ${seq} IN (${accepted}) ORDER BY ${seq} ON CONFLICT (${keys.map((key) => `${key} COLLATE BINARY`).join(", ")}) DO UPDATE SET ${this.written.map((field2) => `${field2} = excluded.${field2}`).join(", ")} WHERE ${replaces("excluded", '"_elt_target"')}`).run(loadedAt, committedIn);
   }
-  encode(record4) {
-    this.deduplication.key(record4);
+  encode(record5) {
+    this.deduplication.key(record5);
     if (this.cursor !== void 0)
-      this.deduplication.cursor(record4);
-    return super.encode(record4);
+      this.deduplication.cursor(record5);
+    return super.encode(record5);
   }
   // A deletion stages its key, and under cursor_newer its cursor, which
   // ranks it with the records of its key and guards the stored row.
@@ -44202,7 +36907,7 @@ var ComputedDataset = class extends DerivedDataset {
       const path = target instanceof View ? target.into.path : this.#source(connections, target);
       if (path === void 0)
         continue;
-      using database = open10(path, { readOnly: true, timeout: busyTimeout });
+      using database = open11(path, { readOnly: true, timeout: busyTimeout });
       if (database.prepare('SELECT 1 FROM sqlite_schema WHERE lower("name") = lower(?)').get(target.name) === void 0)
         continue;
       let rows;
@@ -44232,10 +36937,10 @@ var ComputedDataset = class extends DerivedDataset {
 };
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of-definitions.js
-import { open as open11 } from "@zukhruf/sqlite-open";
+import { open as open12 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError4, open as open12 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError4, open as open13 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
 var SQLiteSyncHistory = class extends SyncHistory {
@@ -44315,9 +37020,9 @@ var SQLiteSyncHistory = class extends SyncHistory {
   }
   #finish(path, id2, outcomes, upstream, ended) {
     write2(path, (database) => {
-      const record4 = database.prepare(`UPDATE ${coverage} SET "status" = ?, "written_count" = ?, "deleted_count" = ?, "failures" = ? WHERE "attempt_id" = ? AND "stream" = ?`);
+      const record5 = database.prepare(`UPDATE ${coverage} SET "status" = ?, "written_count" = ?, "deleted_count" = ?, "failures" = ? WHERE "attempt_id" = ? AND "stream" = ?`);
       for (const outcome of outcomes)
-        record4.run(copyStatus(outcome), outcome.count, outcome.deleted, JSON.stringify(outcome.failures.map(recordedFailure)), id2, outcome.copy.from.name);
+        record5.run(copyStatus(outcome), outcome.count, outcome.deleted, JSON.stringify(outcome.failures.map(recordedFailure)), id2, outcome.copy.from.name);
       const bound = database.prepare(`UPDATE ${coverage} SET "upstream_current_as_of" = ? WHERE "attempt_id" = ? AND "stream" = ?`);
       for (const [stream, at] of upstream)
         bound.run(at.toISOString(), id2, stream);
@@ -44808,8 +37513,8 @@ function combineHeaders(...headers) {
     ...currentHeaders
   }), {});
 }
-function removeUndefinedEntries(record4) {
-  return Object.fromEntries(Object.entries(record4).filter(([_key, value3]) => value3 != null));
+function removeUndefinedEntries(record5) {
+  return Object.fromEntries(Object.entries(record5).filter(([_key, value3]) => value3 != null));
 }
 async function delay2(delayInMs, options2) {
   if (delayInMs == null) return;
@@ -45333,20 +38038,20 @@ function parseIPv6(ip) {
     }
     return groups;
   };
-  const head = toGroups(halves[0]);
-  if (head === null) return null;
+  const head2 = toGroups(halves[0]);
+  if (head2 === null) return null;
   if (halves.length === 2) {
     const tail = toGroups(halves[1]);
     if (tail === null) return null;
-    const fill = 8 - head.length - tail.length;
+    const fill = 8 - head2.length - tail.length;
     if (fill < 0) return null;
     return [
-      ...head,
+      ...head2,
       ...new Array(fill).fill(0),
       ...tail
     ];
   }
-  return head.length === 8 ? head : null;
+  return head2.length === 8 ? head2 : null;
 }
 function isPrivateIPv6(ip) {
   const groups = parseIPv6(ip);
@@ -45582,7 +38287,7 @@ var getFromApi = async ({ url: url2, headers = {}, successfulResponseHandler, fa
 function isBuffer(value3) {
   return globalThis.Buffer?.isBuffer(value3) ?? false;
 }
-function isRecord(value3) {
+function isRecord5(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function loadOptionalSetting({ settingValue, environmentVariableName }) {
@@ -46962,7 +39667,7 @@ function compileBinaryFieldPaths(paths) {
   }
   return root;
 }
-function join6(parts, length) {
+function join8(parts, length) {
   const bytes = new Uint8Array(length);
   let at = 0;
   for (const part of parts) {
@@ -47034,7 +39739,7 @@ function createJsonBinaryFieldScanner(paths, minBytes = DEFAULT_BINARY_FIELD_MIN
     const tail = chars && chars - 1;
     if (padding === (4 - chars) % 4 && !(bits & (1 << (4 - chars) * 2) - 1) && total + tail >= minBytes) {
       const group = rest();
-      const bytes = join6([...segments, segment.subarray(0, at)], total + tail);
+      const bytes = join8([...segments, segment.subarray(0, at)], total + tail);
       for (let index = 0; index < tail; index++) bytes[total + index] = group >> 16 - 8 * index;
       const placeholder = `[binary data: ${bytes.length} bytes; ref ${crypto.getRandomValues(/* @__PURE__ */ new Uint32Array(2)).join("-")}]`;
       binaries.set(placeholder, bytes);
@@ -47116,7 +39821,7 @@ function createJsonBinaryFieldScanner(paths, minBytes = DEFAULT_BINARY_FIELD_MIN
   const finish = () => {
     if (mode === BLOB) restore();
     return {
-      text: new TextDecoder().decode(join6([...pieces, piece.subarray(0, pieceLength)], size)),
+      text: new TextDecoder().decode(join8([...pieces, piece.subarray(0, pieceLength)], size)),
       binaries
     };
   };
@@ -47436,7 +40141,7 @@ function parseSpeechStreamPart(text3) {
   } catch {
     return;
   }
-  if (!isRecord(value3)) return;
+  if (!isRecord5(value3)) return;
   const part = value3;
   switch (part.type) {
     case "stream-start": {
@@ -47448,11 +40153,11 @@ function parseSpeechStreamPart(text3) {
       } : void 0;
     }
     case "audio":
-      return isString$1(part.audio) && isAudioFormat(part.audioFormat) && isOptional$1(part.id, isString$1) && isOptional$1(part.providerMetadata, isRecord) ? part : void 0;
+      return isString$1(part.audio) && isAudioFormat(part.audioFormat) && isOptional$1(part.id, isString$1) && isOptional$1(part.providerMetadata, isRecord5) ? part : void 0;
     case "finish":
-      return isOptional$1(part.usage, isUsage) && isOptional$1(part.providerMetadata, isRecord) ? part : void 0;
+      return isOptional$1(part.usage, isUsage) && isOptional$1(part.providerMetadata, isRecord5) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional$1(part.modelId, isString$1) && isOptional$1(part.headers, isRecord))) return;
+      if (!(isOptional$1(part.modelId, isString$1) && isOptional$1(part.headers, isRecord5))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -47486,10 +40191,10 @@ var knownWarningTypes = /* @__PURE__ */ new Set([
   "unsupported"
 ]);
 function isUnknownWarningType(value3) {
-  return isRecord(value3) && isString$1(value3.type) && !knownWarningTypes.has(value3.type);
+  return isRecord5(value3) && isString$1(value3.type) && !knownWarningTypes.has(value3.type);
 }
 function isWarning$1(value3) {
-  if (!isRecord(value3)) return false;
+  if (!isRecord5(value3)) return false;
   switch (value3.type) {
     case "compatibility":
     case "unsupported":
@@ -47503,10 +40208,10 @@ function isWarning$1(value3) {
   }
 }
 function isAudioFormat(value3) {
-  return isRecord(value3) && isString$1(value3.type) && value3.type.length > 0 && isOptional$1(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+  return isRecord5(value3) && isString$1(value3.type) && value3.type.length > 0 && isOptional$1(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
 }
 function isUsage(value3) {
-  return isRecord(value3) && [
+  return isRecord5(value3) && [
     "inputCharacters",
     "inputTokens",
     "outputTokens"
@@ -47527,15 +40232,15 @@ function parseTranscriptionStreamPart(text3) {
     case "stream-start":
       return Array.isArray(part.warnings) && part.warnings.every(isWarning) ? part : void 0;
     case "transcript-delta":
-      return isString(part.delta) && isOptional(part.id, isString) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.delta) && isOptional(part.id, isString) && isOptional(part.providerMetadata, isRecord5) ? part : void 0;
     case "transcript-partial":
-      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord5) ? part : void 0;
     case "transcript-final":
-      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.endSecond, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.endSecond, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord5) ? part : void 0;
     case "finish":
-      return isString(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment) && isOptional(part.language, isString) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.usage, isRecord) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment) && isOptional(part.language, isString) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.usage, isRecord5) && isOptional(part.providerMetadata, isRecord5) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional(part.modelId, isString) && isOptional(part.headers, isRecord))) return;
+      if (!(isOptional(part.modelId, isString) && isOptional(part.headers, isRecord5))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -47566,10 +40271,10 @@ function isOptional(value3, check) {
   return value3 === void 0 || check(value3);
 }
 function isWarning(value3) {
-  return isRecord(value3) && isString(value3.type);
+  return isRecord5(value3) && isString(value3.type);
 }
 function isSegment(value3) {
-  return isRecord(value3) && isString(value3.text) && isNumber(value3.startSecond) && isNumber(value3.endSecond);
+  return isRecord5(value3) && isString(value3.text) && isNumber(value3.startSecond) && isNumber(value3.endSecond);
 }
 function withoutTrailingSlash(url2) {
   return url2?.replace(/\/$/, "");
@@ -47774,7 +40479,7 @@ var ZodMiniRecord = /* @__PURE__ */ $constructor("ZodMiniRecord", (inst, def) =>
   ZodMiniType.init(inst, def);
 });
 // @__NO_SIDE_EFFECTS__
-function record3(keyType, valueType, params) {
+function record4(keyType, valueType, params) {
   if (!valueType || !valueType._zod) {
     return new ZodMiniRecord({
       type: "record",
@@ -47797,10 +40502,10 @@ var ZodMiniEnum = /* @__PURE__ */ $constructor("ZodMiniEnum", (inst, def) => {
 });
 // @__NO_SIDE_EFFECTS__
 function _enum(values, params) {
-  const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
+  const entries2 = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
   return new ZodMiniEnum({
     type: "enum",
-    entries,
+    entries: entries2,
     ...normalizeParams(params)
   });
 }
@@ -47908,13 +40613,13 @@ function _instanceof2(cls, params = {}) {
 // @__NO_SIDE_EFFECTS__
 function json2() {
   const jsonSchema3 = /* @__PURE__ */ _lazy(() => {
-    return /* @__PURE__ */ union2([/* @__PURE__ */ string2(), /* @__PURE__ */ number2(), /* @__PURE__ */ boolean2(), /* @__PURE__ */ _null3(), /* @__PURE__ */ array2(jsonSchema3), /* @__PURE__ */ record3(/* @__PURE__ */ string2(), jsonSchema3)]);
+    return /* @__PURE__ */ union2([/* @__PURE__ */ string2(), /* @__PURE__ */ number2(), /* @__PURE__ */ boolean2(), /* @__PURE__ */ _null3(), /* @__PURE__ */ array2(jsonSchema3), /* @__PURE__ */ record4(/* @__PURE__ */ string2(), jsonSchema3)]);
   });
   return jsonSchema3;
 }
 
 // node_modules/@ai-sdk/gateway/dist/index.js
-var import_oidc = __toESM(require_dist3(), 1);
+var import_oidc = __toESM(require_dist2(), 1);
 var GATEWAY_REALTIME_SUBPROTOCOL = "ai-gateway-realtime.v1";
 var GATEWAY_TRANSCRIPTION_SUBPROTOCOL = "ai-gateway-transcription.v1";
 var GATEWAY_SPEECH_SUBPROTOCOL = "ai-gateway-speech.v1";
@@ -47965,7 +40670,7 @@ var z = {
   object: object2,
   optional,
   pipe,
-  record: record3,
+  record: record4,
   refine,
   string: string2,
   transform,
@@ -50768,25 +43473,25 @@ var GatewayRealtimeModelLive = class {
     if (options2?.intent != null && options2.intent !== "conversation") throw new Error(`AI Gateway Live does not support the '${options2.intent}' session intent.`);
   }
 };
-function isRecord4(value3) {
+function isRecord6(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function validateSessionProviderOptions(providerOptions) {
   if (providerOptions == null) return;
-  if (!isRecord4(providerOptions)) throw new InvalidArgumentError({
+  if (!isRecord6(providerOptions)) throw new InvalidArgumentError({
     argument: "providerOptions",
     message: "providerOptions must be an object."
   });
   for (const [namespace, options2] of Object.entries(providerOptions)) {
     if (options2 === void 0) continue;
     if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord4(options2)) throw new InvalidArgumentError({
+    if (!isRecord6(options2)) throw new InvalidArgumentError({
       argument: `providerOptions.${namespace}`,
       message: `providerOptions.${namespace} must be an object.`
     });
   }
   const openai = providerOptions.openai;
-  if (!isRecord4(openai)) return;
+  if (!isRecord6(openai)) return;
   for (const [key, value3] of Object.entries(openai)) {
     if (value3 === void 0) continue;
     if (!supportedOpenAILiveOptions.has(key)) throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live OpenAI option: ${key}` });
@@ -50828,13 +43533,13 @@ function isInputMessage(message) {
   return message.role === "assistant" ? part.type === "text" || part.type === "output_text" : (message.role === "developer" || message.role === "user") && part.type === "input_text";
 }
 function hasExactKeys(value3, keys) {
-  if (!isRecord4(value3)) return false;
+  if (!isRecord6(value3)) return false;
   const present2 = Object.keys(value3).filter((key) => value3[key] !== void 0);
   return present2.length === keys.length && keys.every((key) => present2.includes(key));
 }
 function validateContextOptions(providerOptions) {
   if (providerOptions == null) return;
-  if (!(isRecord4(providerOptions) && Object.entries(providerOptions).every(([namespace, options2]) => options2 === void 0 || namespace === "openai" && isRecord4(options2) && Object.entries(options2).every(([key, value3]) => value3 === void 0 || key === "channel" && typeof value3 === "string" && contextChannels.has(value3))))) throw new UnsupportedFunctionalityError({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
+  if (!(isRecord6(providerOptions) && Object.entries(providerOptions).every(([namespace, options2]) => options2 === void 0 || namespace === "openai" && isRecord6(options2) && Object.entries(options2).every(([key, value3]) => value3 === void 0 || key === "channel" && typeof value3 === "string" && contextChannels.has(value3))))) throw new UnsupportedFunctionalityError({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
 }
 function isSupportedAudioFormat(format) {
   return format.type === "audio/pcm" ? format.rate === 16e3 || format.rate === 24e3 : (format.type === "audio/pcma" || format.type === "audio/pcmu") && format.rate === 8e3;
@@ -52643,10 +45348,10 @@ function redactBody(value3) {
 }
 function redactTools(value3) {
   if (Array.isArray(value3)) return mapArray(value3, redactTelemetryCredentials);
-  if (!isRecord5(value3)) return value3;
+  if (!isRecord7(value3)) return value3;
   return replaceProperties(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials])));
 }
-function isRecord5(value3) {
+function isRecord7(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function mapArray(value3, redact) {
@@ -52655,7 +45360,7 @@ function mapArray(value3, redact) {
   return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
 }
 function replaceProperties(value3, redactors) {
-  if (!isRecord5(value3)) return value3;
+  if (!isRecord7(value3)) return value3;
   let descriptors;
   for (const [key, redact] of Object.entries(redactors)) {
     const descriptor = Object.getOwnPropertyDescriptor(value3, key);
@@ -53276,7 +45981,7 @@ var z$1 = {
   optional,
   pipe,
   positive: _positive,
-  record: record3,
+  record: record4,
   refine,
   safeParse,
   startsWith: _startsWith,
@@ -55211,7 +47916,7 @@ var PassageChunks = class extends TableRule {
     return this.#chunking.identity();
   }
   async compute(inputs) {
-    const results = await this.#chunking.compute(inputs.map(textOf));
+    const results = await this.#chunking.compute(inputs.map(textOf3));
     return results.map((result, index) => fitIds(inputs[index], result, this.#maxIdLength));
   }
 };
@@ -55257,7 +47962,7 @@ var OnePart = class extends TableRule {
   }
   async compute(inputs) {
     return inputs.map((input) => {
-      const text3 = textOf(input);
+      const text3 = textOf3(input);
       return fitIds(input, { parts: [{ text: text3, start: 0, end: [...text3].length }] }, this.#maxIdLength);
     });
   }
@@ -55274,7 +47979,7 @@ function readPassage(row, source2, fields, maxIdLength) {
     input: maxIdLength === void 0 ? text3 : { source: key, text: text3 }
   };
 }
-var textOf = (input) => typeof input === "object" ? input.text : String(input);
+var textOf3 = (input) => typeof input === "object" ? input.text : String(input);
 function fitIds(input, result, maxIdLength) {
   if (maxIdLength === void 0 || typeof input !== "object" || !("parts" in result))
     return result;
@@ -55457,7 +48162,7 @@ var Vectorizer = class extends CompositeDataset {
       index: names3.index,
       parts: rawParts
     });
-    const join13 = typeof key === "string" ? `s.${quote(key)} = p."source"` : columns2.map((column2, index) => `s.${quote(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
+    const join15 = typeof key === "string" ? `s.${quote(key)} = p."source"` : columns2.map((column2, index) => `s.${quote(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
     const passages = new View({
       into,
       name: names3.passages,
@@ -55475,7 +48180,7 @@ var Vectorizer = class extends CompositeDataset {
           `The ${column2} column of the source row.`
         ]))
       },
-      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata3.map((column2) => `, s.${quote(column2)} AS ${quote(column2)}`).join("")} FROM ${quote(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join13}`
+      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata3.map((column2) => `, s.${quote(column2)} AS ${quote(column2)}`).join("")} FROM ${quote(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join15}`
     });
     const passageTexts = new View({
       into,
@@ -56207,12 +48912,12 @@ var KeyHold = class {
 };
 
 // node_modules/@zukhruf/single-flight/dist/shared/is-record.js
-var isRecord7 = (value3) => typeof value3 === "object" && value3 !== null;
+var isRecord9 = (value3) => typeof value3 === "object" && value3 !== null;
 
 // node_modules/@zukhruf/single-flight/dist/protocol/flight-protocol.js
 var isToken = (value3) => typeof value3 === "string" && FencingToken.parse(value3) !== null;
 function isFlightRequest(message) {
-  if (!isRecord7(message) || typeof message.id !== "string")
+  if (!isRecord9(message) || typeof message.id !== "string")
     return false;
   switch (message.op) {
     case "run":
@@ -56228,7 +48933,7 @@ function isFlightRequest(message) {
   }
 }
 function isFlightResponse(message) {
-  if (!isRecord7(message) || typeof message.id !== "string")
+  if (!isRecord9(message) || typeof message.id !== "string")
     return false;
   switch (message.op) {
     case "lead":
@@ -56246,14 +48951,14 @@ function isFlightResponse(message) {
   }
 }
 function isOutcome(value3) {
-  if (!isRecord7(value3))
+  if (!isRecord9(value3))
     return false;
   if ("value" in value3)
     return typeof value3.value === "string";
   return isFailure(value3.failure);
 }
 function isFailure(value3) {
-  return isRecord7(value3) && typeof value3.name === "string" && typeof value3.message === "string" && (value3.code === void 0 || typeof value3.code === "string" || typeof value3.code === "number");
+  return isRecord9(value3) && typeof value3.name === "string" && typeof value3.message === "string" && (value3.code === void 0 || typeof value3.code === "string" || typeof value3.code === "number");
 }
 
 // node_modules/@zukhruf/single-flight/dist/client/flight-client.js
@@ -56531,16 +49236,16 @@ var PROTOCOL_VERSION = 1;
 async function greet(socket) {
   socket.write(jsonLine({ op: "hello", protocol: PROTOCOL, version: PROTOCOL_VERSION }));
   const answer = parse2(await readLine(socket));
-  if (isRecord7(answer) && answer.op === "welcome")
+  if (isRecord9(answer) && answer.op === "welcome")
     return { kind: "welcome" };
-  if (isRecord7(answer) && answer.op === "refused" && typeof answer.version === "number") {
+  if (isRecord9(answer) && answer.op === "refused" && typeof answer.version === "number") {
     return { kind: "refused", version: answer.version };
   }
   return { kind: "closed" };
 }
 async function welcome(socket) {
   const hello = parse2(await readLine(socket));
-  if (isRecord7(hello) && hello.op === "hello" && hello.protocol === PROTOCOL && hello.version === PROTOCOL_VERSION) {
+  if (isRecord9(hello) && hello.op === "hello" && hello.protocol === PROTOCOL && hello.version === PROTOCOL_VERSION) {
     socket.write(jsonLine({ op: "welcome" }));
     return true;
   }
@@ -57144,7 +49849,7 @@ function unrefed(timer) {
 }
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-record.js
-import { readFile } from "node:fs/promises";
+import { readFile as readFile4 } from "node:fs/promises";
 async function writeLeaderRecord(path, { epoch, processId, address: address2, leaseDuration }, clock) {
   const text3 = JSON.stringify({
     epoch: epoch.toString(),
@@ -57157,19 +49862,19 @@ async function writeLeaderRecord(path, { epoch, processId, address: address2, le
 async function readLeaderRecord(path) {
   let text3;
   try {
-    text3 = await readFile(path, "utf8");
+    text3 = await readFile4(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
     throw error;
   }
-  const record4 = JSON.parse(text3);
-  if (typeof record4 === "object" && record4 !== null && "epoch" in record4 && typeof record4.epoch === "string" && /^\d+$/.test(record4.epoch) && "processId" in record4 && Number.isSafeInteger(record4.processId) && "address" in record4 && typeof record4.address === "string" && "leaseDuration" in record4 && typeof record4.leaseDuration === "number" && record4.leaseDuration > 0) {
+  const record5 = JSON.parse(text3);
+  if (typeof record5 === "object" && record5 !== null && "epoch" in record5 && typeof record5.epoch === "string" && /^\d+$/.test(record5.epoch) && "processId" in record5 && Number.isSafeInteger(record5.processId) && "address" in record5 && typeof record5.address === "string" && "leaseDuration" in record5 && typeof record5.leaseDuration === "number" && record5.leaseDuration > 0) {
     return {
-      epoch: BigInt(record4.epoch),
-      processId: Number(record4.processId),
-      address: record4.address,
-      leaseDuration: record4.leaseDuration
+      epoch: BigInt(record5.epoch),
+      processId: Number(record5.processId),
+      address: record5.address,
+      leaseDuration: record5.leaseDuration
     };
   }
   throw new SyntaxError(`The leader record ${path} holds ${JSON.stringify(text3)}, not a leader record.`);
@@ -57177,12 +49882,12 @@ async function readLeaderRecord(path) {
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-reader.js
 async function readLeader(recordPath, options2) {
-  const record4 = await readLeaderRecord(recordPath);
-  if (record4 === void 0)
+  const record5 = await readLeaderRecord(recordPath);
+  if (record5 === void 0)
     return "absent";
   let socket;
   try {
-    socket = await new PipeAddress(record4.address).connect({
+    socket = await new PipeAddress(record5.address).connect({
       signal: options2.signal
     });
   } catch (error) {
@@ -57190,7 +49895,7 @@ async function readLeader(recordPath, options2) {
       return "absent";
     throw error;
   }
-  return untilLeft(socket, record4, options2);
+  return untilLeft(socket, record5, options2);
 }
 function untilLeft(socket, { processId, leaseDuration }, { clock, ref, signal }) {
   if (signal.aborted) {
@@ -57284,8 +49989,8 @@ var LeaderObserver = class {
 };
 
 // node_modules/@zukhruf/election/dist/sqlite/sqlite-election.js
-import { mkdir as mkdir3, readFile as readFile4, rm as rm5 } from "node:fs/promises";
-import { join as join7 } from "node:path";
+import { mkdir as mkdir3, readFile as readFile5, rm as rm5 } from "node:fs/promises";
+import { join as join9 } from "node:path";
 
 // node_modules/@zukhruf/election/dist/sqlite/sqlite-attempt.js
 var Campaigning = class {
@@ -57337,14 +50042,14 @@ var SqliteElection = class extends LeaderElection {
   #leaseDuration;
   #heartbeatInterval;
   constructor({ directory, claimFile, epochFile, leaseDuration = 15e3, heartbeatInterval = leaseDuration / 3, clock }) {
-    const claimPath = join7(directory, claimFile);
+    const claimPath = join9(directory, claimFile);
     super(claimPath, clock);
     if (!(heartbeatInterval > 0 && heartbeatInterval < leaseDuration)) {
       throw new RangeError(`heartbeatInterval (${heartbeatInterval}) must be above 0 and below leaseDuration (${leaseDuration}).`);
     }
     this.#directory = directory;
     this.#claimPath = claimPath;
-    this.#epochPath = join7(directory, epochFile);
+    this.#epochPath = join9(directory, epochFile);
     this.#cleanShutdownPath = `${this.#claimPath}.clean`;
     this.#recordPath = `${this.#claimPath}.leader`;
     this.#leaseDuration = leaseDuration;
@@ -57459,7 +50164,7 @@ var SqliteElection = class extends LeaderElection {
 };
 async function readCleanShutdown(path) {
   try {
-    return await readFile4(path, "utf8");
+    return await readFile5(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
@@ -57469,7 +50174,7 @@ async function readCleanShutdown(path) {
 async function readEpoch(path) {
   let text3;
   try {
-    text3 = await readFile4(path, "utf8");
+    text3 = await readFile5(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return 0n;
@@ -57991,13 +50696,13 @@ function failureOf(error) {
 // node_modules/@zukhruf/single-flight/dist/key-lock/key-locks.js
 import { hash as hash9 } from "node:crypto";
 import { mkdirSync as mkdirSync2 } from "node:fs";
-import { join as join8 } from "node:path";
+import { join as join10 } from "node:path";
 var KeyLocks = class {
   #folder;
   #pollInterval;
   #clock;
   constructor(directory, pollInterval, clock) {
-    this.#folder = join8(directory, "execution-locks");
+    this.#folder = join10(directory, "execution-locks");
     this.#pollInterval = pollInterval;
     this.#clock = clock;
   }
@@ -58042,7 +50747,7 @@ var KeyLocks = class {
   }
   #pathOf(key) {
     const digest = hash9("sha256", key);
-    return join8(this.#folder, `${digest}.lock`);
+    return join10(this.#folder, `${digest}.lock`);
   }
 };
 
@@ -58130,7 +50835,7 @@ var SocketStore = class {
 };
 
 // memory/retrieval/memory-index.ts
-import { open as open13 } from "@zukhruf/sqlite-open";
+import { open as open14 } from "@zukhruf/sqlite-open";
 
 // memory/retrieval/transformers-embedding-model.ts
 var batchSize = 8;
@@ -58396,7 +51101,7 @@ var MemoryIndex = class _MemoryIndex {
    */
   async refresh() {
     await using store = new SocketStore(
-      join9(dirname7(this.path), "flights"),
+      join11(dirname7(this.path), "flights"),
       {
         codec: {
           encode: (refresh) => JSON.stringify(refresh),
@@ -58413,7 +51118,7 @@ var MemoryIndex = class _MemoryIndex {
   }
   /** A read-only connection to the index. */
   open() {
-    return open13(this.path, { readOnly: true });
+    return open14(this.path, { readOnly: true });
   }
   async #refresh() {
     {
@@ -58477,8 +51182,8 @@ function combineHeaders2(...headers) {
   for (const currentHeaders of headers) if (currentHeaders != null) Object.assign(combinedHeaders, currentHeaders);
   return combinedHeaders;
 }
-function removeUndefinedEntries2(record4) {
-  return Object.fromEntries(Object.entries(record4).filter(([_key, value3]) => value3 != null));
+function removeUndefinedEntries2(record5) {
+  return Object.fromEntries(Object.entries(record5).filter(([_key, value3]) => value3 != null));
 }
 async function delay3(delayInMs, options2) {
   if (delayInMs == null) return;
@@ -59002,20 +51707,20 @@ function parseIPv62(ip) {
     }
     return groups;
   };
-  const head = toGroups(halves[0]);
-  if (head === null) return null;
+  const head2 = toGroups(halves[0]);
+  if (head2 === null) return null;
   if (halves.length === 2) {
     const tail = toGroups(halves[1]);
     if (tail === null) return null;
-    const fill = 8 - head.length - tail.length;
+    const fill = 8 - head2.length - tail.length;
     if (fill < 0) return null;
     return [
-      ...head,
+      ...head2,
       ...new Array(fill).fill(0),
       ...tail
     ];
   }
-  return head.length === 8 ? head : null;
+  return head2.length === 8 ? head2 : null;
 }
 function isPrivateIPv62(ip) {
   const groups = parseIPv62(ip);
@@ -59251,7 +51956,7 @@ var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, f
 function isBuffer2(value3) {
   return globalThis.Buffer?.isBuffer(value3) ?? false;
 }
-function isRecord8(value3) {
+function isRecord10(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function loadOptionalSetting2({ settingValue, environmentVariableName }) {
@@ -60638,7 +53343,7 @@ function compileBinaryFieldPaths2(paths) {
   }
   return root;
 }
-function join10(parts, length) {
+function join12(parts, length) {
   const bytes = new Uint8Array(length);
   let at = 0;
   for (const part of parts) {
@@ -60710,7 +53415,7 @@ function createJsonBinaryFieldScanner2(paths, minBytes = DEFAULT_BINARY_FIELD_MI
     const tail = chars && chars - 1;
     if (padding === (4 - chars) % 4 && !(bits & (1 << (4 - chars) * 2) - 1) && total + tail >= minBytes) {
       const group = rest();
-      const bytes = join10([...segments, segment.subarray(0, at)], total + tail);
+      const bytes = join12([...segments, segment.subarray(0, at)], total + tail);
       for (let index = 0; index < tail; index++) bytes[total + index] = group >> 16 - 8 * index;
       const placeholder = `[binary data: ${bytes.length} bytes; ref ${crypto.getRandomValues(/* @__PURE__ */ new Uint32Array(2)).join("-")}]`;
       binaries.set(placeholder, bytes);
@@ -60792,7 +53497,7 @@ function createJsonBinaryFieldScanner2(paths, minBytes = DEFAULT_BINARY_FIELD_MI
   const finish = () => {
     if (mode === BLOB2) restore();
     return {
-      text: new TextDecoder().decode(join10([...pieces, piece.subarray(0, pieceLength)], size)),
+      text: new TextDecoder().decode(join12([...pieces, piece.subarray(0, pieceLength)], size)),
       binaries
     };
   };
@@ -61112,7 +53817,7 @@ function parseSpeechStreamPart2(text3) {
   } catch {
     return;
   }
-  if (!isRecord8(value3)) return;
+  if (!isRecord10(value3)) return;
   const part = value3;
   switch (part.type) {
     case "stream-start": {
@@ -61124,11 +53829,11 @@ function parseSpeechStreamPart2(text3) {
       } : void 0;
     }
     case "audio":
-      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord8) ? part : void 0;
+      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
     case "finish":
-      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord8) ? part : void 0;
+      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord10) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord8))) return;
+      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord10))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -61162,10 +53867,10 @@ var knownWarningTypes2 = /* @__PURE__ */ new Set([
   "unsupported"
 ]);
 function isUnknownWarningType2(value3) {
-  return isRecord8(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
+  return isRecord10(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
 }
 function isWarning$12(value3) {
-  if (!isRecord8(value3)) return false;
+  if (!isRecord10(value3)) return false;
   switch (value3.type) {
     case "compatibility":
     case "unsupported":
@@ -61179,10 +53884,10 @@ function isWarning$12(value3) {
   }
 }
 function isAudioFormat2(value3) {
-  return isRecord8(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+  return isRecord10(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
 }
 function isUsage2(value3) {
-  return isRecord8(value3) && [
+  return isRecord10(value3) && [
     "inputCharacters",
     "inputTokens",
     "outputTokens"
@@ -61203,15 +53908,15 @@ function parseTranscriptionStreamPart2(text3) {
     case "stream-start":
       return Array.isArray(part.warnings) && part.warnings.every(isWarning2) ? part : void 0;
     case "transcript-delta":
-      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord8) ? part : void 0;
+      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
     case "transcript-partial":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord8) ? part : void 0;
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
     case "transcript-final":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord8) ? part : void 0;
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
     case "finish":
-      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord8) && isOptional2(part.providerMetadata, isRecord8) ? part : void 0;
+      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord10) && isOptional2(part.providerMetadata, isRecord10) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord8))) return;
+      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord10))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -61242,17 +53947,17 @@ function isOptional2(value3, check) {
   return value3 === void 0 || check(value3);
 }
 function isWarning2(value3) {
-  return isRecord8(value3) && isString2(value3.type);
+  return isRecord10(value3) && isString2(value3.type);
 }
 function isSegment2(value3) {
-  return isRecord8(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
+  return isRecord10(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
 }
 function withoutTrailingSlash2(url2) {
   return url2?.replace(/\/$/, "");
 }
 
 // node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/gateway/dist/index.js
-var import_oidc2 = __toESM(require_dist3(), 1);
+var import_oidc2 = __toESM(require_dist2(), 1);
 var GATEWAY_REALTIME_SUBPROTOCOL2 = "ai-gateway-realtime.v1";
 var GATEWAY_TRANSCRIPTION_SUBPROTOCOL2 = "ai-gateway-transcription.v1";
 var GATEWAY_SPEECH_SUBPROTOCOL2 = "ai-gateway-speech.v1";
@@ -61303,7 +54008,7 @@ var z3 = {
   object: object2,
   optional,
   pipe,
-  record: record3,
+  record: record4,
   refine,
   string: string2,
   transform,
@@ -62014,7 +54719,7 @@ var gatewayGenerationInfoResponseSchema2 = lazySchema2(() => zodSchema2(z3.pipe(
 }))) }), z3.transform(({ data }) => data))));
 var REDACTED2 = "[redacted]";
 function withGatewayRequestTelemetryRedaction2(value3) {
-  if (!isRecord8(value3)) return value3;
+  if (!isRecord10(value3)) return value3;
   const body = value3;
   if (!hasByok2(body.providerOptions) && !hasRequestByok2(body.requests)) return value3;
   return withTelemetryRedaction2(body, (redacted) => ({
@@ -62024,7 +54729,7 @@ function withGatewayRequestTelemetryRedaction2(value3) {
   }));
 }
 function redactRequestProviderOptions2(request) {
-  if (!isRecord8(request) || !isRecord8(request.options)) return request;
+  if (!isRecord10(request) || !isRecord10(request.options)) return request;
   const options2 = request.options;
   if (!hasByok2(options2.providerOptions)) return request;
   return {
@@ -62036,7 +54741,7 @@ function redactRequestProviderOptions2(request) {
   };
 }
 function redactProviderOptions2(value3) {
-  if (!isRecord8(value3) || !isRecord8(value3.gateway)) return value3;
+  if (!isRecord10(value3) || !isRecord10(value3.gateway)) return value3;
   return {
     ...value3,
     gateway: {
@@ -62047,15 +54752,15 @@ function redactProviderOptions2(value3) {
 }
 function redactByok2(value3) {
   if (Array.isArray(value3)) return value3.map(redactByok2);
-  if (isRecord8(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
+  if (isRecord10(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
   return REDACTED2;
 }
 function hasByok2(providerOptions) {
-  return isRecord8(providerOptions) && isRecord8(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
+  return isRecord10(providerOptions) && isRecord10(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
 }
 function hasRequestByok2(requests) {
   return Array.isArray(requests) && requests.some((request) => {
-    if (!isRecord8(request) || !isRecord8(request.options)) return false;
+    if (!isRecord10(request) || !isRecord10(request.options)) return false;
     return hasByok2(request.options.providerOptions);
   });
 }
@@ -64026,7 +56731,7 @@ var GatewayRealtimeModelLive2 = class {
     };
   }
   parseServerEvent(frame) {
-    if (!isRecord8(frame) || typeof frame.type !== "string") return {
+    if (!isRecord10(frame) || typeof frame.type !== "string") return {
       type: "error",
       code: "invalid_server_event",
       message: "Invalid AI Gateway Live server event.",
@@ -64134,20 +56839,20 @@ var openaiLiveOptionMessages2 = {
 };
 function validateSessionProviderOptions2(providerOptions) {
   if (providerOptions == null) return;
-  if (!isRecord8(providerOptions)) throw new InvalidArgumentError({
+  if (!isRecord10(providerOptions)) throw new InvalidArgumentError({
     argument: "providerOptions",
     message: "providerOptions must be an object."
   });
   for (const [namespace, options2] of Object.entries(providerOptions)) {
     if (options2 === void 0) continue;
     if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord8(options2)) throw new InvalidArgumentError({
+    if (!isRecord10(options2)) throw new InvalidArgumentError({
       argument: `providerOptions.${namespace}`,
       message: `providerOptions.${namespace} must be an object.`
     });
   }
   const openai = providerOptions.openai;
-  if (!isRecord8(openai)) return;
+  if (!isRecord10(openai)) return;
   const { openaiOptions } = getLiveSchemas();
   for (const [key, value3] of Object.entries(openai)) {
     if (value3 === void 0) continue;
@@ -65995,7 +58700,7 @@ function redactBody2(value3) {
 }
 function redactTools2(value3) {
   if (Array.isArray(value3)) return mapArray2(value3, redactTelemetryCredentials2);
-  if (!isRecord8(value3)) return value3;
+  if (!isRecord10(value3)) return value3;
   return replaceProperties2(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials2])));
 }
 function mapArray2(value3, redact) {
@@ -66004,7 +58709,7 @@ function mapArray2(value3, redact) {
   return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
 }
 function replaceProperties2(value3, redactors) {
-  if (!isRecord8(value3)) return value3;
+  if (!isRecord10(value3)) return value3;
   let descriptors;
   for (const [key, redact] of Object.entries(redactors)) {
     const descriptor = Object.getOwnPropertyDescriptor(value3, key);
@@ -66625,7 +59330,7 @@ var z$12 = {
   optional,
   pipe,
   positive: _positive,
-  record: record3,
+  record: record4,
   refine,
   safeParse,
   startsWith: _startsWith,
@@ -68677,12 +61382,12 @@ var FieldCollapse = class {
    * the `"collapse"` of a head of the level below when `below` asks.
    */
   #keyed(input, row, sql, below) {
-    const { join: join13, value: value3 } = sql.values(row, this.field);
+    const { join: join15, value: value3 } = sql.values(row, this.field);
     const alone = this.nullPolicy === "expand" ? sql.sql`CASE WHEN ${value3} IS NULL THEN ${sql.id(row)} END` : sql.sql`NULL`;
     const collapse = below && this.#over !== void 0 ? sql.sql`, ${sql.collapseOf(row)} AS "collapse"` : sql.sql``;
     return sql.sql`
         SELECT ${sql.query(row)} AS "query", ${sql.id(row)} AS "id", ${sql.score(row)} AS "score", ${value3} AS "value", ${alone} AS "alone"${collapse}
-        FROM (${input}) ${row} ${join13}
+        FROM (${input}) ${row} ${join15}
       `;
   }
 };
@@ -68709,13 +61414,13 @@ function headsWithInnerHits(queries2, rows) {
         return found;
       throw new TypeError(`The statement gave no row for the member ${String(id2)} of ${row.passage.id}`);
     };
-    const head = {
+    const head2 = {
       passage: row.passage,
       score: row.score,
       collapse: row.collapse,
       ...row.extra
     };
-    lists[row.query]?.push(hits === void 0 ? { ...head, innerHits: { total } } : { ...head, innerHits: { total, hits: hits.map(member) } });
+    lists[row.query]?.push(hits === void 0 ? { ...head2, innerHits: { total } } : { ...head2, innerHits: { total, hits: hits.map(member) } });
   }
   return lists;
 }
@@ -69156,8 +61861,8 @@ var passageColumns = /* @__PURE__ */ new Set([
 function passageRows(statement, cellsBefore, parameters, metadata3) {
   statement.setReturnArrays(true);
   const names3 = statement.columns().slice(cellsBefore).map(({ name: name10 }) => name10);
-  return statement.all(...parameters).map((record4) => {
-    const row = Object.values(record4);
+  return statement.all(...parameters).map((record5) => {
+    const row = Object.values(record5);
     const values = row.slice(cellsBefore);
     const cell = (name10) => values[names3.indexOf(name10)];
     return {
@@ -69269,14 +61974,14 @@ var MemoryExactSearch = class {
   async storedIdentities() {
     return this.#relation.database.prepare(`SELECT DISTINCT "model" FROM ${this.#relation.vectors} ORDER BY "model"`).all().map(({ model }) => parseModelIdentity(String(model)));
   }
-  async search(vectors, identity, options2, grouping) {
-    const loaded = this.#load(identity);
-    const candidates = this.#candidates(loaded, identity, options2);
+  async search(vectors, identity2, options2, grouping) {
+    const loaded = this.#load(identity2);
+    const candidates = this.#candidates(loaded, identity2, options2);
     const distances = vectors.map((vector) => cosineDistances(loaded, candidates, Float32Array.from(vector)));
-    return grouping === void 0 ? this.#search(loaded, candidates, distances, options2) : this.#heads(loaded, candidates, distances, identity, options2, grouping);
+    return grouping === void 0 ? this.#search(loaded, candidates, distances, options2) : this.#heads(loaded, candidates, distances, identity2, options2, grouping);
   }
   /** The vectors of the identity, read again when the database changed. */
-  #load(identity) {
+  #load(identity2) {
     const { database, passages, vectors } = this.#relation;
     const version2 = database.prepare(`SELECT (SELECT "data_version" FROM pragma_data_version) AS "version", total_changes() AS "changes"`).get();
     const key = `${String(version2?.["version"])}/${String(version2?.["changes"])}`;
@@ -69284,11 +61989,11 @@ var MemoryExactSearch = class {
       this.#loaded.clear();
       this.#version = key;
     }
-    const model = describe6(identity);
+    const model = describe6(identity2);
     const cached = this.#loaded.get(model);
     if (cached !== void 0)
       return cached;
-    const { dimensions } = identity;
+    const { dimensions } = identity2;
     const rows = database.prepare(`SELECT v."id", v."vector" FROM ${vectors} v JOIN ${passages} p ON p."id" = v."id" WHERE v."model" = ? ORDER BY v."id"`).all(model);
     const values = new Float32Array(rows.length * dimensions);
     const ids = rows.map((row, index) => {
@@ -69314,12 +62019,12 @@ var MemoryExactSearch = class {
     return loaded;
   }
   /** The rows that pass the filter, in the order of the ids: every row without one. */
-  #candidates(loaded, identity, options2) {
+  #candidates(loaded, identity2, options2) {
     if (options2.filter === void 0) {
       return Uint32Array.from(loaded.ids, (_, index) => index);
     }
     const { database, passages, vectors } = this.#relation;
-    const parameters = [describe6(identity)];
+    const parameters = [describe6(identity2)];
     const filter3 = where(dialect, options2.filter, parameters);
     const rows = database.prepare(`SELECT v."id" FROM ${vectors} v JOIN ${passages} p ON p."id" = v."id" WHERE v."model" = ? AND ${filter3}`).all(...parameters).flatMap(({ id: id2 }) => {
       const row = loaded.rows.get(String(id2));
@@ -69362,7 +62067,7 @@ var MemoryExactSearch = class {
    * them to `topK`. JSON keeps each float64 score: it writes the shortest
    * text that reads back as the same number.
    */
-  #heads(loaded, candidates, distances, identity, options2, grouping) {
+  #heads(loaded, candidates, distances, identity2, options2, grouping) {
     const { database, metadata: metadata3 } = this.#relation;
     const sql = sqliteGroupingSql(this.#relation.passages);
     const scored = JSON.stringify(distances.flatMap((distance, query) => Array.from(candidates, (row, index) => [
@@ -69375,7 +62080,7 @@ var MemoryExactSearch = class {
     const [hits, ranked] = [sql.alias(), sql.alias()];
     const passages = native(this.#relation.passages);
     const stored3 = native(this.#relation.vectors);
-    const model = sql.bind(describe6(identity));
+    const model = sql.bind(describe6(identity2));
     const vectorOfCell = (vector) => options2.includeVectors === true ? { vector: Array.from(fromSql(Vector, blob(vector)).values) } : {};
     if (grouping.innerHits !== void 0) {
       const top = sql.alias();
@@ -69593,11 +62298,11 @@ var IdentityCheckedSearch = class {
     const vectors = await embedQueries(signal);
     signal?.throwIfAborted();
     const dimensions = vectors[0]?.length ?? 0;
-    const identity = sameModel.find((candidate) => candidate.dimensions === dimensions);
-    if (identity === void 0) {
+    const identity2 = sameModel.find((candidate) => candidate.dimensions === dimensions);
+    if (identity2 === void 0) {
       throw new DimensionMismatchError(nearest2.dimensions, dimensions);
     }
-    const lists = await this.#engine.search(vectors, identity, options2);
+    const lists = await this.#engine.search(vectors, identity2, options2);
     return lists.map((passages) => this.#threshold.keep(passages));
   }
 };
@@ -69619,7 +62324,7 @@ var SqliteEmbeddingRetriever = class {
     this.#retrieval = new IdentityCheckedSearch({
       model: options2.model,
       storedIdentities: (signal) => search.storedIdentities(signal),
-      search: (vectors, identity, retrieveOptions) => search.search(vectors, identity, retrieveOptions, grouping),
+      search: (vectors, identity2, retrieveOptions) => search.search(vectors, identity2, retrieveOptions, grouping),
       scoreThreshold: options2.scoreThreshold
     });
   }
@@ -69756,12 +62461,12 @@ var Bm25Retriever = class {
       );
     const words = typeof query === "string" ? query : query.keywords?.join(" ") ?? query.query;
     const passages = this.#index.rank(words).slice(0, options2?.topK ?? defaultTopK).map(({ index, score }) => {
-      const head = this.#heads[index];
-      if (head === void 0)
+      const head2 = this.#heads[index];
+      if (head2 === void 0)
         throw new RangeError(
           `BM25 ranked index ${index} of ${this.#heads.length} memories`
         );
-      return { ...head, score };
+      return { ...head2, score };
     });
     return { passages, failures: /* @__PURE__ */ new Map() };
   };
@@ -70370,9 +63075,9 @@ function buildCommands() {
 
 // memory/model-cache.ts
 import { homedir } from "node:os";
-import { join as join11 } from "node:path";
-var CACHE_HOME = process.env.XDG_CACHE_HOME || join11(homedir(), ".cache");
-var MODEL_CACHE_DIR = join11(
+import { join as join13 } from "node:path";
+var CACHE_HOME = process.env.XDG_CACHE_HOME || join13(homedir(), ".cache");
+var MODEL_CACHE_DIR = join13(
   CACHE_HOME,
   "memory-curator",
   "transformers"
@@ -70380,10 +63085,12 @@ var MODEL_CACHE_DIR = join11(
 
 // memory/cli.ts
 var ctx = {
-  store: new ClaudeCodeStore({ root: join12(homedir2(), ".claude") }),
+  store: new ClaudeCodeStore({
+    root: claudeCodeRoot({ ...process.env, HOME: homedir2() })
+  }),
   cache: {
     // Every copy of the skill shares the models and the index; recall processes share a refresh.
-    index: join12(CACHE_HOME, "memory-curator", "index", "recall.sqlite"),
+    index: join14(CACHE_HOME, "memory-curator", "index", "recall.sqlite"),
     transformers: MODEL_CACHE_DIR
   }
 };
