@@ -22,7 +22,11 @@ import { WRITES, committable } from '../writes.ts';
 import { reportProblems } from './report.ts';
 
 export const AGENT = 'coding:researcher';
-const MEMORY_RECALL = 'memory-curator/memory/cli.ts recall';
+// Claude Code puts a plugin's bin/ on the PATH of the Bash tool's shell only,
+// not on a hook's, so this hook cannot see whether a `memory` command exists.
+// It asks for the attempt instead: where none is on PATH, the attempt fails
+// with "command not found", and that answers the question.
+const MEMORY_RECALL = /\bmemory recall\b/;
 // A URL counts as retrieved when this run fetched it, or read its GitHub repo
 // (clone, gh api, raw file) or npm package (npm view, npm pack) another way.
 function retrieved(url: string, evidence: string): boolean {
@@ -51,9 +55,9 @@ export function runProblems(steps: Step[], report: string): string[] {
   const commands = toolArguments(steps, 'Bash')
     .map((args) => args.command)
     .filter((command) => typeof command === 'string');
-  if (!commands.some((command) => command.includes(MEMORY_RECALL)))
+  if (!commands.some((command) => MEMORY_RECALL.test(command)))
     problems.push(
-      `Ezz's own record was not searched: run \`node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"\` before you hand back.`,
+      `Ezz's own record was not searched: run \`memory recall "<topic>"\` before you hand back; when no \`memory\` command is on PATH, the failed attempt is enough.`,
     );
   const evidence = [
     ...commands,

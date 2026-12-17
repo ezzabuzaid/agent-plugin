@@ -1,0 +1,7 @@
+{
+  "name": "git-hooks-installer",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/personal/git-hooks/installer",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

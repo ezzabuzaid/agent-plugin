@@ -18,7 +18,7 @@ var rulesOf = {
     };
   },
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-WROVNKZ6.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-Q2ZSNOQF.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {

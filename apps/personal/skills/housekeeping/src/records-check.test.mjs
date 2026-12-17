@@ -6,7 +6,7 @@
 // session's commits writes the ledger line of each commit into ~/.claude/ledger/session.jsonl under HOME, in the shape
 // that README gives; the transcript (session.jsonl) gives only the session id. The project memory is a folder under
 // HOME, which the child gets as its input (an empty folder per test, so no user git config, hook or memory is read;
-// the ledger is installed there as its install.sh leaves it: HOME's git config holds the two hook keys and
+// the ledger is installed there as the personal plugin's git-hooks installer leaves it: HOME's git config holds the two hook keys and
 // ~/.claude/ledger/installed-at a time before the transcript's entries, unless the test is about a missing install);
 // the test writes the memory file there the way Claude Code does.
 // agent-backlog is the outer seam: a real one reads the user's own backlog, so each test puts a stand-in executable
@@ -55,7 +55,7 @@ function sandbox({ backlog = [], installed = true } = {}) {
   writeFileSync(join(bin, 'git'), `#!/bin/sh\nexec '${realGit}' "$@"\n`);
   chmodSync(join(bin, 'git'), 0o755);
   if (installed) {
-    // The keys install.sh registers; the tests' git runs without CLAUDE_CODE_SESSION_ID, so each hook ends at once.
+    // The keys the git-hooks installer registers; the tests' git runs without CLAUDE_CODE_SESSION_ID, so each hook ends at once.
     writeFileSync(
       join(home, '.gitconfig'),
       '[hook "session-ledger-commit"]\n\tevent = post-commit\n\tcommand = : ledger\n[hook "session-ledger-ref"]\n\tevent = reference-transaction\n\tcommand = : ledger\n',
@@ -817,7 +817,7 @@ test('with the ledger not installed, the unread commits are printed with the ins
 
   assert.match(
     r.stdout,
-    /^session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: sh \/\S+\/hooks\/session-ledger\/install\.sh\nStale mentions: 1\n$/,
+    /^session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)\nStale mentions: 1\n$/,
   );
   assert.equal(r.status, 1, r.stderr);
 });

@@ -15,11 +15,12 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 const LEDGER = realpathSync(new URL('./ledger.ts', import.meta.url));
-const INSTALL = new URL('./install.sh', import.meta.url).pathname;
+const HOOK = realpathSync(new URL('./hook.sh', import.meta.url));
 const SESSION = '0b6c3f1e-5d2a-4c8e-9f7a-1e2d3c4b5a69';
 
-// A machine as git sees it: a HOME of its own, a user-level config in which
-// install.sh registers the ledger as it does with Ezz's --global config, a
+// A machine as git sees it: a HOME of its own, a user-level config that
+// registers the ledger as the personal plugin's git-hooks installer does with
+// Ezz's --global config (with this folder's hook.sh), and its installed-at, a
 // TMPDIR of its own (so the fixture repos are not in the system temp folder
 // for the hook) given through a symlink, as macOS gives /var/folders for
 // /private/var/folders, and a `node` first on PATH that logs each start before it
@@ -42,8 +43,15 @@ function machine(root: string, session: string | undefined) {
   const config = join(root, 'gitconfig');
   writeFileSync(
     config,
-    '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n',
+    [
+      '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n',
+      `[hook "session-ledger-commit"]\n\tcommand = sh '${HOOK}' post-commit\n\tevent = post-commit\n`,
+      `[hook "session-ledger-ref"]\n\tcommand = sh '${HOOK}' reference-transaction\n\tevent = reference-transaction\n`,
+    ].join(''),
   );
+  const ledgerDir = join(home, '.claude', 'ledger');
+  mkdirSync(ledgerDir, { recursive: true });
+  writeFileSync(join(ledgerDir, 'installed-at'), '2026-11-26T00:00:00Z\n');
   // The runner's env minus every git variable and the runner's own session id.
   const env = {
     ...Object.fromEntries(
@@ -58,11 +66,6 @@ function machine(root: string, session: string | undefined) {
     GIT_CONFIG_NOSYSTEM: '1',
     ...(session === undefined ? {} : { CLAUDE_CODE_SESSION_ID: session }),
   };
-  // Run from outside the package, as Ezz runs it from any folder.
-  const install = () =>
-    spawnSync('sh', [INSTALL], { cwd: root, env, encoding: 'utf8' });
-  const installed = install();
-  assert.equal(installed.status, 0, installed.stderr);
   const run = (cwd: string, ...args: string[]) =>
     spawnSync('git', args, { cwd, env, encoding: 'utf8' });
   const git = (cwd: string, ...args: string[]) => {
@@ -70,7 +73,6 @@ function machine(root: string, session: string | undefined) {
     assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout.trim();
   };
-  const ledgerDir = join(home, '.claude', 'ledger');
   const ledger = () =>
     readFileSync(join(ledgerDir, `${session}.jsonl`), 'utf8')
       .trimEnd()
@@ -83,8 +85,6 @@ function machine(root: string, session: string | undefined) {
   return {
     home,
     tmp,
-    config,
-    install,
     run,
     git,
     ledgerDir,
@@ -351,42 +351,4 @@ test('a commit starts node once, for post-commit, and not for the transaction th
   commit(m.git, work, 'a', 'one');
 
   assert.deepEqual(m.nodeStarts(), [`${LEDGER} post-commit ${SESSION}`]);
-});
-
-test('install.sh replaces the old registration with its two hooks and writes installed-at with the install time', () => {
-  using dir = new TemporaryFiles().directorySync('session-ledger-');
-  const m = machine(dir.path, undefined);
-  // The registration of agent-plugin 8843eb2, as Ezz installed it on 2026-11-26.
-  for (const [key, value] of Object.entries({
-    'hook.session-ledger-commit.command': `[ -z "$CLAUDE_CODE_SESSION_ID" ] || exec node ${LEDGER} post-commit "$CLAUDE_CODE_SESSION_ID"`,
-    'hook.session-ledger-ref.command': `[ -z "$CLAUDE_CODE_SESSION_ID" ] || [ "$1" != committed ] || exec node ${LEDGER} reference-transaction "$CLAUDE_CODE_SESSION_ID"`,
-  })) {
-    assert.equal(
-      spawnSync('git', ['config', '--file', m.config, key, value]).status,
-      0,
-    );
-  }
-  const hook = join(realpathSync(new URL('.', import.meta.url)), 'hook.sh');
-
-  const result = m.install();
-
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    spawnSync(
-      'git',
-      ['config', '--file', m.config, '--get-regexp', '^hook\\.session-ledger'],
-      { encoding: 'utf8' },
-    ).stdout,
-    [
-      'hook.session-ledger-commit.event post-commit',
-      `hook.session-ledger-commit.command sh '${hook}' post-commit`,
-      'hook.session-ledger-ref.event reference-transaction',
-      `hook.session-ledger-ref.command sh '${hook}' reference-transaction`,
-      '',
-    ].join('\n'),
-  );
-  const marker = readFileSync(join(m.ledgerDir, 'installed-at'), 'utf8');
-  assert.match(marker, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
-  const at = Date.parse(marker.trimEnd());
-  assert.ok(at > Date.now() - 60_000 && at <= Date.now(), marker);
 });

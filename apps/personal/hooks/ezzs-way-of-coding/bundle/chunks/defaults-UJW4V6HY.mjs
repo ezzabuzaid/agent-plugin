@@ -29,7 +29,7 @@ var defaultsRules = [
       "- Build the full, long-term implementation, never a workaround or hidden tech debt.",
       "- No backward compatibility: break the API, migrate the data and force every host into the package's design; no aliases, shims, fallbacks or deprecated paths.",
       "- Decide a design from the leading tools' source and a measurement, never from preference.",
-      '- Before changing a design, learn why it is so: the memories of every project (`node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"`), the ADRs and the git history.',
+      '- Before changing a design, learn why it is so: the memories of every project (`memory recall "<topic>"`), the ADRs and the git history.',
       "- Take the newest stable release when you add or bump a dependency, not the smallest lane, and fix what it breaks; when a package misbehaves, move it to latest first.",
       "- Use a maintained dependency, the framework's own feature or a standard tool before writing our own; install size is no argument on the server.",
       "- Before building, list Ezz's own packages (zukhruf, deepagents, elt, sdk-it) and use them; report every gap you meet in them, with evidence, in the owning repo, and fix it there, never around it in the host.",

@@ -123,7 +123,7 @@ test('repo-owned rules preserve the migrated coding guidance', async () => {
   );
   assert.match(
     sessionContext,
-    /memories of every project \(`node ~\/\.claude\/skills\/memory-curator\/memory\/cli\.ts recall/,
+    /memories of every project \(`memory recall "<topic>"`\)/,
   );
   assert.match(
     sessionContext,

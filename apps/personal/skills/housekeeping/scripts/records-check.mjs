@@ -9362,7 +9362,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join as join4, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 var UsageError = class extends Error {
 };
 async function sessionChain(transcriptOption, { subagents }) {
@@ -9508,10 +9507,7 @@ function ledgerInstalledAt() {
   });
   return registered ? at : null;
 }
-var INSTALL = fileURLToPath(
-  new URL("../../../../../hooks/session-ledger/install.sh", import.meta.url)
-);
-var NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: sh ${INSTALL}`;
+var NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
 var iso = (ms) => Number.isNaN(ms) ? "at no known time" : new Date(ms).toISOString();
 var uncoveredLine = ({ id, started }, installedAt) => {
   const since = Number.isNaN(started) ? "" : ` --since=${iso(started)}`;

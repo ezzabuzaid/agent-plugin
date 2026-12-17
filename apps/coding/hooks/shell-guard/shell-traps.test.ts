@@ -1497,7 +1497,7 @@ void test.each(
 // #5874, 2026-12-07: agents read the close-out check through a filter in 227 of 227 runs, so a
 // duty line could be cut before they read it. Ezz chose that its stdout reaches the terminal
 // only: no pipe, no file, no capture.
-const CLOSE_CHECK = '~/.agents/skills/housekeeping/scripts/close-check.mjs';
+const CLOSE_CHECK = '/opt/plugin/skills/housekeeping/scripts/close-check.mjs';
 const CLOSE_CHECK_FILTERED =
   /close-check prints every duty: read it whole\. Run it without a pipe, redirect or capture; the default prints the open lines and a count per section, and --all lists every line\./;
 
@@ -1533,7 +1533,7 @@ void test.each(
     ],
     [
       'a quoted path after an earlier step',
-      `cd repo && node "$HOME/.agents/skills/housekeeping/scripts/close-check.mjs" | head`,
+      `cd repo && node "/opt/my plugin/skills/housekeeping/scripts/close-check.mjs" | head`,
     ],
     ['a brace group piped', `{ node ${CLOSE_CHECK}; } | head`],
     [

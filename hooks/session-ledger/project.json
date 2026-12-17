@@ -1,7 +1,0 @@
-{
-  "name": "session-ledger",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "hooks/session-ledger",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

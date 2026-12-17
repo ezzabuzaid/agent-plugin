@@ -61,10 +61,10 @@
 //                list is open; a repo with no scheduled workflow prints nothing.
 //                Coverage, from the ledger's own record (session.mjs sessionLedger): the ledger records every
 //                commit and push of a session that began after ~/.claude/ledger/installed-at (one ISO 8601 UTC line
-//                that its install.sh writes), while both hook keys stay registered (git config --global
+//                that the personal plugin's git-hooks installer writes), while both hook keys stay registered (git config --global
 //                hook.session-ledger-commit.command and hook.session-ledger-ref.command). Without the marker or
 //                either key, one open line says the ledger is not installed, the commits and pushes were not read,
-//                and the install command (`sh <agent-plugin>/hooks/session-ledger/install.sh`); there is no other
+//                and how to install it (a session with the personal plugin, whose SessionStart git-hooks installer registers it); there is no other
 //                source of them. Else each chain id whose transcript's first dated entry is older than installed-at
 //                (or that has none) is open: "<id> began <start>, before the session ledger was installed
 //                (<installed-at>): its commits and pushes before then were not read; list them with git log

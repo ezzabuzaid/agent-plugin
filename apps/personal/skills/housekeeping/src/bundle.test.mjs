@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { accessSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -60,18 +60,4 @@ test('close-check runs alone, with no node_modules above it, as the plugin insta
 
 test('records-check runs alone, with no node_modules above it, as the plugin installs it', () => {
   runsAlone('records-check');
-});
-
-// src/session.mjs builds the installer's path from its own URL; the bundle sits as deep as it.
-test('the bundle in the checkout names the session ledger installer that exists', () => {
-  using root = new TemporaryFiles().directorySync('housekeeping-bundle-');
-
-  const result = run(
-    new URL('../scripts/close-check.mjs', import.meta.url).pathname,
-    root.path,
-  );
-
-  const installer = /install it: sh (\S+)/.exec(result.stdout)?.[1];
-  assert.ok(installer, result.stdout + result.stderr);
-  accessSync(installer);
 });

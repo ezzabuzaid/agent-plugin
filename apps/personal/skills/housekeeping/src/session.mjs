@@ -5,7 +5,6 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import {
   ClaudeCodeAdapter,
@@ -345,7 +344,7 @@ export const firstLine = (error) =>
 // lines with `by: "push"` ({ repo, remote and branch of refs/remotes/<remote>/<branch>, sha: new, at: the line's time
 // in ms since the epoch, NaN when it has none }), each once per repo and sha (the last such line), in the order of each one's first line.
 // Coverage comes from the ledger's own record. The ledger records every commit and push of a session that began after
-// `~/.claude/ledger/installed-at` (one ISO 8601 UTC line, written by its install.sh), while both of its hooks stay
+// `~/.claude/ledger/installed-at` (one ISO 8601 UTC line, written by the personal plugin's git-hooks installer), while both of its hooks stay
 // registered. Without that line (or with one that is no time), or without either hook, nothing says what was recorded:
 // null. Else `uncovered` holds each found id of the chain that began before installed-at, or at no known time, as
 // { id, started }: its commits and pushes before installed-at were not read. An id whose transcript is not found is
@@ -417,7 +416,7 @@ function ledgerInstalledAt() {
   const at = Date.parse(marker.trim());
   if (Number.isNaN(at)) return null;
   // A predicting check: whether git runs the hooks can be learned only from a commit or a push the session makes, and
-  // a check must not make one. So this reads git's config: the two keys the ledger's install.sh registers.
+  // a check must not make one. So this reads git's config: the two keys the personal plugin's git-hooks installer registers.
   const registered = [
     'hook.session-ledger-commit.command',
     'hook.session-ledger-ref.command',
@@ -435,10 +434,7 @@ function ledgerInstalledAt() {
   return registered ? at : null;
 }
 
-const INSTALL = fileURLToPath(
-  new URL('../../../../../hooks/session-ledger/install.sh', import.meta.url),
-);
-export const NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: sh ${INSTALL}`;
+export const NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
 const iso = (ms) =>
   Number.isNaN(ms) ? 'at no known time' : new Date(ms).toISOString();
 // The line names the step it owes: with no ledger lines to list them, the agent lists those commits itself.

@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-const INSTALL = new URL('./install.sh', import.meta.url).pathname;
+const HOOK = realpathSync(new URL('./hook.sh', import.meta.url));
 const SESSION = 'a1b2c3d4-0000-4000-8000-000000000000';
 
-// A machine of its own: a HOME, a global git config the installer writes the hook
-// into, and a TMPDIR that is a link (as macOS's /var/folders is), so the fixture
-// repos below live outside it and the hook checks them.
+// A machine of its own: a HOME, a global git config that registers this folder's
+// hook.sh as the personal plugin's git-hooks installer registers its copy, and a
+// TMPDIR that is a link (as macOS's /var/folders is), so the fixture repos below
+// live outside it and the hook checks them.
 function machine(root: string, session: string | undefined) {
   const home = join(root, 'home');
   mkdirSync(home);
@@ -21,7 +22,10 @@ function machine(root: string, session: string | undefined) {
   const config = join(root, 'gitconfig');
   writeFileSync(
     config,
-    '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n',
+    [
+      '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n',
+      `[hook "push-guard"]\n\tcommand = sh '${HOOK}'\n\tevent = pre-push\n`,
+    ].join(''),
   );
   const env = {
     ...Object.fromEntries(
@@ -35,12 +39,6 @@ function machine(root: string, session: string | undefined) {
     GIT_CONFIG_NOSYSTEM: '1',
     ...(session === undefined ? {} : { CLAUDE_CODE_SESSION_ID: session }),
   };
-  const installed = spawnSync('sh', [INSTALL], {
-    cwd: root,
-    env,
-    encoding: 'utf8',
-  });
-  assert.equal(installed.status, 0, installed.stderr);
   const git = (cwd: string, ...args: string[]) =>
     spawnSync('git', args, { cwd, env, encoding: 'utf8' });
   return { git, tmp };

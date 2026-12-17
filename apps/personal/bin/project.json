@@ -1,0 +1,8 @@
+{
+  "name": "personal-bin",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/personal/bin",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["memory-curator"]
+}

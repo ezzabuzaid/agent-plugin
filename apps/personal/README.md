@@ -29,6 +29,18 @@ data folder outlives plugin versions, so a set installs once per lockfile, and a
 the sets unused for a week. `memory-curator` loads onnxruntime-node, sharp and
 `@zukhruf/sqlite-open` from it. It imports only Node built-ins and runs as source.
 
+## git hooks
+
+[`git-hooks/`](./git-hooks/) holds the user-level git hooks
+[`push-guard`](./git-hooks/push-guard/README.md) (a `pre-push` hook that keeps the work address
+off personal remotes and makes an agent push whole branches) and
+[`session-ledger`](./git-hooks/session-ledger/README.md) (records each commit and push of a
+session in `~/.claude/ledger/<session id>.jsonl`). At SessionStart,
+[`git-hooks/installer/install.ts`](./git-hooks/installer/README.md) copies them into
+`${CLAUDE_PLUGIN_DATA}/git-hooks/<content hash>` and points the global git config's `hook.*`
+entries at that copy, so git never runs a file from a plugin cache version that Claude Code may
+delete. Each is an Nx project: `push-guard`, `session-ledger` and `git-hooks-installer`.
+
 ## status-line mod
 
 [`mods/hooks/register.ts`](./mods/hooks/register.ts) draws the status line under the prompt,

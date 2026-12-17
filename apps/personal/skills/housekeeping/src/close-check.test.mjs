@@ -3,7 +3,7 @@
 // Seams. git is real: each test makes a throwaway repo with a bare remote and really commits and pushes there. The
 // session ledger is a record that git's hooks (agent-plugin hooks/session-ledger) write and the script only reads, so
 // each test writes the ledger lines of its commits and pushes into ~/.claude/ledger/<id>.jsonl under its HOME, in
-// the shape that README gives; the sandbox installs the ledger in its HOME as install.sh does (the two hook keys in
+// the shape that README gives; the sandbox installs the ledger in its HOME as the personal plugin's git-hooks installer does (the two hook keys in
 // its git config, ~/.claude/ledger/installed-at a time before the transcript's entries), unless the test is about a
 // missing install. The record reviewer's reviews are files the script only reads, so a test writes each review into
 // ~/.claude/housekeeping/reviews/<sha>.md in the shape references/record-reviewer.md gives. The run log goes to the
@@ -534,9 +534,9 @@ test('a push whose output went to a log file is listed with its head and CI, fro
   assert.equal(section(r.stdout, 'Unpushed'), '  none');
 });
 
-// The ledger is not installed: install.sh has not run since e488eed (no installed-at), or a hook key was removed.
+// The ledger is not installed: the git-hooks installer has not run (no installed-at), or a hook key was removed.
 const NOT_INSTALLED =
-  /^ {2}OPEN session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: sh \/\S+\/hooks\/session-ledger\/install\.sh$/;
+  /^ {2}OPEN session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)$/;
 
 // R20 (#7514): a nightly run broke on the session's change; its run is on a later head than any pushed sha.
 test("a scheduled workflow's runs on the pushed branch since the first push are read: a failed run is open with its head, a workflow with no run yet is to mark", () => {

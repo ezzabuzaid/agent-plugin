@@ -50,10 +50,10 @@ Each step ends on the condition in its last sentence. Do not start the next step
    started=$(date -u +%Y-%m-%dT%H:%M:%SZ); work=<state>/work/<project>/${started//:/-}; mkdir -p "$work"
    update-docs evidence <project> [--since <lastRun>] > "$work/evidence.jsonl"
    ```
-   Get the root from `npx nx show project <project> --json` (`root`) and the npm name from `<root>/package.json`. When `~/.claude/skills/memory-curator/memory/cli.ts` exists, search the memories with that CLI, the only sanctioned reader of that corpus; otherwise write an empty `memories.txt` and `[]` to `recall.json`:
+   Get the root from `npx nx show project <project> --json` (`root`) and the npm name from `<root>/package.json`. If a `memory` command is on PATH, run `memory search` and `memory recall`, the only sanctioned reader of that corpus; otherwise write an empty `memories.txt` and `[]` to `recall.json`:
    ```sh
-   node ~/.claude/skills/memory-curator/memory/cli.ts search '<npm name>|<root>' --print > "$work/memories.txt"
-   node ~/.claude/skills/memory-curator/memory/cli.ts recall "<npm name> usage" --json > "$work/recall.json"
+   memory search '<npm name>|<root>' --print > "$work/memories.txt"
+   memory recall "<npm name> usage" --json > "$work/recall.json"
    ```
    Write `run.json`, and save `show <project>` as `ledger.json`. Done when the five files exist; an empty bundle is a valid result.
 2. **Gaps.** One `coding:docs-analyst` call, `effort: "medium"`, with the brief in REFERENCE.md § Analyst brief. Save its JSON to `candidates.json`. Done when each candidate has an id, kind, target, evidence refs, `unattended` and `needs`.

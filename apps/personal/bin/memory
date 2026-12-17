@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// `memory`: the memory-curator CLI as a command. Claude Code appends an enabled
+// plugin's bin/ to the Bash tool's PATH, but a program run through Bash gets no
+// CLAUDE_PLUGIN_DATA ("Where each variable resolves",
+// https://code.claude.com/docs/en/plugins-reference), and the bundle needs it to
+// find its native packages. So this sets it from the plugin's own path, as Claude
+// Code lays out its plugins root (`~/.claude/plugins`, the one under
+// CLAUDE_CONFIG_DIR, or CLAUDE_CODE_PLUGIN_CACHE_DIR):
+// `cache/<marketplace>/<plugin>/<version>/` holds the plugin and `data/<id>/` its
+// data, where <id> is `<plugin>@<marketplace>` with every character other than a
+// letter, digit, `_` or `-` replaced by `-`
+// (https://code.claude.com/docs/en/plugins/loading.md#find-plugins-on-disk,
+// https://code.claude.com/docs/en/plugins/components.md#path-variables-and-persistent-data).
+// Run from a checkout, it leaves CLAUDE_PLUGIN_DATA unset, and the bundle resolves
+// its packages from the node_modules beside the skill.
+import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// Node runs a program from its real path, so a link to this file finds the plugin.
+const plugin = dirname(dirname(import.meta.filename));
+const entry = dirname(plugin);
+const marketplace = dirname(entry);
+const cache = dirname(marketplace);
+if (!process.env.CLAUDE_PLUGIN_DATA && basename(cache) === 'cache') {
+  const id = `${basename(entry)}@${basename(marketplace)}`.replaceAll(
+    /[^A-Za-z0-9_-]/g,
+    '-',
+  );
+  process.env.CLAUDE_PLUGIN_DATA = join(dirname(cache), 'data', id);
+}
+
+await import(
+  pathToFileURL(join(plugin, 'skills/memory-curator/dist/cli.mjs')).href
+);

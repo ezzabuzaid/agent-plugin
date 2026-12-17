@@ -79,10 +79,7 @@ const brief = {
   type: 'user',
   message: { role: 'user', content: 'Research whether X ships Y.' },
 };
-const recall = bash(
-  'toolu_recall',
-  'node ~/.claude/skills/memory-curator/memory/cli.ts recall "X Y"',
-);
+const recall = bash('toolu_recall', 'memory recall "X Y"');
 
 async function handback(
   folder: string,
@@ -206,6 +203,36 @@ test('a researcher hand-back with a complete report and a recall goes through', 
   assert.notEqual(decision(output), 'deny');
 });
 
+test('where no memory command is on PATH, a researcher hand-back after the failed recall goes through', async () => {
+  await using folder = await new TemporaryFiles().directory('researcher-');
+  const cited = join(folder.path, 'x.ts');
+  await writeFile(cited, 'export const y = 1;\n');
+  const report = join(folder.path, 'report.md');
+  await writeFile(report, goodReport(`${cited}:1`));
+  const notFound = {
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: 'toolu_recall',
+          is_error: true,
+          content: 'Exit code 127\n/bin/bash: line 1: memory: command not found',
+        },
+      ],
+    },
+  };
+
+  const output = await handback(
+    folder.path,
+    [recall, notFound],
+    `Done. Report: ${report}`,
+  );
+
+  assert.notEqual(decision(output), 'deny', reason(output));
+});
+
 test('a researcher hand-back is refused once for each missing piece of evidence', async (t) => {
   await test.each(
     [
@@ -213,7 +240,7 @@ test('a researcher hand-back is refused once for each missing piece of evidence'
         'no memory recall',
         [bash('toolu_log', 'git log --oneline -5')],
         (r: string) => r,
-        /own record was not searched/,
+        /own record was not searched: run `memory recall "<topic>"`/,
       ],
       [
         'a URL it never fetched',

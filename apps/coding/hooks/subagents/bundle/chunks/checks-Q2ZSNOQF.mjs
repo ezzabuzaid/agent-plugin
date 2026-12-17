@@ -18,7 +18,7 @@ import "./chunk-KTVEKAIS.mjs";
 // src/researcher/checks.ts
 import { resolve } from "node:path";
 var AGENT = "coding:researcher";
-var MEMORY_RECALL = "memory-curator/memory/cli.ts recall";
+var MEMORY_RECALL = /\bmemory recall\b/;
 function retrieved(url, evidence) {
   const bare = url.replace(/[#?].*$/, "").replace(/\/+$/, "").toLowerCase();
   if (evidence.includes(bare)) return true;
@@ -38,9 +38,9 @@ function retrieved(url, evidence) {
 function runProblems(steps, report) {
   const problems = [];
   const commands = toolArguments(steps, "Bash").map((args) => args.command).filter((command) => typeof command === "string");
-  if (!commands.some((command) => command.includes(MEMORY_RECALL)))
+  if (!commands.some((command) => MEMORY_RECALL.test(command)))
     problems.push(
-      `Ezz's own record was not searched: run \`node ~/.claude/skills/memory-curator/memory/cli.ts recall "<topic>"\` before you hand back.`
+      `Ezz's own record was not searched: run \`memory recall "<topic>"\` before you hand back; when no \`memory\` command is on PATH, the failed attempt is enough.`
     );
   const evidence = [
     ...commands,

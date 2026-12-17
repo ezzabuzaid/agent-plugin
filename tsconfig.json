@@ -19,10 +19,10 @@
       "path": "./tools/models"
     },
     {
-      "path": "./hooks/session-ledger"
+      "path": "./apps/personal/git-hooks/session-ledger"
     },
     {
-      "path": "./hooks/push-guard"
+      "path": "./apps/personal/git-hooks/push-guard"
     },
     {
       "path": "./apps/coding/hooks/upstream-notice"
@@ -80,6 +80,12 @@
     },
     {
       "path": "./apps/personal/hooks/native-deps"
+    },
+    {
+      "path": "./apps/personal/git-hooks/installer"
+    },
+    {
+      "path": "./apps/personal/bin"
     }
   ]
 }

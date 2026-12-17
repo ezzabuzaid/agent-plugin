@@ -1,5 +1,5 @@
 {
-  "description": "Ezz's coding reminders and guards: hooks/ezzs-way-of-coding/bundle/hook.mjs runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop. hooks/native-deps/install.ts runs at SessionStart: when the native packages that the skill bundles leave out (native/package-lock.json) are not yet in ${CLAUDE_PLUGIN_DATA}/native/<lockfile hash>, it starts their install there in a detached process and returns at once.",
+  "description": "Ezz's coding reminders and guards: hooks/ezzs-way-of-coding/bundle/hook.mjs runs at Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop. hooks/native-deps/install.ts runs at SessionStart: when the native packages that the skill bundles leave out (native/package-lock.json) are not yet in ${CLAUDE_PLUGIN_DATA}/native/<lockfile hash>, it starts their install there in a detached process and returns at once. git-hooks/installer/install.ts runs at SessionStart: it copies the git hooks push-guard and session-ledger into ${CLAUDE_PLUGIN_DATA}/git-hooks/<content hash> and points the global git config's hook.push-guard, hook.session-ledger-commit and hook.session-ledger-ref at that copy.",
   "hooks": {
     "Setup": [
       {
@@ -31,6 +31,12 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/native-deps/install.ts\" start \"${CLAUDE_PLUGIN_DATA}\"",
             "timeout": 10,
             "statusMessage": "Checking the native packages"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/git-hooks/installer/install.ts\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 10,
+            "statusMessage": "Checking the git hooks"
           }
         ]
       }
