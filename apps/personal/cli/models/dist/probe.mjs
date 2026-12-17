@@ -1,9 +1,5 @@
-var __create = Object.create;
 var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __esm = (fn, res, err) => function __init() {
   if (err) throw err[0];
   try {
@@ -12,33 +8,10 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
-var __commonJS = (cb, mod) => function __require() {
-  try {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-  } catch (e) {
-    throw mod = 0, e;
-  }
-};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 };
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
 
 // ../../../../node_modules/@huggingface/gguf/dist/FileBlob-IQ6VMEFQ.mjs
 var FileBlob_IQ6VMEFQ_exports = {};
@@ -135,547 +108,10 @@ var init_FileBlob_IQ6VMEFQ = __esm({
   }
 });
 
-// ../../../../node_modules/whatwg-fetch/dist/fetch.umd.js
-var require_fetch_umd = __commonJS({
-  "../../../../node_modules/whatwg-fetch/dist/fetch.umd.js"(exports, module) {
-    (function(global3, factory) {
-      typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global3.WHATWGFetch = {});
-    })(exports, (function(exports2) {
-      "use strict";
-      var g = typeof globalThis !== "undefined" && globalThis || typeof self !== "undefined" && self || // eslint-disable-next-line no-undef
-      typeof global !== "undefined" && global || {};
-      var support = {
-        searchParams: "URLSearchParams" in g,
-        iterable: "Symbol" in g && "iterator" in Symbol,
-        blob: "FileReader" in g && "Blob" in g && (function() {
-          try {
-            new Blob();
-            return true;
-          } catch (e) {
-            return false;
-          }
-        })(),
-        formData: "FormData" in g,
-        arrayBuffer: "ArrayBuffer" in g
-      };
-      function isDataView(obj) {
-        return obj && DataView.prototype.isPrototypeOf(obj);
-      }
-      if (support.arrayBuffer) {
-        var viewClasses = [
-          "[object Int8Array]",
-          "[object Uint8Array]",
-          "[object Uint8ClampedArray]",
-          "[object Int16Array]",
-          "[object Uint16Array]",
-          "[object Int32Array]",
-          "[object Uint32Array]",
-          "[object Float32Array]",
-          "[object Float64Array]"
-        ];
-        var isArrayBufferView = ArrayBuffer.isView || function(obj) {
-          return obj && viewClasses.indexOf(Object.prototype.toString.call(obj)) > -1;
-        };
-      }
-      function normalizeName(name) {
-        if (typeof name !== "string") {
-          name = String(name);
-        }
-        if (/[^a-z0-9\-#$%&'*+.^_`|~!]/i.test(name) || name === "") {
-          throw new TypeError('Invalid character in header field name: "' + name + '"');
-        }
-        return name.toLowerCase();
-      }
-      function normalizeValue(value) {
-        if (typeof value !== "string") {
-          value = String(value);
-        }
-        return value;
-      }
-      function iteratorFor(items) {
-        var iterator = {
-          next: function() {
-            var value = items.shift();
-            return { done: value === void 0, value };
-          }
-        };
-        if (support.iterable) {
-          iterator[Symbol.iterator] = function() {
-            return iterator;
-          };
-        }
-        return iterator;
-      }
-      function Headers2(headers) {
-        this.map = {};
-        if (headers instanceof Headers2) {
-          headers.forEach(function(value, name) {
-            this.append(name, value);
-          }, this);
-        } else if (Array.isArray(headers)) {
-          headers.forEach(function(header) {
-            if (header.length != 2) {
-              throw new TypeError("Headers constructor: expected name/value pair to be length 2, found" + header.length);
-            }
-            this.append(header[0], header[1]);
-          }, this);
-        } else if (headers) {
-          Object.getOwnPropertyNames(headers).forEach(function(name) {
-            this.append(name, headers[name]);
-          }, this);
-        }
-      }
-      Headers2.prototype.append = function(name, value) {
-        name = normalizeName(name);
-        value = normalizeValue(value);
-        var oldValue = this.map[name];
-        this.map[name] = oldValue ? oldValue + ", " + value : value;
-      };
-      Headers2.prototype["delete"] = function(name) {
-        delete this.map[normalizeName(name)];
-      };
-      Headers2.prototype.get = function(name) {
-        name = normalizeName(name);
-        return this.has(name) ? this.map[name] : null;
-      };
-      Headers2.prototype.has = function(name) {
-        return this.map.hasOwnProperty(normalizeName(name));
-      };
-      Headers2.prototype.set = function(name, value) {
-        this.map[normalizeName(name)] = normalizeValue(value);
-      };
-      Headers2.prototype.forEach = function(callback, thisArg) {
-        for (var name in this.map) {
-          if (this.map.hasOwnProperty(name)) {
-            callback.call(thisArg, this.map[name], name, this);
-          }
-        }
-      };
-      Headers2.prototype.keys = function() {
-        var items = [];
-        this.forEach(function(value, name) {
-          items.push(name);
-        });
-        return iteratorFor(items);
-      };
-      Headers2.prototype.values = function() {
-        var items = [];
-        this.forEach(function(value) {
-          items.push(value);
-        });
-        return iteratorFor(items);
-      };
-      Headers2.prototype.entries = function() {
-        var items = [];
-        this.forEach(function(value, name) {
-          items.push([name, value]);
-        });
-        return iteratorFor(items);
-      };
-      if (support.iterable) {
-        Headers2.prototype[Symbol.iterator] = Headers2.prototype.entries;
-      }
-      function consumed(body) {
-        if (body._noBody) return;
-        if (body.bodyUsed) {
-          return Promise.reject(new TypeError("Already read"));
-        }
-        body.bodyUsed = true;
-      }
-      function fileReaderReady(reader) {
-        return new Promise(function(resolve4, reject) {
-          reader.onload = function() {
-            resolve4(reader.result);
-          };
-          reader.onerror = function() {
-            reject(reader.error);
-          };
-        });
-      }
-      function readBlobAsArrayBuffer(blob) {
-        var reader = new FileReader();
-        var promise2 = fileReaderReady(reader);
-        reader.readAsArrayBuffer(blob);
-        return promise2;
-      }
-      function readBlobAsText(blob) {
-        var reader = new FileReader();
-        var promise2 = fileReaderReady(reader);
-        var match = /charset=([A-Za-z0-9_-]+)/.exec(blob.type);
-        var encoding = match ? match[1] : "utf-8";
-        reader.readAsText(blob, encoding);
-        return promise2;
-      }
-      function readArrayBufferAsText(buf) {
-        var view = new Uint8Array(buf);
-        var chars = new Array(view.length);
-        for (var i2 = 0; i2 < view.length; i2++) {
-          chars[i2] = String.fromCharCode(view[i2]);
-        }
-        return chars.join("");
-      }
-      function bufferClone(buf) {
-        if (buf.slice) {
-          return buf.slice(0);
-        } else {
-          var view = new Uint8Array(buf.byteLength);
-          view.set(new Uint8Array(buf));
-          return view.buffer;
-        }
-      }
-      function Body() {
-        this.bodyUsed = false;
-        this._initBody = function(body) {
-          this.bodyUsed = this.bodyUsed;
-          this._bodyInit = body;
-          if (!body) {
-            this._noBody = true;
-            this._bodyText = "";
-          } else if (typeof body === "string") {
-            this._bodyText = body;
-          } else if (support.blob && Blob.prototype.isPrototypeOf(body)) {
-            this._bodyBlob = body;
-          } else if (support.formData && FormData.prototype.isPrototypeOf(body)) {
-            this._bodyFormData = body;
-          } else if (support.searchParams && URLSearchParams.prototype.isPrototypeOf(body)) {
-            this._bodyText = body.toString();
-          } else if (support.arrayBuffer && support.blob && isDataView(body)) {
-            this._bodyArrayBuffer = bufferClone(body.buffer);
-            this._bodyInit = new Blob([this._bodyArrayBuffer]);
-          } else if (support.arrayBuffer && (ArrayBuffer.prototype.isPrototypeOf(body) || isArrayBufferView(body))) {
-            this._bodyArrayBuffer = bufferClone(body);
-          } else {
-            this._bodyText = body = Object.prototype.toString.call(body);
-          }
-          if (!this.headers.get("content-type")) {
-            if (typeof body === "string") {
-              this.headers.set("content-type", "text/plain;charset=UTF-8");
-            } else if (this._bodyBlob && this._bodyBlob.type) {
-              this.headers.set("content-type", this._bodyBlob.type);
-            } else if (support.searchParams && URLSearchParams.prototype.isPrototypeOf(body)) {
-              this.headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-            }
-          }
-        };
-        if (support.blob) {
-          this.blob = function() {
-            var rejected = consumed(this);
-            if (rejected) {
-              return rejected;
-            }
-            if (this._bodyBlob) {
-              return Promise.resolve(this._bodyBlob);
-            } else if (this._bodyArrayBuffer) {
-              return Promise.resolve(new Blob([this._bodyArrayBuffer]));
-            } else if (this._bodyFormData) {
-              throw new Error("could not read FormData body as blob");
-            } else {
-              return Promise.resolve(new Blob([this._bodyText]));
-            }
-          };
-        }
-        this.arrayBuffer = function() {
-          if (this._bodyArrayBuffer) {
-            var isConsumed = consumed(this);
-            if (isConsumed) {
-              return isConsumed;
-            } else if (ArrayBuffer.isView(this._bodyArrayBuffer)) {
-              return Promise.resolve(
-                this._bodyArrayBuffer.buffer.slice(
-                  this._bodyArrayBuffer.byteOffset,
-                  this._bodyArrayBuffer.byteOffset + this._bodyArrayBuffer.byteLength
-                )
-              );
-            } else {
-              return Promise.resolve(this._bodyArrayBuffer);
-            }
-          } else if (support.blob) {
-            return this.blob().then(readBlobAsArrayBuffer);
-          } else {
-            throw new Error("could not read as ArrayBuffer");
-          }
-        };
-        this.text = function() {
-          var rejected = consumed(this);
-          if (rejected) {
-            return rejected;
-          }
-          if (this._bodyBlob) {
-            return readBlobAsText(this._bodyBlob);
-          } else if (this._bodyArrayBuffer) {
-            return Promise.resolve(readArrayBufferAsText(this._bodyArrayBuffer));
-          } else if (this._bodyFormData) {
-            throw new Error("could not read FormData body as text");
-          } else {
-            return Promise.resolve(this._bodyText);
-          }
-        };
-        if (support.formData) {
-          this.formData = function() {
-            return this.text().then(decode3);
-          };
-        }
-        this.json = function() {
-          return this.text().then(JSON.parse);
-        };
-        return this;
-      }
-      var methods = ["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "TRACE"];
-      function normalizeMethod(method) {
-        var upcased = method.toUpperCase();
-        return methods.indexOf(upcased) > -1 ? upcased : method;
-      }
-      function Request(input2, options) {
-        if (!(this instanceof Request)) {
-          throw new TypeError('Please use the "new" operator, this DOM object constructor cannot be called as a function.');
-        }
-        options = options || {};
-        var body = options.body;
-        if (input2 instanceof Request) {
-          if (input2.bodyUsed) {
-            throw new TypeError("Already read");
-          }
-          this.url = input2.url;
-          this.credentials = input2.credentials;
-          if (!options.headers) {
-            this.headers = new Headers2(input2.headers);
-          }
-          this.method = input2.method;
-          this.mode = input2.mode;
-          this.signal = input2.signal;
-          if (!body && input2._bodyInit != null) {
-            body = input2._bodyInit;
-            input2.bodyUsed = true;
-          }
-        } else {
-          this.url = String(input2);
-        }
-        this.credentials = options.credentials || this.credentials || "same-origin";
-        if (options.headers || !this.headers) {
-          this.headers = new Headers2(options.headers);
-        }
-        this.method = normalizeMethod(options.method || this.method || "GET");
-        this.mode = options.mode || this.mode || null;
-        this.signal = options.signal || this.signal || (function() {
-          if ("AbortController" in g) {
-            var ctrl = new AbortController();
-            return ctrl.signal;
-          }
-        })();
-        this.referrer = null;
-        if ((this.method === "GET" || this.method === "HEAD") && body) {
-          throw new TypeError("Body not allowed for GET or HEAD requests");
-        }
-        this._initBody(body);
-        if (this.method === "GET" || this.method === "HEAD") {
-          if (options.cache === "no-store" || options.cache === "no-cache") {
-            var reParamSearch = /([?&])_=[^&]*/;
-            if (reParamSearch.test(this.url)) {
-              this.url = this.url.replace(reParamSearch, "$1_=" + (/* @__PURE__ */ new Date()).getTime());
-            } else {
-              var reQueryString = /\?/;
-              this.url += (reQueryString.test(this.url) ? "&" : "?") + "_=" + (/* @__PURE__ */ new Date()).getTime();
-            }
-          }
-        }
-      }
-      Request.prototype.clone = function() {
-        return new Request(this, { body: this._bodyInit });
-      };
-      function decode3(body) {
-        var form = new FormData();
-        body.trim().split("&").forEach(function(bytes) {
-          if (bytes) {
-            var split = bytes.split("=");
-            var name = split.shift().replace(/\+/g, " ");
-            var value = split.join("=").replace(/\+/g, " ");
-            form.append(decodeURIComponent(name), decodeURIComponent(value));
-          }
-        });
-        return form;
-      }
-      function parseHeaders(rawHeaders) {
-        var headers = new Headers2();
-        var preProcessedHeaders = rawHeaders.replace(/\r?\n[\t ]+/g, " ");
-        preProcessedHeaders.split("\r").map(function(header) {
-          return header.indexOf("\n") === 0 ? header.substr(1, header.length) : header;
-        }).forEach(function(line) {
-          var parts2 = line.split(":");
-          var key = parts2.shift().trim();
-          if (key) {
-            var value = parts2.join(":").trim();
-            try {
-              headers.append(key, value);
-            } catch (error62) {
-              console.warn("Response " + error62.message);
-            }
-          }
-        });
-        return headers;
-      }
-      Body.call(Request.prototype);
-      function Response(bodyInit, options) {
-        if (!(this instanceof Response)) {
-          throw new TypeError('Please use the "new" operator, this DOM object constructor cannot be called as a function.');
-        }
-        if (!options) {
-          options = {};
-        }
-        this.type = "default";
-        this.status = options.status === void 0 ? 200 : options.status;
-        if (this.status < 200 || this.status > 599) {
-          throw new RangeError("Failed to construct 'Response': The status provided (0) is outside the range [200, 599].");
-        }
-        this.ok = this.status >= 200 && this.status < 300;
-        this.statusText = options.statusText === void 0 ? "" : "" + options.statusText;
-        this.headers = new Headers2(options.headers);
-        this.url = options.url || "";
-        this._initBody(bodyInit);
-      }
-      Body.call(Response.prototype);
-      Response.prototype.clone = function() {
-        return new Response(this._bodyInit, {
-          status: this.status,
-          statusText: this.statusText,
-          headers: new Headers2(this.headers),
-          url: this.url
-        });
-      };
-      Response.error = function() {
-        var response = new Response(null, { status: 200, statusText: "" });
-        response.ok = false;
-        response.status = 0;
-        response.type = "error";
-        return response;
-      };
-      var redirectStatuses = [301, 302, 303, 307, 308];
-      Response.redirect = function(url2, status) {
-        if (redirectStatuses.indexOf(status) === -1) {
-          throw new RangeError("Invalid status code");
-        }
-        return new Response(null, { status, headers: { location: url2 } });
-      };
-      exports2.DOMException = g.DOMException;
-      try {
-        new exports2.DOMException();
-      } catch (err) {
-        exports2.DOMException = function(message, name) {
-          this.message = message;
-          this.name = name;
-          var error62 = Error(message);
-          this.stack = error62.stack;
-        };
-        exports2.DOMException.prototype = Object.create(Error.prototype);
-        exports2.DOMException.prototype.constructor = exports2.DOMException;
-      }
-      function fetch2(input2, init) {
-        return new Promise(function(resolve4, reject) {
-          var request = new Request(input2, init);
-          if (request.signal && request.signal.aborted) {
-            return reject(new exports2.DOMException("Aborted", "AbortError"));
-          }
-          var xhr = new XMLHttpRequest();
-          function abortXhr() {
-            xhr.abort();
-          }
-          xhr.onload = function() {
-            var options = {
-              statusText: xhr.statusText,
-              headers: parseHeaders(xhr.getAllResponseHeaders() || "")
-            };
-            if (request.url.indexOf("file://") === 0 && (xhr.status < 200 || xhr.status > 599)) {
-              options.status = 200;
-            } else {
-              options.status = xhr.status;
-            }
-            options.url = "responseURL" in xhr ? xhr.responseURL : options.headers.get("X-Request-URL");
-            var body = "response" in xhr ? xhr.response : xhr.responseText;
-            setTimeout(function() {
-              resolve4(new Response(body, options));
-            }, 0);
-          };
-          xhr.onerror = function() {
-            setTimeout(function() {
-              reject(new TypeError("Network request failed"));
-            }, 0);
-          };
-          xhr.ontimeout = function() {
-            setTimeout(function() {
-              reject(new TypeError("Network request timed out"));
-            }, 0);
-          };
-          xhr.onabort = function() {
-            setTimeout(function() {
-              reject(new exports2.DOMException("Aborted", "AbortError"));
-            }, 0);
-          };
-          function fixUrl(url2) {
-            try {
-              return url2 === "" && g.location.href ? g.location.href : url2;
-            } catch (e) {
-              return url2;
-            }
-          }
-          xhr.open(request.method, fixUrl(request.url), true);
-          if (request.credentials === "include") {
-            xhr.withCredentials = true;
-          } else if (request.credentials === "omit") {
-            xhr.withCredentials = false;
-          }
-          if ("responseType" in xhr) {
-            if (support.blob) {
-              xhr.responseType = "blob";
-            } else if (support.arrayBuffer) {
-              xhr.responseType = "arraybuffer";
-            }
-          }
-          if (init && typeof init.headers === "object" && !(init.headers instanceof Headers2 || g.Headers && init.headers instanceof g.Headers)) {
-            var names = [];
-            Object.getOwnPropertyNames(init.headers).forEach(function(name) {
-              names.push(normalizeName(name));
-              xhr.setRequestHeader(name, normalizeValue(init.headers[name]));
-            });
-            request.headers.forEach(function(value, name) {
-              if (names.indexOf(name) === -1) {
-                xhr.setRequestHeader(name, value);
-              }
-            });
-          } else {
-            request.headers.forEach(function(value, name) {
-              xhr.setRequestHeader(name, value);
-            });
-          }
-          if (request.signal) {
-            request.signal.addEventListener("abort", abortXhr);
-            xhr.onreadystatechange = function() {
-              if (xhr.readyState === 4) {
-                request.signal.removeEventListener("abort", abortXhr);
-              }
-            };
-          }
-          xhr.send(typeof request._bodyInit === "undefined" ? null : request._bodyInit);
-        });
-      }
-      fetch2.polyfill = true;
-      if (!g.fetch) {
-        g.fetch = fetch2;
-        g.Headers = Headers2;
-        g.Request = Request;
-        g.Response = Response;
-      }
-      exports2.Headers = Headers2;
-      exports2.Request = Request;
-      exports2.Response = Response;
-      exports2.fetch = fetch2;
-      Object.defineProperty(exports2, "__esModule", { value: true });
-    }));
-  }
-});
-
 // src/host.ts
 import { fstatSync } from "node:fs";
 import { homedir, hostname as hostname3 } from "node:os";
-import { join as join9, resolve as resolve3 } from "node:path";
+import { join as join9, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/model-inventory.js
@@ -775,11 +211,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise2, signal) {
   if (!signal)
     return promise2;
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve3, reject) => {
     const listening = addAbortListener(signal, () => reject(signal.reason));
     promise2.then((value) => {
       listening[Symbol.dispose]();
-      resolve4(value);
+      resolve3(value);
     }, (error62) => {
       listening[Symbol.dispose]();
       reject(error62);
@@ -800,8 +236,8 @@ async function delay(ms, options) {
   await wait(left, options);
 }
 function wait(ms, { clock, signal, ref }) {
-  const { promise: promise2, resolve: resolve4 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve4, ms);
+  const { promise: promise2, resolve: resolve3 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve3, ms);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -981,11 +417,11 @@ var ErrGroup = class _ErrGroup {
   static async map(items, options, fn) {
     const results = [];
     await _ErrGroup.run(options, async (group) => {
-      let index2 = 0;
+      let index = 0;
       let reserved = await group.#reserve();
       try {
         for await (const item of items) {
-          const at = index2++;
+          const at = index++;
           group.#start(async () => {
             results[at] = await fn(item, group.#signal);
           }, reserved.move());
@@ -1161,7 +597,7 @@ var lib = new URL("../lib/", import.meta.url);
 // ../../../../node_modules/@zukhruf/model-discovery/dist/formats.js
 function holds(head2, offset, expected) {
   const bytes = typeof expected === "string" ? Array.from(expected, (character) => character.charCodeAt(0)) : expected;
-  return head2.length >= offset + bytes.length && bytes.every((byte, index2) => head2[offset + index2] === byte);
+  return head2.length >= offset + bytes.length && bytes.every((byte, index) => head2[offset + index] === byte);
 }
 function named(name, suffixes) {
   return !name.startsWith("._") && suffixes.some((suffix) => name.endsWith(suffix));
@@ -7380,12 +6816,12 @@ for res in output:
   }
   if (model.tags.includes("document-parse")) {
     const rawVersion = model.id.replace("PaddlePaddle/PaddleOCR-VL-", "v");
-    const version3 = rawVersion === "PaddlePaddle/PaddleOCR-VL" ? "v1" : rawVersion;
+    const version2 = rawVersion === "PaddlePaddle/PaddleOCR-VL" ? "v1" : rawVersion;
     return [
       `# See https://www.paddleocr.ai/latest/version3.x/pipeline_usage/PaddleOCR-VL.html to installation
 
 from paddleocr import PaddleOCRVL
-pipeline = PaddleOCRVL(pipeline_version="${version3}")
+pipeline = PaddleOCRVL(pipeline_version="${version2}")
 output = pipeline.predict("path/to/document_image.png")
 for res in output:
 	res.print()
@@ -11065,7 +10501,7 @@ var MAX_ARRAY_RECURSION_DEPTH = 4;
 var MAX_CHUNK_FETCHES_PER_VALUE = 30;
 var GGML_PAD = (x, n2) => x + n2 - 1 & ~(n2 - 1);
 var GGUF_MAGIC_NUMBER = new Uint8Array([71, 71, 85, 70]);
-var isVersion = (version3) => version3 === 1 || version3 === 2 || version3 === 3;
+var isVersion = (version2) => version2 === 1 || version2 === 2 || version2 === 3;
 function isGGUFValueType(n2) {
   return typeof GGUFValueType[n2] === "string";
 }
@@ -11172,8 +10608,8 @@ function computeParameterCount(tensorInfos, fileSize) {
   }
   return parameterCount;
 }
-function readVersionedSize(view, byteOffset, version3, littleEndian) {
-  switch (version3) {
+function readVersionedSize(view, byteOffset, version2, littleEndian) {
+  switch (version2) {
     case 1: {
       const n2 = view.getUint32(byteOffset, littleEndian);
       return { value: BigInt(n2), length: 4 };
@@ -11184,8 +10620,8 @@ function readVersionedSize(view, byteOffset, version3, littleEndian) {
     }
   }
 }
-function readString(view, offset, version3, littleEndian) {
-  const length = readVersionedSize(view, offset, version3, littleEndian);
+function readString(view, offset, version2, littleEndian) {
+  const length = readVersionedSize(view, offset, version2, littleEndian);
   if (length.value > MAX_STRING_LENGTH) {
     throw new Error(`String length ${length.value} exceeds maximum allowed (${MAX_STRING_LENGTH})`);
   }
@@ -11193,7 +10629,7 @@ function readString(view, offset, version3, littleEndian) {
   const value = new TextDecoder().decode(view.buffer.slice(offset + off, offset + off + Number(length.value)));
   return { value, length: off + Number(length.value) };
 }
-function readMetadataValue(view, type, offset, version3, littleEndian, depth = 0) {
+function readMetadataValue(view, type, offset, version2, littleEndian, depth = 0) {
   switch (type) {
     case 0:
       return { value: view.getUint8(offset), length: 1 };
@@ -11212,7 +10648,7 @@ function readMetadataValue(view, type, offset, version3, littleEndian, depth = 0
     case 7:
       return { value: view.getUint8(offset) !== 0, length: 1 };
     case 8:
-      return readString(view, offset, version3, littleEndian);
+      return readString(view, offset, version2, littleEndian);
     case 9: {
       if (depth >= MAX_ARRAY_RECURSION_DEPTH) {
         throw new Error(`Nested ARRAY depth ${depth} exceeds maximum allowed (${MAX_ARRAY_RECURSION_DEPTH})`);
@@ -11221,7 +10657,7 @@ function readMetadataValue(view, type, offset, version3, littleEndian, depth = 0
       if (!isGGUFValueType(arrayType)) {
         throw new Error(`Unsupported array element type: ${arrayType}`);
       }
-      const arrayLength = readVersionedSize(view, offset + 4, version3, littleEndian);
+      const arrayLength = readVersionedSize(view, offset + 4, version2, littleEndian);
       if (arrayLength.value > MAX_METADATA_ARRAY_LENGTH) {
         throw new Error(
           `Metadata array length ${arrayLength.value} exceeds maximum allowed (${MAX_METADATA_ARRAY_LENGTH})`
@@ -11230,7 +10666,7 @@ function readMetadataValue(view, type, offset, version3, littleEndian, depth = 0
       let length = 4 + arrayLength.length;
       const arrayValues = [];
       for (let i2 = 0; i2 < arrayLength.value; i2++) {
-        const metadataValue = readMetadataValue(view, arrayType, offset + length, version3, littleEndian, depth + 1);
+        const metadataValue = readMetadataValue(view, arrayType, offset + length, version2, littleEndian, depth + 1);
         arrayValues.push(metadataValue.value);
         length += metadataValue.length;
       }
@@ -11272,7 +10708,7 @@ async function gguf(uri, params) {
   if (!checkBuffer(new Uint8Array(r.view.buffer.slice(0, 4)), GGUF_MAGIC_NUMBER)) {
     throw new Error("not a valid gguf file: not starting with GGUF magic number");
   }
-  const [littleEndian, version3] = (() => {
+  const [littleEndian, version2] = (() => {
     const version22 = r.view.getUint32(4, true);
     if (version22 & 65535) {
       return [true, version22];
@@ -11280,22 +10716,22 @@ async function gguf(uri, params) {
       return [false, r.view.getUint32(4, false)];
     }
   })();
-  if (!isVersion(version3)) {
-    throw new Error(`not a valid gguf file: unsupported version "${version3}"`);
+  if (!isVersion(version2)) {
+    throw new Error(`not a valid gguf file: unsupported version "${version2}"`);
   }
   let offset = 8;
-  const tensorCount = readVersionedSize(r.view, offset, version3, littleEndian);
+  const tensorCount = readVersionedSize(r.view, offset, version2, littleEndian);
   if (tensorCount.value > MAX_TENSOR_COUNT) {
     throw new Error(`Tensor count ${tensorCount.value} exceeds maximum allowed (${MAX_TENSOR_COUNT})`);
   }
   offset += tensorCount.length;
-  const numKv = readVersionedSize(r.view, offset, version3, littleEndian);
+  const numKv = readVersionedSize(r.view, offset, version2, littleEndian);
   if (numKv.value > MAX_KV_COUNT) {
     throw new Error(`KV metadata count ${numKv.value} exceeds maximum allowed (${MAX_KV_COUNT})`);
   }
   offset += numKv.length;
   const metadata = {
-    version: version3,
+    version: version2,
     tensor_count: tensorCount.value,
     kv_count: numKv.value
   };
@@ -11303,25 +10739,25 @@ async function gguf(uri, params) {
   if (params?.typedMetadata) {
     typedMetadata = {
       version: {
-        value: version3,
+        value: version2,
         type: 4
         /* UINT32 */
       },
       tensor_count: {
         value: tensorCount.value,
-        type: version3 === 1 ? 4 : 10
+        type: version2 === 1 ? 4 : 10
         /* UINT64 */
       },
       kv_count: {
         value: numKv.value,
-        type: version3 === 1 ? 4 : 10
+        type: version2 === 1 ? 4 : 10
         /* UINT64 */
       }
     };
   }
   for (let i2 = 0; i2 < numKv.value; i2++) {
     await r.fetchChunkIfNeeded(offset);
-    const keyResult = readString(r.view, offset, version3, littleEndian);
+    const keyResult = readString(r.view, offset, version2, littleEndian);
     offset += keyResult.length;
     const valueType = r.view.getUint32(offset, littleEndian);
     offset += 4;
@@ -11332,7 +10768,7 @@ async function gguf(uri, params) {
     let fetchCount = 0;
     while (!valueResult) {
       try {
-        valueResult = readMetadataValue(r.view, valueType, offset, version3, littleEndian);
+        valueResult = readMetadataValue(r.view, valueType, offset, version2, littleEndian);
       } catch (err) {
         if (err instanceof RangeError) {
           if (++fetchCount > MAX_CHUNK_FETCHES_PER_VALUE) {
@@ -11367,7 +10803,7 @@ async function gguf(uri, params) {
   const tensorInfos = [];
   for (let i2 = 0; i2 < tensorCount.value; i2++) {
     await r.fetchChunkIfNeeded(offset);
-    const keyResult = readString(r.view, offset, version3, littleEndian);
+    const keyResult = readString(r.view, offset, version2, littleEndian);
     offset += keyResult.length;
     const nDims = r.view.getUint32(offset, littleEndian);
     if (nDims > MAX_TENSOR_NDIMS) {
@@ -11376,7 +10812,7 @@ async function gguf(uri, params) {
     offset += 4;
     const shape = [];
     for (let dim2 = 0; dim2 < nDims; dim2++) {
-      const shapeDim = readVersionedSize(r.view, offset, version3, littleEndian);
+      const shapeDim = readVersionedSize(r.view, offset, version2, littleEndian);
       if (shapeDim.value > BigInt(MAX_TENSOR_DIM)) {
         throw new Error(
           `Tensor "${keyResult.value}" dimension ${dim2} is ${shapeDim.value}, which exceeds the maximum allowed (${MAX_TENSOR_DIM})`
@@ -11947,10 +11383,10 @@ var joinToUint8Array = (uint8ArraysOrStrings) => uint8ArraysOrStrings.length ===
 var stringsToUint8Arrays = (uint8ArraysOrStrings) => uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString);
 var concatUint8Arrays = (uint8Arrays) => {
   const result = new Uint8Array(getJoinLength(uint8Arrays));
-  let index2 = 0;
+  let index = 0;
   for (const uint8Array of uint8Arrays) {
-    result.set(uint8Array, index2);
-    index2 += uint8Array.length;
+    result.set(uint8Array, index);
+    index += uint8Array.length;
   }
   return result;
 };
@@ -12004,13 +11440,13 @@ var isTemplateString = (templates) => Array.isArray(templates) && Array.isArray(
 var parseTemplates = (templates, expressions) => {
   let tokens = [];
   let isSeparated = false;
-  for (const [index2, template] of templates.entries()) {
+  for (const [index, template] of templates.entries()) {
     ({ tokens, isSeparated } = parseTemplate({
       templates,
       expressions,
       tokens,
       isSeparated,
-      index: index2,
+      index,
       template
     }));
   }
@@ -12020,17 +11456,17 @@ var parseTemplates = (templates, expressions) => {
   const [file2, ...commandArguments] = tokens;
   return [file2, commandArguments, {}];
 };
-var parseTemplate = ({ templates, expressions, tokens, isSeparated, index: index2, template }) => {
+var parseTemplate = ({ templates, expressions, tokens, isSeparated, index, template }) => {
   if (template === void 0) {
-    throw new TypeError(`Invalid backslash sequence: ${templates.raw[index2]}`);
+    throw new TypeError(`Invalid backslash sequence: ${templates.raw[index]}`);
   }
-  const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template, templates.raw[index2]);
+  const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template, templates.raw[index]);
   const newTokens = concatTokens(tokens, nextTokens, isSeparated || leadingWhitespaces);
   const isTemplateSeparated = trailingWhitespaces || nextTokens.length === 0 && isSeparated;
-  if (index2 === expressions.length) {
+  if (index === expressions.length) {
     return { tokens: newTokens, isSeparated: isTemplateSeparated };
   }
-  const expression = expressions[index2];
+  const expression = expressions[index];
   const expressionTokens = Array.isArray(expression) ? expression.map((expression2) => parseExpression(expression2)) : [parseExpression(expression)];
   return {
     tokens: concatTokens(newTokens, expressionTokens, isTemplateSeparated),
@@ -12545,18 +11981,18 @@ var format = (open6, close) => {
   const closeCode = `\x1B[${close}m`;
   return (input2) => {
     const string4 = input2 + "";
-    let index2 = string4.indexOf(closeCode);
-    if (index2 === -1) {
+    let index = string4.indexOf(closeCode);
+    if (index === -1) {
       return openCode + string4 + closeCode;
     }
     let result = openCode;
     let lastIndex = 0;
     const reopenOnNestedClose = close === 22;
     const replaceCode = (reopenOnNestedClose ? closeCode : "") + openCode;
-    while (index2 !== -1) {
-      result += string4.slice(lastIndex, index2) + replaceCode;
-      lastIndex = index2 + closeCode.length;
-      index2 = string4.indexOf(closeCode, lastIndex);
+    while (index !== -1) {
+      result += string4.slice(lastIndex, index) + replaceCode;
+      lastIndex = index + closeCode.length;
+      index = string4.indexOf(closeCode, lastIndex);
     }
     result += string4.slice(lastIndex) + closeCode;
     return result;
@@ -12864,7 +12300,7 @@ var npmRunPathEnv = ({ env = process5.env, ...options } = {}) => {
 };
 
 // ../../../../node_modules/execa/lib/terminate/kill.js
-import { setTimeout as setTimeout3 } from "node:timers/promises";
+import { setTimeout as setTimeout2 } from "node:timers/promises";
 
 // ../../../../node_modules/execa/lib/terminate/signal.js
 import { constants as constants4 } from "node:os";
@@ -12877,9 +12313,9 @@ var getRealtimeSignals = () => {
   const length = SIGRTMAX - SIGRTMIN + 1;
   return Array.from({ length }, getRealtimeSignal);
 };
-var getRealtimeSignal = (value, index2) => ({
-  name: `SIGRT${index2 + 1}`,
-  number: SIGRTMIN + index2,
+var getRealtimeSignal = (value, index) => ({
+  name: `SIGRT${index + 1}`,
+  number: SIGRTMIN + index,
   action: "terminate",
   description: "Application-specific signal (realtime)",
   standard: "posix"
@@ -13281,7 +12717,7 @@ var getAvailableSignalIntegers = () => [...new Set(Object.values(constants4.sign
 var getSignalDescription = (signal) => signalsByName[signal].description;
 
 // ../../../../node_modules/execa/lib/terminate/timeout.js
-import { setTimeout as setTimeout2 } from "node:timers/promises";
+import { setTimeout } from "node:timers/promises";
 var validateTimeout = ({ timeout: timeout2 }) => {
   if (timeout2 !== void 0) {
     validateDelay(timeout2, "timeout");
@@ -13295,7 +12731,7 @@ var validateDelay = (delay2, optionName) => {
 var MAX_DELAY = 2 ** 31 - 1;
 var throwOnTimeout = (kill, timeout2, context, controller) => timeout2 === 0 || timeout2 === void 0 ? [] : [killAfterTimeout(kill, timeout2, context, controller)];
 var killAfterTimeout = async (kill, timeout2, context, { signal }) => {
-  await setTimeout2(timeout2, void 0, { signal });
+  await setTimeout(timeout2, void 0, { signal });
   context.terminationReason ??= "timeout";
   kill();
   throw new DiscardedError();
@@ -13358,7 +12794,7 @@ var killOnTimeout = async ({ kill, forceKillAfterDelay, context, controllerSigna
     return;
   }
   try {
-    await setTimeout3(forceKillAfterDelay, void 0, { signal: controllerSignal });
+    await setTimeout2(forceKillAfterDelay, void 0, { signal: controllerSignal });
     if (kill("SIGKILL")) {
       context.isForcefullyTerminated ??= true;
     }
@@ -13485,8 +12921,8 @@ var disconnect = (anyProcess) => {
 // ../../../../node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise2 = new Promise((resolve4, reject) => {
-    Object.assign(methods, { resolve: resolve4, reject });
+  const promise2 = new Promise((resolve3, reject) => {
+    Object.assign(methods, { resolve: resolve3, reject });
   });
   return Object.assign(promise2, methods);
 };
@@ -13944,11 +13380,11 @@ var mapNode = ({ options }) => {
 };
 var getDefaultNodeOptions = () => {
   const nodeOptions = [];
-  for (let index2 = 0; index2 < execArgv.length; index2 += 1) {
-    const nodeOption = execArgv[index2];
+  for (let index = 0; index < execArgv.length; index += 1) {
+    const nodeOption = execArgv[index];
     if (REMOVED_OPTIONS_WITH_VALUE.has(nodeOption)) {
-      if (!execArgv[index2 + 1]?.startsWith("-")) {
-        index2 += 1;
+      if (!execArgv[index + 1]?.startsWith("-")) {
+        index += 1;
       }
     } else if (!IGNORED_OPTIONS_REGEXP.test(nodeOption)) {
       nodeOptions.push(nodeOption);
@@ -14515,7 +13951,7 @@ var appendNewlineGenerator = function* ({ isWindowsNewline = false }, stringEnco
   const newline = isWindowsNewline ? windowsNewline : unixNewline;
   yield concat(chunk, newline);
 };
-var endsWithNewline = (chunk, unixNewline) => typeof chunk === "string" ? chunk.endsWith(unixNewline) : chunk.length >= unixNewline.length && chunk.subarray(-unixNewline.length).every((byte, index2) => byte === unixNewline[index2]);
+var endsWithNewline = (chunk, unixNewline) => typeof chunk === "string" ? chunk.endsWith(unixNewline) : chunk.length >= unixNewline.length && chunk.subarray(-unixNewline.length).every((byte, index) => byte === unixNewline[index]);
 var concatString = (firstChunk, secondChunk) => `${firstChunk}${secondChunk}`;
 var linesStringInfo = {
   windowsNewline: "\r\n",
@@ -15024,7 +14460,7 @@ var findMaxBufferSync = (output2, maxBuffer, buffer) => {
   if (output2 === null) {
     return;
   }
-  const fdNumber = output2.findIndex((result, index2) => result !== null && buffer[index2] && result.length > getMaxBufferValueSync(maxBuffer, index2));
+  const fdNumber = output2.findIndex((result, index) => result !== null && buffer[index] && result.length > getMaxBufferValueSync(maxBuffer, index));
   return fdNumber === -1 ? void 0 : fdNumber;
 };
 var getMaxBufferValueSync = (maxBuffer, fdNumber) => Math.min(maxBuffer[1], maxBuffer[fdNumber]);
@@ -15636,15 +15072,15 @@ var TYPE_TO_MESSAGE = {
 };
 
 // ../../../../node_modules/execa/lib/transform/object-mode.js
-var getTransformObjectModes = (objectMode, index2, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index2, newTransforms) : getInputObjectModes(objectMode, index2, newTransforms);
-var getOutputObjectModes = (objectMode, index2, newTransforms) => {
-  const writableObjectMode = index2 !== 0 && newTransforms[index2 - 1].value.readableObjectMode;
+var getTransformObjectModes = (objectMode, index, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index, newTransforms) : getInputObjectModes(objectMode, index, newTransforms);
+var getOutputObjectModes = (objectMode, index, newTransforms) => {
+  const writableObjectMode = index !== 0 && newTransforms[index - 1].value.readableObjectMode;
   const readableObjectMode = objectMode ?? writableObjectMode;
   return { writableObjectMode, readableObjectMode };
 };
-var getInputObjectModes = (objectMode, index2, newTransforms) => {
-  const writableObjectMode = index2 === 0 ? objectMode === true : newTransforms[index2 - 1].value.readableObjectMode;
-  const readableObjectMode = index2 !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
+var getInputObjectModes = (objectMode, index, newTransforms) => {
+  const writableObjectMode = index === 0 ? objectMode === true : newTransforms[index - 1].value.readableObjectMode;
+  const readableObjectMode = index !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
   return { writableObjectMode, readableObjectMode };
 };
 var getFdObjectMode = (stdioItems, direction) => {
@@ -15663,10 +15099,10 @@ var normalizeTransforms = (stdioItems, optionName, direction, options) => [
 var getTransforms = (stdioItems, optionName, direction, { encoding }) => {
   const transforms = stdioItems.filter(({ type }) => TRANSFORM_TYPES.has(type));
   const newTransforms = Array.from({ length: transforms.length });
-  for (const [index2, stdioItem] of Object.entries(transforms)) {
-    newTransforms[index2] = normalizeTransform({
+  for (const [index, stdioItem] of Object.entries(transforms)) {
+    newTransforms[index] = normalizeTransform({
       stdioItem,
-      index: Number(index2),
+      index: Number(index),
       newTransforms,
       optionName,
       direction,
@@ -15675,21 +15111,21 @@ var getTransforms = (stdioItems, optionName, direction, { encoding }) => {
   }
   return sortTransforms(newTransforms, direction);
 };
-var normalizeTransform = ({ stdioItem, stdioItem: { type }, index: index2, newTransforms, optionName, direction, encoding }) => {
+var normalizeTransform = ({ stdioItem, stdioItem: { type }, index, newTransforms, optionName, direction, encoding }) => {
   if (type === "duplex") {
     return normalizeDuplex({ stdioItem, optionName });
   }
   if (type === "webTransform") {
     return normalizeTransformStream({
       stdioItem,
-      index: index2,
+      index,
       newTransforms,
       direction
     });
   }
   return normalizeGenerator({
     stdioItem,
-    index: index2,
+    index,
     newTransforms,
     direction,
     encoding
@@ -15711,15 +15147,15 @@ var normalizeDuplex = ({ stdioItem, optionName }) => {
     value: { transform: transform2, writableObjectMode, readableObjectMode }
   };
 };
-var normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index: index2, newTransforms, direction }) => {
+var normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction }) => {
   const { transform: transform2, objectMode } = isPlainObject(value) ? value : { transform: value };
-  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index2, newTransforms, direction);
+  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
   return {
     ...stdioItem,
     value: { transform: transform2, writableObjectMode, readableObjectMode }
   };
 };
-var normalizeGenerator = ({ stdioItem, stdioItem: { value }, index: index2, newTransforms, direction, encoding }) => {
+var normalizeGenerator = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction, encoding }) => {
   const {
     transform: transform2,
     final,
@@ -15728,7 +15164,7 @@ var normalizeGenerator = ({ stdioItem, stdioItem: { value }, index: index2, newT
     objectMode
   } = isPlainObject(value) ? value : { transform: value };
   const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
-  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index2, newTransforms, direction);
+  const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
   return {
     ...stdioItem,
     value: {
@@ -16483,27 +15919,27 @@ var pushChunks = callbackify(async (getChunks2, state, getChunksArguments, trans
     delete state.currentIterable;
   }
 });
-var transformChunk = async function* (chunk, generators, index2) {
-  if (index2 === generators.length) {
+var transformChunk = async function* (chunk, generators, index) {
+  if (index === generators.length) {
     yield chunk;
     return;
   }
-  const { transform: transform2 = identityGenerator } = generators[index2];
+  const { transform: transform2 = identityGenerator } = generators[index];
   for await (const transformedChunk of transform2(chunk)) {
-    yield* transformChunk(transformedChunk, generators, index2 + 1);
+    yield* transformChunk(transformedChunk, generators, index + 1);
   }
 };
 var finalChunks = async function* (generators) {
-  for (const [index2, { final }] of Object.entries(generators)) {
-    yield* generatorFinalChunks(final, Number(index2), generators);
+  for (const [index, { final }] of Object.entries(generators)) {
+    yield* generatorFinalChunks(final, Number(index), generators);
   }
 };
-var generatorFinalChunks = async function* (final, index2, generators) {
+var generatorFinalChunks = async function* (final, index, generators) {
   if (final === void 0) {
     return;
   }
   for await (const finalChunk of final()) {
-    yield* transformChunk(finalChunk, generators, index2 + 1);
+    yield* transformChunk(finalChunk, generators, index + 1);
   }
 };
 var destroyTransform = callbackify(async ({ currentIterable }, error62) => {
@@ -16544,27 +15980,27 @@ var runTransformSync = (generators, chunks) => {
     throw normalizeTransformError(error62);
   }
 };
-var transformChunkSync = function* (chunk, generators, index2) {
-  if (index2 === generators.length) {
+var transformChunkSync = function* (chunk, generators, index) {
+  if (index === generators.length) {
     yield chunk;
     return;
   }
-  const { transform: transform2 = identityGenerator2 } = generators[index2];
+  const { transform: transform2 = identityGenerator2 } = generators[index];
   for (const transformedChunk of transform2(chunk)) {
-    yield* transformChunkSync(transformedChunk, generators, index2 + 1);
+    yield* transformChunkSync(transformedChunk, generators, index + 1);
   }
 };
 var finalChunksSync = function* (generators) {
-  for (const [index2, { final }] of Object.entries(generators)) {
-    yield* generatorFinalChunksSync(final, Number(index2), generators);
+  for (const [index, { final }] of Object.entries(generators)) {
+    yield* generatorFinalChunksSync(final, Number(index), generators);
   }
 };
-var generatorFinalChunksSync = function* (final, index2, generators) {
+var generatorFinalChunksSync = function* (final, index, generators) {
   if (final === void 0) {
     return;
   }
   for (const finalChunk of final()) {
-    yield* transformChunkSync(finalChunk, generators, index2 + 1);
+    yield* transformChunkSync(finalChunk, generators, index + 1);
   }
 };
 var identityGenerator2 = function* (chunk) {
@@ -17791,7 +17227,7 @@ if (process.platform === "linux") {
 // ../../../../node_modules/signal-exit/dist/mjs/index.js
 var processOk = (process14) => !!process14 && typeof process14 === "object" && typeof process14.removeListener === "function" && typeof process14.emit === "function" && typeof process14.reallyExit === "function" && typeof process14.listeners === "function" && typeof process14.kill === "function" && typeof process14.pid === "number" && typeof process14.on === "function";
 var kExitEmitter = /* @__PURE__ */ Symbol.for("signal-exit emitter");
-var global2 = globalThis;
+var global = globalThis;
 var ObjectDefineProperty = Object.defineProperty.bind(Object);
 var Emitter = class {
   emitted = {
@@ -17805,10 +17241,10 @@ var Emitter = class {
   count = 0;
   id = Math.random();
   constructor() {
-    if (global2[kExitEmitter]) {
-      return global2[kExitEmitter];
+    if (global[kExitEmitter]) {
+      return global[kExitEmitter];
     }
-    ObjectDefineProperty(global2, kExitEmitter, {
+    ObjectDefineProperty(global, kExitEmitter, {
       value: this,
       writable: false,
       enumerable: false,
@@ -18039,17 +17475,17 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   if (!weakMap.has(stream)) {
     weakMap.set(stream, []);
   }
-  const promises2 = weakMap.get(stream);
+  const promises = weakMap.get(stream);
   const promise2 = createDeferred();
-  promises2.push(promise2);
-  const resolve4 = promise2.resolve.bind(promise2);
-  return { resolve: resolve4, promises: promises2 };
+  promises.push(promise2);
+  const resolve3 = promise2.resolve.bind(promise2);
+  return { resolve: resolve3, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve4, promises: promises2 }, subprocess) => {
-  resolve4();
+var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
+  resolve3();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
-    Promise.all([false, ...promises2])
+    Promise.all([false, ...promises])
   ]);
   return !isSubprocessExit;
 };
@@ -19743,15 +19179,15 @@ var Output = class {
    * reads stdout, and a reader that waited finds the line that the reader
    * before it read, so each line is read once and every reader gets it.
    */
-  #readTo(index2) {
+  #readTo(index) {
     return this.#reading.run(async () => {
-      while (this.#seen.length <= index2) {
+      while (this.#seen.length <= index) {
         const next = await this.#lines?.next();
         if (next === void 0 || next.done === true)
           return void 0;
         this.#seen.push(next.value);
       }
-      return this.#seen[index2];
+      return this.#seen[index];
     }, { signal: void 0 });
   }
 };
@@ -20146,7 +19582,7 @@ var FullDiskAccess = class extends Service {
   }
   async preflight(paths) {
     const outcomes = await Promise.all(paths.map((path10) => outcome(path10)));
-    const of = (kind) => paths.filter((_, index2) => outcomes[index2] === kind);
+    const of = (kind) => paths.filter((_, index) => outcomes[index] === kind);
     return new Preflight(of("readable"), of("denied"), of("missing"));
   }
 };
@@ -21429,8 +20865,8 @@ function getElementAtPath(obj, path10) {
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
-  const promises2 = keys.map((key) => promisesObj[key]);
-  return Promise.all(promises2).then((results) => {
+  const promises = keys.map((key) => promisesObj[key]);
+  return Promise.all(promises).then((results) => {
     const resolvedObj = {};
     for (let i2 = 0; i2 < keys.length; i2++) {
       resolvedObj[keys[i2]] = results[i2];
@@ -22595,10 +22031,10 @@ function nanoidOfLength(length) {
 var duration = /^P(?:(\d+W)|(?!.*W)(?=\d|T\d)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?)$/;
 var extendedDuration = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/;
 var guid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
-var uuid = (version3) => {
-  if (!version3)
+var uuid = (version2) => {
+  if (!version2)
     return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
-  return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version3}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
+  return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version2}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
 };
 var uuid4 = /* @__PURE__ */ uuid(4);
 var uuid6 = /* @__PURE__ */ uuid(6);
@@ -23989,11 +23425,11 @@ function capSize(inst, size) {
 var arraySize = (input2) => Array.isArray(input2) ? input2.length : -1;
 var mapSize = (input2) => input2 instanceof Map ? input2.size : -1;
 var setSize = (input2) => input2 instanceof Set ? input2.size : -1;
-function handleArrayResult(result, final, index2) {
+function handleArrayResult(result, final, index) {
   if (result.issues.length) {
-    final.issues.push(...prefixIssues(index2, result.issues));
+    final.issues.push(...prefixIssues(index, result.issues));
   }
-  final.value[index2] = result.value;
+  final.value[index] = result.value;
 }
 var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   $ZodType.init(inst, def);
@@ -24140,14 +23576,14 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const desc = Object.getOwnPropertyDescriptor(def, "shape");
   const sh = desc?.get ? desc.get.raw : def.shape ?? {};
   if (sh) {
-    const get2 = () => {
+    const get = () => {
       const newSh = { ...sh };
       Object.defineProperty(def, "shape", { value: newSh });
-      get2.raw = newSh;
+      get.raw = newSh;
       return newSh;
     };
-    get2.raw = sh;
-    Object.defineProperty(def, "shape", { get: get2 });
+    get.raw = sh;
+    Object.defineProperty(def, "shape", { get });
   }
   const _normalized = cached(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
@@ -24605,14 +24041,14 @@ function mergeValues(a2, b) {
       return { valid: false, mergeErrorPath: [] };
     }
     const newArray = [];
-    for (let index2 = 0; index2 < a2.length; index2++) {
-      const itemA = a2[index2];
-      const itemB = b[index2];
+    for (let index = 0; index < a2.length; index++) {
+      const itemA = a2[index];
+      const itemB = b[index];
       const sharedValue = mergeValues(itemA, itemB);
       if (!sharedValue.valid) {
         return {
           valid: false,
-          mergeErrorPath: [index2, ...sharedValue.mergeErrorPath]
+          mergeErrorPath: [index, ...sharedValue.mergeErrorPath]
         };
       }
       newArray.push(sharedValue.data);
@@ -24763,11 +24199,11 @@ function getTupleOptStart(items, key) {
   }
   return 0;
 }
-function handleTupleResult(result, final, index2) {
+function handleTupleResult(result, final, index) {
   if (result.issues.length) {
-    final.issues.push(...prefixIssues(index2, result.issues));
+    final.issues.push(...prefixIssues(index, result.issues));
   }
-  final.value[index2] = result.value;
+  final.value[index] = result.value;
 }
 function handleTupleResults(itemResults, final, items, input2, optoutStart) {
   for (let i2 = 0; i2 < items.length; i2++) {
@@ -25672,7 +25108,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve4) {
+function isRecursive(inst, stack, resolve3) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -25682,7 +25118,7 @@ function isRecursive(inst, stack, resolve4) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve4);
+      const answer = isRecursive(child, stack, resolve3);
       if (answer > result)
         result = answer;
     }
@@ -25693,7 +25129,7 @@ function isRecursive(inst, stack, resolve4) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve4) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -25757,7 +25193,7 @@ function isRecursive(inst, stack, resolve4) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve4 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -39458,7 +38894,7 @@ function detectVersion(schema, defaultTarget) {
   return defaultTarget ?? "draft-2020-12";
 }
 function applyMinItems(items, minItems) {
-  return items.map((item, index2) => index2 < minItems ? item : item.optional());
+  return items.map((item, index) => index < minItems ? item : item.optional());
 }
 function decodeJSONPointerSegment(segment) {
   return segment.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -40087,10 +39523,10 @@ function fromJSONSchema(schema, params) {
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version3 = detectVersion(normalized, params?.defaultTarget);
+  const version2 = detectVersion(normalized, params?.defaultTarget);
   const defs = normalized.$defs || normalized.definitions || {};
   const ctx = {
-    version: version3,
+    version: version2,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
@@ -40481,15 +39917,19 @@ function quantizations(source4, id, files) {
   const joining = gguf2.filter((path10) => companionRole(path10) !== "model");
   const weights = gguf2.filter((path10) => companionRole(path10) === "model");
   const grouped = weights.length > 0 ? weights : joining;
-  const byQuantization = /* @__PURE__ */ new Map();
-  for (const path10 of grouped) {
+  const byQuantization = Map.groupBy(grouped, (path10) => {
     const stem = basename5(path10).replace(/\.gguf$/i, "").replace(shard, "");
-    const key = (quantization.exec(stem)?.[1] ?? stem).toUpperCase();
-    byQuantization.set(key, [...byQuantization.get(key) ?? [], path10]);
-  }
-  const models = [...byQuantization].toSorted(([a2], [b]) => a2 < b ? -1 : a2 > b ? 1 : 0).map(([key, paths], index2) => stored(source4, `${id}:${key}`, [
+    return (quantization.exec(stem)?.[1] ?? stem).toUpperCase();
+  });
+  const models = [...byQuantization].toSorted(([a2], [b]) => {
+    if (a2 < b)
+      return -1;
+    if (a2 > b)
+      return 1;
+    return 0;
+  }).map(([key, paths], index) => stored(source4, `${id}:${key}`, [
     ...paths.map((path10) => ({ path: path10, role: "model" })),
-    ...index2 === 0 && weights.length > 0 ? joining.map((path10) => ({ path: path10, role: companionRole(path10) })) : []
+    ...index === 0 && weights.length > 0 ? joining.map((path10) => ({ path: path10, role: companionRole(path10) })) : []
   ]));
   for (const path10 of ggml)
     models.push(stored(source4, `${id}:${basename5(path10).slice(5, -4)}`, [
@@ -40792,579 +40232,6 @@ var LmStudio = class {
 // ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
 import { readFile as readFile2 } from "node:fs/promises";
 import { join as join8, relative as relative4, sep as sep4 } from "node:path";
-
-// ../../../../node_modules/ollama/dist/index.mjs
-import fs2, { promises } from "node:fs";
-import { resolve as resolve2 } from "node:path";
-
-// ../../../../node_modules/ollama/dist/browser.mjs
-var import_whatwg_fetch = __toESM(require_fetch_umd(), 1);
-var defaultPort = "11434";
-var defaultHost = `http://127.0.0.1:${defaultPort}`;
-var version2 = "0.6.4";
-var __defProp$1 = Object.defineProperty;
-var __defNormalProp$1 = (obj, key, value) => key in obj ? __defProp$1(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
-var __publicField$1 = (obj, key, value) => {
-  __defNormalProp$1(obj, typeof key !== "symbol" ? key + "" : key, value);
-  return value;
-};
-var ResponseError = class _ResponseError extends Error {
-  constructor(error62, status_code) {
-    super(error62);
-    this.error = error62;
-    this.status_code = status_code;
-    this.name = "ResponseError";
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, _ResponseError);
-    }
-  }
-};
-var AbortableAsyncIterator = class {
-  constructor(abortController, itr, doneCallback) {
-    __publicField$1(this, "abortController");
-    __publicField$1(this, "itr");
-    __publicField$1(this, "doneCallback");
-    this.abortController = abortController;
-    this.itr = itr;
-    this.doneCallback = doneCallback;
-  }
-  abort() {
-    this.abortController.abort();
-  }
-  async *[Symbol.asyncIterator]() {
-    for await (const message of this.itr) {
-      if ("error" in message) {
-        throw new Error(message.error);
-      }
-      yield message;
-      if (message.done || message.status === "success") {
-        this.doneCallback();
-        return;
-      }
-    }
-    throw new Error("Did not receive done or success response in stream.");
-  }
-};
-var checkOk = async (response) => {
-  if (response.ok) {
-    return;
-  }
-  let message = `Error ${response.status}: ${response.statusText}`;
-  let errorData = null;
-  if (response.headers.get("content-type")?.includes("application/json")) {
-    try {
-      errorData = await response.json();
-      message = errorData.error || message;
-    } catch (error62) {
-      console.log("Failed to parse error response as JSON");
-    }
-  } else {
-    try {
-      console.log("Getting text from response");
-      const textResponse = await response.text();
-      message = textResponse || message;
-    } catch (error62) {
-      console.log("Failed to get text from error response");
-    }
-  }
-  throw new ResponseError(message, response.status);
-};
-function getPlatform() {
-  if (typeof window !== "undefined" && window.navigator) {
-    const nav = navigator;
-    if ("userAgentData" in nav && nav.userAgentData?.platform) {
-      return `${nav.userAgentData.platform.toLowerCase()} Browser/${navigator.userAgent};`;
-    }
-    if (navigator.platform) {
-      return `${navigator.platform.toLowerCase()} Browser/${navigator.userAgent};`;
-    }
-    return `unknown Browser/${navigator.userAgent};`;
-  } else if (typeof process !== "undefined") {
-    return `${process.arch} ${process.platform} Node.js/${process.version}`;
-  }
-  return "";
-}
-function normalizeHeaders(headers) {
-  if (headers instanceof Headers) {
-    const obj = {};
-    headers.forEach((value, key) => {
-      obj[key] = value;
-    });
-    return obj;
-  } else if (Array.isArray(headers)) {
-    return Object.fromEntries(headers);
-  } else {
-    return headers || {};
-  }
-}
-var readEnvVar = (obj, key) => {
-  return obj[key];
-};
-var fetchWithHeaders = async (fetch2, url2, options = {}) => {
-  const defaultHeaders = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-    "User-Agent": `ollama-js/${version2} (${getPlatform()})`
-  };
-  options.headers = normalizeHeaders(options.headers);
-  try {
-    const parsed = new URL(url2);
-    if (parsed.protocol === "https:" && parsed.hostname === "ollama.com") {
-      const apiKey = typeof process === "object" && process !== null && typeof process.env === "object" && process.env !== null ? readEnvVar(process.env, "OLLAMA_API_KEY") : void 0;
-      const authorization = options.headers["authorization"] || options.headers["Authorization"];
-      if (!authorization && apiKey) {
-        options.headers["Authorization"] = `Bearer ${apiKey}`;
-      }
-    }
-  } catch (error62) {
-    console.error("error parsing url", error62);
-  }
-  const customHeaders = Object.fromEntries(
-    Object.entries(options.headers).filter(
-      ([key]) => !Object.keys(defaultHeaders).some(
-        (defaultKey) => defaultKey.toLowerCase() === key.toLowerCase()
-      )
-    )
-  );
-  options.headers = {
-    ...defaultHeaders,
-    ...customHeaders
-  };
-  return fetch2(url2, options);
-};
-var get = async (fetch2, host, options) => {
-  const response = await fetchWithHeaders(fetch2, host, {
-    headers: options?.headers
-  });
-  await checkOk(response);
-  return response;
-};
-var post = async (fetch2, host, data, options) => {
-  const isRecord = (input2) => {
-    return input2 !== null && typeof input2 === "object" && !Array.isArray(input2);
-  };
-  const formattedData = isRecord(data) ? JSON.stringify(data) : data;
-  const response = await fetchWithHeaders(fetch2, host, {
-    method: "POST",
-    body: formattedData,
-    signal: options?.signal,
-    headers: options?.headers
-  });
-  await checkOk(response);
-  return response;
-};
-var del = async (fetch2, host, data, options) => {
-  const response = await fetchWithHeaders(fetch2, host, {
-    method: "DELETE",
-    body: JSON.stringify(data),
-    headers: options?.headers
-  });
-  await checkOk(response);
-  return response;
-};
-var parseJSON = async function* (itr) {
-  const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-  const reader = itr.getReader();
-  while (true) {
-    const { done, value: chunk } = await reader.read();
-    if (done) {
-      reader.releaseLock();
-      break;
-    }
-    buffer += decoder.decode(chunk, { stream: true });
-    const parts2 = buffer.split("\n");
-    buffer = parts2.pop() ?? "";
-    for (const part of parts2) {
-      try {
-        yield JSON.parse(part);
-      } catch (error62) {
-        console.warn("invalid json: ", part);
-      }
-    }
-  }
-  buffer += decoder.decode();
-  for (const part of buffer.split("\n").filter((p) => p !== "")) {
-    try {
-      yield JSON.parse(part);
-    } catch (error62) {
-      console.warn("invalid json: ", part);
-    }
-  }
-};
-var formatHost = (host) => {
-  if (!host) {
-    return defaultHost;
-  }
-  let isExplicitProtocol = host.includes("://");
-  if (host.startsWith(":")) {
-    host = `http://127.0.0.1${host}`;
-    isExplicitProtocol = true;
-  }
-  if (!isExplicitProtocol) {
-    host = `http://${host}`;
-  }
-  const url2 = new URL(host);
-  let port = url2.port;
-  if (!port) {
-    if (!isExplicitProtocol) {
-      port = defaultPort;
-    } else {
-      port = url2.protocol === "https:" ? "443" : "80";
-    }
-  }
-  let auth = "";
-  if (url2.username) {
-    auth = url2.username;
-    if (url2.password) {
-      auth += `:${url2.password}`;
-    }
-    auth += "@";
-  }
-  let formattedHost = `${url2.protocol}//${auth}${url2.hostname}:${port}${url2.pathname}`;
-  if (formattedHost.endsWith("/")) {
-    formattedHost = formattedHost.slice(0, -1);
-  }
-  return formattedHost;
-};
-var __defProp2 = Object.defineProperty;
-var __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
-var __publicField = (obj, key, value) => {
-  __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-  return value;
-};
-var Ollama$1 = class Ollama {
-  constructor(config2) {
-    __publicField(this, "config");
-    __publicField(this, "fetch");
-    __publicField(this, "ongoingStreamedRequests", []);
-    this.config = {
-      host: "",
-      headers: config2?.headers
-    };
-    if (!config2?.proxy) {
-      this.config.host = formatHost(config2?.host ?? defaultHost);
-    }
-    this.fetch = config2?.fetch ?? fetch;
-  }
-  // Abort any ongoing streamed requests to Ollama
-  abort() {
-    for (const request of this.ongoingStreamedRequests) {
-      request.abort();
-    }
-    this.ongoingStreamedRequests.length = 0;
-  }
-  /**
-   * Processes a request to the Ollama server. If the request is streamable, it will return a
-   * AbortableAsyncIterator that yields the response messages. Otherwise, it will return the response
-   * object.
-   * @param endpoint {string} - The endpoint to send the request to.
-   * @param request {object} - The request object to send to the endpoint.
-   * @protected {T | AbortableAsyncIterator<T>} - The response object or a AbortableAsyncIterator that yields
-   * response messages.
-   * @throws {Error} - If the response body is missing or if the response is an error.
-   * @returns {Promise<T | AbortableAsyncIterator<T>>} - The response object or a AbortableAsyncIterator that yields the streamed response.
-   */
-  async processStreamableRequest(endpoint, request) {
-    request.stream = request.stream ?? false;
-    const host = `${this.config.host}/api/${endpoint}`;
-    if (request.stream) {
-      const abortController = new AbortController();
-      const response2 = await post(this.fetch, host, request, {
-        signal: abortController.signal,
-        headers: this.config.headers
-      });
-      if (!response2.body) {
-        throw new Error("Missing body");
-      }
-      const itr = parseJSON(response2.body);
-      const abortableAsyncIterator = new AbortableAsyncIterator(
-        abortController,
-        itr,
-        () => {
-          const i2 = this.ongoingStreamedRequests.indexOf(abortableAsyncIterator);
-          if (i2 > -1) {
-            this.ongoingStreamedRequests.splice(i2, 1);
-          }
-        }
-      );
-      this.ongoingStreamedRequests.push(abortableAsyncIterator);
-      return abortableAsyncIterator;
-    }
-    const response = await post(this.fetch, host, request, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Encodes an image to base64 if it is a Uint8Array.
-   * @param image {Uint8Array | string} - The image to encode.
-   * @returns {Promise<string>} - The base64 encoded image.
-   */
-  async encodeImage(image) {
-    if (typeof image !== "string") {
-      const uint8Array = new Uint8Array(image);
-      let byteString = "";
-      const len = uint8Array.byteLength;
-      for (let i2 = 0; i2 < len; i2++) {
-        byteString += String.fromCharCode(uint8Array[i2]);
-      }
-      return btoa(byteString);
-    }
-    return image;
-  }
-  /**
-   * Generates a response from a text prompt.
-   * @param request {GenerateRequest} - The request object.
-   * @returns {Promise<GenerateResponse | AbortableAsyncIterator<GenerateResponse>>} - The response object or
-   * an AbortableAsyncIterator that yields response messages.
-   */
-  async generate(request) {
-    if (request.images) {
-      request.images = await Promise.all(request.images.map(this.encodeImage.bind(this)));
-    }
-    return this.processStreamableRequest("generate", request);
-  }
-  /**
-   * Chats with the model. The request object can contain messages with images that are either
-   * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
-   * request.
-   * @param request {ChatRequest} - The request object.
-   * @returns {Promise<ChatResponse | AbortableAsyncIterator<ChatResponse>>} - The response object or an
-   * AbortableAsyncIterator that yields response messages.
-   */
-  async chat(request) {
-    if (request.messages) {
-      for (const message of request.messages) {
-        if (message.images) {
-          message.images = await Promise.all(
-            message.images.map(this.encodeImage.bind(this))
-          );
-        }
-      }
-    }
-    return this.processStreamableRequest("chat", request);
-  }
-  /**
-   * Creates a new model from a stream of data.
-   * @param request {CreateRequest} - The request object.
-   * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or a stream of progress responses.
-   */
-  async create(request) {
-    return this.processStreamableRequest("create", {
-      ...request
-    });
-  }
-  /**
-   * Pulls a model from the Ollama registry. The request object can contain a stream flag to indicate if the
-   * response should be streamed.
-   * @param request {PullRequest} - The request object.
-   * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or
-   * an AbortableAsyncIterator that yields response messages.
-   */
-  async pull(request) {
-    return this.processStreamableRequest("pull", {
-      name: request.model,
-      stream: request.stream,
-      insecure: request.insecure
-    });
-  }
-  /**
-   * Pushes a model to the Ollama registry. The request object can contain a stream flag to indicate if the
-   * response should be streamed.
-   * @param request {PushRequest} - The request object.
-   * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or
-   * an AbortableAsyncIterator that yields response messages.
-   */
-  async push(request) {
-    return this.processStreamableRequest("push", {
-      name: request.model,
-      stream: request.stream,
-      insecure: request.insecure
-    });
-  }
-  /**
-   * Deletes a model from the server. The request object should contain the name of the model to
-   * delete.
-   * @param request {DeleteRequest} - The request object.
-   * @returns {Promise<StatusResponse>} - The response object.
-   */
-  async delete(request) {
-    await del(
-      this.fetch,
-      `${this.config.host}/api/delete`,
-      { name: request.model },
-      { headers: this.config.headers }
-    );
-    return { status: "success" };
-  }
-  /**
-   * Copies a model from one name to another. The request object should contain the name of the
-   * model to copy and the new name.
-   * @param request {CopyRequest} - The request object.
-   * @returns {Promise<StatusResponse>} - The response object.
-   */
-  async copy(request) {
-    await post(this.fetch, `${this.config.host}/api/copy`, { ...request }, {
-      headers: this.config.headers
-    });
-    return { status: "success" };
-  }
-  /**
-   * Lists the models on the server.
-   * @returns {Promise<ListResponse>} - The response object.
-   * @throws {Error} - If the response body is missing.
-   */
-  async list() {
-    const response = await get(this.fetch, `${this.config.host}/api/tags`, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Shows the metadata of a model. The request object should contain the name of the model.
-   * @param request {ShowRequest} - The request object.
-   * @returns {Promise<ShowResponse>} - The response object.
-   */
-  async show(request) {
-    const response = await post(this.fetch, `${this.config.host}/api/show`, {
-      ...request
-    }, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Embeds text input into vectors.
-   * @param request {EmbedRequest} - The request object.
-   * @returns {Promise<EmbedResponse>} - The response object.
-   */
-  async embed(request) {
-    const response = await post(this.fetch, `${this.config.host}/api/embed`, {
-      ...request
-    }, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /** Score choice, noul, and score questions. Returns JSON without streaming. */
-  async systemone(request) {
-    const response = await post(this.fetch, `${this.config.host}/v1/systemone`, {
-      ...request
-    }, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Embeds a text prompt into a vector.
-   * @param request {EmbeddingsRequest} - The request object.
-   * @returns {Promise<EmbeddingsResponse>} - The response object.
-   */
-  async embeddings(request) {
-    const response = await post(this.fetch, `${this.config.host}/api/embeddings`, {
-      ...request
-    }, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Lists the running models on the server
-   * @returns {Promise<ListResponse>} - The response object.
-   * @throws {Error} - If the response body is missing.
-   */
-  async ps() {
-    const response = await get(this.fetch, `${this.config.host}/api/ps`, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Returns the Ollama server version.
-   * @returns {Promise<VersionResponse>} - The server version object.
-   */
-  async version() {
-    const response = await get(this.fetch, `${this.config.host}/api/version`, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Performs web search using the Ollama web search API
-   * @param request {WebSearchRequest} - The search request containing query and options
-   * @returns {Promise<WebSearchResponse>} - The search results
-   * @throws {Error} - If the request is invalid or the server returns an error
-   */
-  async webSearch(request) {
-    if (!request.query || request.query.length === 0) {
-      throw new Error("Query is required");
-    }
-    const response = await post(this.fetch, `https://ollama.com/api/web_search`, { ...request }, {
-      headers: this.config.headers
-    });
-    return await response.json();
-  }
-  /**
-   * Fetches a single page using the Ollama web fetch API
-   * @param request {WebFetchRequest} - The fetch request containing a URL
-   * @returns {Promise<WebFetchResponse>} - The fetch result
-   * @throws {Error} - If the request is invalid or the server returns an error
-   */
-  async webFetch(request) {
-    if (!request.url || request.url.length === 0) {
-      throw new Error("URL is required");
-    }
-    const response = await post(this.fetch, `https://ollama.com/api/web_fetch`, { ...request }, { headers: this.config.headers });
-    return await response.json();
-  }
-};
-var browser = new Ollama$1();
-
-// ../../../../node_modules/ollama/dist/index.mjs
-var import_whatwg_fetch2 = __toESM(require_fetch_umd(), 1);
-var Ollama2 = class extends Ollama$1 {
-  async encodeImage(image) {
-    if (typeof image !== "string") {
-      return Buffer.from(image).toString("base64");
-    }
-    try {
-      if (fs2.existsSync(image)) {
-        const fileBuffer = await promises.readFile(resolve2(image));
-        return Buffer.from(fileBuffer).toString("base64");
-      }
-    } catch {
-    }
-    return image;
-  }
-  /**
-   * checks if a file exists
-   * @param path {string} - The path to the file
-   * @private @internal
-   * @returns {Promise<boolean>} - Whether the file exists or not
-   */
-  async fileExists(path10) {
-    try {
-      await promises.access(path10);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  async create(request) {
-    if (request.from && await this.fileExists(resolve2(request.from))) {
-      throw Error("Creating with a local path is not currently supported from ollama-js");
-    }
-    if (request.stream) {
-      return super.create(request);
-    } else {
-      return super.create(request);
-    }
-  }
-};
-var index = new Ollama2();
-
-// ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
 var programs3 = /* @__PURE__ */ new Set(["ollama"]);
 var source3 = "Ollama";
 var manifest = external_exports.object({
@@ -41376,9 +40243,7 @@ var roles = [
   ["application/vnd.ollama.image.adapter", "adapter"]
 ];
 var running = external_exports.object({ models: external_exports.array(external_exports.object({ name: external_exports.string() })) });
-var NotListed = class extends Error {
-};
-var Ollama3 = class {
+var Ollama = class {
   name = "ollama";
   #input;
   constructor(input2) {
@@ -41393,7 +40258,7 @@ var Ollama3 = class {
       programs: programs3,
       clock: this.#input.clock,
       schema: running,
-      request: ps,
+      request: getJson("/api/ps"),
       served: (list, origin) => list.models.map(({ name }) => ({
         kind: "served",
         source: source3,
@@ -41451,26 +40316,6 @@ var Ollama3 = class {
     }
   }
 };
-async function ps(origin, signal) {
-  const client = new Ollama2({
-    host: origin,
-    fetch: async (input2, init) => {
-      const response = await fetch(input2, { ...init, signal });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new NotListed();
-      }
-      return response;
-    }
-  });
-  try {
-    return await client.ps();
-  } catch (error62) {
-    if (error62 instanceof NotListed)
-      return void 0;
-    throw error62;
-  }
-}
 function ollamaName(manifestPath) {
   const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
   return `${repository(registry2, namespace, model)}:${tag}`;
@@ -41626,7 +40471,7 @@ var usage = `usage: models probe [ROOT...]
   folders people and their programs use); print one JSON report; with stdin a pipe, it stops when the pipe closes`;
 var { positionals } = parseArgs({ allowPositionals: true, strict: true });
 var [command, ...rest] = positionals;
-var roots = rest.map((root) => resolve3(root));
+var roots = rest.map((root) => resolve2(root));
 function platformOf(platform2) {
   if (platform2 === "darwin" || platform2 === "linux") return platform2;
   process.stderr.write(`models: ${platform2} is not supported
@@ -41664,7 +40509,7 @@ async function inventory(platform2, signal) {
   };
   return await new ModelInventory([
     new HuggingFaceCache({ cacheDir: join9(home, ".cache/huggingface/hub") }),
-    new Ollama3({
+    new Ollama({
       modelsDir: join9(home, ".ollama/models"),
       endpoint: listening,
       clock
