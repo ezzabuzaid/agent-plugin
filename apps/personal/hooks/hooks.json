@@ -34,7 +34,7 @@
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/git-hooks/installer/install.ts\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/git-hooks/installer/install.ts\" \"${CLAUDE_PLUGIN_DATA}\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\"",
             "timeout": 10,
             "statusMessage": "Checking the git hooks"
           }

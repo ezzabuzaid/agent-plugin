@@ -11,7 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
@@ -21,9 +21,11 @@ const GIT_HOOKS = realpathSync(new URL('../', import.meta.url));
 const SESSION = '5f0e2d1c-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
 const AN_HOUR_AGO = new Date(Date.now() - 60 * 60 * 1000);
 
-// A machine of its own: a HOME, a global git config that GIT_CONFIG_GLOBAL names, and the
-// plugin's data folder. No variable of the runner's git or session reaches the installer.
-function machine(root: string) {
+// A machine of its own: a HOME, a global git config that GIT_CONFIG_GLOBAL names, the
+// plugin's data folder and Claude Code's config folder, which hooks.json passes as
+// "${CLAUDE_CONFIG_DIR:-$HOME/.claude}". No variable of the runner's git or session reaches
+// the installer.
+function machine(root: string, claudeConfig = join(root, 'home', '.claude')) {
   const home = join(root, 'home');
   mkdirSync(home);
   const config = join(root, 'gitconfig');
@@ -39,11 +41,15 @@ function machine(root: string) {
     GIT_CONFIG_NOSYSTEM: '1',
   };
   const install = (installer = INSTALL) => {
-    const result = spawnSync(process.execPath, [installer, data], {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-    });
+    const result = spawnSync(
+      process.execPath,
+      [installer, data, claudeConfig],
+      {
+        cwd: root,
+        env,
+        encoding: 'utf8',
+      },
+    );
     assert.equal(result.status, 0, result.stderr);
     return result;
   };
@@ -57,7 +63,7 @@ function machine(root: string) {
       .split('\n')
       .toSorted();
   const copies = () => readdirSync(join(data, 'git-hooks')).toSorted();
-  const marker = join(home, '.claude', 'ledger', 'installed-at');
+  const marker = join(claudeConfig, 'ledger', 'installed-at');
   return { home, config, data, env, install, hooks, copies, marker };
 }
 
@@ -110,6 +116,38 @@ test('a fresh install copies the hooks into the data folder, registers them in t
   assert.match(marker, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
   const at = Date.parse(marker.trimEnd());
   assert.ok(at > Date.now() - 60_000 && at <= Date.now(), marker);
+});
+
+test('installed-at goes to the Claude config folder of the second argument, not under HOME', async () => {
+  await using root = await new TemporaryFiles().directory('git-hooks-');
+  const claudeConfig = join(root.path, 'pool', 'claude-2');
+  const m = machine(root.path, claudeConfig);
+
+  m.install();
+
+  assert.match(
+    readFileSync(join(claudeConfig, 'ledger', 'installed-at'), 'utf8'),
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/,
+  );
+  assert.deepEqual(readdirSync(m.home), []);
+});
+
+test('an install without the Claude config folder fails with its usage and registers nothing', async () => {
+  await using root = await new TemporaryFiles().directory('git-hooks-');
+  const m = machine(root.path);
+
+  const result = spawnSync(process.execPath, [INSTALL, m.data], {
+    cwd: root.path,
+    env: m.env,
+    encoding: 'utf8',
+  });
+
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stderr,
+    'usage: node install.ts <data dir> <claude config dir>\n',
+  );
+  assert.deepEqual(m.hooks(), ['']);
 });
 
 test('a second run with the same hooks changes neither the data folder, the config nor installed-at', async () => {
@@ -194,7 +232,7 @@ test('the registration that pointed into the checkout moves to the copy and keep
       `[hook "push-guard"]\n\tevent = pre-push\n\tcommand = sh '${checkout}/push-guard/hook.sh'\n`,
     ].join(''),
   );
-  mkdirSync(join(m.home, '.claude', 'ledger'), { recursive: true });
+  mkdirSync(dirname(m.marker), { recursive: true });
   writeFileSync(m.marker, '2026-11-26T09:00:00Z\n');
 
   const result = m.install();

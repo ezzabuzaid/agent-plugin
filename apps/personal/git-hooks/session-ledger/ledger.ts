@@ -1,15 +1,14 @@
 // Session ledger: git's own record of each commit and each tracking-ref update
-// of a Claude Code session, appended to ~/.claude/ledger/<session>.jsonl.
+// of a Claude Code session, appended to <claude config dir>/ledger/<session>.jsonl.
 // hook.sh starts it, only with a session id, outside the system temp folder,
 // and for reference-transaction only in state "committed" with a line under
 // refs/remotes/:
-//   node ledger.ts post-commit
-//   node ledger.ts reference-transaction   (stdin: "<old> <new> <ref>" lines)
+//   node ledger.ts post-commit <session> <claude config dir>
+//   node ledger.ts reference-transaction <session> <claude config dir>   (stdin: "<old> <new> <ref>" lines)
 // git ignores the exit of both hooks (githooks(5)); the ledger still exits 0 on
 // any error, so it never blocks git.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -106,13 +105,17 @@ function facts(session: string, event: string | undefined): Fact[] {
 
 try {
   // hook.sh passes the session id as the second argument, and starts node only
-  // when it is set, so the ledger reads no environment and loads no schema.
+  // when it is set, and Claude Code's config folder as the third
+  // ("${CLAUDE_CONFIG_DIR:-$HOME/.claude}", a copy of @deepagents/trajectory's
+  // claudeCodeRoot, docs/copied-code.md C20), so the ledger reads no
+  // environment and loads no schema.
   const {
-    positionals: [event, session],
+    positionals: [event, session, claudeConfig],
   } = parseArgs({ allowPositionals: true });
   const lines = session ? facts(session, event) : [];
   if (lines.length > 0) {
-    const dir = join(homedir(), '.claude', 'ledger');
+    if (!claudeConfig) throw new Error('no Claude config folder argument');
+    const dir = join(claudeConfig, 'ledger');
     mkdirSync(dir, { recursive: true });
     appendFileSync(
       join(dir, `${session}.jsonl`),

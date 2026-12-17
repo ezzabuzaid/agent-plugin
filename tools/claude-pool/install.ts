@@ -28,10 +28,13 @@ function absolute(path: string): AbsolutePath {
   return path;
 }
 
-/** Claude Code's user settings: every session reads `env` from here, and a running session picks up a change. */
+/**
+ * Claude Code's user settings: every session reads `env` from here, and a running session picks up a change.
+ * The folder is a copy of @deepagents/trajectory's claudeCodeRoot (docs/copied-code.md C20).
+ */
 function settingsPath(): string {
   return join(
-    process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+    process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
     'settings.json',
   );
 }

@@ -25,8 +25,13 @@ const SESSION = '0b6c3f1e-5d2a-4c8e-9f7a-1e2d3c4b5a69';
 // for the hook) given through a symlink, as macOS gives /var/folders for
 // /private/var/folders, and a `node` first on PATH that logs each start before it
 // runs the real node. Every git call gets this env object, so no real config,
-// git variable or session id leaks in.
-function machine(root: string, session: string | undefined) {
+// git variable, session id or Claude config folder leaks in; a test that gives
+// claudeConfigDir sets CLAUDE_CONFIG_DIR to it.
+function machine(
+  root: string,
+  session: string | undefined,
+  claudeConfigDir?: string,
+) {
   const home = join(root, 'home');
   mkdirSync(home);
   const tmp = join(root, 'tmp');
@@ -52,11 +57,15 @@ function machine(root: string, session: string | undefined) {
   const ledgerDir = join(home, '.claude', 'ledger');
   mkdirSync(ledgerDir, { recursive: true });
   writeFileSync(join(ledgerDir, 'installed-at'), '2026-11-26T00:00:00Z\n');
-  // The runner's env minus every git variable and the runner's own session id.
+  // The runner's env minus every git variable, the runner's own session id and
+  // its Claude config folder (a claude-pool session sets one).
   const env = {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
-        ([key]) => !key.startsWith('GIT_') && key !== 'CLAUDE_CODE_SESSION_ID',
+        ([key]) =>
+          !key.startsWith('GIT_') &&
+          key !== 'CLAUDE_CODE_SESSION_ID' &&
+          key !== 'CLAUDE_CONFIG_DIR',
       ),
     ),
     HOME: home,
@@ -65,6 +74,9 @@ function machine(root: string, session: string | undefined) {
     GIT_CONFIG_GLOBAL: config,
     GIT_CONFIG_NOSYSTEM: '1',
     ...(session === undefined ? {} : { CLAUDE_CODE_SESSION_ID: session }),
+    ...(claudeConfigDir === undefined
+      ? {}
+      : { CLAUDE_CONFIG_DIR: claudeConfigDir }),
   };
   const run = (cwd: string, ...args: string[]) =>
     spawnSync('git', args, { cwd, env, encoding: 'utf8' });
@@ -350,5 +362,46 @@ test('a commit starts node once, for post-commit, and not for the transaction th
 
   commit(m.git, work, 'a', 'one');
 
-  assert.deepEqual(m.nodeStarts(), [`${LEDGER} post-commit ${SESSION}`]);
+  assert.deepEqual(m.nodeStarts(), [
+    `${LEDGER} post-commit ${SESSION} ${join(m.home, '.claude')}`,
+  ]);
+});
+
+test('with CLAUDE_CONFIG_DIR set a commit writes its line to the ledger in that folder, not under HOME', () => {
+  using dir = new TemporaryFiles().directorySync('session-ledger-');
+  const claudeConfigDir = join(dir.path, 'pool', 'claude-2');
+  const m = machine(dir.path, SESSION, claudeConfigDir);
+  const work = join(dir.path, 'work');
+  mkdirSync(work);
+  m.git(work, 'init', '-q');
+
+  const sha = commit(m.git, work, 'a', 'one');
+
+  const lines = readFileSync(
+    join(claudeConfigDir, 'ledger', `${SESSION}.jsonl`),
+    'utf8',
+  )
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    lines.map(({ kind, sha }) => ({ kind, sha })),
+    [{ kind: 'commit', sha }],
+  );
+  assert.deepEqual(readdirSync(m.ledgerDir), ['installed-at']);
+});
+
+test('with CLAUDE_CONFIG_DIR empty a commit writes its line under HOME, as Claude Code reads an empty value as unset', () => {
+  using dir = new TemporaryFiles().directorySync('session-ledger-');
+  const m = machine(dir.path, SESSION, '');
+  const work = join(dir.path, 'work');
+  mkdirSync(work);
+  m.git(work, 'init', '-q');
+
+  const sha = commit(m.git, work, 'a', 'one');
+
+  assert.deepEqual(
+    m.ledger().map(({ kind, sha }) => ({ kind, sha })),
+    [{ kind: 'commit', sha }],
+  );
 });

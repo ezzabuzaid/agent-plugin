@@ -4,7 +4,7 @@ Housekeeping must know each commit and each push of a session. Before this folde
 
 ## What it records
 
-git 2.54 runs `hook.sh` as two user-level config hooks (`hook.<name>.command` and `hook.<name>.event`, git-hook(1)), and `hook.sh` starts `node ledger.ts` when there is something to record. When `CLAUDE_CODE_SESSION_ID` is set (subagents get the id of their parent session), the ledger appends one JSON line per fact to `~/.claude/ledger/<session id>.jsonl`, in one append write:
+git 2.54 runs `hook.sh` as two user-level config hooks (`hook.<name>.command` and `hook.<name>.event`, git-hook(1)), and `hook.sh` starts `node ledger.ts` when there is something to record. When `CLAUDE_CODE_SESSION_ID` is set (subagents get the id of their parent session), the ledger appends one JSON line per fact to `ledger/<session id>.jsonl` in Claude Code's config folder (`$CLAUDE_CONFIG_DIR`, else `~/.claude`, which `hook.sh` passes to `ledger.ts` as its third argument; a copy of `@deepagents/trajectory`'s `claudeCodeRoot`, C20 in [`docs/copied-code.md`](../../../../docs/copied-code.md)), in one append write:
 
 | Event | Line |
 | --- | --- |
@@ -34,7 +34,7 @@ hook.session-ledger-ref.event reference-transaction
 hook.session-ledger-ref.command sh '<data>/git-hooks/<hash>/session-ledger/hook.sh' reference-transaction
 ```
 
-It writes the install time (ISO 8601, UTC, one line) to `~/.claude/ledger/installed-at` when the two hooks were not registered before, or the marker holds no time; a move of the registration to a new copy keeps it. The ledger records every commit and every push of each session that began after `installed-at`, while both hooks stay registered. For a session that began before it, a missing line does not mean that the session made no commit or push.
+It writes the install time (ISO 8601, UTC, one line) to `ledger/installed-at` in the same config folder when the two hooks were not registered before, or the marker holds no time; a move of the registration to a new copy keeps it. The ledger records every commit and every push of each session that began after `installed-at`, while both hooks stay registered. For a session that began before it, a missing line does not mean that the session made no commit or push.
 
 git runs a config hook through the shell and appends the hook's arguments as `"$@"`, so for `reference-transaction` the state is `$2` of `hook.sh`. A node start takes 100 to 200 ms under load; `hook.sh` starts node only for `post-commit`, and for `reference-transaction` only in state `committed` (git runs it also in `preparing` and `prepared`) with a stdin line under `refs/remotes/`, which it passes on to node unchanged. So a commit starts node once, and the update of its branch none. A human commit or a commit in the temp folder starts no node.
 
@@ -43,7 +43,7 @@ Undo (the next session start of the personal plugin registers them again):
 ```
 git config --global --remove-section hook.session-ledger-commit
 git config --global --remove-section hook.session-ledger-ref
-rm ~/.claude/ledger/installed-at
+rm "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ledger/installed-at"
 ```
 
 ## Limits
@@ -59,4 +59,4 @@ rm ~/.claude/ledger/installed-at
 npx nx run session-ledger:test
 ```
 
-The tests run real git with a temporary `HOME` and `GIT_CONFIG_GLOBAL` that registers this folder's `hook.sh` as the installer registers its copy, an `installed-at`, a `TMPDIR` of their own, a `node` on `PATH` that logs each start, and a temporary bare remote. They do not read your git config or your session id. The fixtures live in the runner's temp folder, so the tests need one outside `/tmp` (macOS gives `/var/folders/...`); on a runner whose temp folder is `/tmp` the hook skips every fixture.
+The tests run real git with a temporary `HOME` and `GIT_CONFIG_GLOBAL` that registers this folder's `hook.sh` as the installer registers its copy, an `installed-at`, a `TMPDIR` of their own, a `node` on `PATH` that logs each start, and a temporary bare remote. They do not read your git config, your session id or your `CLAUDE_CONFIG_DIR`. The fixtures live in the runner's temp folder, so the tests need one outside `/tmp` (macOS gives `/var/folders/...`); on a runner whose temp folder is `/tmp` the hook skips every fixture.

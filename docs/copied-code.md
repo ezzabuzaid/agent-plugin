@@ -103,3 +103,15 @@ The same parts: the `types` target (one headless `claude --plugin-dir <plugin> -
 Source: `apps/coding/mods/hooks/rollover.ts` (`continuationOf`). Copy: `apps/personal/mods/hooks/register.ts` (`writeMeter`), made 2026-12-16 for #8744.
 
 The same part: the config folder is the transcript path with `/projects/` and everything after it cut (`transcriptPath.replace(/\/projects\/.*$/, '')`). The different part: the source prefers `SessionInfo.configRoot` when it is set. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third mod needs the config folder.
+
+## C20: where Claude Code keeps its config folder
+
+Source: @deepagents/trajectory 7.115.0 `claudeCodeRoot` (deepagents 6476a87e). Copies, made 2026-12-17 for #8954:
+
+- `apps/personal/git-hooks/session-ledger/hook.sh` (shell): `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"`, passed to `ledger.ts` as its third argument.
+- `apps/personal/hooks/hooks.json`, the SessionStart command of `git-hooks/installer/install.ts` (shell): the same expansion, passed as the installer's second argument.
+- `tools/claude-pool/install.ts` (`settingsPath`, TypeScript), whose dependency profile is zukhruf only.
+
+`ledger.ts` and `install.ts` import only Node built-ins (the installer copies `ledger.ts` into the data folder with no `node_modules`), so they can load no env schema; they take the folder as an argument and read no environment.
+
+The same part: the folder is `CLAUDE_CONFIG_DIR` when it is set and not empty, else `.claude` under the home folder (`env.CLAUDE_CONFIG_DIR || join(home, '.claude')`; an empty value counts as unset, as in Claude Code 2.1.351, and as the shell's `:-` reads it). The different part: the source takes the env as an argument; the shell copies read the shell's own variables, and claude-pool reads `process.env` and `homedir()`. Interim rule: mirror a fix in every copy and name each copy's file in the commit.

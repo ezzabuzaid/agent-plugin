@@ -1,7 +1,9 @@
 // Git hooks: registers the personal plugin's git hooks (../push-guard, ../session-ledger) as
 // user-level git 2.54 config hooks (hook.<name>.event and hook.<name>.command in the global
 // config, which GIT_CONFIG_GLOBAL can name), run from a copy in the plugin's data folder.
-//   node install.ts <data dir>    SessionStart
+//   node install.ts <data dir> <claude config dir>    SessionStart
+// hooks.json passes Claude Code's config folder as "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" (a copy
+// of @deepagents/trajectory's claudeCodeRoot, docs/copied-code.md C20), so this reads no environment.
 // Claude Code deletes old versions of a plugin's cache, and git aborts every commit and fetch
 // whose reference-transaction hook names a missing file, so the config names a copy in the data
 // folder, which outlives versions. The order is the safety: a copy exists whole before the config
@@ -12,8 +14,9 @@
 //                           whole, by a rename. Its mtime is the last time a run used it or
 //                           moved the config away from it.
 //   <hash>.<pid>.staging/   a copy in progress, by process <pid>
-// It writes ~/.claude/ledger/installed-at (README of ../session-ledger) when the ledger's hooks
-// were not registered before, or the marker holds no time; a move of the config keeps it.
+// It writes <claude config dir>/ledger/installed-at (README of ../session-ledger) when the
+// ledger's hooks were not registered before, or the marker holds no time; a move of the config
+// keeps it.
 // It imports only Node built-ins and Node strips its types, so the plugin cache runs this
 // source as is.
 import { execFileSync } from 'node:child_process';
@@ -28,7 +31,6 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -65,14 +67,16 @@ const HOOKS = [
 ];
 const LEDGER_HOOKS = ['session-ledger-commit', 'session-ledger-ref'];
 const COPY_NAME = new RegExp(`^[0-9a-f]{${HASH_LENGTH}}$`);
-const MARKER = join(homedir(), '.claude', 'ledger', 'installed-at');
 
 const { positionals } = parseArgs({ allowPositionals: true, strict: true });
-const [data] = positionals;
-if (data === undefined || positionals.length !== 1) {
-  process.stderr.write('usage: node install.ts <data dir>\n');
+const [data, claudeConfig] = positionals;
+if (!data || !claudeConfig || positionals.length !== 2) {
+  process.stderr.write(
+    'usage: node install.ts <data dir> <claude config dir>\n',
+  );
   process.exit(1);
 }
+const MARKER = join(claudeConfig, 'ledger', 'installed-at');
 
 const files = new Map<string, Buffer>();
 for (const path of RUNTIME)
