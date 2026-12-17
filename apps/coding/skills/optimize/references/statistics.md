@@ -45,6 +45,8 @@ A sweep of a quality experiment pairs each variant with the baseline case by cas
 
 **ship** needs a success measure won (or a rule with none), every guardrail safe and no success measure lost. Both tables use 10000 paired resamples. Quality runs can go in parallel (`--limit`); timings cannot. The method behind the rules: [quality.md](quality.md).
 
+With a `split`, both tables, the edge line and the report page use the dev cases only, and compare prints which cases it held out, the dev winner and the runner-up. `compare.mjs --test` then scores the test cases once, for the dev winner and the runner-up against the baseline, under the same rule; a second `--test` is refused, because the test split is spent.
+
 ## Not covered
 
 - No unpaired permutation test: a design with one run per configuration (`sample=N`, one replicate) gives a ratio CI only.
