@@ -92,12 +92,6 @@ Source: `apps/coding/hooks/subagents/src/implementer/feedback.test.ts:11-26` (`c
 
 The same parts: drop every `NX_*` variable of `process.env`, then set `NX_DAEMON: 'false'` and `NX_NO_CLOUD: 'true'`. The different parts: the source also drops `GIT_*` (its children run git inside the hook); the copy points `NX_WORKSPACE_DATA_DIRECTORY` and `NX_CACHE_DIRECTORY` into the probe workspace. Interim rule: mirror every fix in both copies and name both files in the commit; extract one helper when a third test needs it (#8768).
 
-## C18: the Nx project of a plugin's mods
-
-Source: `apps/coding/mods/project.json` (`coding-mods`), with `apps/coding/mods/tsconfig.json` and `apps/coding/mods/eslint.config.mjs`. Copy: `apps/personal/mods/` (`personal-mods`), made 2026-12-16 for #8744 when the status line became a mod of the `personal` plugin.
-
-The same parts: the `types` target (one headless `claude --plugin-dir <plugin> -p` session with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1`, cached on the folder, `plugin.json` and `claude --version`), `lint` and `typecheck` depending on it, `typecheck` as `tsc -p tsconfig.json`, `test` as `claude plugin test <plugin>/mods`, the tsconfig that extends the generated `../.claude-plugin/types/tsconfig.json`, and the eslint config without the modern-node rules. The different part: the plugin folder each names. Interim rule: mirror every fix in both copies and name both files in the commit; when a third plugin gets mods, the local Nx plugin (`tools/nx-plugin`) infers these targets for each `mods/` folder.
-
 ## C19: the Claude config folder from a session's transcript path
 
 Source: `apps/coding/mods/hooks/rollover.ts` (`continuationOf`). Copy: `apps/personal/mods/hooks/register.ts` (`writeMeter`), made 2026-12-16 for #8744.

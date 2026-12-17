@@ -45,6 +45,7 @@
     "@zukhruf/nx/lint",
     "@zukhruf/nx/format",
     "@zukhruf/nx/test",
+    "@zukhruf/nx/mod",
     "@zukhruf/nx/api-report",
     {
       "plugin": "@agent-plugin/nx-plugin",
