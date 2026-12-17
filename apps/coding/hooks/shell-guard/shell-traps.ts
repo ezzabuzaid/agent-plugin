@@ -4,11 +4,24 @@
 // as agents mean by default, and in zsh agent-shell.sh (beside this file) sets
 // SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import {
+  type Environment,
+  type PathFrame,
+  type ProgramCommand,
+  type Reached,
+  type Script,
+  ShellParser,
+  ShellSyntaxError,
+  type ShellVariant,
+  type Word as ShellWord,
+  type UnknownProgramCommand,
+  type UnwalkedScript,
+} from '@zukhruf/shell';
 import {
   BinCmdOperator,
   type BinaryCmd,
@@ -20,18 +33,36 @@ import {
   walk,
 } from 'sh-syntax/sync';
 
-import {
-  type Call,
-  type CallWord,
-  type PathFrame,
-  type Script,
-  type ShellVariant,
-  type UnreadableCommand,
-  type UnwalkedScript,
-  parseCommand,
-  walkCommands,
-  wordValue,
-} from './shell-lex.ts';
+import { wasm } from './sh-wasm.ts';
+
+// Node has the WebAssembly global, but neither @types/node nor the ESNext lib declare its
+// functions (the DOM lib does), so the one this file calls is declared here.
+declare global {
+  namespace WebAssembly {
+    function compile(bytes: Uint8Array): Promise<Module>;
+  }
+}
+
+// The hook's one parser, from the main.wasm that sh-wasm.ts reads (the copy beside the
+// bundle, in the bundle). After a failure that breaks its Go runtime it starts a new one
+// from this module, so it never looks for the package sh-syntax.
+const shell = new ShellParser(await WebAssembly.compile(wasm()));
+
+// The Bash tool's shell starts from the environment the hook gets, so the walk starts from
+// it too, and a name it does not hold is unset. PWD is the hook's own folder, and bash
+// sets PWD to the folder it starts in, so it is left out: the walk gives $PWD from the
+// command's folder and each cd. HOME is the user's home, which `~` reads.
+const HOOK_ENVIRONMENT: Environment = {
+  variables: new Map([
+    ...Object.entries(process.env).flatMap(([name, value]) =>
+      value === undefined || name === 'PWD'
+        ? []
+        : [[name, { kind: 'set', value }] as const],
+    ),
+    ['HOME', { kind: 'set', value: homedir() }],
+  ]),
+  rest: 'unset',
+};
 
 export interface ShellCommand {
   command: string;
@@ -43,6 +74,27 @@ export interface ShellCommand {
 }
 
 export type Dialect = 'bash' | 'zsh';
+
+// A simple command the walk reached, with every command of the walk by the statement that
+// holds it, so a check can read the commands around it in its pipeline and list.
+type Call = ProgramCommand & {
+  readonly commands: ReadonlyMap<Stmt, readonly ProgramCommand[]>;
+};
+
+// A word's value when the walk knows it, else the word with its expansions as written.
+const wordText = (word: ShellWord) =>
+  word.kind === 'known' ? word.value : word.text;
+
+// The words from the program on: the walk takes off the wrappers in front (sudo, env,
+// timeout, npx…).
+const texts = (command: ProgramCommand) => [
+  command.program.value,
+  ...command.args.map(wordText),
+];
+
+// The folder a command runs in; null when the walk does not know it, or on another machine.
+const commandCwd = (command: ProgramCommand) =>
+  command.place.kind === 'local' ? command.place.cwd : null;
 
 // ---- zsh reads the text differently from bash ------------------------------
 //
@@ -67,9 +119,12 @@ function firstOf<T>(
   return found;
 }
 
-// The value of a word when it is literal text, else null.
-const literal = (source: Buffer, word: Word | undefined) =>
-  word ? wordValue(source, word, { cwd: null, vars: new Map() }) : null;
+// The value of a word of the script when the walk knows it at the script's start, else null.
+function literal(script: Script, node: Word | undefined): string | null {
+  if (!node) return null;
+  const word = script.word(node);
+  return word.kind === 'known' ? word.value : null;
+}
 
 // zsh (when it is the Bash tool's shell, or a nested `zsh -c`) reads `$p:l…` as `$p` with the `:l` (lowercase)
 // modifier, `:t` as tail, `:h` as head, and so on: `nx run $p:lint` runs
@@ -117,12 +172,12 @@ const ZSH_RESERVED = new Set(['status', 'path']);
 const ZSH_DECLARATIONS = new Set(['integer', 'float']);
 
 // The names that a node assigns.
-function assignedNames(node: Node, source: Buffer): (string | null)[] {
+function assignedNames(node: Node, script: Script): (string | null)[] {
   if (node.type === 'Assign') return [node.name?.value ?? null];
   if (node.type === 'WordIter')
     return [node.name, ...node.names].map((name) => name?.value ?? null);
   if (node.type !== 'CallExpr') return [];
-  const [program, ...rest] = node.args.map((word) => literal(source, word));
+  const [program, ...rest] = node.args.map((word) => literal(script, word));
   if (ZSH_DECLARATIONS.has(program ?? ''))
     return rest.map(
       (word) => word?.match(/^([A-Za-z_]\w*)(?:=|$)/)?.[1] ?? null,
@@ -137,9 +192,9 @@ function assignedNames(node: Node, source: Buffer): (string | null)[] {
   return names;
 }
 
-function reservedAssignment({ stmts, source }: Script): string | null {
-  const name = firstOf(stmts, (node) =>
-    assignedNames(node, source).find((name) => ZSH_RESERVED.has(name ?? '')),
+function reservedAssignment(script: Script): string | null {
+  const name = firstOf(script.stmts, (node) =>
+    assignedNames(node, script).find((name) => ZSH_RESERVED.has(name ?? '')),
   );
   if (!name) return null;
   return name === 'status'
@@ -227,17 +282,13 @@ const QUALIFIER = /^[-./@=p%*rwxAIERWXsStfugUGoOnLlmacdNDFMTY^:[\],+0-9]+$/;
 const OPTION_COMMANDS = new Set(['setopt', 'unsetopt', 'emulate']);
 
 // Whether a setopt, unsetopt or emulate before `at` turns `option` on.
-function optionSetBefore(
-  { stmts, source }: Script,
-  at: number,
-  option: string,
-): boolean {
+function optionSetBefore(script: Script, at: number, option: string): boolean {
   return (
-    firstOf(stmts, (node) => {
+    firstOf(script.stmts, (node) => {
       if (node.type !== 'CallExpr' || node.start >= at) return undefined;
       const [name, ...words] = node.args.map(
         (word) =>
-          literal(source, word)?.toLowerCase().replaceAll('_', '') ?? '',
+          literal(script, word)?.toLowerCase().replaceAll('_', '') ?? '',
       );
       if (!OPTION_COMMANDS.has(name ?? '')) return undefined;
       // `unsetopt noX` turns X on, as `setopt X` does.
@@ -271,7 +322,7 @@ function bareQualifier(script: Script): string | null {
           /[*?\]]/.test(part.value.replaceAll(/\\./gs, '')),
       );
       if (qualifier === undefined || !globbed) return undefined;
-      const prefix = script.source.subarray(node.start, last.start).toString();
+      const prefix = spelled(script, { start: node.start, end: last.start });
       if (qualifier.startsWith('#q'))
         return optionSetBefore(script, last.start, 'extendedglob')
           ? undefined
@@ -307,21 +358,22 @@ function trap(script: Script): string | null {
 // with its own operands. `ssh host sed` runs it on another machine.
 const SED_IN_PLACE =
   "Blocked: sed -i differs between GNU sed (Linux) and BSD sed (macOS). Write `sed -i.bak 's/a/b/' file && rm file.bak`, which both read the same way, or edit the file with the Edit tool.";
-const isSed = (word: CallWord) => /^(?:\/usr\/bin\/)?sed$/.test(word.text);
+const isSed = (word: string) => /^(?:\/usr\/bin\/)?sed$/.test(word);
 
 // Where sed stands in a call's words, or -1 when the call does not run it.
-function sedAt(words: readonly CallWord[]): number {
-  if (words[0]?.text.split('/').at(-1) === 'fd') return words.findIndex(isSed);
+function sedAt(words: readonly string[]): number {
+  if (words[0]?.split('/').at(-1) === 'fd') return words.findIndex(isSed);
   return words[0] !== undefined && isSed(words[0]) ? 0 : -1;
 }
 
 function sedInPlace(call: Call): string | undefined {
   // sed on ssh's host or in a container is that machine's sed.
-  if (call.machine === 'other') return undefined;
-  const at = sedAt(call.words);
+  if (call.place.kind === 'remote') return undefined;
+  const words = texts(call);
+  const at = sedAt(words);
   if (at === -1) return undefined;
-  for (let k = at + 1; k < call.words.length; k += 1) {
-    const word = call.words[k]!.text;
+  for (let k = at + 1; k < words.length; k += 1) {
+    const word = words[k]!;
     if (word === '-e' || word === '-f') {
       k += 1;
       continue;
@@ -335,10 +387,6 @@ function sedInPlace(call: Call): string | undefined {
 
 // ---- process control --------------------------------------------------------
 
-// The value of a word when the walk knows it, else null.
-const knownValue = (call: Call, word: Word) =>
-  wordValue(call.source, word, { cwd: call.cwd, vars: new Map(call.vars) });
-
 // Whether a simple command in `node` (a statement, a list of them) runs a program whose
 // words, past wrappers, pass `test`.
 function runs(
@@ -349,9 +397,7 @@ function runs(
   let found = false;
   walk(node, (child: Node) => {
     if (found) return false;
-    found =
-      child.type === 'CallExpr' &&
-      test(programWords(argTexts(call, child.args)));
+    found = child.type === 'Stmt' && test(statementWords(call, child));
     return !found;
   });
   return found;
@@ -429,12 +475,12 @@ const PGREP_VALUE_FLAGS = new Set([
 // The flags of a pgrep call before its pattern, and the pattern.
 function pgrepCall(call: Call): {
   flags: string;
-  pattern: CallWord | undefined;
+  pattern: ShellWord | undefined;
 } {
-  const words = call.words.slice(1);
+  const words = call.args;
   let flags = '';
   for (let i = 0; i < words.length; i += 1) {
-    const { text } = words[i]!;
+    const text = wordText(words[i]!);
     if (!text.startsWith('-') || text.length === 1)
       return { flags, pattern: words[i] };
     flags += text.slice(1);
@@ -444,20 +490,20 @@ function pgrepCall(call: Call): {
 }
 
 function pgrepWatcher(call: Call): string | undefined {
-  if (call.words[0]?.text !== 'pgrep') return undefined;
+  if (call.program.value !== 'pgrep') return undefined;
   const { flags, pattern } = pgrepCall(call);
   if (!flags.includes('f') || pattern === undefined) return undefined;
   if (!loopsAround(call).some(({ type }) => type === 'WhileClause'))
     return undefined;
-  const source = knownValue(call, pattern.node);
-  if (source === null) return undefined;
+  if (pattern.kind === 'unknown') return undefined;
+  const source = pattern.value;
   let matcher: RegExp;
   try {
     matcher = new RegExp(source);
   } catch {
     return undefined;
   }
-  return matcher.test(call.source.toString())
+  return matcher.test(call.script.text)
     ? "Blocked: this loop waits on a `pgrep -f` pattern that matches its own text, so a second such shell keeps it alive for ever. Wait on the PID (`while kill -0 <pid> 2>/dev/null; do sleep 5; done`), or with no PID bracket one letter: `pgrep -f '[n]x run a:test'`."
     : undefined;
 }
@@ -496,19 +542,19 @@ function killTimeoutIn(words: string[]): boolean {
   return false;
 }
 
-// nx itself, or a launcher running it (`npx nx …`), read with the wrappers in front of it.
+// nx itself, or a launcher running it (`pnpm nx …`), read with the wrappers in front of it.
 function killTimeoutAroundRunner(call: Call): string | undefined {
-  const [program, ...args] = call.words.map(({ text }) => text);
+  const [program, ...args] = texts(call);
   const nx =
     program === 'nx' ||
     (NX_LAUNCHERS.includes(program ?? '') &&
       args.find((word) => !word.startsWith('-')) === 'nx');
-  const cmd = call.stmt.cmd;
-  if (!nx || cmd?.type !== 'CallExpr') return undefined;
-  const at = cmd.args.indexOf(call.words[0]!.node);
-  return killTimeoutIn(argTexts(call, cmd.args.slice(0, at)))
-    ? KILL_TIMEOUT
-    : undefined;
+  if (!nx) return undefined;
+  const wrappers = call.wrappers.flatMap(({ name, words }) => [
+    name,
+    ...words.map(wordText),
+  ]);
+  return killTimeoutIn(wrappers) ? KILL_TIMEOUT : undefined;
 }
 
 // kill -0 and kill -s 0 are probes. `words` starts at kill.
@@ -524,7 +570,7 @@ const kills = (words: readonly string[]) =>
 // one exact name, `ps -p` the PIDs given, and a `$`-anchored pattern one executable
 // with no arguments, which no shell text matches.
 function selectsByPattern(call: Call): boolean {
-  const [name, ...args] = call.words.map(({ text }) => text);
+  const [name, ...args] = texts(call);
   if (name === 'pgrep')
     return (
       !(args.at(-1) ?? '').endsWith('$') &&
@@ -559,14 +605,12 @@ function selectionKilled(call: Call, chosen: Set<string>): boolean {
   let killed = false;
   walk(piped(call, 'after'), (node: Node) => {
     if (killed) return false;
-    if (node.type === 'CallExpr') {
-      const words = programWords(argTexts(call, node.args));
+    if (node.type === 'Stmt') {
+      const words = statementWords(call, node);
       const at = words[0] === 'xargs' ? words.indexOf('kill') : -1;
       killed = at !== -1 && kills(words.slice(at));
     } else if (node.type === 'WhileClause') {
-      const read = node.cond[0]?.cmd;
-      const [name, ...operands] =
-        read?.type === 'CallExpr' ? argTexts(call, read.args) : [];
+      const [name, ...operands] = statementWords(call, node.cond[0] ?? null);
       const variable = operands.find((word) => !word.startsWith('-'));
       if (name === 'read' && variable) chosen.add(variable);
     }
@@ -600,14 +644,14 @@ function readsVariable(word: Word, names: ReadonlySet<string>): boolean {
 // `chosen` holds, by script, the variables that hold PIDs selected by name.
 function killByPattern(
   call: Call,
-  chosen: Map<Buffer, Set<string>>,
+  chosen: Map<Script, Set<string>>,
 ): string | undefined {
-  const names = chosen.get(call.source) ?? new Set<string>();
-  chosen.set(call.source, names);
+  const names = chosen.get(call.script) ?? new Set<string>();
+  chosen.set(call.script, names);
   if (selectsByPattern(call) && selectionKilled(call, names))
     return KILL_BY_PATTERN;
-  if (!kills(call.words.map(({ text }) => text))) return undefined;
-  return call.words.slice(1).some(({ node }) => readsVariable(node, names))
+  if (!kills(texts(call))) return undefined;
+  return call.args.some(({ node }) => readsVariable(node, names))
     ? KILL_BY_PATTERN
     : undefined;
 }
@@ -643,7 +687,7 @@ const RELEASE_WAIT =
   'Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (`timeout_ms`, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer\'s pin as an agent-backlog item with `--published "@zukhruf/<pkg>@>=<next>"`, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases.';
 
 function zukhrufReleaseWait(call: Call): string | undefined {
-  const words = call.words.map(({ text }) => text);
+  const words = texts(call);
   if (words[0] !== 'npm' || !readsZukhrufRelease(words)) return undefined;
   if (call.repeated) return RELEASE_WAIT;
   return loopsAround(call).some(
@@ -657,53 +701,15 @@ function zukhrufReleaseWait(call: Call): string | undefined {
 
 // ---- commands that hide a failure --------------------------------------------
 
-const COMMAND_WRAPPERS = new Set([
-  'command',
-  'exec',
-  'env',
-  'time',
-  'nice',
-  'nohup',
-  'builtin',
-  'do',
-  'then',
-  'else',
-  'elif',
-  'if',
-  'while',
-  'until',
-  '{',
-  '(',
-  '!',
-  'caffeinate',
-  'timeout',
-  'gtimeout',
-  'npx',
-  'pnpm',
-  'yarn',
-  'bunx',
-]);
+// `pnpm nx` and `yarn nx` run nx; the walk leaves pnpm and yarn as the program (npx and
+// `pnpm exec` are wrappers it takes off).
+const LAUNCHERS = new Set(['pnpm', 'yarn']);
 
-// The words from the program on: past wrappers, environment prefixes and the options
-// and durations of the wrappers, each program named by its base name.
+// The words from the program on, each by its base name, past a launcher and its options.
 function programWords(words: readonly string[]): string[] {
   let i = 0;
-  for (; i < words.length; i += 1) {
-    const word = words[i]!;
-    if (
-      /^[A-Za-z_]\w*=/.test(word) ||
-      COMMAND_WRAPPERS.has(word) ||
-      word.startsWith('-')
-    )
-      continue;
-    if (
-      /^\d+[smh]?$/.test(word) &&
-      words.slice(0, i).some((earlier) => /timeout$/.test(earlier))
-    )
-      continue;
-    if (word === 'KILL' || word === 'TERM') continue;
-    break;
-  }
+  if (LAUNCHERS.has(words[0] ?? ''))
+    for (i = 1; words[i]?.startsWith('-'); i += 1);
   return words.slice(i).map((word) => word.split('/').pop()!);
 }
 
@@ -816,19 +822,13 @@ const pipeFrame = (frame: PathFrame | undefined) =>
 const andOrFrame = (frame: PathFrame | undefined) =>
   frame?.kind === 'binary' && isAndOr(frame.cmd);
 
-// The words of a simple command as written, each its value when the walk knows it.
-function argTexts(call: Call, args: readonly Word[]): string[] {
-  const scope = { cwd: call.cwd, vars: new Map(call.vars) };
-  return args.map(
-    (word) =>
-      wordValue(call.source, word, scope) ??
-      call.source.subarray(word.start, word.end).toString(),
-  );
+// The words of the command the walk reached at a statement, or none for any other
+// statement. A statement that runs a command in turn (find -exec, xargs) or an alias
+// holds more than one; the first is the statement as written.
+function rawWords(call: Call, stmt: Stmt | null): string[] {
+  const [command] = (stmt && call.commands.get(stmt)) ?? [];
+  return command ? texts(command) : [];
 }
-
-// The words of a statement's simple command as written, or none for any other command.
-const rawWords = (call: Call, stmt: Stmt | null) =>
-  stmt?.cmd?.type === 'CallExpr' ? argTexts(call, stmt.cmd.args) : [];
 
 const statementWords = (call: Call, stmt: Stmt | null) =>
   programWords(rawWords(call, stmt));
@@ -1028,14 +1028,6 @@ function later(call: Call, at: number): Stmt[] {
   return out;
 }
 
-// Every statement of the script that ran before the call, in the order they ran.
-function earlier(call: Call): Stmt[] {
-  return call.path.flatMap((frame) => {
-    if (frame.kind === 'list') return frame.list.slice(0, frame.index);
-    return frame.side === 'y' && frame.cmd.x ? [frame.cmd.x] : [];
-  });
-}
-
 // A PIPESTATUS (bash) or pipestatus (zsh) read anywhere in the statements.
 function readsPipestatusIn(stmts: readonly Stmt[]): boolean {
   let found = false;
@@ -1061,8 +1053,7 @@ function readsStatus(node: unknown): boolean {
 
 const optionName = (word: string) => word.toLowerCase().replaceAll('_', '');
 
-// `set -o pipefail`, `set -euo pipefail`, `setopt pipefail` and the `set -o pipefail`
-// line that `bash -o pipefail -c` adds.
+// `set -o pipefail`, `set -euo pipefail` and `setopt pipefail`.
 function setsPipefail(words: readonly string[]): boolean {
   if (words[0] === 'setopt')
     return words.slice(1).some((word) => optionName(word) === 'pipefail');
@@ -1077,22 +1068,39 @@ function setsPipefail(words: readonly string[]): boolean {
   );
 }
 
+// The shells whose -o takes pipefail.
+const PIPEFAIL_SHELLS = new Set(['bash', 'zsh', 'ksh', 'mksh', 'sh', 'dash']);
+
+// A shell started with pipefail on: `bash -o pipefail -c …`, `bash -euo pipefail -s`.
+function startsWithPipefail(command: ProgramCommand): boolean {
+  const words = texts(command);
+  return (
+    PIPEFAIL_SHELLS.has(basename(words[0]!)) &&
+    words.some(
+      (word, i) =>
+        i > 1 &&
+        optionName(word) === 'pipefail' &&
+        /^-\w*o$/.test(words[i - 1]!),
+    )
+  );
+}
+
 // A pipe in last position stays allowed: about 334 uses a day, and the failure text
 // usually reaches the agent. So does a background run that does not keep its own exit
 // code: a blind judge called 29 of 30 such hits good, because whether a failure stays
 // visible depends on what the output prints, which the command text cannot show. These
 // checks cover what a later step then believes.
-// `pipefail` holds the scripts (one source each) that set pipefail before the call.
-function hiddenFailure(call: Call, pipefail: Set<Buffer>): string | undefined {
-  const words = programWords(call.words.map(({ text }) => text));
+// `pipefail` holds the scripts that set pipefail before the call.
+function hiddenFailure(call: Call, pipefail: Set<Script>): string | undefined {
+  const words = programWords(texts(call));
   if (setsPipefail(words)) {
-    pipefail.add(call.source);
+    pipefail.add(call.script);
     return undefined;
   }
   // The pipeline the call heads, unless pipefail keeps its status, and then unless a
   // later PIPESTATUS read keeps it too.
   const head = headedPipe(call);
-  const piped = head !== null && !pipefail.has(call.source) ? head : null;
+  const piped = head !== null && !pipefail.has(call.script) ? head : null;
   const unread =
     piped !== null && !readsPipestatusIn(later(call, piped)) ? piped : null;
   if (unread !== null) {
@@ -1273,8 +1281,8 @@ function commitAfterVerification(
 const FIRST_STATUS: Record<ShellVariant, string | null> = {
   zsh: '${pipestatus[1]}',
   bash: '${PIPESTATUS[0]}',
-  ksh: '${PIPESTATUS[0]}',
-  sh: null,
+  mksh: '${PIPESTATUS[0]}',
+  posix: null,
 };
 
 function exitAfterPipe(
@@ -1286,7 +1294,7 @@ function exitAfterPipe(
     return undefined;
   const next = following(call, head);
   if (next?.op !== ';' || !readsStatus(firstStep(next.next))) return undefined;
-  const firstStatus = FIRST_STATUS[call.variant];
+  const firstStatus = FIRST_STATUS[call.script.variant];
   const advice =
     firstStatus === null
       ? 'Redirect the run to a file.'
@@ -1318,7 +1326,7 @@ function pipedWatch(
 // #7598, 2026-12-07: `gh run watch` polls every 3 s by default, and a few
 // sessions' watches spent the account's shared 5,000/hour REST quota.
 function fastWatch(call: Call): string | undefined {
-  const words = programWords(call.words.map(({ text }) => text));
+  const words = programWords(texts(call));
   const [gh, run, watch, ...args] = words;
   if (gh !== 'gh' || run !== 'run' || watch !== 'watch') return undefined;
   const { values } = parseArgs({
@@ -1334,34 +1342,10 @@ function fastWatch(call: Call): string | undefined {
   return "Blocked: `gh run watch` polls every 3 s unless told otherwise, and those polls spend the account's shared 5,000/hour GitHub REST quota (#7598). Add `--interval 60` or more.";
 }
 
-// Whether GIT_INDEX_FILE is exported when the call runs: an earlier `export
-// GIT_INDEX_FILE=` that no `unset GIT_INDEX_FILE` cancelled.
-function indexExported(call: Call): boolean {
-  let exported = false;
-  for (const stmt of earlier(call))
-    walk(stmt, (node: Node) => {
-      if (node.type === 'DeclClause') {
-        if (
-          node.variant?.value === 'export' &&
-          node.args.some(
-            (arg) => arg.name?.value === 'GIT_INDEX_FILE' && !arg.naked,
-          )
-        )
-          exported = true;
-      } else if (node.type === 'CallExpr') {
-        const [name, ...operands] = argTexts(call, node.args);
-        if (name === 'unset' && operands.includes('GIT_INDEX_FILE'))
-          exported = false;
-      }
-      return undefined;
-    });
-  return exported;
-}
-
 // #6392, 2026-11-28: a whole gate run with GIT_INDEX_FILE set gave 4 false failures:
 // every git process the tests start inherits it, also git init repos in their temp
-// folders. It reaches a call as one of its own prefixes, or from an earlier
-// `export GIT_INDEX_FILE=` that no `unset` cancelled.
+// folders. It reaches a call as one of its own prefixes, an env wrapper, or an earlier
+// `export GIT_INDEX_FILE=` that no `unset` cancelled: the environment the walk gives.
 function privateIndexGate(call: Call, words: string[]): string | undefined {
   if (words[0] !== 'nx' || !['affected', 'run-many'].includes(words[1]!))
     return undefined;
@@ -1374,14 +1358,13 @@ function privateIndexGate(call: Call, words: string[]): string | undefined {
   );
   if (!targets.some((target) => target.split(',').includes('test')))
     return undefined;
-  const cmd = call.stmt.cmd;
-  const prefixed =
-    cmd?.type === 'CallExpr' &&
-    (cmd.assigns.some((assign) => assign.name?.value === 'GIT_INDEX_FILE') ||
-      rawWords(call, call.stmt).some((word) =>
-        word.startsWith('GIT_INDEX_FILE='),
-      ));
-  return prefixed || indexExported(call)
+  // Set, set to a value the walk does not know, or set on some paths: each reaches it.
+  // `unset` is a name surely absent (`env -u GIT_INDEX_FILE`, or sudo's env_reset).
+  const index =
+    call.place.kind === 'local'
+      ? call.place.environment.variables.get('GIT_INDEX_FILE')
+      : undefined;
+  return index !== undefined && index.kind !== 'unset'
     ? 'Blocked: GIT_INDEX_FILE reaches a whole-suite test run, and every git process the tests start inherits it, their temp repos too, so tests fail falsely (4 false failures on 2026-11-28, #6392). Run the gate on the normal index; set GIT_INDEX_FILE only on the one test that must read the private index: nx run <project>:test -- <file>.'
     : undefined;
 }
@@ -1417,8 +1400,10 @@ const inScratch = (folder: string) =>
 // does not know, such as the output of a command, a variable the command does not assign,
 // or `~user`, another user's home.
 function values(call: Call): (string | null)[] {
-  const scope = { cwd: call.cwd, vars: new Map(call.vars) };
-  return call.words.map(({ node }) => wordValue(call.source, node, scope));
+  return [
+    call.program.value,
+    ...call.args.map((word) => (word.kind === 'known' ? word.value : null)),
+  ];
 }
 
 // Where `ln -s` puts its link: the last operand, or the folder of -t. GNU ln takes -t and
@@ -1464,11 +1449,14 @@ function linkDestination(
 // The walk drops the wrappers before ln (sudo, timeout…) and resolves the destination from
 // the folder the call runs in. When an earlier `cd` goes where the text does not say, or
 // the destination holds a value the walk does not know, the call is let through.
-function nodeModulesSymlink(call: Call): string | undefined {
-  if (call.words[0]?.text !== 'ln' || call.cwd === null) return undefined;
+function nodeModulesSymlink(
+  call: Call,
+  cwd: string | null,
+): string | undefined {
+  if (call.program.value !== 'ln' || cwd === null) return undefined;
   const destination = linkDestination(values(call).slice(1));
   if (!destination || destination.word === null) return undefined;
-  const resolved = resolve(call.cwd, destination.word);
+  const resolved = resolve(cwd, destination.word);
   const holder =
     destination.folder || destination.word.endsWith('/')
       ? resolved
@@ -1506,9 +1494,12 @@ function trackedFile(file: string): boolean {
 
 // A cp or mv whose last operand is a backup name, from the folder the call runs in. An
 // unknown folder or an operand the walk cannot read lets that path through.
-function backupOfTrackedFile(call: Call): string | undefined {
-  const name = call.words[0]?.text;
-  if ((name !== 'cp' && name !== 'mv') || call.cwd === null) return undefined;
+function backupOfTrackedFile(
+  call: Call,
+  cwd: string | null,
+): string | undefined {
+  const name = call.program.value;
+  if ((name !== 'cp' && name !== 'mv') || cwd === null) return undefined;
   const operands = values(call)
     .slice(1)
     .filter((word) => !word?.startsWith('-'));
@@ -1517,7 +1508,7 @@ function backupOfTrackedFile(call: Call): string | undefined {
     return undefined;
   for (const source of operands.slice(0, -1)) {
     if (source === null) continue;
-    const file = resolve(call.cwd, source);
+    const file = resolve(cwd, source);
     if (!trackedFile(file)) continue;
     return `Blocked: this saves a backup of ${file}, a file git tracks, to rewrite it in place. In a shared checkout every peer's build, test and commit sees the rewritten file, and an interrupted restore leaves it there. Git already holds the original (\`git show HEAD:<path>\`). To break code for a test, use write-test's mutate.mjs, which breaks it in memory; to trace, use a test or a debugger, not a write into the shared file. A backup in a scratch folder is allowed.`;
   }
@@ -1638,20 +1629,20 @@ function installPath(operand: string, pwd: string): string | null {
 
 // `npm link <pkg>` is refused wherever it runs. An install resolves its paths from the
 // folder the call runs in, or its --prefix; an unknown folder lets it through.
-function unreleasedPackage(call: Call): string | undefined {
-  if (call.words[0]?.text !== 'npm') return undefined;
+function unreleasedPackage(call: Call, cwd: string | null): string | undefined {
+  if (call.program.value !== 'npm') return undefined;
   const npm = npmCall(values(call));
   const { subcommand } = npm;
   if (subcommand === undefined || subcommand === null) return undefined;
   if (NPM_LINK.has(subcommand) && npm.operands.length > 0) return UNRELEASED;
-  if (!NPM_INSTALL.has(subcommand) || npm.global || call.cwd === null)
+  if (!NPM_INSTALL.has(subcommand) || npm.global || cwd === null)
     return undefined;
-  const prefix = npm.prefix === undefined ? call.cwd : npm.prefix;
+  const prefix = npm.prefix === undefined ? cwd : npm.prefix;
   if (prefix === null) return undefined;
-  const root = checkoutRoot(resolve(call.cwd, prefix));
+  const root = checkoutRoot(resolve(cwd, prefix));
   if (root === null) return undefined;
   for (const operand of npm.operands) {
-    const path = operand === null ? null : installPath(operand, call.cwd);
+    const path = operand === null ? null : installPath(operand, cwd);
     if (path !== null && path !== root && !path.startsWith(`${root}/`))
       return UNRELEASED;
   }
@@ -1696,18 +1687,18 @@ const NODE_NO_SCRIPT = new Set([
 // The script file a call runs: the program itself, or the script node runs. `perl -e
 // 'alarm 120; exec @ARGV' <program>` is a timeout where none is installed: perl sets the
 // alarm and becomes the program.
-function scriptOf(words: readonly CallWord[]): string | null {
+function scriptOf(words: readonly string[]): string | null {
   const [name, option, code] = words;
   if (
-    name?.text.split('/').at(-1) === 'perl' &&
-    option?.text === '-e' &&
-    /\bexec\s+@ARGV\b/.test(code?.text ?? '')
+    name?.split('/').at(-1) === 'perl' &&
+    option === '-e' &&
+    /\bexec\s+@ARGV\b/.test(code ?? '')
   )
     return scriptOf(words.slice(3));
   if (name === undefined) return null;
-  if (name.text.split('/').at(-1) !== 'node') return name.text;
+  if (name.split('/').at(-1) !== 'node') return name;
   for (let i = 1; i < words.length; i += 1) {
-    const word = words[i]!.text;
+    const word = words[i]!;
     if (NODE_NO_SCRIPT.has(word)) return null;
     if (NODE_VALUE_OPTIONS.has(word)) i += 1;
     else if (!word.startsWith('-')) return word;
@@ -1720,88 +1711,307 @@ function scriptOf(words: readonly CallWord[]): string | null {
 // around it, and inside $( ), backticks or <( ). A relative path names the script
 // through the folder the call runs in (`cd skills/housekeeping && node
 // scripts/close-check.mjs`).
-function closeCheckFiltered(call: Call): string | undefined {
-  if (!call.filtered) return undefined;
-  const script = scriptOf(call.words);
+function closeCheckFiltered(
+  call: Call,
+  cwd: string | null,
+): string | undefined {
+  if (call.stdout !== 'redirected') return undefined;
+  const script = scriptOf(texts(call));
   if (script === null || !/(?:^|\/)close-check\.mjs$/.test(script))
     return undefined;
   const named =
     CLOSE_CHECK.test(script) ||
-    (call.cwd !== null && CLOSE_CHECK.test(resolve(call.cwd, script)));
+    (cwd !== null && CLOSE_CHECK.test(resolve(cwd, script)));
   return named ? CLOSE_CHECK_FILTERED : undefined;
+}
+
+// ---- the folder a call runs in ---------------------------------------------------
+
+// The checks that read the folder a call runs in. Each lets a call in an unknown folder
+// through.
+const FOLDER_CHECKS = [
+  closeCheckFiltered,
+  nodeModulesSymlink,
+  unreleasedPackage,
+  backupOfTrackedFile,
+];
+
+const folderCheck = (call: Call, cwd: string | null) => {
+  for (const check of FOLDER_CHECKS) {
+    const reason = check(call, cwd);
+    if (reason) return reason;
+  }
+  return undefined;
+};
+
+// The commands that move a script's folder.
+const FOLDER_MOVES = new Set(['cd', 'pushd', 'popd']);
+
+// Whether a failed `cd` still lets the shell run the call in the old folder: the cd stands
+// in a statement that comes before the call's in a list (`cd X; cmd`, `cd X` and a
+// newline), reached through `&&` and `||` sides only (`cd X && a; cmd`, `cd X || echo
+// no; cmd`): a failed cd skips the rest of its chain, not the statements after it. With
+// another move in that statement (`cd A || cd B; cmd`) the folder is one of two cds'.
+function untested(
+  cd: ProgramCommand,
+  call: ProgramCommand,
+  moves: readonly ProgramCommand[],
+): boolean {
+  const at = cd.path.findLastIndex(
+    (frame) =>
+      frame.kind === 'list' &&
+      call.path.some(
+        (outer) =>
+          outer.kind === 'list' &&
+          outer.list === frame.list &&
+          outer.index > frame.index,
+      ),
+  );
+  const statement = cd.path[at];
+  return (
+    statement?.kind === 'list' &&
+    cd.path
+      .slice(at + 1)
+      .every((frame) => frame.kind === 'binary' && isAndOr(frame.cmd)) &&
+    !moves.some(
+      (other) =>
+        other !== cd &&
+        other.path.some(
+          (frame) =>
+            frame.kind === 'list' &&
+            frame.list === statement.list &&
+            frame.index === statement.index,
+        ),
+    )
+  );
+}
+
+// #8849: bash runs the command after `cd X;` (or `cd X` and a newline) in the old folder
+// when the cd fails, so the walk does not know its folder, and the folder checks would let
+// it through. When the script's last move of its folder (of `moves`, in the order the walk
+// met them) is such a `cd X`, this gives X, the folder of a cd that works: the checks read
+// the call there, and a refusal asks for `cd X && cmd`, which runs nothing when the cd
+// fails (Ezz, 2026-12-17). Null when the command's folder is known or the cd is not such.
+function untestedCd(
+  command: ProgramCommand,
+  moves: readonly ProgramCommand[],
+): { readonly text: string; readonly folder: string } | null {
+  const move = moves.at(-1);
+  if (
+    move?.name !== 'cd' ||
+    command.place.kind !== 'local' ||
+    command.place.cwd !== null
+  )
+    return null;
+  const from = commandCwd(move);
+  const [operand, ...more] = move.args;
+  if (
+    from === null ||
+    operand?.kind !== 'known' ||
+    operand.value.startsWith('-') ||
+    more.length > 0 ||
+    !untested(move, command, moves)
+  )
+    return null;
+  return {
+    text: statementText(move.script, move.stmt),
+    folder: resolve(from, operand.value),
+  };
+}
+
+// The end of a refusal of a command that runs after an untested `cd X`.
+const cdHint = (cd: string, command: string) =>
+  `Bash runs it in the old folder when \`${cd}\` fails, as a \`;\` or a newline comes between them: write \`${cd} && ${command}\`.`;
+
+function afterUntestedCd(
+  call: Call,
+  moves: readonly ProgramCommand[],
+): string | undefined {
+  const cd = untestedCd(call, moves);
+  if (cd === null) return undefined;
+  const reason = folderCheck(call, cd.folder);
+  return (
+    reason &&
+    `${reason} ${cdHint(cd.text, statementText(call.script, call.stmt))}`
+  );
+}
+
+// A `.` or `source` of a relative path after an untested `cd X`: the walk does not know the
+// folder, so it cannot read the file, and `cd X && . file` lets it (Ezz, 2026-12-17).
+function sourceAfterUntestedCd(
+  item: UnwalkedScript,
+  moves: readonly ProgramCommand[],
+): string | null {
+  const { by } = item;
+  const [file] = by.args;
+  if (
+    (by.name !== '.' && by.name !== 'source') ||
+    file?.kind !== 'known' ||
+    file.value.startsWith('/')
+  )
+    return null;
+  const cd = untestedCd(by, moves);
+  return cd && cdHint(cd.text, runnerText(by));
 }
 
 // The checks read the parse tree, so a command the parser cannot read, or a nested
 // `-c` script or a heredoc to a shell it cannot read, is refused: no check could see it.
 // The refusal says where the parser stopped, or that bash text the parser cannot read is
 // zsh syntax, which is how an agent that writes zsh hits it.
-function unreadable(walked: UnreadableCommand, dialect: Dialect): string {
+function unreadable(error: unknown, dialect: Dialect): string {
   const start = 'Blocked: the shell guard cannot read this command';
-  if (
-    dialect === 'bash' &&
-    walked.cause === 'syntax' &&
-    walked.variant === 'bash' &&
-    parseCommand(walked.command, 'zsh').kind === 'parsed'
-  )
+  if (!(error instanceof ShellSyntaxError))
+    return `${start} (${Error.isError(error) ? `${error.name}: ${error.message}` : String(error)}); split it or quote it.`;
+  if (dialect === 'bash' && error.variant === 'bash' && readsAsZsh(error.text))
     return `${start}: it is zsh syntax, but bash runs it.`;
-  return `${start} (${walked.message}); split it or quote it.`;
+  return `${start} (line ${error.line}:${error.column}: ${error.reason}); split it or quote it.`;
 }
 
-// A script the walk did not read may run anything, so no check could pass it.
-function unwalked(walked: UnwalkedScript): string {
-  switch (walked.reason) {
+function readsAsZsh(text: string): boolean {
+  try {
+    shell.parse(text, 'zsh');
+    return true;
+  } catch (error) {
+    if (error instanceof ShellSyntaxError) return false;
+    throw error;
+  }
+}
+
+// The text of a node of a script, as the script spells it: node offsets count the UTF-8
+// bytes of the script's text.
+const spelled = (script: Script, node: { start: number; end: number }) =>
+  Buffer.from(script.text).subarray(node.start, node.end).toString();
+
+// A statement as the script spells it, without the `;` that ends it: the refusal's own `;`
+// follows it.
+const statementText = (script: Script, stmt: Stmt) =>
+  spelled(script, stmt).replace(/\s*;$/, '');
+
+// The command that runs a script the walk did not read, with the pipe that writes into it:
+// the pipe's left side is the script a shell there reads (`curl x | bash`).
+function runnerText({ script, stmt, path }: ProgramCommand): string {
+  const frame = path.at(-1);
+  return frame?.kind === 'binary' && frame.side === 'y' && isPipe(frame.cmd)
+    ? spelled(script, frame.cmd)
+    : statementText(script, stmt);
+}
+
+// A script the walk did not read may run anything, so no check could pass it. The refusal
+// names the command that runs it.
+function unwalked(item: UnwalkedScript | UnknownProgramCommand): string {
+  if (item.kind === 'unknown-program') {
+    const command = statementText(item.script, item.stmt);
+    return /[$`]/.test(item.program.text)
+      ? `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): ${command}; write the program name out.`
+      : `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): ${command}; write the program name out.`;
+  }
+  const by = runnerText(item.by);
+  switch (item.reason) {
     case 'depth':
-      return `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): ${walked.script}; write the command out.`;
+      return `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): ${by}; write the command out.`;
     case 'unknown-text':
-      return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${walked.script}; write the command out.`;
+      return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${by}; write the command out.`;
     case 'unknown-option':
-      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${walked.script}; drop the option or write the command out.`;
-    case 'unknown-program':
-      return `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): ${walked.script}; write the program name out.`;
+      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${by}; drop the option or write the command out.`;
+    case 'npm-environment':
+      return `Blocked: the shell guard cannot tell which command this runs (its environment may set a config key of the package runner: npm's script-shell or node-options, pnpm's node-options): ${by}; run it in a command of its own.`;
   }
 }
 
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
 // Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
 // watch of a zukhruf release is allowed (#7258).
-export function shellTrap({
+export async function shellTrap({
   command,
   tool,
   cwd,
   dialect,
-}: ShellCommand): string | null {
-  const pipefail = new Set<Buffer>();
-  const chosen = new Map<Buffer, Set<string>>();
-  // Each script the walk parses, the agent's command first.
+}: ShellCommand): Promise<string | null> {
+  // Every item first: a check reads the commands around its own, also those after it.
+  const items: Reached[] = [];
+  let failure: { error: unknown } | null = null;
+  try {
+    // The walk reads the files that `source` and `.` name, and a nested shell's startup
+    // files, as the agent's shell would.
+    for await (const item of shell.parse(command, dialect).walk({
+      cwd,
+      environment: HOOK_ENVIRONMENT,
+      read: (path) => readFileSync(path, 'utf8'),
+    }))
+      items.push(item);
+  } catch (error) {
+    // A text the parser cannot read, a parser whose Go runtime broke on a deep tree (a
+    // RangeError of a stack overflow) and a walk that overflowed alike leave the command
+    // unread: the guard refuses it rather than let it through.
+    failure = { error };
+  }
+  const commands = new Map<Stmt, ProgramCommand[]>();
+  for (const item of items)
+    if (item.kind === 'program')
+      commands.set(item.stmt, [...(commands.get(item.stmt) ?? []), item]);
+  const pipefail = new Set<Script>();
+  const chosen = new Map<Script, Set<string>>();
+  // The commands of each script that moved its folder, in the order the walk met them.
+  const moves = new Map<Script, ProgramCommand[]>();
+  // Each script the walk parsed, the agent's command first. The walk goes on past a script
+  // it could not read (a login shell's startup file that evals a program's output), so the
+  // checks also read the commands after it.
   const scripts: Script[] = [];
-  const walked = walkCommands(
-    command,
-    dialect,
-    cwd,
-    (call) =>
-      sedInPlace(call) ??
-      closeCheckFiltered(call) ??
-      nodeModulesSymlink(call) ??
-      unreleasedPackage(call) ??
-      backupOfTrackedFile(call) ??
-      // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
-      killByPattern(call, chosen) ??
-      pgrepWatcher(call) ??
-      (tool === 'Bash'
-        ? (zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail))
-        : undefined) ??
-      fastWatch(call) ??
-      // Last, so a more specific refusal of the same call speaks first.
-      killTimeoutAroundRunner(call),
-    (script) => scripts.push(script),
-  );
-  if (walked.kind === 'unreadable') return unreadable(walked, dialect);
-  if (walked.kind === 'stopped') return walked.value;
-  // A script the walk read before it stopped at one it could not read speaks first: its
-  // refusal names the fix.
+  let unread: UnwalkedScript | UnknownProgramCommand | null = null;
+  // The `cd X && cmd` hint of that script's refusal, when its folder is the reason.
+  let unreadHint: string | null = null;
+  // The walk yields a nested shell's script right after the command that starts it.
+  let runner: ProgramCommand | null = null;
+  for (const item of items) {
+    if (item.kind === 'script') {
+      scripts.push(item);
+      if (
+        runner !== null &&
+        item.depth === runner.script.depth + 1 &&
+        startsWithPipefail(runner)
+      )
+        pipefail.add(item);
+    } else if (item.kind === 'program') {
+      runner = item;
+      const call: Call = { ...item, commands };
+      const cwd = commandCwd(call);
+      const reason =
+        sedInPlace(call) ??
+        folderCheck(call, cwd) ??
+        (cwd === null
+          ? afterUntestedCd(call, moves.get(call.script) ?? [])
+          : undefined) ??
+        // Before the watcher, so a pgrep that feeds kill gets the kill's refusal.
+        killByPattern(call, chosen) ??
+        pgrepWatcher(call) ??
+        (tool === 'Bash'
+          ? (zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail))
+          : undefined) ??
+        fastWatch(call) ??
+        // Last, so a more specific refusal of the same call speaks first.
+        killTimeoutAroundRunner(call);
+      if (reason) return reason;
+      if (FOLDER_MOVES.has(item.name))
+        moves.set(item.script, [...(moves.get(item.script) ?? []), item]);
+    } else if (unread === null) {
+      unread = item;
+      if (item.kind === 'unwalked')
+        unreadHint = sourceAfterUntestedCd(
+          item,
+          moves.get(item.by.script) ?? [],
+        );
+    }
+  }
+  if (unread === null && failure !== null)
+    return unreadable(failure.error, dialect);
+  // A refusal of a command or a script the walk read speaks before a script it could not
+  // read: it names the fix.
   for (const script of scripts) {
     const reason = trap(script);
     if (reason) return reason;
   }
-  return walked.kind === 'unwalked' ? unwalked(walked) : null;
+  if (unread === null) return null;
+  return unreadHint === null
+    ? unwalked(unread)
+    : `${unwalked(unread)} ${unreadHint}`;
 }

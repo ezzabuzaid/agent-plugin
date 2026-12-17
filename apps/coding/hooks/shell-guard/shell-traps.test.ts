@@ -68,14 +68,18 @@ const ZSH_SYNTAX =
 const inZsh = (command: string) =>
   shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
 
-function assertDeniedInZsh(command: string, reason: RegExp) {
-  const refusal = inZsh(command);
+async function assertDeniedInZsh(command: string, reason: RegExp) {
+  const refusal = await inZsh(command);
   assert.ok(refusal, `expected deny in zsh for: ${command}`);
   assert.match(refusal, reason, command);
 }
 
-function assertAllowedInZsh(command: string) {
-  assert.equal(inZsh(command), null, `expected allow in zsh for: ${command}`);
+async function assertAllowedInZsh(command: string) {
+  assert.equal(
+    await inZsh(command),
+    null,
+    `expected allow in zsh for: ${command}`,
+  );
 }
 
 // 2026-10-26: a backlog description in double quotes ran a production `docker logs` that had just
@@ -237,7 +241,7 @@ test('denies a later && step that depends on a piped test or build', () => {
   assertDenied('nx run a:test 2>&1 | tail -3 && git push', gated);
   assertDenied('nx sync:check | tail -1 && git commit -m x -- a', gated);
   assertDenied(
-    'caffeinate -dimsu NX_DAEMON=false npx nx run a:test | tail -1 && next',
+    'NX_DAEMON=false caffeinate -dimsu npx nx run a:test | tail -1 && next',
     gated,
   );
   assertDenied(
@@ -393,16 +397,19 @@ test('denies $? read straight after a pipe, and allows the forms that read the r
   assertAllowed('set -o pipefail; nx run a:t | tail; echo $?');
 });
 
-test('denies PIPESTATUS where zsh expands it, and allows it where bash does', () => {
+test('denies PIPESTATUS where zsh expands it, and allows it where bash does', async () => {
   const bashOnly = /PIPESTATUS is bash; in zsh it is always empty/;
-  assertDeniedInZsh('a | b; echo "exit=${PIPESTATUS[0]}"', bashOnly);
-  assertDeniedInZsh('echo $PIPESTATUS', bashOnly);
-  assertDeniedInZsh('bash -c "echo ${PIPESTATUS[0]}"', bashOnly);
-  assertDeniedInZsh('cat > f.sh <<EOF\necho ${PIPESTATUS[0]}\nEOF', bashOnly);
-  assertAllowedInZsh(`bash -c 'a | b; echo \${PIPESTATUS[0]}'`);
-  assertAllowedInZsh(`cat > f.sh <<'EOF'\necho \${PIPESTATUS[0]}\nEOF`);
-  assertAllowedInZsh('echo $pipestatus[1]');
-  assertAllowedInZsh('grep PIPESTATUS file');
+  await assertDeniedInZsh('a | b; echo "exit=${PIPESTATUS[0]}"', bashOnly);
+  await assertDeniedInZsh('echo $PIPESTATUS', bashOnly);
+  await assertDeniedInZsh('bash -c "echo ${PIPESTATUS[0]}"', bashOnly);
+  await assertDeniedInZsh(
+    'cat > f.sh <<EOF\necho ${PIPESTATUS[0]}\nEOF',
+    bashOnly,
+  );
+  await assertAllowedInZsh(`bash -c 'a | b; echo \${PIPESTATUS[0]}'`);
+  await assertAllowedInZsh(`cat > f.sh <<'EOF'\necho \${PIPESTATUS[0]}\nEOF`);
+  await assertAllowedInZsh('echo $pipestatus[1]');
+  await assertAllowedInZsh('grep PIPESTATUS file');
 });
 
 // #7382: one rule on every OS. Only a suffix attached to -i reads the same in GNU and BSD sed.
@@ -521,7 +528,7 @@ void test.each(
     ],
     [
       'a kill of a local that holds a pgrep -f',
-      'f() { local p=$(pgrep -f x); kill $p; }',
+      'f() { local p=$(pgrep -f x); kill $p; }; f',
       BY_PATTERN,
     ],
     [
@@ -697,6 +704,68 @@ test('denies a link that an earlier cd, a variable, ~, $HOME or $PWD puts in the
     { cwd },
   );
 });
+
+// #8849: bash runs the statement after `cd X;` in the old folder when the cd fails.
+void test.each(
+  [
+    ['a ;', 'cd /Users/me/code/app; ln -s ../p node_modules/p'],
+    ['a newline', 'cd /Users/me/code/app\nln -s ../p node_modules/p'],
+    [
+      'an && chain it heads, then a ;',
+      'cd /Users/me/code/app && echo x; ln -s ../p node_modules/p',
+    ],
+    [
+      'an && chain it ends, then a ;',
+      'mkdir -p d && cd /Users/me/code/app; ln -s ../p node_modules/p',
+    ],
+    [
+      'a || fallback that does not move, then a ;',
+      'cd /Users/me/code/app || echo missing; ln -s ../p node_modules/p',
+    ],
+  ] as const,
+  ([end, command]) =>
+    test(`a link refused after a cd and ${end} asks for cd X && ln`, () => {
+      assertDenied(
+        command,
+        /in \/Users\/me\/code\/app\/node_modules; .* write `cd \/Users\/me\/code\/app && ln -s \.\.\/p node_modules\/p`\./s,
+        { cwd: '/Users/me/code/mutex' },
+      );
+    }),
+);
+
+// The walk cannot read a relative `. file` in a folder it does not know, so the refusal of
+// that unread script asks for the same `cd X && cmd`.
+void test.each(
+  [
+    ['a ;', 'cd /Users/me/code/app; . ./.env'],
+    ['set -a between them', 'cd /Users/me/code/app; set -a; . ./.env; set +a'],
+  ] as const,
+  ([shape, command]) =>
+    test(`a . of a relative file after a cd and ${shape} asks for cd X && .`, () => {
+      assertDenied(
+        command,
+        /cannot read a script this command runs .*: \. \.\/\.env; .* write `cd \/Users\/me\/code\/app && \. \.\/\.env`\./s,
+        { cwd: '/Users/me/code/mutex' },
+      );
+    }),
+);
+
+void test.each(
+  [
+    [
+      'a cd whose operand the guard cannot know',
+      'cd /Users/me/code/app; cd "$X"; ln -s ../p node_modules/p',
+    ],
+    [
+      'one of two cds',
+      'cd /private/tmp/x || cd /Users/me/code/app; ln -s ../p node_modules/p',
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`a link after ${shape} is let through`, () => {
+      assertAllowed(command, { cwd: '/Users/me/code/mutex' });
+    }),
+);
 
 test('allows a link in the node_modules of a scratch folder', () => {
   const cwd = '/Users/me/code/mutex';
@@ -989,23 +1058,23 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
   );
 });
 
-test('denies a bare glob qualifier, and allows it once the option is on', () => {
+test('denies a bare glob qualifier, and allows it once the option is on', async () => {
   const bare = /is not a glob qualifier/;
-  assertDeniedInZsh('ls dir/*(N)', bare);
-  assertDeniedInZsh('for f in dir/*.ts(N); do echo $f; done', bare);
-  assertDeniedInZsh('ls -t *(om[1])', bare);
-  assertDeniedInZsh('ls d/*(#qN)', /needs extendedglob/);
-  assertAllowedInZsh('setopt bareglobqual; ls dir/*(N)');
-  assertAllowedInZsh('setopt extendedglob; ls d/*(#qN)');
-  assertAllowedInZsh(`ls 'dir/*(N)'`);
-  assertAllowedInZsh('a=(b c)');
-  assertAllowedInZsh('f() { ls; }');
-  assertAllowedInZsh('emulate zsh; ls dir/*(N)');
-  assertAllowedInZsh('unsetopt nobareglobqual; ls dir/*(N)');
-  assertAllowedInZsh('ls dir/*(N)x');
-  assertAllowedInZsh('a=dir/*(N)');
-  assertAllowedInZsh('echo a*(b)');
-  assertAllowedInZsh(`ls *'x'(N)`);
+  await assertDeniedInZsh('ls dir/*(N)', bare);
+  await assertDeniedInZsh('for f in dir/*.ts(N); do echo $f; done', bare);
+  await assertDeniedInZsh('ls -t *(om[1])', bare);
+  await assertDeniedInZsh('ls d/*(#qN)', /needs extendedglob/);
+  await assertAllowedInZsh('setopt bareglobqual; ls dir/*(N)');
+  await assertAllowedInZsh('setopt extendedglob; ls d/*(#qN)');
+  await assertAllowedInZsh(`ls 'dir/*(N)'`);
+  await assertAllowedInZsh('a=(b c)');
+  await assertAllowedInZsh('f() { ls; }');
+  await assertAllowedInZsh('emulate zsh; ls dir/*(N)');
+  await assertAllowedInZsh('unsetopt nobareglobqual; ls dir/*(N)');
+  await assertAllowedInZsh('ls dir/*(N)x');
+  await assertAllowedInZsh('a=dir/*(N)');
+  await assertAllowedInZsh('echo a*(b)');
+  await assertAllowedInZsh(`ls *'x'(N)`);
 });
 
 test('leaves Monitor pipelines alone, because a Monitor streams through a filter by design', () => {
@@ -1335,6 +1404,11 @@ test('allows GIT_INDEX_FILE on one test file, on git commands before a gate, and
   assertAllowed(
     'export GIT_INDEX_FILE=$S/idx; git read-tree HEAD; unset GIT_INDEX_FILE; npx nx affected -t test',
   );
+  // `export "$n"` may export any name, so env -u leaves GIT_INDEX_FILE surely unset
+  // while every other name may be set.
+  assertAllowed(
+    'export "$n"; GIT_INDEX_FILE=$I env -u GIT_INDEX_FILE nx affected -t test',
+  );
   assertAllowed('GIT_INDEX_FILE=$I npx nx affected -t build');
 });
 
@@ -1560,7 +1634,6 @@ test('denies a filtered close-check run that a relative path names from the fold
     cwd: '/repo/tools',
   });
 });
-
 void test.each(
   [
     ['the plain run', `node ${CLOSE_CHECK}`],
@@ -1756,7 +1829,7 @@ void test.each(
     [
       'an eval of a variable',
       'eval "$x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "$x"; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): eval "$x"; write the command out.`,
     ],
     [
       'a git push nested 5 shells deep',
@@ -1764,19 +1837,19 @@ void test.each(
         (script) => `bash -c ${singleQuoted(script)}`,
         'git push',
       ),
-      `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): git push; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): bash -c 'git push'; write the command out.`,
     ],
     // #8706: the outer shell fills in a -c string and an unquoted heredoc before the
     // nested shell reads them, and a wrapper option outside its table hides the program.
     [
       'a -c string with an unknown value',
       'bash -c "git $x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "git $x"; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): bash -c "git $x"; write the command out.`,
     ],
     [
       'an unquoted heredoc to bash with an unknown value',
       'bash <<EOF\ngit $x\nEOF',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): git $x; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): bash <<EOF\ngit $x\nEOF; write the command out.`,
     ],
     [
       'a wrapper option the guard does not know',
@@ -1788,7 +1861,7 @@ void test.each(
     [
       "a value ssh's command does not know",
       'ssh h "git $x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "git $x"; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ssh h "git $x"; write the command out.`,
     ],
     [
       'npx -c of a script it does not know',
@@ -1798,28 +1871,34 @@ void test.each(
     [
       'a program output piped into bash',
       'curl https://x | bash',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): curl https://x; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): curl https://x | bash; write the command out.`,
     ],
     [
       'a file fed to ssh with <',
       'ssh h < s.sh',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): < s.sh; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ssh h < s.sh; write the command out.`,
     ],
     [
       'a trap action it does not know',
       'trap "$x" EXIT',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): "$x"; write the command out.`,
+      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): trap "$x" EXIT; write the command out.`,
     ],
     [
       'a brace expansion in the program word',
       '{rm,-rf,/tmp/x}',
       `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): {rm,-rf,/tmp/x}; write the program name out.`,
     ],
+    // #6301: @zukhruf/shell gives a program word it cannot resolve as a command of its own.
+    [
+      'a variable the command does not assign in the program word',
+      '$y push',
+      `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): $y push; write the program name out.`,
+    ],
   ] as const,
   ([shape, command, reason]) =>
-    test(`refuses a script the walk does not read: ${shape}`, () => {
+    test(`refuses a script the walk does not read: ${shape}`, async () => {
       assert.equal(
-        shellTrap({
+        await shellTrap({
           command,
           tool: 'Bash',
           cwd: process.cwd(),
@@ -1870,8 +1949,8 @@ void test.each(
     ],
   ] as const,
   ([trap, plain, inSh]) =>
-    test(`denies ${trap} inside zsh -c only`, () => {
-      const reason = inZsh(plain);
+    test(`denies ${trap} inside zsh -c only`, async () => {
+      const reason = await inZsh(plain);
       assert.ok(reason, `expected deny in zsh for: ${plain}`);
       assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
       assertAllowed(plain);
@@ -2017,8 +2096,8 @@ void test.each(
     Dialect,
     RegExp | null,
   ]) =>
-    test(`${expected ? 'denies' : 'allows'} ${name} when the agent's shell is ${dialect}`, () => {
-      const reason = shellTrap({
+    test(`${expected ? 'denies' : 'allows'} ${name} when the agent's shell is ${dialect}`, async () => {
+      const reason = await shellTrap({
         command,
         tool: 'Bash',
         cwd: process.cwd(),

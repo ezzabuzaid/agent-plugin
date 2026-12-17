@@ -71,14 +71,18 @@ const GUARD = /User guardrail: agents may inspect git state/;
 const inZsh = (command: string) =>
   shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
 
-function assertDeniedInZsh(command: string, reason: RegExp) {
-  const refusal = inZsh(command);
+async function assertDeniedInZsh(command: string, reason: RegExp) {
+  const refusal = await inZsh(command);
   assert.ok(refusal, `expected deny in zsh for: ${command}`);
   assert.match(refusal, reason, command);
 }
 
-function assertAllowedInZsh(command: string) {
-  assert.equal(inZsh(command), null, `expected allow in zsh for: ${command}`);
+async function assertAllowedInZsh(command: string) {
+  assert.equal(
+    await inZsh(command),
+    null,
+    `expected allow in zsh for: ${command}`,
+  );
 }
 
 function assertAllowed(command: string) {
@@ -1332,7 +1336,7 @@ void test.each(
     ],
     [
       'an ssh option the guard does not know',
-      'ssh -Z h git push',
+      'ssh -j h git push',
       /cannot tell which command this runs/,
     ],
     // #8726
@@ -1398,63 +1402,68 @@ void test.each(
     }),
 );
 
-test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', () => {
-  assertDeniedInZsh('npx nx run $p:lint', /zsh/);
-  assertDeniedInZsh(
+test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', async () => {
+  await assertDeniedInZsh('npx nx run $p:lint', /zsh/);
+  await assertDeniedInZsh(
     'for p in a b; do npx nx run $p:typecheck; done',
     /\$\{p\}:typecheck/,
   );
-  assertDeniedInZsh('git show $P:libs/x.ts', /zsh/);
-  assertDeniedInZsh('echo "$dir:src"', /zsh/);
+  await assertDeniedInZsh('git show $P:libs/x.ts', /zsh/);
+  await assertDeniedInZsh('echo "$dir:src"', /zsh/);
 });
 
-test('allows braced, single-quoted, escaped and non-modifier uses of a variable before a colon', () => {
-  assertAllowedInZsh('npx nx run "${p}:lint"');
-  assertAllowedInZsh(`echo '$p:lint'`);
-  assertAllowedInZsh('echo \\$p:lint');
-  assertAllowedInZsh('curl http://$HOST:8080/health');
-  assertAllowedInZsh('PATH=$PATH:/usr/local/bin node x.js');
-  assertAllowedInZsh(
+test('allows braced, single-quoted, escaped and non-modifier uses of a variable before a colon', async () => {
+  await assertAllowedInZsh('npx nx run "${p}:lint"');
+  await assertAllowedInZsh(`echo '$p:lint'`);
+  await assertAllowedInZsh('echo \\$p:lint');
+  await assertAllowedInZsh('curl http://$HOST:8080/health');
+  await assertAllowedInZsh('PATH=$PATH:/usr/local/bin node x.js');
+  await assertAllowedInZsh(
     ["cat > notes.md <<'EOF'", 'run nx run $p:lint', 'EOF'].join('\n'),
   );
 });
 
-test('allows a variable before a colon and a letter that zsh does not read as a modifier', () => {
-  assertAllowedInZsh('for p in a b; do npx nx run $p:build; done');
-  assertAllowedInZsh('jq ".[$c:packages]" x.json');
-  assertAllowedInZsh('echo "$PICKED:ok $S1:deny $img:bootstrap $p:prisma"');
+test('allows a variable before a colon and a letter that zsh does not read as a modifier', async () => {
+  await assertAllowedInZsh('for p in a b; do npx nx run $p:build; done');
+  await assertAllowedInZsh('jq ".[$c:packages]" x.json');
+  await assertAllowedInZsh(
+    'echo "$PICKED:ok $S1:deny $img:bootstrap $p:prisma"',
+  );
 });
 
-test('blocks a modifier that zsh reads through a g, f or w prefix or a substitution', () => {
-  assertDeniedInZsh('npx nx run $p:generate', /`:ge` modifier/);
-  assertDeniedInZsh('npx nx run $p:watch', /`:wa` modifier/);
-  assertDeniedInZsh('npx nx run $p:serve', /`:s` modifier/);
+test('blocks a modifier that zsh reads through a g, f or w prefix or a substitution', async () => {
+  await assertDeniedInZsh('npx nx run $p:generate', /`:ge` modifier/);
+  await assertDeniedInZsh('npx nx run $p:watch', /`:wa` modifier/);
+  await assertDeniedInZsh('npx nx run $p:serve', /`:s` modifier/);
 });
 
-test('reads quotes inside $( ) apart from the quotes around it, and skips comments', () => {
-  assertAllowedInZsh(
+test('reads quotes inside $( ) apart from the quotes around it, and skips comments', async () => {
+  await assertAllowedInZsh(
     `K="$(grep '^K=' .env | cut -d= -f2- | tr -d '"')" node -e 'const done = (why) => why'`,
   );
-  assertAllowedInZsh(
+  await assertAllowedInZsh(
     'echo "$s: $(grep -vE "function $s|const $s =" f | wc -l)"',
   );
-  assertAllowedInZsh("echo ok # $p:lint don't");
-  assertDeniedInZsh('echo "$(echo $p:lint)"', /`:l` modifier/);
-  assertDeniedInZsh('x=$(echo $p:lint)', /`:l` modifier/);
-  assertDeniedInZsh('echo "$(date)" $p:lint', /`:l` modifier/);
-  assertDeniedInZsh('echo "$(npx nx run $p:test)"', /`:t` modifier/);
+  await assertAllowedInZsh("echo ok # $p:lint don't");
+  await assertDeniedInZsh('echo "$(echo $p:lint)"', /`:l` modifier/);
+  await assertDeniedInZsh('x=$(echo $p:lint)', /`:l` modifier/);
+  await assertDeniedInZsh('echo "$(date)" $p:lint', /`:l` modifier/);
+  await assertDeniedInZsh('echo "$(npx nx run $p:test)"', /`:t` modifier/);
 });
 
-test('blocks an assignment to the zsh names status and path', () => {
-  assertDeniedInZsh(
+test('blocks an assignment to the zsh names status and path', async () => {
+  await assertDeniedInZsh(
     'status=$(curl -s -o /dev/null -w "%{http_code}" x)',
     /zsh keeps `status`/,
   );
-  assertDeniedInZsh('f() { local status=1; }', /zsh keeps `status`/);
-  assertDeniedInZsh('read -r id status <<< "1 ok"', /zsh keeps `status`/);
-  assertDeniedInZsh('for path in a b; do echo $path; done', /zsh ties `path`/);
-  assertDeniedInZsh('x=1; path=/tmp/x; ls', /zsh ties `path`/);
-  assertDeniedInZsh('if true; then status=1; fi', /zsh keeps `status`/);
+  await assertDeniedInZsh('f() { local status=1; }', /zsh keeps `status`/);
+  await assertDeniedInZsh('read -r id status <<< "1 ok"', /zsh keeps `status`/);
+  await assertDeniedInZsh(
+    'for path in a b; do echo $path; done',
+    /zsh ties `path`/,
+  );
+  await assertDeniedInZsh('x=1; path=/tmp/x; ls', /zsh ties `path`/);
+  await assertDeniedInZsh('if true; then status=1; fi', /zsh keeps `status`/);
   for (const word of [
     'typeset',
     'declare',
@@ -1463,30 +1472,33 @@ test('blocks an assignment to the zsh names status and path', () => {
     'integer',
     'float',
   ]) {
-    assertDeniedInZsh(`${word} status=1`, /zsh keeps `status`/);
+    await assertDeniedInZsh(`${word} status=1`, /zsh keeps `status`/);
   }
-  assertDeniedInZsh('select path in a b; do break; done', /zsh ties `path`/);
-  assertDeniedInZsh('path+=(/opt/bin)', /zsh ties `path`/);
-  assertDeniedInZsh('read -d , status <<< "a,b"', /zsh keeps `status`/);
-  assertDeniedInZsh(
+  await assertDeniedInZsh(
+    'select path in a b; do break; done',
+    /zsh ties `path`/,
+  );
+  await assertDeniedInZsh('path+=(/opt/bin)', /zsh ties `path`/);
+  await assertDeniedInZsh('read -d , status <<< "a,b"', /zsh keeps `status`/);
+  await assertDeniedInZsh(
     'while read -r status; do :; done < f',
     /zsh keeps `status`/,
   );
 });
 
-test('allows status and path as arguments, in quotes, in another shell or language, and in a heredoc', () => {
-  assertAllowedInZsh('echo status=done && jq ".status=1" f.json');
-  assertAllowedInZsh(
+test('allows status and path as arguments, in quotes, in another shell or language, and in a heredoc', async () => {
+  await assertAllowedInZsh('echo status=done && jq ".status=1" f.json');
+  await assertAllowedInZsh(
     `curl -w "status=%{http_code}" x && node -e "const path = 1"`,
   );
-  assertAllowedInZsh('STATUS=1 my_status=2 PATH_X=3 env');
-  assertAllowedInZsh(`bash -c 'status=1; echo $status'`);
-  assertAllowedInZsh(
+  await assertAllowedInZsh('STATUS=1 my_status=2 PATH_X=3 env');
+  await assertAllowedInZsh(`bash -c 'status=1; echo $status'`);
+  await assertAllowedInZsh(
     ['cat > run.sh <<EOF', 'status=1', 'path=/tmp', 'EOF'].join('\n'),
   );
-  assertAllowedInZsh('read -r run_state <<< ok');
-  assertAllowedInZsh('read -r -d path line <<< x');
-  assertAllowedInZsh('"status=1" env');
+  await assertAllowedInZsh('read -r run_state <<< ok');
+  await assertAllowedInZsh('read -r -d path line <<< x');
+  await assertAllowedInZsh('"status=1" env');
 });
 
 test('blocks a commit whose message carries an attribution trailer', async () => {
@@ -2143,7 +2155,8 @@ void test.each(
 
 // Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
 // break (an ESM bundle calling require) or a read of sh-syntax's own files fails here.
-test('the bundle runs alone, with no node_modules, and refuses a sed -i', () => {
+// A tree 3,000 levels deep overflows the parser's stack, which breaks its Go runtime.
+test('the bundle runs alone, with no node_modules, refuses a sed -i and a command too deep to parse, then reads git status', () => {
   using dir = new TemporaryFiles().directorySync('shell-guard-');
   cpSync(new URL('./bundle', import.meta.url).pathname, dir.path, {
     recursive: true,
@@ -2170,4 +2183,10 @@ test('the bundle runs alone, with no node_modules, and refuses a sed -i', () => 
     decide('sed -i x f')?.hookSpecificOutput?.permissionDecisionReason ?? '',
     /sed -i differs between GNU sed/,
   );
+  assert.match(
+    decide(`${'( '.repeat(3000)}git push${' )'.repeat(3000)}`)
+      ?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    /^Blocked: the shell guard cannot read this command \(RangeError: Maximum call stack size exceeded\); split it or quote it\./,
+  );
+  assert.equal(decide('git status'), null);
 });

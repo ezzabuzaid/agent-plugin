@@ -1802,7 +1802,7 @@ const cwd = input.cwd ?? process.cwd();
 // so it is imported here and not at the top of the file.
 try {
   const { shellTrap } = await import('./shell-traps.ts');
-  const trap = shellTrap({
+  const trap = await shellTrap({
     command,
     tool: toolName,
     cwd,
