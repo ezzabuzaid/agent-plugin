@@ -12,21 +12,32 @@ import type { HostReport } from './report.ts';
 const deadlineMs = 10 * 60_000;
 
 /**
- * Reads the bundle's length on the first line of stdin and then exactly that many bytes into a new temporary folder,
+ * Reads the lengths of the probe and the walker on the first line of stdin and then exactly that many bytes into a
+ * new temporary folder, splits them into `models.mjs` and the `walker.mjs` that its DiskWalk starts from beside it,
  * prints the home folder (the table shortens it to `~`) and runs the probe on the rest of stdin, which the caller holds
  * open until the report arrives: its end, when the caller closes the session or dies, ends the probe. The folder goes
  * at every end of the shell, also on a signal (the keeper of a local run stops the group with SIGTERM). The template
  * makes both mktemps honor TMPDIR: macOS's ignores it without one.
- * `read` takes a pipe a byte at a time in every shell; GNU `head -c` reads no byte past the count, BSD's may, but
- * nothing follows the bundle, and both return at the count without waiting for the end of stdin.
+ * `read` takes a pipe a byte at a time in every shell; GNU `head -c` reads no byte past the count, BSD's may, so the
+ * two files come in one frame that nothing follows and the split reads that file, not the pipe; `head -c` returns at
+ * the count without waiting for the end of stdin.
  */
 const script =
-  't=$(mktemp -d "${TMPDIR:-/tmp}/models.XXXXXX") || exit; trap \'rm -rf "$t"\' EXIT; trap \'exit 143\' HUP INT TERM; read -r n && head -c "$n" > "$t/models.mjs" && printf \'%s\\n\' "$HOME" && node "$t/models.mjs" probe';
+  't=$(mktemp -d "${TMPDIR:-/tmp}/models.XXXXXX") || exit; trap \'rm -rf "$t"\' EXIT; trap \'exit 143\' HUP INT TERM; read -r p w && head -c "$((p + w))" > "$t/frame" && head -c "$p" "$t/frame" > "$t/models.mjs" && tail -c "$w" "$t/frame" > "$t/walker.mjs" && rm "$t/frame" && printf \'%s\\n\' "$HOME" && node "$t/models.mjs" probe';
 
-/** The bundle as the script reads it: its length in bytes on a line, then the bytes. */
-function framed(bundle: string): Buffer {
-  const bytes = Buffer.from(bundle);
-  return Buffer.concat([Buffer.from(`${bytes.length}\n`), bytes]);
+/** The two files of the probe, as build.ts writes them. */
+export interface ProbeBundle {
+  readonly probe: Buffer;
+  readonly walker: Buffer;
+}
+
+/** The bundle as the script reads it: the probe's and the walker's lengths in bytes on a line, then their bytes. */
+function framed({ probe, walker }: ProbeBundle): Buffer {
+  return Buffer.concat([
+    Buffer.from(`${probe.length} ${walker.length}\n`),
+    probe,
+    walker,
+  ]);
 }
 
 export type HostResult =
@@ -34,17 +45,22 @@ export type HostResult =
   | { kind: 'unreachable'; host: string; error: string };
 
 /**
- * The probe: host.ts and everything it imports, as one ES module that Node runs from any folder. build.ts makes it
- * (dist/probe.mjs, committed): the plugin cache that runs models has neither esbuild nor the source's packages.
- * Source (src/) and bundle (dist/cli.mjs) are one folder below the project, so one relative URL finds it from both.
+ * The probe: host.ts and everything it imports, as one ES module that Node runs from any folder, and the walker that
+ * its DiskWalk starts from beside it. build.ts makes both (dist/probe.mjs and dist/walker.mjs, committed): the plugin
+ * cache that runs models has neither esbuild nor the source's packages. Source (src/) and bundle (dist/cli.mjs) are
+ * one folder below the project, so one relative URL finds each from both.
  */
-export async function probeBundle(): Promise<string> {
-  return await readFile(new URL('../dist/probe.mjs', import.meta.url), 'utf8');
+export async function probeBundle(): Promise<ProbeBundle> {
+  const [probe, walker] = await Promise.all([
+    readFile(new URL('../dist/probe.mjs', import.meta.url)),
+    readFile(new URL('../dist/walker.mjs', import.meta.url)),
+  ]);
+  return { probe, walker };
 }
 
 async function runHere(
   label: string,
-  bundle: string,
+  bundle: ProbeBundle,
   signal: AbortSignal,
 ): Promise<string> {
   await using run = await new Command('/bin/sh', ['-c', script], {
@@ -68,7 +84,7 @@ async function runHere(
 
 async function runOverSsh(
   alias: string,
-  bundle: string,
+  bundle: ProbeBundle,
   signal: AbortSignal,
 ): Promise<string> {
   const config = await OpenSshConfig.resolve(alias, {
@@ -114,7 +130,7 @@ function describe(error: unknown): string {
  */
 export async function probeHost(
   host: Host,
-  bundle: string,
+  bundle: ProbeBundle,
 ): Promise<HostResult> {
   using deadline = timeout(deadlineMs, { clock: globalThis });
   try {

@@ -6,7 +6,12 @@ import { type HostResult, probeBundle, probeHost } from './run-host.ts';
 import { table } from './table.ts';
 
 function fleetOf(results: readonly HostResult[]): FleetReport {
-  const report: FleetReport = { hosts: [], models: [], problems: [] };
+  const report: FleetReport = {
+    hosts: [],
+    models: [],
+    unattached: [],
+    problems: [],
+  };
   for (const result of results) {
     if (result.kind === 'unreachable') {
       report.problems.push({
@@ -17,9 +22,12 @@ function fleetOf(results: readonly HostResult[]): FleetReport {
       continue;
     }
     const { host } = result;
-    const { platform, walk, models, problems } = result.report;
-    report.hosts.push({ host, platform, walk });
+    const { platform, models, unattached, problems } = result.report;
+    report.hosts.push({ host, platform });
     report.models.push(...models.map((model) => ({ ...model, host })));
+    report.unattached.push(
+      ...unattached.map((served) => ({ ...served, host })),
+    );
     report.problems.push(...problems.map((problem) => ({ ...problem, host })));
   }
   const order = results.map(({ host }) => host);

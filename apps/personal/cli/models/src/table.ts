@@ -1,7 +1,9 @@
 import { dirname } from 'node:path';
 import { styleText } from 'node:util';
 
-import type { FleetReport, HostProblem, Model } from './report.ts';
+import type { Model, Runs, Served } from '@zukhruf/model-discovery';
+
+import type { FleetReport, HostProblem } from './report.ts';
 
 const none = '—';
 
@@ -18,13 +20,12 @@ function humanBytes(bytes: number): string {
 
 /** The model's file, or the deepest folder that holds all its files. */
 function location(model: Model): string {
-  const [first, ...rest] = model.files.map(({ path }) => path);
-  if (first === undefined) return none;
-  if (rest.length === 0) return first;
-  let common = dirname(first);
+  const [first, ...rest] = model.files;
+  if (rest.length === 0) return first.path;
+  let common = dirname(first.path);
   while (
     common !== dirname(common) &&
-    !rest.every((path) => path.startsWith(`${common}/`))
+    !rest.every(({ path }) => path.startsWith(`${common}/`))
   ) {
     common = dirname(common);
   }
@@ -37,10 +38,25 @@ function shortened(path: string, home: string | undefined): string {
   return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
-function served(model: Model): string {
+/** The first name, which an owner gives when one does, and how many more the model has. */
+function names(model: Model): string {
+  const [first, ...rest] = model.names;
+  return rest.length === 0 ? first.id : `${first.id} +${rest.length}`;
+}
+
+/** Each format of the model's files once, in file order: `gguf`, or `onnx` for a graph and its external data. */
+function formats(model: Model): string {
+  return [...new Set(model.files.map(({ format }) => format))].join('+');
+}
+
+function port(served: Served): string {
+  return `:${new URL(served.origin).port}`;
+}
+
+function servedBy(model: Model): string {
   if (model.servedBy.length === 0) return none;
   return model.servedBy
-    .map(({ origin, status }) => `:${new URL(origin).port} ${status}`)
+    .map((served) => `${port(served)} ${served.status}`)
     .join(', ');
 }
 
@@ -62,14 +78,47 @@ function columns(
   );
 }
 
+/** What a served model's `runs` names, for the line that says no model has it. */
+function runsTarget(runs: Runs, home: string | undefined): string {
+  switch (runs.kind) {
+    case 'file':
+    case 'folder': {
+      return shortened(runs.path, home);
+    }
+    case 'stored': {
+      return `${runs.source} ${runs.id}`;
+    }
+    case 'unknown': {
+      return 'a model it does not name';
+    }
+  }
+}
+
+/** Folders or files that refused their read, counted per host and reason: `--json` lists each. */
+interface Refused {
+  host: string;
+  noun: 'folder' | 'file';
+  reason: string;
+  count: number;
+}
+
+function refusedLine({ noun, reason, count }: Refused): string {
+  return count === 1
+    ? `1 ${noun} ${reason}, --json lists it`
+    : `${count} ${noun}s ${reason}, --json lists them`;
+}
+
 function problemLines(
   problems: readonly HostProblem[],
   homes: ReadonlyMap<string, string>,
 ): string[][] {
-  const unreadable = new Map<
-    string,
-    { host: string; code: string; count: number }
-  >();
+  const refused = new Map<string, Refused>();
+  const count = (host: string, noun: Refused['noun'], reason: string) => {
+    const key = `${host}\0${noun}\0${reason}`;
+    const group = refused.get(key) ?? { host, noun, reason, count: 0 };
+    group.count += 1;
+    refused.set(key, group);
+  };
   const lines: string[][] = [];
   for (const problem of problems) {
     const home = homes.get(problem.host);
@@ -85,54 +134,87 @@ function problemLines(
         ]);
         break;
       }
-      case 'entry-without-file': {
-        const { entry } = problem;
+      case 'runs-unresolved': {
+        const { served } = problem;
         lines.push([
           problem.host,
-          `${entry.server} :${new URL(entry.origin).port} ${entry.name} (${entry.status}): no model file`,
+          `${served.source} ${port(served)} ${served.name} (${served.status}): runs ${runsTarget(served.runs, home)}, which no model has`,
+        ]);
+        break;
+      }
+      case 'server-unreachable': {
+        lines.push([
+          problem.host,
+          `${problem.discoverer} ${problem.origin}: no answer (${problem.code})`,
+        ]);
+        break;
+      }
+      case 'gguf-unparsed': {
+        lines.push([
+          problem.host,
+          `GGUF header unread: ${shortened(problem.path, home)}: ${problem.message}`,
+        ]);
+        break;
+      }
+      case 'spotlight-off': {
+        lines.push([
+          problem.host,
+          `Spotlight does not index ${problem.volume}`,
         ]);
         break;
       }
       case 'folder-unreadable': {
-        const key = `${problem.host}\0${problem.code}`;
-        const group = unreadable.get(key) ?? {
-          host: problem.host,
-          code: problem.code,
-          count: 0,
-        };
-        group.count += 1;
-        unreadable.set(key, group);
+        count(problem.host, 'folder', `unreadable (${problem.code})`);
+        break;
+      }
+      case 'file-unreadable': {
+        count(problem.host, 'file', `unreadable (${problem.code})`);
+        break;
+      }
+      case 'folder-protected': {
+        count(problem.host, 'folder', `protected by macOS: ${problem.remedy}`);
         break;
       }
     }
   }
-  for (const { host, code, count } of unreadable.values()) {
-    lines.push([
-      host,
-      count === 1
-        ? `1 folder unreadable (${code}), --json lists it`
-        : `${count} folders unreadable (${code}), --json lists them`,
-    ]);
+  for (const group of refused.values()) {
+    lines.push([group.host, refusedLine(group)]);
   }
   return lines;
 }
 
-/** The models of every host as a table, then one line per problem; `homes` maps each host to its home folder. */
+/**
+ * The models of every host as a table, each host's served models that run no model it names after its models, then
+ * one line per problem; `homes` maps each host to its home folder.
+ */
 export function table(
   report: FleetReport,
   homes: ReadonlyMap<string, string>,
 ): string {
-  const header = ['HOST', 'OWNER', 'MODEL', 'FORMAT', 'SIZE', 'SERVED', 'PATH'];
-  const rows = report.models.map((model) => [
-    model.host,
-    model.owner ?? none,
-    model.id,
-    model.format,
-    humanBytes(model.bytes),
-    served(model),
-    shortened(location(model), homes.get(model.host)),
+  const header = ['HOST', 'NAMES', 'FORMAT', 'SIZE', 'SERVED', 'PATH'];
+  const rows = report.hosts.flatMap(({ host }) => [
+    ...report.models
+      .filter((model) => model.host === host)
+      .map((model) => [
+        host,
+        names(model),
+        formats(model),
+        humanBytes(model.bytes),
+        servedBy(model),
+        shortened(location(model), homes.get(host)),
+      ]),
+    ...report.unattached
+      .filter((served) => served.host === host)
+      .map((served) => [
+        host,
+        served.name,
+        none,
+        none,
+        `${port(served)} ${served.status}`,
+        none,
+      ]),
   ]);
-  const [head = '', ...body] = columns([header, ...rows], new Set([4]));
+  const [head = '', ...body] = columns([header, ...rows], new Set([3]));
   const out = [styleText('bold', head), ...body];
   const problems = problemLines(report.problems, homes);
   if (problems.length > 0) {

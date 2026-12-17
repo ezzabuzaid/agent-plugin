@@ -9,13 +9,13 @@ import { fileURLToPath } from 'node:url';
 
 import { poll, timeout, untilAborted } from '@zukhruf/async';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
+import type { Model } from '@zukhruf/model-discovery';
 import { test } from '@zukhruf/parameterized-test';
 import { Command } from '@zukhruf/process';
 
-import type { FleetReport, HostReport, Model } from './report.ts';
+import type { FleetReport, HostReport } from './report.ts';
 
 const cli = fileURLToPath(new URL('cli.ts', import.meta.url));
-const mebibyte = 1024 * 1024;
 
 /** A file of `bytes` bytes: the header, then random bytes, so no file system stores it sparse. */
 async function weights(path: string, header: Uint8Array, bytes = 64) {
@@ -27,7 +27,34 @@ async function weights(path: string, header: Uint8Array, bytes = 64) {
 }
 
 const ascii = (text: string) => Buffer.from(text, 'latin1');
-const ggufHeader = ascii('GGUF\u0003\u0000\u0000\u0000');
+
+function u32(value: number): Buffer {
+  const bytes = Buffer.alloc(4);
+  bytes.writeUInt32LE(value);
+  return bytes;
+}
+
+function u64(value: number): Buffer {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(BigInt(value));
+  return bytes;
+}
+
+function ggufString(text: string): Buffer {
+  const bytes = Buffer.from(text);
+  return Buffer.concat([u64(bytes.length), bytes]);
+}
+
+/** A GGUF v3 header with no tensors and one key, general.architecture: the least a GGUF model file holds. */
+const ggufHeader = Buffer.concat([
+  ascii('GGUF'),
+  u32(3),
+  u64(0),
+  u64(1),
+  ggufString('general.architecture'),
+  u32(8),
+  ggufString('llama'),
+]);
 
 function safetensorsHeader(): Buffer {
   const json = ascii('{"__metadata__":{}}');
@@ -105,14 +132,35 @@ async function modelServer(payload: unknown) {
   return Object.assign(server, { port: address.port });
 }
 
-async function probe(root: string, bin: string): Promise<HostReport> {
+/**
+ * Runs `models probe ROOT` with HOME at `directory/home` and the stand-ins of `bin` first on PATH, and keeps what lies
+ * under `directory`: on macOS the probe also reads the apps of /Applications, which the test does not own.
+ */
+async function probe(
+  directory: string,
+  root: string,
+  bin: string,
+): Promise<HostReport> {
   const run = await new Command(process.execPath, [cli, 'probe', root], {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
+    env: {
+      ...process.env,
+      HOME: join(directory, 'home'),
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+    },
     clock: globalThis,
   }).run();
   assert.equal(run.exitCode, 0, run.stderr);
   const report: HostReport = JSON.parse(run.stdout);
-  return report;
+  const inside = (path: string) => path.startsWith(`${directory}/`);
+  return {
+    ...report,
+    models: report.models.filter(({ files }) =>
+      files.some(({ path }) => inside(path)),
+    ),
+    problems: report.problems.filter(
+      (problem) => !('path' in problem) || inside(problem.path),
+    ),
+  };
 }
 
 function only(report: HostReport): Model {
@@ -122,174 +170,95 @@ function only(report: HostReport): Model {
   return model;
 }
 
-const formatCases = [
-  { file: 'tiny.gguf', header: ggufHeader, format: 'gguf' },
-  {
-    file: 'legacy.ggml',
-    header: ascii('tjgg\u0001\u0000\u0000\u0000'),
-    format: 'ggml',
-  },
-  {
-    file: 'model.safetensors',
-    header: safetensorsHeader(),
-    format: 'safetensors',
-  },
-  {
-    file: 'model.onnx',
-    header: Buffer.from([0x08, 0x07, 0x12, 0x07]),
-    format: 'onnx',
-  },
-  { file: 'model.pt', header: ascii('PK\u0003\u0004'), format: 'pytorch' },
-  {
-    file: 'model.pth',
-    header: Buffer.from([0x80, 0x02, 0x7d, 0x71]),
-    format: 'pytorch',
-  },
-  {
-    file: 'model.tflite',
-    header: ascii('\u001C\u0000\u0000\u0000TFL3'),
-    format: 'tflite',
-  },
-  { file: 'model.h5', header: ascii('\u0089HDF\r\n\u001A\n'), format: 'keras' },
-  {
-    file: 'model.mlmodel',
-    header: Buffer.from([0x08, 0x04]),
-    format: 'coreml',
-  },
-] as const;
-
-void test.each(formatCases, ({ file, header, format }) =>
-  test(`probe finds a ${format} file by its header: ${file}`, async () => {
-    await using directory = await new TemporaryFiles().directory('models-');
-    const bin = await fakeListeners(directory.path);
-    const path = join(directory.path, 'models', file);
-    await weights(path, header);
-
-    const model = only(await probe(join(directory.path, 'models'), bin));
-
-    assert.equal(model.format, format);
-    assert.equal(model.id, file.slice(0, file.lastIndexOf('.')));
-    assert.deepEqual(model.files, [{ path, bytes: 64, format }]);
-  }),
-);
-
-test('probe finds a GGUF file with no extension from 1 MiB', async () => {
+test('probe finds a model file under a ROOT as a loose model of the disk walk, from the bundled walker', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
   const bin = await fakeListeners(directory.path);
-  const path = join(directory.path, 'weights');
-  await weights(path, ggufHeader, 2 * mebibyte);
+  const path = join(directory.path, 'loose/model.safetensors');
+  await weights(path, safetensorsHeader());
 
-  const model = only(await probe(directory.path, bin));
+  const model = only(
+    await probe(directory.path, join(directory.path, 'loose'), bin),
+  );
 
-  assert.deepEqual(model.files, [
-    { path, bytes: 2 * mebibyte, format: 'gguf' },
+  assert.deepEqual(model.names, [
+    { source: 'disk walk', id: 'model', claim: 'loose' },
   ]);
-});
-
-test('probe finds a pytorch pickle with the ambiguous .bin extension from 1 MiB', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  const path = join(directory.path, 'pytorch_model.bin');
-  await weights(path, Buffer.from([0x80, 0x04]), 2 * mebibyte);
-
-  const model = only(await probe(directory.path, bin));
-
-  assert.equal(model.id, 'pytorch_model');
-  assert.equal(model.format, 'pytorch');
-});
-
-test('probe counts a Core ML bundle as one model with the bytes of all its files', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  const bundle = join(directory.path, 'Tagger.mlpackage');
-  await weights(join(bundle, 'Manifest.json'), ascii('{}'), 10);
-  await weights(
-    join(bundle, 'Data/com.apple.CoreML/weights/weight.bin'),
-    ascii('w'),
-    2 * mebibyte,
+  assert.deepEqual(
+    model.files.map(({ path, format, bytes }) => ({ path, format, bytes })),
+    [{ path, format: 'safetensors', bytes: 64 }],
   );
-
-  const model = only(await probe(directory.path, bin));
-
-  assert.deepEqual(model, {
-    id: 'Tagger',
-    format: 'coreml',
-    bytes: 2 * mebibyte + 10,
-    files: [{ path: bundle, bytes: 2 * mebibyte + 10, format: 'coreml' }],
-    servedBy: [],
-  });
+  assert.deepEqual(model.servedBy, []);
 });
 
-test('probe leaves out random data, a video and anything inside .git', async () => {
+test('probe names the models of the Hugging Face cache of HOME, one per quantization', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
   const bin = await fakeListeners(directory.path);
-  await weights(join(directory.path, 'random'), randomBytes(16), 2 * mebibyte);
-  await weights(join(directory.path, 'clip.mp4'), ggufHeader, 2 * mebibyte);
-  await weights(
-    join(directory.path, 'repo/.git/lfs/objects/model.gguf'),
-    ggufHeader,
-  );
-
-  const report = await probe(directory.path, bin);
-
-  assert.deepEqual(report.models, []);
-  assert.deepEqual(report.walk.roots, [directory.path]);
-});
-
-test('probe names the blobs of a Hugging Face hub repo from its snapshot links and groups them by quantization', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
+  await mkdir(join(directory.path, 'empty'));
   const repo = join(
     directory.path,
-    'home/u/.cache/huggingface/hub/models--LiquidAI--LFM3-1.7B-GGUF',
+    'home/.cache/huggingface/hub/models--LiquidAI--LFM3-1.7B-GGUF',
   );
   const snapshot = join(repo, 'snapshots/e618a69');
   const files = {
     'LFM3-1.7B-BF16.gguf': 'a1',
-    'mmproj-LFM3-1.7B-F16.gguf': 'b2',
     'LFM3-1.7B-Q4_K_M-00001-of-00002.gguf': 'c3',
     'LFM3-1.7B-Q4_K_M-00002-of-00002.gguf': 'd4',
   };
   await mkdir(snapshot, { recursive: true });
   for (const [name, hash] of Object.entries(files)) {
-    await weights(join(repo, 'blobs', hash), ggufHeader);
+    await weights(join(repo, 'blobs', hash), ggufHeader, 100);
     await symlink(`../../blobs/${hash}`, join(snapshot, name));
   }
+  await mkdir(join(repo, 'refs'));
+  await writeFile(join(repo, 'refs/main'), 'e618a69');
 
-  const report = await probe(join(directory.path, 'home/u'), bin);
+  const report = await probe(
+    directory.path,
+    join(directory.path, 'empty'),
+    bin,
+  );
 
-  const blob = (hash: string) => ({
-    path: join(repo, 'blobs', hash),
-    bytes: 64,
-    format: 'gguf',
-  });
-  assert.deepEqual(report.models, [
-    {
-      id: 'LiquidAI/LFM3-1.7B-GGUF:BF16',
-      format: 'gguf',
-      bytes: 128,
-      files: [blob('a1'), blob('b2')],
-      owner: 'Hugging Face',
-      servedBy: [],
-    },
-    {
-      id: 'LiquidAI/LFM3-1.7B-GGUF:Q4_K_M',
-      format: 'gguf',
-      bytes: 128,
-      files: [blob('c3'), blob('d4')],
-      owner: 'Hugging Face',
-      servedBy: [],
-    },
-  ]);
+  assert.deepEqual(
+    report.models.map(({ names, files, bytes }) => ({
+      names,
+      files: files.map(({ realPath }) => realPath),
+      bytes,
+    })),
+    [
+      {
+        names: [
+          {
+            source: 'Hugging Face',
+            id: 'LiquidAI/LFM3-1.7B-GGUF:BF16',
+            claim: 'owner',
+          },
+        ],
+        files: [join(repo, 'blobs/a1')],
+        bytes: 100,
+      },
+      {
+        names: [
+          {
+            source: 'Hugging Face',
+            id: 'LiquidAI/LFM3-1.7B-GGUF:Q4_K_M',
+            claim: 'owner',
+          },
+        ],
+        files: [join(repo, 'blobs/c3'), join(repo, 'blobs/d4')],
+        bytes: 200,
+      },
+    ],
+  );
 });
 
-test('probe names an Ollama blob from the manifest that lists it', async () => {
+test('probe names an Ollama blob of HOME from the manifest that lists it', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
   const bin = await fakeListeners(directory.path);
-  const models = join(directory.path, 'home/u/.ollama/models');
+  await mkdir(join(directory.path, 'empty'));
+  const models = join(directory.path, 'home/.ollama/models');
   const digest = 'ab'.repeat(32);
   const blob = join(models, 'blobs', `sha256-${digest}`);
-  await weights(blob, ggufHeader, 2 * mebibyte);
+  await weights(blob, ggufHeader);
   await weights(
     join(models, 'blobs', `sha256-${'cd'.repeat(32)}`),
     ascii('{"stop":[]}'),
@@ -315,55 +284,17 @@ test('probe names an Ollama blob from the manifest that lists it', async () => {
     }),
   );
 
-  const model = only(await probe(join(directory.path, 'home/u'), bin));
-
-  assert.deepEqual(model, {
-    id: 'llama3:8b',
-    format: 'gguf',
-    bytes: 2 * mebibyte,
-    files: [{ path: blob, bytes: 2 * mebibyte, format: 'gguf' }],
-    owner: 'Ollama',
-    servedBy: [],
-  });
-});
-
-test('probe makes one model of a folder with config.json and its shards, owned by the program of its home folder', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  const folder = join(
-    directory.path,
-    'home/u/.omlx/models/mlx-community--Qwen-tiny',
-  );
-  await weights(join(folder, 'config.json'), ascii('{}'), 2);
-  await weights(
-    join(folder, 'model-00001-of-00002.safetensors'),
-    safetensorsHeader(),
-  );
-  await weights(
-    join(folder, 'model-00002-of-00002.safetensors'),
-    safetensorsHeader(),
+  const model = only(
+    await probe(directory.path, join(directory.path, 'empty'), bin),
   );
 
-  const model = only(await probe(join(directory.path, 'home/u'), bin));
-
-  assert.equal(model.id, 'mlx-community/Qwen-tiny');
-  assert.equal(model.owner, 'oMLX');
-  assert.equal(model.bytes, 128);
-  assert.deepEqual(model.files.map(({ path }) => path).toSorted(), [
-    join(folder, 'model-00001-of-00002.safetensors'),
-    join(folder, 'model-00002-of-00002.safetensors'),
+  assert.deepEqual(model.names, [
+    { source: 'Ollama', id: 'llama3:8b', claim: 'owner' },
   ]);
-});
-
-test('probe makes a model of a loose file, with no owner', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  await weights(join(directory.path, 'loose/tiny-Q8_0.gguf'), ggufHeader);
-
-  const model = only(await probe(join(directory.path, 'loose'), bin));
-
-  assert.equal(model.id, 'tiny-Q8_0');
-  assert.equal(model.owner, undefined);
+  assert.deepEqual(
+    model.files.map(({ path, format }) => ({ path, format })),
+    [{ path: blob, format: 'gguf' }],
+  );
 });
 
 test('probe reports a folder it may not read and walks the rest', async (t) => {
@@ -373,36 +304,45 @@ test('probe reports a folder it may not read and walks the rest', async (t) => {
   }
   await using directory = await new TemporaryFiles().directory('models-');
   const bin = await fakeListeners(directory.path);
-  const locked = join(directory.path, 'locked');
-  await weights(join(locked, 'inside/hidden.gguf'), ggufHeader);
-  await weights(join(directory.path, 'open.gguf'), ggufHeader);
+  const root = join(directory.path, 'root');
+  const locked = join(root, 'locked');
+  await weights(join(locked, 'inside/hidden.safetensors'), safetensorsHeader());
+  await weights(join(root, 'open.safetensors'), safetensorsHeader());
   await chmod(locked, 0o000);
   try {
-    const report = await probe(directory.path, bin);
+    const report = await probe(directory.path, root, bin);
 
     assert.deepEqual(
-      report.models.map(({ id }) => id),
+      report.models.map(({ names }) => names[0].id),
       ['open'],
     );
     assert.deepEqual(report.problems, [
-      { kind: 'folder-unreadable', path: locked, code: 'EACCES' },
+      {
+        kind: 'folder-unreadable',
+        discoverer: 'disk-walk',
+        path: locked,
+        code: 'EACCES',
+      },
     ]);
   } finally {
     await chmod(locked, 0o755);
   }
 });
 
-test('probe attaches a llama.cpp entry to the file it runs and reports an entry with no model path', async () => {
+test('probe attaches a llama.cpp entry to the file it runs, keeps an entry with no model path apart and reports one whose file no model has', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
+  await mkdir(join(directory.path, 'empty'));
   const repo = join(
     directory.path,
-    'home/u/.cache/huggingface/hub/models--org--tiny-GGUF',
+    'home/.cache/huggingface/hub/models--org--tiny-GGUF',
   );
   const link = join(repo, 'snapshots/rev/tiny-Q8_0.gguf');
   await weights(join(repo, 'blobs/e5'), ggufHeader);
   await mkdir(dirname(link), { recursive: true });
   await symlink('../../blobs/e5', link);
-  // Recorded from llama.cpp's router (`llama serve`) on :9931, with a second entry that runs the fixture file.
+  const missing = join(directory.path, 'gone/model.gguf');
+  // Recorded from llama.cpp's router (`llama serve`) on :9931, with a first entry that runs the fixture file and a
+  // last one that runs a file no model has.
   const payload = {
     object: 'list',
     data: [
@@ -451,6 +391,12 @@ test('probe attaches a llama.cpp entry to the file it runs and reports an entry 
         },
         source: 'preset',
       },
+      {
+        id: 'gone',
+        object: 'model',
+        owned_by: 'llamacpp',
+        status: { value: 'unloaded', args: ['llama', '--model', missing] },
+      },
     ],
   };
   await using server = await modelServer(payload);
@@ -459,25 +405,43 @@ test('probe attaches a llama.cpp entry to the file it runs and reports an entry 
     { server: 'llama-server', port, pid: 4001, ppid: 1 },
   ]);
 
-  const report = await probe(join(directory.path, 'home/u'), bin);
+  const report = await probe(
+    directory.path,
+    join(directory.path, 'empty'),
+    bin,
+  );
 
   const origin = `http://127.0.0.1:${port}`;
   assert.deepEqual(only(report).servedBy, [
     {
-      server: 'llama-server',
+      kind: 'served',
+      source: 'llama.cpp',
       origin,
       name: 'org/tiny-GGUF:Q8_0',
       status: 'loaded',
+      runs: { kind: 'file', path: link },
+    },
+  ]);
+  assert.deepEqual(report.unattached, [
+    {
+      kind: 'served',
+      source: 'llama.cpp',
+      origin,
+      name: 'LiquidAI/LFM3-1.7B-GGUF:BF16',
+      status: 'failed',
+      runs: { kind: 'unknown' },
     },
   ]);
   assert.deepEqual(report.problems, [
     {
-      kind: 'entry-without-file',
-      entry: {
-        server: 'llama-server',
+      kind: 'runs-unresolved',
+      served: {
+        kind: 'served',
+        source: 'llama.cpp',
         origin,
-        name: 'LiquidAI/LFM3-1.7B-GGUF:BF16',
-        status: 'failed',
+        name: 'gone',
+        status: 'unloaded',
+        runs: { kind: 'file', path: missing },
       },
     },
   ]);
@@ -485,9 +449,10 @@ test('probe attaches a llama.cpp entry to the file it runs and reports an entry 
 
 test('probe leaves out the child server that llama.cpp runs for a loaded model and keeps its router entry', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
+  await mkdir(join(directory.path, 'empty'));
   const repo = join(
     directory.path,
-    'home/u/.cache/huggingface/hub/models--org--tiny-GGUF',
+    'home/.cache/huggingface/hub/models--org--tiny-GGUF',
   );
   const link = join(repo, 'snapshots/rev/tiny-Q8_0.gguf');
   await weights(join(repo, 'blobs/e5'), ggufHeader);
@@ -517,91 +482,18 @@ test('probe leaves out the child server that llama.cpp runs for a loaded model a
     { server: 'llama', port: child.port, pid: 5002, ppid: 5001 },
   ]);
 
-  const report = await probe(join(directory.path, 'home/u'), bin);
+  const report = await probe(
+    directory.path,
+    join(directory.path, 'empty'),
+    bin,
+  );
 
-  assert.deepEqual(only(report).servedBy, [
-    {
-      server: 'llama',
-      origin: `http://127.0.0.1:${router.port}`,
-      name: 'org/tiny-GGUF:Q8_0',
-      status: 'loaded',
-    },
-  ]);
+  assert.deepEqual(
+    only(report).servedBy.map(({ origin, name }) => ({ origin, name })),
+    [{ origin: `http://127.0.0.1:${router.port}`, name: 'org/tiny-GGUF:Q8_0' }],
+  );
+  assert.deepEqual(report.unattached, []);
   assert.deepEqual(report.problems, []);
-});
-
-test('probe joins ONNX external data to its graph and names a transformers.js folder after its org', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  const folder = join(directory.path, 'onnx-community/embeddinggemma-2-ONNX');
-  await weights(join(folder, 'config.json'), ascii('{}'), 2);
-  const graph = join(folder, 'onnx/model_q4.onnx');
-  const data = join(folder, 'onnx/model_q4.onnx_data');
-  await weights(graph, Buffer.from([0x08, 0x07, 0x12, 0x07]));
-  await weights(data, randomBytes(16), 2 * mebibyte);
-
-  const model = only(await probe(directory.path, bin));
-
-  assert.equal(model.id, 'onnx-community/embeddinggemma-2-ONNX');
-  assert.equal(model.bytes, 64 + 2 * mebibyte);
-  assert.deepEqual(
-    model.files.toSorted((a, b) => a.path.localeCompare(b.path)),
-    [
-      { path: graph, bytes: 64, format: 'onnx' },
-      { path: data, bytes: 2 * mebibyte, format: 'onnx' },
-    ],
-  );
-});
-
-test('probe names a transformers.js folder by its own name when its parent holds files too', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  await weights(join(directory.path, 'models/notes.txt'), ascii('notes'), 5);
-  await weights(join(directory.path, 'models/bge/config.json'), ascii('{}'), 2);
-  await weights(
-    join(directory.path, 'models/bge/onnx/model.onnx'),
-    Buffer.from([0x08, 0x07]),
-  );
-
-  const model = only(await probe(directory.path, bin));
-
-  assert.equal(model.id, 'bge');
-});
-
-test('probe joins a loose .onnx.data file to the graph of its stem and leaves out its AppleDouble file', async () => {
-  await using directory = await new TemporaryFiles().directory('models-');
-  const bin = await fakeListeners(directory.path);
-  const folder = join(directory.path, 'cohere-int8');
-  const onnxHeader = Buffer.from([0x08, 0x07, 0x12, 0x07]);
-  await weights(join(folder, 'cohere-encoder.int8.onnx'), onnxHeader);
-  await weights(join(folder, 'cohere-encoder.int8.onnx.data'), randomBytes(16));
-  await weights(join(folder, 'cohere-decoder.int8.onnx'), onnxHeader);
-  await weights(
-    join(folder, '._cohere-encoder.int8.onnx.data'),
-    Buffer.from([0x00, 0x05, 0x16, 0x07]),
-  );
-
-  const report = await probe(directory.path, bin);
-
-  assert.deepEqual(
-    report.models.map(({ id, files }) => ({
-      id,
-      files: files.map(({ path }) => path).toSorted(),
-    })),
-    [
-      {
-        id: 'cohere-decoder.int8',
-        files: [join(folder, 'cohere-decoder.int8.onnx')],
-      },
-      {
-        id: 'cohere-encoder.int8',
-        files: [
-          join(folder, 'cohere-encoder.int8.onnx'),
-          join(folder, 'cohere-encoder.int8.onnx.data'),
-        ],
-      },
-    ],
-  );
 });
 
 /** A home folder whose `.ssh` holds these files, each path under `.ssh` to its text. */
@@ -704,7 +596,7 @@ test('models prints the table header and a problem line for a host it cannot rea
 
   assert.equal(run.exitCode, 2, run.stderr);
   const lines = run.stdout.split('\n');
-  assert.equal(lines[0], 'HOST  OWNER  MODEL  FORMAT  SIZE  SERVED  PATH');
+  assert.equal(lines[0], 'HOST  NAMES  FORMAT  SIZE  SERVED  PATH');
   assert.equal(lines[2], 'PROBLEMS');
   assert.match(lines[3] ?? '', /^closed\.invalid {2}unreachable: /);
 });
@@ -784,7 +676,7 @@ test('probe sends SIGKILL to its walker and exits 1 when its stdin pipe closes',
     clock: globalThis,
   }).start();
   const walker = await waitForProcess(
-    ({ ppid, command }) => ppid === probing.pid && command.includes(' walk'),
+    ({ ppid, command }) => ppid === probing.pid && command.includes('/walker.'),
   );
 
   probing.stdin.end();
@@ -814,9 +706,15 @@ test('models leaves no walker and no temporary folder on this machine when the c
   }).start({ stdin: 'ignore' });
   const walker = await waitForProcess(
     ({ command }) =>
-      command.includes(`${temporary}/`) && command.includes('models.mjs walk'),
+      command.includes(`${temporary}/`) && command.includes('/walker.mjs'),
   );
-  assert.equal((await readdir(temporary)).length, 1);
+  const [folder, ...others] = await readdir(temporary);
+  assert.ok(folder !== undefined && others.length === 0);
+  // The probe and the walker it starts; the frame they came in is gone.
+  assert.deepEqual((await readdir(join(temporary, folder))).toSorted(), [
+    'models.mjs',
+    'walker.mjs',
+  ]);
 
   caller.signal('SIGTERM');
 

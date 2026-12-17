@@ -6,7 +6,7 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["build.ts", "src/*.ts", "src/formats/*.ts", "src/layouts/*.ts"],
+  "include": ["build.ts", "src/*.ts"],
   "exclude": ["src/*.test.ts"],
   "references": [
     {

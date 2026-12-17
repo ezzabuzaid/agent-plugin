@@ -1,8 +1,11 @@
 // The personal plugin installs from git with no node_modules, so `models` (bin/models) runs from committed
 // bundles: dist/cli.mjs is src/cli.ts with its packages inside, and dist/probe.mjs is src/host.ts alone, the
-// probe the caller sends to each host and runs there. Neither has a package that loads native files: ssh2
-// requires cpu-features inside a try and runs without it, and cpu-features builds its native file only with
-// install scripts, which the repo does not allow (package.json `allowScripts`), so it stays out of the bundle.
+// probe the caller sends to each host and runs there. dist/walker.mjs is the walker of @zukhruf/model-discovery:
+// its DiskWalk starts `walker` with its own module's extension from the folder of that module, which in a bundle
+// is the bundle's folder, so the walker sits beside cli.mjs and probe.mjs, and the caller sends it with the probe.
+// None has a package that loads native files: ssh2 requires cpu-features inside a try and runs without it, and
+// cpu-features builds its native file only with install scripts, which the repo does not allow (package.json
+// `allowScripts`), so it stays out of the bundle.
 import {
   REQUIRE_SHIM,
   bundleOptions,
@@ -28,7 +31,14 @@ export const probe = bundleOptions({
   outfile: new URL('dist/probe.mjs', import.meta.url).pathname,
 });
 
+export const walker = bundleOptions({
+  root: import.meta.dirname,
+  entry: '@zukhruf/model-discovery/walker',
+  outfile: new URL('dist/walker.mjs', import.meta.url).pathname,
+});
+
 if (import.meta.main) {
   await writeBundle(cli);
   await writeBundle(probe);
+  await writeBundle(walker);
 }

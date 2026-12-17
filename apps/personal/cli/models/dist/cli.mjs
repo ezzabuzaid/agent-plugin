@@ -128,7 +128,7 @@ var init_future = __esm({
       /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
       static run(work) {
         const future = new _Future();
-        void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
+        void Promise.allSettled([Promise.try(work)]).then(([outcome2]) => future.#outcome.open(outcome2));
         return future;
       }
       /**
@@ -143,10 +143,10 @@ var init_future = __esm({
         this.#outcome.open({ status: "rejected", reason });
       }
       async wait() {
-        const outcome = await this.#outcome.wait();
-        if (outcome.status === "rejected")
-          throw outcome.reason;
-        return outcome.value;
+        const outcome2 = await this.#outcome.wait();
+        if (outcome2.status === "rejected")
+          throw outcome2.reason;
+        return outcome2.value;
       }
     };
   }
@@ -426,11 +426,11 @@ var init_err_group = __esm({
       static async map(items, options, fn) {
         const results = [];
         await _ErrGroup.run(options, async (group) => {
-          let index = 0;
+          let index2 = 0;
           let reserved = await group.#reserve();
           try {
             for await (const item of items) {
-              const at = index++;
+              const at = index2++;
               group.#start(async () => {
                 results[at] = await fn(item, group.#signal);
               }, reserved.move());
@@ -977,6 +977,11245 @@ var init_dist3 = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/model-discovery/dist/formats.js
+function holds(head2, offset, expected) {
+  const bytes = typeof expected === "string" ? Array.from(expected, (character) => character.charCodeAt(0)) : expected;
+  return head2.length >= offset + bytes.length && bytes.every((byte2, index2) => head2[offset + index2] === byte2);
+}
+function named(name, suffixes) {
+  return !name.startsWith("._") && suffixes.some((suffix) => name.endsWith(suffix));
+}
+function sniff(head2, name) {
+  return signatures.find((signature) => signature.matches(head2, name))?.format;
+}
+var zipMagic, ggmlMagics, largestSafetensorsHeader, onnxExternalDataSuffixes, pickleProtocols, pytorchNames, hdf5Signature, coremlNames, signatures;
+var init_formats = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/formats.js"() {
+    zipMagic = "PK";
+    ggmlMagics = ["lmgg", "fmgg", "tjgg"];
+    largestSafetensorsHeader = 100 * 1024 * 1024;
+    onnxExternalDataSuffixes = [".onnx_data", ".onnx.data"];
+    pickleProtocols = [2, 3, 4, 5];
+    pytorchNames = [".pt", ".pth", ".ckpt", ".bin"];
+    hdf5Signature = "\x89HDF\r\n\n";
+    coremlNames = [".mlmodel", ".mlmodelc", ".mlpackage"];
+    signatures = [
+      { format: "gguf", matches: (head2) => holds(head2, 0, "GGUF") },
+      {
+        format: "ggml",
+        matches: (head2) => ggmlMagics.some((magic) => holds(head2, 0, magic))
+      },
+      {
+        // A u64le length of the JSON header, then the header itself.
+        format: "safetensors",
+        matches: (head2) => {
+          if (head2.length < 9)
+            return false;
+          const length = new DataView(head2.buffer, head2.byteOffset, head2.byteLength).getBigUint64(0, true);
+          return length >= 8n && length < largestSafetensorsHeader && holds(head2, 8, "{");
+        }
+      },
+      {
+        // An ONNX file is a protobuf ModelProto whose first field is ir_version
+        // (tag 0x08). An ORT file is a FlatBuffer with the file identifier `ORTM`
+        // at offset 4. External data holds raw tensors with no header, so only its
+        // name tells it.
+        format: "onnx",
+        matches: (head2, name) => name.endsWith(".onnx") && holds(head2, 0, [8]) || name.endsWith(".ort") && (holds(head2, 0, [8]) || holds(head2, 4, "ORTM")) || named(name, onnxExternalDataSuffixes)
+      },
+      {
+        format: "pytorch",
+        matches: (head2, name) => pytorchNames.some((extension) => name.endsWith(extension)) && (holds(head2, 0, zipMagic) || pickleProtocols.some((protocol) => holds(head2, 0, [128, protocol])))
+      },
+      { format: "tflite", matches: (head2) => holds(head2, 4, "TFL3") },
+      {
+        // An HDF5 file (Keras 2 `.h5`), or the zip of a Keras 3 `.keras` file.
+        format: "keras",
+        matches: (head2, name) => holds(head2, 0, hdf5Signature) || name.endsWith(".keras") && holds(head2, 0, zipMagic)
+      },
+      {
+        format: "coreml",
+        matches: (_head, name) => named(name, coremlNames)
+      }
+    ];
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/library-to-tasks.js
+var LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES;
+var init_library_to_tasks = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/library-to-tasks.js"() {
+    LIBRARY_TASK_MAPPING = {
+      "adapter-transformers": ["question-answering", "text-classification", "token-classification"],
+      allennlp: ["question-answering"],
+      asteroid: [
+        // "audio-source-separation",
+        "audio-to-audio"
+      ],
+      bertopic: ["text-classification"],
+      diffusers: ["image-to-image", "text-to-image"],
+      doctr: ["object-detection"],
+      espnet: ["text-to-speech", "automatic-speech-recognition"],
+      fairseq: ["text-to-speech", "audio-to-audio"],
+      fastai: ["image-classification"],
+      fasttext: ["feature-extraction", "text-classification"],
+      flair: ["token-classification"],
+      k2: ["automatic-speech-recognition"],
+      keras: ["image-classification"],
+      nemo: ["automatic-speech-recognition"],
+      open_clip: ["zero-shot-classification", "zero-shot-image-classification"],
+      paddlenlp: ["fill-mask", "summarization", "zero-shot-classification"],
+      peft: ["text-generation"],
+      "pyannote-audio": ["automatic-speech-recognition"],
+      "sentence-transformers": ["feature-extraction", "sentence-similarity"],
+      setfit: ["text-classification"],
+      sklearn: ["tabular-classification", "tabular-regression", "text-classification"],
+      spacy: ["token-classification", "text-classification", "sentence-similarity"],
+      "span-marker": ["token-classification"],
+      speechbrain: ["audio-classification", "audio-to-audio", "automatic-speech-recognition", "text-to-speech"],
+      stanza: ["token-classification"],
+      timm: ["image-classification", "image-feature-extraction"],
+      transformers: [
+        "audio-classification",
+        "automatic-speech-recognition",
+        "depth-estimation",
+        "document-question-answering",
+        "feature-extraction",
+        "fill-mask",
+        "image-classification",
+        "image-feature-extraction",
+        "image-segmentation",
+        "image-to-image",
+        "image-to-text",
+        "image-text-to-text",
+        "mask-generation",
+        "object-detection",
+        "question-answering",
+        "summarization",
+        "table-question-answering",
+        "text-classification",
+        "text-generation",
+        "text-to-audio",
+        "text-to-speech",
+        "token-classification",
+        "translation",
+        "video-classification",
+        "visual-question-answering",
+        "zero-shot-classification",
+        "zero-shot-image-classification",
+        "zero-shot-object-detection"
+      ],
+      mindspore: ["image-classification"]
+    };
+    REMOVED_IN_V5_TRANSFORMERS_PIPELINES = [
+      "image-to-image",
+      "image-to-text",
+      "question-answering",
+      "summarization",
+      "translation",
+      "visual-question-answering"
+    ];
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/default-widget-inputs.js
+var MAPPING_FA;
+var init_default_widget_inputs = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/default-widget-inputs.js"() {
+    MAPPING_FA = /* @__PURE__ */ new Map([
+      [
+        "text-classification",
+        [`\u067E\u0631\u0648\u0698\u0647 \u0628\u0647 \u0645\u0648\u0642\u0639 \u062A\u062D\u0648\u06CC\u0644 \u0634\u062F \u0648 \u0647\u0645\u0647 \u0686\u06CC\u0632 \u062E\u0648\u0628 \u0628\u0648\u062F.`, `\u0633\u06CC\u0628\u200C\u0632\u0645\u06CC\u0646\u06CC \u0628\u06CC\u200C\u06A9\u06CC\u0641\u06CC\u062A \u0628\u0648\u062F.`, `\u0642\u06CC\u0645\u062A \u0648 \u06A9\u06CC\u0641\u06CC\u062A \u0639\u0627\u0644\u06CC`, `\u062E\u0648\u0628 \u0646\u0628\u0648\u062F \u0627\u0635\u0644\u0627`]
+      ],
+      [
+        "token-classification",
+        [
+          `\u0627\u06CC\u0646 \u0633\u0631\u06CC\u0627\u0644 \u0628\u0647 \u0635\u0648\u0631\u062A \u0631\u0633\u0645\u06CC \u062F\u0631 \u062A\u0627\u0631\u06CC\u062E \u062F\u0647\u0645 \u0645\u06CC \u06F2\u06F0\u06F1\u06F1 \u062A\u0648\u0633\u0637 \u0634\u0628\u06A9\u0647 \u0641\u0627\u06A9\u0633 \u0628\u0631\u0627\u06CC \u067E\u062E\u0634 \u0631\u0632\u0631\u0648 \u0634\u062F.`,
+          `\u062F\u0641\u062A\u0631 \u0645\u0631\u06A9\u0632\u06CC \u0634\u0631\u06A9\u062A \u067E\u0627\u0631\u0633\u200C\u0645\u06CC\u0646\u0648 \u062F\u0631 \u0634\u0647\u0631 \u0627\u0631\u0627\u06A9 \u062F\u0631 \u0627\u0633\u062A\u0627\u0646 \u0645\u0631\u06A9\u0632\u06CC \u0642\u0631\u0627\u0631 \u062F\u0627\u0631\u062F.`,
+          `\u0648\u06CC \u062F\u0631 \u0633\u0627\u0644 \u06F2\u06F0\u06F1\u06F3 \u062F\u0631\u06AF\u0630\u0634\u062A \u0648 \u0645\u0633\u0626\u0648\u0644 \u062E\u0627\u06A9\u0633\u067E\u0627\u0631\u06CC \u0648 \u0627\u0642\u0648\u0627\u0645\u0634 \u0628\u0631\u0627\u06CC \u0627\u0648 \u0645\u0631\u0627\u0633\u0645 \u06CC\u0627\u062F\u0628\u0648\u062F \u06AF\u0631\u0641\u062A\u0646\u062F.`
+        ]
+      ],
+      [
+        "question-answering",
+        [
+          {
+            text: `\u0645\u0646 \u06A9\u062C\u0627 \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u06A9\u0646\u0645\u061F`,
+            context: `\u0646\u0627\u0645 \u0645\u0646 \u067E\u0698\u0645\u0627\u0646 \u0627\u0633\u062A \u0648 \u062F\u0631 \u06AF\u0631\u06AF\u0627\u0646 \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u06A9\u0646\u0645.`
+          },
+          {
+            text: `\u0646\u0627\u0645\u0645 \u0686\u06CC\u0633\u062A \u0648 \u06A9\u062C\u0627 \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u200C\u06A9\u0646\u0645\u061F`,
+            context: `\u0627\u0633\u0645\u0645 \u0633\u0627\u0631\u0627 \u0627\u0633\u062A \u0648 \u062F\u0631 \u0622\u0641\u0631\u06CC\u0642\u0627\u06CC \u062C\u0646\u0648\u0628\u06CC \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u06A9\u0646\u0645.`
+          },
+          {
+            text: `\u0646\u0627\u0645 \u0645\u0646 \u0686\u06CC\u0633\u062A\u061F`,
+            context: `\u0645\u0646 \u0645\u0631\u06CC\u0645 \u0647\u0633\u062A\u0645 \u0648 \u062F\u0631 \u062A\u0628\u0631\u06CC\u0632 \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u200C\u06A9\u0646\u0645.`
+          },
+          {
+            text: `\u0628\u06CC\u0634\u062A\u0631\u06CC\u0646 \u0645\u0633\u0627\u062D\u062A \u062C\u0646\u06AF\u0644 \u0622\u0645\u0627\u0632\u0648\u0646 \u062F\u0631 \u06A9\u062F\u0627\u0645 \u06A9\u0634\u0648\u0631 \u0627\u0633\u062A\u061F`,
+            context: [
+              "\u0622\u0645\u0627\u0632\u0648\u0646 \u0646\u0627\u0645 \u0628\u0632\u0631\u06AF\u200C\u062A\u0631\u06CC\u0646 \u062C\u0646\u06AF\u0644 \u0628\u0627\u0631\u0627\u0646\u06CC \u062C\u0647\u0627\u0646 \u0627\u0633\u062A \u06A9\u0647 \u062F\u0631 \u0634\u0645\u0627\u0644 \u0622\u0645\u0631\u06CC\u06A9\u0627\u06CC \u062C\u0646\u0648\u0628\u06CC \u0642\u0631\u0627\u0631 \u06AF\u0631\u0641\u062A\u0647 \u0648 \u0628\u06CC\u0634\u062A\u0631 \u0622\u0646 \u062F\u0631 \u062E\u0627\u06A9 \u0628\u0631\u0632\u06CC\u0644 \u0648 \u067E\u0631\u0648",
+              "\u062C\u0627\u06CC \u062F\u0627\u0631\u062F. \u0628\u06CC\u0634 \u0627\u0632 \u0646\u06CC\u0645\u06CC \u0627\u0632 \u0647\u0645\u0647 \u062C\u0646\u06AF\u0644\u200C\u0647\u0627\u06CC \u0628\u0627\u0631\u0627\u0646\u06CC \u0628\u0627\u0642\u06CC\u200C\u0645\u0627\u0646\u062F\u0647 \u062F\u0631 \u062C\u0647\u0627\u0646 \u062F\u0631 \u0622\u0645\u0627\u0632\u0648\u0646 \u0642\u0631\u0627\u0631 \u062F\u0627\u0631\u062F.",
+              "\u0645\u0633\u0627\u062D\u062A \u062C\u0646\u06AF\u0644\u200C\u0647\u0627\u06CC \u0622\u0645\u0627\u0632\u0648\u0646 \u06F5\u066B\u06F5 \u0645\u06CC\u0644\u06CC\u0648\u0646 \u06A9\u06CC\u0644\u0648\u0645\u062A\u0631 \u0645\u0631\u0628\u0639 \u0627\u0633\u062A \u06A9\u0647 \u0628\u06CC\u0646 \u06F9 \u06A9\u0634\u0648\u0631 \u062A\u0642\u0633\u06CC\u0645 \u0634\u062F\u0647\u200C\u0627\u0633\u062A."
+            ].join("\n")
+          }
+        ]
+      ],
+      [
+        "translation",
+        [
+          "\u0628\u06CC\u0634\u062A\u0631 \u0645\u0633\u0627\u062D\u062A \u062C\u0646\u06AF\u0644\u200C\u0647\u0627\u06CC \u0622\u0645\u0627\u0632\u0648\u0646 \u062F\u0631 \u062D\u0648\u0636\u0647 \u0622\u0628\u0631\u06CC\u0632 \u0631\u0648\u062F \u0622\u0645\u0627\u0632\u0648\u0646 \u0648 \u06F1\u06F1\u06F0\u06F0 \u0634\u0627\u062E\u0647 \u0622\u0646 \u0648\u0627\u0642\u0639 \u0634\u062F\u0647\u200C\u0627\u0633\u062A.",
+          "\u0645\u0631\u062F\u0645\u0627\u0646 \u0646\u064E\u0628\u064E\u0637\u06CC \u0627\u0632 \u0647\u0632\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u06CC\u06A9\u0645 \u0648 \u062F\u0648\u0645 \u067E\u06CC\u0634 \u0627\u0632 \u0645\u06CC\u0644\u0627\u062F \u062F\u0631 \u0627\u06CC\u0646 \u0645\u0646\u0637\u0642\u0647 \u0632\u0646\u062F\u06AF\u06CC \u0645\u06CC\u200C\u06A9\u0631\u062F\u0646\u062F."
+        ]
+      ],
+      [
+        "summarization",
+        [
+          [
+            "\u0634\u0627\u0647\u0646\u0627\u0645\u0647 \u0627\u062B\u0631 \u062D\u06A9\u06CC\u0645 \u0627\u0628\u0648\u0627\u0644\u0642\u0627\u0633\u0645 \u0641\u0631\u062F\u0648\u0633\u06CC \u062A\u0648\u0633\u06CC\u060C \u062D\u0645\u0627\u0633\u0647\u200C\u0627\u06CC \u0645\u0646\u0638\u0648\u0645\u060C \u0628\u0631 \u062D\u0633\u0628 \u062F\u0633\u062A \u0646\u0648\u0634\u062A\u0647\u200C\u0647\u0627\u06CC ",
+            "\u0645\u0648\u062C\u0648\u062F \u062F\u0631\u0628\u0631\u06AF\u06CC\u0631\u0646\u062F\u0647 \u0646\u0632\u062F\u06CC\u06A9 \u0628\u0647 \u06F5\u06F0\u066C\u06F0\u06F0\u06F0 \u0628\u06CC\u062A \u062A\u0627 \u0646\u0632\u062F\u06CC\u06A9 \u0628\u0647 \u06F6\u06F1\u066C\u06F0\u06F0\u06F0 \u0628\u06CC\u062A \u0648 \u06CC\u06A9\u06CC \u0627\u0632 ",
+            "\u0628\u0632\u0631\u06AF\u200C\u062A\u0631\u06CC\u0646 \u0648 \u0628\u0631\u062C\u0633\u062A\u0647\u200C\u062A\u0631\u06CC\u0646 \u0633\u0631\u0648\u062F\u0647\u200C\u0647\u0627\u06CC \u062D\u0645\u0627\u0633\u06CC \u062C\u0647\u0627\u0646 \u0627\u0633\u062A \u06A9\u0647 \u0633\u0631\u0627\u06CC\u0634 \u0622\u0646 \u062F\u0633\u062A\u200C\u0622\u0648\u0631\u062F\u0650 ",
+            "\u062F\u0633\u062A\u200C\u06A9\u0645 \u0633\u06CC \u0633\u0627\u0644 \u06A9\u0627\u0631\u0650 \u067E\u06CC\u0648\u0633\u062A\u0647\u0654 \u0627\u06CC\u0646 \u0633\u062E\u0646\u200C\u0633\u0631\u0627\u06CC \u0646\u0627\u0645\u062F\u0627\u0631 \u0627\u06CC\u0631\u0627\u0646\u06CC \u0627\u0633\u062A. \u0645\u0648\u0636\u0648\u0639 \u0627\u06CC\u0646 \u0634\u0627\u0647\u06A9\u0627\u0631 \u0627\u062F\u0628\u06CC\u060C",
+            " \u0627\u0641\u0633\u0627\u0646\u0647\u200C\u0647\u0627 \u0648 \u062A\u0627\u0631\u06CC\u062E \u0627\u06CC\u0631\u0627\u0646 \u0627\u0632 \u0622\u063A\u0627\u0632 \u062A\u0627 \u062D\u0645\u0644\u0647\u0654 \u0639\u0631\u0628\u200C\u0647\u0627 \u0628\u0647 \u0627\u06CC\u0631\u0627\u0646 \u062F\u0631 \u0633\u062F\u0647\u0654 \u0647\u0641\u062A\u0645 \u0645\u06CC\u0644\u0627\u062F\u06CC \u0627\u0633\u062A",
+            "  (\u0634\u0627\u0647\u0646\u0627\u0645\u0647 \u0627\u0632 \u0633\u0647 \u0628\u062E\u0634 \u0627\u0633\u0637\u0648\u0631\u0647\u060C \u067E\u0647\u0644\u0648\u0627\u0646\u06CC \u0648 \u062A\u0627\u0631\u06CC\u062E\u06CC \u062A\u0634\u06A9\u06CC\u0644 \u0634\u062F\u0647\u200C\u0627\u0633\u062A) \u06A9\u0647 \u062F\u0631 \u0686\u0647\u0627\u0631",
+            "   \u062F\u0648\u062F\u0645\u0627\u0646 \u067E\u0627\u062F\u0634\u0627\u0647\u06CC\u0650 \u067E\u06CC\u0634\u062F\u0627\u062F\u06CC\u0627\u0646\u060C \u06A9\u06CC\u0627\u0646\u06CC\u0627\u0646\u060C \u0627\u0634\u06A9\u0627\u0646\u06CC\u0627\u0646 \u0648 \u0633\u0627\u0633\u0627\u0646\u06CC\u0627\u0646 \u06AF\u0646\u062C\u0627\u0646\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.",
+            "    \u0634\u0627\u0647\u0646\u0627\u0645\u0647 \u0628\u0631 \u0648\u0632\u0646 \xAB\u0641\u064E\u0639\u0648\u0644\u064F\u0646 \u0641\u0639\u0648\u0644\u0646 \u0641\u0639\u0648\u0644\u0646 \u0641\u064E\u0639\u064E\u0644\u0652\xBB\u060C \u062F\u0631 \u0628\u062D\u0631\u0650 \u0645\u064F\u062A\u064E\u0642\u0627\u0631\u0650\u0628\u0650 \u0645\u062B\u0645\u064E\u0651\u0646\u0650 \u0645\u062D\u0630\u0648\u0641 \u0646\u06AF\u0627\u0634\u062A\u0647 \u0634\u062F\u0647\u200C\u0627\u0633\u062A.",
+            "\u0647\u0646\u06AF\u0627\u0645\u06CC \u06A9\u0647 \u0632\u0628\u0627\u0646 \u062F\u0627\u0646\u0634 \u0648 \u0627\u062F\u0628\u06CC\u0627\u062A \u062F\u0631 \u0627\u06CC\u0631\u0627\u0646 \u0632\u0628\u0627\u0646 \u0639\u0631\u0628\u06CC \u0628\u0648\u062F\u060C \u0641\u0631\u062F\u0648\u0633\u06CC\u060C \u0628\u0627 \u0633\u0631\u0648\u062F\u0646 \u0634\u0627\u0647\u0646\u0627\u0645\u0647",
+            " \u0628\u0627 \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC \u0647\u062F\u0641\u200C\u0645\u0646\u062F\u06CC \u06A9\u0647 \u062F\u0627\u0634\u062A\u060C \u0632\u0628\u0627\u0646 \u067E\u0627\u0631\u0633\u06CC \u0631\u0627 \u0632\u0646\u062F\u0647 \u0648 \u067E\u0627\u06CC\u062F\u0627\u0631 \u06A9\u0631\u062F. \u06CC\u06A9\u06CC \u0627\u0632 ",
+            " \u0628\u0646\u200C\u0645\u0627\u06CC\u0647\u200C\u0647\u0627\u06CC \u0645\u0647\u0645\u06CC \u06A9\u0647 \u0641\u0631\u062F\u0648\u0633\u06CC \u0628\u0631\u0627\u06CC \u0633\u0631\u0648\u062F\u0646 \u0634\u0627\u0647\u0646\u0627\u0645\u0647 \u0627\u0632 \u0622\u0646 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0631\u062F\u060C",
+            "  \u0634\u0627\u0647\u0646\u0627\u0645\u0647\u0654 \u0627\u0628\u0648\u0645\u0646\u0635\u0648\u0631\u06CC \u0628\u0648\u062F. \u0634\u0627\u0647\u0646\u0627\u0645\u0647 \u0646\u0641\u0648\u0630 \u0628\u0633\u06CC\u0627\u0631\u06CC \u062F\u0631 \u062C\u0647\u062A\u200C\u06AF\u06CC\u0631\u06CC ",
+            "  \u0641\u0631\u0647\u0646\u06AF \u0641\u0627\u0631\u0633\u06CC \u0648 \u0646\u06CC\u0632 \u0628\u0627\u0632\u062A\u0627\u0628\u200C\u0647\u0627\u06CC \u0634\u06A9\u0648\u0647\u200C\u0645\u0646\u062F\u06CC \u062F\u0631 \u0627\u062F\u0628\u06CC\u0627\u062A \u062C\u0647\u0627\u0646 \u062F\u0627\u0634\u062A\u0647\u200C\u0627\u0633\u062A \u0648 \u0634\u0627\u0639\u0631\u0627\u0646 ",
+            "  \u0628\u0632\u0631\u06AF\u06CC \u0645\u0627\u0646\u0646\u062F \u06AF\u0648\u062A\u0647 \u0648 \u0648\u06CC\u06A9\u062A\u0648\u0631 \u0647\u0648\u06AF\u0648 \u0627\u0632 \u0622\u0646 \u0628\u0647 \u0646\u06CC\u06A9\u06CC \u06CC\u0627\u062F \u06A9\u0631\u062F\u0647\u200C\u0627\u0646\u062F."
+          ].join("\n")
+        ]
+      ],
+      ["text-generation", ["\u0627\u0633\u0645 \u0645\u0646 \u0646\u0627\u0632\u0646\u06CC\u0646 \u0627\u0633\u062A \u0648 \u0645\u0646", "\u0631\u0648\u0632\u06CC \u0631\u0648\u0632\u06AF\u0627\u0631\u06CC"]],
+      [
+        "fill-mask",
+        [
+          `\u0632\u0646\u062F\u06AF\u06CC \u06CC\u06A9 \u0633\u0648\u0627\u0644 \u0627\u0633\u062A \u0648 \u0627\u06CC\u0646 \u06A9\u0647 \u0686\u06AF\u0648\u0646\u0647 <mask> \u06A9\u0646\u06CC\u0645 \u067E\u0627\u0633\u062E \u0627\u06CC\u0646 \u0633\u0648\u0627\u0644!`,
+          `\u0632\u0646\u062F\u06AF\u06CC \u0627\u0632 \u0645\u0631\u06AF \u067E\u0631\u0633\u06CC\u062F: \u0686\u0631\u0627 \u0647\u0645\u0647 \u0645\u0646 \u0631\u0627 <mask> \u062F\u0627\u0631\u0646\u062F \u0627\u0645\u0627 \u0627\u0632 \u062A\u0648 \u0645\u062A\u0646\u0641\u0631\u0646\u062F\u061F`
+        ]
+      ]
+    ]);
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/pipelines.js
+var PIPELINE_DATA, PIPELINE_TYPES, SUBTASK_TYPES, PIPELINE_TYPES_SET;
+var init_pipelines = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/pipelines.js"() {
+    PIPELINE_DATA = {
+      "text-classification": {
+        name: "Text Classification",
+        subtasks: [
+          {
+            type: "acceptability-classification",
+            name: "Acceptability Classification"
+          },
+          {
+            type: "entity-linking-classification",
+            name: "Entity Linking Classification"
+          },
+          {
+            type: "fact-checking",
+            name: "Fact Checking"
+          },
+          {
+            type: "intent-classification",
+            name: "Intent Classification"
+          },
+          {
+            type: "language-identification",
+            name: "Language Identification"
+          },
+          {
+            type: "multi-class-classification",
+            name: "Multi Class Classification"
+          },
+          {
+            type: "multi-label-classification",
+            name: "Multi Label Classification"
+          },
+          {
+            type: "multi-input-text-classification",
+            name: "Multi-input Text Classification"
+          },
+          {
+            type: "natural-language-inference",
+            name: "Natural Language Inference"
+          },
+          {
+            type: "semantic-similarity-classification",
+            name: "Semantic Similarity Classification"
+          },
+          {
+            type: "sentiment-classification",
+            name: "Sentiment Classification"
+          },
+          {
+            type: "topic-classification",
+            name: "Topic Classification"
+          },
+          {
+            type: "semantic-similarity-scoring",
+            name: "Semantic Similarity Scoring"
+          },
+          {
+            type: "sentiment-scoring",
+            name: "Sentiment Scoring"
+          },
+          {
+            type: "sentiment-analysis",
+            name: "Sentiment Analysis"
+          },
+          {
+            type: "hate-speech-detection",
+            name: "Hate Speech Detection"
+          },
+          {
+            type: "text-scoring",
+            name: "Text Scoring"
+          }
+        ],
+        modality: "nlp"
+      },
+      "token-classification": {
+        name: "Token Classification",
+        subtasks: [
+          {
+            type: "named-entity-recognition",
+            name: "Named Entity Recognition"
+          },
+          {
+            type: "part-of-speech",
+            name: "Part of Speech"
+          },
+          {
+            type: "parsing",
+            name: "Parsing"
+          },
+          {
+            type: "lemmatization",
+            name: "Lemmatization"
+          },
+          {
+            type: "word-sense-disambiguation",
+            name: "Word Sense Disambiguation"
+          },
+          {
+            type: "coreference-resolution",
+            name: "Coreference-resolution"
+          }
+        ],
+        modality: "nlp"
+      },
+      "table-question-answering": {
+        name: "Table Question Answering",
+        modality: "nlp"
+      },
+      "question-answering": {
+        name: "Question Answering",
+        subtasks: [
+          {
+            type: "extractive-qa",
+            name: "Extractive QA"
+          },
+          {
+            type: "open-domain-qa",
+            name: "Open Domain QA"
+          },
+          {
+            type: "closed-domain-qa",
+            name: "Closed Domain QA"
+          }
+        ],
+        modality: "nlp"
+      },
+      "zero-shot-classification": {
+        name: "Zero-Shot Classification",
+        modality: "nlp"
+      },
+      translation: {
+        name: "Translation",
+        modality: "nlp"
+      },
+      summarization: {
+        name: "Summarization",
+        subtasks: [
+          {
+            type: "news-articles-summarization",
+            name: "News Articles Summarization"
+          },
+          {
+            type: "news-articles-headline-generation",
+            name: "News Articles Headline Generation"
+          }
+        ],
+        modality: "nlp"
+      },
+      "feature-extraction": {
+        name: "Feature Extraction",
+        modality: "nlp"
+      },
+      "text-generation": {
+        name: "Text Generation",
+        subtasks: [
+          {
+            type: "dialogue-modeling",
+            name: "Dialogue Modeling"
+          },
+          {
+            type: "dialogue-generation",
+            name: "Dialogue Generation"
+          },
+          {
+            type: "conversational",
+            name: "Conversational"
+          },
+          {
+            type: "language-modeling",
+            name: "Language Modeling"
+          },
+          {
+            type: "text-simplification",
+            name: "Text simplification"
+          },
+          {
+            type: "explanation-generation",
+            name: "Explanation Generation"
+          },
+          {
+            type: "abstractive-qa",
+            name: "Abstractive QA"
+          },
+          {
+            type: "open-domain-abstractive-qa",
+            name: "Open Domain Abstractive QA"
+          },
+          {
+            type: "closed-domain-qa",
+            name: "Closed Domain QA"
+          },
+          {
+            type: "open-book-qa",
+            name: "Open Book QA"
+          },
+          {
+            type: "closed-book-qa",
+            name: "Closed Book QA"
+          },
+          {
+            type: "text2text-generation",
+            name: "Text2Text Generation"
+          }
+        ],
+        modality: "nlp"
+      },
+      "fill-mask": {
+        name: "Fill-Mask",
+        subtasks: [
+          {
+            type: "slot-filling",
+            name: "Slot Filling"
+          },
+          {
+            type: "masked-language-modeling",
+            name: "Masked Language Modeling"
+          }
+        ],
+        modality: "nlp"
+      },
+      "sentence-similarity": {
+        name: "Sentence Similarity",
+        modality: "nlp"
+      },
+      "text-to-speech": {
+        name: "Text-to-Speech",
+        modality: "audio"
+      },
+      "text-to-audio": {
+        name: "Text-to-Audio",
+        modality: "audio"
+      },
+      "automatic-speech-recognition": {
+        name: "Automatic Speech Recognition",
+        modality: "audio"
+      },
+      "audio-to-audio": {
+        name: "Audio-to-Audio",
+        modality: "audio"
+      },
+      "audio-classification": {
+        name: "Audio Classification",
+        subtasks: [
+          {
+            type: "keyword-spotting",
+            name: "Keyword Spotting"
+          },
+          {
+            type: "speaker-identification",
+            name: "Speaker Identification"
+          },
+          {
+            type: "audio-intent-classification",
+            name: "Audio Intent Classification"
+          },
+          {
+            type: "audio-emotion-recognition",
+            name: "Audio Emotion Recognition"
+          },
+          {
+            type: "audio-language-identification",
+            name: "Audio Language Identification"
+          }
+        ],
+        modality: "audio"
+      },
+      "audio-text-to-text": {
+        name: "Audio-Text-to-Text",
+        modality: "multimodal",
+        hideInDatasets: true
+      },
+      "voice-activity-detection": {
+        name: "Voice Activity Detection",
+        modality: "audio"
+      },
+      "depth-estimation": {
+        name: "Depth Estimation",
+        modality: "cv"
+      },
+      "image-classification": {
+        name: "Image Classification",
+        subtasks: [
+          {
+            type: "multi-label-image-classification",
+            name: "Multi Label Image Classification"
+          },
+          {
+            type: "multi-class-image-classification",
+            name: "Multi Class Image Classification"
+          }
+        ],
+        modality: "cv"
+      },
+      "object-detection": {
+        name: "Object Detection",
+        subtasks: [
+          {
+            type: "face-detection",
+            name: "Face Detection"
+          },
+          {
+            type: "vehicle-detection",
+            name: "Vehicle Detection"
+          }
+        ],
+        modality: "cv"
+      },
+      "image-segmentation": {
+        name: "Image Segmentation",
+        subtasks: [
+          {
+            type: "instance-segmentation",
+            name: "Instance Segmentation"
+          },
+          {
+            type: "semantic-segmentation",
+            name: "Semantic Segmentation"
+          },
+          {
+            type: "panoptic-segmentation",
+            name: "Panoptic Segmentation"
+          }
+        ],
+        modality: "cv"
+      },
+      "text-to-image": {
+        name: "Text-to-Image",
+        modality: "cv"
+      },
+      "image-to-text": {
+        name: "Image-to-Text",
+        subtasks: [
+          {
+            type: "image-captioning",
+            name: "Image Captioning"
+          }
+        ],
+        modality: "cv"
+      },
+      "image-to-image": {
+        name: "Image-to-Image",
+        subtasks: [
+          {
+            type: "image-inpainting",
+            name: "Image Inpainting"
+          },
+          {
+            type: "image-colorization",
+            name: "Image Colorization"
+          },
+          {
+            type: "super-resolution",
+            name: "Super Resolution"
+          }
+        ],
+        modality: "cv"
+      },
+      "image-to-video": {
+        name: "Image-to-Video",
+        modality: "cv"
+      },
+      "unconditional-image-generation": {
+        name: "Unconditional Image Generation",
+        modality: "cv"
+      },
+      "video-classification": {
+        name: "Video Classification",
+        modality: "cv"
+      },
+      "reinforcement-learning": {
+        name: "Reinforcement Learning",
+        modality: "rl"
+      },
+      robotics: {
+        name: "Robotics",
+        modality: "rl",
+        subtasks: [
+          {
+            type: "grasping",
+            name: "Grasping"
+          },
+          {
+            type: "task-planning",
+            name: "Task Planning"
+          }
+        ]
+      },
+      "tabular-classification": {
+        name: "Tabular Classification",
+        modality: "tabular",
+        subtasks: [
+          {
+            type: "tabular-multi-class-classification",
+            name: "Tabular Multi Class Classification"
+          },
+          {
+            type: "tabular-multi-label-classification",
+            name: "Tabular Multi Label Classification"
+          }
+        ]
+      },
+      "tabular-regression": {
+        name: "Tabular Regression",
+        modality: "tabular",
+        subtasks: [
+          {
+            type: "tabular-single-column-regression",
+            name: "Tabular Single Column Regression"
+          }
+        ]
+      },
+      "tabular-to-text": {
+        name: "Tabular to Text",
+        modality: "tabular",
+        subtasks: [
+          {
+            type: "rdf-to-text",
+            name: "RDF to text"
+          }
+        ],
+        hideInModels: true
+      },
+      "table-to-text": {
+        name: "Table to Text",
+        modality: "nlp",
+        hideInModels: true
+      },
+      "multiple-choice": {
+        name: "Multiple Choice",
+        subtasks: [
+          {
+            type: "multiple-choice-qa",
+            name: "Multiple Choice QA"
+          },
+          {
+            type: "multiple-choice-coreference-resolution",
+            name: "Multiple Choice Coreference Resolution"
+          }
+        ],
+        modality: "nlp",
+        hideInModels: true
+      },
+      "text-ranking": {
+        name: "Text Ranking",
+        modality: "nlp"
+      },
+      "text-retrieval": {
+        name: "Text Retrieval",
+        subtasks: [
+          {
+            type: "document-retrieval",
+            name: "Document Retrieval"
+          },
+          {
+            type: "utterance-retrieval",
+            name: "Utterance Retrieval"
+          },
+          {
+            type: "entity-linking-retrieval",
+            name: "Entity Linking Retrieval"
+          },
+          {
+            type: "fact-checking-retrieval",
+            name: "Fact Checking Retrieval"
+          }
+        ],
+        modality: "nlp",
+        hideInModels: true
+      },
+      "time-series-forecasting": {
+        name: "Time Series Forecasting",
+        modality: "tabular",
+        subtasks: [
+          {
+            type: "univariate-time-series-forecasting",
+            name: "Univariate Time Series Forecasting"
+          },
+          {
+            type: "multivariate-time-series-forecasting",
+            name: "Multivariate Time Series Forecasting"
+          }
+        ]
+      },
+      "text-to-video": {
+        name: "Text-to-Video",
+        modality: "cv"
+      },
+      "image-text-to-text": {
+        name: "Image-Text-to-Text",
+        modality: "multimodal"
+      },
+      "image-text-to-image": {
+        name: "Image-Text-to-Image",
+        modality: "multimodal"
+      },
+      "image-text-to-video": {
+        name: "Image-Text-to-Video",
+        modality: "multimodal"
+      },
+      "visual-question-answering": {
+        name: "Visual Question Answering",
+        subtasks: [
+          {
+            type: "visual-question-answering",
+            name: "Visual Question Answering"
+          }
+        ],
+        modality: "multimodal"
+      },
+      "document-question-answering": {
+        name: "Document Question Answering",
+        subtasks: [
+          {
+            type: "document-question-answering",
+            name: "Document Question Answering"
+          }
+        ],
+        modality: "multimodal",
+        hideInDatasets: true
+      },
+      "zero-shot-image-classification": {
+        name: "Zero-Shot Image Classification",
+        modality: "cv"
+      },
+      "graph-ml": {
+        name: "Graph Machine Learning",
+        modality: "other"
+      },
+      "mask-generation": {
+        name: "Mask Generation",
+        modality: "cv"
+      },
+      "zero-shot-object-detection": {
+        name: "Zero-Shot Object Detection",
+        modality: "cv"
+      },
+      "text-to-3d": {
+        name: "Text-to-3D",
+        modality: "cv"
+      },
+      "image-to-3d": {
+        name: "Image-to-3D",
+        modality: "cv"
+      },
+      "image-feature-extraction": {
+        name: "Image Feature Extraction",
+        modality: "cv"
+      },
+      "video-text-to-text": {
+        name: "Video-Text-to-Text",
+        modality: "multimodal",
+        hideInDatasets: false
+      },
+      "keypoint-detection": {
+        name: "Keypoint Detection",
+        subtasks: [
+          {
+            type: "pose-estimation",
+            name: "Pose Estimation"
+          }
+        ],
+        modality: "cv",
+        hideInDatasets: true
+      },
+      "visual-document-retrieval": {
+        name: "Visual Document Retrieval",
+        modality: "multimodal"
+      },
+      "any-to-any": {
+        name: "Any-to-Any",
+        modality: "multimodal"
+      },
+      "video-to-video": {
+        name: "Video-to-Video",
+        modality: "cv",
+        hideInDatasets: true
+      },
+      other: {
+        name: "Other",
+        modality: "other",
+        hideInModels: true,
+        hideInDatasets: true
+      }
+    };
+    PIPELINE_TYPES = Object.keys(PIPELINE_DATA);
+    SUBTASK_TYPES = Object.values(PIPELINE_DATA).flatMap((data) => "subtasks" in data ? data.subtasks : []).map((s) => s.type);
+    PIPELINE_TYPES_SET = new Set(PIPELINE_TYPES);
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/any-to-any/data.js
+var taskData, data_default;
+var init_data = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/any-to-any/data.js"() {
+    taskData = {
+      datasets: [
+        {
+          description: "A dataset with multiple modality input and output pairs.",
+          id: "PKU-Alignment/align-anything"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "any-to-any-input.jpg",
+            type: "img"
+          },
+          {
+            label: "Text Prompt",
+            content: "What is the significance of this place?",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Generated Text",
+            content: "The place in the picture is Osaka Castle, located in Osaka, Japan. Osaka Castle is a historic castle that was originally built in the 16th century by Toyotomi Hideyoshi, a powerful warlord of the time. It is one of the most famous landmarks in Osaka and is known for its distinctive white walls and black roof tiles. The castle has been rebuilt several times over the centuries and is now a popular tourist attraction, offering visitors a glimpse into Japan's rich history and culture.",
+            type: "text"
+          },
+          {
+            filename: "any-to-any-output.wav",
+            type: "audio"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Strong model that can take in video, audio, image, text and output text and natural speech.",
+          id: "Qwen/Qwen2.5-Omni-7B"
+        },
+        {
+          description: "Robust model that can take in image and text and generate image and text.",
+          id: "OmniGen2/OmniGen2"
+        },
+        {
+          description: "Any-to-any model with speech, video, audio, image and text understanding capabilities.",
+          id: "openbmb/MiniCPM-o-2_6"
+        },
+        {
+          description: "A model that can understand image and text and generate image and text.",
+          id: "ByteDance-Seed/BAGEL-7B-MoT"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application to chat with an any-to-any (image & text) model.",
+          id: "OmniGen2/OmniGen2"
+        }
+      ],
+      summary: "Any-to-any models can understand two or more modalities and output two or more modalities.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default = taskData;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-classification/data.js
+var taskData2, data_default2;
+var init_data2 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-classification/data.js"() {
+    taskData2 = {
+      datasets: [
+        {
+          description: "A benchmark of 10 different audio tasks.",
+          id: "s3prl/superb"
+        },
+        {
+          description: "A dataset of YouTube clips and their sound categories.",
+          id: "agkphysics/AudioSet"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "audio.wav",
+            type: "audio"
+          }
+        ],
+        outputs: [
+          {
+            data: [
+              {
+                label: "Up",
+                score: 0.2
+              },
+              {
+                label: "Down",
+                score: 0.8
+              }
+            ],
+            type: "chart"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "An easy-to-use model for command recognition.",
+          id: "speechbrain/google_speech_command_xvector"
+        },
+        {
+          description: "An emotion recognition model.",
+          id: "ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition"
+        },
+        {
+          description: "A language identification model.",
+          id: "facebook/mms-lid-126"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can classify music into different genre.",
+          id: "kurianbenoy/audioclassification"
+        }
+      ],
+      summary: "Audio classification is the task of assigning a label or class to a given audio. It can be used for recognizing which command a user is giving or the emotion of a statement, as well as identifying a speaker.",
+      widgetModels: ["MIT/ast-finetuned-audioset-10-10-0.4593"],
+      youtubeId: "KWwzcmG98Ds"
+    };
+    data_default2 = taskData2;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-text-to-text/data.js
+var taskData3, data_default3;
+var init_data3 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-text-to-text/data.js"() {
+    taskData3 = {
+      datasets: [
+        {
+          description: "A dataset containing audio conversations with question\u2013answer pairs.",
+          id: "nvidia/AF-Think"
+        },
+        {
+          description: "A more advanced and comprehensive dataset that contains characteristics of the audio as well",
+          id: "tsinghua-ee/QualiSpeech"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "audio.wav",
+            type: "audio"
+          },
+          {
+            label: "Text Prompt",
+            content: "What is the gender of the speaker?",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Generated Text",
+            content: "The gender of the speaker is female.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "A lightweight model that has capabilities of taking both audio and text as inputs and generating responses.",
+          id: "fixie-ai/ultravox-v0_5-llama-3_2-1b"
+        },
+        {
+          description: "A multimodal model that supports voice chat and audio analysis.",
+          id: "Qwen/Qwen2-Audio-7B-Instruct"
+        },
+        {
+          description: "A model for audio understanding, speech translation, and transcription.",
+          id: "mistralai/Voxtral-Small-24B-2507"
+        },
+        {
+          description: "A new model capable of audio question answering and reasoning.",
+          id: "nvidia/audio-flamingo-3"
+        }
+      ],
+      spaces: [
+        {
+          description: "A space that takes input as both audio and text and generates answers.",
+          id: "iamomtiwari/ATTT"
+        },
+        {
+          description: "A web application that demonstrates chatting with the Qwen2Audio Model.",
+          id: "freddyaboulton/talk-to-qwen-webrtc"
+        }
+      ],
+      summary: "Audio-text-to-text models take both an audio clip and a text prompt as input, and generate natural language text as output. These models can answer questions about spoken content, summarize meetings, analyze music, or interpret speech beyond simple transcription. They are useful for applications that combine speech understanding with reasoning or conversation.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default3 = taskData3;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-to-audio/data.js
+var taskData4, data_default4;
+var init_data4 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/audio-to-audio/data.js"() {
+    taskData4 = {
+      datasets: [
+        {
+          description: "512-element X-vector embeddings of speakers from CMU ARCTIC dataset.",
+          id: "Matthijs/cmu-arctic-xvectors"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "input.wav",
+            type: "audio"
+          }
+        ],
+        outputs: [
+          {
+            filename: "label-0.wav",
+            type: "audio"
+          },
+          {
+            filename: "label-1.wav",
+            type: "audio"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Signal-to-Noise ratio is the relationship between the target signal level and the background noise level. It is calculated as the logarithm of the target signal divided by the background noise, in decibels.",
+          id: "snri"
+        },
+        {
+          description: "The Signal-to-Distortion ratio is the relationship between the target signal and the sum of noise, interference, and artifact errors",
+          id: "sdri"
+        }
+      ],
+      models: [
+        {
+          description: "A speech enhancement model.",
+          id: "ResembleAI/resemble-enhance"
+        },
+        {
+          description: "A model that can change the voice in a speech recording.",
+          id: "microsoft/speecht5_vc"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application for speech separation.",
+          id: "younver/speechbrain-speech-separation"
+        },
+        {
+          description: "An application for audio style transfer.",
+          id: "nakas/audio-diffusion_style_transfer"
+        }
+      ],
+      summary: "Audio-to-Audio is a family of tasks in which the input is an audio and the output is one or multiple generated audios. Some example tasks are speech enhancement and source separation.",
+      widgetModels: ["speechbrain/sepformer-wham"],
+      youtubeId: "iohj7nCCYoM"
+    };
+    data_default4 = taskData4;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/automatic-speech-recognition/data.js
+var taskData5, data_default5;
+var init_data5 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/automatic-speech-recognition/data.js"() {
+    taskData5 = {
+      datasets: [
+        {
+          description: "31,175 hours of multilingual audio-text dataset in 108 languages.",
+          id: "mozilla-foundation/common_voice_17_0"
+        },
+        {
+          description: "Multilingual and diverse audio dataset with 101k hours of audio.",
+          id: "amphion/Emilia-Dataset"
+        },
+        {
+          description: "A dataset with 44.6k hours of English speaker data and 6k hours of other language speakers.",
+          id: "parler-tts/mls_eng"
+        },
+        {
+          description: "A multilingual audio dataset with 370K hours of audio.",
+          id: "espnet/yodas"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "input.flac",
+            type: "audio"
+          }
+        ],
+        outputs: [
+          {
+            /// GOING ALONG SLUSHY COUNTRY ROADS AND SPEAKING TO DAMP AUDIENCES I
+            label: "Transcript",
+            content: "Going along slushy country roads and speaking to damp audiences in...",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "wer"
+        },
+        {
+          description: "",
+          id: "cer"
+        }
+      ],
+      models: [
+        {
+          description: "A powerful ASR model by OpenAI.",
+          id: "openai/whisper-large-v3"
+        },
+        {
+          description: "A good generic speech model by MetaAI for fine-tuning.",
+          id: "facebook/w2v-bert-2.0"
+        },
+        {
+          description: "An end-to-end model that performs ASR and Speech Translation by MetaAI.",
+          id: "facebook/seamless-m4t-v2-large"
+        },
+        {
+          description: "A powerful multilingual ASR and Speech Translation model by Nvidia.",
+          id: "nvidia/canary-1b"
+        },
+        {
+          description: "Powerful speaker diarization model.",
+          id: "pyannote/speaker-diarization-3.1"
+        }
+      ],
+      spaces: [
+        {
+          description: "A powerful general-purpose speech recognition application.",
+          id: "hf-audio/whisper-large-v3"
+        },
+        {
+          description: "Latest ASR model from Useful Sensors.",
+          id: "mrfakename/Moonshinex"
+        },
+        {
+          description: "A high quality speech and text translation model by Meta.",
+          id: "facebook/seamless_m4t"
+        },
+        {
+          description: "A powerful multilingual ASR and Speech Translation model by Nvidia",
+          id: "nvidia/canary-1b"
+        }
+      ],
+      summary: "Automatic Speech Recognition (ASR), also known as Speech to Text (STT), is the task of transcribing a given audio to text. It has many applications, such as voice user interfaces.",
+      widgetModels: ["openai/whisper-large-v3"],
+      youtubeId: "TksaY_FDgnk"
+    };
+    data_default5 = taskData5;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/document-question-answering/data.js
+var taskData6, data_default6;
+var init_data6 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/document-question-answering/data.js"() {
+    taskData6 = {
+      datasets: [
+        {
+          description: "Largest document understanding dataset.",
+          id: "HuggingFaceM4/Docmatix"
+        },
+        {
+          description: "Dataset from the 2020 DocVQA challenge. The documents are taken from the UCSF Industry Documents Library.",
+          id: "eliolio/docvqa"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Question",
+            content: "What is the idea behind the consumer relations efficiency team?",
+            type: "text"
+          },
+          {
+            filename: "document-question-answering-input.png",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            label: "Answer",
+            content: "Balance cost efficiency with quality customer service",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The evaluation metric for the DocVQA challenge is the Average Normalized Levenshtein Similarity (ANLS). This metric is flexible to character regognition errors and compares the predicted answer with the ground truth answer.",
+          id: "anls"
+        },
+        {
+          description: "Exact Match is a metric based on the strict character match of the predicted answer and the right answer. For answers predicted correctly, the Exact Match will be 1. Even if only one character is different, Exact Match will be 0",
+          id: "exact-match"
+        }
+      ],
+      models: [
+        {
+          description: "A robust document question answering model.",
+          id: "impira/layoutlm-document-qa"
+        },
+        {
+          description: "A document question answering model specialized in invoices.",
+          id: "impira/layoutlm-invoices"
+        },
+        {
+          description: "A special model for OCR-free document question answering.",
+          id: "microsoft/udop-large"
+        },
+        {
+          description: "A powerful model for document question answering.",
+          id: "google/pix2struct-docvqa-large"
+        }
+      ],
+      spaces: [
+        {
+          description: "A robust document question answering application.",
+          id: "impira/docquery"
+        },
+        {
+          description: "An application that can answer questions from invoices.",
+          id: "impira/invoices"
+        },
+        {
+          description: "An application to compare different document question answering models.",
+          id: "merve/compare_docvqa_models"
+        }
+      ],
+      summary: "Document Question Answering (also known as Document Visual Question Answering) is the task of answering questions on document images. Document question answering models take a (document, question) pair as input and return an answer in natural language. Models usually rely on multi-modal features, combining text, position of words (bounding-boxes) and image.",
+      widgetModels: ["impira/layoutlm-invoices"],
+      youtubeId: ""
+    };
+    data_default6 = taskData6;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/feature-extraction/data.js
+var taskData7, data_default7;
+var init_data7 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/feature-extraction/data.js"() {
+    taskData7 = {
+      datasets: [
+        {
+          description: "Wikipedia dataset containing cleaned articles of all languages. Can be used to train `feature-extraction` models.",
+          id: "wikipedia"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "India, officially the Republic of India, is a country in South Asia.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            table: [
+              ["Dimension 1", "Dimension 2", "Dimension 3"],
+              ["2.583383083343506", "2.757075071334839", "0.9023529887199402"],
+              ["8.29393482208252", "1.1071064472198486", "2.03399395942688"],
+              ["-0.7754912972450256", "-1.647324562072754", "-0.6113331913948059"],
+              ["0.07087723910808563", "1.5942802429199219", "1.4610432386398315"]
+            ],
+            type: "tabular"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "A powerful feature extraction model for natural language processing tasks.",
+          id: "thenlper/gte-large"
+        },
+        {
+          description: "A strong feature extraction model for retrieval.",
+          id: "Alibaba-NLP/gte-Qwen1.5-7B-instruct"
+        }
+      ],
+      spaces: [
+        {
+          description: "A leaderboard to rank text feature extraction models based on a benchmark.",
+          id: "mteb/leaderboard"
+        },
+        {
+          description: "A leaderboard to rank best feature extraction models based on human feedback.",
+          id: "mteb/arena"
+        }
+      ],
+      summary: "Feature extraction is the task of extracting features learnt in a model.",
+      widgetModels: ["facebook/bart-base"]
+    };
+    data_default7 = taskData7;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/fill-mask/data.js
+var taskData8, data_default8;
+var init_data8 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/fill-mask/data.js"() {
+    taskData8 = {
+      datasets: [
+        {
+          description: "A common dataset that is used to train models for many languages.",
+          id: "wikipedia"
+        },
+        {
+          description: "A large English dataset with text crawled from the web.",
+          id: "c4"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "The <mask> barked at me",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "wolf",
+                score: 0.487
+              },
+              {
+                label: "dog",
+                score: 0.061
+              },
+              {
+                label: "cat",
+                score: 0.058
+              },
+              {
+                label: "fox",
+                score: 0.047
+              },
+              {
+                label: "squirrel",
+                score: 0.025
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Cross Entropy is a metric that calculates the difference between two probability distributions. Each probability distribution is the distribution of predicted words",
+          id: "cross_entropy"
+        },
+        {
+          description: "Perplexity is the exponential of the cross-entropy loss. It evaluates the probabilities assigned to the next word by the model. Lower perplexity indicates better performance",
+          id: "perplexity"
+        }
+      ],
+      models: [
+        {
+          description: "State-of-the-art masked language model.",
+          id: "answerdotai/ModernBERT-large"
+        },
+        {
+          description: "A multilingual model trained on 100 languages.",
+          id: "FacebookAI/xlm-roberta-base"
+        }
+      ],
+      spaces: [],
+      summary: "Masked language modeling is the task of masking some of the words in a sentence and predicting which words should replace those masks. These models are useful when we want to get a statistical understanding of the language in which the model is trained in.",
+      widgetModels: ["distilroberta-base"],
+      youtubeId: "mqElG5QJWUg"
+    };
+    data_default8 = taskData8;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-classification/data.js
+var taskData9, data_default9;
+var init_data9 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-classification/data.js"() {
+    taskData9 = {
+      datasets: [
+        {
+          // TODO write proper description
+          description: "Benchmark dataset used for image classification with images that belong to 100 classes.",
+          id: "cifar100"
+        },
+        {
+          // TODO write proper description
+          description: "Dataset consisting of images of garments.",
+          id: "fashion_mnist"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-classification-input.jpeg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Egyptian cat",
+                score: 0.514
+              },
+              {
+                label: "Tabby cat",
+                score: 0.193
+              },
+              {
+                label: "Tiger cat",
+                score: 0.068
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "A strong image classification model.",
+          id: "google/vit-base-patch16-224"
+        },
+        {
+          description: "A robust image classification model.",
+          id: "facebook/deit-base-distilled-patch16-224"
+        },
+        {
+          description: "A strong image classification model.",
+          id: "facebook/convnext-large-224"
+        }
+      ],
+      spaces: [
+        {
+          description: "A leaderboard to evaluate different image classification models.",
+          id: "timm/leaderboard"
+        }
+      ],
+      summary: "Image classification is the task of assigning a label or class to an entire image. Images are expected to have only one class for each image. Image classification models take an image as input and return a prediction about which class the image belongs to.",
+      widgetModels: ["google/vit-base-patch16-224"],
+      youtubeId: "tjAIM7BOYhw"
+    };
+    data_default9 = taskData9;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-feature-extraction/data.js
+var taskData10, data_default10;
+var init_data10 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-feature-extraction/data.js"() {
+    taskData10 = {
+      datasets: [
+        {
+          description: "ImageNet-1K is a image classification dataset in which images are used to train image-feature-extraction models.",
+          id: "imagenet-1k"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "mask-generation-input.png",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            table: [
+              ["Dimension 1", "Dimension 2", "Dimension 3"],
+              ["0.21236686408519745", "1.0919708013534546", "0.8512550592422485"],
+              ["0.809657871723175", "-0.18544459342956543", "-0.7851548194885254"],
+              ["1.3103108406066895", "-0.2479034662246704", "-0.9107287526130676"],
+              ["1.8536205291748047", "-0.36419737339019775", "0.09717650711536407"]
+            ],
+            type: "tabular"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "A powerful image feature extraction model.",
+          id: "timm/vit_large_patch14_dinov2.lvd142m"
+        },
+        {
+          description: "A strong image feature extraction model.",
+          id: "nvidia/MambaVision-T-1K"
+        },
+        {
+          description: "A robust image feature extraction model.",
+          id: "facebook/dino-vitb16"
+        },
+        {
+          description: "Cutting-edge image feature extraction model.",
+          id: "apple/aimv2-large-patch14-336-distilled"
+        },
+        {
+          description: "Strong image feature extraction model that can be used on images and documents.",
+          id: "OpenGVLab/InternViT-6B-448px-V1-2"
+        }
+      ],
+      spaces: [
+        {
+          description: "A leaderboard to evaluate different image-feature-extraction models on classification performances",
+          id: "timm/leaderboard"
+        }
+      ],
+      summary: "Image feature extraction is the task of extracting features learnt in a computer vision model.",
+      widgetModels: []
+    };
+    data_default10 = taskData10;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-image/data.js
+var taskData11, data_default11;
+var init_data11 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-image/data.js"() {
+    taskData11 = {
+      datasets: [
+        {
+          description: "Synthetic dataset, for image relighting",
+          id: "VIDIT"
+        },
+        {
+          description: "Multiple images of celebrities, used for facial expression translation",
+          id: "huggan/CelebA-faces"
+        },
+        {
+          description: "12M image-caption pairs.",
+          id: "Spawning/PD12M"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-to-image-input.jpeg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image-to-image-output.png",
+            type: "img"
+          }
+        ]
+      },
+      isPlaceholder: false,
+      metrics: [
+        {
+          description: "Peak Signal to Noise Ratio (PSNR) is an approximation of the human perception, considering the ratio of the absolute intensity with respect to the variations. Measured in dB, a high value indicates a high fidelity.",
+          id: "PSNR"
+        },
+        {
+          description: "Structural Similarity Index (SSIM) is a perceptual metric which compares the luminance, contrast and structure of two images. The values of SSIM range between -1 and 1, and higher values indicate closer resemblance to the original image.",
+          id: "SSIM"
+        },
+        {
+          description: "Inception Score (IS) is an analysis of the labels predicted by an image classification model when presented with a sample of the generated images.",
+          id: "IS"
+        }
+      ],
+      models: [
+        {
+          description: "An image-to-image model to improve image resolution.",
+          id: "fal/AuraSR-v2"
+        },
+        {
+          description: "Powerful image editing model.",
+          id: "black-forest-labs/FLUX.1-Kontext-dev"
+        },
+        {
+          description: "Virtual try-on model.",
+          id: "yisol/IDM-VTON"
+        },
+        {
+          description: "Image re-lighting model.",
+          id: "kontext-community/relighting-kontext-dev-lora-v3"
+        },
+        {
+          description: "Strong model for inpainting and outpainting.",
+          id: "black-forest-labs/FLUX.1-Fill-dev"
+        },
+        {
+          description: "Strong model for image editing using depth maps.",
+          id: "black-forest-labs/FLUX.1-Depth-dev-lora"
+        }
+      ],
+      spaces: [
+        {
+          description: "Image editing application.",
+          id: "black-forest-labs/FLUX.1-Kontext-Dev"
+        },
+        {
+          description: "Image relighting application.",
+          id: "lllyasviel/iclight-v2-vary"
+        },
+        {
+          description: "An application for image upscaling.",
+          id: "jasperai/Flux.1-dev-Controlnet-Upscaler"
+        }
+      ],
+      summary: "Image-to-image is the task of transforming an input image through a variety of possible manipulations and enhancements, such as super-resolution, image inpainting, colorization, and more.",
+      widgetModels: ["Qwen/Qwen-Image"],
+      youtubeId: ""
+    };
+    data_default11 = taskData11;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-text/data.js
+var taskData12, data_default12;
+var init_data12 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-text/data.js"() {
+    taskData12 = {
+      datasets: [
+        {
+          // TODO write proper description
+          description: "Dataset from 12M image-text of Reddit",
+          id: "red_caps"
+        },
+        {
+          // TODO write proper description
+          description: "Dataset from 3.3M images of Google",
+          id: "datasets/conceptual_captions"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "savanna.jpg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            label: "Detailed description",
+            content: "a herd of giraffes and zebras grazing in a field",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Strong OCR model.",
+          id: "allenai/olmOCR-7B-0725"
+        },
+        {
+          description: "Powerful image captioning model.",
+          id: "fancyfeast/llama-joycaption-beta-one-hf-llava"
+        }
+      ],
+      spaces: [
+        {
+          description: "SVG generator app from images.",
+          id: "multimodalart/OmniSVG-3B"
+        },
+        {
+          description: "An application that converts documents to markdown.",
+          id: "numind/NuMarkdown-8B-Thinking"
+        },
+        {
+          description: "An application that can caption images.",
+          id: "fancyfeast/joy-caption-beta-one"
+        }
+      ],
+      summary: "Image to text models output a text from a given image. Image captioning or optical character recognition can be considered as the most common applications of image to text.",
+      widgetModels: ["Salesforce/blip-image-captioning-large"],
+      youtubeId: ""
+    };
+    data_default12 = taskData12;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-text/data.js
+var taskData13, data_default13;
+var init_data13 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-text/data.js"() {
+    taskData13 = {
+      datasets: [
+        {
+          description: "Instructions composed of image and text.",
+          id: "liuhaotian/LLaVA-Instruct-150K"
+        },
+        {
+          description: "Collection of image-text pairs on scientific topics.",
+          id: "DAMO-NLP-SG/multimodal_textbook"
+        },
+        {
+          description: "A collection of datasets made for model fine-tuning.",
+          id: "HuggingFaceM4/the_cauldron"
+        },
+        {
+          description: "Screenshots of websites with their HTML/CSS codes.",
+          id: "HuggingFaceM4/WebSight"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-text-to-text-input.png",
+            type: "img"
+          },
+          {
+            label: "Text Prompt",
+            content: "Describe the position of the bee in detail.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Answer",
+            content: "The bee is sitting on a pink flower, surrounded by other flowers. The bee is positioned in the center of the flower, with its head and front legs sticking out.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Small and efficient yet powerful vision language model.",
+          id: "HuggingFaceTB/SmolVLM-Instruct"
+        },
+        {
+          description: "Cutting-edge reasoning vision language model.",
+          id: "zai-org/GLM-4.5V"
+        },
+        {
+          description: "Cutting-edge small vision language model to convert documents to text.",
+          id: "rednote-hilab/dots.ocr"
+        },
+        {
+          description: "Small yet powerful model.",
+          id: "Qwen/Qwen2.5-VL-3B-Instruct"
+        },
+        {
+          description: "Image-text-to-text model with agentic capabilities.",
+          id: "microsoft/Magma-8B"
+        }
+      ],
+      spaces: [
+        {
+          description: "Leaderboard to evaluate vision language models.",
+          id: "opencompass/open_vlm_leaderboard"
+        },
+        {
+          description: "An application that compares object detection capabilities of different vision language models.",
+          id: "sergiopaniego/vlm_object_understanding"
+        },
+        {
+          description: "An application to compare different OCR models.",
+          id: "prithivMLmods/Multimodal-OCR"
+        }
+      ],
+      summary: "Image-text-to-text models take in an image and text prompt and output text. These models are also called vision-language models, or VLMs. The difference from image-to-text models is that these models take an additional text input, not restricting the model to certain use cases like image captioning, and may also be trained to accept a conversation as input.",
+      widgetModels: ["zai-org/GLM-4.5V"],
+      youtubeId: "IoGaGfU1CIg"
+    };
+    data_default13 = taskData13;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-image/data.js
+var taskData14, data_default14;
+var init_data14 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-image/data.js"() {
+    taskData14 = {
+      datasets: [],
+      demo: {
+        inputs: [
+          {
+            filename: "image-text-to-image-input.jpeg",
+            type: "img"
+          },
+          {
+            label: "Input",
+            content: "A city above clouds, pastel colors, Victorian style",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image-text-to-image-output.png",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Fr\xE9chet Inception Distance (FID) calculates the distance between distributions between synthetic and real samples. A lower FID score indicates better similarity between the distributions of real and generated images.",
+          id: "FID"
+        },
+        {
+          description: "CLIP Score measures the similarity between the generated image and the text prompt using CLIP embeddings. A higher score indicates better alignment with the text prompt.",
+          id: "CLIP"
+        }
+      ],
+      models: [
+        {
+          description: "A powerful model for image-text-to-image generation.",
+          id: "black-forest-labs/FLUX.2-dev"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application for image-text-to-image generation.",
+          id: "black-forest-labs/FLUX.2-dev"
+        }
+      ],
+      summary: "Image-text-to-image models take an image and a text prompt as input and generate a new image based on the reference image and text instructions. These models are useful for image editing, style transfer, image variations, and guided image generation tasks.",
+      widgetModels: ["black-forest-labs/FLUX.2-dev"],
+      youtubeId: void 0
+    };
+    data_default14 = taskData14;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-video/data.js
+var taskData15, data_default15;
+var init_data15 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-text-to-video/data.js"() {
+    taskData15 = {
+      datasets: [],
+      demo: {
+        inputs: [
+          {
+            filename: "image-text-to-video-input.jpg",
+            type: "img"
+          },
+          {
+            label: "Input",
+            content: "Darth Vader is surfing on the waves.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image-text-to-video-output.gif",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Frechet Video Distance uses a model that captures coherence for changes in frames and the quality of each frame. A smaller score indicates better video generation.",
+          id: "fvd"
+        },
+        {
+          description: "CLIPSIM measures similarity between video frames and text using an image-text similarity model. A higher score indicates better video generation.",
+          id: "clipsim"
+        }
+      ],
+      models: [
+        {
+          description: "A powerful model for image-text-to-video generation.",
+          id: "Lightricks/LTX-Video"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application for image-text-to-video generation.",
+          id: "Lightricks/ltx-video-distilled"
+        }
+      ],
+      summary: "Image-text-to-video models take an reference image and a text instructions as and generate a video based on them. These models are useful for animating still images, creating dynamic content from static references, and generating videos with specific motion or transformation guidance.",
+      widgetModels: ["Lightricks/LTX-Video"],
+      youtubeId: void 0
+    };
+    data_default15 = taskData15;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-segmentation/data.js
+var taskData16, data_default16;
+var init_data16 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-segmentation/data.js"() {
+    taskData16 = {
+      datasets: [
+        {
+          description: "Scene segmentation dataset.",
+          id: "scene_parse_150"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-segmentation-input.jpeg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image-segmentation-output.png",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Average Precision (AP) is the Area Under the PR Curve (AUC-PR). It is calculated for each semantic class separately",
+          id: "Average Precision"
+        },
+        {
+          description: "Mean Average Precision (mAP) is the overall average of the AP values",
+          id: "Mean Average Precision"
+        },
+        {
+          description: "Intersection over Union (IoU) is the overlap of segmentation masks. Mean IoU is the average of the IoU of all semantic classes",
+          id: "Mean Intersection over Union"
+        },
+        {
+          description: "AP\u03B1 is the Average Precision at the IoU threshold of a \u03B1 value, for example, AP50 and AP75",
+          id: "AP\u03B1"
+        }
+      ],
+      models: [
+        {
+          // TO DO: write description
+          description: "Solid panoptic segmentation model trained on COCO.",
+          id: "tue-mps/coco_panoptic_eomt_large_640"
+        },
+        {
+          description: "Background removal model.",
+          id: "briaai/RMBG-1.4"
+        },
+        {
+          description: "A multipurpose image segmentation model for high resolution images.",
+          id: "ZhengPeng7/BiRefNet"
+        },
+        {
+          description: "Powerful human-centric image segmentation model.",
+          id: "facebook/sapiens-seg-1b"
+        },
+        {
+          description: "Panoptic segmentation model trained on the COCO (common objects) dataset.",
+          id: "facebook/mask2former-swin-large-coco-panoptic"
+        }
+      ],
+      spaces: [
+        {
+          description: "A semantic segmentation application that can predict unseen instances out of the box.",
+          id: "facebook/ov-seg"
+        },
+        {
+          description: "One of the strongest segmentation applications.",
+          id: "jbrinkma/segment-anything"
+        },
+        {
+          description: "A human-centric segmentation model.",
+          id: "facebook/sapiens-pose"
+        },
+        {
+          description: "An instance segmentation application to predict neuronal cell types from microscopy images.",
+          id: "rashmi/sartorius-cell-instance-segmentation"
+        },
+        {
+          description: "An application that segments videos.",
+          id: "ArtGAN/Segment-Anything-Video"
+        },
+        {
+          description: "An panoptic segmentation application built for outdoor environments.",
+          id: "segments/panoptic-segment-anything"
+        }
+      ],
+      summary: "Image Segmentation divides an image into segments where each pixel in the image is mapped to an object. This task has multiple variants such as instance segmentation, panoptic segmentation and semantic segmentation.",
+      widgetModels: ["nvidia/segformer-b0-finetuned-ade-512-512"],
+      youtubeId: "dKE8SIt9C-w"
+    };
+    data_default16 = taskData16;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-video/data.js
+var taskData17, data_default17;
+var init_data17 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-video/data.js"() {
+    taskData17 = {
+      datasets: [
+        {
+          description: "A benchmark dataset for reference image controlled video generation.",
+          id: "ali-vilab/VACE-Benchmark"
+        },
+        {
+          description: "A dataset of video generation style preferences.",
+          id: "Rapidata/sora-video-generation-style-likert-scoring"
+        },
+        {
+          description: "A dataset with videos and captions throughout the videos.",
+          id: "BestWishYsh/ChronoMagic"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-to-video-input.jpg",
+            type: "img"
+          },
+          {
+            label: "Optional Text Prompt",
+            content: "This penguin is dancing",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image-to-video-output.gif",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Fr\xE9chet Video Distance (FVD) measures the perceptual similarity between the distributions of generated videos and a set of real videos, assessing overall visual quality and temporal coherence of the video generated from an input image.",
+          id: "fvd"
+        },
+        {
+          description: "CLIP Score measures the semantic similarity between a textual prompt (if provided alongside the input image) and the generated video frames. It evaluates how well the video's generated content and motion align with the textual description, conditioned on the initial image.",
+          id: "clip_score"
+        },
+        {
+          description: "First Frame Fidelity, often measured using LPIPS (Learned Perceptual Image Patch Similarity), PSNR, or SSIM, quantifies how closely the first frame of the generated video matches the input conditioning image.",
+          id: "lpips"
+        },
+        {
+          description: "Identity Preservation Score measures the consistency of identity (e.g., a person's face or a specific object's characteristics) between the input image and throughout the generated video frames, often calculated using features from specialized models like face recognition (e.g., ArcFace) or re-identification models.",
+          id: "identity_preservation"
+        },
+        {
+          description: "Motion Score evaluates the quality, realism, and temporal consistency of motion in the video generated from a static image. This can be based on optical flow analysis (e.g., smoothness, magnitude), consistency of object trajectories, or specific motion plausibility assessments.",
+          id: "motion_score"
+        }
+      ],
+      models: [
+        {
+          description: "LTX-Video, a 13B parameter model for high quality video generation",
+          id: "Lightricks/LTX-Video-0.9.7-dev"
+        },
+        {
+          description: "A 14B parameter model for reference image controlled video generation",
+          id: "Wan-AI/Wan2.1-VACE-14B"
+        },
+        {
+          description: "An image-to-video generation model using FramePack F1 methodology with Hunyuan-DiT architecture",
+          id: "lllyasviel/FramePack_F1_I2V_HY_20250503"
+        },
+        {
+          description: "A distilled version of the LTX-Video-0.9.7-dev model for faster inference",
+          id: "Lightricks/LTX-Video-0.9.7-distilled"
+        },
+        {
+          description: "An image-to-video generation model by Skywork AI, 14B parameters, producing 720p videos.",
+          id: "Skywork/SkyReels-V2-I2V-14B-720P"
+        },
+        {
+          description: "Image-to-video variant of Tencent's HunyuanVideo.",
+          id: "tencent/HunyuanVideo-I2V"
+        },
+        {
+          description: "A 14B parameter model for 720p image-to-video generation by Wan-AI.",
+          id: "Wan-AI/Wan2.1-I2V-14B-720P"
+        },
+        {
+          description: "A Diffusers version of the Wan2.1-I2V-14B-720P model for 720p image-to-video generation.",
+          id: "Wan-AI/Wan2.1-I2V-14B-720P-Diffusers"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application to generate videos fast.",
+          id: "Lightricks/ltx-video-distilled"
+        },
+        {
+          description: "Generate videos with the FramePack-F1",
+          id: "linoyts/FramePack-F1"
+        },
+        {
+          description: "Generate videos with the FramePack",
+          id: "lisonallen/framepack-i2v"
+        },
+        {
+          description: "Wan2.1 with CausVid LoRA",
+          id: "multimodalart/wan2-1-fast"
+        },
+        {
+          description: "A demo for Stable Video Diffusion",
+          id: "multimodalart/stable-video-diffusion"
+        }
+      ],
+      summary: "Image-to-video models take a still image as input and generate a video. These models can be guided by text prompts to influence the content and style of the output video.",
+      widgetModels: [],
+      youtubeId: void 0
+    };
+    data_default17 = taskData17;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/mask-generation/data.js
+var taskData18, data_default18;
+var init_data18 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/mask-generation/data.js"() {
+    taskData18 = {
+      datasets: [
+        {
+          description: "Widely used benchmark dataset for multiple Vision tasks.",
+          id: "merve/coco2017"
+        },
+        {
+          description: "Medical Imaging dataset of the Human Brain for segmentation and mask generating tasks",
+          id: "rocky93/BraTS_segmentation"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "mask-generation-input.png",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "mask-generation-output.png",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "IoU is used to measure the overlap between predicted mask and the ground truth mask.",
+          id: "Intersection over Union (IoU)"
+        }
+      ],
+      models: [
+        {
+          description: "Small yet powerful mask generation model.",
+          id: "Zigeng/SlimSAM-uniform-50"
+        },
+        {
+          description: "Very strong mask generation model.",
+          id: "facebook/sam2-hiera-large"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that combines a mask generation model with a zero-shot object detection model for text-guided image segmentation.",
+          id: "merve/OWLSAM2"
+        },
+        {
+          description: "An application that compares the performance of a large and a small mask generation model.",
+          id: "merve/slimsam"
+        },
+        {
+          description: "An application based on an improved mask generation model.",
+          id: "SkalskiP/segment-anything-model-2"
+        },
+        {
+          description: "An application to remove objects from videos using mask generation models.",
+          id: "SkalskiP/SAM_and_ProPainter"
+        }
+      ],
+      summary: "Mask generation is the task of generating masks that identify a specific object or region of interest in a given image. Masks are often used in segmentation tasks, where they provide a precise way to isolate the object of interest for further processing or analysis.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default18 = taskData18;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/object-detection/data.js
+var taskData19, data_default19;
+var init_data19 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/object-detection/data.js"() {
+    taskData19 = {
+      datasets: [
+        {
+          description: "Widely used benchmark dataset for multiple vision tasks.",
+          id: "merve/coco2017"
+        },
+        {
+          description: "Multi-task computer vision benchmark.",
+          id: "merve/pascal-voc"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "object-detection-input.jpg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "object-detection-output.jpg",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Average Precision (AP) metric is the Area Under the PR Curve (AUC-PR). It is calculated for each class separately",
+          id: "Average Precision"
+        },
+        {
+          description: "The Mean Average Precision (mAP) metric is the overall average of the AP values",
+          id: "Mean Average Precision"
+        },
+        {
+          description: "The AP\u03B1 metric is the Average Precision at the IoU threshold of a \u03B1 value, for example, AP50 and AP75",
+          id: "AP\u03B1"
+        }
+      ],
+      models: [
+        {
+          description: "Solid object detection model pre-trained on the COCO 2017 dataset.",
+          id: "facebook/detr-resnet-50"
+        },
+        {
+          description: "Accurate object detection model.",
+          id: "IDEA-Research/dab-detr-resnet-50"
+        },
+        {
+          description: "Fast and accurate object detection model.",
+          id: "PekingU/rtdetr_v2_r50vd"
+        },
+        {
+          description: "Object detection model for low-lying objects.",
+          id: "StephanST/WALDO30"
+        }
+      ],
+      spaces: [
+        {
+          description: "Real-time object detection demo.",
+          id: "Roboflow/RF-DETR"
+        },
+        {
+          description: "An application that contains various object detection models to try from.",
+          id: "Gradio-Blocks/Object-Detection-With-DETR-and-YOLOS"
+        },
+        {
+          description: "A cutting-edge object detection application.",
+          id: "sunsmarterjieleaf/yolov12"
+        },
+        {
+          description: "An object tracking, segmentation and inpainting application.",
+          id: "VIPLab/Track-Anything"
+        },
+        {
+          description: "Very fast object tracking application based on object detection.",
+          id: "merve/RT-DETR-tracking-coco"
+        }
+      ],
+      summary: "Object Detection models allow users to identify objects of certain defined classes. Object detection models receive an image as input and output the images with bounding boxes and labels on detected objects.",
+      widgetModels: ["facebook/detr-resnet-50"],
+      youtubeId: "WdAeKSOpxhw"
+    };
+    data_default19 = taskData19;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/depth-estimation/data.js
+var taskData20, data_default20;
+var init_data20 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/depth-estimation/data.js"() {
+    taskData20 = {
+      datasets: [
+        {
+          description: "NYU Depth V2 Dataset: Video dataset containing both RGB and depth sensor data.",
+          id: "sayakpaul/nyu_depth_v2"
+        },
+        {
+          description: "Monocular depth estimation benchmark based without noise and errors.",
+          id: "depth-anything/DA-2K"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "depth-estimation-input.jpg",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "depth-estimation-output.png",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Cutting-edge depth estimation model.",
+          id: "depth-anything/Depth-Anything-V2-Large"
+        },
+        {
+          description: "A strong monocular depth estimation model.",
+          id: "jingheya/lotus-depth-g-v1-0"
+        },
+        {
+          description: "A depth estimation model that predicts depth in videos.",
+          id: "tencent/DepthCrafter"
+        },
+        {
+          description: "A robust depth estimation model.",
+          id: "apple/DepthPro-hf"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that predicts the depth of an image and then reconstruct the 3D model as voxels.",
+          id: "radames/dpt-depth-estimation-3d-voxels"
+        },
+        {
+          description: "An application for bleeding-edge depth estimation.",
+          id: "akhaliq/depth-pro"
+        },
+        {
+          description: "An application on cutting-edge depth estimation in videos.",
+          id: "tencent/DepthCrafter"
+        },
+        {
+          description: "A human-centric depth estimation application.",
+          id: "facebook/sapiens-depth"
+        }
+      ],
+      summary: "Depth estimation is the task of predicting depth of the objects present in an image.",
+      widgetModels: [""],
+      youtubeId: ""
+    };
+    data_default20 = taskData20;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/placeholder/data.js
+var taskData21, data_default21;
+var init_data21 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/placeholder/data.js"() {
+    taskData21 = {
+      datasets: [],
+      demo: {
+        inputs: [],
+        outputs: []
+      },
+      isPlaceholder: true,
+      metrics: [],
+      models: [],
+      spaces: [],
+      summary: "",
+      widgetModels: [],
+      youtubeId: void 0,
+      /// If this is a subtask, link to the most general task ID
+      /// (eg, text-generation is the canonical ID of text-simplification)
+      canonicalId: void 0
+    };
+    data_default21 = taskData21;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/reinforcement-learning/data.js
+var taskData22, data_default22;
+var init_data22 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/reinforcement-learning/data.js"() {
+    taskData22 = {
+      datasets: [
+        {
+          description: "A curation of widely used datasets for Data Driven Deep Reinforcement Learning (D4RL)",
+          id: "edbeeching/decision_transformer_gym_replay"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "State",
+            content: "Red traffic light, pedestrians are about to pass.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Action",
+            content: "Stop the car.",
+            type: "text"
+          },
+          {
+            label: "Next State",
+            content: "Yellow light, pedestrians have crossed.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Accumulated reward across all time steps discounted by a factor that ranges between 0 and 1 and determines how much the agent optimizes for future relative to immediate rewards. Measures how good is the policy ultimately found by a given algorithm considering uncertainty over the future.",
+          id: "Discounted Total Reward"
+        },
+        {
+          description: "Average return obtained after running the policy for a certain number of evaluation episodes. As opposed to total reward, mean reward considers how much reward a given algorithm receives while learning.",
+          id: "Mean Reward"
+        },
+        {
+          description: "Measures how good a given algorithm is after a predefined time. Some algorithms may be guaranteed to converge to optimal behavior across many time steps. However, an agent that reaches an acceptable level of optimality after a given time horizon may be preferable to one that ultimately reaches optimality but takes a long time.",
+          id: "Level of Performance After Some Time"
+        }
+      ],
+      models: [
+        {
+          description: "A Reinforcement Learning model trained on expert data from the Gym Hopper environment",
+          id: "edbeeching/decision-transformer-gym-hopper-expert"
+        },
+        {
+          description: "A PPO agent playing seals/CartPole-v0 using the stable-baselines3 library and the RL Zoo.",
+          id: "HumanCompatibleAI/ppo-seals-CartPole-v0"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application for a cute puppy agent learning to catch a stick.",
+          id: "ThomasSimonini/Huggy"
+        },
+        {
+          description: "An application to play Snowball Fight with a reinforcement learning agent.",
+          id: "ThomasSimonini/SnowballFight"
+        }
+      ],
+      summary: "Reinforcement learning is the computational approach of learning from action by interacting with an environment through trial and error and receiving rewards (negative or positive) as feedback",
+      widgetModels: [],
+      youtubeId: "q0BiUn5LiBc"
+    };
+    data_default22 = taskData22;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/question-answering/data.js
+var taskData23, data_default23;
+var init_data23 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/question-answering/data.js"() {
+    taskData23 = {
+      datasets: [
+        {
+          // TODO write proper description
+          description: "A famous question answering dataset based on English articles from Wikipedia.",
+          id: "squad_v2"
+        },
+        {
+          // TODO write proper description
+          description: "A dataset of aggregated anonymized actual queries issued to the Google search engine.",
+          id: "natural_questions"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Question",
+            content: "Which name is also used to describe the Amazon rainforest in English?",
+            type: "text"
+          },
+          {
+            label: "Context",
+            content: "The Amazon rainforest, also known in English as Amazonia or the Amazon Jungle",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Answer",
+            content: "Amazonia",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Exact Match is a metric based on the strict character match of the predicted answer and the right answer. For answers predicted correctly, the Exact Match will be 1. Even if only one character is different, Exact Match will be 0",
+          id: "exact-match"
+        },
+        {
+          description: " The F1-Score metric is useful if we value both false positives and false negatives equally. The F1-Score is calculated on each word in the predicted sequence against the correct answer",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "A robust baseline model for most question answering domains.",
+          id: "deepset/roberta-base-squad2"
+        },
+        {
+          description: "Small yet robust model that can answer questions.",
+          id: "distilbert/distilbert-base-cased-distilled-squad"
+        },
+        {
+          description: "A special model that can answer questions from tables.",
+          id: "google/tapas-base-finetuned-wtq"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can answer a long question from Wikipedia.",
+          id: "deepset/wikipedia-assistant"
+        }
+      ],
+      summary: "Question Answering models can retrieve the answer to a question from a given text, which is useful for searching for an answer in a document. Some question answering models can generate answers without context!",
+      widgetModels: ["deepset/roberta-base-squad2"],
+      youtubeId: "ajPx5LwJD-I"
+    };
+    data_default23 = taskData23;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/sentence-similarity/data.js
+var taskData24, data_default24;
+var init_data24 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/sentence-similarity/data.js"() {
+    taskData24 = {
+      datasets: [
+        {
+          description: "Bing queries with relevant passages from various web sources.",
+          id: "microsoft/ms_marco"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Source sentence",
+            content: "Machine learning is so easy.",
+            type: "text"
+          },
+          {
+            label: "Sentences to compare to",
+            content: "Deep learning is so straightforward.",
+            type: "text"
+          },
+          {
+            label: "",
+            content: "This is so difficult, like rocket science.",
+            type: "text"
+          },
+          {
+            label: "",
+            content: "I can't believe how much I struggled with this.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Deep learning is so straightforward.",
+                score: 0.623
+              },
+              {
+                label: "This is so difficult, like rocket science.",
+                score: 0.413
+              },
+              {
+                label: "I can't believe how much I struggled with this.",
+                score: 0.256
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Reciprocal Rank is a measure used to rank the relevancy of documents given a set of documents. Reciprocal Rank is the reciprocal of the rank of the document retrieved, meaning, if the rank is 3, the Reciprocal Rank is 0.33. If the rank is 1, the Reciprocal Rank is 1",
+          id: "Mean Reciprocal Rank"
+        },
+        {
+          description: "The similarity of the embeddings is evaluated mainly on cosine similarity. It is calculated as the cosine of the angle between two vectors. It is particularly useful when your texts are not the same length",
+          id: "Cosine Similarity"
+        }
+      ],
+      models: [
+        {
+          description: "This model works well for sentences and paragraphs and can be used for clustering/grouping and semantic searches.",
+          id: "sentence-transformers/all-mpnet-base-v2"
+        },
+        {
+          description: "A multilingual robust sentence similarity model.",
+          id: "BAAI/bge-m3"
+        },
+        {
+          description: "A robust sentence similarity model.",
+          id: "HIT-TMG/KaLM-embedding-multilingual-mini-instruct-v1.5"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that leverages sentence similarity to answer questions from YouTube videos.",
+          id: "Gradio-Blocks/Ask_Questions_To_YouTube_Videos"
+        },
+        {
+          description: "An application that retrieves relevant PubMed abstracts for a given online article which can be used as further references.",
+          id: "Gradio-Blocks/pubmed-abstract-retriever"
+        },
+        {
+          description: "An application that leverages sentence similarity to summarize text.",
+          id: "nickmuchi/article-text-summarizer"
+        },
+        {
+          description: "A guide that explains how Sentence Transformers can be used for semantic search.",
+          id: "sentence-transformers/Sentence_Transformers_for_semantic_search"
+        }
+      ],
+      summary: "Sentence Similarity is the task of determining how similar two texts are. Sentence similarity models convert input texts into vectors (embeddings) that capture semantic information and calculate how close (similar) they are between them. This task is particularly useful for information retrieval and clustering/grouping.",
+      widgetModels: ["sentence-transformers/all-MiniLM-L6-v2"],
+      youtubeId: "VCZq5AkbNEU"
+    };
+    data_default24 = taskData24;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/summarization/data.js
+var taskData25, data_default25;
+var init_data25 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/summarization/data.js"() {
+    taskData25 = {
+      canonicalId: "text-generation",
+      datasets: [
+        {
+          description: "News articles in five different languages along with their summaries. Widely used for benchmarking multilingual summarization models.",
+          id: "mlsum"
+        },
+        {
+          description: "English conversations and their summaries. Useful for benchmarking conversational agents.",
+          id: "samsum"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "The tower is 324 metres (1,063 ft) tall, about the same height as an 81-storey building, and the tallest structure in Paris. Its base is square, measuring 125 metres (410 ft) on each side. It was the first structure to reach a height of 300 metres. Excluding transmitters, the Eiffel Tower is the second tallest free-standing structure in France after the Millau Viaduct.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Output",
+            content: "The tower is 324 metres (1,063 ft) tall, about the same height as an 81-storey building. It was the first structure to reach a height of 300 metres.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The generated sequence is compared against its summary, and the overlap of tokens are counted. ROUGE-N refers to overlap of N subsequent tokens, ROUGE-1 refers to overlap of single tokens and ROUGE-2 is the overlap of two subsequent tokens.",
+          id: "rouge"
+        }
+      ],
+      models: [
+        {
+          description: "A strong summarization model trained on English news articles. Excels at generating factual summaries.",
+          id: "facebook/bart-large-cnn"
+        },
+        {
+          description: "A summarization model trained on medical articles.",
+          id: "Falconsai/medical_summarization"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can summarize long paragraphs.",
+          id: "pszemraj/summarize-long-text"
+        },
+        {
+          description: "A much needed summarization application for terms and conditions.",
+          id: "ml6team/distilbart-tos-summarizer-tosdr"
+        },
+        {
+          description: "An application that summarizes long documents.",
+          id: "pszemraj/document-summarization"
+        },
+        {
+          description: "An application that can detect errors in abstractive summarization.",
+          id: "ml6team/post-processing-summarization"
+        }
+      ],
+      summary: "Summarization is the task of producing a shorter version of a document while preserving its important information. Some models can extract text from the original input, while other models can generate entirely new text.",
+      widgetModels: ["facebook/bart-large-cnn"],
+      youtubeId: "yHnr5Dk2zCI"
+    };
+    data_default25 = taskData25;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/table-question-answering/data.js
+var taskData26, data_default26;
+var init_data26 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/table-question-answering/data.js"() {
+    taskData26 = {
+      datasets: [
+        {
+          description: "The WikiTableQuestions dataset is a large-scale dataset for the task of question answering on semi-structured tables.",
+          id: "wikitablequestions"
+        },
+        {
+          description: "WikiSQL is a dataset of 80654 hand-annotated examples of questions and SQL queries distributed across 24241 tables from Wikipedia.",
+          id: "wikisql"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            table: [
+              ["Rank", "Name", "No.of reigns", "Combined days"],
+              ["1", "lou Thesz", "3", "3749"],
+              ["2", "Ric Flair", "8", "3103"],
+              ["3", "Harley Race", "7", "1799"]
+            ],
+            type: "tabular"
+          },
+          { label: "Question", content: "What is the number of reigns for Harley Race?", type: "text" }
+        ],
+        outputs: [{ label: "Result", content: "7", type: "text" }]
+      },
+      metrics: [
+        {
+          description: "Checks whether the predicted answer(s) is the same as the ground-truth answer(s).",
+          id: "Denotation Accuracy"
+        }
+      ],
+      models: [
+        {
+          description: "A table question answering model that is capable of neural SQL execution, i.e., employ TAPEX to execute a SQL query on a given table.",
+          id: "microsoft/tapex-base"
+        },
+        {
+          description: "A robust table question answering model.",
+          id: "google/tapas-base-finetuned-wtq"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that answers questions based on table CSV files.",
+          id: "katanaml/table-query"
+        }
+      ],
+      summary: "Table Question Answering (Table QA) is the answering a question about an information on a given table.",
+      widgetModels: ["google/tapas-base-finetuned-wtq"]
+    };
+    data_default26 = taskData26;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/tabular-classification/data.js
+var taskData27, data_default27;
+var init_data27 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/tabular-classification/data.js"() {
+    taskData27 = {
+      datasets: [
+        {
+          description: "A comprehensive curation of datasets covering all benchmarks.",
+          id: "inria-soda/tabular-benchmark"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            table: [
+              ["Glucose", "Blood Pressure ", "Skin Thickness", "Insulin", "BMI"],
+              ["148", "72", "35", "0", "33.6"],
+              ["150", "50", "30", "0", "35.1"],
+              ["141", "60", "29", "1", "39.2"]
+            ],
+            type: "tabular"
+          }
+        ],
+        outputs: [
+          {
+            table: [["Diabetes"], ["1"], ["1"], ["0"]],
+            type: "tabular"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "Breast cancer prediction model based on decision trees.",
+          id: "scikit-learn/cancer-prediction-trees"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can predict defective products on a production line.",
+          id: "scikit-learn/tabular-playground"
+        },
+        {
+          description: "An application that compares various tabular classification techniques on different datasets.",
+          id: "scikit-learn/classification"
+        }
+      ],
+      summary: "Tabular classification is the task of classifying a target category (a group) based on set of attributes.",
+      widgetModels: ["scikit-learn/tabular-playground"],
+      youtubeId: ""
+    };
+    data_default27 = taskData27;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/tabular-regression/data.js
+var taskData28, data_default28;
+var init_data28 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/tabular-regression/data.js"() {
+    taskData28 = {
+      datasets: [
+        {
+          description: "A comprehensive curation of datasets covering all benchmarks.",
+          id: "inria-soda/tabular-benchmark"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            table: [
+              ["Car Name", "Horsepower", "Weight"],
+              ["ford torino", "140", "3,449"],
+              ["amc hornet", "97", "2,774"],
+              ["toyota corolla", "65", "1,773"]
+            ],
+            type: "tabular"
+          }
+        ],
+        outputs: [
+          {
+            table: [["MPG (miles per gallon)"], ["17"], ["18"], ["31"]],
+            type: "tabular"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "mse"
+        },
+        {
+          description: "Coefficient of determination (or R-squared) is a measure of how well the model fits the data. Higher R-squared is considered a better fit.",
+          id: "r-squared"
+        }
+      ],
+      models: [
+        {
+          description: "Fish weight prediction based on length measurements and species.",
+          id: "scikit-learn/Fish-Weight"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can predict weight of a fish based on set of attributes.",
+          id: "scikit-learn/fish-weight-prediction"
+        }
+      ],
+      summary: "Tabular regression is the task of predicting a numerical value given a set of attributes.",
+      widgetModels: ["scikit-learn/Fish-Weight"],
+      youtubeId: ""
+    };
+    data_default28 = taskData28;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-image/data.js
+var taskData29, data_default29;
+var init_data29 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-image/data.js"() {
+    taskData29 = {
+      datasets: [
+        {
+          description: "RedCaps is a large-scale dataset of 12M image-text pairs collected from Reddit.",
+          id: "red_caps"
+        },
+        {
+          description: "Conceptual Captions is a dataset consisting of ~3.3M images annotated with captions.",
+          id: "conceptual_captions"
+        },
+        {
+          description: "12M image-caption pairs.",
+          id: "Spawning/PD12M"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "A city above clouds, pastel colors, Victorian style",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "image.jpeg",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Inception Score (IS) measure assesses diversity and meaningfulness. It uses a generated image sample to predict its label. A higher score signifies more diverse and meaningful images.",
+          id: "IS"
+        },
+        {
+          description: "The Fr\xE9chet Inception Distance (FID) calculates the distance between distributions between synthetic and real samples. A lower FID score indicates better similarity between the distributions of real and generated images.",
+          id: "FID"
+        },
+        {
+          description: "R-precision assesses how the generated image aligns with the provided text description. It uses the generated images as queries to retrieve relevant text descriptions. The top 'r' relevant descriptions are selected and used to calculate R-precision as r/R, where 'R' is the number of ground truth descriptions associated with the generated images. A higher R-precision value indicates a better model.",
+          id: "R-Precision"
+        }
+      ],
+      models: [
+        {
+          description: "One of the most powerful image generation models that can generate realistic outputs.",
+          id: "black-forest-labs/FLUX.1-Krea-dev"
+        },
+        {
+          description: "A powerful image generation model.",
+          id: "Qwen/Qwen-Image"
+        },
+        {
+          description: "Powerful and fast image generation model.",
+          id: "ByteDance/SDXL-Lightning"
+        },
+        {
+          description: "A powerful text-to-image model.",
+          id: "ByteDance/Hyper-SD"
+        }
+      ],
+      spaces: [
+        {
+          description: "A powerful text-to-image application.",
+          id: "stabilityai/stable-diffusion-3-medium"
+        },
+        {
+          description: "A text-to-image application to generate comics.",
+          id: "jbilcke-hf/ai-comic-factory"
+        },
+        {
+          description: "An application to match multiple custom image generation models.",
+          id: "multimodalart/flux-lora-lab"
+        },
+        {
+          description: "A powerful yet very fast image generation application.",
+          id: "latent-consistency/lcm-lora-for-sdxl"
+        },
+        {
+          description: "A gallery to explore various text-to-image models.",
+          id: "multimodalart/LoraTheExplorer"
+        },
+        {
+          description: "An application for `text-to-image`, `image-to-image` and image inpainting.",
+          id: "ArtGAN/Stable-Diffusion-ControlNet-WebUI"
+        },
+        {
+          description: "An application to generate realistic images given photos of a person and a prompt.",
+          id: "InstantX/InstantID"
+        }
+      ],
+      summary: "Text-to-image is the task of generating images from input text. These pipelines can also be used to modify and edit images based on text prompts.",
+      widgetModels: ["black-forest-labs/FLUX.1-dev"],
+      youtubeId: ""
+    };
+    data_default29 = taskData29;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-speech/data.js
+var taskData30, data_default30;
+var init_data30 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-speech/data.js"() {
+    taskData30 = {
+      canonicalId: "text-to-audio",
+      datasets: [
+        {
+          description: "10K hours of multi-speaker English dataset.",
+          id: "parler-tts/mls_eng_10k"
+        },
+        {
+          description: "Multi-speaker English dataset.",
+          id: "mythicinfinity/libritts_r"
+        },
+        {
+          description: "Multi-lingual dataset.",
+          id: "facebook/multilingual_librispeech"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "I love audio models on the Hub!",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "audio.wav",
+            type: "audio"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Mel Cepstral Distortion (MCD) metric is used to calculate the quality of generated speech.",
+          id: "mel cepstral distortion"
+        }
+      ],
+      models: [
+        {
+          description: "Small yet powerful TTS model.",
+          id: "KittenML/kitten-tts-nano-0.1"
+        },
+        {
+          description: "Bleeding edge TTS model.",
+          id: "ResembleAI/chatterbox"
+        },
+        {
+          description: "A massively multi-lingual TTS model.",
+          id: "fishaudio/fish-speech-1.5"
+        },
+        {
+          description: "A text-to-dialogue model.",
+          id: "nari-labs/Dia-1.6B-0626"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application for generate high quality speech in different languages.",
+          id: "hexgrad/Kokoro-TTS"
+        },
+        {
+          description: "A multilingual text-to-speech application.",
+          id: "fishaudio/fish-speech-1"
+        },
+        {
+          description: "Performant TTS application.",
+          id: "ResembleAI/Chatterbox"
+        },
+        {
+          description: "An application to compare different TTS models.",
+          id: "TTS-AGI/TTS-Arena-V2"
+        },
+        {
+          description: "An application that generates podcast episodes.",
+          id: "ngxson/kokoro-podcast-generator"
+        }
+      ],
+      summary: "Text-to-Speech (TTS) is the task of generating natural sounding speech given text input. TTS models can be extended to have a single model that generates speech for multiple speakers and multiple languages.",
+      widgetModels: ["suno/bark"],
+      youtubeId: "NW62DpzJ274"
+    };
+    data_default30 = taskData30;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/token-classification/data.js
+var taskData31, data_default31;
+var init_data31 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/token-classification/data.js"() {
+    taskData31 = {
+      datasets: [
+        {
+          description: "A widely used dataset useful to benchmark named entity recognition models.",
+          id: "eriktks/conll2003"
+        },
+        {
+          description: "A multilingual dataset of Wikipedia articles annotated for named entity recognition in over 150 different languages.",
+          id: "unimelb-nlp/wikiann"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "My name is Omar and I live in Z\xFCrich.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            text: "My name is Omar and I live in Z\xFCrich.",
+            tokens: [
+              {
+                type: "PERSON",
+                start: 11,
+                end: 15
+              },
+              {
+                type: "GPE",
+                start: 30,
+                end: 36
+              }
+            ],
+            type: "text-with-tokens"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "A robust performance model to identify people, locations, organizations and names of miscellaneous entities.",
+          id: "dslim/bert-base-NER"
+        },
+        {
+          description: "A strong model to identify people, locations, organizations and names in multiple languages.",
+          id: "FacebookAI/xlm-roberta-large-finetuned-conll03-english"
+        },
+        {
+          description: "A token classification model specialized on medical entity recognition.",
+          id: "blaze999/Medical-NER"
+        },
+        {
+          description: "Flair models are typically the state of the art in named entity recognition tasks.",
+          id: "flair/ner-english"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can recognizes entities, extracts noun chunks and recognizes various linguistic features of each token.",
+          id: "spacy/gradio_pipeline_visualizer"
+        }
+      ],
+      summary: "Token classification is a natural language understanding task in which a label is assigned to some tokens in a text. Some popular token classification subtasks are Named Entity Recognition (NER) and Part-of-Speech (PoS) tagging. NER models could be trained to identify specific entities in a text, such as dates, individuals and places; and PoS tagging would identify, for example, which words in a text are verbs, nouns, and punctuation marks.",
+      widgetModels: ["FacebookAI/xlm-roberta-large-finetuned-conll03-english"],
+      youtubeId: "wVHdVlPScxA"
+    };
+    data_default31 = taskData31;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/translation/data.js
+var taskData32, data_default32;
+var init_data32 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/translation/data.js"() {
+    taskData32 = {
+      canonicalId: "text-generation",
+      datasets: [
+        {
+          description: "A dataset of copyright-free books translated into 16 different languages.",
+          id: "Helsinki-NLP/opus_books"
+        },
+        {
+          description: "An example of translation between programming languages. This dataset consists of functions in Java and C#.",
+          id: "google/code_x_glue_cc_code_to_code_trans"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "My name is Omar and I live in Z\xFCrich.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Output",
+            content: "Mein Name ist Omar und ich wohne in Z\xFCrich.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "BLEU score is calculated by counting the number of shared single or subsequent tokens between the generated sequence and the reference. Subsequent n tokens are called \u201Cn-grams\u201D. Unigram refers to a single token while bi-gram refers to token pairs and n-grams refer to n subsequent tokens. The score ranges from 0 to 1, where 1 means the translation perfectly matched and 0 did not match at all",
+          id: "bleu"
+        },
+        {
+          description: "",
+          id: "sacrebleu"
+        }
+      ],
+      models: [
+        {
+          description: "Very powerful model that can translate many languages between each other, especially low-resource languages.",
+          id: "facebook/nllb-200-1.3B"
+        },
+        {
+          description: "A general-purpose Transformer that can be used to translate from English to German, French, or Romanian.",
+          id: "google-t5/t5-base"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can translate between 100 languages.",
+          id: "Iker/Translate-100-languages"
+        },
+        {
+          description: "An application that can translate between many languages.",
+          id: "Geonmo/nllb-translation-demo"
+        }
+      ],
+      summary: "Translation is the task of converting text from one language to another.",
+      widgetModels: ["facebook/mbart-large-50-many-to-many-mmt"],
+      youtubeId: "1JvfrvZgi6c"
+    };
+    data_default32 = taskData32;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-classification/data.js
+var taskData33, data_default33;
+var init_data33 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-classification/data.js"() {
+    taskData33 = {
+      datasets: [
+        {
+          description: "A widely used dataset used to benchmark multiple variants of text classification.",
+          id: "nyu-mll/glue"
+        },
+        {
+          description: "A text classification dataset used to benchmark natural language inference models",
+          id: "stanfordnlp/snli"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "I love Hugging Face!",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "POSITIVE",
+                score: 0.9
+              },
+              {
+                label: "NEUTRAL",
+                score: 0.1
+              },
+              {
+                label: "NEGATIVE",
+                score: 0
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "The F1 metric is the harmonic mean of the precision and recall. It can be calculated as: F1 = 2 * (precision * recall) / (precision + recall)",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          description: "A robust model trained for sentiment analysis.",
+          id: "distilbert/distilbert-base-uncased-finetuned-sst-2-english"
+        },
+        {
+          description: "A sentiment analysis model specialized in financial sentiment.",
+          id: "ProsusAI/finbert"
+        },
+        {
+          description: "A sentiment analysis model specialized in analyzing tweets.",
+          id: "cardiffnlp/twitter-roberta-base-sentiment-latest"
+        },
+        {
+          description: "A model that can classify languages.",
+          id: "papluca/xlm-roberta-base-language-detection"
+        },
+        {
+          description: "A model that can classify text generation attacks.",
+          id: "meta-llama/Prompt-Guard-86M"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can classify financial sentiment.",
+          id: "IoannisTr/Tech_Stocks_Trading_Assistant"
+        },
+        {
+          description: "A dashboard that contains various text classification tasks.",
+          id: "miesnerjacob/Multi-task-NLP"
+        },
+        {
+          description: "An application that analyzes user reviews in healthcare.",
+          id: "spacy/healthsea-demo"
+        }
+      ],
+      summary: "Text Classification is the task of assigning a label or class to a given text. Some use cases are sentiment analysis, natural language inference, and assessing grammatical correctness.",
+      widgetModels: ["distilbert/distilbert-base-uncased-finetuned-sst-2-english"],
+      youtubeId: "leNG9fN9FQU"
+    };
+    data_default33 = taskData33;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-generation/data.js
+var taskData34, data_default34;
+var init_data34 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-generation/data.js"() {
+    taskData34 = {
+      datasets: [
+        {
+          description: "Multilingual dataset used to evaluate text generation models.",
+          id: "CohereForAI/Global-MMLU"
+        },
+        {
+          description: "High quality multilingual data used to train text-generation models.",
+          id: "HuggingFaceFW/fineweb-2"
+        },
+        {
+          description: "Truly open-source, curated and cleaned dialogue dataset.",
+          id: "HuggingFaceH4/ultrachat_200k"
+        },
+        {
+          description: "A reasoning dataset.",
+          id: "open-r1/OpenThoughts-114k-math"
+        },
+        {
+          description: "A multilingual instruction dataset with preference ratings on responses.",
+          id: "allenai/tulu-3-sft-mixture"
+        },
+        {
+          description: "A large synthetic dataset for alignment of text generation models.",
+          id: "HuggingFaceTB/smoltalk"
+        },
+        {
+          description: "A dataset made for training text generation models solving math questions.",
+          id: "HuggingFaceTB/finemath"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "Once upon a time,",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Output",
+            content: "Once upon a time, we knew that our ancestors were on the verge of extinction. The great explorers and poets of the Old World, from Alexander the Great to Chaucer, are dead and gone. A good many of our ancient explorers and poets have",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Cross Entropy is a metric that calculates the difference between two probability distributions. Each probability distribution is the distribution of predicted words",
+          id: "Cross Entropy"
+        },
+        {
+          description: "The Perplexity metric is the exponential of the cross-entropy loss. It evaluates the probabilities assigned to the next word by the model. Lower perplexity indicates better performance",
+          id: "Perplexity"
+        }
+      ],
+      models: [
+        { description: "A text-generation model trained to follow instructions.", id: "google/gemma-2-2b-it" },
+        {
+          description: "Powerful text generation model for coding.",
+          id: "Qwen/Qwen3-Coder-480B-A35B-Instruct"
+        },
+        {
+          description: "Great text generation model with top-notch tool calling capabilities.",
+          id: "openai/gpt-oss-120b"
+        },
+        {
+          description: "Powerful text generation model.",
+          id: "zai-org/GLM-4.5"
+        },
+        {
+          description: "A powerful small model with reasoning capabilities.",
+          id: "Qwen/Qwen3-4B-Thinking-2507"
+        },
+        {
+          description: "Strong conversational model that supports very long instructions.",
+          id: "Qwen/Qwen2.5-7B-Instruct-1M"
+        },
+        {
+          description: "Text generation model used to write code.",
+          id: "Qwen/Qwen2.5-Coder-32B-Instruct"
+        },
+        {
+          description: "Powerful reasoning based open large language model.",
+          id: "deepseek-ai/DeepSeek-R1"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that writes and executes code from text instructions and supports many models.",
+          id: "akhaliq/anycoder"
+        },
+        {
+          description: "An application that builds websites from natural language prompts.",
+          id: "enzostvs/deepsite"
+        },
+        {
+          description: "A leaderboard for comparing chain-of-thought performance of models.",
+          id: "logikon/open_cot_leaderboard"
+        },
+        {
+          description: "An text generation based application based on a very powerful LLaMA2 model.",
+          id: "ysharma/Explore_llamav2_with_TGI"
+        },
+        {
+          description: "An text generation based application to converse with Zephyr model.",
+          id: "HuggingFaceH4/zephyr-chat"
+        },
+        {
+          description: "A leaderboard that ranks text generation models based on blind votes from people.",
+          id: "lmsys/chatbot-arena-leaderboard"
+        },
+        {
+          description: "An chatbot to converse with a very powerful text generation model.",
+          id: "mlabonne/phixtral-chat"
+        }
+      ],
+      summary: "Generating text is the task of generating new text given another text. These models can, for example, fill in incomplete text or paraphrase.",
+      widgetModels: ["mistralai/Mistral-Nemo-Instruct-2407"],
+      youtubeId: "e9gNEAlsOvU"
+    };
+    data_default34 = taskData34;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-ranking/data.js
+var taskData35, data_default35;
+var init_data35 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-ranking/data.js"() {
+    taskData35 = {
+      datasets: [
+        {
+          description: "Bing queries with relevant passages from various web sources.",
+          id: "microsoft/ms_marco"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Source sentence",
+            content: "Machine learning is so easy.",
+            type: "text"
+          },
+          {
+            label: "Sentences to compare to",
+            content: "Deep learning is so straightforward.",
+            type: "text"
+          },
+          {
+            label: "",
+            content: "This is so difficult, like rocket science.",
+            type: "text"
+          },
+          {
+            label: "",
+            content: "I can't believe how much I struggled with this.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Deep learning is so straightforward.",
+                score: 2.2006407
+              },
+              {
+                label: "This is so difficult, like rocket science.",
+                score: -6.2634873
+              },
+              {
+                label: "I can't believe how much I struggled with this.",
+                score: -10.251488
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Discounted Cumulative Gain (DCG) measures the gain, or usefulness, of search results discounted by their position. The normalization is done by dividing the DCG by the ideal DCG, which is the DCG of the perfect ranking.",
+          id: "Normalized Discounted Cumulative Gain"
+        },
+        {
+          description: "Reciprocal Rank is a measure used to rank the relevancy of documents given a set of documents. Reciprocal Rank is the reciprocal of the rank of the document retrieved, meaning, if the rank is 3, the Reciprocal Rank is 0.33. If the rank is 1, the Reciprocal Rank is 1",
+          id: "Mean Reciprocal Rank"
+        },
+        {
+          description: "Mean Average Precision (mAP) is the overall average of the Average Precision (AP) values, where AP is the Area Under the PR Curve (AUC-PR)",
+          id: "Mean Average Precision"
+        }
+      ],
+      models: [
+        {
+          description: "An extremely efficient text ranking model trained on a web search dataset.",
+          id: "cross-encoder/ms-marco-MiniLM-L6-v2"
+        },
+        {
+          description: "A strong multilingual text reranker model.",
+          id: "Alibaba-NLP/gte-multilingual-reranker-base"
+        },
+        {
+          description: "An efficient text ranking model that punches above its weight.",
+          id: "Alibaba-NLP/gte-reranker-modernbert-base"
+        }
+      ],
+      spaces: [],
+      summary: "Text Ranking is the task of ranking a set of texts based on their relevance to a query. Text ranking models are trained on large datasets of queries and relevant documents to learn how to rank documents based on their relevance to the query. This task is particularly useful for search engines and information retrieval systems.",
+      widgetModels: ["cross-encoder/ms-marco-MiniLM-L6-v2"],
+      youtubeId: ""
+    };
+    data_default35 = taskData35;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-video/data.js
+var taskData36, data_default36;
+var init_data36 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-video/data.js"() {
+    taskData36 = {
+      datasets: [
+        {
+          description: "Microsoft Research Video to Text is a large-scale dataset for open domain video captioning",
+          id: "iejMac/CLIP-MSR-VTT"
+        },
+        {
+          description: "UCF101 Human Actions dataset consists of 13,320 video clips from YouTube, with 101 classes.",
+          id: "quchenyuan/UCF101-ZIP"
+        },
+        {
+          description: "A high-quality dataset for human action recognition in YouTube videos.",
+          id: "nateraw/kinetics"
+        },
+        {
+          description: "A dataset of video clips of humans performing pre-defined basic actions with everyday objects.",
+          id: "HuggingFaceM4/something_something_v2"
+        },
+        {
+          description: "This dataset consists of text-video pairs and contains noisy samples with irrelevant video descriptions",
+          id: "HuggingFaceM4/webvid"
+        },
+        {
+          description: "A dataset of short Flickr videos for the temporal localization of events with descriptions.",
+          id: "iejMac/CLIP-DiDeMo"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Input",
+            content: "Darth Vader is surfing on the waves.",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "text-to-video-output.gif",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Inception Score uses an image classification model that predicts class labels and evaluates how distinct and diverse the images are. A higher score indicates better video generation.",
+          id: "is"
+        },
+        {
+          description: "Frechet Inception Distance uses an image classification model to obtain image embeddings. The metric compares mean and standard deviation of the embeddings of real and generated images. A smaller score indicates better video generation.",
+          id: "fid"
+        },
+        {
+          description: "Frechet Video Distance uses a model that captures coherence for changes in frames and the quality of each frame. A smaller score indicates better video generation.",
+          id: "fvd"
+        },
+        {
+          description: "CLIPSIM measures similarity between video frames and text using an image-text similarity model. A higher score indicates better video generation.",
+          id: "clipsim"
+        }
+      ],
+      models: [
+        {
+          description: "A strong model for consistent video generation.",
+          id: "tencent/HunyuanVideo"
+        },
+        {
+          description: "A text-to-video model with high fidelity motion and strong prompt adherence.",
+          id: "Lightricks/LTX-Video"
+        },
+        {
+          description: "A text-to-video model focusing on physics-aware applications like robotics.",
+          id: "nvidia/Cosmos-1.0-Diffusion-7B-Text2World"
+        },
+        {
+          description: "Very fast model for video generation.",
+          id: "Lightricks/LTX-Video-0.9.8-13B-distilled"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that generates video from text.",
+          id: "VideoCrafter/VideoCrafter"
+        },
+        {
+          description: "Consistent video generation application.",
+          id: "Wan-AI/Wan2.1"
+        },
+        {
+          description: "A cutting edge video generation application.",
+          id: "Pyramid-Flow/pyramid-flow"
+        }
+      ],
+      summary: "Text-to-video models can be used in any application that requires generating consistent sequence of images from text. ",
+      widgetModels: ["Wan-AI/Wan2.2-TI2V-5B"],
+      youtubeId: void 0
+    };
+    data_default36 = taskData36;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/unconditional-image-generation/data.js
+var taskData37, data_default37;
+var init_data37 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/unconditional-image-generation/data.js"() {
+    taskData37 = {
+      datasets: [
+        {
+          description: "The CIFAR-100 dataset consists of 60000 32x32 colour images in 100 classes, with 600 images per class.",
+          id: "cifar100"
+        },
+        {
+          description: "Multiple images of celebrities, used for facial expression translation.",
+          id: "CelebA"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Seed",
+            content: "42",
+            type: "text"
+          },
+          {
+            label: "Number of images to generate:",
+            content: "4",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "unconditional-image-generation-output.jpeg",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The inception score (IS) evaluates the quality of generated images. It measures the diversity of the generated images (the model predictions are evenly distributed across all possible labels) and their 'distinction' or 'sharpness' (the model confidently predicts a single label for each image).",
+          id: "Inception score (IS)"
+        },
+        {
+          description: "The Fr\xE9chet Inception Distance (FID) evaluates the quality of images created by a generative model by calculating the distance between feature vectors for real and generated images.",
+          id: "Fre\u0107het Inception Distance (FID)"
+        }
+      ],
+      models: [
+        {
+          description: "High-quality image generation model trained on the CIFAR-10 dataset. It synthesizes images of the ten classes presented in the dataset using diffusion probabilistic models, a class of latent variable models inspired by considerations from nonequilibrium thermodynamics.",
+          id: "google/ddpm-cifar10-32"
+        },
+        {
+          description: "High-quality image generation model trained on the 256x256 CelebA-HQ dataset. It synthesizes images of faces using diffusion probabilistic models, a class of latent variable models inspired by considerations from nonequilibrium thermodynamics.",
+          id: "google/ddpm-celebahq-256"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that can generate realistic faces.",
+          id: "CompVis/celeba-latent-diffusion"
+        }
+      ],
+      summary: "Unconditional image generation is the task of generating images with no condition in any context (like a prompt text or another image). Once trained, the model will create images that resemble its training data distribution.",
+      widgetModels: [""],
+      // TODO: Add related video
+      youtubeId: ""
+    };
+    data_default37 = taskData37;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-classification/data.js
+var taskData38, data_default38;
+var init_data38 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-classification/data.js"() {
+    taskData38 = {
+      datasets: [
+        {
+          // TODO write proper description
+          description: "Benchmark dataset used for video classification with videos that belong to 400 classes.",
+          id: "kinetics400"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "video-classification-input.gif",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Playing Guitar",
+                score: 0.514
+              },
+              {
+                label: "Playing Tennis",
+                score: 0.193
+              },
+              {
+                label: "Cooking",
+                score: 0.068
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "",
+          id: "recall"
+        },
+        {
+          description: "",
+          id: "precision"
+        },
+        {
+          description: "",
+          id: "f1"
+        }
+      ],
+      models: [
+        {
+          // TO DO: write description
+          description: "Strong Video Classification model trained on the Kinetics 400 dataset.",
+          id: "google/vivit-b-16x2-kinetics400"
+        },
+        {
+          // TO DO: write description
+          description: "Strong Video Classification model trained on the Kinetics 400 dataset.",
+          id: "microsoft/xclip-base-patch32"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that classifies video at different timestamps.",
+          id: "nateraw/lavila"
+        },
+        {
+          description: "An application that classifies video.",
+          id: "fcakyon/video-classification"
+        }
+      ],
+      summary: "Video classification is the task of assigning a label or class to an entire video. Videos are expected to have only one class for each video. Video classification models take a video as input and return a prediction about which class the video belongs to.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default38 = taskData38;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/visual-document-retrieval/data.js
+var taskData39, data_default39;
+var init_data39 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/visual-document-retrieval/data.js"() {
+    taskData39 = {
+      datasets: [
+        {
+          description: "A large dataset used to train visual document retrieval models.",
+          id: "vidore/colpali_train_set"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "input.png",
+            type: "img"
+          },
+          {
+            label: "Question",
+            content: "Is the model in this paper the fastest for inference?",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Page 10",
+                score: 0.7
+              },
+              {
+                label: "Page 11",
+                score: 0.06
+              },
+              {
+                label: "Page 9",
+                score: 3e-3
+              }
+            ]
+          }
+        ]
+      },
+      isPlaceholder: false,
+      metrics: [
+        {
+          description: "NDCG@k scores ranked recommendation lists for top-k results. 0 is the worst, 1 is the best.",
+          id: "Normalized Discounted Cumulative Gain at K"
+        }
+      ],
+      models: [
+        {
+          description: "Very accurate visual document retrieval model for multilingual queries and documents.",
+          id: "vidore/colqwen2-v1.0"
+        },
+        {
+          description: "Very fast and efficient visual document retrieval model that can also take in other modalities like audio.",
+          id: "Tevatron/OmniEmbed-v0.1"
+        }
+      ],
+      spaces: [
+        {
+          description: "A leaderboard of visual document retrieval models.",
+          id: "vidore/vidore-leaderboard"
+        },
+        {
+          description: "Visual retrieval augmented generation demo based on ColQwen2 model.",
+          id: "vidore/visual-rag-tool"
+        }
+      ],
+      summary: "Visual document retrieval is the task of searching for relevant image-based documents, such as PDFs. These models take a text query and multiple documents as input and return the top-most relevant documents and relevancy scores as output.",
+      widgetModels: [""],
+      youtubeId: ""
+    };
+    data_default39 = taskData39;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/visual-question-answering/data.js
+var taskData40, data_default40;
+var init_data40 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/visual-question-answering/data.js"() {
+    taskData40 = {
+      datasets: [
+        {
+          description: "A widely used dataset containing questions (with answers) about images.",
+          id: "Graphcore/vqa"
+        },
+        {
+          description: "A dataset to benchmark visual reasoning based on text in images.",
+          id: "facebook/textvqa"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "elephant.jpeg",
+            type: "img"
+          },
+          {
+            label: "Question",
+            content: "What is in this image?",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "elephant",
+                score: 0.97
+              },
+              {
+                label: "elephants",
+                score: 0.06
+              },
+              {
+                label: "animal",
+                score: 3e-3
+              }
+            ]
+          }
+        ]
+      },
+      isPlaceholder: false,
+      metrics: [
+        {
+          description: "",
+          id: "accuracy"
+        },
+        {
+          description: "Measures how much a predicted answer differs from the ground truth based on the difference in their semantic meaning.",
+          id: "wu-palmer similarity"
+        }
+      ],
+      models: [
+        {
+          description: "A visual question answering model trained to convert charts and plots to text.",
+          id: "google/deplot"
+        },
+        {
+          description: "A visual question answering model trained for mathematical reasoning and chart derendering from images.",
+          id: "google/matcha-base"
+        },
+        {
+          description: "A strong visual question answering that answers questions from book covers.",
+          id: "google/pix2struct-ocrvqa-large"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that compares visual question answering models across different tasks.",
+          id: "merve/pix2struct"
+        },
+        {
+          description: "An application that can answer questions based on images.",
+          id: "nielsr/vilt-vqa"
+        },
+        {
+          description: "An application that can caption images and answer questions about a given image. ",
+          id: "Salesforce/BLIP"
+        },
+        {
+          description: "An application that can caption images and answer questions about a given image. ",
+          id: "vumichien/Img2Prompt"
+        }
+      ],
+      summary: "Visual Question Answering is the task of answering open-ended questions based on an image. They output natural language responses to natural language questions.",
+      widgetModels: ["dandelin/vilt-b32-finetuned-vqa"],
+      youtubeId: ""
+    };
+    data_default40 = taskData40;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-classification/data.js
+var taskData41, data_default41;
+var init_data41 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-classification/data.js"() {
+    taskData41 = {
+      datasets: [
+        {
+          description: "A widely used dataset used to benchmark multiple variants of text classification.",
+          id: "nyu-mll/glue"
+        },
+        {
+          description: "The Multi-Genre Natural Language Inference (MultiNLI) corpus is a crowd-sourced collection of 433k sentence pairs annotated with textual entailment information.",
+          id: "nyu-mll/multi_nli"
+        },
+        {
+          description: "FEVER is a publicly available dataset for fact extraction and verification against textual sources.",
+          id: "fever/fever"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Text Input",
+            content: "Dune is the best movie ever.",
+            type: "text"
+          },
+          {
+            label: "Candidate Labels",
+            content: "CINEMA, ART, MUSIC",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "CINEMA",
+                score: 0.9
+              },
+              {
+                label: "ART",
+                score: 0.1
+              },
+              {
+                label: "MUSIC",
+                score: 0
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Powerful zero-shot text classification model.",
+          id: "facebook/bart-large-mnli"
+        },
+        {
+          description: "Cutting-edge zero-shot multilingual text classification model.",
+          id: "MoritzLaurer/ModernBERT-large-zeroshot-v2.0"
+        },
+        {
+          description: "Zero-shot text classification model that can be used for topic and sentiment classification.",
+          id: "knowledgator/gliclass-modern-base-v2.0-init"
+        }
+      ],
+      spaces: [],
+      summary: "Zero-shot text classification is a task in natural language processing where a model is trained on a set of labeled examples but is then able to classify new examples from previously unseen classes.",
+      widgetModels: ["facebook/bart-large-mnli"]
+    };
+    data_default41 = taskData41;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-image-classification/data.js
+var taskData42, data_default42;
+var init_data42 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-image-classification/data.js"() {
+    taskData42 = {
+      datasets: [
+        {
+          // TODO write proper description
+          description: "",
+          id: ""
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-classification-input.jpeg",
+            type: "img"
+          },
+          {
+            label: "Classes",
+            content: "cat, dog, bird",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            type: "chart",
+            data: [
+              {
+                label: "Cat",
+                score: 0.664
+              },
+              {
+                label: "Dog",
+                score: 0.329
+              },
+              {
+                label: "Bird",
+                score: 8e-3
+              }
+            ]
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "Computes the number of times the correct label appears in top K labels predicted",
+          id: "top-K accuracy"
+        }
+      ],
+      models: [
+        {
+          description: "Multilingual image classification model for 80 languages.",
+          id: "visheratin/mexma-siglip"
+        },
+        {
+          description: "Strong zero-shot image classification model.",
+          id: "google/siglip2-base-patch16-224"
+        },
+        {
+          description: "Robust zero-shot image classification model.",
+          id: "intfloat/mmE5-mllama-11b-instruct"
+        },
+        {
+          description: "Powerful zero-shot image classification model supporting 94 languages.",
+          id: "jinaai/jina-clip-v2"
+        },
+        {
+          description: "Strong image classification model for biomedical domain.",
+          id: "microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that leverages zero-shot image classification to find best captions to generate an image. ",
+          id: "pharma/CLIP-Interrogator"
+        },
+        {
+          description: "An application to compare different zero-shot image classification models. ",
+          id: "merve/compare_clip_siglip"
+        }
+      ],
+      summary: "Zero-shot image classification is the task of classifying previously unseen classes during training of a model.",
+      widgetModels: ["google/siglip-so400m-patch14-224"],
+      youtubeId: ""
+    };
+    data_default42 = taskData42;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-object-detection/data.js
+var taskData43, data_default43;
+var init_data43 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/zero-shot-object-detection/data.js"() {
+    taskData43 = {
+      datasets: [],
+      demo: {
+        inputs: [
+          {
+            filename: "zero-shot-object-detection-input.jpg",
+            type: "img"
+          },
+          {
+            label: "Classes",
+            content: "cat, dog, bird",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            filename: "zero-shot-object-detection-output.jpg",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [
+        {
+          description: "The Average Precision (AP) metric is the Area Under the PR Curve (AUC-PR). It is calculated for each class separately",
+          id: "Average Precision"
+        },
+        {
+          description: "The Mean Average Precision (mAP) metric is the overall average of the AP values",
+          id: "Mean Average Precision"
+        },
+        {
+          description: "The AP\u03B1 metric is the Average Precision at the IoU threshold of a \u03B1 value, for example, AP50 and AP75",
+          id: "AP\u03B1"
+        }
+      ],
+      models: [
+        {
+          description: "Solid zero-shot object detection model.",
+          id: "openmmlab-community/mm_grounding_dino_large_all"
+        },
+        {
+          description: "Cutting-edge zero-shot object detection model.",
+          id: "fushh7/LLMDet"
+        }
+      ],
+      spaces: [
+        {
+          description: "A demo to compare different zero-shot object detection models per output and latency.",
+          id: "ariG23498/zero-shot-od"
+        },
+        {
+          description: "A demo that combines a zero-shot object detection and mask generation model for zero-shot segmentation.",
+          id: "merve/OWLSAM"
+        }
+      ],
+      summary: "Zero-shot object detection is a computer vision task to detect objects and their classes in images, without any prior training or knowledge of the classes. Zero-shot object detection models receive an image as input, as well as a list of candidate classes, and output the bounding boxes and labels where the objects have been detected.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default43 = taskData43;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-3d/data.js
+var taskData44, data_default44;
+var init_data44 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/image-to-3d/data.js"() {
+    taskData44 = {
+      datasets: [
+        {
+          description: "A large dataset of over 10 million 3D objects.",
+          id: "allenai/objaverse-xl"
+        },
+        {
+          description: "A dataset of isolated object images for evaluating image-to-3D models.",
+          id: "dylanebert/iso3d"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "image-to-3d-image-input.png",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            label: "Result",
+            content: "image-to-3d-3d-output-filename.glb",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Fast image-to-3D mesh model by Tencent.",
+          id: "TencentARC/InstantMesh"
+        },
+        {
+          description: "3D world generation model.",
+          id: "tencent/HunyuanWorld-1"
+        },
+        {
+          description: "A scaled up image-to-3D mesh model derived from TripoSR.",
+          id: "hwjiang/Real3D"
+        },
+        {
+          description: "Consistent image-to-3d generation model.",
+          id: "stabilityai/stable-point-aware-3d"
+        }
+      ],
+      spaces: [
+        {
+          description: "Leaderboard to evaluate image-to-3D models.",
+          id: "dylanebert/3d-arena"
+        },
+        {
+          description: "Image-to-3D demo with mesh outputs.",
+          id: "TencentARC/InstantMesh"
+        },
+        {
+          description: "Image-to-3D demo.",
+          id: "stabilityai/stable-point-aware-3d"
+        },
+        {
+          description: "Image-to-3D demo with mesh outputs.",
+          id: "hwjiang/Real3D"
+        },
+        {
+          description: "Image-to-3D demo with splat outputs.",
+          id: "dylanebert/LGM-mini"
+        }
+      ],
+      summary: "Image-to-3D models take in image input and produce 3D output.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default44 = taskData44;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-3d/data.js
+var taskData45, data_default45;
+var init_data45 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/text-to-3d/data.js"() {
+    taskData45 = {
+      datasets: [
+        {
+          description: "A large dataset of over 10 million 3D objects.",
+          id: "allenai/objaverse-xl"
+        },
+        {
+          description: "Descriptive captions for 3D objects in Objaverse.",
+          id: "tiange/Cap3D"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            label: "Prompt",
+            content: "a cat statue",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Result",
+            content: "text-to-3d-3d-output-filename.glb",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Text-to-3D mesh model by OpenAI",
+          id: "openai/shap-e"
+        },
+        {
+          description: "Generative 3D gaussian splatting model.",
+          id: "ashawkey/LGM"
+        }
+      ],
+      spaces: [
+        {
+          description: "Text-to-3D demo with mesh outputs.",
+          id: "hysts/Shap-E"
+        },
+        {
+          description: "Text/image-to-3D demo with splat outputs.",
+          id: "ashawkey/LGM"
+        }
+      ],
+      summary: "Text-to-3D models take in text input and produce 3D output.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default45 = taskData45;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/keypoint-detection/data.js
+var taskData46, data_default46;
+var init_data46 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/keypoint-detection/data.js"() {
+    taskData46 = {
+      datasets: [
+        {
+          description: "A dataset of hand keypoints of over 500k examples.",
+          id: "Vincent-luo/hagrid-mediapipe-hands"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "keypoint-detection-input.png",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "keypoint-detection-output.png",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "A robust keypoint detection model.",
+          id: "magic-leap-community/superpoint"
+        },
+        {
+          description: "A robust keypoint matching model.",
+          id: "magic-leap-community/superglue_outdoor"
+        },
+        {
+          description: "Strong keypoint detection model used to detect human pose.",
+          id: "qualcomm/RTMPose-Body2d"
+        },
+        {
+          description: "Powerful keypoint matching model.",
+          id: "ETH-CVG/lightglue_disk"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application that detects hand keypoints in real-time.",
+          id: "datasciencedojo/Hand-Keypoint-Detection-Realtime"
+        },
+        {
+          description: "An application for keypoint detection and matching.",
+          id: "ETH-CVG/LightGlue"
+        }
+      ],
+      summary: "Keypoint detection is the task of identifying meaningful distinctive points or features in an image.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default46 = taskData46;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-text-to-text/data.js
+var taskData47, data_default47;
+var init_data47 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-text-to-text/data.js"() {
+    taskData47 = {
+      datasets: [
+        {
+          description: "Multiple-choice questions and answers about videos.",
+          id: "lmms-lab/Video-MME"
+        },
+        {
+          description: "A dataset of instructions and question-answer pairs about videos.",
+          id: "lmms-lab/VideoChatGPT"
+        },
+        {
+          description: "Large video understanding dataset.",
+          id: "HuggingFaceFV/finevideo"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "video-text-to-text-input.gif",
+            type: "img"
+          },
+          {
+            label: "Text Prompt",
+            content: "What is happening in this video?",
+            type: "text"
+          }
+        ],
+        outputs: [
+          {
+            label: "Answer",
+            content: "The video shows a series of images showing a fountain with water jets and a variety of colorful flowers and butterflies in the background.",
+            type: "text"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "A robust video-text-to-text model.",
+          id: "Vision-CAIR/LongVU_Qwen2_7B"
+        },
+        {
+          description: "Strong video-text-to-text model with reasoning capabilities.",
+          id: "GoodiesHere/Apollo-LMMs-Apollo-7B-t32"
+        },
+        {
+          description: "Strong video-text-to-text model.",
+          id: "HuggingFaceTB/SmolVLM2-2.2B-Instruct"
+        }
+      ],
+      spaces: [
+        {
+          description: "An application to chat with a video-text-to-text model.",
+          id: "llava-hf/video-llava"
+        },
+        {
+          description: "A leaderboard for various video-text-to-text models.",
+          id: "opencompass/openvlm_video_leaderboard"
+        },
+        {
+          description: "An application to generate highlights from a video.",
+          id: "HuggingFaceTB/SmolVLM2-HighlightGenerator"
+        }
+      ],
+      summary: "Video-text-to-text models take in a video and a text prompt and output text. These models are also called video-language models.",
+      widgetModels: [""],
+      youtubeId: ""
+    };
+    data_default47 = taskData47;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-to-video/data.js
+var taskData48, data_default48;
+var init_data48 = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/video-to-video/data.js"() {
+    taskData48 = {
+      datasets: [
+        {
+          description: "Dataset with detailed annotations for training and benchmarking video instance editing.",
+          id: "suimu/VIRESET"
+        },
+        {
+          description: "Dataset to evaluate models on long video generation and understanding.",
+          id: "zhangsh2001/LongV-EVAL"
+        },
+        {
+          description: "Collection of 104 demo videos from the SeedVR/SeedVR2 series showcasing model outputs.",
+          id: "Iceclear/SeedVR_VideoDemos"
+        }
+      ],
+      demo: {
+        inputs: [
+          {
+            filename: "input.gif",
+            type: "img"
+          }
+        ],
+        outputs: [
+          {
+            filename: "output.gif",
+            type: "img"
+          }
+        ]
+      },
+      metrics: [],
+      models: [
+        {
+          description: "Model for editing outfits, character, and scenery in videos.",
+          id: "decart-ai/Lucy-Edit-Dev"
+        },
+        {
+          description: "Framework that uses 3D mesh proxies for precise, consistent video editing.",
+          id: "LeoLau/Shape-for-Motion"
+        },
+        {
+          description: "Model for generating physics-aware videos from input videos and control conditions.",
+          id: "nvidia/Cosmos-Transfer2.5-2B"
+        },
+        {
+          description: "A model to upscale videos at input, designed for seamless use with ComfyUI.",
+          id: "numz/SeedVR2_comfyUI"
+        }
+      ],
+      spaces: [
+        {
+          description: "Interactive demo space for Lucy-Edit-Dev video editing.",
+          id: "decart-ai/lucy-edit-dev"
+        },
+        {
+          description: "Demo space for SeedVR2-3B showcasing video upscaling and restoration.",
+          id: "ByteDance-Seed/SeedVR2-3B"
+        }
+      ],
+      summary: "Video-to-video models take one or more videos as input and generate new videos as output. They can enhance quality, interpolate frames, modify styles, or create new motion dynamics, enabling creative applications, video production, and research.",
+      widgetModels: [],
+      youtubeId: ""
+    };
+    data_default48 = taskData48;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tasks/index.js
+function getData(type, partialTaskData = data_default21) {
+  return {
+    ...partialTaskData,
+    id: type,
+    label: PIPELINE_DATA[type].name,
+    libraries: TASKS_MODEL_LIBRARIES[type]
+  };
+}
+var TASKS_MODEL_LIBRARIES, TASKS_DATA;
+var init_tasks = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tasks/index.js"() {
+    init_pipelines();
+    init_data();
+    init_data2();
+    init_data3();
+    init_data4();
+    init_data5();
+    init_data6();
+    init_data7();
+    init_data8();
+    init_data9();
+    init_data10();
+    init_data11();
+    init_data12();
+    init_data13();
+    init_data14();
+    init_data15();
+    init_data16();
+    init_data17();
+    init_data18();
+    init_data19();
+    init_data20();
+    init_data21();
+    init_data22();
+    init_data23();
+    init_data24();
+    init_data25();
+    init_data26();
+    init_data27();
+    init_data28();
+    init_data29();
+    init_data30();
+    init_data31();
+    init_data32();
+    init_data33();
+    init_data34();
+    init_data35();
+    init_data36();
+    init_data37();
+    init_data38();
+    init_data39();
+    init_data40();
+    init_data41();
+    init_data42();
+    init_data43();
+    init_data44();
+    init_data45();
+    init_data46();
+    init_data47();
+    init_data48();
+    TASKS_MODEL_LIBRARIES = {
+      "audio-classification": ["speechbrain", "transformers", "transformers.js"],
+      "audio-to-audio": ["asteroid", "fairseq", "speechbrain"],
+      "automatic-speech-recognition": ["espnet", "nemo", "speechbrain", "transformers", "transformers.js"],
+      "audio-text-to-text": ["transformers"],
+      "depth-estimation": ["transformers", "transformers.js"],
+      "document-question-answering": ["transformers", "transformers.js"],
+      "feature-extraction": ["sentence-transformers", "transformers", "transformers.js"],
+      "fill-mask": ["transformers", "transformers.js"],
+      "graph-ml": ["transformers"],
+      "image-classification": ["keras", "timm", "transformers", "transformers.js"],
+      "image-feature-extraction": ["timm", "transformers"],
+      "image-segmentation": ["transformers", "transformers.js"],
+      "image-text-to-text": ["transformers"],
+      "image-text-to-image": ["diffusers"],
+      "image-text-to-video": ["diffusers"],
+      "image-to-image": ["diffusers", "transformers", "transformers.js"],
+      "image-to-text": ["transformers", "transformers.js"],
+      "image-to-video": ["diffusers"],
+      "keypoint-detection": ["transformers"],
+      "video-classification": ["transformers"],
+      "mask-generation": ["transformers"],
+      "multiple-choice": ["transformers"],
+      "object-detection": ["transformers", "transformers.js", "ultralytics"],
+      other: [],
+      "question-answering": ["adapter-transformers", "allennlp", "transformers", "transformers.js"],
+      robotics: [],
+      "reinforcement-learning": ["transformers", "stable-baselines3", "ml-agents", "sample-factory"],
+      "sentence-similarity": ["sentence-transformers", "spacy", "transformers.js"],
+      summarization: ["transformers", "transformers.js"],
+      "table-question-answering": ["transformers"],
+      "table-to-text": ["transformers"],
+      "tabular-classification": ["sklearn"],
+      "tabular-regression": ["sklearn"],
+      "tabular-to-text": ["transformers"],
+      "text-classification": ["adapter-transformers", "setfit", "spacy", "transformers", "transformers.js"],
+      "text-generation": ["transformers", "transformers.js"],
+      "text-ranking": ["sentence-transformers", "transformers"],
+      "text-retrieval": [],
+      "text-to-image": ["diffusers"],
+      "text-to-speech": ["espnet", "tensorflowtts", "transformers", "transformers.js"],
+      "text-to-audio": ["transformers", "transformers.js"],
+      "text-to-video": ["diffusers"],
+      "time-series-forecasting": [],
+      "token-classification": [
+        "adapter-transformers",
+        "flair",
+        "spacy",
+        "span-marker",
+        "stanza",
+        "transformers",
+        "transformers.js"
+      ],
+      translation: ["transformers", "transformers.js"],
+      "unconditional-image-generation": ["diffusers"],
+      "video-text-to-text": ["transformers"],
+      "visual-question-answering": ["transformers", "transformers.js"],
+      "voice-activity-detection": [],
+      "zero-shot-classification": ["transformers", "transformers.js"],
+      "zero-shot-image-classification": ["transformers", "transformers.js"],
+      "zero-shot-object-detection": ["transformers", "transformers.js"],
+      "text-to-3d": ["diffusers"],
+      "image-to-3d": ["diffusers"],
+      "any-to-any": ["transformers"],
+      "visual-document-retrieval": ["transformers"],
+      "video-to-video": ["diffusers"]
+    };
+    TASKS_DATA = {
+      "any-to-any": getData("any-to-any", data_default),
+      "audio-classification": getData("audio-classification", data_default2),
+      "audio-to-audio": getData("audio-to-audio", data_default4),
+      "audio-text-to-text": getData("audio-text-to-text", data_default3),
+      "automatic-speech-recognition": getData("automatic-speech-recognition", data_default5),
+      "depth-estimation": getData("depth-estimation", data_default20),
+      "document-question-answering": getData("document-question-answering", data_default6),
+      "visual-document-retrieval": getData("visual-document-retrieval", data_default39),
+      "feature-extraction": getData("feature-extraction", data_default7),
+      "fill-mask": getData("fill-mask", data_default8),
+      "graph-ml": void 0,
+      "image-classification": getData("image-classification", data_default9),
+      "image-feature-extraction": getData("image-feature-extraction", data_default10),
+      "image-segmentation": getData("image-segmentation", data_default16),
+      "image-to-image": getData("image-to-image", data_default11),
+      "image-text-to-text": getData("image-text-to-text", data_default13),
+      "image-text-to-image": getData("image-text-to-image", data_default14),
+      "image-text-to-video": getData("image-text-to-video", data_default15),
+      "image-to-text": getData("image-to-text", data_default12),
+      "image-to-video": getData("image-to-video", data_default17),
+      "keypoint-detection": getData("keypoint-detection", data_default46),
+      "mask-generation": getData("mask-generation", data_default18),
+      "multiple-choice": void 0,
+      "object-detection": getData("object-detection", data_default19),
+      "video-classification": getData("video-classification", data_default38),
+      other: void 0,
+      "question-answering": getData("question-answering", data_default23),
+      "reinforcement-learning": getData("reinforcement-learning", data_default22),
+      robotics: void 0,
+      "sentence-similarity": getData("sentence-similarity", data_default24),
+      summarization: getData("summarization", data_default25),
+      "table-question-answering": getData("table-question-answering", data_default26),
+      "table-to-text": void 0,
+      "tabular-classification": getData("tabular-classification", data_default27),
+      "tabular-regression": getData("tabular-regression", data_default28),
+      "tabular-to-text": void 0,
+      "text-classification": getData("text-classification", data_default33),
+      "text-generation": getData("text-generation", data_default34),
+      "text-ranking": getData("text-ranking", data_default35),
+      "text-retrieval": void 0,
+      "text-to-image": getData("text-to-image", data_default29),
+      "text-to-speech": getData("text-to-speech", data_default30),
+      "text-to-audio": void 0,
+      "text-to-video": getData("text-to-video", data_default36),
+      "time-series-forecasting": void 0,
+      "token-classification": getData("token-classification", data_default31),
+      translation: getData("translation", data_default32),
+      "unconditional-image-generation": getData("unconditional-image-generation", data_default37),
+      "video-text-to-text": getData("video-text-to-text", data_default47),
+      "video-to-video": getData("video-to-video", data_default48),
+      "visual-question-answering": getData("visual-question-answering", data_default40),
+      "voice-activity-detection": void 0,
+      "zero-shot-classification": getData("zero-shot-classification", data_default41),
+      "zero-shot-image-classification": getData("zero-shot-image-classification", data_default42),
+      "zero-shot-object-detection": getData("zero-shot-object-detection", data_default43),
+      "text-to-3d": getData("text-to-3d", data_default45),
+      "image-to-3d": getData("image-to-3d", data_default44)
+    };
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/snippets/inputs.js
+function getModelInputSnippet(model, noWrap = false, noQuotes = false) {
+  if (model.pipeline_tag) {
+    const inputs = modelInputSnippets[model.pipeline_tag];
+    if (inputs) {
+      let result = inputs(model);
+      if (typeof result === "string") {
+        if (noWrap) {
+          result = result.replace(/(?:(?:\r?\n|\r)\t*)|\t+/g, " ");
+        }
+        if (noQuotes) {
+          const REGEX_QUOTES = /^"(.+)"$/s;
+          const match = result.match(REGEX_QUOTES);
+          result = match ? match[1] : result;
+        }
+      }
+      return result;
+    }
+  }
+  return "No input example has been defined for this model task.";
+}
+var inputsZeroShotClassification, inputsTranslation, inputsSummarization, inputsTableQuestionAnswering, inputsVisualQuestionAnswering, inputsQuestionAnswering, inputsTextClassification, inputsTokenClassification, inputsTextGeneration, inputsFillMask, inputsTextRanking, inputsSentenceSimilarity, inputsFeatureExtraction, inputsImageClassification, inputsImageToText, inputsImageToImage, inputsImageToVideo, inputsImageTextToImage, inputsImageTextToVideo, inputsImageSegmentation, inputsObjectDetection, inputsAudioToAudio, inputsAudioClassification, inputsTextToImage, inputsTextToVideo, inputsTextToSpeech, inputsTextToAudio, inputsAutomaticSpeechRecognition, inputsTabularPrediction, inputsZeroShotImageClassification, modelInputSnippets;
+var init_inputs = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/snippets/inputs.js"() {
+    inputsZeroShotClassification = () => `"Hi, I recently bought a device from your company but it is not working as advertised and I would like to get reimbursed!"`;
+    inputsTranslation = () => `"\u041C\u0435\u043D\u044F \u0437\u043E\u0432\u0443\u0442 \u0412\u043E\u043B\u044C\u0444\u0433\u0430\u043D\u0433 \u0438 \u044F \u0436\u0438\u0432\u0443 \u0432 \u0411\u0435\u0440\u043B\u0438\u043D\u0435"`;
+    inputsSummarization = () => `"The tower is 324 metres (1,063 ft) tall, about the same height as an 81-storey building, and the tallest structure in Paris. Its base is square, measuring 125 metres (410 ft) on each side. During its construction, the Eiffel Tower surpassed the Washington Monument to become the tallest man-made structure in the world, a title it held for 41 years until the Chrysler Building in New York City was finished in 1930. It was the first structure to reach a height of 300 metres. Due to the addition of a broadcasting aerial at the top of the tower in 1957, it is now taller than the Chrysler Building by 5.2 metres (17 ft). Excluding transmitters, the Eiffel Tower is the second tallest free-standing structure in France after the Millau Viaduct."`;
+    inputsTableQuestionAnswering = () => `{
+    "query": "How many stars does the transformers repository have?",
+    "table": {
+        "Repository": ["Transformers", "Datasets", "Tokenizers"],
+        "Stars": ["36542", "4512", "3934"],
+        "Contributors": ["651", "77", "34"],
+        "Programming language": [
+            "Python",
+            "Python",
+            "Rust, Python and NodeJS"
+        ]
+    }
+}`;
+    inputsVisualQuestionAnswering = () => `{
+        "image": "cat.png",
+        "question": "What is in this image?"
+    }`;
+    inputsQuestionAnswering = () => `{
+    "question": "What is my name?",
+    "context": "My name is Clara and I live in Berkeley."
+}`;
+    inputsTextClassification = () => `"I like you. I love you"`;
+    inputsTokenClassification = () => `"My name is Sarah Jessica Parker but you can call me Jessica"`;
+    inputsTextGeneration = (model) => model.pipeline_tag === "text-generation" ? [{ role: "user", content: "What is the capital of France?" }] : [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: "Describe this image in one sentence."
+          },
+          {
+            type: "image_url",
+            image_url: {
+              url: "https://cdn.britannica.com/61/93061-050-99147DCE/Statue-of-Liberty-Island-New-York-Bay.jpg"
+            }
+          }
+        ]
+      }
+    ];
+    inputsFillMask = (model) => JSON.stringify(`The answer to the universe is ${model.mask_token}.`);
+    inputsTextRanking = () => `{
+    "query": "Which planet is known as the Red Planet?",
+    "texts": [
+        "Venus is often called Earth's twin because of its similar size and proximity.",
+        "Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+        "Jupiter, the largest planet in our solar system, has a prominent red spot.",
+        "Saturn, famous for its rings, is sometimes mistaken for the Red Planet."
+    ]
+}`;
+    inputsSentenceSimilarity = () => `{
+    "source_sentence": "That is a happy person",
+    "sentences": [
+        "That is a happy dog",
+        "That is a very happy person",
+        "Today is a sunny day"
+    ]
+}`;
+    inputsFeatureExtraction = () => `"Today is a sunny day and I will get some ice cream."`;
+    inputsImageClassification = () => `"cats.jpg"`;
+    inputsImageToText = () => `"cats.jpg"`;
+    inputsImageToImage = () => `{
+    "image": "cat.png",
+    "prompt": "Turn the cat into a tiger."
+}`;
+    inputsImageToVideo = () => `{
+    "image": "cat.png",
+    "prompt": "The cat starts to dance"
+}`;
+    inputsImageTextToImage = () => `{
+    "image": "cat.png",
+    "prompt": "Turn the cat into a tiger."
+}`;
+    inputsImageTextToVideo = () => `{
+    "image": "cat.png",
+    "prompt": "The cat starts to dance"
+}`;
+    inputsImageSegmentation = () => `"cats.jpg"`;
+    inputsObjectDetection = () => `"cats.jpg"`;
+    inputsAudioToAudio = () => `"sample1.flac"`;
+    inputsAudioClassification = () => `"sample1.flac"`;
+    inputsTextToImage = () => `"Astronaut riding a horse"`;
+    inputsTextToVideo = () => `"A young man walking on the street"`;
+    inputsTextToSpeech = () => `"The answer to the universe is 42"`;
+    inputsTextToAudio = () => `"liquid drum and bass, atmospheric synths, airy sounds"`;
+    inputsAutomaticSpeechRecognition = () => `"sample1.flac"`;
+    inputsTabularPrediction = () => `'{"Height":[11.52,12.48],"Length1":[23.2,24.0],"Length2":[25.4,26.3],"Species": ["Bream","Bream"]}'`;
+    inputsZeroShotImageClassification = () => `"cats.jpg"`;
+    modelInputSnippets = {
+      "audio-to-audio": inputsAudioToAudio,
+      "audio-classification": inputsAudioClassification,
+      "automatic-speech-recognition": inputsAutomaticSpeechRecognition,
+      "document-question-answering": inputsVisualQuestionAnswering,
+      "feature-extraction": inputsFeatureExtraction,
+      "fill-mask": inputsFillMask,
+      "image-classification": inputsImageClassification,
+      "image-to-text": inputsImageToText,
+      "image-to-image": inputsImageToImage,
+      "image-to-video": inputsImageToVideo,
+      "image-text-to-image": inputsImageTextToImage,
+      "image-text-to-video": inputsImageTextToVideo,
+      "image-segmentation": inputsImageSegmentation,
+      "object-detection": inputsObjectDetection,
+      "question-answering": inputsQuestionAnswering,
+      "sentence-similarity": inputsSentenceSimilarity,
+      "text-ranking": inputsTextRanking,
+      summarization: inputsSummarization,
+      "table-question-answering": inputsTableQuestionAnswering,
+      "tabular-regression": inputsTabularPrediction,
+      "tabular-classification": inputsTabularPrediction,
+      "text-classification": inputsTextClassification,
+      "text-generation": inputsTextGeneration,
+      "image-text-to-text": inputsTextGeneration,
+      "text-to-image": inputsTextToImage,
+      "text-to-video": inputsTextToVideo,
+      "text-to-speech": inputsTextToSpeech,
+      "text-to-audio": inputsTextToAudio,
+      "token-classification": inputsTokenClassification,
+      translation: inputsTranslation,
+      "zero-shot-classification": inputsZeroShotClassification,
+      "zero-shot-image-classification": inputsZeroShotImageClassification
+    };
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/snippets/common.js
+function stringifyMessages(messages, opts) {
+  let messagesStr = JSON.stringify(messages, null, "	");
+  if (opts?.indent) {
+    messagesStr = messagesStr.replaceAll("\n", `
+${opts.indent}`);
+  }
+  if (!opts?.attributeKeyQuotes) {
+    messagesStr = messagesStr.replace(/"([^"]+)":/g, "$1:");
+  }
+  if (opts?.customContentEscaper) {
+    messagesStr = opts.customContentEscaper(messagesStr);
+  }
+  return messagesStr;
+}
+var init_common = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/snippets/common.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/model-libraries-snippets.js
+function nameWithoutNamespace(modelId) {
+  const splitted = modelId.split("/");
+  return splitted.length === 1 ? splitted[0] : splitted[1];
+}
+function get_base_diffusers_model(model) {
+  const baseModel = model.cardData?.base_model;
+  const candidates = Array.isArray(baseModel) ? baseModel : baseModel ? [baseModel] : [];
+  const chosen = candidates.find((id) => id.toLowerCase().endsWith("-diffusers")) ?? candidates[0];
+  return escapeStringForJson(chosen ?? "fill-in-base-model");
+}
+function get_prompt_from_diffusers_model(model) {
+  const prompt = model.widgetData?.[0]?.text ?? model.cardData?.instance_prompt;
+  if (prompt) {
+    return escapeStringForJson(prompt);
+  }
+}
+function _isLtx25Model(model) {
+  const refs = [model.id, ...model.tags ?? []];
+  const base = model.cardData?.base_model;
+  if (Array.isArray(base)) {
+    refs.push(...base);
+  } else if (base) {
+    refs.push(base);
+  }
+  return refs.some((ref) => /ltx[-_]?2\.5/i.test(ref));
+}
+function _ltxInstall(is25) {
+  return `# Install the LTX-2 pipelines
+git clone https://github.com/Lightricks/LTX-2.git
+cd LTX-2
+uv sync ${is25 ? "--extra natten" : "--frozen"}`;
+}
+function _ltxRun(module, args, comment, options) {
+  const body = `uv run python -m ltx_pipelines.${module} \\
+    ${args.join(" \\\n    ")}`;
+  const parts2 = [`# ${comment}`, body];
+  if (options?.footer) {
+    parts2.push(options.footer);
+  }
+  if (options?.hint) {
+    parts2.push(_LTX_I2V_HINT);
+  }
+  return parts2.join("\n");
+}
+function _ltx25SplitArgs(paths) {
+  const args = [
+    `--transformer-path ${paths.transformer}`,
+    `--text-encoder-path ${paths.textEncoder}`,
+    `--video-vae-path ${paths.videoVae}`,
+    `--audio-vae-path ${paths.audioVae}`,
+    `--spatial-upsampler-path ${paths.spatialUpsampler}`
+  ];
+  if (paths.temporalUpsampler) {
+    args.push(`--temporal-upsampler-path ${paths.temporalUpsampler}`);
+  }
+  return args;
+}
+function _ltx25RepoPaths(localDir) {
+  const shared = {
+    transformer: `${localDir}/diffusion_models/<distilled-transformer>.safetensors`,
+    textEncoder: `${localDir}/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors`,
+    videoVae: `${localDir}/vae/<video-vae>.safetensors`,
+    audioVae: `${localDir}/vae/<audio-vae>.safetensors`,
+    spatialUpsampler: `${localDir}/latent_upscale_models/<spatial-upsampler>.safetensors`
+  };
+  return {
+    distilled: shared,
+    // DFR runs on the distilled transformer; detailing IC-LoRA is required separately.
+    dfr: {
+      ...shared,
+      temporalUpsampler: `${localDir}/latent_upscale_models/<temporal-upsampler>.safetensors`
+    }
+  };
+}
+function _ltx25BasePlaceholderPaths() {
+  return {
+    transformer: "path/to/distilled-transformer.safetensors",
+    textEncoder: "path/to/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+    videoVae: "path/to/video-vae.safetensors",
+    audioVae: "path/to/audio-vae.safetensors",
+    spatialUpsampler: "path/to/spatial-upsampler.safetensors"
+  };
+}
+function _ltx25Download(modelId, localDir, kind) {
+  if (kind === "adapter") {
+    return `# Download the adapter weights from this repo
+# (base components come from Lightricks/LTX-2.5 \u2014 see Files and versions)
+hf download ${modelId} --local-dir ${localDir}`;
+  }
+  const detailingDir = `models/${_LTX_DETAILING_LORA_REPO.split("/")[1]}`;
+  return `# Download weights from this repo
+# Substitute filenames from this repo's "Files and versions" if they differ
+hf download ${modelId} \\
+    diffusion_models/<distilled-transformer>.safetensors \\
+    text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors \\
+    vae/<video-vae>.safetensors \\
+    vae/<audio-vae>.safetensors \\
+    latent_upscale_models/<spatial-upsampler>.safetensors \\
+    latent_upscale_models/<temporal-upsampler>.safetensors \\
+    --local-dir ${localDir}
+# DFR requires the detailing IC-LoRA (separate repo; strength is fixed at 0.5)
+hf download ${_LTX_DETAILING_LORA_REPO} --local-dir ${detailingDir}`;
+}
+function _ltx23Download(modelId, localDir) {
+  return `# Download the weights from this repo, plus the Gemma text encoder
+hf download ${modelId} --local-dir ${localDir}
+hf download google/gemma-3-12b-it-qat-q4_0-unquantized --local-dir ${_LTX_GEMMA3_ROOT}`;
+}
+function _ltx25Snippets(model, localDir, tags) {
+  const install = _ltxInstall(true);
+  const loraArg = `--lora ${localDir}/<weights>.safetensors 1.0`;
+  const basePaths = _ltx25BasePlaceholderPaths();
+  if (tags.includes("ic-lora")) {
+    return [
+      install,
+      _ltx25Download(model.id, localDir, "adapter"),
+      _ltxRun("ic_lora", [
+        ..._ltx25SplitArgs(basePaths),
+        loraArg,
+        "--video-conditioning reference.mp4 1.0",
+        `--prompt "your prompt here"`,
+        "--output-path output.mp4"
+      ], "Video-to-video with the IC-LoRA (runs on the distilled LTX-2.5 base)")
+    ];
+  }
+  if (tags.includes("lora")) {
+    return [
+      install,
+      _ltx25Download(model.id, localDir, "adapter"),
+      _ltxRun("distilled", [..._ltx25SplitArgs(basePaths), loraArg, `--prompt "your prompt here"`, "--output-path output.mp4"], "Text/image-to-video with the LoRA on the distilled LTX-2.5 pipeline", { hint: true })
+    ];
+  }
+  const { distilled, dfr } = _ltx25RepoPaths(localDir);
+  const detailingDir = `models/${_LTX_DETAILING_LORA_REPO.split("/")[1]}`;
+  return [
+    install,
+    _ltx25Download(model.id, localDir, "base"),
+    _ltxRun("distilled", [
+      ..._ltx25SplitArgs(distilled),
+      "--num-frames 121",
+      `--prompt "${_LTX_DEFAULT_PROMPT}"`,
+      "--output-path output.mp4"
+    ], "Distilled LTX-2.5 pipeline (fast)", { hint: true }),
+    _ltxRun("dfr_pipeline", [
+      ..._ltx25SplitArgs(dfr),
+      `--detailing-lora ${detailingDir}/${_LTX_DETAILING_LORA_FILE}`,
+      "--spatial-upscalings 1",
+      "--temporal-upscalings 1",
+      "--height 1088",
+      "--width 1920",
+      "--num-frames 121",
+      `--prompt "${_LTX_DEFAULT_PROMPT}"`,
+      "--output-path output.mp4"
+    ], "DFR pipeline (higher detail fidelity; optional temporal 2x/4x)", {
+      footer: "# For 4K: --spatial-upscalings 2 --width 3840 --height 2176",
+      hint: true
+    })
+  ];
+}
+function _ltx23Snippets(model, localDir, tags) {
+  const install = _ltxInstall(false);
+  const download = _ltx23Download(model.id, localDir);
+  const loraArg = `--lora ${localDir}/<weights>.safetensors 1.0`;
+  const gemma = `--gemma-root ${_LTX_GEMMA3_ROOT}`;
+  if (tags.includes("ic-lora")) {
+    return [
+      install,
+      download,
+      _ltxRun("ic_lora", [
+        "--distilled-checkpoint-path path/to/distilled_checkpoint.safetensors",
+        "--spatial-upsampler-path path/to/spatial_upsampler.safetensors",
+        gemma,
+        loraArg,
+        "--video-conditioning reference.mp4 1.0",
+        `--prompt "your prompt here"`,
+        "--output-path output.mp4"
+      ], "Video-to-video with the IC-LoRA (runs on the distilled base model)")
+    ];
+  }
+  if (tags.includes("lora")) {
+    return [
+      install,
+      download,
+      _ltxRun("ti2vid_two_stages_hq", [
+        "--checkpoint-path path/to/checkpoint.safetensors",
+        "--distilled-lora path/to/distilled_lora.safetensors 0.8",
+        "--spatial-upsampler-path path/to/spatial_upsampler.safetensors",
+        gemma,
+        loraArg,
+        `--prompt "your prompt here"`,
+        "--output-path output.mp4"
+      ], "Text/image-to-video with the LoRA on the HQ two-stage base pipeline", { hint: true })
+    ];
+  }
+  return [
+    install,
+    download,
+    _ltxRun("distilled", [
+      `--distilled-checkpoint-path ${localDir}/<distilled-checkpoint>.safetensors`,
+      `--spatial-upsampler-path ${localDir}/<spatial-upsampler>.safetensors`,
+      gemma,
+      `--prompt "${_LTX_DEFAULT_PROMPT}"`,
+      "--output-path output.mp4"
+    ], "Fast pipeline (distilled model, no distilled LoRA needed)", { hint: true }),
+    _ltxRun("ti2vid_two_stages_hq", [
+      `--checkpoint-path ${localDir}/<checkpoint>.safetensors`,
+      `--distilled-lora ${localDir}/<distilled-lora>.safetensors 0.8`,
+      `--spatial-upsampler-path ${localDir}/<spatial-upsampler>.safetensors`,
+      gemma,
+      `--prompt "${_LTX_DEFAULT_PROMPT}"`,
+      "--output-path output.mp4"
+    ], "HQ pipeline (two-stage, higher quality)", { hint: true })
+  ];
+}
+function get_widget_examples_from_st_model(model) {
+  const widgetExample = model.widgetData?.[0];
+  if (widgetExample?.source_sentence && widgetExample?.sentences?.length) {
+    return [widgetExample.source_sentence, ...widgetExample.sentences];
+  }
+}
+var TAG_CUSTOM_CODE, escapeStringForJson, isValidIdentifier, aadyaNeural, adapters, allennlpUnknown, allennlpQuestionAnswering, allennlp, araclip, asimov, asteroid, audioseal, ben2, bertopic, bm25s, chatterbox, chronos_forecasting, collectorvision, colipri, sap_rpt_one_oss, cortiq, cxr_foundation, depth_anything_v2, depth_pro, derm_foundation, dia, dia2, describe_anything, diffusers_install, diffusersDefaultPrompt, diffusersImg2ImgDefaultPrompt, diffusersVideoDefaultPrompt, diffusers_default, diffusers_image_to_image, diffusers_image_to_video, diffusers_controlnet, diffusers_lora, diffusers_lora_image_to_image, diffusers_lora_text_to_video, diffusers_lora_image_to_video, diffusers_textual_inversion, diffusers_flux_fill, diffusers_inpainting, diffusers, diffusionkit, cartesia_pytorch, cartesia_mlx, edsnlp, espnetTTS, espnetASR, espnetUnknown, espnet, fairseq, flair, flexray, flextab, gaussianformer, gliner, gliner2, indextts, htrflow, jev_style, keras, zeromodels, _keras_hub_causal_lm, _keras_hub_text_to_image, _keras_hub_text_classifier, _keras_hub_image_classifier, _keras_hub_tasks_with_example, _keras_hub_task_without_example, _keras_hub_generic_backbone, keras_hub, kernels, kimi_audio, kittentts, _LTX_I2V_HINT, _LTX_GEMMA3_ROOT, _LTX_DEFAULT_PROMPT, _LTX_DETAILING_LORA_REPO, _LTX_DETAILING_LORA_FILE, ltx, lightning_ir, llama_cpp_python, lerobot, litert_lm, tf_keras, mamba_ssm, mars5_tts, matanyone, memra, mesh_anything, microduck, multimolecule, open_clip, openasr, opendde, paddlenlp, paddleocr, perception_encoder, phantom_wan, pocket_tts, pyannote_audio_pipeline, pyannote_audio_model, pyannote_audio, relik, renderformer, routee_powertrain, tensorflowttsTextToMel, tensorflowttsMelToWav, tensorflowttsUnknown, tensorflowtts, timm, saelens, seed_story, SKLEARN_PICKLE_FILE, sklearnPickle, skopsFormat, sklearn, stable_audio_tools, fastai, sam2, sam_3d_objects, sam_3d_body, sampleFactory, aneforge, sentenceTransformers, setfit, spacy, span_marker, stanza, speechBrainMethod, speechbrain, terratorch, hasChatTemplate, autoModelClass, transformers, TRANSFORMERS_JS_TASK_ALIASES, transformersJS, PEFT_TASK_TYPE_TO_AUTO_CLASS, PEFT_SPEECH_TO_TEXT_BASE_MODEL, PEFT_SEAMLESS_M4T_BASE_MODEL, PEFT_TEXT_TASKS, PEFT_SPEECHT5_BASE_MODEL, declaresTask, peftSpeechAutoClass, peft, fasttext, stableBaselines3, nemoDomainResolver, mlAgents, sentis, sana, vibevoice, videoprism, vfimamba, lvface, voicecraft, voxcpm, vui, chattts, ultralytics, birefnet, nobg, supertonic, swarmformer, univa, mlx_unknown, mlxlm, mlxchat, mlxvlm, mlxim, mlx, model2vec, mobilint, pruna, pruna_diffusers, pruna_transformers, pruna_default, nemo, outetts, pxia, pythae, qwen3_tts, musicgen, magnet, audiogen, anemoi, audiocraft, whisperkit, threedtopia_xl, zonos, moshi;
+var init_model_libraries_snippets = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/model-libraries-snippets.js"() {
+    init_library_to_tasks();
+    init_inputs();
+    init_common();
+    TAG_CUSTOM_CODE = "custom_code";
+    escapeStringForJson = (str) => JSON.stringify(str).slice(1, -1);
+    isValidIdentifier = (str) => /^[A-Za-z_]\w*$/.test(str);
+    aadyaNeural = (model) => [
+      `# Install from https://github.com/manasdutta04/aadya (train extras: torch)
+from huggingface_hub import snapshot_download
+from aadya_neural.torch_forecaster import AadyaM1Forecaster
+
+weights = snapshot_download("${model.id}")
+model = AadyaM1Forecaster(weights)
+pmf = model.forecast([28, 30, 27], elapsed=0)`
+    ];
+    adapters = (model) => [
+      `from adapters import AutoAdapterModel
+
+model = AutoAdapterModel.from_pretrained("${escapeStringForJson(model.config?.adapter_transformers?.model_name ?? "<base-model-id>")}")
+model.load_adapter("${model.id}", set_active=True)`
+    ];
+    allennlpUnknown = (model) => [
+      `import allennlp_models
+from allennlp.predictors.predictor import Predictor
+
+predictor = Predictor.from_path("hf://${model.id}")`
+    ];
+    allennlpQuestionAnswering = (model) => [
+      `import allennlp_models
+from allennlp.predictors.predictor import Predictor
+
+predictor = Predictor.from_path("hf://${model.id}")
+predictor_input = {"passage": "My name is Wolfgang and I live in Berlin", "question": "Where do I live?"}
+predictions = predictor.predict_json(predictor_input)`
+    ];
+    allennlp = (model) => {
+      if (model.tags.includes("question-answering")) {
+        return allennlpQuestionAnswering(model);
+      }
+      return allennlpUnknown(model);
+    };
+    araclip = (model) => [
+      `from araclip import AraClip
+
+model = AraClip.from_pretrained("${model.id}")`
+    ];
+    asimov = (model) => [
+      `# Run the policy in a browser simulation of the Asimov 1 humanoid (no GPU needed)
+git clone https://github.com/menloresearch/humanoid-policy-viewer
+cd humanoid-policy-viewer
+npm install
+npm run hf ${model.id}`
+    ];
+    asteroid = (model) => [
+      `from asteroid.models import BaseModel
+
+model = BaseModel.from_pretrained("${model.id}")`
+    ];
+    audioseal = (model) => {
+      const watermarkSnippet = `# Watermark Generator
+from audioseal import AudioSeal
+
+model = AudioSeal.load_generator("${model.id}")
+# pass a tensor (tensor_wav) of shape (batch, channels, samples) and a sample rate
+wav, sr = tensor_wav, 16000
+
+watermark = model.get_watermark(wav, sr)
+watermarked_audio = wav + watermark`;
+      const detectorSnippet = `# Watermark Detector
+from audioseal import AudioSeal
+
+detector = AudioSeal.load_detector("${model.id}")
+
+result, message = detector.detect_watermark(watermarked_audio, sr)`;
+      return [watermarkSnippet, detectorSnippet];
+    };
+    ben2 = (model) => [
+      `import requests
+from PIL import Image
+from ben2 import AutoModel
+
+url = "https://huggingface.co/datasets/mishig/sample_images/resolve/main/teapot.jpg"
+image = Image.open(requests.get(url, stream=True).raw)
+
+model = AutoModel.from_pretrained("${model.id}")
+model.to("cuda").eval()
+foreground = model.inference(image)
+`
+    ];
+    bertopic = (model) => [
+      `from bertopic import BERTopic
+
+model = BERTopic.load("${model.id}")`
+    ];
+    bm25s = (model) => [
+      `from bm25s.hf import BM25HF
+
+retriever = BM25HF.load_from_hub("${model.id}")`
+    ];
+    chatterbox = () => [
+      `# pip install chatterbox-tts
+import torchaudio as ta
+from chatterbox.tts import ChatterboxTTS
+
+model = ChatterboxTTS.from_pretrained(device="cuda")
+
+text = "Ezreal and Jinx teamed up with Ahri, Yasuo, and Teemo to take down the enemy's Nexus in an epic late-game pentakill."
+wav = model.generate(text)
+ta.save("test-1.wav", wav, model.sr)
+
+# If you want to synthesize with a different voice, specify the audio prompt
+AUDIO_PROMPT_PATH="YOUR_FILE.wav"
+wav = model.generate(text, audio_prompt_path=AUDIO_PROMPT_PATH)
+ta.save("test-2.wav", wav, model.sr)`
+    ];
+    chronos_forecasting = (model) => {
+      const installSnippet = `pip install chronos-forecasting`;
+      const exampleSnippet = `import pandas as pd
+from chronos import BaseChronosPipeline
+
+pipeline = BaseChronosPipeline.from_pretrained("${model.id}", device_map="cuda")
+
+# Load historical data
+context_df = pd.read_csv("https://autogluon.s3.us-west-2.amazonaws.com/datasets/timeseries/misc/AirPassengers.csv")
+
+# Generate predictions
+pred_df = pipeline.predict_df(
+    context_df,
+    prediction_length=36,  # Number of steps to forecast
+    quantile_levels=[0.1, 0.5, 0.9],  # Quantiles for probabilistic forecast
+    id_column="item_id",  # Column identifying different time series
+    timestamp_column="Month",  # Column with datetime information
+    target="#Passengers",  # Column(s) with time series values to predict
+)`;
+      return [installSnippet, exampleSnippet];
+    };
+    collectorvision = (model) => [
+      `pip install git+https://github.com/HanClinto/CollectorVision huggingface_hub`,
+      `from huggingface_hub import hf_hub_download
+import collector_vision as cvg
+
+checkpoint = hf_hub_download(repo_id="${model.id}", filename="model.onnx")
+
+# Detector models, such as Cornelius:
+detector = cvg.NeuralCornerDetector(checkpoint)
+
+# Embedder models, such as Milo:
+embedder = cvg.NeuralEmbedder(checkpoint)`
+    ];
+    colipri = () => {
+      const installSnippet = `pip install colipri`;
+      const exampleSnippet = `from colipri import get_model
+from colipri import get_processor
+from colipri import load_sample_ct
+from colipri import ZeroShotImageClassificationPipeline
+
+model = get_model().cuda()
+processor = get_processor()
+pipeline = ZeroShotImageClassificationPipeline(model, processor)
+
+image = load_sample_ct()
+
+pipeline(image, ["No lung nodules", "Lung nodules"])
+`;
+      return [installSnippet, exampleSnippet];
+    };
+    sap_rpt_one_oss = () => {
+      const installSnippet = `pip install git+https://github.com/SAP-samples/sap-rpt-1-oss`;
+      const classificationSnippet = `# Run a classification task
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import train_test_split
+
+from sap_rpt_oss import SAP_RPT_OSS_Classifier
+
+# Load sample data
+X, y = load_breast_cancer(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.5, random_state=42)
+
+# Initialize a classifier, 8k context and 8-fold bagging gives best performance, reduce if running out of memory
+clf = SAP_RPT_OSS_Classifier(max_context_size=8192, bagging=8)
+
+clf.fit(X_train, y_train)
+
+# Predict probabilities
+prediction_probabilities = clf.predict_proba(X_test)
+# Predict labels
+predictions = clf.predict(X_test)
+print("Accuracy", accuracy_score(y_test, predictions))`;
+      const regressionsSnippet = `# Run a regression task
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import r2_score
+from sklearn.model_selection import train_test_split
+
+from sap_rpt_oss import SAP_RPT_OSS_Regressor
+
+# Load sample data
+df = fetch_openml(data_id=531, as_frame=True)
+X = df.data
+y = df.target.astype(float)
+
+# Train-test split
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.5, random_state=42)
+
+# Initialize the regressor, 8k context and 8-fold bagging gives best performance, reduce if running out of memory
+regressor = SAP_RPT_OSS_Regressor(max_context_size=8192, bagging=8)
+
+regressor.fit(X_train, y_train)
+
+# Predict on the test set
+predictions = regressor.predict(X_test)
+
+r2 = r2_score(y_test, predictions)
+print("R\xB2 Score:", r2)`;
+      return [installSnippet, classificationSnippet, regressionsSnippet];
+    };
+    cortiq = (model) => {
+      const setup = `# one Rust binary, no additional dependencies
+cargo install cortiq-cli   # or a prebuilt binary from github.com/infosave2007/cmf/releases
+hf download ${model.id} --include "*.cmf" --local-dir .
+ls *.cmf                   # some repos ship more than one quantization`;
+      if (model.pipeline_tag === "text-to-image") {
+        return [setup, `cortiq imagine FILE.cmf --prompt "a red fox in a snowy forest" --out fox.ppm`];
+      }
+      if (model.pipeline_tag === "text-to-video") {
+        return [setup, `cortiq animate FILE.cmf --prompt "a corgi in a chef hat flipping a pancake" --out clip.avi`];
+      }
+      if (model.pipeline_tag === "text-to-audio") {
+        return [
+          setup,
+          `cortiq music FILE.cmf --prompt "dream pop, warm analog synths, brushed drums" \\
+  --lyrics "[verse] the tide came in and took the map" --seconds 20 --out song.wav`
+        ];
+      }
+      return [
+        setup,
+        `cortiq run FILE.cmf --prompt "What is the capital of France?"`,
+        `cortiq serve FILE.cmf --port 8080   # OpenAI-compatible server`
+      ];
+    };
+    cxr_foundation = () => [
+      `# pip install git+https://github.com/Google-Health/cxr-foundation.git#subdirectory=python
+
+# Load image as grayscale (Stillwaterising, CC0, via Wikimedia Commons)
+import requests
+from PIL import Image
+from io import BytesIO
+image_url = "https://upload.wikimedia.org/wikipedia/commons/c/c8/Chest_Xray_PA_3-8-2010.png"
+img = Image.open(requests.get(image_url, headers={'User-Agent': 'Demo'}, stream=True).raw).convert('L')
+
+# Run inference
+from clientside.clients import make_hugging_face_client
+cxr_client = make_hugging_face_client('cxr_model')
+print(cxr_client.get_image_embeddings_from_images([img]))`
+    ];
+    depth_anything_v2 = (model) => {
+      let encoder;
+      let features;
+      let out_channels;
+      encoder = "<ENCODER>";
+      features = "<NUMBER_OF_FEATURES>";
+      out_channels = "<OUT_CHANNELS>";
+      if (model.id === "depth-anything/Depth-Anything-V2-Small") {
+        encoder = "vits";
+        features = "64";
+        out_channels = "[48, 96, 192, 384]";
+      } else if (model.id === "depth-anything/Depth-Anything-V2-Base") {
+        encoder = "vitb";
+        features = "128";
+        out_channels = "[96, 192, 384, 768]";
+      } else if (model.id === "depth-anything/Depth-Anything-V2-Large") {
+        encoder = "vitl";
+        features = "256";
+        out_channels = "[256, 512, 1024, 1024]";
+      }
+      return [
+        `
+# Install from https://github.com/DepthAnything/Depth-Anything-V2
+
+# Load the model and infer depth from an image
+import cv2
+import torch
+from huggingface_hub import hf_hub_download
+
+from depth_anything_v2.dpt import DepthAnythingV2
+
+# instantiate the model
+model = DepthAnythingV2(encoder="${encoder}", features=${features}, out_channels=${out_channels})
+
+# load the weights
+filepath = hf_hub_download(repo_id="${model.id}", filename="depth_anything_v2_${encoder}.pth", repo_type="model")
+state_dict = torch.load(filepath, map_location="cpu")
+model.load_state_dict(state_dict)
+model.eval()
+
+raw_img = cv2.imread("your/image/path")
+depth = model.infer_image(raw_img) # HxW raw depth map in numpy
+    `
+      ];
+    };
+    depth_pro = (model) => {
+      const installSnippet = `# Download checkpoint
+pip install huggingface_hub
+hf download ${model.id} --local-dir checkpoints`;
+      const inferenceSnippet = `import depth_pro
+
+# Load model and preprocessing transform
+model, transform = depth_pro.create_model_and_transforms()
+model.eval()
+
+# Load and preprocess an image.
+image, _, f_px = depth_pro.load_rgb("example.png")
+image = transform(image)
+
+# Run inference.
+prediction = model.infer(image, f_px=f_px)
+
+# Results: 1. Depth in meters
+depth = prediction["depth"]
+# Results: 2. Focal length in pixels
+focallength_px = prediction["focallength_px"]`;
+      return [installSnippet, inferenceSnippet];
+    };
+    derm_foundation = () => [
+      `from huggingface_hub import from_pretrained_keras
+import tensorflow as tf, requests
+
+# Load and format input
+IMAGE_URL = "https://storage.googleapis.com/dx-scin-public-data/dataset/images/3445096909671059178.png"
+input_tensor = tf.train.Example(
+    features=tf.train.Features(
+        feature={
+            "image/encoded": tf.train.Feature(
+                bytes_list=tf.train.BytesList(value=[requests.get(IMAGE_URL, stream=True).content])
+            )
+        }
+    )
+).SerializeToString()
+
+# Load model and run inference
+loaded_model = from_pretrained_keras("google/derm-foundation")
+infer = loaded_model.signatures["serving_default"]
+print(infer(inputs=tf.constant([input_tensor])))`
+    ];
+    dia = (model) => [
+      `import soundfile as sf
+from dia.model import Dia
+
+model = Dia.from_pretrained("${model.id}")
+text = "[S1] Dia is an open weights text to dialogue model. [S2] You get full control over scripts and voices. [S1] Wow. Amazing. (laughs) [S2] Try it now on Git hub or Hugging Face."
+output = model.generate(text)
+
+sf.write("simple.mp3", output, 44100)`
+    ];
+    dia2 = (model) => [
+      `from dia2 import Dia2, GenerationConfig, SamplingConfig
+
+dia = Dia2.from_repo("${model.id}", device="cuda", dtype="bfloat16")
+config = GenerationConfig(
+    cfg_scale=2.0,
+    audio=SamplingConfig(temperature=0.8, top_k=50),
+    use_cuda_graph=True,
+)
+result = dia.generate("[S1] Hello Dia2!", config=config, output_wav="hello.wav", verbose=True)
+`
+    ];
+    describe_anything = (model) => [
+      `# pip install git+https://github.com/NVlabs/describe-anything
+from huggingface_hub import snapshot_download
+from dam import DescribeAnythingModel
+
+snapshot_download("${model.id}", local_dir="checkpoints")
+
+dam = DescribeAnythingModel(
+	model_path="checkpoints",
+	conv_mode="v1",
+	prompt_mode="focal_prompt",
+)`
+    ];
+    diffusers_install = "pip install -U diffusers transformers accelerate";
+    diffusersDefaultPrompt = "Astronaut in a jungle, cold color palette, muted colors, detailed, 8k";
+    diffusersImg2ImgDefaultPrompt = "Turn this cat into a dog";
+    diffusersVideoDefaultPrompt = "A man with short gray hair plays a red electric guitar.";
+    diffusers_default = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${model.id}", dtype=torch.bfloat16, device_map="cuda")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersDefaultPrompt}"
+image = pipe(prompt).images[0]`
+    ];
+    diffusers_image_to_image = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+from diffusers.utils import load_image
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${model.id}", dtype=torch.bfloat16, device_map="cuda")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersImg2ImgDefaultPrompt}"
+input_image = load_image("https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/cat.png")
+
+image = pipe(image=input_image, prompt=prompt).images[0]`
+    ];
+    diffusers_image_to_video = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+from diffusers.utils import load_image, export_to_video
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${model.id}", dtype=torch.bfloat16, device_map="cuda")
+pipe.to("cuda")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersVideoDefaultPrompt}"
+image = load_image(
+    "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/guitar-man.png"
+)
+
+output = pipe(image=image, prompt=prompt).frames[0]
+export_to_video(output, "output.mp4")`
+    ];
+    diffusers_controlnet = (model) => [
+      `from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
+
+controlnet = ControlNetModel.from_pretrained("${model.id}")
+pipe = StableDiffusionControlNetPipeline.from_pretrained(
+	"${get_base_diffusers_model(model)}", controlnet=controlnet
+)`
+    ];
+    diffusers_lora = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${get_base_diffusers_model(model)}", dtype=torch.bfloat16, device_map="cuda")
+pipe.load_lora_weights("${model.id}")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersDefaultPrompt}"
+image = pipe(prompt).images[0]`
+    ];
+    diffusers_lora_image_to_image = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+from diffusers.utils import load_image
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${get_base_diffusers_model(model)}", dtype=torch.bfloat16, device_map="cuda")
+pipe.load_lora_weights("${model.id}")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersImg2ImgDefaultPrompt}"
+input_image = load_image("https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/cat.png")
+
+image = pipe(image=input_image, prompt=prompt).images[0]`
+    ];
+    diffusers_lora_text_to_video = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+from diffusers.utils import export_to_video
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${get_base_diffusers_model(model)}", dtype=torch.bfloat16, device_map="cuda")
+pipe.load_lora_weights("${model.id}")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersVideoDefaultPrompt}"
+
+output = pipe(prompt=prompt).frames[0]
+export_to_video(output, "output.mp4")`
+    ];
+    diffusers_lora_image_to_video = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+from diffusers.utils import load_image, export_to_video
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${get_base_diffusers_model(model)}", dtype=torch.bfloat16, device_map="cuda")
+pipe.load_lora_weights("${model.id}")
+
+prompt = "${get_prompt_from_diffusers_model(model) ?? diffusersVideoDefaultPrompt}"
+input_image = load_image("https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/guitar-man.png")
+
+output = pipe(image=input_image, prompt=prompt).frames[0]
+export_to_video(output, "output.mp4")`
+    ];
+    diffusers_textual_inversion = (model) => [
+      `import torch
+from diffusers import DiffusionPipeline
+
+# switch to "mps" for apple devices
+pipe = DiffusionPipeline.from_pretrained("${get_base_diffusers_model(model)}", dtype=torch.bfloat16, device_map="cuda")
+pipe.load_textual_inversion("${model.id}")`
+    ];
+    diffusers_flux_fill = (model) => [
+      `import torch
+from diffusers import FluxFillPipeline
+from diffusers.utils import load_image
+
+image = load_image("https://huggingface.co/datasets/diffusers/diffusers-images-docs/resolve/main/cup.png")
+mask = load_image("https://huggingface.co/datasets/diffusers/diffusers-images-docs/resolve/main/cup_mask.png")
+
+# switch to "mps" for apple devices
+pipe = FluxFillPipeline.from_pretrained("${model.id}", dtype=torch.bfloat16, device_map="cuda")
+image = pipe(
+    prompt="a white paper cup",
+    image=image,
+    mask_image=mask,
+    height=1632,
+    width=1232,
+    guidance_scale=30,
+    num_inference_steps=50,
+    max_sequence_length=512,
+    generator=torch.Generator("cpu").manual_seed(0)
+).images[0]
+image.save(f"flux-fill-dev.png")`
+    ];
+    diffusers_inpainting = (model) => [
+      `import torch
+from diffusers import AutoPipelineForInpainting
+from diffusers.utils import load_image
+
+# switch to "mps" for apple devices
+pipe = AutoPipelineForInpainting.from_pretrained("${model.id}", dtype=torch.float16, device_map="cuda")
+
+img_url = "https://raw.githubusercontent.com/CompVis/latent-diffusion/main/data/inpainting_examples/overture-creations-5sI6fQgYIuo.png"
+mask_url = "https://raw.githubusercontent.com/CompVis/latent-diffusion/main/data/inpainting_examples/overture-creations-5sI6fQgYIuo_mask.png"
+
+image = load_image(img_url).resize((1024, 1024))
+mask_image = load_image(mask_url).resize((1024, 1024))
+
+prompt = "a tiger sitting on a park bench"
+generator = torch.Generator(device="cuda").manual_seed(0)
+
+image = pipe(
+  prompt=prompt,
+  image=image,
+  mask_image=mask_image,
+  guidance_scale=8.0,
+  num_inference_steps=20,  # steps between 15 and 30 work well for us
+  strength=0.99,  # make sure to use \`strength\` below 1.0
+  generator=generator,
+).images[0]`
+    ];
+    diffusers = (model) => {
+      const hasPipelineClass = (className) => model.tags.includes(`diffusers:${className}`) || model.tags.includes(className) || model.config?.diffusers?._class_name === className;
+      let codeSnippets;
+      if (hasPipelineClass("StableDiffusionInpaintPipeline") || hasPipelineClass("StableDiffusionXLInpaintPipeline")) {
+        codeSnippets = diffusers_inpainting(model);
+      } else if (model.tags.includes("controlnet")) {
+        codeSnippets = diffusers_controlnet(model);
+      } else if (model.tags.includes("lora")) {
+        if (model.pipeline_tag === "image-to-image") {
+          codeSnippets = diffusers_lora_image_to_image(model);
+        } else if (model.pipeline_tag === "image-to-video") {
+          codeSnippets = diffusers_lora_image_to_video(model);
+        } else if (model.pipeline_tag === "text-to-video") {
+          codeSnippets = diffusers_lora_text_to_video(model);
+        } else {
+          codeSnippets = diffusers_lora(model);
+        }
+      } else if (model.tags.includes("textual_inversion")) {
+        codeSnippets = diffusers_textual_inversion(model);
+      } else if (hasPipelineClass("FluxFillPipeline")) {
+        codeSnippets = diffusers_flux_fill(model);
+      } else if (model.pipeline_tag === "image-to-video") {
+        codeSnippets = diffusers_image_to_video(model);
+      } else if (model.pipeline_tag === "image-to-image") {
+        codeSnippets = diffusers_image_to_image(model);
+      } else {
+        codeSnippets = diffusers_default(model);
+      }
+      return [diffusers_install, ...codeSnippets];
+    };
+    diffusionkit = (model) => {
+      const sd3Snippet = `# Pipeline for Stable Diffusion 3
+from diffusionkit.mlx import DiffusionPipeline
+
+pipeline = DiffusionPipeline(
+	shift=3.0,
+	use_t5=False,
+	model_version="${model.id}",
+	low_memory_mode=True,
+	a16=True,
+	w16=True,
+)`;
+      const fluxSnippet = `# Pipeline for Flux
+from diffusionkit.mlx import FluxPipeline
+
+pipeline = FluxPipeline(
+  shift=1.0,
+  model_version="${model.id}",
+  low_memory_mode=True,
+  a16=True,
+  w16=True,
+)`;
+      const generateSnippet = `# Image Generation
+HEIGHT = 512
+WIDTH = 512
+NUM_STEPS = ${model.tags.includes("flux") ? 4 : 50}
+CFG_WEIGHT = ${model.tags.includes("flux") ? 0 : 5}
+
+image, _ = pipeline.generate_image(
+  "a photo of a cat",
+  cfg_weight=CFG_WEIGHT,
+  num_steps=NUM_STEPS,
+  latent_size=(HEIGHT // 8, WIDTH // 8),
+)`;
+      const pipelineSnippet = model.tags.includes("flux") ? fluxSnippet : sd3Snippet;
+      return [pipelineSnippet, generateSnippet];
+    };
+    cartesia_pytorch = (model) => [
+      `# The cartesia-pytorch package on PyPI ships no code: clone the repo and put its cartesia-pytorch folder on PYTHONPATH
+# (it needs an Ampere or newer CUDA GPU, torch 2.4, mamba-ssm 2.2.2 and flash-attn 2.6.3)
+# git clone https://github.com/cartesia-ai/edge && export PYTHONPATH="$PWD/edge/cartesia-pytorch:$PYTHONPATH"
+from cartesia_pytorch.Rene import ReneLMHeadModel
+from transformers import AutoTokenizer
+
+model = ReneLMHeadModel.from_pretrained("${model.id}").half().cuda()
+tokenizer = AutoTokenizer.from_pretrained("allenai/OLMo-1B-hf")
+
+in_message = ["Rene Descartes was"]
+inputs = tokenizer(in_message, return_tensors="pt")
+
+outputs = model.generate(inputs.input_ids.cuda(), max_length=50, top_k=100, top_p=0.99)
+out_message = tokenizer.batch_decode(outputs, skip_special_tokens=True)[0]
+
+print(out_message)`
+    ];
+    cartesia_mlx = (model) => [
+      `import mlx.core as mx
+import cartesia_mlx as cmx
+
+model = cmx.from_pretrained("${model.id}")
+model.set_dtype(mx.float32)
+
+prompt = "Rene Descartes was"
+
+for text in model.generate(
+    prompt,
+    max_tokens=500,
+    eval_every_n=5,
+    verbose=True,
+    top_p=0.99,
+    temperature=0.85,
+):
+    print(text, end="", flush=True)
+`
+    ];
+    edsnlp = (model) => {
+      const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");
+      return [
+        `# Load it from the Hub directly
+import edsnlp
+nlp = edsnlp.load("${model.id}")
+`,
+        `# Or install it as a package
+!pip install git+https://huggingface.co/${model.id}
+
+# and import it as a module
+import ${packageName}
+
+nlp = ${packageName}.load()  # or edsnlp.load("${packageName}")
+`
+      ];
+    };
+    espnetTTS = (model) => [
+      `from espnet2.bin.tts_inference import Text2Speech
+
+model = Text2Speech.from_pretrained("${model.id}")
+
+speech, *_ = model("text to generate speech from")`
+    ];
+    espnetASR = (model) => [
+      `import soundfile
+from espnet2.bin.asr_inference import Speech2Text
+
+model = Speech2Text.from_pretrained(
+  "${model.id}"
+)
+
+speech, rate = soundfile.read("speech.wav")
+text, *_ = model(speech)[0]`
+    ];
+    espnetUnknown = () => [`unknown model type (must be text-to-speech or automatic-speech-recognition)`];
+    espnet = (model) => {
+      if (model.tags.includes("text-to-speech")) {
+        return espnetTTS(model);
+      } else if (model.tags.includes("automatic-speech-recognition")) {
+        return espnetASR(model);
+      }
+      return espnetUnknown();
+    };
+    fairseq = (model) => [
+      `from fairseq.checkpoint_utils import load_model_ensemble_and_task_from_hf_hub
+
+models, cfg, task = load_model_ensemble_and_task_from_hf_hub(
+    "${model.id}"
+)`
+    ];
+    flair = (model) => [
+      `from flair.data import Sentence
+from flair.models import SequenceTagger
+
+tagger = SequenceTagger.load("${model.id}")
+
+sentence = Sentence("George Washington went to Washington.")
+tagger.predict(sentence)
+print(sentence)`
+    ];
+    flexray = (model) => [
+      `pip install flexray`,
+      `from fxr.inference import FleXraySegmenter
+
+segmenter = FleXraySegmenter.from_pretrained("${model.id}")
+prediction = segmenter.predict("image.png", threshold=0.5)
+masks = prediction.masks`
+    ];
+    flextab = () => {
+      const installSnippet = `pip install git+https://github.com/SAP-samples/flextab`;
+      const classificationSnippet = `# Run a classification task
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import train_test_split
+
+from flextab import FlexTabClassifier
+
+# Load sample data
+X, y = load_breast_cancer(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.5, random_state=42)
+
+# Initialize a classifier, 8k context and 8-fold bagging gives best performance, reduce if running out of memory
+clf = FlexTabClassifier(max_context_size=8192, bagging=8)
+
+clf.fit(X_train, y_train)
+
+# Predict probabilities
+prediction_probabilities = clf.predict_proba(X_test)
+# Predict labels
+predictions = clf.predict(X_test)
+print("Accuracy", accuracy_score(y_test, predictions))`;
+      const regressionsSnippet = `# Run a regression task
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import r2_score
+from sklearn.model_selection import train_test_split
+
+from flextab import FlexTabRegressor
+
+# Load sample data
+df = fetch_openml(data_id=531, as_frame=True)
+X = df.data
+y = df.target.astype(float)
+
+# Train-test split
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.5, random_state=42)
+
+# Initialize the regressor, 8k context and 8-fold bagging gives best performance, reduce if running out of memory
+regressor = FlexTabRegressor(max_context_size=8192, bagging=8)
+
+regressor.fit(X_train, y_train)
+
+# Predict on the test set
+predictions = regressor.predict(X_test)
+
+r2 = r2_score(y_test, predictions)
+print("R\xB2 Score:", r2)`;
+      const matchingSnippet = `# Run a matching task
+from sklearn.metrics import accuracy_score, roc_auc_score
+
+from flextab import FlexTabMatcher
+from flextab.utils.test_utils import load_febrl4
+
+left_train, left_test, right_train, right_test, y_train, y_test = load_febrl4()
+
+matcher = FlexTabMatcher(max_context_size=8192, bagging=1)
+matcher.fit(left_train, right_train, y_train)
+predictions = matcher.predict(left_test, right_test)
+print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
+# Probabilities (e.g. for thresholding or AUROC):
+# probas = matcher.predict_proba_matching(left_test, right_test)
+# print(f'AUROC {roc_auc_score(y_test, probas[:, 1]):.2%}')`;
+      return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
+    };
+    gaussianformer = (model) => [
+      `# pip install "gaussianformer @ git+https://github.com/SVLwoof/gaussianformer"
+from gaussianformer import GaussianFormerRenderingPipeline, load_ply
+
+pipeline = GaussianFormerRenderingPipeline.from_pretrained("${model.id}").to("cuda")
+gaussians = load_ply("object.ply")  # 3D Gaussian Splatting PLY -> [N, 14]`
+    ];
+    gliner = (model) => [
+      `from gliner import GLiNER
+
+model = GLiNER.from_pretrained("${model.id}")
+
+text = "Cristiano Ronaldo dos Santos Aveiro was born on 5 February 1985 in Funchal, Madeira, Portugal."
+labels = ["person", "date", "location"]
+
+entities = model.predict_entities(text, labels)
+for entity in entities:
+    print(entity["text"], "=>", entity["label"])`
+    ];
+    gliner2 = (model) => [
+      `from gliner2 import AutoExtractor
+
+extractor = AutoExtractor.from_pretrained("${model.id}")
+
+# Extract entities
+text = "Apple CEO Tim Cook announced iPhone 15 in Cupertino yesterday."
+result = extractor.extract_entities(text, ["company", "person", "product", "location"])
+
+print(result)`
+    ];
+    indextts = (model) => [
+      `# Download model
+from huggingface_hub import snapshot_download
+
+snapshot_download("${model.id}", local_dir="checkpoints")
+
+from indextts.infer import IndexTTS
+
+# Ensure config.yaml is present in the checkpoints directory
+tts = IndexTTS(model_dir="checkpoints", cfg_path="checkpoints/config.yaml")
+
+voice = "path/to/your/reference_voice.wav"  # Path to the voice reference audio file
+text = "Hello, how are you?"
+output_path = "output_index.wav"
+
+tts.infer(voice, text, output_path)`
+    ];
+    htrflow = (model) => [
+      `# CLI usage
+# see docs: https://ai-riksarkivet.github.io/htrflow/latest/getting_started/quick_start.html
+htrflow pipeline <path/to/pipeline.yaml> <path/to/image>`,
+      `# Python usage
+from htrflow.pipeline.pipeline import Pipeline
+from htrflow.pipeline.steps import Task
+from htrflow.models.framework.model import ModelClass
+
+pipeline = Pipeline(
+    [
+        Task(
+            ModelClass, {"model": "${model.id}"}, {}
+        ),
+    ])`
+    ];
+    jev_style = (model) => {
+      let setup = `pip install "jev-style[torch]"`;
+      if (model.tags.includes("mlx")) {
+        setup = `# Apple silicon
+pip install "jev-style[mlx]"`;
+      } else if (model.tags.includes("gguf")) {
+        setup = `pip install jev-style
+# GGUF builds score through llama.cpp: build the jev-score binary once
+hf download ${model.id} build_jev_score.sh jev_score.cpp --local-dir jev-score
+export JEV_SCORE_BIN=$(sh jev-score/build_jev_score.sh /path/to/llama.cpp | tail -n 1)`;
+      }
+      return [
+        setup,
+        `from jev_style import JevStyle, noul, choice
+
+js = JevStyle.from_pretrained("${model.id}")
+out = js.decide("I was charged twice for one order.", {
+    "billing": noul("This message is about billing."),
+    "team": choice("Which team should handle it?", ["billing", "shipping", "tech"]),
+})
+print(out["answers"]["team"]["choice"])`
+      ];
+    };
+    keras = (model) => [
+      `# !pip install -U keras tensorflow huggingface_hub
+# Keras needs TensorFlow installed to read "hf://" paths, so the tensorflow backend is selected here;
+# "jax" and "torch" also work for computation once TensorFlow is installed.
+import os
+os.environ["KERAS_BACKEND"] = "tensorflow"
+
+import keras
+
+model = keras.saving.load_model("hf://${model.id}")
+`
+    ];
+    zeromodels = (model) => [
+      `# pip install -U zeromodels
+# ZeroModels is pure Keras 3, so pick a backend: "jax", "torch" or "tensorflow".
+import os
+os.environ["KERAS_BACKEND"] = "jax"
+
+from zeromodels import AutoZModel
+
+# AutoZModel reads the repo's model_type and loads the matching class.
+# For a task head use the matching loader, e.g. AutoZMImageClassify / AutoZMDetect /
+# AutoZMSemanticSegment / AutoZMTextGenerate (see zeromodels.auto).
+model = AutoZModel.from_weights("${model.id}")
+`
+    ];
+    _keras_hub_causal_lm = (modelId) => `
+import keras_hub
+
+# Load CausalLM model (optional: use half precision for inference)
+causal_lm = keras_hub.models.CausalLM.from_preset("hf://${modelId}", dtype="bfloat16")
+causal_lm.compile(sampler="greedy")  # (optional) specify a sampler
+
+# Generate text
+causal_lm.generate("Keras: deep learning for", max_length=64)
+`;
+    _keras_hub_text_to_image = (modelId) => `
+import keras_hub
+
+# Load TextToImage model (optional: use half precision for inference)
+text_to_image = keras_hub.models.TextToImage.from_preset("hf://${modelId}", dtype="bfloat16")
+
+# Generate images with a TextToImage model.
+text_to_image.generate("Astronaut in a jungle")
+`;
+    _keras_hub_text_classifier = (modelId) => `
+import keras_hub
+
+# Load TextClassifier model
+text_classifier = keras_hub.models.TextClassifier.from_preset(
+    "hf://${modelId}",
+    num_classes=2,
+)
+# Fine-tune
+text_classifier.fit(x=["Thilling adventure!", "Total snoozefest."], y=[1, 0])
+# Classify text
+text_classifier.predict(["Not my cup of tea."])
+`;
+    _keras_hub_image_classifier = (modelId) => `
+import keras_hub
+import keras
+
+# Load ImageClassifier model
+image_classifier = keras_hub.models.ImageClassifier.from_preset(
+    "hf://${modelId}",
+    num_classes=2,
+)
+# Fine-tune
+image_classifier.fit(
+    x=keras.random.randint((32, 64, 64, 3), 0, 256),
+    y=keras.random.randint((32, 1), 0, 2),
+)
+# Classify image
+image_classifier.predict(keras.random.randint((1, 64, 64, 3), 0, 256))
+`;
+    _keras_hub_tasks_with_example = {
+      CausalLM: _keras_hub_causal_lm,
+      TextToImage: _keras_hub_text_to_image,
+      TextClassifier: _keras_hub_text_classifier,
+      ImageClassifier: _keras_hub_image_classifier
+    };
+    _keras_hub_task_without_example = (task, modelId) => `
+import keras_hub
+
+# Create a ${task} model
+task = keras_hub.models.${task}.from_preset("hf://${modelId}")
+`;
+    _keras_hub_generic_backbone = (modelId) => `
+import keras_hub
+
+# Create a Backbone model unspecialized for any task
+backbone = keras_hub.models.Backbone.from_preset("hf://${modelId}")
+`;
+    keras_hub = (model) => {
+      const modelId = model.id;
+      const tasks = (model.config?.keras_hub?.tasks ?? []).filter(isValidIdentifier);
+      const snippets = [];
+      for (const [task, snippet] of Object.entries(_keras_hub_tasks_with_example)) {
+        if (tasks.includes(task)) {
+          snippets.push(snippet(modelId));
+        }
+      }
+      for (const task of tasks) {
+        if (!Object.keys(_keras_hub_tasks_with_example).includes(task)) {
+          snippets.push(_keras_hub_task_without_example(task, modelId));
+        }
+      }
+      snippets.push(_keras_hub_generic_backbone(modelId));
+      return snippets;
+    };
+    kernels = (model) => [
+      `# !pip install kernels
+
+from kernels import get_kernel
+
+# a version (or an explicit revision) is required; see the "Files and versions" tab for the available ones
+kernel = get_kernel("${model.id}", version=1)`
+    ];
+    kimi_audio = (model) => [
+      `# Example usage for KimiAudio
+# pip install git+https://github.com/MoonshotAI/Kimi-Audio.git "transformers<5"
+
+import soundfile as sf
+from kimia_infer.api.kimia import KimiAudio
+
+model = KimiAudio(model_path="${model.id}", load_detokenizer=True)
+
+sampling_params = {
+    "audio_temperature": 0.8,
+    "audio_top_k": 10,
+    "text_temperature": 0.0,
+    "text_top_k": 5,
+}
+
+# For ASR
+asr_audio = "asr_example.wav"
+messages_asr = [
+    {"role": "user", "message_type": "text", "content": "Please transcribe the following audio:"},
+    {"role": "user", "message_type": "audio", "content": asr_audio}
+]
+_, text = model.generate(messages_asr, **sampling_params, output_type="text")
+print(text)
+
+# For Q&A
+qa_audio = "qa_example.wav"
+messages_conv = [{"role": "user", "message_type": "audio", "content": qa_audio}]
+wav, text = model.generate(messages_conv, **sampling_params, output_type="both")
+sf.write("output_audio.wav", wav.cpu().view(-1).numpy(), 24000)
+print(text)
+`
+    ];
+    kittentts = (model) => [
+      `from kittentts import KittenTTS
+m = KittenTTS("${model.id}")
+
+audio = m.generate("This high quality TTS model works without a GPU")
+
+# Save the audio
+import soundfile as sf
+sf.write('output.wav', audio, 24000)`
+    ];
+    _LTX_I2V_HINT = `# For image-to-video, add: --image path/to/image.jpg 0 0.8`;
+    _LTX_GEMMA3_ROOT = "models/gemma-3-12b";
+    _LTX_DEFAULT_PROMPT = "A beautiful sunset over the ocean";
+    _LTX_DETAILING_LORA_REPO = "Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler";
+    _LTX_DETAILING_LORA_FILE = "ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors";
+    ltx = (model) => {
+      const localDir = `models/${nameWithoutNamespace(model.id)}`;
+      const tags = model.tags ?? [];
+      return _isLtx25Model(model) ? _ltx25Snippets(model, localDir, tags) : _ltx23Snippets(model, localDir, tags);
+    };
+    lightning_ir = (model) => {
+      if (model.tags.includes("bi-encoder")) {
+        return [
+          `#install from https://github.com/webis-de/lightning-ir
+
+from lightning_ir import BiEncoderModule
+model = BiEncoderModule("${model.id}")
+
+model.score("query", ["doc1", "doc2", "doc3"])`
+        ];
+      } else if (model.tags.includes("cross-encoder")) {
+        return [
+          `#install from https://github.com/webis-de/lightning-ir
+
+from lightning_ir import CrossEncoderModule
+model = CrossEncoderModule("${model.id}")
+
+model.score("query", ["doc1", "doc2", "doc3"])`
+        ];
+      }
+      return [
+        `#install from https://github.com/webis-de/lightning-ir
+
+from lightning_ir import BiEncoderModule, CrossEncoderModule
+
+# depending on the model type, use either BiEncoderModule or CrossEncoderModule
+model = BiEncoderModule("${model.id}")
+# model = CrossEncoderModule("${model.id}")
+
+model.score("query", ["doc1", "doc2", "doc3"])`
+      ];
+    };
+    llama_cpp_python = (model) => {
+      const snippets = [
+        `# !pip install llama-cpp-python
+
+from llama_cpp import Llama
+
+llm = Llama.from_pretrained(
+	repo_id="${model.id}",
+	filename="{{GGUF_FILE}}",
+)
+`
+      ];
+      if (model.tags.includes("conversational")) {
+        const messages = getModelInputSnippet(model);
+        snippets.push(`llm.create_chat_completion(
+	messages = ${stringifyMessages(messages, { attributeKeyQuotes: true, indent: "	" })}
+)`);
+      } else {
+        snippets.push(`output = llm(
+	"Once upon a time,",
+	max_tokens=512,
+	echo=True
+)
+print(output)`);
+      }
+      return snippets;
+    };
+    lerobot = (model) => {
+      if (model.tags.includes("smolvla")) {
+        const smolvlaSnippets = [
+          // Installation snippet
+          `# See https://github.com/huggingface/lerobot?tab=readme-ov-file#installation for more details
+git clone https://github.com/huggingface/lerobot.git
+cd lerobot
+pip install -e .[smolvla]`,
+          // Finetune snippet
+          `# Launch finetuning on your dataset
+python lerobot/scripts/train.py \\
+--policy.path=${model.id} \\
+--dataset.repo_id=lerobot/svla_so101_pickplace \\
+--batch_size=64 \\
+--steps=20000 \\
+--output_dir=outputs/train/my_smolvla \\
+--job_name=my_smolvla_training \\
+--policy.device=cuda \\
+--wandb.enable=true`
+        ];
+        if (model.id !== "lerobot/smolvla_base") {
+          smolvlaSnippets.push(`# Run the policy using the record function
+python -m lerobot.record \\
+  --robot.type=so101_follower \\
+  --robot.port=/dev/ttyACM0 \\ # <- Use your port
+  --robot.id=my_blue_follower_arm \\ # <- Use your robot id
+  --robot.cameras="{ front: {type: opencv, index_or_path: 8, width: 640, height: 480, fps: 30}}" \\ # <- Use your cameras
+  --dataset.single_task="Grasp a lego block and put it in the bin." \\ # <- Use the same task description you used in your dataset recording
+  --dataset.repo_id=HF_USER/dataset_name \\  # <- This will be the dataset name on HF Hub
+  --dataset.episode_time_s=50 \\
+  --dataset.num_episodes=10 \\
+  --policy.path=${model.id}`);
+        }
+        return smolvlaSnippets;
+      }
+      return [];
+    };
+    litert_lm = (model) => [
+      `# LiteRT-LM runs on various platforms (Android, iOS, Windows, Linux, macOS, IoT, Web/WASM)
+# and supports many APIs (C++, Python, Kotlin, Swift, JavaScript, Flutter).
+# For platform-specific integration guides, please refer to the official developer website:
+# https://ai.google.dev/edge/litert-lm
+
+# To try LiteRT-LM, the easiest way is to use our CLI tool.
+# 1. Install the LiteRT-LM CLI tool:
+pip install -U litert-lm
+
+# 2. Download and run this model locally:
+# See: https://ai.google.dev/edge/litert-lm/cli
+# A single .litertlm file in the repo is picked automatically; otherwise the CLI asks which one to run
+# (or pass its name right after the repo id).
+litert-lm run \\
+  --from-huggingface-repo=${model.id} \\
+  --prompt="Write me a poem"`
+    ];
+    tf_keras = (model) => [
+      `# Note: 'keras<3.x' or 'tf_keras' must be installed (legacy), and from_pretrained_keras was removed in huggingface_hub 1.0.
+# See https://github.com/keras-team/tf-keras for more details.
+# !pip install "huggingface_hub<1.0" tf_keras
+from huggingface_hub import from_pretrained_keras
+
+model = from_pretrained_keras("${model.id}")
+`
+    ];
+    mamba_ssm = (model) => [
+      `from mamba_ssm import MambaLMHeadModel
+
+model = MambaLMHeadModel.from_pretrained("${model.id}")`
+    ];
+    mars5_tts = (model) => [
+      `# Install from https://github.com/Camb-ai/MARS5-TTS
+
+from inference import Mars5TTS
+mars5 = Mars5TTS.from_pretrained("${model.id}")`
+    ];
+    matanyone = (model) => [
+      `# Install from https://github.com/pq-yang/MatAnyone.git
+
+from matanyone.model.matanyone import MatAnyone
+model = MatAnyone.from_pretrained("${model.id}")`,
+      `
+from matanyone import InferenceCore
+processor = InferenceCore("${model.id}")`
+    ];
+    memra = (model) => [
+      `# memra serves NVIDIA Blackwell workstation and consumer cards (sm_120a), with a
+# compile-gated Hopper lane. Prebuilt binaries need Linux x86_64 and driver 580+,
+# and no CUDA toolkit.
+curl -fsSL https://raw.githubusercontent.com/avifenesh/memra/main/tools/install.sh | sh`,
+      `# One chat-templated generation. In a repo with several GGUF files, append
+# :<substring> to choose one, for example hf:${model.id}:Q4_K_M
+MEMRA_CHAT=1 run-gen hf:${model.id} --prompt "Explain KV caches in one sentence."`,
+      `# Or an OpenAI-compatible server on 127.0.0.1:8080.
+MEMRA_MODELS="model=hf:${model.id}" memra-server`
+    ];
+    mesh_anything = () => [
+      `# Install from https://github.com/buaacyw/MeshAnything.git
+
+from MeshAnything.models.meshanything import MeshAnything
+
+# refer to https://github.com/buaacyw/MeshAnything/blob/main/main.py#L91 on how to define args
+# and https://github.com/buaacyw/MeshAnything/blob/main/app.py regarding usage
+model = MeshAnything(args)`
+    ];
+    microduck = (model) => {
+      const slots = ["walk", "stand", "sitstand", "ground_pick", "kick_left", "kick_right", "roulade"];
+      const matchingSlots = slots.filter((slot2) => model.tags.includes(`microduck-slot:${slot2}`));
+      const slot = matchingSlots.length === 1 ? matchingSlots[0] : "SLOT";
+      const prefix = matchingSlots.length === 1 ? "" : `# Replace SLOT with the slot specified in the model card (${slots.join(", ")}).
+`;
+      return [`${prefix}sudo robotctl policy load ${slot} ${model.id}`];
+    };
+    multimolecule = (model) => {
+      const widgetExample = model.widgetData?.[0];
+      const exampleText = escapeStringForJson(widgetExample?.text ?? "");
+      const maskToken = model.mask_token ?? "<mask>";
+      const sequence = exampleText?.replace(maskToken, "A");
+      const snippets = [`pip install multimolecule`];
+      if (sequence) {
+        snippets.push(`from multimolecule import AutoModel, AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("${model.id}")
+model = AutoModel.from_pretrained("${model.id}")
+
+inputs = tokenizer("${sequence}", return_tensors="pt")
+outputs = model(**inputs)
+embeddings = outputs.last_hidden_state`);
+      } else {
+        snippets.push(`from multimolecule import AutoModel, AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("${model.id}")
+model = AutoModel.from_pretrained("${model.id}")`);
+      }
+      if (model.tags.includes("rna-secondary-structure") && exampleText) {
+        snippets.push(`import multimolecule
+from transformers import pipeline
+
+predictor = pipeline("rna-secondary-structure", model="${model.id}")
+output = predictor("${exampleText}")
+print(output["secondary_structure"])`);
+      } else if (model.pipeline_tag === "fill-mask" && exampleText) {
+        snippets.push(`import multimolecule
+from transformers import pipeline
+
+predictor = pipeline("fill-mask", model="${model.id}")
+output = predictor("${exampleText}")`);
+      }
+      return snippets;
+    };
+    open_clip = (model) => [
+      `import open_clip
+
+model, preprocess_train, preprocess_val = open_clip.create_model_and_transforms('hf-hub:${model.id}')
+tokenizer = open_clip.get_tokenizer('hf-hub:${model.id}')`
+    ];
+    openasr = (model) => {
+      const modelId = model.id.split("/").pop() ?? model.id;
+      return [
+        `# Install the openasr CLI: https://github.com/QuintinShaw/openasr/releases
+openasr pull ${modelId}
+openasr transcribe audio.wav --model ${modelId}`
+      ];
+    };
+    opendde = () => [
+      `# pip install 'opendde[gpu]'
+# Checkpoints are fetched from the Hub into $OPENDDE_ROOT_DIR (default ~/.cache/opendde)
+opendde doctor
+opendde pred -i examples/input.json -o ./output -n opendde_v1`
+    ];
+    paddlenlp = (model) => {
+      const architecture = model.config?.architectures?.[0];
+      if (architecture && isValidIdentifier(architecture)) {
+        return [
+          [
+            `from paddlenlp.transformers import AutoTokenizer, ${architecture}`,
+            "",
+            `tokenizer = AutoTokenizer.from_pretrained("${model.id}", from_hf_hub=True)`,
+            `model = ${architecture}.from_pretrained("${model.id}", from_hf_hub=True)`
+          ].join("\n")
+        ];
+      } else {
+        return [
+          [
+            `# \u26A0\uFE0F Type of model unknown`,
+            `from paddlenlp.transformers import AutoTokenizer, AutoModel`,
+            "",
+            `tokenizer = AutoTokenizer.from_pretrained("${model.id}", from_hf_hub=True)`,
+            `model = AutoModel.from_pretrained("${model.id}", from_hf_hub=True)`
+          ].join("\n")
+        ];
+      }
+    };
+    paddleocr = (model) => {
+      const mapping = {
+        textline_detection: { className: "TextDetection" },
+        textline_recognition: { className: "TextRecognition" },
+        seal_text_detection: { className: "SealTextDetection" },
+        doc_img_unwarping: { className: "TextImageUnwarping" },
+        doc_img_orientation_classification: { className: "DocImgOrientationClassification" },
+        textline_orientation_classification: { className: "TextLineOrientationClassification" },
+        chart_parsing: { className: "ChartParsing" },
+        formula_recognition: { className: "FormulaRecognition" },
+        layout_detection: { className: "LayoutDetection" },
+        table_cells_detection: { className: "TableCellsDetection" },
+        wired_table_classification: { className: "TableClassification" },
+        table_structure_recognition: { className: "TableStructureRecognition" }
+      };
+      if (model.tags.includes("doc_vlm")) {
+        return [
+          `# 1. See https://www.paddlepaddle.org.cn/en/install to install paddlepaddle
+# 2. pip install paddleocr
+
+from paddleocr import DocVLM
+model = DocVLM(model_name="${nameWithoutNamespace(model.id)}")
+output = model.predict(
+    input={"image": "path/to/image.png", "query": "Parsing this image and output the content in Markdown format."},
+    batch_size=1
+)
+for res in output:
+    res.print()
+    res.save_to_json(save_path="./output/res.json")`
+        ];
+      }
+      if (model.tags.includes("document-parse")) {
+        const rawVersion = model.id.replace("PaddlePaddle/PaddleOCR-VL-", "v");
+        const version3 = rawVersion === "PaddlePaddle/PaddleOCR-VL" ? "v1" : rawVersion;
+        return [
+          `# See https://www.paddleocr.ai/latest/version3.x/pipeline_usage/PaddleOCR-VL.html to installation
+
+from paddleocr import PaddleOCRVL
+pipeline = PaddleOCRVL(pipeline_version="${version3}")
+output = pipeline.predict("path/to/document_image.png")
+for res in output:
+	res.print()
+	res.save_to_json(save_path="output")
+	res.save_to_markdown(save_path="output")`
+        ];
+      }
+      for (const tag of model.tags) {
+        if (tag in mapping) {
+          const { className } = mapping[tag];
+          return [
+            `# 1. See https://www.paddlepaddle.org.cn/en/install to install paddlepaddle
+# 2. pip install paddleocr
+
+from paddleocr import ${className}
+model = ${className}(model_name="${nameWithoutNamespace(model.id)}")
+output = model.predict(input="path/to/image.png", batch_size=1)
+for res in output:
+    res.print()
+    res.save_to_img(save_path="./output/")
+    res.save_to_json(save_path="./output/res.json")`
+          ];
+        }
+      }
+      return [
+        `# Please refer to the document for information on how to use the model.
+# https://paddlepaddle.github.io/PaddleOCR/latest/en/version3.x/module_usage/module_overview.html`
+      ];
+    };
+    perception_encoder = (model) => {
+      const clip_model = `# Use PE-Core models as CLIP models
+import core.vision_encoder.pe as pe
+
+model = pe.CLIP.from_config("${model.id}", pretrained=True)`;
+      const vision_encoder = `# Use any PE model as a vision encoder
+import core.vision_encoder.pe as pe
+
+model = pe.VisionTransformer.from_config("${model.id}", pretrained=True)`;
+      if (model.id.includes("Core")) {
+        return [clip_model, vision_encoder];
+      } else {
+        return [vision_encoder];
+      }
+    };
+    phantom_wan = (model) => [
+      `from huggingface_hub import snapshot_download
+from phantom_wan import WanI2V, configs
+from PIL import Image
+
+checkpoint_dir = snapshot_download("${model.id}")
+wan_i2v = WanI2V(
+    config=configs.WAN_CONFIGS['i2v-14B'],
+    checkpoint_dir=checkpoint_dir,
+)
+
+text_prompt = "A cat playing with a ball of yarn"
+image_prompt = Image.open("path/to/image.jpg").convert("RGB")
+video = wan_i2v.generate(text_prompt, image_prompt)`
+    ];
+    pocket_tts = (model) => [
+      `from pocket_tts import TTSModel
+import scipy.io.wavfile
+
+tts_model = TTSModel.load_model("${model.id}")
+voice_state = tts_model.get_state_for_audio_prompt(
+    "hf://kyutai/tts-voices/alba-mackenna/casual.wav"
+)
+audio = tts_model.generate_audio(voice_state, "Hello world, this is a test.")
+# Audio is a 1D torch tensor containing PCM data.
+scipy.io.wavfile.write("output.wav", tts_model.sample_rate, audio.numpy())`
+    ];
+    pyannote_audio_pipeline = (model) => [
+      `from pyannote.audio import Pipeline
+
+pipeline = Pipeline.from_pretrained("${model.id}")
+
+# inference on the whole file
+pipeline("file.wav")
+
+# inference on an excerpt
+from pyannote.core import Segment
+excerpt = Segment(start=2.0, end=5.0)
+
+from pyannote.audio import Audio
+waveform, sample_rate = Audio().crop("file.wav", excerpt)
+pipeline({"waveform": waveform, "sample_rate": sample_rate})`
+    ];
+    pyannote_audio_model = (model) => [
+      `from pyannote.audio import Model, Inference
+
+model = Model.from_pretrained("${model.id}")
+inference = Inference(model)
+
+# inference on the whole file
+inference("file.wav")
+
+# inference on an excerpt
+from pyannote.core import Segment
+excerpt = Segment(start=2.0, end=5.0)
+inference.crop("file.wav", excerpt)`
+    ];
+    pyannote_audio = (model) => {
+      if (model.tags.includes("pyannote-audio-pipeline")) {
+        return pyannote_audio_pipeline(model);
+      }
+      return pyannote_audio_model(model);
+    };
+    relik = (model) => [
+      `from relik import Relik
+
+relik = Relik.from_pretrained("${model.id}")`
+    ];
+    renderformer = (model) => [
+      `# Install from https://github.com/microsoft/renderformer
+
+from renderformer import RenderFormerRenderingPipeline
+pipeline = RenderFormerRenderingPipeline.from_pretrained("${model.id}")`
+    ];
+    routee_powertrain = (model) => [
+      `# pip install routee.powertrain
+import pandas as pd
+import routee.powertrain as pt
+from routee.powertrain.registry import HFRegistry
+
+registry = HFRegistry(repo_id="${model.id}")
+
+# find a vehicle: filter by make, model, year, powertrain type, features, ...
+pt.query_available_models(make="tesla", model="model 3", registry=registry)
+
+# load one by its id: "<make>/<vehicle_slug>/<year>/<config_slug>"
+model = pt.load_model("tesla/model_3_bev/2022/rf_c3326385", registry=registry)
+
+links = pd.DataFrame({
+    "distance": [0.1, 0.2],  # miles
+    "speed_mph": [30, 55],
+    "grade_percent": [-2.0, 1.0],
+})
+model.predict(links)`
+    ];
+    tensorflowttsTextToMel = (model) => [
+      `from tensorflow_tts.inference import AutoProcessor, TFAutoModel
+
+processor = AutoProcessor.from_pretrained("${model.id}")
+model = TFAutoModel.from_pretrained("${model.id}")
+`
+    ];
+    tensorflowttsMelToWav = (model) => [
+      `from tensorflow_tts.inference import TFAutoModel
+
+model = TFAutoModel.from_pretrained("${model.id}")
+audios = model.inference(mels)
+`
+    ];
+    tensorflowttsUnknown = (model) => [
+      `from tensorflow_tts.inference import TFAutoModel
+
+model = TFAutoModel.from_pretrained("${model.id}")
+`
+    ];
+    tensorflowtts = (model) => {
+      if (model.tags.includes("text-to-mel")) {
+        return tensorflowttsTextToMel(model);
+      } else if (model.tags.includes("mel-to-wav")) {
+        return tensorflowttsMelToWav(model);
+      }
+      return tensorflowttsUnknown(model);
+    };
+    timm = (model) => [
+      `import timm
+
+model = timm.create_model("hf-hub:${model.id}", pretrained=True)`
+    ];
+    saelens = () => [
+      `# pip install sae-lens
+from sae_lens import SAE
+
+sae, cfg_dict, sparsity = SAE.from_pretrained(
+    release = "RELEASE_ID", # e.g., "gpt2-small-res-jb". See other options in https://github.com/jbloomAus/SAELens/blob/main/sae_lens/pretrained_saes.yaml
+    sae_id = "SAE_ID", # e.g., "blocks.8.hook_resid_pre". Won't always be a hook point
+)`
+    ];
+    seed_story = () => [
+      `# seed_story_cfg_path refers to 'https://github.com/TencentARC/SEED-Story/blob/master/configs/clm_models/agent_7b_sft.yaml'
+# llm_cfg_path refers to 'https://github.com/TencentARC/SEED-Story/blob/master/configs/clm_models/llama2chat7b_lora.yaml'
+from omegaconf import OmegaConf
+import hydra
+
+# load Llama2
+llm_cfg = OmegaConf.load(llm_cfg_path)
+llm = hydra.utils.instantiate(llm_cfg, torch_dtype="fp16")
+
+# initialize seed_story
+seed_story_cfg = OmegaConf.load(seed_story_cfg_path)
+seed_story = hydra.utils.instantiate(seed_story_cfg, llm=llm) `
+    ];
+    SKLEARN_PICKLE_FILE = /\.(joblib|pkl|pickle)$/i;
+    sklearnPickle = (model, modelFile2) => {
+      return [
+        `from huggingface_hub import hf_hub_download
+import joblib
+model = joblib.load(
+	hf_hub_download("${model.id}", "${escapeStringForJson(modelFile2)}")
+)
+# only load pickle files from sources you trust
+# read more about it here https://skops.readthedocs.io/en/stable/persistence.html`
+      ];
+    };
+    skopsFormat = (model, modelFile2) => {
+      return [
+        `from huggingface_hub import hf_hub_download
+from skops.io import load
+# make sure model file is in skops format
+# if model is a pickle file, make sure it's from a source you trust
+model = load(hf_hub_download("${model.id}", "${escapeStringForJson(modelFile2)}"))`
+      ];
+    };
+    sklearn = (model) => {
+      const declaredFile = model.config?.sklearn?.model?.file;
+      if (model.tags.includes("skops")) {
+        if (!declaredFile) {
+          return [`# \u26A0\uFE0F Model filename not specified in config.json`];
+        }
+        if (model.config?.sklearn?.model_format === "pickle" || SKLEARN_PICKLE_FILE.test(declaredFile)) {
+          return sklearnPickle(model, declaredFile);
+        }
+        return skopsFormat(model, declaredFile);
+      }
+      return sklearnPickle(model, declaredFile && SKLEARN_PICKLE_FILE.test(declaredFile) ? declaredFile : "sklearn_model.joblib");
+    };
+    stable_audio_tools = (model) => [
+      `import torch
+import torchaudio
+from einops import rearrange
+from stable_audio_tools import get_pretrained_model
+from stable_audio_tools.inference.generation import generate_diffusion_cond
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+# Download model
+model, model_config = get_pretrained_model("${model.id}")
+sample_rate = model_config["sample_rate"]
+sample_size = model_config["sample_size"]
+
+model = model.to(device)
+
+# Set up text and timing conditioning
+conditioning = [{
+	"prompt": "128 BPM tech house drum loop",
+}]
+
+# Generate stereo audio
+output = generate_diffusion_cond(
+	model,
+	conditioning=conditioning,
+	sample_size=sample_size,
+	device=device
+)
+
+# Rearrange audio batch to a single sequence
+output = rearrange(output, "b d n -> d (b n)")
+
+# Peak normalize, clip, convert to int16, and save to file
+output = output.to(torch.float32).div(torch.max(torch.abs(output))).clamp(-1, 1).mul(32767).to(torch.int16).cpu()
+torchaudio.save("output.wav", output, sample_rate)`
+    ];
+    fastai = (model) => [
+      `from huggingface_hub import from_pretrained_fastai
+
+learn = from_pretrained_fastai("${model.id}")`
+    ];
+    sam2 = (model) => {
+      const image_predictor = `# Use SAM2 with images
+import torch
+from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+predictor = SAM2ImagePredictor.from_pretrained("${model.id}")
+
+with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+    predictor.set_image(<your_image>)
+    masks, _, _ = predictor.predict(<input_prompts>)`;
+      const video_predictor = `# Use SAM2 with videos
+import torch
+from sam2.sam2_video_predictor import SAM2VideoPredictor
+
+predictor = SAM2VideoPredictor.from_pretrained("${model.id}")
+
+with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+    state = predictor.init_state(<your_video>)
+
+    # add new prompts and instantly get the output on the same frame
+    frame_idx, object_ids, masks = predictor.add_new_points(state, <your_prompts>)
+
+    # propagate the prompts to get masklets throughout the video
+    for frame_idx, object_ids, masks in predictor.propagate_in_video(state):
+        ...`;
+      return [image_predictor, video_predictor];
+    };
+    sam_3d_objects = (model) => [
+      `from inference import Inference, load_image, load_single_mask
+from huggingface_hub import hf_hub_download
+
+path = hf_hub_download("${model.id}", "pipeline.yaml")
+inference = Inference(path, compile=False)
+
+image = load_image("path_to_image.png")
+mask = load_single_mask("path_to_mask.png", index=14)
+
+output = inference(image, mask)`
+    ];
+    sam_3d_body = (model) => [
+      `import cv2
+import numpy as np
+from notebook.utils import setup_sam_3d_body
+from tools.vis_utils import visualize_sample_together
+
+estimator = setup_sam_3d_body("${model.id}")
+
+img_bgr = cv2.imread("path/to/image.jpg")
+outputs = estimator.process_one_image(cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB))
+
+rend_img = visualize_sample_together(img_bgr, outputs, estimator.faces)
+cv2.imwrite("output.jpg", rend_img.astype(np.uint8))`
+    ];
+    sampleFactory = (model) => [
+      `python -m sample_factory.huggingface.load_from_hub -r ${model.id} -d ./train_dir`
+    ];
+    aneforge = (model) => {
+      const header = "# Run this model on the Apple Neural Engine, without CoreML.";
+      if (model.pipeline_tag === "text-generation") {
+        return [
+          `${header}
+import aneforge as af
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("${model.id}")
+model = af.load_llm("${model.id}")            # prefill + resident-KV-cache decode on the ANE
+ids = tok.encode("The Neural Engine is")
+print(tok.decode(model.generate(ids, max_new_tokens=20)))`
+        ];
+      }
+      if (model.pipeline_tag === "zero-shot-image-classification" || model.tags.includes("clip")) {
+        return [
+          `${header}
+import aneforge as af
+
+clip = af.load_clip("${model.id}")
+labels = clip.classify(image, ["a photo of a cat", "a photo of a dog"])  # image: a PIL.Image; zero-shot (label, prob)`
+        ];
+      }
+      if (model.tags.includes("resnet")) {
+        return [
+          `${header}
+import aneforge as af
+
+net = af.load_resnet("${model.id}")             # BatchNorm folded into the preceding conv at load
+logits = net(pixels)                          # pixels: a preprocessed [1, 3, 224, 224] float32 batch -> [1, 1000]`
+        ];
+      }
+      if (model.pipeline_tag === "image-classification") {
+        return [
+          `${header}
+import aneforge as af
+
+vit = af.load_vit("${model.id}")
+labels = vit.classify(image)                  # image: a PIL.Image; returns top-k (label, logit)`
+        ];
+      }
+      if (model.pipeline_tag === "automatic-speech-recognition") {
+        return [
+          `${header}
+import aneforge as af
+
+asr = af.load_whisper("${model.id}")
+text = asr.transcribe(audio)                  # audio: a 16 kHz mono float32 waveform`
+        ];
+      }
+      return [
+        `# Run this model's encoder on the Apple Neural Engine, without CoreML.
+from aneforge.sentence_transformers import SentenceTransformer
+
+model = SentenceTransformer("${model.id}")
+embeddings = model.encode(["Hello from the Neural Engine"], normalize_embeddings=True)`
+      ];
+    };
+    sentenceTransformers = (model) => {
+      const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
+      if (model.tags.includes("PyLate")) {
+        return [
+          `from pylate import models
+
+queries = [
+    "Which planet is known as the Red Planet?",
+    "What is the largest planet in our solar system?",
+]
+
+documents = [
+    ["Mars is the Red Planet.", "Venus is Earth's twin."],
+    ["Jupiter is the largest planet.", "Saturn has rings."],
+]
+
+model = models.ColBERT(model_name_or_path="${model.id}")
+
+queries_emb = model.encode(queries, is_query=True)
+docs_emb = model.encode(documents, is_query=False)`
+        ];
+      }
+      const isCrossEncoder = model.tags.includes("cross-encoder") || model.pipeline_tag == "text-ranking" || model.pipeline_tag === "text-classification" && !model.tags.includes("setfit") && (model.config?.architectures ?? []).some((arch) => arch.endsWith("ForSequenceClassification"));
+      if (isCrossEncoder) {
+        return [
+          `from sentence_transformers import CrossEncoder
+
+model = CrossEncoder("${model.id}"${remote_code_snippet})
+
+query = "Which planet is known as the Red Planet?"
+passages = [
+	"Venus is often called Earth's twin because of its similar size and proximity.",
+	"Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+	"Jupiter, the largest planet in our solar system, has a prominent red spot.",
+	"Saturn, famous for its rings, is sometimes mistaken for the Red Planet."
+]
+
+scores = model.predict([(query, passage) for passage in passages])
+print(scores)`
+        ];
+      }
+      const retrievalEncoder = model.tags.includes("sparse-encoder") ? "SparseEncoder" : model.tags.includes("multi-vector") ? "MultiVectorEncoder" : void 0;
+      if (retrievalEncoder) {
+        return [
+          `from sentence_transformers import ${retrievalEncoder}
+
+model = ${retrievalEncoder}("${model.id}"${remote_code_snippet})
+
+queries = ["Which planet is known as the Red Planet?"]
+documents = [
+	"Venus is often called Earth's twin because of its similar size and proximity.",
+	"Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+	"Jupiter, the largest planet in our solar system, has a prominent red spot.",
+]
+
+query_embeddings = model.encode_query(queries)
+document_embeddings = model.encode_document(documents)
+
+similarities = model.similarity(query_embeddings, document_embeddings)
+print(similarities)`
+        ];
+      }
+      const exampleSentences = get_widget_examples_from_st_model(model) ?? [
+        "The weather is lovely today.",
+        "It's so sunny outside!",
+        "He drove to the stadium."
+      ];
+      return [
+        `from sentence_transformers import SentenceTransformer
+
+model = SentenceTransformer("${model.id}"${remote_code_snippet})
+
+sentences = ${JSON.stringify(exampleSentences, null, 4)}
+embeddings = model.encode(sentences)
+
+similarities = model.similarity(embeddings, embeddings)
+print(similarities.shape)
+# [${exampleSentences.length}, ${exampleSentences.length}]`
+      ];
+    };
+    setfit = (model) => [
+      `from setfit import SetFitModel
+
+model = SetFitModel.from_pretrained("${model.id}")
+
+preds = model.predict(["i loved the spiderman movie!", "pineapple on pizza is the worst"])
+print(preds)`
+    ];
+    spacy = (model) => [
+      `!pip install https://huggingface.co/${model.id}/resolve/main/${nameWithoutNamespace(model.id)}-any-py3-none-any.whl
+
+# Using spacy.load().
+import spacy
+nlp = spacy.load("${nameWithoutNamespace(model.id)}")
+
+# Importing as module.
+import ${nameWithoutNamespace(model.id)}
+nlp = ${nameWithoutNamespace(model.id)}.load()`
+    ];
+    span_marker = (model) => [
+      `from span_marker import SpanMarkerModel
+
+model = SpanMarkerModel.from_pretrained("${model.id}")
+
+entities = model.predict("Amelia Earhart flew her single engine Lockheed Vega 5B across the Atlantic to Paris.")
+print(entities)`
+    ];
+    stanza = (model) => [
+      `import stanza
+
+stanza.download("${nameWithoutNamespace(model.id).replace("stanza-", "")}")
+nlp = stanza.Pipeline("${nameWithoutNamespace(model.id).replace("stanza-", "")}")`
+    ];
+    speechBrainMethod = (speechbrainInterface) => {
+      switch (speechbrainInterface) {
+        case "EncoderClassifier":
+          return "classify_file";
+        case "EncoderDecoderASR":
+        case "EncoderASR":
+          return "transcribe_file";
+        case "SpectralMaskEnhancement":
+          return "enhance_file";
+        case "SepformerSeparation":
+          return "separate_file";
+        case "SpeakerRecognition":
+          return "verify_files";
+        default:
+          return void 0;
+      }
+    };
+    speechbrain = (model) => {
+      const speechbrainInterface = model.config?.speechbrain?.speechbrain_interface;
+      if (speechbrainInterface === void 0) {
+        return [`# interface not specified in config.json`];
+      }
+      const speechbrainMethod = speechBrainMethod(speechbrainInterface);
+      if (speechbrainMethod === void 0) {
+        return [`# interface in config.json invalid`];
+      }
+      const methodArgs = speechbrainMethod === "verify_files" ? '"speaker1.wav", "speaker2.wav"' : '"file.wav"';
+      return [
+        `from speechbrain.pretrained import ${speechbrainInterface}
+model = ${speechbrainInterface}.from_hparams(
+  "${model.id}"
+)
+model.${speechbrainMethod}(${methodArgs})`
+      ];
+    };
+    terratorch = (model) => [
+      `from terratorch.registry import BACKBONE_REGISTRY
+
+model = BACKBONE_REGISTRY.build("${model.id}")`
+    ];
+    hasChatTemplate = (model) => model.config?.tokenizer_config?.chat_template !== void 0 || model.config?.processor_config?.chat_template !== void 0 || model.config?.chat_template_jinja !== void 0;
+    autoModelClass = (model) => {
+      const autoModel = model.transformersInfo?.auto_model;
+      return autoModel && isValidIdentifier(autoModel) ? autoModel : void 0;
+    };
+    transformers = (model) => {
+      const info = model.transformersInfo;
+      if (!info) {
+        return [`# \u26A0\uFE0F Type of model unknown`];
+      }
+      const auto_model = autoModelClass(model) ?? "AutoModel";
+      const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
+      const autoSnippet = [];
+      if (info.processor) {
+        const processorVarName = info.processor === "AutoTokenizer" ? "tokenizer" : info.processor === "AutoFeatureExtractor" ? "extractor" : "processor";
+        autoSnippet.push("# pip install -U transformers accelerate", "# Load model directly", `from transformers import ${info.processor}, ${auto_model}`, "", `${processorVarName} = ${info.processor}.from_pretrained("${model.id}"` + remote_code_snippet + ")", `model = ${auto_model}.from_pretrained("${model.id}"` + remote_code_snippet + ', device_map="auto")');
+        if (model.tags.includes("conversational") && hasChatTemplate(model)) {
+          if (model.tags.includes("image-text-to-text")) {
+            autoSnippet.push("messages = [", [
+              "    {",
+              '        "role": "user",',
+              '        "content": [',
+              '            {"type": "image", "url": "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/p-blog/candy.JPG"},',
+              '            {"type": "text", "text": "What animal is on the candy?"}',
+              "        ]",
+              "    },"
+            ].join("\n"), "]");
+          } else {
+            autoSnippet.push("messages = [", '    {"role": "user", "content": "Who are you?"},', "]");
+          }
+          autoSnippet.push(`inputs = ${processorVarName}.apply_chat_template(`, "	messages,", "	add_generation_prompt=True,", "	tokenize=True,", "	return_dict=True,", '	return_tensors="pt",', ").to(model.device)", "", "outputs = model.generate(**inputs, max_new_tokens=256)", `print(${processorVarName}.decode(outputs[0][inputs["input_ids"].shape[-1]:]))`);
+        }
+      } else {
+        autoSnippet.push("# pip install -U transformers accelerate", "# Load model directly", `from transformers import ${auto_model}`, `model = ${auto_model}.from_pretrained("${model.id}"` + remote_code_snippet + ', device_map="auto")');
+      }
+      if (model.pipeline_tag && LIBRARY_TASK_MAPPING.transformers?.includes(model.pipeline_tag)) {
+        const pipelineSnippet = ["# Use a pipeline as a high-level helper"];
+        if (REMOVED_IN_V5_TRANSFORMERS_PIPELINES.includes(model.pipeline_tag)) {
+          pipelineSnippet.push(`# Warning: Pipeline type "${model.pipeline_tag}" is no longer supported in transformers v5.`, `# You must load the model directly (see below) or downgrade to v4.x with:`, `# pip install "transformers<5.0.0"`);
+        }
+        pipelineSnippet.push("from transformers import pipeline", "", `pipe = pipeline("${model.pipeline_tag}", model="${model.id}"` + remote_code_snippet + ")");
+        if (model.tags.includes("conversational") && hasChatTemplate(model)) {
+          if (model.tags.includes("image-text-to-text")) {
+            pipelineSnippet.push("messages = [", [
+              "    {",
+              '        "role": "user",',
+              '        "content": [',
+              '            {"type": "image", "url": "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/p-blog/candy.JPG"},',
+              '            {"type": "text", "text": "What animal is on the candy?"}',
+              "        ]",
+              "    },"
+            ].join("\n"), "]");
+            pipelineSnippet.push("pipe(text=messages)");
+          } else {
+            pipelineSnippet.push("messages = [", '    {"role": "user", "content": "Who are you?"},', "]");
+            pipelineSnippet.push("pipe(messages)");
+          }
+        } else if (model.pipeline_tag === "zero-shot-image-classification") {
+          pipelineSnippet.push("pipe(", '    "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/hub/parrots.png",', '    candidate_labels=["animals", "humans", "landscape"],', ")");
+        } else if (model.pipeline_tag === "image-classification") {
+          pipelineSnippet.push('pipe("https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/hub/parrots.png")');
+        }
+        return [pipelineSnippet.join("\n"), autoSnippet.join("\n")];
+      }
+      return [autoSnippet.join("\n")];
+    };
+    TRANSFORMERS_JS_TASK_ALIASES = {
+      "sentence-similarity": "feature-extraction"
+    };
+    transformersJS = (model) => {
+      if (!model.pipeline_tag) {
+        return [`// \u26A0\uFE0F Unknown pipeline tag`];
+      }
+      const libName = "@huggingface/transformers";
+      if (model.pipeline_tag === "text-ranking") {
+        return [
+          `// npm i ${libName}
+import { AutoTokenizer, AutoModelForSequenceClassification } from '${libName}';
+
+const tokenizer = await AutoTokenizer.from_pretrained('${model.id}');
+const model = await AutoModelForSequenceClassification.from_pretrained('${model.id}');
+
+const query = 'Which planet is known as the Red Planet?';
+const documents = [
+	'Mars, known for its reddish appearance, is often referred to as the Red Planet.',
+	'Venus is often called the twin of Earth because of its similar size and proximity.',
+];
+
+const inputs = tokenizer(new Array(documents.length).fill(query), { text_pair: documents, padding: true, truncation: true });
+const { logits } = await model(inputs);
+console.log(logits.sigmoid().tolist()); // one relevance score per document`
+        ];
+      }
+      const task = TRANSFORMERS_JS_TASK_ALIASES[model.pipeline_tag] ?? model.pipeline_tag;
+      return [
+        `// npm i ${libName}
+import { pipeline } from '${libName}';
+
+// Allocate pipeline
+const pipe = await pipeline('${task}', '${model.id}');`
+      ];
+    };
+    PEFT_TASK_TYPE_TO_AUTO_CLASS = {
+      CAUSAL_LM: "AutoModelForCausalLM",
+      SEQ_2_SEQ_LM: "AutoModelForSeq2SeqLM",
+      TOKEN_CLS: "AutoModelForTokenClassification",
+      SEQ_CLS: "AutoModelForSequenceClassification",
+      QUESTION_ANS: "AutoModelForQuestionAnswering",
+      // transformers has no AutoModelForFeatureExtraction; PEFT's own AutoPeftModelForFeatureExtraction resolves to AutoModel
+      FEATURE_EXTRACTION: "AutoModel"
+    };
+    PEFT_SPEECH_TO_TEXT_BASE_MODEL = /whisper|\bs2t\b|speech[-_]to[-_]text/i;
+    PEFT_SEAMLESS_M4T_BASE_MODEL = /seamless[-_]m4t/i;
+    PEFT_TEXT_TASKS = ["translation", "text2text-generation", "summarization"];
+    PEFT_SPEECHT5_BASE_MODEL = /speecht5/i;
+    declaresTask = (model, task) => model.pipeline_tag === task || model.tags.includes(task);
+    peftSpeechAutoClass = (model, baseModel) => {
+      if (PEFT_SPEECH_TO_TEXT_BASE_MODEL.test(baseModel)) {
+        return "AutoModelForSpeechSeq2Seq";
+      }
+      if (PEFT_SEAMLESS_M4T_BASE_MODEL.test(baseModel)) {
+        return PEFT_TEXT_TASKS.some((task) => declaresTask(model, task)) ? void 0 : "AutoModelForSpeechSeq2Seq";
+      }
+      if (PEFT_SPEECHT5_BASE_MODEL.test(baseModel)) {
+        const isAsr = /(?:^|[^a-z])asr(?:[^a-z]|$)/i.test(baseModel) || declaresTask(model, "automatic-speech-recognition");
+        return isAsr ? "AutoModelForSpeechSeq2Seq" : "AutoModelForTextToSpectrogram";
+      }
+      return void 0;
+    };
+    peft = (model) => {
+      const { base_model_name_or_path: peftBaseModel, task_type: peftTaskType } = model.config?.peft ?? {};
+      let autoClass = peftTaskType ? PEFT_TASK_TYPE_TO_AUTO_CLASS[peftTaskType] : void 0;
+      if (!autoClass) {
+        return [`Task type is invalid.`];
+      }
+      const cardBaseModel = Array.isArray(model.cardData?.base_model) ? model.cardData.base_model[0] : model.cardData?.base_model;
+      const baseModel = peftBaseModel || cardBaseModel;
+      if (!baseModel) {
+        return [`Base model is not found.`];
+      }
+      if (peftTaskType === "SEQ_2_SEQ_LM") {
+        autoClass = peftSpeechAutoClass(model, baseModel) ?? autoClass;
+      }
+      if (autoClass === "AutoModelForTextToSpectrogram") {
+        return [
+          `from peft import PeftConfig, PeftModel
+from transformers import AutoModelForTextToSpectrogram
+
+base_model = AutoModelForTextToSpectrogram.from_pretrained("${escapeStringForJson(baseModel)}")
+# PEFT's seq2seq wrapper needs generate(), which SpeechT5's text-to-speech model lacks: load the adapter without its task type
+config = PeftConfig.from_pretrained("${model.id}")
+config.task_type = None
+model = PeftModel.from_pretrained(base_model, "${model.id}", config=config)`
+        ];
+      }
+      return [
+        `from peft import PeftModel
+from transformers import ${autoClass}
+
+base_model = ${autoClass}.from_pretrained("${escapeStringForJson(baseModel)}")
+model = PeftModel.from_pretrained(base_model, "${model.id}")`
+      ];
+    };
+    fasttext = (model) => [
+      `from huggingface_hub import hf_hub_download
+import fasttext
+
+model = fasttext.load_model(hf_hub_download("${model.id}", "model.bin"))`
+    ];
+    stableBaselines3 = (model) => [
+      `from huggingface_sb3 import load_from_hub
+checkpoint = load_from_hub(
+	repo_id="${model.id}",
+	filename="{MODEL FILENAME}.zip",
+)`
+    ];
+    nemoDomainResolver = (domain2, model) => {
+      switch (domain2) {
+        case "ASR":
+          return [
+            `import nemo.collections.asr as nemo_asr
+asr_model = nemo_asr.models.ASRModel.from_pretrained("${model.id}")
+
+transcriptions = asr_model.transcribe(["file.wav"])`
+          ];
+        default:
+          return void 0;
+      }
+    };
+    mlAgents = (model) => [
+      `mlagents-load-from-hf --repo-id="${model.id}" --local-dir="./downloads"`
+    ];
+    sentis = () => [
+      `string modelName = "[Your model name here].sentis";
+Model model = ModelLoader.Load(Application.streamingAssetsPath + "/" + modelName);
+IWorker engine = WorkerFactory.CreateWorker(BackendType.GPUCompute, model);
+// Please see provided C# file for more details
+`
+    ];
+    sana = (model) => [
+      `
+# Load the model and infer image from text
+import torch
+from app.sana_pipeline import SanaPipeline
+from torchvision.utils import save_image
+
+sana = SanaPipeline("configs/sana_config/1024ms/Sana_1600M_img1024.yaml")
+sana.from_pretrained("hf://${model.id}")
+
+image = sana(
+    prompt='a cyberpunk cat with a neon sign that says "Sana"',
+    height=1024,
+    width=1024,
+    guidance_scale=5.0,
+    pag_guidance_scale=2.0,
+    num_inference_steps=18,
+) `
+    ];
+    vibevoice = (model) => [
+      `import torch, soundfile as sf, librosa, numpy as np
+from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
+from vibevoice.modular.modeling_vibevoice_inference import VibeVoiceForConditionalGenerationInference
+
+# Load voice sample (should be 24kHz mono)
+voice, sr = sf.read("path/to/voice_sample.wav")
+if voice.ndim > 1: voice = voice.mean(axis=1)
+if sr != 24000: voice = librosa.resample(voice, sr, 24000)
+
+processor = VibeVoiceProcessor.from_pretrained("${model.id}")
+model = VibeVoiceForConditionalGenerationInference.from_pretrained(
+    "${model.id}", torch_dtype=torch.bfloat16
+).to("cuda").eval()
+model.set_ddpm_inference_steps(5)
+
+inputs = processor(text=["Speaker 0: Hello!\\nSpeaker 1: Hi there!"],
+                   voice_samples=[[voice]], return_tensors="pt")
+audio = model.generate(**inputs, cfg_scale=1.3,
+                       tokenizer=processor.tokenizer).speech_outputs[0]
+sf.write("output.wav", audio.cpu().numpy().squeeze(), 24000)`
+    ];
+    videoprism = (model) => [
+      `# Install from https://github.com/google-deepmind/videoprism
+import jax
+from videoprism import models as vp
+
+flax_model = vp.get_model("${model.id}")
+loaded_state = vp.load_pretrained_weights("${model.id}")
+
+@jax.jit
+def forward_fn(inputs, train=False):
+  return flax_model.apply(loaded_state, inputs, train=train)`
+    ];
+    vfimamba = (model) => [
+      `from Trainer_finetune import Model
+
+model = Model.from_pretrained("${model.id}")`
+    ];
+    lvface = (model) => [
+      `from huggingface_hub import hf_hub_download
+from inference_onnx import LVFaceONNXInferencer
+
+model_path = hf_hub_download("${model.id}", "LVFace-L_Glint360K/LVFace-L_Glint360K.onnx")
+inferencer = LVFaceONNXInferencer(model_path, use_gpu=True)
+img_path = 'path/to/image1.jpg'
+embedding = inferencer.infer_from_image(img_path)`
+    ];
+    voicecraft = (model) => [
+      `from voicecraft import VoiceCraft
+
+model = VoiceCraft.from_pretrained("${model.id}")`
+    ];
+    voxcpm = (model) => [
+      `import soundfile as sf
+from voxcpm import VoxCPM
+
+model = VoxCPM.from_pretrained("${model.id}")
+
+wav = model.generate(
+    text="VoxCPM is an innovative end-to-end TTS model from ModelBest, designed to generate highly expressive speech.",
+    prompt_wav_path=None,      # optional: path to a prompt speech for voice cloning
+    prompt_text=None,          # optional: reference text
+    cfg_value=2.0,             # LM guidance on LocDiT, higher for better adherence to the prompt, but maybe worse
+    inference_timesteps=10,   # LocDiT inference timesteps, higher for better result, lower for fast speed
+    normalize=True,           # enable external TN tool
+    denoise=True,             # enable external Denoise tool
+    retry_badcase=True,        # enable retrying mode for some bad cases (unstoppable)
+    retry_badcase_max_times=3,  # maximum retrying times
+    retry_badcase_ratio_threshold=6.0, # maximum length restriction for bad case detection (simple but effective), it could be adjusted for slow pace speech
+)
+
+sf.write("output.wav", wav, 16000)
+print("saved: output.wav")`
+    ];
+    vui = () => [
+      `# !pip install git+https://github.com/fluxions-ai/vui
+
+import torchaudio
+
+from vui.legacy import Vui, render
+
+model = Vui.from_pretrained().cuda()
+waveform = render(
+    model,
+    "Hey, here is some random stuff, usually something quite long as the shorter the text the less likely the model can cope!",
+)
+print(waveform.shape)
+torchaudio.save("out.wav", waveform[0], 22050)
+`
+    ];
+    chattts = () => [
+      `import ChatTTS
+import torch
+import torchaudio
+
+chat = ChatTTS.Chat()
+chat.load(compile=False) # Set to True for better performance
+
+texts = ["PUT YOUR TEXT HERE",]
+
+wavs = chat.infer(texts, )
+
+torchaudio.save("output1.wav", torch.from_numpy(wavs[0]), 24000)`
+    ];
+    ultralytics = (model) => {
+      const isYolov10Fork = model.library_name === "yolov10" || model.tags.includes("yolov10") && (!model.tags.includes("ultralytics") || model.tags.includes("safetensors"));
+      if (isYolov10Fork) {
+        if (model.tags.includes("safetensors")) {
+          return [
+            `from ultralytics import YOLOv10
+
+model = YOLOv10.from_pretrained("${model.id}")
+source = 'http://images.cocodataset.org/val2017/000000039769.jpg'
+model.predict(source=source, save=True)`
+          ];
+        }
+        return [
+          `from huggingface_hub import hf_hub_download
+from ultralytics import YOLOv10
+
+# pick the weights file from this repo's "Files and versions" tab
+weights = hf_hub_download("${model.id}", "<weights>.pt")
+model = YOLOv10(weights)
+source = 'http://images.cocodataset.org/val2017/000000039769.jpg'
+model.predict(source=source, save=True)`
+        ];
+      }
+      return [
+        `from huggingface_hub import hf_hub_download
+from ultralytics import YOLO
+
+# pick the weights file from this repo's "Files and versions" tab
+weights = hf_hub_download("${model.id}", "<weights>.pt")
+model = YOLO(weights)
+source = 'http://images.cocodataset.org/val2017/000000039769.jpg'
+model.predict(source=source, save=True)`
+      ];
+    };
+    birefnet = (model) => [
+      `# Option 1: use with transformers
+
+from transformers import AutoModelForImageSegmentation
+birefnet = AutoModelForImageSegmentation.from_pretrained("${model.id}", trust_remote_code=True)
+`,
+      `# Option 2: use with BiRefNet
+
+# Install from https://github.com/ZhengPeng7/BiRefNet
+
+from models.birefnet import BiRefNet
+model = BiRefNet.from_pretrained("${model.id}")`
+    ];
+    nobg = (model) => {
+      const installSnippet = `pip install nobg`;
+      const predictCall = model.tags.includes("promptable") ? `cutout = model.predict(processor, "image.jpg", "prompt")` : `cutout = model.predict(processor, "image.jpg")`;
+      const predictSnippet = `# Option 1: use via the predict method
+
+from nobg import AutoModel, AutoProcessor
+
+model = AutoModel.from_pretrained("${model.id}").eval()
+processor = AutoProcessor.from_pretrained("${model.id}")
+
+${predictCall}`;
+      const manualSnippet = `# Option 2: use the model and processor directly
+
+import torch
+from loadimg import load_img
+from nobg import AutoModel, AutoProcessor
+
+model = AutoModel.from_pretrained("${model.id}").eval()
+processor = AutoProcessor.from_pretrained("${model.id}")
+
+image = load_img("image.jpg").convert("RGB")
+inputs = processor(image, return_tensors="pt")
+
+with torch.no_grad():
+    outputs = model(pixel_values=inputs["pixel_values"])
+
+alpha = processor.post_process_alpha_matting(outputs, target_sizes=[(image.height, image.width)])[0]
+processor.cutout(image, alpha).save("output.png")`;
+      return [installSnippet, predictSnippet, manualSnippet];
+    };
+    supertonic = () => [
+      `from supertonic import TTS
+
+tts = TTS(auto_download=True)
+
+style = tts.get_voice_style(voice_name="M1")
+
+text = "The train delay was announced at 4:45 PM on Wed, Apr 3, 2024 due to track maintenance."
+wav, duration = tts.synthesize(text, voice_style=style)
+
+tts.save_audio(wav, "output.wav")`
+    ];
+    swarmformer = (model) => [
+      `from swarmformer import SwarmFormerModel
+
+model = SwarmFormerModel.from_pretrained("${model.id}")
+`
+    ];
+    univa = (model) => [
+      `# Follow installation instructions at https://github.com/PKU-YuanGroup/UniWorld-V1
+import torch
+from transformers import AutoProcessor
+from univa.models.qwen2p5vl.modeling_univa_qwen2p5vl import UnivaQwen2p5VLForConditionalGeneration
+
+model = UnivaQwen2p5VLForConditionalGeneration.from_pretrained(
+    "${model.id}",
+    torch_dtype=torch.bfloat16,
+    attn_implementation="flash_attention_2",
+).to("cuda")
+processor = AutoProcessor.from_pretrained("${model.id}")
+`
+    ];
+    mlx_unknown = (model) => [
+      `# Download the model from the Hub
+pip install huggingface_hub[hf_xet]
+
+hf download ${model.id} --local-dir ${nameWithoutNamespace(model.id)}`
+    ];
+    mlxlm = (model) => [
+      `# Make sure mlx-lm is installed
+# pip install --upgrade mlx-lm
+# if on a CUDA device, also pip install mlx[cuda]
+
+# Generate text with mlx-lm
+from mlx_lm import load, generate
+
+model, tokenizer = load("${model.id}")
+
+prompt = "Once upon a time in"
+text = generate(model, tokenizer, prompt=prompt, verbose=True)`
+    ];
+    mlxchat = (model) => [
+      `# Make sure mlx-lm is installed
+# pip install --upgrade mlx-lm
+
+# Generate text with mlx-lm
+from mlx_lm import load, generate
+
+model, tokenizer = load("${model.id}")
+
+prompt = "Write a story about Einstein"
+messages = [{"role": "user", "content": prompt}]
+prompt = tokenizer.apply_chat_template(
+    messages, add_generation_prompt=True
+)
+
+text = generate(model, tokenizer, prompt=prompt, verbose=True)`
+    ];
+    mlxvlm = (model) => [
+      `# Make sure mlx-vlm is installed
+# pip install --upgrade mlx-vlm
+
+from mlx_vlm import load, generate
+from mlx_vlm.prompt_utils import apply_chat_template
+from mlx_vlm.utils import load_config
+
+# Load the model
+model, processor = load("${model.id}")
+config = load_config("${model.id}")
+
+# Prepare input
+image = ["http://images.cocodataset.org/val2017/000000039769.jpg"]
+prompt = "Describe this image."
+
+# Apply chat template
+formatted_prompt = apply_chat_template(
+    processor, config, prompt, num_images=1
+)
+
+# Generate output
+output = generate(model, processor, formatted_prompt, image)
+print(output)`
+    ];
+    mlxim = (model) => [
+      `from mlxim.model import create_model
+
+model = create_model("${nameWithoutNamespace(model.id).replace(/-mlxim$/, "")}")`
+    ];
+    mlx = (model) => {
+      if (model.pipeline_tag === "image-text-to-text") {
+        return mlxvlm(model);
+      }
+      if (model.pipeline_tag === "text-generation") {
+        if (model.tags.includes("conversational")) {
+          return mlxchat(model);
+        } else {
+          return mlxlm(model);
+        }
+      }
+      return mlx_unknown(model);
+    };
+    model2vec = (model) => [
+      `from model2vec import StaticModel
+
+model = StaticModel.from_pretrained("${model.id}")
+
+embeddings = model.encode(["It's dangerous to go alone!", "It's a secret to everybody."])
+print(embeddings.shape)`
+    ];
+    mobilint = (model) => {
+      const modelName = nameWithoutNamespace(model.id);
+      return [
+        `# pip install mblt-model-zoo
+from mblt_model_zoo.vision import MBLT_Engine
+
+model = MBLT_Engine(
+    model_cls="${modelName}",
+    model_type="DEFAULT",
+    model_path="",
+    core_mode="global8",
+)
+
+try:
+    image = model.preprocess("path/to/image.jpg")
+    output = model(image)
+    result = model.postprocess(output)
+finally:
+    model.dispose()
+`
+      ];
+    };
+    pruna = (model) => {
+      let snippets;
+      if (model.tags.includes("diffusers")) {
+        snippets = pruna_diffusers(model);
+      } else if (model.tags.includes("transformers")) {
+        snippets = pruna_transformers(model);
+      } else {
+        snippets = pruna_default(model);
+      }
+      const ensurePrunaModelImport = (snippet) => {
+        if (!/^from pruna import PrunaModel/m.test(snippet)) {
+          return `from pruna import PrunaModel
+${snippet}`;
+        }
+        return snippet;
+      };
+      snippets = snippets.map(ensurePrunaModelImport);
+      if (model.tags.includes("pruna_pro-ai")) {
+        return snippets.map((snippet) => snippet.replace(/^from pruna import /gm, "from pruna_pro import ").replace(/\bPrunaModel\b/g, "PrunaProModel"));
+      }
+      return snippets;
+    };
+    pruna_diffusers = (model) => {
+      const diffusersSnippets = diffusers(model);
+      return diffusersSnippets.map((snippet) => snippet.replace(/\b\w*Pipeline\w*\b/g, "PrunaModel").replace(/from diffusers import ([^,\n]*PrunaModel[^,\n]*)/g, "").replace(/from diffusers import ([^,\n]+),?\s*([^,\n]*PrunaModel[^,\n]*)/g, "from diffusers import $1").replace(/from diffusers import\s*(\n|$)/g, "").replace(/from diffusers import PrunaModel/g, "from pruna import PrunaModel").replace(/from diffusers import ([^,\n]+), PrunaModel/g, "from diffusers import $1").replace(/from diffusers import PrunaModel, ([^,\n]+)/g, "from diffusers import $1").replace(/\n\n+/g, "\n").trim());
+    };
+    pruna_transformers = (model) => {
+      const auto_model = autoModelClass(model);
+      const transformersSnippets = transformers(model);
+      let processedSnippets = transformersSnippets.map((snippet) => snippet.replace(/from transformers import pipeline/g, "from pruna import PrunaModel").replace(/pipeline\([^)]*\)/g, `PrunaModel.from_pretrained("${model.id}")`));
+      if (auto_model) {
+        processedSnippets = processedSnippets.map((snippet) => snippet.replace(new RegExp(`from transformers import ${auto_model}
+?`, "g"), "").replace(new RegExp(`${auto_model}.from_pretrained`, "g"), "PrunaModel.from_pretrained").replace(new RegExp(`^.*from.*import.*(, *${auto_model})+.*$`, "gm"), (line) => line.replace(new RegExp(`, *${auto_model}`, "g"), "")));
+      }
+      return processedSnippets;
+    };
+    pruna_default = (model) => [
+      `from pruna import PrunaModel
+model = PrunaModel.from_pretrained("${model.id}")
+`
+    ];
+    nemo = (model) => {
+      let command2 = void 0;
+      if (model.tags.includes("automatic-speech-recognition")) {
+        command2 = nemoDomainResolver("ASR", model);
+      }
+      return command2 ?? [`# tag did not correspond to a valid NeMo domain.`];
+    };
+    outetts = (model) => {
+      const t = model.tags ?? [];
+      if (t.includes("gguf") || t.includes("onnx")) {
+        return [];
+      }
+      return [
+        `import outetts
+
+enum = outetts.Models("${model.id}".split("/", 1)[1])       # VERSION_1_0_SIZE_1B
+cfg  = outetts.ModelConfig.auto_config(enum, outetts.Backend.HF)
+tts  = outetts.Interface(cfg)
+
+speaker = tts.load_default_speaker("EN-FEMALE-1-NEUTRAL")
+tts.generate(
+    outetts.GenerationConfig(
+        text="Hello there, how are you doing?",
+        speaker=speaker,
+    )
+).save("output.wav")`
+      ];
+    };
+    pxia = (model) => [
+      `from pxia import AutoModel
+
+model = AutoModel.from_pretrained("${model.id}")`
+    ];
+    pythae = (model) => [
+      `from pythae.models import AutoModel
+
+model = AutoModel.load_from_hf_hub("${model.id}")`
+    ];
+    qwen3_tts = (model) => [
+      `# pip install qwen-tts
+import torch
+import soundfile as sf
+from qwen_tts import Qwen3TTSModel
+
+model = Qwen3TTSModel.from_pretrained(
+    "${model.id}",
+    device_map="cuda:0",
+    dtype=torch.bfloat16,
+    attn_implementation="flash_attention_2",
+)
+
+wavs, sr = model.generate_custom_voice(
+    text="Your text here.",
+    language="English",
+    speaker="Ryan",
+    instruct="Speak in a natural tone.",
+)
+
+sf.write("output.wav", wavs[0], sr)`
+    ];
+    musicgen = (model) => [
+      `from audiocraft.models import MusicGen
+
+model = MusicGen.get_pretrained("${model.id}")
+
+descriptions = ['happy rock', 'energetic EDM', 'sad jazz']
+wav = model.generate(descriptions)  # generates 3 samples.`
+    ];
+    magnet = (model) => [
+      `from audiocraft.models import MAGNeT
+
+model = MAGNeT.get_pretrained("${model.id}")
+
+descriptions = ['disco beat', 'energetic EDM', 'funky groove']
+wav = model.generate(descriptions)  # generates 3 samples.`
+    ];
+    audiogen = (model) => [
+      `from audiocraft.models import AudioGen
+
+model = AudioGen.get_pretrained("${model.id}")
+model.set_generation_params(duration=5)  # generate 5 seconds.
+descriptions = ['dog barking', 'sirene of an emergency vehicle', 'footsteps in a corridor']
+wav = model.generate(descriptions)  # generates 3 samples.`
+    ];
+    anemoi = (model) => [
+      `from anemoi.inference.runners.default import DefaultRunner
+from anemoi.inference.config.run import RunConfiguration
+# Create Configuration
+config = RunConfiguration(checkpoint = {"huggingface":"${model.id}"})
+# Load Runner
+runner = DefaultRunner(config)`
+    ];
+    audiocraft = (model) => {
+      if (model.tags.includes("musicgen")) {
+        return musicgen(model);
+      } else if (model.tags.includes("audiogen")) {
+        return audiogen(model);
+      } else if (model.tags.includes("magnet")) {
+        return magnet(model);
+      } else {
+        return [`# Type of model unknown.`];
+      }
+    };
+    whisperkit = () => [
+      `# Install CLI with Homebrew on macOS device
+brew install whisperkit-cli
+
+# View all available inference options
+whisperkit-cli transcribe --help
+
+# Download and run inference using whisper base model
+whisperkit-cli transcribe --audio-path /path/to/audio.mp3
+
+# Or use your preferred model variant
+whisperkit-cli transcribe --model "large-v3" --model-prefix "distil" --audio-path /path/to/audio.mp3 --verbose`
+    ];
+    threedtopia_xl = (model) => [
+      `from threedtopia_xl.models import threedtopia_xl
+
+model = threedtopia_xl.from_pretrained("${model.id}")
+model.generate(cond="path/to/image.png")`
+    ];
+    zonos = (model) => [
+      `# pip install git+https://github.com/Zyphra/Zonos.git
+import torchaudio
+from zonos.model import Zonos
+from zonos.conditioning import make_cond_dict
+
+model = Zonos.from_pretrained("${model.id}", device="cuda")
+
+wav, sr = torchaudio.load("speaker.wav")           # 5-10s reference clip
+speaker = model.make_speaker_embedding(wav, sr)
+
+cond  = make_cond_dict(text="Hello, world!", speaker=speaker, language="en-us")
+codes = model.generate(model.prepare_conditioning(cond))
+
+audio = model.autoencoder.decode(codes)[0].cpu()
+torchaudio.save("sample.wav", audio, model.autoencoder.sampling_rate)
+`
+    ];
+    moshi = (model) => {
+      if (model.id.includes("-mlx")) {
+        const quantFlag = model.id.includes("-q4") ? " -q 4" : model.id.includes("-q8") ? " -q 8" : "";
+        return [
+          `# pip install moshi_mlx
+# Run local inference (macOS Apple Silicon)
+python -m moshi_mlx.local${quantFlag} --hf-repo "${model.id}"
+
+# Or run with web UI
+python -m moshi_mlx.local_web${quantFlag} --hf-repo "${model.id}"`
+        ];
+      }
+      if (model.id.includes("-candle")) {
+        return [
+          `# pip install rustymimi
+# Candle backend - see https://github.com/kyutai-labs/moshi
+# for Rust installation instructions`
+        ];
+      }
+      return [
+        `# pip install moshi
+# Run the interactive web server
+python -m moshi.server --hf-repo "${model.id}"
+# Then open https://localhost:8998 in your browser`,
+        `# pip install moshi
+import torch
+from moshi.models import loaders
+
+# Load checkpoint info from HuggingFace
+checkpoint = loaders.CheckpointInfo.from_hf_repo("${model.id}")
+
+# Load the Mimi audio codec
+mimi = checkpoint.get_mimi(device="cuda")
+mimi.set_num_codebooks(8)
+
+# Encode audio (24kHz, mono)
+wav = torch.randn(1, 1, 24000 * 10)  # [batch, channels, samples]
+with torch.no_grad():
+    codes = mimi.encode(wav.cuda())
+    decoded = mimi.decode(codes)`
+      ];
+    };
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/model-libraries.js
+var MODEL_LIBRARIES_UI_ELEMENTS, ALL_MODEL_LIBRARY_KEYS, ALL_DISPLAY_MODEL_LIBRARY_KEYS;
+var init_model_libraries = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/model-libraries.js"() {
+    init_model_libraries_snippets();
+    MODEL_LIBRARIES_UI_ELEMENTS = {
+      "aadya-neural": {
+        prettyLabel: "aadya-neural",
+        repoName: "aadya",
+        repoUrl: "https://github.com/manasdutta04/aadya",
+        docsUrl: "https://github.com/manasdutta04/aadya/blob/main/train/README.md",
+        snippets: aadyaNeural,
+        filter: false,
+        countDownloads: `path:"model.safetensors" OR path:"pytorch_model.bin"`
+      },
+      acestep: {
+        prettyLabel: "ACE-Step",
+        repoName: "ACE-Step",
+        repoUrl: "https://github.com/ace-step/ACE-Step",
+        filter: false,
+        countDownloads: `path:"ace_step_transformer/config.json"`
+      },
+      "adapter-transformers": {
+        prettyLabel: "Adapters",
+        repoName: "adapters",
+        repoUrl: "https://github.com/Adapter-Hub/adapters",
+        docsUrl: "https://huggingface.co/docs/hub/adapters",
+        snippets: adapters,
+        filter: true,
+        countDownloads: `path:"adapter_config.json"`
+      },
+      allennlp: {
+        prettyLabel: "AllenNLP",
+        repoName: "AllenNLP",
+        repoUrl: "https://github.com/allenai/allennlp",
+        docsUrl: "https://huggingface.co/docs/hub/allennlp",
+        snippets: allennlp,
+        filter: true
+      },
+      aneforge: {
+        prettyLabel: "ANEForge",
+        repoName: "ANEForge",
+        repoUrl: "https://github.com/sbryngelson/ANEForge",
+        docsUrl: "https://aneforge.readthedocs.io",
+        snippets: aneforge,
+        filter: false
+      },
+      anemoi: {
+        prettyLabel: "AnemoI",
+        repoName: "AnemoI",
+        repoUrl: "https://github.com/ecmwf/anemoi-inference",
+        docsUrl: "https://anemoi.readthedocs.io/en/latest/",
+        filter: false,
+        countDownloads: `path_extension:"ckpt"`,
+        snippets: anemoi
+      },
+      araclip: {
+        prettyLabel: "AraClip",
+        repoName: "AraClip",
+        repoUrl: "https://huggingface.co/Arabic-Clip/araclip",
+        filter: false,
+        snippets: araclip
+      },
+      asimov: {
+        prettyLabel: "Asimov",
+        repoName: "Asimov",
+        repoUrl: "https://github.com/menloresearch/humanoid-policy-viewer",
+        snippets: asimov,
+        filter: false,
+        countDownloads: `path:"env.yaml"`
+      },
+      "aviation-ner": {
+        prettyLabel: "Aviation NER",
+        repoName: "Aviation NER",
+        repoUrl: "https://github.com/Boeing/aviation_ner_sdr",
+        docsUrl: "https://github.com/Boeing/aviation_ner_sdr",
+        countDownloads: `path:"gliner_config.json"`,
+        filter: false
+      },
+      asteroid: {
+        prettyLabel: "Asteroid",
+        repoName: "Asteroid",
+        repoUrl: "https://github.com/asteroid-team/asteroid",
+        docsUrl: "https://huggingface.co/docs/hub/asteroid",
+        snippets: asteroid,
+        filter: true,
+        countDownloads: `path:"pytorch_model.bin"`
+      },
+      audiocraft: {
+        prettyLabel: "Audiocraft",
+        repoName: "audiocraft",
+        repoUrl: "https://github.com/facebookresearch/audiocraft",
+        snippets: audiocraft,
+        filter: false,
+        countDownloads: `path:"state_dict.bin"`
+      },
+      audioseal: {
+        prettyLabel: "AudioSeal",
+        repoName: "audioseal",
+        repoUrl: "https://github.com/facebookresearch/audioseal",
+        filter: false,
+        countDownloads: `path_extension:"pth"`,
+        snippets: audioseal
+      },
+      "bagel-mot": {
+        prettyLabel: "Bagel",
+        repoName: "Bagel",
+        repoUrl: "https://github.com/ByteDance-Seed/Bagel/",
+        filter: false,
+        countDownloads: `path:"llm_config.json"`
+      },
+      bboxmaskpose: {
+        prettyLabel: "BBoxMaskPose",
+        repoName: "BBoxMaskPose",
+        repoUrl: "https://github.com/MiraPurkrabek/BBoxMaskPose",
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      ben2: {
+        prettyLabel: "BEN2",
+        repoName: "BEN2",
+        repoUrl: "https://github.com/PramaLLC/BEN2",
+        snippets: ben2,
+        filter: false
+      },
+      bertopic: {
+        prettyLabel: "BERTopic",
+        repoName: "BERTopic",
+        repoUrl: "https://github.com/MaartenGr/BERTopic",
+        snippets: bertopic,
+        filter: true
+      },
+      big_vision: {
+        prettyLabel: "Big Vision",
+        repoName: "big_vision",
+        repoUrl: "https://github.com/google-research/big_vision",
+        filter: false,
+        countDownloads: `path_extension:"npz"`
+      },
+      bionemo: {
+        prettyLabel: "BioNeMo",
+        repoName: "BioNeMo",
+        filter: false,
+        repoUrl: "https://github.com/nvidia/BioNeMo",
+        countDownloads: `path_extension:"ckpt" OR path:"config.json"`
+      },
+      birder: {
+        prettyLabel: "Birder",
+        repoName: "Birder",
+        repoUrl: "https://gitlab.com/birder/birder",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      birefnet: {
+        prettyLabel: "BiRefNet",
+        repoName: "BiRefNet",
+        repoUrl: "https://github.com/ZhengPeng7/BiRefNet",
+        snippets: birefnet,
+        filter: false
+      },
+      bm25s: {
+        prettyLabel: "BM25S",
+        repoName: "bm25s",
+        repoUrl: "https://github.com/xhluca/bm25s",
+        snippets: bm25s,
+        filter: false,
+        countDownloads: `path:"params.index.json"`
+      },
+      boltzgen: {
+        prettyLabel: "BoltzGen",
+        repoName: "BoltzGen",
+        repoUrl: "https://github.com/HannesStark/boltzgen",
+        filter: false,
+        countDownloads: `path:"boltzgen1_diverse.ckpt"`
+      },
+      cancertathomev2: {
+        prettyLabel: "Cancer@HomeV2",
+        repoName: "Cancer@HomeV2",
+        repoUrl: "https://huggingface.co/OpenPeerAI/CancerAtHomeV2",
+        filter: false,
+        countDownloads: `path:"run.py"`
+      },
+      cartesia_pytorch: {
+        prettyLabel: "Cartesia Pytorch",
+        repoName: "Cartesia Pytorch",
+        repoUrl: "https://github.com/cartesia-ai/cartesia_pytorch",
+        snippets: cartesia_pytorch
+      },
+      cartesia_mlx: {
+        prettyLabel: "Cartesia MLX",
+        repoName: "Cartesia MLX",
+        repoUrl: "https://github.com/cartesia-ai/cartesia_mlx",
+        snippets: cartesia_mlx
+      },
+      causilo: {
+        prettyLabel: "Causilo",
+        repoName: "Causilo",
+        repoUrl: "https://github.com/nums-ai/causilo",
+        filter: false,
+        countDownloads: `path:"classifier/config.json" OR path:"regressor/config.json"`
+      },
+      ccpfn: {
+        prettyLabel: "CCPFN",
+        repoName: "CCPFN",
+        repoUrl: "https://huggingface.co/Layer6/CCPFN",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      champ: {
+        prettyLabel: "Champ",
+        repoName: "Champ",
+        repoUrl: "https://github.com/fudan-generative-vision/champ",
+        countDownloads: `path:"champ/motion_module.pth"`
+      },
+      chatterbox: {
+        prettyLabel: "Chatterbox",
+        repoName: "Chatterbox",
+        repoUrl: "https://github.com/resemble-ai/chatterbox",
+        snippets: chatterbox,
+        countDownloads: `path:"tokenizer.json"`,
+        filter: false
+      },
+      chaossim: {
+        prettyLabel: "ChaosSIM",
+        repoName: "ChaosSIM",
+        repoUrl: "https://huggingface.co/OpenPeerAI/ChaosSIM/",
+        countDownloads: `path:"ChaosSim.nb"`,
+        filter: false
+      },
+      chat_tts: {
+        prettyLabel: "ChatTTS",
+        repoName: "ChatTTS",
+        repoUrl: "https://github.com/2noise/ChatTTS.git",
+        snippets: chattts,
+        filter: false,
+        countDownloads: `path:"asset/GPT.pt"`
+      },
+      chexmix: {
+        prettyLabel: "CheXmix",
+        repoName: "CheXmix",
+        repoUrl: "https://github.com/StanfordMIMI/CheXmix",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "chronos-forecasting": {
+        prettyLabel: "Chronos",
+        repoName: "Chronos",
+        repoUrl: "https://github.com/amazon-science/chronos-forecasting",
+        snippets: chronos_forecasting
+      },
+      clara: {
+        prettyLabel: "Clara",
+        repoName: "Clara",
+        filter: false,
+        repoUrl: "https://github.com/nvidia/clara",
+        countDownloads: `path_extension:"ckpt" OR path:"config.json"`
+      },
+      clipscope: {
+        prettyLabel: "clipscope",
+        repoName: "clipscope",
+        repoUrl: "https://github.com/Lewington-pitsos/clipscope",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      "cloud-agents": {
+        prettyLabel: "Cloud Agents",
+        repoName: "Cloud Agents",
+        repoUrl: "https://huggingface.co/OpenPeerAI/Cloud-Agents",
+        filter: false,
+        countDownloads: `path:"setup.py"`
+      },
+      collectorvision: {
+        prettyLabel: "CollectorVision",
+        repoName: "CollectorVision",
+        repoUrl: "https://github.com/HanClinto/CollectorVision",
+        snippets: collectorvision,
+        filter: false,
+        countDownloads: `path_extension:"onnx"`
+      },
+      colipri: {
+        prettyLabel: "COLIPRI",
+        repoName: "COLIPRI",
+        repoUrl: "https://huggingface.co/microsoft/colipri",
+        snippets: colipri,
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      cosyvoice: {
+        prettyLabel: "CosyVoice",
+        repoName: "CosyVoice",
+        repoUrl: "https://github.com/FunAudioLLM/CosyVoice",
+        filter: false,
+        countDownloads: `path_extension:"onnx" OR path_extension:"pt"`
+      },
+      cotracker: {
+        prettyLabel: "CoTracker",
+        repoName: "CoTracker",
+        repoUrl: "https://github.com/facebookresearch/co-tracker",
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      colpali: {
+        prettyLabel: "ColPali",
+        repoName: "ColPali",
+        repoUrl: "https://github.com/ManuelFay/colpali",
+        filter: false,
+        countDownloads: `path:"adapter_config.json"`
+      },
+      comet: {
+        prettyLabel: "COMET",
+        repoName: "COMET",
+        repoUrl: "https://github.com/Unbabel/COMET/",
+        countDownloads: `path:"hparams.yaml"`
+      },
+      cortiq: {
+        prettyLabel: "cortiq",
+        repoName: "cortiq",
+        repoUrl: "https://github.com/infosave2007/cmf",
+        docsUrl: "https://github.com/infosave2007/cmf/blob/master/docs/CMF_V2_SPEC.md",
+        snippets: cortiq,
+        countDownloads: `path_extension:"cmf"`
+      },
+      cosmos: {
+        prettyLabel: "Cosmos",
+        repoName: "Cosmos",
+        repoUrl: "https://github.com/NVIDIA/Cosmos",
+        countDownloads: `path:"config.json" OR path_extension:"pt"`
+      },
+      "cxr-foundation": {
+        prettyLabel: "CXR Foundation",
+        repoName: "cxr-foundation",
+        repoUrl: "https://github.com/google-health/cxr-foundation",
+        snippets: cxr_foundation,
+        filter: false,
+        countDownloads: `path:"precomputed_embeddings/embeddings.npz" OR path:"pax-elixr-b-text/saved_model.pb"`
+      },
+      deepforest: {
+        prettyLabel: "DeepForest",
+        repoName: "deepforest",
+        docsUrl: "https://deepforest.readthedocs.io/en/latest/",
+        repoUrl: "https://github.com/weecology/DeepForest"
+      },
+      "depth-anything-v2": {
+        prettyLabel: "DepthAnythingV2",
+        repoName: "Depth Anything V2",
+        repoUrl: "https://github.com/DepthAnything/Depth-Anything-V2",
+        snippets: depth_anything_v2,
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      "depth-pro": {
+        prettyLabel: "Depth Pro",
+        repoName: "Depth Pro",
+        repoUrl: "https://github.com/apple/ml-depth-pro",
+        countDownloads: `path_extension:"pt"`,
+        snippets: depth_pro,
+        filter: false
+      },
+      "derm-foundation": {
+        prettyLabel: "Derm Foundation",
+        repoName: "derm-foundation",
+        repoUrl: "https://github.com/google-health/derm-foundation",
+        snippets: derm_foundation,
+        filter: false,
+        countDownloads: `path:"scin_dataset_precomputed_embeddings.npz" OR path:"saved_model.pb"`
+      },
+      "describe-anything": {
+        prettyLabel: "Describe Anything",
+        repoName: "Describe Anything",
+        repoUrl: "https://github.com/NVlabs/describe-anything",
+        snippets: describe_anything,
+        filter: false
+      },
+      "dia-tts": {
+        prettyLabel: "Dia",
+        repoName: "Dia",
+        repoUrl: "https://github.com/nari-labs/dia",
+        snippets: dia,
+        filter: false
+      },
+      dia2: {
+        prettyLabel: "Dia2",
+        repoName: "Dia2",
+        repoUrl: "https://github.com/nari-labs/dia2",
+        snippets: dia2,
+        filter: false
+      },
+      "diff-interpretation-tuning": {
+        prettyLabel: "Diff Interpretation Tuning",
+        repoName: "Diff Interpretation Tuning",
+        repoUrl: "https://github.com/Aviously/diff-interpretation-tuning",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      diffree: {
+        prettyLabel: "Diffree",
+        repoName: "Diffree",
+        repoUrl: "https://github.com/OpenGVLab/Diffree",
+        filter: false,
+        countDownloads: `path:"diffree-step=000010999.ckpt"`
+      },
+      diffusers: {
+        prettyLabel: "Diffusers",
+        repoName: "\u{1F917}/diffusers",
+        repoUrl: "https://github.com/huggingface/diffusers",
+        docsUrl: "https://huggingface.co/docs/hub/diffusers",
+        snippets: diffusers,
+        filter: true
+        /// diffusers has its own more complex "countDownloads" query
+      },
+      diffusionkit: {
+        prettyLabel: "DiffusionKit",
+        repoName: "DiffusionKit",
+        repoUrl: "https://github.com/argmaxinc/DiffusionKit",
+        snippets: diffusionkit
+      },
+      "docking-at-home": {
+        prettyLabel: "Docking@Home",
+        repoName: "Docking@Home",
+        repoUrl: "https://huggingface.co/OpenPeerAI/DockingAtHOME",
+        filter: false,
+        countDownloads: `path:"setup.py"`
+      },
+      doctr: {
+        prettyLabel: "docTR",
+        repoName: "doctr",
+        repoUrl: "https://github.com/mindee/doctr"
+      },
+      drinkme: {
+        prettyLabel: "drinkme",
+        repoName: "drinkme",
+        repoUrl: "https://github.com/ninachaubal/drinkme",
+        docsUrl: "https://drinkme.petrichor.wtf",
+        filter: false,
+        countDownloads: `path_filename:"source-identity" AND path_extension:"json"`
+      },
+      edsnlp: {
+        prettyLabel: "EDS-NLP",
+        repoName: "edsnlp",
+        repoUrl: "https://github.com/aphp/edsnlp",
+        docsUrl: "https://aphp.github.io/edsnlp/latest/",
+        filter: false,
+        snippets: edsnlp,
+        countDownloads: `path_filename:"config" AND path_extension:"cfg"`
+      },
+      elm: {
+        prettyLabel: "ELM",
+        repoName: "elm",
+        repoUrl: "https://github.com/slicex-ai/elm",
+        filter: false,
+        countDownloads: `path_filename:"slicex_elm_config" AND path_extension:"json"`
+      },
+      encoderfile: {
+        prettyLabel: "encoderfile",
+        repoName: "encoderfile",
+        repoUrl: "https://github.com/mozilla-ai/encoderfile",
+        filter: false,
+        countDownloads: `path_extension:"encoderfile"`
+      },
+      ensomi: {
+        prettyLabel: "ensomi",
+        repoName: "ensomi",
+        repoUrl: "https://github.com/ensomi-labs/ensomi-model",
+        filter: false,
+        countDownloads: `(path_filename:"ensomi-package" AND path_extension:"json") OR path:"checkpoint.pt"`
+      },
+      espnet: {
+        prettyLabel: "ESPnet",
+        repoName: "ESPnet",
+        repoUrl: "https://github.com/espnet/espnet",
+        docsUrl: "https://huggingface.co/docs/hub/espnet",
+        snippets: espnet,
+        filter: true
+      },
+      eupe: {
+        prettyLabel: "EUPE",
+        repoName: "EUPE",
+        repoUrl: "https://github.com/facebookresearch/EUPE",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      fairseq: {
+        prettyLabel: "Fairseq",
+        repoName: "fairseq",
+        repoUrl: "https://github.com/pytorch/fairseq",
+        snippets: fairseq,
+        filter: true
+      },
+      fastai: {
+        prettyLabel: "fastai",
+        repoName: "fastai",
+        repoUrl: "https://github.com/fastai/fastai",
+        docsUrl: "https://huggingface.co/docs/hub/fastai",
+        snippets: fastai,
+        filter: true
+      },
+      fastprint: {
+        prettyLabel: "Fast Print",
+        repoName: "Fast Print",
+        repoUrl: "https://huggingface.co/OpenPeerAI/FastPrint",
+        countDownloads: `path_extension:"cs"`
+      },
+      fasttext: {
+        prettyLabel: "fastText",
+        repoName: "fastText",
+        repoUrl: "https://fasttext.cc/",
+        snippets: fasttext,
+        filter: true,
+        countDownloads: `path_extension:"bin"`
+      },
+      fixer: {
+        prettyLabel: "Fixer",
+        repoName: "Fixer",
+        repoUrl: "https://github.com/nv-tlabs/Fixer",
+        filter: false,
+        countDownloads: `path:"pretrained/pretrained_fixer.pkl"`
+      },
+      flair: {
+        prettyLabel: "Flair",
+        repoName: "Flair",
+        repoUrl: "https://github.com/flairNLP/flair",
+        docsUrl: "https://huggingface.co/docs/hub/flair",
+        snippets: flair,
+        filter: true,
+        countDownloads: `path:"pytorch_model.bin"`
+      },
+      flexray: {
+        prettyLabel: "FleXray",
+        repoName: "FleXray",
+        repoUrl: "https://github.com/VictorButoi/FleXray",
+        filter: false,
+        countDownloads: `path_extension:"safetensors" OR path_extension:"onnx"`,
+        snippets: flexray
+      },
+      flextab: {
+        prettyLabel: "FlexTab",
+        repoName: "FlexTab",
+        repoUrl: "https://github.com/SAP-samples/flextab",
+        countDownloads: `path_extension:"pt"`,
+        snippets: flextab
+      },
+      fme: {
+        prettyLabel: "Full Model Emulation",
+        repoName: "Full Model Emulation",
+        repoUrl: "https://github.com/ai2cm/ace",
+        docsUrl: "https://ai2-climate-emulator.readthedocs.io/en/latest/",
+        filter: false,
+        countDownloads: `path_extension:"tar"`
+      },
+      gaussianformer: {
+        prettyLabel: "GaussianFormer",
+        repoName: "GaussianFormer",
+        repoUrl: "https://github.com/SVLwoof/gaussianformer",
+        snippets: gaussianformer,
+        filter: false,
+        countDownloads: `path:"config.json"`
+      },
+      "gemma.cpp": {
+        prettyLabel: "gemma.cpp",
+        repoName: "gemma.cpp",
+        repoUrl: "https://github.com/google/gemma.cpp",
+        filter: false,
+        countDownloads: `path_extension:"sbs"`
+      },
+      "geometry-crafter": {
+        prettyLabel: "GeometryCrafter",
+        repoName: "GeometryCrafter",
+        repoUrl: "https://github.com/TencentARC/GeometryCrafter",
+        countDownloads: `path:"point_map_vae/diffusion_pytorch_model.safetensors"`
+      },
+      gliformer: {
+        prettyLabel: "GLiFormer",
+        repoName: "GLiFormer",
+        repoUrl: "https://github.com/Knowledgator/GLiFormer",
+        filter: false,
+        countDownloads: `path:"gliner_config.json"`
+      },
+      gliner: {
+        prettyLabel: "GLiNER",
+        repoName: "GLiNER",
+        repoUrl: "https://github.com/urchade/GLiNER",
+        snippets: gliner,
+        filter: false,
+        countDownloads: `path:"gliner_config.json"`
+      },
+      gliner2: {
+        prettyLabel: "GLiNER2",
+        repoName: "GLiNER2",
+        repoUrl: "https://github.com/fastino-ai/GLiNER2",
+        snippets: gliner2,
+        filter: false
+      },
+      "glm-tts": {
+        prettyLabel: "GLM-TTS",
+        repoName: "GLM-TTS",
+        repoUrl: "https://github.com/zai-org/GLM-TTS",
+        filter: false,
+        countDownloads: `path:"flow/flow.pt"`
+      },
+      "glyph-byt5": {
+        prettyLabel: "Glyph-ByT5",
+        repoName: "Glyph-ByT5",
+        repoUrl: "https://github.com/AIGText/Glyph-ByT5",
+        filter: false,
+        countDownloads: `path:"checkpoints/byt5_model.pt"`
+      },
+      "granite-library": {
+        prettyLabel: "Granite Library",
+        repoName: "mellea",
+        repoUrl: "https://github.com/generative-computing/mellea",
+        filter: false,
+        countDownloads: `path_filename:"adapter_config" AND path_extension:"json"`
+      },
+      grok: {
+        prettyLabel: "Grok",
+        repoName: "Grok",
+        repoUrl: "https://github.com/xai-org/grok-1",
+        filter: false,
+        countDownloads: `path:"ckpt/tensor00000_000" OR path:"ckpt-0/tensor00000_000"`
+      },
+      "habibi-tts": {
+        prettyLabel: "Habibi-TTS",
+        repoName: "Habibi-TTS",
+        repoUrl: "https://github.com/SWivid/Habibi-TTS",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      hallo: {
+        prettyLabel: "Hallo",
+        repoName: "Hallo",
+        repoUrl: "https://github.com/fudan-generative-vision/hallo",
+        countDownloads: `path:"hallo/net.pth"`
+      },
+      "minimax-h3": {
+        prettyLabel: "MiniMax H3",
+        repoName: "MiniMax-H3",
+        repoUrl: "https://github.com/MiniMax-AI/MiniMax-H3",
+        docsUrl: "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        filter: false,
+        countDownloads: `path_extension:"safetensors" OR path_filename:"model_index" OR path_filename:"config" OR path:"modular_model_index.json"`
+      },
+      mect: {
+        prettyLabel: "MECT",
+        repoName: "AntSpeaker",
+        repoUrl: "https://github.com/ant-research/AntSpeaker",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      hermes: {
+        prettyLabel: "HERMES",
+        repoName: "HERMES",
+        repoUrl: "https://github.com/LMD0311/HERMES",
+        filter: false,
+        countDownloads: `path:"ckpt/hermes_final.pth"`
+      },
+      holomotion: {
+        prettyLabel: "HoloMotion",
+        repoName: "HoloMotion",
+        repoUrl: "https://github.com/HorizonRobotics/HoloMotion",
+        filter: false,
+        countDownloads: `path_extension:"onnx"`
+      },
+      hezar: {
+        prettyLabel: "Hezar",
+        repoName: "Hezar",
+        repoUrl: "https://github.com/hezarai/hezar",
+        docsUrl: "https://hezarai.github.io/hezar",
+        countDownloads: `path:"model_config.yaml" OR path:"embedding/embedding_config.yaml"`
+      },
+      htrflow: {
+        prettyLabel: "HTRflow",
+        repoName: "HTRflow",
+        repoUrl: "https://github.com/AI-Riksarkivet/htrflow",
+        docsUrl: "https://ai-riksarkivet.github.io/htrflow",
+        snippets: htrflow
+      },
+      "hunyuan-dit": {
+        prettyLabel: "HunyuanDiT",
+        repoName: "HunyuanDiT",
+        repoUrl: "https://github.com/Tencent/HunyuanDiT",
+        countDownloads: `path:"pytorch_model_ema.pt" OR path:"pytorch_model_distill.pt"`
+      },
+      "hunyuan3d-2": {
+        prettyLabel: "Hunyuan3D-2",
+        repoName: "Hunyuan3D-2",
+        repoUrl: "https://github.com/Tencent/Hunyuan3D-2",
+        countDownloads: `path_filename:"model_index" OR path_filename:"config"`
+      },
+      "hunyuanworld-voyager": {
+        prettyLabel: "HunyuanWorld-voyager",
+        repoName: "HunyuanWorld-voyager",
+        repoUrl: "https://github.com/Tencent-Hunyuan/HunyuanWorld-Voyager"
+      },
+      "hy-worldplay": {
+        prettyLabel: "HY-WorldPlay",
+        repoName: "HY-WorldPlay",
+        repoUrl: "https://github.com/Tencent-Hunyuan/HY-WorldPlay",
+        filter: false,
+        countDownloads: `path_extension:"json"`
+      },
+      "hy-world-2": {
+        prettyLabel: "HY-World-2.0",
+        repoName: "HY-World-2.0",
+        repoUrl: "https://github.com/Tencent-Hunyuan/HY-World-2.0",
+        filter: false,
+        countDownloads: `path_extension:"json"`
+      },
+      "image-matching-models": {
+        prettyLabel: "Image Matching Models",
+        repoName: "Image Matching Models",
+        repoUrl: "https://github.com/alexstoken/image-matching-models",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      imstoucan: {
+        prettyLabel: "IMS Toucan",
+        repoName: "IMS-Toucan",
+        repoUrl: "https://github.com/DigitalPhonetics/IMS-Toucan",
+        countDownloads: `path:"embedding_gan.pt" OR path:"Vocoder.pt" OR path:"ToucanTTS.pt"`
+      },
+      "index-tts": {
+        prettyLabel: "IndexTTS",
+        repoName: "IndexTTS",
+        repoUrl: "https://github.com/index-tts/index-tts",
+        snippets: indextts,
+        filter: false
+      },
+      infinitetalk: {
+        prettyLabel: "InfiniteTalk",
+        repoName: "InfiniteTalk",
+        repoUrl: "https://github.com/MeiGen-AI/InfiniteTalk",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "infinite-you": {
+        prettyLabel: "InfiniteYou",
+        repoName: "InfiniteYou",
+        repoUrl: "https://github.com/bytedance/InfiniteYou",
+        filter: false,
+        countDownloads: `path:"infu_flux_v1.0/sim_stage1/image_proj_model.bin" OR path:"infu_flux_v1.0/aes_stage2/image_proj_model.bin"`
+      },
+      intellifold: {
+        prettyLabel: "IntelliFold",
+        repoName: "IntelliFold",
+        repoUrl: "https://github.com/IntelliGen-AI/IntelliFold",
+        filter: false,
+        countDownloads: `path_extension:"pt" OR path_extension:"zst"`
+      },
+      "ising-decoding": {
+        prettyLabel: "Ising Decoding",
+        repoName: "Ising-Decoding",
+        repoUrl: "https://github.com/NVIDIA/Ising-Decoding",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "jev-style": {
+        prettyLabel: "jev-style",
+        repoName: "jev-style",
+        repoUrl: "https://github.com/lawrence3699/jev-style",
+        snippets: jev_style,
+        filter: false,
+        countDownloads: `path_extension:"gguf" OR (path_filename:"config" AND path_extension:"json")`
+      },
+      keras: {
+        prettyLabel: "Keras",
+        repoName: "Keras",
+        repoUrl: "https://github.com/keras-team/keras",
+        docsUrl: "https://huggingface.co/docs/hub/keras",
+        snippets: keras,
+        filter: true,
+        countDownloads: `path:"config.json" OR path_extension:"keras"`
+      },
+      "tf-keras": {
+        // Legacy "Keras 2" library (tensorflow-only)
+        prettyLabel: "TF-Keras",
+        repoName: "TF-Keras",
+        repoUrl: "https://github.com/keras-team/tf-keras",
+        docsUrl: "https://huggingface.co/docs/hub/tf-keras",
+        snippets: tf_keras,
+        countDownloads: `path:"saved_model.pb"`
+      },
+      "keras-hub": {
+        prettyLabel: "KerasHub",
+        repoName: "KerasHub",
+        repoUrl: "https://github.com/keras-team/keras-hub",
+        docsUrl: "https://keras.io/keras_hub/",
+        snippets: keras_hub,
+        filter: true
+      },
+      zeromodels: {
+        prettyLabel: "ZeroModels",
+        repoName: "ZeroModels",
+        repoUrl: "https://github.com/IMvision12/ZeroModels",
+        docsUrl: "https://imvision12.github.io/ZeroModels/",
+        snippets: zeromodels,
+        countDownloads: `path:"model.weights.h5" OR path:"model.weights.json"`,
+        filter: false
+      },
+      kernels: {
+        prettyLabel: "Kernels",
+        repoName: "Kernels",
+        repoUrl: "https://github.com/huggingface/kernels",
+        docsUrl: "https://huggingface.co/docs/kernels",
+        snippets: kernels,
+        countDownloads: `path_filename:"_ops" AND path_extension:"py"`
+      },
+      "kimi-audio": {
+        prettyLabel: "KimiAudio",
+        repoName: "KimiAudio",
+        repoUrl: "https://github.com/MoonshotAI/Kimi-Audio",
+        snippets: kimi_audio,
+        filter: false
+      },
+      kittentts: {
+        prettyLabel: "KittenTTS",
+        repoName: "KittenTTS",
+        repoUrl: "https://github.com/KittenML/KittenTTS",
+        snippets: kittentts
+      },
+      kronos: {
+        prettyLabel: "KRONOS",
+        repoName: "KRONOS",
+        repoUrl: "https://github.com/mahmoodlab/KRONOS",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      k2: {
+        prettyLabel: "K2",
+        repoName: "k2",
+        repoUrl: "https://github.com/k2-fsa/k2"
+      },
+      "lyra-2.0": {
+        prettyLabel: "Lyra-2.0",
+        repoName: "Lyra-2.0",
+        repoUrl: "https://github.com/nv-tlabs/lyra",
+        filter: false,
+        countDownloads: `path:"checkpoints/image_encoder/model.pth"`
+      },
+      lagernvs: {
+        prettyLabel: "LagerNVS",
+        repoName: "LagerNVS",
+        repoUrl: "https://github.com/facebookresearch/lagernvs",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      laya: {
+        prettyLabel: "Laya",
+        repoName: "Laya",
+        repoUrl: "https://github.com/NandhaKishorM/laya",
+        filter: false,
+        countDownloads: `path:"rl_agent_config.json"`
+      },
+      ltx: {
+        prettyLabel: "LTX-2",
+        repoName: "LTX-2",
+        repoUrl: "https://github.com/Lightricks/LTX-2",
+        docsUrl: "https://github.com/Lightricks/LTX-2",
+        snippets: ltx,
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "lightning-ir": {
+        prettyLabel: "Lightning IR",
+        repoName: "Lightning IR",
+        repoUrl: "https://github.com/webis-de/lightning-ir",
+        snippets: lightning_ir
+      },
+      litert: {
+        prettyLabel: "LiteRT",
+        repoName: "LiteRT",
+        repoUrl: "https://github.com/google-ai-edge/LiteRT",
+        filter: false,
+        countDownloads: `path_extension:"tflite"`
+      },
+      "litert-lm": {
+        prettyLabel: "LiteRT-LM",
+        repoName: "LiteRT-LM",
+        repoUrl: "https://github.com/google-ai-edge/LiteRT-LM",
+        snippets: litert_lm,
+        filter: false,
+        countDownloads: `path_extension:"litertlm" OR path_extension:"task"`
+      },
+      lerobot: {
+        prettyLabel: "LeRobot",
+        repoName: "LeRobot",
+        repoUrl: "https://github.com/huggingface/lerobot",
+        docsUrl: "https://huggingface.co/docs/lerobot",
+        filter: false,
+        snippets: lerobot
+      },
+      lightglue: {
+        prettyLabel: "LightGlue",
+        repoName: "LightGlue",
+        repoUrl: "https://github.com/cvg/LightGlue",
+        filter: false,
+        countDownloads: `path_extension:"pth" OR path:"config.json"`
+      },
+      liveportrait: {
+        prettyLabel: "LivePortrait",
+        repoName: "LivePortrait",
+        repoUrl: "https://github.com/KwaiVGI/LivePortrait",
+        filter: false,
+        countDownloads: `path:"liveportrait/landmark.onnx"`
+      },
+      "longcat-video-avatar-1.5": {
+        prettyLabel: "LongCat-Video-Avatar 1.5",
+        repoName: "LongCat-Video-Avatar 1.5",
+        repoUrl: "https://github.com/meituan-longcat/LongCat-Video",
+        filter: false
+      },
+      "llama-cpp-python": {
+        prettyLabel: "llama-cpp-python",
+        repoName: "llama-cpp-python",
+        repoUrl: "https://github.com/abetlen/llama-cpp-python",
+        snippets: llama_cpp_python
+      },
+      "mini-omni2": {
+        prettyLabel: "Mini-Omni2",
+        repoName: "Mini-Omni2",
+        repoUrl: "https://github.com/gpt-omni/mini-omni2",
+        countDownloads: `path:"model_config.yaml"`
+      },
+      mindspore: {
+        prettyLabel: "MindSpore",
+        repoName: "mindspore",
+        repoUrl: "https://github.com/mindspore-ai/mindspore"
+      },
+      "magi-1": {
+        prettyLabel: "MAGI-1",
+        repoName: "MAGI-1",
+        repoUrl: "https://github.com/SandAI-org/MAGI-1",
+        countDownloads: `path:"ckpt/vae/config.json"`
+      },
+      "magenta-realtime": {
+        prettyLabel: "Magenta RT",
+        repoName: "Magenta RT",
+        repoUrl: "https://github.com/magenta/magenta-realtime",
+        countDownloads: `path:"checkpoints/llm_base_x4286_c1860k.tar" OR path:"checkpoints/llm_large_x3047_c1860k.tar" OR path:"checkpoints/llm_large_x3047_c1860k/checkpoint"`
+      },
+      "magenta-realtime-2": {
+        prettyLabel: "Magenta RT 2",
+        repoName: "Magenta RT 2",
+        repoUrl: "https://github.com/magenta/magenta-realtime",
+        countDownloads: `path:"models/mrt2_base/mrt2_base.mlxfn" OR path:"models/mrt2_small/mrt2_small.mlxfn" OR path:"checkpoints/mrt2_base.safetensors" OR path:"checkpoints/mrt2_small.safetensors"`
+      },
+      "mamba-ssm": {
+        prettyLabel: "MambaSSM",
+        repoName: "MambaSSM",
+        repoUrl: "https://github.com/state-spaces/mamba",
+        filter: false,
+        snippets: mamba_ssm
+      },
+      "manas-1": {
+        prettyLabel: "MANAS-1",
+        repoName: "MANAS-1",
+        repoUrl: "https://github.com/NeurodxAI/manas-1",
+        countDownloads: `path_extension:"pt"`
+      },
+      "mars5-tts": {
+        prettyLabel: "MARS5-TTS",
+        repoName: "MARS5-TTS",
+        repoUrl: "https://github.com/Camb-ai/MARS5-TTS",
+        filter: false,
+        countDownloads: `path:"mars5_ar.safetensors"`,
+        snippets: mars5_tts
+      },
+      matanyone: {
+        prettyLabel: "MatAnyone",
+        repoName: "MatAnyone",
+        repoUrl: "https://github.com/pq-yang/MatAnyone",
+        snippets: matanyone,
+        filter: false
+      },
+      memra: {
+        prettyLabel: "memra",
+        repoName: "memra",
+        repoUrl: "https://github.com/avifenesh/memra",
+        snippets: memra,
+        filter: false
+      },
+      "mesh-anything": {
+        prettyLabel: "MeshAnything",
+        repoName: "MeshAnything",
+        repoUrl: "https://github.com/buaacyw/MeshAnything",
+        filter: false,
+        countDownloads: `path:"MeshAnything_350m.pth"`,
+        snippets: mesh_anything
+      },
+      merlin: {
+        prettyLabel: "Merlin",
+        repoName: "Merlin",
+        repoUrl: "https://github.com/StanfordMIMI/Merlin",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      medvae: {
+        prettyLabel: "MedVAE",
+        repoName: "MedVAE",
+        repoUrl: "https://github.com/StanfordMIMI/MedVAE",
+        filter: false,
+        countDownloads: `path_extension:"ckpt"`
+      },
+      mflux: {
+        prettyLabel: "mflux",
+        repoName: "mflux",
+        repoUrl: "https://github.com/filipstrand/mflux",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      microduck: {
+        prettyLabel: "Microduck",
+        repoName: "Microduck",
+        repoUrl: "https://github.com/pollen-robotics/microduck",
+        snippets: microduck,
+        filter: true,
+        countDownloads: `path_extension:"onnx"`
+      },
+      mitie: {
+        prettyLabel: "MITIE",
+        repoName: "MITIE",
+        repoUrl: "https://github.com/mit-nlp/MITIE",
+        countDownloads: `path_filename:"total_word_feature_extractor"`
+      },
+      "ml-agents": {
+        prettyLabel: "ml-agents",
+        repoName: "ml-agents",
+        repoUrl: "https://github.com/Unity-Technologies/ml-agents",
+        docsUrl: "https://huggingface.co/docs/hub/ml-agents",
+        snippets: mlAgents,
+        filter: true,
+        countDownloads: `path_extension:"onnx"`
+      },
+      "ml-sharp": {
+        prettyLabel: "Sharp",
+        repoName: "Sharp",
+        repoUrl: "https://github.com/apple/ml-sharp",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      mlx: {
+        prettyLabel: "MLX",
+        repoName: "MLX",
+        repoUrl: "https://github.com/ml-explore/mlx-examples/tree/main",
+        snippets: mlx,
+        filter: true
+      },
+      "mlx-image": {
+        prettyLabel: "mlx-image",
+        repoName: "mlx-image",
+        repoUrl: "https://github.com/riccardomusmeci/mlx-image",
+        docsUrl: "https://huggingface.co/docs/hub/mlx-image",
+        snippets: mlxim,
+        filter: false,
+        countDownloads: `path:"model.safetensors"`
+      },
+      "mlc-llm": {
+        prettyLabel: "MLC-LLM",
+        repoName: "MLC-LLM",
+        repoUrl: "https://github.com/mlc-ai/mlc-llm",
+        docsUrl: "https://llm.mlc.ai/docs/",
+        filter: false,
+        countDownloads: `path:"mlc-chat-config.json"`
+      },
+      model2vec: {
+        prettyLabel: "Model2Vec",
+        repoName: "model2vec",
+        repoUrl: "https://github.com/MinishLab/model2vec",
+        snippets: model2vec,
+        filter: false
+      },
+      mobilint: {
+        prettyLabel: "Mobilint",
+        repoName: "mblt-model-zoo",
+        repoUrl: "https://github.com/mobilint/mblt-model-zoo",
+        docsUrl: "https://docs.mobilint.com",
+        countDownloads: `path:"config.json" OR path_extension:"mxq"`,
+        snippets: mobilint,
+        filter: false
+      },
+      "montreal-forced-aligner": {
+        prettyLabel: "Montreal Forced Aligner",
+        repoName: "Montreal Forced Aligner",
+        repoUrl: "https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner",
+        docsUrl: "https://montreal-forced-aligner.readthedocs.io",
+        filter: false,
+        countDownloads: `path:"acoustic/final.mdl" OR path_extension:"zip"`
+      },
+      moshi: {
+        prettyLabel: "Moshi",
+        repoName: "Moshi",
+        repoUrl: "https://github.com/kyutai-labs/moshi",
+        snippets: moshi,
+        filter: false,
+        countDownloads: `path:"tokenizer-e351c8d8-checkpoint125.safetensors"`
+      },
+      mtvcraft: {
+        prettyLabel: "MTVCraft",
+        repoName: "MTVCraft",
+        repoUrl: "https://github.com/baaivision/MTVCraft",
+        filter: false,
+        countDownloads: `path:"vae/3d-vae.pt"`
+      },
+      multimolecule: {
+        prettyLabel: "MultiMolecule",
+        repoName: "MultiMolecule",
+        repoUrl: "https://github.com/MultiMolecule/multimolecule",
+        docsUrl: "https://multimolecule.danling.org",
+        snippets: multimolecule,
+        filter: false
+      },
+      nemo: {
+        prettyLabel: "NeMo",
+        repoName: "NeMo",
+        repoUrl: "https://github.com/NVIDIA/NeMo",
+        snippets: nemo,
+        filter: true,
+        countDownloads: `path_extension:"nemo" OR path:"model_config.yaml" OR path_extension:"json"`
+      },
+      ninfer: {
+        prettyLabel: "NInfer",
+        repoName: "NInfer",
+        repoUrl: "https://github.com/Neroued/ninfer",
+        filter: false,
+        countDownloads: `path_extension:"ninfer"`
+      },
+      nobg: {
+        prettyLabel: "nobg",
+        repoName: "nobg",
+        repoUrl: "https://github.com/feyninc/nobg",
+        snippets: nobg,
+        filter: false
+      },
+      "nv-medtech": {
+        prettyLabel: "NV-MedTech",
+        repoName: "NV-MedTech",
+        filter: false,
+        repoUrl: "https://github.com/nvidia-medtech",
+        countDownloads: `path_extension:"pt" OR path_extension:"safetensors" OR path:"config.json"`
+      },
+      "open-oasis": {
+        prettyLabel: "open-oasis",
+        repoName: "open-oasis",
+        repoUrl: "https://github.com/etched-ai/open-oasis",
+        countDownloads: `path:"oasis500m.safetensors"`
+      },
+      open_clip: {
+        prettyLabel: "OpenCLIP",
+        repoName: "OpenCLIP",
+        repoUrl: "https://github.com/mlfoundations/open_clip",
+        snippets: open_clip,
+        filter: true,
+        countDownloads: `path:"open_clip_model.safetensors"
+			OR path:"model.safetensors"
+			OR path:"open_clip_pytorch_model.bin"
+			OR path:"pytorch_model.bin"`
+      },
+      openasr: {
+        prettyLabel: "OpenASR",
+        repoName: "OpenASR",
+        repoUrl: "https://github.com/QuintinShaw/openasr",
+        docsUrl: "https://github.com/QuintinShaw/openasr/blob/main/docs/DOCS_INDEX.md",
+        snippets: openasr,
+        filter: false,
+        countDownloads: `path_extension:"oasr"`
+      },
+      opendde: {
+        prettyLabel: "OpenDDE",
+        repoName: "OpenDDE",
+        repoUrl: "https://github.com/aurekaresearch/OpenDDE",
+        docsUrl: "https://huggingface.co/aurekaresearch/OpenDDE/blob/main/docs/inference_instructions.md",
+        snippets: opendde,
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      openpeerllm: {
+        prettyLabel: "OpenPeerLLM",
+        repoName: "OpenPeerLLM",
+        repoUrl: "https://huggingface.co/openpeerai/openpeerllm",
+        docsUrl: "https://huggingface.co/OpenPeerAI/OpenPeerLLM/blob/main/README.md",
+        countDownloads: `path:".meta-huggingface.json"`,
+        filter: false
+      },
+      "open-sora": {
+        prettyLabel: "Open-Sora",
+        repoName: "Open-Sora",
+        repoUrl: "https://github.com/hpcaitech/Open-Sora",
+        filter: false,
+        countDownloads: `path:"Open_Sora_v2.safetensors"`
+      },
+      outetts: {
+        prettyLabel: "OuteTTS",
+        repoName: "OuteTTS",
+        repoUrl: "https://github.com/edwko/OuteTTS",
+        snippets: outetts,
+        filter: false
+      },
+      paddlenlp: {
+        prettyLabel: "paddlenlp",
+        repoName: "PaddleNLP",
+        repoUrl: "https://github.com/PaddlePaddle/PaddleNLP",
+        docsUrl: "https://huggingface.co/docs/hub/paddlenlp",
+        snippets: paddlenlp,
+        filter: true,
+        countDownloads: `path:"model_config.json"`
+      },
+      PaddleOCR: {
+        prettyLabel: "PaddleOCR",
+        repoName: "PaddleOCR",
+        repoUrl: "https://github.com/PaddlePaddle/PaddleOCR",
+        docsUrl: "https://www.paddleocr.ai/",
+        snippets: paddleocr,
+        filter: true,
+        countDownloads: `path_extension:"safetensors" OR path:"inference.pdiparams" OR path:"inference.onnx"`
+      },
+      peft: {
+        prettyLabel: "PEFT",
+        repoName: "PEFT",
+        repoUrl: "https://github.com/huggingface/peft",
+        snippets: peft,
+        filter: true,
+        countDownloads: `path:"adapter_config.json"`
+      },
+      "perception-encoder": {
+        prettyLabel: "PerceptionEncoder",
+        repoName: "PerceptionModels",
+        repoUrl: "https://github.com/facebookresearch/perception_models",
+        filter: false,
+        snippets: perception_encoder,
+        countDownloads: `path_extension:"pt"`
+      },
+      "phantom-wan": {
+        prettyLabel: "Phantom",
+        repoName: "Phantom",
+        repoUrl: "https://github.com/Phantom-video/Phantom",
+        snippets: phantom_wan,
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      piper: {
+        prettyLabel: "Piper",
+        repoName: "Piper",
+        repoUrl: "https://github.com/OHF-Voice/piper1-gpl",
+        filter: false,
+        countDownloads: `path_extension:"onnx" OR path_extension:"ckpt"`
+      },
+      "pocket-tts": {
+        prettyLabel: "Pocket-TTS",
+        repoName: "PocketTTS",
+        repoUrl: "https://github.com/kyutai-labs/pocket-tts",
+        snippets: pocket_tts,
+        filter: false,
+        countDownloads: `path:"tts_b6369a24.safetensors"`
+      },
+      "pruna-ai": {
+        prettyLabel: "Pruna AI",
+        repoName: "Pruna AI",
+        repoUrl: "https://github.com/PrunaAI/pruna",
+        snippets: pruna,
+        docsUrl: "https://docs.pruna.ai"
+      },
+      pxia: {
+        prettyLabel: "pxia",
+        repoName: "pxia",
+        repoUrl: "https://github.com/not-lain/pxia",
+        snippets: pxia,
+        filter: false
+      },
+      "pyannote-audio": {
+        prettyLabel: "pyannote.audio",
+        repoName: "pyannote-audio",
+        repoUrl: "https://github.com/pyannote/pyannote-audio",
+        snippets: pyannote_audio,
+        filter: true
+      },
+      "py-feat": {
+        prettyLabel: "Py-Feat",
+        repoName: "Py-Feat",
+        repoUrl: "https://github.com/cosanlab/py-feat",
+        docsUrl: "https://py-feat.org/",
+        filter: false
+      },
+      pythae: {
+        prettyLabel: "pythae",
+        repoName: "pythae",
+        repoUrl: "https://github.com/clementchadebec/benchmark_VAE",
+        snippets: pythae,
+        filter: false
+      },
+      quantumpeer: {
+        prettyLabel: "QuantumPeer",
+        repoName: "QuantumPeer",
+        repoUrl: "https://github.com/OpenPeer-AI/QuantumPeer",
+        filter: false,
+        countDownloads: `path_extension:"setup.py"`
+      },
+      qwen3_tts: {
+        prettyLabel: "Qwen3-TTS",
+        repoName: "Qwen3-TTS",
+        repoUrl: "https://github.com/QwenLM/Qwen3-TTS",
+        snippets: qwen3_tts,
+        filter: false
+      },
+      recurrentgemma: {
+        prettyLabel: "RecurrentGemma",
+        repoName: "recurrentgemma",
+        repoUrl: "https://github.com/google-deepmind/recurrentgemma",
+        filter: false,
+        countDownloads: `path:"tokenizer.model"`
+      },
+      relik: {
+        prettyLabel: "Relik",
+        repoName: "Relik",
+        repoUrl: "https://github.com/SapienzaNLP/relik",
+        snippets: relik,
+        filter: false
+      },
+      refiners: {
+        prettyLabel: "Refiners",
+        repoName: "Refiners",
+        repoUrl: "https://github.com/finegrain-ai/refiners",
+        docsUrl: "https://refine.rs/",
+        filter: false,
+        countDownloads: `path:"model.safetensors"`
+      },
+      renderformer: {
+        prettyLabel: "RenderFormer",
+        repoName: "RenderFormer",
+        repoUrl: "https://github.com/microsoft/renderformer",
+        snippets: renderformer,
+        filter: false
+      },
+      reverb: {
+        prettyLabel: "Reverb",
+        repoName: "Reverb",
+        repoUrl: "https://github.com/revdotcom/reverb",
+        filter: false
+      },
+      rkllm: {
+        prettyLabel: "RKLLM",
+        repoName: "RKLLM",
+        repoUrl: "https://github.com/airockchip/rknn-llm",
+        countDownloads: `path_extension:"rkllm"`
+      },
+      "robo-orchard-lab": {
+        prettyLabel: "RoboOrchardLab",
+        repoName: "RoboOrchardLab",
+        repoUrl: "https://github.com/HorizonRobotics/RoboOrchardLab",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "routee-powertrain": {
+        prettyLabel: "RouteE-Powertrain",
+        repoName: "RouteE-Powertrain",
+        repoUrl: "https://github.com/NatLabRockies/routee-powertrain",
+        docsUrl: "https://natlabrockies.github.io/routee-powertrain/",
+        snippets: routee_powertrain,
+        filter: false,
+        countDownloads: `path_extension:"onnx" OR path_extension:"joblib"`
+      },
+      rwkv: {
+        prettyLabel: "RWKV",
+        repoName: "RWKV-LM",
+        repoUrl: "https://github.com/BlinkDL/RWKV-LM",
+        docsUrl: "https://rwkv.com/",
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      saelens: {
+        prettyLabel: "SAELens",
+        repoName: "SAELens",
+        repoUrl: "https://github.com/jbloomAus/SAELens",
+        snippets: saelens,
+        filter: false
+      },
+      "sage-music": {
+        prettyLabel: "SAGE",
+        repoName: "SAGE",
+        repoUrl: "https://github.com/francescobrigante/SAGE",
+        filter: false,
+        countDownloads: `path_extension:"ckpt"`
+      },
+      "scail-2": {
+        prettyLabel: "SCAIL-2",
+        repoName: "SCAIL-2",
+        repoUrl: "https://github.com/zai-org/SCAIL-2",
+        filter: false,
+        countDownloads: `path:"model/1/fsdp2_rank_0000_checkpoint.pt"`
+      },
+      sam2: {
+        prettyLabel: "sam2",
+        repoName: "sam2",
+        repoUrl: "https://github.com/facebookresearch/segment-anything-2",
+        filter: false,
+        snippets: sam2,
+        countDownloads: `path_extension:"pt"`
+      },
+      "sam-3d-body": {
+        prettyLabel: "SAM 3D Body",
+        repoName: "SAM 3D Body",
+        repoUrl: "https://github.com/facebookresearch/sam-3d-body",
+        filter: false,
+        snippets: sam_3d_body,
+        countDownloads: `path:"model_config.yaml"`
+      },
+      "sam-3d-objects": {
+        prettyLabel: "SAM 3D Objects",
+        repoName: "SAM 3D Objects",
+        repoUrl: "https://github.com/facebookresearch/sam-3d-objects",
+        filter: false,
+        snippets: sam_3d_objects,
+        countDownloads: `path:"checkpoints/pipeline.yaml"`
+      },
+      same: {
+        prettyLabel: "SAME",
+        repoName: "SAME",
+        repoUrl: "https://github.com/GengzeZhou/SAME",
+        filter: false,
+        countDownloads: `path:"ckpt/SAME.pt" OR path:"pretrain/Attnq_pretrained_ckpt.pt"`
+      },
+      "sample-factory": {
+        prettyLabel: "sample-factory",
+        repoName: "sample-factory",
+        repoUrl: "https://github.com/alex-petrenko/sample-factory",
+        docsUrl: "https://huggingface.co/docs/hub/sample-factory",
+        snippets: sampleFactory,
+        filter: true,
+        countDownloads: `path:"cfg.json"`
+      },
+      "sap-rpt-1-oss": {
+        prettyLabel: "sap-rpt-1-oss",
+        repoName: "sap-rpt-1-oss",
+        repoUrl: "https://github.com/SAP-samples/sap-rpt-1-oss",
+        countDownloads: `path_extension:"pt"`,
+        snippets: sap_rpt_one_oss
+      },
+      sapiens: {
+        prettyLabel: "sapiens",
+        repoName: "sapiens",
+        repoUrl: "https://github.com/facebookresearch/sapiens",
+        filter: false,
+        countDownloads: `path_extension:"pt2" OR path_extension:"pth" OR path_extension:"onnx"`
+      },
+      sapiens2: {
+        prettyLabel: "sapiens2",
+        repoName: "sapiens2",
+        repoUrl: "https://github.com/facebookresearch/sapiens2",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      seedvr: {
+        prettyLabel: "SeedVR",
+        repoName: "SeedVR",
+        repoUrl: "https://github.com/ByteDance-Seed/SeedVR",
+        filter: false,
+        countDownloads: `path_extension:"pth"`
+      },
+      "self-forcing": {
+        prettyLabel: "SelfForcing",
+        repoName: "SelfForcing",
+        repoUrl: "https://github.com/guandeh17/Self-Forcing",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      "sentence-transformers": {
+        prettyLabel: "sentence-transformers",
+        repoName: "sentence-transformers",
+        repoUrl: "https://github.com/UKPLab/sentence-transformers",
+        docsUrl: "https://huggingface.co/docs/hub/sentence-transformers",
+        snippets: sentenceTransformers,
+        filter: true
+      },
+      setfit: {
+        prettyLabel: "setfit",
+        repoName: "setfit",
+        repoUrl: "https://github.com/huggingface/setfit",
+        docsUrl: "https://huggingface.co/docs/hub/setfit",
+        snippets: setfit,
+        filter: true
+      },
+      shadow: {
+        prettyLabel: "Shadow",
+        repoName: "Shadow",
+        repoUrl: "https://github.com/QLNI/SHADOW-250M-Instruct",
+        filter: false,
+        countDownloads: `path_extension:"shdw"`
+      },
+      sklearn: {
+        prettyLabel: "Scikit-learn",
+        repoName: "Scikit-learn",
+        repoUrl: "https://github.com/scikit-learn/scikit-learn",
+        snippets: sklearn,
+        filter: true,
+        countDownloads: `path:"sklearn_model.joblib"`
+      },
+      spacy: {
+        prettyLabel: "spaCy",
+        repoName: "spaCy",
+        repoUrl: "https://github.com/explosion/spaCy",
+        docsUrl: "https://huggingface.co/docs/hub/spacy",
+        snippets: spacy,
+        filter: true,
+        countDownloads: `path_extension:"whl"`
+      },
+      "span-marker": {
+        prettyLabel: "SpanMarker",
+        repoName: "SpanMarkerNER",
+        repoUrl: "https://github.com/tomaarsen/SpanMarkerNER",
+        docsUrl: "https://huggingface.co/docs/hub/span_marker",
+        snippets: span_marker,
+        filter: true
+      },
+      speechbrain: {
+        prettyLabel: "speechbrain",
+        repoName: "speechbrain",
+        repoUrl: "https://github.com/speechbrain/speechbrain",
+        docsUrl: "https://huggingface.co/docs/hub/speechbrain",
+        snippets: speechbrain,
+        filter: true,
+        countDownloads: `path:"hyperparams.yaml"`
+      },
+      "ssr-speech": {
+        prettyLabel: "SSR-Speech",
+        repoName: "SSR-Speech",
+        repoUrl: "https://github.com/WangHelin1997/SSR-Speech",
+        filter: false,
+        countDownloads: `path_extension:".pth"`
+      },
+      "stable-audio-3": {
+        prettyLabel: "Stable Audio 3",
+        repoName: "stable-audio-3",
+        repoUrl: "https://github.com/Stability-AI/stable-audio-3",
+        filter: false,
+        countDownloads: `path:"model_config.json"`
+      },
+      "stable-audio-tools": {
+        prettyLabel: "Stable Audio Tools",
+        repoName: "stable-audio-tools",
+        repoUrl: "https://github.com/Stability-AI/stable-audio-tools.git",
+        filter: false,
+        countDownloads: `path:"model.safetensors"`,
+        snippets: stable_audio_tools
+      },
+      monkeyocr: {
+        prettyLabel: "MonkeyOCR",
+        repoName: "monkeyocr",
+        repoUrl: "https://github.com/Yuliang-Liu/MonkeyOCR",
+        filter: false,
+        countDownloads: `path:"Recognition/config.json"`
+      },
+      "diffusion-single-file": {
+        prettyLabel: "Diffusion Single File",
+        repoName: "diffusion-single-file",
+        repoUrl: "https://github.com/comfyanonymous/ComfyUI",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "seed-story": {
+        prettyLabel: "SEED-Story",
+        repoName: "SEED-Story",
+        repoUrl: "https://github.com/TencentARC/SEED-Story",
+        filter: false,
+        countDownloads: `path:"cvlm_llama2_tokenizer/tokenizer.model"`,
+        snippets: seed_story
+      },
+      skala: {
+        prettyLabel: "Skala",
+        repoName: "Skala",
+        repoUrl: "https://github.com/microsoft/skala",
+        filter: false,
+        countDownloads: `path_extension:"fun"`
+      },
+      soloaudio: {
+        prettyLabel: "SoloAudio",
+        repoName: "SoloAudio",
+        repoUrl: "https://github.com/WangHelin1997/SoloAudio",
+        filter: false,
+        countDownloads: `path:"soloaudio_v2.pt"`
+      },
+      songbloom: {
+        prettyLabel: "SongBloom",
+        repoName: "SongBloom",
+        repoUrl: "https://github.com/Cypress-Yang/SongBloom",
+        filter: false,
+        countDownloads: `path_extension:"pt"`
+      },
+      "stable-baselines3": {
+        prettyLabel: "stable-baselines3",
+        repoName: "stable-baselines3",
+        repoUrl: "https://github.com/huggingface/huggingface_sb3",
+        docsUrl: "https://huggingface.co/docs/hub/stable-baselines3",
+        snippets: stableBaselines3,
+        filter: true,
+        countDownloads: `path_extension:"zip"`
+      },
+      stanza: {
+        prettyLabel: "Stanza",
+        repoName: "stanza",
+        repoUrl: "https://github.com/stanfordnlp/stanza",
+        docsUrl: "https://huggingface.co/docs/hub/stanza",
+        snippets: stanza,
+        filter: true,
+        countDownloads: `path:"models/default.zip"`
+      },
+      supertonic: {
+        prettyLabel: "Supertonic",
+        repoName: "Supertonic",
+        repoUrl: "https://github.com/supertone-inc/supertonic",
+        snippets: supertonic,
+        filter: false
+      },
+      swarmformer: {
+        prettyLabel: "SwarmFormer",
+        repoName: "SwarmFormer",
+        repoUrl: "https://github.com/takara-ai/SwarmFormer",
+        snippets: swarmformer,
+        filter: false
+      },
+      "synthefy-migas": {
+        prettyLabel: "Migas",
+        repoName: "Migas",
+        repoUrl: "https://github.com/Synthefy/synthefy-migas",
+        filter: false,
+        countDownloads: `path:"model.pt"`
+      },
+      "f5-tts": {
+        prettyLabel: "F5-TTS",
+        repoName: "F5-TTS",
+        repoUrl: "https://github.com/SWivid/F5-TTS",
+        filter: false,
+        countDownloads: `path_extension:"safetensors" OR path_extension:"pt"`
+      },
+      genmo: {
+        prettyLabel: "Genmo",
+        repoName: "Genmo",
+        repoUrl: "https://github.com/genmoai/models",
+        filter: false,
+        countDownloads: `path:"vae_stats.json"`
+      },
+      "tencent-song-generation": {
+        prettyLabel: "SongGeneration",
+        repoName: "SongGeneration",
+        repoUrl: "https://github.com/tencent-ailab/songgeneration",
+        filter: false,
+        countDownloads: `path:"ckpt/songgeneration_base/model.pt"`
+      },
+      tensorflowtts: {
+        prettyLabel: "TensorFlowTTS",
+        repoName: "TensorFlowTTS",
+        repoUrl: "https://github.com/TensorSpeech/TensorFlowTTS",
+        snippets: tensorflowtts
+      },
+      tensorrt: {
+        prettyLabel: "TensorRT",
+        repoName: "TensorRT",
+        repoUrl: "https://github.com/NVIDIA/TensorRT",
+        countDownloads: `path_extension:"onnx"`
+      },
+      tabpfn: {
+        prettyLabel: "TabPFN",
+        repoName: "TabPFN",
+        repoUrl: "https://github.com/PriorLabs/TabPFN"
+      },
+      terratorch: {
+        prettyLabel: "TerraTorch",
+        repoName: "TerraTorch",
+        repoUrl: "https://github.com/IBM/terratorch",
+        docsUrl: "https://ibm.github.io/terratorch/",
+        filter: false,
+        countDownloads: `path_extension:"pt" OR path_extension:"ckpt"`,
+        snippets: terratorch
+      },
+      "tic-clip": {
+        prettyLabel: "TiC-CLIP",
+        repoName: "TiC-CLIP",
+        repoUrl: "https://github.com/apple/ml-tic-clip",
+        filter: false,
+        countDownloads: `path_extension:"pt" AND path_prefix:"checkpoints/"`
+      },
+      timesfm: {
+        prettyLabel: "TimesFM",
+        repoName: "timesfm",
+        repoUrl: "https://github.com/google-research/timesfm",
+        filter: false,
+        countDownloads: `path:"config.json" OR path:"torch_model.ckpt" OR path:"checkpoints/checkpoint_1100000/state/checkpoint" OR path:"checkpoints/checkpoint_2150000/state/checkpoint"`
+      },
+      "timee-ts": {
+        prettyLabel: "timee-ts",
+        repoName: "timee-ts",
+        repoUrl: "https://github.com/liamsbhoo/timee",
+        filter: false,
+        countDownloads: `path:"model.safetensors"`
+      },
+      timm: {
+        prettyLabel: "timm",
+        repoName: "pytorch-image-models",
+        repoUrl: "https://github.com/rwightman/pytorch-image-models",
+        docsUrl: "https://huggingface.co/docs/hub/timm",
+        snippets: timm,
+        filter: true,
+        countDownloads: `path:"pytorch_model.bin" OR path:"model.safetensors"`
+      },
+      tirex: {
+        prettyLabel: "TiRex",
+        repoName: "TiRex",
+        repoUrl: "https://github.com/NX-AI/tirex",
+        countDownloads: `path_extension:"ckpt"`
+      },
+      "tirex-2": {
+        prettyLabel: "TiRex-2",
+        repoName: "TiRex-2",
+        repoUrl: "https://github.com/NX-AI/tirex-2",
+        countDownloads: `path:"model-config.yaml"`
+      },
+      torchgeo: {
+        prettyLabel: "TorchGeo",
+        repoName: "TorchGeo",
+        repoUrl: "https://github.com/microsoft/torchgeo",
+        docsUrl: "https://torchgeo.readthedocs.io/",
+        filter: false,
+        countDownloads: `path_extension:"pt" OR path_extension:"pth"`
+      },
+      transformers: {
+        prettyLabel: "Transformers",
+        repoName: "\u{1F917}/transformers",
+        repoUrl: "https://github.com/huggingface/transformers",
+        docsUrl: "https://huggingface.co/docs/hub/transformers",
+        snippets: transformers,
+        filter: true
+      },
+      "transformers.js": {
+        prettyLabel: "Transformers.js",
+        repoName: "transformers.js",
+        repoUrl: "https://github.com/huggingface/transformers.js",
+        docsUrl: "https://huggingface.co/docs/hub/transformers-js",
+        snippets: transformersJS,
+        filter: true
+      },
+      trellis: {
+        prettyLabel: "Trellis",
+        repoName: "Trellis",
+        repoUrl: "https://github.com/microsoft/TRELLIS",
+        countDownloads: `path_extension:"safetensors"`
+      },
+      trellis2: {
+        prettyLabel: "TRELLIS.2",
+        repoName: "TRELLIS.2",
+        repoUrl: "https://github.com/microsoft/TRELLIS.2",
+        countDownloads: `path_extension:"safetensors"`
+      },
+      tunejury: {
+        prettyLabel: "TuneJury",
+        repoName: "TuneJury",
+        repoUrl: "https://github.com/yonghyunk1m/TuneJury",
+        countDownloads: `path_extension:"pt"`
+      },
+      ultralytics: {
+        prettyLabel: "ultralytics",
+        repoName: "ultralytics",
+        repoUrl: "https://github.com/ultralytics/ultralytics",
+        docsUrl: "https://github.com/ultralytics/ultralytics",
+        filter: false,
+        countDownloads: `path_extension:"pt"`,
+        snippets: ultralytics
+      },
+      univa: {
+        prettyLabel: "univa",
+        repoName: "univa",
+        repoUrl: "https://github.com/PKU-YuanGroup/UniWorld-V1",
+        snippets: univa,
+        filter: true,
+        countDownloads: `path:"config.json"`
+      },
+      "uni-3dar": {
+        prettyLabel: "Uni-3DAR",
+        repoName: "Uni-3DAR",
+        repoUrl: "https://github.com/dptech-corp/Uni-3DAR",
+        docsUrl: "https://github.com/dptech-corp/Uni-3DAR",
+        countDownloads: `path_extension:"pt"`
+      },
+      "unity-sentis": {
+        prettyLabel: "unity-sentis",
+        repoName: "unity-sentis",
+        repoUrl: "https://github.com/Unity-Technologies/sentis-samples",
+        snippets: sentis,
+        filter: true,
+        countDownloads: `path_extension:"sentis"`
+      },
+      sana: {
+        prettyLabel: "Sana",
+        repoName: "Sana",
+        repoUrl: "https://github.com/NVlabs/Sana",
+        countDownloads: `path_extension:"pth"`,
+        snippets: sana
+      },
+      videoprism: {
+        prettyLabel: "VideoPrism",
+        repoName: "VideoPrism",
+        repoUrl: "https://github.com/google-deepmind/videoprism",
+        countDownloads: `path_extension:"npz"`,
+        snippets: videoprism
+      },
+      "vfi-mamba": {
+        prettyLabel: "VFIMamba",
+        repoName: "VFIMamba",
+        repoUrl: "https://github.com/MCG-NJU/VFIMamba",
+        countDownloads: `path_extension:"pkl"`,
+        snippets: vfimamba
+      },
+      vismatch: {
+        prettyLabel: "VisMatch",
+        repoName: "VisMatch",
+        repoUrl: "https://github.com/gmberton/vismatch",
+        filter: false,
+        countDownloads: `path:"vismatch.yaml"`
+      },
+      lvface: {
+        prettyLabel: "LVFace",
+        repoName: "LVFace",
+        repoUrl: "https://github.com/bytedance/LVFace",
+        countDownloads: `path_extension:"pt" OR path_extension:"onnx"`,
+        snippets: lvface
+      },
+      voicecraft: {
+        prettyLabel: "VoiceCraft",
+        repoName: "VoiceCraft",
+        repoUrl: "https://github.com/jasonppy/VoiceCraft",
+        docsUrl: "https://github.com/jasonppy/VoiceCraft",
+        snippets: voicecraft
+      },
+      voxcpm: {
+        prettyLabel: "VoxCPM",
+        repoName: "VoxCPM",
+        repoUrl: "https://github.com/OpenBMB/VoxCPM",
+        snippets: voxcpm,
+        filter: false
+      },
+      vui: {
+        prettyLabel: "Vui",
+        repoName: "Vui",
+        repoUrl: "https://github.com/vui-ai/vui",
+        countDownloads: `path_extension:"pt"`,
+        snippets: vui
+      },
+      vqweb: {
+        prettyLabel: "vqweb",
+        repoName: "vqweb",
+        repoUrl: "https://github.com/rosecky/embedding-quantization-public/tree/main/packages/vqweb",
+        docsUrl: "https://www.npmjs.com/package/@thinletterio/vqweb",
+        countDownloads: `path_extension:"vqw"`,
+        filter: false
+      },
+      vibevoice: {
+        prettyLabel: "VibeVoice",
+        repoName: "VibeVoice",
+        repoUrl: "https://github.com/microsoft/VibeVoice",
+        snippets: vibevoice,
+        filter: false
+      },
+      videox_fun: {
+        prettyLabel: "VideoX Fun",
+        repoName: "VideoX Fun",
+        repoUrl: "https://github.com/aigc-apps/VideoX-Fun",
+        filter: false,
+        countDownloads: `path_extension:"safetensors"`
+      },
+      "wan2.2": {
+        prettyLabel: "Wan2.2",
+        repoName: "Wan2.2",
+        repoUrl: "https://github.com/Wan-Video/Wan2.2",
+        countDownloads: `path_filename:"config" AND path_extension:"json"`
+      },
+      wham: {
+        prettyLabel: "WHAM",
+        repoName: "wham",
+        repoUrl: "https://huggingface.co/microsoft/wham",
+        docsUrl: "https://huggingface.co/microsoft/wham/blob/main/README.md",
+        countDownloads: `path_extension:"ckpt"`
+      },
+      whisperkit: {
+        prettyLabel: "WhisperKit",
+        repoName: "WhisperKit",
+        repoUrl: "https://github.com/argmaxinc/WhisperKit",
+        docsUrl: "https://github.com/argmaxinc/WhisperKit?tab=readme-ov-file#homebrew",
+        snippets: whisperkit,
+        countDownloads: `path_filename:"model" AND path_extension:"mil" AND _exists_:"path_prefix"`
+      },
+      yolov10: {
+        // YOLOv10 is a fork of ultraLytics. Code snippets and download count are the same but the repo is different.
+        prettyLabel: "YOLOv10",
+        repoName: "YOLOv10",
+        repoUrl: "https://github.com/THU-MIG/yolov10",
+        docsUrl: "https://github.com/THU-MIG/yolov10",
+        countDownloads: `path_extension:"pt" OR path_extension:"safetensors"`,
+        snippets: ultralytics
+      },
+      yolov26: {
+        prettyLabel: "YOLOv26",
+        repoName: "YOLOv26",
+        repoUrl: "https://github.com/ultralytics/ultralytics",
+        docsUrl: "https://docs.ultralytics.com/models/yolo26/",
+        countDownloads: `path_extension:"pt" OR path_extension:"safetensors"`
+      },
+      zonos: {
+        prettyLabel: "Zonos",
+        repoName: "Zonos",
+        repoUrl: "https://github.com/Zyphra/Zonos",
+        docsUrl: "https://github.com/Zyphra/Zonos",
+        snippets: zonos,
+        filter: false
+      },
+      "3dtopia-xl": {
+        prettyLabel: "3DTopia-XL",
+        repoName: "3DTopia-XL",
+        repoUrl: "https://github.com/3DTopia/3DTopia-XL",
+        filter: false,
+        countDownloads: `path:"model_vae_fp16.pt"`,
+        snippets: threedtopia_xl
+      }
+    };
+    ALL_MODEL_LIBRARY_KEYS = Object.keys(MODEL_LIBRARIES_UI_ELEMENTS);
+    ALL_DISPLAY_MODEL_LIBRARY_KEYS = Object.entries(MODEL_LIBRARIES_UI_ELEMENTS).filter(([_, v]) => v.filter).map(([k]) => k);
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/tokenizer-data.js
+var init_tokenizer_data = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/tokenizer-data.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/gguf.js
+var GGMLFileQuantizationType, ggufQuants, GGUF_QUANT_FILENAME_ALIASES, GGUF_QUANT_RE, GGUF_QUANT_RE_GLOBAL, GGUF_QUANT_ORDER, GGMLQuantizationType;
+var init_gguf = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/gguf.js"() {
+    (function(GGMLFileQuantizationType2) {
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["F32"] = 0] = "F32";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["F16"] = 1] = "F16";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_0"] = 2] = "Q4_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_1"] = 3] = "Q4_1";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_1_SOME_F16"] = 4] = "Q4_1_SOME_F16";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_2"] = 5] = "Q4_2";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_3"] = 6] = "Q4_3";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q8_0"] = 7] = "Q8_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q5_0"] = 8] = "Q5_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q5_1"] = 9] = "Q5_1";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q2_K"] = 10] = "Q2_K";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q3_K_S"] = 11] = "Q3_K_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q3_K_M"] = 12] = "Q3_K_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q3_K_L"] = 13] = "Q3_K_L";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_K_S"] = 14] = "Q4_K_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_K_M"] = 15] = "Q4_K_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q5_K_S"] = 16] = "Q5_K_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q5_K_M"] = 17] = "Q5_K_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q6_K"] = 18] = "Q6_K";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ2_XXS"] = 19] = "IQ2_XXS";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ2_XS"] = 20] = "IQ2_XS";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q2_K_S"] = 21] = "Q2_K_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ3_XS"] = 22] = "IQ3_XS";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ3_XXS"] = 23] = "IQ3_XXS";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ1_S"] = 24] = "IQ1_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ4_NL"] = 25] = "IQ4_NL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ3_S"] = 26] = "IQ3_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ3_M"] = 27] = "IQ3_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ2_S"] = 28] = "IQ2_S";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ2_M"] = 29] = "IQ2_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ4_XS"] = 30] = "IQ4_XS";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["IQ1_M"] = 31] = "IQ1_M";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["BF16"] = 32] = "BF16";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_0_4_4"] = 33] = "Q4_0_4_4";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_0_4_8"] = 34] = "Q4_0_4_8";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_0_8_8"] = 35] = "Q4_0_8_8";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["TQ1_0"] = 36] = "TQ1_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["TQ2_0"] = 37] = "TQ2_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["MXFP4_MOE"] = 38] = "MXFP4_MOE";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["NVFP4"] = 39] = "NVFP4";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q1_0"] = 40] = "Q1_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q2_0"] = 41] = "Q2_0";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q2_K_XL"] = 1e3] = "Q2_K_XL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q3_K_XL"] = 1001] = "Q3_K_XL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q4_K_XL"] = 1002] = "Q4_K_XL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q5_K_XL"] = 1003] = "Q5_K_XL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q6_K_XL"] = 1004] = "Q6_K_XL";
+      GGMLFileQuantizationType2[GGMLFileQuantizationType2["Q8_K_XL"] = 1005] = "Q8_K_XL";
+    })(GGMLFileQuantizationType || (GGMLFileQuantizationType = {}));
+    ggufQuants = Object.values(GGMLFileQuantizationType).filter((v) => typeof v === "string");
+    GGUF_QUANT_FILENAME_ALIASES = ["MXFP4"];
+    GGUF_QUANT_RE = new RegExp(`(?<prefix>UD-)?(?<quant>${[...ggufQuants, ...GGUF_QUANT_FILENAME_ALIASES].join("|")})(_(?<sizeVariation>[A-Z]+))?`);
+    GGUF_QUANT_RE_GLOBAL = new RegExp(GGUF_QUANT_RE, "g");
+    GGUF_QUANT_ORDER = [
+      GGMLFileQuantizationType.F32,
+      GGMLFileQuantizationType.BF16,
+      GGMLFileQuantizationType.F16,
+      GGMLFileQuantizationType.Q8_K_XL,
+      GGMLFileQuantizationType.Q8_0,
+      // 6-bit quantizations
+      GGMLFileQuantizationType.Q6_K_XL,
+      GGMLFileQuantizationType.Q6_K,
+      // 5-bit quantizations
+      GGMLFileQuantizationType.Q5_K_XL,
+      GGMLFileQuantizationType.Q5_K_M,
+      GGMLFileQuantizationType.Q5_K_S,
+      GGMLFileQuantizationType.Q5_0,
+      GGMLFileQuantizationType.Q5_1,
+      // 4-bit quantizations
+      GGMLFileQuantizationType.Q4_K_XL,
+      GGMLFileQuantizationType.Q4_K_M,
+      GGMLFileQuantizationType.Q4_K_S,
+      GGMLFileQuantizationType.IQ4_NL,
+      GGMLFileQuantizationType.IQ4_XS,
+      GGMLFileQuantizationType.Q4_0_4_4,
+      GGMLFileQuantizationType.Q4_0_4_8,
+      GGMLFileQuantizationType.Q4_0_8_8,
+      GGMLFileQuantizationType.Q4_1_SOME_F16,
+      GGMLFileQuantizationType.Q4_0,
+      GGMLFileQuantizationType.Q4_1,
+      GGMLFileQuantizationType.Q4_2,
+      GGMLFileQuantizationType.Q4_3,
+      GGMLFileQuantizationType.MXFP4_MOE,
+      GGMLFileQuantizationType.NVFP4,
+      // 3-bit quantizations
+      GGMLFileQuantizationType.Q3_K_XL,
+      GGMLFileQuantizationType.Q3_K_L,
+      GGMLFileQuantizationType.Q3_K_M,
+      GGMLFileQuantizationType.Q3_K_S,
+      GGMLFileQuantizationType.IQ3_M,
+      GGMLFileQuantizationType.IQ3_S,
+      GGMLFileQuantizationType.IQ3_XS,
+      GGMLFileQuantizationType.IQ3_XXS,
+      // 2-bit quantizations
+      GGMLFileQuantizationType.Q2_K_XL,
+      GGMLFileQuantizationType.Q2_K,
+      GGMLFileQuantizationType.Q2_K_S,
+      GGMLFileQuantizationType.IQ2_M,
+      GGMLFileQuantizationType.IQ2_S,
+      GGMLFileQuantizationType.IQ2_XS,
+      GGMLFileQuantizationType.IQ2_XXS,
+      GGMLFileQuantizationType.Q2_0,
+      // 1-bit quantizations
+      GGMLFileQuantizationType.IQ1_S,
+      GGMLFileQuantizationType.IQ1_M,
+      GGMLFileQuantizationType.TQ1_0,
+      GGMLFileQuantizationType.TQ2_0,
+      GGMLFileQuantizationType.Q1_0
+    ];
+    (function(GGMLQuantizationType2) {
+      GGMLQuantizationType2[GGMLQuantizationType2["F32"] = 0] = "F32";
+      GGMLQuantizationType2[GGMLQuantizationType2["F16"] = 1] = "F16";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q4_0"] = 2] = "Q4_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q4_1"] = 3] = "Q4_1";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q5_0"] = 6] = "Q5_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q5_1"] = 7] = "Q5_1";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q8_0"] = 8] = "Q8_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q8_1"] = 9] = "Q8_1";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q2_K"] = 10] = "Q2_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q3_K"] = 11] = "Q3_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q4_K"] = 12] = "Q4_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q5_K"] = 13] = "Q5_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q6_K"] = 14] = "Q6_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q8_K"] = 15] = "Q8_K";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ2_XXS"] = 16] = "IQ2_XXS";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ2_XS"] = 17] = "IQ2_XS";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ3_XXS"] = 18] = "IQ3_XXS";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ1_S"] = 19] = "IQ1_S";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ4_NL"] = 20] = "IQ4_NL";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ3_S"] = 21] = "IQ3_S";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ2_S"] = 22] = "IQ2_S";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ4_XS"] = 23] = "IQ4_XS";
+      GGMLQuantizationType2[GGMLQuantizationType2["I8"] = 24] = "I8";
+      GGMLQuantizationType2[GGMLQuantizationType2["I16"] = 25] = "I16";
+      GGMLQuantizationType2[GGMLQuantizationType2["I32"] = 26] = "I32";
+      GGMLQuantizationType2[GGMLQuantizationType2["I64"] = 27] = "I64";
+      GGMLQuantizationType2[GGMLQuantizationType2["F64"] = 28] = "F64";
+      GGMLQuantizationType2[GGMLQuantizationType2["IQ1_M"] = 29] = "IQ1_M";
+      GGMLQuantizationType2[GGMLQuantizationType2["BF16"] = 30] = "BF16";
+      GGMLQuantizationType2[GGMLQuantizationType2["TQ1_0"] = 34] = "TQ1_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["TQ2_0"] = 35] = "TQ2_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["MXFP4"] = 39] = "MXFP4";
+      GGMLQuantizationType2[GGMLQuantizationType2["NVFP4"] = 40] = "NVFP4";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q1_0"] = 41] = "Q1_0";
+      GGMLQuantizationType2[GGMLQuantizationType2["Q2_0"] = 42] = "Q2_0";
+    })(GGMLQuantizationType || (GGMLQuantizationType = {}));
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/snippets/types.js
+var init_types = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/snippets/types.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/snippets/index.js
+var init_snippets = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/snippets/index.js"() {
+    init_common();
+    init_inputs();
+    init_types();
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/hardware-amd.js
+var init_hardware_amd = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/hardware-amd.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/hardware-nvidia.js
+var NvidiaComputeCapabilities;
+var init_hardware_nvidia = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/hardware-nvidia.js"() {
+    (function(NvidiaComputeCapabilities2) {
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["BLACKWELL_ULTRA"] = 12.1] = "BLACKWELL_ULTRA";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["BLACKWELL_RTX"] = 12] = "BLACKWELL_RTX";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["THOR"] = 11] = "THOR";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["BLACKWELL"] = 10] = "BLACKWELL";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["HOPPER"] = 9] = "HOPPER";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["ADA_LOVELACE"] = 8.9] = "ADA_LOVELACE";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["ORIN"] = 8.7] = "ORIN";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["AMPERE_RTX"] = 8.6] = "AMPERE_RTX";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["AMPERE"] = 8] = "AMPERE";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["TURING"] = 7.5] = "TURING";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["XAVIER"] = 7.2] = "XAVIER";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["VOLTA"] = 7] = "VOLTA";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["PASCAL_TEGRA"] = 6.2] = "PASCAL_TEGRA";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["PASCAL"] = 6.1] = "PASCAL";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["PASCAL_DATACENTER"] = 6] = "PASCAL_DATACENTER";
+      NvidiaComputeCapabilities2[NvidiaComputeCapabilities2["MAXWELL"] = 5.3] = "MAXWELL";
+    })(NvidiaComputeCapabilities || (NvidiaComputeCapabilities = {}));
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/hardware.js
+var TFLOPS_THRESHOLD_WHITE_HOUSE_MODEL_TRAINING_TOTAL, TFLOPS_THRESHOLD_WHITE_HOUSE_MODEL_TRAINING_TOTAL_BIOLOGY, TFLOPS_THRESHOLD_WHITE_HOUSE_CLUSTER, TFLOPS_THRESHOLD_EU_AI_ACT_MODEL_TRAINING_TOTAL;
+var init_hardware = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/hardware.js"() {
+    init_hardware_amd();
+    init_hardware_nvidia();
+    TFLOPS_THRESHOLD_WHITE_HOUSE_MODEL_TRAINING_TOTAL = 10 ** 14;
+    TFLOPS_THRESHOLD_WHITE_HOUSE_MODEL_TRAINING_TOTAL_BIOLOGY = 10 ** 11;
+    TFLOPS_THRESHOLD_WHITE_HOUSE_CLUSTER = 10 ** 8;
+    TFLOPS_THRESHOLD_EU_AI_ACT_MODEL_TRAINING_TOTAL = 10 ** 13;
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/local-apps.js
+var init_local_apps = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/local-apps.js"() {
+    init_gguf();
+    init_common();
+    init_inputs();
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/dataset-libraries.js
+var init_dataset_libraries = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/dataset-libraries.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/kernel-libraries.js
+var init_kernel_libraries = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/kernel-libraries.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/inference-providers.js
+var init_inference_providers = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/inference-providers.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/eval.js
+var init_eval = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/eval.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/agent-harnesses.js
+var init_agent_harnesses = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/agent-harnesses.js"() {
+  }
+});
+
+// ../../../../node_modules/@huggingface/tasks/dist/esm/index.js
+var init_esm = __esm({
+  "../../../../node_modules/@huggingface/tasks/dist/esm/index.js"() {
+    init_library_to_tasks();
+    init_default_widget_inputs();
+    init_tasks();
+    init_pipelines();
+    init_model_libraries();
+    init_tokenizer_data();
+    init_gguf();
+    init_snippets();
+    init_hardware();
+    init_local_apps();
+    init_dataset_libraries();
+    init_kernel_libraries();
+    init_inference_providers();
+    init_eval();
+    init_agent_harnesses();
+  }
+});
+
+// ../../../../node_modules/@huggingface/gguf/dist/FileBlob-IQ6VMEFQ.mjs
+var FileBlob_IQ6VMEFQ_exports = {};
+__export(FileBlob_IQ6VMEFQ_exports, {
+  FileBlob: () => FileBlob
+});
+import { createReadStream } from "fs";
+import { open as open2, stat } from "fs/promises";
+import { Readable } from "stream";
+import { fileURLToPath } from "url";
+var FileBlob;
+var init_FileBlob_IQ6VMEFQ = __esm({
+  "../../../../node_modules/@huggingface/gguf/dist/FileBlob-IQ6VMEFQ.mjs"() {
+    FileBlob = class extends Blob {
+      /**
+       * Creates a new FileBlob on the provided file.
+       *
+       * @param path Path to the file to be lazy readed
+       */
+      static async create(path10) {
+        path10 = path10 instanceof URL ? fileURLToPath(path10) : path10;
+        const { size } = await stat(path10);
+        const fileBlob = new FileBlob(path10, 0, size);
+        return fileBlob;
+      }
+      path;
+      start;
+      end;
+      constructor(path10, start, end) {
+        super();
+        this.path = path10;
+        this.start = start;
+        this.end = end;
+      }
+      /**
+       * Returns the size of the blob.
+       */
+      get size() {
+        return this.end - this.start;
+      }
+      /**
+       * Returns a new instance of FileBlob that is a slice of the current one.
+       *
+       * The slice is inclusive of the start and exclusive of the end.
+       *
+       * The slice method does not supports negative start/end.
+       *
+       * @param start beginning of the slice
+       * @param end end of the slice
+       */
+      slice(start = 0, end = this.size) {
+        if (start < 0 || end < 0) {
+          new TypeError("Unsupported negative start/end on FileBlob.slice");
+        }
+        const newStart = Math.min(this.start + start, this.end);
+        const newEnd = Math.min(this.start + end, this.end);
+        const slice = new FileBlob(this.path, newStart, newEnd);
+        return slice;
+      }
+      /**
+       * Read the part of the file delimited by the FileBlob and returns it as an ArrayBuffer.
+       */
+      async arrayBuffer() {
+        const slice = await this.execute((file2) => file2.read(Buffer.alloc(this.size), 0, this.size, this.start));
+        return slice.buffer;
+      }
+      /**
+       * Read the part of the file delimited by the FileBlob and returns it as a string.
+       */
+      async text() {
+        const buffer = await this.arrayBuffer();
+        return buffer.toString("utf8");
+      }
+      /**
+       * Returns a stream around the part of the file delimited by the FileBlob.
+       */
+      stream() {
+        return Readable.toWeb(createReadStream(this.path, { start: this.start, end: this.end - 1 }));
+      }
+      /**
+       * We are opening and closing the file for each action to prevent file descriptor leaks.
+       *
+       * It is an intended choice of developer experience over performances.
+       */
+      async execute(action) {
+        const file2 = await open2(this.path, "r");
+        try {
+          return await action(file2);
+        } finally {
+          await file2.close();
+        }
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@huggingface/gguf/dist/chunk-ZJG7NGQD.mjs
+function isGGUFValueType(n2) {
+  return typeof GGUFValueType[n2] === "string";
+}
+function computeParameterCount(tensorInfos, fileSize) {
+  const parameterCount = tensorInfos.map(({ shape }) => shape.reduce((acc, val) => acc * Number(val), 1)).reduce((acc, val) => acc + val, 0);
+  if (!Number.isFinite(parameterCount) || parameterCount < 0) {
+    throw new Error(`Computed parameter count is not a valid number (${parameterCount})`);
+  }
+  if (fileSize !== void 0) {
+    const maxParameters = fileSize * 8 / MIN_BITS_PER_PARAMETER;
+    if (parameterCount > maxParameters) {
+      throw new Error(
+        `Declared tensor shapes imply ${parameterCount} parameters, which cannot fit in a ${fileSize}-byte file (at most ${maxParameters} at ${MIN_BITS_PER_PARAMETER} bit per parameter). The file is malformed.`
+      );
+    }
+  }
+  return parameterCount;
+}
+function readVersionedSize(view, byteOffset, version3, littleEndian) {
+  switch (version3) {
+    case 1: {
+      const n2 = view.getUint32(byteOffset, littleEndian);
+      return { value: BigInt(n2), length: 4 };
+    }
+    case 2:
+    case 3: {
+      return { value: view.getBigUint64(byteOffset, littleEndian), length: 8 };
+    }
+  }
+}
+function readString(view, offset, version3, littleEndian) {
+  const length = readVersionedSize(view, offset, version3, littleEndian);
+  if (length.value > MAX_STRING_LENGTH) {
+    throw new Error(`String length ${length.value} exceeds maximum allowed (${MAX_STRING_LENGTH})`);
+  }
+  const off = length.length;
+  const value = new TextDecoder().decode(view.buffer.slice(offset + off, offset + off + Number(length.value)));
+  return { value, length: off + Number(length.value) };
+}
+function readMetadataValue(view, type, offset, version3, littleEndian, depth = 0) {
+  switch (type) {
+    case 0:
+      return { value: view.getUint8(offset), length: 1 };
+    case 1:
+      return { value: view.getInt8(offset), length: 1 };
+    case 2:
+      return { value: view.getUint16(offset, littleEndian), length: 2 };
+    case 3:
+      return { value: view.getInt16(offset, littleEndian), length: 2 };
+    case 4:
+      return { value: view.getUint32(offset, littleEndian), length: 4 };
+    case 5:
+      return { value: view.getInt32(offset, littleEndian), length: 4 };
+    case 6:
+      return { value: view.getFloat32(offset, littleEndian), length: 4 };
+    case 7:
+      return { value: view.getUint8(offset) !== 0, length: 1 };
+    case 8:
+      return readString(view, offset, version3, littleEndian);
+    case 9: {
+      if (depth >= MAX_ARRAY_RECURSION_DEPTH) {
+        throw new Error(`Nested ARRAY depth ${depth} exceeds maximum allowed (${MAX_ARRAY_RECURSION_DEPTH})`);
+      }
+      const arrayType = view.getUint32(offset, littleEndian);
+      if (!isGGUFValueType(arrayType)) {
+        throw new Error(`Unsupported array element type: ${arrayType}`);
+      }
+      const arrayLength = readVersionedSize(view, offset + 4, version3, littleEndian);
+      if (arrayLength.value > MAX_METADATA_ARRAY_LENGTH) {
+        throw new Error(
+          `Metadata array length ${arrayLength.value} exceeds maximum allowed (${MAX_METADATA_ARRAY_LENGTH})`
+        );
+      }
+      let length = 4 + arrayLength.length;
+      const arrayValues = [];
+      for (let i2 = 0; i2 < arrayLength.value; i2++) {
+        const metadataValue = readMetadataValue(view, arrayType, offset + length, version3, littleEndian, depth + 1);
+        arrayValues.push(metadataValue.value);
+        length += metadataValue.length;
+      }
+      return { value: arrayValues, length };
+    }
+    case 10:
+      return { value: view.getBigUint64(offset, littleEndian), length: 8 };
+    case 11:
+      return { value: view.getBigInt64(offset, littleEndian), length: 8 };
+    case 12:
+      return { value: view.getFloat64(offset, littleEndian), length: 8 };
+  }
+}
+async function gguf(uri, params) {
+  let r;
+  if (isBackend) {
+    if (uri.match(/^https?:\/\//)) {
+      r = new RangeView(uri, params);
+    } else if (params?.allowLocalFile) {
+      r = new RangeViewLocalFile(uri, params);
+    } else {
+      throw new Error("Access to local file is not enabled, please set allowLocalFile to true");
+    }
+  } else {
+    if (params?.allowLocalFile) {
+      throw new Error("allowLocalFile cannot be used on browser");
+    }
+    r = new RangeView(uri, params);
+  }
+  await r.fetchChunk();
+  const checkBuffer = (buffer, header) => {
+    for (let i2 = 0; i2 < header.length; i2++) {
+      if (header[i2] !== buffer[i2]) {
+        return false;
+      }
+    }
+    return true;
+  };
+  if (!checkBuffer(new Uint8Array(r.view.buffer.slice(0, 4)), GGUF_MAGIC_NUMBER)) {
+    throw new Error("not a valid gguf file: not starting with GGUF magic number");
+  }
+  const [littleEndian, version3] = (() => {
+    const version22 = r.view.getUint32(4, true);
+    if (version22 & 65535) {
+      return [true, version22];
+    } else {
+      return [false, r.view.getUint32(4, false)];
+    }
+  })();
+  if (!isVersion(version3)) {
+    throw new Error(`not a valid gguf file: unsupported version "${version3}"`);
+  }
+  let offset = 8;
+  const tensorCount = readVersionedSize(r.view, offset, version3, littleEndian);
+  if (tensorCount.value > MAX_TENSOR_COUNT) {
+    throw new Error(`Tensor count ${tensorCount.value} exceeds maximum allowed (${MAX_TENSOR_COUNT})`);
+  }
+  offset += tensorCount.length;
+  const numKv = readVersionedSize(r.view, offset, version3, littleEndian);
+  if (numKv.value > MAX_KV_COUNT) {
+    throw new Error(`KV metadata count ${numKv.value} exceeds maximum allowed (${MAX_KV_COUNT})`);
+  }
+  offset += numKv.length;
+  const metadata = {
+    version: version3,
+    tensor_count: tensorCount.value,
+    kv_count: numKv.value
+  };
+  let typedMetadata;
+  if (params?.typedMetadata) {
+    typedMetadata = {
+      version: {
+        value: version3,
+        type: 4
+        /* UINT32 */
+      },
+      tensor_count: {
+        value: tensorCount.value,
+        type: version3 === 1 ? 4 : 10
+        /* UINT64 */
+      },
+      kv_count: {
+        value: numKv.value,
+        type: version3 === 1 ? 4 : 10
+        /* UINT64 */
+      }
+    };
+  }
+  for (let i2 = 0; i2 < numKv.value; i2++) {
+    await r.fetchChunkIfNeeded(offset);
+    const keyResult = readString(r.view, offset, version3, littleEndian);
+    offset += keyResult.length;
+    const valueType = r.view.getUint32(offset, littleEndian);
+    offset += 4;
+    if (!isGGUFValueType(valueType)) {
+      throw new Error("Unsupported metadata type: " + valueType);
+    }
+    let valueResult;
+    let fetchCount = 0;
+    while (!valueResult) {
+      try {
+        valueResult = readMetadataValue(r.view, valueType, offset, version3, littleEndian);
+      } catch (err) {
+        if (err instanceof RangeError) {
+          if (++fetchCount > MAX_CHUNK_FETCHES_PER_VALUE) {
+            throw new Error(
+              `Exceeded maximum chunk fetches (${MAX_CHUNK_FETCHES_PER_VALUE}) while reading metadata value`
+            );
+          }
+          await r.fetchChunk();
+        } else {
+          throw err;
+        }
+      }
+    }
+    offset += valueResult.length;
+    metadata[keyResult.value] = valueResult.value;
+    if (typedMetadata) {
+      const typedEntry = {
+        value: valueResult.value,
+        type: valueType
+      };
+      if (valueType === 9) {
+        const arrayTypeOffset = offset - valueResult.length;
+        const arraySubType = r.view.getUint32(arrayTypeOffset, littleEndian);
+        if (isGGUFValueType(arraySubType)) {
+          typedEntry.subType = arraySubType;
+        }
+      }
+      typedMetadata[keyResult.value] = typedEntry;
+    }
+  }
+  const tensorInfoStartOffset = offset;
+  const tensorInfos = [];
+  for (let i2 = 0; i2 < tensorCount.value; i2++) {
+    await r.fetchChunkIfNeeded(offset);
+    const keyResult = readString(r.view, offset, version3, littleEndian);
+    offset += keyResult.length;
+    const nDims = r.view.getUint32(offset, littleEndian);
+    if (nDims > MAX_TENSOR_NDIMS) {
+      throw new Error(`Tensor n_dims ${nDims} exceeds maximum allowed (${MAX_TENSOR_NDIMS})`);
+    }
+    offset += 4;
+    const shape = [];
+    for (let dim2 = 0; dim2 < nDims; dim2++) {
+      const shapeDim = readVersionedSize(r.view, offset, version3, littleEndian);
+      if (shapeDim.value > BigInt(MAX_TENSOR_DIM)) {
+        throw new Error(
+          `Tensor "${keyResult.value}" dimension ${dim2} is ${shapeDim.value}, which exceeds the maximum allowed (${MAX_TENSOR_DIM})`
+        );
+      }
+      shape.push(shapeDim.value);
+      offset += shapeDim.length;
+    }
+    const type = r.view.getUint32(offset, littleEndian);
+    offset += 4;
+    const tensorOffset = r.view.getBigUint64(offset, littleEndian);
+    offset += 8;
+    tensorInfos.push({
+      name: keyResult.value,
+      n_dims: nDims,
+      shape,
+      dtype: type,
+      offset: tensorOffset
+    });
+  }
+  const rawAlignment = metadata["general.alignment"] ?? GGUF_DEFAULT_ALIGNMENT;
+  if (typeof rawAlignment === "bigint" && rawAlignment > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(`general.alignment value ${rawAlignment} exceeds safe integer range`);
+  }
+  const alignment = Number(rawAlignment);
+  if (alignment <= 0 || !Number.isInteger(alignment)) {
+    throw new Error(`general.alignment must be a positive integer, got ${rawAlignment}`);
+  }
+  const tensorInfoEndBeforePadOffset = offset;
+  const tensorDataOffset = BigInt(GGML_PAD(offset, alignment));
+  const baseResult = {
+    metadata,
+    tensorInfos,
+    tensorDataOffset,
+    littleEndian,
+    tensorInfoByteRange: [tensorInfoStartOffset, tensorInfoEndBeforePadOffset]
+  };
+  if (params?.computeParametersCount) {
+    const parameterCount = computeParameterCount(tensorInfos, r.fileSize);
+    if (params?.typedMetadata) {
+      return {
+        ...baseResult,
+        parameterCount,
+        typedMetadata
+      };
+    }
+    return { ...baseResult, parameterCount };
+  } else if (params?.typedMetadata) {
+    return { ...baseResult, typedMetadata };
+  } else {
+    return baseResult;
+  }
+}
+var LLM_ARCHITECTURES, GGUFValueType, ARCHITECTURES, isBrowser, isWebWorker, isBackend, GGUF_QUANT_DESCRIPTIONS, QK_K, calcBPW, GGML_QUANT_SIZES, GGUF_DEFAULT_ALIGNMENT, MAX_METADATA_ARRAY_LENGTH, MAX_KV_COUNT, MAX_TENSOR_COUNT, MAX_STRING_LENGTH, MAX_TENSOR_NDIMS, MAX_TENSOR_DIM, MIN_BITS_PER_PARAMETER, MAX_ARRAY_RECURSION_DEPTH, MAX_CHUNK_FETCHES_PER_VALUE, GGML_PAD, GGUF_MAGIC_NUMBER, isVersion, HTTP_CHUNK_SIZE, HTTP_DATA_LEEWAY, HTTP_TOTAL_MAX_SIZE, RangeView, RangeViewLocalFile;
+var init_chunk_ZJG7NGQD = __esm({
+  "../../../../node_modules/@huggingface/gguf/dist/chunk-ZJG7NGQD.mjs"() {
+    init_esm();
+    init_esm();
+    LLM_ARCHITECTURES = [
+      "llama",
+      "deci",
+      "falcon",
+      "grok",
+      "gpt2",
+      "gptj",
+      "gptneox",
+      "mpt",
+      "baichuan",
+      "starcoder",
+      "refact",
+      "bert",
+      "nomic-bert",
+      "jina-bert-v2",
+      "bloom",
+      "stablelm",
+      "qwen",
+      "qwen2",
+      "qwen2moe",
+      "qwen2vl",
+      "phi2",
+      "phi3",
+      "phimoe",
+      "plamo",
+      "codeshell",
+      "orion",
+      "internlm2",
+      "minicpm",
+      "minicpm3",
+      "gemma",
+      "gemma2",
+      "starcoder2",
+      "mamba",
+      "xverse",
+      "command-r",
+      "cohere2",
+      "dbrx",
+      "olmo",
+      "olmo2",
+      "olmoe",
+      "openelm",
+      "arctic",
+      "deepseek",
+      "deepseek2",
+      "chatglm",
+      "bitnet",
+      "t5",
+      "t5encoder",
+      "jais",
+      "nemotron",
+      "exaone",
+      "rwkv6",
+      "rwkv6qwen2",
+      "granite",
+      "granitemoe",
+      "chameleon",
+      "wavtokenizer-dec"
+    ];
+    GGUFValueType = /* @__PURE__ */ ((GGUFValueType2) => {
+      GGUFValueType2[GGUFValueType2["UINT8"] = 0] = "UINT8";
+      GGUFValueType2[GGUFValueType2["INT8"] = 1] = "INT8";
+      GGUFValueType2[GGUFValueType2["UINT16"] = 2] = "UINT16";
+      GGUFValueType2[GGUFValueType2["INT16"] = 3] = "INT16";
+      GGUFValueType2[GGUFValueType2["UINT32"] = 4] = "UINT32";
+      GGUFValueType2[GGUFValueType2["INT32"] = 5] = "INT32";
+      GGUFValueType2[GGUFValueType2["FLOAT32"] = 6] = "FLOAT32";
+      GGUFValueType2[GGUFValueType2["BOOL"] = 7] = "BOOL";
+      GGUFValueType2[GGUFValueType2["STRING"] = 8] = "STRING";
+      GGUFValueType2[GGUFValueType2["ARRAY"] = 9] = "ARRAY";
+      GGUFValueType2[GGUFValueType2["UINT64"] = 10] = "UINT64";
+      GGUFValueType2[GGUFValueType2["INT64"] = 11] = "INT64";
+      GGUFValueType2[GGUFValueType2["FLOAT64"] = 12] = "FLOAT64";
+      return GGUFValueType2;
+    })(GGUFValueType || {});
+    ARCHITECTURES = [...LLM_ARCHITECTURES, "rwkv", "whisper"];
+    isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined";
+    isWebWorker = typeof self === "object" && self.constructor && self.constructor.name === "DedicatedWorkerGlobalScope";
+    isBackend = !isBrowser && !isWebWorker;
+    GGUF_QUANT_DESCRIPTIONS = {
+      [GGMLQuantizationType.F32]: {
+        txt: "32-bit standard IEEE 754 single-precision floating-point number.",
+        src_url: "https://en.wikipedia.org/wiki/Single-precision_floating-point_format"
+      },
+      [GGMLQuantizationType.F16]: {
+        txt: "16-bit standard IEEE 754 half-precision floating-point number.",
+        src_url: "https://en.wikipedia.org/wiki/Half-precision_floating-point_format"
+      },
+      [GGMLQuantizationType.Q8_0]: {
+        txt: "8-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557654249"
+      },
+      [GGMLQuantizationType.Q8_1]: {
+        txt: "8-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale + block_minimum. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557682290"
+      },
+      [GGMLQuantizationType.Q8_K]: {
+        txt: `8-bit quantization (q). Each block has 256 weights. Only used for quantizing intermediate results. All 2-6 bit dot products are implemented for this quantization type. Weight formula: w = q * block_scale.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.Q6_K]: {
+        txt: `6-bit quantization (q). Super-blocks with 16 blocks, each block has 16 weights. Weight formula: w = q * block_scale(8-bit), resulting in 6.5625 bits-per-weight.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.Q5_0]: {
+        txt: "5-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557654249"
+      },
+      [GGMLQuantizationType.Q5_1]: {
+        txt: "5-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale + block_minimum. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557682290"
+      },
+      [GGMLQuantizationType.Q5_K]: {
+        txt: `5-bit quantization (q). Super-blocks with 8 blocks, each block has 32 weights. Weight formula: w = q * block_scale(6-bit) + block_min(6-bit), resulting in 5.5 bits-per-weight.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.Q4_0]: {
+        txt: "4-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557654249"
+      },
+      [GGMLQuantizationType.Q4_1]: {
+        txt: "4-bit round-to-nearest quantization (q). Each block has 32 weights. Weight formula: w = q * block_scale + block_minimum. Legacy quantization method (not used widely as of today).",
+        src_url: "https://github.com/huggingface/huggingface.js/pull/615#discussion_r1557682290"
+      },
+      [GGMLQuantizationType.Q4_K]: {
+        txt: `4-bit quantization (q). Super-blocks with 8 blocks, each block has 32 weights. Weight formula: w = q * block_scale(6-bit) + block_min(6-bit), resulting in 4.5 bits-per-weight.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.Q3_K]: {
+        txt: `3-bit quantization (q). Super-blocks with 16 blocks, each block has 16 weights. Weight formula: w = q * block_scale(6-bit), resulting. 3.4375 bits-per-weight.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.Q2_K]: {
+        txt: `2-bit quantization (q). Super-blocks with 16 blocks, each block has 16 weight. Weight formula: w = q * block_scale(4-bit) + block_min(4-bit), resulting in 2.625 bits-per-weight.`,
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/1684#issue-1739619305"
+      },
+      [GGMLQuantizationType.IQ4_XS]: {
+        txt: "4-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 4.25 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ3_S]: {
+        txt: "3-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 3.44 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ3_XXS]: {
+        txt: "3-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 3.06 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ2_S]: {
+        txt: "2-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 2.5 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ2_XS]: {
+        txt: "2-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 2.31 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ2_XXS]: {
+        txt: "2-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 2.06 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ1_S]: {
+        txt: "1-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 1.56 bits-per-weight.",
+        src_url: "https://huggingface.co/CISCai/OpenCodeInterpreter-DS-6.7B-SOTA-GGUF/blob/main/README.md?code=true#L59-L70"
+      },
+      [GGMLQuantizationType.IQ4_NL]: {
+        txt: "4-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/5590"
+      },
+      [GGMLQuantizationType.I8]: {
+        txt: "8-bit fixed-width integer number.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/6045"
+      },
+      [GGMLQuantizationType.I16]: {
+        txt: "16-bit fixed-width integer number.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/6045"
+      },
+      [GGMLQuantizationType.I32]: {
+        txt: "32-bit fixed-width integer number.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/6045"
+      },
+      [GGMLQuantizationType.I64]: {
+        txt: "64-bit fixed-width integer number.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/6062"
+      },
+      [GGMLQuantizationType.F64]: {
+        txt: "64-bit standard IEEE 754 double-precision floating-point number.",
+        src_url: "https://en.wikipedia.org/wiki/Double-precision_floating-point_format"
+      },
+      [GGMLQuantizationType.IQ1_M]: {
+        txt: "1-bit quantization (q). Super-blocks with 256 weights. Weight w is obtained using super_block_scale & importance matrix, resulting in 1.75 bits-per-weight.",
+        src_url: "https://github.com/ggerganov/llama.cpp/pull/6302"
+      },
+      [GGMLQuantizationType.BF16]: {
+        txt: "16-bit shortened version of the 32-bit IEEE 754 single-precision floating-point number.",
+        src_url: "https://en.wikipedia.org/wiki/Bfloat16_floating-point_format"
+      },
+      [GGMLQuantizationType.TQ1_0]: {
+        txt: "Ternary quantization.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/8151"
+      },
+      [GGMLQuantizationType.TQ2_0]: {
+        txt: "Ternary quantization.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/8151"
+      },
+      [GGMLQuantizationType.MXFP4]: {
+        txt: "4-bit Microscaling Block Floating Point.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/15091"
+      },
+      [GGMLQuantizationType.NVFP4]: {
+        txt: "4-bit Microscaling Block Floating Point with global scale.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/19769"
+      },
+      [GGMLQuantizationType.Q1_0]: {
+        txt: "1-bit quantization with fp16 block scale. Each block has 128 weights, where 0 represents -block_scale and 1 represents +block_scale.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/21273"
+      },
+      [GGMLQuantizationType.Q2_0]: {
+        txt: "2-bit quantization with fp16 block scale. Each block has 64 weights, where {0, 1, 2, 3} represents {-1, 0, +1, +2} * block_scale, resulting in 2.25 bits-per-weight.",
+        src_url: "https://github.com/ggml-org/llama.cpp/pull/24448"
+      }
+    };
+    QK_K = 256;
+    calcBPW = (blockSize, typeSize) => {
+      return typeSize * 8 / blockSize;
+    };
+    GGML_QUANT_SIZES = {
+      [GGMLQuantizationType.F32]: calcBPW(1, 4),
+      [GGMLQuantizationType.F16]: calcBPW(1, 2),
+      [GGMLQuantizationType.Q4_0]: calcBPW(32, 2 + 16),
+      [GGMLQuantizationType.Q4_1]: calcBPW(32, 2 + 2 + 16),
+      [GGMLQuantizationType.Q5_0]: calcBPW(32, 2 + 4 + 16),
+      [GGMLQuantizationType.Q5_1]: calcBPW(32, 2 + 2 + 4 + 16),
+      [GGMLQuantizationType.Q8_0]: calcBPW(32, 2 + 32),
+      [GGMLQuantizationType.Q8_1]: calcBPW(32, 4 + 4 + 32),
+      [GGMLQuantizationType.Q2_K]: calcBPW(256, 2 + 2 + QK_K / 16 + QK_K / 4),
+      [GGMLQuantizationType.Q3_K]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8 + 12),
+      [GGMLQuantizationType.Q4_K]: calcBPW(256, 2 + 2 + QK_K / 2 + 12),
+      [GGMLQuantizationType.Q5_K]: calcBPW(256, 2 + 2 + QK_K / 2 + QK_K / 8 + 12),
+      [GGMLQuantizationType.Q6_K]: calcBPW(256, 2 + QK_K / 2 + QK_K / 4 + QK_K / 16),
+      [GGMLQuantizationType.Q8_K]: calcBPW(256, 4 + QK_K + QK_K / 8),
+      [GGMLQuantizationType.IQ2_XXS]: calcBPW(256, 2 + QK_K / 4),
+      [GGMLQuantizationType.IQ2_XS]: calcBPW(256, 2 + QK_K / 4 + QK_K / 32),
+      [GGMLQuantizationType.IQ3_XXS]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8),
+      [GGMLQuantizationType.IQ1_S]: calcBPW(256, 2 + QK_K / 8 + QK_K / 16),
+      [GGMLQuantizationType.IQ4_NL]: calcBPW(32, 2 + 16),
+      [GGMLQuantizationType.IQ3_S]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8 + QK_K / 32 + 4),
+      [GGMLQuantizationType.IQ2_S]: calcBPW(256, 2 + QK_K / 4 + QK_K / 16),
+      [GGMLQuantizationType.IQ4_XS]: calcBPW(256, 2 + 2 + QK_K / 2 + QK_K / 64),
+      [GGMLQuantizationType.I8]: calcBPW(1, 1),
+      [GGMLQuantizationType.I16]: calcBPW(1, 2),
+      [GGMLQuantizationType.I32]: calcBPW(1, 4),
+      [GGMLQuantizationType.I64]: calcBPW(1, 8),
+      [GGMLQuantizationType.F64]: calcBPW(1, 8),
+      [GGMLQuantizationType.IQ1_M]: calcBPW(256, QK_K / 8 + QK_K / 16 + QK_K / 32),
+      [GGMLQuantizationType.BF16]: calcBPW(1, 2),
+      [GGMLQuantizationType.TQ1_0]: calcBPW(256, 2 + 4 * 13),
+      [GGMLQuantizationType.TQ2_0]: calcBPW(256, 2 + 64),
+      [GGMLQuantizationType.MXFP4]: calcBPW(32, 1 + 16),
+      [GGMLQuantizationType.NVFP4]: calcBPW(64, 4 + 32),
+      [GGMLQuantizationType.Q1_0]: calcBPW(128, 2 + 16),
+      [GGMLQuantizationType.Q2_0]: calcBPW(64, 2 + 16)
+    };
+    GGUF_DEFAULT_ALIGNMENT = 32;
+    MAX_METADATA_ARRAY_LENGTH = 1e6;
+    MAX_KV_COUNT = 1e5;
+    MAX_TENSOR_COUNT = 1e7;
+    MAX_STRING_LENGTH = 1e7;
+    MAX_TENSOR_NDIMS = 8;
+    MAX_TENSOR_DIM = 2 ** 32;
+    MIN_BITS_PER_PARAMETER = 1;
+    MAX_ARRAY_RECURSION_DEPTH = 4;
+    MAX_CHUNK_FETCHES_PER_VALUE = 30;
+    GGML_PAD = (x, n2) => x + n2 - 1 & ~(n2 - 1);
+    GGUF_MAGIC_NUMBER = new Uint8Array([71, 71, 85, 70]);
+    isVersion = (version3) => version3 === 1 || version3 === 2 || version3 === 3;
+    HTTP_CHUNK_SIZE = 2 * 10 ** 6;
+    HTTP_DATA_LEEWAY = 5 * 10 ** 5;
+    HTTP_TOTAL_MAX_SIZE = 50 * 10 ** 6;
+    RangeView = class {
+      constructor(uri, params) {
+        this.uri = uri;
+        this.params = params;
+        this.chunk = 0;
+        this.buffer = new ArrayBuffer(0, { maxByteLength: HTTP_TOTAL_MAX_SIZE });
+        this.dataView = new DataView(this.buffer);
+      }
+      chunk;
+      buffer;
+      dataView;
+      /**
+       * Total size of the underlying file, once known. Comes for free from the `Content-Range` of the
+       * first range request; `undefined` when the server doesn't report it (in which case size-based
+       * validation is skipped rather than guessed).
+       */
+      totalFileSize;
+      get view() {
+        return this.dataView;
+      }
+      get fileSize() {
+        return this.totalFileSize;
+      }
+      /**
+       * Fetch a new chunk from the server
+       */
+      async fetchChunk() {
+        const range = [this.chunk * HTTP_CHUNK_SIZE, (this.chunk + 1) * HTTP_CHUNK_SIZE - 1];
+        const response = await (this.params?.fetch ?? fetch)(this.uri, {
+          headers: {
+            ...this.params?.additionalFetchHeaders ?? {},
+            Range: `bytes=${range[0]}-${range[1]}`
+          }
+        });
+        const contentRange = response.headers.get("content-range");
+        const total = contentRange?.match(/\/\s*(\d+)\s*$/)?.[1];
+        if (total !== void 0) {
+          const parsed2 = Number(total);
+          if (Number.isSafeInteger(parsed2) && parsed2 >= 0) {
+            this.totalFileSize = parsed2;
+          }
+        }
+        const buf = new Uint8Array(await response.arrayBuffer());
+        this.appendBuffer(buf);
+        this.chunk += 1;
+      }
+      /**
+       * Append new data into the buffer
+       */
+      appendBuffer(buf) {
+        if (ArrayBuffer.prototype.resize) {
+          this.buffer.resize((this.chunk + 1) * HTTP_CHUNK_SIZE);
+          new Uint8Array(this.buffer).set(buf, this.chunk * HTTP_CHUNK_SIZE);
+        } else {
+          const newBuffer = new ArrayBuffer((this.chunk + 1) * HTTP_CHUNK_SIZE, { maxByteLength: HTTP_TOTAL_MAX_SIZE });
+          const arrView = new Uint8Array(newBuffer);
+          arrView.set(new Uint8Array(this.buffer));
+          arrView.set(buf, this.chunk * HTTP_CHUNK_SIZE);
+          this.buffer = newBuffer;
+          this.dataView = new DataView(this.buffer);
+        }
+      }
+      /**
+       * Check whether we need to fetch a new chunk
+       */
+      async fetchChunkIfNeeded(offset) {
+        if (this.dataView.byteLength - offset < HTTP_DATA_LEEWAY) {
+          await this.fetchChunk();
+        }
+      }
+    };
+    RangeViewLocalFile = class extends RangeView {
+      /**
+       * Read a new chunk from local file system.
+       */
+      async fetchChunk() {
+        const { FileBlob: FileBlob2 } = await Promise.resolve().then(() => (init_FileBlob_IQ6VMEFQ(), FileBlob_IQ6VMEFQ_exports));
+        const blob = await FileBlob2.create(this.uri);
+        this.totalFileSize = blob.size;
+        const range = [this.chunk * HTTP_CHUNK_SIZE, (this.chunk + 1) * HTTP_CHUNK_SIZE];
+        const buffer = await blob.slice(range[0], range[1]).arrayBuffer();
+        this.appendBuffer(new Uint8Array(buffer));
+        this.chunk += 1;
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@huggingface/gguf/dist/index.mjs
+var init_dist4 = __esm({
+  "../../../../node_modules/@huggingface/gguf/dist/index.mjs"() {
+    init_chunk_ZJG7NGQD();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/gguf-header.js
+async function ggufHeader(path10) {
+  let metadata;
+  try {
+    ({ metadata } = await gguf(path10, { allowLocalFile: true }));
+  } catch (error62) {
+    if (Error.isError(error62) && !("code" in error62)) {
+      return { kind: "unparsed", message: error62.message };
+    }
+    throw error62;
+  }
+  const architecture = metadata["general.architecture"];
+  if (typeof architecture !== "string") {
+    return {
+      kind: "unparsed",
+      message: "general.architecture is missing from the header"
+    };
+  }
+  const fileType = metadata["general.file_type"];
+  const name = metadata["general.name"];
+  return {
+    kind: "parsed",
+    architecture,
+    name: typeof name === "string" ? name : void 0,
+    quantization: fileType === void 0 ? void 0 : GGMLFileQuantizationType[fileType]
+  };
+}
+var init_gguf_header = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/gguf-header.js"() {
+    init_dist4();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/classify.js
+import { open as open3, readdir, realpath, stat as stat2 } from "node:fs/promises";
+import { constants } from "node:os";
+import { basename, join } from "node:path";
+function isDeadlock(error62) {
+  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants.errno.EDEADLK;
+}
+function unreached(error62, path10) {
+  if (absences.some((code2) => isErrno(error62, code2)))
+    return { kind: "gone" };
+  const code = isDeadlock(error62) ? "EDEADLK" : refusals.find((each) => isErrno(error62, each));
+  if (code === void 0)
+    throw error62;
+  return {
+    kind: "problem",
+    problem: { kind: "file-unreadable", path: path10, code }
+  };
+}
+async function classify(path10) {
+  try {
+    return await read(path10);
+  } catch (error62) {
+    return unreached(error62, path10);
+  }
+}
+async function read(path10) {
+  const name = basename(path10);
+  const stats = await stat2(path10, { bigint: true });
+  if (stats.isDirectory()) {
+    if (sniff(new Uint8Array(0), name) !== "coreml") {
+      return { kind: "no-model" };
+    }
+    return {
+      kind: "model",
+      realPath: await realpath(path10),
+      content: { format: "coreml", bytes: await folderBytes(path10) }
+    };
+  }
+  if (!stats.isFile())
+    return { kind: "no-model" };
+  if (process.platform === "darwin" && stats.blocks === 0n && stats.size > 0n) {
+    return {
+      kind: "problem",
+      problem: { kind: "file-unreadable", path: path10, code: "EDEADLK" }
+    };
+  }
+  const format2 = sniff(await head(path10), name);
+  if (format2 === void 0)
+    return { kind: "no-model" };
+  const realPath = await realpath(path10);
+  const bytes = Number(stats.size);
+  if (format2 !== "gguf") {
+    return { kind: "model", realPath, content: { format: format2, bytes } };
+  }
+  const header = await ggufHeader(path10);
+  if (header.kind === "unparsed") {
+    return {
+      kind: "problem",
+      problem: { kind: "gguf-unparsed", path: path10, message: header.message }
+    };
+  }
+  const { architecture, quantization: quantization2 } = header;
+  const title = header.name;
+  return {
+    kind: "model",
+    realPath,
+    content: {
+      format: format2,
+      bytes,
+      architecture,
+      ...quantization2 === void 0 ? {} : { quantization: quantization2 },
+      ...title === void 0 ? {} : { name: title }
+    }
+  };
+}
+async function head(path10) {
+  await using file2 = await open3(path10);
+  const bytes = new Uint8Array(16);
+  const { bytesRead } = await file2.read(bytes, 0, bytes.length, 0);
+  return bytes.subarray(0, bytesRead);
+}
+async function folderBytes(path10) {
+  const entries = await readdir(path10, { recursive: true, withFileTypes: true });
+  let total = 0;
+  for (const entry of entries) {
+    if (!entry.isFile())
+      continue;
+    total += (await stat2(join(entry.parentPath, entry.name))).size;
+  }
+  return total;
+}
+var refusals, absences;
+var init_classify = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/classify.js"() {
+    init_dist3();
+    init_formats();
+    init_gguf_header();
+    refusals = ["EACCES", "EPERM"];
+    absences = ["ENOENT", "ENOTDIR", "ELOOP"];
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/model-inventory.js
+import { realpath as realpath2, stat as stat3 } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
+async function collect(discoverer, signal) {
+  const found = { discoverer, stored: [], served: [], problems: [] };
+  for await (const finding of discoverer.discover(signal)) {
+    signal.throwIfAborted();
+    if (finding.kind === "stored")
+      found.stored.push(finding);
+    else if (finding.kind === "served")
+      found.served.push(finding);
+    else
+      found.problems.push(finding);
+  }
+  return found;
+}
+async function locate(path10) {
+  try {
+    const { dev, ino } = await stat3(path10, { bigint: true });
+    return { kind: "file", identity: `${dev}:${ino}` };
+  } catch (error62) {
+    return unreached(error62, path10);
+  }
+}
+async function holding(folder, drafts) {
+  let real;
+  try {
+    real = await realpath2(folder);
+  } catch (error62) {
+    unreached(error62, folder);
+    return void 0;
+  }
+  return drafts.find((draft) => draft.files.some(({ realPath }) => isInside(real, realPath)));
+}
+function isInside(folder, path10) {
+  const inside = relative(folder, path10);
+  return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
+}
+function located(parts2, locations) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const part of parts2) {
+    const location2 = locations.get(part.path);
+    if (location2?.kind !== "file" || seen.has(location2.identity))
+      continue;
+    seen.add(location2.identity);
+    result.push({ part, identity: location2.identity });
+  }
+  return result;
+}
+function withoutOwnedLooseParts(claims) {
+  const owned = new Set(claims.filter((claim2) => claim2.stored.claim === "owner").flatMap((claim2) => claim2.parts.map(({ identity: identity3 }) => identity3)));
+  return claims.map((claim2) => claim2.stored.claim === "owner" ? claim2 : {
+    ...claim2,
+    parts: claim2.parts.filter(({ identity: identity3 }) => !owned.has(identity3))
+  });
+}
+function canonically(a2, b) {
+  return compare(a2.stored.source, b.stored.source) || compare(a2.stored.id, b.stored.id);
+}
+function modelFile(path10, role, classified) {
+  return { path: path10, realPath: classified.realPath, role, ...classified.content };
+}
+function storedKey({ source: source4, id }) {
+  return JSON.stringify([source4, id]);
+}
+function storedIn(byStored, claim2) {
+  const existing = byStored.get(claim2.discoverer);
+  if (existing !== void 0)
+    return existing;
+  const created = /* @__PURE__ */ new Map();
+  byStored.set(claim2.discoverer, created);
+  return created;
+}
+function compare(a2, b) {
+  if (a2 === b)
+    return 0;
+  return a2 < b ? -1 : 1;
+}
+var reads, ModelInventory;
+var init_model_inventory = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/model-inventory.js"() {
+    init_dist();
+    init_classify();
+    reads = 16;
+    ModelInventory = class {
+      #discoverers;
+      constructor(discoverers) {
+        this.#discoverers = discoverers;
+      }
+      /**
+       * Rejects with the signal's reason, or with the first error a discoverer
+       * throws. An abort settles it at once: a stat or a read that does not
+       * return, as on a hung network mount, is left behind.
+       */
+      list(signal) {
+        return untilAborted(this.#inventory(signal), signal);
+      }
+      async #inventory(signal) {
+        const found = await ErrGroup.map(this.#discoverers, { limit: Infinity, signal }, collect);
+        const problems = found.flatMap((each) => each.problems);
+        const paths = new Set(found.flatMap((each) => each.stored.flatMap((stored2) => stored2.parts.map((part) => part.path))));
+        const locations = new Map(await ErrGroup.map(paths, { limit: reads, signal }, async (path10) => {
+          const location2 = await locate(path10);
+          return [path10, location2];
+        }));
+        for (const location2 of locations.values()) {
+          if (location2.kind === "problem")
+            problems.push(location2.problem);
+        }
+        const claims = found.flatMap(({ discoverer, stored: stored2 }) => stored2.map((each) => ({
+          discoverer,
+          stored: each,
+          parts: located(each.parts, locations)
+        })));
+        const kept = withoutOwnedLooseParts(claims).filter((claim2) => claim2.parts.some(({ part }) => part.role === "model")).toSorted(canonically);
+        const named3 = /* @__PURE__ */ new Map();
+        for (const claim2 of kept) {
+          for (const { part, identity: identity3 } of claim2.parts) {
+            if (!named3.has(identity3))
+              named3.set(identity3, part.path);
+          }
+        }
+        const classified = new Map(await ErrGroup.map(named3, { limit: reads, signal }, async ([identity3, path10]) => {
+          const result = await classify(path10);
+          return [identity3, result];
+        }));
+        for (const result of classified.values()) {
+          if (result.kind === "problem")
+            problems.push(result.problem);
+        }
+        const drafts = /* @__PURE__ */ new Map();
+        const byStored = /* @__PURE__ */ new Map();
+        for (const claim2 of kept) {
+          const files = claim2.parts.flatMap(({ part, identity: identity3 }) => {
+            const result = classified.get(identity3);
+            const path10 = named3.get(identity3);
+            return result?.kind === "model" && path10 !== void 0 ? [{ identity: identity3, file: modelFile(path10, part.role, result) }] : [];
+          });
+          const key = files.filter(({ file: file2 }) => file2.role === "model").map(({ identity: identity3 }) => identity3).toSorted().join("\n");
+          const [first, ...rest2] = files;
+          if (key === "" || first === void 0)
+            continue;
+          const { source: source4, id, claim: claimed } = claim2.stored;
+          const name = { source: source4, id, claim: claimed };
+          let draft = drafts.get(key);
+          if (draft === void 0) {
+            draft = {
+              names: [name],
+              files: [first.file, ...rest2.map(({ file: file2 }) => file2)],
+              identities: new Map(files.map(({ identity: identity3, file: file2 }) => [identity3, file2])),
+              servedBy: []
+            };
+            drafts.set(key, draft);
+          } else {
+            draft.names.push(name);
+            for (const { identity: identity3, file: file2 } of files) {
+              if (draft.identities.has(identity3))
+                continue;
+              draft.identities.set(identity3, file2);
+              draft.files.push(file2);
+            }
+          }
+          storedIn(byStored, claim2).set(storedKey(claim2.stored), draft);
+        }
+        const sorted = [...drafts.values()].toSorted((a2, b) => compare(a2.names[0].id, b.names[0].id));
+        const running2 = /* @__PURE__ */ new Map();
+        for (const draft of sorted) {
+          for (const [identity3, file2] of draft.identities) {
+            if (file2.role === "model" && !running2.has(identity3)) {
+              running2.set(identity3, draft);
+            }
+          }
+        }
+        const unattached = [];
+        for (const { discoverer, served: served3 } of found) {
+          for (const each of served3) {
+            if (each.runs.kind === "unknown") {
+              unattached.push(each);
+              continue;
+            }
+            let draft;
+            if (each.runs.kind === "stored") {
+              draft = byStored.get(discoverer)?.get(storedKey(each.runs));
+            } else if (each.runs.kind === "folder") {
+              draft = await holding(each.runs.path, sorted);
+            } else {
+              const location2 = await locate(each.runs.path);
+              draft = location2.kind === "file" ? running2.get(location2.identity) : void 0;
+            }
+            if (draft === void 0) {
+              problems.push({ kind: "runs-unresolved", served: each });
+            } else {
+              draft.servedBy.push(each);
+            }
+          }
+        }
+        signal.throwIfAborted();
+        return {
+          models: sorted.map((draft) => ({
+            names: draft.names,
+            files: draft.files,
+            bytes: draft.files.reduce((total, file2) => total + file2.bytes, 0),
+            servedBy: draft.servedBy
+          })),
+          unattached,
+          problems
+        };
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/native/node-ffi.js
+function nodeFfi() {
+  return process.getBuiltinModule("node:ffi");
+}
+var init_node_ffi = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/native/node-ffi.js"() {
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/client.js
+import { basename as basename2 } from "node:path";
+var pathSize, bundled, Client;
+var init_client = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/client.js"() {
+    init_node_ffi();
+    pathSize = 4096;
+    bundled = /^(.*\.app)\/Contents\/MacOS\/[^/]+$/;
+    Client = class _Client {
+      type;
+      path;
+      // What the user finds in System Settings.
+      name;
+      constructor(type, path10, name) {
+        this.type = type;
+        this.path = path10;
+        this.name = name;
+      }
+      // The client that macOS charges the access of the process pid to: the
+      // executable of its responsible process (ADR 0004).
+      static responsibleFor(pid) {
+        using system = new (nodeFfi()).DynamicLibrary("/usr/lib/libSystem.B.dylib");
+        const responsible = system.getFunction("responsibility_get_pid_responsible_for_pid", { arguments: ["int32"], return: "int32" })(pid);
+        const buffer = Buffer.alloc(pathSize);
+        const length = system.getFunction("proc_pidpath", {
+          arguments: ["int32", "buffer", "uint32"],
+          return: "int32"
+        })(responsible, buffer, pathSize);
+        if (length <= 0)
+          throw new RangeError(`No process has the pid ${pid}`);
+        const path10 = buffer.toString("utf8", 0, length);
+        const bundle = bundled.exec(path10)?.[1];
+        return bundle === void 0 ? _Client.executable(path10) : _Client.bundle(bundle);
+      }
+      static bundle(path10) {
+        return new _Client("bundle", path10, basename2(path10, ".app"));
+      }
+      static executable(path10) {
+        return new _Client("executable", path10, path10);
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/preflight.js
+var Preflight;
+var init_preflight = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/preflight.js"() {
+    Preflight = class {
+      readable;
+      // macOS or the file mode keeps them from the process.
+      denied;
+      missing;
+      constructor(readable, denied, missing) {
+        this.readable = readable;
+        this.denied = denied;
+        this.missing = missing;
+      }
+    };
+  }
+});
+
 // ../../../../node_modules/is-plain-obj/index.js
 function isPlainObject(value) {
   if (typeof value !== "object" || value === null) {
@@ -991,7 +12230,7 @@ var init_is_plain_obj = __esm({
 });
 
 // ../../../../node_modules/execa/lib/arguments/file-url.js
-import { fileURLToPath } from "node:url";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 var safeNormalizeFileUrl, normalizeDenoExecPath, isDenoExecPath, normalizeFileUrl;
 var init_file_url = __esm({
   "../../../../node_modules/execa/lib/arguments/file-url.js"() {
@@ -1004,7 +12243,7 @@ var init_file_url = __esm({
     };
     normalizeDenoExecPath = (file2) => isDenoExecPath(file2) ? file2.toString() : file2;
     isDenoExecPath = (file2) => typeof file2 !== "string" && file2 && Object.getPrototypeOf(file2) === String.prototype;
-    normalizeFileUrl = (file2) => file2 instanceof URL ? fileURLToPath(file2) : file2;
+    normalizeFileUrl = (file2) => file2 instanceof URL ? fileURLToPath2(file2) : file2;
   }
 });
 
@@ -1106,26 +12345,26 @@ var init_uint_array = __esm({
     textDecoder = new TextDecoder();
     uint8ArrayToString = (uint8Array) => textDecoder.decode(uint8Array);
     joinToString = (uint8ArraysOrStrings, encoding) => {
-      const strings = uint8ArraysToStrings(uint8ArraysOrStrings, encoding);
-      return strings.join("");
+      const strings2 = uint8ArraysToStrings(uint8ArraysOrStrings, encoding);
+      return strings2.join("");
     };
     uint8ArraysToStrings = (uint8ArraysOrStrings, encoding) => {
       if (encoding === "utf8" && uint8ArraysOrStrings.every((uint8ArrayOrString) => typeof uint8ArrayOrString === "string")) {
         return uint8ArraysOrStrings;
       }
       const decoder = new StringDecoder(encoding);
-      const strings = uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString).map((uint8Array) => decoder.write(uint8Array));
+      const strings2 = uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString).map((uint8Array) => decoder.write(uint8Array));
       const finalString = decoder.end();
-      return finalString === "" ? strings : [...strings, finalString];
+      return finalString === "" ? strings2 : [...strings2, finalString];
     };
     joinToUint8Array = (uint8ArraysOrStrings) => uint8ArraysOrStrings.length === 1 && isUint8Array(uint8ArraysOrStrings[0]) ? uint8ArraysOrStrings[0] : concatUint8Arrays(stringsToUint8Arrays(uint8ArraysOrStrings));
     stringsToUint8Arrays = (uint8ArraysOrStrings) => uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString);
     concatUint8Arrays = (uint8Arrays) => {
       const result = new Uint8Array(getJoinLength(uint8Arrays));
-      let index = 0;
+      let index2 = 0;
       for (const uint8Array of uint8Arrays) {
-        result.set(uint8Array, index);
-        index += uint8Array.length;
+        result.set(uint8Array, index2);
+        index2 += uint8Array.length;
       }
       return result;
     };
@@ -1200,13 +12439,13 @@ var init_template = __esm({
     parseTemplates = (templates, expressions) => {
       let tokens = [];
       let isSeparated = false;
-      for (const [index, template] of templates.entries()) {
+      for (const [index2, template] of templates.entries()) {
         ({ tokens, isSeparated } = parseTemplate({
           templates,
           expressions,
           tokens,
           isSeparated,
-          index,
+          index: index2,
           template
         }));
       }
@@ -1216,17 +12455,17 @@ var init_template = __esm({
       const [file2, ...commandArguments] = tokens;
       return [file2, commandArguments, {}];
     };
-    parseTemplate = ({ templates, expressions, tokens, isSeparated, index, template }) => {
+    parseTemplate = ({ templates, expressions, tokens, isSeparated, index: index2, template }) => {
       if (template === void 0) {
-        throw new TypeError(`Invalid backslash sequence: ${templates.raw[index]}`);
+        throw new TypeError(`Invalid backslash sequence: ${templates.raw[index2]}`);
       }
-      const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template, templates.raw[index]);
+      const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template, templates.raw[index2]);
       const newTokens = concatTokens(tokens, nextTokens, isSeparated || leadingWhitespaces);
       const isTemplateSeparated = trailingWhitespaces || nextTokens.length === 0 && isSeparated;
-      if (index === expressions.length) {
+      if (index2 === expressions.length) {
         return { tokens: newTokens, isSeparated: isTemplateSeparated };
       }
-      const expression = expressions[index];
+      const expression = expressions[index2];
       const expressionTokens = Array.isArray(expression) ? expression.map((expression2) => parseExpression(expression2)) : [parseExpression(expression)];
       return {
         tokens: concatTokens(newTokens, expressionTokens, isTemplateSeparated),
@@ -1761,26 +13000,26 @@ var hasColors, format, reset, bold, dim, italic, underline, underlineDouble, und
 var init_base = __esm({
   "../../../../node_modules/yoctocolors/base.js"() {
     hasColors = tty?.WriteStream?.prototype?.hasColors?.() ?? false;
-    format = (open5, close) => {
+    format = (open7, close) => {
       if (!hasColors) {
         return (input2) => input2;
       }
-      const openCode = `\x1B[${open5}m`;
+      const openCode = `\x1B[${open7}m`;
       const closeCode = `\x1B[${close}m`;
       return (input2) => {
         const string5 = input2 + "";
-        let index = string5.indexOf(closeCode);
-        if (index === -1) {
+        let index2 = string5.indexOf(closeCode);
+        if (index2 === -1) {
           return openCode + string5 + closeCode;
         }
         let result = openCode;
         let lastIndex = 0;
         const reopenOnNestedClose = close === 22;
         const replaceCode = (reopenOnNestedClose ? closeCode : "") + openCode;
-        while (index !== -1) {
-          result += string5.slice(lastIndex, index) + replaceCode;
-          lastIndex = index + closeCode.length;
-          index = string5.indexOf(closeCode, lastIndex);
+        while (index2 !== -1) {
+          result += string5.slice(lastIndex, index2) + replaceCode;
+          lastIndex = index2 + closeCode.length;
+          index2 = string5.indexOf(closeCode, lastIndex);
         }
         result += string5.slice(lastIndex) + closeCode;
         return result;
@@ -2089,9 +13328,9 @@ var init_default2 = __esm({
 import { promisify } from "node:util";
 import { execFile as execFileCallback, execFileSync as execFileSyncOriginal } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 function toPath(urlOrPath) {
-  return urlOrPath instanceof URL ? fileURLToPath2(urlOrPath) : urlOrPath;
+  return urlOrPath instanceof URL ? fileURLToPath3(urlOrPath) : urlOrPath;
 }
 function traversePathUp(startPath) {
   return {
@@ -2173,9 +13412,9 @@ var init_realtime = __esm({
       const length = SIGRTMAX - SIGRTMIN + 1;
       return Array.from({ length }, getRealtimeSignal);
     };
-    getRealtimeSignal = (value, index) => ({
-      name: `SIGRT${index + 1}`,
-      number: SIGRTMIN + index,
+    getRealtimeSignal = (value, index2) => ({
+      name: `SIGRT${index2 + 1}`,
+      number: SIGRTMIN + index2,
       action: "terminate",
       description: "Application-specific signal (realtime)",
       standard: "posix"
@@ -2464,7 +13703,7 @@ var init_core = __esm({
 });
 
 // ../../../../node_modules/human-signals/build/src/signals.js
-import { constants } from "node:os";
+import { constants as constants2 } from "node:os";
 var getSignals, normalizeSignal;
 var init_signals = __esm({
   "../../../../node_modules/human-signals/build/src/signals.js"() {
@@ -2485,7 +13724,7 @@ var init_signals = __esm({
     }) => {
       const {
         signals: { [name]: constantSignal }
-      } = constants;
+      } = constants2;
       const supported = constantSignal !== void 0;
       const number4 = supported ? constantSignal : defaultNumber;
       return { name, number: number4, description, supported, action, forced, standard };
@@ -2494,7 +13733,7 @@ var init_signals = __esm({
 });
 
 // ../../../../node_modules/human-signals/build/src/main.js
-import { constants as constants2 } from "node:os";
+import { constants as constants3 } from "node:os";
 var getSignalsByName, getSignalByName, signalsByName, getSignalsByNumber, getSignalByNumber, findSignalByNumber, signalsByNumber;
 var init_main = __esm({
   "../../../../node_modules/human-signals/build/src/main.js"() {
@@ -2542,7 +13781,7 @@ var init_main = __esm({
       };
     };
     findSignalByNumber = (number4, signals2) => {
-      const signal = signals2.find(({ name }) => constants2.signals[name] === number4);
+      const signal = signals2.find(({ name }) => constants3.signals[name] === number4);
       if (signal !== void 0) {
         return signal;
       }
@@ -2553,7 +13792,7 @@ var init_main = __esm({
 });
 
 // ../../../../node_modules/execa/lib/terminate/signal.js
-import { constants as constants3 } from "node:os";
+import { constants as constants4 } from "node:os";
 var normalizeKillSignal, normalizeSignalArgument, normalizeSignal2, normalizeSignalInteger, getSignalsIntegerToName, signalsIntegerToName, normalizeSignalName, getAvailableSignals, getAvailableSignalNames, getAvailableSignalIntegers, getSignalDescription;
 var init_signal = __esm({
   "../../../../node_modules/execa/lib/terminate/signal.js"() {
@@ -2583,13 +13822,13 @@ ${getAvailableSignals()}`);
       throw new TypeError(`Invalid ${optionName} ${signalInteger}: this signal integer does not exist.
 ${getAvailableSignals()}`);
     };
-    getSignalsIntegerToName = () => new Map(Object.entries(constants3.signals).reverse().map(([signalName, signalInteger]) => [signalInteger, signalName]));
+    getSignalsIntegerToName = () => new Map(Object.entries(constants4.signals).reverse().map(([signalName, signalInteger]) => [signalInteger, signalName]));
     signalsIntegerToName = getSignalsIntegerToName();
     normalizeSignalName = (signalName, optionName) => {
-      if (signalName in constants3.signals) {
+      if (signalName in constants4.signals) {
         return signalName;
       }
-      if (signalName.toUpperCase() in constants3.signals) {
+      if (signalName.toUpperCase() in constants4.signals) {
         throw new TypeError(`Invalid ${optionName} '${signalName}': please rename it to '${signalName.toUpperCase()}'.`);
       }
       throw new TypeError(`Invalid ${optionName} '${signalName}': this signal name does not exist.
@@ -2597,8 +13836,8 @@ ${getAvailableSignals()}`);
     };
     getAvailableSignals = () => `Available signal names: ${getAvailableSignalNames()}.
 Available signal numbers: ${getAvailableSignalIntegers()}.`;
-    getAvailableSignalNames = () => Object.keys(constants3.signals).sort().map((signalName) => `'${signalName}'`).join(", ");
-    getAvailableSignalIntegers = () => [...new Set(Object.values(constants3.signals).sort((signalInteger, signalIntegerTwo) => signalInteger - signalIntegerTwo))].join(", ");
+    getAvailableSignalNames = () => Object.keys(constants4.signals).sort().map((signalName) => `'${signalName}'`).join(", ");
+    getAvailableSignalIntegers = () => [...new Set(Object.values(constants4.signals).sort((signalInteger, signalIntegerTwo) => signalInteger - signalIntegerTwo))].join(", ");
     getSignalDescription = (signal) => signalsByName[signal].description;
   }
 });
@@ -3076,11 +14315,11 @@ var init_strict = __esm({
       STRICT_RESPONSES[wrappedMessage.id] = { deferred, anyProcess };
       const controller = new AbortController();
       try {
-        const { isDeadlock, hasListeners } = await Promise.race([
+        const { isDeadlock: isDeadlock3, hasListeners } = await Promise.race([
           deferred,
           throwOnDisconnect(anyProcess, isSubprocess, controller)
         ]);
-        if (isDeadlock) {
+        if (isDeadlock3) {
           throwOnStrictDeadlockError(isSubprocess);
         }
         if (!hasListeners) {
@@ -3368,11 +14607,11 @@ var init_node2 = __esm({
     };
     getDefaultNodeOptions = () => {
       const nodeOptions = [];
-      for (let index = 0; index < execArgv.length; index += 1) {
-        const nodeOption = execArgv[index];
+      for (let index2 = 0; index2 < execArgv.length; index2 += 1) {
+        const nodeOption = execArgv[index2];
         if (REMOVED_OPTIONS_WITH_VALUE.has(nodeOption)) {
-          if (!execArgv[index + 1]?.startsWith("-")) {
-            index += 1;
+          if (!execArgv[index2 + 1]?.startsWith("-")) {
+            index2 += 1;
           }
         } else if (!IGNORED_OPTIONS_REGEXP.test(nodeOption)) {
           nodeOptions.push(nodeOption);
@@ -3603,9 +14842,9 @@ function isExecutableSync(filePath) {
 }
 function whichCommandSync(command2, options = {}) {
   const resolved = resolveOptions(command2, options);
-  for (const candidate2 of candidatePaths(command2, resolved)) {
-    if (isExecutableSync(candidate2)) {
-      return candidate2;
+  for (const candidate of candidatePaths(command2, resolved)) {
+    if (isExecutableSync(candidate)) {
+      return candidate;
     }
   }
   return void 0;
@@ -3994,7 +15233,7 @@ var init_split = __esm({
       const newline = isWindowsNewline ? windowsNewline : unixNewline;
       yield concat(chunk, newline);
     };
-    endsWithNewline = (chunk, unixNewline) => typeof chunk === "string" ? chunk.endsWith(unixNewline) : chunk.length >= unixNewline.length && chunk.subarray(-unixNewline.length).every((byte2, index) => byte2 === unixNewline[index]);
+    endsWithNewline = (chunk, unixNewline) => typeof chunk === "string" ? chunk.endsWith(unixNewline) : chunk.length >= unixNewline.length && chunk.subarray(-unixNewline.length).every((byte2, index2) => byte2 === unixNewline[index2]);
     concatString = (firstChunk, secondChunk) => `${firstChunk}${secondChunk}`;
     linesStringInfo = {
       windowsNewline: "\r\n",
@@ -4604,7 +15843,7 @@ var init_max_buffer = __esm({
       if (output2 === null) {
         return;
       }
-      const fdNumber = output2.findIndex((result, index) => result !== null && buffer[index] && result.length > getMaxBufferValueSync(maxBuffer, index));
+      const fdNumber = output2.findIndex((result, index2) => result !== null && buffer[index2] && result.length > getMaxBufferValueSync(maxBuffer, index2));
       return fdNumber === -1 ? void 0 : fdNumber;
     };
     getMaxBufferValueSync = (maxBuffer, fdNumber) => Math.min(maxBuffer[1], maxBuffer[fdNumber]);
@@ -5012,7 +16251,7 @@ function prettyMilliseconds(milliseconds2, options) {
     const flooredValue = Math.round(flooredInterimValue) / 10 ** decimalDigits;
     return flooredValue.toFixed(decimalDigits);
   };
-  const add = (value, long, short, valueString) => {
+  const add2 = (value, long, short, valueString) => {
     if ((result.length === 0 || !options.colonNotation) && isZero(value) && !(options.colonNotation && short === "m")) {
       return;
     }
@@ -5029,35 +16268,35 @@ function prettyMilliseconds(milliseconds2, options) {
   const parsed2 = parseMilliseconds(milliseconds2);
   const days = BigInt(parsed2.days);
   if (options.hideYearAndDays) {
-    add(BigInt(days) * 24n + BigInt(parsed2.hours), "hour", "h");
+    add2(BigInt(days) * 24n + BigInt(parsed2.hours), "hour", "h");
   } else {
     if (options.hideYear) {
-      add(days, "day", "d");
+      add2(days, "day", "d");
     } else {
-      add(days / 365n, "year", "y");
-      add(days % 365n, "day", "d");
+      add2(days / 365n, "year", "y");
+      add2(days % 365n, "day", "d");
     }
-    add(Number(parsed2.hours), "hour", "h");
+    add2(Number(parsed2.hours), "hour", "h");
   }
-  add(Number(parsed2.minutes), "minute", "m");
+  add2(Number(parsed2.minutes), "minute", "m");
   if (!options.hideSeconds) {
     if (options.separateMilliseconds || options.formatSubMilliseconds || !options.colonNotation && milliseconds2 < 1e3 && !options.subSecondsAsDecimals) {
       const seconds = Number(parsed2.seconds);
       const milliseconds3 = Number(parsed2.milliseconds);
       const microseconds = Number(parsed2.microseconds);
       const nanoseconds = Number(parsed2.nanoseconds);
-      add(seconds, "second", "s");
+      add2(seconds, "second", "s");
       if (options.formatSubMilliseconds) {
-        add(milliseconds3, "millisecond", "ms");
-        add(microseconds, "microsecond", "\xB5s");
-        add(nanoseconds, "nanosecond", "ns");
+        add2(milliseconds3, "millisecond", "ms");
+        add2(microseconds, "microsecond", "\xB5s");
+        add2(nanoseconds, "nanosecond", "ns");
       } else {
         const millisecondsAndBelow = milliseconds3 + microseconds / 1e3 + nanoseconds / 1e6;
         const millisecondsDecimalDigits = typeof options.millisecondsDecimalDigits === "number" ? options.millisecondsDecimalDigits : 0;
         const roundedMilliseconds = millisecondsAndBelow >= 1 ? Math.round(millisecondsAndBelow) : Math.ceil(millisecondsAndBelow);
         const maximumMilliseconds = 1e3 - 10 ** -millisecondsDecimalDigits;
         const millisecondsString = millisecondsDecimalDigits ? Math.min(millisecondsAndBelow, maximumMilliseconds).toFixed(millisecondsDecimalDigits) : Math.min(roundedMilliseconds, maximumMilliseconds);
-        add(
+        add2(
           Number.parseFloat(millisecondsString),
           "millisecond",
           "ms",
@@ -5069,7 +16308,7 @@ function prettyMilliseconds(milliseconds2, options) {
       const secondsDecimalDigits = typeof options.secondsDecimalDigits === "number" ? options.secondsDecimalDigits : 1;
       const secondsFixed = floorDecimals(seconds, secondsDecimalDigits);
       const secondsString = options.keepDecimalsOnWholeSeconds ? secondsFixed : secondsFixed.replace(/\.0+$/, "");
-      add(Number.parseFloat(secondsString), "second", "s", secondsString);
+      add2(Number.parseFloat(secondsString), "second", "s", secondsString);
     }
   }
   if (result.length === 0) {
@@ -5283,15 +16522,15 @@ var getTransformObjectModes, getOutputObjectModes, getInputObjectModes, getFdObj
 var init_object_mode = __esm({
   "../../../../node_modules/execa/lib/transform/object-mode.js"() {
     init_type();
-    getTransformObjectModes = (objectMode, index, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index, newTransforms) : getInputObjectModes(objectMode, index, newTransforms);
-    getOutputObjectModes = (objectMode, index, newTransforms) => {
-      const writableObjectMode = index !== 0 && newTransforms[index - 1].value.readableObjectMode;
+    getTransformObjectModes = (objectMode, index2, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index2, newTransforms) : getInputObjectModes(objectMode, index2, newTransforms);
+    getOutputObjectModes = (objectMode, index2, newTransforms) => {
+      const writableObjectMode = index2 !== 0 && newTransforms[index2 - 1].value.readableObjectMode;
       const readableObjectMode = objectMode ?? writableObjectMode;
       return { writableObjectMode, readableObjectMode };
     };
-    getInputObjectModes = (objectMode, index, newTransforms) => {
-      const writableObjectMode = index === 0 ? objectMode === true : newTransforms[index - 1].value.readableObjectMode;
-      const readableObjectMode = index !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
+    getInputObjectModes = (objectMode, index2, newTransforms) => {
+      const writableObjectMode = index2 === 0 ? objectMode === true : newTransforms[index2 - 1].value.readableObjectMode;
+      const readableObjectMode = index2 !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
       return { writableObjectMode, readableObjectMode };
     };
     getFdObjectMode = (stdioItems, direction) => {
@@ -5319,10 +16558,10 @@ var init_normalize = __esm({
     getTransforms = (stdioItems, optionName, direction, { encoding }) => {
       const transforms = stdioItems.filter(({ type }) => TRANSFORM_TYPES.has(type));
       const newTransforms = Array.from({ length: transforms.length });
-      for (const [index, stdioItem] of Object.entries(transforms)) {
-        newTransforms[index] = normalizeTransform({
+      for (const [index2, stdioItem] of Object.entries(transforms)) {
+        newTransforms[index2] = normalizeTransform({
           stdioItem,
-          index: Number(index),
+          index: Number(index2),
           newTransforms,
           optionName,
           direction,
@@ -5331,21 +16570,21 @@ var init_normalize = __esm({
       }
       return sortTransforms(newTransforms, direction);
     };
-    normalizeTransform = ({ stdioItem, stdioItem: { type }, index, newTransforms, optionName, direction, encoding }) => {
+    normalizeTransform = ({ stdioItem, stdioItem: { type }, index: index2, newTransforms, optionName, direction, encoding }) => {
       if (type === "duplex") {
         return normalizeDuplex({ stdioItem, optionName });
       }
       if (type === "webTransform") {
         return normalizeTransformStream({
           stdioItem,
-          index,
+          index: index2,
           newTransforms,
           direction
         });
       }
       return normalizeGenerator({
         stdioItem,
-        index,
+        index: index2,
         newTransforms,
         direction,
         encoding
@@ -5367,15 +16606,15 @@ var init_normalize = __esm({
         value: { transform: transform2, writableObjectMode, readableObjectMode }
       };
     };
-    normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction }) => {
+    normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index: index2, newTransforms, direction }) => {
       const { transform: transform2, objectMode } = isPlainObject(value) ? value : { transform: value };
-      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
+      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index2, newTransforms, direction);
       return {
         ...stdioItem,
         value: { transform: transform2, writableObjectMode, readableObjectMode }
       };
     };
-    normalizeGenerator = ({ stdioItem, stdioItem: { value }, index, newTransforms, direction, encoding }) => {
+    normalizeGenerator = ({ stdioItem, stdioItem: { value }, index: index2, newTransforms, direction, encoding }) => {
       const {
         transform: transform2,
         final,
@@ -5384,7 +16623,7 @@ var init_normalize = __esm({
         objectMode
       } = isPlainObject(value) ? value : { transform: value };
       const binary = binaryOption || BINARY_ENCODINGS.has(encoding);
-      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index, newTransforms, direction);
+      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index2, newTransforms, direction);
       return {
         ...stdioItem,
         value: {
@@ -5566,11 +16805,11 @@ var init_fd_options = __esm({
       }
       return destinationStream;
     };
-    getFromStream = (source, from = "stdout") => {
+    getFromStream = (source4, from = "stdout") => {
       const isWritable = false;
-      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(source);
+      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(source4);
       const fdNumber = getFdNumber(fileDescriptors, from, isWritable);
-      const sourceStream = fdNumber === "all" ? source.all : source.stdio[fdNumber];
+      const sourceStream = fdNumber === "all" ? source4.all : source4.stdio[fdNumber];
       if (sourceStream === null || sourceStream === void 0) {
         throw new TypeError(getInvalidStdioOptionMessage(fdNumber, from, options, isWritable));
       }
@@ -5756,13 +16995,13 @@ var init_input_option = __esm({
 
 // ../../../../node_modules/execa/lib/stdio/duplicate.js
 import path8 from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 var isFileType, getFileTarget, filterDuplicates, hasSameValueAndDirection, getDuplicateStream, getOtherStdioItems, isSameDuplicateType, validateDuplicateStreamSync, getDuplicateStreamInstance, hasSameValue, validateDuplicateTransform, throwOnDuplicateStream;
 var init_duplicate = __esm({
   "../../../../node_modules/execa/lib/stdio/duplicate.js"() {
     init_type();
     isFileType = (type) => SPECIAL_DUPLICATE_TYPES_SYNC.has(type);
-    getFileTarget = ({ type, value }) => type === "filePath" ? path8.resolve(value.file) : fileURLToPath3(value);
+    getFileTarget = ({ type, value }) => type === "filePath" ? path8.resolve(value.file) : fileURLToPath4(value);
     filterDuplicates = (stdioItems) => stdioItems.filter((stdioItemOne, indexOne) => stdioItems.every((stdioItemTwo, indexTwo) => !hasSameValueAndDirection(stdioItemOne, stdioItemTwo) || indexOne >= indexTwo || stdioItemOne.type === "generator" || stdioItemOne.type === "asyncGenerator"));
     hasSameValueAndDirection = (stdioItemOne, stdioItemTwo) => stdioItemOne.value === stdioItemTwo.value && stdioItemOne.direction === stdioItemTwo.direction;
     getDuplicateStream = ({ stdioItem: { type, value, optionName }, direction, fileDescriptors, isSync }) => {
@@ -6227,27 +17466,27 @@ var init_run_async = __esm({
         delete state.currentIterable;
       }
     });
-    transformChunk = async function* (chunk, generators, index) {
-      if (index === generators.length) {
+    transformChunk = async function* (chunk, generators, index2) {
+      if (index2 === generators.length) {
         yield chunk;
         return;
       }
-      const { transform: transform2 = identityGenerator } = generators[index];
+      const { transform: transform2 = identityGenerator } = generators[index2];
       for await (const transformedChunk of transform2(chunk)) {
-        yield* transformChunk(transformedChunk, generators, index + 1);
+        yield* transformChunk(transformedChunk, generators, index2 + 1);
       }
     };
     finalChunks = async function* (generators) {
-      for (const [index, { final }] of Object.entries(generators)) {
-        yield* generatorFinalChunks(final, Number(index), generators);
+      for (const [index2, { final }] of Object.entries(generators)) {
+        yield* generatorFinalChunks(final, Number(index2), generators);
       }
     };
-    generatorFinalChunks = async function* (final, index, generators) {
+    generatorFinalChunks = async function* (final, index2, generators) {
       if (final === void 0) {
         return;
       }
       for await (const finalChunk of final()) {
-        yield* transformChunk(finalChunk, generators, index + 1);
+        yield* transformChunk(finalChunk, generators, index2 + 1);
       }
     };
     destroyTransform = callbackify(async ({ currentIterable }, error62) => {
@@ -6293,27 +17532,27 @@ var init_run_sync = __esm({
         throw normalizeTransformError(error62);
       }
     };
-    transformChunkSync = function* (chunk, generators, index) {
-      if (index === generators.length) {
+    transformChunkSync = function* (chunk, generators, index2) {
+      if (index2 === generators.length) {
         yield chunk;
         return;
       }
-      const { transform: transform2 = identityGenerator2 } = generators[index];
+      const { transform: transform2 = identityGenerator2 } = generators[index2];
       for (const transformedChunk of transform2(chunk)) {
-        yield* transformChunkSync(transformedChunk, generators, index + 1);
+        yield* transformChunkSync(transformedChunk, generators, index2 + 1);
       }
     };
     finalChunksSync = function* (generators) {
-      for (const [index, { final }] of Object.entries(generators)) {
-        yield* generatorFinalChunksSync(final, Number(index), generators);
+      for (const [index2, { final }] of Object.entries(generators)) {
+        yield* generatorFinalChunksSync(final, Number(index2), generators);
       }
     };
-    generatorFinalChunksSync = function* (final, index, generators) {
+    generatorFinalChunksSync = function* (final, index2, generators) {
       if (final === void 0) {
         return;
       }
       for (const finalChunk of final()) {
-        yield* transformChunkSync(finalChunk, generators, index + 1);
+        yield* transformChunkSync(finalChunk, generators, index2 + 1);
       }
     };
     identityGenerator2 = function* (chunk) {
@@ -7084,7 +18323,7 @@ import { ChildProcess as ChildProcess2 } from "node:child_process";
 import { callbackify as callbackify2 } from "node:util";
 import {
   PassThrough,
-  Readable,
+  Readable as Readable2,
   Writable,
   Duplex
 } from "node:stream";
@@ -7154,7 +18393,7 @@ var init_early_error = __esm({
       const writeWritable = (chunk, encoding, done) => {
         endWritable(done);
       };
-      const readable = () => new Readable({ read: endReadable });
+      const readable = () => new Readable2({ read: endReadable });
       const writable = () => new Writable({ write: writeWritable, final: endWritable });
       const duplex = () => new Duplex({ read: endReadable, write: writeWritable, final: endWritable });
       const iterable = () => readable()[Symbol.asyncIterator]();
@@ -7162,7 +18401,7 @@ var init_early_error = __esm({
         readable,
         writable,
         duplex,
-        readableStream: () => Readable.toWeb(readable()),
+        readableStream: () => Readable2.toWeb(readable()),
         writableStream: () => Writable.toWeb(writable()),
         transformStream: () => Duplex.toWeb(duplex()),
         iterable,
@@ -7186,9 +18425,9 @@ var init_early_error = __esm({
 });
 
 // ../../../../node_modules/execa/lib/stdio/handle-async.js
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream as createReadStream2, createWriteStream } from "node:fs";
 import { Buffer as Buffer7 } from "node:buffer";
-import { Readable as Readable2, Writable as Writable2, Duplex as Duplex2 } from "node:stream";
+import { Readable as Readable3, Writable as Writable2, Duplex as Duplex2 } from "node:stream";
 var handleStdioAsync, forbiddenIfAsync, addProperties2, validateIterable, validateAsyncIterable, validateIterableValue, readableFromChunk, generatorToInputStream, addPropertiesAsync;
 var init_handle_async = __esm({
   "../../../../node_modules/execa/lib/stdio/handle-async.js"() {
@@ -7210,7 +18449,7 @@ var init_handle_async = __esm({
       webTransform: ({ value: { transform: transform2, writableObjectMode, readableObjectMode } }) => ({
         stream: Duplex2.from({
           writable: Writable2.fromWeb(transform2.writable, { objectMode: writableObjectMode }),
-          readable: Readable2.fromWeb(transform2.readable, { objectMode: readableObjectMode })
+          readable: Readable3.fromWeb(transform2.readable, { objectMode: readableObjectMode })
         })
       }),
       duplex: ({ value: { transform: transform2 } }) => ({ stream: transform2 }),
@@ -7234,18 +18473,18 @@ var init_handle_async = __esm({
         throwOnSerializableInput(optionName, value);
       }
     };
-    readableFromChunk = (chunk) => Readable2.from(chunk.length === 0 ? [] : [chunk]);
+    readableFromChunk = (chunk) => Readable3.from(chunk.length === 0 ? [] : [chunk]);
     generatorToInputStream = (stdioItem, { encoding }) => generatorToStream(stdioItem, { encoding: getInputEncoding(encoding) });
     addPropertiesAsync = {
       input: {
         ...addProperties2,
         generator: generatorToInputStream,
         asyncGenerator: generatorToInputStream,
-        fileUrl: ({ value }) => ({ stream: createReadStream(value) }),
-        filePath: ({ value: { file: file2 } }) => ({ stream: createReadStream(file2) }),
-        webStream: ({ value }, options, objectMode) => ({ stream: Readable2.fromWeb(value, { objectMode }) }),
-        iterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable2.from(objectMode ? value : validateIterable(value, optionName)) }),
-        asyncIterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable2.from(objectMode ? value : validateAsyncIterable(value, optionName)) }),
+        fileUrl: ({ value }) => ({ stream: createReadStream2(value) }),
+        filePath: ({ value: { file: file2 } }) => ({ stream: createReadStream2(file2) }),
+        webStream: ({ value }, options, objectMode) => ({ stream: Readable3.fromWeb(value, { objectMode }) }),
+        iterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable3.from(objectMode ? value : validateIterable(value, optionName)) }),
+        asyncIterable: ({ value, optionName }, options, objectMode) => ({ stream: Readable3.from(objectMode ? value : validateAsyncIterable(value, optionName)) }),
         string: ({ value }) => ({ stream: readableFromChunk(value) }),
         uint8Array: ({ value }) => ({ stream: readableFromChunk(Buffer7.from(value)) })
       },
@@ -7492,17 +18731,17 @@ var pipeStreams, onSourceFinish, endDestinationStream, onDestinationFinish, abor
 var init_pipeline = __esm({
   "../../../../node_modules/execa/lib/io/pipeline.js"() {
     init_standard_stream();
-    pipeStreams = (source, destination, onDestinationEnd) => {
-      source.pipe(destination);
-      onSourceFinish(source, destination);
-      onDestinationFinish(source, destination, onDestinationEnd);
+    pipeStreams = (source4, destination, onDestinationEnd) => {
+      source4.pipe(destination);
+      onSourceFinish(source4, destination);
+      onDestinationFinish(source4, destination, onDestinationEnd);
     };
-    onSourceFinish = async (source, destination) => {
-      if (isStandardStream(source) || isStandardStream(destination)) {
+    onSourceFinish = async (source4, destination) => {
+      if (isStandardStream(source4) || isStandardStream(destination)) {
         return;
       }
       try {
-        await finished3(source, { cleanup: true, readable: true, writable: false });
+        await finished3(source4, { cleanup: true, readable: true, writable: false });
       } catch {
       }
       endDestinationStream(destination);
@@ -7512,8 +18751,8 @@ var init_pipeline = __esm({
         destination.end();
       }
     };
-    onDestinationFinish = async (source, destination, onDestinationEnd) => {
-      if (isStandardStream(source) || isStandardStream(destination)) {
+    onDestinationFinish = async (source4, destination, onDestinationEnd) => {
+      if (isStandardStream(source4) || isStandardStream(destination)) {
         return;
       }
       try {
@@ -7523,11 +18762,11 @@ var init_pipeline = __esm({
       if (onDestinationEnd !== void 0) {
         await onDestinationEnd();
       }
-      abortSourceStream(source);
+      abortSourceStream(source4);
     };
-    abortSourceStream = (source) => {
-      if (source.readable) {
-        source.destroy();
+    abortSourceStream = (source4) => {
+      if (source4.readable) {
+        source4.destroy();
       }
     };
   }
@@ -7682,13 +18921,13 @@ var init_signals2 = __esm({
 });
 
 // ../../../../node_modules/signal-exit/dist/mjs/index.js
-var processOk, kExitEmitter, global, ObjectDefineProperty, Emitter, SignalExitBase, signalExitWrap, SignalExitFallback, SignalExit, process13, onExit, load, unload;
+var processOk, kExitEmitter, global2, ObjectDefineProperty, Emitter, SignalExitBase, signalExitWrap, SignalExitFallback, SignalExit, process13, onExit, load, unload;
 var init_mjs = __esm({
   "../../../../node_modules/signal-exit/dist/mjs/index.js"() {
     init_signals2();
     processOk = (process14) => !!process14 && typeof process14 === "object" && typeof process14.removeListener === "function" && typeof process14.emit === "function" && typeof process14.reallyExit === "function" && typeof process14.listeners === "function" && typeof process14.kill === "function" && typeof process14.pid === "number" && typeof process14.on === "function";
     kExitEmitter = /* @__PURE__ */ Symbol.for("signal-exit emitter");
-    global = globalThis;
+    global2 = globalThis;
     ObjectDefineProperty = Object.defineProperty.bind(Object);
     Emitter = class {
       emitted = {
@@ -7702,10 +18941,10 @@ var init_mjs = __esm({
       count = 0;
       id = Math.random();
       constructor() {
-        if (global[kExitEmitter]) {
-          return global[kExitEmitter];
+        if (global2[kExitEmitter]) {
+          return global2[kExitEmitter];
         }
-        ObjectDefineProperty(global, kExitEmitter, {
+        ObjectDefineProperty(global2, kExitEmitter, {
           value: this,
           writable: false,
           enumerable: false,
@@ -7785,13 +19024,13 @@ var init_mjs = __esm({
         this.#sigListeners = {};
         for (const sig of signals) {
           this.#sigListeners[sig] = () => {
-            const listeners2 = this.#process.listeners(sig);
+            const listeners = this.#process.listeners(sig);
             let { count: count2 } = this.#emitter;
             const p = process14;
             if (typeof p.__signal_exit_emitter__ === "object" && typeof p.__signal_exit_emitter__.count === "number") {
               count2 += p.__signal_exit_emitter__.count;
             }
-            if (listeners2.length === count2) {
+            if (listeners.length === count2) {
               this.unload();
               const ret = this.#emitter.emit("exit", null, sig);
               const s = sig === "SIGHUP" ? this.#hupSig : sig;
@@ -7955,17 +19194,17 @@ var init_concurrent = __esm({
       if (!weakMap.has(stream)) {
         weakMap.set(stream, []);
       }
-      const promises = weakMap.get(stream);
+      const promises2 = weakMap.get(stream);
       const promise2 = createDeferred();
-      promises.push(promise2);
+      promises2.push(promise2);
       const resolve4 = promise2.resolve.bind(promise2);
-      return { resolve: resolve4, promises };
+      return { resolve: resolve4, promises: promises2 };
     };
-    waitForConcurrentStreams = async ({ resolve: resolve4, promises }, subprocess) => {
+    waitForConcurrentStreams = async ({ resolve: resolve4, promises: promises2 }, subprocess) => {
       resolve4();
       const [isSubprocessExit] = await Promise.race([
         Promise.allSettled([true, subprocess]),
-        Promise.all([false, ...promises])
+        Promise.all([false, ...promises2])
       ]);
       return !isSubprocessExit;
     };
@@ -8229,7 +19468,7 @@ var init_shared = __esm({
 });
 
 // ../../../../node_modules/execa/lib/convert/readable.js
-import { Readable as Readable3 } from "node:stream";
+import { Readable as Readable4 } from "node:stream";
 import { callbackify as callbackify3 } from "node:util";
 var createReadable, getReadableOptions, getReadableMethods, onRead, onStdoutFinished, getPrematureCloseError, onReadableDestroy, destroyOtherReadable;
 var init_readable = __esm({
@@ -8249,15 +19488,15 @@ var init_readable = __esm({
       const subprocessStdout = getFromStream(subprocess, from);
       const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
       const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary);
-      const { read, onStdoutDataDone } = getReadableMethods({
+      const { read: read2, onStdoutDataDone } = getReadableMethods({
         subprocessStdout,
         subprocess,
         binary,
         encoding,
         preserveNewlines
       });
-      const readable = new Readable3({
-        read,
+      const readable = new Readable4({
+        read: read2,
         destroy: callbackify3(onReadableDestroy.bind(void 0, { subprocessStdout, subprocess, waitReadableDestroy })),
         highWaterMark: readableHighWaterMark,
         objectMode: readableObjectMode,
@@ -8339,11 +19578,11 @@ var init_readable = __esm({
 });
 
 // ../../../../node_modules/execa/lib/convert/web.js
-import { Readable as Readable4, Writable as Writable3, Duplex as Duplex3 } from "node:stream";
+import { Readable as Readable5, Writable as Writable3, Duplex as Duplex3 } from "node:stream";
 var createReadableStream, createWritableStream, createTransformStream;
 var init_web = __esm({
   "../../../../node_modules/execa/lib/convert/web.js"() {
-    createReadableStream = (subprocess, readableOptions) => Readable4.toWeb(subprocess.readable(readableOptions));
+    createReadableStream = (subprocess, readableOptions) => Readable5.toWeb(subprocess.readable(readableOptions));
     createWritableStream = (subprocess, writableOptions) => Writable3.toWeb(subprocess.writable(writableOptions));
     createTransformStream = (subprocess, duplexOptions) => Duplex3.toWeb(subprocess.duplex(duplexOptions));
   }
@@ -8359,7 +19598,7 @@ var init_pipe_arguments = __esm({
     init_file_url();
     init_options();
     init_abort_signal();
-    normalizePipeArguments = ({ source, sourcePromise, boundOptions, createNested }, ...pipeArguments) => {
+    normalizePipeArguments = ({ source: source4, sourcePromise, boundOptions, createNested }, ...pipeArguments) => {
       const startTime = getStartTime();
       const {
         destination,
@@ -8368,10 +19607,10 @@ var init_pipe_arguments = __esm({
         from,
         unpipeSignal
       } = getDestinationStream(boundOptions, createNested, pipeArguments);
-      const { sourceStream, sourceError } = getSourceStream(source, from);
-      const { options: sourceOptions, fileDescriptors } = SUBPROCESS_OPTIONS.get(source);
+      const { sourceStream, sourceError } = getSourceStream(source4, from);
+      const { options: sourceOptions, fileDescriptors } = SUBPROCESS_OPTIONS.get(source4);
       return {
-        source,
+        source: source4,
         sourcePromise,
         sourceStream,
         sourceOptions,
@@ -8445,9 +19684,9 @@ var init_pipe_arguments = __esm({
         piped: true
       }
     });
-    getSourceStream = (source, from) => {
+    getSourceStream = (source4, from) => {
       try {
-        const sourceStream = getFromStream(source, from);
+        const sourceStream = getFromStream(source4, from);
         return { sourceStream };
       } catch (error62) {
         return { sourceError: error62 };
@@ -8784,7 +20023,7 @@ var init_setup = __esm({
       }, { once: true, signal: controller.signal });
     };
     handlePipePromise = async ({
-      source,
+      source: source4,
       sourcePromise,
       sourceStream,
       sourceOptions,
@@ -8799,7 +20038,7 @@ var init_setup = __esm({
     }) => {
       const maxListenersController = new AbortController();
       try {
-        const subprocessPromises = getSubprocessPromises(sourcePromise, destination, source);
+        const subprocessPromises = getSubprocessPromises(sourcePromise, destination, source4);
         handlePipeArgumentsError({
           sourceStream,
           sourceError,
@@ -8827,7 +20066,7 @@ var init_setup = __esm({
         maxListenersController.abort();
       }
     };
-    getSubprocessPromises = (sourcePromise, destination, source) => Promise.allSettled([sourcePromise, destination, source]);
+    getSubprocessPromises = (sourcePromise, destination, source4) => Promise.allSettled([sourcePromise, destination, source4]);
   }
 });
 
@@ -9371,7 +20610,7 @@ var init_duplex = __esm({
       const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
       const { waitWritableFinal, waitWritableDestroy } = addWritableConcurrentStreams(concurrentStreams, subprocessStdin);
       const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary);
-      const { read, onStdoutDataDone } = getReadableMethods({
+      const { read: read2, onStdoutDataDone } = getReadableMethods({
         subprocessStdout,
         subprocess,
         binary,
@@ -9379,7 +20618,7 @@ var init_duplex = __esm({
         preserveNewlines
       });
       const duplex = new Duplex4({
-        read,
+        read: read2,
         ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
         destroy: callbackify5(onDuplexDestroy.bind(void 0, {
           subprocessStdout,
@@ -9803,8 +21042,8 @@ var init_error_code = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/file.js
-import { constants as constants4 } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { constants as constants5 } from "node:fs";
+import { access, stat as stat4 } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
 async function findFile(file2, env, cwd) {
   if (file2.includes("/")) {
@@ -9812,7 +21051,7 @@ async function findFile(file2, env, cwd) {
     await executable(path10);
     return path10;
   }
-  let refused2;
+  let refused;
   for (const folder of (env["PATH"] ?? "").split(delimiter)) {
     if (folder === "")
       continue;
@@ -9823,18 +21062,18 @@ async function findFile(file2, env, cwd) {
     } catch (error62) {
       const failure2 = errorCode(error62);
       if (failure2 === "EACCES" && Error.isError(error62))
-        refused2 ??= error62;
+        refused ??= error62;
       else if (failure2 !== "ENOENT" && failure2 !== "ENOTDIR")
         throw error62;
     }
   }
-  throw refused2 ?? Object.assign(new Error(`${file2} is not on the PATH of the environment`), {
+  throw refused ?? Object.assign(new Error(`${file2} is not on the PATH of the environment`), {
     code: "ENOENT"
   });
 }
 async function executable(path10) {
-  await access(path10, constants4.X_OK);
-  if (!(await stat(path10)).isFile())
+  await access(path10, constants5.X_OK);
+  if (!(await stat4(path10)).isFile())
     throw Object.assign(new Error(`${path10} is not a file`), {
       code: "EACCES"
     });
@@ -9943,15 +21182,15 @@ var init_started_process = __esm({
        * reads stdout, and a reader that waited finds the line that the reader
        * before it read, so each line is read once and every reader gets it.
        */
-      #readTo(index) {
+      #readTo(index2) {
         return this.#reading.run(async () => {
-          while (this.#seen.length <= index) {
+          while (this.#seen.length <= index2) {
             const next = await this.#lines?.next();
             if (next === void 0 || next.done === true)
               return void 0;
             this.#seen.push(next.value);
           }
-          return this.#seen[index];
+          return this.#seen[index2];
         }, { signal: void 0 });
       }
     };
@@ -10071,7 +21310,7 @@ var init_stop = __esm({
 
 // ../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
-import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
+import { PassThrough as PassThrough2, Readable as Readable6, Writable as Writable5 } from "node:stream";
 async function runUnderKeeper(target, { input: input2, signal, ipc }) {
   signal?.throwIfAborted();
   if (process.platform === "win32")
@@ -10112,9 +21351,9 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
       cause: (await subprocess).cause
     });
   const stop = () => stopGroup(pid, subprocess, { grace: target.grace, clock: target.clock });
-  const piped = (stream) => stream instanceof Readable5 ? stream : null;
+  const piped = (stream) => stream instanceof Readable6 ? stream : null;
   const output2 = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
-  const kept = (stream) => stream instanceof Readable5 ? stream.pipe(new PassThrough2()) : null;
+  const kept = (stream) => stream instanceof Readable6 ? stream.pipe(new PassThrough2()) : null;
   const streams = {
     stdout: stdout === "stream" ? kept(subprocess.stdout) : null,
     stderr: stderr === "stream" ? kept(subprocess.stderr) : null
@@ -10365,7 +21604,7 @@ var init_exit_error = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/index.js
-var init_dist4 = __esm({
+var init_dist5 = __esm({
   "../../../../node_modules/@zukhruf/process/dist/index.js"() {
     init_command2();
     init_coprocess();
@@ -10376,188 +21615,547 @@ var init_dist4 = __esm({
   }
 });
 
-// src/formats/coreml.ts
-var coremlBundles, coreml;
-var init_coreml = __esm({
-  "src/formats/coreml.ts"() {
-    "use strict";
-    coremlBundles = [".mlmodelc", ".mlpackage"];
-    coreml = {
-      name: "coreml",
-      extensions: [".mlmodel"],
-      sniff: (_head, name) => [...coremlBundles, ".mlmodel"].some(
-        (extension) => name.endsWith(extension)
-      )
-    };
-  }
-});
-
-// src/formats/format.ts
-function holds(head, offset, expected) {
-  const bytes = typeof expected === "string" ? Array.from(expected, (character) => character.charCodeAt(0)) : expected;
-  return head.length >= offset + bytes.length && bytes.every((byte2, index) => head[offset + index] === byte2);
-}
-var zipMagic;
-var init_format = __esm({
-  "src/formats/format.ts"() {
-    "use strict";
-    zipMagic = "PK";
-  }
-});
-
-// src/formats/ggml.ts
-var magics, ggml;
-var init_ggml = __esm({
-  "src/formats/ggml.ts"() {
-    "use strict";
-    init_format();
-    magics = ["lmgg", "fmgg", "tjgg"];
-    ggml = {
-      name: "ggml",
-      extensions: [".ggml"],
-      sniff: (head) => magics.some((magic) => holds(head, 0, magic))
-    };
-  }
-});
-
-// src/formats/gguf.ts
-var gguf;
-var init_gguf = __esm({
-  "src/formats/gguf.ts"() {
-    "use strict";
-    init_format();
-    gguf = {
-      name: "gguf",
-      extensions: [".gguf"],
-      sniff: (head) => holds(head, 0, "GGUF")
-    };
-  }
-});
-
-// src/formats/keras.ts
-var hdf5Signature, keras;
-var init_keras = __esm({
-  "src/formats/keras.ts"() {
-    "use strict";
-    init_format();
-    hdf5Signature = "\x89HDF\r\n\n";
-    keras = {
-      name: "keras",
-      extensions: [".h5", ".hdf5", ".keras"],
-      sniff: (head, name) => holds(head, 0, hdf5Signature) || name.endsWith(".keras") && holds(head, 0, zipMagic)
-    };
-  }
-});
-
-// src/formats/onnx.ts
-function isOnnxExternalData(name) {
-  return !name.startsWith("._") && externalDataSuffixes.some((suffix) => name.endsWith(suffix));
-}
-function onnxGraphName(externalData) {
-  const suffix = externalDataSuffixes.find(
-    (each) => externalData.endsWith(each)
-  );
-  return suffix === void 0 ? externalData : `${externalData.slice(0, -suffix.length)}.onnx`;
-}
-var externalDataSuffixes, onnx;
-var init_onnx = __esm({
-  "src/formats/onnx.ts"() {
-    "use strict";
-    init_format();
-    externalDataSuffixes = [".onnx_data", ".onnx.data"];
-    onnx = {
-      name: "onnx",
-      extensions: [".onnx", ".ort", ...externalDataSuffixes],
-      sniff: (head, name) => name.endsWith(".onnx") && holds(head, 0, [8]) || name.endsWith(".ort") && (holds(head, 0, [8]) || holds(head, 4, "ORTM")) || isOnnxExternalData(name)
-    };
-  }
-});
-
-// src/formats/pytorch.ts
-var names, pickleProtocols, pytorch;
-var init_pytorch = __esm({
-  "src/formats/pytorch.ts"() {
-    "use strict";
-    init_format();
-    names = [".pt", ".pth", ".ckpt", ".bin"];
-    pickleProtocols = [2, 3, 4, 5];
-    pytorch = {
-      name: "pytorch",
-      extensions: [".pt", ".pth", ".ckpt"],
-      sniff: (head, name) => names.some((extension) => name.endsWith(extension)) && (holds(head, 0, zipMagic) || pickleProtocols.some((protocol) => holds(head, 0, [128, protocol])))
-    };
-  }
-});
-
-// src/formats/safetensors.ts
-var largestHeader, safetensors;
-var init_safetensors = __esm({
-  "src/formats/safetensors.ts"() {
-    "use strict";
-    init_format();
-    largestHeader = 100 * 1024 * 1024;
-    safetensors = {
-      name: "safetensors",
-      extensions: [".safetensors"],
-      sniff: (head) => {
-        if (head.length < 9) return false;
-        const length = new DataView(head.buffer, head.byteOffset).getBigUint64(
-          0,
-          true
-        );
-        return length >= 8n && length < largestHeader && holds(head, 8, "{");
+// ../../../../node_modules/@zukhruf/tcc/dist/service.js
+import { execFileSync } from "node:child_process";
+var strings, Service;
+var init_service = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/service.js"() {
+    init_dist5();
+    strings = "/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/Localizable.loctable";
+    Service = class {
+      // The title of the pane as System Settings of this Mac shows it. macOS
+      // renames panes: Accessibility on macOS 26 is "Device Control and Data
+      // Access" on macOS 27 (ADR 0005).
+      get pane() {
+        return execFileSync("/usr/bin/plutil", ["-extract", `en.${this.paneKey}`, "raw", "-o", "-", strings], { encoding: "utf8" }).trimEnd();
+      }
+      get url() {
+        return new URL(`x-apple.systempreferences:com.apple.preference.security?${this.anchor}`);
+      }
+      remedy(client) {
+        return `Turn on ${client.name} in System Settings \u203A Privacy & Security \u203A ${this.pane}.`;
+      }
+      async openSettings() {
+        const open7 = new Command("/usr/bin/open", [this.url.href], {
+          env: {},
+          clock: globalThis
+        });
+        const run = await open7.run();
+        if (run.exitCode !== 0)
+          throw new ExitError("open", run);
       }
     };
   }
 });
 
-// src/formats/tflite.ts
-var tflite;
-var init_tflite = __esm({
-  "src/formats/tflite.ts"() {
-    "use strict";
-    init_format();
-    tflite = {
-      name: "tflite",
-      extensions: [".tflite"],
-      sniff: (head) => holds(head, 4, "TFL3")
+// ../../../../node_modules/@zukhruf/tcc/dist/prompted-service.js
+var init_prompted_service = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/prompted-service.js"() {
+    init_dist5();
+    init_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/native/jxa-request.js
+var init_jxa_request = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/native/jxa-request.js"() {
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/accessibility.js
+var init_accessibility = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/accessibility.js"() {
+    init_jxa_request();
+    init_node_ffi();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/automation.js
+var init_automation = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/automation.js"() {
+    init_jxa_request();
+    init_node_ffi();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/native/objective-c-class.js
+var init_objective_c_class = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/native/objective-c-class.js"() {
+    init_node_ffi();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/bluetooth.js
+var init_bluetooth = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/bluetooth.js"() {
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/authorization-statuses.js
+var init_authorization_statuses = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/authorization-statuses.js"() {
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/calendars.js
+var init_calendars = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/calendars.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/camera.js
+var init_camera = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/camera.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/contacts.js
+var init_contacts = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/contacts.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/full-disk-access.js
+import { open as open4 } from "node:fs/promises";
+async function outcome(path10) {
+  try {
+    const handle = await open4(path10, "r");
+    await handle.close();
+    return "readable";
+  } catch (error62) {
+    const code = Error.isError(error62) && "code" in error62 ? error62.code : "";
+    if (typeof code === "string" && denials.has(code))
+      return "denied";
+    if (typeof code === "string" && absences2.has(code))
+      return "missing";
+    throw error62;
+  }
+}
+var denials, absences2, FullDiskAccess;
+var init_full_disk_access = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/full-disk-access.js"() {
+    init_preflight();
+    init_service();
+    denials = /* @__PURE__ */ new Set(["EPERM", "EACCES"]);
+    absences2 = /* @__PURE__ */ new Set(["ENOENT", "ENOTDIR"]);
+    FullDiskAccess = class extends Service {
+      name = "kTCCServiceSystemPolicyAllFiles";
+      paneKey = "ALL_FILES";
+      anchor = "Privacy_AllFiles";
+      // A grant of Full Disk Access applies to the processes that start after it.
+      remedy(client) {
+        const again = client.type === "bundle" ? `quit and reopen ${client.name}` : "start it again";
+        return `Turn on ${client.name} in System Settings \u203A Privacy & Security \u203A ${this.pane}, then ${again}. macOS does not ask for this access.`;
+      }
+      async preflight(paths) {
+        const outcomes = await Promise.all(paths.map((path10) => outcome(path10)));
+        const of = (kind) => paths.filter((_, index2) => outcomes[index2] === kind);
+        return new Preflight(of("readable"), of("denied"), of("missing"));
+      }
     };
   }
 });
 
-// src/formats/registry.ts
-import { extname } from "node:path";
+// ../../../../node_modules/@zukhruf/tcc/dist/services/input-monitoring.js
+var init_input_monitoring = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/input-monitoring.js"() {
+    init_jxa_request();
+    init_node_ffi();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/microphone.js
+var init_microphone = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/microphone.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/photos.js
+var init_photos = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/photos.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/photos-add.js
+var init_photos_add = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/photos-add.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/reminders.js
+var init_reminders = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/reminders.js"() {
+    init_authorization_statuses();
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/screen-recording.js
+var init_screen_recording = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/screen-recording.js"() {
+    init_jxa_request();
+    init_node_ffi();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/services/speech-recognition.js
+var init_speech_recognition = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/services/speech-recognition.js"() {
+    init_jxa_request();
+    init_objective_c_class();
+    init_prompted_service();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/tcc/dist/index.js
+var init_dist6 = __esm({
+  "../../../../node_modules/@zukhruf/tcc/dist/index.js"() {
+    init_client();
+    init_preflight();
+    init_prompted_service();
+    init_service();
+    init_accessibility();
+    init_automation();
+    init_bluetooth();
+    init_calendars();
+    init_camera();
+    init_contacts();
+    init_full_disk_access();
+    init_input_monitoring();
+    init_microphone();
+    init_photos();
+    init_photos_add();
+    init_reminders();
+    init_screen_recording();
+    init_speech_recognition();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
+import { constants as constants6 } from "node:os";
+function isDeadlock2(error62) {
+  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants6.errno.EDEADLK;
+}
+function folderRefusal(error62) {
+  if (absences3.some((code2) => isErrno(error62, code2)))
+    return "absent";
+  const code = isDeadlock2(error62) ? "EDEADLK" : refusals2.find((each) => isErrno(error62, each));
+  if (code === void 0)
+    throw error62;
+  return code;
+}
+function refusalProblem(code, discoverer, path10, entry) {
+  if (code === "EPERM" && process.platform === "darwin") {
+    const remedy = new FullDiskAccess().remedy(Client.responsibleFor(process.pid));
+    return { kind: "folder-protected", discoverer, path: path10, remedy };
+  }
+  return entry === "folder" ? { kind: "folder-unreadable", discoverer, path: path10, code } : { kind: "file-unreadable", discoverer, path: path10, code };
+}
+function folderProblem(error62, discoverer, path10) {
+  const refusal = folderRefusal(error62);
+  return refusal === "absent" ? void 0 : refusalProblem(refusal, discoverer, path10, "folder");
+}
+var absences3, refusals2;
+var init_folder_problem = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js"() {
+    init_dist3();
+    init_dist6();
+    absences3 = ["ENOENT", "ENOTDIR"];
+    refusals2 = ["EACCES", "EPERM"];
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js
+import { lstat, opendir, readdir as readdir2, stat as stat5 } from "node:fs/promises";
+import { basename as basename3, dirname, extname, join as join2, matchesGlob } from "node:path";
 function hasModelExtension(name) {
   const last = extname(name);
   const lastTwo = extname(name.slice(0, name.length - last.length)) + last;
   return modelExtensions.has(last.toLowerCase()) || modelExtensions.has(lastTwo.toLowerCase());
 }
-function sniff(head, name) {
-  return formats.find((format2) => format2.sniff(head, name));
+function candidateName(name) {
+  const extension = extname(name).toLowerCase();
+  return extension === "" || hasModelExtension(name) || ambiguousExtensions.has(extension);
 }
-var formats, modelExtensions, ambiguousExtensions, ambiguousLeastBytes;
-var init_registry = __esm({
-  "src/formats/registry.ts"() {
-    "use strict";
-    init_coreml();
-    init_ggml();
-    init_gguf();
-    init_keras();
-    init_onnx();
-    init_pytorch();
-    init_safetensors();
-    init_tflite();
-    formats = [
-      gguf,
-      ggml,
-      safetensors,
-      onnx,
-      pytorch,
-      tflite,
-      keras,
-      coreml
-    ];
-    modelExtensions = new Set(formats.flatMap((format2) => format2.extensions));
+async function entryKind(entry, path10) {
+  if (entry.isDirectory())
+    return "folder";
+  if (entry.isFile())
+    return "file";
+  if (entry.isSymbolicLink())
+    return "link";
+  if (entry.isBlockDevice() || entry.isCharacterDevice() || entry.isFIFO() || entry.isSocket())
+    return "other";
+  const stats = await lstat(path10);
+  if (stats.isDirectory())
+    return "folder";
+  if (stats.isFile())
+    return "file";
+  return stats.isSymbolicLink() ? "link" : "other";
+}
+async function readFolder(folder, progressed) {
+  const folders = [];
+  const candidates = [];
+  let configured = false;
+  let onlyFolders = true;
+  const unreadable = [];
+  for await (const entry of await opendir(folder, { bufferSize: 256 })) {
+    progressed();
+    const path10 = join2(folder, entry.name);
+    let kind;
+    try {
+      kind = await entryKind(entry, path10);
+    } catch (error62) {
+      if (["ENOENT", "ENOTDIR"].some((code) => isErrno(error62, code)))
+        continue;
+      throw error62;
+    }
+    if (kind === "folder") {
+      if (coremlFolders.has(extname(entry.name).toLowerCase()))
+        candidates.push(path10);
+      else if (entry.name !== ".git")
+        folders.push(path10);
+      continue;
+    }
+    if (!entry.name.startsWith("."))
+      onlyFolders = false;
+    if (entry.name === "config.json" && kind === "file")
+      configured = true;
+    if (kind === "other" || !candidateName(entry.name))
+      continue;
+    let candidate;
+    try {
+      candidate = await isCandidate(path10, entry.name);
+    } catch (error62) {
+      const refusal = folderRefusal(error62);
+      if (refusal !== "absent")
+        unreadable.push({ path: path10, code: refusal });
+      continue;
+    } finally {
+      progressed();
+    }
+    if (candidate)
+      candidates.push(path10);
+  }
+  return { folders, candidates, configured, onlyFolders, unreadable };
+}
+async function readTree(root, discoverer, signal) {
+  const candidates = [];
+  const configured = /* @__PURE__ */ new Set();
+  const onlyFolders = /* @__PURE__ */ new Set();
+  const problems = [];
+  const queue = [root];
+  for (let folder = queue.shift(); folder !== void 0; folder = queue.shift()) {
+    signal.throwIfAborted();
+    try {
+      const listing = await readFolder(folder, () => void 0);
+      queue.push(...listing.folders);
+      candidates.push(...listing.candidates);
+      if (listing.configured)
+        configured.add(folder);
+      if (listing.onlyFolders)
+        onlyFolders.add(folder);
+      for (const { path: path10, code } of listing.unreadable)
+        problems.push(refusalProblem(code, discoverer, path10, "file"));
+    } catch (error62) {
+      const problem = folderProblem(error62, discoverer, folder);
+      if (problem !== void 0)
+        problems.push(problem);
+    }
+  }
+  return {
+    candidates: candidates.toSorted(),
+    configured,
+    onlyFolders,
+    problems
+  };
+}
+async function readGlob(root, pattern, discoverer, signal) {
+  let paths = [root];
+  const problems = [];
+  for (const segment of pattern.split("/")) {
+    if (!/[*?[{]/.test(segment)) {
+      paths = paths.map((path10) => join2(path10, segment));
+      continue;
+    }
+    const next = [];
+    for (const folder of paths) {
+      signal.throwIfAborted();
+      try {
+        for (const name of await readdir2(folder))
+          if (matchesGlob(name, segment))
+            next.push(join2(folder, name));
+      } catch (error62) {
+        const problem = folderProblem(error62, discoverer, folder);
+        if (problem !== void 0)
+          problems.push(problem);
+      }
+    }
+    paths = next;
+  }
+  return { matches: paths.toSorted(), problems };
+}
+async function isCandidate(path10, name) {
+  let stats;
+  try {
+    stats = await stat5(path10);
+  } catch (error62) {
+    if (["ENOENT", "ENOTDIR", "ELOOP"].some((code) => isErrno(error62, code)))
+      return false;
+    throw error62;
+  }
+  if (!stats.isFile())
+    return false;
+  if (process.platform === "darwin" && stats.blocks === 0 && stats.size > 0)
+    return false;
+  if (hasModelExtension(name))
+    return true;
+  return stats.size >= ambiguousLeastBytes;
+}
+function repoId(folderName) {
+  return folderName.replace("--", "/");
+}
+function isOnnxExternalData(name) {
+  return !name.startsWith("._") && onnxExternalDataSuffixes2.some((suffix) => name.endsWith(suffix));
+}
+function onnxGraphName(externalData) {
+  const suffix = onnxExternalDataSuffixes2.find((each) => externalData.endsWith(each));
+  return suffix === void 0 ? externalData : `${externalData.slice(0, -suffix.length)}.onnx`;
+}
+function parts(paths) {
+  const [first, ...rest2] = paths.map((path10) => ({ path: path10, role: "model" }));
+  if (first === void 0)
+    throw new RangeError("A group has no part");
+  return [first, ...rest2];
+}
+function add(map2, key, value) {
+  const values2 = map2.get(key);
+  if (values2 === void 0)
+    map2.set(key, [value]);
+  else
+    values2.push(value);
+}
+function groupTree(tree) {
+  const byConfig = /* @__PURE__ */ new Map();
+  const byShards = /* @__PURE__ */ new Map();
+  const single = [];
+  for (const path10 of tree.candidates) {
+    const folder = dirname(path10);
+    const config2 = configFolder(folder, tree);
+    if (config2 !== void 0) {
+      add(byConfig, config2, path10);
+      continue;
+    }
+    const prefix = shardName.exec(basename3(path10))?.groups?.["prefix"];
+    if (prefix === void 0) {
+      single.push(path10);
+      continue;
+    }
+    const sets = byShards.get(folder) ?? /* @__PURE__ */ new Map();
+    add(sets, prefix, path10);
+    byShards.set(folder, sets);
+  }
+  const groups = [];
+  for (const [folder, paths] of byConfig)
+    groups.push({ id: folderId(folder, paths, tree), parts: parts(paths) });
+  for (const [folder, sets] of byShards) {
+    for (const [prefix, paths] of sets) {
+      const id = sets.size === 1 ? repoId(basename3(folder)) : prefix;
+      groups.push({ id, parts: parts(paths) });
+    }
+  }
+  groups.push(...singleFiles(single));
+  return groups;
+}
+function configFolder(folder, tree) {
+  if (tree.configured.has(folder))
+    return folder;
+  const parent = dirname(folder);
+  return tree.configured.has(parent) ? parent : void 0;
+}
+function folderId(folder, paths, tree) {
+  const name = basename3(folder);
+  const nested = paths.some((path10) => dirname(path10) !== folder);
+  if (name.includes("--") || !nested)
+    return repoId(name);
+  const parent = dirname(folder);
+  return tree.onlyFolders.has(parent) ? `${basename3(parent)}/${name}` : name;
+}
+function singleFiles(paths) {
+  const graphs = paths.filter((path10) => !isOnnxExternalData(basename3(path10)));
+  const joined = new Map(graphs.map((path10) => [path10, []]));
+  for (const data of paths.filter((path10) => isOnnxExternalData(basename3(path10)))) {
+    const inFolder = graphs.filter((path10) => dirname(path10) === dirname(data) && path10.endsWith(".onnx"));
+    const named3 = join2(dirname(data), onnxGraphName(basename3(data)));
+    const graph = inFolder.find((path10) => path10 === named3) ?? (inFolder.length === 1 ? inFolder[0] : void 0);
+    if (graph === void 0)
+      joined.set(data, []);
+    else
+      joined.get(graph)?.push(data);
+  }
+  return [...joined].map(([path10, data]) => {
+    const name = basename3(path10);
+    return {
+      id: name.slice(0, name.length - extname(name).length),
+      parts: parts([path10, ...data])
+    };
+  });
+}
+var modelExtensions, ambiguousExtensions, ambiguousLeastBytes, coremlFolders, onnxExternalDataSuffixes2, shardName;
+var init_folder_tree = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js"() {
+    init_dist3();
+    init_folder_problem();
+    modelExtensions = /* @__PURE__ */ new Set([
+      ".gguf",
+      ".ggml",
+      ".safetensors",
+      ".onnx",
+      ".ort",
+      ".onnx_data",
+      ".onnx.data",
+      ".pt",
+      ".pth",
+      ".ckpt",
+      ".tflite",
+      ".h5",
+      ".hdf5",
+      ".keras",
+      ".mlmodel"
+    ]);
     ambiguousExtensions = /* @__PURE__ */ new Set([
       ".bin",
       ".dat",
@@ -10565,183 +22163,170 @@ var init_registry = __esm({
       ".weights"
     ]);
     ambiguousLeastBytes = 1024 * 1024;
-  }
-});
-
-// src/layouts/layout.ts
-function modelOf(id, found) {
-  const files = found.map(({ file: file2 }) => file2);
-  const bytesOf = /* @__PURE__ */ new Map();
-  for (const file2 of files) {
-    bytesOf.set(file2.format, (bytesOf.get(file2.format) ?? 0) + file2.bytes);
-  }
-  const [format2] = [...bytesOf].reduce(
-    (most, entry) => entry[1] > most[1] ? entry : most
-  );
-  return {
-    id,
-    format: format2,
-    bytes: files.reduce((total, file2) => total + file2.bytes, 0),
-    files
-  };
-}
-function repoId(folderName) {
-  return folderName.replace("--", "/");
-}
-var init_layout = __esm({
-  "src/layouts/layout.ts"() {
-    "use strict";
-  }
-});
-
-// src/layouts/hf-hub.ts
-function stem(name) {
-  return name.replace(/\.gguf$/i, "").replace(shard, "");
-}
-function groupBy(items, key) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const group = groups.get(key(item)) ?? [];
-    group.push(item);
-    groups.set(key(item), group);
-  }
-  return groups;
-}
-function repoModels(id, found) {
-  const gguf2 = found.filter(({ file: file2 }) => file2.format === "gguf");
-  const others = found.filter(({ file: file2 }) => file2.format !== "gguf");
-  const projectors = gguf2.filter(({ name }) => /^mmproj/i.test(name));
-  const weights = gguf2.filter((each) => !projectors.includes(each));
-  const byQuantization = groupBy(
-    weights.length > 0 ? weights : projectors,
-    ({ name }) => {
-      const base = stem(name);
-      return (quantization.exec(base)?.[1] ?? base).toUpperCase();
-    }
-  );
-  const ggufModels = [...byQuantization].toSorted(([a2], [b]) => a2.localeCompare(b)).map(
-    ([key, files], index) => modelOf(
-      `${id}:${key}`,
-      index === 0 && weights.length > 0 ? [...files, ...projectors] : files
-    )
-  );
-  return others.length > 0 ? [...ggufModels, modelOf(id, others)] : ggufModels;
-}
-var hubBlob, shard, quantization, hfHub;
-var init_hf_hub = __esm({
-  "src/layouts/hf-hub.ts"() {
-    "use strict";
-    init_layout();
-    hubBlob = /^(?<repo>.*\/huggingface\/hub\/models--(?<name>[^/]+))\/blobs\/[^/]+$/;
-    shard = /-\d{5}-of-\d{5}$/;
-    quantization = /(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[A-Z\d]+)*|TQ\d_\d|BF16|F16|F32|FP16|FP32|MXFP4(?:_MOE)?))$/i;
-    hfHub = {
-      name: "hf-hub",
-      async claim(found) {
-        const repos = /* @__PURE__ */ new Map();
-        const rest2 = [];
-        for (const each of found) {
-          const name = hubBlob.exec(each.file.path)?.groups?.name;
-          if (name === void 0) {
-            rest2.push(each);
-            continue;
-          }
-          const id = repoId(name);
-          repos.set(id, [...repos.get(id) ?? [], each]);
-        }
-        return {
-          models: [...repos].flatMap(([id, files]) => repoModels(id, files)),
-          rest: rest2
-        };
-      }
-    };
-  }
-});
-
-// src/layouts/model-folder.ts
-import { readdir, stat as stat2 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-async function holdsConfig(folder) {
-  try {
-    return (await stat2(join(folder, "config.json"))).isFile();
-  } catch (error62) {
-    if (isErrno(error62, "ENOENT") || isErrno(error62, "ENOTDIR")) return false;
-    throw error62;
-  }
-}
-async function holdsOnlyFolders(folder) {
-  try {
-    const entries = await readdir(folder, { withFileTypes: true });
-    return entries.every(
-      (entry) => entry.name.startsWith(".") || entry.isDirectory()
-    );
-  } catch (error62) {
-    if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].some(
-      (code) => isErrno(error62, code)
-    )) {
-      return false;
-    }
-    throw error62;
-  }
-}
-async function folderId(folder, found) {
-  const name = basename(folder);
-  const nested = found.some(({ file: file2 }) => dirname(file2.path) !== folder);
-  if (name.includes("--") || !nested) return repoId(name);
-  const parent = dirname(folder);
-  return await holdsOnlyFolders(parent) ? `${basename(parent)}/${name}` : name;
-}
-var shardName, modelFolder;
-var init_model_folder = __esm({
-  "src/layouts/model-folder.ts"() {
-    "use strict";
-    init_dist3();
-    init_layout();
+    coremlFolders = /* @__PURE__ */ new Set([
+      ".mlmodelc",
+      ".mlpackage"
+    ]);
+    onnxExternalDataSuffixes2 = [".onnx_data", ".onnx.data"];
     shardName = /^(?<prefix>.+)-\d{5}-of-\d{5}\.[^.]+$/;
-    modelFolder = {
-      name: "model-folder",
-      async claim(found) {
-        const configured = /* @__PURE__ */ new Map();
-        const configOf = async (folder) => {
-          const known2 = configured.get(folder);
-          if (known2 !== void 0) return known2;
-          const holds2 = await holdsConfig(folder);
-          configured.set(folder, holds2);
-          return holds2;
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/app-folders.js
+import { readdir as readdir3, realpath as realpath3, stat as stat6 } from "node:fs/promises";
+import { basename as basename4, dirname as dirname2, join as join3, relative as relative2, sep as sep2 } from "node:path";
+function isWithin(folder, path10) {
+  const inside = relative2(folder, path10);
+  return inside === "" || !(inside === ".." || inside.startsWith(`..${sep2}`));
+}
+var rows, AppFolders;
+var init_app_folders = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/app-folders.js"() {
+    init_folder_problem();
+    init_folder_tree();
+    rows = [
+      { pattern: ".omlx", source: "oMLX" },
+      { pattern: "Library/Application Support/hex", source: "Hex" },
+      { pattern: "models/handy", source: "Handy" },
+      {
+        pattern: "Library/Application Support/com.pais.handy/models",
+        source: "Handy"
+      },
+      { pattern: ".cache/huggingface/transformers-js", source: "transformers.js" },
+      { pattern: ".cache/memory-curator", source: "memory-curator" },
+      { pattern: "Library/Application Support/Dia", source: "Dia" },
+      { pattern: "Library/Application Support/Google", source: "Google Chrome" },
+      { pattern: ".agent-browser/profiles/*", source: "agent-browser" },
+      { pattern: "Library/Group Containers/group.com.apple.*", source: "macOS" },
+      { pattern: "Library/Trial", source: "macOS" },
+      { pattern: "Library/Caches/com.apple.*", source: "macOS" },
+      { pattern: "Library/Application Support/Codex", source: "Codex" },
+      { pattern: "Library/Application Support/*/models", sourceFrom: "parent" },
+      { pattern: "Models/*", sourceFrom: "match" }
+    ];
+    AppFolders = class {
+      name = "app-folders";
+      #home;
+      #applications;
+      constructor(input2) {
+        this.#home = input2.home;
+        this.#applications = input2.applications;
+      }
+      async *discover(signal) {
+        signal.throwIfAborted();
+        const claimed = [];
+        for (const row of rows) {
+          const glob2 = await readGlob(this.#home, row.pattern, this.name, signal);
+          yield* glob2.problems;
+          for (const folder of glob2.matches) {
+            let real;
+            let isFile;
+            try {
+              real = await realpath3(folder);
+              isFile = (await stat6(real)).isFile();
+            } catch (error62) {
+              const problem = folderProblem(error62, this.name, folder);
+              if (problem !== void 0)
+                yield problem;
+              continue;
+            }
+            if (claimed.some((each) => isWithin(each, real)))
+              continue;
+            claimed.push(real);
+            if (isFile) {
+              yield* this.#file(folder, "source" in row ? row.source : basename4(dirname2(folder)));
+              continue;
+            }
+            const app = "source" in row ? row.source : basename4(row.sourceFrom === "parent" ? dirname2(folder) : folder);
+            yield* this.#folder(folder, app, signal);
+          }
+        }
+        for (const applications of this.#applications) {
+          let bundles;
+          try {
+            bundles = (await readdir3(applications, { withFileTypes: true })).filter((entry) => entry.isDirectory() && entry.name.endsWith(".app")).map((entry) => entry.name).toSorted();
+          } catch (error62) {
+            const problem = folderProblem(error62, this.name, applications);
+            if (problem !== void 0)
+              yield problem;
+            continue;
+          }
+          for (const bundle of bundles) {
+            yield* this.#folder(join3(applications, bundle), basename4(bundle, ".app"), signal);
+          }
+        }
+      }
+      /** A match that is a file: a model of its own when it is a candidate of a folder read. */
+      async *#file(path10, source4) {
+        let candidate;
+        try {
+          candidate = await isCandidate(path10, basename4(path10));
+        } catch (error62) {
+          const refusal = folderRefusal(error62);
+          if (refusal !== "absent")
+            yield refusalProblem(refusal, this.name, path10, "file");
+          return;
+        }
+        if (!candidate)
+          return;
+        const tree = {
+          candidates: [path10],
+          configured: /* @__PURE__ */ new Set(),
+          onlyFolders: /* @__PURE__ */ new Set(),
+          problems: []
         };
-        const byConfig = /* @__PURE__ */ new Map();
-        const byShards = /* @__PURE__ */ new Map();
-        const rest2 = [];
-        for (const each of found) {
-          const folder = dirname(each.file.path);
-          const config2 = await configOf(folder) ? folder : await configOf(dirname(folder)) ? dirname(folder) : void 0;
-          if (config2 !== void 0) {
-            byConfig.set(config2, [...byConfig.get(config2) ?? [], each]);
-            continue;
-          }
-          const prefix = shardName.exec(basename(each.file.path))?.groups?.prefix;
-          if (prefix === void 0) {
-            rest2.push(each);
-            continue;
-          }
-          const sets = byShards.get(folder) ?? /* @__PURE__ */ new Map();
-          sets.set(prefix, [...sets.get(prefix) ?? [], each]);
-          byShards.set(folder, sets);
-        }
-        const models = [];
-        for (const [folder, files] of byConfig) {
-          models.push(modelOf(await folderId(folder, files), files));
-        }
-        for (const [folder, sets] of byShards) {
-          for (const [prefix, files] of sets) {
-            models.push(
-              modelOf(sets.size === 1 ? repoId(basename(folder)) : prefix, files)
-            );
-          }
-        }
-        return { models, rest: rest2 };
+        for (const { id, parts: parts2 } of groupTree(tree))
+          yield { kind: "stored", source: source4, id, claim: "owner", parts: parts2 };
+      }
+      async *#folder(folder, source4, signal) {
+        const tree = await readTree(folder, this.name, signal);
+        yield* tree.problems;
+        for (const { id, parts: parts2 } of groupTree(tree))
+          yield { kind: "stored", source: source4, id, claim: "owner", parts: parts2 };
       }
     };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/default-roots.js
+import { readdir as readdir4 } from "node:fs/promises";
+import { join as join4 } from "node:path";
+async function defaultRoots(platform2) {
+  if (platform2 === "darwin")
+    return [...darwinRoots];
+  const topLevel = await readdir4("/", { withFileTypes: true });
+  return [
+    ...topLevel.filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !linuxSystemFolders.has(entry.name)).map((entry) => join4("/", entry.name)),
+    "/usr/local"
+  ];
+}
+var darwinRoots, linuxSystemFolders;
+var init_default_roots = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/default-roots.js"() {
+    darwinRoots = [
+      "/Applications",
+      "/Library",
+      "/Users",
+      "/opt",
+      "/usr/local"
+    ];
+    linuxSystemFolders = /* @__PURE__ */ new Set([
+      "nix",
+      "proc",
+      "sys",
+      "dev",
+      "run",
+      "boot",
+      "etc",
+      "usr",
+      "bin",
+      "sbin",
+      "lib",
+      "lib64",
+      "mnt",
+      "media",
+      "lost+found"
+    ]);
   }
 });
 
@@ -10860,10 +22445,10 @@ function cached(getter) {
 function nullish(input2) {
   return input2 === null || input2 === void 0;
 }
-function cleanRegex(source) {
-  const start = source.startsWith("^") ? 1 : 0;
-  const end = source.endsWith("$") ? source.length - 1 : source.length;
-  return source.slice(start, end);
+function cleanRegex(source4) {
+  const start = source4.startsWith("^") ? 1 : 0;
+  const end = source4.endsWith("$") ? source4.length - 1 : source4.length;
+  return source4.slice(start, end);
 }
 function floatSafeRemainder(val, step) {
   const ratio = val / step;
@@ -10930,28 +22515,28 @@ function putProp(target, key, value) {
   else
     target[key] = value;
 }
-function mirrorShape(target, source, keys, wrap) {
-  const raw = sourceShape(source);
+function mirrorShape(target, source4, keys, wrap) {
+  const raw = sourceShape(source4);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
       deferProp(target, key, () => {
-        const value = source._zod.def.shape[key];
+        const value = source4._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
       putProp(target, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
-function mirrorProps(target, source) {
-  for (const key of Reflect.ownKeys(source)) {
-    const desc = Object.getOwnPropertyDescriptor(source, key);
+function mirrorProps(target, source4) {
+  for (const key of Reflect.ownKeys(source4)) {
+    const desc = Object.getOwnPropertyDescriptor(source4, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target, key, () => source[key]);
+      deferProp(target, key, () => source4[key]);
     else
       putProp(target, key, desc.value);
   }
@@ -10974,8 +22559,8 @@ function getElementAtPath(obj, path10) {
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
-  const promises = keys.map((key) => promisesObj[key]);
-  return Promise.all(promises).then((results) => {
+  const promises2 = keys.map((key) => promisesObj[key]);
+  return Promise.all(promises2).then((results) => {
     const resolvedObj = {};
     for (let i2 = 0; i2 < keys.length; i2++) {
       resolvedObj[keys[i2]] = results[i2];
@@ -12174,8 +23759,8 @@ function nanoidOfLength(length) {
 function emoji() {
   return new RegExp(_emoji, "u");
 }
-function anchor(source) {
-  return new RegExp(`^${source}$`);
+function anchor(source4) {
+  return new RegExp(`^${source4}$`);
 }
 function timeSource(args) {
   const hhmm = `(?:[01]\\d|2[0-3]):[0-5]\\d`;
@@ -12212,10 +23797,10 @@ var init_regexes = __esm({
     duration = /^P(?:(\d+W)|(?!.*W)(?=\d|T\d)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?)$/;
     extendedDuration = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/;
     guid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
-    uuid = (version2) => {
-      if (!version2)
+    uuid = (version3) => {
+      if (!version3)
         return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
-      return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version2}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
+      return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version3}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
     };
     uuid4 = /* @__PURE__ */ uuid(4);
     uuid6 = /* @__PURE__ */ uuid(6);
@@ -12889,10 +24474,10 @@ function isValidIPv6(value) {
   return canParseURL(`http://[${value}]`);
 }
 function isValidCIDRv6(value) {
-  const parts = value.split("/");
-  if (parts.length !== 2)
+  const parts2 = value.split("/");
+  if (parts2.length !== 2)
     return false;
-  const [address, prefix] = parts;
+  const [address, prefix] = parts2;
   if (!prefix)
     return false;
   const prefixNum = Number(prefix);
@@ -12999,11 +24584,11 @@ function capSize(inst, size) {
     return parse3(payload, ctx);
   };
 }
-function handleArrayResult(result, final, index) {
+function handleArrayResult(result, final, index2) {
   if (result.issues.length) {
-    final.issues.push(...prefixIssues(index, result.issues));
+    final.issues.push(...prefixIssues(index2, result.issues));
   }
-  final.value[index] = result.value;
+  final.value[index2] = result.value;
 }
 function handlePropertyResult(result, final, key, input2, optin, optout) {
   const isPresent = key in input2;
@@ -13216,14 +24801,14 @@ function mergeValues(a2, b) {
       return { valid: false, mergeErrorPath: [] };
     }
     const newArray = [];
-    for (let index = 0; index < a2.length; index++) {
-      const itemA = a2[index];
-      const itemB = b[index];
+    for (let index2 = 0; index2 < a2.length; index2++) {
+      const itemA = a2[index2];
+      const itemB = b[index2];
       const sharedValue = mergeValues(itemA, itemB);
       if (!sharedValue.valid) {
         return {
           valid: false,
-          mergeErrorPath: [index, ...sharedValue.mergeErrorPath]
+          mergeErrorPath: [index2, ...sharedValue.mergeErrorPath]
         };
       }
       newArray.push(sharedValue.data);
@@ -13236,7 +24821,7 @@ function handleIntersectionResults(result, left, right) {
   const unrecKeys = /* @__PURE__ */ new Map();
   let unrecIssue;
   const keyIssues = /* @__PURE__ */ new Map();
-  const collect = (iss, side) => {
+  const collect2 = (iss, side) => {
     let keys;
     if (iss.code === "unrecognized_keys" && !iss.path?.length) {
       unrecIssue ?? (unrecIssue = iss);
@@ -13257,11 +24842,11 @@ function handleIntersectionResults(result, left, right) {
     return true;
   };
   for (const iss of left.issues) {
-    if (!collect(iss, "l"))
+    if (!collect2(iss, "l"))
       result.issues.push(iss);
   }
   for (const iss of right.issues) {
-    if (!collect(iss, "r"))
+    if (!collect2(iss, "r"))
       result.issues.push(iss);
   }
   const bothKeys = [...unrecKeys].filter(([, f]) => f.l && f.r).map(([k]) => k);
@@ -13291,11 +24876,11 @@ function getTupleOptStart(items, key) {
   }
   return 0;
 }
-function handleTupleResult(result, final, index) {
+function handleTupleResult(result, final, index2) {
   if (result.issues.length) {
-    final.issues.push(...prefixIssues(index, result.issues));
+    final.issues.push(...prefixIssues(index2, result.issues));
   }
-  final.value[index] = result.value;
+  final.value[index2] = result.value;
 }
 function handleTupleResults(itemResults, final, items, input2, optoutStart) {
   for (let i2 = 0; i2 < items.length; i2++) {
@@ -14154,14 +25739,14 @@ var init_schemas = __esm({
       const desc = Object.getOwnPropertyDescriptor(def, "shape");
       const sh = desc?.get ? desc.get.raw : def.shape ?? {};
       if (sh) {
-        const get = () => {
+        const get2 = () => {
           const newSh = { ...sh };
           Object.defineProperty(def, "shape", { value: newSh });
-          get.raw = newSh;
+          get2.raw = newSh;
           return newSh;
         };
-        get.raw = sh;
-        Object.defineProperty(def, "shape", { get });
+        get2.raw = sh;
+        Object.defineProperty(def, "shape", { get: get2 });
       }
       const _normalized = cached(() => normalizeDef(def));
       defineLazyInternal(inst, "propValues", (zod) => {
@@ -15120,11 +26705,11 @@ var init_schemas = __esm({
       const regexParts = [];
       for (const part of def.parts) {
         if (typeof part === "object" && part !== null) {
-          const source = partPattern(part);
-          if (!source) {
+          const source4 = partPattern(part);
+          if (!source4) {
             throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
           }
-          regexParts.push(cleanRegex(source));
+          regexParts.push(cleanRegex(source4));
         } else if (part === null || primitiveTypes.has(typeof part)) {
           regexParts.push(escapeRegex(`${part}`));
         } else {
@@ -15314,8 +26899,8 @@ function isRecursive(inst, stack, resolve4) {
       result = answer;
   };
   const def = inst._zod.def;
-  const kind2 = def.type;
-  switch (kind2) {
+  const kind = def.type;
+  switch (kind) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
@@ -15395,7 +26980,7 @@ function isRecursive(inst, stack, resolve4) {
     case "custom":
       break;
     default: {
-      kind2;
+      kind;
       for (const key in def) {
         const desc = Object.getOwnPropertyDescriptor(def, key);
         if (!desc || desc.get)
@@ -15437,7 +27022,7 @@ function isBackEdge(ctx, value) {
   const backEdges = ctx[STATE]?.backEdges;
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
-var $ZodCyclicError, STATE, NO_ISSUES, recursive, NONE, ASSUMED, PROVEN, handoff, open2, memo;
+var $ZodCyclicError, STATE, NO_ISSUES, recursive, NONE, ASSUMED, PROVEN, handoff, open5, memo;
 var init_memoizer = __esm({
   "../../../../node_modules/zod/v4/core/memoizer.js"() {
     init_util();
@@ -15453,7 +27038,7 @@ var init_memoizer = __esm({
     NONE = 0;
     ASSUMED = 1;
     PROVEN = 2;
-    open2 = [];
+    open5 = [];
     memo = {
       alloc(_inst, payload, empty) {
         const bucket = handoff;
@@ -15462,7 +27047,7 @@ var init_memoizer = __esm({
         handoff = void 0;
         const entry = { value: empty, issues: null };
         bucket.set(payload.value, entry);
-        open2.push(entry);
+        open5.push(entry);
         return empty;
       },
       guard(inst) {
@@ -15533,10 +27118,10 @@ var init_memoizer = __esm({
               return payload;
             }
             handoff = bucket;
-            const depth = open2.length;
+            const depth = open5.length;
             const result = base(payload, ctx);
             handoff = void 0;
-            const entry = open2.length > depth ? open2.pop() : void 0;
+            const entry = open5.length > depth ? open5.pop() : void 0;
             if (result instanceof Promise) {
               return result.then((r) => {
                 if (entry)
@@ -23672,9 +35257,9 @@ function withParser(schema, parser) {
     installCompiledUserMethods(clone2, schema, parser);
   return clone2;
 }
-function installCompiledUserMethods(target, source, parser) {
+function installCompiledUserMethods(target, source4, parser) {
   const targetAny = target;
-  const sourceAny = source;
+  const sourceAny = source4;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
     targetAny.safeParse = (data, params) => {
@@ -26123,10 +37708,10 @@ function _readonly(Class2, innerType) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _templateLiteral(Class2, parts, params) {
+function _templateLiteral(Class2, parts2, params) {
   return new Class2({
     type: "template_literal",
-    parts,
+    parts: parts2,
     ...normalizeParams(params)
   });
 }
@@ -26312,10 +37897,10 @@ var init_api = __esm({
 
 // ../../../../node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
-  for (const source of sources) {
-    for (const key of Reflect.ownKeys(source)) {
-      if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-        assignProp(target, key, source[key]);
+  for (const source4 of sources) {
+    for (const key of Reflect.ownKeys(source4)) {
+      if (Object.prototype.propertyIsEnumerable.call(source4, key)) {
+        assignProp(target, key, source4[key]);
       }
     }
   }
@@ -26553,15 +38138,15 @@ function foldObjects(members2) {
     for (const key in object2.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
-      const parts = [];
+      const parts2 = [];
       for (const other of objects) {
         const part = other.properties?.[key] ?? undeclaredConstraint(other);
         if (part === null || part === void 0)
           continue;
-        if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
-          parts.push(part);
+        if (!parts2.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
+          parts2.push(part);
       }
-      const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
+      const merged = parts2.length === 1 ? parts2[0] : foldObjects(parts2) ?? { allOf: parts2 };
       assignProp(properties, key, merged);
     }
     for (const key of object2.required ?? [])
@@ -28746,10 +40331,10 @@ function readonly(innerType) {
     innerType
   });
 }
-function templateLiteral(parts, params) {
+function templateLiteral(parts2, params) {
   return new ZodTemplateLiteral({
     type: "template_literal",
-    parts,
+    parts: parts2,
     ...util_exports.normalizeParams(params)
   });
 }
@@ -29887,7 +41472,7 @@ function detectVersion(schema, defaultTarget) {
   return defaultTarget ?? "draft-2020-12";
 }
 function applyMinItems(items, minItems) {
-  return items.map((item, index) => index < minItems ? item : item.optional());
+  return items.map((item, index2) => index2 < minItems ? item : item.optional());
 }
 function decodeJSONPointerSegment(segment) {
   return segment.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -29973,24 +41558,24 @@ function canonicalKey(value, seen) {
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      const parts2 = [];
+      const parts3 = [];
       for (const item of value) {
         const key = canonicalKey(item, seen);
         if (key === null)
           return null;
-        parts2.push(key);
+        parts3.push(key);
       }
-      return `a${parts2.length}:[${parts2.join(",")}]`;
+      return `a${parts3.length}:[${parts3.join(",")}]`;
     }
     const keys = Object.keys(value).sort();
-    const parts = [];
+    const parts2 = [];
     for (const k of keys) {
       const key = canonicalKey(value[k], seen);
       if (key === null)
         return null;
-      parts.push(`${k.length}:${k}=${key}`);
+      parts2.push(`${k.length}:${k}=${key}`);
     }
-    return `o${parts.length}:{${parts.join(",")}}`;
+    return `o${parts2.length}:{${parts2.join(",")}}`;
   } finally {
     seen.delete(value);
   }
@@ -30489,10 +42074,10 @@ function fromJSONSchema(schema, params) {
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version2 = detectVersion(normalized, params?.defaultTarget);
+  const version3 = detectVersion(normalized, params?.defaultTarget);
   const defs = normalized.$defs || normalized.definitions || {};
   const ctx = {
-    version: version2,
+    version: version3,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
@@ -30640,8 +42225,8 @@ function visit(schema, fnOrHandlers) {
   }
   function mapInner(s) {
     const def = s._zod.def;
-    const kind2 = def.type;
-    switch (kind2) {
+    const kind = def.type;
+    switch (kind) {
       case "object": {
         const oldShape = def.shape;
         const keys = Object.keys(oldShape);
@@ -30761,7 +42346,7 @@ function visit(schema, fnOrHandlers) {
       case "custom":
         return s;
       default: {
-        kind2;
+        kind;
         return s;
       }
     }
@@ -31153,812 +42738,1960 @@ var init_zod = __esm({
   }
 });
 
-// src/layouts/ollama.ts
-import { readFile, readdir as readdir2 } from "node:fs/promises";
-import { join as join2, relative, sep } from "node:path";
-function ollamaName(path10) {
-  const [registry2, namespace, model, tag] = path10.split(sep);
-  const repository = registry2 === "registry.ollama.ai" ? namespace === "library" ? model : `${namespace}/${model}` : `${registry2}/${namespace}/${model}`;
-  return `${repository}:${tag}`;
-}
-async function manifests(models) {
-  const folder = join2(models, "manifests");
-  let entries;
-  try {
-    entries = await readdir2(folder, { recursive: true, withFileTypes: true });
-  } catch (error62) {
-    if (isErrno(error62, "ENOENT")) return [];
-    throw error62;
-  }
-  const found = [];
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const path10 = join2(entry.parentPath, entry.name);
-    const name = relative(folder, path10);
-    if (name.split(sep).length !== 4) continue;
-    let parsed2;
-    try {
-      parsed2 = manifest.safeParse(JSON.parse(await readFile(path10, "utf8")));
-    } catch (error62) {
-      if (error62 instanceof SyntaxError) continue;
-      throw error62;
-    }
-    if (!parsed2.success) continue;
-    const digests = (mediaType) => parsed2.data.layers.filter((layer) => layer.mediaType === mediaType).map((layer) => layer.digest.replace(":", "-"));
-    found.push({
-      name: ollamaName(name),
-      weights: digests(weightsLayer),
-      projectors: digests(projectorLayer)
-    });
-  }
-  return found;
-}
-var blob, manifest, weightsLayer, projectorLayer, ollama;
-var init_ollama = __esm({
-  "src/layouts/ollama.ts"() {
-    "use strict";
-    init_dist3();
-    init_zod();
-    init_layout();
-    blob = /^(?<models>.*\/\.?ollama\/models)\/blobs\/sha256[-:](?<digest>[0-9a-f]{64})$/;
-    manifest = external_exports.object({
-      layers: external_exports.array(external_exports.object({ mediaType: external_exports.string(), digest: external_exports.string() }))
-    });
-    weightsLayer = "application/vnd.ollama.image.model";
-    projectorLayer = "application/vnd.ollama.image.projector";
-    ollama = {
-      name: "ollama",
-      async claim(found) {
-        const blobsOf = /* @__PURE__ */ new Map();
-        const rest2 = [];
-        for (const each of found) {
-          const match = blob.exec(each.file.path)?.groups;
-          if (match?.models === void 0 || match.digest === void 0) {
-            rest2.push(each);
-            continue;
-          }
-          const blobs = blobsOf.get(match.models) ?? /* @__PURE__ */ new Map();
-          blobs.set(`sha256-${match.digest}`, each);
-          blobsOf.set(match.models, blobs);
-        }
-        const models = [];
-        for (const [folder, blobs] of blobsOf) {
-          const claimed = /* @__PURE__ */ new Set();
-          const named2 = (await manifests(folder)).toSorted(
-            (a2, b) => a2.name.localeCompare(b.name)
-          );
-          for (const { name, weights, projectors } of named2) {
-            const digests = [...weights, ...projectors].filter(
-              (digest) => blobs.has(digest) && !claimed.has(digest)
-            );
-            if (!weights.some((digest) => digests.includes(digest))) continue;
-            for (const digest of digests) claimed.add(digest);
-            models.push(
-              modelOf(
-                name,
-                digests.map((digest) => blobs.get(digest)).filter((each) => each !== void 0)
-              )
-            );
-          }
-          rest2.push(
-            ...[...blobs].filter(([digest]) => !claimed.has(digest)).map(([, each]) => each)
-          );
-        }
-        return { models, rest: rest2 };
-      }
-    };
-  }
-});
-
-// src/layouts/single-file.ts
-import { dirname as dirname2, extname as extname2 } from "node:path";
-function graphOf(data, graphs) {
-  const folder = dirname2(data.file.path);
-  const named2 = onnxGraphName(data.name);
-  const inFolder = graphs.filter(
-    (each) => dirname2(each.file.path) === folder && each.name.endsWith(".onnx")
-  );
-  return inFolder.find((each) => each.name === named2) ?? (inFolder.length === 1 ? inFolder[0] : void 0);
-}
-var singleFile;
-var init_single_file = __esm({
-  "src/layouts/single-file.ts"() {
-    "use strict";
-    init_onnx();
-    init_layout();
-    singleFile = {
-      name: "single-file",
-      async claim(found) {
-        const graphs = found.filter((each) => !isOnnxExternalData(each.name));
-        const joined = new Map(graphs.map((each) => [each, []]));
-        for (const data of found.filter((each) => isOnnxExternalData(each.name))) {
-          const graph = graphOf(data, graphs);
-          if (graph === void 0) {
-            joined.set(data, []);
-          } else {
-            joined.get(graph)?.push(data);
-          }
-        }
-        return {
-          models: [...joined].map(
-            ([each, data]) => modelOf(
-              each.name.slice(0, each.name.length - extname2(each.name).length),
-              [each, ...data]
-            )
-          ),
-          rest: []
-        };
-      }
-    };
-  }
-});
-
-// src/layouts/registry.ts
-async function claimAll(found) {
-  const models = [];
-  let rest2 = found;
-  for (const layout of layouts) {
-    const claim2 = await layout.claim(rest2);
-    models.push(...claim2.models);
-    rest2 = claim2.rest;
-  }
-  return models;
-}
-var layouts;
-var init_registry2 = __esm({
-  "src/layouts/registry.ts"() {
-    "use strict";
-    init_hf_hub();
-    init_model_folder();
-    init_ollama();
-    init_single_file();
-    layouts = [
-      ollama,
-      hfHub,
-      modelFolder,
-      singleFile
-    ];
-  }
-});
-
-// src/owners.ts
-function ownerOf(path10) {
-  const known2 = ownerPatterns.find(([pattern]) => pattern.test(path10));
-  return known2?.[1] ?? appBundle.exec(path10)?.[1];
-}
-var ownerFolders, home, ownerPatterns, appBundle;
-var init_owners = __esm({
-  "src/owners.ts"() {
-    "use strict";
-    ownerFolders = [
-      [".omlx/", "oMLX"],
-      ["Library/Application Support/hex/", "Hex"],
-      ["models/handy/", "Handy"],
-      [".cache/huggingface/hub/", "Hugging Face"],
-      [".cache/huggingface/transformers-js/", "transformers.js"],
-      [".cache/memory-curator/", "memory-curator"],
-      [".ollama/", "Ollama"],
-      [".lmstudio/", "LM Studio"]
-    ];
-    home = String.raw`(?:^|/)(?:(?:Users|home)/[^/]+|root)/`;
-    ownerPatterns = ownerFolders.map(
-      ([folder, owner]) => [new RegExp(home + RegExp.escape(folder), "i"), owner]
-    );
-    appBundle = /\/([^/]+)\.app\//;
-  }
-});
-
-// src/servers.ts
-function lsofListeners(output2) {
-  const listeners2 = [];
-  let server = "";
-  let pid = 0;
-  for (const line of output2.split("\n")) {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    if (line.startsWith("c")) server = line.slice(1);
-    if (line.startsWith("n")) {
-      listeners2.push({
-        server,
-        port: Number(line.slice(line.lastIndexOf(":") + 1)),
-        pid
-      });
-    }
-  }
-  return listeners2;
-}
-function ssListeners(output2) {
-  return output2.split("\n").filter((line) => line.trim() !== "").flatMap((line) => {
-    const local = line.trim().split(/\s+/)[3] ?? "";
-    const user = /users:\(\("(?<name>[^"]+)",pid=(?<pid>\d+)/.exec(
-      line
-    )?.groups;
-    return user?.name === void 0 || user.pid === void 0 ? [] : [
-      {
-        server: user.name,
-        port: Number(local.slice(local.lastIndexOf(":") + 1)),
-        pid: Number(user.pid)
-      }
-    ];
-  });
-}
-async function listeners(platform2) {
-  const [file2, args, parse3] = platform2 === "darwin" ? [
-    "lsof",
-    ["-nP", "-iTCP", "-sTCP:LISTEN", "+c", "0", "-Fpcn"],
-    lsofListeners
-  ] : ["ss", ["-ltnpH"], ssListeners];
-  const run = await new Command(file2, args, {
-    env: process.env,
-    clock: globalThis
-  }).run();
-  if (run.exitCode !== 0 && !(file2 === "lsof" && run.exitCode === 1)) {
-    throw new ExitError(file2, run);
-  }
-  return parse3(run.stdout);
-}
-async function parents(pids) {
-  const run = await new Command(
-    "ps",
-    ["-o", "pid=,ppid=", "-p", pids.join(",")],
-    {
-      env: process.env,
-      clock: globalThis
-    }
-  ).run();
-  if (run.exitCode !== 0 && run.exitCode !== 1) throw new ExitError("ps", run);
-  const parentOf = /* @__PURE__ */ new Map();
-  for (const line of run.stdout.split("\n")) {
-    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
-    if (pid !== void 0 && ppid !== void 0) parentOf.set(pid, ppid);
-  }
-  return parentOf;
-}
-async function modelServerPorts(platform2) {
-  const found = (await listeners(platform2)).filter(
-    ({ server }) => modelServers.has(server.toLowerCase())
-  );
-  const pids = new Set(found.map(({ pid }) => pid));
-  const parentOf = pids.size < 2 ? /* @__PURE__ */ new Map() : await parents([...pids]);
-  const ports = /* @__PURE__ */ new Map();
-  for (const { server, port, pid } of found) {
-    const parent = parentOf.get(pid);
-    if (parent === void 0 || !pids.has(parent)) ports.set(port, server);
-  }
-  return ports;
-}
-function modelPath({ id, status: status2 }) {
-  const args = status2?.args ?? [];
-  const flag = args.findIndex((arg) => arg === "--model" || arg === "-m");
-  if (flag !== -1 && args[flag + 1] !== void 0) return args[flag + 1];
-  const preset = /^\s*model\s*=\s*(?<path>.+?)\s*$/m.exec(status2?.preset ?? "");
-  if (preset?.groups?.path !== void 0) return preset.groups.path;
-  return id.startsWith("/") ? id : void 0;
-}
-async function listed(origin) {
-  let response;
-  try {
-    response = await fetch(`${origin}/v1/models`, {
-      signal: AbortSignal.timeout(2e3)
-    });
-  } catch (error62) {
-    if (error62 instanceof TypeError || error62 instanceof DOMException && error62.name === "TimeoutError") {
-      return [];
-    }
-    throw error62;
-  }
-  if (!response.ok) return [];
-  let body;
-  try {
-    body = await response.json();
-  } catch (error62) {
-    if (error62 instanceof SyntaxError) return [];
-    throw error62;
-  }
-  const parsed2 = modelList.safeParse(body);
-  return parsed2.success ? parsed2.data.data : [];
-}
-async function served(platform2) {
-  const ports = await modelServerPorts(platform2);
-  const perServer = await Promise.all(
-    [...ports].map(async ([port, server]) => {
-      const origin = `http://127.0.0.1:${port}`;
-      return (await listed(origin)).map((each) => ({
-        entry: {
-          server,
-          origin,
-          name: each.id,
-          status: each.status?.failed === true ? "failed" : each.status?.value ?? "loaded"
-        },
-        modelPath: modelPath(each)
-      }));
-    })
-  );
-  return perServer.flat();
-}
-var modelServers, status, modelList;
-var init_servers = __esm({
-  "src/servers.ts"() {
-    "use strict";
-    init_dist4();
-    init_zod();
-    modelServers = /* @__PURE__ */ new Set([
-      "llama",
-      "llama-server",
-      "ollama",
-      "omlx",
-      "lms",
-      "lm studio"
-    ]);
-    status = external_exports.object({
-      value: external_exports.enum(["loaded", "loading", "unloaded", "sleeping"]),
-      args: external_exports.array(external_exports.string()).optional(),
-      preset: external_exports.string().optional(),
-      failed: external_exports.boolean().optional()
-    });
-    modelList = external_exports.object({
-      data: external_exports.array(external_exports.object({ id: external_exports.string(), status: status.optional() }))
-    });
-  }
-});
-
-// src/walk-events.ts
-var walkEvent;
+// ../../../../node_modules/@zukhruf/model-discovery/dist/walk-events.js
+var refusalCode, walkEvent;
 var init_walk_events = __esm({
-  "src/walk-events.ts"() {
-    "use strict";
+  "../../../../node_modules/@zukhruf/model-discovery/dist/walk-events.js"() {
     init_zod();
+    refusalCode = external_exports.enum(["EACCES", "EPERM", "EDEADLK"]);
     walkEvent = external_exports.discriminatedUnion("type", [
-      /** A root that exists, so the walk enters it. */
-      external_exports.object({ type: external_exports.literal("root"), path: external_exports.string() }),
+      /** The walker opens the folder. */
       external_exports.object({ type: external_exports.literal("start"), path: external_exports.string() }),
-      /** An open folder answered: a batch of its listing came back or a stat of one of its entries finished. At most once a second per folder. */
+      /** A step of the open folder ended one fs call; at most once a second per folder. */
       external_exports.object({ type: external_exports.literal("progress"), path: external_exports.string() }),
+      /** The walker is done with the folder, whatever came of it. */
+      external_exports.object({ type: external_exports.literal("done"), path: external_exports.string() }),
+      /** What `readFolder` found in the folder. */
       external_exports.object({
-        type: external_exports.literal("done"),
+        type: external_exports.literal("listed"),
         path: external_exports.string(),
-        entries: external_exports.number()
+        candidates: external_exports.array(external_exports.string()),
+        configured: external_exports.boolean(),
+        onlyFolders: external_exports.boolean(),
+        unreadable: external_exports.array(external_exports.object({ path: external_exports.string(), code: refusalCode }))
       }),
-      /** A file, or the target of a symbolic link whose own name (the alias) makes it a candidate. */
+      /** The folder refused its read; the walker reads nothing under it. */
       external_exports.object({
-        type: external_exports.literal("candidate"),
+        type: external_exports.literal("refused"),
         path: external_exports.string(),
-        bytes: external_exports.number(),
-        alias: external_exports.string().optional()
-      }),
-      /** A Core ML folder: one candidate with the bytes of everything in it. */
-      external_exports.object({ type: external_exports.literal("bundle"), path: external_exports.string(), bytes: external_exports.number() }),
-      external_exports.object({
-        type: external_exports.literal("unreadable"),
-        path: external_exports.string(),
-        code: external_exports.string()
+        code: refusalCode
       })
     ]);
   }
 });
 
-// src/probe.ts
-import { open as open3, realpath } from "node:fs/promises";
-import { hostname as hostname3 } from "node:os";
-import { basename as basename2 } from "node:path";
-async function walkInChild(entry, roots2, signal) {
-  signal.throwIfAborted();
-  const startedAt = performance.now();
-  const walker = new Command(
-    process.execPath,
-    [...process.execArgv, entry, "walk", ...roots2],
-    {
-      name: "walker",
-      env: { ...process.env, UV_THREADPOOL_SIZE: "64" },
-      clock: globalThis
-    }
-  );
-  await using child = await walker.start({ stdin: "ignore" });
-  const open5 = /* @__PURE__ */ new Map();
-  const candidates = /* @__PURE__ */ new Map();
-  const problems = [];
-  const walkedRoots = [];
-  let entries = 0;
-  let killed = false;
-  const kill = () => {
-    killed = true;
-    child.signal("SIGKILL", { to: "group" });
-  };
-  signal.addEventListener("abort", kill, { once: true });
-  const check2 = setInterval(() => {
-    const now2 = performance.now();
-    const stalled = open5.size > 0 && open5.values().every((progressedAt) => now2 - progressedAt >= blockedAfterMs);
-    if (stalled) kill();
-  }, checkEveryMs);
-  try {
-    for await (const line of child.lines()) {
-      const event = walkEvent.parse(JSON.parse(line));
-      switch (event.type) {
-        case "root": {
-          walkedRoots.push(event.path);
-          break;
-        }
-        case "start":
-        case "progress": {
-          open5.set(event.path, performance.now());
-          break;
-        }
-        case "done": {
-          open5.delete(event.path);
-          entries += event.entries;
-          break;
-        }
-        case "candidate": {
-          const alias = event.alias ?? candidates.get(event.path)?.alias;
-          candidates.set(event.path, { ...event, alias, bundle: false });
-          break;
-        }
-        case "bundle": {
-          candidates.set(event.path, {
-            ...event,
-            alias: void 0,
-            bundle: true
-          });
-          break;
-        }
-        case "unreadable": {
-          problems.push({
-            kind: "folder-unreadable",
-            path: event.path,
-            code: event.code
-          });
-          break;
-        }
-      }
-    }
-    const end = await child.ended;
-    if (!killed && end.exitCode !== 0) {
-      throw new ExitError("walker", { ...end, stderr: child.stderrTail() });
-    }
-  } finally {
-    clearInterval(check2);
-    signal.removeEventListener("abort", kill);
-  }
-  signal.throwIfAborted();
-  const now = performance.now();
-  for (const [path10, progressedAt] of open5) {
-    problems.push({
-      kind: "folder-blocked",
-      path: path10,
-      seconds: Math.round((now - progressedAt) / 1e3)
-    });
-  }
-  return {
-    roots: walkedRoots,
-    entries,
-    seconds: Math.round((now - startedAt) / 100) / 10,
-    candidates: [...candidates.values()],
-    problems
-  };
-}
-async function headOf(path10) {
-  try {
-    await using file2 = await open3(path10);
-    const head = new Uint8Array(16);
-    const { bytesRead } = await file2.read(head, 0, head.length, 0);
-    return head.subarray(0, bytesRead);
-  } catch (error62) {
-    if (["ENOENT", "EACCES", "EPERM"].some((code) => isErrno(error62, code))) {
-      return void 0;
-    }
-    throw error62;
-  }
-}
-async function sniffed(candidates) {
-  const found = await ErrGroup.map(
-    candidates,
-    { limit: 16, signal: void 0 },
-    async (candidate2) => {
-      const head = candidate2.bundle ? new Uint8Array(0) : await headOf(candidate2.path);
-      if (head === void 0) return void 0;
-      const name = candidate2.alias ?? basename2(candidate2.path);
-      const format2 = sniff(head, name);
-      return format2 === void 0 ? void 0 : {
-        file: {
-          path: candidate2.path,
-          bytes: candidate2.bytes,
-          format: format2.name
-        },
-        name
-      };
-    }
-  );
-  return found.filter((each) => each !== void 0);
-}
-async function realOrUndefined(path10) {
-  try {
-    return await realpath(path10);
-  } catch (error62) {
-    if (isErrno(error62, "ENOENT") || isErrno(error62, "ENOTDIR")) return void 0;
-    throw error62;
-  }
-}
-async function annotate(models, platform2) {
-  const entries = await served(platform2);
-  if (entries.length === 0) return [];
-  const byRealPath = /* @__PURE__ */ new Map();
-  for (const model of models) {
-    for (const file2 of model.files) {
-      const real = await realOrUndefined(file2.path);
-      if (real !== void 0) byRealPath.set(real, model);
-    }
-  }
-  const problems = [];
-  for (const { entry, modelPath: modelPath2 } of entries) {
-    const real = modelPath2 === void 0 ? void 0 : await realOrUndefined(modelPath2);
-    const model = real === void 0 ? void 0 : byRealPath.get(real);
-    if (model === void 0) {
-      problems.push({ kind: "entry-without-file", entry });
-    } else {
-      model.servedBy.push(entry);
-    }
-  }
-  return problems;
-}
-function withOwner(claimed) {
-  const owner = claimed.files[0] === void 0 ? void 0 : ownerOf(claimed.files[0].path);
-  return {
-    ...claimed,
-    ...owner === void 0 ? {} : { owner },
-    servedBy: []
-  };
-}
-async function probe(entry, roots2, platform2, signal) {
-  const walked = await walkInChild(entry, roots2, signal);
-  const models = (await claimAll(await sniffed(walked.candidates))).map(withOwner).toSorted((a2, b) => a2.id.localeCompare(b.id));
-  const serverProblems = await annotate(models, platform2);
-  return {
-    host: hostname3(),
-    platform: platform2,
-    models,
-    problems: [...walked.problems, ...serverProblems],
-    walk: {
-      roots: walked.roots,
-      entries: walked.entries,
-      seconds: walked.seconds
-    }
-  };
-}
-var blockedAfterMs, checkEveryMs;
-var init_probe = __esm({
-  "src/probe.ts"() {
-    "use strict";
-    init_dist();
-    init_dist3();
-    init_dist4();
-    init_registry();
-    init_registry2();
-    init_owners();
-    init_servers();
+// ../../../../node_modules/@zukhruf/model-discovery/dist/disk-walk.js
+import { extname as extname2, join as join5 } from "node:path";
+var walker, blockedAfterMs, checkEveryMs, DiskWalk;
+var init_disk_walk = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/disk-walk.js"() {
+    init_dist5();
+    init_folder_problem();
+    init_folder_tree();
     init_walk_events();
+    walker = join5(import.meta.dirname, `walker${extname2(import.meta.filename)}`);
     blockedAfterMs = 15e3;
     checkEveryMs = 1e3;
+    DiskWalk = class {
+      name = "disk-walk";
+      #roots;
+      #clock;
+      #env;
+      constructor(input2) {
+        this.#roots = input2.roots;
+        this.#clock = input2.clock;
+        this.#env = input2.env;
+      }
+      async *discover(signal) {
+        signal.throwIfAborted();
+        const clock = this.#clock;
+        const command2 = new Command(process.execPath, [walker, ...this.#roots], {
+          name: "walker",
+          env: { ...this.#env, UV_THREADPOOL_SIZE: "64" },
+          clock
+        });
+        await using child = await command2.start({ stdin: "ignore" });
+        const open7 = /* @__PURE__ */ new Map();
+        const candidates = [];
+        const configured = /* @__PURE__ */ new Set();
+        const onlyFolders = /* @__PURE__ */ new Set();
+        const problems = [];
+        let killed = false;
+        const kill = () => {
+          killed = true;
+          child.signal("SIGKILL", { to: "group" });
+        };
+        signal.addEventListener("abort", kill, { once: true });
+        if (signal.aborted)
+          kill();
+        let timer;
+        const check2 = () => {
+          const now2 = clock.performance.now();
+          const stalled = open7.size > 0 && open7.values().every((progressedAt) => now2 - progressedAt >= blockedAfterMs);
+          if (stalled)
+            kill();
+          else
+            timer = clock.setTimeout(check2, checkEveryMs);
+        };
+        timer = clock.setTimeout(check2, checkEveryMs);
+        try {
+          for await (const line of child.lines()) {
+            let json2;
+            try {
+              json2 = JSON.parse(line);
+            } catch (error62) {
+              if (killed && error62 instanceof SyntaxError)
+                break;
+              throw error62;
+            }
+            const event = walkEvent.parse(json2);
+            switch (event.type) {
+              case "start":
+              case "progress": {
+                open7.set(event.path, clock.performance.now());
+                break;
+              }
+              case "done": {
+                open7.delete(event.path);
+                break;
+              }
+              case "listed": {
+                candidates.push(...event.candidates);
+                if (event.configured)
+                  configured.add(event.path);
+                if (event.onlyFolders)
+                  onlyFolders.add(event.path);
+                for (const { path: path10, code } of event.unreadable)
+                  problems.push(refusalProblem(code, this.name, path10, "file"));
+                break;
+              }
+              case "refused": {
+                problems.push(refusalProblem(event.code, this.name, event.path, "folder"));
+                break;
+              }
+            }
+          }
+          const end = await child.ended;
+          if (!killed && end.exitCode !== 0)
+            throw new ExitError("walker", { ...end, stderr: child.stderrTail() });
+        } finally {
+          clock.clearTimeout(timer);
+          signal.removeEventListener("abort", kill);
+        }
+        signal.throwIfAborted();
+        const now = clock.performance.now();
+        for (const [path10, progressedAt] of open7)
+          problems.push({
+            kind: "folder-blocked",
+            discoverer: this.name,
+            path: path10,
+            seconds: Math.round((now - progressedAt) / 1e3)
+          });
+        yield* problems;
+        const tree = {
+          candidates: candidates.toSorted(),
+          configured,
+          onlyFolders,
+          problems: []
+        };
+        for (const { id, parts: parts2 } of groupTree(tree))
+          yield { kind: "stored", source: "disk walk", id, claim: "loose", parts: parts2 };
+      }
+    };
   }
 });
 
-// src/roots.ts
-import { readdir as readdir3 } from "node:fs/promises";
-import { join as join3 } from "node:path";
-async function defaultRoots(platform2) {
-  if (platform2 === "darwin") return darwinRoots;
-  const topLevel = await readdir3("/", { withFileTypes: true });
-  return [
-    ...topLevel.filter(
-      (entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !linuxSystemFolders.has(entry.name)
-    ).map((entry) => join3("/", entry.name)),
-    "/usr/local"
-  ];
+// ../../../../node_modules/@zukhruf/model-discovery/dist/quantizations.js
+import { basename as basename5 } from "node:path";
+function quantizations(source4, id, files) {
+  const gguf2 = files.filter((path10) => /\.gguf$/i.test(path10));
+  const ggml = files.filter((path10) => whisperCpp.test(basename5(path10)));
+  const others = files.filter((path10) => !gguf2.includes(path10) && !ggml.includes(path10));
+  const companionRole = (path10) => companions.find(([pattern]) => pattern.test(basename5(path10)))?.[1] ?? "model";
+  const joining = gguf2.filter((path10) => companionRole(path10) !== "model");
+  const weights = gguf2.filter((path10) => companionRole(path10) === "model");
+  const grouped = weights.length > 0 ? weights : joining;
+  const byQuantization = /* @__PURE__ */ new Map();
+  for (const path10 of grouped) {
+    const stem = basename5(path10).replace(/\.gguf$/i, "").replace(shard, "");
+    const key = (quantization.exec(stem)?.[1] ?? stem).toUpperCase();
+    byQuantization.set(key, [...byQuantization.get(key) ?? [], path10]);
+  }
+  const models = [...byQuantization].toSorted(([a2], [b]) => a2 < b ? -1 : a2 > b ? 1 : 0).map(([key, paths], index2) => stored(source4, `${id}:${key}`, [
+    ...paths.map((path10) => ({ path: path10, role: "model" })),
+    ...index2 === 0 && weights.length > 0 ? joining.map((path10) => ({ path: path10, role: companionRole(path10) })) : []
+  ]));
+  for (const path10 of ggml)
+    models.push(stored(source4, `${id}:${basename5(path10).slice(5, -4)}`, [
+      { path: path10, role: "model" }
+    ]));
+  if (others.length > 0)
+    models.push(stored(source4, id, others.map((path10) => ({ path: path10, role: "model" }))));
+  return models.filter((model) => model !== void 0);
 }
-var darwinRoots, linuxSystemFolders;
-var init_roots = __esm({
-  "src/roots.ts"() {
-    "use strict";
-    darwinRoots = [
-      "/Applications",
-      "/Library",
-      "/Users",
-      "/opt",
-      "/usr/local"
+function stored(source4, id, parts2) {
+  const [first, ...rest2] = parts2;
+  if (first === void 0)
+    return void 0;
+  return {
+    kind: "stored",
+    source: source4,
+    id,
+    claim: "owner",
+    parts: [first, ...rest2]
+  };
+}
+var shard, whisperCpp, quantization, companions;
+var init_quantizations = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/quantizations.js"() {
+    shard = /-\d{5}-of-\d{5}$/;
+    whisperCpp = /^ggml-.+\.bin$/i;
+    quantization = /(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[A-Z\d]+)*|TQ\d_\d|BF16|F16|F32|FP16|FP32|MXFP4(?:_MOE)?))$/i;
+    companions = [
+      [/^mmproj/i, "projector"],
+      [/^tokenizer-/i, "tokenizer"],
+      [/^vocoder-/i, "vocoder"]
     ];
-    linuxSystemFolders = /* @__PURE__ */ new Set([
-      "nix",
-      "proc",
-      "sys",
-      "dev",
-      "run",
-      "boot",
-      "etc",
-      "usr",
-      "bin",
-      "sbin",
-      "lib",
-      "lib64",
-      "mnt",
-      "media",
-      "lost+found"
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js
+import { readFile, readdir as readdir5 } from "node:fs/promises";
+import { join as join6, relative as relative3, sep as sep3 } from "node:path";
+function revisionId(id, commit, refs) {
+  if (refs.includes("main"))
+    return id;
+  const [first] = refs.toSorted();
+  return `${id}@${first ?? commit.slice(0, shortCommit)}`;
+}
+var shortCommit, source, HuggingFaceCache;
+var init_hugging_face_cache = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js"() {
+    init_folder_problem();
+    init_folder_tree();
+    init_quantizations();
+    shortCommit = 7;
+    source = "Hugging Face";
+    HuggingFaceCache = class {
+      name = "hugging-face-cache";
+      #cacheDir;
+      constructor(input2) {
+        this.#cacheDir = input2.cacheDir;
+      }
+      async *discover(signal) {
+        signal.throwIfAborted();
+        let repos;
+        try {
+          repos = await readdir5(this.#cacheDir, { withFileTypes: true });
+        } catch (error62) {
+          const problem = folderProblem(error62, this.name, this.#cacheDir);
+          if (problem !== void 0)
+            yield problem;
+          return;
+        }
+        const names2 = repos.filter(
+          // A repo folder that links elsewhere is read, as `scan_cache_dir` does.
+          (entry) => (entry.isDirectory() || entry.isSymbolicLink()) && entry.name.startsWith("models--")
+        ).map((entry) => entry.name).toSorted();
+        for (const name of names2) {
+          signal.throwIfAborted();
+          yield* this.#repo(join6(this.#cacheDir, name), repoId(name.slice(8)));
+        }
+      }
+      async *#repo(folder, id) {
+        const refsOf = /* @__PURE__ */ new Map();
+        const refs = join6(folder, "refs");
+        try {
+          for (const entry of await readdir5(refs, {
+            recursive: true,
+            withFileTypes: true
+          })) {
+            if (!entry.isFile())
+              continue;
+            const path10 = join6(entry.parentPath, entry.name);
+            const commit = (await readFile(path10, "utf8")).trim();
+            const ref = relative3(refs, path10).split(sep3).join("/");
+            refsOf.set(commit, [...refsOf.get(commit) ?? [], ref]);
+          }
+        } catch (error62) {
+          const problem = folderProblem(error62, this.name, refs);
+          if (problem !== void 0)
+            yield problem;
+        }
+        const snapshots = join6(folder, "snapshots");
+        let commits;
+        try {
+          commits = await readdir5(snapshots, { withFileTypes: true });
+        } catch (error62) {
+          const problem = folderProblem(error62, this.name, snapshots);
+          if (problem !== void 0)
+            yield problem;
+          return;
+        }
+        for (const commit of commits.filter((entry) => entry.isDirectory()).map((entry) => entry.name).toSorted()) {
+          const revision = join6(snapshots, commit);
+          let files;
+          try {
+            files = (await readdir5(revision, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile() || entry.isSymbolicLink()).map((entry) => join6(entry.parentPath, entry.name)).toSorted();
+          } catch (error62) {
+            const problem = folderProblem(error62, this.name, revision);
+            if (problem !== void 0)
+              yield problem;
+            continue;
+          }
+          yield* quantizations(source, revisionId(id, commit, refsOf.get(commit) ?? []), files);
+        }
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/endpoint.js
+async function origins(endpoint, programs5, signal) {
+  if (endpoint.kind === "fixed")
+    return [endpoint.origin];
+  const hosts = /* @__PURE__ */ new Map();
+  for (const { address, port: port2 } of await endpoint.listeners.list(programs5, signal)) {
+    const host = loopback.get(address) ?? address;
+    if (!hosts.has(port2) || host === "127.0.0.1")
+      hosts.set(port2, host);
+  }
+  return Array.from(hosts, ([port2, host]) => `http://${host}:${port2}`);
+}
+var loopback;
+var init_endpoint = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/endpoint.js"() {
+    loopback = /* @__PURE__ */ new Map([
+      ["*", "127.0.0.1"],
+      ["0.0.0.0", "127.0.0.1"],
+      ["[::]", "[::1]"]
     ]);
   }
 });
 
-// src/walk.ts
-import { lstat, opendir, readlink, stat as stat3 } from "node:fs/promises";
-import { constants as constants5 } from "node:os";
-import { dirname as dirname3, extname as extname3, join as join4, resolve as resolve2 } from "node:path";
-function deadlockAvoided(error62) {
-  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants5.errno.EDEADLK;
-}
-function refused(error62) {
-  if (deadlockAvoided(error62)) return "EDEADLK";
-  return ["EACCES", "EPERM"].find((code) => isErrno(error62, code));
-}
-function vanished(error62) {
-  return ["ENOENT", "ENOTDIR"].some((code) => isErrno(error62, code));
-}
-function candidate(name, bytes) {
-  if (hasModelExtension(name)) return true;
-  const extension = extname3(name).toLowerCase();
-  return (extension === "" || ambiguousExtensions.has(extension)) && bytes >= ambiguousLeastBytes;
-}
-function candidateName(name) {
-  const extension = extname3(name).toLowerCase();
-  return extension === "" || hasModelExtension(name) || ambiguousExtensions.has(extension);
-}
-function dataless(stats) {
-  return process.platform === "darwin" && stats.blocks === 0 && stats.size > 0;
-}
-async function kind(entry, path10) {
-  if (entry.isDirectory()) return "folder";
-  if (entry.isFile()) return "file";
-  if (entry.isSymbolicLink()) return "link";
-  if (entry.isBlockDevice() || entry.isCharacterDevice() || entry.isFIFO() || entry.isSocket()) {
-    return "other";
+// ../../../../node_modules/@zukhruf/model-discovery/dist/server-lists.js
+async function* servedFindings(lists, signal) {
+  for (const answer of await askServers(lists, signal)) {
+    if (answer.kind === "listed")
+      yield* lists.served(answer.list, answer.origin);
+    else
+      yield answer;
   }
-  const stats = await lstat(path10);
-  if (stats.isDirectory()) return "folder";
-  if (stats.isFile()) return "file";
-  return stats.isSymbolicLink() ? "link" : "other";
 }
-async function folderBytes(path10, progressed) {
-  let total = 0;
-  for await (const entry of await opendir(path10, { recursive: true })) {
-    progressed();
-    if (!entry.isFile()) continue;
-    const stats = await lstat(join4(entry.parentPath, entry.name));
-    total += stats.size;
-  }
-  return total;
+async function askServers(lists, signal) {
+  signal.throwIfAborted();
+  const answers = await ErrGroup.map(await origins(lists.endpoint, lists.programs, signal), { limit: Infinity, signal }, (origin, signal2) => ask(lists, origin, signal2));
+  return answers.filter((answer) => answer !== void 0);
 }
-async function visitFile(path10, name, emit) {
-  if (!candidateName(name)) return;
-  const stats = await stat3(path10);
-  if (dataless(stats) || !candidate(name, stats.size)) return;
-  emit({ type: "candidate", path: path10, bytes: stats.size });
-}
-async function visitLink(path10, name, emit) {
-  if (!candidateName(name) || extname3(name) === "") return;
-  const target = resolve2(dirname3(path10), await readlink(path10));
+async function ask(lists, origin, signal) {
+  using limit = timeout(wait2, { clock: lists.clock });
+  let body;
   try {
-    const stats = await stat3(target);
-    if (!stats.isFile() || dataless(stats) || !candidate(name, stats.size)) {
-      return;
-    }
-    emit({ type: "candidate", path: target, bytes: stats.size, alias: name });
+    body = await lists.request(origin, AbortSignal.any([signal, limit.signal]));
   } catch (error62) {
-    if (vanished(error62) || isErrno(error62, "ELOOP") || refused(error62)) return;
+    signal.throwIfAborted();
+    if (error62 instanceof SyntaxError)
+      return void 0;
+    const { discoverer } = lists;
+    if (limit.signal.aborted) {
+      return {
+        kind: "server-unreachable",
+        discoverer,
+        origin,
+        code: "TimeoutError"
+      };
+    }
+    if (!(error62 instanceof TypeError))
+      throw error62;
+    if (Error.isError(error62.cause) && error62.cause.name === "HTTPParserError")
+      return void 0;
+    const code = unreachable.find((each) => isErrno(error62.cause, each));
+    if (code === void 0)
+      throw error62;
+    return { kind: "server-unreachable", discoverer, origin, code };
+  }
+  if (body === void 0)
+    return void 0;
+  const parsed2 = lists.schema.safeParse(body);
+  return parsed2.success ? { kind: "listed", origin, list: parsed2.data } : void 0;
+}
+function getJson(path10) {
+  return async (origin, signal) => {
+    const response = await fetch(new URL(path10, origin), { signal });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return void 0;
+    }
+    return response.json();
+  };
+}
+var wait2, unreachable;
+var init_server_lists = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/server-lists.js"() {
+    init_dist();
+    init_dist3();
+    init_endpoint();
+    wait2 = 2e3;
+    unreachable = ["ECONNREFUSED", "ECONNRESET", "UND_ERR_SOCKET"];
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/llama-cpp-router.js
+function served(entry, origin) {
+  return {
+    kind: "served",
+    source: "llama.cpp",
+    origin,
+    name: entry.id,
+    // A llama-server with one model gives no status: it serves that model.
+    status: entry.status?.failed === true ? "failed" : entry.status?.value ?? "loaded",
+    runs: runs(entry)
+  };
+}
+function runs({ id, status }) {
+  const args = status?.args ?? [];
+  const flag = args.findIndex((arg) => arg === "--model" || arg === "-m");
+  const argument = flag === -1 ? void 0 : args[flag + 1];
+  if (argument !== void 0)
+    return { kind: "file", path: argument };
+  const preset = /^\s*model\s*=\s*(?<path>.+?)\s*$/m.exec(status?.preset ?? "")?.groups?.["path"];
+  if (preset !== void 0)
+    return { kind: "file", path: preset };
+  return id.startsWith("/") ? { kind: "file", path: id } : { kind: "unknown" };
+}
+var programs, modelList, LlamaCppRouter;
+var init_llama_cpp_router = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/llama-cpp-router.js"() {
+    init_zod();
+    init_server_lists();
+    programs = /* @__PURE__ */ new Set(["llama", "llama-server"]);
+    modelList = external_exports.object({
+      data: external_exports.array(external_exports.object({
+        id: external_exports.string(),
+        status: external_exports.object({
+          value: external_exports.enum(["loaded", "loading", "unloaded", "sleeping"]).or(external_exports.string().transform(() => "unreported")),
+          args: external_exports.array(external_exports.string()).optional(),
+          preset: external_exports.string().optional(),
+          failed: external_exports.boolean().optional()
+        }).optional()
+      }))
+    });
+    LlamaCppRouter = class {
+      name = "llama-cpp-router";
+      #input;
+      constructor(input2) {
+        this.#input = input2;
+      }
+      discover(signal) {
+        return servedFindings({
+          ...this.#input,
+          discoverer: this.name,
+          programs,
+          schema: modelList,
+          request: getJson("/v1/models"),
+          served: (list, origin) => list.data.map((entry) => served(entry, origin))
+        }, signal);
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/lm-studio.js
+import { readdir as readdir6 } from "node:fs/promises";
+import { basename as basename6, join as join7 } from "node:path";
+var programs2, source2, modelList2, LmStudio;
+var init_lm_studio = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/lm-studio.js"() {
+    init_zod();
+    init_folder_problem();
+    init_folder_tree();
+    init_quantizations();
+    init_server_lists();
+    programs2 = /* @__PURE__ */ new Set(["lm studio", "lms"]);
+    source2 = "LM Studio";
+    modelList2 = external_exports.object({
+      data: external_exports.array(external_exports.object({ id: external_exports.string(), state: external_exports.string() }))
+    });
+    LmStudio = class {
+      name = "lm-studio";
+      #input;
+      constructor(input2) {
+        this.#input = input2;
+      }
+      async *discover(signal) {
+        signal.throwIfAborted();
+        const ids = /* @__PURE__ */ new Set();
+        for await (const finding of this.#stored(signal)) {
+          if (finding.kind === "stored")
+            ids.add(finding.id);
+          yield finding;
+        }
+        yield* servedFindings({
+          discoverer: this.name,
+          endpoint: this.#input.endpoint,
+          programs: programs2,
+          clock: this.#input.clock,
+          schema: modelList2,
+          request: getJson("/api/v0/models"),
+          // A model that is not loaded is only stored (ADR 0007).
+          served: (list, origin) => list.data.filter(({ state }) => state === "loaded").map(({ id }) => ({
+            kind: "served",
+            source: source2,
+            origin,
+            name: id,
+            status: "loaded",
+            runs: ids.has(id) ? { kind: "stored", source: source2, id } : { kind: "unknown" }
+          }))
+        }, signal);
+      }
+      /** The models of each `<publisher>/<repo>/` folder, of its model files at any depth, grouped by GGUF quantization as a Hugging Face revision is (`quantizations`). */
+      async *#stored(signal) {
+        const publishers = await this.#folders(this.#input.modelsDir);
+        yield* publishers.problems;
+        for (const publisher of publishers.folders) {
+          const repos = await this.#folders(publisher);
+          yield* repos.problems;
+          for (const repo of repos.folders) {
+            const tree = await readTree(repo, this.name, signal);
+            yield* tree.problems;
+            yield* quantizations(source2, `${basename6(publisher)}/${basename6(repo)}`, tree.candidates);
+          }
+        }
+      }
+      /** The folders in `folder`, by name, or the problem of its read. */
+      async #folders(folder) {
+        try {
+          const folders = (await readdir6(folder, { withFileTypes: true })).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name).toSorted().map((name) => join7(folder, name));
+          return { folders, problems: [] };
+        } catch (error62) {
+          const problem = folderProblem(error62, this.name, folder);
+          return { folders: [], problems: problem === void 0 ? [] : [problem] };
+        }
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/whatwg-fetch/dist/fetch.umd.js
+var require_fetch_umd = __commonJS({
+  "../../../../node_modules/whatwg-fetch/dist/fetch.umd.js"(exports, module) {
+    (function(global3, factory) {
+      typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global3.WHATWGFetch = {});
+    })(exports, (function(exports2) {
+      "use strict";
+      var g = typeof globalThis !== "undefined" && globalThis || typeof self !== "undefined" && self || // eslint-disable-next-line no-undef
+      typeof global !== "undefined" && global || {};
+      var support = {
+        searchParams: "URLSearchParams" in g,
+        iterable: "Symbol" in g && "iterator" in Symbol,
+        blob: "FileReader" in g && "Blob" in g && (function() {
+          try {
+            new Blob();
+            return true;
+          } catch (e) {
+            return false;
+          }
+        })(),
+        formData: "FormData" in g,
+        arrayBuffer: "ArrayBuffer" in g
+      };
+      function isDataView(obj) {
+        return obj && DataView.prototype.isPrototypeOf(obj);
+      }
+      if (support.arrayBuffer) {
+        var viewClasses = [
+          "[object Int8Array]",
+          "[object Uint8Array]",
+          "[object Uint8ClampedArray]",
+          "[object Int16Array]",
+          "[object Uint16Array]",
+          "[object Int32Array]",
+          "[object Uint32Array]",
+          "[object Float32Array]",
+          "[object Float64Array]"
+        ];
+        var isArrayBufferView = ArrayBuffer.isView || function(obj) {
+          return obj && viewClasses.indexOf(Object.prototype.toString.call(obj)) > -1;
+        };
+      }
+      function normalizeName(name) {
+        if (typeof name !== "string") {
+          name = String(name);
+        }
+        if (/[^a-z0-9\-#$%&'*+.^_`|~!]/i.test(name) || name === "") {
+          throw new TypeError('Invalid character in header field name: "' + name + '"');
+        }
+        return name.toLowerCase();
+      }
+      function normalizeValue(value) {
+        if (typeof value !== "string") {
+          value = String(value);
+        }
+        return value;
+      }
+      function iteratorFor(items) {
+        var iterator = {
+          next: function() {
+            var value = items.shift();
+            return { done: value === void 0, value };
+          }
+        };
+        if (support.iterable) {
+          iterator[Symbol.iterator] = function() {
+            return iterator;
+          };
+        }
+        return iterator;
+      }
+      function Headers2(headers) {
+        this.map = {};
+        if (headers instanceof Headers2) {
+          headers.forEach(function(value, name) {
+            this.append(name, value);
+          }, this);
+        } else if (Array.isArray(headers)) {
+          headers.forEach(function(header) {
+            if (header.length != 2) {
+              throw new TypeError("Headers constructor: expected name/value pair to be length 2, found" + header.length);
+            }
+            this.append(header[0], header[1]);
+          }, this);
+        } else if (headers) {
+          Object.getOwnPropertyNames(headers).forEach(function(name) {
+            this.append(name, headers[name]);
+          }, this);
+        }
+      }
+      Headers2.prototype.append = function(name, value) {
+        name = normalizeName(name);
+        value = normalizeValue(value);
+        var oldValue = this.map[name];
+        this.map[name] = oldValue ? oldValue + ", " + value : value;
+      };
+      Headers2.prototype["delete"] = function(name) {
+        delete this.map[normalizeName(name)];
+      };
+      Headers2.prototype.get = function(name) {
+        name = normalizeName(name);
+        return this.has(name) ? this.map[name] : null;
+      };
+      Headers2.prototype.has = function(name) {
+        return this.map.hasOwnProperty(normalizeName(name));
+      };
+      Headers2.prototype.set = function(name, value) {
+        this.map[normalizeName(name)] = normalizeValue(value);
+      };
+      Headers2.prototype.forEach = function(callback, thisArg) {
+        for (var name in this.map) {
+          if (this.map.hasOwnProperty(name)) {
+            callback.call(thisArg, this.map[name], name, this);
+          }
+        }
+      };
+      Headers2.prototype.keys = function() {
+        var items = [];
+        this.forEach(function(value, name) {
+          items.push(name);
+        });
+        return iteratorFor(items);
+      };
+      Headers2.prototype.values = function() {
+        var items = [];
+        this.forEach(function(value) {
+          items.push(value);
+        });
+        return iteratorFor(items);
+      };
+      Headers2.prototype.entries = function() {
+        var items = [];
+        this.forEach(function(value, name) {
+          items.push([name, value]);
+        });
+        return iteratorFor(items);
+      };
+      if (support.iterable) {
+        Headers2.prototype[Symbol.iterator] = Headers2.prototype.entries;
+      }
+      function consumed(body) {
+        if (body._noBody) return;
+        if (body.bodyUsed) {
+          return Promise.reject(new TypeError("Already read"));
+        }
+        body.bodyUsed = true;
+      }
+      function fileReaderReady(reader) {
+        return new Promise(function(resolve4, reject) {
+          reader.onload = function() {
+            resolve4(reader.result);
+          };
+          reader.onerror = function() {
+            reject(reader.error);
+          };
+        });
+      }
+      function readBlobAsArrayBuffer(blob) {
+        var reader = new FileReader();
+        var promise2 = fileReaderReady(reader);
+        reader.readAsArrayBuffer(blob);
+        return promise2;
+      }
+      function readBlobAsText(blob) {
+        var reader = new FileReader();
+        var promise2 = fileReaderReady(reader);
+        var match = /charset=([A-Za-z0-9_-]+)/.exec(blob.type);
+        var encoding = match ? match[1] : "utf-8";
+        reader.readAsText(blob, encoding);
+        return promise2;
+      }
+      function readArrayBufferAsText(buf) {
+        var view = new Uint8Array(buf);
+        var chars = new Array(view.length);
+        for (var i2 = 0; i2 < view.length; i2++) {
+          chars[i2] = String.fromCharCode(view[i2]);
+        }
+        return chars.join("");
+      }
+      function bufferClone(buf) {
+        if (buf.slice) {
+          return buf.slice(0);
+        } else {
+          var view = new Uint8Array(buf.byteLength);
+          view.set(new Uint8Array(buf));
+          return view.buffer;
+        }
+      }
+      function Body() {
+        this.bodyUsed = false;
+        this._initBody = function(body) {
+          this.bodyUsed = this.bodyUsed;
+          this._bodyInit = body;
+          if (!body) {
+            this._noBody = true;
+            this._bodyText = "";
+          } else if (typeof body === "string") {
+            this._bodyText = body;
+          } else if (support.blob && Blob.prototype.isPrototypeOf(body)) {
+            this._bodyBlob = body;
+          } else if (support.formData && FormData.prototype.isPrototypeOf(body)) {
+            this._bodyFormData = body;
+          } else if (support.searchParams && URLSearchParams.prototype.isPrototypeOf(body)) {
+            this._bodyText = body.toString();
+          } else if (support.arrayBuffer && support.blob && isDataView(body)) {
+            this._bodyArrayBuffer = bufferClone(body.buffer);
+            this._bodyInit = new Blob([this._bodyArrayBuffer]);
+          } else if (support.arrayBuffer && (ArrayBuffer.prototype.isPrototypeOf(body) || isArrayBufferView(body))) {
+            this._bodyArrayBuffer = bufferClone(body);
+          } else {
+            this._bodyText = body = Object.prototype.toString.call(body);
+          }
+          if (!this.headers.get("content-type")) {
+            if (typeof body === "string") {
+              this.headers.set("content-type", "text/plain;charset=UTF-8");
+            } else if (this._bodyBlob && this._bodyBlob.type) {
+              this.headers.set("content-type", this._bodyBlob.type);
+            } else if (support.searchParams && URLSearchParams.prototype.isPrototypeOf(body)) {
+              this.headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
+            }
+          }
+        };
+        if (support.blob) {
+          this.blob = function() {
+            var rejected = consumed(this);
+            if (rejected) {
+              return rejected;
+            }
+            if (this._bodyBlob) {
+              return Promise.resolve(this._bodyBlob);
+            } else if (this._bodyArrayBuffer) {
+              return Promise.resolve(new Blob([this._bodyArrayBuffer]));
+            } else if (this._bodyFormData) {
+              throw new Error("could not read FormData body as blob");
+            } else {
+              return Promise.resolve(new Blob([this._bodyText]));
+            }
+          };
+        }
+        this.arrayBuffer = function() {
+          if (this._bodyArrayBuffer) {
+            var isConsumed = consumed(this);
+            if (isConsumed) {
+              return isConsumed;
+            } else if (ArrayBuffer.isView(this._bodyArrayBuffer)) {
+              return Promise.resolve(
+                this._bodyArrayBuffer.buffer.slice(
+                  this._bodyArrayBuffer.byteOffset,
+                  this._bodyArrayBuffer.byteOffset + this._bodyArrayBuffer.byteLength
+                )
+              );
+            } else {
+              return Promise.resolve(this._bodyArrayBuffer);
+            }
+          } else if (support.blob) {
+            return this.blob().then(readBlobAsArrayBuffer);
+          } else {
+            throw new Error("could not read as ArrayBuffer");
+          }
+        };
+        this.text = function() {
+          var rejected = consumed(this);
+          if (rejected) {
+            return rejected;
+          }
+          if (this._bodyBlob) {
+            return readBlobAsText(this._bodyBlob);
+          } else if (this._bodyArrayBuffer) {
+            return Promise.resolve(readArrayBufferAsText(this._bodyArrayBuffer));
+          } else if (this._bodyFormData) {
+            throw new Error("could not read FormData body as text");
+          } else {
+            return Promise.resolve(this._bodyText);
+          }
+        };
+        if (support.formData) {
+          this.formData = function() {
+            return this.text().then(decode3);
+          };
+        }
+        this.json = function() {
+          return this.text().then(JSON.parse);
+        };
+        return this;
+      }
+      var methods = ["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "TRACE"];
+      function normalizeMethod(method) {
+        var upcased = method.toUpperCase();
+        return methods.indexOf(upcased) > -1 ? upcased : method;
+      }
+      function Request(input2, options) {
+        if (!(this instanceof Request)) {
+          throw new TypeError('Please use the "new" operator, this DOM object constructor cannot be called as a function.');
+        }
+        options = options || {};
+        var body = options.body;
+        if (input2 instanceof Request) {
+          if (input2.bodyUsed) {
+            throw new TypeError("Already read");
+          }
+          this.url = input2.url;
+          this.credentials = input2.credentials;
+          if (!options.headers) {
+            this.headers = new Headers2(input2.headers);
+          }
+          this.method = input2.method;
+          this.mode = input2.mode;
+          this.signal = input2.signal;
+          if (!body && input2._bodyInit != null) {
+            body = input2._bodyInit;
+            input2.bodyUsed = true;
+          }
+        } else {
+          this.url = String(input2);
+        }
+        this.credentials = options.credentials || this.credentials || "same-origin";
+        if (options.headers || !this.headers) {
+          this.headers = new Headers2(options.headers);
+        }
+        this.method = normalizeMethod(options.method || this.method || "GET");
+        this.mode = options.mode || this.mode || null;
+        this.signal = options.signal || this.signal || (function() {
+          if ("AbortController" in g) {
+            var ctrl = new AbortController();
+            return ctrl.signal;
+          }
+        })();
+        this.referrer = null;
+        if ((this.method === "GET" || this.method === "HEAD") && body) {
+          throw new TypeError("Body not allowed for GET or HEAD requests");
+        }
+        this._initBody(body);
+        if (this.method === "GET" || this.method === "HEAD") {
+          if (options.cache === "no-store" || options.cache === "no-cache") {
+            var reParamSearch = /([?&])_=[^&]*/;
+            if (reParamSearch.test(this.url)) {
+              this.url = this.url.replace(reParamSearch, "$1_=" + (/* @__PURE__ */ new Date()).getTime());
+            } else {
+              var reQueryString = /\?/;
+              this.url += (reQueryString.test(this.url) ? "&" : "?") + "_=" + (/* @__PURE__ */ new Date()).getTime();
+            }
+          }
+        }
+      }
+      Request.prototype.clone = function() {
+        return new Request(this, { body: this._bodyInit });
+      };
+      function decode3(body) {
+        var form = new FormData();
+        body.trim().split("&").forEach(function(bytes) {
+          if (bytes) {
+            var split = bytes.split("=");
+            var name = split.shift().replace(/\+/g, " ");
+            var value = split.join("=").replace(/\+/g, " ");
+            form.append(decodeURIComponent(name), decodeURIComponent(value));
+          }
+        });
+        return form;
+      }
+      function parseHeaders(rawHeaders) {
+        var headers = new Headers2();
+        var preProcessedHeaders = rawHeaders.replace(/\r?\n[\t ]+/g, " ");
+        preProcessedHeaders.split("\r").map(function(header) {
+          return header.indexOf("\n") === 0 ? header.substr(1, header.length) : header;
+        }).forEach(function(line) {
+          var parts2 = line.split(":");
+          var key = parts2.shift().trim();
+          if (key) {
+            var value = parts2.join(":").trim();
+            try {
+              headers.append(key, value);
+            } catch (error62) {
+              console.warn("Response " + error62.message);
+            }
+          }
+        });
+        return headers;
+      }
+      Body.call(Request.prototype);
+      function Response(bodyInit, options) {
+        if (!(this instanceof Response)) {
+          throw new TypeError('Please use the "new" operator, this DOM object constructor cannot be called as a function.');
+        }
+        if (!options) {
+          options = {};
+        }
+        this.type = "default";
+        this.status = options.status === void 0 ? 200 : options.status;
+        if (this.status < 200 || this.status > 599) {
+          throw new RangeError("Failed to construct 'Response': The status provided (0) is outside the range [200, 599].");
+        }
+        this.ok = this.status >= 200 && this.status < 300;
+        this.statusText = options.statusText === void 0 ? "" : "" + options.statusText;
+        this.headers = new Headers2(options.headers);
+        this.url = options.url || "";
+        this._initBody(bodyInit);
+      }
+      Body.call(Response.prototype);
+      Response.prototype.clone = function() {
+        return new Response(this._bodyInit, {
+          status: this.status,
+          statusText: this.statusText,
+          headers: new Headers2(this.headers),
+          url: this.url
+        });
+      };
+      Response.error = function() {
+        var response = new Response(null, { status: 200, statusText: "" });
+        response.ok = false;
+        response.status = 0;
+        response.type = "error";
+        return response;
+      };
+      var redirectStatuses = [301, 302, 303, 307, 308];
+      Response.redirect = function(url2, status) {
+        if (redirectStatuses.indexOf(status) === -1) {
+          throw new RangeError("Invalid status code");
+        }
+        return new Response(null, { status, headers: { location: url2 } });
+      };
+      exports2.DOMException = g.DOMException;
+      try {
+        new exports2.DOMException();
+      } catch (err) {
+        exports2.DOMException = function(message, name) {
+          this.message = message;
+          this.name = name;
+          var error62 = Error(message);
+          this.stack = error62.stack;
+        };
+        exports2.DOMException.prototype = Object.create(Error.prototype);
+        exports2.DOMException.prototype.constructor = exports2.DOMException;
+      }
+      function fetch2(input2, init) {
+        return new Promise(function(resolve4, reject) {
+          var request = new Request(input2, init);
+          if (request.signal && request.signal.aborted) {
+            return reject(new exports2.DOMException("Aborted", "AbortError"));
+          }
+          var xhr = new XMLHttpRequest();
+          function abortXhr() {
+            xhr.abort();
+          }
+          xhr.onload = function() {
+            var options = {
+              statusText: xhr.statusText,
+              headers: parseHeaders(xhr.getAllResponseHeaders() || "")
+            };
+            if (request.url.indexOf("file://") === 0 && (xhr.status < 200 || xhr.status > 599)) {
+              options.status = 200;
+            } else {
+              options.status = xhr.status;
+            }
+            options.url = "responseURL" in xhr ? xhr.responseURL : options.headers.get("X-Request-URL");
+            var body = "response" in xhr ? xhr.response : xhr.responseText;
+            setTimeout(function() {
+              resolve4(new Response(body, options));
+            }, 0);
+          };
+          xhr.onerror = function() {
+            setTimeout(function() {
+              reject(new TypeError("Network request failed"));
+            }, 0);
+          };
+          xhr.ontimeout = function() {
+            setTimeout(function() {
+              reject(new TypeError("Network request timed out"));
+            }, 0);
+          };
+          xhr.onabort = function() {
+            setTimeout(function() {
+              reject(new exports2.DOMException("Aborted", "AbortError"));
+            }, 0);
+          };
+          function fixUrl(url2) {
+            try {
+              return url2 === "" && g.location.href ? g.location.href : url2;
+            } catch (e) {
+              return url2;
+            }
+          }
+          xhr.open(request.method, fixUrl(request.url), true);
+          if (request.credentials === "include") {
+            xhr.withCredentials = true;
+          } else if (request.credentials === "omit") {
+            xhr.withCredentials = false;
+          }
+          if ("responseType" in xhr) {
+            if (support.blob) {
+              xhr.responseType = "blob";
+            } else if (support.arrayBuffer) {
+              xhr.responseType = "arraybuffer";
+            }
+          }
+          if (init && typeof init.headers === "object" && !(init.headers instanceof Headers2 || g.Headers && init.headers instanceof g.Headers)) {
+            var names2 = [];
+            Object.getOwnPropertyNames(init.headers).forEach(function(name) {
+              names2.push(normalizeName(name));
+              xhr.setRequestHeader(name, normalizeValue(init.headers[name]));
+            });
+            request.headers.forEach(function(value, name) {
+              if (names2.indexOf(name) === -1) {
+                xhr.setRequestHeader(name, value);
+              }
+            });
+          } else {
+            request.headers.forEach(function(value, name) {
+              xhr.setRequestHeader(name, value);
+            });
+          }
+          if (request.signal) {
+            request.signal.addEventListener("abort", abortXhr);
+            xhr.onreadystatechange = function() {
+              if (xhr.readyState === 4) {
+                request.signal.removeEventListener("abort", abortXhr);
+              }
+            };
+          }
+          xhr.send(typeof request._bodyInit === "undefined" ? null : request._bodyInit);
+        });
+      }
+      fetch2.polyfill = true;
+      if (!g.fetch) {
+        g.fetch = fetch2;
+        g.Headers = Headers2;
+        g.Request = Request;
+        g.Response = Response;
+      }
+      exports2.Headers = Headers2;
+      exports2.Request = Request;
+      exports2.Response = Response;
+      exports2.fetch = fetch2;
+      Object.defineProperty(exports2, "__esModule", { value: true });
+    }));
+  }
+});
+
+// ../../../../node_modules/ollama/dist/browser.mjs
+function getPlatform() {
+  if (typeof window !== "undefined" && window.navigator) {
+    const nav = navigator;
+    if ("userAgentData" in nav && nav.userAgentData?.platform) {
+      return `${nav.userAgentData.platform.toLowerCase()} Browser/${navigator.userAgent};`;
+    }
+    if (navigator.platform) {
+      return `${navigator.platform.toLowerCase()} Browser/${navigator.userAgent};`;
+    }
+    return `unknown Browser/${navigator.userAgent};`;
+  } else if (typeof process !== "undefined") {
+    return `${process.arch} ${process.platform} Node.js/${process.version}`;
+  }
+  return "";
+}
+function normalizeHeaders(headers) {
+  if (headers instanceof Headers) {
+    const obj = {};
+    headers.forEach((value, key) => {
+      obj[key] = value;
+    });
+    return obj;
+  } else if (Array.isArray(headers)) {
+    return Object.fromEntries(headers);
+  } else {
+    return headers || {};
+  }
+}
+var import_whatwg_fetch, defaultPort, defaultHost, version2, __defProp$1, __defNormalProp$1, __publicField$1, ResponseError, AbortableAsyncIterator, checkOk, readEnvVar, fetchWithHeaders, get, post, del, parseJSON, formatHost, __defProp2, __defNormalProp, __publicField, Ollama$1, browser;
+var init_browser = __esm({
+  "../../../../node_modules/ollama/dist/browser.mjs"() {
+    import_whatwg_fetch = __toESM(require_fetch_umd(), 1);
+    defaultPort = "11434";
+    defaultHost = `http://127.0.0.1:${defaultPort}`;
+    version2 = "0.6.4";
+    __defProp$1 = Object.defineProperty;
+    __defNormalProp$1 = (obj, key, value) => key in obj ? __defProp$1(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+    __publicField$1 = (obj, key, value) => {
+      __defNormalProp$1(obj, typeof key !== "symbol" ? key + "" : key, value);
+      return value;
+    };
+    ResponseError = class _ResponseError extends Error {
+      constructor(error62, status_code) {
+        super(error62);
+        this.error = error62;
+        this.status_code = status_code;
+        this.name = "ResponseError";
+        if (Error.captureStackTrace) {
+          Error.captureStackTrace(this, _ResponseError);
+        }
+      }
+    };
+    AbortableAsyncIterator = class {
+      constructor(abortController, itr, doneCallback) {
+        __publicField$1(this, "abortController");
+        __publicField$1(this, "itr");
+        __publicField$1(this, "doneCallback");
+        this.abortController = abortController;
+        this.itr = itr;
+        this.doneCallback = doneCallback;
+      }
+      abort() {
+        this.abortController.abort();
+      }
+      async *[Symbol.asyncIterator]() {
+        for await (const message of this.itr) {
+          if ("error" in message) {
+            throw new Error(message.error);
+          }
+          yield message;
+          if (message.done || message.status === "success") {
+            this.doneCallback();
+            return;
+          }
+        }
+        throw new Error("Did not receive done or success response in stream.");
+      }
+    };
+    checkOk = async (response) => {
+      if (response.ok) {
+        return;
+      }
+      let message = `Error ${response.status}: ${response.statusText}`;
+      let errorData = null;
+      if (response.headers.get("content-type")?.includes("application/json")) {
+        try {
+          errorData = await response.json();
+          message = errorData.error || message;
+        } catch (error62) {
+          console.log("Failed to parse error response as JSON");
+        }
+      } else {
+        try {
+          console.log("Getting text from response");
+          const textResponse = await response.text();
+          message = textResponse || message;
+        } catch (error62) {
+          console.log("Failed to get text from error response");
+        }
+      }
+      throw new ResponseError(message, response.status);
+    };
+    readEnvVar = (obj, key) => {
+      return obj[key];
+    };
+    fetchWithHeaders = async (fetch2, url2, options = {}) => {
+      const defaultHeaders = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": `ollama-js/${version2} (${getPlatform()})`
+      };
+      options.headers = normalizeHeaders(options.headers);
+      try {
+        const parsed2 = new URL(url2);
+        if (parsed2.protocol === "https:" && parsed2.hostname === "ollama.com") {
+          const apiKey = typeof process === "object" && process !== null && typeof process.env === "object" && process.env !== null ? readEnvVar(process.env, "OLLAMA_API_KEY") : void 0;
+          const authorization = options.headers["authorization"] || options.headers["Authorization"];
+          if (!authorization && apiKey) {
+            options.headers["Authorization"] = `Bearer ${apiKey}`;
+          }
+        }
+      } catch (error62) {
+        console.error("error parsing url", error62);
+      }
+      const customHeaders = Object.fromEntries(
+        Object.entries(options.headers).filter(
+          ([key]) => !Object.keys(defaultHeaders).some(
+            (defaultKey) => defaultKey.toLowerCase() === key.toLowerCase()
+          )
+        )
+      );
+      options.headers = {
+        ...defaultHeaders,
+        ...customHeaders
+      };
+      return fetch2(url2, options);
+    };
+    get = async (fetch2, host, options) => {
+      const response = await fetchWithHeaders(fetch2, host, {
+        headers: options?.headers
+      });
+      await checkOk(response);
+      return response;
+    };
+    post = async (fetch2, host, data, options) => {
+      const isRecord = (input2) => {
+        return input2 !== null && typeof input2 === "object" && !Array.isArray(input2);
+      };
+      const formattedData = isRecord(data) ? JSON.stringify(data) : data;
+      const response = await fetchWithHeaders(fetch2, host, {
+        method: "POST",
+        body: formattedData,
+        signal: options?.signal,
+        headers: options?.headers
+      });
+      await checkOk(response);
+      return response;
+    };
+    del = async (fetch2, host, data, options) => {
+      const response = await fetchWithHeaders(fetch2, host, {
+        method: "DELETE",
+        body: JSON.stringify(data),
+        headers: options?.headers
+      });
+      await checkOk(response);
+      return response;
+    };
+    parseJSON = async function* (itr) {
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      const reader = itr.getReader();
+      while (true) {
+        const { done, value: chunk } = await reader.read();
+        if (done) {
+          reader.releaseLock();
+          break;
+        }
+        buffer += decoder.decode(chunk, { stream: true });
+        const parts2 = buffer.split("\n");
+        buffer = parts2.pop() ?? "";
+        for (const part of parts2) {
+          try {
+            yield JSON.parse(part);
+          } catch (error62) {
+            console.warn("invalid json: ", part);
+          }
+        }
+      }
+      buffer += decoder.decode();
+      for (const part of buffer.split("\n").filter((p) => p !== "")) {
+        try {
+          yield JSON.parse(part);
+        } catch (error62) {
+          console.warn("invalid json: ", part);
+        }
+      }
+    };
+    formatHost = (host) => {
+      if (!host) {
+        return defaultHost;
+      }
+      let isExplicitProtocol = host.includes("://");
+      if (host.startsWith(":")) {
+        host = `http://127.0.0.1${host}`;
+        isExplicitProtocol = true;
+      }
+      if (!isExplicitProtocol) {
+        host = `http://${host}`;
+      }
+      const url2 = new URL(host);
+      let port2 = url2.port;
+      if (!port2) {
+        if (!isExplicitProtocol) {
+          port2 = defaultPort;
+        } else {
+          port2 = url2.protocol === "https:" ? "443" : "80";
+        }
+      }
+      let auth = "";
+      if (url2.username) {
+        auth = url2.username;
+        if (url2.password) {
+          auth += `:${url2.password}`;
+        }
+        auth += "@";
+      }
+      let formattedHost = `${url2.protocol}//${auth}${url2.hostname}:${port2}${url2.pathname}`;
+      if (formattedHost.endsWith("/")) {
+        formattedHost = formattedHost.slice(0, -1);
+      }
+      return formattedHost;
+    };
+    __defProp2 = Object.defineProperty;
+    __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+    __publicField = (obj, key, value) => {
+      __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+      return value;
+    };
+    Ollama$1 = class Ollama {
+      constructor(config2) {
+        __publicField(this, "config");
+        __publicField(this, "fetch");
+        __publicField(this, "ongoingStreamedRequests", []);
+        this.config = {
+          host: "",
+          headers: config2?.headers
+        };
+        if (!config2?.proxy) {
+          this.config.host = formatHost(config2?.host ?? defaultHost);
+        }
+        this.fetch = config2?.fetch ?? fetch;
+      }
+      // Abort any ongoing streamed requests to Ollama
+      abort() {
+        for (const request of this.ongoingStreamedRequests) {
+          request.abort();
+        }
+        this.ongoingStreamedRequests.length = 0;
+      }
+      /**
+       * Processes a request to the Ollama server. If the request is streamable, it will return a
+       * AbortableAsyncIterator that yields the response messages. Otherwise, it will return the response
+       * object.
+       * @param endpoint {string} - The endpoint to send the request to.
+       * @param request {object} - The request object to send to the endpoint.
+       * @protected {T | AbortableAsyncIterator<T>} - The response object or a AbortableAsyncIterator that yields
+       * response messages.
+       * @throws {Error} - If the response body is missing or if the response is an error.
+       * @returns {Promise<T | AbortableAsyncIterator<T>>} - The response object or a AbortableAsyncIterator that yields the streamed response.
+       */
+      async processStreamableRequest(endpoint, request) {
+        request.stream = request.stream ?? false;
+        const host = `${this.config.host}/api/${endpoint}`;
+        if (request.stream) {
+          const abortController = new AbortController();
+          const response2 = await post(this.fetch, host, request, {
+            signal: abortController.signal,
+            headers: this.config.headers
+          });
+          if (!response2.body) {
+            throw new Error("Missing body");
+          }
+          const itr = parseJSON(response2.body);
+          const abortableAsyncIterator = new AbortableAsyncIterator(
+            abortController,
+            itr,
+            () => {
+              const i2 = this.ongoingStreamedRequests.indexOf(abortableAsyncIterator);
+              if (i2 > -1) {
+                this.ongoingStreamedRequests.splice(i2, 1);
+              }
+            }
+          );
+          this.ongoingStreamedRequests.push(abortableAsyncIterator);
+          return abortableAsyncIterator;
+        }
+        const response = await post(this.fetch, host, request, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Encodes an image to base64 if it is a Uint8Array.
+       * @param image {Uint8Array | string} - The image to encode.
+       * @returns {Promise<string>} - The base64 encoded image.
+       */
+      async encodeImage(image) {
+        if (typeof image !== "string") {
+          const uint8Array = new Uint8Array(image);
+          let byteString = "";
+          const len = uint8Array.byteLength;
+          for (let i2 = 0; i2 < len; i2++) {
+            byteString += String.fromCharCode(uint8Array[i2]);
+          }
+          return btoa(byteString);
+        }
+        return image;
+      }
+      /**
+       * Generates a response from a text prompt.
+       * @param request {GenerateRequest} - The request object.
+       * @returns {Promise<GenerateResponse | AbortableAsyncIterator<GenerateResponse>>} - The response object or
+       * an AbortableAsyncIterator that yields response messages.
+       */
+      async generate(request) {
+        if (request.images) {
+          request.images = await Promise.all(request.images.map(this.encodeImage.bind(this)));
+        }
+        return this.processStreamableRequest("generate", request);
+      }
+      /**
+       * Chats with the model. The request object can contain messages with images that are either
+       * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
+       * request.
+       * @param request {ChatRequest} - The request object.
+       * @returns {Promise<ChatResponse | AbortableAsyncIterator<ChatResponse>>} - The response object or an
+       * AbortableAsyncIterator that yields response messages.
+       */
+      async chat(request) {
+        if (request.messages) {
+          for (const message of request.messages) {
+            if (message.images) {
+              message.images = await Promise.all(
+                message.images.map(this.encodeImage.bind(this))
+              );
+            }
+          }
+        }
+        return this.processStreamableRequest("chat", request);
+      }
+      /**
+       * Creates a new model from a stream of data.
+       * @param request {CreateRequest} - The request object.
+       * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or a stream of progress responses.
+       */
+      async create(request) {
+        return this.processStreamableRequest("create", {
+          ...request
+        });
+      }
+      /**
+       * Pulls a model from the Ollama registry. The request object can contain a stream flag to indicate if the
+       * response should be streamed.
+       * @param request {PullRequest} - The request object.
+       * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or
+       * an AbortableAsyncIterator that yields response messages.
+       */
+      async pull(request) {
+        return this.processStreamableRequest("pull", {
+          name: request.model,
+          stream: request.stream,
+          insecure: request.insecure
+        });
+      }
+      /**
+       * Pushes a model to the Ollama registry. The request object can contain a stream flag to indicate if the
+       * response should be streamed.
+       * @param request {PushRequest} - The request object.
+       * @returns {Promise<ProgressResponse | AbortableAsyncIterator<ProgressResponse>>} - The response object or
+       * an AbortableAsyncIterator that yields response messages.
+       */
+      async push(request) {
+        return this.processStreamableRequest("push", {
+          name: request.model,
+          stream: request.stream,
+          insecure: request.insecure
+        });
+      }
+      /**
+       * Deletes a model from the server. The request object should contain the name of the model to
+       * delete.
+       * @param request {DeleteRequest} - The request object.
+       * @returns {Promise<StatusResponse>} - The response object.
+       */
+      async delete(request) {
+        await del(
+          this.fetch,
+          `${this.config.host}/api/delete`,
+          { name: request.model },
+          { headers: this.config.headers }
+        );
+        return { status: "success" };
+      }
+      /**
+       * Copies a model from one name to another. The request object should contain the name of the
+       * model to copy and the new name.
+       * @param request {CopyRequest} - The request object.
+       * @returns {Promise<StatusResponse>} - The response object.
+       */
+      async copy(request) {
+        await post(this.fetch, `${this.config.host}/api/copy`, { ...request }, {
+          headers: this.config.headers
+        });
+        return { status: "success" };
+      }
+      /**
+       * Lists the models on the server.
+       * @returns {Promise<ListResponse>} - The response object.
+       * @throws {Error} - If the response body is missing.
+       */
+      async list() {
+        const response = await get(this.fetch, `${this.config.host}/api/tags`, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Shows the metadata of a model. The request object should contain the name of the model.
+       * @param request {ShowRequest} - The request object.
+       * @returns {Promise<ShowResponse>} - The response object.
+       */
+      async show(request) {
+        const response = await post(this.fetch, `${this.config.host}/api/show`, {
+          ...request
+        }, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Embeds text input into vectors.
+       * @param request {EmbedRequest} - The request object.
+       * @returns {Promise<EmbedResponse>} - The response object.
+       */
+      async embed(request) {
+        const response = await post(this.fetch, `${this.config.host}/api/embed`, {
+          ...request
+        }, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /** Score choice, noul, and score questions. Returns JSON without streaming. */
+      async systemone(request) {
+        const response = await post(this.fetch, `${this.config.host}/v1/systemone`, {
+          ...request
+        }, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Embeds a text prompt into a vector.
+       * @param request {EmbeddingsRequest} - The request object.
+       * @returns {Promise<EmbeddingsResponse>} - The response object.
+       */
+      async embeddings(request) {
+        const response = await post(this.fetch, `${this.config.host}/api/embeddings`, {
+          ...request
+        }, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Lists the running models on the server
+       * @returns {Promise<ListResponse>} - The response object.
+       * @throws {Error} - If the response body is missing.
+       */
+      async ps() {
+        const response = await get(this.fetch, `${this.config.host}/api/ps`, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Returns the Ollama server version.
+       * @returns {Promise<VersionResponse>} - The server version object.
+       */
+      async version() {
+        const response = await get(this.fetch, `${this.config.host}/api/version`, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Performs web search using the Ollama web search API
+       * @param request {WebSearchRequest} - The search request containing query and options
+       * @returns {Promise<WebSearchResponse>} - The search results
+       * @throws {Error} - If the request is invalid or the server returns an error
+       */
+      async webSearch(request) {
+        if (!request.query || request.query.length === 0) {
+          throw new Error("Query is required");
+        }
+        const response = await post(this.fetch, `https://ollama.com/api/web_search`, { ...request }, {
+          headers: this.config.headers
+        });
+        return await response.json();
+      }
+      /**
+       * Fetches a single page using the Ollama web fetch API
+       * @param request {WebFetchRequest} - The fetch request containing a URL
+       * @returns {Promise<WebFetchResponse>} - The fetch result
+       * @throws {Error} - If the request is invalid or the server returns an error
+       */
+      async webFetch(request) {
+        if (!request.url || request.url.length === 0) {
+          throw new Error("URL is required");
+        }
+        const response = await post(this.fetch, `https://ollama.com/api/web_fetch`, { ...request }, { headers: this.config.headers });
+        return await response.json();
+      }
+    };
+    browser = new Ollama$1();
+  }
+});
+
+// ../../../../node_modules/ollama/dist/index.mjs
+import fs2, { promises } from "node:fs";
+import { resolve as resolve2 } from "node:path";
+var import_whatwg_fetch2, Ollama2, index;
+var init_dist7 = __esm({
+  "../../../../node_modules/ollama/dist/index.mjs"() {
+    init_browser();
+    import_whatwg_fetch2 = __toESM(require_fetch_umd(), 1);
+    Ollama2 = class extends Ollama$1 {
+      async encodeImage(image) {
+        if (typeof image !== "string") {
+          return Buffer.from(image).toString("base64");
+        }
+        try {
+          if (fs2.existsSync(image)) {
+            const fileBuffer = await promises.readFile(resolve2(image));
+            return Buffer.from(fileBuffer).toString("base64");
+          }
+        } catch {
+        }
+        return image;
+      }
+      /**
+       * checks if a file exists
+       * @param path {string} - The path to the file
+       * @private @internal
+       * @returns {Promise<boolean>} - Whether the file exists or not
+       */
+      async fileExists(path10) {
+        try {
+          await promises.access(path10);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      async create(request) {
+        if (request.from && await this.fileExists(resolve2(request.from))) {
+          throw Error("Creating with a local path is not currently supported from ollama-js");
+        }
+        if (request.stream) {
+          return super.create(request);
+        } else {
+          return super.create(request);
+        }
+      }
+    };
+    index = new Ollama2();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
+import { readFile as readFile2 } from "node:fs/promises";
+import { join as join8, relative as relative4, sep as sep4 } from "node:path";
+async function ps(origin, signal) {
+  const client = new Ollama2({
+    host: origin,
+    fetch: async (input2, init) => {
+      const response = await fetch(input2, { ...init, signal });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new NotListed();
+      }
+      return response;
+    }
+  });
+  try {
+    return await client.ps();
+  } catch (error62) {
+    if (error62 instanceof NotListed)
+      return void 0;
     throw error62;
   }
 }
-async function visit2(folder, found, emit) {
-  emit({ type: "start", path: folder.path });
-  let progressedAt = performance.now();
-  const progressed = () => {
-    const now = performance.now();
-    if (now - progressedAt < progressEveryMs) return;
-    progressedAt = now;
-    emit({ type: "progress", path: folder.path });
-  };
-  let entries = 0;
-  try {
-    if (!folder.root && (await lstat(folder.path)).dev !== folder.device) {
-      return;
-    }
-    for await (const entry of await opendir(folder.path, { bufferSize: 256 })) {
-      progressed();
-      entries += 1;
-      const path10 = join4(folder.path, entry.name);
-      try {
-        const type = await kind(entry, path10);
-        if (type === "folder") {
-          if (entry.name === ".git") continue;
-          if (coremlBundles.includes(extname3(entry.name).toLowerCase())) {
-            emit({
-              type: "bundle",
-              path: path10,
-              bytes: await folderBytes(path10, progressed)
-            });
-          } else {
-            found({ path: path10, device: folder.device, root: false });
-          }
-        } else if (type === "file") {
-          await visitFile(path10, entry.name, emit);
-        } else if (type === "link") {
-          await visitLink(path10, entry.name, emit);
-        }
-      } catch (error62) {
-        if (!vanished(error62)) throw error62;
-      }
-    }
-  } catch (error62) {
-    const code = refused(error62);
-    if (code !== void 0) {
-      emit({ type: "unreadable", path: folder.path, code });
-    } else if (!vanished(error62)) {
-      throw error62;
-    }
-  } finally {
-    emit({ type: "done", path: folder.path, entries });
-  }
+function ollamaName(manifestPath) {
+  const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
+  return `${repository(registry2, namespace, model)}:${tag}`;
 }
-async function walk(roots2, emit) {
-  const queue = [];
-  let head = 0;
-  const next = () => {
-    const folder = queue[head];
-    if (folder === void 0) return void 0;
-    head += 1;
-    if (head > 4096 && head * 2 > queue.length) {
-      queue.splice(0, head);
-      head = 0;
-    }
-    return folder;
-  };
-  for (const root of roots2) {
-    try {
-      const stats = await stat3(root);
-      emit({ type: "root", path: root });
-      queue.push({ path: root, device: stats.dev, root: true });
-    } catch (error62) {
-      if (!isErrno(error62, "ENOENT")) throw error62;
-    }
-  }
-  await ErrGroup.run(
-    { limit: concurrentFolders, signal: void 0 },
-    async (group) => {
-      const work = async () => {
-        for (let folder = next(); folder !== void 0; folder = next()) {
-          await visit2(folder, found, emit);
-        }
-      };
-      const found = (folder) => {
-        queue.push(folder);
-        group.tryGo(work);
-      };
-      while (head < queue.length && group.tryGo(work)) {
-      }
-    }
-  );
+function repository(registry2, namespace, model) {
+  if (registry2 !== "registry.ollama.ai")
+    return `${registry2}/${namespace}/${model}`;
+  if (namespace === "library")
+    return `${model}`;
+  return `${namespace}/${model}`;
 }
-var concurrentFolders, progressEveryMs;
-var init_walk = __esm({
-  "src/walk.ts"() {
-    "use strict";
-    init_dist();
+var programs3, source3, manifest, roles, running, NotListed, Ollama3;
+var init_ollama = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js"() {
+    init_dist7();
+    init_zod();
     init_dist3();
-    init_coreml();
-    init_registry();
-    concurrentFolders = 32;
-    progressEveryMs = 1e3;
+    init_folder_problem();
+    init_folder_tree();
+    init_server_lists();
+    programs3 = /* @__PURE__ */ new Set(["ollama"]);
+    source3 = "Ollama";
+    manifest = external_exports.object({
+      layers: external_exports.array(external_exports.object({ mediaType: external_exports.string(), digest: external_exports.string() }))
+    });
+    roles = [
+      ["application/vnd.ollama.image.model", "model"],
+      ["application/vnd.ollama.image.projector", "projector"],
+      ["application/vnd.ollama.image.adapter", "adapter"]
+    ];
+    running = external_exports.object({ models: external_exports.array(external_exports.object({ name: external_exports.string() })) });
+    NotListed = class extends Error {
+    };
+    Ollama3 = class {
+      name = "ollama";
+      #input;
+      constructor(input2) {
+        this.#input = input2;
+      }
+      async *discover(signal) {
+        signal.throwIfAborted();
+        yield* this.#stored(signal);
+        yield* servedFindings({
+          discoverer: this.name,
+          endpoint: this.#input.endpoint,
+          programs: programs3,
+          clock: this.#input.clock,
+          schema: running,
+          request: ps,
+          served: (list, origin) => list.models.map(({ name }) => ({
+            kind: "served",
+            source: source3,
+            origin,
+            name,
+            // ps lists the models that the server holds in memory.
+            status: "loaded",
+            runs: { kind: "stored", source: source3, id: name }
+          }))
+        }, signal);
+      }
+      async *#stored(signal) {
+        const { modelsDir } = this.#input;
+        const manifests = await readGlob(modelsDir, "manifests/*/*/*/*", this.name, signal);
+        yield* manifests.problems;
+        for (const path10 of manifests.matches) {
+          signal.throwIfAborted();
+          let text2;
+          try {
+            text2 = await readFile2(path10, "utf8");
+          } catch (error62) {
+            if (isErrno(error62, "EISDIR"))
+              continue;
+            const problem = folderProblem(error62, this.name, path10);
+            if (problem !== void 0)
+              yield problem;
+            continue;
+          }
+          let json2;
+          try {
+            json2 = JSON.parse(text2);
+          } catch (error62) {
+            if (error62 instanceof SyntaxError)
+              continue;
+            throw error62;
+          }
+          const parsed2 = manifest.safeParse(json2);
+          if (!parsed2.success)
+            continue;
+          const parts2 = roles.flatMap(([mediaType, role]) => parsed2.data.layers.filter((layer) => layer.mediaType === mediaType).map((layer) => ({
+            path: join8(modelsDir, "blobs", layer.digest.replace(":", "-")),
+            role
+          })));
+          const [first, ...rest2] = parts2;
+          if (first === void 0)
+            continue;
+          const stored2 = {
+            kind: "stored",
+            source: source3,
+            id: ollamaName(relative4(modelsDir, path10)),
+            claim: "owner",
+            parts: [first, ...rest2]
+          };
+          yield stored2;
+        }
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/omlx.js
+function served2(id, origin) {
+  return {
+    kind: "served",
+    source: "oMLX",
+    origin,
+    name: id,
+    // oMLX's list gives no state of a model.
+    status: "unreported",
+    // An oMLX id that is a path names the model's folder.
+    runs: id.startsWith("/") ? { kind: "folder", path: id } : { kind: "unknown" }
+  };
+}
+var programs4, modelList3, Omlx;
+var init_omlx = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/omlx.js"() {
+    init_zod();
+    init_server_lists();
+    programs4 = /* @__PURE__ */ new Set(["omlx"]);
+    modelList3 = external_exports.object({ data: external_exports.array(external_exports.object({ id: external_exports.string() })) });
+    Omlx = class {
+      name = "omlx";
+      #input;
+      constructor(input2) {
+        this.#input = input2;
+      }
+      discover(signal) {
+        return servedFindings({
+          ...this.#input,
+          discoverer: this.name,
+          programs: programs4,
+          schema: modelList3,
+          request: getJson("/v1/models"),
+          served: (list, origin) => list.data.map(({ id }) => served2(id, origin))
+        }, signal);
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/spotlight.js
+var query;
+var init_spotlight = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/spotlight.js"() {
+    init_dist3();
+    init_dist5();
+    init_folder_problem();
+    init_folder_tree();
+    query = [...modelExtensions, ...ambiguousExtensions, ...coremlFolders].map((suffix) => `kMDItemFSName == "*${suffix}"c`).join(" || ");
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/process-listeners.js
+function localAddress(text2) {
+  const colon = text2.lastIndexOf(":");
+  return {
+    address: text2.slice(0, colon).replace(/%.*$/, ""),
+    port: Number(text2.slice(colon + 1))
+  };
+}
+function lsofListeners(output2) {
+  const listeners = [];
+  let program = "";
+  let pid = 0;
+  let type = "";
+  for (const line of output2.split("\n")) {
+    if (line.startsWith("p"))
+      pid = Number(line.slice(1));
+    if (line.startsWith("c"))
+      program = line.slice(1);
+    if (line.startsWith("t"))
+      type = line.slice(1);
+    if (line.startsWith("n")) {
+      const local = localAddress(line.slice(1));
+      listeners.push({
+        program,
+        address: local.address === "*" && type === "IPv6" ? "[::]" : local.address,
+        port: local.port,
+        pid
+      });
+    }
+  }
+  return listeners;
+}
+function ssListeners(output2) {
+  return output2.split("\n").filter((line) => line.trim() !== "").flatMap((line) => {
+    const local = localAddress(line.trim().split(/\s+/)[3] ?? "");
+    return [...line.matchAll(/\("(?<program>[^"]+)",pid=(?<pid>\d+)/g)].map((user) => ({
+      program: user.groups?.["program"] ?? "",
+      ...local,
+      pid: Number(user.groups?.["pid"])
+    }));
+  });
+}
+var ProcessListeners;
+var init_process_listeners = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/process-listeners.js"() {
+    init_dist5();
+    ProcessListeners = class {
+      #platform;
+      #clock;
+      #env;
+      constructor(input2) {
+        this.#platform = input2.platform;
+        this.#clock = input2.clock;
+        this.#env = input2.env;
+      }
+      /**
+       * Listeners whose program, in lower case, is in `programs`; a child of
+       * another of them is left out, as the child server that a llama.cpp router
+       * runs for each loaded model. Rejects with the signal's reason when it
+       * aborts.
+       */
+      async list(programs5, signal) {
+        const found = (await this.#sockets(signal)).filter(({ program }) => programs5.has(program.toLowerCase()));
+        const pids = new Set(found.map(({ pid }) => pid));
+        const parentOf = pids.size < 2 ? /* @__PURE__ */ new Map() : await this.#parents(pids, signal);
+        return found.filter(({ pid }) => {
+          const parent = parentOf.get(pid);
+          return parent === void 0 || !pids.has(parent);
+        });
+      }
+      async #sockets(signal) {
+        if (this.#platform === "darwin") {
+          const run2 = await this.#run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "+c", "0", "-Fpcnt"], signal);
+          if (run2.exitCode === 1)
+            return [];
+          if (run2.exitCode !== 0)
+            throw new ExitError("lsof", run2);
+          return lsofListeners(run2.stdout);
+        }
+        const run = await this.#run("ss", ["-ltnpH"], signal);
+        if (run.exitCode !== 0)
+          throw new ExitError("ss", run);
+        return ssListeners(run.stdout);
+      }
+      /** The parent of each pid that still runs, from `ps -o pid=,ppid=`, which macOS and procps both take. */
+      async #parents(pids, signal) {
+        const run = await this.#run("ps", ["-o", "pid=,ppid=", "-p", [...pids].join(",")], signal);
+        if (run.exitCode !== 0 && run.exitCode !== 1)
+          throw new ExitError("ps", run);
+        const parentOf = /* @__PURE__ */ new Map();
+        for (const line of run.stdout.split("\n")) {
+          const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+          if (pid !== void 0 && ppid !== void 0)
+            parentOf.set(pid, ppid);
+        }
+        return parentOf;
+      }
+      #run(file2, args, signal) {
+        return new Command(file2, args, {
+          env: this.#env,
+          clock: this.#clock
+        }).run({ signal });
+      }
+    };
+  }
+});
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/index.js
+var init_dist8 = __esm({
+  "../../../../node_modules/@zukhruf/model-discovery/dist/index.js"() {
+    init_model_inventory();
+    init_app_folders();
+    init_default_roots();
+    init_disk_walk();
+    init_hugging_face_cache();
+    init_llama_cpp_router();
+    init_lm_studio();
+    init_ollama();
+    init_omlx();
+    init_spotlight();
+    init_process_listeners();
   }
 });
 
 // src/host.ts
 var host_exports = {};
 import { fstatSync } from "node:fs";
-import { resolve as resolve3 } from "node:path";
+import { homedir, hostname as hostname3 } from "node:os";
+import { join as join9, resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 function platformOf(platform2) {
   if (platform2 === "darwin" || platform2 === "linux") return platform2;
@@ -31986,18 +44719,47 @@ function stdinLifeline() {
     }
   };
 }
+async function inventory(platform2, signal) {
+  const home = homedir();
+  const clock = globalThis;
+  const env = process.env;
+  const listening = {
+    kind: "listening",
+    listeners: new ProcessListeners({ platform: platform2, clock, env })
+  };
+  return await new ModelInventory([
+    new HuggingFaceCache({ cacheDir: join9(home, ".cache/huggingface/hub") }),
+    new Ollama3({
+      modelsDir: join9(home, ".ollama/models"),
+      endpoint: listening,
+      clock
+    }),
+    new LmStudio({
+      modelsDir: join9(home, ".lmstudio/models"),
+      endpoint: listening,
+      clock
+    }),
+    new LlamaCppRouter({ endpoint: listening, clock }),
+    new Omlx({ endpoint: listening, clock }),
+    new AppFolders({
+      home,
+      applications: platform2 === "darwin" ? ["/Applications", join9(home, "Applications")] : []
+    }),
+    new DiskWalk({
+      roots: roots.length > 0 ? roots : await defaultRoots(platform2),
+      clock,
+      env
+    })
+  ]).list(signal);
+}
 var usage, positionals, command, rest, roots, callerGone;
 var init_host = __esm({
   async "src/host.ts"() {
     "use strict";
-    init_dist();
-    init_probe();
-    init_roots();
-    init_walk();
-    usage = `usage: models <command>
-  probe [ROOT...]   find every model file under each ROOT (default: the folders people and their programs use) and
-                    print one JSON report; with stdin a pipe, it stops when the pipe closes
-  walk [ROOT...]    the walker that probe runs in a child process: JSON lines`;
+    init_dist8();
+    usage = `usage: models probe [ROOT...]
+  find the models of this machine: its stores, its model servers and every model file under each ROOT (default: the
+  folders people and their programs use); print one JSON report; with stdin a pipe, it stops when the pipe closes`;
     ({ positionals } = parseArgs({ allowPositionals: true, strict: true }));
     [command, ...rest] = positionals;
     roots = rest.map((root) => resolve3(root));
@@ -32007,15 +44769,11 @@ var init_host = __esm({
         const platform2 = platformOf(process.platform);
         using lifeline = stdinLifeline();
         try {
-          const report = await untilAborted(
-            probe(
-              import.meta.filename,
-              roots.length > 0 ? roots : await defaultRoots(platform2),
-              platform2,
-              lifeline.signal
-            ),
-            lifeline.signal
-          );
+          const report = {
+            host: hostname3(),
+            platform: platform2,
+            ...await inventory(platform2, lifeline.signal)
+          };
           process.stdout.write(`${JSON.stringify(report, void 0, 2)}
 `);
         } catch (error62) {
@@ -32028,13 +44786,6 @@ var init_host = __esm({
         }
         break;
       }
-      case "walk": {
-        await walk(roots, (event) => {
-          process.stdout.write(`${JSON.stringify(event)}
-`);
-        });
-        break;
-      }
       default: {
         process.stderr.write(`${usage}
 `);
@@ -32045,9 +44796,9 @@ var init_host = __esm({
 });
 
 // src/hosts.ts
-import { glob, readFile as readFile2 } from "node:fs/promises";
-import { homedir, hostname as hostname4 } from "node:os";
-import { isAbsolute, join as join5 } from "node:path";
+import { glob, readFile as readFile3 } from "node:fs/promises";
+import { homedir as homedir2, hostname as hostname4 } from "node:os";
+import { isAbsolute as isAbsolute2, join as join10 } from "node:path";
 function words(text2) {
   const found = [];
   for (const [, quoted, bare] of text2.matchAll(/"([^"]*)"|(\S+)/g)) {
@@ -32056,17 +44807,17 @@ function words(text2) {
   }
   return found;
 }
-function includeGlob(pattern, home2) {
-  if (pattern.startsWith("~/")) return join5(home2, pattern.slice(2));
-  if (isAbsolute(pattern)) return pattern;
-  return join5(home2, ".ssh", pattern);
+function includeGlob(pattern, home) {
+  if (pattern.startsWith("~/")) return join10(home, pattern.slice(2));
+  if (isAbsolute2(pattern)) return pattern;
+  return join10(home, ".ssh", pattern);
 }
-async function hostAliases(path10, home2, read) {
-  if (read.has(path10)) return [];
-  read.add(path10);
+async function hostAliases(path10, home, read2) {
+  if (read2.has(path10)) return [];
+  read2.add(path10);
   let config2;
   try {
-    config2 = await readFile2(path10, "utf8");
+    config2 = await readFile3(path10, "utf8");
   } catch (error62) {
     if (isErrno(error62, "ENOENT")) return [];
     throw error62;
@@ -32082,9 +44833,9 @@ async function hostAliases(path10, home2, read) {
       );
     } else if (keyword === "include") {
       for (const pattern of rest2) {
-        const files = (await Array.fromAsync(glob(includeGlob(pattern, home2)))).toSorted();
+        const files = (await Array.fromAsync(glob(includeGlob(pattern, home)))).toSorted();
         for (const file2 of files) {
-          aliases.push(...await hostAliases(file2, home2, read));
+          aliases.push(...await hostAliases(file2, home, read2));
         }
       }
     }
@@ -32092,10 +44843,10 @@ async function hostAliases(path10, home2, read) {
   return aliases;
 }
 async function knownHosts() {
-  const home2 = homedir();
+  const home = homedir2();
   const aliases = await hostAliases(
-    join5(home2, ".ssh", "config"),
-    home2,
+    join10(home, ".ssh", "config"),
+    home,
     /* @__PURE__ */ new Set()
   );
   const firstSpelling = /* @__PURE__ */ new Map();
@@ -32139,7 +44890,7 @@ function escape(character) {
     return `\\${character}`;
   if (printable.test(character))
     return character;
-  const name = named[character];
+  const name = named2[character];
   if (name !== void 0)
     return name;
   const code = character.codePointAt(0) ?? 0;
@@ -32150,11 +44901,11 @@ function escape(character) {
     return `\\u${code.toString(16).padStart(4, "0")}`;
   return `\\U${code.toString(16).padStart(8, "0")}`;
 }
-var printable, named;
+var printable, named2;
 var init_quote = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/quote.js"() {
     printable = /^[\p{L}\p{M}\p{N}\p{P}\p{S} ]$/u;
-    named = {
+    named2 = {
       "\x07": String.raw`\a`,
       "\b": String.raw`\b`,
       "\f": String.raw`\f`,
@@ -32589,11 +45340,11 @@ var require_writer = __commonJS({
       buf.copy(this._buf, this._offset, 0, buf.length);
       this._offset += buf.length;
     };
-    Writer.prototype.writeStringArray = function(strings) {
-      if (!strings instanceof Array)
+    Writer.prototype.writeStringArray = function(strings2) {
+      if (!strings2 instanceof Array)
         throw new TypeError("argument must be an Array[String]");
       var self2 = this;
-      strings.forEach(function(s) {
+      strings2.forEach(function(s) {
         self2.writeString(s);
       });
     };
@@ -34536,7 +47287,7 @@ var require_nacl_fast = __commonJS({
         for (i2 = 0; i2 < 8; i2++) ts64(out, 8 * i2, hh[i2], hl[i2]);
         return 0;
       }
-      function add(p, q) {
+      function add2(p, q) {
         var a2 = gf(), b = gf(), c3 = gf(), d = gf(), e = gf(), f = gf(), g = gf(), h2 = gf(), t = gf();
         Z(a2, p[1], p[0]);
         Z(t, q[1], q[0]);
@@ -34580,8 +47331,8 @@ var require_nacl_fast = __commonJS({
         for (i2 = 255; i2 >= 0; --i2) {
           b = s[i2 / 8 | 0] >> (i2 & 7) & 1;
           cswap(p, q, b);
-          add(q, p);
-          add(p, p);
+          add2(q, p);
+          add2(p, p);
           cswap(p, q, b);
         }
       }
@@ -34707,7 +47458,7 @@ var require_nacl_fast = __commonJS({
         reduce(h2);
         scalarmult(p, q, h2);
         scalarbase(q, sm.subarray(32));
-        add(p, q);
+        add2(p, q);
         pack(t, p);
         n2 -= 64;
         if (crypto_verify_32(sm, 0, t, 0)) {
@@ -38712,7 +51463,7 @@ var require_keyParser = __commonJS({
     var {
       bufferSlice,
       makeBufferParser,
-      readString,
+      readString: readString2,
       readUInt32BE,
       writeUInt32BE
     } = require_utils();
@@ -39090,27 +51841,27 @@ ${formatted}-----END ${type} KEY-----`;
           let privPEM;
           let pubPEM;
           let pubSSH;
-          const type = readString(data, data._pos, true);
+          const type = readString2(data, data._pos, true);
           if (type === void 0)
             return new Error("Malformed OpenSSH private key");
           switch (type) {
             case "ssh-rsa": {
-              const n2 = readString(data, data._pos);
+              const n2 = readString2(data, data._pos);
               if (n2 === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const e = readString(data, data._pos);
+              const e = readString2(data, data._pos);
               if (e === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const d = readString(data, data._pos);
+              const d = readString2(data, data._pos);
               if (d === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const iqmp = readString(data, data._pos);
+              const iqmp = readString2(data, data._pos);
               if (iqmp === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const p = readString(data, data._pos);
+              const p = readString2(data, data._pos);
               if (p === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const q = readString(data, data._pos);
+              const q = readString2(data, data._pos);
               if (q === void 0)
                 return new Error("Malformed OpenSSH private key");
               pubPEM = genOpenSSLRSAPub(n2, e);
@@ -39120,19 +51871,19 @@ ${formatted}-----END ${type} KEY-----`;
               break;
             }
             case "ssh-dss": {
-              const p = readString(data, data._pos);
+              const p = readString2(data, data._pos);
               if (p === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const q = readString(data, data._pos);
+              const q = readString2(data, data._pos);
               if (q === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const g = readString(data, data._pos);
+              const g = readString2(data, data._pos);
               if (g === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const y = readString(data, data._pos);
+              const y = readString2(data, data._pos);
               if (y === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const x = readString(data, data._pos);
+              const x = readString2(data, data._pos);
               if (x === void 0)
                 return new Error("Malformed OpenSSH private key");
               pubPEM = genOpenSSLDSAPub(p, q, g, y);
@@ -39144,10 +51895,10 @@ ${formatted}-----END ${type} KEY-----`;
             case "ssh-ed25519": {
               if (!eddsaSupported)
                 return new Error(`Unsupported OpenSSH private key type: ${type}`);
-              const edpub = readString(data, data._pos);
+              const edpub = readString2(data, data._pos);
               if (edpub === void 0 || edpub.length !== 32)
                 return new Error("Malformed OpenSSH private key");
-              const edpriv = readString(data, data._pos);
+              const edpriv = readString2(data, data._pos);
               if (edpriv === void 0 || edpriv.length !== 64)
                 return new Error("Malformed OpenSSH private key");
               pubPEM = genOpenSSLEdPub(edpub);
@@ -39173,10 +51924,10 @@ ${formatted}-----END ${type} KEY-----`;
               }
               if (!skipFields(data, 1))
                 return new Error("Malformed OpenSSH private key");
-              const ecpub = readString(data, data._pos);
+              const ecpub = readString2(data, data._pos);
               if (ecpub === void 0)
                 return new Error("Malformed OpenSSH private key");
-              const ecpriv = readString(data, data._pos);
+              const ecpriv = readString2(data, data._pos);
               if (ecpriv === void 0)
                 return new Error("Malformed OpenSSH private key");
               pubPEM = genOpenSSLECDSAPub(oid, ecpub);
@@ -39187,7 +51938,7 @@ ${formatted}-----END ${type} KEY-----`;
             default:
               return new Error(`Unsupported OpenSSH private key type: ${type}`);
           }
-          const privComment = readString(data, data._pos, true);
+          const privComment = readString2(data, data._pos, true);
           if (privComment === void 0)
             return new Error("Malformed OpenSSH private key");
           keys.push(
@@ -39221,12 +51972,12 @@ ${formatted}-----END ${type} KEY-----`;
         const magic = data.utf8Slice(0, 15);
         if (magic !== "openssh-key-v1\0")
           return new Error(`Unsupported OpenSSH key magic: ${magic}`);
-        const cipherName = readString(data, 15, true);
+        const cipherName = readString2(data, 15, true);
         if (cipherName === void 0)
           return new Error("Malformed OpenSSH private key");
         if (cipherName !== "none" && SUPPORTED_CIPHER.indexOf(cipherName) === -1)
           return new Error(`Unsupported cipher for OpenSSH key: ${cipherName}`);
-        const kdfName = readString(data, data._pos, true);
+        const kdfName = readString2(data, data._pos, true);
         if (kdfName === void 0)
           return new Error("Malformed OpenSSH private key");
         if (kdfName !== "none") {
@@ -39247,7 +51998,7 @@ ${formatted}-----END ${type} KEY-----`;
         let cipherIV;
         if (cipherName !== "none")
           encInfo = CIPHER_INFO[cipherName];
-        const kdfOptions = readString(data, data._pos);
+        const kdfOptions = readString2(data, data._pos);
         if (kdfOptions === void 0)
           return new Error("Malformed OpenSSH private key");
         if (kdfOptions.length) {
@@ -39255,7 +52006,7 @@ ${formatted}-----END ${type} KEY-----`;
             case "none":
               return new Error("Malformed OpenSSH private key");
             case "bcrypt": {
-              const salt = readString(kdfOptions, 0);
+              const salt = readString2(kdfOptions, 0);
               if (salt === void 0 || kdfOptions._pos + 4 > kdfOptions.length)
                 return new Error("Malformed OpenSSH private key");
               const rounds = readUInt32BE(kdfOptions, kdfOptions._pos);
@@ -39285,14 +52036,14 @@ ${formatted}-----END ${type} KEY-----`;
         data._pos += 4;
         if (keyCount > 0) {
           for (let i2 = 0; i2 < keyCount; ++i2) {
-            const pubData = readString(data, data._pos);
+            const pubData = readString2(data, data._pos);
             if (pubData === void 0)
               return new Error("Malformed OpenSSH private key");
-            const type = readString(pubData, 0, true);
+            const type = readString2(pubData, 0, true);
             if (type === void 0)
               return new Error("Malformed OpenSSH private key");
           }
-          let privBlob = readString(data, data._pos);
+          let privBlob = readString2(data, data._pos);
           if (privBlob === void 0)
             return new Error("Malformed OpenSSH private key");
           if (cipherKey !== void 0) {
@@ -39611,22 +52362,22 @@ ${formatted}-----END ${type} KEY-----`;
         skipFields(pubBlob, 1);
         switch (type) {
           case "ssh-rsa": {
-            const e = readString(pubBlob, pubBlob._pos);
+            const e = readString2(pubBlob, pubBlob._pos);
             if (e === void 0)
               return new Error("Malformed PPK public key");
-            const n2 = readString(pubBlob, pubBlob._pos);
+            const n2 = readString2(pubBlob, pubBlob._pos);
             if (n2 === void 0)
               return new Error("Malformed PPK public key");
-            const d = readString(privBlob, 0);
+            const d = readString2(privBlob, 0);
             if (d === void 0)
               return new Error("Malformed PPK private key");
-            const p2 = readString(privBlob, privBlob._pos);
+            const p2 = readString2(privBlob, privBlob._pos);
             if (p2 === void 0)
               return new Error("Malformed PPK private key");
-            const q = readString(privBlob, privBlob._pos);
+            const q = readString2(privBlob, privBlob._pos);
             if (q === void 0)
               return new Error("Malformed PPK private key");
-            const iqmp = readString(privBlob, privBlob._pos);
+            const iqmp = readString2(privBlob, privBlob._pos);
             if (iqmp === void 0)
               return new Error("Malformed PPK private key");
             pubPEM = genOpenSSLRSAPub(n2, e);
@@ -39635,19 +52386,19 @@ ${formatted}-----END ${type} KEY-----`;
             break;
           }
           case "ssh-dss": {
-            const p2 = readString(pubBlob, pubBlob._pos);
+            const p2 = readString2(pubBlob, pubBlob._pos);
             if (p2 === void 0)
               return new Error("Malformed PPK public key");
-            const q = readString(pubBlob, pubBlob._pos);
+            const q = readString2(pubBlob, pubBlob._pos);
             if (q === void 0)
               return new Error("Malformed PPK public key");
-            const g = readString(pubBlob, pubBlob._pos);
+            const g = readString2(pubBlob, pubBlob._pos);
             if (g === void 0)
               return new Error("Malformed PPK public key");
-            const y = readString(pubBlob, pubBlob._pos);
+            const y = readString2(pubBlob, pubBlob._pos);
             if (y === void 0)
               return new Error("Malformed PPK public key");
-            const x = readString(privBlob, 0);
+            const x = readString2(privBlob, 0);
             if (x === void 0)
               return new Error("Malformed PPK private key");
             pubPEM = genOpenSSLDSAPub(p2, q, g, y);
@@ -39691,7 +52442,7 @@ ${formatted}-----END ${type} KEY-----`;
         const baseType = m[2];
         const data = Buffer.from(m[3], "base64");
         const comment = m[4] || "";
-        const type = readString(data, data._pos, true);
+        const type = readString2(data, data._pos, true);
         if (type === void 0 || type.indexOf(baseType) !== 0)
           return new Error("Malformed OpenSSH public key");
         return parseDER(data, baseType, comment, fullType);
@@ -39738,17 +52489,17 @@ ${formatted}-----END ${type} KEY-----`;
         if (!RE_DATA.test(data))
           return new Error("Malformed RFC4716 public key");
         data = Buffer.from(data, "base64");
-        const type = readString(data, 0, true);
+        const type = readString2(data, 0, true);
         if (type === void 0)
           return new Error("Malformed RFC4716 public key");
         let pubPEM = null;
         let pubSSH = null;
         switch (type) {
           case "ssh-rsa": {
-            const e = readString(data, data._pos);
+            const e = readString2(data, data._pos);
             if (e === void 0)
               return new Error("Malformed RFC4716 public key");
-            const n2 = readString(data, data._pos);
+            const n2 = readString2(data, data._pos);
             if (n2 === void 0)
               return new Error("Malformed RFC4716 public key");
             pubPEM = genOpenSSLRSAPub(n2, e);
@@ -39756,16 +52507,16 @@ ${formatted}-----END ${type} KEY-----`;
             break;
           }
           case "ssh-dss": {
-            const p = readString(data, data._pos);
+            const p = readString2(data, data._pos);
             if (p === void 0)
               return new Error("Malformed RFC4716 public key");
-            const q = readString(data, data._pos);
+            const q = readString2(data, data._pos);
             if (q === void 0)
               return new Error("Malformed RFC4716 public key");
-            const g = readString(data, data._pos);
+            const g = readString2(data, data._pos);
             if (g === void 0)
               return new Error("Malformed RFC4716 public key");
-            const y = readString(data, data._pos);
+            const y = readString2(data, data._pos);
             if (y === void 0)
               return new Error("Malformed RFC4716 public key");
             pubPEM = genOpenSSLDSAPub(p, q, g, y);
@@ -39787,10 +52538,10 @@ ${formatted}-----END ${type} KEY-----`;
       let pubSSH = null;
       switch (baseType) {
         case "ssh-rsa": {
-          const e = readString(data, data._pos || 0);
+          const e = readString2(data, data._pos || 0);
           if (e === void 0)
             return new Error("Malformed OpenSSH public key");
-          const n2 = readString(data, data._pos);
+          const n2 = readString2(data, data._pos);
           if (n2 === void 0)
             return new Error("Malformed OpenSSH public key");
           pubPEM = genOpenSSLRSAPub(n2, e);
@@ -39799,16 +52550,16 @@ ${formatted}-----END ${type} KEY-----`;
           break;
         }
         case "ssh-dss": {
-          const p = readString(data, data._pos || 0);
+          const p = readString2(data, data._pos || 0);
           if (p === void 0)
             return new Error("Malformed OpenSSH public key");
-          const q = readString(data, data._pos);
+          const q = readString2(data, data._pos);
           if (q === void 0)
             return new Error("Malformed OpenSSH public key");
-          const g = readString(data, data._pos);
+          const g = readString2(data, data._pos);
           if (g === void 0)
             return new Error("Malformed OpenSSH public key");
-          const y = readString(data, data._pos);
+          const y = readString2(data, data._pos);
           if (y === void 0)
             return new Error("Malformed OpenSSH public key");
           pubPEM = genOpenSSLDSAPub(p, q, g, y);
@@ -39817,7 +52568,7 @@ ${formatted}-----END ${type} KEY-----`;
           break;
         }
         case "ssh-ed25519": {
-          const edpub = readString(data, data._pos || 0);
+          const edpub = readString2(data, data._pos || 0);
           if (edpub === void 0 || edpub.length !== 32)
             return new Error("Malformed OpenSSH public key");
           pubPEM = genOpenSSLEdPub(edpub);
@@ -39842,7 +52593,7 @@ ${formatted}-----END ${type} KEY-----`;
           }
           if (!skipFields(data, 1))
             return new Error("Malformed OpenSSH public key");
-          const ecpub = readString(data, data._pos || 0);
+          const ecpub = readString2(data, data._pos || 0);
           if (ecpub === void 0)
             return new Error("Malformed OpenSSH public key");
           pubPEM = genOpenSSLECDSAPub(oid, ecpub);
@@ -39937,7 +52688,7 @@ var require_agent = __commonJS({
     var { Socket: Socket3 } = __require("net");
     var { Duplex: Duplex8 } = __require("stream");
     var { resolve: resolve4 } = __require("path");
-    var { readFile: readFile6 } = __require("fs");
+    var { readFile: readFile7 } = __require("fs");
     var { execFile: execFile2, spawn: spawn3 } = __require("child_process");
     var { isParsedKey, parseKey: parseKey2 } = require_keyParser();
     var {
@@ -40155,7 +52906,7 @@ var require_agent = __commonJS({
           cb = once13(cb);
           let socketPath = this.socketPath;
           let triedCygpath = false;
-          readFile6(socketPath, function readCygsocket(err, data) {
+          readFile7(socketPath, function readCygsocket(err, data) {
             if (err) {
               if (triedCygpath)
                 return cb(new Error("Invalid cygwin unix socket path"));
@@ -40164,7 +52915,7 @@ var require_agent = __commonJS({
                   return cb(new Error("Invalid cygwin unix socket path"));
                 triedCygpath = true;
                 socketPath = stdout.toString().replace(/[\r\n]/g, "");
-                readFile6(socketPath, readCygsocket);
+                readFile7(socketPath, readCygsocket);
               });
               return;
             }
@@ -40177,7 +52928,7 @@ var require_agent = __commonJS({
             const inBuf = [];
             let sock;
             let credsBuf = Buffer.alloc(12);
-            const port = parseInt(m[1], 10);
+            const port2 = parseInt(m[1], 10);
             const secret = m[2].replace(/-/g, "");
             const secretBuf = Buffer.allocUnsafe(16);
             for (let i2 = 0, j = 0; j < 32; ++i2, j += 2)
@@ -40231,7 +52982,7 @@ var require_agent = __commonJS({
               sock.on("error", onFail);
               sock.on("end", onFail);
               sock.on("close", onFail);
-              sock.connect(port);
+              sock.connect(port2);
             }
           });
         }
@@ -41166,10 +53917,10 @@ var require_handlers_misc = __commonJS({
                   signature = sigSSHToASN1(signature, realKeyAlgo);
                   if (signature) {
                     const sessionID = self2._kex.sessionID;
-                    const blob2 = Buffer.allocUnsafe(4 + sessionID.length + blobEnd);
-                    writeUInt32BE(blob2, sessionID.length, 0);
-                    blob2.set(sessionID, 4);
-                    blob2.set(
+                    const blob = Buffer.allocUnsafe(4 + sessionID.length + blobEnd);
+                    writeUInt32BE(blob, sessionID.length, 0);
+                    blob.set(sessionID, 4);
+                    blob.set(
                       new Uint8Array(payload.buffer, payload.byteOffset, blobEnd),
                       4 + sessionID.length
                     );
@@ -41177,7 +53928,7 @@ var require_handlers_misc = __commonJS({
                       keyAlgo: realKeyAlgo,
                       key,
                       signature,
-                      blob: blob2,
+                      blob,
                       hashAlgo
                     };
                   }
@@ -41215,10 +53966,10 @@ var require_handlers_misc = __commonJS({
               signature = sigSSHToASN1(signature, realKeyAlgo);
               if (signature !== void 0) {
                 const sessionID = self2._kex.sessionID;
-                const blob2 = Buffer.allocUnsafe(4 + sessionID.length + blobEnd);
-                writeUInt32BE(blob2, sessionID.length, 0);
-                blob2.set(sessionID, 4);
-                blob2.set(
+                const blob = Buffer.allocUnsafe(4 + sessionID.length + blobEnd);
+                writeUInt32BE(blob, sessionID.length, 0);
+                blob.set(sessionID, 4);
+                blob.set(
                   new Uint8Array(payload.buffer, payload.byteOffset, blobEnd),
                   4 + sessionID.length
                 );
@@ -41226,7 +53977,7 @@ var require_handlers_misc = __commonJS({
                   keyAlgo: realKeyAlgo,
                   key,
                   signature,
-                  blob: blob2,
+                  blob,
                   localHostname,
                   localUsername,
                   hashAlgo
@@ -41741,7 +54492,7 @@ var require_handlers_misc = __commonJS({
             case "pty-req": {
               const term = bufferParser.readString(true);
               const cols = bufferParser.readUInt32BE();
-              const rows = bufferParser.readUInt32BE();
+              const rows2 = bufferParser.readUInt32BE();
               const width = bufferParser.readUInt32BE();
               const height = bufferParser.readUInt32BE();
               const modesBinary = bufferParser.readString();
@@ -41761,7 +54512,7 @@ var require_handlers_misc = __commonJS({
                   modes[name] = value;
                 }
                 if (modes !== void 0)
-                  data = { term, cols, rows, width, height, modes };
+                  data = { term, cols, rows: rows2, width, height, modes };
               }
               self2._debug && self2._debug(
                 `Inbound: CHANNEL_REQUEST (r:${recipient}, ${type})`
@@ -41770,11 +54521,11 @@ var require_handlers_misc = __commonJS({
             }
             case "window-change": {
               const cols = bufferParser.readUInt32BE();
-              const rows = bufferParser.readUInt32BE();
+              const rows2 = bufferParser.readUInt32BE();
               const width = bufferParser.readUInt32BE();
               const height = bufferParser.readUInt32BE();
               if (height !== void 0)
-                data = { cols, rows, width, height };
+                data = { cols, rows: rows2, width, height };
               self2._debug && self2._debug(
                 `Inbound: CHANNEL_REQUEST (r:${recipient}, ${type})`
               );
@@ -44408,7 +57159,7 @@ var require_Protocol = __commonJS({
         this._debug && this._debug(`Outbound: Sending CHANNEL_OPEN (r:${chan}, session)`);
         sendPacket2(this, this._packetRW.write.finalize(packet));
       }
-      windowChange(chan, rows, cols, height, width) {
+      windowChange(chan, rows2, cols, height, width) {
         if (this._server)
           throw new Error("Client-only method called in server mode");
         let p = this._packetRW.write.allocStart;
@@ -44421,7 +57172,7 @@ var require_Protocol = __commonJS({
         packet.utf8Write("window-change", p += 4, 13);
         packet[p += 13] = 0;
         writeUInt32BE(packet, cols, ++p);
-        writeUInt32BE(packet, rows, p += 4);
+        writeUInt32BE(packet, rows2, p += 4);
         writeUInt32BE(packet, width, p += 4);
         writeUInt32BE(packet, height, p += 4);
         this._debug && this._debug(
@@ -44429,7 +57180,7 @@ var require_Protocol = __commonJS({
         );
         sendPacket2(this, this._packetRW.write.finalize(packet));
       }
-      pty(chan, rows, cols, height, width, term, modes, wantReply) {
+      pty(chan, rows2, cols, height, width, term, modes, wantReply) {
         if (this._server)
           throw new Error("Client-only method called in server mode");
         if (!term || !term.length)
@@ -44453,7 +57204,7 @@ var require_Protocol = __commonJS({
         writeUInt32BE(packet, termLen, ++p);
         packet.utf8Write(term, p += 4, termLen);
         writeUInt32BE(packet, cols, p += termLen);
-        writeUInt32BE(packet, rows, p += 4);
+        writeUInt32BE(packet, rows2, p += 4);
         writeUInt32BE(packet, width, p += 4);
         writeUInt32BE(packet, height, p += 4);
         writeUInt32BE(packet, modesLen, p += 4);
@@ -44771,7 +57522,7 @@ var require_Protocol = __commonJS({
         }
         sendPacket2(this, this._packetRW.write.finalize(packet));
       }
-      exitStatus(chan, status2) {
+      exitStatus(chan, status) {
         if (!this._server)
           throw new Error("Server-only method called in client mode");
         let p = this._packetRW.write.allocStart;
@@ -44781,9 +57532,9 @@ var require_Protocol = __commonJS({
         writeUInt32BE(packet, 11, p += 4);
         packet.utf8Write("exit-status", p += 4, 11);
         packet[p += 11] = 0;
-        writeUInt32BE(packet, status2, ++p);
+        writeUInt32BE(packet, status, ++p);
         this._debug && this._debug(
-          `Outbound: Sending CHANNEL_REQUEST (r:${chan}, exit-status: ${status2})`
+          `Outbound: Sending CHANNEL_REQUEST (r:${chan}, exit-status: ${status})`
         );
         sendPacket2(this, this._packetRW.write.finalize(packet));
       }
@@ -45217,8 +57968,8 @@ var require_SFTP = __commonJS({
   "../../../../node_modules/ssh2/lib/protocol/SFTP.js"(exports, module) {
     "use strict";
     var EventEmitter2 = __require("events");
-    var fs2 = __require("fs");
-    var { constants: constants7 } = fs2;
+    var fs3 = __require("fs");
+    var { constants: constants8 } = fs3;
     var {
       Readable: ReadableStream2,
       Writable: WritableStream
@@ -45647,12 +58398,12 @@ var require_SFTP = __commonJS({
       fastGet(remotePath, localPath, opts, cb) {
         if (this.server)
           throw new Error("Client-only method called in server mode");
-        fastXfer(this, fs2, remotePath, localPath, opts, cb);
+        fastXfer(this, fs3, remotePath, localPath, opts, cb);
       }
       fastPut(localPath, remotePath, opts, cb) {
         if (this.server)
           throw new Error("Client-only method called in server mode");
-        fastXfer(fs2, this, localPath, remotePath, opts, cb);
+        fastXfer(fs3, this, localPath, remotePath, opts, cb);
       }
       readFile(path10, options, callback_) {
         if (this.server)
@@ -45680,7 +58431,7 @@ var require_SFTP = __commonJS({
         let handle;
         let bytesRead = 0;
         const flag = options.flag || "r";
-        const read = () => {
+        const read2 = () => {
           if (size === 0) {
             buffer = Buffer.allocUnsafe(8192);
             this.read(handle, buffer, 0, 8192, bytesRead, afterRead);
@@ -45708,10 +58459,10 @@ var require_SFTP = __commonJS({
             if (pos === size)
               close();
             else
-              read();
+              read2();
           } else {
             buffers.push(bufferSlice(buffer, 0, nbytes));
-            read();
+            read2();
           }
         };
         afterRead._wantEOFError = true;
@@ -45746,10 +58497,10 @@ var require_SFTP = __commonJS({
             size = st.size || 0;
             if (size === 0) {
               buffers = [];
-              return read();
+              return read2();
             }
             buffer = Buffer.allocUnsafe(size);
-            read();
+            read2();
           };
           this.fstat(handle, tryStat);
         });
@@ -46420,8 +59171,8 @@ var require_SFTP = __commonJS({
         this._requests[reqid] = { cb };
         const isBuffered = sendOrBuffer(this, buf);
         if (this._debug) {
-          const status2 = isBuffered ? "Buffered" : "Sending";
-          this._debug(`SFTP: Outbound: ${status2} lsetstat@openssh.com`);
+          const status = isBuffered ? "Buffered" : "Sending";
+          this._debug(`SFTP: Outbound: ${status} lsetstat@openssh.com`);
         }
       }
       ext_openssh_expandPath(path10, cb) {
@@ -46454,8 +59205,8 @@ var require_SFTP = __commonJS({
         };
         const isBuffered = sendOrBuffer(this, buf);
         if (this._debug) {
-          const status2 = isBuffered ? "Buffered" : "Sending";
-          this._debug(`SFTP: Outbound: ${status2} expand-path@openssh.com`);
+          const status = isBuffered ? "Buffered" : "Sending";
+          this._debug(`SFTP: Outbound: ${status} expand-path@openssh.com`);
         }
       }
       ext_copy_data(srcHandle, srcOffset, len, dstHandle, dstOffset, cb) {
@@ -46508,8 +59259,8 @@ var require_SFTP = __commonJS({
         this._requests[reqid] = { cb };
         const isBuffered = sendOrBuffer(this, buf);
         if (this._debug) {
-          const status2 = isBuffered ? "Buffered" : "Sending";
-          this._debug(`SFTP: Outbound: ${status2} copy-data`);
+          const status = isBuffered ? "Buffered" : "Sending";
+          this._debug(`SFTP: Outbound: ${status} copy-data`);
         }
       }
       ext_home_dir(username, cb) {
@@ -46553,8 +59304,8 @@ var require_SFTP = __commonJS({
         };
         const isBuffered = sendOrBuffer(this, buf);
         if (this._debug) {
-          const status2 = isBuffered ? "Buffered" : "Sending";
-          this._debug(`SFTP: Outbound: ${status2} home-directory`);
+          const status = isBuffered ? "Buffered" : "Sending";
+          this._debug(`SFTP: Outbound: ${status} home-directory`);
         }
       }
       ext_users_groups(uids, gids, cb) {
@@ -46605,8 +59356,8 @@ var require_SFTP = __commonJS({
         this._requests[reqid] = { extended: "users-groups-by-id@openssh.com", cb };
         const isBuffered = sendOrBuffer(this, buf);
         if (this._debug) {
-          const status2 = isBuffered ? "Buffered" : "Sending";
-          this._debug(`SFTP: Outbound: ${status2} users-groups-by-id@openssh.com`);
+          const status = isBuffered ? "Buffered" : "Sending";
+          this._debug(`SFTP: Outbound: ${status} users-groups-by-id@openssh.com`);
         }
       }
       // ===========================================================================
@@ -46913,13 +59664,13 @@ var require_SFTP = __commonJS({
             if (--left === 0)
               cb(err);
           };
-          if (srcHandle && (src === fs2 || src.outgoing.state === "open"))
+          if (srcHandle && (src === fs3 || src.outgoing.state === "open"))
             ++left;
-          if (dstHandle && (dst === fs2 || dst.outgoing.state === "open"))
+          if (dstHandle && (dst === fs3 || dst.outgoing.state === "open"))
             ++left;
-          if (srcHandle && (src === fs2 || src.outgoing.state === "open"))
+          if (srcHandle && (src === fs3 || src.outgoing.state === "open"))
             src.close(srcHandle, cbfinal);
-          if (dstHandle && (dst === fs2 || dst.outgoing.state === "open"))
+          if (dstHandle && (dst === fs3 || dst.outgoing.state === "open"))
             dst.close(dstHandle, cbfinal);
         } else {
           cb(err);
@@ -46935,7 +59686,7 @@ var require_SFTP = __commonJS({
           tryStat(null, { size: fileSize });
         function tryStat(err2, attrs) {
           if (err2) {
-            if (src !== fs2) {
+            if (src !== fs3) {
               src.stat(srcPath, (err_, attrs_) => {
                 if (err_)
                   return onerror(err2);
@@ -47023,14 +59774,14 @@ var require_SFTP = __commonJS({
               );
             }
             function startReads() {
-              let reads = 0;
+              let reads2 = 0;
               let psrc = 0;
-              while (pdst < fsize && reads < concurrency) {
+              while (pdst < fsize && reads2 < concurrency) {
                 const chunk = pdst + chunkSize > fsize ? fsize - pdst : chunkSize;
                 singleRead(psrc, pdst, chunk);
                 psrc += chunk;
                 pdst += chunk;
-                ++reads;
+                ++reads2;
               }
             }
           });
@@ -47073,25 +59824,25 @@ var require_SFTP = __commonJS({
         this.extended = initial && initial.extended;
       }
       isDirectory() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFDIR;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFDIR;
       }
       isFile() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFREG;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFREG;
       }
       isBlockDevice() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFBLK;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFBLK;
       }
       isCharacterDevice() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFCHR;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFCHR;
       }
       isSymbolicLink() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFLNK;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFLNK;
       }
       isFIFO() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFIFO;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFIFO;
       }
       isSocket() {
-        return (this.mode & constants7.S_IFMT) === constants7.S_IFSOCK;
+        return (this.mode & constants8.S_IFMT) === constants8.S_IFSOCK;
       }
     };
     function attrsToBytes(attrs) {
@@ -47350,30 +60101,30 @@ var require_SFTP = __commonJS({
           return doFatalSFTPError(sftp, "Duplicate VERSION packet");
         const extensions = {};
         bufferParser.init(payload, 1);
-        let version2 = bufferParser.readUInt32BE();
+        let version3 = bufferParser.readUInt32BE();
         while (bufferParser.avail()) {
           const extName = bufferParser.readString(true);
           const extData = bufferParser.readString(true);
           if (extData === void 0) {
-            version2 = void 0;
+            version3 = void 0;
             break;
           }
           extensions[extName] = extData;
         }
         bufferParser.clear();
-        if (version2 === void 0)
+        if (version3 === void 0)
           return doFatalSFTPError(sftp, "Malformed VERSION packet");
         if (sftp._debug) {
           const names2 = Object.keys(extensions);
           if (names2.length) {
             sftp._debug(
-              `SFTP: Inbound: Received VERSION (v${version2}, exts:${names2})`
+              `SFTP: Inbound: Received VERSION (v${version3}, exts:${names2})`
             );
           } else {
-            sftp._debug(`SFTP: Inbound: Received VERSION (v${version2})`);
+            sftp._debug(`SFTP: Inbound: Received VERSION (v${version3})`);
           }
         }
-        sftp._version = version2;
+        sftp._version = version3;
         sftp._extensions = extensions;
         if (extensions["limits@openssh.com"] === "1") {
           return requestLimits(sftp, (err, limits) => {
@@ -47633,31 +60384,31 @@ var require_SFTP = __commonJS({
           return doFatalSFTPError(sftp, "Duplicate INIT packet");
         const extensions = {};
         bufferParser.init(payload, 1);
-        let version2 = bufferParser.readUInt32BE();
+        let version3 = bufferParser.readUInt32BE();
         while (bufferParser.avail()) {
           const extName = bufferParser.readString(true);
           const extData = bufferParser.readString(true);
           if (extData === void 0) {
-            version2 = void 0;
+            version3 = void 0;
             break;
           }
           extensions[extName] = extData;
         }
         bufferParser.clear();
-        if (version2 === void 0)
+        if (version3 === void 0)
           return doFatalSFTPError(sftp, "Malformed INIT packet");
         if (sftp._debug) {
           const names2 = Object.keys(extensions);
           if (names2.length) {
             sftp._debug(
-              `SFTP: Inbound: Received INIT (v${version2}, exts:${names2})`
+              `SFTP: Inbound: Received INIT (v${version3}, exts:${names2})`
             );
           } else {
-            sftp._debug(`SFTP: Inbound: Received INIT (v${version2})`);
+            sftp._debug(`SFTP: Inbound: Received INIT (v${version3})`);
           }
         }
         sendOrBuffer(sftp, SERVER_VERSION_BUFFER);
-        sftp._version = version2;
+        sftp._version = version3;
         sftp._extensions = extensions;
         sftp.emit("ready");
       },
@@ -48437,13 +61188,13 @@ var require_Channel = __commonJS({
         return this;
       }
       // Session type-specific methods =============================================
-      setWindow(rows, cols, height, width) {
+      setWindow(rows2, cols, height, width) {
         if (this.server)
           throw new Error("Client-only method called in server mode");
         if (this.type === "session" && (this.subtype === "shell" || this.subtype === "exec") && this.writable && this.outgoing.state === "open") {
           this._client._protocol.windowChange(
             this.outgoing.id,
-            rows,
+            rows2,
             cols,
             height,
             width
@@ -48844,7 +61595,7 @@ var require_client = __commonJS({
     var RE_OPENSSH = /^OpenSSH_(?:(?![0-4])\d)|(?:\d{2,})/;
     var noop3 = (err) => {
     };
-    var Client2 = class extends EventEmitter2 {
+    var Client3 = class extends EventEmitter2 {
       constructor() {
         super();
         this.config = {
@@ -50225,7 +62976,7 @@ var require_client = __commonJS({
       chan._client._protocol.x11Forward(chan.outgoing.id, cfg, wantReply);
     }
     function reqPty(chan, opts, cb) {
-      let rows = 24;
+      let rows2 = 24;
       let cols = 80;
       let width = 640;
       let height = 480;
@@ -50235,7 +62986,7 @@ var require_client = __commonJS({
         cb = opts;
       } else if (typeof opts === "object" && opts !== null) {
         if (typeof opts.rows === "number")
-          rows = opts.rows;
+          rows2 = opts.rows;
         if (typeof opts.cols === "number")
           cols = opts.cols;
         if (typeof opts.width === "number")
@@ -50264,7 +63015,7 @@ var require_client = __commonJS({
       }
       chan._client._protocol.pty(
         chan.outgoing.id,
-        rows,
+        rows2,
         cols,
         height,
         width,
@@ -50587,7 +63338,7 @@ var require_client = __commonJS({
           return [["ssh-rsa", "sha1"]];
       }
     }
-    module.exports = Client2;
+    module.exports = Client3;
   }
 });
 
@@ -50598,7 +63349,7 @@ var require_http_agents = __commonJS({
     var { Agent: HttpAgent } = __require("http");
     var { Agent: HttpsAgent } = __require("https");
     var { connect: tlsConnect } = __require("tls");
-    var Client2;
+    var Client3;
     for (const ctor of [HttpAgent, HttpsAgent]) {
       class SSHAgent extends ctor {
         constructor(connectCfg, agentOptions) {
@@ -50611,9 +63362,9 @@ var require_http_agents = __commonJS({
           const srcPort = options && options.localPort || 0;
           const dstIP = options.host;
           const dstPort = options.port;
-          if (Client2 === void 0)
-            Client2 = require_client();
-          const client = new Client2();
+          if (Client3 === void 0)
+            Client3 = require_client();
+          const client = new Client3();
           let triedForward = false;
           client.on("ready", () => {
             client.forwardOut(srcIP, srcPort, dstIP, dstPort, (err, stream) => {
@@ -50954,7 +63705,7 @@ var require_server = __commonJS({
               origDebug(`${debugPrefix}${msg}`);
             };
           }
-          new Client2(socket, hostKeys, ident, offer, debug, this, cfg);
+          new Client3(socket, hostKeys, ident, offer, debug, this, cfg);
         }).on("error", (err) => {
           this.emit("error", err);
         }).on("listening", () => {
@@ -50994,7 +63745,7 @@ var require_server = __commonJS({
     };
     Server.KEEPALIVE_CLIENT_INTERVAL = 15e3;
     Server.KEEPALIVE_CLIENT_COUNT_MAX = 3;
-    var Client2 = class extends EventEmitter2 {
+    var Client3 = class extends EventEmitter2 {
       constructor(socket, hostKeys, ident, offer, debug, server, srvCfg) {
         super();
         let exchanges = 0;
@@ -51835,7 +64586,7 @@ var require_server = __commonJS({
       return a2 - b;
     }
     module.exports = Server;
-    module.exports.IncomingClient = Client2;
+    module.exports.IncomingClient = Client3;
   }
 });
 
@@ -52312,15 +65063,15 @@ var require_lib2 = __commonJS({
 // ../../../../node_modules/@zukhruf/ssh/dist/address.js
 function splitHostPort(address) {
   const colon = address.lastIndexOf(":");
-  const port = Number(address.slice(colon + 1));
-  if (colon < 0 || !Number.isInteger(port) || port < 0 || port > 65535) {
+  const port2 = Number(address.slice(colon + 1));
+  if (colon < 0 || !Number.isInteger(port2) || port2 < 0 || port2 > 65535) {
     throw new TypeError(`ssh: the address ${address} is not host:port`);
   }
   const host = address.slice(0, colon).replace(/^\[(.*)\]$/, "$1");
-  return { host, port };
+  return { host, port: port2 };
 }
-function joinHostPort(host, port) {
-  return host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
+function joinHostPort(host, port2) {
+  return host.includes(":") ? `[${host}]:${port2}` : `${host}:${port2}`;
 }
 var init_address = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/address.js"() {
@@ -52481,11 +65232,11 @@ var init_match_pattern = __esm({
 // ../../../../node_modules/@zukhruf/ssh/dist/public-key.js
 import { hash as hash2 } from "node:crypto";
 function parseKeyFields(text2) {
-  const [type, blob2, ...comment] = text2.split(/[ \t]+/);
-  if (type === void 0 || blob2 === void 0)
+  const [type, blob, ...comment] = text2.split(/[ \t]+/);
+  if (type === void 0 || blob === void 0)
     return void 0;
   try {
-    const key = PublicKey.parse(Buffer.from(blob2, "base64"));
+    const key = PublicKey.parse(Buffer.from(blob, "base64"));
     if (key.type !== type)
       return void 0;
     return { key, comment: comment.join(" ") };
@@ -52497,11 +65248,11 @@ function splitOptions(text2) {
   const options = [];
   let option = "";
   let quoted = false;
-  for (let index = 0; index < text2.length; index++) {
-    const character = text2[index];
-    if (character === "\\" && quoted && text2[index + 1] === '"') {
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const character = text2[index2];
+    if (character === "\\" && quoted && text2[index2 + 1] === '"') {
       option += '\\"';
-      index++;
+      index2++;
     } else if (character === '"') {
       quoted = !quoted;
       option += character;
@@ -52510,7 +65261,7 @@ function splitOptions(text2) {
       option = "";
     } else if (!quoted && (character === " " || character === "	")) {
       options.push(option);
-      return { options, rest: text2.slice(index).trim() };
+      return { options, rest: text2.slice(index2).trim() };
     } else {
       option += character;
     }
@@ -52580,18 +65331,18 @@ var init_public_key = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/knownhosts.js
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFile, mkdir, readFile as readFile3 } from "node:fs/promises";
-import { dirname as dirname4 } from "node:path";
-function lookupName(hostname5, port) {
+import { appendFile, mkdir, readFile as readFile4 } from "node:fs/promises";
+import { dirname as dirname3 } from "node:path";
+function lookupName(hostname5, port2) {
   const host = hostname5.toLowerCase();
-  return port === 22 ? host : `[${host}]:${port}`;
+  return port2 === 22 ? host : `[${host}]:${port2}`;
 }
 function algorithmsOf(type) {
   return type === "ssh-rsa" ? ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"] : [type];
 }
 async function readIfPresent(file2) {
   try {
-    return await readFile3(file2, "utf8");
+    return await readFile4(file2, "utf8");
   } catch (error62) {
     if (isErrno2(error62, "ENOENT"))
       return "";
@@ -52607,21 +65358,21 @@ function parseLine(text2, file2, line) {
     marker = fields[0];
     fields.shift();
   }
-  const [hosts, type, blob2] = fields;
-  if (hosts === void 0 || type === void 0 || blob2 === void 0) {
+  const [hosts, type, blob] = fields;
+  if (hosts === void 0 || type === void 0 || blob === void 0) {
     return void 0;
   }
   if (hosts.startsWith("@") || marker === "@cert-authority")
     return void 0;
-  const key = parseKey(type, blob2);
+  const key = parseKey(type, blob);
   const host = hosts.startsWith("|") ? HashedName.parse(hosts) : new Patterns(hosts);
   if (key === void 0 || host === void 0)
     return void 0;
   return { marker, line: new HostLine(host, { key, file: file2, line }) };
 }
-function parseKey(type, blob2) {
+function parseKey(type, blob) {
   try {
-    const key = PublicKey.parse(Buffer.from(blob2, "base64"));
+    const key = PublicKey.parse(Buffer.from(blob, "base64"));
     return key.type === type ? key : void 0;
   } catch {
     return void 0;
@@ -52673,8 +65424,8 @@ var init_knownhosts = __esm({
         const revoked = [];
         for (const file2 of files) {
           const lines = (await readIfPresent(file2)).split(/\r?\n/);
-          for (const [index, text2] of lines.entries()) {
-            const parsed2 = parseLine(text2, file2, index + 1);
+          for (const [index2, text2] of lines.entries()) {
+            const parsed2 = parseLine(text2, file2, index2 + 1);
             if (parsed2 === void 0)
               continue;
             if (parsed2.marker === "@revoked") {
@@ -52687,8 +65438,8 @@ var init_knownhosts = __esm({
         return new _KnownHosts([...files], hostKeys, revoked);
       }
       /** Throws KeyError or RevokedError. Looks up [hostname]:port when the port is not 22. */
-      check(hostname5, port, key) {
-        const name = lookupName(hostname5, port);
+      check(hostname5, port2, key) {
+        const name = lookupName(hostname5, port2);
         const revoked = this.#revoked.find((line) => line.matches(name) && line.known.key.equals(key));
         if (revoked !== void 0)
           throw new RevokedError(name, revoked.known);
@@ -52703,8 +65454,8 @@ var init_knownhosts = __esm({
         throw new KeyError(name, want);
       }
       /** The algorithms of the known keys of the host first, then the rest of `offered`. Default `offered`: each one that the package supports. */
-      hostKeyAlgorithms(hostname5, port, offered = supportedHostKeyAlgorithms) {
-        const name = lookupName(hostname5, port);
+      hostKeyAlgorithms(hostname5, port2, offered = supportedHostKeyAlgorithms) {
+        const name = lookupName(hostname5, port2);
         const revoked = this.#revoked.filter((line) => line.matches(name));
         const known2 = new Set(this.#hostKeys.filter((line) => line.matches(name) && !revoked.some(({ known: known3 }) => known3.key.equals(line.known.key))).flatMap(({ known: known3 }) => algorithmsOf(known3.key.type)));
         return [
@@ -52713,14 +65464,14 @@ var init_knownhosts = __esm({
         ];
       }
       /** Appends a line to the first file, hashed when `hash` is true. Go's knownhosts.Line. */
-      async add(hostname5, port, key, options) {
+      async add(hostname5, port2, key, options) {
         const [file2] = this.#files;
         if (file2 === void 0) {
           throw new Error("knownhosts: no known hosts file to add the key to");
         }
-        const name = lookupName(hostname5, port);
+        const name = lookupName(hostname5, port2);
         const host = options.hash ? HashedName.of(name) : new Patterns(name);
-        await mkdir(dirname4(file2), { recursive: true, mode: 448 });
+        await mkdir(dirname3(file2), { recursive: true, mode: 448 });
         const content = await readIfPresent(file2);
         const unterminated = content !== "" && !content.endsWith("\n");
         await appendFile(file2, `${unterminated ? "\n" : ""}${host.toString()} ${key.toString()}
@@ -52923,8 +65674,8 @@ var init_server_alive_check = __esm({
 // ../../../../node_modules/@zukhruf/ssh/dist/session.js
 import { PassThrough as PassThrough3 } from "node:stream";
 import { finished as finished7 } from "node:stream/promises";
-function createSession(open5) {
-  return bridge2.construct(open5);
+function createSession(open7) {
+  return bridge2.construct(open7);
 }
 function isSignalName(value) {
   return signalNames.some((name) => name === value);
@@ -52970,7 +65721,7 @@ var init_session = __esm({
     };
     Session = class _Session {
       static {
-        bridge2.construct = (open5) => new _Session(open5);
+        bridge2.construct = (open7) => new _Session(open7);
       }
       /** Its end sends SSH_MSG_CHANNEL_EOF. */
       stdin;
@@ -52985,8 +65736,8 @@ var init_session = __esm({
       #ptys = [];
       #exit = new Future();
       #phase = unstarted;
-      constructor(open5) {
-        this.#open = open5;
+      constructor(open7) {
+        this.#open = open7;
         this.stdin = this.#stdin;
         this.stdout = this.#stdout;
         this.stderr = this.#stderr;
@@ -53132,27 +65883,27 @@ var init_session = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/ssh2-agent-forwarding.js
-function agentForwardingOptions(open5) {
-  return { agent: new ForwardedAgent(open5) };
+function agentForwardingOptions(open7) {
+  return { agent: new ForwardedAgent(open7) };
 }
 function requestAgentForwardingOnEachSession(connection) {
   connection._agentFwdEnabled = true;
   const manager = connection._chanMgr;
-  const add = manager.add.bind(manager);
+  const add2 = manager.add.bind(manager);
   manager.add = (value) => {
     if (!isSessionCallback(value))
-      return add(value);
+      return add2(value);
     const opened = (error62, channel) => {
       if (error62 === void 0) {
         connection._protocol.openssh_agentForward(channel.outgoing.id, false);
       }
       value(error62, channel);
     };
-    return add(Object.assign(opened, { type: value.type }));
+    return add2(Object.assign(opened, { type: value.type }));
   };
   return {
     stop() {
-      manager.add = add;
+      manager.add = add2;
       connection._agentFwdEnabled = false;
     }
   };
@@ -53166,9 +65917,9 @@ var init_ssh2_agent_forwarding = __esm({
     import_ssh22 = __toESM(require_lib2(), 1);
     ForwardedAgent = class extends import_ssh22.default.BaseAgent {
       #open;
-      constructor(open5) {
+      constructor(open7) {
         super();
-        this.#open = open5;
+        this.#open = open7;
       }
       getIdentities(callback) {
         callback(new Error("ssh: the forwarded agent lists no keys"));
@@ -53196,10 +65947,10 @@ function onAlgorithmMismatch(connection, mismatched) {
   const watch = (reader2) => {
     const ssh2Read = reader2.read.bind(reader2);
     reader2.read = (payload) => {
-      const read = ssh2Read(payload);
-      if (read[0] === KEXINIT)
-        peer = nameLists(read);
-      return read;
+      const read2 = ssh2Read(payload);
+      if (read2[0] === KEXINIT)
+        peer = nameLists(read2);
+      return read2;
     };
     return reader2;
   };
@@ -53237,7 +65988,7 @@ function onAlgorithmMismatch(connection, mismatched) {
 function nameLists(payload) {
   const lists = [];
   let offset = 1 + 16;
-  for (let index = 0; index < 8; index++) {
+  for (let index2 = 0; index2 < 8; index2++) {
     if (payload.length < offset + 4)
       return void 0;
     const size = payload.readUInt32BE(offset);
@@ -53469,12 +66220,12 @@ function adaptChannel(channel, endedBy) {
 }
 function readServerVersion(transport) {
   let received = "";
-  let version2;
+  let version3;
   const onData = (chunk) => {
     received += chunk.toString("latin1");
     for (const line of received.split("\r\n").slice(0, -1)) {
       if (line.startsWith("SSH-")) {
-        version2 = line;
+        version3 = line;
         transport.off("data", onData);
         return;
       }
@@ -53483,7 +66234,7 @@ function readServerVersion(transport) {
       transport.off("data", onData);
   };
   transport.on("data", onData);
-  return { value: () => version2 ?? "" };
+  return { value: () => version3 ?? "" };
 }
 function offeredHostKeyAlgorithms(names2) {
   if (names2 === void 0)
@@ -53495,8 +66246,8 @@ function offeredHostKeyAlgorithms(names2) {
   }
   return offered;
 }
-var import_ssh23, AuthenticationError, handshakeFailedPrefix, rejectionReasons, OpenChannelError, connected, closedByCaller, bridge3, Client, Authentication, SignerAgent, rsaAlgorithms;
-var init_client = __esm({
+var import_ssh23, AuthenticationError, handshakeFailedPrefix, rejectionReasons, OpenChannelError, connected, closedByCaller, bridge3, Client2, Authentication, SignerAgent, rsaAlgorithms;
+var init_client2 = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/client.js"() {
     import_ssh23 = __toESM(require_lib2(), 1);
     init_dist();
@@ -53558,7 +66309,7 @@ var init_client = __esm({
         throw new Error("ssh: the Client class has not loaded");
       }
     };
-    Client = class _Client {
+    Client2 = class _Client {
       user;
       /** The version line of the server, such as SSH-2.0-OpenSSH_10.3. Go's ServerVersion. */
       serverVersion;
@@ -53626,11 +66377,11 @@ var init_client = __esm({
       }
       /** Opens a TCP connection to `address` (host:port) with node:net, and runs the handshake on it. Go's ssh.Dial. */
       static async dial(address, config2, options = {}) {
-        const { host, port } = splitHostPort(address);
+        const { host, port: port2 } = splitHostPort(address);
         return _Client.#start(address, config2, options.signal, () => {
           const socket = connect({
             host,
-            port,
+            port: port2,
             noDelay: true,
             ...options.family && { family: options.family }
           });
@@ -53644,14 +66395,14 @@ var init_client = __esm({
           owned: void 0
         }));
       }
-      static async #start(address, config2, signal, open5) {
+      static async #start(address, config2, signal, open7) {
         signal?.throwIfAborted();
-        const { host, port } = splitHostPort(address);
+        const { host, port: port2 } = splitHostPort(address);
         const serverHostKey = offeredHostKeyAlgorithms(config2.hostKeyAlgorithms);
         const limit = config2.connectTimeout === void 0 ? void 0 : timeout(config2.connectTimeout, { clock: config2.clock });
         const signals2 = [signal, limit?.signal].filter((each) => each !== void 0);
         const abort = signals2.length === 0 ? void 0 : AbortSignal.any(signals2);
-        const opened = open5();
+        const opened = open7();
         const transport = opened.stream;
         const connection = new import_ssh23.default.Client();
         const started = Promise.withResolvers();
@@ -53674,7 +66425,7 @@ var init_client = __esm({
             fail(this.reason);
             return;
           }
-          fail(new Error(`ssh: connect to host ${host} port ${port}: connection timed out during the ${phase()}`, { cause: limit.signal.reason }));
+          fail(new Error(`ssh: connect to host ${host} port ${port2}: connection timed out during the ${phase()}`, { cause: limit.signal.reason }));
         }
         const phase = () => {
           if (transport instanceof Socket && transport.connecting) {
@@ -53726,7 +66477,7 @@ var init_client = __esm({
           sock: transport,
           username: config2.user,
           hostVerifier: (key, verify) => {
-            Promise.try(() => config2.hostKey(host, port, PublicKey.parse(key))).then(() => verify(true), (error62) => {
+            Promise.try(() => config2.hostKey(host, port2, PublicKey.parse(key))).then(() => verify(true), (error62) => {
               refusal = { error: error62 };
               verify(false);
             });
@@ -53796,8 +66547,8 @@ var init_client = __esm({
       }
       #forwardTcp(address, resolve4, reject) {
         const connection = this.#connection;
-        const { host, port } = splitHostPort(address);
-        connection.forwardIn(host, port, (error62, bound) => {
+        const { host, port: port2 } = splitHostPort(address);
+        connection.forwardIn(host, port2, (error62, bound) => {
           if (error62) {
             reject(listenRefused(address, error62));
             return;
@@ -53979,7 +66730,7 @@ function clearPublicKey(file2) {
   if (!bytes.subarray(0, magic.length).equals(magic))
     return void 0;
   let offset = magic.length;
-  const readString = () => {
+  const readString2 = () => {
     if (offset + 4 > bytes.length)
       return void 0;
     const length = bytes.readUInt32BE(offset);
@@ -53991,12 +66742,12 @@ function clearPublicKey(file2) {
     return value;
   };
   for (const _field of ["cipher", "kdf", "kdf options"]) {
-    if (readString() === void 0)
+    if (readString2() === void 0)
       return void 0;
   }
   const keyCountLength = 4;
   offset += keyCountLength;
-  const wire = readString();
+  const wire = readString2();
   return wire === void 0 ? void 0 : PublicKey.parse(wire);
 }
 var import_ssh24, bridge4, PassphraseMissingError, rsaHashes, PrivateKey;
@@ -54079,17 +66830,17 @@ function parsePtyRequest(payload) {
   const wantReply = reader.byte();
   const term = reader.bytes()?.toString("utf8");
   const cols = reader.uint32();
-  const rows = reader.uint32();
+  const rows2 = reader.uint32();
   const width = reader.uint32();
   const height = reader.uint32();
   const encodedModes = reader.bytes();
-  if (recipient === void 0 || wantReply === void 0 || term === void 0 || cols === void 0 || rows === void 0 || width === void 0 || height === void 0 || encodedModes === void 0) {
+  if (recipient === void 0 || wantReply === void 0 || term === void 0 || cols === void 0 || rows2 === void 0 || width === void 0 || height === void 0 || encodedModes === void 0) {
     return void 0;
   }
   return {
     recipient,
     wantReply: wantReply !== 0,
-    info: { term, cols, rows, width, height, modes: parseModes(encodedModes) }
+    info: { term, cols, rows: rows2, width, height, modes: parseModes(encodedModes) }
   };
 }
 function parseModes(encoded) {
@@ -54121,25 +66872,25 @@ function openCommandChannel(connection, session) {
 function dropCommandChannel(session) {
   session._channel = void 0;
 }
-function exitCommandChannel(connection, session, channel, status2) {
+function exitCommandChannel(connection, session, channel, status) {
   const { id, state } = session._chanInfo.outgoing;
   if (state === "open" || state === "eof") {
-    if (typeof status2 === "number") {
-      connection._protocol.exitStatus(id, status2);
+    if (typeof status === "number") {
+      connection._protocol.exitStatus(id, status);
     } else {
-      sendExitSignal(connection._protocol, id, status2);
+      sendExitSignal(connection._protocol, id, status);
     }
   }
   channel.close();
 }
-function sendExitSignal(protocol, id, status2) {
+function sendExitSignal(protocol, id, status) {
   const fields = [
     uint322(id),
     sshString(Buffer.from("exit-signal", "latin1")),
     Buffer.of(0),
-    sshString(Buffer.from(status2.signal, "latin1")),
-    Buffer.of(status2.coreDumped ? 1 : 0),
-    sshString(Buffer.from(status2.errorMessage, "utf8")),
+    sshString(Buffer.from(status.signal, "latin1")),
+    Buffer.of(status.coreDumped ? 1 : 0),
+    sshString(Buffer.from(status.errorMessage, "utf8")),
     sshString(Buffer.alloc(0))
   ];
   const body = Buffer.concat([Buffer.of(channelRequest), ...fields]);
@@ -54156,7 +66907,7 @@ function uint322(value) {
 function sshString(value) {
   return Buffer.concat([uint322(value.length), value]);
 }
-var load2, channelModule, Channel2, utilities, sendPacket, constants6, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, messageHandlers, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
+var load2, channelModule, Channel2, utilities, sendPacket, constants7, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, messageHandlers, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
 var init_ssh2_server_channel = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/ssh2-server-channel.js"() {
     load2 = createRequire(import.meta.url);
@@ -54170,15 +66921,15 @@ var init_ssh2_server_channel = __esm({
       throw new Error("ssh: ssh2/lib/protocol/utils.js exports no sendPacket");
     }
     ({ sendPacket } = utilities);
-    constants6 = load2("ssh2/lib/protocol/constants.js");
-    if (typeof constants6 !== "object" || constants6 === null || !("TERMINAL_MODE" in constants6) || typeof constants6.TERMINAL_MODE !== "object" || constants6.TERMINAL_MODE === null) {
+    constants7 = load2("ssh2/lib/protocol/constants.js");
+    if (typeof constants7 !== "object" || constants7 === null || !("TERMINAL_MODE" in constants7) || typeof constants7.TERMINAL_MODE !== "object" || constants7.TERMINAL_MODE === null) {
       throw new Error("ssh: ssh2/lib/protocol/constants.js has no TERMINAL_MODE");
     }
     channelRequest = 98;
     ttyOpEnd = 0;
     firstUndefinedOpcode = 160;
     modeNames = new Map([
-      ...Object.entries(constants6.TERMINAL_MODE).flatMap(([name, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name]] : []),
+      ...Object.entries(constants7.TERMINAL_MODE).flatMap(([name, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name]] : []),
       [42, "IUTF8"]
     ]);
     messageHandlers = load2("ssh2/lib/protocol/handlers.js");
@@ -54374,15 +67125,15 @@ var init_server = __esm({
         return this.#requests.values;
       }
       /** Sends exit-status, or exit-signal, and closes the channel. */
-      async exit(status2) {
+      async exit(status) {
         const channel = await this.#command.wait();
         this.stdout.end();
         this.stderr.end();
         await this.#outputsEnded.wait();
-        exitCommandChannel(this.#connection, this.#session, channel, typeof status2 === "number" ? status2 : {
-          signal: status2.signal,
-          coreDumped: status2.coreDumped ?? false,
-          errorMessage: status2.errorMessage ?? ""
+        exitCommandChannel(this.#connection, this.#session, channel, typeof status === "number" ? status : {
+          signal: status.signal,
+          coreDumped: status.coreDumped ?? false,
+          errorMessage: status.errorMessage ?? ""
         });
         await this.#closed.wait();
       }
@@ -54465,8 +67216,8 @@ var init_server = __esm({
         session.on("shell", (_accept, reject) => {
           command2(reject, (answer) => ({ type: "shell", ...answer }));
         });
-        for (const refused2 of ["x11", "subsystem"]) {
-          session.on(refused2, (_accept, reject) => slot(reject)(false));
+        for (const refused of ["x11", "subsystem"]) {
+          session.on(refused, (_accept, reject) => slot(reject)(false));
         }
       }
       /** A stream that waits for the channel of the command, and writes to it. */
@@ -54485,10 +67236,10 @@ var init_server = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/index.js
-var init_dist5 = __esm({
+var init_dist9 = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/index.js"() {
     init_algorithm_negotiation();
-    init_client();
+    init_client2();
     init_private_key();
     init_public_key();
     init_remote_listener();
@@ -54563,20 +67314,20 @@ function readFrames(socket, handler) {
 }
 function readHello(socket, notHello) {
   const hello = encode3(FrameType.hello);
-  const read = Promise.withResolvers();
+  const read2 = Promise.withResolvers();
   let buffered = Buffer.alloc(0);
   const stop = () => {
     socket.off("data", onData);
     socket.off("close", onClose);
     socket.pause();
   };
-  const onClose = () => read.reject(notHello);
+  const onClose = () => read2.reject(notHello);
   const onData = (chunk) => {
     buffered = Buffer.concat([buffered, chunk]);
     const length = Math.min(buffered.length, hello.length);
     if (!buffered.subarray(0, length).equals(hello.subarray(0, length))) {
       stop();
-      read.reject(notHello);
+      read2.reject(notHello);
       return;
     }
     if (buffered.length < hello.length)
@@ -54585,12 +67336,12 @@ function readHello(socket, notHello) {
     const rest2 = buffered.subarray(hello.length);
     if (rest2.length > 0)
       socket.unshift(rest2);
-    read.resolve();
+    read2.resolve();
   };
   socket.resume();
   socket.on("data", onData);
   socket.once("close", onClose);
-  return read.promise;
+  return read2.promise;
 }
 var FrameType, headerLength;
 var init_wire = __esm({
@@ -54730,8 +67481,8 @@ function isReply(value) {
     return false;
   if (value["opened"] === true)
     return true;
-  const refused2 = value["refused"];
-  return value["opened"] === false && (isWireError(value["error"]) || isFields(refused2) && isNumber(refused2["code"]) && isString(refused2["description"]));
+  const refused = value["refused"];
+  return value["opened"] === false && (isWireError(value["error"]) || isFields(refused) && isNumber(refused["code"]) && isString(refused["description"]));
 }
 function isExit(value) {
   if (!isFields(value))
@@ -54760,7 +67511,7 @@ var init_messages = __esm({
 // ../../../../node_modules/@zukhruf/ssh/dist/control/control-client.js
 import { once as once10 } from "node:events";
 import { connect as connect2 } from "node:net";
-import { Readable as Readable6 } from "node:stream";
+import { Readable as Readable7 } from "node:stream";
 function masterClosed() {
   return new Error("ssh: the control master closed the connection");
 }
@@ -54779,8 +67530,8 @@ async function greet(path10, signal) {
     throw error62;
   }
 }
-async function sendRequest(socket, ask) {
-  const request = { ...ask, pid: process.pid };
+async function sendRequest(socket, ask2) {
+  const request = { ...ask2, pid: process.pid };
   socket.write(encodeJson(FrameType.request, request));
   try {
     const frame = await readFirstFrame(socket, masterClosed());
@@ -54826,7 +67577,7 @@ function sessionChannel(socket) {
   const stream = new ControlStream(socket, {
     destroyed: () => void 0
   });
-  const stderr = new Readable6({ read: () => socket.resume() });
+  const stderr = new Readable7({ read: () => socket.resume() });
   let eof = false;
   let ending;
   const receiveEof = () => {
@@ -54889,7 +67640,7 @@ function sessionChannel(socket) {
 var NoHelloError;
 var init_control_client = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/control/control-client.js"() {
-    init_client();
+    init_client2();
     init_session();
     init_control_stream();
     init_messages();
@@ -54931,12 +67682,12 @@ function serveDial(channel, socket) {
   });
   socket.once("close", () => channel.destroy());
 }
-function relay(source, socket, type) {
-  source.on("data", (chunk) => {
+function relay(source4, socket, type) {
+  source4.on("data", (chunk) => {
     if (socket.write(encode3(type, chunk)))
       return;
-    source.pause();
-    socket.once("drain", () => source.resume());
+    source4.pause();
+    socket.once("drain", () => source4.resume());
   });
 }
 var init_serve_dial = __esm({
@@ -55018,12 +67769,12 @@ function serveConnection(client, socket) {
   socket.on("error", () => socket.destroy());
   socket.write(encode3(FrameType.hello));
   const closed = new Error("ssh: the control client closed the connection");
-  void readFirstFrame(socket, closed).then((frame) => open4(client, socket, frame), (error62) => {
+  void readFirstFrame(socket, closed).then((frame) => open6(client, socket, frame), (error62) => {
     if (error62 !== closed)
       throw error62;
   });
 }
-async function open4(client, socket, frame) {
+async function open6(client, socket, frame) {
   const request = requestOf(frame);
   if (request === void 0) {
     refuse(socket, new Error("ssh: the control client sent no valid request"));
@@ -55089,7 +67840,7 @@ function refuse(socket, error62) {
 }
 var init_control_master = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/control/control-master.js"() {
-    init_client();
+    init_client2();
     init_messages();
     init_serve_dial();
     init_serve_session();
@@ -55207,7 +67958,7 @@ var OPENS_IN_FLIGHT, MasterConnection, held, released, ElectedConnection;
 var init_shared_connection = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/control/shared-connection.js"() {
     init_dist();
-    init_client();
+    init_client2();
     init_errno2();
     init_session();
     init_control_client();
@@ -55422,7 +68173,7 @@ var init_shared_connection = __esm({
         return role;
       }
       /** The channel through the master, or 'lost' when no master answers at the socket. */
-      async #through(path10, role, ask) {
+      async #through(path10, role, ask2) {
         let socket;
         try {
           socket = await greet(path10);
@@ -55433,7 +68184,7 @@ var init_shared_connection = __esm({
           this.#lose(role);
           return "lost";
         }
-        return (await sendRequest(socket, ask)).unref();
+        return (await sendRequest(socket, ask2)).unref();
       }
       #lose(role) {
         if (this.#role !== role)
@@ -55494,22 +68245,22 @@ var init_host_key_policy = __esm({
       }
       /** Reads the user files, then the global files. */
       static async read(host) {
-        const { user, global: global2 } = host.knownHostsFiles;
-        return new _HostKeyPolicy(host, await KnownHosts.read([...user, ...global2]));
+        const { user, global: global3 } = host.knownHostsFiles;
+        return new _HostKeyPolicy(host, await KnownHosts.read([...user, ...global3]));
       }
       /** The host key algorithms of the config, with those of the known keys first (`order_hostkeyalgs` in sshconnect2.c). */
       algorithms() {
-        const { hostname: hostname5, port } = this.#name;
-        return this.#knownHosts.hostKeyAlgorithms(hostname5, port, this.#host.hostKeyAlgorithms);
+        const { hostname: hostname5, port: port2 } = this.#name;
+        return this.#knownHosts.hostKeyAlgorithms(hostname5, port2, this.#host.hostKeyAlgorithms);
       }
       /** After a handshake: the error of a changed or revoked key that StrictHostKeyChecking no let through, so the client runs in OpenSSH's restricted mode; undefined for a trusted key. */
       restriction() {
         return this.#trusted.wait();
       }
       check = async (_hostname, _port, key) => {
-        const { hostname: hostname5, port } = this.#name;
+        const { hostname: hostname5, port: port2 } = this.#name;
         try {
-          this.#knownHosts.check(hostname5, port, key);
+          this.#knownHosts.check(hostname5, port2, key);
         } catch (error62) {
           this.#trusted.open(await this.#refused(error62, key));
           return;
@@ -55533,8 +68284,8 @@ var init_host_key_policy = __esm({
       async #add(key) {
         if (this.#host.knownHostsFiles.user.length === 0)
           return;
-        const { hostname: hostname5, port } = this.#name;
-        await this.#knownHosts.add(hostname5, port, key, {
+        const { hostname: hostname5, port: port2 } = this.#name;
+        await this.#knownHosts.add(hostname5, port2, key, {
           hash: this.#host.hashKnownHosts
         });
       }
@@ -55824,12 +68575,12 @@ var init_agent = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/identities.js
 import { once as once12 } from "node:events";
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile5 } from "node:fs/promises";
 import { connect as connect3 } from "node:net";
 async function readIdentityFile(file2) {
   let data;
   try {
-    data = await readFile4(file2);
+    data = await readFile5(file2);
   } catch (error62) {
     if (isErrno2(error62, "ENOENT"))
       return void 0;
@@ -55908,11 +68659,11 @@ function parseProxyJump(value) {
     const bracket = rest2.startsWith("[") ? rest2.indexOf("]") : -1;
     const hostEnd = bracket === -1 ? rest2.indexOf(":") : bracket + 1;
     const host = hostEnd === -1 ? rest2 : rest2.slice(0, hostEnd);
-    const port = hostEnd === -1 ? "" : rest2.slice(hostEnd + 1);
+    const port2 = hostEnd === -1 ? "" : rest2.slice(hostEnd + 1);
     return {
       host: host.replace(/^\[(.*)\]$/, "$1"),
       user,
-      port: port === "" ? void 0 : Number(port)
+      port: port2 === "" ? void 0 : Number(port2)
     };
   });
 }
@@ -55926,8 +68677,8 @@ function jumpHostFlags(hop, callerFlags) {
 }
 function configFile(flags) {
   let file2;
-  for (let index = 0; index < flags.length; index++) {
-    const flag = flags[index] ?? "";
+  for (let index2 = 0; index2 < flags.length; index2++) {
+    const flag = flags[index2] ?? "";
     if (flag === "--")
       break;
     if (!flag.startsWith("-"))
@@ -55936,7 +68687,7 @@ function configFile(flags) {
       const option = flag.charAt(letter);
       if (!optionsWithArgument.has(option))
         continue;
-      const argument = letter + 1 < flag.length ? flag.slice(letter + 1) : flags[++index];
+      const argument = letter + 1 < flag.length ? flag.slice(letter + 1) : flags[++index2];
       if (option === "F")
         file2 = argument;
       break;
@@ -56062,7 +68813,7 @@ async function dialHost(host, route, session, context) {
   const address = joinHostPort(host.hostname, host.port);
   switch (route.kind) {
     case "direct":
-      return handshakeHost(host, session, context, (config2) => Client.dial(address, config2, {
+      return handshakeHost(host, session, context, (config2) => Client2.dial(address, config2, {
         ...host.addressFamily && { family: host.addressFamily },
         ...signal && { signal }
       }));
@@ -56099,7 +68850,7 @@ async function dialThroughJumpHosts(host, route, session, context) {
 }
 async function handshakeOn(transport, address, config2, signal) {
   try {
-    return await Client.handshake(transport, address, config2, {
+    return await Client2.handshake(transport, address, config2, {
       ...signal && { signal }
     });
   } catch (error62) {
@@ -56107,10 +68858,10 @@ async function handshakeOn(transport, address, config2, signal) {
     throw error62;
   }
 }
-async function handshakeHost(host, session, context, open5) {
+async function handshakeHost(host, session, context, open7) {
   const policy = await HostKeyPolicy.read(host);
   await using identities = new Identities(host);
-  const client = await open5({
+  const client = await open7({
     user: host.user,
     auth: [identities.method],
     hostKey: policy.check,
@@ -56130,7 +68881,7 @@ async function handshakeHost(host, session, context, open5) {
 var init_dial_route = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/dial-route.js"() {
     init_address();
-    init_client();
+    init_client2();
     init_host_key_policy();
     init_identities();
     init_proxy_command();
@@ -56141,7 +68892,7 @@ var init_dial_route = __esm({
 var Settings;
 var init_ssh_g = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/ssh-g.js"() {
-    init_dist4();
+    init_dist5();
     Settings = class _Settings {
       #values;
       constructor(values2) {
@@ -56267,10 +69018,10 @@ function fileList(value) {
   return value === "none" ? [] : value.split(" ");
 }
 function expandTilde(file2, environment) {
-  const home2 = environment["HOME"];
-  if (home2 === void 0 || !file2.startsWith("~/"))
+  const home = environment["HOME"];
+  if (home === void 0 || !file2.startsWith("~/"))
     return file2;
-  return `${home2}${file2.slice(1)}`;
+  return `${home}${file2.slice(1)}`;
 }
 function identityAgent(value, environment) {
   if (value === void 0 || value === "SSH_AUTH_SOCK") {
@@ -56475,15 +69226,22 @@ var init_config = __esm({
 });
 
 // src/run-host.ts
-import { readFile as readFile5 } from "node:fs/promises";
+import { readFile as readFile6 } from "node:fs/promises";
 import { text } from "node:stream/consumers";
-function framed(bundle) {
-  const bytes = Buffer.from(bundle);
-  return Buffer.concat([Buffer.from(`${bytes.length}
-`), bytes]);
+function framed({ probe, walker: walker2 }) {
+  return Buffer.concat([
+    Buffer.from(`${probe.length} ${walker2.length}
+`),
+    probe,
+    walker2
+  ]);
 }
 async function probeBundle() {
-  return await readFile5(new URL("../dist/probe.mjs", import.meta.url), "utf8");
+  const [probe, walker2] = await Promise.all([
+    readFile6(new URL("../dist/probe.mjs", import.meta.url)),
+    readFile6(new URL("../dist/walker.mjs", import.meta.url))
+  ]);
+  return { probe, walker: walker2 };
 }
 async function runHere(label, bundle, signal) {
   await using run = await new Command("/bin/sh", ["-c", script], {
@@ -56559,16 +69317,16 @@ var init_run_host = __esm({
   "src/run-host.ts"() {
     "use strict";
     init_dist();
-    init_dist4();
     init_dist5();
+    init_dist9();
     init_config();
     deadlineMs = 10 * 6e4;
-    script = `t=$(mktemp -d "\${TMPDIR:-/tmp}/models.XXXXXX") || exit; trap 'rm -rf "$t"' EXIT; trap 'exit 143' HUP INT TERM; read -r n && head -c "$n" > "$t/models.mjs" && printf '%s\\n' "$HOME" && node "$t/models.mjs" probe`;
+    script = `t=$(mktemp -d "\${TMPDIR:-/tmp}/models.XXXXXX") || exit; trap 'rm -rf "$t"' EXIT; trap 'exit 143' HUP INT TERM; read -r p w && head -c "$((p + w))" > "$t/frame" && head -c "$p" "$t/frame" > "$t/models.mjs" && tail -c "$w" "$t/frame" > "$t/walker.mjs" && rm "$t/frame" && printf '%s\\n' "$HOME" && node "$t/models.mjs" probe`;
   }
 });
 
 // src/table.ts
-import { dirname as dirname5 } from "node:path";
+import { dirname as dirname4 } from "node:path";
 import { styleText } from "node:util";
 function humanBytes(bytes) {
   const units = ["B", "kB", "MB", "GB", "TB"];
@@ -56581,41 +69339,73 @@ function humanBytes(bytes) {
   return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
 function location(model) {
-  const [first, ...rest2] = model.files.map(({ path: path10 }) => path10);
-  if (first === void 0) return none;
-  if (rest2.length === 0) return first;
-  let common2 = dirname5(first);
-  while (common2 !== dirname5(common2) && !rest2.every((path10) => path10.startsWith(`${common2}/`))) {
-    common2 = dirname5(common2);
+  const [first, ...rest2] = model.files;
+  if (rest2.length === 0) return first.path;
+  let common2 = dirname4(first.path);
+  while (common2 !== dirname4(common2) && !rest2.every(({ path: path10 }) => path10.startsWith(`${common2}/`))) {
+    common2 = dirname4(common2);
   }
   return common2;
 }
-function shortened(path10, home2) {
-  if (home2 === void 0 || home2 === "" || home2 === "/") return path10;
-  if (path10 === home2) return "~";
-  return path10.startsWith(`${home2}/`) ? `~${path10.slice(home2.length)}` : path10;
+function shortened(path10, home) {
+  if (home === void 0 || home === "" || home === "/") return path10;
+  if (path10 === home) return "~";
+  return path10.startsWith(`${home}/`) ? `~${path10.slice(home.length)}` : path10;
 }
-function served2(model) {
+function names(model) {
+  const [first, ...rest2] = model.names;
+  return rest2.length === 0 ? first.id : `${first.id} +${rest2.length}`;
+}
+function formats(model) {
+  return [...new Set(model.files.map(({ format: format2 }) => format2))].join("+");
+}
+function port(served3) {
+  return `:${new URL(served3.origin).port}`;
+}
+function servedBy(model) {
   if (model.servedBy.length === 0) return none;
-  return model.servedBy.map(({ origin, status: status2 }) => `:${new URL(origin).port} ${status2}`).join(", ");
+  return model.servedBy.map((served3) => `${port(served3)} ${served3.status}`).join(", ");
 }
-function columns(rows, right) {
-  const widths = rows[0]?.map(
-    (_, index) => Math.max(...rows.map((row) => row[index]?.length ?? 0))
+function columns(rows2, right) {
+  const widths = rows2[0]?.map(
+    (_, index2) => Math.max(...rows2.map((row) => row[index2]?.length ?? 0))
   );
-  return rows.map(
-    (row) => row.map((cell, index) => {
-      if (index === row.length - 1) return cell;
-      const width = widths?.[index] ?? 0;
-      return right.has(index) ? cell.padStart(width) : cell.padEnd(width);
+  return rows2.map(
+    (row) => row.map((cell, index2) => {
+      if (index2 === row.length - 1) return cell;
+      const width = widths?.[index2] ?? 0;
+      return right.has(index2) ? cell.padStart(width) : cell.padEnd(width);
     }).join("  ")
   );
 }
+function runsTarget(runs2, home) {
+  switch (runs2.kind) {
+    case "file":
+    case "folder": {
+      return shortened(runs2.path, home);
+    }
+    case "stored": {
+      return `${runs2.source} ${runs2.id}`;
+    }
+    case "unknown": {
+      return "a model it does not name";
+    }
+  }
+}
+function refusedLine({ noun, reason, count: count2 }) {
+  return count2 === 1 ? `1 ${noun} ${reason}, --json lists it` : `${count2} ${noun}s ${reason}, --json lists them`;
+}
 function problemLines(problems, homes) {
-  const unreadable = /* @__PURE__ */ new Map();
+  const refused = /* @__PURE__ */ new Map();
+  const count2 = (host, noun, reason) => {
+    const key = `${host}\0${noun}\0${reason}`;
+    const group = refused.get(key) ?? { host, noun, reason, count: 0 };
+    group.count += 1;
+    refused.set(key, group);
+  };
   const lines = [];
   for (const problem of problems) {
-    const home2 = homes.get(problem.host);
+    const home = homes.get(problem.host);
     switch (problem.kind) {
       case "host-unreachable": {
         lines.push([problem.host, `unreachable: ${problem.error}`]);
@@ -56624,52 +69414,80 @@ function problemLines(problems, homes) {
       case "folder-blocked": {
         lines.push([
           problem.host,
-          `folder blocked for ${problem.seconds} s: ${shortened(problem.path, home2)}`
+          `folder blocked for ${problem.seconds} s: ${shortened(problem.path, home)}`
         ]);
         break;
       }
-      case "entry-without-file": {
-        const { entry } = problem;
+      case "runs-unresolved": {
+        const { served: served3 } = problem;
         lines.push([
           problem.host,
-          `${entry.server} :${new URL(entry.origin).port} ${entry.name} (${entry.status}): no model file`
+          `${served3.source} ${port(served3)} ${served3.name} (${served3.status}): runs ${runsTarget(served3.runs, home)}, which no model has`
+        ]);
+        break;
+      }
+      case "server-unreachable": {
+        lines.push([
+          problem.host,
+          `${problem.discoverer} ${problem.origin}: no answer (${problem.code})`
+        ]);
+        break;
+      }
+      case "gguf-unparsed": {
+        lines.push([
+          problem.host,
+          `GGUF header unread: ${shortened(problem.path, home)}: ${problem.message}`
+        ]);
+        break;
+      }
+      case "spotlight-off": {
+        lines.push([
+          problem.host,
+          `Spotlight does not index ${problem.volume}`
         ]);
         break;
       }
       case "folder-unreadable": {
-        const key = `${problem.host}\0${problem.code}`;
-        const group = unreadable.get(key) ?? {
-          host: problem.host,
-          code: problem.code,
-          count: 0
-        };
-        group.count += 1;
-        unreadable.set(key, group);
+        count2(problem.host, "folder", `unreadable (${problem.code})`);
+        break;
+      }
+      case "file-unreadable": {
+        count2(problem.host, "file", `unreadable (${problem.code})`);
+        break;
+      }
+      case "folder-protected": {
+        count2(problem.host, "folder", `protected by macOS: ${problem.remedy}`);
         break;
       }
     }
   }
-  for (const { host, code, count: count2 } of unreadable.values()) {
-    lines.push([
-      host,
-      count2 === 1 ? `1 folder unreadable (${code}), --json lists it` : `${count2} folders unreadable (${code}), --json lists them`
-    ]);
+  for (const group of refused.values()) {
+    lines.push([group.host, refusedLine(group)]);
   }
   return lines;
 }
 function table(report, homes) {
-  const header = ["HOST", "OWNER", "MODEL", "FORMAT", "SIZE", "SERVED", "PATH"];
-  const rows = report.models.map((model) => [
-    model.host,
-    model.owner ?? none,
-    model.id,
-    model.format,
-    humanBytes(model.bytes),
-    served2(model),
-    shortened(location(model), homes.get(model.host))
+  const header = ["HOST", "NAMES", "FORMAT", "SIZE", "SERVED", "PATH"];
+  const rows2 = report.hosts.flatMap(({ host }) => [
+    ...report.models.filter((model) => model.host === host).map((model) => [
+      host,
+      names(model),
+      formats(model),
+      humanBytes(model.bytes),
+      servedBy(model),
+      shortened(location(model), homes.get(host))
+    ]),
+    ...report.unattached.filter((served3) => served3.host === host).map((served3) => [
+      host,
+      served3.name,
+      none,
+      none,
+      `${port(served3)} ${served3.status}`,
+      none
+    ])
   ]);
-  const [head = "", ...body] = columns([header, ...rows], /* @__PURE__ */ new Set([4]));
-  const out = [styleText("bold", head), ...body];
+  const [head2 = "", ...body] = columns([header, ...rows2], /* @__PURE__ */ new Set([3]));
+  const out = [styleText("bold", head2), ...body];
   const problems = problemLines(report.problems, homes);
   if (problems.length > 0) {
     out.push(
@@ -56695,7 +69513,12 @@ __export(caller_exports, {
   caller: () => caller
 });
 function fleetOf(results) {
-  const report = { hosts: [], models: [], problems: [] };
+  const report = {
+    hosts: [],
+    models: [],
+    unattached: [],
+    problems: []
+  };
   for (const result of results) {
     if (result.kind === "unreachable") {
       report.problems.push({
@@ -56706,9 +69529,12 @@ function fleetOf(results) {
       continue;
     }
     const { host } = result;
-    const { platform: platform2, walk: walk2, models, problems } = result.report;
-    report.hosts.push({ host, platform: platform2, walk: walk2 });
+    const { platform: platform2, models, unattached, problems } = result.report;
+    report.hosts.push({ host, platform: platform2 });
     report.models.push(...models.map((model) => ({ ...model, host })));
+    report.unattached.push(
+      ...unattached.map((served3) => ({ ...served3, host }))
+    );
     report.problems.push(...problems.map((problem) => ({ ...problem, host })));
   }
   const order = results.map(({ host }) => host);
@@ -56746,7 +69572,7 @@ async function caller(names2, json2) {
     process.stdout.write(table(report, homes));
   }
   const partial2 = report.problems.some(
-    ({ kind: kind2 }) => kind2 === "host-unreachable" || kind2 === "folder-blocked"
+    ({ kind }) => kind === "host-unreachable" || kind === "folder-blocked"
   );
   return partial2 ? 2 : 0;
 }
@@ -56765,9 +69591,8 @@ import { parseArgs as parseArgs2 } from "node:util";
 var usage2 = `usage: models [HOST...] [--json]
   [HOST...]         the models of this machine and of each Host of ~/.ssh/config, or of each HOST (this machine's
                     name or a Host alias): a table, or with --json one JSON report
-  probe [ROOT...]   find every model file under each ROOT (default: the folders people and their programs use) and
-                    print one JSON report
-  walk [ROOT...]    the walker that probe runs in a child process: JSON lines`;
+  probe [ROOT...]   find the models of this machine: its stores, its model servers and every model file under each
+                    ROOT (default: the folders people and their programs use); print one JSON report`;
 function parsed() {
   try {
     return parseArgs2({
@@ -56786,7 +69611,7 @@ ${usage2}
   }
 }
 var { values, positionals: positionals2 } = parsed();
-if (positionals2[0] === "probe" || positionals2[0] === "walk") {
+if (positionals2[0] === "probe") {
   await init_host().then(() => host_exports);
 } else {
   const { caller: caller2 } = await Promise.resolve().then(() => (init_caller(), caller_exports));

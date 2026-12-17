@@ -6,9 +6,9 @@
   "dependencies": {
     "@zukhruf/async": "^0.8.607",
     "@zukhruf/fs": "^0.8.607",
+    "@zukhruf/model-discovery": "^0.8.609",
     "@zukhruf/process": "^0.8.607",
-    "@zukhruf/ssh": "^0.8.607",
-    "zod": "^4.6.7"
+    "@zukhruf/ssh": "^0.8.607"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

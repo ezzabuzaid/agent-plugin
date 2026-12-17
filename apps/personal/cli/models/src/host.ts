@@ -1,22 +1,32 @@
 /**
- * The probe's own entry: `probe [ROOT...]` and `walk [ROOT...]`. build.ts bundles this file (dist/probe.mjs) and the caller runs that bundle on
- * every host, this machine included, so it imports nothing the caller needs (ssh, esbuild).
+ * The probe's own entry: `probe [ROOT...]`. build.ts bundles this file (dist/probe.mjs, with the package's walker
+ * beside it as dist/walker.mjs) and the caller runs that bundle on every host, this machine included, so it imports
+ * nothing the caller needs (ssh, esbuild).
  */
 import { fstatSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir, hostname } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { untilAborted } from '@zukhruf/async';
+import {
+  AppFolders,
+  DiskWalk,
+  HuggingFaceCache,
+  LlamaCppRouter,
+  LmStudio,
+  ModelInventory,
+  Ollama,
+  Omlx,
+  type Platform,
+  ProcessListeners,
+  defaultRoots,
+} from '@zukhruf/model-discovery';
 
-import { probe } from './probe.ts';
-import type { Platform } from './report.ts';
-import { defaultRoots } from './roots.ts';
-import { walk } from './walk.ts';
+import type { HostReport } from './report.ts';
 
-const usage = `usage: models <command>
-  probe [ROOT...]   find every model file under each ROOT (default: the folders people and their programs use) and
-                    print one JSON report; with stdin a pipe, it stops when the pipe closes
-  walk [ROOT...]    the walker that probe runs in a child process: JSON lines`;
+const usage = `usage: models probe [ROOT...]
+  find the models of this machine: its stores, its model servers and every model file under each ROOT (default: the
+  folders people and their programs use); print one JSON report; with stdin a pipe, it stops when the pipe closes`;
 
 const { positionals } = parseArgs({ allowPositionals: true, strict: true });
 const [command, ...rest] = positionals;
@@ -61,20 +71,57 @@ function stdinLifeline(): Lifeline {
   };
 }
 
+/**
+ * This machine's inventory: its Hugging Face cache, Ollama and LM Studio in their default folders under the home
+ * folder, the model servers that listen here, the folders where apps keep models, and a walk of `roots`.
+ */
+async function inventory(platform: Platform, signal: AbortSignal) {
+  const home = homedir();
+  const clock = globalThis;
+  const env = process.env;
+  const listening = {
+    kind: 'listening',
+    listeners: new ProcessListeners({ platform, clock, env }),
+  } as const;
+  return await new ModelInventory([
+    new HuggingFaceCache({ cacheDir: join(home, '.cache/huggingface/hub') }),
+    new Ollama({
+      modelsDir: join(home, '.ollama/models'),
+      endpoint: listening,
+      clock,
+    }),
+    new LmStudio({
+      modelsDir: join(home, '.lmstudio/models'),
+      endpoint: listening,
+      clock,
+    }),
+    new LlamaCppRouter({ endpoint: listening, clock }),
+    new Omlx({ endpoint: listening, clock }),
+    new AppFolders({
+      home,
+      applications:
+        platform === 'darwin'
+          ? ['/Applications', join(home, 'Applications')]
+          : [],
+    }),
+    new DiskWalk({
+      roots: roots.length > 0 ? roots : await defaultRoots(platform),
+      clock,
+      env,
+    }),
+  ]).list(signal);
+}
+
 switch (command) {
   case 'probe': {
     const platform = platformOf(process.platform);
     using lifeline = stdinLifeline();
     try {
-      const report = await untilAborted(
-        probe(
-          import.meta.filename,
-          roots.length > 0 ? roots : await defaultRoots(platform),
-          platform,
-          lifeline.signal,
-        ),
-        lifeline.signal,
-      );
+      const report: HostReport = {
+        host: hostname(),
+        platform,
+        ...(await inventory(platform, lifeline.signal)),
+      };
       process.stdout.write(`${JSON.stringify(report, undefined, 2)}\n`);
     } catch (error) {
       if (!lifeline.signal.aborted || error !== lifeline.signal.reason) {
@@ -84,12 +131,6 @@ switch (command) {
       process.stderr.write(`models: ${callerGone}\n`);
       process.exit(1);
     }
-    break;
-  }
-  case 'walk': {
-    await walk(roots, (event) => {
-      process.stdout.write(`${JSON.stringify(event)}\n`);
-    });
     break;
   }
   default: {

@@ -28,7 +28,16 @@ test('a bare `models` on PATH runs the models bundle', async () => {
     env: { PATH: await linked(root.path, 'models') },
   });
 
-  assert.deepEqual(JSON.parse(stdout).walk.roots, [empty]);
+  // The inventory also reads the stores under this user's home, so only its shape is the bundle's.
+  const report: unknown = JSON.parse(stdout);
+  assert.ok(
+    typeof report === 'object' &&
+      report !== null &&
+      'models' in report &&
+      Array.isArray(report.models) &&
+      'problems' in report &&
+      Array.isArray(report.problems),
+  );
 });
 
 test('a bare `explore-agents-md` on PATH runs the explore-agents-md bundle', async () => {
