@@ -1925,6 +1925,8 @@ function holdsNoWrite(scope, text, depth = 0) {
     return true;
   if (!/^[A-Za-z_]\w*$/.test(value) || depth === NAME_DEPTH)
     return false;
+  if (scope.variables.surelyUnset(value))
+    return true;
   const named2 = scope.variables.value(value) ?? null;
   return named2 !== null && holdsNoWrite(scope, named2, depth + 1);
 }
@@ -4679,7 +4681,6 @@ function* walkScript(file, text, scope, { parser, files, npm, interactive, depth
     repeated,
     script,
     timed: /* @__PURE__ */ new Set(),
-    tested: /* @__PURE__ */ new Set(),
     piped: /* @__PURE__ */ new Map(),
     path: [],
     substitution: null,
@@ -5110,8 +5111,6 @@ function* tested(walker, stmt, scope, filtered) {
   }
   const cwd = scope.cwd;
   const folderVariables = ["PWD", "OLDPWD"].map((name) => [name, scope.variables.get(name)]);
-  if (stmt !== null)
-    walker.tested.add(stmt);
   const jumped = yield* statementEnds(walker, stmt, scope, filtered);
   const knownFailed = take(jumped, "failed");
   const knownPassed = take(jumped, "passed");
@@ -5891,7 +5890,6 @@ function* functionBody(walker, stmt, declaration, assigns, scope, filtered, call
     repeated: walker.repeated,
     script: declaration.script,
     timed: /* @__PURE__ */ new Set(),
-    tested: /* @__PURE__ */ new Set(),
     piped: new Map(stdin.kind === "none" ? [] : [[declaration.body, stdin.kind === "text" ? stdin.text : null]]),
     path: [...declaration.path],
     substitution: walker.substitution,
@@ -5989,7 +5987,7 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
   const folder = name === "chdir" && scope.options.variant === "zsh" ? cd : FOLDER_BUILTINS.get(name);
   if (folder !== void 0) {
     yield* runs(walker, stmt, words.slice(found.at), command3, scope, filtered);
-    return next(changeFolder(walker, stmt, builtin, folder, command3, scope));
+    return changeFolder(builtin, folder, command3, scope);
   }
   if (name === "unset")
     unset(builtin, scope);
@@ -7118,7 +7116,7 @@ var FOLDER_BUILTINS = /* @__PURE__ */ new Map([
   ["pushd", pushd],
   ["popd", popd]
 ]);
-function changeFolder(walker, stmt, builtin, change, command3, scope) {
+function changeFolder(builtin, change, command3, scope) {
   const variables = scope.variables.clone();
   for (const { name, value } of command3.assignments)
     variables.put(name, {
@@ -7131,7 +7129,7 @@ function changeFolder(walker, stmt, builtin, change, command3, scope) {
     });
   const changed = change({ cwd: scope.cwd, variables, options: scope.options }, builtin.slice(1).map(({ value }) => value));
   if (changed.kind === "stays")
-    return scope;
+    return next(scope);
   const moved2 = clone(scope);
   for (const [name, text] of [
     ["OLDPWD", changed.oldpwd],
@@ -7149,7 +7147,10 @@ function changeFolder(walker, stmt, builtin, change, command3, scope) {
     if (name === "PWD" || name === "OLDPWD")
       setVariable(moved2, name, null);
   moved2.cwd = changed.folder;
-  return walker.tested.has(stmt) ? moved2 : join(scope, moved2);
+  return /* @__PURE__ */ new Map([
+    ["failed", scope],
+    ["passed", moved2]
+  ]);
 }
 function* literalOutput(walker, stmt, scope) {
   if (stmt?.cmd?.type !== "CallExpr" || stmt.cmd.args.length === 0)

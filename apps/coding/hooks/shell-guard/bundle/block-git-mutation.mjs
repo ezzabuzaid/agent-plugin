@@ -37,7 +37,7 @@ var [
   },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-XP2BCWLJ.mjs"),
+  import("./chunks/shell-walk-A5KR3RZL.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -1147,7 +1147,7 @@ if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-UKFTUBYK.mjs");
+  const { shellTrap } = await import("./chunks/shell-traps-THKRZVTG.mjs");
   const trap = await shellTrap({
     command,
     tool: toolName,
