@@ -322,7 +322,7 @@ function runsHeadless(input) {
   const entrypoint = input["claude_code_entrypoint"];
   return typeof entrypoint === "string" && entrypoint.startsWith("sdk-");
 }
-var SWEEP_CALL = "call the housekeeping skill";
+var SWEEP_CALL = "call the personal:housekeeping skill";
 var NOT_FROM_MEMORY = "(a sweep from memory does not count)";
 var stopRules = [
   {

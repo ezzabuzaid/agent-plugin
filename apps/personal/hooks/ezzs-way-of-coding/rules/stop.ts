@@ -532,7 +532,7 @@ function runsHeadless(input: ClaudeHookInput): boolean {
   return typeof entrypoint === 'string' && entrypoint.startsWith('sdk-');
 }
 
-const SWEEP_CALL = 'call the housekeeping skill';
+const SWEEP_CALL = 'call the personal:housekeeping skill';
 const NOT_FROM_MEMORY = '(a sweep from memory does not count)';
 
 export const stopRules: ReminderRule[] = [

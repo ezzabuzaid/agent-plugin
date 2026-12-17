@@ -2141,7 +2141,7 @@ const request = userSays('Fix the reaper.');
 const reply = said('Fixed.');
 const commit = bash('git commit --only -m "fix: the reaper" src/reaper.ts');
 const BEFORE_DONE =
-  '[stop-feedback:housekeeping-due]\nBefore this turn ends, call the housekeeping skill in before-done mode (a sweep from memory does not count).';
+  '[stop-feedback:housekeeping-due]\nBefore this turn ends, call the personal:housekeeping skill in before-done mode (a sweep from memory does not count).';
 
 // housekeeping-due fires on a real change since the last sweep: a commit or a
 // push, or a close claim in the final message. Edits, reads and a change of the
@@ -2471,7 +2471,7 @@ test('stop asks for an idle housekeeping round while any background work still r
         ]);
         assert.ok(
           context.includes(
-            `[stop-feedback:housekeeping-due]\nBackground work is still running: ${named}. Before this turn ends, call the housekeeping skill in idle mode (a sweep from memory does not count)`,
+            `[stop-feedback:housekeeping-due]\nBackground work is still running: ${named}. Before this turn ends, call the personal:housekeeping skill in idle mode (a sweep from memory does not count)`,
           ),
           context,
         );
