@@ -3080,7 +3080,9 @@ var BASH_VALUE_OPTIONS = /* @__PURE__ */ new Set([
   "--rcfile",
   "--init-file"
 ]);
-function shellFlags(variant, words) {
+var SCRIPT_FILE = /^[^-+$`"'\\*?[{]/;
+function shellFlags(variant, tokens) {
+  const words = tokens.map(({ value }) => value);
   const changes = [];
   let runsString = false;
   let readsStdin = false;
@@ -3123,7 +3125,7 @@ function shellFlags(variant, words) {
   for (; i < words.length; i += 1) {
     const word = words[i];
     if (word === null || word === void 0) {
-      if (runsString || word === void 0) {
+      if (runsString || word === void 0 || SCRIPT_FILE.test(tokens[i].written)) {
         operand = i;
         break;
       }
@@ -5538,23 +5540,7 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
       value: assignedWord(walker.source, assign, scope)
     }
   ]);
-  const environment = processEnvironment(exportedEnvironment(scope), assigns.map((assign) => {
-    const name = assign.name?.value ?? null;
-    if (assign.append || assign.index !== null || assign.array !== null)
-      return { name, value: null };
-    return {
-      name,
-      value: assign.value ? wordValue(walker.source, assign.value, scope, "assignment") : ""
-    };
-  }), (variables) => passMaintained(variables, scope.options.variant, found.wrappers[0]?.name === "exec"), found.wrappers.flatMap(({ edits }) => edits.map((edit) => {
-    if (edit.kind !== "set")
-      return edit;
-    const { node, value } = words[edit.at];
-    return {
-      kind: "set",
-      setting: operandSetting(value, scriptText(walker.source, node))
-    };
-  })));
+  const environment = commandEnvironment(walker, words, found, assigns, scope);
   const shared = {
     script: walker.script,
     stmt,
@@ -5579,12 +5565,31 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     kind: "program",
     program: program2,
     name: baseName(program2.value),
-    mayBeShadowed: mayBeShadowed || walker.unseenLayer
+    mayBeShadowed: mayBeShadowed || walker.unseenLayer || walker.remote !== null && found.runners.length > 0
   } : {
     ...shared,
     kind: "unknown-program",
     program: { kind: "unknown", text: program2.text, node: program2.node }
   };
+}
+function commandEnvironment(walker, words, found, assigns, scope) {
+  return processEnvironment(exportedEnvironment(scope), assigns.map((assign) => {
+    const name = assign.name?.value ?? null;
+    if (assign.append || assign.index !== null || assign.array !== null)
+      return { name, value: null };
+    return {
+      name,
+      value: assign.value ? wordValue(walker.source, assign.value, scope, "assignment") : ""
+    };
+  }), (variables) => passMaintained(variables, scope.options.variant, found.wrappers[0]?.name === "exec"), found.wrappers.flatMap(({ edits }) => edits.map((edit) => {
+    if (edit.kind !== "set")
+      return edit;
+    const { node, value } = words[edit.at];
+    return {
+      kind: "set",
+      setting: operandSetting(value, scriptText(walker.source, node))
+    };
+  })));
 }
 var quote = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
 function joinedScript(walker, words, known) {
@@ -5687,12 +5692,13 @@ function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayB
   yield command3;
   if (command3.kind === "unknown-program")
     return found.wrappers.every(({ name }) => SHELL_PRECOMMANDS.has(name)) ? unreadEnds(walker, scope, walker.reach) : next(scope);
-  const runs2 = configuredRuns(found, command3);
+  const environment = configEnvironment(walker, command3, words, found, assigns, scope);
+  const runs2 = configuredRuns(found, command3, environment);
   if (runs2 !== null) {
-    yield* npmShimmed(found, command3, runner(walker, stmt, runs2, command3, scope, filtered));
+    yield* npmShimmed(found, environment, runner(walker, stmt, runs2, command3, scope, filtered));
     return next(scope);
   }
-  return yield* npmShimmed(found, command3, builtinCall(walker, stmt, words, found, command3, assigns, scope, filtered));
+  return yield* npmShimmed(found, environment, builtinCall(walker, stmt, words, found, command3, assigns, scope, filtered));
 }
 var FUNCTION_PRECOMMANDS = /* @__PURE__ */ new Set([
   "noglob",
@@ -6231,25 +6237,29 @@ function jumps(walker, words) {
   }
 }
 var isIntmax = (text) => DECIMAL.test(text) && BigInt.asIntN(64, BigInt(text)) === BigInt(text);
-function configMaySet(by, name) {
-  if (by.place.kind === "remote")
-    return true;
-  const { variables, rest } = by.place.environment;
+function configEnvironment(walker, command3, words, found, assigns, scope) {
+  if (command3.place.kind === "local")
+    return command3.place.environment;
+  const { variables } = commandEnvironment(walker, words, found, assigns, scope);
+  return { variables, rest: "unset" };
+}
+function configMaySet(environment, name) {
+  const { variables, rest } = environment;
   if (rest !== "unset")
     return true;
   return [...variables].some(([variable, value]) => name.test(variable) && value.kind !== "unset" && !(value.kind === "set" && value.value === ""));
 }
-var npmConfigMaySet = (by, key) => configMaySet(by, new RegExp(`^npm_config_${key.replaceAll("-", "[-_]")}$`, "i"));
+var npmConfigMaySet = (environment, key) => configMaySet(environment, new RegExp(`^npm_config_${key.replaceAll("-", "[-_]")}$`, "i"));
 var PNPM_NODE_OPTIONS = /^(?:pnpm_config_node_options|PNPM_CONFIG_NODE_OPTIONS)$/;
-function configuredRuns(found, by) {
+function configuredRuns(found, by, environment) {
   if (found.runs?.kind === "unknown-option")
     return found.runs;
-  const npm = found.runners.includes("npm") && (PROGRAM_KEYS.some((key) => npmConfigMaySet(by, key)) || found.runs?.kind === "stdin" && npmConfigMaySet(by, "call") || by.name === "node-gyp" && npmConfigMaySet(by, "node-gyp"));
-  const pnpm = found.runners.includes("pnpm exec") && configMaySet(by, PNPM_NODE_OPTIONS);
+  const npm = found.runners.includes("npm") && (PROGRAM_KEYS.some((key) => npmConfigMaySet(environment, key)) || found.runs?.kind === "stdin" && npmConfigMaySet(environment, "call") || by.name === "node-gyp" && npmConfigMaySet(environment, "node-gyp"));
+  const pnpm = found.runners.includes("pnpm exec") && configMaySet(environment, PNPM_NODE_OPTIONS);
   return npm || pnpm ? { kind: "npm-environment" } : found.runs;
 }
-function* npmShimmed(found, by, steps) {
-  if (!found.runners.includes("npm") || !npmConfigMaySet(by, "node-gyp"))
+function* npmShimmed(found, environment, steps) {
+  if (!found.runners.includes("npm") || !npmConfigMaySet(environment, "node-gyp"))
     return yield* steps;
   let step = steps.next();
   while (step.done !== true) {
@@ -6730,6 +6740,8 @@ var first = (...paths) => ({
 });
 var homeFile = (...names) => (at) => {
   const home2 = variableText(at, "HOME");
+  if (home2 === void 0)
+    return PASSWD_HOME;
   return first(...names.map((name) => typeof home2 === "string" ? fromFolder(at.cwd, `${home2}/${name}`) : null));
 };
 function tildeHome(scope, text) {
@@ -6753,14 +6765,21 @@ var variableFile = (name, tilde) => (at) => {
     expanded = null;
   return first(expanded === null ? null : fromFolder(at.cwd, expanded));
 };
-var zdotFile = (at) => {
+var zdotFile = (passwd) => (at) => {
   const rcs = at.options.variant === "zsh" ? at.options.rcs : null;
   if (rcs === false)
     return first();
   const zdotdir = variableText(at, "ZDOTDIR");
   const folder = zdotdir === void 0 ? variableText(at, "HOME") : zdotdir;
+  if (zdotdir === void 0 && passwd && rcs !== null && folder === null)
+    return PASSWD_HOME;
   return first(rcs === null || typeof folder !== "string" ? null : fromFolder(at.cwd, `${folder}/.zshenv`));
 };
+var PASSWD_HOME = { kind: "not-followed" };
+function givesNoHome({ variables, rest }) {
+  const home2 = variables.get("HOME");
+  return home2 === void 0 ? rest === "unset" : home2.kind === "unset";
+}
 var namedUnknown = (file) => (at) => {
   const tries = file(at);
   return tries.kind === "first" && tries.paths.length === 0 ? tries : first(null);
@@ -6833,8 +6852,9 @@ function* startupFiles(walker, startup, scope, start, filtered, by) {
   return at;
 }
 function* startupTries(walker, tries, at, startup, start, filtered) {
+  const layer = () => ({ scope: unreadFrom(/* @__PURE__ */ new Map(), at), hidden: true });
   if (tries.kind === "not-followed")
-    return { scope: unreadFrom(/* @__PURE__ */ new Map(), at), hidden: true };
+    return layer();
   const none = { scope: at, hidden: false };
   if (tries.paths.length === 0)
     return none;
@@ -6865,7 +6885,7 @@ function* startupTries(walker, tries, at, startup, start, filtered) {
     return none;
   if (tries.kind === "build" && there.length === 1)
     return yield* walked(file.path, file.text);
-  return null;
+  return layer();
 }
 function* unseen(steps) {
   let hidden2 = false;
@@ -7033,11 +7053,8 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       yield { kind: "unwalked", reason: "unknown-text", by };
       return;
     }
-    if (inside.length === 0) {
-      if (start.kind === "image")
-        yield { kind: "unwalked", reason: "unknown-text", by };
+    if (inside.length === 0)
       return;
-    }
     const found = yield* program(walker, inside, scope);
     const command3 = found.words.slice(found.at);
     const variant = SHELL_LANGUAGES.get(baseName(command3[0]?.written ?? ""));
@@ -7092,8 +7109,9 @@ function* startedFrom(walker, stmt, found, child, filtered) {
   yield command3;
   if (command3.kind === "unknown-program")
     return;
-  const configured = configuredRuns(found, command3);
-  yield* npmShimmed(found, command3, configured === null ? runs(walker, stmt, words.slice(found.at), command3, child, filtered) : runner(walker, stmt, configured, command3, child, filtered));
+  const environment = configEnvironment(walker, command3, words, found, [], child);
+  const configured = configuredRuns(found, command3, environment);
+  yield* npmShimmed(found, environment, configured === null ? runs(walker, stmt, words.slice(found.at), command3, child, filtered) : runner(walker, stmt, configured, command3, child, filtered));
 }
 var FOLDER_BUILTINS = /* @__PURE__ */ new Map([
   ["cd", cd],
@@ -7161,7 +7179,7 @@ function stdinScript(walker, stmt, known) {
   return fedText(walker.piped.get(stmt) ?? null);
 }
 function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, shell2 = "named") {
-  const flags = argv0(shellFlags(variant, values2(words)), by);
+  const flags = argv0(shellFlags(variant, words), by);
   const { runsString, readsStdin } = flags;
   if (flags.unknown)
     yield { kind: "unwalked", reason: "unknown-option", by };
@@ -7256,7 +7274,7 @@ function readsAtStart(start, flags, shell2) {
       if (flags.emulation === "sh" || flags.emulation === "ksh")
         return login || interactive ? files(notFollowed) : NO_FILES;
       const zshenv = fixedFile({ kind: "build", paths: ZSHENV_PATHS });
-      return files(zshenv, ...unprivileged(zdotFile), ...login || interactive ? [notFollowed] : []);
+      return files(zshenv, ...unprivileged(zdotFile(givesNoHome(start.environment))), ...login || interactive ? [notFollowed] : []);
     }
     case "posix":
       return files(...profiles(starts2.noprofile, ".profile"), ...interactive ? unprivileged(variableFile("ENV", "unknown")) : []);

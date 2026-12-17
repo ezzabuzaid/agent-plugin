@@ -39383,6 +39383,9 @@ function fingerprintIn(entry) {
 function expiryIn(entry) {
   return typeof entry === "string" ? null : entry[1];
 }
+function sameEntry(a, b) {
+  return fingerprintIn(a) === fingerprintIn(b) && expiryIn(a) === expiryIn(b);
+}
 function keyOf(values) {
   return JSON.stringify(values.map((value3) => {
     if (value3 instanceof Uint8Array)
@@ -39442,9 +39445,11 @@ var SnapshotDifferential = class {
       const key = this.#claim(index, record3);
       const fingerprint = this.#fingerprintOf(record3, key);
       const before = index.saved(key);
-      if (rereads?.(record3) ?? true)
-        index.put(key, this.#entry(record3, fingerprint));
-      else
+      if (rereads?.(record3) ?? true) {
+        const entry = this.#entry(record3, fingerprint);
+        if (before === void 0 || !sameEntry(before, entry))
+          index.put(key, entry);
+      } else
         index.drop(key);
       if (before === void 0)
         yield { type: "insert", record: record3 };
