@@ -358,9 +358,28 @@ export async function gradeRun(options: {
   if (failure !== undefined)
     return { ok: false as const, reason: `the grader failed: ${failure}` };
   const text = run.result.result ?? '';
-  const graded: Pick<Grading, 'assertion_results'> = JSON.parse(
-    text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
-  );
+  let graded: Pick<Grading, 'assertion_results'>;
+  try {
+    graded = JSON.parse(
+      text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
+    );
+  } catch (error) {
+    // A grader that stops mid-reply (gate-3, 2026-12-17) fails its own job;
+    // the other jobs go on, and the next start grades this one again.
+    if (!(error instanceof SyntaxError)) throw error;
+    await writeFile(join(grader, 'reply.txt'), text);
+    return {
+      ok: false as const,
+      reason: `the grader's reply is not JSON (${error.message}); it is kept in ${join(grader, 'reply.txt')}`,
+    };
+  }
+  if (!Array.isArray(graded.assertion_results)) {
+    await writeFile(join(grader, 'reply.txt'), text);
+    return {
+      ok: false as const,
+      reason: `the grader's reply has no assertion_results list; it is kept in ${join(grader, 'reply.txt')}`,
+    };
+  }
   const passed = graded.assertion_results.filter((r) => r.passed).length;
   const total = graded.assertion_results.length;
   const grading: Grading = {
