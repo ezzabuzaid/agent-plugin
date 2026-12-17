@@ -9,7 +9,7 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["build.ts", "scripts/**/*.ts", "assets/**/*.ts"],
+  "include": ["build.ts", "scripts/**/*.ts", "assets/**/*.ts", "evals/**/*.ts"],
   "exclude": ["scripts/**/*.test.ts", "scripts/testing/**"],
   "references": [
     {

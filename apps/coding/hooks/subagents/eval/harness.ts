@@ -187,11 +187,18 @@ async function poolToken(alias: string): Promise<string> {
 // command as its arguments, whose stdout must be claude's alone; `env` for its
 // parameters; `owned` for private volumes removed with the VM (`/work:kind=disk,size=8G`);
 // and `memory` past the 3G default.
+// A run that must not see host paths (the optimize skill's evals) passes `mounts`,
+// folders at a guest path of their own (a skill at /root/.claude/skills/<name>, a
+// case's data at /data, the plan folder out), `workdir` for a guest start folder
+// other than `writable`, and `secrets` for keyed APIs past Anthropic's: each host is
+// allowed and msb swaps the key into requests to that host only.
 // A run with `endpoint` talks to a local Anthropic-compatible model server on the
 // host instead: no account, token, TLS interception or Anthropic host; the network
 // allows the server's port on the VM gateway and DNS only, and every model alias
 // (the agent files say `model: opus`) resolves to `endpoint.model`.
 export type Endpoint = { baseUrl: string; model: string };
+export type Mount = { host: string; guest: string; readOnly: boolean };
+export type Secret = { name: string; host: string; value: string };
 export async function sandboxed(
   options: {
     readOnly: string[];
@@ -203,27 +210,46 @@ export async function sandboxed(
     env?: Record<string, string>;
     owned?: string[];
     memory?: string;
+    mounts?: Mount[];
+    workdir?: string;
   } & (
-    | { account: string; hosts: string[]; endpoint?: never }
-    | { endpoint: Endpoint; account?: never; hosts?: never }
+    | {
+        account: string;
+        hosts: string[];
+        secrets?: Secret[];
+        endpoint?: never;
+      }
+    | {
+        endpoint: Endpoint;
+        account?: never;
+        hosts?: never;
+        secrets?: never;
+      }
   ),
 ): Promise<RunResult> {
   await mkdir(options.projects, { recursive: true });
+  const secrets = options.secrets ?? [];
   const signIn = options.endpoint
     ? local(options.endpoint)
     : {
         guest: {},
         network: [
-          ...['api.anthropic.com', ...options.hosts].flatMap((host) => [
-            '--net-rule',
-            `allow@${host}:tcp:443`,
-          ]),
+          ...[
+            'api.anthropic.com',
+            ...options.hosts,
+            ...secrets.map((secret) => secret.host),
+          ].flatMap((host) => ['--net-rule', `allow@${host}:tcp:443`]),
           '--tls-intercept',
-          '--secret',
-          'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+          ...[
+            'CLAUDE_CODE_OAUTH_TOKEN@api.anthropic.com',
+            ...secrets.map((secret) => `${secret.name}@${secret.host}`),
+          ].flatMap((secret) => ['--secret', secret]),
         ],
         host: {
           ...process.env,
+          ...Object.fromEntries(
+            secrets.map((secret) => [secret.name, secret.value]),
+          ),
           CLAUDE_CODE_OAUTH_TOKEN: await poolToken(options.account),
         },
       };
@@ -245,8 +271,12 @@ export async function sandboxed(
       `${options.writable}:${options.writable}`,
       '-v',
       `${options.projects}:/root/.claude/projects`,
+      ...(options.mounts ?? []).flatMap((mount) => [
+        '-v',
+        `${mount.host}:${mount.guest}${mount.readOnly ? ':ro' : ''}`,
+      ]),
       '-w',
-      options.writable,
+      options.workdir ?? options.writable,
       '--net-default',
       'deny',
       ...signIn.network,

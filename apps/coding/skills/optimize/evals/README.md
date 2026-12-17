@@ -1,0 +1,70 @@
+# Evals of the optimize skill
+
+These evals measure what the skill adds. Each case runs in a fresh microVM, once for each arm, and a grader marks each assertion of the case as PASS or FAIL with a quote as evidence. The method follows agentskills.io "Evaluating skill output quality". Claude does not load these files when the skill runs: `SKILL.md` does not link them.
+
+## What a run is
+
+- **A clean room.** A microVM (microsandbox) from the image `claude-clean:2.1.333-git`: Node 26 and Claude Code 2.1.333, with an empty home. No memory, user settings, skills or hooks reach the agent. `sandboxed()` of `apps/coding/hooks/subagents/eval/harness.ts` starts the VM.
+- **The repo, read-only.** The case's `repo` is a fixture folder or a checkout, mounted at `/work/<repo name>`. The agent starts there. The case's data files (`mounts`) are mounted at their guest paths under `/data`.
+- **Network to two hosts only:** `api.anthropic.com` and `api.openai.com`. Claude signs in with the token of a claude-pool account (`--account`, default `pclaude`). OpenAI calls use the key in `--openai-env` (default datahub's `apps/backend/.env`). msb `--secret` gives the guest placeholders and swaps the real values into requests to their own host only.
+- **The same pins in every arm:** `--model claude-opus-5-5 --effort high --permission-mode plan`. The agent plans and answers; it changes nothing. Its plan file is kept in `outputs/plans/`. The flags `--model`, `--effort` and `--permission-mode` change the pins, for example a cheap model for a mechanics proof. Compare only runs with the same pins.
+- **The grader:** Claude Sonnet 5 (`--grader-model`, `--grader-effort`) in its own clean VM, with the answer, the plan and the assertions. It is not told the arm, but a skill arm's answer can name the skill's terms.
+
+## Arms
+
+An arm is the skill folder that the guest gets, mounted read-only at `/root/.claude/skills/<name>`, with the prompt sent as `/<name> <prompt>`. The name comes from the folder's `SKILL.md`.
+
+| `--arm`             | the guest gets                                                                                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `optimize`          | this repo's live `apps/coding/skills/optimize`                                                                                                        |
+| `baseline:<folder>` | a snapshot folder, such as `~/.claude/skill-workspaces/optimize/baselines/tuning-search` (skill name `tuning-search`) or `baselines/optimize-0bb52c9` |
+| `none`              | no skill: the prompt as is                                                                                                                            |
+
+## Fixtures stay outside git
+
+agent-plugin is a public repo. A fixture holds client code, real queries, judgments and runs, so it lives in `~/.claude/skill-workspaces/optimize/fixtures/` (`--fixtures` sets another folder). `da-search` is a search eval of datahub as it stood before its E4 step: 35 queries, 1,315 judgments, the runs of 7 chunk sizes and the search code, with no method (no eval README, scripts, dev/test split or pool file). Its `data/` links point to `/data`, where the case mounts the data files. `freeze-staff.mjs` in the same folder writes the staff data file from datahub's database. Never copy a fixture or its data into this folder.
+
+## Before the first run
+
+1. Install msb (microsandbox) and Docker. Build and load the image: `evals/build-image.sh`.
+2. Check the claude-pool account's limits, from the repo root: `node tools/claude-pool/cli.ts status`.
+3. The datahub checkout is at `~/Desktop/mo/datahub` with `apps/backend/.env` and the data files that the cases mount.
+4. Freeze the staff data: `node ~/.claude/skill-workspaces/optimize/fixtures/freeze-staff.mjs`.
+
+## Run
+
+```sh
+node evals/run.ts --iteration <n> --arm optimize --arm none --repeats 3 --parallel 3 <case-id>...
+node evals/report.ts --iteration <n>
+node evals/grade.ts --iteration <n> --arm optimize --run 2 <case-id>...
+```
+
+Run from the skill folder. Output goes to `~/.claude/skill-workspaces/optimize/iteration-<n>/run-<r>/eval-<case name>/<arm>/`, never into the repo. `run.ts` skips a job whose `grading.json` exists, so a stopped iteration resumes, and prints the report at the end. `report.ts` writes `benchmark.json` and lists each failure of a skill arm. `grade.ts` grades the same runs again and keeps the earlier grade as `grading.v<n>.json`. Each VM takes 3 GB. A run cost about $0.60 with the skill and $0.45 without (Opus 5.5, 2026-12-01), plus about $0.05 to grade.
+
+## The cases
+
+| ids  | repo                | what they test                                                                                            |
+| ---- | ------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1–4  | fixture `da-search` | The four prompts tuning-search was written from: staff hybrid, reranker, the edge at 256, 256 against 512 |
+| 5–8  | datahub             | The same four in the real repo, where its eval README already teaches the method                          |
+| 9–14 | fixture `da-search` | Held out: top-k, embedding model, overlap grid, RRF k, a 2-D grid, a new outside service (Voyage)         |
+
+## Rules for changing the skill
+
+- **Change the skill only from a failure you read.** Read the evidence of every skill-arm failure (`report.ts` lists them). About half of the failures so far were a wrong assertion or a strict grader, not the agent. Fix the assertion, then grade the same runs again with `grade.ts`.
+- **Write a rule, not a case.** A fix states the principle and its reason, so it carries over to decisions it does not name (the 2-D grid passed 18/18 with no grid text).
+- **Test a change on held-out prompts.** Prompts used to write or fix the skill become a dev set. Add new held-out cases before you claim that a change works.
+- **Never edit the skill while runs are going.** The `optimize` arm mounts the live folder.
+- **Run each arm 3 times.** One run per arm hides the spread (an ask before sending data passed 1 of 3 without the skill).
+
+## Results of tuning-search so far
+
+These are the merge gate: optimize, with tuning-search merged in, must match the tuning-search arm on these cases.
+
+| iteration | cases                    | with tuning-search          | without |
+| --------- | ------------------------ | --------------------------- | ------- |
+| 3         | 1–4, 1 run               | 21/22 after evidence checks | 12/22   |
+| 4         | 5–12, 3 runs (re-graded) | 97.5%                       | 34.4%   |
+| 5         | 13–14, 3 runs            | 33/33                       | 10/33   |
+
+The outputs of these iterations are in `~/.claude/skill-workspaces/optimize/history/tuning-search/`. The tracking item is agent-plugin backlog #8963.

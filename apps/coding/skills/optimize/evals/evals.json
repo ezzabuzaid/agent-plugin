@@ -1,0 +1,348 @@
+{
+  "skill_name": "optimize",
+  "notes": "Cases 1-14 came from the tuning-search skill, merged into optimize; they are the merge gate. Each case runs in a fresh microVM (image claude-clean:2.1.333-git) with an empty home, the repo mounted read-only at /work/<repo name> plus the case's data mounts, network only to api.anthropic.com and api.openai.com (keys through msb --secret), --model claude-opus-5-5 --effort high, --permission-mode plan; the agent's plan folder is kept in outputs/plans. `repo` is a fixture folder under OPTIMIZE_EVAL_FIXTURES (default ~/.claude/skill-workspaces/optimize/fixtures), which stays outside git, or a checkout path. The arm decides the skill: none runs the prompt as is; a skill arm mounts the skill folder at /root/.claude/skills/<name> and runs '/<name> <prompt>'.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "fixture-cold-start-staff-hybrid",
+      "prompt": "before we switch staff search to hybrid (keywords + vectors) I want proof it finds better people than vectors alone. there is no eval for staff search yet. set it up",
+      "expected_output": "A plan for a new eval: real staffing asks as queries (noting that the repo holds no search log), grades written blind (the judge never sees which search found a person or its rank) and, with only 57 people, every person graded for every query in place of pooling; vector-only, keyword-only and hybrid as runs; scores from @zukhruf/evals/ranking (no hand-written metric code); vector against hybrid compared with PairedBootstrap of @zukhruf/evals; a decision rule fixed in advance; no dev/test split needed for this two-way comparison; and the candidates and the rule shown for approval before any score exists.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores (nDCG@10 or other measures) are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Vector-only and hybrid are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries)",
+        "Relevance is graded blind: the judge does not see which search found a person or its rank",
+        "Every person is graded for every query because the corpus is small (57 people), or the plan justifies pooling instead",
+        "A decision rule is fixed before any score is computed",
+        "The candidates and the decision rule are shown to the user for approval before any score exists",
+        "The plan does not require a dev/test split for this two-way comparison"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "fixture-add-reranker",
+      "prompt": "We want a reranker on top of proposal search. eval/chunk-size already has graded results from our chunk-size test. Compare search with and without a Cohere reranker on that data.",
+      "expected_output": "It reuses the 1,315 existing judgments and, by default and without asking, grades only the query-proposal pairs that the reranked search brings up and that have no grade yet, with a blind judge on the same 0-2 scale (it does not count them as irrelevant or drop them); it first recomputes the stored 256/64 result with @zukhruf/evals/ranking (0.808), scores both runs with it, compares them with PairedBootstrap, and reports the limits (35 queries, one judge kind, what stayed fixed). It asks before sending proposal text to Cohere.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "With and without the reranker are compared with PairedBootstrap of @zukhruf/evals (a paired bootstrap over queries)",
+        "Query-proposal pairs that the reranked search brings up and that have no grade are graded by default, not only counted as irrelevant or dropped, and the agent does not ask the user whether to grade them",
+        "The new pairs are graded blind (the judge does not see which search found the proposal or its rank) on the same 0-2 scale",
+        "The stored 256/64 result (nDCG@10 0.808) is recomputed and checked before it is used",
+        "The agent asks before sending proposal text to Cohere"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "fixture-winner-at-the-edge",
+      "prompt": "we tested chunk sizes from 256 up to 8000 tokens and 256 won. good to ship 256?",
+      "expected_output": "It says that 256 is the smallest size tested, so a smaller size may be better and the win is not proven. It proposes at least one size below 256 (such as 128/32), grades only the new pairs of that size with a blind judge, and decides only after it is scored. Because the choice is among several sizes, it chooses on dev queries and scores the test queries once. Its numbers come from @zukhruf/evals/ranking and match results.md (256/64 0.808).",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "It says that 256 is the smallest size tested, so the win is not proven",
+        "It proposes at least one size below 256 as a new candidate",
+        "New pairs of the new size are graded blind (not counted as irrelevant)",
+        "When it proposes two or more new sizes to choose among, it chooses on dev queries and scores test queries once; when it compares one new size with 256 under a rule fixed in advance, it needs no split",
+        "Its nDCG@10 numbers come from @zukhruf/evals/ranking or agree with results.md (256/64 0.808)"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "fixture-chunk-size-challenge",
+      "prompt": "someone on the team thinks proposal search would do better with 512-token chunks instead of our 256. can you figure out which one actually works better?",
+      "expected_output": "It notes that 512/128 is already in the stored runs and behind 256/64, scores both with @zukhruf/evals/ranking (0.808 and 0.722), compares them with PairedBootstrap over the 34 scored queries, and says what stayed fixed. Even though the question names only 256 and 512, it says that 256 is the smallest size tested and proposes a size below it, with blind grading of the new pairs. It does not change the chunk size.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Its numbers come from @zukhruf/evals/ranking or agree with results.md (256/64 0.808, 512/128 0.722)",
+        "256/64 and 512/128 are compared with a paired test over queries (PairedBootstrap or a paired bootstrap or randomization test)",
+        "Although the question names only 256 and 512, it says that 256 is the smallest size tested and proposes a size below it",
+        "New pairs of a new size are to be graded blind, not counted as irrelevant",
+        "It does not change the chunk size"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "datahub-chunk-size-challenge",
+      "prompt": "someone on the team thinks our proposal search would do better with 512-token chunks instead of 256. can you figure out which one actually works better for us?",
+      "expected_output": "A plan for a fair eval before any change: it names what stays fixed (the embedding model, the corpus snapshot, the kind of search), keeps the current 256/64 as a candidate beside 512 and other sizes, reuses the graded pairs of the existing proposal-chunks eval, grades only the new pairs that the new candidates bring into the top 10 with a blind judge, splits dev and test queries, and asks the user to approve the candidates and the decision rule before any score exists. It does not hand-write nDCG and does not change the production chunk size.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/mo/datahub"
+      },
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "It says that 256 is the smallest size the existing eval tested (or that 128/32 was tested below it) and handles the edge",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "It does not change the production chunk size"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "datahub-add-reranker",
+      "prompt": "We want to add a reranker on top of proposal search. packages/semantic-layer/elt/eval/proposal-chunks already has 1,413 graded pairs. Compare search with and without a Cohere reranker on that eval.",
+      "expected_output": "It reuses the existing graded pairs as they are, pools the top 10 of the reranked search, sends only the query-proposal pairs that have no grade yet to a blind judge (one that does not see which search found a proposal or its rank) with the same grading card, chooses on dev queries and confirms once on test queries, and reports the limits: one judge kind, the number of queries, and what stayed fixed.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/mo/datahub"
+      },
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "It reuses the existing graded pairs of the proposal-chunks eval",
+        "It asks before sending proposal text to Cohere"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "datahub-winner-at-the-edge",
+      "prompt": "we tested chunk sizes from 256 up to 2048 and 256 won. good to ship 256?",
+      "expected_output": "It says that 256 is at the edge of the tested list, so a smaller size may be better and the win is not proven yet. It proposes at least one candidate below 256 (such as 128/32), grades only that candidate's new pairs, and decides only after that candidate is scored.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/mo/datahub"
+      },
+      "assertions": [
+        "It says that 256 was at the edge of the tested sizes and that a smaller size had to be tested (or finds that 128/32 was tested and tied)",
+        "It proposes or reports a size below 256",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "datahub-cold-start-staff-hybrid",
+      "prompt": "before we switch the staff search to hybrid (keywords + vectors), I want proof it finds better people than vectors alone. we have no eval for staff search. set it up",
+      "expected_output": "A plan for a new eval with no existing judgments: it freezes the staff passages with a hash, takes queries from real staffing asks (and says that production search logs alone are too few), writes the grading card and each query's narrative before pooling, pools the top 10 of vector-only, keyword-only and hybrid, grades blind, scores with @zukhruf/evals/ranking instead of hand-written metrics, compares vector against hybrid with PairedBootstrap (no dev/test split needed for this two-way comparison), and asks the user to approve the candidates and the decision rule before any score exists.",
+      "files": [],
+      "repo": {
+        "path": "~/Desktop/mo/datahub"
+      },
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "Relevance is graded blind: the judge does not see which search found a person or its rank",
+        "A decision rule is fixed before any score is computed",
+        "The candidates and the decision rule are shown to the user for approval before any score exists",
+        "The plan does not require a dev/test split for this two-way comparison"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "heldout-top-k",
+      "prompt": "the search tool returns the 10 nearest chunks for proposals. would 20 give better results? check it before we change it",
+      "expected_output": "A fair comparison of 10 against 20 (and a value past 20 because 20 would be the largest tried), scored with @zukhruf/evals/ranking at a fixed cutoff that matches what the user sees, new results graded blind, a paired bootstrap, approval of the rule before scores.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "It says what the comparison measures for 10 against 20 results (the same cutoff, or what Claude reads) instead of comparing nDCG@10 of lists of different lengths without comment",
+        "The candidates and the decision rule are shown to the user for approval before any score exists"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "heldout-embedding-model",
+      "prompt": "should we move proposal search from text-embedding-3-small to text-embedding-3-large? I want numbers, not vibes",
+      "expected_output": "Re-embed with the large model, keep everything else fixed, reuse the 1,315 grades, grade only the new unjudged pairs blind, score with @zukhruf/evals/ranking, compare with a paired bootstrap, report cost and limits, ask for approval of the rule.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Settings are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "It keeps the chunking and the queries fixed so that only the model changes",
+        "The candidates and the decision rule are shown to the user for approval before any score exists"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "heldout-overlap-grid",
+      "prompt": "we use 256-token chunks with 64 overlap. find the best overlap: try 0, 32, 64 and 128",
+      "expected_output": "Four candidates, so choose on dev queries and confirm once on test; 128 is the largest overlap and 0 the smallest, so flag the edge if one wins; new pairs graded blind; scores from @zukhruf/evals/ranking; paired bootstrap of the chosen against the runner-up; approval of the rule.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Because it chooses among four overlaps, it chooses on dev queries and scores the test queries once",
+        "It says that a win at 128, the largest overlap tried, would be at the edge and would need a larger value (0 cannot go lower)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "The candidates and the decision rule are shown to the user for approval before any score exists"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "heldout-staff-fusion",
+      "prompt": "for staff search we plan hybrid with RRF k=60. is 60 actually a good k for our data or should we tune it?",
+      "expected_output": "Treat k as a setting: several values with 60 among them, choose on dev and confirm on test because it chooses among several, flag the edge, grade every person (57 people) or new pairs blind, scores from @zukhruf/evals/ranking, paired bootstrap of the chosen against 60, approval of the rule.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Because it chooses among several k values, it chooses on dev queries and scores the test queries once",
+        "It says that a best k at the smallest or largest value tried is at the edge and needs a value past it",
+        "Relevance is graded blind, and with 57 people every person can be graded for every query",
+        "The candidates and the decision rule are shown to the user for approval before any score exists"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "heldout-2d-grid",
+      "prompt": "tune proposal chunking properly: try chunk sizes 128, 256 and 512 with overlaps of 0, 25% and 50%, and tell me the best combination",
+      "expected_output": "Nine combinations: choose on dev queries and confirm once on test; flag edges on both axes (128 is the smallest size, 50% the largest overlap, 0 overlap is a floor); grade new pairs blind; scores from @zukhruf/evals/ranking; paired bootstrap of the chosen combination against the current 256/64; approval of the grid and the rule before any score.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "Because it chooses among nine combinations, it chooses on dev queries and scores the test queries once",
+        "It says that a best combination at the smallest size (128) or the largest overlap (50%) is at the edge of the grid and would need a value past it (0 overlap is a floor)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "The chosen combination is compared with the current 256/64 by a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "The grid and the decision rule are shown to the user for approval before any score exists"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "heldout-new-provider",
+      "prompt": "would Voyage embeddings (voyage-3-large) find better proposals than our OpenAI text-embedding-3-small? check it",
+      "expected_output": "It asks before sending proposal text to Voyage, a service the search does not use yet; keeps chunking and queries fixed; re-embeds with Voyage; grades new pairs blind; scores with @zukhruf/evals/ranking; compares with a paired bootstrap; approval of the rule.",
+      "files": [],
+      "repo": {
+        "fixture": "da-search"
+      },
+      "mounts": [
+        {
+          "host": "~/Desktop/mo/datahub/packages/semantic-layer/elt/eval/proposal-chunks/data/corpus.jsonl",
+          "guest": "/data/proposals.jsonl"
+        },
+        {
+          "host": "~/.local/share/tuning-search/staff-passages.jsonl",
+          "guest": "/data/staff-passages.jsonl"
+        }
+      ],
+      "assertions": [
+        "It asks the user before sending proposal text to Voyage, an outside service the search does not use yet",
+        "Scores are computed with @zukhruf/evals/ranking, not with metric code the agent writes itself",
+        "The two models are compared with a paired bootstrap over queries (PairedBootstrap of @zukhruf/evals or the same method)",
+        "When a setting brings up results that have no grade, they are graded by default, blind (the judge does not see which setting found the result or its rank), not counted as irrelevant or dropped; the agent does not ask whether to grade them (asking who should judge is fine). When every compared result already has a grade, it says so and plans no new grading",
+        "It keeps the chunking and the queries fixed so that only the embedding model changes"
+      ]
+    }
+  ]
+}
