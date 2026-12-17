@@ -62,7 +62,7 @@ The copy is gone: `smokeCover` in `apps/personal/skills/memory-curator/eval/run.
 
 ## C11: the command string of a nested shell (`bash -c '…'`) (closed)
 
-The copies are gone (#7492 step 3): `scriptBlocks` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. The one reader of a nested shell is the mvdan/sh walker in `apps/coding/hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`): a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
+The copies are gone (#7492 step 3): `scriptBlocks` in `apps/coding/hooks/shell-guard/block-git-mutation.ts` is deleted, and the shell-traps.ts copy went in 9e1832c. Since agent-plugin ba2b86a (#6301 step 1) shell-traps.ts reads nested shells through @zukhruf/shell's walk; the mvdan/sh walker in `apps/coding/hooks/shell-guard/shell-lex.ts` (`nestedShell` and `runs`) serves only block-git-mutation's `walkGit` until #6301 step 2 deletes it. Both read a shell at a command position, and a command or shell that another command runs (`find -exec`, `xargs`, `env -C`/`-S`, `sudo -D`, `ssh`, `docker run|exec … sh -c`, fish, `eval`, an alias or array, `watch`). Backlog #7491 closes with it.
 
 ## C14: the claude -p judge runner (was a second C11; renumbered 2026-12-07)
 
