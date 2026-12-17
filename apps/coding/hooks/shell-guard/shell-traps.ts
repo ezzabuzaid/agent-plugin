@@ -33,7 +33,6 @@ import {
 
 import {
   FOLDER_MOVES,
-  cdHint,
   commandCwd,
   isAndOr,
   isPipe,
@@ -1731,8 +1730,8 @@ const FOLDER_CHECKS = [
   backupOfTrackedFile,
 ];
 
-// The pipeline that holds a call, as the script spells it: a `cd X && ` before it keeps
-// what the pipe does with the call's output.
+// The pipeline that holds a call, as the script spells it: a `cd <folder> && ` before it
+// keeps what the pipe does with the call's output.
 function pipelineText({ script, stmt, path }: ProgramCommand): string {
   let pipeline: Stmt | BinaryCmd = stmt;
   for (const frame of path.toReversed()) {
@@ -1769,9 +1768,9 @@ function folderCheck(
 
 // A refusal that needs no folder (an absolute path) stands as it is. Otherwise a call whose
 // folder the walk does not know is read in X after an untested `cd X` (#8849), and the
-// refusal asks for `cd X && cmd`; with no such cd, a check that needs the folder refuses it
-// (#9052). On another machine the hook holds none of the folder's files, so such a call is
-// let through.
+// refusal asks for `cd X || exit` (#9143); with no such cd, a check that needs the folder
+// refuses it (#9052). On another machine the hook holds none of the folder's files, so such
+// a call is let through.
 function folderRefusal(
   call: Call,
   moves: readonly ProgramCommand[],
@@ -1781,7 +1780,7 @@ function folderRefusal(
   const cd = untestedCd(call, moves);
   if (cd !== null) {
     const reason = folderCheck(call, cd.folder);
-    return reason && `${reason} ${cdHint(cd.text, pipelineText(call))}`;
+    return reason && `${reason} ${cd.hint}`;
   }
   if (verdict === undefined || call.place.kind !== 'local') return undefined;
   const command = pipelineText(call);
@@ -1789,7 +1788,7 @@ function folderRefusal(
 }
 
 // A `.` or `source` of a relative path after an untested `cd X`: the walk does not know the
-// folder, so it cannot read the file, and `cd X && . file` lets it (Ezz, 2026-12-17).
+// folder, so it cannot read the file, and `cd X || exit` lets it (#9143).
 function sourceAfterUntestedCd(
   item: UnwalkedScript,
   moves: readonly ProgramCommand[],
@@ -1803,7 +1802,7 @@ function sourceAfterUntestedCd(
   )
     return null;
   const cd = untestedCd(by, moves);
-  return cd && cdHint(cd.text, runnerText(by));
+  return cd && cd.hint;
 }
 
 // The checks read the parse tree, so a command the parser cannot read, or a nested
@@ -1893,7 +1892,7 @@ export async function shellTrap({
   // checks also read the commands after it.
   const scripts: Script[] = [];
   let unread: UnwalkedScript | UnknownProgramCommand | null = null;
-  // The `cd X && cmd` hint of that script's refusal, when its folder is the reason.
+  // The `cd X || exit` hint of that script's refusal, when its folder is the reason.
   let unreadHint: string | null = null;
   // The walk yields a nested shell's script right after the command that starts it.
   let runner: ProgramCommand | null = null;

@@ -39,15 +39,7 @@ const LOG_PATH = join(CLAUDE, 'hooks', 'block-git-mutation.log');
 // The guard cannot read a command without the walk. A failed static import
 // exits 1, which lets the command run; only exit 2 blocks a PreToolUse call.
 const [
-  {
-    FOLDER_MOVES,
-    cdHint,
-    commandCwd,
-    statementText,
-    texts,
-    untestedCd,
-    walkLine,
-  },
+  { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator },
 ] = await Promise.all([
   import('./shell-walk.ts'),
@@ -1231,7 +1223,7 @@ type Reason =
 interface Blocked {
   subcommand: string;
   reason: Reason;
-  // The `cd X && cmd` the refusal asks for, when the git command would pass in the folder
+  // The `cd X || exit` the refusal asks for, when the git command would pass in the folder
   // of an untested `cd X` before it.
   hint?: string;
 }
@@ -1275,7 +1267,7 @@ interface GitRun extends GitCall {
   // environment.
   folder: string | null;
   // When the folder is unknown only because a `cd X;` before git may fail: X, and the
-  // `cd X && cmd` a refusal that would pass in X asks for.
+  // `cd X || exit` a refusal that would pass in X asks for.
   untestedCd: { folder: string; hint: string } | null;
 }
 
@@ -1451,10 +1443,7 @@ async function walkGit(
         resync: into !== undefined && resyncs.has(into),
         script: item.script.text,
         folder: moved ? null : commandCwd(item),
-        untestedCd: cd && {
-          folder: cd.folder,
-          hint: cdHint(cd.text, statementText(item.script, item.stmt)),
-        },
+        untestedCd: cd,
       });
     }
     if (FOLDER_MOVES.has(item.name))
@@ -1474,7 +1463,7 @@ function judge(found: Found[], cwd: string): Blocked[] {
     }
     // A check that reads the folder git runs in refuses an unknown one. When that folder is
     // unknown only because a `cd X;` before git may fail, and the check passes in X, the
-    // refusal asks for `cd X && cmd`.
+    // refusal asks for `cd X || exit`.
     const hintIn = (passes: (folder: string) => boolean) =>
       call.untestedCd !== null && passes(call.untestedCd.folder)
         ? call.untestedCd.hint

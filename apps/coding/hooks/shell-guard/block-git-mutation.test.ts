@@ -2155,6 +2155,12 @@ void test.each(
     ['cd REPO && git config core.hooksPath .husky', null],
     ['cd REPO && git config core.hooksPath .husky/_', null],
     ['cd REPO; git config core.hooksPath .husky', 'deny'],
+    // #9143: the forms the cd hint asks for.
+    ['cd REPO || exit; git config core.hooksPath .husky', null],
+    [
+      'cd REPO/.husky && cd .. || exit && ls missing; f=1; git config core.hooksPath .husky',
+      null,
+    ],
     ['cd REPO/src && git config core.hooksPath .husky', null],
     [
       'cd REPO && echo "cached=$(git diff --cached --name-only | wc -l)" && git config core.hooksPath .husky',
@@ -2199,26 +2205,39 @@ void test.each(
 );
 
 // #6301, #8849: when git's folder is unknown only because a `cd X;` before it may fail, and the
-// check passes in X, the refusal asks for `cd X && cmd`, which runs nothing when the cd fails.
-// #9132: it keeps the cd's whole && chain, so a variable the chain sets stays set.
+// check passes in X, the refusal asks for ShellCheck SC2164's `cd X || exit`, which ends the
+// script when the cd fails and leaves the rest of it as written (#9143): the statements
+// between the cd and git stay, and a step of the cd's list that fails stops only that list.
 void test.each(
   [
     [
       'cd REPO; git config core.hooksPath .husky',
-      'cd REPO && git config core.hooksPath .husky',
+      '`cd REPO || exit` in place of `cd REPO`',
     ],
     [
       'cd REPO\ngit config core.hooksPath .husky',
-      'cd REPO && git config core.hooksPath .husky',
+      '`cd REPO || exit` in place of `cd REPO`',
     ],
     [
       'cd REPO && S=/tmp/s; git config core.hooksPath .husky',
-      'cd REPO && S=/tmp/s && git config core.hooksPath .husky',
+      '`cd REPO || exit` in place of `cd REPO`, so the statement reads `cd REPO || exit && S=/tmp/s`',
+    ],
+    [
+      'cd REPO && S=/tmp/s; f=.husky; git config core.hooksPath .husky',
+      '`cd REPO || exit` in place of `cd REPO`, so the statement reads `cd REPO || exit && S=/tmp/s`',
+    ],
+    [
+      'cd REPO && ls missing; git config core.hooksPath .husky',
+      '`cd REPO || exit` in place of `cd REPO`, so the statement reads `cd REPO || exit && ls missing`',
+    ],
+    [
+      "cd REPO && cat > /dev/null <<'EOF'\nx\nEOF\ngit config core.hooksPath .husky",
+      '`cd REPO || exit` in place of `cd REPO`',
     ],
     // #9131: cds joined by && reach the last cd's folder.
     [
       'cd REPO/.husky && cd ..; git config core.hooksPath .husky',
-      'cd REPO/.husky && cd .. && git config core.hooksPath .husky',
+      '`cd REPO/.husky && cd .. || exit` in place of `cd REPO/.husky && cd ..`',
     ],
   ] as const,
   ([shape, hint]) =>
@@ -2233,7 +2252,7 @@ void test.each(
         runHook(command, folder.path)?.hookSpecificOutput
           ?.permissionDecisionReason ?? '';
       assert.ok(
-        reason.includes(`write \`${hint.replaceAll('REPO', repo)}\`.`),
+        reason.includes(`write ${hint.replaceAll('REPO', repo)}.`),
         reason,
       );
     }),

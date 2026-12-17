@@ -3,7 +3,6 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   FOLDER_MOVES,
   ShellSyntaxError,
-  cdHint,
   commandCwd,
   isAndOr,
   isPipe,
@@ -14,7 +13,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-WTTRWIDP.mjs";
+} from "./chunk-FOJGHE53.mjs";
 import {
   BinCmdOperator,
   walk
@@ -1066,7 +1065,7 @@ function folderRefusal(call, moves) {
   const cd = untestedCd(call, moves);
   if (cd !== null) {
     const reason = folderCheck(call, cd.folder);
-    return reason && `${reason} ${cdHint(cd.text, pipelineText(call))}`;
+    return reason && `${reason} ${cd.hint}`;
   }
   if (verdict === void 0 || call.place.kind !== "local") return void 0;
   const command = pipelineText(call);
@@ -1078,7 +1077,7 @@ function sourceAfterUntestedCd(item, moves) {
   if (by.name !== "." && by.name !== "source" || file?.kind !== "known" || file.value.startsWith("/"))
     return null;
   const cd = untestedCd(by, moves);
-  return cd && cdHint(cd.text, runnerText(by));
+  return cd && cd.hint;
 }
 function unreadable(error, dialect) {
   const start = "Blocked: the shell guard cannot read this command";

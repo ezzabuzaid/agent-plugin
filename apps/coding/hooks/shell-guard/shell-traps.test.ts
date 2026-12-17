@@ -711,64 +711,85 @@ test('denies a link that an earlier cd, a variable, ~, $HOME or $PWD puts in the
   );
 });
 
-// #8849: bash runs the statement after `cd X;` in the old folder when the cd fails. #9132:
-// the hint keeps the statement the cd stands in when it is an && list; a statement with a ||
-// goes on after a failure, so the hint keeps the cd alone.
+// The end of a refusal after an untested cd (#9143): ShellCheck SC2164's `|| exit` right
+// after the move, and the statement as it then reads when steps follow the move in it.
+const exitHint = (move: string, statement: string | null) =>
+  `write ${BT}${move} || exit${BT} in place of ${BT}${move}${BT}${statement === null ? '' : `, so the statement reads ${BT}${statement}${BT}`}. Command: `;
+
+const APP = 'cd /Users/me/code/app';
+
+// #8849: bash runs the statement after `cd X;` in the old folder when the cd fails. #9143:
+// the hint asks for `|| exit` right after the cd and leaves the rest of the script as it is,
+// so a step of the cd's list that fails stops only that list, as in the script.
 void test.each(
   [
-    [
-      'a ;',
-      'cd /Users/me/code/app; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app',
-    ],
-    [
-      'a newline',
-      'cd /Users/me/code/app\nln -s ../p node_modules/p',
-      'cd /Users/me/code/app',
-    ],
+    ['a ;', `${APP}; ln -s ../p node_modules/p`, APP, null],
+    ['a newline', `${APP}\nln -s ../p node_modules/p`, APP, null],
     [
       'a ;, after a cd in a subshell of an earlier statement',
-      '(cd /private/tmp/x && ls); cd /Users/me/code/app; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app',
+      `(cd /private/tmp/x && ls); ${APP}; ln -s ../p node_modules/p`,
+      APP,
+      null,
     ],
     [
       'an && chain it heads, then a ;',
-      'cd /Users/me/code/app && echo x; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app && echo x',
+      `${APP} && echo x; ln -s ../p node_modules/p`,
+      APP,
+      `${APP} || exit && echo x`,
+    ],
+    [
+      'an && chain with a step that may fail, then a ;',
+      `${APP} && git rev-parse bb25bc9; ln -s ../p node_modules/p`,
+      APP,
+      `${APP} || exit && git rev-parse bb25bc9`,
     ],
     [
       'an && chain it ends, then a ;',
-      'mkdir -p d && cd /Users/me/code/app; ln -s ../p node_modules/p',
-      'mkdir -p d && cd /Users/me/code/app',
+      `mkdir -p d && ${APP}; ln -s ../p node_modules/p`,
+      `mkdir -p d && ${APP}`,
+      null,
     ],
     [
       'a || fallback that does not move, then a ;',
-      'cd /Users/me/code/app || echo missing; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app',
+      `${APP} || echo missing; ln -s ../p node_modules/p`,
+      APP,
+      `${APP} || exit || echo missing`,
     ],
     [
       'an && chain with a || fallback, then a ;',
-      'cd /Users/me/code/app && ls d || mkdir d; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app',
+      `${APP} && ls d || mkdir d; ln -s ../p node_modules/p`,
+      APP,
+      `${APP} || exit && ls d || mkdir d`,
     ],
     [
-      'an && chain with a heredoc, whose body follows it, then a newline',
-      "cd /Users/me/code/app && cat > /dev/null <<'EOF'\nx\nEOF\nln -s ../p node_modules/p",
-      'cd /Users/me/code/app',
+      'an && chain with a heredoc, whose body the hint does not copy, then a newline',
+      `${APP} && cat > /dev/null <<'EOF'\nx\nEOF\nln -s ../p node_modules/p`,
+      APP,
+      null,
     ],
     [
       'an && chain with a here-string, then a ;',
-      'cd /Users/me/code/app && read v <<< x; ln -s ../p node_modules/p',
-      'cd /Users/me/code/app && read v <<< x',
+      `${APP} && read v <<< x; ln -s ../p node_modules/p`,
+      APP,
+      `${APP} || exit && read v <<< x`,
     ],
   ] as const,
-  ([end, command, chain]) =>
-    test(`a link refused after a cd and ${end} asks for the cd's && list && ln`, () => {
+  ([end, command, move, statement]) =>
+    test(`a link refused after a cd and ${end} asks for || exit after the cd, read in the cd's folder`, () => {
       assertDenied(
         command,
         new RegExp(
-          `in /Users/me/code/app/node_modules; .* write ${BT}${RegExp.escape(`${chain} && ln -s ../p node_modules/p`)}${BT}\\.`,
+          `in /Users/me/code/app/node_modules; .* ${RegExp.escape(exitHint(move, statement))}`,
           's',
+        ),
+        { cwd: '/Users/me/code/mutex' },
+      );
+      // Written as the hint asks, the call is read in the cd's folder, with no hint.
+      const hinted = command.replace(move, `${move} || exit`);
+      assertDenied(
+        hinted,
+        new RegExp(
+          `in /Users/me/code/app/node_modules; (?:(?!old folder)[^])* Command: ${RegExp.escape(hinted)}$`,
         ),
         { cwd: '/Users/me/code/mutex' },
       );
@@ -776,32 +797,61 @@ void test.each(
 );
 
 // #9131: cds joined by && in one statement reach one folder when each works, each cd from
-// the folder of the one before, and the hint keeps the whole && list.
+// the folder of the one before, and `|| exit` goes after the last cd.
 void test.each(
   [
     [
-      'a mkdir between them',
-      'cd /Users/me/code/app && mkdir -p d && cd d',
+      'a mkdir between them, then a ;',
+      `${APP} && mkdir -p d && cd d; ln -s ../p node_modules/p`,
+      `${APP} && mkdir -p d && cd d`,
+      null,
       '/Users/me/code/app/d',
     ],
     [
-      'no step between them',
-      'cd /Users/me/code/app && cd d',
+      'no step between them, then a ;',
+      `${APP} && cd d; ln -s ../p node_modules/p`,
+      `${APP} && cd d`,
+      null,
       '/Users/me/code/app/d',
     ],
     [
-      'a relative cd, then an absolute one',
+      'a relative cd, then an absolute one, then a ;',
+      'cd app && cd /Users/me/code/x; ln -s ../p node_modules/p',
       'cd app && cd /Users/me/code/x',
+      null,
       '/Users/me/code/x',
     ],
+    [
+      'a || fallback after them, then a ;',
+      'cd /Users/me/code && cd app || echo missing; ln -s ../p node_modules/p',
+      'cd /Users/me/code && cd app',
+      'cd /Users/me/code && cd app || exit || echo missing',
+      '/Users/me/code/app',
+    ],
+    [
+      'a heredoc between them, whose body follows them, then a newline',
+      "cd /Users/me/code && cat > /dev/null <<'EOF' && cd app\nx\nEOF\nln -s ../p node_modules/p",
+      "cd /Users/me/code && cat > /dev/null <<'EOF' && cd app",
+      null,
+      '/Users/me/code/app',
+    ],
   ] as const,
-  ([shape, chain, folder]) =>
-    test(`a link refused after cds joined by && with ${shape}, then a ;, is read in the last cd's folder and asks for the && list && ln`, () => {
+  ([shape, command, move, statement, folder]) =>
+    test(`a link refused after cds joined by && with ${shape} is read in the last cd's folder and asks for || exit after the last cd, read there`, () => {
       assertDenied(
-        `${chain}; ln -s ../p node_modules/p`,
+        command,
         new RegExp(
-          `in ${RegExp.escape(folder)}/node_modules; .* write ${BT}${RegExp.escape(`${chain} && ln -s ../p node_modules/p`)}${BT}\\.`,
+          `in ${RegExp.escape(folder)}/node_modules; .* ${RegExp.escape(exitHint(move, statement))}`,
           's',
+        ),
+        { cwd: '/Users/me/code/mutex' },
+      );
+      // Written as the hint asks, the call is read in the cd's folder, with no hint.
+      const hinted = command.replace(move, `${move} || exit`);
+      assertDenied(
+        hinted,
+        new RegExp(
+          `in ${RegExp.escape(folder)}/node_modules; (?:(?!old folder)[^])* Command: ${RegExp.escape(hinted)}$`,
         ),
         { cwd: '/Users/me/code/mutex' },
       );
@@ -827,17 +877,20 @@ void test.each(
 );
 
 // The walk cannot read a relative `. file` in a folder it does not know, so the refusal of
-// that unread script asks for the same `cd X && cmd`.
+// that unread script asks for the same `cd X || exit`.
 void test.each(
   [
     ['a ;', 'cd /Users/me/code/app; . ./.env'],
     ['set -a between them', 'cd /Users/me/code/app; set -a; . ./.env; set +a'],
   ] as const,
   ([shape, command]) =>
-    test(`a . of a relative file after a cd and ${shape} asks for cd X && .`, () => {
+    test(`a . of a relative file after a cd and ${shape} asks for || exit after the cd`, () => {
       assertDenied(
         command,
-        /cannot read a script this command runs .*: \. \.\/\.env; .* write `cd \/Users\/me\/code\/app && \. \.\/\.env`\./s,
+        new RegExp(
+          `cannot read a script this command runs .*: \\. \\./\\.env; .* ${RegExp.escape(exitHint(APP, null))}`,
+          's',
+        ),
         { cwd: '/Users/me/code/mutex' },
       );
     }),
@@ -858,12 +911,14 @@ void test.each(
       'cd /Users/me/code/app && cd "$X"; ln -s ../p node_modules/p',
     ],
     [
-      'cds joined by && and a || fallback',
-      'cd /Users/me/code && cd app || echo missing; ln -s ../p node_modules/p',
+      'a cd on the right of a ||, which runs only when the left side fails',
+      'test -d d || cd /Users/me/code/app; ln -s ../p node_modules/p',
     ],
+    // The hint names the cd's statement up to the cd, which a cd inside a group or a compound
+    // command does not stand in through && and || alone.
     [
-      'cds joined by && around a heredoc, whose body the hint cannot keep',
-      "cd /Users/me/code && cat > /dev/null <<'EOF' && cd app\nx\nEOF\nln -s ../p node_modules/p",
+      'a cd inside a { } group',
+      '{ cd /Users/me/code/app; }; ln -s ../p node_modules/p',
     ],
   ] as const,
   ([shape, command]) =>
@@ -1479,8 +1534,8 @@ void test.each(
 
 // #9052: a backup after a cd in a folder the walk does not know. After `cd X && S=…;` the
 // call runs in X or, when the cd fails, in the old folder with S unset; the guard reads it
-// in X and asks for `cd X && S=… && cmd`, which keeps S set (#9132). After one of two cds it
-// cannot tell the folder.
+// in X and asks for `cd X || exit`, which leaves S= and the statements between the cd and
+// the call where they are (#9143). After one of two cds it cannot tell the folder.
 void test.each(
   [
     [
@@ -1488,15 +1543,19 @@ void test.each(
       (repo: string) => `cd ${repo} && S=/tmp/s; cp task.ts $S/task.ts.orig`,
       (repo: string) =>
         new RegExp(
-          `${BACKUP_OF_TRACKED.source}.* write ${BT}${RegExp.escape(`cd ${repo} && S=/tmp/s && cp task.ts $S/task.ts.orig`)}${BT}\\.`,
+          `${BACKUP_OF_TRACKED.source}.* ${RegExp.escape(exitHint(`cd ${repo}`, `cd ${repo} || exit && S=/tmp/s`))}`,
           's',
         ),
     ],
     [
-      'a source and a quoted backup held in variables',
+      'a source and a quoted backup held in variables, the source set between the cd and the call',
       (repo: string) =>
         `cd ${repo} && S=/tmp/s; f=task.ts; cp $f "$S/test.bak"`,
-      () => BACKUP_OF_TRACKED,
+      (repo: string) =>
+        new RegExp(
+          `${BACKUP_OF_TRACKED.source}.* ${RegExp.escape(exitHint(`cd ${repo}`, `cd ${repo} || exit && S=/tmp/s`))}`,
+          's',
+        ),
     ],
     [
       'one of two cds',
@@ -2015,7 +2074,7 @@ void test.each(
     }),
 );
 
-// An absolute path is refused in any folder, so `cd X && cmd` would not help: the refusal
+// An absolute path is refused in any folder, so `cd X || exit` would not help: the refusal
 // after an untested cd names no cd.
 test('refuses a filtered close-check run by its absolute path after an untested cd, with no cd hint', () => {
   const command = `cd /repo/skills/housekeeping; node ${CLOSE_CHECK} | head`;

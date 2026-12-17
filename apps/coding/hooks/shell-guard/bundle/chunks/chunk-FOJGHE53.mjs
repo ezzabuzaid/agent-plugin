@@ -7544,20 +7544,18 @@ var isAndOr = (cmd) => cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOpe
 var spelled = (script, node) => Buffer.from(script.text).subarray(node.start, node.end).toString();
 var statementText = (script, stmt) => spelled(script, stmt).replace(/\s*;$/, "");
 var FOLDER_MOVES = /* @__PURE__ */ new Set(["cd", "pushd", "popd"]);
-function untestedMoves(cd2, call2, moves) {
+function untestedStatement(cd2, call2) {
   const at = cd2.path.findLastIndex(
     (frame) => frame.kind === "list" && call2.path.some(
       (outer) => outer.kind === "list" && outer.list === frame.list && outer.index > frame.index
     )
   );
   const statement2 = cd2.path[at];
-  if (statement2?.kind !== "list" || !cd2.path.slice(at + 1).every((frame) => frame.kind === "binary" && isAndOr(frame.cmd)))
+  const sides = cd2.path.slice(at + 1);
+  const side = sides.at(-1);
+  if (statement2?.kind !== "list" || !sides.every((frame) => frame.kind === "binary" && isAndOr(frame.cmd)) || side?.kind === "binary" && side.side === "y" && side.cmd.op === BinCmdOperator.OrStmt)
     return null;
-  return moves.filter(
-    ({ path }) => path.some(
-      (frame) => frame.kind === "list" && frame.list === statement2.list && frame.index === statement2.index
-    )
-  ).length;
+  return statement2.list[statement2.index] ?? null;
 }
 function untestedCd(command3, moves) {
   const move = moves.at(-1);
@@ -7567,27 +7565,26 @@ function untestedCd(command3, moves) {
   const [operand, ...more] = move.args;
   if (from === null || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0)
     return null;
-  const statementMoves = untestedMoves(move, command3, moves);
-  if (statementMoves === null) return null;
-  const list = andList(move);
-  if (list === null && statementMoves > 1) return null;
-  return {
-    text: list ?? statementText(move.script, move.stmt),
-    folder: resolve3(from, operand.value)
+  const statement2 = untestedStatement(move, command3);
+  return statement2 && {
+    folder: resolve3(from, operand.value),
+    hint: cdHint(move, statement2)
   };
 }
-function andList({ script, stmt, path }) {
-  let chain = stmt;
-  for (const frame of path.toReversed()) {
-    if (frame.kind !== "binary") break;
-    if (frame.cmd.op !== BinCmdOperator.AndStmt) return null;
-    chain = frame.cmd;
-  }
-  if (chain === stmt) return null;
-  const list = spelled(script, chain);
-  return /(?<!<)<<(?!<)/.test(list) ? null : list;
+function cdHint(cd2, statement2) {
+  const { script } = cd2;
+  const move = spelled(script, {
+    start: statement2.start,
+    end: cd2.stmt.end
+  }).replace(/\s*;$/, "");
+  const rest = spelled(script, {
+    start: cd2.stmt.end,
+    end: statement2.end
+  }).replace(/\s*;$/, "");
+  const tested2 = `${move} || exit`;
+  const reads = rest === "" || rest.includes("\n") ? "" : `, so the statement reads \`${tested2}${rest}\``;
+  return `Bash runs it in the old folder when \`${move}\` fails, as a \`;\` or a newline comes between them: write \`${tested2}\` in place of \`${move}\`${reads}.`;
 }
-var cdHint = (cd2, command3) => `Bash runs it in the old folder when \`${cd2}\` fails, as a \`;\` or a newline comes between them: write \`${cd2} && ${command3}\`.`;
 
 export {
   ShellSyntaxError,
@@ -7601,6 +7598,5 @@ export {
   spelled,
   statementText,
   FOLDER_MOVES,
-  untestedCd,
-  cdHint
+  untestedCd
 };

@@ -2,7 +2,6 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   FOLDER_MOVES,
-  cdHint,
   commandCwd,
   isAndOr,
   isPipe,
@@ -13,12 +12,11 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-WTTRWIDP.mjs";
+} from "./chunk-FOJGHE53.mjs";
 import "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 export {
   FOLDER_MOVES,
-  cdHint,
   commandCwd,
   isAndOr,
   isPipe,

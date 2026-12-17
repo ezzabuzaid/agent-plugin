@@ -98,16 +98,16 @@ export const statementText = (script: Script, stmt: Stmt) =>
 // The commands that move a script's folder.
 export const FOLDER_MOVES = new Set(['cd', 'pushd', 'popd']);
 
-// How many moves stand in the statement of a `cd` whose failure still lets the shell run
-// the call in the old folder, the cd among them; null when the cd is not such. The cd stands
-// in a statement that comes before the call's in a list (`cd X; cmd`, `cd X` and a
-// newline), reached through `&&` and `||` sides only (`cd X && a; cmd`, `cd X || echo no;
-// cmd`): a failed cd skips the rest of its chain, not the statements after it.
-function untestedMoves(
+// The statement of a `cd` whose failure still lets the shell run the call in the old folder;
+// null when the cd is not such. The statement comes before the call's in a list (`cd X;
+// cmd`, `cd X` and a newline), and the cd stands in it through `&&` and `||` sides only (`cd
+// X && a; cmd`, `cd X || echo no; cmd`): a failed cd skips the rest of its chain, not the
+// statements after it. A cd on the right of a `||` (`a || cd X; cmd`) runs only when `a`
+// fails, so the call runs in the old folder also when no cd fails.
+function untestedStatement(
   cd: ProgramCommand,
   call: ProgramCommand,
-  moves: readonly ProgramCommand[],
-): number | null {
+): Stmt | null {
   const at = cd.path.findLastIndex(
     (frame) =>
       frame.kind === 'list' &&
@@ -119,34 +119,31 @@ function untestedMoves(
       ),
   );
   const statement = cd.path[at];
+  const sides = cd.path.slice(at + 1);
+  const side = sides.at(-1);
   if (
     statement?.kind !== 'list' ||
-    !cd.path
-      .slice(at + 1)
-      .every((frame) => frame.kind === 'binary' && isAndOr(frame.cmd))
+    !sides.every((frame) => frame.kind === 'binary' && isAndOr(frame.cmd)) ||
+    (side?.kind === 'binary' &&
+      side.side === 'y' &&
+      side.cmd.op === BinCmdOperator.OrStmt)
   )
     return null;
-  return moves.filter(({ path }) =>
-    path.some(
-      (frame) =>
-        frame.kind === 'list' &&
-        frame.list === statement.list &&
-        frame.index === statement.index,
-    ),
-  ).length;
+  return statement.list[statement.index] ?? null;
 }
 
 // #8849: bash runs the command after `cd X;` (or `cd X` and a newline) in the old folder
 // when the cd fails, so the walk does not know its folder. When the script's last move of
 // its folder (of `moves`, in the order the walk met them) is such a `cd X`, this gives X,
-// the folder of a cd that works: a check reads the call there, and a refusal that holds in
-// X asks for `cd X && cmd`, which runs nothing when the cd fails (Ezz, 2026-12-17); `text`
-// is the cd's && list, which that hint keeps, the moves before the cd in it included. Null
-// when the command's folder is known or the cd is not such.
+// the folder of a cd that works, from the walk's folder at the cd: a check reads the call
+// there, and a refusal that holds in X ends with `hint`. Moves joined by `&&` before the cd
+// in its statement (`cd A && mkdir -p d && cd d; cmd`) give that folder step by step
+// (#9131); beside a `||` (`cd A || true && cd b`) the walk does not know it. Null when the
+// command's folder is known or the cd is not such.
 export function untestedCd(
   command: ProgramCommand,
   moves: readonly ProgramCommand[],
-): { readonly text: string; readonly folder: string } | null {
+): { readonly folder: string; readonly hint: string } | null {
   const move = moves.at(-1);
   if (
     move?.name !== 'cd' ||
@@ -163,38 +160,36 @@ export function untestedCd(
     more.length > 0
   )
     return null;
-  const statementMoves = untestedMoves(move, command, moves);
-  if (statementMoves === null) return null;
-  const list = andList(move);
-  // #9131: moves joined by `&&` alone (`cd A && mkdir -p d && cd d; cmd`) reach one folder
-  // when each works, the walk's folder at the last cd, and the hint keeps them all. Beside a
-  // `||` (`cd A || cd B; cmd`) the folder is one of two cds', and a hint of the last cd
-  // alone (a list with a heredoc) would run the call in the folder of the moves before it.
-  if (list === null && statementMoves > 1) return null;
-  return {
-    text: list ?? statementText(move.script, move.stmt),
-    folder: resolve(from, operand.value),
-  };
+  const statement = untestedStatement(move, command);
+  return (
+    statement && {
+      folder: resolve(from, operand.value),
+      hint: cdHint(move, statement),
+    }
+  );
 }
 
-// The statement a cd stands in when it is an `&&` list, as the script spells it: `cd X &&
-// S=…` of `cd X && S=…; cmd`, so `${list} && cmd` keeps what the list sets (#9132), and runs
-// cmd only when the cd ran and worked. Null when the cd stands alone, or the list cannot be
-// kept: a statement with a `||` (`cd X && ls d || npm i`) goes on after a failure, where `&&
-// cmd` would skip what the script runs, and a list that may hold a heredoc (`<<` but not
-// `<<<`) has its body on the lines after it, outside its text.
-function andList({ script, stmt, path }: ProgramCommand): string | null {
-  let chain: Stmt | BinaryCmd = stmt;
-  for (const frame of path.toReversed()) {
-    if (frame.kind !== 'binary') break;
-    if (frame.cmd.op !== BinCmdOperator.AndStmt) return null;
-    chain = frame.cmd;
-  }
-  if (chain === stmt) return null;
-  const list = spelled(script, chain);
-  return /(?<!<)<<(?!<)/.test(list) ? null : list;
+// The end of a refusal of a command that runs after an untested `cd X`. It asks for
+// ShellCheck's SC2164 form (#9143, Ezz 2026-12-17): `|| exit` right after the cd ends the
+// script when the statement up to the cd fails (the cd, or a step before it that skips the
+// cd), and otherwise leaves the statement's value as it was, so its other steps and the
+// statements after it run as the script has them, and the walk reads the call in X. When
+// steps follow the cd in its statement, the hint names the statement as it then reads, unless
+// they span lines (a heredoc's body), which the hint would copy whole.
+function cdHint(cd: ProgramCommand, statement: Stmt): string {
+  const { script } = cd;
+  const move = spelled(script, {
+    start: statement.start,
+    end: cd.stmt.end,
+  }).replace(/\s*;$/, '');
+  const rest = spelled(script, {
+    start: cd.stmt.end,
+    end: statement.end,
+  }).replace(/\s*;$/, '');
+  const tested = `${move} || exit`;
+  const reads =
+    rest === '' || rest.includes('\n')
+      ? ''
+      : `, so the statement reads \`${tested}${rest}\``;
+  return `Bash runs it in the old folder when \`${move}\` fails, as a \`;\` or a newline comes between them: write \`${tested}\` in place of \`${move}\`${reads}.`;
 }
-
-// The end of a refusal of a command that runs after an untested `cd X`.
-export const cdHint = (cd: string, command: string) =>
-  `Bash runs it in the old folder when \`${cd}\` fails, as a \`;\` or a newline comes between them: write \`${cd} && ${command}\`.`;

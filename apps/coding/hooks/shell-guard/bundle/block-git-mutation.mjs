@@ -26,18 +26,10 @@ function claudeCodeRoot(env) {
 var CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 var LOG_PATH = join2(CLAUDE, "hooks", "block-git-mutation.log");
 var [
-  {
-    FOLDER_MOVES,
-    cdHint,
-    commandCwd,
-    statementText,
-    texts,
-    untestedCd,
-    walkLine
-  },
+  { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-QKI5LVJP.mjs"),
+  import("./chunks/shell-walk-CNDCXLRT.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -955,10 +947,7 @@ async function walkGit(command2, variant, cwd2, start, depth) {
         resync: into !== void 0 && resyncs.has(into),
         script: item.script.text,
         folder: moved ? null : commandCwd(item),
-        untestedCd: cd && {
-          folder: cd.folder,
-          hint: cdHint(cd.text, statementText(item.script, item.stmt))
-        }
+        untestedCd: cd
       });
     }
     if (FOLDER_MOVES.has(item.name))
@@ -1147,7 +1136,7 @@ if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-BDGANX2R.mjs");
+  const { shellTrap } = await import("./chunks/shell-traps-TBCI7WDR.mjs");
   const trap = await shellTrap({
     command,
     tool: toolName,
