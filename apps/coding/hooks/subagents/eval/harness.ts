@@ -149,8 +149,8 @@ export async function claude(
   return JSON.parse((await pending).stdout);
 }
 
-// The part of tools/claude-pool/token-store.ts that poolToken uses. It is loaded at run time, as
-// run-case.sh does, so this project takes no build reference on tools/claude-pool.
+// The part of tools/claude-pool/token-store.ts that poolToken uses. It is loaded at run time, so
+// this project takes no build reference on tools/claude-pool.
 type ClaudePoolTokenStore = {
   tokenStore(): { read(entry: unknown): Promise<{ token: string }> };
 };
