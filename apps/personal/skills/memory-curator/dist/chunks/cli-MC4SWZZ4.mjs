@@ -29965,26 +29965,6 @@ function timeout(ms, { clock, ref }) {
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
 
-// node_modules/@zukhruf/async/dist/ref-count.js
-var RefCount = class {
-  #handle;
-  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
-  #holds = new OutstandingDisposables(() => {
-    if (this.#holds.size === 0)
-      this.#handle.unref();
-  });
-  constructor(handle) {
-    this.#handle = handle;
-  }
-  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
-  hold() {
-    const token = this.#holds.issue();
-    if (this.#holds.size === 1)
-      this.#handle.ref();
-    return token;
-  }
-};
-
 // node_modules/@zukhruf/async/dist/check.js
 var Check = class {
   watchStarted;
@@ -31918,11 +31898,11 @@ function deletionKey(stream, key) {
 function brokenSignals(signals, selected) {
   const names3 = new Set(selected.map(({ name: name10 }) => name10));
   const paces = /* @__PURE__ */ new Map();
-  for (const { streams, interval, timeout: timeout2 } of signals)
+  for (const { streams, interval, timeout: timeout5 } of signals)
     for (const { name: name10 } of streams) {
       if (!names3.has(name10))
         return `A change signal names an unselected stream: ${name10}`;
-      const pace = `${interval}/${timeout2}`;
+      const pace = `${interval}/${timeout5}`;
       const known = paces.get(name10);
       if (known !== void 0 && known !== pace)
         return `The change signals of stream ${name10} have two intervals`;
@@ -31933,9 +31913,9 @@ function brokenSignals(signals, selected) {
 }
 function watchSignals(signals, options2) {
   const paces = /* @__PURE__ */ new Map();
-  for (const { gauge, streams, interval, timeout: timeout2 } of signals) {
-    const key = `${interval}/${timeout2}`;
-    const pace = paces.get(key) ?? { interval, timeout: timeout2, gauges: /* @__PURE__ */ new Map() };
+  for (const { gauge, streams, interval, timeout: timeout5 } of signals) {
+    const key = `${interval}/${timeout5}`;
+    const pace = paces.get(key) ?? { interval, timeout: timeout5, gauges: /* @__PURE__ */ new Map() };
     paces.set(key, pace);
     const read = pace.gauges.get(gauge) ?? new SignalGauge(gauge, options2.failureType);
     pace.gauges.set(gauge, read);
@@ -31943,10 +31923,10 @@ function watchSignals(signals, options2) {
   }
   return interleave([...paces.values()].map((pace) => watchPace(pace, options2)), Number.POSITIVE_INFINITY);
 }
-async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clock }) {
+async function* watchPace({ interval, timeout: timeout5, gauges }, { signal, clock }) {
   const watcher = new ChangeWatcher(gauges.values(), {
     interval,
-    timeout: timeout2,
+    timeout: timeout5,
     clock
   });
   for await (const outcomes of watcher.watch(signal)) {
@@ -33077,15 +33057,15 @@ var IterableSource = class extends Source {
     for (const stream of streams) {
       const member = this.#member(stream);
       const own2 = member.declaration.changeSignal;
-      const { interval, timeout: timeout2 } = own2 ?? defaultPace;
+      const { interval, timeout: timeout5 } = own2 ?? defaultPace;
       yield {
         gauge: new Revision(() => member.revision),
         streams: [stream],
         interval,
-        timeout: timeout2
+        timeout: timeout5
       };
       if (own2 !== void 0)
-        yield { gauge: own2.gauge(clock), streams: [stream], interval, timeout: timeout2 };
+        yield { gauge: own2.gauge(clock), streams: [stream], interval, timeout: timeout5 };
     }
   }
   async open() {
@@ -33454,6 +33434,103 @@ var draftSuffixLength = draftOf("").length;
 // node_modules/@zukhruf/fs/dist/replace-file.js
 import { rename } from "node:fs/promises";
 
+// node_modules/@zukhruf/fs/node_modules/@zukhruf/async/dist/backoff.js
+var Backoff2 = class {
+  #initial;
+  #multiplier;
+  #max;
+  #jitter;
+  #random;
+  constructor(options2) {
+    const { initial, multiplier, max: max3, jitter } = options2;
+    if (!(initial > 0))
+      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
+    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
+      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
+    if (!(max3 >= initial && Number.isFinite(max3)))
+      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
+    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
+      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
+    this.#initial = initial;
+    this.#multiplier = multiplier;
+    this.#max = max3;
+    this.#jitter = jitter;
+    this.#random = options2.random ?? Math.random;
+  }
+  /**
+   * The wait in milliseconds before the next retry. `retries` is the number
+   * of retries before this wait: 0 before the first retry.
+   */
+  duration(retries) {
+    if (!(Number.isInteger(retries) && retries >= 0))
+      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
+    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
+    switch (this.#jitter.kind) {
+      case "none":
+        return d;
+      case "ratio":
+        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
+      case "full":
+        return this.#random() * d;
+      case "equal":
+        return d / 2 + this.#random() * d / 2;
+    }
+  }
+};
+
+// node_modules/@zukhruf/fs/node_modules/@zukhruf/async/dist/until-aborted.js
+import { addAbortListener as addAbortListener3 } from "node:events";
+function untilAborted2(promise, signal) {
+  if (!signal)
+    return promise;
+  return new Promise((resolve6, reject) => {
+    const listening = addAbortListener3(signal, () => reject(signal.reason));
+    promise.then((value3) => {
+      listening[Symbol.dispose]();
+      resolve6(value3);
+    }, (error) => {
+      listening[Symbol.dispose]();
+      reject(error);
+    });
+  });
+}
+
+// node_modules/@zukhruf/fs/node_modules/@zukhruf/async/dist/delay.js
+import { addAbortListener as addAbortListener4 } from "node:events";
+var TIMER_MAX2 = 2 ** 31 - 1;
+async function delay2(ms, options2) {
+  const end = options2.clock.performance.now() + ms;
+  let left = ms;
+  while (left > TIMER_MAX2) {
+    await wait2(TIMER_MAX2, options2);
+    left = end - options2.clock.performance.now();
+  }
+  await wait2(left, options2);
+}
+function wait2(ms, { clock, signal, ref }) {
+  const { promise, resolve: resolve6 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve6, ms);
+  if (ref === false)
+    unref2(timer);
+  if (!signal)
+    return promise;
+  const listening = addAbortListener4(signal, () => clock.clearTimeout(timer));
+  return untilAborted2(promise, signal).finally(() => listening[Symbol.dispose]());
+}
+function unref2(timer) {
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+}
+
+// node_modules/@zukhruf/fs/node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent3 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/fs/node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent4 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
 // node_modules/@zukhruf/fs/dist/errno.js
 function isErrno(error, code) {
   return Error.isError(error) && "code" in error && error.code === code;
@@ -33461,7 +33538,7 @@ function isErrno(error, code) {
 
 // node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE = 1e3;
-var PATIENCE_BACKOFF = new Backoff({
+var PATIENCE_BACKOFF = new Backoff2({
   initial: 5,
   multiplier: 2,
   max: 100,
@@ -33478,7 +33555,7 @@ async function patiently(operation, { clock }) {
     } catch (error) {
       if (!isRefusedForNow(error) || clock.performance.now() - started2 > PATIENCE)
         throw error;
-      await delay(PATIENCE_BACKOFF.duration(attempt2), {
+      await delay2(PATIENCE_BACKOFF.duration(attempt2), {
         clock,
         signal: void 0
       });
@@ -37516,7 +37593,7 @@ function combineHeaders(...headers) {
 function removeUndefinedEntries(record5) {
   return Object.fromEntries(Object.entries(record5).filter(([_key, value3]) => value3 != null));
 }
-async function delay2(delayInMs, options2) {
+async function delay3(delayInMs, options2) {
   if (delayInMs == null) return;
   const signal = options2?.abortSignal;
   return new Promise((resolve6, reject) => {
@@ -37565,7 +37642,7 @@ var WEBSOCKET_OPEN_STATE = 1;
 async function waitForWebSocketBufferDrain(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
   while (socket.readyState === WEBSOCKET_OPEN_STATE && (socket.bufferedAmount ?? 0) > highWaterMark) {
     if (abortSignal?.aborted === true) return;
-    await delay2(pollIntervalMs);
+    await delay3(pollIntervalMs);
   }
 }
 function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
@@ -39611,7 +39688,7 @@ async function retryWithExponentialBackoffInternal(f, { maxRetries, delayInMs, b
       errors: newErrors
     });
     if (await shouldRetry(error) && tryNumber <= maxRetries) {
-      await delay2(getDelayInMs({
+      await delay3(getDelayInMs({
         error,
         exponentialBackoffDelay: delayInMs
       }), { abortSignal });
@@ -48545,6 +48622,78 @@ var ConnectionClosedError = class extends Error {
   }
 };
 
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/latch.js
+var Latch3 = class {
+  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
+  #opened = Promise.withResolvers();
+  /**
+   * A later open changes nothing. A type that names a promise is refused: a
+   * wait would adopt the promise, and could then reject.
+   */
+  open(value3) {
+    this.#opened.resolve({ value: value3 });
+  }
+  wait() {
+    return this.#opened.promise.then(({ value: value3 }) => value3);
+  }
+};
+
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/delay.js
+var TIMER_MAX3 = 2 ** 31 - 1;
+
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/outstanding-disposables.js
+var OutstandingDisposables3 = class {
+  #issued = /* @__PURE__ */ new Set();
+  #onDispose;
+  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
+  constructor(onDispose) {
+    this.#onDispose = onDispose;
+  }
+  /** How many issued disposables are not disposed yet. */
+  get size() {
+    return this.#issued.size;
+  }
+  /** Gives a new disposable, counted in `size` until its first dispose. */
+  issue() {
+    const disposable = {
+      [Symbol.dispose]: () => {
+        if (this.#issued.delete(disposable))
+          this.#onDispose();
+      }
+    };
+    this.#issued.add(disposable);
+    return disposable;
+  }
+};
+
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent5 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent6 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/rpc/node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount3 = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables3(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
+
 // node_modules/@zukhruf/rpc/dist/call/pending-calls.js
 var queued = { kind: "queued" };
 var sent = { kind: "sent" };
@@ -48701,7 +48850,7 @@ var Supervision = class {
   /** Every connection that the connector gave, so it cannot give one again. */
   #had = /* @__PURE__ */ new WeakSet();
   /** The one count of the link: its first hold refs the link, and the release of its last unrefs it. */
-  holds = new RefCount({
+  holds = new RefCount3({
     ref: () => this.refer(keepAlive),
     unref: () => this.refer(letExit)
   });
@@ -48755,7 +48904,7 @@ var Connecting = class {
   #supervision;
   #abort = new AbortController();
   /** Opens when the connect ends, so `close` can wait for it. */
-  #ended = new Latch();
+  #ended = new Latch3();
   constructor(supervision) {
     this.#supervision = supervision;
   }
@@ -49570,6 +49719,171 @@ async function greetUnlessAborted(socket, signal) {
   return greeted;
 }
 
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/backoff.js
+var Backoff4 = class {
+  #initial;
+  #multiplier;
+  #max;
+  #jitter;
+  #random;
+  constructor(options2) {
+    const { initial, multiplier, max: max3, jitter } = options2;
+    if (!(initial > 0))
+      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
+    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
+      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
+    if (!(max3 >= initial && Number.isFinite(max3)))
+      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
+    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
+      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
+    this.#initial = initial;
+    this.#multiplier = multiplier;
+    this.#max = max3;
+    this.#jitter = jitter;
+    this.#random = options2.random ?? Math.random;
+  }
+  /**
+   * The wait in milliseconds before the next retry. `retries` is the number
+   * of retries before this wait: 0 before the first retry.
+   */
+  duration(retries) {
+    if (!(Number.isInteger(retries) && retries >= 0))
+      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
+    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
+    switch (this.#jitter.kind) {
+      case "none":
+        return d;
+      case "ratio":
+        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
+      case "full":
+        return this.#random() * d;
+      case "equal":
+        return d / 2 + this.#random() * d / 2;
+    }
+  }
+};
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/latch.js
+var Latch4 = class {
+  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
+  #opened = Promise.withResolvers();
+  /**
+   * A later open changes nothing. A type that names a promise is refused: a
+   * wait would adopt the promise, and could then reject.
+   */
+  open(value3) {
+    this.#opened.resolve({ value: value3 });
+  }
+  wait() {
+    return this.#opened.promise.then(({ value: value3 }) => value3);
+  }
+};
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/future.js
+var Future4 = class _Future {
+  #outcome = new Latch4();
+  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
+  static run(work) {
+    const future = new _Future();
+    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
+    return future;
+  }
+  /**
+   * A settled future ignores it. A type that names a promise is refused: the
+   * future would adopt the promise, and its value could then be a failure.
+   */
+  resolve(value3) {
+    this.#outcome.open({ status: "fulfilled", value: value3 });
+  }
+  /** A settled future ignores it. */
+  reject(reason) {
+    this.#outcome.open({ status: "rejected", reason });
+  }
+  async wait() {
+    const outcome = await this.#outcome.wait();
+    if (outcome.status === "rejected")
+      throw outcome.reason;
+    return outcome.value;
+  }
+};
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/until-aborted.js
+import { addAbortListener as addAbortListener5 } from "node:events";
+function untilAborted4(promise, signal) {
+  if (!signal)
+    return promise;
+  return new Promise((resolve6, reject) => {
+    const listening = addAbortListener5(signal, () => reject(signal.reason));
+    promise.then((value3) => {
+      listening[Symbol.dispose]();
+      resolve6(value3);
+    }, (error) => {
+      listening[Symbol.dispose]();
+      reject(error);
+    });
+  });
+}
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/delay.js
+import { addAbortListener as addAbortListener6 } from "node:events";
+var TIMER_MAX4 = 2 ** 31 - 1;
+async function delay5(ms, options2) {
+  const end = options2.clock.performance.now() + ms;
+  let left = ms;
+  while (left > TIMER_MAX4) {
+    await wait3(TIMER_MAX4, options2);
+    left = end - options2.clock.performance.now();
+  }
+  await wait3(left, options2);
+}
+function wait3(ms, { clock, signal, ref }) {
+  const { promise, resolve: resolve6 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve6, ms);
+  if (ref === false)
+    unref4(timer);
+  if (!signal)
+    return promise;
+  const listening = addAbortListener6(signal, () => clock.clearTimeout(timer));
+  return untilAborted4(promise, signal).finally(() => listening[Symbol.dispose]());
+}
+function unref4(timer) {
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+}
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent7 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/timeout.js
+var PARTS2 = 10;
+function timeout4(ms, { clock, ref }) {
+  const controller = new AbortController();
+  const part = Math.min(Math.max(Math.ceil(ms / PARTS2), 1), TIMER_MAX4);
+  let timer;
+  const count = (left) => {
+    timer = clock.setTimeout(() => {
+      if (left > part) {
+        count(left - part);
+        return;
+      }
+      controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    }, Math.min(left, part));
+    if (ref !== true)
+      unref4(timer);
+  };
+  count(ms);
+  return {
+    signal: controller.signal,
+    [Symbol.dispose]: () => clock.clearTimeout(timer)
+  };
+}
+
+// node_modules/@zukhruf/election/node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent8 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
 // node_modules/@zukhruf/election/dist/clean-up-after.js
 async function cleanUpAfter(body, cleanup, message) {
   try {
@@ -49619,7 +49933,7 @@ var Term = class {
   #lease = new LeaseController("leadership");
   /** Aborts once the term starts to end, by resign or by loss. */
   #ending = new AbortController();
-  #ended = new Future();
+  #ended = new Future4();
   #watching = new DisposableStack();
   constructor({ epoch, afterCleanShutdown, election }, steps) {
     this.epoch = epoch;
@@ -49709,9 +50023,9 @@ var LeaderElection = class {
    * freeing the attempt fails too, it rejects with a `SuppressedError`: its
    * `suppressed` is the step's error, and its `error` is the failure to free.
    */
-  async campaign({ timeout: timeout2 = 0, signal } = {}) {
+  async campaign({ timeout: timeout5 = 0, signal } = {}) {
     signal?.throwIfAborted();
-    const deadline = this.clock.performance.now() + timeout2;
+    const deadline = this.clock.performance.now() + timeout5;
     for (; ; ) {
       const outcome = await this.#attempt(deadline, signal);
       if (outcome !== "lost")
@@ -49746,13 +50060,13 @@ var LeaderElection = class {
   }
   /** Waits for the backend's change, up to `left` milliseconds; rejects with `signal.reason` when the caller leaves. */
   async #waitForChange(claim2, left, signal) {
-    using limit = left === Infinity ? void 0 : timeout(left, { clock: this.clock });
+    using limit = left === Infinity ? void 0 : timeout4(left, { clock: this.clock });
     const stops = [signal, limit?.signal].filter((stop) => stop !== void 0);
-    const wait2 = AbortSignal.any(stops);
+    const wait4 = AbortSignal.any(stops);
     try {
-      await this.waitForChange(claim2, wait2);
+      await this.waitForChange(claim2, wait4);
     } catch (error) {
-      if (!wait2.aborted)
+      if (!wait4.aborted)
         throw error;
     }
     signal?.throwIfAborted();
@@ -49784,7 +50098,7 @@ var Ended = class {
 var ENDED = new Ended();
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-reader.js
-import { addAbortListener as addAbortListener3 } from "node:events";
+import { addAbortListener as addAbortListener7 } from "node:events";
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-pipe.js
 import { randomBytes } from "node:crypto";
@@ -49944,7 +50258,7 @@ function untilLeft(socket, { processId, leaseDuration }, { clock, ref, signal })
     stop();
     resolve6(ended ? "ended" : "closed");
   };
-  const aborting = addAbortListener3(signal, () => {
+  const aborting = addAbortListener7(signal, () => {
     stop();
     reject(signal.reason);
   });
@@ -49961,7 +50275,7 @@ function untilLeft(socket, { processId, leaseDuration }, { clock, ref, signal })
 // node_modules/@zukhruf/election/dist/sqlite/leader-observer.js
 var LeaderObserver = class {
   #stop = new AbortController();
-  #left = new Future();
+  #left = new Future4();
   constructor(recordPath, clock) {
     readLeader(recordPath, {
       clock,
@@ -50026,7 +50340,7 @@ var SqliteAttempt = class {
 };
 
 // node_modules/@zukhruf/election/dist/sqlite/sqlite-election.js
-var backoff2 = new Backoff({
+var backoff2 = new Backoff4({
   initial: 25,
   multiplier: 1.6,
   max: 1e3,
@@ -50127,7 +50441,7 @@ var SqliteElection = class extends LeaderElection {
       signal
     });
     if (left === "absent") {
-      await delay(backoff2.duration(attempt2.retries++), {
+      await delay5(backoff2.duration(attempt2.retries++), {
         clock: this.clock,
         signal
       });
@@ -50213,7 +50527,7 @@ var LocalDirectoryConnector = class {
 };
 
 // node_modules/@zukhruf/single-flight/dist/coordinator/flight-server.js
-import { addAbortListener as addAbortListener4 } from "node:events";
+import { addAbortListener as addAbortListener8 } from "node:events";
 
 // node_modules/@zukhruf/single-flight/dist/coordinator/flight.js
 var Flight = class {
@@ -50612,7 +50926,7 @@ var FlightServer = class _FlightServer {
     this.#connections = connections;
     this.#coordinator = coordinator;
     this.#term = term;
-    this.#closeOnLoss = addAbortListener4(term.signal, () => void this.close());
+    this.#closeOnLoss = addAbortListener8(term.signal, () => void this.close());
   }
   static async start(endpoint, term, { locks }) {
     const coordinator = new FlightCoordinator({
@@ -51185,7 +51499,7 @@ function combineHeaders2(...headers) {
 function removeUndefinedEntries2(record5) {
   return Object.fromEntries(Object.entries(record5).filter(([_key, value3]) => value3 != null));
 }
-async function delay3(delayInMs, options2) {
+async function delay6(delayInMs, options2) {
   if (delayInMs == null) return;
   const signal = options2?.abortSignal;
   return new Promise((resolve6, reject) => {
@@ -51234,7 +51548,7 @@ var WEBSOCKET_OPEN_STATE2 = 1;
 async function waitForWebSocketBufferDrain2(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
   while (socket.readyState === WEBSOCKET_OPEN_STATE2 && (socket.bufferedAmount ?? 0) > highWaterMark) {
     if (abortSignal?.aborted === true) return;
-    await delay3(pollIntervalMs);
+    await delay6(pollIntervalMs);
   }
 }
 function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
@@ -53287,7 +53601,7 @@ async function retryWithExponentialBackoffInternal2(f, { maxRetries, delayInMs, 
       errors: newErrors
     });
     if (await shouldRetry(error) && tryNumber <= maxRetries) {
-      await delay3(getDelayInMs({
+      await delay6(getDelayInMs({
         error,
         exponentialBackoffDelay: delayInMs
       }), { abortSignal });
