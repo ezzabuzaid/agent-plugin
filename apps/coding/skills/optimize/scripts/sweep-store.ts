@@ -1,11 +1,13 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 
+import type { DecisionRule, Score } from '@zukhruf/evals';
 import type { Ban, Factors, Scalar } from '@zukhruf/search-space';
+import canonicalize from 'canonicalize';
 
 export type FactorValues = Readonly<Record<string, Scalar>>;
 
-/** What fixes the run list of a sweep, and the oracle its runs are held to. */
-export type Meta = {
+/** What fixes the run list of a sweep. */
+export type Plan = {
   /** The experiment's declaration, so compare.mjs rebuilds its SearchSpace without the experiment file. */
   readonly factors: Factors;
   readonly bans: readonly Ban<Factors>[];
@@ -14,27 +16,56 @@ export type Meta = {
   readonly replicates: number;
   readonly baseline: string;
   readonly baselineValues: FactorValues;
-  /** The SHA-256 of the warm-up baseline's output: every run must print the same. */
-  readonly oracle: string;
   readonly runs: number;
   /** The SHA-256 of the run list (configuration id and replicate of each run, in order). */
   readonly fingerprint: string;
 };
 
-export type Response = {
+/** The decision of a quality sweep, declared before any score. */
+export type Declared = {
+  readonly rule: DecisionRule;
+  readonly measures: readonly Score[];
+};
+
+/** A timing sweep holds every run to the SHA-256 of the warm-up baseline's output: every run must print the same. */
+export type TimingMeta = Plan & {
+  readonly kind: 'timing';
+  readonly oracle: string;
+};
+
+/** A quality sweep's oracle is the labels its measure scores against; its rule decides. */
+export type QualityMeta = Plan & Declared & { readonly kind: 'quality' };
+
+export type Meta = TimingMeta | QualityMeta;
+
+type RunFacts = {
   readonly run: number;
   readonly configuration: string;
   readonly values: FactorValues;
   readonly replicate: number;
+  readonly load: number;
+};
+
+/** A run of a timing sweep. */
+export type Response = RunFacts & {
   readonly value: number;
   readonly output: string;
-  readonly load: number;
+};
+
+/** Measure name → case id → score. */
+export type Scores = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
+/** A run of a quality sweep: when it started, and the score of each case for each measure. */
+export type QualityResponse = RunFacts & {
+  readonly at: string;
+  readonly scores: Scores;
 };
 
 export function declareTables(database: DatabaseSync): void {
   database.exec(`
     CREATE TABLE IF NOT EXISTS meta (
       id INTEGER PRIMARY KEY CHECK (id = 1),
+      kind TEXT NOT NULL CHECK (kind IN ('timing', 'quality')),
       factors TEXT NOT NULL,
       bans TEXT NOT NULL,
       design TEXT NOT NULL,
@@ -42,7 +73,9 @@ export function declareTables(database: DatabaseSync): void {
       replicates INTEGER NOT NULL,
       baseline TEXT NOT NULL,
       baseline_values TEXT NOT NULL,
-      oracle TEXT NOT NULL,
+      oracle TEXT CHECK ((kind = 'timing') = (oracle IS NOT NULL)),
+      rule TEXT CHECK ((kind = 'quality') = (rule IS NOT NULL)),
+      measures TEXT CHECK ((kind = 'quality') = (measures IS NOT NULL)),
       runs INTEGER NOT NULL,
       fingerprint TEXT NOT NULL
     ) STRICT;
@@ -54,6 +87,28 @@ export function declareTables(database: DatabaseSync): void {
       value REAL NOT NULL,
       output TEXT NOT NULL,
       load REAL NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS quality_responses (
+      run INTEGER PRIMARY KEY,
+      configuration TEXT NOT NULL,
+      configuration_values TEXT NOT NULL,
+      replicate INTEGER NOT NULL,
+      load REAL NOT NULL,
+      at TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS scores (
+      run INTEGER NOT NULL REFERENCES quality_responses (run),
+      measure TEXT NOT NULL,
+      case_id TEXT NOT NULL,
+      value REAL NOT NULL,
+      PRIMARY KEY (run, measure, case_id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS smoke (
+      smoke TEXT NOT NULL,
+      configuration TEXT NOT NULL,
+      configuration_values TEXT NOT NULL,
+      measured TEXT NOT NULL,
+      PRIMARY KEY (smoke, configuration)
     ) STRICT;
   `);
 }
@@ -80,11 +135,12 @@ function number(row: Row, column: string): number {
   return value;
 }
 
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export function isFactorValues(value: unknown): value is FactorValues {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
+    isObject(value) &&
     Object.values(value).every((one) =>
       ['string', 'number', 'boolean'].includes(typeof one),
     )
@@ -103,12 +159,38 @@ function factorValues(row: Row, column: string): FactorValues {
 
 /** An object of factors; the SearchSpace constructor checks each factor. */
 export function isFactors(value: unknown): value is Factors {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return isObject(value);
 }
 
 /** A list; the SearchSpace constructor checks each ban. */
 export function isBans(value: unknown): value is readonly Ban<Factors>[] {
   return Array.isArray(value);
+}
+
+/** Each measure a name and a direction. */
+export function isMeasures(value: unknown): value is readonly Score[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (one: unknown) =>
+        isObject(one) &&
+        typeof one['name'] === 'string' &&
+        typeof one['higherIsBetter'] === 'boolean',
+    )
+  );
+}
+
+/**
+ * The shape of a rule: lists of success measures, guardrails and secondaries.
+ * RiskAwareDecision checks the rest (names, margins, directions).
+ */
+export function isDecisionRule(value: unknown): value is DecisionRule {
+  return (
+    isObject(value) &&
+    Array.isArray(value['success']) &&
+    Array.isArray(value['guardrails']) &&
+    Array.isArray(value['secondaries'])
+  );
 }
 
 function json<T>(
@@ -125,7 +207,7 @@ function json<T>(
   return parsed;
 }
 
-/** The database holds a sweep of an earlier version of this skill, whose meta lacks the experiment's declaration. */
+/** The database holds a sweep of an earlier version of this skill, whose tables this version cannot read. */
 export class StaleSweepError extends Error {
   override name = 'StaleSweepError';
 }
@@ -134,7 +216,7 @@ function selectMeta(database: DatabaseSync, db: string): Row | undefined {
   try {
     return database
       .prepare(
-        'SELECT factors, bans, design, seed, replicates, baseline, baseline_values, oracle, runs, fingerprint FROM meta WHERE id = 1',
+        'SELECT kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint FROM meta WHERE id = 1',
       )
       .get();
   } catch (error) {
@@ -145,7 +227,7 @@ function selectMeta(database: DatabaseSync, db: string): Row | undefined {
       error.message.startsWith('no such column:')
     ) {
       throw new StaleSweepError(
-        `${db} holds a sweep of an earlier version of this skill, which ran its designs in another order and kept no factors: it can neither resume nor be compared. Start a new --db.`,
+        `${db} holds a sweep of an earlier version of this skill, whose tables this version cannot read: it can neither resume nor be compared. Start a new --db.`,
         { cause: error },
       );
     }
@@ -156,28 +238,53 @@ function selectMeta(database: DatabaseSync, db: string): Row | undefined {
 /** Throws StaleSweepError when `db` holds a sweep of an earlier version of this skill. */
 export function readMeta(database: DatabaseSync, db: string): Meta | undefined {
   const row = selectMeta(database, db);
-  return row === undefined
-    ? undefined
-    : {
-        factors: json(row, 'factors', isFactors),
-        bans: json(row, 'bans', isBans),
-        design: text(row, 'design'),
-        seed: number(row, 'seed'),
-        replicates: number(row, 'replicates'),
-        baseline: text(row, 'baseline'),
-        baselineValues: factorValues(row, 'baseline_values'),
-        oracle: text(row, 'oracle'),
-        runs: number(row, 'runs'),
-        fingerprint: text(row, 'fingerprint'),
+  if (row === undefined) return undefined;
+  const plan: Plan = {
+    factors: json(row, 'factors', isFactors),
+    bans: json(row, 'bans', isBans),
+    design: text(row, 'design'),
+    seed: number(row, 'seed'),
+    replicates: number(row, 'replicates'),
+    baseline: text(row, 'baseline'),
+    baselineValues: factorValues(row, 'baseline_values'),
+    runs: number(row, 'runs'),
+    fingerprint: text(row, 'fingerprint'),
+  };
+  const kind = text(row, 'kind');
+  switch (kind) {
+    case 'timing': {
+      return { ...plan, kind, oracle: text(row, 'oracle') };
+    }
+    case 'quality': {
+      return {
+        ...plan,
+        kind,
+        rule: json(row, 'rule', isDecisionRule),
+        measures: json(row, 'measures', isMeasures),
       };
+    }
+    default: {
+      throw new TypeError(`The column kind holds ${kind}.`);
+    }
+  }
+}
+
+/** The canonical JSON (RFC 8785) of a declaration, so a reordered key is the same rule. */
+export function canonicalJson(value: DecisionRule | readonly Score[]): string {
+  const canonical = canonicalize(value);
+  if (canonical === undefined) {
+    throw new TypeError(`${String(value)} has no JSON.`);
+  }
+  return canonical;
 }
 
 export function writeMeta(database: DatabaseSync, meta: Meta): void {
   database
     .prepare(
-      'INSERT INTO meta (id, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO meta (id, kind, factors, bans, design, seed, replicates, baseline, baseline_values, oracle, rule, measures, runs, fingerprint) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
+      meta.kind,
       JSON.stringify(meta.factors),
       JSON.stringify(meta.bans),
       meta.design,
@@ -185,7 +292,9 @@ export function writeMeta(database: DatabaseSync, meta: Meta): void {
       meta.replicates,
       meta.baseline,
       JSON.stringify(meta.baselineValues),
-      meta.oracle,
+      meta.kind === 'timing' ? meta.oracle : null,
+      meta.kind === 'quality' ? canonicalJson(meta.rule) : null,
+      meta.kind === 'quality' ? canonicalJson(meta.measures) : null,
       meta.runs,
       meta.fingerprint,
     );
@@ -224,6 +333,97 @@ export function readResponses(database: DatabaseSync): Response[] {
       output: text(row, 'output'),
       load: number(row, 'load'),
     }));
+}
+
+export function insertQualityResponses(
+  database: DatabaseSync,
+  responses: readonly QualityResponse[],
+): void {
+  const insert = database.prepare(
+    'INSERT INTO quality_responses (run, configuration, configuration_values, replicate, load, at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const score = database.prepare(
+    'INSERT INTO scores (run, measure, case_id, value) VALUES (?, ?, ?, ?)',
+  );
+  for (const response of responses) {
+    insert.run(
+      response.run,
+      response.configuration,
+      JSON.stringify(response.values),
+      response.replicate,
+      response.load,
+      response.at,
+    );
+    for (const [measure, cases] of response.scores) {
+      for (const [id, value] of cases) {
+        score.run(response.run, measure, id, value);
+      }
+    }
+  }
+}
+
+export function readQualityResponses(
+  database: DatabaseSync,
+): QualityResponse[] {
+  const scores = new Map<number, Map<string, Map<string, number>>>();
+  for (const row of database
+    .prepare('SELECT * FROM scores ORDER BY run, measure, case_id')
+    .all()) {
+    scores
+      .getOrInsertComputed(number(row, 'run'), () => new Map())
+      .getOrInsertComputed(text(row, 'measure'), () => new Map())
+      .set(text(row, 'case_id'), number(row, 'value'));
+  }
+  return database
+    .prepare('SELECT * FROM quality_responses ORDER BY run')
+    .all()
+    .map((row) => ({
+      run: number(row, 'run'),
+      configuration: text(row, 'configuration'),
+      values: factorValues(row, 'configuration_values'),
+      replicate: number(row, 'replicate'),
+      load: number(row, 'load'),
+      at: text(row, 'at'),
+      scores: scores.get(number(row, 'run')) ?? new Map(),
+    }));
+}
+
+/** The case ids of the first stored run of a quality sweep, sorted, or undefined before any run. */
+export function readCases(database: DatabaseSync): string[] | undefined {
+  const rows = database
+    .prepare(
+      'SELECT DISTINCT case_id FROM scores WHERE run = (SELECT min(run) FROM scores) ORDER BY case_id',
+    )
+    .all();
+  return rows.length === 0
+    ? undefined
+    : rows.map((row) => text(row, 'case_id'));
+}
+
+export type Smoked = {
+  readonly configuration: string;
+  readonly values: FactorValues;
+  /** What measure gave, as JSON: a timing's value and the SHA-256 of its output, or a quality's scores. */
+  readonly measured: string;
+};
+
+/** One smoke run's record, apart from the sweep: compare never reads it. */
+export function insertSmoke(
+  database: DatabaseSync,
+  smoke: string,
+  smoked: readonly Smoked[],
+): void {
+  const insert = database.prepare(
+    'INSERT INTO smoke (smoke, configuration, configuration_values, measured) VALUES (?, ?, ?, ?)',
+  );
+  for (const one of smoked) {
+    insert.run(
+      smoke,
+      one.configuration,
+      JSON.stringify(one.values),
+      one.measured,
+    );
+  }
 }
 
 /** The factors whose value differs from the baseline, as `name=value`, or `baseline`. */

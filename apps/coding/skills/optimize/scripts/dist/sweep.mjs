@@ -3,28 +3,38 @@ import {
   SearchSpace,
   SearchSpaceError,
   StaleSweepError,
+  canonicalJson,
+  caseIds,
+  checkedScores,
   coveringArray,
   declareTables,
   defaultRng,
   fractional,
   grid,
+  insertQualityResponses,
   insertResponses,
+  insertSmoke,
   isBans,
+  isDecisionRule,
   isFactorValues,
   isFactors,
+  isMeasures,
   label,
   neighbourhood,
+  readCases,
   readMeta,
+  refusedDeclaration,
   responseSurface,
   runs,
   sample,
   screening,
   writeMeta
-} from "./chunks/chunk-ETBVO2VX.mjs";
+} from "./chunks/chunk-X36UISJC.mjs";
 import {
   ErrGroup,
+  mean,
   open
-} from "./chunks/chunk-6LSHVSGL.mjs";
+} from "./chunks/chunk-3J3MFH4P.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -957,14 +967,14 @@ function value(key, row) {
     json: json(key, row, "value")
   };
 }
-function toJson(parsed) {
-  if (parsed === null || typeof parsed === "boolean" || typeof parsed === "number" || typeof parsed === "string")
-    return parsed;
-  if (Array.isArray(parsed))
-    return parsed.map(toJson);
-  if (typeof parsed === "object")
-    return Object.fromEntries(Object.entries(parsed).map(([name, item]) => [name, toJson(item)]));
-  throw new TypeError(`JSON.parse gave ${typeof parsed}`);
+function toJson(parsed2) {
+  if (parsed2 === null || typeof parsed2 === "boolean" || typeof parsed2 === "number" || typeof parsed2 === "string")
+    return parsed2;
+  if (Array.isArray(parsed2))
+    return parsed2.map(toJson);
+  if (typeof parsed2 === "object")
+    return Object.fromEntries(Object.entries(parsed2).map(([name, item]) => [name, toJson(item)]));
+  throw new TypeError(`JSON.parse gave ${typeof parsed2}`);
 }
 function stored2(name) {
   return JSON.stringify(name);
@@ -1058,7 +1068,7 @@ var Shutdown = class {
 };
 
 // scripts/sweep.ts
-var usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screening] [--seed 1] [--replicates 10] [--limit 1] [--db sweep.sqlite]
+var usage = `Usage: node scripts/dist/sweep.mjs <experiment.ts> [--design screening] [--seed 1] [--replicates N] [--limit 1] [--db sweep.sqlite] [--smoke]
 
 Runs the configurations of a design in a seeded random order, each replicate
 shuffled on its own, and stores each response in SQLite. A stopped sweep
@@ -1066,15 +1076,28 @@ shuffled on its own, and stores each response in SQLite. A stopped sweep
 design, seed and replicates.
 
 <experiment.ts> exports plain data and one function, and needs no package
-(assets/experiment.ts is a template; scripts/experiment.ts has its types):
+(scripts/experiment.ts has its types). A timing experiment
+(assets/experiment.ts is a template) exports:
   factors    each factor a list of levels [{ value, source }, ...] or a range
              { type: 'int' | 'float', low, high, step? | log?, source }
   bans       optional: [{ when: { factor: [values] | { gt, gte, lt, lte } },
              source }, ...], the combinations that cannot run
   baseline   the values of the configuration every variant is compared with
-  measure    (values, signal) => Promise<{ value: number; output: string }>
+  measure    (values, signal, { smoke }) => Promise<{ value: number; output: string }>
              value is the response; output is what the run returned, held
              to the baseline's output (the oracle)
+
+A quality experiment (assets/quality-experiment.ts is a template) exports
+factors, bans and baseline, and:
+  measures   [{ name, higherIsBetter }, ...], each measure and its direction
+  rule       { success: [names], guardrails: [{ measure, margin: { absolute }
+             | { relative } }], secondaries: [names] }: the DecisionRule of
+             @zukhruf/evals that decides ship or dont-ship. It names every
+             measure; the database stores it, with the measures, before the
+             first run and refuses a later run whose rule or measures differ
+  measure    (values, signal, { smoke }) => Promise<{ [measure]: { [case id]:
+             score } }>: the score of each case, the same cases in every
+             configuration; the labels it scores against are the oracle
 
   --design D       screening (default): few runs, balanced per factor, that
                    show which factors matter (a range: its low and high)
@@ -1082,9 +1105,15 @@ design, seed and replicates.
                    grid | sample=N | response-surface[=face-centered|box-behnken]
                    | fractional=K | covering=T; the baseline is always added
   --seed N         seeds the run order, screening and sample= (default 1)
-  --replicates N   runs of the whole design, each shuffled (default 10)
+  --replicates N   runs of the whole design, each shuffled (default 10 for
+                   timing, 1 for quality: its cases are the pairing unit, and
+                   the replicates of a case are averaged)
   --limit N        runs at once (default 1; keep 1 for timings)
   --db PATH        the SQLite file (default sweep.sqlite)
+  --smoke          runs each configuration once with { smoke: true }, so
+                   measure can read a subset, and records it in the db's
+                   smoke table, which compare never reads; takes no
+                   --replicates
   -h, --help       print this help`;
 var UsageError = class extends Error {
   name = "UsageError";
@@ -1193,28 +1222,166 @@ function isMeasure(value2) {
 }
 async function loadExperiment(file) {
   const module = await import(pathToFileURL(resolve(file)).href);
-  const { factors, bans = [], baseline, measure } = module;
+  const { factors, bans = [], baseline, measure, measures, rule } = module;
   if (!isFactors(factors) || !isBans(bans) || !isFactorValues(baseline) || !isMeasure(measure)) {
     throw new UsageError(
-      `${file} must export factors (an object of factors), optionally bans (a list), baseline (its values) and measure(values, signal).`
+      `${file} must export factors (an object of factors), optionally bans (a list), baseline (its values) and measure(values, signal, trial).`
     );
   }
+  const declared = { ...declaredSpace(file, factors, bans, baseline), measure };
+  if (measures === void 0 && rule === void 0) {
+    return { ...declared, kind: "timing" };
+  }
+  if (!isMeasures(measures) || !isDecisionRule(rule)) {
+    throw new UsageError(
+      `${file}: a quality experiment exports both measures ([{ name, higherIsBetter }, ...]) and rule ({ success, guardrails, secondaries }).`
+    );
+  }
+  const refused = refusedDeclaration({ rule, measures });
+  if (refused !== void 0) throw new UsageError(`${file}: ${refused}`);
+  return { ...declared, kind: "quality", rule, measures };
+}
+function declaredSpace(file, factors, bans, baseline) {
   try {
     const space = new SearchSpace(factors, { bans });
-    return { space, baseline: space.configuration(baseline), measure };
+    return { space, baseline: space.configuration(baseline) };
   } catch (error) {
     if (!(error instanceof SearchSpaceError)) throw error;
     throw new UsageError(`${file}: ${error.message}`);
   }
 }
-async function measured(experiment, values, signal) {
-  const result = await experiment.measure(values, signal);
+async function measured(experiment, values, signal, trial) {
+  const result = await experiment.measure(values, signal, trial);
   if (typeof result === "object" && result !== null && "value" in result && typeof result.value === "number" && Number.isFinite(result.value) && "output" in result && typeof result.output === "string") {
     return { value: result.value, output: result.output };
   }
   throw new TypeError(
     `measure(${JSON.stringify(values)}) gave ${JSON.stringify(result)}; it must give { value: a finite number, output: a string }.`
   );
+}
+function refusal(db, stored3, asked) {
+  if (stored3.design !== asked.design || stored3.seed !== asked.seed || stored3.replicates !== asked.replicates) {
+    return `${db} holds the sweep --design ${stored3.design} --seed ${stored3.seed} --replicates ${stored3.replicates}, not --design ${asked.design} --seed ${asked.seed} --replicates ${asked.replicates}. Run with those options to resume it, or give another --db.`;
+  }
+  if (stored3.baseline !== asked.baseline) {
+    return `${db} holds a sweep of the baseline ${JSON.stringify(stored3.baselineValues)}, not ${JSON.stringify(asked.baselineValues)}. Give another --db.`;
+  }
+  if (stored3.fingerprint !== asked.fingerprint) {
+    return `${db} holds a sweep of other configurations: the experiment's space changed since it started. Give another --db.`;
+  }
+  if (stored3.kind !== asked.kind) {
+    return `${db} holds a ${stored3.kind} sweep, and the experiment is of the ${asked.kind} kind. Give another --db.`;
+  }
+  if (stored3.kind === "quality" && asked.kind === "quality") {
+    for (const part of ["rule", "measures"]) {
+      const before = canonicalJson(stored3[part]);
+      const now = canonicalJson(asked[part]);
+      if (before !== now) {
+        return `${db} holds a sweep decided by the ${part} ${before}, not ${now}: the decision is fixed before any score. Give another --db to sweep with the new ${part}.`;
+      }
+    }
+  }
+  return void 0;
+}
+function parsed() {
+  const { values: options, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      design: { type: "string", default: "screening" },
+      seed: { type: "string", default: "1" },
+      replicates: { type: "string" },
+      limit: { type: "string", default: "1" },
+      db: { type: "string", default: "sweep.sqlite" },
+      smoke: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" }
+    }
+  });
+  if (options.help) {
+    console.log(usage);
+    return void 0;
+  }
+  const [file, ...rest] = positionals;
+  if (file === void 0 || rest.length > 0) {
+    throw new UsageError("Give one experiment file.");
+  }
+  const seed = Number(options.seed);
+  if (!Number.isSafeInteger(seed) || seed < 0) {
+    throw new UsageError(
+      `--seed must be a whole number of at least 0, not "${options.seed}".`
+    );
+  }
+  if (options.smoke && options.replicates !== void 0) {
+    throw new UsageError(
+      "--smoke runs each configuration once: drop --replicates."
+    );
+  }
+  return {
+    file,
+    design: parseDesign(options.design),
+    seed,
+    replicates: options.replicates === void 0 ? void 0 : count(options.replicates, "--replicates"),
+    limit: count(options.limit, "--limit"),
+    db: resolve(options.db),
+    smoke: options.smoke
+  };
+}
+var timingRun = (experiment) => ({
+  async run(run, signal) {
+    const load = loadavg()[0] ?? Number.NaN;
+    const { value: value2, output } = await measured(
+      experiment,
+      run.configuration.values,
+      signal,
+      { smoke: false }
+    );
+    return {
+      run: run.order,
+      configuration: run.configuration.id,
+      values: run.configuration.values,
+      replicate: run.replicate,
+      value: value2,
+      output: sha256(output),
+      load
+    };
+  },
+  insert: insertResponses,
+  line: (response) => `${response.value}`
+});
+var means = (scores) => [...scores].map(
+  ([name, cases]) => `${name} ${Number(mean([...cases.values()]).toPrecision(4))}`
+).join(", ");
+function qualityRun(experiment, first) {
+  let cases = first;
+  return {
+    async run(run, signal) {
+      const load = loadavg()[0] ?? Number.NaN;
+      const at = (/* @__PURE__ */ new Date()).toISOString();
+      const values = run.configuration.values;
+      const scores = checkedScores(
+        await experiment.measure(values, signal, { smoke: false }),
+        experiment.measures,
+        values
+      );
+      const scored = caseIds(scores);
+      cases ??= scored;
+      if (scored.join("\n") !== cases.join("\n")) {
+        throw new RefusedError(
+          `measure(${JSON.stringify(values)}) scored the cases ${scored.join(", ")}, not the cases of the first run, ${cases.join(", ")}: every configuration scores the same cases, so each case pairs a variant with the baseline.`
+        );
+      }
+      return {
+        run: run.order,
+        configuration: run.configuration.id,
+        values,
+        replicate: run.replicate,
+        load,
+        at,
+        scores
+      };
+    },
+    insert: insertQualityResponses,
+    line: (response) => means(response.scores)
+  };
 }
 var sha256 = (text2) => hash("sha256", text2);
 var nextRun = {
@@ -1229,49 +1396,91 @@ var nextRun = {
     return json2;
   }
 };
-function refusal(db, stored3, asked) {
-  if (stored3.design !== asked.design || stored3.seed !== asked.seed || stored3.replicates !== asked.replicates) {
-    return `${db} holds the sweep --design ${stored3.design} --seed ${stored3.seed} --replicates ${stored3.replicates}, not --design ${asked.design} --seed ${asked.seed} --replicates ${asked.replicates}. Run with those options to resume it, or give another --db.`;
-  }
-  if (stored3.baseline !== asked.baseline) {
-    return `${db} holds a sweep of the baseline ${JSON.stringify(stored3.baselineValues)}, not ${JSON.stringify(asked.baselineValues)}. Give another --db.`;
-  }
-  if (stored3.fingerprint !== asked.fingerprint) {
-    return `${db} holds a sweep of other configurations: the experiment's space changed since it started. Give another --db.`;
-  }
-  return void 0;
-}
-async function main() {
-  const { values: options, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      design: { type: "string", default: "screening" },
-      seed: { type: "string", default: "1" },
-      replicates: { type: "string", default: "10" },
-      limit: { type: "string", default: "1" },
-      db: { type: "string", default: "sweep.sqlite" },
-      help: { type: "boolean", short: "h" }
+async function smoke(experiment, configurations, { design, db, limit }, signal) {
+  console.log(
+    `smoke ${designName(design)}: ${configurations.length} configurations, once each; db ${db}`
+  );
+  const trial = { smoke: true };
+  const smoked = await ErrGroup.map(
+    configurations,
+    { limit, signal },
+    async (configuration, signal2) => {
+      const { values } = configuration;
+      if (experiment.kind === "timing") {
+        const { value: value2, output } = await measured(
+          experiment,
+          values,
+          signal2,
+          trial
+        );
+        return {
+          configuration,
+          line: `${value2}`,
+          measured: JSON.stringify({ value: value2, output: sha256(output) }),
+          cases: []
+        };
+      }
+      const scores = checkedScores(
+        await experiment.measure(values, signal2, trial),
+        experiment.measures,
+        values
+      );
+      return {
+        configuration,
+        line: `${caseIds(scores).length} cases, ${means(scores)}`,
+        measured: JSON.stringify(
+          Object.fromEntries(
+            [...scores].map(([name, cases]) => [
+              name,
+              Object.fromEntries(cases)
+            ])
+          )
+        ),
+        cases: caseIds(scores)
+      };
     }
-  });
-  if (options.help) {
-    console.log(usage);
-    return;
-  }
-  const [file, ...rest] = positionals;
-  if (file === void 0 || rest.length > 0) {
-    throw new UsageError("Give one experiment file.");
-  }
-  const design = parseDesign(options.design);
-  const seed = Number(options.seed);
-  if (!Number.isSafeInteger(seed) || seed < 0) {
-    throw new UsageError(
-      `--seed must be a whole number of at least 0, not "${options.seed}".`
+  );
+  const [reference] = smoked;
+  const other = smoked.find(
+    ({ cases }) => cases.join("\n") !== reference?.cases.join("\n")
+  );
+  if (other !== void 0 && reference !== void 0) {
+    throw new RefusedError(
+      `measure(${JSON.stringify(other.configuration.values)}) scored the cases ${other.cases.join(", ")}, and measure(${JSON.stringify(reference.configuration.values)}) ${reference.cases.join(", ")}: every configuration scores the same cases, so each case pairs a variant with the baseline.`
     );
   }
-  const replicates = count(options.replicates, "--replicates");
-  const limit = count(options.limit, "--limit");
-  const db = resolve(options.db);
-  const experiment = await loadExperiment(file);
+  using database = open(db);
+  declareTables(database);
+  const started = (/* @__PURE__ */ new Date()).toISOString();
+  transaction(
+    database,
+    () => {
+      insertSmoke(
+        database,
+        started,
+        smoked.map(({ configuration, measured: measured2 }) => ({
+          configuration: configuration.id,
+          values: configuration.values,
+          measured: measured2
+        }))
+      );
+    },
+    { mode: "immediate" }
+  );
+  for (const { configuration, line } of smoked) {
+    console.log(
+      `smoke ${label(configuration.values, experiment.baseline.values)}: ${line}`
+    );
+  }
+  console.log(
+    `smoke done: ${smoked.length} configurations in the smoke table of ${db}, which compare never reads; sweep without --smoke to measure.`
+  );
+}
+async function main() {
+  const options = parsed();
+  if (options === void 0) return;
+  const { design, seed, limit, db } = options;
+  const experiment = await loadExperiment(options.file);
   const { space, baseline } = experiment;
   const configurations = designed(design, space, baseline, seed);
   const withBaseline = [
@@ -1280,11 +1489,17 @@ async function main() {
       (configuration) => configuration.id !== baseline.id
     )
   ];
+  using shutdown = new Shutdown();
+  if (options.smoke) {
+    await smoke(experiment, withBaseline, options, shutdown.signal);
+    return;
+  }
+  const replicates = options.replicates ?? (experiment.kind === "timing" ? 10 : 1);
   const list = runs(withBaseline, {
     randomize: defaultRng(seed),
     replicates
   });
-  const asked = {
+  const plan = {
     factors: space.factors,
     bans: space.bans,
     design: designName(design),
@@ -1297,7 +1512,12 @@ async function main() {
       list.map((run) => `${run.configuration.id}:${run.replicate}`).join("\n")
     )
   };
-  using shutdown = new Shutdown();
+  const asked = experiment.kind === "timing" ? { ...plan, kind: "timing" } : {
+    ...plan,
+    kind: "quality",
+    rule: experiment.rule,
+    measures: experiment.measures
+  };
   using database = open(db);
   SqliteCheckpointStore.declaration.apply(database, { rows: "keep" });
   declareTables(database);
@@ -1310,68 +1530,68 @@ async function main() {
   ).claim(
     {
       stream: "runs",
-      partition: `${asked.design}/seed=${seed}/replicates=${replicates}`
+      partition: `${plan.design}/seed=${seed}/replicates=${replicates}`
     },
     nextRun
   );
   const start = context.checkpoint?.position ?? 0;
   console.log(
-    `sweep ${asked.design}, seed ${seed}, ${replicates} replicates: ${withBaseline.length} configurations, ${list.length} runs, ${start} done; db ${db}`
+    `sweep ${plan.design}, seed ${seed}, ${replicates} replicates: ${withBaseline.length} configurations, ${list.length} runs, ${start} done; db ${db}`
   );
   if (start < list.length) {
-    const warmUp = await measured(experiment, baseline.values, shutdown.signal);
-    const oracle = sha256(warmUp.output);
-    if (stored3 === void 0) {
-      writeMeta(database, { ...asked, oracle });
-    } else if (stored3.oracle !== oracle) {
-      throw new RefusedError(
-        `The baseline's warm-up output differs from the oracle ${db} recorded: the baseline is not deterministic, or what it measures changed. Freeze what varies (step 4) and start a new --db.`
+    if (asked.kind === "timing") {
+      const warmUp = await measured(
+        experiment,
+        baseline.values,
+        shutdown.signal,
+        {
+          smoke: false
+        }
       );
-    }
-  }
-  for (let at = start; at < list.length; at += limit) {
-    const batch = list.slice(at, at + limit);
-    const responses = await ErrGroup.map(
-      batch,
-      { limit, signal: shutdown.signal },
-      async (run, signal) => {
-        const load = loadavg()[0] ?? Number.NaN;
-        const { value: value2, output } = await measured(
-          experiment,
-          run.configuration.values,
-          signal
+      const oracle = sha256(warmUp.output);
+      if (stored3 === void 0) {
+        writeMeta(database, { ...asked, oracle });
+      } else if (stored3.kind === "timing" && stored3.oracle !== oracle) {
+        throw new RefusedError(
+          `The baseline's warm-up output differs from the oracle ${db} recorded: the baseline is not deterministic, or what it measures changed. Freeze what varies (step 4) and start a new --db.`
         );
-        return {
-          run: run.order,
-          configuration: run.configuration.id,
-          values: run.configuration.values,
-          replicate: run.replicate,
-          value: value2,
-          output: sha256(output),
-          load
-        };
       }
-    ).catch((error) => {
-      if (!shutdown.signal.aborted) throw error;
-      return void 0;
-    });
-    if (responses === void 0) {
-      console.log(
-        `stopped: ${at} of ${list.length} runs committed in ${db}; run the same command to resume.`
-      );
-      return;
-    }
-    await context.commit(at + batch.length, {
-      write: (transaction2) => {
-        insertResponses(transaction2, responses);
-      }
-    });
-    for (const response of responses) {
-      console.log(
-        `run ${response.run + 1}/${list.length} replicate ${response.replicate + 1} ${label(response.values, baseline.values)}: ${response.value} (load ${response.load.toFixed(2)})`
-      );
+    } else if (stored3 === void 0) {
+      writeMeta(database, asked);
     }
   }
+  const measureRuns = async (kind2) => {
+    for (let at = start; at < list.length; at += limit) {
+      const batch = list.slice(at, at + limit);
+      const responses = await ErrGroup.map(
+        batch,
+        { limit, signal: shutdown.signal },
+        kind2.run
+      ).catch((error) => {
+        if (!shutdown.signal.aborted) throw error;
+        return void 0;
+      });
+      if (responses === void 0) {
+        console.log(
+          `stopped: ${at} of ${list.length} runs committed in ${db}; run the same command to resume.`
+        );
+        return "stopped";
+      }
+      await context.commit(at + batch.length, {
+        write: (transaction2) => {
+          kind2.insert(transaction2, responses);
+        }
+      });
+      for (const response of responses) {
+        console.log(
+          `run ${response.run + 1}/${list.length} replicate ${response.replicate + 1} ${label(response.values, baseline.values)}: ${kind2.line(response)} (load ${response.load.toFixed(2)})`
+        );
+      }
+    }
+    return "done";
+  };
+  const ended = experiment.kind === "timing" ? await measureRuns(timingRun(experiment)) : await measureRuns(qualityRun(experiment, readCases(database)));
+  if (ended === "stopped") return;
   console.log(
     `done: ${list.length} runs in ${db}
 next: node ${join(import.meta.dirname, `compare${extname(import.meta.filename)}`)} --db ${db}`

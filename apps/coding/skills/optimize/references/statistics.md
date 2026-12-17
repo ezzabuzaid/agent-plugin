@@ -34,9 +34,16 @@ A `screening` sweep also gets one table of main effects, fitted on every run (th
 
 A factor whose every level is noise is dropped. With too few runs to fit, compare prints a note instead of the table.
 
-## Quality scores instead of timings
+## Quality sweeps
 
-For a score that is a mean over test cases (recall, a pass rate, reciprocal rank), compare per case rather than by medians of runs. [`@zukhruf/evals`](https://www.npmjs.com/package/@zukhruf/evals) does this: one `Experiment` per configuration, then `ManyToOneVerdicts` (variants against a baseline) or `AllPairsVerdicts` (every pair). Quality runs can go in parallel; timings cannot.
+A sweep of a quality experiment pairs each variant with the baseline case by case (the replicates of a case averaged), through [`@zukhruf/evals`](https://www.npmjs.com/package/@zukhruf/evals). Its two tables:
+
+| Table     | Each row                                                                                                                                                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| decisions | a variant under the stored rule (`RiskAwareDecision`, Spotify's risk-aware rule): each success measure won, lost or neutral, each guardrail safe, lost or neutral against its margin, each secondary reported, then **ship** or **dont-ship** |
+| verdicts  | a measure of a variant (`ManyToOneVerdicts`, the variants one family; the rule's first measure is primary and gates the others): the difference, its simultaneous interval, the adjusted p, better, worse, inconclusive or untested           |
+
+**ship** needs a success measure won (or a rule with none), every guardrail safe and no success measure lost. Both tables use 10000 paired resamples. Quality runs can go in parallel (`--limit`); timings cannot. The method behind the rules: [quality.md](quality.md).
 
 ## Not covered
 

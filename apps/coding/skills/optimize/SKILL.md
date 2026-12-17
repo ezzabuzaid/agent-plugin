@@ -1,45 +1,51 @@
 ---
 name: optimize
 description: >-
-  Makes a number the user feels (wall time, latency, throughput, cost, recall) better by measured experiment, not by guess: baseline, find where the time goes, an oracle that rejects wrong answers, a seeded sweep with replicates, confidence intervals, then ship the winner small. Use when asked to make something faster, cheaper or better ("optimize", "tune", "why is it slow", "which settings are best", "is X faster than Y"), and before changing a setting or a design for performance.
+  Makes one number the user feels better by measured experiment, not by guess: a time (wall time of a real command, latency, throughput, cost) or a quality score of each case (recall, nDCG, a pass rate, a judged answer grade). Baseline, find where the time or the misses go, an oracle or labels that reject wrong answers, a decision rule fixed before any score, a seeded sweep that the scripts run, confidence intervals, then ship the winner small.
+when_to_use: >-
+  Use when asked to make something faster, cheaper or better, or to choose a setting by evidence: "optimize", "tune", "why is it slow", "which settings are best", "is X faster than Y", "is X better than Y", and search or retrieval settings (chunk size, overlap, embedding model, reranker, fusion or RRF k, top-k). Use before changing a setting or a design for performance or quality.
+argument-hint: '[the number to improve, e.g. wall time of npm test, or recall of proposal search]'
+compatibility: Node.js with node:sqlite that runs a TypeScript file directly (tested on Node 26).
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/dist/*)
 ---
 
 # Optimize
 
-A change chosen by guess usually tunes the wrong layer, and a timing without its spread cannot tell a gain from noise. Each step below ends with a check; do not start a step before the previous check passes.
+A change chosen by guess usually tunes the wrong layer, and a number without its spread cannot tell a gain from noise. Each step below ends with a check; do not start a step before the previous check passes.
 
-The scripts do the deterministic work. Each runs from `${CLAUDE_SKILL_DIR}/scripts/dist/`, with its packages bundled in, so it needs no install; build.ts makes the bundles of `scripts/<name>.ts`. They need a Node.js that has `node:sqlite` and runs an experiment file written in TypeScript (tested on Node 26).
+The scripts do the deterministic work: they run the experiment, hold every variant to the oracle and do the statistics. Each runs from `${CLAUDE_SKILL_DIR}/scripts/dist/` with its packages bundled in, so it needs no install.
 
-| Script                     | Step    | Does                                                                                                         |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `scripts/dist/time.mjs`    | 1, 9    | times a command R times after a warm-up; median, range, load average                                         |
-| `scripts/dist/sweep.mjs`   | 4, 6, 7 | runs a design's configurations in seeded random order, resumable, oracle-checked                             |
-| `scripts/dist/compare.mjs` | 6, 7    | each variant against the baseline: median CI, ratio CI, paired p, Holm p, a verdict; a screen's main effects |
-| `assets/experiment.ts`     | 5       | the template of the file `sweep.mjs` runs: factors, baseline, `measure`                                      |
+| File                           | Step     | Does                                                                                                                                  |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/dist/time.mjs`        | 1, 9     | times a command R times after a warm-up; median, range, load average                                                                  |
+| `scripts/dist/sweep.mjs`       | 4, 6, 7  | runs a design's configurations in seeded random order, resumable, held to the oracle; `--smoke` proves each level runs                |
+| `scripts/dist/compare.mjs`     | 6, 7, 10 | timing: each variant against the baseline (ratio CI, Holm p, a verdict); quality: ship or dont-ship under the rule, and a report page |
+| `assets/experiment.ts`         | 5        | template of a timing experiment: factors, baseline, `measure` returns a value and the output                                          |
+| `assets/quality-experiment.ts` | 5        | template of a quality experiment: also `measures` and the decision `rule`; `measure` returns the score of each case                   |
 
-Each script prints its usage with `--help`.
+Each script prints its usage with `--help`. For a quality score, read [references/quality.md](references/quality.md) at step 1; it changes steps 4 to 7.
 
 ## Steps
 
-1. **Define the metric.** One number the user feels on a real task: the wall time of the command they run, not a microbenchmark. `node ${CLAUDE_SKILL_DIR}/scripts/dist/time.mjs --runs 10 -- <command>`.
-   Check: "today X takes N ms, median of R runs (range, load)".
-2. **Characterize the workload.** Real inputs, each part weighted by how often it runs (from logs, history, or the user). A benchmark of inputs nobody sends optimizes the wrong path. Copy live data before you measure on it; never measure on a database another program is writing.
-   Check: a weight per part, with its source.
-3. **Decompose before you choose.** Time each layer (startup, I/O, query, network, compute) directly: a profiler (`node --cpu-prof`, `EXPLAIN QUERY PLAN`) shows where CPU goes, not what a layer costs, so put timers around the layers or time the program doing nothing (e.g. `--help`). A layer can win at most its share (Amdahl's law). Choose the largest share, not the layer you suspect.
-   Check: a table of layer → ms → share; the chosen layer is the largest one you can change.
-4. **Build the oracle.** Decide what a correct run returns (rows, output, a checksum) before changing anything, and make runs repeatable: seed every random choice, fix clocks and ids. `measure` returns it as `output`; `sweep.mjs` holds every variant to the baseline's, and `compare.mjs` marks a mismatch WRONG ANSWER.
-   Check: two baseline runs give the same output.
-5. **List hypotheses with sources.** Each candidate change is a factor; each level names why it is worth trying (a doc line, a profile line, another tool's default). A level with no source is not tried. Copy `assets/experiment.ts` into a folder outside the project (with the sweep's database and results) and fill in `factors`, `baseline` and `measure`; [references/designs.md](references/designs.md) has the declaration shapes.
+1. **Define the metric.** One number the user feels on a real task: the wall time of the command they run (not a microbenchmark), or a score over real cases. `node ${CLAUDE_SKILL_DIR}/scripts/dist/time.mjs --runs 10 -- <command>`; for a score, today's value on the labelled cases.
+   Check: "today X is N, median of R runs (range, load)", or "today the score is S over C cases".
+2. **Characterize the workload.** Real inputs, each part weighted by how often it runs (from logs, history, or the user); for a score, cases taken from real use. A benchmark of inputs nobody sends optimizes the wrong path. Copy live data before you measure on it; never measure on a database another program is writing.
+   Check: a weight or a source for each part.
+3. **Decompose before you choose.** Time each layer (startup, I/O, query, network, compute) directly: a profiler (`node --cpu-prof`, `EXPLAIN QUERY PLAN`) shows where CPU goes, not what a layer costs, so put timers around the layers or time the program doing nothing (e.g. `--help`). A layer can win at most its share (Amdahl's law). Choose the largest share, not the layer you suspect. For a score, read the failed cases and group them by cause the same way.
+   Check: a table of layer (or cause) → cost → share; the chosen one is the largest you can change.
+4. **Build the oracle.** Decide what a correct run returns before changing anything, and make runs repeatable: seed every random choice, fix clocks and ids. Timing: `measure` returns the output, `sweep.mjs` holds every variant to the baseline's, and `compare.mjs` marks a mismatch WRONG ANSWER. Quality: the labels are the oracle; grade new outputs blind, and fix the decision `rule` with the user before any score ([references/quality.md](references/quality.md)).
+   Check: two baseline runs give the same output, or every case has a label.
+5. **List hypotheses with sources.** Each candidate change is a factor; each level names why it is worth trying (a doc line, a profile line, another tool's default). A level with no source is not tried. Copy the template into a durable folder outside the project and outside any scratch folder, beside the sweep's database, and fill it in; [references/designs.md](references/designs.md) has the declaration shapes.
    Check: every level has a source you can open.
-6. **Screen.** A screening design, few balanced runs that vary every factor at once: `node ${CLAUDE_SKILL_DIR}/scripts/dist/sweep.mjs experiment.ts --replicates 10`, then `node ${CLAUDE_SKILL_DIR}/scripts/dist/compare.mjs`. Drop each factor whose every level's main effect is noise (its CI holds 0). Keep `--limit 1` for timings.
-   Check: compare's main-effects table, and the list of factors that survive. [references/statistics.md](references/statistics.md) explains each column.
-7. **Optimize what survives.** Choose the design by the question ([references/designs.md](references/designs.md)) and pass it as `--design`. Once a configuration wins, make it the `baseline` and run `--design neighbourhood`: no single change of one factor should beat it. When settings run out, add code-level variants (an index, a lazy import, a cache) as new levels, each with its source. Stop at the budget the user set.
-   Check: the best configuration, its ratio CI, and no WRONG ANSWER.
-8. **Ship the winner small.** One minimal change, only in what the user asked you to change (a settings question is answered with the settings, not an edit); a test that fails without it and passes with it (show both); a before/after `time.mjs` table of the real task; the repository's own checks.
-   Check: the red/green proof and the timing table go in the commit message.
-9. **Verify in production.** Time the installed or deployed program, not only the checkout.
-   Check: the production timing next to the step 1 baseline.
-10. **Report and loop.** Answer the user's question first, then the evidence: the layer table, compare's table for the winner, what changed (files), and what did not help. Leave out this skill's step numbers and internals. Offer to record the result in the repository; do not edit its docs unasked. The bottleneck has moved: the next round starts at step 3.
+6. **Screen.** First `sweep.mjs experiment.ts --smoke`: each configuration runs once, on the subset `measure` reads when `smoke` is set. Then a screening design, few balanced runs that vary every factor at once: `node ${CLAUDE_SKILL_DIR}/scripts/dist/sweep.mjs experiment.ts` (10 replicates for timing, 1 for quality: its cases pair), then `node ${CLAUDE_SKILL_DIR}/scripts/dist/compare.mjs`. Drop each factor whose effect is noise. Keep `--limit 1` for timings.
+   Check: compare's table and the list of factors that survive. [references/statistics.md](references/statistics.md) explains each column.
+7. **Optimize what survives.** Choose the design by the question ([references/designs.md](references/designs.md)) and pass it as `--design`. Once a configuration wins, make it the `baseline` and run `--design neighbourhood`: no single change of one factor should beat it. An `edge:` line means the winner holds the smallest or largest value that ran: try the value it names (a line that names none, such as a batch of 1, is a true floor). When settings run out, add code-level variants (an index, a lazy import, a cache) as new levels, each with its source. Stop at the budget the user set.
+   Check: the best configuration, its ratio CI or its ship decision, no WRONG ANSWER and no `edge:` line that names a value not yet tried.
+8. **Ship the winner small.** One minimal change, only in what the user asked you to change (a settings question is answered with the settings, not an edit); a test that fails without it and passes with it (show both); a before/after table of the real task; the repository's own checks.
+   Check: the red/green proof and the before/after table go in the commit message.
+9. **Verify in production.** Measure the installed or deployed program, not only the checkout.
+   Check: the production number next to the step 1 baseline.
+10. **Report and loop.** Answer the user's question first, then the evidence: the layer table, compare's table for the winner (and its report page for a score), what changed (files), and what did not help. Leave out this skill's step numbers and internals. Offer to record the result in the repository; do not edit its docs unasked. The bottleneck has moved: the next round starts at step 3.
     Check: the report names the numbers, the spread and the date.
 
 ## Gotchas
@@ -52,3 +58,4 @@ Each script prints its usage with `--help`.
 - **Below the clock's resolution** → a CI like "73.0–73.0" or a 1.4× "effect" on 150 ns timings is rounding, not a result → repeat the work inside one `measure` until a run takes well over a millisecond, and report per-unit times.
 - **The live system** → measuring disturbs it or reads a moving target → work on copies; never open a live database as its writer.
 - **Harness in the product** → benchmark code, databases or installs land in the user's project → keep every experiment file outside it, install nothing in it; ship only the winning change.
+- **Data that leaves** → a candidate sends the user's data to a new outside service (a reranker API, an embedding provider, a paid judge) → ask before the first run; data that leaves cannot be called back.

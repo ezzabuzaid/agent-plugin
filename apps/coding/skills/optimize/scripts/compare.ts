@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 
@@ -22,17 +22,28 @@ import {
 } from '@zukhruf/statistics';
 
 import {
-  type Meta,
+  compareQuality,
+  decisionsMarkdown,
+  reportPage,
+  verdictsMarkdown,
+} from './compare-quality.ts';
+import { type Edge, edgeLine, edges } from './edge.ts';
+import { RefusedError, number, probability, range } from './format.ts';
+import {
+  type QualityMeta,
+  type QualityResponse,
   type Response,
   StaleSweepError,
+  type TimingMeta,
   label,
   readMeta,
+  readQualityResponses,
   readResponses,
 } from './sweep-store.ts';
 
-const usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json]
+const usage = `Usage: node scripts/dist/compare.mjs [--db sweep.sqlite] [--seed 1] [--higher-is-better] [--json out.json] [--report PATH]
 
-Compares each variant of a sweep with its baseline, pairing them by replicate:
+A timing sweep: compares each variant with its baseline, pairing them by replicate:
 median and 95% bootstrap CI (2000 resamples), ratio of medians to the
 baseline and its CI, paired permutation p of the mean paired difference (the
 sign-flip test: exact up to 13 pairs, else 9999 resamples) and the smallest
@@ -52,10 +63,37 @@ each factor moves the response from the mean, fitted on every run, with its
   matters        the interval excludes 0
   noise          the interval holds 0
 
+A quality sweep: pairs each variant with the baseline case by case, the
+replicates of a case averaged. One table gives each variant's decision under
+the rule the sweep stored (RiskAwareDecision of @zukhruf/evals, Spotify's
+risk-aware rule): each success measure won | lost | neutral, each guardrail
+safe | lost | neutral against its margin, each secondary reported, with the
+mean difference from the baseline, and
+
+  ship           a success measure won (or the rule has none), every
+                 guardrail is safe and no success measure lost
+  dont-ship      otherwise
+
+Another gives each measure's verdict, the variants one family
+(ManyToOneVerdicts: the rule's first measure is primary and gates the
+others): the difference, its simultaneous interval, the adjusted p and
+better | worse | inconclusive | untested. Both use 10000 paired bootstrap
+and permutation resamples. compare also writes a report page of each
+variant's verdicts and each case's scores as PATH.html and PATH.md.
+
+Both kinds flag an edge: when the best configuration (timing: the best
+median that is not a WRONG ANSWER; quality: the best mean of the rule's
+first measure) holds the smallest or largest value of a numeric factor that
+ran in this sweep, compare names the factor and the next value to try.
+
   --db PATH            the sweep's SQLite file (default sweep.sqlite)
   --seed N             seeds the bootstrap and the permutations (default 1)
-  --higher-is-better   a larger response is better (default: lower)
-  --json PATH          also write the rows and main effects as JSON
+  --higher-is-better   timing: a larger response is better (default: lower);
+                       a quality sweep reads each measure's direction
+  --json PATH          also write the rows (quality: the decisions and
+                       verdicts), main effects and edges as JSON
+  --report PATH        quality: the report page, PATH.html and PATH.md
+                       (default: <db name>-report beside the db)
   -h, --help           print this help`;
 
 const alpha = 0.05;
@@ -114,16 +152,23 @@ type BranchEffects = {
   }[];
 };
 
-type Sweep = { readonly meta: Meta; readonly responses: readonly Response[] };
+type Sweep = {
+  readonly meta: TimingMeta;
+  readonly responses: readonly Response[];
+};
+
+type Read =
+  | (Sweep & { readonly kind: 'timing' })
+  | {
+      readonly kind: 'quality';
+      readonly meta: QualityMeta;
+      readonly responses: readonly QualityResponse[];
+    };
 
 type Effects =
   | { readonly kind: 'not screened' }
   | { readonly kind: 'fitted'; readonly branches: readonly BranchEffects[] }
   | { readonly kind: 'unfit'; readonly reason: string };
-
-class RefusedError extends Error {
-  override name = 'RefusedError';
-}
 
 const plain = ({ low, high }: ConfidenceInterval): Interval => ({ low, high });
 
@@ -138,13 +183,15 @@ function openSweep(db: string): DatabaseSync {
   }
 }
 
-function read(db: string): Sweep {
+function read(db: string): Read {
   using database = openSweep(db);
   const meta = readMeta(database, db);
   if (meta === undefined) {
     throw new RefusedError(`${db} holds no sweep yet.`);
   }
-  return { meta, responses: readResponses(database) };
+  return meta.kind === 'timing'
+    ? { kind: 'timing', meta, responses: readResponses(database) }
+    : { kind: 'quality', meta, responses: readQualityResponses(database) };
 }
 
 function compare(
@@ -359,11 +406,6 @@ function unfinished(db: string, done: number, runs: number): string[] {
     : [];
 }
 
-const number = (value: number) => Number(value.toPrecision(4)).toString();
-const range = ({ low, high }: Interval) => `${number(low)}–${number(high)}`;
-const probability = (value: number) =>
-  value < 0.0001 ? '<0.0001' : value.toFixed(4);
-
 function cells(row: Row): (string | number)[] {
   const head = [row.label, row.n, number(row.median), range(row.medianCi)];
   switch (row.kind) {
@@ -425,6 +467,108 @@ function markdown(rows: readonly Row[]): string {
   ].join('\n');
 }
 
+/** The values of each configuration that ran, once each. */
+const ranValues = (responses: readonly (Response | QualityResponse)[]) =>
+  [
+    ...Map.groupBy(responses, (response) => response.configuration).values(),
+  ].flatMap(([first]) => (first === undefined ? [] : [first.values]));
+
+/** The best row by median that is not a WRONG ANSWER. */
+function timingEdges(
+  { meta, responses }: Sweep,
+  rows: readonly Row[],
+  higherIsBetter: boolean,
+): Edge[] {
+  const direction = higherIsBetter ? 1 : -1;
+  const [best] = rows
+    .filter((row) => row.kind === 'baseline' || row.verdict !== 'WRONG ANSWER')
+    .toSorted((a, b) => direction * (b.median - a.median));
+  const values = responses.find(
+    (response) => response.configuration === best?.configuration,
+  )?.values;
+  return best === undefined || values === undefined
+    ? []
+    : edges(meta.factors, ranValues(responses), { label: best.label, values });
+}
+
+async function timing(
+  db: string,
+  sweep: Sweep,
+  seed: number,
+  higherIsBetter: boolean,
+  json: string | undefined,
+): Promise<void> {
+  const { rows, notes } = compare(db, sweep, seed, higherIsBetter);
+  const effects = fitEffects(sweep);
+  const edged = timingEdges(sweep, rows, higherIsBetter);
+  console.log(markdown(rows));
+  if (effects.kind === 'fitted') {
+    console.log(`\n${effectsMarkdown(effects.branches)}`);
+  }
+  const allNotes =
+    effects.kind === 'unfit' ? [...notes, effects.reason] : notes;
+  for (const note of allNotes) console.log(`\n${note}`);
+  for (const edge of edged) console.log(`\n${edgeLine(edge)}`);
+  if (json !== undefined) {
+    const fitted =
+      effects.kind === 'fitted' ? { mainEffects: effects.branches } : {};
+    await atomicWrite(
+      json,
+      `${JSON.stringify({ db, higherIsBetter, design: sweep.meta.design, rows, ...fitted, notes: allNotes, edges: edged }, null, 2)}\n`,
+      { clock: globalThis },
+    );
+  }
+}
+
+async function quality(
+  db: string,
+  { meta, responses }: Extract<Read, { readonly kind: 'quality' }>,
+  seed: number,
+  json: string | undefined,
+  report: string,
+): Promise<void> {
+  const compared = compareQuality(db, meta, responses, seed);
+  const edged = edges(meta.factors, ranValues(responses), compared.best);
+  const notes = unfinished(db, responses.length, meta.runs);
+  const page = reportPage(db, compared, meta);
+  const html = `${report}.html`;
+  const markdownPage = `${report}.md`;
+  await atomicWrite(html, page.html, { clock: globalThis });
+  await atomicWrite(markdownPage, page.markdown, { clock: globalThis });
+  console.log(decisionsMarkdown(compared, meta));
+  console.log(`\n${verdictsMarkdown(compared)}`);
+  for (const note of notes) console.log(`\n${note}`);
+  for (const edge of edged) console.log(`\n${edgeLine(edge)}`);
+  console.log(`\nreport: ${html} and ${markdownPage}`);
+  if (json !== undefined) {
+    await atomicWrite(
+      json,
+      `${JSON.stringify(
+        {
+          db,
+          kind: 'quality',
+          design: meta.design,
+          rule: meta.rule,
+          measures: meta.measures,
+          decisions: compared.decisions,
+          verdicts: compared.verdicts,
+          notes,
+          edges: edged,
+          report: { html, markdown: markdownPage },
+        },
+        null,
+        2,
+      )}\n`,
+      { clock: globalThis },
+    );
+  }
+}
+
+function misuse(message: string): never {
+  console.error(`${message}\n\n${usage}`);
+  process.exit(2);
+}
+
 async function main(): Promise<void> {
   const { values: options } = parseArgs({
     options: {
@@ -432,6 +576,7 @@ async function main(): Promise<void> {
       seed: { type: 'string', default: '1' },
       'higher-is-better': { type: 'boolean', default: false },
       json: { type: 'string' },
+      report: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -441,32 +586,36 @@ async function main(): Promise<void> {
   }
   const seed = Number(options.seed);
   if (!Number.isSafeInteger(seed) || seed < 0) {
-    console.error(
-      `--seed must be a whole number of at least 0, not "${options.seed}".\n\n${usage}`,
+    misuse(
+      `--seed must be a whole number of at least 0, not "${options.seed}".`,
     );
-    process.exit(2);
   }
   const db = resolve(options.db);
-  const higherIsBetter = options['higher-is-better'];
   const sweep = read(db);
-  const { rows, notes } = compare(db, sweep, seed, higherIsBetter);
-  const effects = fitEffects(sweep);
-  console.log(markdown(rows));
-  if (effects.kind === 'fitted') {
-    console.log(`\n${effectsMarkdown(effects.branches)}`);
+  if (sweep.kind === 'timing') {
+    if (options.report !== undefined) {
+      misuse(
+        `--report writes the page of a quality sweep; ${db} holds a timing sweep.`,
+      );
+    }
+    await timing(db, sweep, seed, options['higher-is-better'], options.json);
+    return;
   }
-  const allNotes =
-    effects.kind === 'unfit' ? [...notes, effects.reason] : notes;
-  for (const note of allNotes) console.log(`\n${note}`);
-  if (options.json !== undefined) {
-    const fitted =
-      effects.kind === 'fitted' ? { mainEffects: effects.branches } : {};
-    await atomicWrite(
-      options.json,
-      `${JSON.stringify({ db, higherIsBetter, design: sweep.meta.design, rows, ...fitted, notes: allNotes }, null, 2)}\n`,
-      { clock: globalThis },
+  if (options['higher-is-better']) {
+    misuse(
+      `--higher-is-better is of a timing sweep; ${db} holds a quality sweep, which reads each measure's direction from the measures it stored.`,
     );
   }
+  await quality(
+    db,
+    sweep,
+    seed,
+    options.json,
+    resolve(
+      options.report ??
+        join(dirname(db), `${basename(db, extname(db))}-report`),
+    ),
+  );
 }
 
 try {

@@ -9,13 +9,16 @@
   "dependencies": {
     "@zukhruf/async": "0.8.612",
     "@zukhruf/checkpoint": "0.8.612",
+    "@zukhruf/evals": "0.8.612",
     "@zukhruf/fs": "0.8.612",
     "@zukhruf/process": "0.8.612",
     "@zukhruf/random": "0.8.612",
     "@zukhruf/search-space": "0.8.612",
     "@zukhruf/shutdown": "0.8.612",
     "@zukhruf/sqlite-open": "0.8.612",
-    "@zukhruf/statistics": "0.8.612"
+    "@zukhruf/sqlite-transaction": "0.8.612",
+    "@zukhruf/statistics": "0.8.612",
+    "canonicalize": "5.1.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
