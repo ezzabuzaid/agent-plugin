@@ -19,7 +19,7 @@
 - **noise**: none of the above. Drop the factor.
 - **unpaired**: one replicate, so no pairing: only a ratio CI. Rerun with `--replicates 10` before you claim anything.
 
-Use `--higher-is-better` for throughput, recall or any score where more is better.
+Use `--higher-is-better` for a timing response where more is better (throughput). A score of each case (recall, nDCG) is a quality experiment: its `measures` give each direction (below).
 
 ## Main effects (screening)
 
