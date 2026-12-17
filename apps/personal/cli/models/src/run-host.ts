@@ -1,11 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
 
 import { timeout, untilAborted } from '@zukhruf/async';
 import { Command, ExitError } from '@zukhruf/process';
 import { ExitError as SshExitError } from '@zukhruf/ssh';
 import { OpenSshConfig } from '@zukhruf/ssh/config';
-import { build } from 'esbuild';
 
 import type { Host } from './hosts.ts';
 import type { HostReport } from './report.ts';
@@ -34,20 +33,13 @@ export type HostResult =
   | { kind: 'answered'; host: string; home: string; report: HostReport }
   | { kind: 'unreachable'; host: string; error: string };
 
-/** The probe's entry and everything it imports, as one ES module that Node runs from any folder. */
-export async function bundleProbe(): Promise<string> {
-  const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL('host.ts', import.meta.url))],
-    write: false,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node26',
-    logLevel: 'warning',
-  });
-  const [bundle] = outputFiles;
-  if (bundle === undefined) throw new Error('esbuild wrote no bundle');
-  return bundle.text;
+/**
+ * The probe: host.ts and everything it imports, as one ES module that Node runs from any folder. build.ts makes it
+ * (dist/probe.mjs, committed): the plugin cache that runs models has neither esbuild nor the source's packages.
+ * Source (src/) and bundle (dist/cli.mjs) are one folder below the project, so one relative URL finds it from both.
+ */
+export async function probeBundle(): Promise<string> {
+  return await readFile(new URL('../dist/probe.mjs', import.meta.url), 'utf8');
 }
 
 async function runHere(

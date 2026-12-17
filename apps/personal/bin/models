@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+// `models`: the models CLI as a command, from its committed bundle; Claude Code puts this
+// plugin's bin/ on the Bash tool's PATH. Node runs a linked program from its real path.
+import '../cli/models/dist/cli.mjs';

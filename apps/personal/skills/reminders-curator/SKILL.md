@@ -21,7 +21,7 @@ more places.
   events, so a rule edit reaches sessions after `npx nx run
   ezzs-way-of-coding:build` and a push of the commit that holds `bundle/`,
   once each machine updates the plugin to that commit)
-- Explorer CLI: `~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts`
+- Explorer CLI: the `explore-agents-md` command (the personal plugin's `bin/`)
 - Predicate reference: the package types at
   `node_modules/@deepagents/experimental/dist/coding-agent-reminders/types.d.ts`
   and `predicates/*.d.ts` in that folder — read them before writing a `when`
@@ -31,7 +31,7 @@ more places.
 ### 1. Inventory
 
 ```sh
-node ~/Desktop/January/agent-plugin/tools/explore-agents-md/src/cli.ts --json
+explore-agents-md --json
 ```
 
 Returns every folder holding a CLAUDE.md/AGENTS.md with paths, sizes, and

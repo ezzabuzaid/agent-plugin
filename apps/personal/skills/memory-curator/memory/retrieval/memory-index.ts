@@ -3,7 +3,7 @@
  *
  * An elt pipeline copies a snapshot of the memories into one SQLite file, and a vectorizer keeps
  * each memory's passages, their vectors and their keywords there (the recipe of
- * tools/google-tasks/src/search/task-search.ts). A refresh embeds only the passages whose text or
+ * apps/personal/cli/google-tasks/src/search/task-search.ts). A refresh embeds only the passages whose text or
  * model changed, and the processes that refresh one index at once share one refresh.
  */
 import { mkdir } from 'node:fs/promises';

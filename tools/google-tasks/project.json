@@ -1,7 +1,0 @@
-{
-  "name": "google-tasks",
-  "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "tools/google-tasks/src",
-  "projectType": "application",
-  "tags": ["scope:tools"]
-}

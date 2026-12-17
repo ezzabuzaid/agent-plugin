@@ -1,5 +1,5 @@
 /**
- * The probe's own entry: `probe [ROOT...]` and `walk [ROOT...]`. The caller bundles this file and runs the bundle on
+ * The probe's own entry: `probe [ROOT...]` and `walk [ROOT...]`. build.ts bundles this file (dist/probe.mjs) and the caller runs that bundle on
  * every host, this machine included, so it imports nothing the caller needs (ssh, esbuild).
  */
 import { fstatSync } from 'node:fs';

@@ -53,6 +53,16 @@ await preCommit([
     stage: ['apps/personal/skills/memory-curator/dist/**'],
   }),
   new Codegen({
+    when: ['models'],
+    run: ['models:build'],
+    stage: ['apps/personal/cli/models/dist/**'],
+  }),
+  new Codegen({
+    when: ['explore-agents-md'],
+    run: ['explore-agents-md:build'],
+    stage: ['apps/personal/cli/explore-agents-md/dist/**'],
+  }),
+  new Codegen({
     when: ['optimize'],
     run: ['optimize:build'],
     stage: ['apps/coding/skills/optimize/scripts/dist/**'],

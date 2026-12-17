@@ -1,0 +1,7 @@
+{
+  "name": "models",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/personal/cli/models/src",
+  "projectType": "application",
+  "tags": ["scope:tools"]
+}

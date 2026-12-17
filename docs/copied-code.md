@@ -6,11 +6,11 @@ google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-
 
 ## C4: the keywords-only warning of a search
 
-Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `tools/google-tasks/src/search/keywords-only-warning.ts`.
+Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `apps/personal/cli/google-tasks/src/search/keywords-only-warning.ts`.
 
 The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
 
-`tools/google-tasks/src/search/openrouter-embedding-model.ts` is no longer a copy: agent-backlog c8bb28c moved `--similar` to a llama.cpp server and deleted its OpenRouter model and key reader.
+`apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` is no longer a copy: agent-backlog c8bb28c moved `--similar` to a llama.cpp server and deleted its OpenRouter model and key reader.
 
 ## S1: the Linux read rule of a secret (closed)
 
@@ -24,15 +24,15 @@ The same knowledge: on macOS Claude Code's login is the Keychain item of service
 
 ## C5: the query side of a Qwen3 search
 
-agent-backlog `packages/search/src/search-retrievers.ts`, `tools/google-tasks/src/search/task-search.ts` and agent-backlog's eval root `apps/eval/search` (made in retrieval-eval 8395a51, in agent-backlog since its 8eee3fe, #8172), whose copy is spelled out in each system file of `apps/eval/search/src/systems/` that searches by meaning (`grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` in agent-backlog lists them).
+agent-backlog `packages/search/src/search-retrievers.ts`, `apps/personal/cli/google-tasks/src/search/task-search.ts` and agent-backlog's eval root `apps/eval/search` (made in retrieval-eval 8395a51, in agent-backlog since its 8eee3fe, #8172), whose copy is spelled out in each system file of `apps/eval/search/src/systems/` that searches by meaning (`grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` in agent-backlog lists them).
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger is met; Ezz chose not to extract now (2026-12-10). Since agent-backlog 99bd5ee (2026-12-16, #8242, which closed #5733), agent-backlog's two copies put the instruction with @zukhruf/model-middleware's `embeddingInstructionMiddleware`, no longer a hand-written `transformParams`; this repo's `task-search.ts` moves onto it with #8243.
 
 ## M4: the stand-in for the embedding model
 
-agent-backlog `packages/search/src/backlog-search.test.ts` and `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
+agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
 
-M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended: agent-backlog deleted its copy with its OpenRouter model in c8bb28c, and `tools/google-tasks/src/search/openrouter-embedding-model.test.ts` stays here with no copy.
+M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended: agent-backlog deleted its copy with its OpenRouter model in c8bb28c, and `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts` stays here with no copy.
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 

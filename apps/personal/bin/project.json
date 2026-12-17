@@ -4,5 +4,5 @@
   "sourceRoot": "apps/personal/bin",
   "projectType": "application",
   "tags": ["scope:tools"],
-  "implicitDependencies": ["memory-curator"]
+  "implicitDependencies": ["memory-curator", "models", "explore-agents-md"]
 }

@@ -2,7 +2,7 @@ import { ErrGroup } from '@zukhruf/async';
 
 import { knownHosts, pickHosts } from './hosts.ts';
 import type { FleetReport } from './report.ts';
-import { type HostResult, bundleProbe, probeHost } from './run-host.ts';
+import { type HostResult, probeBundle, probeHost } from './run-host.ts';
 import { table } from './table.ts';
 
 function fleetOf(results: readonly HostResult[]): FleetReport {
@@ -46,7 +46,7 @@ export async function caller(
     );
     return 1;
   }
-  const bundle = await bundleProbe();
+  const bundle = await probeBundle();
   const results = await ErrGroup.map(
     picked,
     { limit: Infinity, signal: undefined },

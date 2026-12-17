@@ -90,7 +90,7 @@ A machine that registered it before holds a second copy: delete from `~/.claude/
 each entry, under each of those events, whose command runs
 `hooks/ezzs-way-of-coding/bundle/hook.mjs`. Do it only after both machines that share that file through Syncthing (the Mac and devbox) have the personal plugin (`personal@ezzabuzaid`) installed, since the coding plugin no longer carries this hook, and one session has shown the plugin hook running; the order is on agent-backlog #7728.
 
-The AGENTS.md/CLAUDE.md explorer CLI lives at `../../../../tools/explore-agents-md/`
+The AGENTS.md/CLAUDE.md explorer CLI lives at `../../cli/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill
 (../../skills/reminders-curator) runs it to mine repeated guidance out of
 those files and encode it here as rules.

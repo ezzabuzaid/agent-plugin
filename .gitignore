@@ -15,6 +15,7 @@ dist/
 !apps/coding/skills/update-docs/scripts/dist/
 !apps/personal/skills/automations/scripts/dist/
 !apps/personal/skills/memory-curator/dist/
+!apps/personal/cli/*/dist/
 out-tsc/
 coverage/
 test-results.xml

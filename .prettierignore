@@ -40,6 +40,7 @@ apps/coding/skills/update-docs/*
 # The committed bundle that write-test's build.mjs makes of scripts/src/mutate.mjs.
 apps/coding/skills/write-test/scripts/mutate.mjs
 apps/personal/*
+!apps/personal/cli/
 !apps/personal/hooks/
 apps/personal/hooks/*
 !apps/personal/hooks/ezzs-way-of-coding/

@@ -16,11 +16,11 @@
     "apps/personal/git-hooks/push-guard",
     "apps/personal/git-hooks/session-ledger",
     "apps/coding/skills/harness-experiment-builder",
+    "apps/personal/cli/explore-agents-md",
+    "apps/personal/cli/google-tasks",
+    "apps/personal/cli/models",
     "tools/claude-pool",
     "tools/coding-bundle",
-    "tools/explore-agents-md",
-    "tools/google-tasks",
-    "tools/models",
     "tools/nx-plugin"
   ],
   "devDependencies": {

@@ -1,0 +1,16 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "out-tsc/app",
+    "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["build.ts", "src/*.ts", "src/formats/*.ts", "src/layouts/*.ts"],
+  "exclude": ["src/*.test.ts"],
+  "references": [
+    {
+      "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    }
+  ]
+}

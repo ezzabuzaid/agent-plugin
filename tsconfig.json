@@ -7,16 +7,16 @@
       "path": "./.husky"
     },
     {
-      "path": "./tools/google-tasks"
+      "path": "./apps/personal/cli/google-tasks"
     },
     {
       "path": "./tools/claude-pool"
     },
     {
-      "path": "./tools/explore-agents-md"
+      "path": "./apps/personal/cli/explore-agents-md"
     },
     {
-      "path": "./tools/models"
+      "path": "./apps/personal/cli/models"
     },
     {
       "path": "./apps/personal/git-hooks/session-ledger"

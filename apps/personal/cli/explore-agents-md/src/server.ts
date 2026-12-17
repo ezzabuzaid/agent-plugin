@@ -14,7 +14,8 @@ import { indexHooks } from './hooks.ts';
 import { indexRules } from './rules.ts';
 import { indexSkills, skillSources } from './skills.ts';
 
-const EXPLORER_PATH = join(import.meta.dirname, 'explorer.html');
+// The source (src/) and the bundle (dist/cli.mjs) are one folder below the project, and the plugin ships src/.
+const EXPLORER_PATH = new URL('../src/explorer.html', import.meta.url);
 
 export interface ServeOptions {
   /** The port to listen on; 0 takes a free one. */

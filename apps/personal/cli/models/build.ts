@@ -1,0 +1,34 @@
+// The personal plugin installs from git with no node_modules, so `models` (bin/models) runs from committed
+// bundles: dist/cli.mjs is src/cli.ts with its packages inside, and dist/probe.mjs is src/host.ts alone, the
+// probe the caller sends to each host and runs there. Neither has a package that loads native files: ssh2
+// requires cpu-features inside a try and runs without it, and cpu-features builds its native file only with
+// install scripts, which the repo does not allow (package.json `allowScripts`), so it stays out of the bundle.
+import {
+  REQUIRE_SHIM,
+  bundleOptions,
+  writeBundle,
+} from '@agent-plugin/coding-bundle';
+
+export const cli = {
+  // ssh2 and its dependencies are CommonJS and require Node built-ins.
+  ...bundleOptions(
+    {
+      root: import.meta.dirname,
+      entry: new URL('src/cli.ts', import.meta.url).pathname,
+      outfile: new URL('dist/cli.mjs', import.meta.url).pathname,
+    },
+    [REQUIRE_SHIM],
+  ),
+  external: ['cpu-features'],
+};
+
+export const probe = bundleOptions({
+  root: import.meta.dirname,
+  entry: new URL('src/host.ts', import.meta.url).pathname,
+  outfile: new URL('dist/probe.mjs', import.meta.url).pathname,
+});
+
+if (import.meta.main) {
+  await writeBundle(cli);
+  await writeBundle(probe);
+}
