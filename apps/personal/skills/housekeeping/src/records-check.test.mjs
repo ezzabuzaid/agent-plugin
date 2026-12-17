@@ -817,7 +817,7 @@ test('with the ledger not installed, the unread commits are printed with the ins
 
   assert.match(
     r.stdout,
-    /^session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)\nStale mentions: 1\n$/,
+    /^session ledger not installed \(no \S+\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)\nStale mentions: 1\n$/,
   );
   assert.equal(r.status, 1, r.stderr);
 });

@@ -538,7 +538,7 @@ test('a push whose output went to a log file is listed with its head and CI, fro
 
 // The ledger is not installed: the git-hooks installer has not run (no installed-at), or a hook key was removed.
 const NOT_INSTALLED =
-  /^ {2}OPEN session ledger not installed \(no ~\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)$/;
+  /^ {2}OPEN session ledger not installed \(no \S+\/\.claude\/ledger\/installed-at, or hook\.session-ledger-commit\.command or hook\.session-ledger-ref\.command not in git's global config\): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled \(its SessionStart git-hooks installer registers both keys and writes installed-at\)$/;
 
 // R20 (#7514): a nightly run broke on the session's change; its run is on a later head than any pushed sha.
 test("a scheduled workflow's runs on the pushed branch since the first push are read: a failed run is open with its head, a workflow with no run yet is to mark", () => {

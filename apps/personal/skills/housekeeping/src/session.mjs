@@ -343,12 +343,12 @@ export const firstLine = (error) =>
     .split('\n')[0];
 
 // The commits and pushes of the session (a sessionChain result), from the session ledger that git's own hooks write
-// when they happen (agent-plugin apps/personal/git-hooks/session-ledger/README.md): `~/.claude/ledger/<id>.jsonl`, one JSON line per fact.
+// when they happen (agent-plugin apps/personal/git-hooks/session-ledger/README.md): `<config>/ledger/<id>.jsonl` (<config>: $CLAUDE_CONFIG_DIR, else ~/.claude), one JSON line per fact.
 // Commits are the `kind: "commit"` lines ({ repo, sha, ref }, ref null on a detached HEAD); pushes are the `kind: "ref"`
 // lines with `by: "push"` ({ repo, remote and branch of refs/remotes/<remote>/<branch>, sha: new, at: the line's time
 // in ms since the epoch, NaN when it has none }), each once per repo and sha (the last such line), in the order of each one's first line.
 // Coverage comes from the ledger's own record. The ledger records every commit and push of a session that began after
-// `~/.claude/ledger/installed-at` (one ISO 8601 UTC line, written by the personal plugin's git-hooks installer), while both of its hooks stay
+// `<config>/ledger/installed-at` (one ISO 8601 UTC line, written by the personal plugin's git-hooks installer), while both of its hooks stay
 // registered. Without that line (or with one that is no time), or without either hook, nothing says what was recorded:
 // null. Else `uncovered` holds each found id of the chain that began before installed-at, or at no known time, as
 // { id, started }: its commits and pushes before installed-at were not read. An id whose transcript is not found is
@@ -432,7 +432,7 @@ function ledgerInstalledAt() {
   return registered ? at : null;
 }
 
-export const NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
+export const NO_LEDGER = `session ledger not installed (no ${join(claudeRoot, 'ledger', 'installed-at')}, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
 const iso = (ms) =>
   Number.isNaN(ms) ? 'at no known time' : new Date(ms).toISOString();
 // The line names the step it owes: with no ledger lines to list them, the agent lists those commits itself.

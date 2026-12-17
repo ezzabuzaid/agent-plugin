@@ -5,12 +5,12 @@
 //        node scripts/records-check.mjs --repo <path> --since <rev>
 //
 // Reads
-//   The commits: each `kind: "commit"` line of the session ledger (~/.claude/ledger/<id>.jsonl, which git's own hook
+//   The commits: each `kind: "commit"` line of the session ledger (<config>/ledger/<id>.jsonl, <config> being $CLAUDE_CONFIG_DIR, else ~/.claude, which git's own hook
 //   writes at each commit; agent-plugin apps/personal/git-hooks/session-ledger/README.md) of every id of the session, in its repo (one
 //   that no longer exists is skipped). The session is its id (CLAUDE_CODE_SESSION_ID, or the name of
 //   --transcript <path> without .jsonl) plus every id a `derived-from` entry of its transcripts names, recursively,
 //   as Claude Code writes one after a /clear (session.mjs sessionChain). Coverage comes from the ledger's own
-//   record (session.mjs sessionLedger): without ~/.claude/ledger/installed-at or either of its two hook keys in
+//   record (session.mjs sessionLedger): without <config>/ledger/installed-at or either of its two hook keys in
 //   git's global config, the commits were not read, and that is printed with the install command and counts as one;
 //   each chain id whose transcript began before installed-at is printed (its commits before then were not read) and
 //   counts as one. Or, with --repo and --since, every commit of <since>..HEAD in <repo>.

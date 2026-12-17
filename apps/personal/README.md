@@ -51,7 +51,7 @@ Each CLI under `cli/` is an Nx project: edit the source, run `npx nx run <projec
 [`push-guard`](./git-hooks/push-guard/README.md) (a `pre-push` hook that keeps the work address
 off personal remotes and makes an agent push whole branches) and
 [`session-ledger`](./git-hooks/session-ledger/README.md) (records each commit and push of a
-session in `~/.claude/ledger/<session id>.jsonl`). At SessionStart,
+session in `<config>/ledger/<session id>.jsonl`, where `<config>` is `$CLAUDE_CONFIG_DIR`, else `~/.claude`). At SessionStart,
 [`git-hooks/installer/install.ts`](./git-hooks/installer/README.md) copies them into
 `${CLAUDE_PLUGIN_DATA}/git-hooks/<content hash>` and points the global git config's `hook.*`
 entries at that copy, so git never runs a file from a plugin cache version that Claude Code may

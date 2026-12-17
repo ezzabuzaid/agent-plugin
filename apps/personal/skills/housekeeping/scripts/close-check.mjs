@@ -14,7 +14,7 @@
 //   A command counts by the simple commands the shell runs (session.mjs commandsIn): text in quotes, heredocs,
 //   comments or another command's output never makes one, so a session that reads other sessions' transcripts
 //   (grep, node -e) does not take on their test runs or the folders they made.
-//   The session ledger of every id, ~/.claude/ledger/<id>.jsonl, which git's own hooks write when a commit or a
+//   The session ledger of every id, <config>/ledger/<id>.jsonl (<config>: $CLAUDE_CONFIG_DIR, else ~/.claude), which git's own hooks write when a commit or a
 //   tracking-ref update happens (agent-plugin apps/personal/git-hooks/session-ledger/README.md): the session's commits and pushes come
 //   from it alone, never from the text of a command or its output.
 //   The backlog items each id wrote, from `agent-backlog items list --session <id> --all --json` (its `items`), merged
@@ -60,7 +60,7 @@
 //                schedule, the workflow's file and a start since the push (#7601). A head whose workflows git cannot
 //                list is open; a repo with no scheduled workflow prints nothing.
 //                Coverage, from the ledger's own record (session.mjs sessionLedger): the ledger records every
-//                commit and push of a session that began after ~/.claude/ledger/installed-at (one ISO 8601 UTC line
+//                commit and push of a session that began after <config>/ledger/installed-at (one ISO 8601 UTC line
 //                that the personal plugin's git-hooks installer writes), while both hook keys stay registered (git config --global
 //                hook.session-ledger-commit.command and hook.session-ledger-ref.command). Without the marker or
 //                either key, one open line says the ledger is not installed, the commits and pushes were not read,
@@ -9694,7 +9694,7 @@ function ledgerInstalledAt() {
   });
   return registered ? at : null;
 }
-var NO_LEDGER = `session ledger not installed (no ~/.claude/ledger/installed-at, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
+var NO_LEDGER = `session ledger not installed (no ${join6(claudeRoot, "ledger", "installed-at")}, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
 var iso = (ms) => Number.isNaN(ms) ? "at no known time" : new Date(ms).toISOString();
 var uncoveredLine = ({ id, started }, installedAt) => {
   const since = Number.isNaN(started) ? "" : ` --since=${iso(started)}`;
