@@ -62,8 +62,6 @@ apps/personal/skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml
 # The repo-only skills and the plugin evals, unformatted as they were inside the plugin folder.
 .claude/skills/
 evals/
-# The live targets of the global git config written before the personal plugin's git-hooks installer (#8744 step 6 removes them).
-hooks/
 setup.mjs
 README.md
 .claude-plugin/
