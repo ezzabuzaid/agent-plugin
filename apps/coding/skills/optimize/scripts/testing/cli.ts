@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { Command, type Completed } from '@zukhruf/process';
 
-export type Script = 'time' | 'sweep' | 'compare';
+export type Script = 'time' | 'sweep' | 'compare' | 'score';
 
 export function command(script: Script, args: readonly string[], cwd: string) {
   return new Command(

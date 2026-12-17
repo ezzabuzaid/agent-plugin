@@ -6,7 +6,7 @@ Read this when the number is a score of each case (recall, nDCG, a pass rate, a 
 
 A better setting changes the output, so equality with the baseline's output cannot be the check. The labels (a grade for each case and output) decide what is correct, and `measure` scores each case against them.
 
-- Score with [`@zukhruf/evals`](https://www.npmjs.com/package/@zukhruf/evals), never with metric code of your own: a hand-written nDCG gave 0.785 for a setting whose real nDCG@10 is 0.808, with a plausible reason attached (tuning-search evals). Recompute any stored result with it first; when the numbers differ, find out why before you use either.
+- Score with [`@zukhruf/evals`](https://www.npmjs.com/package/@zukhruf/evals) (`scripts/dist/score.mjs` for stored runs), never with metric code of your own or a repository's own scorer: a repository's scorer is metric code too (in the 2026-12-17 gate, plans that re-ran one and trusted it failed). Recompute any stored result first; when the numbers differ, find out why before you use either. The usual why is which queries count: a judged query with no relevant document scores 0 under trec_eval and pytrec_eval (`score.mjs` reports how many there are) and is dropped by MTEB and BEIR; one such query made one stored 0.808 read 0.785. Report the rule beside the number.
 - A measure that the package lacks is a gap in the package: say so, file it in the zukhruf backlog, and compute it in the experiment as a stopgap that names the item.
 
 ## Declare the decision before any score

@@ -12,30 +12,15 @@ Read this, after [quality.md](quality.md), when the setting belongs to a search 
 | Coverage of the grades | `new Unjudged({ k })`                                                                                                                                                     | trec_eval's unj@k: the share of the first k with no grade, named `Unjudged@k`. Report `Unjudged@10` beside nDCG@10 |
 | Incomplete grades      | `judgedOnly: true` on `NormalizedDcg`, `RankedRecall`, `RankedPrecision`, `AveragePrecision`, `ReciprocalRank`, `HitRate`; `BinaryPreference`; `InferredAveragePrecision` | trec_eval -J (the condensed list), bpref, infAP                                                                    |
 
-In the experiment file, `measure` runs the search for one configuration, scores the run with a `RelevanceEvaluator` (pytrec_eval's `evaluate(run)`: every judged query, a missing one scored 0), and returns its per-query scores; `compare.mjs` pairs them by query:
+`scripts/dist/score.mjs` scores stored runs against their grades with these parts (TREC, BEIR, ranx JSON or JSON Lines files; `--help` lists the shapes and `--field` maps JSON Lines keys), so neither you nor the repository's own scorer computes a measure by hand:
 
-```ts
-import {
-  NormalizedDcg,
-  RelevanceEvaluator,
-  Unjudged,
-} from '@zukhruf/evals/ranking';
-
-// collection: the corpus, queries and qrels (e.g. read with BeirLayout)
-const evaluator = new RelevanceEvaluator(collection, [
-  new NormalizedDcg({ k: 10 }), // nDCG@10
-  new Unjudged({ k: 10 }), // Unjudged@10
-]);
-// in measure(values, signal, { smoke }): run = the configuration's Run of ranked lists
-const { scores } = evaluator.evaluate(run); // measure → query → value
-return Object.fromEntries(
-  scores
-    .entries()
-    .map(([name, byQuery]) => [name, Object.fromEntries(byQuery)]),
-);
+```sh
+node ${CLAUDE_SKILL_DIR}/scripts/dist/score.mjs --qrels judgments.jsonl runs/256-64.jsonl runs/512-128.jsonl --baseline 256-64
 ```
 
-Name the measures in `measures` and `rule` by these names (`nDCG@10`, `Unjudged@10`, …).
+It prints each run's mean per measure (default nDCG@10, RR@10, Unjudged@10), how many judged queries grade no document above 0, and with `--baseline` a paired comparison query by query.
+
+In a quality experiment, `measure` writes the configuration's run, calls `score.mjs --json` on it and returns `runs.<name>.scores`, which is already the `{ [measure]: { [case id]: score } }` that `sweep.mjs` takes; `score.mjs --help` shows the five lines. Name the measures in `measures` and `rule` by the same names (`nDCG@10`, `Unjudged@10` with `higherIsBetter: false`, …).
 
 ## Grades and the pool
 

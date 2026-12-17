@@ -67,5 +67,6 @@ async function atomicWrite(path, content, { clock, mode }) {
 }
 
 export {
+  isErrno,
   atomicWrite
 };

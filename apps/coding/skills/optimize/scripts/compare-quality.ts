@@ -255,7 +255,11 @@ const verdictCells = (entry: AdjustedVerdict | UntestedScore) =>
         entry.result,
       ];
 
-export function verdictsMarkdown({ verdicts }: QualityComparison): string {
+export function verdictsMarkdown({
+  verdicts,
+}: {
+  readonly verdicts: readonly ChangeVerdicts[];
+}): string {
   return [
     '| configuration | measure | difference | simultaneous interval | adjusted p | verdict |',
     '| --- | --- | --- | --- | --- | --- |',
