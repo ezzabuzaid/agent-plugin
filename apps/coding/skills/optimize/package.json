@@ -7,18 +7,18 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/async": "0.8.607",
-    "@zukhruf/checkpoint": "0.8.607",
-    "@zukhruf/fs": "0.8.607",
-    "@zukhruf/process": "0.8.607",
-    "@zukhruf/random": "0.8.607",
-    "@zukhruf/search-space": "0.8.607",
-    "@zukhruf/shutdown": "0.8.607",
-    "@zukhruf/sqlite-open": "0.8.607",
-    "@zukhruf/statistics": "0.8.607"
+    "@zukhruf/async": "0.8.609",
+    "@zukhruf/checkpoint": "0.8.609",
+    "@zukhruf/fs": "0.8.609",
+    "@zukhruf/process": "0.8.609",
+    "@zukhruf/random": "0.8.609",
+    "@zukhruf/search-space": "0.8.609",
+    "@zukhruf/shutdown": "0.8.609",
+    "@zukhruf/sqlite-open": "0.8.609",
+    "@zukhruf/statistics": "0.8.609"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@zukhruf/parameterized-test": "0.8.607"
+    "@zukhruf/parameterized-test": "0.8.609"
   }
 }
