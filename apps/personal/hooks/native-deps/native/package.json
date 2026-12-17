@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "@zukhruf/sqlite-open": "0.8.605",
+    "@zukhruf/sqlite-open": "0.8.606",
     "onnxruntime-node": "1.30.0",
     "sharp": "0.35.6"
   }
