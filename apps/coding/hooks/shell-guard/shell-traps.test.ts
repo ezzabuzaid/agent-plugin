@@ -2207,7 +2207,8 @@ void test.each(
       `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): $y push; write the program name out.`,
     ],
     // #9275: the walk does not read the language of csh, tcsh and the other shells outside
-    // bash, posix, zsh and mksh, so the script such a shell runs may run anything.
+    // bash, posix and zsh (ksh and mksh too since 0.8.665), so the script such a shell runs
+    // may run anything.
     [
       'a csh -c string',
       "csh -c 'git push'",
