@@ -6,10 +6,10 @@ import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
-  openDestination,
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
 import {
   FusionRetriever,
   type RankedPassage,
@@ -140,6 +140,7 @@ export class TaskSearch {
         }),
       ],
       derived: [vectorizer],
+      admission: new SemaphoreSlim(1),
     });
     this.#model = model;
     this.#path = destination.path;
@@ -158,7 +159,7 @@ export class TaskSearch {
     // finds no index. The rows are kept: the tasks rebuild the file, but
     // every task it loaded again would be embedded again.
     {
-      using database = openDestination(this.#path);
+      using database = open(this.#path);
       warehouse.apply(database, { rows: 'keep' });
     }
     await this.#pipeline.run();
