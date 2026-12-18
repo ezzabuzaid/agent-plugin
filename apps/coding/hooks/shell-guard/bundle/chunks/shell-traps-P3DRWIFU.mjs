@@ -13,7 +13,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-DXT7VPSE.mjs";
+} from "./chunk-BRKXKHDP.mjs";
 import {
   BinCmdOperator,
   walk
@@ -736,7 +736,6 @@ function commitAfterVerification(call, words) {
 var FIRST_STATUS = {
   zsh: "${pipestatus[1]}",
   bash: "${PIPESTATUS[0]}",
-  mksh: "${PIPESTATUS[0]}",
   posix: null
 };
 function exitAfterPipe(call, words, head) {

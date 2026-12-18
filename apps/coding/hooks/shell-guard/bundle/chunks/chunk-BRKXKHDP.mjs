@@ -216,7 +216,7 @@ var SUBSCRIPTED = /^[A-Za-z_]\w*\[/;
 function tildes(word, known, role) {
   const { options } = known;
   const { variant } = options;
-  if (variant === "mksh" || role === "any")
+  if (role === "any")
     return "unknown";
   if (role === "assignment")
     return "colons";
@@ -675,12 +675,11 @@ function stdoutToFile(source, redirect) {
 
 // ../../../../node_modules/@zukhruf/shell/dist/conditional.js
 var not = (status) => status === null ? null : !status;
-function integers(a, b, variant) {
+function integers(a, b) {
   if (!DECIMAL.test(a) || !DECIMAL.test(b))
     return null;
   const [x, y] = [BigInt(a), BigInt(b)];
-  const bits = variant === "mksh" ? 32 : 64;
-  const fits = (n) => n === BigInt.asIntN(bits, n);
+  const fits = (n) => n === BigInt.asIntN(64, n);
   return fits(x) && fits(y) ? [x, y] : null;
 }
 var INTEGER = /* @__PURE__ */ new Map([
@@ -710,7 +709,7 @@ function binary(a, op, b, variant) {
     return a !== "" || b !== "";
   const compare = INTEGER.get(op);
   if (compare !== void 0) {
-    const read2 = integers(a, b, variant);
+    const read2 = integers(a, b);
     return read2 === null ? null : compare(...read2);
   }
   if (["==", "<", ">", "-ef", "-nt", "-ot"].includes(op))
@@ -828,7 +827,7 @@ function conditionalStatus(x, options, word) {
       const name = INTEGER_OPERATORS.get(x.op);
       if (name === void 0)
         return null;
-      const read2 = integers(a.value, b.value, options.variant);
+      const read2 = integers(a.value, b.value);
       return read2 === null ? null : INTEGER.get(name)(...read2);
     }
   }
@@ -838,8 +837,6 @@ function conditionalStatus(x, options, word) {
 function substituted(options) {
   if (options.variant === "zsh" || options.errexit === false)
     return options;
-  if (options.variant === "mksh")
-    return { ...options, errexit: false };
   if (options.posix === true)
     return options;
   return { ...options, errexit: options.posix === false ? false : null };
@@ -868,27 +865,17 @@ var ZSH_FIELDS = [
   "globSubst",
   "privileged"
 ];
-var MKSH_FIELDS = ["allexport", "errexit", "physical"];
-var ALL_FIELDS = [
-  ...BASH_FIELDS,
-  ...ZSH_FIELDS,
-  ...MKSH_FIELDS
-];
+var ALL_FIELDS = [...BASH_FIELDS, ...ZSH_FIELDS];
 var isBashField = (field) => BASH_FIELDS.some((each) => each === field);
 var isZshField = (field) => ZSH_FIELDS.some((each) => each === field);
-var isMkshField = (field) => MKSH_FIELDS.some((each) => each === field);
 function stateOf(options, field) {
   if (options.variant === "zsh")
     return isZshField(field) ? options[field] : void 0;
-  if (options.variant === "mksh")
-    return isMkshField(field) ? options[field] : void 0;
   return isBashField(field) ? options[field] : void 0;
 }
 function write(options, field, state) {
   if (options.variant === "zsh")
     return isZshField(field) ? { ...options, [field]: state } : options;
-  if (options.variant === "mksh")
-    return isMkshField(field) ? { ...options, [field]: state } : options;
   return isBashField(field) ? { ...options, [field]: state } : options;
 }
 function zip(a, b, state) {
@@ -921,8 +908,6 @@ var ZSH_DEFAULTS = {
 function defaults(variant) {
   if (variant === "zsh")
     return ZSH_DEFAULTS;
-  if (variant === "mksh")
-    return { variant, allexport: false, errexit: false, physical: false };
   return {
     variant,
     allexport: false,
@@ -975,9 +960,9 @@ function startOptions(variant, environment) {
 }
 function flagged(start, flags) {
   const options = flags(start);
-  if (options.variant === "zsh" || options.variant === "mksh")
+  if (options.variant === "zsh")
     return options;
-  if (start.variant === "zsh" || start.variant === "mksh")
+  if (start.variant === "zsh")
     return options;
   const own = flags(defaults(start.variant));
   if (!isBashOptions(own))
@@ -1010,7 +995,6 @@ var given = (value, rest) => value === void 0 ? rest === "unknown" : value.kind 
 var LETTERS = {
   bash: { a: "allexport", e: "errexit", P: "physical", p: "privileged" },
   posix: { a: "allexport", e: "errexit", P: "physical", p: "privileged" },
-  mksh: { a: "allexport", e: "errexit" },
   zsh: {
     a: "allexport",
     e: "errexit",
@@ -1032,10 +1016,8 @@ function named(variant, name, kind) {
     return negated === void 0 ? void 0 : { field: negated, on: false };
   }
   const table = kind === "shopt" ? BASH_SHOPT : BASH_SET;
-  const field = variant === "mksh" && kind !== "set" ? void 0 : table[name];
-  if (field === void 0 || variant === "mksh" && field === "posix")
-    return void 0;
-  return { field, on: true };
+  const field = table[name];
+  return field === void 0 ? void 0 : { field, on: true };
 }
 var BASH_SET = {
   allexport: "allexport",
@@ -1129,7 +1111,6 @@ function chases(options) {
     dots = false;
   return { links: chaseLinks, dots };
 }
-var cdableVars = (options) => options.variant === "mksh" ? false : options.cdableVars;
 
 // ../../../../node_modules/@zukhruf/shell/dist/maintained.js
 var UNTRACKED = { start: "unknown" };
@@ -1323,8 +1304,7 @@ var ZSH = maintained({
 var MAINTAINED = {
   bash: [BASH],
   posix: [BASH, DASH],
-  zsh: [ZSH],
-  mksh: []
+  zsh: [ZSH]
 };
 var replaced = (variant, name) => MAINTAINED[variant].some((rows) => {
   const row = rows.get(name);
@@ -1481,8 +1461,6 @@ function startVariable(rule, given2, own) {
   }
 }
 function startExports(variant, values3, exports) {
-  if (variant === "mksh")
-    return;
   const unknown = { kind: "unknown" };
   exports.set("PWD", unknown);
   for (const name of variant === "zsh" ? ["SHLVL", "_"] : ["SHLVL"]) {
@@ -1522,7 +1500,7 @@ function startScope(cwd, environment, variant, parent) {
   const ifs = exports.get("IFS");
   exports.delete("IFS");
   const values3 = new Map(exports);
-  values3.set("IFS", ifs !== void 0 && variant === "mksh" ? { kind: "unknown" } : { kind: "set", value: DEFAULT_IFS });
+  values3.set("IFS", { kind: "set", value: DEFAULT_IFS });
   if (ifs !== void 0 && imports)
     exports.set("IFS", ifs);
   const environmentPwd = exports.get("PWD");
@@ -2481,8 +2459,6 @@ function oldFolder(shell2) {
   const { variant } = shell2.options;
   if (variant === "zsh" || variant === "posix")
     return logical(shell2);
-  if (variant === "mksh")
-    return null;
   const { set } = shell2.variables.get("PWD");
   return set?.paths === "all" ? set.text : null;
 }
@@ -2501,17 +2477,12 @@ function mayHold(variables, name) {
   return set.text !== "";
 }
 function mayLookElsewhere(shell2) {
-  if (cdableVars(shell2.options) !== false)
+  if (shell2.options.cdableVars !== false)
     return true;
   return mayHold(shell2.variables, "CDPATH") || shell2.options.variant === "zsh" && mayHold(shell2.variables, "cdpath");
 }
 function cdOptions(shell2, words) {
-  const { variant } = shell2.options;
-  let letters = null;
-  if (variant === "zsh")
-    letters = /^-[qsLP]+$/;
-  else if (variant === "mksh")
-    letters = /^-[LP]+$/;
+  const letters = shell2.options.variant === "zsh" ? /^-[qsLP]+$/ : null;
   const chased = chases(shell2.options);
   let physical = chased.links;
   let flag;
@@ -2575,7 +2546,7 @@ function cd(shell2, words) {
 function home(shell2, resolving) {
   const { set } = shell2.variables.get("HOME");
   if (shell2.variables.surelyUnset("HOME"))
-    return shell2.options.variant === "mksh" ? unknownMove(shell2) : STAYS;
+    return STAYS;
   if (set?.paths !== "all" || set.text === null)
     return unknownMove(shell2);
   return to(shell2, set.text === "" ? "." : set.text, resolving);
@@ -2604,7 +2575,7 @@ function to(shell2, operand, { links, dots }) {
   const { variant } = shell2.options;
   let text = folder;
   if (/^\/\/(?!\/)/.test(operand) && variant !== "zsh")
-    text = variant === "mksh" ? null : `/${folder}`;
+    text = `/${folder}`;
   return {
     kind: "moves",
     folder,
@@ -3109,8 +3080,6 @@ function dashSet(options, words) {
 function setCommand(options, words) {
   if (options.variant === "zsh")
     return zshSet(options, words);
-  if (options.variant === "mksh")
-    return mkshSet(options, words);
   const bash = bashSet(options, words);
   if (options.variant === "bash")
     return bash === "refused" ? options : bash;
@@ -3119,30 +3088,9 @@ function setCommand(options, words) {
     return dash === "refused" ? options : dash;
   return bash;
 }
-function mkshSet(options, words) {
-  let changed = options;
-  for (let at = 1; at < words.length; at += 1) {
-    const word = words[at];
-    if (word === null)
-      return forgetOptions(changed);
-    if (word === void 0 || !/^[-+][^-+]/.test(word))
-      break;
-    const on = word.startsWith("-");
-    for (const letter of word.slice(1)) {
-      changed = setLetter(changed, letter, on);
-      if (letter !== "o")
-        continue;
-      at += 1;
-      const name = words[at];
-      if (name !== void 0)
-        changed = setNamed(changed, name, on);
-    }
-  }
-  return changed;
-}
 var SHOPT = { short: "psuoq", long: [], permute: false };
 function shoptCommand(options, words) {
-  if (options.variant === "zsh" || options.variant === "mksh")
+  if (options.variant === "zsh")
     return options;
   const flags = read(SHOPT, words);
   if (flags === "unknown")
@@ -3259,8 +3207,6 @@ function starts(variant, shell2, bash) {
         noprofile: bash.noprofile
       };
     case "zsh":
-      return { variant, ...shell2 };
-    case "mksh":
       return { variant, ...shell2 };
   }
 }
@@ -3397,21 +3343,17 @@ function shellFlags(variant, tokens) {
   };
 }
 function arraySet(variant, words) {
-  if (variant !== "zsh" && variant !== "mksh")
+  if (variant !== "zsh")
     return null;
   let array = null;
   let sorted = false;
   let at = 1;
   for (; at < words.length; at += 1) {
     const word = words[at] ?? null;
-    if (array !== null && variant === "zsh")
+    if (array !== null)
       break;
     if (word === null)
       return "unknown";
-    if (word === "--" && variant === "mksh") {
-      at += 1;
-      break;
-    }
     if (!/^[-+]./.test(word))
       break;
     for (let i = 1; i < word.length; i += 1) {
@@ -4869,8 +4811,6 @@ var SHELL_LANGUAGES = /* @__PURE__ */ new Map([
   ["dash", "posix"],
   ["ash", "posix"],
   ["zsh", "zsh"],
-  ["ksh", "mksh"],
-  ["mksh", "mksh"],
   ["fish", "bash"]
 ]);
 var UNREAD_SHELLS = /* @__PURE__ */ new Set([
@@ -4879,9 +4819,11 @@ var UNREAD_SHELLS = /* @__PURE__ */ new Set([
   "elvish",
   "es",
   "ion",
+  "ksh",
   "ksh88",
   "ksh93",
   "loksh",
+  "mksh",
   "mrsh",
   "murex",
   "nsh",
@@ -5047,8 +4989,6 @@ var optionVariables = (scope) => ({
 function lastpipeState(options) {
   if (options.variant === "zsh")
     return true;
-  if (options.variant === "mksh")
-    return false;
   return options.lastpipe;
 }
 function optionsWritten(before, scope) {
@@ -6032,7 +5972,6 @@ var POSIX_SPECIAL = [
 var BUILTINS_FIRST = /* @__PURE__ */ new Map([
   ["bash", /* @__PURE__ */ new Set()],
   ["posix", new Set(POSIX_SPECIAL)],
-  ["mksh", /* @__PURE__ */ new Set([...POSIX_SPECIAL, "local"])],
   ["zsh", /* @__PURE__ */ new Set(["export", "readonly", "typeset", "local", "declare"])]
 ]);
 var POSIX_EITHER = /* @__PURE__ */ new Set(["source", "local"]);
@@ -6830,7 +6769,7 @@ function sourceTries(builtin, scope) {
   const unknown = [{ path: null, searched: false }];
   const list = options.variant === "bash" && words[1] === "-p" ? words[2] ?? null : void 0;
   const name = words[sourceOperand(words, options)];
-  if (name === void 0 || name === null || name === "" || name.startsWith("-") || options.variant === "mksh")
+  if (name === void 0 || name === null || name === "" || name.startsWith("-"))
     return unknown;
   const here = fromFolder(scope.cwd, name);
   if (name.includes("/")) {
@@ -7516,8 +7455,6 @@ function argv0(flags, by) {
         starts: { ...starts2, login },
         emulation: name !== null && zshEmulation(name) === "zsh" ? flags.emulation : null
       };
-    case "mksh":
-      return { ...flags, starts: { ...starts2, login } };
   }
 }
 function afterFiles(starts2) {
@@ -7548,15 +7485,13 @@ function readsAtStart(start, flags, shell2) {
   });
   const profiles = (noprofile, ...names) => login && !noprofile ? [fixedFile(first("/etc/profile")), homeFile(...names)] : [];
   const unprivileged = (file) => {
-    if (options.variant === "mksh" || options.privileged === false)
+    if (options.privileged === false)
       return [file];
     if (options.privileged)
       return [];
     return [namedUnknown(file)];
   };
   switch (starts2.variant) {
-    case "mksh":
-      return login || interactive ? files(notFollowed) : NO_FILES;
     case "zsh": {
       if (flags.emulation === null)
         return UNKNOWN_FILES;
@@ -7663,7 +7598,6 @@ import { fileURLToPath } from "node:url";
 var LANGUAGES = {
   bash: LangVariant.LangBash,
   posix: LangVariant.LangPOSIX,
-  mksh: LangVariant.LangMirBSDKorn,
   zsh: LangVariant.LangZsh
 };
 var PLACE = /^(\d+):(\d+): (.*)$/s;

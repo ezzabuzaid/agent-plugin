@@ -1243,7 +1243,6 @@ function commitAfterVerification(
 const FIRST_STATUS: Record<ShellVariant, string | null> = {
   zsh: '${pipestatus[1]}',
   bash: '${PIPESTATUS[0]}',
-  mksh: '${PIPESTATUS[0]}',
   posix: null,
 };
 
