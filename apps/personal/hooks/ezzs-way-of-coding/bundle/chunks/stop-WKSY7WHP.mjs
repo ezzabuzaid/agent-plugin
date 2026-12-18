@@ -1,12 +1,14 @@
 // Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
-  GIT_COMMIT_OR_PUSH,
   claudeCode,
   finalAssistantText,
-  shellSegments,
   transcriptSteps
-} from "./chunk-2T5MG2U2.mjs";
+} from "./chunk-QNRPMWXT.mjs";
+import {
+  GIT_COMMIT_OR_PUSH,
+  shellSegments
+} from "./chunk-QIJLRY6K.mjs";
 import {
   RELAYED_PROMPT,
   asksAQuestion

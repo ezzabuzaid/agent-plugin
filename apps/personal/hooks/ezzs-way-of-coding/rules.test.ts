@@ -3597,6 +3597,72 @@ test('an Edit of a MEMORY.md that changes, removes or adds one index line goes t
   );
 });
 
+// #9295: a Bash command cannot be diffed before it runs, so every write of an
+// auto-memory MEMORY.md but an append is refused.
+const BASH_COMPACTION_IS_THE_USERS = `${COMPACTION_IS_THE_USERS} A Bash command may only append to it (>>, tee -a); make any other change with Edit.`;
+const MEMORY_FOLDER = dirname(MUTEX_MEMORY);
+
+test('a Bash command that writes an auto-memory MEMORY.md other than by an append is refused', async (t) => {
+  await test.each(
+    [
+      // The 2026-12-18 compaction, as it ran.
+      `cd ~/.claude/projects/-Users-ezzabuzaid-Desktop-Kortext-klp-web/memory && node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const kept = readFileSync("MEMORY.md", "utf8").split("\\n").filter((line) => !line.includes("SUPERSEDED")); writeFileSync("MEMORY.md", kept.join("\\n"));'`,
+      `cd ${MEMORY_FOLDER} && sed -i.bak 's/a/b/' MEMORY.md`,
+      `cd ${MEMORY_FOLDER} && perl -pi -e 's/a/b/' MEMORY.md`,
+      `head -n 140 ${MUTEX_MEMORY} > /tmp/kept.md && cat /tmp/kept.md > ${MUTEX_MEMORY}`,
+      `sort -u ${MUTEX_MEMORY} | tee ${MUTEX_MEMORY}`,
+      `cd ${MEMORY_FOLDER} && mv MEMORY.new MEMORY.md`,
+      `rm ~/.claude/projects/-Users-x-repo/memory/MEMORY.md`,
+      `gtimeout -k 30 60 truncate -s 0 ${MUTEX_MEMORY}`,
+      `python3 - <<'EOF'\nfrom pathlib import Path\nPath("${MUTEX_MEMORY}").write_text("")\nEOF`,
+    ],
+    (command) =>
+      t.test(command, async () => {
+        assert.equal(
+          await refusal('Bash', { command }),
+          BASH_COMPACTION_IS_THE_USERS,
+        );
+      }),
+  );
+});
+
+test('a Bash command that reads or appends to a MEMORY.md, or writes another file, goes through', async (t) => {
+  await test.each(
+    [
+      `cd ${MEMORY_FOLDER} && printf '%s\\n' '- [New](new.md) — new' >> MEMORY.md`,
+      `echo '- [New](new.md) — new' | tee -a ${MUTEX_MEMORY}`,
+      `cat ${MUTEX_MEMORY}`,
+      `grep -n Docker ${MUTEX_MEMORY}`,
+      `cd ${MEMORY_FOLDER} && wc -l MEMORY.md && sed -n 1,20p MEMORY.md && git diff MEMORY.md`,
+      `cd ${MEMORY_FOLDER} && cat MEMORY.md > feedback_docker.md`,
+      `cd ${MEMORY_FOLDER} && cp MEMORY.md /tmp/MEMORY.backup.md`,
+      `cd ${MEMORY_FOLDER} && node -e 'require("node:fs").appendFileSync("MEMORY.md", "- [New](new.md) — new\\n")'`,
+      `cd /tmp/catalog/agent && node -e 'require("node:fs").writeFileSync("MEMORY.md", "")'`,
+      `node -e 'require("node:fs").writeFileSync("/tmp/catalog/agent/MEMORY.md", "")'`,
+    ],
+    (command) =>
+      t.test(command, async () => {
+        assert.equal(await refusal('Bash', { command }), undefined);
+      }),
+  );
+});
+
+test('a Bash command run in an auto-memory folder that rewrites MEMORY.md is refused', async () => {
+  const output = await evaluateReminderHook(
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: "sed -i '' '/SUPERSEDED/d' MEMORY.md" },
+      cwd: MEMORY_FOLDER,
+    },
+    ezzsWayOfCodingConfig,
+  );
+  assert.equal(
+    output?.hookSpecificOutput?.permissionDecisionReason,
+    BASH_COMPACTION_IS_THE_USERS,
+  );
+});
+
 // A tracking record never points into one session's folder. Measured on the
 // 1973 Write and Edit calls of the 59 corpus sessions
 // (hooks-6d-scratch/dump9.mts): the guard refuses 5: 69df537a:9037 writes a

@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import type { GuardRule } from '@deepagents/experimental/coding-agent-reminders';
+
+import { shellSegments } from './shell.ts';
 
 // Claude Code's own notice ("Rewrite it to under 17.1KB now") is not the
 // user's consent: he answers a compaction offer with "Leave it"
@@ -103,6 +107,142 @@ function edited(
     : before.replace(oldString, () => newString);
 }
 
+// A Bash command cannot be diffed before it runs, so the guard routes by kind:
+// it refuses every write of an auto-memory MEMORY.md that is not a pure append
+// (>>, tee -a, appendFileSync), since only an append cannot remove a line. On
+// 2026-12-18 a session cut 30 of 168 index lines with
+// `cd ~/.claude/projects/<p>/memory && node -e '… writeFileSync("MEMORY.md", …)'` (#9295).
+const MEMORY_FOLDER = /\/\.claude\/projects\/[^/]+\/memory\/?$/;
+const NAMES_MEMORY_INDEX = /(?:^|[/\s'"`=(,])MEMORY\.md\b/;
+const NAMES_MEMORY_FOLDER =
+  /\.claude\/projects\/[^/\s'"`]+\/memory\b|\.claude['"`]\s*,\s*['"`]projects\b/;
+// Writes that replace or remove a file; an append (appendFileSync, open(…, 'a')) is not one.
+const SCRIPT_WRITE =
+  /\b(?:writeFileSync|writeFile|write_text|write_bytes|writeTextFile|renameSync|rename|rmSync|unlinkSync|unlink|truncateSync|truncate)\s*\(|\bBun\.write\b|\bopen\s*\([^)]*,\s*['"`][wx+][^'"`]*['"`]|\bFile\.write\b/;
+const INTERPRETER = /^(?:node|bun|deno|python\d*(?:\.\d+)?|ruby|perl|tsx)$/;
+// Programs that run the program after them; timeout's duration and options are skipped too.
+const WRAPPERS = new Set(['sudo', 'env', 'nohup', 'time', 'command', 'exec']);
+const TIMEOUT = /^g?timeout$/;
+
+// Copied from directoryOf, isCd and the cd walk in verification.ts
+// (docs/copied-code.md C22): memory.ts needs the same cd tracking for a
+// relative MEMORY.md. Mirror a fix in both; extract at a third rule (#9306).
+function directoryOf(word: string | undefined, from: string | undefined) {
+  if (word === undefined || word === '~') return homedir();
+  const path = word.startsWith('~/') ? join(homedir(), word.slice(2)) : word;
+  if (isAbsolute(path)) return path;
+  return from === undefined ? undefined : resolve(from, path);
+}
+const isCd = (words: string[]) => words[0]?.replace(/^[({]+/, '') === 'cd';
+
+// The index of program in words, after variable assignments and wrappers.
+function programAt(words: string[]): number {
+  let at = 0;
+  while (at < words.length) {
+    const word = words[at]?.replace(/^[({]+/, '') ?? '';
+    if (/^\w+=/.test(word) || WRAPPERS.has(word)) at++;
+    else if (TIMEOUT.test(word)) {
+      at++;
+      while (words[at]?.startsWith('-'))
+        at += /^-[sk]$/.test(words[at] ?? '') ? 2 : 1;
+      at++;
+    } else break;
+  }
+  return at;
+}
+
+function isMemoryIndex(word: string, directory: string | undefined): boolean {
+  if (!/(?:^|\/)MEMORY\.md$/.test(word)) return false;
+  const path = directoryOf(word, directory);
+  return path !== undefined && MEMORY_INDEX.test(path);
+}
+
+// A `>` redirect (not `>>`, not `>&fd`) whose target is the index. codeWords
+// has each quoted string emptied, so a `>` inside quotes is no redirect.
+function redirectsOver(
+  codeWords: string[],
+  words: string[],
+  directory: string | undefined,
+): boolean {
+  return codeWords.some((code, at) => {
+    const redirect = /^(?:\d*|&)>(?!>|&)(.*)$/.exec(code);
+    if (!redirect || code.includes('>>')) return false;
+    const target = redirect[1]
+      ? words[at]?.slice(code.length - redirect[1].length)
+      : words[at + 1];
+    return target !== undefined && isMemoryIndex(target, directory);
+  });
+}
+
+// mv, rm and truncate remove every operand; cp, install and ln replace the last one.
+function writtenOperands(program: string, args: string[]): string[] {
+  const operands = args.filter((word) => !word.startsWith('-'));
+  if (['mv', 'rm', 'truncate'].includes(program)) return operands;
+  if (['cp', 'install', 'ln'].includes(program)) return operands.slice(-1);
+  return [];
+}
+
+function overwritesMemoryIndex(
+  command: string,
+  cwd: string | undefined,
+): boolean {
+  let directory = cwd;
+  // shellSegments splits at a `|`, so `>|` (clobber) is read as the `>` it is.
+  for (const { code, words } of shellSegments(command.replaceAll('>|', '>'))) {
+    const codeWords = code.trim().split(/\s+/).filter(Boolean);
+    if (isCd(words)) {
+      if (words[1] !== '-') directory = directoryOf(words[1], directory);
+      continue;
+    }
+    if (redirectsOver(codeWords, words, directory)) return true;
+    const at = programAt(words);
+    const program = words[at]?.split('/').at(-1) ?? '';
+    const args = words.slice(at + 1);
+    const namesIndex = args.some((word) => isMemoryIndex(word, directory));
+    if (
+      program === 'tee' &&
+      namesIndex &&
+      !args.some((word) => /^-\w*a|^--append$/.test(word))
+    )
+      return true;
+    if (
+      (program === 'sed' || program === 'perl') &&
+      namesIndex &&
+      args.some((word) => /^-\w*i|^--in-place/.test(word))
+    )
+      return true;
+    if (
+      program === 'dd' &&
+      args.some(
+        (word) =>
+          word.startsWith('of=') && isMemoryIndex(word.slice(3), directory),
+      )
+    )
+      return true;
+    if (
+      writtenOperands(program, args).some((word) =>
+        isMemoryIndex(word, directory),
+      )
+    )
+      return true;
+    if (INTERPRETER.test(program)) {
+      // A heredoc body is not in the segment's words; the whole command holds it.
+      const script = code.includes('<<') ? command : words.join(' ');
+      if (
+        SCRIPT_WRITE.test(script) &&
+        NAMES_MEMORY_INDEX.test(script) &&
+        (NAMES_MEMORY_FOLDER.test(script) ||
+          (directory !== undefined && MEMORY_FOLDER.test(directory)))
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+const DENY =
+  "A MEMORY.md compaction is the user's to start (memory-compaction-needs-consent). Add your line above line ~190 and leave the rest.";
+
 export const memoryGuards: GuardRule[] = [
   {
     id: 'memory-compaction-is-the-users',
@@ -141,11 +281,23 @@ export const memoryGuards: GuardRule[] = [
             ))
           );
         }
+        if (input.tool_name === 'Bash') {
+          return (
+            typeof tool?.command === 'string' &&
+            overwritesMemoryIndex(
+              tool.command,
+              typeof input.cwd === 'string' ? input.cwd : undefined,
+            )
+          );
+        }
         return false;
       } catch {
         return false;
       }
     },
-    deny: "A MEMORY.md compaction is the user's to start (memory-compaction-needs-consent). Add your line above line ~190 and leave the rest.",
+    deny: (input) =>
+      input.tool_name === 'Bash'
+        ? `${DENY} A Bash command may only append to it (>>, tee -a); make any other change with Edit.`
+        : DENY,
   },
 ];

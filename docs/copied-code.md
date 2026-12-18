@@ -118,3 +118,9 @@ Source: `apps/personal/skills/memory-curator/memory/cli/sealed-env.ts` (`sealedE
 - `apps/personal/skills/housekeeping/src/close-check.test.mjs` (inline filter).
 
 The same part: a child run gets `process.env` without `CLAUDE_CONFIG_DIR`, so a test inside a claude-pool session reads the temporary HOME's Claude folder, not the session's. The different part: housekeeping also drops `GIT_*` and `CLAUDE_CODE_SESSION_ID` and sets its own `PATH`. Interim rule: mirror a fix in each copy and name each copy's file in the commit.
+
+## C22: the directory a shell segment runs in
+
+Source: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`directoryOf`, `isCd` and the `cd` walk in `pushDirectories`; last changed in 75459f2). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/memory.ts` (`directoryOf`, `isCd` and the `cd` walk in `overwritesMemoryIndex`), made 2026-12-18 for #9295 so the memory-compaction-is-the-users rule finds a MEMORY.md that a Bash command names after a `cd`.
+
+The same parts: the walk starts at the hook input's `cwd`; each `cd <dir>` segment, except `cd -`, moves it; `directoryOf` reads no word or `~` as the home folder, expands `~/`, keeps an absolute path and resolves a relative one against the current directory (none when there is no current directory). `directoryOf` and `isCd` are byte-identical. The different parts: the source records the directory of each `git push` (a `git -C` wins); the copy tests each segment for a write to the memory index. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third rule needs it (#9306).

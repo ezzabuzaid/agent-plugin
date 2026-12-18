@@ -204,7 +204,14 @@ to shrink the index or a memory file under any size (a count label such as
 case), and a Write or Edit that drops more than max(1, 10%)
 of a `MEMORY.md`'s index lines, comparing the index on disk with the file the
 call leaves (an Edit's `old_string` → `new_string`, or every match under
-`replace_all`), line by line;
+`replace_all`), line by line, and a Bash command that writes an auto-memory
+`MEMORY.md` other than by an append (a Bash command cannot be diffed before it
+runs): a `>` redirect, `tee` without `-a`, `sed -i` or `perl -i`, `mv`, `rm`,
+`truncate`, a `cp` onto it, or a node, bun, deno, python, ruby or perl script
+(an `-e`/`-c` argument or a heredoc) that names `MEMORY.md` and writes, renames
+or removes a file. The path may be absolute, start with `~`, or be relative to
+a `cd` into a memory folder or to the hook's `cwd`; `>>`, `tee -a`,
+`appendFileSync` and reads go through;
 `tracking-record-outside-the-scratchpad` refuses a plan, memory, HANDOFF or
 STATUS record written into a session's folder, or whose text sends a later
 reader to a file there: a task output (`…/tasks/…`), or a path that words such
