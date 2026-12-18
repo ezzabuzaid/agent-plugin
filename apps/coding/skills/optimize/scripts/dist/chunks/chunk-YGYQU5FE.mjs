@@ -1,11 +1,11 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  BcaInterval,
   DifferenceInterval,
   GraphicalBonferroni,
   IidBootstrap,
   Linear,
   PairedPermutation,
-  PercentileInterval,
   std
 } from "./chunk-NSAKXB3Z.mjs";
 
@@ -1378,11 +1378,7 @@ function pairedComparison(seed) {
         return index;
       };
     },
-    interval: new PercentileInterval({
-      low: 0.025,
-      high: 0.975,
-      method: new Linear()
-    })
+    interval: new BcaInterval({ alpha: 0.05, method: new Linear() })
   });
 }
 function refusedDeclaration({

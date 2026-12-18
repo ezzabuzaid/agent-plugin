@@ -33,7 +33,7 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-KJLLFXHR.mjs";
+} from "./chunks/chunk-YGYQU5FE.mjs";
 import {
   ErrGroup,
   mean,
@@ -2614,7 +2614,7 @@ async function main() {
       }
       await context.commit(at + batch.length, {
         write: (transaction2) => {
-          kind2.insert(transaction2, responses);
+          kind2.insert(transaction2.connection, responses);
         }
       });
       for (const response of responses) {

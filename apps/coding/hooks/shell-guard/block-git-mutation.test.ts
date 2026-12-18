@@ -1007,14 +1007,29 @@ test('blocks a refused git command behind a wrapper option that takes a value', 
   assertBlocked('exec -a name git reset --hard', 'reset', GUARD);
 });
 
-test('blocks a refused git command that env -S splits out of its string', () => {
-  assertBlocked("env -S 'git reset --hard'", 'reset', GUARD);
-  assertBlocked("env -iS 'git reset --hard'", 'reset', GUARD);
-  assertBlocked("env '-Sgit reset --hard'", 'reset', GUARD);
-  assertBlocked("env -S '-C /tmp git stash'", 'stash', GUARD);
-  assertBlocked("env -u FOO -S 'git reset --hard'", 'reset', GUARD);
-  assertBlocked(`env -S "-u FOO -S 'git reset --hard'"`, 'reset', GUARD);
-});
+// @zukhruf/shell 0.8.664 (zukhruf 9630595b) no longer splits env -S's string: the walk
+// reports it as an unwalked script, so any env -S string is refused, read-only git too.
+void test.each(
+  [
+    ['env -S', "env -S 'git reset --hard'"],
+    ['env -iS', "env -iS 'git reset --hard'"],
+    ['env -S joined to its string', "env '-Sgit reset --hard'"],
+    [
+      'env -S whose string holds a wrapper option',
+      "env -S '-C /tmp git stash'",
+    ],
+    ['env -S after another option', "env -u FOO -S 'git reset --hard'"],
+    ['env -S nested in env -S', `env -S "-u FOO -S 'git reset --hard'"`],
+    ['env -S with read-only git', "env -S 'git status'"],
+  ] as const,
+  ([shape, command]) =>
+    test(`refuses the string of ${shape} as a script it cannot read`, () => {
+      assertDenied(
+        command,
+        /^Blocked: the shell guard cannot read a script this command runs \(its text depends on a value the guard cannot know\)/,
+      );
+    }),
+);
 
 test('blocks a refused git command behind a wrapper named by its path', () => {
   assertBlocked('/usr/bin/env -C /tmp git reset --hard', 'reset', GUARD);
@@ -1031,7 +1046,6 @@ test('reads a heredoc as commands when a wrapper with an option value runs a she
 test('allows read-only git behind wrapper options, and git as an argument of the wrapped command', () => {
   assertAllowed('env -C /tmp git status');
   assertAllowed('env FOO=1 git log');
-  assertAllowed("env -S 'git status'");
   assertAllowed('sudo -u root git log');
   assertAllowed('env -u FOO echo git reset --hard');
 });
