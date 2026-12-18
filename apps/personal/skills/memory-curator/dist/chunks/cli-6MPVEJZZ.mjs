@@ -843,7 +843,7 @@ var require_createNode = __commonJS({
       if (value3 instanceof String || value3 instanceof Number || value3 instanceof Boolean || typeof BigInt !== "undefined" && value3 instanceof BigInt) {
         value3 = value3.valueOf();
       }
-      const { aliasDuplicateObjects, onAnchor, onTagObj, schema, sourceObjects } = ctx2;
+      const { aliasDuplicateObjects, onAnchor, onTagObj, schema: schema2, sourceObjects } = ctx2;
       let ref = void 0;
       if (aliasDuplicateObjects && value3 && typeof value3 === "object") {
         ref = sourceObjects.get(value3);
@@ -857,7 +857,7 @@ var require_createNode = __commonJS({
       }
       if (tagName?.startsWith("!!"))
         tagName = defaultTagPrefix + tagName.slice(2);
-      let tagObj = findTagObject(value3, tagName, schema.tags);
+      let tagObj = findTagObject(value3, tagName, schema2.tags);
       if (!tagObj) {
         if (value3 && typeof value3.toJSON === "function") {
           value3 = value3.toJSON();
@@ -868,7 +868,7 @@ var require_createNode = __commonJS({
             ref.node = node2;
           return node2;
         }
-        tagObj = value3 instanceof Map ? schema[identity2.MAP] : Symbol.iterator in Object(value3) ? schema[identity2.SEQ] : schema[identity2.MAP];
+        tagObj = value3 instanceof Map ? schema2[identity2.MAP] : Symbol.iterator in Object(value3) ? schema2[identity2.SEQ] : schema2[identity2.MAP];
       }
       if (onTagObj) {
         onTagObj(tagObj);
@@ -894,7 +894,7 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity2 = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path, value3) {
+    function collectionFromPath(schema2, path, value3) {
       let v = value3;
       for (let i = path.length - 1; i >= 0; --i) {
         const k = path[i];
@@ -912,16 +912,16 @@ var require_Collection = __commonJS({
         onAnchor: () => {
           throw new Error("This should not happen, please report a bug.");
         },
-        schema,
+        schema: schema2,
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
     var isEmptyPath = (path) => path == null || typeof path === "object" && !!path[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
-      constructor(type, schema) {
+      constructor(type, schema2) {
         super(type);
         Object.defineProperty(this, "schema", {
-          value: schema,
+          value: schema2,
           configurable: true,
           enumerable: false,
           writable: true
@@ -932,11 +932,11 @@ var require_Collection = __commonJS({
        *
        * @param schema - If defined, overwrites the original's schema
        */
-      clone(schema) {
+      clone(schema2) {
         const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
-        if (schema)
-          copy.schema = schema;
-        copy.items = copy.items.map((it) => identity2.isNode(it) || identity2.isPair(it) ? it.clone(schema) : it);
+        if (schema2)
+          copy.schema = schema2;
+        copy.items = copy.items.map((it) => identity2.isNode(it) || identity2.isPair(it) ? it.clone(schema2) : it);
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -1054,14 +1054,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text3, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text4, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text3;
+        return text4;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text3.length <= endStep)
-        return text3;
+      if (text4.length <= endStep)
+        return text4;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1078,14 +1078,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text3, i, indent.length);
+        i = consumeMoreIndentedLines(text4, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text3[i += 1]; ) {
+      for (let ch; ch = text4[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text3[i + 1]) {
+          switch (text4[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1102,12 +1102,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text3, i, indent.length);
+            i = consumeMoreIndentedLines(text4, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text3[i + 1];
+            const next = text4[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1119,12 +1119,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text3[i += 1];
+                ch = text4[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text3;
+                return text4;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1139,39 +1139,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text3;
+        return text4;
       if (onFold)
         onFold();
-      let res = text3.slice(0, folds[0]);
+      let res = text4.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text3.length;
+        const end2 = folds[i2 + 1] || text4.length;
         if (fold === 0)
           res = `
-${indent}${text3.slice(0, end2)}`;
+${indent}${text4.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text3[fold]}\\`;
+            res += `${text4[fold]}\\`;
           res += `
-${indent}${text3.slice(fold + 1, end2)}`;
+${indent}${text4.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text3, i, indent) {
+    function consumeMoreIndentedLines(text4, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text3[start];
+      let ch = text4[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text3[++i];
+          ch = text4[++i];
         } else {
           do {
-            ch = text3[++i];
+            ch = text4[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text3[start];
+          ch = text4[start];
         }
       }
       return end;
@@ -1888,12 +1888,12 @@ var require_Pair = __commonJS({
         this.key = key;
         this.value = value3;
       }
-      clone(schema) {
+      clone(schema2) {
         let { key, value: value3 } = this;
         if (identity2.isNode(key))
-          key = key.clone(schema);
+          key = key.clone(schema2);
         if (identity2.isNode(value3))
-          value3 = value3.clone(schema);
+          value3 = value3.clone(schema2);
         return new _Pair(key, value3);
       }
       toJSON(_, ctx2) {
@@ -2086,17 +2086,17 @@ var require_YAMLMap = __commonJS({
       static get tagName() {
         return "tag:yaml.org,2002:map";
       }
-      constructor(schema) {
-        super(identity2.MAP, schema);
+      constructor(schema2) {
+        super(identity2.MAP, schema2);
         this.items = [];
       }
       /**
        * A generic collection parsing method that can be extended
        * to other node classes that inherit from YAMLMap
        */
-      static from(schema, obj, ctx2) {
+      static from(schema2, obj, ctx2) {
         const { keepUndefined, replacer } = ctx2;
-        const map = new this(schema);
+        const map = new this(schema2);
         const add = (key, value3) => {
           if (typeof replacer === "function")
             value3 = replacer.call(obj, key, value3);
@@ -2112,8 +2112,8 @@ var require_YAMLMap = __commonJS({
           for (const key of Object.keys(obj))
             add(key, obj[key]);
         }
-        if (typeof schema.sortMapEntries === "function") {
-          map.items.sort(schema.sortMapEntries);
+        if (typeof schema2.sortMapEntries === "function") {
+          map.items.sort(schema2.sortMapEntries);
         }
         return map;
       }
@@ -2220,7 +2220,7 @@ var require_map = __commonJS({
           onError("Expected a mapping for this tag");
         return map2;
       },
-      createNode: (schema, obj, ctx2) => YAMLMap.YAMLMap.from(schema, obj, ctx2)
+      createNode: (schema2, obj, ctx2) => YAMLMap.YAMLMap.from(schema2, obj, ctx2)
     };
     exports.map = map;
   }
@@ -2240,8 +2240,8 @@ var require_YAMLSeq = __commonJS({
       static get tagName() {
         return "tag:yaml.org,2002:seq";
       }
-      constructor(schema) {
-        super(identity2.SEQ, schema);
+      constructor(schema2) {
+        super(identity2.SEQ, schema2);
         this.items = [];
       }
       add(value3) {
@@ -2316,9 +2316,9 @@ var require_YAMLSeq = __commonJS({
           onComment
         });
       }
-      static from(schema, obj, ctx2) {
+      static from(schema2, obj, ctx2) {
         const { replacer } = ctx2;
-        const seq2 = new this(schema);
+        const seq2 = new this(schema2);
         if (obj && Symbol.iterator in Object(obj)) {
           let i = 0;
           for (let it of obj) {
@@ -2358,7 +2358,7 @@ var require_seq = __commonJS({
           onError("Expected a sequence for this tag");
         return seq3;
       },
-      createNode: (schema, obj, ctx2) => YAMLSeq.YAMLSeq.from(schema, obj, ctx2)
+      createNode: (schema2, obj, ctx2) => YAMLSeq.YAMLSeq.from(schema2, obj, ctx2)
     };
     exports.seq = seq2;
   }
@@ -2554,7 +2554,7 @@ var require_schema = __commonJS({
     var bool = require_bool();
     var float = require_float();
     var int2 = require_int();
-    var schema = [
+    var schema2 = [
       map.map,
       seq2.seq,
       string3.string,
@@ -2567,7 +2567,7 @@ var require_schema = __commonJS({
       float.floatExp,
       float.float
     ];
-    exports.schema = schema;
+    exports.schema = schema2;
   }
 });
 
@@ -2633,8 +2633,8 @@ var require_schema2 = __commonJS({
         return str;
       }
     };
-    var schema = [map.map, seq2.seq].concat(jsonScalars, jsonError);
-    exports.schema = schema;
+    var schema2 = [map.map, seq2.seq].concat(jsonScalars, jsonError);
+    exports.schema = schema2;
   }
 });
 
@@ -2738,9 +2738,9 @@ ${cn.comment}` : item.comment;
         onError("Expected a sequence for this tag");
       return seq2;
     }
-    function createPairs(schema, iterable, ctx2) {
+    function createPairs(schema2, iterable, ctx2) {
       const { replacer } = ctx2;
-      const pairs2 = new YAMLSeq.YAMLSeq(schema);
+      const pairs2 = new YAMLSeq.YAMLSeq(schema2);
       pairs2.tag = "tag:yaml.org,2002:pairs";
       let i = 0;
       if (iterable && Symbol.iterator in Object(iterable))
@@ -2825,8 +2825,8 @@ var require_omap = __commonJS({
         }
         return map;
       }
-      static from(schema, iterable, ctx2) {
-        const pairs$1 = pairs.createPairs(schema, iterable, ctx2);
+      static from(schema2, iterable, ctx2) {
+        const pairs$1 = pairs.createPairs(schema2, iterable, ctx2);
         const omap2 = new this();
         omap2.items = pairs$1.items;
         return omap2;
@@ -2853,7 +2853,7 @@ var require_omap = __commonJS({
         }
         return Object.assign(new YAMLOMap(), pairs$1);
       },
-      createNode: (schema, iterable, ctx2) => YAMLOMap.from(schema, iterable, ctx2)
+      createNode: (schema2, iterable, ctx2) => YAMLOMap.from(schema2, iterable, ctx2)
     };
     exports.YAMLOMap = YAMLOMap;
     exports.omap = omap;
@@ -3028,8 +3028,8 @@ var require_set = __commonJS({
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
-      constructor(schema) {
-        super(schema);
+      constructor(schema2) {
+        super(schema2);
         this.tag = _YAMLSet.tag;
       }
       add(key) {
@@ -3073,9 +3073,9 @@ var require_set = __commonJS({
         else
           throw new Error("Set items must all have null values");
       }
-      static from(schema, iterable, ctx2) {
+      static from(schema2, iterable, ctx2) {
         const { replacer } = ctx2;
-        const set2 = new this(schema);
+        const set2 = new this(schema2);
         if (iterable && Symbol.iterator in Object(iterable))
           for (let value3 of iterable) {
             if (typeof replacer === "function")
@@ -3092,7 +3092,7 @@ var require_set = __commonJS({
       nodeClass: YAMLSet,
       default: false,
       tag: "tag:yaml.org,2002:set",
-      createNode: (schema, iterable, ctx2) => YAMLSet.from(schema, iterable, ctx2),
+      createNode: (schema2, iterable, ctx2) => YAMLSet.from(schema2, iterable, ctx2),
       resolve(map, onError) {
         if (identity2.isMap(map)) {
           if (map.hasAllNullValues(true))
@@ -3214,7 +3214,7 @@ var require_schema3 = __commonJS({
     var pairs = require_pairs();
     var set = require_set();
     var timestamp = require_timestamp();
-    var schema = [
+    var schema2 = [
       map.map,
       seq2.seq,
       string3.string,
@@ -3237,7 +3237,7 @@ var require_schema3 = __commonJS({
       timestamp.floatTime,
       timestamp.timestamp
     ];
-    exports.schema = schema;
+    exports.schema = schema2;
   }
 });
 
@@ -3252,7 +3252,7 @@ var require_tags = __commonJS({
     var bool = require_bool();
     var float = require_float();
     var int2 = require_int();
-    var schema = require_schema();
+    var schema2 = require_schema();
     var schema$1 = require_schema2();
     var binary = require_binary();
     var merge2 = require_merge();
@@ -3262,7 +3262,7 @@ var require_tags = __commonJS({
     var set = require_set();
     var timestamp = require_timestamp();
     var schemas = /* @__PURE__ */ new Map([
-      ["core", schema.schema],
+      ["core", schema2.schema],
       ["failsafe", [map.map, seq2.seq, string3.string]],
       ["json", schema$1.schema],
       ["yaml11", schema$2.schema],
@@ -3346,9 +3346,9 @@ var require_Schema = __commonJS({
     var tags = require_tags();
     var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     var Schema = class _Schema {
-      constructor({ compat, customTags, merge: merge2, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
+      constructor({ compat, customTags, merge: merge2, resolveKnownTags, schema: schema2, sortMapEntries, toStringDefaults }) {
         this.compat = Array.isArray(compat) ? tags.getTags(compat, "compat") : compat ? tags.getTags(null, compat) : null;
-        this.name = typeof schema === "string" && schema || "core";
+        this.name = typeof schema2 === "string" && schema2 || "core";
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
         this.tags = tags.getTags(customTags, this.name, merge2);
         this.toStringOptions = toStringDefaults ?? null;
@@ -4937,11 +4937,11 @@ var require_compose_scalar = __commonJS({
         scalar.comment = comment;
       return scalar;
     }
-    function findScalarTagByName(schema, value3, tagName, tagToken, onError) {
+    function findScalarTagByName(schema2, value3, tagName, tagToken, onError) {
       if (tagName === "!")
-        return schema[identity2.SCALAR];
+        return schema2[identity2.SCALAR];
       const matchWithTest = [];
-      for (const tag of schema.tags) {
+      for (const tag of schema2.tags) {
         if (!tag.collection && tag.tag === tagName) {
           if (tag.default && tag.test)
             matchWithTest.push(tag);
@@ -4952,18 +4952,18 @@ var require_compose_scalar = __commonJS({
       for (const tag of matchWithTest)
         if (tag.test?.test(value3))
           return tag;
-      const kt = schema.knownTags[tagName];
+      const kt = schema2.knownTags[tagName];
       if (kt && !kt.collection) {
-        schema.tags.push(Object.assign({}, kt, { default: false, test: void 0 }));
+        schema2.tags.push(Object.assign({}, kt, { default: false, test: void 0 }));
         return kt;
       }
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
-      return schema[identity2.SCALAR];
+      return schema2[identity2.SCALAR];
     }
-    function findScalarTagByTest({ atKey, directives, schema }, value3, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value3)) || schema[identity2.SCALAR];
-      if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value3)) ?? schema[identity2.SCALAR];
+    function findScalarTagByTest({ atKey, directives, schema: schema2 }, value3, token, onError) {
+      const tag = schema2.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value3)) || schema2[identity2.SCALAR];
+      if (schema2.compat) {
+        const compat = schema2.compat.find((tag2) => tag2.default && tag2.test?.test(value3)) ?? schema2[identity2.SCALAR];
         if (tag.tag !== compat.tag) {
           const ts = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
@@ -6092,9 +6092,9 @@ var require_lexer = __commonJS({
         }
       }
       *parseQuotedScalar() {
-        const quote2 = this.charAt(0);
-        let end = this.buffer.indexOf(quote2, this.pos + 1);
-        if (quote2 === "'") {
+        const quote = this.charAt(0);
+        let end = this.buffer.indexOf(quote, this.pos + 1);
+        if (quote === "'") {
           while (end !== -1 && this.buffer[end + 1] === "'")
             end = this.buffer.indexOf("'", end + 2);
         } else {
@@ -14858,9 +14858,9 @@ var require_main84 = __commonJS({
       if (!isFunction(compareFcn)) {
         throw new TypeError(format("invalid argument. First argument must be a function. Value: `%s`.", compareFcn));
       }
-      buf.sort(compare);
+      buf.sort(compare2);
       return this;
-      function compare(a, b) {
+      function compare2(a, b) {
         return compareFcn(Boolean2(a), Boolean2(b));
       }
     });
@@ -14985,9 +14985,9 @@ var require_main84 = __commonJS({
       if (!isFunction(compareFcn)) {
         throw new TypeError(format("invalid argument. First argument must be a function. Value: `%s`.", compareFcn));
       }
-      outbuf.sort(compare);
+      outbuf.sort(compare2);
       return out;
-      function compare(a, b) {
+      function compare2(a, b) {
         return compareFcn(Boolean2(a), Boolean2(b));
       }
     });
@@ -23719,12 +23719,12 @@ var require_debug = __commonJS({
     exports.formatters = {};
     var prevTime;
     function selectColor(namespace) {
-      var hash11 = 0, i;
+      var hash13 = 0, i;
       for (i in namespace) {
-        hash11 = (hash11 << 5) - hash11 + namespace.charCodeAt(i);
-        hash11 |= 0;
+        hash13 = (hash13 << 5) - hash13 + namespace.charCodeAt(i);
+        hash13 |= 0;
       }
-      return exports.colors[Math.abs(hash11) % exports.colors.length];
+      return exports.colors[Math.abs(hash13) % exports.colors.length];
     }
     function createDebug(namespace) {
       function debug() {
@@ -26310,7 +26310,7 @@ function claudeCodeToolDenials(trajectory) {
     (call) => {
       const denialKind = call.claudeCode?.tool_denial_kind;
       if (typeof denialKind !== "string") return [];
-      const text3 = textOf(call.result.content);
+      const text32 = textOf(call.result.content);
       const decision = rejection(record2(call.claudeCode?.permission_decision));
       const located = {
         trajectoryId: call.trajectoryId,
@@ -26326,7 +26326,7 @@ function claudeCodeToolDenials(trajectory) {
             kind: "hook",
             ...located,
             event,
-            reason: text3.startsWith(prefix) ? text3.slice(prefix.length) : text3
+            reason: text32.startsWith(prefix) ? text32.slice(prefix.length) : text32
           }
         ];
       }
@@ -26336,7 +26336,7 @@ function claudeCodeToolDenials(trajectory) {
           ...located,
           denialKind,
           ...decision ? { decision } : {},
-          message: text3
+          message: text32
         }
       ];
     }
@@ -26400,11 +26400,11 @@ function claudeCodePrompts(trajectory) {
       }
       if (origin !== "human") return [];
       const pasted = [];
-      const text3 = message.replace(PASTED, (_block, content2) => {
+      const text32 = message.replace(PASTED, (_block, content2) => {
         pasted.push(content2.trim());
         return "";
       });
-      return [{ form: "typed", ...located, text: text3.trim(), pasted }];
+      return [{ form: "typed", ...located, text: text32.trim(), pasted }];
     }
   );
 }
@@ -26474,11 +26474,11 @@ var claudeCodeFacts = {
     answers
   })),
   prompts: (trajectory) => claudeCodePrompts(trajectory).map(
-    ({ trajectoryId, stepId, form, text: text3 }) => ({
+    ({ trajectoryId, stepId, form, text: text32 }) => ({
       trajectoryId,
       stepId,
       form,
-      text: text3
+      text: text32
     })
   )
 };
@@ -26557,9 +26557,9 @@ var ClaudeCodeAdapter = class {
   facts = claudeCodeFacts;
   async read(session, options2 = {}) {
     const path = session.transcriptPath;
-    let text3;
+    let text32;
     try {
-      text3 = await readFile(path, "utf8");
+      text32 = await readFile(path, "utf8");
     } catch (cause) {
       throw new SessionReadError(path, "could not read the transcript", {
         cause
@@ -26573,7 +26573,7 @@ var ClaudeCodeAdapter = class {
     const unmapped = /* @__PURE__ */ new Map();
     let version2;
     const isMain = session instanceof ClaudeCodeSession;
-    for (const { entry, line } of entries(text3, path, diagnostics)) {
+    for (const { entry, line } of entries(text32, path, diagnostics)) {
       version2 ??= stringOr(entry.version);
       if (isMain && entry.isSidechain === true) {
         diagnostics.push({
@@ -26591,14 +26591,14 @@ var ClaudeCodeAdapter = class {
           calls.set(call.tool_call_id, step);
       } else if (entry.type === "user" && toolResults(entry).length > 0) {
         for (const block of toolResults(entry)) {
-          const id2 = stringOr(block.tool_use_id) ?? "";
-          const caller = calls.get(id2);
+          const id = stringOr(block.tool_use_id) ?? "";
+          const caller = calls.get(id);
           if (!caller) {
             diagnostics.push({
               code: "orphan_tool_result",
               path,
               line,
-              message: `no call ${id2} in the transcript for this tool result`
+              message: `no call ${id} in the transcript for this tool result`
             });
             continue;
           }
@@ -26752,10 +26752,10 @@ function personStep(entry, stepId) {
 }
 function agentStep(entry, messages, nextStepId) {
   const message = record22(entry.message) ?? {};
-  const id2 = stringOr(message.id) ?? stringOr(entry.uuid) ?? String(nextStepId);
-  let known = messages.get(id2);
+  const id = stringOr(message.id) ?? stringOr(entry.uuid) ?? String(nextStepId);
+  let known = messages.get(id);
   if (!known) {
-    const claudeCode2 = { ...identity(entry), message_id: id2 };
+    const claudeCode2 = { ...identity(entry), message_id: id };
     known = {
       claudeCode: claudeCode2,
       step: {
@@ -26766,7 +26766,7 @@ function agentStep(entry, messages, nextStepId) {
         extra: { claude_code: claudeCode2 }
       }
     };
-    messages.set(id2, known);
+    messages.set(id, known);
   }
   const { step, claudeCode } = known;
   const model = stringOr(message.model);
@@ -26962,8 +26962,8 @@ function errnoCode(error) {
 function stringOr(value3) {
   return typeof value3 === "string" ? value3 : void 0;
 }
-function* entries(text3, path, diagnostics) {
-  const lines = text3.split("\n");
+function* entries(text32, path, diagnostics) {
+  const lines = text32.split("\n");
   for (const [index, raw] of lines.entries()) {
     if (raw.trim() === "") continue;
     const line = index + 1;
@@ -27039,11 +27039,11 @@ var ClaudeCodeMemoryFolder = class {
         continue;
       }
       if (entry.name.startsWith("MEMORY")) continue;
-      const [text3, info] = await Promise.all([
+      const [text32, info] = await Promise.all([
         readFile2(path, "utf8"),
         stat(path)
       ]);
-      const parsed = parseMemory(path, text3, info.mtime);
+      const parsed = parseMemory(path, text32, info.mtime);
       if ("code" in parsed) diagnostics.push(parsed);
       else memories.push(parsed);
     }
@@ -27126,9 +27126,9 @@ function inFolder(value3, folder) {
   const path = resolve(value3);
   return path.endsWith(".md") && dirname2(path) === folder ? path : void 0;
 }
-function patched(text3, hunks) {
+function patched(text32, hunks) {
   if (!hunks.every(isHunk)) return void 0;
-  const result = applyPatch(text3, {
+  const result = applyPatch(text32, {
     oldFileName: void 0,
     newFileName: void 0,
     oldHeader: void 0,
@@ -27165,8 +27165,8 @@ function claudeCodeOf(extra) {
 function record3(value3) {
   return isRecord3(value3) ? value3 : void 0;
 }
-function parseMemory(path, text3, changed) {
-  const content2 = text3.replace(/^\uFEFF/, "");
+function parseMemory(path, text32, changed2) {
+  const content2 = text32.replace(/^\uFEFF/, "");
   const fence = FENCE.exec(content2);
   if (fence === null) {
     return {
@@ -27218,7 +27218,7 @@ function parseMemory(path, text3, changed) {
     layout,
     originSessionId: typeof stamps?.originSessionId === "string" ? stamps.originSessionId : void 0,
     modified: toDate(stamps?.modified),
-    changed,
+    changed: changed2,
     frontmatter
   };
 }
@@ -27231,8 +27231,8 @@ function toDate(value3) {
   const date = new Date(value3);
   return Number.isNaN(date.getTime()) ? void 0 : date;
 }
-function loadedPart(text3) {
-  const trimmed = text3.trim();
+function loadedPart(text32) {
+  const trimmed = text32.trim();
   let loaded = trimmed.split("\n").slice(0, INDEX_LINES).join("\n");
   if (loaded.length > INDEX_CHARACTERS) {
     const cut = loaded.lastIndexOf("\n", INDEX_CHARACTERS);
@@ -27269,11 +27269,11 @@ var ClaudeCodeStore = class {
       for (const name10 of await listOrEmpty(project)) {
         if (!name10.endsWith(".jsonl")) continue;
         const path = join5(project, name10);
-        const changed = (await stat2(path)).mtimeMs;
-        if (changed >= since) found.push({ path, changed });
+        const changed2 = (await stat2(path)).mtimeMs;
+        if (changed2 >= since) found.push({ path, changed: changed2 });
       }
     }
-    for (const { path, changed } of found.toSorted(
+    for (const { path, changed: changed2 } of found.toSorted(
       (a, b) => b.changed - a.changed
     )) {
       const session = ClaudeCodeSession.fromTranscriptPath(path);
@@ -27284,7 +27284,7 @@ var ClaudeCodeStore = class {
         cwd,
         entrypoint,
         headless: entrypoint === "sdk-cli",
-        changed: new Date(changed)
+        changed: new Date(changed2)
       };
     }
   }
@@ -27346,14 +27346,14 @@ var ClaudeCodeStore = class {
         continue;
       }
       found.push(next.segment);
-      for (const id2 of await derivedFrom(next.segment.transcriptPath)) {
-        if (seen.has(id2)) continue;
+      for (const id of await derivedFrom(next.segment.transcriptPath)) {
+        if (seen.has(id)) continue;
         const beside = join5(
           dirname3(next.segment.transcriptPath),
-          `${id2}.jsonl`
+          `${id}.jsonl`
         );
-        const segment = isSessionId(id2) && await isFile(beside) ? ClaudeCodeSession.fromTranscriptPath(beside) : await this.session(id2);
-        queue.push({ id: id2, segment });
+        const segment = isSessionId(id) && await isFile(beside) ? ClaudeCodeSession.fromTranscriptPath(beside) : await this.session(id);
+        queue.push({ id, segment });
       }
     }
     const oldestFirst = found.toReversed();
@@ -27392,16 +27392,16 @@ var ClaudeCodeStore = class {
   }
 };
 async function derivedFrom(path) {
-  let text3;
+  let text32;
   try {
-    text3 = await readFile3(path, "utf8");
+    text32 = await readFile3(path, "utf8");
   } catch (cause) {
     throw new SessionReadError(path, "could not read the transcript", {
       cause
     });
   }
   const ids = [];
-  for (const line of text3.split("\n")) {
+  for (const line of text32.split("\n")) {
     if (!line.includes('"derived-from"')) continue;
     let entry;
     try {
@@ -27471,8 +27471,8 @@ async function isFolder(path) {
     throw error;
   }
 }
-function isSessionId(id2) {
-  return id2 !== "" && id2 !== "." && id2 !== ".." && !/[/\\]/.test(id2);
+function isSessionId(id) {
+  return id !== "" && id !== "." && id !== ".." && !/[/\\]/.test(id);
 }
 function isRecord4(value3) {
   return typeof value3 === "object" && value3 !== null && !Array.isArray(value3);
@@ -27654,8 +27654,8 @@ var Command = class {
     this.args = findAllBrackets(rawName);
     this.examples = [];
   }
-  usage(text3) {
-    this.usageText = text3;
+  usage(text4) {
+    this.usageText = text4;
     return this;
   }
   allowUnknownOptions() {
@@ -27912,8 +27912,8 @@ var CAC = class extends EventTarget {
   *
   * This is not used by sub-commands.
   */
-  usage(text3) {
-    this.globalCommand.usage(text3);
+  usage(text4) {
+    this.globalCommand.usage(text4);
     return this;
   }
   /**
@@ -28178,7 +28178,7 @@ var Project = class {
 };
 
 // memory/projects.ts
-var labelFor = (id2) => id2.replace(/^-Users-[^-]+-/, "").replace(/^-/, "") || id2;
+var labelFor = (id) => id.replace(/^-Users-[^-]+-/, "").replace(/^-/, "") || id;
 async function loadProjects(store, projectFilter) {
   const projects = [];
   for await (const { project, folder } of store.memoryFolders()) {
@@ -28367,14 +28367,14 @@ var LocalTimestampFormat = class extends TemporalFormat {
 };
 
 // node_modules/@eltjs/elt/dist/core/formats/declared-format.js
-function declaredFormat(schema) {
-  const { format, precision, scale, contentEncoding } = schema;
+function declaredFormat(schema2) {
+  const { format, precision, scale, contentEncoding } = schema2;
   if (format === void 0 && contentEncoding === void 0) {
     if (precision !== void 0 || scale !== void 0)
       throw new TypeError("precision and scale refine a format");
     return null;
   }
-  const types = typeof schema.type === "string" ? [schema.type] : schema.type;
+  const types = typeof schema2.type === "string" ? [schema2.type] : schema2.type;
   if (types.filter((type) => type !== "null").join() !== "string")
     throw new TypeError(`${format === void 0 ? `contentEncoding ${contentEncoding}` : format} spells a string`);
   if (contentEncoding !== void 0) {
@@ -28430,8 +28430,8 @@ var Deduplication = class {
   }
   #declare(field2) {
     this.type(field2);
-    const schema = this.stream.jsonSchema.properties?.[field2];
-    const format = schema === void 0 ? null : declaredFormat(schema);
+    const schema2 = this.stream.jsonSchema.properties?.[field2];
+    const format = schema2 === void 0 ? null : declaredFormat(schema2);
     this.#formats.set(field2, format);
     return format;
   }
@@ -28476,6 +28476,8 @@ var Deduplication = class {
 
 // node_modules/@eltjs/elt/dist/core/document-parser.js
 var DocumentParser = class {
+  // Names the whole parser, so it changes whenever identityFor could answer
+  // otherwise for some file: a composite names each of its formats.
   identity;
   constructor(identity2) {
     this.identity = identity2;
@@ -28687,6 +28689,88 @@ var Catalog = class _Catalog {
   }
 };
 
+// node_modules/@zukhruf/fencing/dist/fencing-token.js
+var FencingToken = class _FencingToken {
+  value;
+  constructor(value3) {
+    this.value = value3;
+  }
+  /**
+   * Reads decimal digits, the text that `toString` writes, or returns null for
+   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
+   * and a token is never negative.
+   */
+  static parse(text4) {
+    return /^\d+$/.test(text4) ? new _FencingToken(BigInt(text4)) : null;
+  }
+  isNewerThan(other) {
+    return this.value > other.value;
+  }
+  toString() {
+    return this.value.toString();
+  }
+};
+
+// node_modules/@zukhruf/fencing/dist/epoch-exhausted-error.js
+var EpochExhaustedError = class extends RangeError {
+  epoch;
+  constructor(epoch) {
+    super(`Epoch ${epoch} has no tokens left.`);
+    this.name = "EpochExhaustedError";
+    this.epoch = epoch;
+  }
+};
+
+// node_modules/@zukhruf/fencing/dist/epoch-token-source.js
+var SEQUENCE_BITS = 32n;
+var EPOCH_LIMIT = 1n << 31n;
+var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
+var EpochTokenSource = class {
+  #epoch;
+  #sequence = 0n;
+  constructor(epoch) {
+    if (epoch < 0n || epoch >= EPOCH_LIMIT) {
+      throw new RangeError(`Epoch ${epoch} is outside [0, ${EPOCH_LIMIT}).`);
+    }
+    this.#epoch = epoch;
+  }
+  async next(_key) {
+    this.#sequence++;
+    if (this.#sequence >= SEQUENCE_LIMIT) {
+      throw new EpochExhaustedError(this.#epoch);
+    }
+    return new FencingToken(this.#epoch << SEQUENCE_BITS | this.#sequence);
+  }
+};
+
+// node_modules/@zukhruf/sql/dist/postgres/quote-identifier.js
+function quoteIdentifier(name10) {
+  const bytes = Buffer.byteLength(name10, "utf8");
+  if (bytes > 63)
+    throw new RangeError(`A Postgres identifier has at most 63 bytes; this name has ${bytes}.`);
+  return `"${name10.replaceAll('"', '""')}"`;
+}
+
+// node_modules/@zukhruf/checkpoint/dist/batches.js
+var ROWS = 1e3;
+var BYTES = 4 * 1024 * 1024;
+function* batches(items, encode2, bytes) {
+  let batch = [];
+  let size = 0;
+  for (const item of items) {
+    const row = encode2(item);
+    batch.push(row);
+    size += bytes(row);
+    if (batch.length === ROWS || size >= BYTES) {
+      yield batch;
+      batch = [];
+      size = 0;
+    }
+  }
+  if (batch.length > 0)
+    yield batch;
+}
+
 // node_modules/@zukhruf/checkpoint/dist/errors.js
 function describe(key) {
   return `${key.consumerGroup}/${key.stream}/${key.partition}`;
@@ -28722,15 +28806,1019 @@ var CorruptCheckpointError = class extends Error {
   }
 };
 
+// node_modules/@zukhruf/checkpoint/dist/pages.js
+var PAGE_ROWS = 2e4;
+var PAGE_BYTES = 4 * 1024 * 1024;
+function lastPage(rows, bytes) {
+  return rows.length < PAGE_ROWS && bytes < PAGE_BYTES;
+}
+function cursor(key, rows, column2) {
+  const last = rows.at(-1)?.[column2];
+  if (!Buffer.isBuffer(last))
+    throw new CorruptCheckpointError(key, `${column2} is not bytes`);
+  return last;
+}
+
+// node_modules/@zukhruf/checkpoint/dist/rows.js
+function integer(key, row, column2) {
+  const cell = row?.[column2];
+  if (typeof cell === "number" && Number.isInteger(cell))
+    return BigInt(cell);
+  if (typeof cell === "bigint")
+    return cell;
+  if (typeof cell === "string" && /^-?\d+$/.test(cell))
+    return BigInt(cell);
+  throw new CorruptCheckpointError(key, `${column2} is not an integer`);
+}
+function text(key, row, column2) {
+  const cell = row[column2];
+  if (typeof cell === "string")
+    return cell;
+  throw new CorruptCheckpointError(key, `${column2} is not text`);
+}
+function json(key, row, column2) {
+  const source2 = text(key, row, column2);
+  try {
+    return toJson(JSON.parse(source2));
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      throw new CorruptCheckpointError(key, `${column2} is not JSON`);
+    throw error;
+  }
+}
+function value(key, row) {
+  return {
+    version: Number(integer(key, row, "version")),
+    json: json(key, row, "value")
+  };
+}
+function named(key, row) {
+  const name10 = json(key, row, "key");
+  if (typeof name10 === "string")
+    return name10;
+  throw new CorruptCheckpointError(key, "key is not a JSON string");
+}
+function toJson(parsed) {
+  if (parsed === null || typeof parsed === "boolean" || typeof parsed === "number" || typeof parsed === "string")
+    return parsed;
+  if (Array.isArray(parsed))
+    return parsed.map(toJson);
+  if (typeof parsed === "object")
+    return Object.fromEntries(Object.entries(parsed).map(([name10, item]) => [name10, toJson(item)]));
+  throw new TypeError(`JSON.parse gave ${typeof parsed}`);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/checkpoint-driver.js
+function queryOptions(signal) {
+  return signal === void 0 ? {} : { signal };
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/key-hashes.js
+import { hash } from "node:crypto";
+function sha256OfJson(value3) {
+  return hash("sha256", JSON.stringify(value3), "buffer");
+}
+function digest(name10) {
+  return sha256OfJson(name10);
+}
+function checkpointId(key) {
+  return sha256OfJson([key.consumerGroup, key.stream, key.partition]);
+}
+function groupId(consumerGroup) {
+  return sha256OfJson([consumerGroup]);
+}
+function streamId(consumerGroup, stream) {
+  return sha256OfJson([consumerGroup, stream]);
+}
+function resetId(consumerGroup, target) {
+  return target.partition === void 0 ? null : checkpointId({
+    consumerGroup,
+    stream: target.stream,
+    partition: target.partition
+  });
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/postgres-checkpoint-driver.js
+var PostgresCheckpointDriver = class {
+  #declaration;
+  #checkpoints;
+  #states;
+  constructor(schema2) {
+    this.#checkpoints = `${quoteIdentifier(schema2)}.zukhruf_checkpoints`;
+    this.#states = `${quoteIdentifier(schema2)}.zukhruf_checkpoint_states`;
+    this.#declaration = {
+      name: "@zukhruf/checkpoint/postgres",
+      statements: [
+        `CREATE TABLE ${this.#checkpoints} (id bytea PRIMARY KEY, consumer_group text NOT NULL, stream text NOT NULL, partition text NOT NULL, group_id bytea NOT NULL, stream_id bytea NOT NULL, epoch bigint NOT NULL, checkpoint_id bigint, version integer, position text)`,
+        `CREATE TABLE ${this.#states} (id bytea NOT NULL, state_id bytea NOT NULL, key_id bytea NOT NULL, key text NOT NULL, version integer NOT NULL, value text NOT NULL, PRIMARY KEY (id, state_id, key_id))`
+      ]
+    };
+  }
+  async provision(database, signal) {
+    await database.provision(this.#declaration, {
+      rows: "keep",
+      ...queryOptions(signal)
+    });
+  }
+  async chain(value3, next) {
+    return await next(await value3);
+  }
+  async promised(step) {
+    return await step();
+  }
+  async transaction(database, work) {
+    await database.transaction(work);
+  }
+  async claim(database, key, signal) {
+    const [row] = await database.queryable.query(`INSERT INTO ${this.#checkpoints} AS c (id, consumer_group, stream, partition, group_id, stream_id, epoch) VALUES ($1, $2, $3, $4, $5, $6, 1)
+       ON CONFLICT (id) DO UPDATE SET epoch = c.epoch + 1 RETURNING epoch`, [
+      checkpointId(key),
+      key.consumerGroup,
+      key.stream,
+      key.partition,
+      groupId(key.consumerGroup),
+      streamId(key.consumerGroup, key.stream)
+    ], queryOptions(signal));
+    return row;
+  }
+  async read(database, key, signal) {
+    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
+       WHERE id = $1 AND checkpoint_id IS NOT NULL`, [checkpointId(key)], queryOptions(signal));
+    return row;
+  }
+  async get(database, key, state, keys, signal) {
+    return await database.queryable.query(`SELECT key, version, value FROM ${this.#states}
+       WHERE id = $1 AND state_id = $2 AND key_id = ANY($3::bytea[])`, [checkpointId(key), digest(state), keys.map(digest)], queryOptions(signal));
+  }
+  /** A page of the values in the order of their key hashes (ADR 0017). */
+  async scan(database, key, state, signal) {
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT key_id, key, version, value FROM (
+           SELECT key_id, key, version, value,
+             sum(octet_length(key) + octet_length(value)) OVER (ORDER BY key_id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#states}
+           WHERE id = $1 AND state_id = $2 AND key_id > $3
+           ORDER BY key_id LIMIT ${PAGE_ROWS}
+         ) page
+         WHERE bytes - octet_length(key) - octet_length(value) < ${PAGE_BYTES}
+         ORDER BY key_id`, [checkpointId(key), digest(state), after], queryOptions(signal));
+      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text(key, row, "key")) + Buffer.byteLength(text(key, row, "value")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
+      };
+    };
+    return await page(Buffer.alloc(0));
+  }
+  async fence(transaction2, key, signal) {
+    const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WHERE id = $1 FOR UPDATE`, [checkpointId(key)], queryOptions(signal));
+    return row;
+  }
+  async write(transaction2, write3) {
+    await write3(transaction2);
+  }
+  async save(transaction2, key, checkpoint, changes, signal) {
+    const id = checkpointId(key);
+    const send = (sql, parameters) => transaction2.queryable.query(sql, parameters, queryOptions(signal));
+    let pending = [
+      send(`UPDATE ${this.#checkpoints} SET checkpoint_id = $2, version = $3, position = $4 WHERE id = $1`, [
+        id,
+        checkpoint.checkpointId,
+        checkpoint.version,
+        JSON.stringify(checkpoint.json)
+      ])
+    ];
+    if (changes.cleared.size > 0)
+      pending.push(send(`DELETE FROM ${this.#states} WHERE id = $1 AND state_id = ANY($2::bytea[])`, [id, [...changes.cleared].map(digest)]));
+    for (const batch of batches(keyChanges(changes), (row) => row, changeBytes)) {
+      const deleted = batch.filter((row) => row.kind === "deleted");
+      const set = batch.filter((row) => row.kind === "set");
+      if (deleted.length > 0)
+        pending.push(send(`DELETE FROM ${this.#states} AS s USING unnest($2::bytea[], $3::bytea[]) AS t(state_id, key_id)
+             WHERE s.id = $1 AND s.state_id = t.state_id AND s.key_id = t.key_id`, [
+          id,
+          deleted.map((row) => row.stateId),
+          deleted.map((row) => row.keyId)
+        ]));
+      if (set.length > 0)
+        pending.push(send(`INSERT INTO ${this.#states} (id, state_id, key_id, key, version, value)
+             SELECT $1, s, i, k, v, j FROM unnest($2::bytea[], $3::bytea[], $4::text[], $5::integer[], $6::text[]) AS t(s, i, k, v, j)
+             ON CONFLICT (id, state_id, key_id) DO UPDATE SET version = excluded.version, value = excluded.value`, [
+          id,
+          set.map((row) => row.stateId),
+          set.map((row) => row.keyId),
+          set.map((row) => row.key),
+          set.map((row) => row.version),
+          set.map((row) => row.value)
+        ]));
+      await Promise.all(pending);
+      pending = [];
+    }
+    await Promise.all(pending);
+  }
+  /** A page of the checkpoints in the order of their id hashes (ADR 0017). */
+  async list(database, consumerGroup, stream, signal) {
+    const group = { consumerGroup, stream: stream ?? "", partition: "" };
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT id, stream, partition, checkpoint_id, epoch FROM (
+           SELECT id, stream, partition, checkpoint_id, epoch,
+             sum(octet_length(stream) + octet_length(partition)) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#checkpoints}
+           WHERE group_id = $1 AND ($2::bytea IS NULL OR stream_id = $2) AND checkpoint_id IS NOT NULL AND id > $3
+           ORDER BY id LIMIT ${PAGE_ROWS}
+         ) page
+         WHERE bytes - octet_length(stream) - octet_length(partition) < ${PAGE_BYTES}
+         ORDER BY id`, [
+        groupId(consumerGroup),
+        stream === void 0 ? null : streamId(consumerGroup, stream),
+        after
+      ], queryOptions(signal));
+      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text(group, row, "stream")) + Buffer.byteLength(text(group, row, "partition")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
+      };
+    };
+    return await page(Buffer.alloc(0));
+  }
+  async reset(database, consumerGroup, target, signal) {
+    const parameters = [
+      streamId(consumerGroup, target.stream),
+      resetId(consumerGroup, target)
+    ];
+    await database.transaction(async (transaction2) => {
+      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+         WHERE stream_id = $1 AND ($2::bytea IS NULL OR id = $2)`, parameters, queryOptions(signal));
+      await transaction2.queryable.query(`DELETE FROM ${this.#states} AS s USING ${this.#checkpoints} AS c
+         WHERE c.id = s.id AND c.stream_id = $1 AND ($2::bytea IS NULL OR c.id = $2)`, parameters, queryOptions(signal));
+    });
+  }
+};
+function* keyChanges(changes) {
+  for (const [state, keys] of changes.deleted) {
+    const stateId = digest(state);
+    for (const name10 of keys)
+      yield { kind: "deleted", stateId, keyId: digest(name10) };
+  }
+  for (const [state, values] of changes.set) {
+    const stateId = digest(state);
+    for (const [name10, stored2] of values)
+      yield {
+        kind: "set",
+        stateId,
+        keyId: digest(name10),
+        key: JSON.stringify(name10),
+        version: stored2.version,
+        value: JSON.stringify(stored2.json)
+      };
+  }
+}
+function changeBytes(row) {
+  return row.kind === "deleted" ? row.keyId.length : Buffer.byteLength(row.key) + Buffer.byteLength(row.value);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/sqlite-checkpoint-driver.js
+var PAGE = 1e3;
+var declaration = {
+  name: "@zukhruf/checkpoint/sqlite",
+  statements: [
+    `CREATE TABLE zukhruf_checkpoints (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, epoch INTEGER NOT NULL, checkpoint_id INTEGER, version INTEGER, position TEXT, PRIMARY KEY (consumer_group, stream, partition)) STRICT`,
+    `CREATE TABLE zukhruf_checkpoint_states (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, state TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (consumer_group, stream, partition, state, key)) STRICT, WITHOUT ROWID`
+  ]
+};
+var SqliteCheckpointDriver = class {
+  provision(database, signal) {
+    database.provision(declaration, { rows: "keep", ...queryOptions(signal) });
+  }
+  chain(value3, next) {
+    return next(value3);
+  }
+  /** Runs the step at once: an async function runs to its first await. */
+  async promised(step) {
+    return step();
+  }
+  /**
+   * The BEGIN IMMEDIATE of the database takes the write lock before the fence
+   * reads the epoch. In a transaction of a bound database, work joins it.
+   */
+  transaction(database, work) {
+    database.transaction(work);
+  }
+  claim(database, key) {
+    return database.connection.prepare(`INSERT INTO zukhruf_checkpoints (consumer_group, stream, partition, epoch) VALUES (?, ?, ?, 1)
+         ON CONFLICT DO UPDATE SET epoch = epoch + 1 RETURNING epoch`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  read(database, key) {
+    return database.connection.prepare(`SELECT checkpoint_id, version, position FROM zukhruf_checkpoints
+         WHERE consumer_group = ? AND stream = ? AND partition = ? AND checkpoint_id IS NOT NULL`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  get(database, key, state, keys) {
+    const select = database.connection.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
+       WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
+    return keys.flatMap((name10) => {
+      const row = select.get(key.consumerGroup, key.stream, key.partition, state, JSON.stringify(name10));
+      return row === void 0 ? [] : [row];
+    });
+  }
+  scan(database, key, state) {
+    const where2 = [key.consumerGroup, key.stream, key.partition, state];
+    const select = (after) => database.connection.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
+         WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? ${after}
+         ORDER BY key LIMIT ${PAGE}`);
+    const next = select("AND key > ?");
+    const page = (rows) => ({
+      rows,
+      next: rows.length < PAGE ? void 0 : () => page(next.all(...where2, String(rows.at(-1)?.["key"])))
+    });
+    return page(select("").all(...where2));
+  }
+  fence(database, key) {
+    return database.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  /**
+   * The write returns undefined: the awaited part of an async write would run
+   * after the transaction, so a write that gives anything else is refused, and
+   * the commit rolls back.
+   */
+  write(transaction2, write3) {
+    const written = write3(transaction2);
+    if (written !== void 0)
+      throw new TypeError("The write of a SQLite commit runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
+  }
+  /** One statement for each row: node:sqlite runs each in the process (ADR 0015, point 4). */
+  save(database, key, checkpoint, changes) {
+    const { connection } = database;
+    const where2 = [key.consumerGroup, key.stream, key.partition];
+    const clear = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
+    for (const state of changes.cleared)
+      clear.run(...where2, state);
+    const remove = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
+    for (const [state, keys] of changes.deleted)
+      for (const removed of keys)
+        remove.run(...where2, state, JSON.stringify(removed));
+    const put = connection.prepare(`INSERT INTO zukhruf_checkpoint_states (consumer_group, stream, partition, state, key, version, value) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET version = excluded.version, value = excluded.value`);
+    for (const [state, values] of changes.set)
+      for (const [name10, entry] of values)
+        put.run(...where2, state, JSON.stringify(name10), entry.version, JSON.stringify(entry.json));
+    connection.prepare(`UPDATE zukhruf_checkpoints SET checkpoint_id = ?, version = ?, position = ?
+         WHERE consumer_group = ? AND stream = ? AND partition = ?`).run(checkpoint.checkpointId, checkpoint.version, JSON.stringify(checkpoint.json), ...where2);
+  }
+  list(database, consumerGroup, stream) {
+    const where2 = [consumerGroup, stream ?? null, stream ?? null];
+    const select = (after) => database.connection.prepare(`SELECT stream, partition, checkpoint_id, epoch FROM zukhruf_checkpoints
+         WHERE consumer_group = ? AND (? IS NULL OR stream = ?) AND checkpoint_id IS NOT NULL ${after}
+         ORDER BY stream, partition LIMIT ${PAGE}`);
+    const next = select("AND (stream, partition) > (?, ?)");
+    const page = (rows) => {
+      const last = rows.at(-1);
+      return {
+        rows,
+        next: rows.length < PAGE ? void 0 : () => page(next.all(...where2, String(last?.["stream"]), String(last?.["partition"])))
+      };
+    };
+    return page(select("").all(...where2));
+  }
+  reset(database, consumerGroup, target) {
+    const partition = target.partition ?? null;
+    database.transaction(({ connection }) => {
+      connection.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
+      connection.prepare(`DELETE FROM zukhruf_checkpoint_states
+             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
+    });
+  }
+};
+
+// node_modules/@zukhruf/sql/dist/sqlserver/quote-identifier.js
+function quoteIdentifier2(name10) {
+  if (name10.length > 128)
+    throw new RangeError(`A SQL Server identifier has at most 128 characters; this name has ${name10.length}.`);
+  return `[${name10.replaceAll("]", "]]")}]`;
+}
+
+// node_modules/@zukhruf/sql/dist/sqlserver/sqlserver-error.js
+var SqlServerError = class extends Error {
+  number;
+  state;
+  severity;
+  procedure;
+  lineNumber;
+  /** The number is on EF Core's list of transient errors: the same work can succeed when it runs again. */
+  isTransient;
+  cause;
+  constructor(message, cause) {
+    super(message.message, { cause });
+    this.name = new.target.name;
+    this.number = message.number;
+    this.state = message.state;
+    this.severity = message.class;
+    this.procedure = message.procName;
+    this.lineNumber = message.lineNumber;
+    this.isTransient = TRANSIENT.has(message.number);
+    this.cause = cause;
+  }
+};
+var SqlServerUniqueConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerForeignKeyConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerNullConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerTableDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerColumnNotFoundError = class extends SqlServerError {
+};
+var SqlServerTransactionWriteConflictError = class extends SqlServerError {
+};
+var SqlServerTransactionAlreadyClosedError = class extends SqlServerError {
+};
+var SqlServerAuthenticationFailedError = class extends SqlServerError {
+};
+var SqlServerDatabaseDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerDatabaseAlreadyExistsError = class extends SqlServerError {
+};
+var SqlServerTooManyConnectionsError = class extends SqlServerError {
+};
+var SqlServerLengthMismatchError = class extends SqlServerError {
+};
+var SqlServerInconsistentColumnDataError = class extends SqlServerError {
+};
+var SqlServerValueOutOfRangeError = class extends SqlServerError {
+};
+var SqlServerLockTimeoutError = class extends SqlServerError {
+};
+var SqlServerPermissionDeniedError = class extends SqlServerError {
+};
+var VALUE_OUT_OF_RANGE = [
+  108,
+  168,
+  183,
+  187,
+  220,
+  232,
+  236,
+  242,
+  244,
+  248,
+  294,
+  296,
+  298,
+  304,
+  517,
+  535,
+  1007,
+  1080,
+  2386,
+  2568,
+  2570,
+  2579,
+  2742,
+  2950,
+  3194,
+  3250,
+  3606,
+  3995,
+  4079,
+  4867,
+  6244,
+  6398,
+  6937,
+  6938,
+  6960,
+  7116,
+  7135,
+  7722,
+  7810,
+  7981,
+  8115,
+  8165,
+  8351,
+  8411,
+  8727,
+  8729,
+  8968,
+  8991,
+  9109,
+  9204,
+  9526,
+  9527,
+  9746,
+  9813,
+  9835,
+  9838,
+  9839
+];
+var KINDS = new Map([
+  [2601, SqlServerUniqueConstraintViolationError],
+  [2627, SqlServerUniqueConstraintViolationError],
+  [1505, SqlServerUniqueConstraintViolationError],
+  [547, SqlServerForeignKeyConstraintViolationError],
+  [515, SqlServerNullConstraintViolationError],
+  [208, SqlServerTableDoesNotExistError],
+  [207, SqlServerColumnNotFoundError],
+  [1205, SqlServerTransactionWriteConflictError],
+  [3902, SqlServerTransactionAlreadyClosedError],
+  [3903, SqlServerTransactionAlreadyClosedError],
+  [3971, SqlServerTransactionAlreadyClosedError],
+  [18456, SqlServerAuthenticationFailedError],
+  [18470, SqlServerAuthenticationFailedError],
+  [18486, SqlServerAuthenticationFailedError],
+  [18487, SqlServerAuthenticationFailedError],
+  [18488, SqlServerAuthenticationFailedError],
+  [4060, SqlServerDatabaseDoesNotExistError],
+  [1801, SqlServerDatabaseAlreadyExistsError],
+  [5828, SqlServerTooManyConnectionsError],
+  [2628, SqlServerLengthMismatchError],
+  [8169, SqlServerInconsistentColumnDataError],
+  ...VALUE_OUT_OF_RANGE.map((number3) => [number3, SqlServerValueOutOfRangeError]),
+  [1222, SqlServerLockTimeoutError],
+  [229, SqlServerPermissionDeniedError],
+  [230, SqlServerPermissionDeniedError],
+  [262, SqlServerPermissionDeniedError],
+  // SQL Server 2022 and later send 300 before 297 for a server permission,
+  // such as VIEW SERVER PERFORMANCE STATE.
+  [300, SqlServerPermissionDeniedError]
+]);
+var TRANSIENT = /* @__PURE__ */ new Set([
+  20,
+  64,
+  121,
+  233,
+  539,
+  601,
+  615,
+  617,
+  669,
+  921,
+  926,
+  927,
+  941,
+  952,
+  982,
+  988,
+  997,
+  1203,
+  1204,
+  1205,
+  1215,
+  1216,
+  1221,
+  1222,
+  1232,
+  1404,
+  1413,
+  1421,
+  1438,
+  1532,
+  1533,
+  1534,
+  1535,
+  1807,
+  2021,
+  2816,
+  3429,
+  3635,
+  3935,
+  3941,
+  3947,
+  3948,
+  3950,
+  3953,
+  3957,
+  3960,
+  3966,
+  3980,
+  4060,
+  4117,
+  4184,
+  4221,
+  5280,
+  5529,
+  6292,
+  7951,
+  8628,
+  8645,
+  8651,
+  9020,
+  9515,
+  9985,
+  10053,
+  10054,
+  10060,
+  10922,
+  10928,
+  10929,
+  10930,
+  10936,
+  11001,
+  11539,
+  14355,
+  14817,
+  14868,
+  14906,
+  16528,
+  16554,
+  16555,
+  17065,
+  17066,
+  17067,
+  17197,
+  17889,
+  18401,
+  18858,
+  19413,
+  19416,
+  19494,
+  20041,
+  21503,
+  22225,
+  22226,
+  22335,
+  22353,
+  22355,
+  22358,
+  22427,
+  22430,
+  22491,
+  22493,
+  22498,
+  22754,
+  22758,
+  22759,
+  22760,
+  22984,
+  25003,
+  25738,
+  25740,
+  30080,
+  30085,
+  33123,
+  35216,
+  35218,
+  35256,
+  35293,
+  37202,
+  37327,
+  39025,
+  39108,
+  39110,
+  39151,
+  39152,
+  40106,
+  40143,
+  40189,
+  40197,
+  40501,
+  40540,
+  40613,
+  40623,
+  40642,
+  40648,
+  40671,
+  40675,
+  40890,
+  40903,
+  40918,
+  40938,
+  41301,
+  41302,
+  41305,
+  41325,
+  41339,
+  41383,
+  41614,
+  41619,
+  41640,
+  41700,
+  41701,
+  41823,
+  41839,
+  41840,
+  42029,
+  42108,
+  42109,
+  45153,
+  45156,
+  45157,
+  45161,
+  45179,
+  45182,
+  45319,
+  45547,
+  47132,
+  47137,
+  47139,
+  49510,
+  49802,
+  49918,
+  49919,
+  49920,
+  49977,
+  49983
+]);
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/sqlserver-checkpoint-driver.js
+var SqlServerCheckpointDriver = class {
+  #declaration;
+  #checkpoints;
+  #states;
+  constructor(schema2) {
+    this.#checkpoints = `${quoteIdentifier2(schema2)}.zukhruf_checkpoints`;
+    this.#states = `${quoteIdentifier2(schema2)}.zukhruf_checkpoint_states`;
+    this.#declaration = {
+      name: "@zukhruf/checkpoint/sqlserver",
+      statements: [
+        `CREATE TABLE ${this.#checkpoints} (id binary(32) NOT NULL PRIMARY KEY, consumer_group nvarchar(max) NOT NULL, stream nvarchar(max) NOT NULL, partition nvarchar(max) NOT NULL, group_id binary(32) NOT NULL, stream_id binary(32) NOT NULL, epoch bigint NOT NULL, checkpoint_id bigint NULL, version int NULL, position nvarchar(max) NULL)`,
+        `CREATE TABLE ${this.#states} (id binary(32) NOT NULL, state_id binary(32) NOT NULL, key_id binary(32) NOT NULL, [key] nvarchar(max) NOT NULL, version int NOT NULL, value nvarchar(max) NOT NULL, PRIMARY KEY (id, state_id, key_id))`
+      ]
+    };
+  }
+  async provision(database, signal) {
+    await database.provision(this.#declaration, {
+      rows: "keep",
+      ...queryOptions(signal)
+    });
+  }
+  async chain(value3, next) {
+    return await next(await value3);
+  }
+  async promised(step) {
+    return await step();
+  }
+  async transaction(database, work) {
+    await database.transaction(work);
+  }
+  async claim(database, key, signal) {
+    const [row] = await database.queryable.query(`MERGE ${this.#checkpoints} WITH (HOLDLOCK) AS c
+       USING (SELECT @id AS id) AS s ON c.id = s.id
+       WHEN MATCHED THEN UPDATE SET epoch = c.epoch + 1
+       WHEN NOT MATCHED THEN INSERT (id, consumer_group, stream, partition, group_id, stream_id, epoch)
+         VALUES (@id, @consumerGroup, @stream, @partition, @groupId, @streamId, 1)
+       OUTPUT inserted.epoch;`, {
+      id: checkpointId(key),
+      consumerGroup: key.consumerGroup,
+      stream: key.stream,
+      partition: key.partition,
+      groupId: groupId(key.consumerGroup),
+      streamId: streamId(key.consumerGroup, key.stream)
+    }, queryOptions(signal));
+    return row;
+  }
+  async read(database, key, signal) {
+    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
+       WHERE id = @id AND checkpoint_id IS NOT NULL`, { id: checkpointId(key) }, queryOptions(signal));
+    return row;
+  }
+  async get(database, key, state, keys, signal) {
+    return await database.queryable.query(`SELECT [key], version, value FROM ${this.#states}
+       WHERE id = @id AND state_id = @stateId AND key_id IN (SELECT CONVERT(binary(32), value, 2) FROM OPENJSON(@keys))`, {
+      id: checkpointId(key),
+      stateId: digest(state),
+      keys: JSON.stringify(keys.map(hex))
+    }, queryOptions(signal));
+  }
+  /** A page of the values in the order of their key hashes (ADR 0017). */
+  async scan(database, key, state, signal) {
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT key_id, [key], version, value FROM (
+           SELECT TOP (${PAGE_ROWS}) key_id, [key], version, value,
+             SUM(DATALENGTH([key]) + DATALENGTH(value)) OVER (ORDER BY key_id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#states}
+           WHERE id = @id AND state_id = @stateId AND key_id > @after
+           ORDER BY key_id
+         ) page
+         WHERE bytes - DATALENGTH([key]) - DATALENGTH(value) < ${PAGE_BYTES}
+         ORDER BY key_id`, { id: checkpointId(key), stateId: digest(state), after }, queryOptions(signal));
+      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text(key, row, "key")) + utf16(text(key, row, "value")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
+      };
+    };
+    return await page(Buffer.alloc(32));
+  }
+  async fence(transaction2, key, signal) {
+    const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WITH (UPDLOCK, HOLDLOCK) WHERE id = @id`, { id: checkpointId(key) }, queryOptions(signal));
+    return row;
+  }
+  async write(transaction2, write3) {
+    await write3(transaction2);
+  }
+  /** Batches with OPENJSON, one request at a time (ADR 0015). */
+  async save(transaction2, key, checkpoint, changes, signal) {
+    const { queryable } = transaction2;
+    const id = checkpointId(key);
+    for (const state of changes.cleared)
+      await queryable.query(`DELETE FROM ${this.#states} WHERE id = @id AND state_id = @stateId`, { id, stateId: digest(state) }, queryOptions(signal));
+    for (const [state, keys] of changes.deleted)
+      for (const batch of batches(keys, hex, (keyHash) => keyHash.length))
+        await queryable.query(`DELETE FROM ${this.#states}
+           WHERE id = @id AND state_id = @stateId AND key_id IN (SELECT CONVERT(binary(32), value, 2) FROM OPENJSON(@keys))`, { id, stateId: digest(state), keys: JSON.stringify(batch) }, queryOptions(signal));
+    for (const [state, values] of changes.set)
+      for (const batch of batches(values, stateRow, stateRowBytes))
+        await queryable.query(`MERGE ${this.#states} WITH (HOLDLOCK) AS s
+           USING (SELECT CONVERT(binary(32), key_id, 2) AS key_id, [key], version, value
+                  FROM OPENJSON(@rows) WITH (key_id char(64), [key] nvarchar(max), version int, value nvarchar(max))) AS r
+           ON s.id = @id AND s.state_id = @stateId AND s.key_id = r.key_id
+           WHEN MATCHED THEN UPDATE SET version = r.version, value = r.value
+           WHEN NOT MATCHED THEN INSERT (id, state_id, key_id, [key], version, value)
+             VALUES (@id, @stateId, r.key_id, r.[key], r.version, r.value);`, { id, stateId: digest(state), rows: JSON.stringify(batch) }, queryOptions(signal));
+    await queryable.query(`UPDATE ${this.#checkpoints} SET checkpoint_id = @checkpointId, version = @version, position = @position WHERE id = @id`, {
+      id,
+      checkpointId: checkpoint.checkpointId,
+      version: checkpoint.version,
+      position: JSON.stringify(checkpoint.json)
+    }, queryOptions(signal));
+  }
+  /** A page of the checkpoints in the order of their id hashes (ADR 0017). */
+  async list(database, consumerGroup, stream, signal) {
+    const group = { consumerGroup, stream: stream ?? "", partition: "" };
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT id, stream, partition, checkpoint_id, epoch FROM (
+           SELECT TOP (${PAGE_ROWS}) id, stream, partition, checkpoint_id, epoch,
+             SUM(DATALENGTH(stream) + DATALENGTH(partition)) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#checkpoints}
+           WHERE group_id = @groupId AND (@streamId IS NULL OR stream_id = @streamId) AND checkpoint_id IS NOT NULL AND id > @after
+           ORDER BY id
+         ) page
+         WHERE bytes - DATALENGTH(stream) - DATALENGTH(partition) < ${PAGE_BYTES}
+         ORDER BY id`, {
+        groupId: groupId(consumerGroup),
+        streamId: stream === void 0 ? null : streamId(consumerGroup, stream),
+        after
+      }, queryOptions(signal));
+      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text(group, row, "stream")) + utf16(text(group, row, "partition")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
+      };
+    };
+    return await page(Buffer.alloc(32));
+  }
+  async reset(database, consumerGroup, target, signal) {
+    await database.transaction(async (transaction2) => {
+      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+         WHERE stream_id = @streamId AND (@id IS NULL OR id = @id);
+         DELETE s FROM ${this.#states} AS s JOIN ${this.#checkpoints} AS c ON c.id = s.id
+         WHERE c.stream_id = @streamId AND (@id IS NULL OR c.id = @id);`, {
+        streamId: streamId(consumerGroup, target.stream),
+        id: resetId(consumerGroup, target)
+      }, queryOptions(signal));
+    });
+  }
+};
+function utf16(value3) {
+  return 2 * value3.length;
+}
+function hex(name10) {
+  return digest(name10).toHex();
+}
+function stateRow([name10, stored2]) {
+  return {
+    key_id: hex(name10),
+    key: JSON.stringify(name10),
+    version: stored2.version,
+    value: JSON.stringify(stored2.json)
+  };
+}
+function stateRowBytes(written) {
+  return Buffer.byteLength(written.key) + Buffer.byteLength(written.value);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/checkpoints.js
+var drivers = {
+  sqlite: () => new SqliteCheckpointDriver(),
+  postgres: (database) => new PostgresCheckpointDriver(database.schema),
+  sqlserver: (database) => new SqlServerCheckpointDriver(database.schema)
+};
+var Checkpoints = class {
+  #database;
+  #driver;
+  constructor(database) {
+    this.#database = database;
+    this.#driver = drivers[database.engine](database);
+  }
+  /** Raises the epoch of the key in one atomic write, and gives it. */
+  async claim(key, options2) {
+    const signal = options2?.signal;
+    const row = await this.#run(signal, () => this.#driver.claim(this.#database, key, signal));
+    return new FencingToken(integer(key, row, "epoch"));
+  }
+  async read(key, options2) {
+    const signal = options2?.signal;
+    const row = await this.#run(signal, () => this.#driver.read(this.#database, key, signal));
+    return row === void 0 ? void 0 : {
+      checkpointId: Number(integer(key, row, "checkpoint_id")),
+      version: Number(integer(key, row, "version")),
+      json: json(key, row, "position")
+    };
+  }
+  async get(key, state, keys, options2) {
+    const signal = options2?.signal;
+    const rows = await this.#run(signal, () => this.#driver.get(this.#database, key, state, keys, signal));
+    return new Map(rows.map((row) => [named(key, row), value(key, row)]));
+  }
+  /** The values of one map state, a page at a time. */
+  async *scan(key, state, options2) {
+    const signal = options2?.signal;
+    for await (const row of this.#pages(signal, () => this.#driver.scan(this.#database, key, state, signal)))
+      yield [named(key, row), value(key, row)];
+  }
+  /**
+   * In one transaction: checks that the stored epoch is `epoch`, else throws
+   * `CheckpointFencedError` and writes nothing; runs `write`; writes the
+   * checkpoint and the changes (ADRs 0007 and 0020). On SQLite the whole
+   * transaction ends before the call returns.
+   */
+  async commit(key, epoch, checkpoint, changes, options2) {
+    const signal = options2?.signal;
+    const write3 = options2?.write;
+    const driver = this.#driver;
+    await this.#run(signal, () => driver.transaction(this.#database, (transaction2) => driver.chain(driver.fence(transaction2, key, signal), (row) => {
+      if (row === void 0 || integer(key, row, "epoch") !== epoch.value)
+        throw new CheckpointFencedError(key, epoch);
+      const save = () => driver.save(transaction2, key, checkpoint, changes, signal);
+      return write3 === void 0 ? save() : driver.chain(driver.write(transaction2, write3), save);
+    })));
+  }
+  /** The partitions of the group that have a checkpoint, a page at a time. */
+  async *list(consumerGroup, options2) {
+    const signal = options2?.signal;
+    for await (const row of this.#pages(signal, () => this.#driver.list(this.#database, consumerGroup, options2?.stream, signal))) {
+      const key = {
+        consumerGroup,
+        stream: String(row["stream"]),
+        partition: String(row["partition"])
+      };
+      yield {
+        stream: key.stream,
+        partition: key.partition,
+        checkpointId: Number(integer(key, row, "checkpoint_id")),
+        epoch: new FencingToken(integer(key, row, "epoch"))
+      };
+    }
+  }
+  /**
+   * Removes the checkpoint and the map states of one partition, or of each
+   * partition of a stream, and raises the epoch of each key it removes.
+   */
+  async reset(consumerGroup, target, options2) {
+    const signal = options2?.signal;
+    await this.#run(signal, () => this.#driver.reset(this.#database, consumerGroup, target, signal));
+  }
+  /**
+   * Provisions the two tables (ADR 0021), then runs the verb. Nothing awaits
+   * between the steps on SQLite, so the verb runs before the call returns.
+   */
+  #run(signal, verb) {
+    const driver = this.#driver;
+    return driver.promised(() => {
+      signal?.throwIfAborted();
+      return driver.chain(driver.provision(this.#database, signal), verb);
+    });
+  }
+  /** The rows of each page; no statement stays open between two rows. */
+  async *#pages(signal, first) {
+    let page = await this.#run(signal, first);
+    for (; ; ) {
+      yield* page.rows;
+      if (page.next === void 0)
+        return;
+      page = await this.#driver.promised(page.next);
+    }
+  }
+};
+
+// node_modules/@zukhruf/checkpoint/dist/checkpoint-store.js
+var bridge = {
+  checkpoints: () => {
+    throw new Error("checkpoint: the CheckpointStore class has not loaded");
+  }
+};
+var CheckpointStore = class {
+  #checkpoints;
+  constructor(database) {
+    this.#checkpoints = new Checkpoints(database);
+  }
+  static {
+    bridge.checkpoints = (store) => store.#checkpoints;
+  }
+};
+function verbs(store) {
+  return bridge.checkpoints(store);
+}
+
 // node_modules/@zukhruf/checkpoint/dist/map-state.js
 var MapStateView = class {
-  #store;
+  #checkpoints;
   #key;
   #name;
   #format;
   #pending;
-  constructor(store, key, name10, format, pending) {
-    this.#store = store;
+  constructor(checkpoints, key, name10, format, pending) {
+    this.#checkpoints = checkpoints;
     this.#key = key;
     this.#name = name10;
     this.#format = format;
@@ -28744,8 +29832,8 @@ var MapStateView = class {
       return change === null ? void 0 : this.#decode(change);
     if (pending?.kind === "replace")
       return void 0;
-    const stored3 = await this.#store.get(this.#key, this.#name, [key], options2);
-    const value3 = stored3.get(key);
+    const stored2 = await this.#checkpoints.get(this.#key, this.#name, [key], options2);
+    const value3 = stored2.get(key);
     return value3 === void 0 ? void 0 : this.#decode(value3);
   }
   async has(key, options2) {
@@ -28756,14 +29844,14 @@ var MapStateView = class {
       return change !== null;
     if (pending?.kind === "replace")
       return false;
-    const stored3 = await this.#store.get(this.#key, this.#name, [key], options2);
-    return stored3.has(key);
+    const stored2 = await this.#checkpoints.get(this.#key, this.#name, [key], options2);
+    return stored2.has(key);
   }
   async *entries(options2) {
     options2?.signal?.throwIfAborted();
     const pending = this.#pending.get(this.#name);
     if (pending?.kind !== "replace") {
-      for await (const [key, value3] of this.#store.scan(this.#key, this.#name, options2)) {
+      for await (const [key, value3] of this.#checkpoints.scan(this.#key, this.#name, options2)) {
         if (!pending?.values.has(key))
           yield [key, this.#decode(value3)];
       }
@@ -28813,13 +29901,13 @@ var PartitionContext = class {
    * none. A commit gives the new checkpoint.
    */
   checkpoint;
-  #store;
+  #checkpoints;
   #key;
   #format;
   #pending = /* @__PURE__ */ new Map();
   #checkpointId;
   constructor(store, key, epoch, format, checkpoint) {
-    this.#store = store;
+    this.#checkpoints = verbs(store);
     this.#key = key;
     this.consumerGroup = key.consumerGroup;
     this.stream = key.stream;
@@ -28834,7 +29922,7 @@ var PartitionContext = class {
    * view over the same values and changes, read and written with `format`.
    */
   state(name10, format) {
-    return new MapStateView(this.#store, this.#key, name10, format, this.#pending);
+    return new MapStateView(this.#checkpoints, this.#key, name10, format, this.#pending);
   }
   /**
    * Saves the position, the changes of each map state and the next checkpoint
@@ -28844,15 +29932,15 @@ var PartitionContext = class {
    */
   async commit(position, options2) {
     options2?.signal?.throwIfAborted();
-    const checkpointId = this.#checkpointId + 1;
-    await this.#store.commit(this.#key, this.epoch, {
-      checkpointId,
+    const checkpointId2 = this.#checkpointId + 1;
+    await this.#checkpoints.commit(this.#key, this.epoch, {
+      checkpointId: checkpointId2,
       version: this.#format.version,
       json: this.#format.encode(position)
     }, this.#changes(), options2);
     this.#pending.clear();
-    this.#checkpointId = checkpointId;
-    return { position, checkpointId };
+    this.#checkpointId = checkpointId2;
+    return { position, checkpointId: checkpointId2 };
   }
   #changes() {
     const cleared = /* @__PURE__ */ new Set();
@@ -28882,9 +29970,11 @@ var PartitionContext = class {
 var ConsumerGroup = class {
   name;
   #store;
+  #checkpoints;
   constructor(name10, store) {
     this.name = name10;
     this.#store = store;
+    this.#checkpoints = verbs(store);
   }
   /**
    * Takes the partition with a new epoch, which fences each older claim, and
@@ -28897,17 +29987,17 @@ var ConsumerGroup = class {
       stream: partition.stream,
       partition: partition.partition
     };
-    const epoch = await this.#store.claim(key, options2);
-    const stored3 = await this.#store.read(key, options2);
-    return new PartitionContext(this.#store, key, epoch, format, stored3 === void 0 ? void 0 : {
-      position: decode(key, format, stored3),
-      checkpointId: stored3.checkpointId
+    const epoch = await this.#checkpoints.claim(key, options2);
+    const stored2 = await this.#checkpoints.read(key, options2);
+    return new PartitionContext(this.#store, key, epoch, format, stored2 === void 0 ? void 0 : {
+      position: decode(key, format, stored2),
+      checkpointId: stored2.checkpointId
     });
   }
   /** The partitions of this group that have a checkpoint (ADR 0009). */
   async *list(options2) {
     options2?.signal?.throwIfAborted();
-    yield* this.#store.list(this.name, options2);
+    yield* this.#checkpoints.list(this.name, options2);
   }
   /**
    * Removes the checkpoint and the map states of one partition, or of each
@@ -28915,171 +30005,15 @@ var ConsumerGroup = class {
    */
   async reset(target, options2) {
     options2?.signal?.throwIfAborted();
-    await this.#store.reset(this.name, target, options2);
+    await this.#checkpoints.reset(this.name, target, options2);
   }
 };
-function decode(key, format, stored3) {
+function decode(key, format, stored2) {
   try {
-    return format.decode(stored3.version, stored3.json);
+    return format.decode(stored2.version, stored2.json);
   } catch (cause) {
-    throw new IncompatibleCheckpointError(key, stored3.version, cause);
+    throw new IncompatibleCheckpointError(key, stored2.version, cause);
   }
-}
-
-// node_modules/@zukhruf/fencing/dist/fencing-token.js
-var FencingToken = class _FencingToken {
-  value;
-  constructor(value3) {
-    this.value = value3;
-  }
-  /**
-   * Reads decimal digits, the text that `toString` writes, or returns null for
-   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
-   * and a token is never negative.
-   */
-  static parse(text3) {
-    return /^\d+$/.test(text3) ? new _FencingToken(BigInt(text3)) : null;
-  }
-  isNewerThan(other) {
-    return this.value > other.value;
-  }
-  toString() {
-    return this.value.toString();
-  }
-};
-
-// node_modules/@zukhruf/fencing/dist/epoch-exhausted-error.js
-var EpochExhaustedError = class extends RangeError {
-  epoch;
-  constructor(epoch) {
-    super(`Epoch ${epoch} has no tokens left.`);
-    this.name = "EpochExhaustedError";
-    this.epoch = epoch;
-  }
-};
-
-// node_modules/@zukhruf/fencing/dist/epoch-token-source.js
-var SEQUENCE_BITS = 32n;
-var EPOCH_LIMIT = 1n << 31n;
-var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
-var EpochTokenSource = class {
-  #epoch;
-  #sequence = 0n;
-  constructor(epoch) {
-    if (epoch < 0n || epoch >= EPOCH_LIMIT) {
-      throw new RangeError(`Epoch ${epoch} is outside [0, ${EPOCH_LIMIT}).`);
-    }
-    this.#epoch = epoch;
-  }
-  async next(_key) {
-    this.#sequence++;
-    if (this.#sequence >= SEQUENCE_LIMIT) {
-      throw new EpochExhaustedError(this.#epoch);
-    }
-    return new FencingToken(this.#epoch << SEQUENCE_BITS | this.#sequence);
-  }
-};
-
-// node_modules/@zukhruf/checkpoint/dist/memory-checkpoint-store.js
-var MemoryCheckpointStore = class {
-  #rows = /* @__PURE__ */ new Map();
-  async claim(key, options2) {
-    options2?.signal?.throwIfAborted();
-    const row = this.#row(key);
-    row.epoch += 1n;
-    return new FencingToken(row.epoch);
-  }
-  async read(key, options2) {
-    options2?.signal?.throwIfAborted();
-    return this.#rows.get(id(key))?.checkpoint;
-  }
-  async get(key, state, keys, options2) {
-    options2?.signal?.throwIfAborted();
-    const values = this.#rows.get(id(key))?.states.get(state);
-    const found = /* @__PURE__ */ new Map();
-    for (const name10 of keys) {
-      const value3 = values?.get(name10);
-      if (value3 !== void 0)
-        found.set(name10, value3);
-    }
-    return found;
-  }
-  async *scan(key, state, options2) {
-    options2?.signal?.throwIfAborted();
-    const values = this.#rows.get(id(key))?.states.get(state);
-    if (values !== void 0)
-      yield* [...values];
-  }
-  async commit(key, epoch, checkpoint, changes, options2) {
-    options2?.signal?.throwIfAborted();
-    const row = this.#rows.get(id(key));
-    if (row === void 0 || row.epoch !== epoch.value)
-      throw new CheckpointFencedError(key, epoch);
-    for (const name10 of changes.cleared)
-      row.states.delete(name10);
-    for (const [name10, keys] of changes.deleted) {
-      const values = row.states.get(name10);
-      for (const deleted of keys)
-        values?.delete(deleted);
-    }
-    for (const [name10, values] of changes.set) {
-      const stored3 = row.states.get(name10) ?? /* @__PURE__ */ new Map();
-      for (const [value3, json3] of values)
-        stored3.set(value3, json3);
-      row.states.set(name10, stored3);
-    }
-    row.checkpoint = checkpoint;
-  }
-  async *list(consumerGroup, options2) {
-    options2?.signal?.throwIfAborted();
-    for (const row of this.#rows.values()) {
-      const { stream, partition } = row.key;
-      if (row.key.consumerGroup !== consumerGroup)
-        continue;
-      if (row.checkpoint === void 0)
-        continue;
-      if (options2?.stream !== void 0 && stream !== options2.stream)
-        continue;
-      yield {
-        stream,
-        partition,
-        checkpointId: row.checkpoint.checkpointId,
-        epoch: new FencingToken(row.epoch)
-      };
-    }
-  }
-  async reset(consumerGroup, target, options2) {
-    options2?.signal?.throwIfAborted();
-    for (const row of this.#rows.values()) {
-      const { stream, partition } = row.key;
-      if (row.key.consumerGroup !== consumerGroup)
-        continue;
-      if (stream !== target.stream)
-        continue;
-      if (target.partition !== void 0 && partition !== target.partition)
-        continue;
-      row.epoch += 1n;
-      row.checkpoint = void 0;
-      row.states.clear();
-    }
-  }
-  #row(key) {
-    const rowId = id(key);
-    const existing = this.#rows.get(rowId);
-    if (existing !== void 0)
-      return existing;
-    const row = {
-      key,
-      epoch: 0n,
-      checkpoint: void 0,
-      states: /* @__PURE__ */ new Map()
-    };
-    this.#rows.set(rowId, row);
-    return row;
-  }
-};
-function id(key) {
-  return JSON.stringify([key.consumerGroup, key.stream, key.partition]);
 }
 
 // node_modules/@eltjs/elt/dist/state/sync-history.js
@@ -29134,7 +30068,10 @@ function passFailureType(outcomes) {
   const status3 = passStatus(outcomes);
   if (status3 === "succeeded" || status3 === "cancelled")
     return null;
-  return outcomes.some(({ failures }) => failures.some(({ failureType: failureType2 }) => failureType2 === "config")) ? "config" : "system";
+  const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
+  if (types.has("config"))
+    return "config";
+  return types.has("system") ? "system" : "transient";
 }
 function passError(outcomes) {
   return outcomes.some(({ failures }) => failures.length > 0) ? describeFailures(outcomes) : null;
@@ -29450,10 +30387,7 @@ var Copy = class {
     this.validate(source2, destination);
     if (this.configuration.syncMode !== "incremental")
       return;
-    await using checkpoints = await destination.checkpoints({ clock });
-    await new ConsumerGroup(name10, checkpoints.store).reset({
-      stream: this.checkpointStream(source2, destination)
-    });
+    await resetCheckpoints(destination, name10, this.checkpointStream(source2, destination), clock);
   }
   // Airbyte's Clear: forgets the copy's checkpoint, then empties the target,
   // so the next run reloads from scratch. The reset comes first: it fences a
@@ -29471,6 +30405,10 @@ var Copy = class {
     }
   }
 };
+async function resetCheckpoints(destination, group, stream, clock) {
+  await using checkpoints = await destination.checkpoints({ clock });
+  await new ConsumerGroup(group, checkpoints.store).reset({ stream });
+}
 function selection(configuration) {
   const { stream, fileReads, syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = configuration;
   return {
@@ -29510,7 +30448,7 @@ var Connection = class {
 };
 
 // node_modules/@eltjs/elt/dist/core/computed-refresh.js
-import { hash } from "node:crypto";
+import { hash as hash2 } from "node:crypto";
 
 // node_modules/@zukhruf/async/dist/backoff.js
 var Backoff = class {
@@ -29985,6 +30923,35 @@ var RefCount = class {
   }
 };
 
+// node_modules/@zukhruf/async/dist/wait-group.js
+var WaitGroup = class {
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #tokens = new OutstandingDisposables(() => {
+    if (this.#tokens.size === 0) {
+      this.#zero.open();
+      this.#zero = new Latch();
+    }
+  });
+  /** Opens when the count next reaches zero. A new latch then takes its place for the waits after that zero. */
+  #zero = new Latch();
+  /** Counts one more work until the token is disposed: `using _work = group.add()`. */
+  add() {
+    return this.#tokens.issue();
+  }
+  /**
+   * Ends at once when the count is zero, else when the count next reaches
+   * zero, also when an `add` follows in the same step. When the signal
+   * aborts, also before the call, the wait rejects with its reason, and
+   * the count does not change.
+   */
+  async wait({ signal }) {
+    signal?.throwIfAborted();
+    if (this.#tokens.size === 0)
+      return;
+    await untilAborted(this.#zero.wait(), signal);
+  }
+};
+
 // node_modules/@zukhruf/async/dist/check.js
 var Check = class {
   watchStarted;
@@ -30249,15 +31216,162 @@ function finite(values, type) {
   return values;
 }
 
+// node_modules/@eltjs/elt/dist/core/computed-position.js
+import { isDeepStrictEqual } from "node:util";
+
+// node_modules/@eltjs/elt/dist/core/lossless-json.js
+function lossless(value3) {
+  switch (typeof value3) {
+    case "boolean":
+    case "string":
+      return true;
+    case "number":
+      return Number.isFinite(value3) && !Object.is(value3, -0);
+    case "object": {
+      if (value3 === null)
+        return true;
+      if (Object.getOwnPropertySymbols(value3).some((key) => Object.prototype.propertyIsEnumerable.call(value3, key)))
+        return false;
+      const fields = Object.keys(value3);
+      if (Array.isArray(value3)) {
+        if (Object.getPrototypeOf(value3) !== Array.prototype || fields.length !== value3.length)
+          return false;
+        for (let index = 0; index < value3.length; index++)
+          if (!Object.hasOwn(value3, index) || !lossless(value3[index]))
+            return false;
+        return true;
+      }
+      return Object.getPrototypeOf(value3) === Object.prototype && fields.every((field2) => lossless(Reflect.get(value3, field2)));
+    }
+    default:
+      return false;
+  }
+}
+function wellFormed(value3, path) {
+  if (typeof value3 === "string") {
+    if (!value3.isWellFormed())
+      throw new TypeError(`${path} has a lone surrogate`);
+  } else if (Array.isArray(value3))
+    for (const [index, item] of value3.entries())
+      wellFormed(item, `${path}[${index}]`);
+  else if (value3 !== null && typeof value3 === "object" && (Object.getPrototypeOf(value3) === Object.prototype || Object.getPrototypeOf(value3) === null))
+    for (const [name10, item] of Object.entries(value3)) {
+      if (!name10.isWellFormed())
+        throw new TypeError(`${path} has a field name with a lone surrogate`);
+      wellFormed(item, `${path} field ${name10}`);
+    }
+}
+function jsonObject(value3) {
+  return value3 !== null && typeof value3 === "object" && !Array.isArray(value3);
+}
+
+// node_modules/@eltjs/elt/dist/core/computed-position.js
+var computedPosition = {
+  version: 2,
+  encode: (position) => position,
+  decode(version2, json3) {
+    if (version2 !== 2)
+      throw new TypeError(`A computed position of version ${version2} is unknown`);
+    if (jsonObject(json3) && typeof json3.fingerprint === "string" && Array.isArray(json3.inputs) && json3.inputs.every(isInput) && isIdentities(json3.outputs))
+      return {
+        fingerprint: json3.fingerprint,
+        inputs: json3.inputs,
+        outputs: json3.outputs
+      };
+    throw new TypeError(`A computed position is not one: ${JSON.stringify(json3)}`);
+  }
+};
+function isInput(json3) {
+  return jsonObject(json3) && typeof json3.identity === "string" && typeof json3.epoch === "string" && typeof json3.mark === "number";
+}
+function isIdentities(json3) {
+  return jsonObject(json3) && Object.values(json3).every((identity2) => typeof identity2 === "string");
+}
+async function fromPosition({ log, rule, status: status3, trigger, signal }, compare2) {
+  const [claimed, fingerprint, inputs, outputs] = await Promise.all([
+    claim(log),
+    rule.fingerprint(),
+    log.inputs(),
+    log.outputs()
+  ]);
+  const position = claimed.checkpoint?.position;
+  const kept = position === void 0 || inputs === null || position.fingerprint !== fingerprint || !isDeepStrictEqual(position.outputs, outputs) ? null : still(position.inputs, inputs);
+  if (kept !== null && !await changed(log, kept, trigger)) {
+    await status3.current();
+    return;
+  }
+  const marked = inputs === null ? null : await marks(inputs);
+  if (!await compare2() || signal?.aborted === true)
+    return;
+  if (marked === null)
+    return;
+  const written = await log.outputs();
+  if (written === null)
+    return;
+  try {
+    await claimed.commit({ fingerprint, inputs: marked, outputs: written });
+  } catch (error) {
+    if (!(error instanceof CheckpointFencedError))
+      throw error;
+  }
+}
+async function claim(log) {
+  const group = new ConsumerGroup(log.dataset, log.store);
+  const key = { stream: log.declaration, partition: "0" };
+  try {
+    return await group.claim(key, computedPosition);
+  } catch (error) {
+    if (!(error instanceof IncompatibleCheckpointError) && !(error instanceof CorruptCheckpointError))
+      throw error;
+    await group.reset({ stream: log.declaration });
+    return group.claim(key, computedPosition);
+  }
+}
+function still(kept, inputs) {
+  const marked = [];
+  for (const [index, input] of inputs.entries()) {
+    const position = kept[index];
+    if (position === void 0 || position.identity !== input.identity || position.epoch !== input.epoch || position.mark < input.minValid)
+      return null;
+    marked.push({ input, mark: position.mark });
+  }
+  return marked.length === kept.length ? marked : null;
+}
+async function marks(inputs) {
+  const marked = [];
+  for (const input of inputs) {
+    const mark = await input.mark();
+    if (mark === null)
+      return null;
+    marked.push({ identity: input.identity, epoch: input.epoch, mark });
+  }
+  return marked;
+}
+async function changed(log, marked, trigger) {
+  const answers = await Promise.all([
+    log.changedSince(marked),
+    trigger.kind === "pass" ? log.failed() : false
+  ]);
+  return answers.includes(true);
+}
+
 // node_modules/@eltjs/elt/dist/core/table-rule.js
 var TableRule = class {
+};
+var UniformTableRule = class extends TableRule {
+  identity() {
+    return this.madeBy();
+  }
+  fingerprint() {
+    return this.madeBy();
+  }
 };
 
 // node_modules/@eltjs/elt/dist/core/computed-refresh.js
 var computedColumns = {
   input_hash: "SHA-256 of the input the row was made from; the row is made again when its input changes.",
   rule: "What made the row, such as the parser of its format or the model; the row is made again when that changes. unsupported: the rule does not handle the input.",
-  status: "computed: the rule made the row. empty: the rule found nothing to keep, such as a photo without words. failed: the rule failed, error says why, and the refresh after the passes tries again, at most once for each pass.",
+  status: "computed: the rule made the row. empty: the rule found nothing to keep, such as a photo without words. failed: the rule failed, or the store refused a value of the row, error says why, and the refresh after the passes tries again, at most once for each pass.",
   error: "Why the rule failed. NULL unless status is failed."
 };
 var partColumns = {
@@ -30314,12 +31428,19 @@ function reusedRow({ key, inputHash, rule, status: status3 }, made) {
   return first === void 0 ? null : { ...head2, status: status3, error: null, parts: [first, ...rest] };
 }
 async function refreshComputed(refresh) {
+  const { log } = refresh;
+  if (log === null)
+    await compare(refresh);
+  else
+    await fromPosition({ ...refresh, log }, () => compare(refresh));
+}
+async function compare(refresh) {
   const { status: status3, signal } = refresh;
   try {
     const inputs = await refresh.inputs();
     if (inputs === null) {
       await status3.waiting();
-      return;
+      return false;
     }
     if (ofTableRule(refresh)) {
       const { rule } = refresh;
@@ -30328,6 +31449,7 @@ async function refreshComputed(refresh) {
       const { rule } = refresh;
       await update(refresh, inputs, (head2, result) => "value" in result ? valuesRow(rule.output, head2, result.value) : unmade(head2, result));
     }
+    return true;
   } catch (error) {
     if (signal?.aborted !== true && !(error instanceof EscalatedFailure))
       await status3.failed(errorMessage(error));
@@ -30342,22 +31464,27 @@ function address(inputHash, rule) {
 }
 async function update({ rule, prepare, status: status3, trigger, signal }, inputs, made) {
   const addressed = [];
-  for (const [key, input] of inputs) {
-    if (signal?.aborted)
-      return;
-    const inputHash = hash("sha256", JSON.stringify(input));
-    const identity2 = await rule.identity(input);
-    addressed.push({ key, input, inputHash, identity: identity2 });
-  }
+  await ErrGroup.run({ limit: rule.concurrency, signal: void 0 }, async (reads) => {
+    for (const [index, [key, input]] of [...inputs].entries())
+      await reads.go(async () => {
+        if (signal?.aborted === true)
+          return;
+        const inputHash = hash2("sha256", JSON.stringify(input));
+        const identity2 = await rule.identity(input);
+        addressed[index] = { key, input, inputHash, identity: identity2 };
+      });
+  });
+  if (signal?.aborted)
+    return;
   const unsupported = [];
   const due = [];
   const holders = /* @__PURE__ */ new Map();
-  const outputs = await prepare(new Set(inputs.keys()), (stored3) => {
-    for (const [key, row] of stored3)
+  const outputs = await prepare(new Set(inputs.keys()), (stored2) => {
+    for (const [key, row] of stored2)
       if ((row.status === "computed" || row.status === "empty") && row.rule !== "unsupported")
         holders.set(address(row.inputHash, row.rule), key);
     for (const { key, input, inputHash, identity: identity2 } of addressed) {
-      const before = stored3.get(key);
+      const before = stored2.get(key);
       if (identity2 === null) {
         if (before?.status === "computed")
           continue;
@@ -30388,11 +31515,15 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
       return holder === void 0 ? [] : [holder];
     }));
   });
-  for (const row of unsupported) {
-    if (signal?.aborted)
-      return;
-    await outputs.store(row);
-  }
+  if (signal?.aborted)
+    return;
+  await isolated({
+    rows: unsupported,
+    settled: unsupported.length,
+    write: (rows) => outputs.storeAll(rows),
+    refused: (error) => outputs.refused(error),
+    failed: (head2, error) => unmade(head2, { error })
+  });
   await status3.refreshing({
     ...counts(await outputs.counts(), inputs),
     pending: due.length
@@ -30413,13 +31544,21 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
         group.push(entry);
     }
   }
+  const settle = (rows, settled2) => isolated({
+    rows,
+    settled: settled2,
+    write: (taken, settles) => outputs.settle(taken, settles),
+    refused: (error) => outputs.refused(error),
+    failed: (head2, error) => made(head2, { error })
+  });
   for (let next = 0; next < reused.length; next += rule.batch) {
     if (signal?.aborted)
       return;
     const rows = reused.slice(next, next + rule.batch);
-    await outputs.settle(rows, rows.length);
+    await settle(rows, rows.length);
   }
   const work = [...groups.values()];
+  const writer = new GroupCommit({ settle, queue: rule.concurrency });
   const failures = [];
   await ErrGroup.run({ limit: rule.concurrency, signal: void 0 }, async (calls) => {
     for (let next = 0; next < work.length && signal?.aborted !== true; next += rule.batch) {
@@ -30427,23 +31566,26 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
       await calls.go(async () => {
         if (signal?.aborted === true)
           return;
-        let results;
         try {
-          results = await rule.compute(batch.map(([{ input }]) => input), signal);
+          const results = await rule.compute(batch.map(([{ input }]) => input), signal);
+          await writer.hand(batch.flatMap((group, index) => {
+            const result = results[index];
+            if (result === void 0 || isGone(result))
+              return [];
+            return group.map(({ key, inputHash, rule: identity2 }) => made({ key, inputHash, rule: identity2 }, result));
+          }), batch.reduce((settled2, group) => settled2 + group.length, 0));
         } catch (error) {
           failures.push(error);
           calls.stop();
-          return;
         }
-        await outputs.settle(batch.flatMap((group, index) => {
-          const result = results[index];
-          if (result === void 0 || isGone(result))
-            return [];
-          return group.map(({ key, inputHash, rule: identity2 }) => made({ key, inputHash, rule: identity2 }, result));
-        }), batch.reduce((settled2, group) => settled2 + group.length, 0));
       });
     }
   });
+  try {
+    await writer.drain();
+  } catch (error) {
+    failures.push(error);
+  }
   if (failures.length > 0)
     throw failures.find((failure) => failure instanceof EscalatedFailure) ?? failures[0];
   if (signal?.aborted === true)
@@ -30453,6 +31595,87 @@ async function update({ rule, prepare, status: status3, trigger, signal }, input
     pending: 0
   });
 }
+async function isolated({ rows, settled: settled2, write: write3, refused, failed }) {
+  try {
+    await write3(rows, settled2);
+    return;
+  } catch (error) {
+    const why = refused(error);
+    const [row, ...others] = rows;
+    if (why === null || row === void 0)
+      throw error;
+    if (others.length === 0) {
+      const { key, inputHash, rule } = row;
+      await write3([failed({ key, inputHash, rule }, why)], settled2);
+      return;
+    }
+  }
+  for (const [index, row] of rows.entries())
+    await isolated({
+      rows: [row],
+      settled: index === rows.length - 1 ? settled2 - index : 1,
+      write: write3,
+      refused,
+      failed
+    });
+}
+var GroupCommit = class {
+  #settle;
+  #queue;
+  // Broadcast at each change of the state.
+  #changed = new Cond();
+  #state = { kind: "idle" };
+  constructor({ settle, queue }) {
+    this.#settle = settle;
+    this.#queue = queue;
+  }
+  // Gives the rows of one call, and how many inputs they settle, to the next
+  // commit. Once a commit failed, it rejects with that failure, and the rows
+  // are not written.
+  async hand(rows, settled2) {
+    for (; ; ) {
+      const state = this.#state;
+      if (state.kind === "failed")
+        throw state.reason;
+      if (state.kind === "idle") {
+        void this.#commit([{ rows, settled: settled2 }]);
+        return;
+      }
+      if (state.next.length < this.#queue) {
+        state.next.push({ rows, settled: settled2 });
+        return;
+      }
+      await this.#changed.wait({ signal: void 0 });
+    }
+  }
+  // Ends once every handed row is committed, or rejects with the failure of
+  // a commit.
+  async drain() {
+    for (let state = this.#state; state.kind !== "idle"; state = this.#state) {
+      if (state.kind === "failed")
+        throw state.reason;
+      await this.#changed.wait({ signal: void 0 });
+    }
+  }
+  // Commits hands, then the hands that came while it ran, until none came.
+  async #commit(hands) {
+    for (let taken = hands; taken.length > 0; ) {
+      const next = [];
+      this.#state = { kind: "committing", next };
+      this.#changed.broadcast();
+      try {
+        await this.#settle(taken.flatMap(({ rows }) => rows), taken.reduce((sum3, { settled: settled2 }) => sum3 + settled2, 0));
+      } catch (reason) {
+        this.#state = { kind: "failed", reason };
+        this.#changed.broadcast();
+        return;
+      }
+      taken = next;
+    }
+    this.#state = { kind: "idle" };
+    this.#changed.broadcast();
+  }
+};
 function isGone(result) {
   return typeof result === "object" && result !== null && "gone" in result;
 }
@@ -30493,7 +31716,7 @@ function counts(byStatus, inputs) {
 }
 
 // node_modules/@eltjs/elt/dist/core/destination.js
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 var Destination = class {
   // Validate declarations without storage I/O; destinations check their own targets.
   validate(configuration, target) {
@@ -30501,7 +31724,7 @@ var Destination = class {
   }
   validateConfiguration(configuration, target) {
     configuration.validateSelection();
-    if (!isDeepStrictEqual(configuration.fileReads, target.fileReads))
+    if (!isDeepStrictEqual2(configuration.fileReads, target.fileReads))
       throw new TypeError("Copy file reads must match the destination target");
     if (!this.supportedDestinationSyncModes.includes(configuration.destinationSyncMode))
       throw new TypeError(`Destination does not support ${configuration.destinationSyncMode}`);
@@ -30591,10 +31814,18 @@ import { basename as basename4 } from "node:path";
 
 // node_modules/@eltjs/elt/dist/core/rule.js
 function rowText(row, fields) {
-  const text3 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
-  return text3 === "" ? null : text3;
+  const text4 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
+  return text4 === "" ? null : text4;
 }
 var Rule = class {
+};
+var UniformRule = class extends Rule {
+  identity() {
+    return this.madeBy();
+  }
+  fingerprint() {
+    return this.madeBy();
+  }
 };
 
 // node_modules/@eltjs/elt/dist/core/document-text.js
@@ -30614,9 +31845,9 @@ var DocumentText = class extends Rule {
   // beyond the OCR workers waits in the host's pool.
   batch = 1;
   concurrency = availableParallelism();
+  reads;
   #parser;
   #files;
-  #column;
   // parser: asked once per refresh, so a host's changed choice, such as a
   // speech model, applies from the next refresh. files: the storage that
   // holds the files whose refs the column has.
@@ -30624,12 +31855,17 @@ var DocumentText = class extends Rule {
     super();
     this.#parser = parser;
     this.#files = files;
-    this.#column = column2;
+    this.reads = [column2];
     Object.freeze(this);
   }
   read(row) {
-    const ref = row[this.#column];
+    const ref = row[this.reads[0]];
     return typeof ref === "string" ? { key: ref, input: ref } : null;
+  }
+  // The parser names every format it can choose, so its identity changes
+  // whenever the identity of some file could.
+  fingerprint() {
+    return Promise.resolve(this.#parser().identity);
   }
   // A file that the storage does not hold has no first bytes to identify it
   // by, so the parser itself names its row, and compute fails that row with
@@ -30733,7 +31969,7 @@ function fileExtension(name10) {
 }
 
 // node_modules/@eltjs/elt/dist/core/identifiers.js
-import { hash as hash2 } from "node:crypto";
+import { hash as hash3 } from "node:crypto";
 
 // node_modules/@eltjs/elt/dist/state/sync-history-relations.js
 var attempt = {
@@ -30744,12 +31980,12 @@ var attempt = {
   completed_at: "Database time when the pass outcomes were recorded. NULL means no completion was recorded; this is not evidence that a process is alive.",
   status: "running: no completion recorded; succeeded: all selected copies completed, including empty or unchanged reads; partial: failures with some successful copies or committed writes/deletes; failed: failures without that progress; cancelled: the run was stopped on request, and error says why; what it committed before stays. No health of a watch is implied.",
   error: "Pipeline error message, or NULL after success or before completion. Per-copy failures and partitions are in extraction_coverage.",
-  failure_type: "Whose the failure is to fix, as the source classified it: config when at least one failure needs the user to change what they set up or granted, such as macOS access to the app's store; system for every other failure, which the user cannot fix by granting or configuring. NULL after success, before completion, or when cancelled."
+  failure_type: "Whose the failure is to fix, as the source classified it: config when at least one failure needs the user to change what they set up or granted, such as macOS access to the app's store; else system when at least one failure needs a fix of the code or of a declaration, such as SQL that the store refuses; else transient, a failure that heals by itself on a later try, such as a warehouse that could not be reached for a moment, which the pipeline tries again. NULL after success, before completion, or when cancelled."
 };
 var syncHistoryRelations = {
   sync_attempts: {
     name: "sync_attempts",
-    description: "One row per pass of a connection. A run passes every stream the connection selected; a watch pass reads only the streams whose change signals changed, so an attempt vouches only for its own extraction_coverage rows. History is retained, including failures and unfinished attempts. A successful pass may write zero rows. A connection that stopped, a failed change signal or a failed upkeep records a failed attempt without outcomes. Setup/authentication before the pipeline is constructed is not observed. This records extraction/load outcomes, not subsequent mart publication.",
+    description: "One row per pass of a connection. A run passes every stream the connection selected; a watch pass reads only the streams whose change signals changed, so an attempt vouches only for its own extraction_coverage rows. History is retained, including failures and unfinished attempts. A successful pass may write zero rows. A connection that stopped or a failed change signal records a failed attempt without outcomes. Setup/authentication before the pipeline is constructed is not observed. This records extraction/load outcomes, not subsequent mart publication.",
     columns: attempt
   },
   extraction_coverage: {
@@ -30771,7 +32007,7 @@ var syncHistoryRelations = {
       status: "running: no outcome recorded; succeeded: copy completed with no failures, even with zero changes; partial: failures after committed writes/deletes; failed: failures without committed row changes, or an error without outcomes; cancelled: the run was stopped on request before this copy ended, keeping what it committed. Consult failures for affected partitions.",
       written_count: "Accepted record operations committed by this copy during this pass, including deduplication no-ops. Not changed-row or total-record counts. Zero is valid after success. NULL means no counts were reported.",
       deleted_count: "Accepted deletion operations committed by this copy during this pass, including already-absent keys. Not a count of rows actually removed. NULL means no counts were reported.",
-      failures: 'Array of {partition, error, failure_type, stacktrace} from pass outcomes. A null partition denotes a whole-stream or non-partition-specific failure; failure_type is config or system, as in sync_attempts. error is the message; stacktrace is the error with its stack and every cause it chains, such as the code of a refused connection behind "fetch failed". Empty array means none recorded; check status before assuming success.'
+      failures: 'Array of {partition, error, failure_type, stacktrace} from pass outcomes. A null partition denotes a whole-stream or non-partition-specific failure; failure_type is config, system or transient (heals by itself on a later try), as in sync_attempts. error is the message; stacktrace is the error with its stack and every cause it chains, such as the code of a refused connection behind "fetch failed". Empty array means none recorded; check status before assuming success.'
     }
   },
   sync_status: {
@@ -30841,7 +32077,7 @@ var readerCatalog = Object.freeze({
 // node_modules/@eltjs/elt/dist/core/identifiers.js
 var published = [readerCatalog, ...Object.values(syncHistoryRelations)];
 function shortHash(name10) {
-  return hash2("sha256", name10).slice(0, 8);
+  return hash3("sha256", name10).slice(0, 8);
 }
 function sanitize(name10) {
   const clean = name10.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\s+/gu, "_").replace(/[^A-Za-z0-9_]/gu, "_").replace(/^_(?=elt_)/i, "");
@@ -30888,52 +32124,6 @@ var Identifiers = class {
     return `${name10.slice(0, this.maxBytes - 9)}_${shortHash(original)}`;
   }
 };
-
-// node_modules/@eltjs/elt/dist/core/lossless-json.js
-function lossless(value3) {
-  switch (typeof value3) {
-    case "boolean":
-    case "string":
-      return true;
-    case "number":
-      return Number.isFinite(value3) && !Object.is(value3, -0);
-    case "object": {
-      if (value3 === null)
-        return true;
-      if (Object.getOwnPropertySymbols(value3).some((key) => Object.prototype.propertyIsEnumerable.call(value3, key)))
-        return false;
-      const fields = Object.keys(value3);
-      if (Array.isArray(value3)) {
-        if (Object.getPrototypeOf(value3) !== Array.prototype || fields.length !== value3.length)
-          return false;
-        for (let index = 0; index < value3.length; index++)
-          if (!Object.hasOwn(value3, index) || !lossless(value3[index]))
-            return false;
-        return true;
-      }
-      return Object.getPrototypeOf(value3) === Object.prototype && fields.every((field2) => lossless(Reflect.get(value3, field2)));
-    }
-    default:
-      return false;
-  }
-}
-function wellFormed(value3, path) {
-  if (typeof value3 === "string") {
-    if (!value3.isWellFormed())
-      throw new TypeError(`${path} has a lone surrogate`);
-  } else if (Array.isArray(value3))
-    for (const [index, item] of value3.entries())
-      wellFormed(item, `${path}[${index}]`);
-  else if (value3 !== null && typeof value3 === "object" && (Object.getPrototypeOf(value3) === Object.prototype || Object.getPrototypeOf(value3) === null))
-    for (const [name10, item] of Object.entries(value3)) {
-      if (!name10.isWellFormed())
-        throw new TypeError(`${path} has a field name with a lone surrogate`);
-      wellFormed(item, `${path} field ${name10}`);
-    }
-}
-function jsonObject(value3) {
-  return value3 !== null && typeof value3 === "object" && !Array.isArray(value3);
-}
 
 // node_modules/@eltjs/elt/dist/core/partition.js
 function partitionIdentity(stream) {
@@ -30997,11 +32187,15 @@ var Queued = class {
     this.kind = kind2;
   }
 };
+var Waiting = class {
+  ended = new AbortController();
+};
 var DerivedRefreshes = class {
   #datasets;
   #connections;
   #clock;
   #signal;
+  #retry;
   #escalate;
   #state = new Idle();
   // Each dataset's keys that commit refreshes tried since the last pass
@@ -31010,42 +32204,59 @@ var DerivedRefreshes = class {
   #tried = /* @__PURE__ */ new Map();
   // The error of each declared dataset whose last refresh failed.
   #failing = /* @__PURE__ */ new Map();
+  // Each dataset whose last refresh failed for a transient reason: the kind
+  // of that refresh, how many times in a row it failed, and the clock's
+  // performance.now() at which it is tried again. A retry time is a
+  // deadline, which a monotonic clock keeps. A copy of the watch's retries
+  // (docs/copied-retry-deadlines.md).
+  #retries = /* @__PURE__ */ new Map();
   // Each dataset that started to fail, until failures() gives it: one for
   // each run of failures, as the watch records a failed change signal once.
   #started = [];
   #failed = new Cond();
-  constructor({ datasets, connections, clock, signal, escalate }) {
+  // Wakes each wait of refresh() once the state changed.
+  #changed = new Cond();
+  constructor({ datasets, connections, clock, signal, retry, escalate }) {
     this.#datasets = datasets;
     this.#connections = connections;
     this.#clock = clock;
     this.#signal = signal;
+    this.#retry = retry;
     this.#escalate = escalate;
   }
   // The datasets whose last refresh failed, in declared order.
   get failing() {
     return this.#datasets.flatMap((dataset) => this.#failing.has(dataset) ? [new DerivedDatasetError(dataset.name, this.#failing.get(dataset))] : []);
   }
+  // A request ends the wait for a retry: the refresh it starts tries each
+  // dataset whose retry is due.
   request(kind2) {
-    if (this.#datasets.length === 0 || this.#state instanceof Escalated)
+    const state = this.#state;
+    if (this.#datasets.length === 0 || state instanceof Escalated)
       return;
-    if (this.#state instanceof Idle) {
+    if (state instanceof Idle || state instanceof Waiting) {
+      if (state instanceof Waiting)
+        state.ended.abort();
       const done = new Latch();
       this.#state = new Running(done);
       void this.#run(done, kind2);
       return;
     }
-    this.#state = new Queued(this.#state.done, this.#state instanceof Queued && this.#state.kind === "pass" ? "pass" : kind2);
+    this.#state = new Queued(state.done, state instanceof Queued && state.kind === "pass" ? "pass" : kind2);
   }
+  // Once the refresh that runs ended; a wait for a retry is no refresh.
   async settled() {
-    if (this.#state instanceof Idle || this.#state instanceof Escalated)
-      return;
-    await this.#state.done.wait();
+    if (this.#state instanceof Running || this.#state instanceof Queued)
+      await this.#state.done.wait();
   }
-  // Once the background refresh ended, refreshes every dataset once more for
-  // the passes that ended, as the end of a run.
+  // Refreshes every dataset once more for the passes that ended, as the end
+  // of a run, once the refresh in the background ended, and then each dataset
+  // that failed for a transient reason again once its retry is due, until no
+  // dataset waits for a retry or a refresh escalated.
   async refresh() {
-    await this.settled();
-    await this.#refresh("pass");
+    this.request("pass");
+    while (!(this.#state instanceof Idle || this.#state instanceof Escalated))
+      await this.#changed.wait({ signal: void 0 });
   }
   // Each dataset that started to fail, as its refresh ended, until signal
   // aborts.
@@ -31062,15 +32273,29 @@ var DerivedRefreshes = class {
       });
     }
   }
+  // Ends the wait for a retry, so no timer outlives the run or the watch.
+  [Symbol.dispose]() {
+    if (!(this.#state instanceof Waiting))
+      return;
+    this.#state.ended.abort();
+    this.#state = new Idle();
+    this.#changed.broadcast();
+  }
   // Every dataset in declared order, each after the ones it can read.
   async #refresh(kind2) {
     const earlier = [];
+    const retryAt = /* @__PURE__ */ new Map();
     for (const dataset of this.#datasets) {
       const members = declaredMembers(dataset);
       const before = earlier.length;
       earlier.push(...members);
-      if (kind2 === "commit" && this.#failing.has(dataset))
-        continue;
+      const retry = this.#retries.get(dataset);
+      let as = kind2;
+      if (kind2 === "commit" && this.#failing.has(dataset)) {
+        if (retry === void 0 || retry.at > this.#clock.performance.now())
+          continue;
+        as = retry.kind;
+      }
       let failure;
       for (const [index, member] of members.entries()) {
         const tried = this.#tried.get(member) ?? /* @__PURE__ */ new Set();
@@ -31081,7 +32306,7 @@ var DerivedRefreshes = class {
             clock: this.#clock,
             earlier: earlier.slice(0, before + index),
             signal: this.#signal,
-            trigger: { kind: kind2, tried }
+            trigger: { kind: as, tried }
           });
         } catch (error) {
           if (this.#signal?.aborted === true)
@@ -31090,14 +32315,20 @@ var DerivedRefreshes = class {
             throw error;
           this.#tried.delete(member);
           failure = {
-            error: member === dataset ? error : new DerivedDatasetError(member.name, error)
+            error: member === dataset ? error : new DerivedDatasetError(member.name, error),
+            type: member.failureType(error)
           };
           break;
         }
       }
+      if (as === "pass")
+        for (const member of members)
+          this.#tried.delete(member);
       if (failure === void 0) {
-        if (this.#signal?.aborted !== true)
+        if (this.#signal?.aborted !== true) {
           this.#failing.delete(dataset);
+          this.#retries.delete(dataset);
+        }
         continue;
       }
       if (!this.#failing.has(dataset)) {
@@ -31109,11 +32340,17 @@ var DerivedRefreshes = class {
         this.#failed.broadcast();
       }
       this.#failing.set(dataset, failure.error);
+      const inARow = (retry?.failures ?? 0) + 1;
+      if (failure.type === "transient" && inARow < this.#retry.limit) {
+        const at = retryAt.get(inARow) ?? this.#clock.performance.now() + this.#retry.backoff.duration(inARow - 1);
+        retryAt.set(inARow, at);
+        this.#retries.set(dataset, { kind: as, failures: inARow, at });
+      } else
+        this.#retries.delete(dataset);
     }
-    if (kind2 === "pass")
-      this.#tried.clear();
   }
-  // Refreshes once, and once more while a copy asked for it.
+  // Refreshes once, and once more while a copy asked for it; then waits for
+  // the first retry that is due, if any.
   async #run(done, first) {
     try {
       for (let kind2 = first; ; ) {
@@ -31124,15 +32361,48 @@ var DerivedRefreshes = class {
         this.#state = new Running(done);
       }
     } catch (error) {
-      if (!(error instanceof EscalatedFailure))
-        throw error;
       this.#state = new Escalated();
       this.#escalate(error);
     } finally {
       if (!(this.#state instanceof Escalated))
-        this.#state = new Idle();
+        this.#rest();
+      this.#changed.broadcast();
       done.open();
     }
+  }
+  // Waits for the first retry that is due, or is idle when none is, or when
+  // signal aborted.
+  #rest() {
+    const due = Math.min(...[...this.#retries.values()].map(({ at }) => at));
+    if (!Number.isFinite(due) || this.#signal?.aborted === true) {
+      this.#state = new Idle();
+      return;
+    }
+    const waiting = new Waiting();
+    this.#state = waiting;
+    void this.#wait(waiting, due);
+  }
+  // Asks for a commit refresh once the retry at at is due, which tries each
+  // dataset whose retry is due. A request, a dispose or an abort of signal
+  // ends the wait before that.
+  async #wait(waiting, at) {
+    const signal = this.#signal === void 0 ? waiting.ended.signal : AbortSignal.any([waiting.ended.signal, this.#signal]);
+    try {
+      await delay(at - this.#clock.performance.now(), {
+        clock: this.#clock,
+        signal
+      });
+    } catch (error) {
+      if (error !== signal.reason)
+        throw error;
+      if (this.#state === waiting) {
+        this.#state = new Idle();
+        this.#changed.broadcast();
+      }
+      return;
+    }
+    if (this.#state === waiting)
+      this.request("commit");
   }
 };
 
@@ -31169,6 +32439,643 @@ async function* interleave(generators, concurrency) {
       await generator.return(void 0);
   }
 }
+
+// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
+import { randomUUID } from "node:crypto";
+
+// node_modules/@zukhruf/sql/dist/sqlite/quote-identifier.js
+function quoteIdentifier3(name10) {
+  if (name10.includes("\0"))
+    throw new RangeError(`A SQLite identifier cannot hold a NUL, which ends the SQL text; this name holds one at index ${name10.indexOf("\0")}.`);
+  return `"${name10.replaceAll('"', '""')}"`;
+}
+
+// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
+import { open as open4 } from "@zukhruf/sqlite-open";
+
+// node_modules/@zukhruf/sqlite-transaction/dist/transaction.js
+var SAVEPOINT = "zukhruf_transaction";
+function transaction(database, work, options2) {
+  const owns = !database.isTransaction;
+  database.exec(owns ? `BEGIN ${options2.mode.toUpperCase()}` : `SAVEPOINT ${SAVEPOINT}`);
+  try {
+    const result = work();
+    if (thenable(result))
+      throw new TypeError("A transaction function cannot return a promise");
+    database.exec(owns ? "COMMIT" : `RELEASE ${SAVEPOINT}`);
+    return result;
+  } catch (error) {
+    if (database.isTransaction)
+      database.exec(owns ? "ROLLBACK" : `ROLLBACK TO ${SAVEPOINT}; RELEASE ${SAVEPOINT}`);
+    throw error;
+  }
+}
+function thenable(value3) {
+  return typeof value3 === "object" && value3 !== null && "then" in value3 && typeof value3.then === "function";
+}
+
+// node_modules/@zukhruf/schema-drift/dist/ownership.js
+function declarationName(options2) {
+  const name10 = options2?.name;
+  if (typeof name10 !== "string" || name10.length === 0 || name10.length > 400)
+    throw new TypeError(`A declaration needs a name of 1 to 400 characters: '<npm package>/<declaration>'. It got ${String(name10)}.`);
+  return name10;
+}
+function refuseOthers(name10, declared) {
+  const others = [];
+  for (const object3 of declared)
+    if (object3.kind !== "schema" && object3.owner !== null && object3.owner !== name10)
+      others.push(`${object3.qualified} (${object3.kind}) belongs to '${String(object3.owner)}'`);
+  if (others.length > 0)
+    throw new Error(`An object of the declaration belongs to another declaration: ${others.join(", ")}.`);
+}
+
+// node_modules/@zukhruf/schema-drift/dist/schema-drift-error.js
+var SchemaDriftError = class extends Error {
+  name = "SchemaDriftError";
+  objects;
+  constructor(objects) {
+    super([
+      "The database does not store the declaration as declared:",
+      ...objects.map((object3) => object3.drift === "removed" ? `  ${object3.name} (${object3.kind}) is removed and has ${object3.rows} rows.` : `  ${object3.name} (${object3.kind}) is ${object3.drift}.`),
+      objects.some(({ drift }) => drift === "removed") ? "Move the rows, or apply with rows: 'replace'." : "Apply the declaration."
+    ].join("\n"));
+    this.objects = objects;
+  }
+};
+
+// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
+var LEDGER = "zukhruf_schema_drift";
+var LEDGER_TABLE = `CREATE TABLE ${LEDGER} (name TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL, owner TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ')), PRIMARY KEY (kind, name)) STRICT, WITHOUT ROWID`;
+var SqliteDeclaration = class {
+  // The statements as the caller gave them, in order, frozen, so a package can
+  // compose another package's declaration into its own.
+  statements;
+  #name;
+  #objects;
+  // name owns each object of the declaration: the package gives it,
+  // '<npm package>/<declaration>', the same on every host (ADR 0002).
+  // devDatabase opens the empty database in memory. SQLite keeps modules,
+  // functions and collations on the connection, so the connection that makes
+  // the objects must have those that the statements use (ADR 0005). The
+  // declaration closes it.
+  constructor(statements, options2) {
+    this.#name = declarationName(options2);
+    using blank = (options2.devDatabase ?? (() => open4(":memory:")))();
+    empty(blank);
+    this.statements = Object.freeze([...statements]);
+    this.#objects = this.statements.map((statement) => declare(blank, statement));
+  }
+  // The drift of the declaration, and each declared object that the database
+  // does not store as declared, in the order of the declaration (ADR 0008).
+  drift(database) {
+    const objects = this.#objects.flatMap((object3) => {
+      const found = stored(database, object3.name);
+      if (found === void 0)
+        return [{ name: object3.name, kind: kind(object3), drift: "missing" }];
+      if (same2(object3, found))
+        return [];
+      return [{ name: object3.name, kind: kind(object3), drift: "stale" }];
+    });
+    const leftovers = this.#removed(database).flatMap(({ found }) => found === void 0 ? [] : [{ name: found.object.name, kind: kind(found.object) }]).toSorted((left, right) => order(left.kind, right.kind) || order(left.name, right.name));
+    if (objects.length === 0)
+      return { drift: "fits", objects, leftovers };
+    const none3 = objects.length === this.#objects.length && objects.every(({ drift }) => drift === "missing");
+    return { drift: none3 ? "missing" : "stale", objects, leftovers };
+  }
+  // A package calls check when it opens, and runs no DDL (ADR 0007).
+  check(database) {
+    const { drift, objects } = this.drift(database);
+    if (drift !== "fits")
+      throw new SchemaDriftError(objects);
+  }
+  // Creates the objects the database does not store. When any stored object
+  // differs from its declaration, rows 'replace' replaces every object of the
+  // declaration, with its rows: a table can refer to another, and SQLite drops
+  // a table only after nothing refers to its rows. Rows 'keep' makes each stale
+  // object again, and moves the rows of a stale table into the new one (ADR
+  // 0003). Works inside the caller's transaction, or in a write of its own.
+  // Each index and trigger on a declared table that the declaration does not
+  // name is dropped, with each rows option, as sqlpackage, Atlas and Prisma
+  // drop them (ADR 0002); an object on any other table stays. The host gives
+  // rows each time it applies, because it knows whether its rows can be made
+  // again (ADR 0007).
+  apply(database, options2) {
+    const { rows } = options2;
+    if (rows !== "replace" && rows !== "keep")
+      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(rows)}.`);
+    if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
+      return;
+    if (rows === "keep") {
+      for (const { object: object3, found } of this.#stale(database))
+        if (virtual(object3) || virtual(found))
+          throw new Error(`The virtual table ${object3.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
+    }
+    const unchecked = rows === "keep" && this.#keepNeedsForeignKeysOff(database);
+    if (unchecked) {
+      if (database.isTransaction)
+        throw new Error("Keeping the rows of a table that other tables reference needs foreign keys off, which SQLite cannot change inside a transaction. Call apply outside a transaction, or turn foreign keys off before it.");
+      database.exec("PRAGMA foreign_keys = OFF");
+    }
+    try {
+      transaction(database, () => {
+        const owners = this.#owners(database);
+        refuseOthers(this.#name, this.#objects.map((object3, index) => ({
+          qualified: object3.name,
+          kind: kind(object3),
+          owner: owners?.[index] ?? null
+        })));
+        const removed = this.#removed(database);
+        if (rows === "keep") {
+          const full = removed.flatMap(({ found }) => {
+            if (found?.object.type !== "table")
+              return [];
+            const count = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier3(found.object.name)}`).get()?.n);
+            return count === 0 ? [] : [
+              {
+                name: found.object.name,
+                kind: "table",
+                drift: "removed",
+                rows: count
+              }
+            ];
+          });
+          if (full.length > 0)
+            throw new SchemaDriftError(full);
+        }
+        const views = compiled(database);
+        const triggered = writable(database);
+        const goneTables = removed.flatMap(({ found }) => found?.object.type === "table" ? [found.object] : []);
+        const gone = new Set(goneTables.map(({ name: name10 }) => name10.toLowerCase()));
+        for (const type of ["trigger", "view", "index"])
+          for (const { found } of removed)
+            if (found?.object.type === type && !gone.has(found.table.toLowerCase())) {
+              drop(database, found.object);
+              views.delete(found.object.name);
+            }
+        for (const object3 of this.#undeclared(database))
+          drop(database, object3);
+        const stale = this.#stale(database);
+        if (rows === "keep") {
+          const rebuilt = this.#keep(database, stale);
+          this.#create(database);
+          verify(database, rebuilt, views);
+        } else {
+          if (stale.length > 0)
+            for (const object3 of this.#objects.toReversed()) {
+              const found = stored(database, object3.name);
+              if (found !== void 0)
+                drop(database, found);
+            }
+          this.#create(database);
+        }
+        for (const table of goneTables) {
+          const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name: name10 }) => String(name10)).find((name10) => !gone.has(name10.toLowerCase()));
+          if (referrer !== void 0)
+            throw new Error(`${referrer} references ${table.name}, which the declaration no longer names.`);
+        }
+        for (const table of dependentsFirst(database, goneTables))
+          drop(database, table);
+        if (goneTables.length > 0)
+          for (const view of views)
+            try {
+              database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+            } catch (error) {
+              throw new Error(`The removal of ${goneTables.map(({ name: name10 }) => name10).join(", ")} breaks the view ${view}.`, { cause: error });
+            }
+        for (const table of triggers(database))
+          if (triggered.has(table))
+            write(database, table);
+        this.#record(database);
+      }, { mode: "immediate" });
+    } finally {
+      if (unchecked)
+        database.exec("PRAGMA foreign_keys = ON");
+    }
+  }
+  // The objects that the ledger says this name owns and that the declaration
+  // no longer names, each with what the database stores under its name. A
+  // trigger has a namespace of its own; tables, indexes and views share one,
+  // so a table that becomes a view under its name is stale, not removed.
+  #removed(database) {
+    if (stored(database, LEDGER) === void 0)
+      return [];
+    const named2 = (trigger) => new Set(this.#objects.filter(({ type }) => type === "trigger" === trigger).map(({ name: name10 }) => name10.toLowerCase()));
+    const triggerNames = named2(true);
+    const otherNames = named2(false);
+    return database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter(({ kind: owned2, name: name10 }) => !(owned2 === "trigger" ? triggerNames : otherNames).has(name10.toLowerCase())).map((row) => ({ ...row, found: present(database, row) }));
+  }
+  // Whether the ledger holds a row of this name for each declared object.
+  #claimed(database) {
+    return this.#owners(database)?.every((owner) => owner === this.#name) ?? false;
+  }
+  // The owner that the ledger holds for each declared object, in the order of
+  // the declaration, or undefined when the database has no ledger. The lookup
+  // in sqlite_schema predicts rather than tries: a read of a missing table
+  // fails only with SQLite's generic error 1.
+  #owners(database) {
+    if (stored(database, LEDGER) === void 0)
+      return void 0;
+    const row = database.prepare(`SELECT owner FROM ${LEDGER} WHERE kind = ? AND name = ?`);
+    return this.#objects.map((object3) => row.get(kind(object3), object3.name)?.owner);
+  }
+  // The ledger records the name that owns each declared object, as a kubectl
+  // ApplySet records its members (ADR 0002). It holds no checksum: drift
+  // compares the stored text with the dev database (ADR 0008). An object of a
+  // version before the ledger gets the row of the first declaration that
+  // names it.
+  #record(database) {
+    if (stored(database, LEDGER) === void 0)
+      database.exec(LEDGER_TABLE);
+    const declared = new Set(this.#objects.map((object3) => `${kind(object3)} ${object3.name.toLowerCase()}`));
+    const forget = database.prepare(`DELETE FROM ${LEDGER} WHERE owner = ? AND kind = ? AND name = ?`);
+    for (const { kind: owned2, name: name10 } of database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name))
+      if (!declared.has(`${String(owned2)} ${String(name10).toLowerCase()}`))
+        forget.run(this.#name, String(owned2), String(name10));
+    const row = database.prepare(`INSERT INTO ${LEDGER} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
+    for (const object3 of this.#objects)
+      row.run(object3.name, kind(object3), this.#name);
+  }
+  #keepNeedsForeignKeysOff(database) {
+    const foreignKeysOn = Number(database.prepare("PRAGMA foreign_keys").get()?.foreign_keys) === 1;
+    return foreignKeysOn && this.#stale(database).some(({ object: object3, found }) => object3.type === "table" && found.type === "table" && referenced(database, found.name));
+  }
+  // The indexes and triggers on the declared tables that the declaration does
+  // not name. An index that the CREATE TABLE makes for a PRIMARY KEY or a
+  // UNIQUE has no SQL in sqlite_schema, so it is never one of them.
+  #undeclared(database) {
+    const tables = new Set(this.#objects.filter(({ type }) => type === "table").map(({ name: name10 }) => name10.toLowerCase()));
+    const declared = new Set(this.#objects.map(({ name: name10 }) => name10.toLowerCase()));
+    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ name: name10, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name10).toLowerCase())).map(({ type, name: name10, sql }) => ({
+      type: String(type),
+      name: String(name10),
+      sql: String(sql)
+    }));
+  }
+  #create(database) {
+    for (const object3 of this.#objects)
+      if (stored(database, object3.name) === void 0)
+        database.exec(object3.sql);
+  }
+  #stale(database) {
+    return this.#objects.flatMap((object3) => {
+      const found = stored(database, object3.name);
+      return found !== void 0 && !same2(object3, found) ? [{ object: object3, found }] : [];
+    });
+  }
+  // Drops each stale index, trigger and view, rebuilds each stale table, and
+  // gives the names of the rebuilt tables. SQLite keeps PRAGMA
+  // legacy_alter_table after a rollback, so the old value comes back in any
+  // case.
+  #keep(database, stale) {
+    const tables = stale.filter(({ object: object3, found }) => object3.type === "table" && found.type === "table");
+    for (const entry of stale)
+      if (!tables.includes(entry))
+        drop(database, entry.found);
+    if (tables.length === 0)
+      return [];
+    const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
+    database.exec("PRAGMA legacy_alter_table = ON");
+    try {
+      for (const { object: object3, found } of tables)
+        this.#rebuild(database, object3, found);
+    } finally {
+      database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
+    }
+    const broken = database.prepare("PRAGMA foreign_key_check").get();
+    if (broken !== void 0)
+      throw new Error(`The kept rows break a foreign key: row ${String(broken.rowid)} of ${String(broken.table)} refers to a row of ${String(broken.parent)} that does not exist.`);
+    return tables.map(({ object: object3 }) => object3.name);
+  }
+  // Renames the stored table away, makes it from its declared text, and copies
+  // the columns that both have, by name. With legacy_alter_table on, the
+  // rename leaves the references of other tables, views and triggers to the
+  // name. A column only the declaration has gets its default, and a column
+  // only the stored table has is discarded. The indexes and triggers on the
+  // table go with the old table, and apply makes the declared ones again when
+  // it makes the missing objects.
+  #rebuild(database, object3, found) {
+    const old = `${found.name}_${randomUUID().replaceAll("-", "")}`;
+    database.exec(`ALTER TABLE ${quoteIdentifier3(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
+    const counter = sequence(database, old);
+    database.exec(object3.sql);
+    const columns2 = new Set(names(database, object3.name).map((name10) => name10.toLowerCase()));
+    const shared = names(database, old).filter((name10) => columns2.has(name10.toLowerCase())).map(quoteIdentifier3);
+    const into = [...shared];
+    const from = [...shared];
+    const target = rowid(database, object3.name);
+    const source2 = rowid(database, old);
+    if (target !== void 0 && source2 !== void 0) {
+      into.unshift(target);
+      from.unshift(source2);
+    }
+    if (into.length > 0)
+      database.exec(`INSERT INTO ${quoteIdentifier3(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
+    if (counter !== void 0 && /\bAUTOINCREMENT\b/i.test(object3.sql)) {
+      database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object3.name);
+      database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object3.name, counter);
+    }
+    database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
+  }
+};
+function empty(blank) {
+  const object3 = blank.prepare('SELECT "name" FROM sqlite_schema').get();
+  if (object3 !== void 0)
+    throw new Error(`The dev database must be empty. It holds ${String(object3.name)}.`);
+}
+function declare(blank, element) {
+  const last = Number(blank.prepare('SELECT coalesce(max(rowid), 0) AS "last" FROM sqlite_schema').get()?.last);
+  const statement = blank.prepare(element);
+  statement.run();
+  if (holds(blank, element.slice(statement.sourceSQL.length)))
+    throw new Error(`An element of a declaration holds one statement. This element holds more: ${element}`);
+  const made = blank.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE rowid > ? ORDER BY rowid').get(last);
+  if (made === void 0)
+    throw new Error(`An element of a declaration makes one object. This element makes none: ${element}`);
+  return {
+    type: String(made.type),
+    name: String(made.name),
+    sql: String(made.sql)
+  };
+}
+function holds(database, text4) {
+  try {
+    database.prepare(text4);
+    return true;
+  } catch (error) {
+    return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
+  }
+}
+function same2(object3, found) {
+  return tokens(object3.sql) === tokens(found.sql);
+}
+function tokens(sql) {
+  const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
+  let text4 = "";
+  let previous = "";
+  let gap = false;
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
+    if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
+      gap = true;
+      continue;
+    }
+    if (gap && text4 !== "" && !tight.has(previous) && !tight.has(token))
+      text4 += " ";
+    text4 += token;
+    previous = token;
+    gap = false;
+  }
+  return text4;
+}
+function virtual(object3) {
+  return /^CREATE VIRTUAL TABLE /i.test(object3.sql);
+}
+function kind(object3) {
+  if (virtual(object3))
+    return "virtual table";
+  switch (object3.type) {
+    case "table":
+    case "index":
+    case "view":
+    case "trigger":
+      return object3.type;
+    default:
+      throw new Error(`sqlite_schema lists ${object3.name} with the type ${object3.type}.`);
+  }
+}
+function rowid(database, table) {
+  const list = database.prepare('SELECT "wr" FROM pragma_table_list(?)').get(table);
+  if (Number(list?.wr) === 1)
+    return void 0;
+  const columns2 = new Set(names(database, table).map((name10) => name10.toLowerCase()));
+  return ["rowid", "_rowid_", "oid"].find((name10) => !columns2.has(name10));
+}
+function sequence(database, table) {
+  if (stored(database, "sqlite_sequence") === void 0)
+    return void 0;
+  const row = database.prepare('SELECT "seq" FROM sqlite_sequence WHERE "name" = ?').get(table);
+  return row === void 0 ? void 0 : Number(row.seq);
+}
+function stored(database, name10) {
+  const row = database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name10);
+  return row === void 0 ? void 0 : { type: String(row.type), name: String(row.name), sql: String(row.sql) };
+}
+function drop(database, object3) {
+  database.exec(`DROP ${object3.type.toUpperCase()} ${quoteIdentifier3(object3.name)}`);
+}
+function names(database, table) {
+  return database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name: name10 }) => String(name10));
+}
+function compiled(database) {
+  return new Set(database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name: name10 }) => String(name10)).filter((name10) => {
+    try {
+      database.prepare(`SELECT * FROM ${quoteIdentifier3(name10)} WHERE 0`);
+      return true;
+    } catch {
+      return false;
+    }
+  }));
+}
+function write(database, table) {
+  const columns2 = names(database, table).map(quoteIdentifier3);
+  const name10 = quoteIdentifier3(table);
+  database.prepare(`DELETE FROM ${name10} WHERE 0`);
+  database.prepare(`INSERT INTO ${name10} (${columns2.join(", ")}) SELECT ${columns2.join(", ")} FROM ${name10} WHERE 0`);
+  database.prepare(`UPDATE ${name10} SET ${columns2.map((column2) => `${column2} = ${column2}`).join(", ")} WHERE 0`);
+}
+function triggers(database) {
+  return new Set(database.prepare(`SELECT DISTINCT "tbl_name" FROM sqlite_schema WHERE "type" = 'trigger'`).all().map(({ tbl_name }) => String(tbl_name)));
+}
+function writable(database) {
+  return new Set([...triggers(database)].filter((table) => {
+    try {
+      write(database, table);
+      return true;
+    } catch {
+      return false;
+    }
+  }));
+}
+function verify(database, tables, views) {
+  for (const table of tables)
+    write(database, table);
+  for (const view of views)
+    try {
+      database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+    } catch (error) {
+      throw new Error(`The rebuild breaks the view ${view}.`, {
+        cause: error
+      });
+    }
+}
+function referenced(database, table) {
+  return database.prepare(`SELECT 1 FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).get(table) !== void 0;
+}
+function present(database, row) {
+  const found = database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE lower("name") = lower(?) AND ("type" = 'trigger') = ? AND "sql" IS NOT NULL`).get(row.name, row.kind === "trigger" ? 1 : 0);
+  return found === void 0 ? void 0 : {
+    object: {
+      type: String(found.type),
+      name: String(found.name),
+      sql: String(found.sql)
+    },
+    table: String(found.tbl_name)
+  };
+}
+function dependentsFirst(database, tables) {
+  const left = [...tables];
+  const ordered = [];
+  while (left.length > 0) {
+    const index = left.findIndex((table) => !left.some((other) => other !== table && database.prepare('SELECT 1 FROM pragma_foreign_key_list(?) WHERE lower("table") = lower(?)').get(other.name, table.name) !== void 0));
+    ordered.push(...left.splice(index === -1 ? 0 : index, 1));
+  }
+  return ordered;
+}
+function order(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+// node_modules/@zukhruf/database/dist/declaration-names.js
+var DeclarationNames = class {
+  #statements = /* @__PURE__ */ new Map();
+  /** Keeps the statements of a new name; throws a TypeError when a kept name has other statements. */
+  claim(declaration2) {
+    const statements = this.#statements.get(declaration2.name);
+    if (statements === void 0)
+      this.#statements.set(declaration2.name, [...declaration2.statements]);
+    else if (!sameStatements(statements, declaration2.statements))
+      throw new TypeError(`Two declarations have the name '${declaration2.name}' and other statements: each store's declaration needs a name of its own.`);
+  }
+};
+function sameStatements(kept, given) {
+  return kept.length === given.length && kept.every((statement, at) => statement === given[at]);
+}
+
+// node_modules/@zukhruf/database/dist/sqlite/sqlite-database.js
+var SqliteDatabase = class _SqliteDatabase {
+  /** The engine, by which a store picks its driver. */
+  engine = "sqlite";
+  /** The connection that the host built; a store's driver runs on it. */
+  connection;
+  #session;
+  constructor(connection, options2) {
+    this.connection = connection;
+    this.#session = new RootSession(new Shared(connection, options2?.migrate ?? true));
+  }
+  /**
+   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
+   * work returns and gives back its value, rolls back when it throws and
+   * rethrows. Work gets a database bound to the transaction, which shares the
+   * provisions of this one. A transaction of a bound database joins it, as on
+   * Postgres and SQL Server (sql ADR 0013). A work that returns a promise is
+   * refused with a TypeError and rolled back: its awaits would let other
+   * statements of the connection run inside the transaction.
+   */
+  transaction(work) {
+    return this.#session.transaction((session) => work(this.#bound(session)));
+  }
+  /**
+   * Makes the declaration fit once for every store of this database: applies
+   * it with rows, or only checks it when the database was built with
+   * `migrate: false`. A store calls it before its first statement. It is
+   * synchronous, as node:sqlite is, so a store's synchronous read provisions
+   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
+   * throws before anything runs.
+   */
+  provision(declaration2, options2) {
+    options2.signal?.throwIfAborted();
+    this.#session.shared.provision(declaration2, options2.rows);
+  }
+  #bound(session) {
+    const bound = new _SqliteDatabase(this.connection);
+    bound.#session = session;
+    return bound;
+  }
+};
+var Shared = class {
+  #connection;
+  #migrate;
+  #names = new DeclarationNames();
+  /** The names whose provision fits; one that threw is not kept. */
+  #provisioned = /* @__PURE__ */ new Set();
+  /** The declarations provisioned in the open transaction. */
+  #inTransaction = /* @__PURE__ */ new Set();
+  constructor(connection, migrate) {
+    this.#connection = connection;
+    this.#migrate = migrate;
+  }
+  /**
+   * One connection is one session, so a provision during a transaction makes
+   * its objects in that transaction, and its rollback undoes them: the
+   * provision is then forgotten, and the next operation runs it again.
+   */
+  provision(declaration2, rows) {
+    this.#names.claim(declaration2);
+    if (this.#provisioned.has(declaration2.name))
+      return;
+    const made = new SqliteDeclaration(declaration2.statements, {
+      name: declaration2.name
+    });
+    if (this.#migrate)
+      made.apply(this.#connection, { rows });
+    else
+      made.check(this.#connection);
+    this.#provisioned.add(declaration2.name);
+    if (this.#connection.isTransaction)
+      this.#inTransaction.add(declaration2.name);
+  }
+  begin(enter) {
+    using transaction2 = new TransactionSession(this);
+    this.#connection.exec("BEGIN IMMEDIATE");
+    this.#inTransaction.clear();
+    try {
+      const value3 = synchronous(enter(transaction2));
+      this.#connection.exec("COMMIT");
+      return value3;
+    } catch (error) {
+      if (this.#connection.isTransaction)
+        this.#connection.exec("ROLLBACK");
+      for (const name10 of this.#inTransaction)
+        this.#provisioned.delete(name10);
+      throw error;
+    } finally {
+      this.#inTransaction.clear();
+    }
+  }
+};
+var RootSession = class {
+  shared;
+  constructor(shared) {
+    this.shared = shared;
+  }
+  transaction(enter) {
+    return this.shared.begin(enter);
+  }
+};
+var TransactionSession = class {
+  shared;
+  #lifetime = new AbortController();
+  constructor(shared) {
+    this.shared = shared;
+  }
+  /** Joins the transaction, as on Postgres and SQL Server (sql ADR 0013). */
+  transaction(enter) {
+    if (this.#lifetime.signal.aborted)
+      throw new Error("The transaction of this database has ended: run the work in a transaction of the root database.");
+    return synchronous(enter(this));
+  }
+  [Symbol.dispose]() {
+    this.#lifetime.abort();
+  }
+};
+function synchronous(value3) {
+  if (typeof value3 === "object" && value3 !== null && "then" in value3 && typeof value3.then === "function")
+    throw new TypeError("The work of a SQLite transaction runs synchronously, as node:sqlite does: it cannot return a promise.");
+  return value3;
+}
+
+// node_modules/@eltjs/elt/dist/core/replication.js
+import { open as open5 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt/dist/core/copy-position.js
 var copyPosition = {
@@ -31247,12 +33154,6 @@ var Source = class {
   // needs more than the class, such as an HTTP status, overrides it.
   failureType(error) {
     return this.configErrors.some((type) => error instanceof type) ? "config" : "system";
-  }
-  // What the source keeps doing while a watch runs, such as keeping an app
-  // running when only that app syncs its store (ADR 0021). Most sources keep
-  // nothing.
-  upkeep(_clock) {
-    return [];
   }
   member(stream) {
     if (this.catalog.get(stream.name) !== stream)
@@ -31408,7 +33309,7 @@ async function* grouped(messages, group) {
 }
 
 // node_modules/@eltjs/elt/dist/core/stream-change.js
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 var declarations = [
   "name",
   "primaryKey",
@@ -31421,18 +33322,18 @@ var declarations = [
 ];
 var StreamChangeError = class extends TypeError {
   name = "StreamChangeError";
-  constructor(id2, changed) {
-    super(`Stream of copy ${id2} changed its ${changed.join(", ")}; reset the copy to keep its rows, or clear it to drop them`);
+  constructor(id, changed2) {
+    super(`Stream of copy ${id} changed its ${changed2.join(", ")}; reset the copy to keep its rows, or clear it to drop them`);
   }
 };
 function declarationsOf(stream) {
-  return Object.fromEntries(declarations.flatMap((declaration) => {
-    const value3 = stream[declaration];
-    return value3 === void 0 ? [] : [[declaration, value3]];
+  return Object.fromEntries(declarations.flatMap((declaration2) => {
+    const value3 = stream[declaration2];
+    return value3 === void 0 ? [] : [[declaration2, value3]];
   }));
 }
 function changedDeclarations(saved, current) {
-  return declarations.filter((declaration) => !isDeepStrictEqual2(Reflect.get(Object(saved), declaration), Reflect.get(Object(current), declaration)));
+  return declarations.filter((declaration2) => !isDeepStrictEqual3(Reflect.get(Object(saved), declaration2), Reflect.get(Object(current), declaration2)));
 }
 
 // node_modules/@eltjs/elt/dist/core/replication.js
@@ -31459,8 +33360,10 @@ var Replicated = class {
   // before it ended.
   cancelled = false;
   // The partitions of the copy's checkpoint that this run claimed, by scope,
-  // in the order the read reads them.
+  // in the order the read reads them; a full refresh claims none.
   claims = /* @__PURE__ */ new Map();
+  // What each partition that the read reads resumes from, in its order.
+  resumed = [];
   // The checkpoints of partitions no longer listed are reset after the
   // stream's first commit.
   pruned = false;
@@ -31557,12 +33460,14 @@ async function transfer(source2, destination, connection, replications, signal, 
     connection: connection.name
   });
   const group = new ConsumerGroup(connection.name, load.checkpoints);
-  const uncommitted = new ConsumerGroup(connection.name, new MemoryCheckpointStore());
-  const groupOf = (replication) => incremental(replication) ? group : uncommitted;
+  const uncommitted = new ConsumerGroup(connection.name, new CheckpointStore(new SqliteDatabase(open5(":memory:"))));
   const reading = [];
   for (const replication of replications)
     try {
-      await claim(replication, groupOf(replication), source2, destination);
+      if (incremental(replication))
+        await claimCheckpoints(replication, group, source2, destination);
+      else
+        replication.resumed = resumptions(await claim2(replication, uncommitted, source2, destination));
       reading.push(replication);
     } catch (error) {
       fail(replication, error);
@@ -31579,7 +33484,7 @@ async function transfer(source2, destination, connection, replications, signal, 
       if (replication.stage.fresh && incremental(replication)) {
         const stream = replication.copy.checkpointStream(source2, destination);
         await raised(destination, () => group.reset({ stream }));
-        await claim(replication, group, source2, destination);
+        await claimCheckpoints(replication, group, source2, destination);
       }
       await replication.files.reconcile(replication.stage.values);
       prepared.push(replication);
@@ -31593,12 +33498,7 @@ async function transfer(source2, destination, connection, replications, signal, 
     return;
   const resumed = new Map(prepared.map((replication) => [
     replication.stream.name,
-    Array.from(replication.claims.values(), ({ scope, partition, position, context }) => ({
-      scope,
-      partition,
-      state: position?.state ?? null,
-      states: context
-    }))
+    replication.resumed
   ]));
   try {
     for await (const message of source2.read(prepared.map(({ copy }) => copy.configuration), resumed, { signal, clock })) {
@@ -31691,7 +33591,7 @@ async function transfer(source2, destination, connection, replications, signal, 
       }
   }
 }
-async function claim(replication, group, source2, destination) {
+async function claim2(replication, group, source2, destination) {
   const { copy } = replication;
   const listed = copy.from.partitionKey === void 0 ? [{ scope: "0", partition: null }] : source2.partitionsOf(copy.configuration);
   const stream = copy.checkpointStream(source2, destination);
@@ -31701,13 +33601,25 @@ async function claim(replication, group, source2, destination) {
     const context = await raised(destination, () => group.claim({ stream, partition: scope }, copyPosition));
     const position = context.checkpoint?.position;
     if (position !== void 0) {
-      const changed = changedDeclarations(position.declarations, current);
-      if (changed.length > 0)
-        throw new StreamChangeError(copy.checkpointId(), changed);
+      const changed2 = changedDeclarations(position.declarations, current);
+      if (changed2.length > 0)
+        throw new StreamChangeError(copy.checkpointId(), changed2);
     }
     claims.set(scope, { scope, partition, context, position });
   }
-  replication.claims = claims;
+  return claims;
+}
+async function claimCheckpoints(replication, group, source2, destination) {
+  replication.claims = await claim2(replication, group, source2, destination);
+  replication.resumed = resumptions(replication.claims);
+}
+function resumptions(claims) {
+  return Array.from(claims.values(), ({ scope, partition, position, context }) => ({
+    scope,
+    partition,
+    state: position?.state ?? null,
+    states: context
+  }));
 }
 async function prune(replication, group, source2, destination) {
   if (replication.stream.partitionKey === void 0)
@@ -31887,15 +33799,15 @@ function deletionsOf(stream, configuration) {
     const key = deletionKey(stream, message.key);
     if (!Object.hasOwn(message, "cursor"))
       throw new TypeError(`DELETE for ${name10} must carry cursor, its value of ${cursorField}: the copy deduplicates with cursor_newer`);
-    let cursor;
+    let cursor2;
     try {
-      cursor = deduplication.cursor({ [cursorField]: message.cursor });
+      cursor2 = deduplication.cursor({ [cursorField]: message.cursor });
     } catch (cause) {
       if (!(cause instanceof TypeError))
         throw cause;
       throw new TypeError(`DELETE for ${name10} has an invalid cursor ${cursorField}`, { cause });
     }
-    return { type: "DELETE", key, cursor };
+    return { type: "DELETE", key, cursor: cursor2 };
   };
 }
 function deletionKey(stream, key) {
@@ -31943,7 +33855,7 @@ function watchSignals(signals, options2) {
   }
   return interleave([...paces.values()].map((pace) => watchPace(pace, options2)), Number.POSITIVE_INFINITY);
 }
-async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clock }) {
+async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clock, failureType: failureType2 }) {
   const watcher = new ChangeWatcher(gauges.values(), {
     interval,
     timeout: timeout2,
@@ -31953,12 +33865,12 @@ async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clo
     const ofStream = Map.groupBy([...outcomes].flatMap(([gauge, outcome]) => gauge.streams.map((name10) => ({ name: name10, outcome }))), ({ name: name10 }) => name10);
     yield new Map([...ofStream].map(([name10, told]) => [
       name10,
-      combined(told.map(({ outcome }) => outcome))
+      combined(told.map(({ outcome }) => outcome), failureType2)
     ]));
   }
 }
-function combined(outcomes) {
-  return outcomes.find(({ state }) => state === "changed") ?? outcomes.find(({ state }) => state === "failed") ?? { state: "unchanged" };
+function combined(outcomes, failureType2) {
+  return outcomes.find(({ state }) => state === "changed") ?? outcomes.find((outcome) => outcome.state === "failed" && failureType2(outcome.error) === "config") ?? outcomes.find(({ state }) => state === "failed") ?? { state: "unchanged" };
 }
 var SignalGauge = class extends Gauge {
   streams = [];
@@ -32007,7 +33919,12 @@ var Halted = class {
 // node_modules/@eltjs/elt/dist/core/pipeline.js
 var stopGraceMs = 1e3;
 var retryLimit = 5;
-var retryDelayMs = (failures) => Math.min(1e4 * 3 ** (failures - 1), 30 * 6e4);
+var retryBackoff = new Backoff({
+  initial: 1e4,
+  multiplier: 3,
+  max: 30 * 6e4,
+  jitter: { kind: "equal" }
+});
 var PipelineError = class extends AggregateError {
   name = "PipelineError";
   results;
@@ -32028,7 +33945,8 @@ var Pipeline = class {
   derived;
   #declared;
   #clock;
-  constructor({ connections, history, derived, clock }) {
+  #admission;
+  constructor({ connections, history, derived, clock, admission }) {
     if (!connections.every((connection) => connection instanceof Connection))
       throw new TypeError("Pipeline connections must be Connection declarations");
     this.connections = Object.freeze([...connections]);
@@ -32036,6 +33954,7 @@ var Pipeline = class {
     this.#declared = Object.freeze([...derived ?? []]);
     this.derived = Object.freeze(this.#declared.flatMap(declaredMembers));
     this.#clock = clock;
+    this.#admission = admission;
     Object.freeze(this);
   }
   // Airbyte's refresh that keeps records, for these copies: forgets each
@@ -32073,43 +33992,58 @@ var Pipeline = class {
   // catching up: the run ends as its passes did, and the next refresh goes on.
   // While the passes read, each commit asks for a refresh in the background,
   // so derived data follows a long pass. After the passes, the run refreshes
-  // every dataset once more, also when copies or datasets failed. A dataset
-  // failure fails only its dataset: it stops no pass and no other dataset,
-  // and the refresh after the passes tries it again (ADR 0031). Then a
-  // dataset whose last refresh failed rejects the run as itself, since no
-  // sync history recorded it: its DerivedDatasetError, or a
-  // DerivedDatasetsError when more than one failed. Else a copy that did not
-  // load completely rejects it with a PipelineError. An escalated failure
-  // rejects the run as itself once every pass ended, and no refresh runs
-  // after it (ADR 0037).
+  // every dataset once more, also when copies or datasets failed. A copy or
+  // a dataset that failed for a transient reason, such as a warehouse it
+  // could not reach, is tried again on the back-off of a watch's retries,
+  // until it succeeds, fails for another reason or met the limit; the run
+  // settles only then. A config or a system failure is not tried again: only
+  // a person or a fix of the code heals it (ADR 0043). A pass that waits for
+  // its permit of the admission begins nothing, and a stop during the wait
+  // rejects the run with the signal's reason (ADR 0044). A dataset failure
+  // fails only its dataset: it stops no pass and no other dataset, and the
+  // refresh after the passes tries it again (ADR 0031). Then a dataset whose
+  // last refresh failed rejects the run as itself, since no sync history
+  // recorded it: its DerivedDatasetError, or a DerivedDatasetsError when more
+  // than one failed. Else a copy that did not load completely rejects it with
+  // a PipelineError. An escalated failure ends each wait for a retry or for
+  // a permit and rejects the run as itself once every pass ended, and no
+  // refresh runs after it (ADR 0037).
   async run(options2) {
     const signal = options2?.signal;
     await this.#declare();
-    let escalated;
-    const refreshes = new DerivedRefreshes({
+    const escalation = new AbortController();
+    const waits = AbortSignal.any(signal === void 0 ? [escalation.signal] : [escalation.signal, signal]);
+    using refreshes = new DerivedRefreshes({
       datasets: this.#declared,
       connections: this.connections,
       clock: this.#clock,
       signal,
-      escalate: (failure) => {
-        escalated = failure;
-      }
+      retry: { limit: retryLimit, backoff: retryBackoff },
+      escalate: (failure) => escalation.abort(failure)
     });
     let passes;
     try {
-      passes = await Promise.allSettled(this.connections.map((connection) => this.#pass(connection, connection.steps, signal, () => refreshes.request("commit"))));
+      passes = await Promise.allSettled(this.connections.map(async (connection) => {
+        try {
+          return await this.#attempts(connection, signal, waits, () => refreshes.request("commit"));
+        } catch (error) {
+          if (error instanceof EscalatedFailure)
+            escalation.abort(error);
+          throw error;
+        }
+      }));
     } finally {
       await refreshes.settled();
     }
-    if (escalated !== void 0)
-      throw escalated;
+    escalation.signal.throwIfAborted();
     const unrecorded = passes.find((pass) => pass.status === "rejected");
     if (unrecorded !== void 0)
       throw unrecorded.reason;
-    const results = passes.flatMap((pass) => pass.status === "fulfilled" ? pass.value.outcomes : []);
+    const results = passes.flatMap((pass) => pass.status === "fulfilled" ? pass.value : []);
     if (signal?.aborted === true && results.some(({ cancelled }) => cancelled))
       throw signal.reason;
     await refreshes.refresh();
+    escalation.signal.throwIfAborted();
     const [first, second, ...rest] = refreshes.failing;
     if (first !== void 0)
       throw second === void 0 ? first : new DerivedDatasetsError([first, second, ...rest]);
@@ -32117,33 +34051,62 @@ var Pipeline = class {
       throw new PipelineError(results);
     return results.map(({ failures: _, cancelled: __, ...result }) => result);
   }
-  // Each connection reads the change signals of its own source and runs a
-  // pass for what changed. A failed change signal fails only its streams, and
-  // its failure is recorded (ADR 0020); a connection whose change signals
+  // A watch first installs its sync history and checks its declarations. When
+  // that fails for a transient reason, such as a warehouse the history cannot
+  // reach, the watch tries again on the back-off of its retries, with no
+  // limit: no change of a source starts a watch that never started (ADR 0043).
+  // A stop during a wait ends the watch with no error. Any other failure, and
+  // an escalated one, rejects as itself.
+  //
+  // Then each connection reads the change signals of its own source and runs
+  // a pass for what changed. A failed change signal fails only its streams,
+  // and its failure is recorded (ADR 0020); a connection whose change signals
   // break the contract stops alone, and its failure is recorded; the rest keep
   // watching. Once every connection stopped, or signal aborts, the recorded
-  // failures are thrown together as a WatchError. An error the sync history
-  // could not record stops every connection and rejects as itself. A dataset
-  // failure stops nothing: the watch gives it beside the passes once, when
-  // the dataset starts to fail, the other datasets still refresh, and the
-  // refresh after the next pass tries it again (ADR 0031). An escalated
+  // failures are thrown together as a WatchError. A system failure of the
+  // sync history, such as a warehouse it cannot reach, fails only the pass or
+  // the check that met it: the pass is given with that failure and loads
+  // again as a failed copy does, a check is skipped, and a failure waits for
+  // its record. A config failure of the sync history stops every connection
+  // and rejects as itself (ADR 0042). A dataset failure stops nothing: the
+  // watch gives it beside the passes once, when the dataset starts to fail,
+  // the other datasets still refresh, and the refresh after the next pass
+  // tries it again (ADR 0031). An escalated
   // failure stops every connection, and the watch rejects with it as itself
   // once they stopped (ADR 0037).
   async *watch({ signal }) {
-    await this.#declare();
+    for (let retries = 0; ; retries += 1) {
+      try {
+        await this.#declare();
+        break;
+      } catch (error) {
+        if (error instanceof EscalatedFailure || this.history.failureType(error) !== "transient")
+          throw error;
+      }
+      await delay(retryBackoff.duration(retries), {
+        clock: this.#clock,
+        signal
+      }).catch((stop) => {
+        if (stop !== signal.reason)
+          throw stop;
+      });
+      if (signal.aborted)
+        return;
+    }
     if (signal.aborted)
       return;
     const controller = new AbortController();
     const watching = AbortSignal.any([signal, controller.signal]);
     const stopped2 = [];
     let escalated;
-    const refreshes = new DerivedRefreshes({
+    using refreshes = new DerivedRefreshes({
       datasets: this.#declared,
       connections: this.connections,
       clock: this.#clock,
       signal: watching,
+      retry: { limit: retryLimit, backoff: retryBackoff },
       escalate: (failure) => {
-        escalated = failure;
+        escalated = { failure };
         controller.abort();
       }
     });
@@ -32167,7 +34130,7 @@ var Pipeline = class {
       await refreshes.settled();
     }
     if (escalated !== void 0)
-      throw escalated;
+      throw escalated.failure;
     if (stopped2.length > 0)
       throw new WatchError(stopped2, stopped2.map(errorMessage).join("; "));
   }
@@ -32179,8 +34142,8 @@ var Pipeline = class {
     const loading2 = /* @__PURE__ */ new Set();
     const loaded = /* @__PURE__ */ new Set();
     const retries = /* @__PURE__ */ new Map();
-    const changed = new Cond();
-    watching.addEventListener("abort", () => changed.broadcast(), {
+    const changed2 = new Cond();
+    watching.addEventListener("abort", () => changed2.broadcast(), {
       once: true
     });
     let finished = false;
@@ -32189,38 +34152,10 @@ var Pipeline = class {
     const broken = (message) => {
       failure = { error: new TypeError(message) };
     };
-    const failing = /* @__PURE__ */ new Set();
+    const failing = /* @__PURE__ */ new Map();
     const unchangedAt = /* @__PURE__ */ new Map();
     const told = /* @__PURE__ */ new Set();
-    const keep = async ({ interval, run }) => {
-      for (let failed = false; !watching.aborted; ) {
-        try {
-          await run(watching);
-          failed = false;
-        } catch (error) {
-          if (watching.aborted)
-            return;
-          if (!failed) {
-            try {
-              await this.#recordFailure(connection, error, [...streams.keys()]);
-            } catch (suppressed) {
-              unrecorded = { error: suppressed };
-              changed.broadcast();
-              return;
-            }
-          }
-          failed = true;
-          if (connection.source.failureType(error) === "config")
-            return;
-        }
-        await delay(interval, { clock: this.#clock, signal: watching }).catch((error) => {
-          if (error !== watching.reason)
-            throw error;
-        });
-      }
-    };
     const receive = (async () => {
-      const keeping = [];
       try {
         await using gauges = new AsyncDisposableStack();
         const owned2 = /* @__PURE__ */ new Set();
@@ -32243,7 +34178,6 @@ var Pipeline = class {
           broken(contract);
           return;
         }
-        keeping.push(...[...connection.source.upkeep(this.#clock)].map(keep));
         try {
           for await (const outcomes of watchSignals(signals, {
             signal: watching,
@@ -32255,13 +34189,15 @@ var Pipeline = class {
               told.add(name10);
               if (outcome.state === "failed") {
                 unchangedAt.delete(name10);
-                if (failing.has(name10))
+                const failureType2 = connection.source.failureType(outcome.error);
+                if (failing.get(name10) === failureType2)
                   continue;
-                failing.add(name10);
+                failing.set(name10, failureType2);
                 try {
-                  await this.#recordFailure(connection, outcome.error, [name10]);
+                  await this.#recordWatched(connection, outcome.error, [name10], watching);
                 } catch (error) {
-                  unrecorded = { error };
+                  if (!watching.aborted)
+                    unrecorded = { error };
                   return;
                 }
                 continue;
@@ -32274,7 +34210,7 @@ var Pipeline = class {
                 unchangedAt.set(name10, at);
             }
             if (pending.size > 0 && told.size === streams.size)
-              changed.broadcast();
+              changed2.broadcast();
             const current = [...streams.values()].flatMap((stream) => {
               const checkedAt = unchangedAt.get(stream.name);
               return checkedAt !== void 0 && loaded.has(stream.name) && !pending.has(stream.name) && !loading2.has(stream.name) ? [{ stream, at: checkedAt }] : [];
@@ -32283,8 +34219,10 @@ var Pipeline = class {
               try {
                 await this.history.checked(connection, at, () => checked(connection.source, current));
               } catch (error) {
-                unrecorded = { error };
-                return;
+                if (this.history.failureType(error) === "config") {
+                  unrecorded = { error };
+                  return;
+                }
               }
           }
         } catch (error) {
@@ -32293,9 +34231,8 @@ var Pipeline = class {
         }
       } finally {
         controller.abort();
-        await Promise.all(keeping);
         finished = true;
-        changed.broadcast();
+        changed2.broadcast();
       }
     })();
     try {
@@ -32309,8 +34246,8 @@ var Pipeline = class {
           if (finished)
             break;
           const due = Math.min(...[...retries.values()].map(({ at }) => at));
-          const retrying = Number.isFinite(due) ? this.#clock.setTimeout(() => changed.broadcast(), due - this.#clock.performance.now()) : void 0;
-          await changed.wait({ signal: void 0 });
+          const retrying = Number.isFinite(due) ? this.#clock.setTimeout(() => changed2.broadcast(), due - this.#clock.performance.now()) : void 0;
+          await changed2.wait({ signal: void 0 });
           if (retrying !== void 0)
             this.#clock.clearTimeout(retrying);
           continue;
@@ -32319,7 +34256,16 @@ var Pipeline = class {
         pending.clear();
         for (const copy of steps)
           loading2.add(copy.from.name);
-        const pass = await this.#pass(connection, steps, signal, committed);
+        let result;
+        try {
+          result = await this.#pass(connection, steps, signal, signal, committed);
+        } catch (error) {
+          if (signal.aborted && error === signal.reason)
+            break;
+          throw error;
+        }
+        const pass = result.kind === "pass" ? result : this.#unrecorded(connection, result);
+        const retryAt = /* @__PURE__ */ new Map();
         for (const { copy, failures } of pass.outcomes) {
           const { name: name10 } = copy.from;
           loading2.delete(name10);
@@ -32328,12 +34274,11 @@ var Pipeline = class {
           else
             loaded.delete(name10);
           const inARow = (retries.get(name10)?.failures ?? 0) + 1;
-          if (failures.some(({ failureType: failureType2 }) => failureType2 === "system") && !failures.some(({ error }) => error instanceof CheckpointFencedError) && inARow < retryLimit)
-            retries.set(name10, {
-              failures: inARow,
-              at: this.#clock.performance.now() + retryDelayMs(inARow)
-            });
-          else
+          if (failures.some(({ failureType: failureType2 }) => failureType2 === "system" || failureType2 === "transient") && !failures.some(({ error }) => error instanceof CheckpointFencedError) && inARow < retryLimit) {
+            const at = retryAt.get(inARow) ?? this.#clock.performance.now() + retryBackoff.duration(inARow - 1);
+            retryAt.set(inARow, at);
+            retries.set(name10, { failures: inARow, at });
+          } else
             retries.delete(name10);
         }
         yield pass;
@@ -32341,9 +34286,7 @@ var Pipeline = class {
       if (unrecorded !== void 0)
         throw unrecorded.error;
       if (failure !== void 0) {
-        await this.#recordFailure(connection, failure.error, [
-          ...streams.keys()
-        ]);
+        await this.#recordWatched(connection, failure.error, [...streams.keys()], signal);
         stopped2.push(connectionError(connection, failure.error));
       }
     } catch (error) {
@@ -32366,10 +34309,60 @@ var Pipeline = class {
       graced.abort();
     }
   }
+  // The passes of one connection in a run: the first reads every copy, and
+  // each next one the copies whose last attempt failed for a transient
+  // reason, such as a warehouse it could not reach, after the wait of
+  // retryBackoff for the attempt, one wait for the copies of the pass, until
+  // each loaded or failed otherwise, or retryLimit attempts ran (ADR 0043).
+  // A pass that the history could not record for a transient reason is
+  // tried again as a whole. Gives the outcome of each copy's last attempt,
+  // in the order of the first, with the count and the deleted of all its
+  // attempts summed, since the destination keeps what each attempt
+  // committed. Rejects with the history's error when it could not record a
+  // pass for another reason, or the last attempt of a copy, and with waits'
+  // reason when it aborts during a wait.
+  async #attempts(connection, signal, waits, committed) {
+    const outcomes = /* @__PURE__ */ new Map();
+    const unrecorded = /* @__PURE__ */ new Map();
+    for (let attempt2 = 1, steps = connection.steps; ; attempt2 += 1) {
+      const result = await this.#pass(connection, steps, signal, waits, committed);
+      if (result.kind === "unrecorded" && this.history.failureType(result.error) !== "transient")
+        throw result.error;
+      const pass = result.kind === "pass" ? result : this.#unrecorded(connection, result);
+      for (const outcome of pass.outcomes) {
+        const before = outcomes.get(outcome.copy);
+        outcomes.set(outcome.copy, before === void 0 ? outcome : {
+          ...outcome,
+          count: before.count + outcome.count,
+          deleted: before.deleted + outcome.deleted
+        });
+        if (result.kind === "unrecorded")
+          unrecorded.set(outcome.copy, result.error);
+        else
+          unrecorded.delete(outcome.copy);
+      }
+      const failed = pass.outcomes.filter(({ failures, cancelled }) => !cancelled && failures.some(({ failureType: failureType2 }) => failureType2 === "transient") && !failures.some(({ error }) => error instanceof CheckpointFencedError));
+      if (failed.length === 0 || attempt2 === retryLimit)
+        break;
+      await delay(retryBackoff.duration(attempt2 - 1), {
+        clock: this.#clock,
+        signal: waits
+      });
+      steps = failed.map(({ copy }) => copy);
+    }
+    if (unrecorded.size > 0)
+      throw [...unrecorded.values()][0];
+    return [...outcomes.values()];
+  }
   // One read per pass, never held between watch passes: a long read can
   // block the upstream's own maintenance, such as SQLite WAL checkpoints.
   // committed is told each time a copy of the pass made rows visible.
-  async #pass(connection, steps, signal, committed) {
+  // The pass holds a permit of the admission from before it asks its source
+  // until its history recorded how it ended. A pass that waits for its permit
+  // has begun nothing: when waits aborts, it rejects with waits' reason, and
+  // the history records no attempt (ADR 0044).
+  async #pass(connection, steps, signal, waits, committed) {
+    using _admitted = await this.#admission.acquire({ signal: waits });
     const { source: source2 } = connection;
     const asked = await Promise.all(steps.map(async (copy) => {
       try {
@@ -32378,7 +34371,27 @@ var Pipeline = class {
         return { copy, unknown: { error } };
       }
     }));
-    await using record5 = await this.history.begin(connection, steps.map((copy) => ({ copy, coverage: source2.coverage(copy.from) })), this.#now());
+    const declared = steps.map((copy) => ({
+      copy,
+      coverage: source2.coverage(copy.from)
+    }));
+    let begun;
+    try {
+      begun = await this.history.begin(connection, declared, this.#now());
+    } catch (error) {
+      return {
+        kind: "unrecorded",
+        error,
+        outcomes: steps.map((copy) => ({
+          copy,
+          count: 0,
+          deleted: 0,
+          failures: [],
+          cancelled: false
+        }))
+      };
+    }
+    await using record5 = begun;
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
       const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.copy] : []), connection, committed, signal, this.#clock);
       const outcomes = [
@@ -32399,7 +34412,17 @@ var Pipeline = class {
           }
         ] : [])
       ];
-      await record5.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.copy.from.name, answer.upstream]] : [])), this.#now());
+      try {
+        await record5.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.copy.from.name, answer.upstream]] : [])), this.#now());
+      } catch (error) {
+        if (escalated !== void 0)
+          throw escalated;
+        return {
+          kind: "unrecorded",
+          error,
+          outcomes: Object.freeze(outcomes)
+        };
+      }
       passChannels.finish.publish(new PassFinished(connection, outcomes));
       if (escalated !== void 0)
         throw escalated;
@@ -32410,21 +34433,60 @@ var Pipeline = class {
       });
     });
   }
+  // A pass that its sync history could not record fails alone when the
+  // history failed for a system or a transient reason, such as a warehouse it
+  // cannot reach: each copy gets the history's error with its failure type,
+  // so a watch, or a run for a transient one, loads it again as it does a
+  // failed copy, and a later pass records the outcome. A config failure of
+  // the history rejects (ADR 0042, ADR 0043).
+  #unrecorded(connection, { error, outcomes }) {
+    const failureType2 = this.history.failureType(error);
+    if (failureType2 === "config")
+      throw error;
+    return Object.freeze({
+      kind: "pass",
+      connection,
+      outcomes: Object.freeze(outcomes.map((outcome) => ({
+        ...outcome,
+        failures: [
+          ...outcome.failures,
+          { partition: null, error, failureType: failureType2 }
+        ]
+      })))
+    });
+  }
+  // Records a failure while a watch runs. When the history fails for a
+  // system reason, the failure waits, and the watch records it again on the
+  // back-off of its retries until the history records it (ADR 0042). It
+  // rejects with a SuppressedError that holds both errors when the history
+  // fails for a config reason, or when signal aborts while the failure waits.
+  async #recordWatched(connection, failure, stopped2, signal) {
+    for (let retries = 0; ; retries += 1)
+      try {
+        return await this.#recordFailure(connection, failure, stopped2);
+      } catch (error) {
+        if (this.history.failureType(error) === "config")
+          throw unrecordedFailure(connection, failure, error);
+        await delay(retryBackoff.duration(retries), {
+          clock: this.#clock,
+          signal
+        }).catch((stop) => {
+          throw stop === signal.reason ? unrecordedFailure(connection, failure, error) : stop;
+        });
+      }
+  }
   // Records a failure as a failed attempt of the streams that it stopped: why
-  // a connection stopped, or why the change signal of one stream failed. When
-  // the history cannot, the SuppressedError holds both errors, as a failed
-  // dispose does.
+  // a connection stopped, or why the change signal of one stream failed. It
+  // rejects with the history's own error when the history cannot.
   async #recordFailure(connection, failure, stopped2) {
     const failureType2 = connection.source.failureType(failure);
     const streams = connection.steps.filter((copy, index, steps) => stopped2.includes(copy.from.name) && steps.findIndex(({ from }) => from.name === copy.from.name) === index);
-    try {
+    {
       await using record5 = await this.history.begin(connection, streams.map((copy) => ({
         copy,
         coverage: connection.source.coverage(copy.from)
       })), this.#now());
       await record5.fail(failure, failureType2, this.#now());
-    } catch (error) {
-      throw new SuppressedError(error, failure, `Connection ${connection.name} stopped (${errorMessage(failure)}), and its sync history could not record why: ${errorMessage(error)}`);
     }
     passChannels.failure.publish(new PassFailed(connection, failure, failureType2));
   }
@@ -32440,7 +34502,9 @@ var Pipeline = class {
       try {
         connection.validate();
       } catch (error) {
-        await this.#recordFailure(connection, error, connection.steps.map(({ from }) => from.name));
+        await this.#recordFailure(connection, error, connection.steps.map(({ from }) => from.name)).catch((unrecorded) => {
+          throw unrecordedFailure(connection, error, unrecorded);
+        });
         throw error;
       }
     for (const dataset of this.#declared) {
@@ -32458,7 +34522,7 @@ var Pipeline = class {
     const names3 = this.connections.map(({ name: name10 }) => name10);
     if (new Set(names3).size !== names3.length)
       throw new TypeError("Pipeline connection names must be distinct");
-    const ids = this.connections.flatMap(({ steps }) => steps.map(({ id: id2 }) => id2)).filter((id2) => id2 !== void 0);
+    const ids = this.connections.flatMap(({ steps }) => steps.map(({ id }) => id)).filter((id) => id !== void 0);
     if (new Set(ids).size !== ids.length)
       throw new TypeError("Pipeline copy IDs must be distinct");
     const derived = this.#declared.flatMap((dataset) => dataset instanceof CompositeDataset ? [dataset.name, ...dataset.members.map(({ name: name10 }) => name10)] : [dataset.name]);
@@ -32466,6 +34530,9 @@ var Pipeline = class {
       throw new TypeError("Pipeline derived dataset names must be distinct");
   }
 };
+function unrecordedFailure(connection, failure, error) {
+  return new SuppressedError(error, failure, `Connection ${connection.name} stopped (${errorMessage(failure)}), and its sync history could not record why: ${errorMessage(error)}`);
+}
 function connectionError(connection, cause) {
   return new Error(`Connection ${connection.name}: ${errorMessage(cause)}`, {
     cause
@@ -32511,10 +34578,10 @@ function parsePosition(position, store) {
     throw new TypeError(`${position} is not a position of a ${store.engine} ${store.noun}`);
   return { epoch: groups.epoch, number: Number(groups.number) };
 }
-function expiry(numbered, position, store) {
-  if (position.epoch === numbered.epoch && position.number > numbered.settled)
-    return `Position ${position.epoch}:${position.number} is past the newest commit of this ${store.noun}, ${numbered.settled}`;
-  return staleness(numbered, position, store);
+function expiry(numbered2, position, store) {
+  if (position.epoch === numbered2.epoch && position.number > numbered2.settled)
+    return `Position ${position.epoch}:${position.number} is past the newest commit of this ${store.noun}, ${numbered2.settled}`;
+  return staleness(numbered2, position, store);
 }
 function staleness(kept, { epoch, number: number3 }, store) {
   const named2 = `${epoch}:${number3}`;
@@ -32531,34 +34598,34 @@ function staleness(kept, { epoch, number: number3 }, store) {
       return `Position ${named2} is older than the retention of this ${store.noun}: its history keeps no row that only a reading before commit ${kept.minValid} reads`;
   }
 }
-function positionsAfter(numbered, since, store) {
-  if (numbered === null)
+function positionsAfter(numbered2, since, store) {
+  if (numbered2 === null)
     return since === void 0 ? [] : { expired: unnumbered(since, store) };
   if (since === void 0)
-    return numbered.ends.map((end) => `${numbered.epoch}:${end}`);
-  const expired = expiry(numbered, since, store);
+    return numbered2.ends.map((end) => `${numbered2.epoch}:${end}`);
+  const expired = expiry(numbered2, since, store);
   if (expired !== void 0)
     return { expired };
-  return numbered.ends.filter((end) => end > since.number).map((end) => `${since.epoch}:${end}`);
+  return numbered2.ends.filter((end) => end > since.number).map((end) => `${since.epoch}:${end}`);
 }
-function readingExpiry(numbered, position, store, where2) {
-  if (numbered === null)
+function readingExpiry(numbered2, position, store, where2) {
+  if (numbered2 === null)
     return unnumbered(position, store);
-  const expired = expiry(numbered, position, store);
-  if (expired === void 0 && !numbered.ends.includes(position.number))
+  const expired = expiry(numbered2, position, store);
+  if (expired === void 0 && !numbered2.ends.includes(position.number))
     throw new TypeError(`${position.epoch}:${position.number} is not a position of ${where2}: a reading of a commit inside a pass would show a part of that pass. Read a position that positions() lists.`);
   return expired;
 }
-function readingNumber(numbered, asked, store, where2) {
+function readingNumber(numbered2, asked, store, where2) {
   if (asked !== void 0) {
-    const expired = readingExpiry(numbered, asked, store, where2);
+    const expired = readingExpiry(numbered2, asked, store, where2);
     if (expired !== void 0)
       return { expired };
   }
-  const number3 = asked?.number ?? numbered?.ends.at(-1);
-  if (numbered === null || number3 === void 0)
+  const number3 = asked?.number ?? numbered2?.ends.at(-1);
+  if (numbered2 === null || number3 === void 0)
     return { expired: `There is no position of ${where2} yet` };
-  return { ...numbered, number: number3 };
+  return { ...numbered2, number: number3 };
 }
 function unnumbered({ epoch, number: number3 }, store) {
   return `Position ${epoch}:${number3} is of commits this ${store.noun} does not have`;
@@ -32578,7 +34645,7 @@ function reloadMode({ reloading, destinationSyncMode, target, hidden }) {
 }
 
 // node_modules/@eltjs/elt/dist/core/reloads.js
-import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 var WholeStream = class {
 };
 var SomePartitions = class _SomePartitions {
@@ -32588,7 +34655,7 @@ var SomePartitions = class _SomePartitions {
   }
   // These partitions and partition, which a later RESET reloads too.
   with(partition) {
-    return this.partitions.some((other) => isDeepStrictEqual3(other, partition)) ? this : new _SomePartitions([...this.partitions, partition]);
+    return this.partitions.some((other) => isDeepStrictEqual4(other, partition)) ? this : new _SomePartitions([...this.partitions, partition]);
   }
 };
 var wholeStream = new WholeStream();
@@ -32599,7 +34666,6 @@ var scalarTypes = /* @__PURE__ */ new Set([...itemTypes, "null"]);
 
 // node_modules/@eltjs/elt/dist/core/snapshot.js
 import { setImmediate } from "node:timers/promises";
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 
 // node_modules/@zukhruf/snapshot-differential/dist/deletion-policy.js
 var DeletionPolicy = class {
@@ -32613,9 +34679,9 @@ var ClosedWorld = class extends DeletionPolicy {
 };
 
 // node_modules/@zukhruf/snapshot-differential/dist/fingerprint.js
-import { hash as hash3 } from "node:crypto";
+import { hash as hash4 } from "node:crypto";
 function fingerprintOf(name10, record5) {
-  return hash3("sha256", canonical(name10, record5), "base64url");
+  return hash4("sha256", canonical(name10, record5), "base64url");
 }
 function canonical(name10, value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "boolean" || typeof value3 === "number" && Number.isFinite(value3) && !Object.is(value3, -0))
@@ -32654,6 +34720,9 @@ function fingerprintIn(entry) {
 function expiryIn(entry) {
   return typeof entry === "string" ? null : entry[1];
 }
+function savedEntryOf(fingerprint, expiresBy) {
+  return expiresBy === null ? fingerprint : [fingerprint, expiresBy];
+}
 function sameEntry(a, b) {
   return fingerprintIn(a) === fingerprintIn(b) && expiryIn(a) === expiryIn(b);
 }
@@ -32675,6 +34744,22 @@ function keyValuesOf(key) {
       return value3;
     return "bytes" in value3 ? Uint8Array.fromBase64(value3.bytes, { alphabet: "base64url" }) : BigInt(value3.bigint);
   });
+}
+function readEntry(collection, key, value3) {
+  if (!isSavedEntry(value3))
+    throw invalid(collection, key);
+  return value3;
+}
+function readListed(key, value3) {
+  if (value3 !== true)
+    throw invalid("listed", key);
+  return value3;
+}
+function invalid(collection, key) {
+  return new TypeError(`Saved entry ${key} of ${collection} is not one that a snapshot differential wrote`);
+}
+function isSavedEntry(value3) {
+  return typeof value3 === "string" || Array.isArray(value3) && value3.length === 2 && typeof value3[0] === "string" && typeof value3[1] === "string";
 }
 
 // node_modules/@zukhruf/snapshot-differential/dist/timestamp.js
@@ -32708,8 +34793,8 @@ var SnapshotDifferential = class {
   // flush after every stateEvery inserts and updates, with the entries of
   // the records before it, so that no commit holds more; the vanished keys
   // are judged once, after the scan, and the finish has them.
-  async *diff(records, index, { rereads, continues = false, stateEvery } = {}) {
-    this.#checkStateEvery(stateEvery);
+  async *diff(records, index, { rereads, continues = false, stateEvery: stateEvery2 } = {}) {
+    this.#checkStateEvery(stateEvery2);
     let changes = 0;
     index.begin();
     for await (const record5 of records) {
@@ -32732,7 +34817,7 @@ var SnapshotDifferential = class {
         };
       else
         continue;
-      if (++changes === stateEvery) {
+      if (++changes === stateEvery2) {
         changes = 0;
         yield { type: "flush", state: index.flush() };
       }
@@ -32754,8 +34839,8 @@ var SnapshotDifferential = class {
   // changed. stateEvery yields a flush as for diff, after the group that
   // brings the changes since the last state to stateEvery, so no group is
   // split between two states.
-  async *diffGroups(groups, index, { continues = false, stateEvery } = {}) {
-    this.#checkStateEvery(stateEvery);
+  async *diffGroups(groups, index, { continues = false, stateEvery: stateEvery2 } = {}) {
+    this.#checkStateEvery(stateEvery2);
     let changes = 0;
     index.begin();
     for await (const group of groups) {
@@ -32794,7 +34879,7 @@ var SnapshotDifferential = class {
         fingerprint: group.fingerprint,
         snapshot: sorted(records)
       });
-      if (changes >= (stateEvery ?? Infinity)) {
+      if (changes >= (stateEvery2 ?? Infinity)) {
         changes = 0;
         moveRecords(index);
         waitVanished(index);
@@ -32822,9 +34907,9 @@ var SnapshotDifferential = class {
   }
   // stateEvery counts changes: a number that is not a positive integer, such
   // as 0 or 1.5, would yield no state before the end.
-  #checkStateEvery(stateEvery) {
-    if (stateEvery !== void 0 && !(Number.isSafeInteger(stateEvery) && stateEvery > 0))
-      throw new TypeError(`Snapshot ${this.name} takes stateEvery as a positive integer, not ${stateEvery}`);
+  #checkStateEvery(stateEvery2) {
+    if (stateEvery2 !== void 0 && !(Number.isSafeInteger(stateEvery2) && stateEvery2 > 0))
+      throw new TypeError(`Snapshot ${this.name} takes stateEvery as a positive integer, not ${stateEvery2}`);
   }
   // Asks the policy about each vanished key, and tells settle its verdict. A
   // deleted one yields a delete.
@@ -32917,6 +35002,253 @@ function valueText(value3) {
   return JSON.stringify(value3);
 }
 
+// node_modules/@zukhruf/snapshot-differential/dist/sqlite/sqlite-grouped-snapshot-index.js
+import { open as open6 } from "@zukhruf/sqlite-open";
+
+// node_modules/@zukhruf/snapshot-differential/dist/sqlite/sqlite-snapshot-index.js
+import { open as open7 } from "@zukhruf/sqlite-open";
+var schema = `
+  CREATE TEMP TABLE saved (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, expires_by TEXT) WITHOUT ROWID;
+  CREATE TEMP TABLE listed (key TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TABLE filled (key TEXT NOT NULL, fingerprint TEXT NOT NULL, expires_by TEXT);
+  CREATE TEMP TABLE filled_listed (key TEXT NOT NULL);
+  CREATE TEMP TABLE seen (key TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TABLE put (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, expires_by TEXT) WITHOUT ROWID;
+  CREATE TEMP TABLE dropped (key TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TABLE put_changes (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, expires_by TEXT) WITHOUT ROWID;
+  CREATE TEMP TABLE remove_changes (key TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TABLE listed_put_changes (key TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TABLE listed_remove_changes (key TEXT PRIMARY KEY) WITHOUT ROWID;
+`;
+var SqliteSnapshotIndex = class {
+  #database;
+  #statements;
+  // Counts the diffs: the changes of a diff read the tables only until the
+  // next one begins, and only an index that no diff used takes a fill.
+  #diffs = 0;
+  // Counts the states: the changes of a state read the tables only until the
+  // diff yields its next state.
+  #states = 0;
+  constructor() {
+    this.#database = open7(":memory:");
+    this.#database.exec("PRAGMA temp_store = FILE");
+    this.#database.exec(schema);
+    this.#statements = new Statements(this.#database);
+  }
+  // Writes what a store saved in one transaction: a fill that fails leaves
+  // the index as it was. A store gives its entries in an order of its own,
+  // and a B-tree that takes its keys in a random order on disk writes a page
+  // for most keys, so the entries go to tables with no key first, and
+  // SQLite's sorter, which spills to temporary files, puts them in key order.
+  async fill(saved) {
+    if (this.#diffs > 0)
+      throw new TypeError("A SqliteSnapshotIndex fills before its first diff");
+    const statements = this.#statements;
+    this.#database.exec("BEGIN");
+    try {
+      for await (const [key, value3] of saved.snapshot) {
+        const entry = readEntry("snapshot", key, value3);
+        statements.fill.run(key, fingerprintIn(entry), expiryIn(entry));
+      }
+      for await (const [key, value3] of saved.listed) {
+        readListed(key, value3);
+        statements.fillListed.run(key);
+      }
+      try {
+        statements.saveFilled.run();
+      } catch (error) {
+        if (!isPrimaryKeyConflict(error))
+          throw error;
+        const twice = statements.filledTwice.get();
+        if (twice === void 0)
+          throw error;
+        throw invalid("snapshot", text2(twice.key));
+      }
+      this.#database.exec(`
+        INSERT OR IGNORE INTO listed SELECT key FROM filled_listed ORDER BY key;
+        DELETE FROM filled;
+        DELETE FROM filled_listed;
+        COMMIT;
+      `);
+    } catch (error) {
+      this.#database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  begin() {
+    if (this.#database.isTransaction)
+      this.#database.exec("ROLLBACK");
+    this.#diffs++;
+    this.#database.exec(`
+      BEGIN;
+      DELETE FROM seen;
+      DELETE FROM put_changes;
+      DELETE FROM remove_changes;
+      DELETE FROM listed_put_changes;
+      DELETE FROM listed_remove_changes;
+    `);
+  }
+  saved(key) {
+    const row = this.#statements.saved.get(key);
+    return row === void 0 ? void 0 : entryOf(row);
+  }
+  see(key) {
+    return this.#statements.see.run(key).changes === 1;
+  }
+  put(key, entry) {
+    this.#statements.put.run(key, fingerprintIn(entry), expiryIn(entry));
+  }
+  drop(key) {
+    this.#statements.drop.run(key);
+  }
+  *unseen() {
+    for (const row of this.#statements.unseen.iterate())
+      yield {
+        key: text2(row.key),
+        saved: entryOf(row),
+        listed: row.listed === 1
+      };
+  }
+  // Keeps what the diff changed since its last state, makes those edits the
+  // snapshot, and commits. The diff goes on with the keys it listed, in a
+  // new transaction.
+  flush() {
+    this.#apply();
+    this.#database.exec("BEGIN");
+    return this.#changes();
+  }
+  // Keeps what the diff changed since its last state, makes its edits the
+  // snapshot, and commits.
+  finish(continues) {
+    this.#database.exec(`
+      ${continues ? `INSERT INTO listed_put_changes
+               SELECT key FROM seen
+               WHERE NOT EXISTS (SELECT 1 FROM listed l WHERE l.key = seen.key);
+             INSERT INTO listed SELECT key FROM listed_put_changes;` : `INSERT INTO listed_remove_changes SELECT key FROM listed;
+             DELETE FROM listed;`}
+      DELETE FROM seen;
+    `);
+    this.#apply();
+    return this.#changes();
+  }
+  async [Symbol.asyncDispose]() {
+    if (this.#database.isOpen)
+      this.#database.close();
+  }
+  // Keeps what the edits since the last state change in the snapshot, makes
+  // them the snapshot, and commits.
+  #apply() {
+    this.#states++;
+    this.#database.exec(`
+      DELETE FROM put_changes;
+      DELETE FROM remove_changes;
+      INSERT INTO put_changes
+        SELECT p.key, p.fingerprint, p.expires_by FROM put p
+        LEFT JOIN saved s ON s.key = p.key
+        WHERE s.key IS NULL
+          OR s.fingerprint IS NOT p.fingerprint
+          OR s.expires_by IS NOT p.expires_by;
+      INSERT INTO remove_changes
+        SELECT d.key FROM dropped d
+        WHERE EXISTS (SELECT 1 FROM saved s WHERE s.key = d.key);
+      DELETE FROM saved WHERE key IN (SELECT key FROM dropped);
+      INSERT OR REPLACE INTO saved SELECT key, fingerprint, expires_by FROM put;
+      DELETE FROM put;
+      DELETE FROM dropped;
+      COMMIT;
+    `);
+  }
+  // The snapshot changes of the last state.
+  #changes() {
+    const statements = this.#statements;
+    const rows = this.#rows.bind(this);
+    return {
+      snapshot: {
+        put: rows(statements.putChanges, (row) => [
+          text2(row.key),
+          entryOf(row)
+        ]),
+        remove: rows(statements.removeChanges, (row) => text2(row.key))
+      },
+      listed: {
+        put: rows(statements.listedPutChanges, (row) => [text2(row.key), true]),
+        remove: rows(statements.listedRemoveChanges, (row) => text2(row.key))
+      }
+    };
+  }
+  // The rows of a statement as the caller iterates them, while the state
+  // that gave them is the last one.
+  #rows(statement, value3) {
+    const diff = this.#diffs;
+    const state = this.#states;
+    const current = () => {
+      if (diff !== this.#diffs)
+        throw new TypeError("The changes of a diff are read before the next diff of its index");
+      if (state !== this.#states)
+        throw new TypeError("The changes of a state are read before the next state of its diff");
+    };
+    return {
+      *[Symbol.iterator]() {
+        current();
+        for (const row of statement.iterate()) {
+          current();
+          yield value3(row);
+        }
+      }
+    };
+  }
+};
+var Statements = class {
+  fill;
+  fillListed;
+  saveFilled;
+  filledTwice;
+  saved;
+  see;
+  put;
+  drop;
+  unseen;
+  putChanges;
+  removeChanges;
+  listedPutChanges;
+  listedRemoveChanges;
+  constructor(database) {
+    this.fill = database.prepare("INSERT INTO filled (key, fingerprint, expires_by) VALUES (?, ?, ?)");
+    this.fillListed = database.prepare("INSERT INTO filled_listed (key) VALUES (?)");
+    this.saveFilled = database.prepare("INSERT INTO saved SELECT key, fingerprint, expires_by FROM filled ORDER BY key");
+    this.filledTwice = database.prepare(`
+      SELECT key FROM (SELECT key FROM filled UNION ALL SELECT key FROM saved)
+      GROUP BY key HAVING count(*) > 1 ORDER BY key LIMIT 1
+    `);
+    this.saved = database.prepare("SELECT fingerprint, expires_by FROM saved WHERE key = ?");
+    this.see = database.prepare("INSERT INTO seen (key) VALUES (?) ON CONFLICT DO NOTHING");
+    this.put = database.prepare("INSERT INTO put (key, fingerprint, expires_by) VALUES (?, ?, ?)");
+    this.drop = database.prepare("INSERT INTO dropped (key) VALUES (?) ON CONFLICT DO NOTHING");
+    this.unseen = database.prepare(`
+      SELECT s.key, s.fingerprint, s.expires_by,
+        EXISTS (SELECT 1 FROM listed l WHERE l.key = s.key) AS listed
+      FROM saved s
+      WHERE NOT EXISTS (SELECT 1 FROM seen WHERE seen.key = s.key)
+      ORDER BY s.key
+    `);
+    this.putChanges = database.prepare("SELECT key, fingerprint, expires_by FROM put_changes ORDER BY key");
+    this.removeChanges = database.prepare("SELECT key FROM remove_changes ORDER BY key");
+    this.listedPutChanges = database.prepare("SELECT key FROM listed_put_changes ORDER BY key");
+    this.listedRemoveChanges = database.prepare("SELECT key FROM listed_remove_changes ORDER BY key");
+  }
+};
+function entryOf(row) {
+  return savedEntryOf(text2(row.fingerprint), row.expires_by === null ? null : text2(row.expires_by));
+}
+function isPrimaryKeyConflict(error) {
+  return Error.isError(error) && "errcode" in error && error.errcode === 1555;
+}
+function text2(value3) {
+  if (typeof value3 !== "string")
+    throw new TypeError(`SQLite gave ${String(value3)} for a text`);
+  return value3;
+}
+
 // node_modules/@eltjs/elt/dist/core/snapshot.js
 async function* diffVersionedSnapshot({ stream, syncMode }, records, states, options2) {
   const deduplication = deduplicationOf(stream);
@@ -32926,17 +35258,30 @@ async function* diffVersionedSnapshot({ stream, syncMode }, records, states, opt
       yield { stream: stream.name, data };
     return;
   }
-  const saved = await savedSnapshot(states);
-  for await (const change of differential.diff(untilStopped(records, options2.signal), saved, options2))
-    if (change.type !== "state")
+  await using index = new SqliteSnapshotIndex();
+  await index.fill({
+    snapshot: states.state(snapshotStates.snapshot, snapshotValue).entries(),
+    listed: states.state(snapshotStates.listed, snapshotValue).entries()
+  });
+  const { continues, state = { from: null, to: null } } = options2;
+  for await (const change of differential.diff(untilStopped(records, options2.signal), index, {
+    ...options2,
+    ...continues === void 0 ? { stateEvery } : { continues }
+  })) {
+    if (!("state" in change)) {
       yield messageOf(deduplication, change);
-    else {
-      const { snapshot, listed = [] } = change.state;
-      writeChanges(states, snapshotStates.snapshot, changesOf(saved.snapshot, snapshot));
-      writeChanges(states, snapshotStates.listed, changesOf(flagged(saved.listed), flagged(listed)));
-      yield { type: "STATE", stream: stream.name, state: null };
+      continue;
     }
+    writeChanges(states, snapshotStates.snapshot, change.state.snapshot);
+    writeListed(states, snapshotStates.listed, change.state.listed);
+    yield {
+      type: "STATE",
+      stream: stream.name,
+      state: change.type === "finish" ? state.to : state.from
+    };
+  }
 }
+var stateEvery = 1e4;
 var snapshotStates = {
   snapshot: "snapshot",
   listed: "snapshot:listed"
@@ -32950,28 +35295,6 @@ var snapshotValue = {
     return json3;
   }
 };
-async function savedValues(states, name10) {
-  return new Map(await Array.fromAsync(states.state(name10, snapshotValue).entries()));
-}
-async function savedSnapshot(states) {
-  const snapshot = Object.fromEntries(await savedValues(states, snapshotStates.snapshot));
-  const listed = await Array.fromAsync(states.state(snapshotStates.listed, snapshotValue).entries(), ([key]) => key);
-  return { snapshot, listed };
-}
-function flagged(keys) {
-  return Object.fromEntries(keys.map((key) => [key, true]));
-}
-function changesOf(saved, current) {
-  const put = /* @__PURE__ */ new Map();
-  for (const key in current)
-    if (!isDeepStrictEqual4(saved[key], current[key]))
-      put.set(key, current[key]);
-  const remove = /* @__PURE__ */ new Set();
-  for (const key in saved)
-    if (!Object.hasOwn(current, key))
-      remove.add(key);
-  return { put, remove };
-}
 function writeChanges(states, name10, changes) {
   const state = states.state(name10, snapshotValue);
   for (const [key, value3] of changes.put) {
@@ -32982,6 +35305,14 @@ function writeChanges(states, name10, changes) {
   }
   for (const key of changes.remove)
     state.delete(key);
+}
+function writeListed(states, name10, changes) {
+  const state = states.state(name10, snapshotValue);
+  const [removed] = changes.remove;
+  if (removed !== void 0)
+    state.clear();
+  for (const [key, value3] of changes.put)
+    state.set(key, value3);
 }
 async function* untilStopped(items, signal) {
   let read = 0;
@@ -33053,8 +35384,8 @@ var IterableSource = class extends Source {
     this.identity = identity2;
     this.configErrors = Object.freeze([...configErrors]);
     const built = {};
-    for (const [name10, declaration] of Object.entries(streams)) {
-      const member = declaration.changes === void 0 ? new SnapshotMember(name10, declaration) : new ChangesMember(name10, declaration);
+    for (const [name10, declaration2] of Object.entries(streams)) {
+      const member = declaration2.changes === void 0 ? new SnapshotMember(name10, declaration2) : new ChangesMember(name10, declaration2);
       built[name10] = member.stream;
       this.#members.set(member.stream, member);
     }
@@ -33123,9 +35454,9 @@ var SnapshotMember = class extends Member {
   // What reads the version of each row, or undefined for a stream compared by
   // the hash of each row.
   #versions;
-  constructor(name10, declaration) {
+  constructor(name10, declaration2) {
     super();
-    const { jsonSchema: jsonSchema3, primaryKey, deletions, rowVersion } = declaration;
+    const { jsonSchema: jsonSchema3, primaryKey, deletions, rowVersion } = declaration2;
     requirePrimaryKey(name10, primaryKey);
     if (deletions !== void 0 && deletions !== "closed-world")
       throw new TypeError(`Stream ${name10} declares deletions ${String(deletions)}; only closed-world is known`);
@@ -33137,7 +35468,7 @@ var SnapshotMember = class extends Member {
       sourceDefinedCursor: true,
       ...deletions === "closed-world" ? { emitsDeletes: true } : {}
     });
-    this.declaration = declaration;
+    this.declaration = declaration2;
     this.#deduplication = new Deduplication(this.stream, primaryKey);
     if (rowVersion !== void 0) {
       if (!Object.hasOwn(jsonSchema3.properties ?? {}, rowVersion))
@@ -33163,9 +35494,9 @@ var ChangesMember = class extends Member {
   // What reads the version of each row, and the format that orders it.
   #versions;
   #format;
-  constructor(name10, declaration) {
+  constructor(name10, declaration2) {
     super();
-    const { jsonSchema: jsonSchema3, primaryKey, cursorField } = declaration;
+    const { jsonSchema: jsonSchema3, primaryKey, cursorField } = declaration2;
     requirePrimaryKey(name10, primaryKey);
     if (Object.hasOwn(jsonSchema3.properties ?? {}, "deleted"))
       throw new TypeError(`Stream ${name10} declares a property deleted, which a changes stream reads as a tombstone`);
@@ -33177,7 +35508,7 @@ var ChangesMember = class extends Member {
       defaultCursorField: [cursorField],
       emitsDeletes: true
     });
-    this.declaration = declaration;
+    this.declaration = declaration2;
     this.#versions = new Deduplication(this.stream, primaryKey, cursorField);
     this.#format = this.#versions.format(cursorField);
   }
@@ -33188,7 +35519,7 @@ var ChangesMember = class extends Member {
     if (dedupPolicy !== "cursor_newer" || cursorField !== field2)
       throw new TypeError(`Stream ${this.stream.name} gives changes by ${field2}; a copy of it deduplicates with dedupPolicy cursor_newer on cursorField ${field2}`);
   }
-  async *extract(configuration, state, signal) {
+  async *extract(_configuration, state, signal) {
     const { name: name10 } = this.stream;
     const { cursorField, ordered } = this.declaration;
     const since = sinceOf(name10, state);
@@ -33341,12 +35672,12 @@ function deduplicationColumns(configuration, columns2, inferred, typeOf) {
   };
   const keys = Object.freeze(deduplication.primaryKey.map(column2));
   const { cursorField } = deduplication;
-  const cursor = cursorField === void 0 ? void 0 : column2(cursorField);
+  const cursor2 = cursorField === void 0 ? void 0 : column2(cursorField);
   return Object.freeze({
     deduplication,
     keys,
-    cursor,
-    guard: configuration.dedupPolicy === "replace" ? void 0 : cursor
+    cursor: cursor2,
+    guard: configuration.dedupPolicy === "replace" ? void 0 : cursor2
   });
 }
 
@@ -33444,16 +35775,16 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
 }
 
 // node_modules/@eltjs/elt/dist/storage/database-files.js
-import { createHash, hash as hash4, randomUUID as randomUUID2 } from "node:crypto";
-import { open as open7 } from "node:fs/promises";
+import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
+import { open as open11 } from "node:fs/promises";
 import { join as join7 } from "node:path";
 
 // node_modules/@zukhruf/fs/dist/atomic-write.js
 import { chmod, rm, writeFile } from "node:fs/promises";
 
 // node_modules/@zukhruf/fs/dist/draft.js
-import { randomUUID } from "node:crypto";
-var draftOf = (path) => `${path}.${randomUUID()}.tmp`;
+import { randomUUID as randomUUID2 } from "node:crypto";
+var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
 // node_modules/@zukhruf/fs/dist/replace-file.js
@@ -33518,16 +35849,16 @@ function assertValidName(name10) {
 }
 
 // node_modules/@zukhruf/fs/dist/durable-write.js
-import { open as open5, rm as rm2 } from "node:fs/promises";
+import { open as open9, rm as rm2 } from "node:fs/promises";
 import { dirname as dirname4 } from "node:path";
 
 // node_modules/@zukhruf/fs/dist/sync-directory.js
 import { constants } from "node:fs";
-import { open as open4 } from "node:fs/promises";
+import { open as open8 } from "node:fs/promises";
 async function syncDirectory(path) {
   if (process.platform === "win32")
     return;
-  await using handle = await open4(path, constants.O_RDONLY | constants.O_DIRECTORY);
+  await using handle = await open8(path, constants.O_RDONLY | constants.O_DIRECTORY);
   try {
     await handle.sync();
   } catch (error) {
@@ -33549,7 +35880,7 @@ async function durableWrite(path, content2, { clock, mode }) {
   await syncDirectory(dirname4(path));
 }
 async function writeSynced(path, content2, mode) {
-  await using handle = await open5(path, "wx", mode);
+  await using handle = await open9(path, "wx", mode);
   if (mode !== void 0)
     await handle.chmod(mode);
   await handle.writeFile(content2);
@@ -33557,7 +35888,7 @@ async function writeSynced(path, content2, mode) {
 }
 
 // node_modules/@zukhruf/fs/dist/file-lock.js
-import { DeniedError, MissingError as MissingError2, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open6, sqliteResultCode } from "@zukhruf/sqlite-open";
+import { DeniedError, MissingError as MissingError2, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open10, sqliteResultCode } from "@zukhruf/sqlite-open";
 var held = /* @__PURE__ */ new Set();
 var FileLock = class _FileLock {
   #path;
@@ -33568,7 +35899,7 @@ var FileLock = class _FileLock {
   }
   /** Opens the file, and creates it empty when it is absent. Takes no lock. */
   static open(path) {
-    return new _FileLock(path, open6(path, { journal: new UnchangedJournal(), timeout: 0 }));
+    return new _FileLock(path, open10(path, { journal: new UnchangedJournal(), timeout: 0 }));
   }
   /**
    * Whether a handle holds the lock on the file at `path` now. It reads
@@ -33579,7 +35910,7 @@ var FileLock = class _FileLock {
   static check(path) {
     let database;
     try {
-      database = open6(path, { readOnly: true, timeout: 0 });
+      database = open10(path, { readOnly: true, timeout: 0 });
     } catch (error) {
       if (error instanceof MissingError2)
         return "missing";
@@ -33774,98 +36105,157 @@ function validFiles(files) {
 
 // node_modules/@eltjs/elt/dist/storage/database-files.js
 var storedChunkSize = 4 * 1024 * 1024;
+var Unconnected = class {
+  connecting(connect2) {
+    return new Connecting(Future.run(connect2));
+  }
+  async close() {
+  }
+};
+var Connecting = class {
+  connection;
+  constructor(connection) {
+    this.connection = connection;
+  }
+  connecting() {
+    return this;
+  }
+  async close() {
+    await using stack = new AsyncDisposableStack();
+    stack.use(await this.connection.wait());
+  }
+};
 var DatabaseFiles = class extends FileStorage {
   reference;
   #table;
+  #hold = new Unconnected();
+  // The operations that run now, which a dispose waits for.
+  #running = new WaitGroup();
   // table: the table as readers of the database name it.
   constructor(table) {
     super();
     this.#table = table;
     this.reference = `Name of a copy of the source file bytes in table ${table} of this database: the SHA-256 of its scope, a slash, and the SHA-256 of the bytes with a short source extension. Kept only while a row references it. Not the source file name, a URL or extracted text.`;
   }
-  // The chunks go under a pending name until the hash of all of them names
-  // the file, as LocalFiles links a temporary file. The rename publishes them
+  // Runs work on the connection of the storage. A connect that fails leaves
+  // the storage unconnected, so the next operation connects again.
+  async #use(work) {
+    using _running = this.#running.add();
+    const hold = this.#hold.connecting(() => this.connect());
+    this.#hold = hold;
+    const connection = await hold.connection.wait().catch((error) => {
+      if (this.#hold === hold)
+        this.#hold = new Unconnected();
+      throw error;
+    });
+    return await work(connection);
+  }
+  // A file of one chunk, as an empty file is, has the name of its bytes
+  // before it is written, so one statement inserts it, and does nothing when
+  // the scope has the file. The chunks of a longer file go under a pending
+  // name until the hash of all of them names the file, as LocalFiles links a
+  // temporary file, so no reader sees a part of it. The rename publishes them
   // only when the scope has no file of that name, so a save again never
   // overwrites a file, and the pending chunks then go. Pending chunks that a
   // failed save leaves are not referenced, so the next retain removes them.
   async save(scope, content2) {
-    const key = hash4("sha256", scope);
-    const pending = `.pending-${randomUUID2()}`;
-    await using connection = await this.connect();
-    const sha256 = createHash("sha256");
-    let n = 0;
-    for await (const chunk of content2.chunks(storedChunkSize)) {
-      sha256.update(chunk);
-      await this.write(connection, key, pending, n++, chunk);
-    }
-    if (n === 0)
-      await this.write(connection, key, pending, 0, new Uint8Array());
-    const name10 = sha256.digest("hex") + fileExtension(content2.path);
-    await this.rename(connection, key, pending, name10);
-    await this.remove(connection, key, [pending]);
-    return `${key}/${name10}`;
+    const key = hash5("sha256", scope);
+    const extension = fileExtension(content2.path);
+    return this.#use(async (connection) => {
+      await using chunks = content2.chunks(storedChunkSize);
+      const first = await chunks.next();
+      const head2 = first.done === true ? new Uint8Array() : first.value;
+      const next = first.done === true ? first : await chunks.next();
+      if (next.done === true) {
+        const name11 = hash5("sha256", head2) + extension;
+        await this.insert(connection, key, name11, head2);
+        return `${key}/${name11}`;
+      }
+      const pending = `.pending-${randomUUID3()}`;
+      const sha256 = createHash("sha256").update(head2);
+      await this.write(connection, key, pending, 0, head2);
+      let n = 1;
+      for (let chunk = next; chunk.done !== true; chunk = await chunks.next()) {
+        sha256.update(chunk.value);
+        await this.write(connection, key, pending, n++, chunk.value);
+      }
+      const name10 = sha256.digest("hex") + extension;
+      await this.rename(connection, key, pending, name10);
+      await this.remove(connection, key, [pending]);
+      return `${key}/${name10}`;
+    });
   }
   // Each save committed its chunks before it resolved.
   async flush() {
   }
+  // Waits for each operation that runs, then closes the connection.
+  async [Symbol.asyncDispose]() {
+    await this.#running.wait({ signal: void 0 });
+    const hold = this.#hold;
+    this.#hold = new Unconnected();
+    await hold.close();
+  }
   async retain(scope, references) {
-    const key = hash4("sha256", scope);
-    await using connection = await this.connect();
-    const missing = new Set(references);
-    const obsolete = [];
-    for (const name10 of await this.names(connection, key))
-      if (!missing.delete(`${key}/${name10}`))
-        obsolete.push(name10);
-    if (missing.size > 0)
-      throw new Error(`Stored attachment is missing or outside its scope: ${[...missing][0]}`);
-    if (obsolete.length > 0)
-      await this.remove(connection, key, obsolete);
+    const key = hash5("sha256", scope);
+    await this.#use(async (connection) => {
+      const missing = new Set(references);
+      const obsolete = [];
+      for (const name10 of await this.names(connection, key))
+        if (!missing.delete(`${key}/${name10}`))
+          obsolete.push(name10);
+      if (missing.size > 0)
+        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing][0]}`);
+      if (obsolete.length > 0)
+        await this.remove(connection, key, obsolete);
+    });
   }
   // A temporary copy in a folder of its own (owner-only), named as the file
   // is stored, so the parser sees the source's extension. The dispose
   // removes the folder.
   async open(ref, signal) {
     const [key, name10] = this.#parse(ref);
-    await using connection = await this.connect();
-    let chunk = await this.read(connection, key, name10, 0, storedChunkSize);
-    if (chunk === void 0)
-      throw this.#missing(ref);
-    const folder = await new TemporaryFiles().directory("elt-file-");
-    try {
-      const path = join7(folder.path, name10);
-      await using file = await open7(path, "wx", 384);
-      for (let n = 1; chunk !== void 0; n++) {
-        await file.writeFile(chunk);
-        signal?.throwIfAborted();
-        chunk = await this.read(connection, key, name10, n, storedChunkSize);
+    return this.#use(async (connection) => {
+      let chunk = await this.read(connection, key, name10, 0, storedChunkSize);
+      if (chunk === void 0)
+        throw this.#missing(ref);
+      const folder = await new TemporaryFiles().directory("elt-file-");
+      try {
+        const path = join7(folder.path, name10);
+        await using file = await open11(path, "wx", 384);
+        for (let n = 1; chunk !== void 0; n++) {
+          await file.writeFile(chunk);
+          signal?.throwIfAborted();
+          chunk = await this.read(connection, key, name10, n, storedChunkSize);
+        }
+        return { path, [Symbol.asyncDispose]: folder.cleanup };
+      } catch (error) {
+        await folder.cleanup();
+        throw error;
       }
-      return { path, [Symbol.asyncDispose]: folder.cleanup };
-    } catch (error) {
-      await folder.cleanup();
-      throw error;
-    }
+    });
   }
   // Reads only the chunks that hold the first length bytes, and of those
   // only the bytes it needs.
   async head(ref, length, signal) {
     const [key, name10] = this.#parse(ref);
-    await using connection = await this.connect();
-    const parts = [];
-    let wanted = length;
-    for (let n = 0; ; n++) {
-      signal?.throwIfAborted();
-      const chunk = await this.read(connection, key, name10, n, wanted);
-      if (chunk === void 0) {
-        if (n === 0)
-          throw this.#missing(ref);
-        break;
+    return this.#use(async (connection) => {
+      const parts = [];
+      let wanted = length;
+      for (let n = 0; ; n++) {
+        signal?.throwIfAborted();
+        const chunk = await this.read(connection, key, name10, n, wanted);
+        if (chunk === void 0) {
+          if (n === 0)
+            throw this.#missing(ref);
+          break;
+        }
+        parts.push(chunk);
+        wanted -= chunk.length;
+        if (wanted <= 0)
+          break;
       }
-      parts.push(chunk);
-      wanted -= chunk.length;
-      if (wanted <= 0)
-        break;
-    }
-    return Buffer.concat(parts);
+      return Buffer.concat(parts);
+    });
   }
   // The scope and the name of a ref. A ref of another form names no file of
   // this storage.
@@ -33880,707 +36270,22 @@ var DatabaseFiles = class extends FileStorage {
   }
 };
 
-// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
-import { randomUUID as randomUUID3 } from "node:crypto";
-
-// node_modules/@zukhruf/sql/dist/sqlite/quote-identifier.js
-function quoteIdentifier(name10) {
-  if (name10.includes("\0"))
-    throw new RangeError(`A SQLite identifier cannot hold a NUL, which ends the SQL text; this name holds one at index ${name10.indexOf("\0")}.`);
-  return `"${name10.replaceAll('"', '""')}"`;
-}
-
-// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
-import { open as open8 } from "@zukhruf/sqlite-open";
-
-// node_modules/@zukhruf/sqlite-transaction/dist/transaction.js
-var SAVEPOINT = "zukhruf_transaction";
-function transaction(database, work, options2) {
-  const owns = !database.isTransaction;
-  database.exec(owns ? `BEGIN ${options2.mode.toUpperCase()}` : `SAVEPOINT ${SAVEPOINT}`);
-  try {
-    const result = work();
-    if (thenable(result))
-      throw new TypeError("A transaction function cannot return a promise");
-    database.exec(owns ? "COMMIT" : `RELEASE ${SAVEPOINT}`);
-    return result;
-  } catch (error) {
-    if (database.isTransaction)
-      database.exec(owns ? "ROLLBACK" : `ROLLBACK TO ${SAVEPOINT}; RELEASE ${SAVEPOINT}`);
-    throw error;
-  }
-}
-function thenable(value3) {
-  return typeof value3 === "object" && value3 !== null && "then" in value3 && typeof value3.then === "function";
-}
-
-// node_modules/@zukhruf/schema-drift/dist/ownership.js
-function declarationName(options2) {
-  const name10 = options2?.name;
-  if (typeof name10 !== "string" || name10.length === 0 || name10.length > 400)
-    throw new TypeError(`A declaration needs a name of 1 to 400 characters: '<npm package>/<declaration>'. It got ${String(name10)}.`);
-  return name10;
-}
-function refuseOthers(name10, declared) {
-  const others = [];
-  for (const object3 of declared)
-    if (object3.kind !== "schema" && object3.owner !== null && object3.owner !== name10)
-      others.push(`${object3.qualified} (${object3.kind}) belongs to '${String(object3.owner)}'`);
-  if (others.length > 0)
-    throw new Error(`An object of the declaration belongs to another declaration: ${others.join(", ")}.`);
-}
-
-// node_modules/@zukhruf/schema-drift/dist/schema-drift-error.js
-var SchemaDriftError = class extends Error {
-  name = "SchemaDriftError";
-  objects;
-  constructor(objects) {
-    super([
-      "The database does not store the declaration as declared:",
-      ...objects.map((object3) => object3.drift === "removed" ? `  ${object3.name} (${object3.kind}) is removed and has ${object3.rows} rows.` : `  ${object3.name} (${object3.kind}) is ${object3.drift}.`),
-      objects.some(({ drift }) => drift === "removed") ? "Move the rows, or apply with rows: 'replace'." : "Apply the declaration."
-    ].join("\n"));
-    this.objects = objects;
-  }
-};
-
-// node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
-var LEDGER = "zukhruf_schema_drift";
-var LEDGER_TABLE = `CREATE TABLE ${LEDGER} (name TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL, owner TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ')), PRIMARY KEY (kind, name)) STRICT, WITHOUT ROWID`;
-var SqliteDeclaration = class {
-  // The statements as the caller gave them, in order, frozen, so a package can
-  // compose another package's declaration into its own.
-  statements;
-  #name;
-  #objects;
-  // name owns each object of the declaration: the package gives it,
-  // '<npm package>/<declaration>', the same on every host (ADR 0002).
-  // devDatabase opens the empty database in memory. SQLite keeps modules,
-  // functions and collations on the connection, so the connection that makes
-  // the objects must have those that the statements use (ADR 0005). The
-  // declaration closes it.
-  constructor(statements, options2) {
-    this.#name = declarationName(options2);
-    using blank = (options2.devDatabase ?? (() => open8(":memory:")))();
-    empty(blank);
-    this.statements = Object.freeze([...statements]);
-    this.#objects = this.statements.map((statement) => declare(blank, statement));
-  }
-  // The drift of the declaration, and each declared object that the database
-  // does not store as declared, in the order of the declaration (ADR 0008).
-  drift(database) {
-    const objects = this.#objects.flatMap((object3) => {
-      const found = stored(database, object3.name);
-      if (found === void 0)
-        return [{ name: object3.name, kind: kind(object3), drift: "missing" }];
-      if (same2(object3, found))
-        return [];
-      return [{ name: object3.name, kind: kind(object3), drift: "stale" }];
-    });
-    const leftovers = this.#removed(database).flatMap(({ found }) => found === void 0 ? [] : [{ name: found.object.name, kind: kind(found.object) }]).toSorted((left, right) => order(left.kind, right.kind) || order(left.name, right.name));
-    if (objects.length === 0)
-      return { drift: "fits", objects, leftovers };
-    const none3 = objects.length === this.#objects.length && objects.every(({ drift }) => drift === "missing");
-    return { drift: none3 ? "missing" : "stale", objects, leftovers };
-  }
-  // A package calls check when it opens, and runs no DDL (ADR 0007).
-  check(database) {
-    const { drift, objects } = this.drift(database);
-    if (drift !== "fits")
-      throw new SchemaDriftError(objects);
-  }
-  // Creates the objects the database does not store. When any stored object
-  // differs from its declaration, rows 'replace' replaces every object of the
-  // declaration, with its rows: a table can refer to another, and SQLite drops
-  // a table only after nothing refers to its rows. Rows 'keep' makes each stale
-  // object again, and moves the rows of a stale table into the new one (ADR
-  // 0003). Works inside the caller's transaction, or in a write of its own.
-  // Each index and trigger on a declared table that the declaration does not
-  // name is dropped, with each rows option, as sqlpackage, Atlas and Prisma
-  // drop them (ADR 0002); an object on any other table stays. The host gives
-  // rows each time it applies, because it knows whether its rows can be made
-  // again (ADR 0007).
-  apply(database, options2) {
-    const { rows } = options2;
-    if (rows !== "replace" && rows !== "keep")
-      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(rows)}.`);
-    if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
-      return;
-    if (rows === "keep") {
-      for (const { object: object3, found } of this.#stale(database))
-        if (virtual(object3) || virtual(found))
-          throw new Error(`The virtual table ${object3.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
-    }
-    const unchecked = rows === "keep" && this.#keepNeedsForeignKeysOff(database);
-    if (unchecked) {
-      if (database.isTransaction)
-        throw new Error("Keeping the rows of a table that other tables reference needs foreign keys off, which SQLite cannot change inside a transaction. Call apply outside a transaction, or turn foreign keys off before it.");
-      database.exec("PRAGMA foreign_keys = OFF");
-    }
-    try {
-      transaction(database, () => {
-        const owners = this.#owners(database);
-        refuseOthers(this.#name, this.#objects.map((object3, index) => ({
-          qualified: object3.name,
-          kind: kind(object3),
-          owner: owners?.[index] ?? null
-        })));
-        const removed = this.#removed(database);
-        if (rows === "keep") {
-          const full = removed.flatMap(({ found }) => {
-            if (found?.object.type !== "table")
-              return [];
-            const count = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier(found.object.name)}`).get()?.n);
-            return count === 0 ? [] : [
-              {
-                name: found.object.name,
-                kind: "table",
-                drift: "removed",
-                rows: count
-              }
-            ];
-          });
-          if (full.length > 0)
-            throw new SchemaDriftError(full);
-        }
-        const views = compiled(database);
-        const triggered = writable(database);
-        const goneTables = removed.flatMap(({ found }) => found?.object.type === "table" ? [found.object] : []);
-        const gone = new Set(goneTables.map(({ name: name10 }) => name10.toLowerCase()));
-        for (const type of ["trigger", "view", "index"])
-          for (const { found } of removed)
-            if (found?.object.type === type && !gone.has(found.table.toLowerCase())) {
-              drop(database, found.object);
-              views.delete(found.object.name);
-            }
-        for (const object3 of this.#undeclared(database))
-          drop(database, object3);
-        const stale = this.#stale(database);
-        if (rows === "keep") {
-          const rebuilt = this.#keep(database, stale);
-          this.#create(database);
-          verify(database, rebuilt, views);
-        } else {
-          if (stale.length > 0)
-            for (const object3 of this.#objects.toReversed()) {
-              const found = stored(database, object3.name);
-              if (found !== void 0)
-                drop(database, found);
-            }
-          this.#create(database);
-        }
-        for (const table of goneTables) {
-          const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name: name10 }) => String(name10)).find((name10) => !gone.has(name10.toLowerCase()));
-          if (referrer !== void 0)
-            throw new Error(`${referrer} references ${table.name}, which the declaration no longer names.`);
-        }
-        for (const table of dependentsFirst(database, goneTables))
-          drop(database, table);
-        if (goneTables.length > 0)
-          for (const view of views)
-            try {
-              database.prepare(`SELECT * FROM ${quoteIdentifier(view)} WHERE 0`);
-            } catch (error) {
-              throw new Error(`The removal of ${goneTables.map(({ name: name10 }) => name10).join(", ")} breaks the view ${view}.`, { cause: error });
-            }
-        for (const table of triggers(database))
-          if (triggered.has(table))
-            write(database, table);
-        this.#record(database);
-      }, { mode: "immediate" });
-    } finally {
-      if (unchecked)
-        database.exec("PRAGMA foreign_keys = ON");
-    }
-  }
-  // The objects that the ledger says this name owns and that the declaration
-  // no longer names, each with what the database stores under its name. A
-  // trigger has a namespace of its own; tables, indexes and views share one,
-  // so a table that becomes a view under its name is stale, not removed.
-  #removed(database) {
-    if (stored(database, LEDGER) === void 0)
-      return [];
-    const named2 = (trigger) => new Set(this.#objects.filter(({ type }) => type === "trigger" === trigger).map(({ name: name10 }) => name10.toLowerCase()));
-    const triggerNames = named2(true);
-    const otherNames = named2(false);
-    return database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter(({ kind: owned2, name: name10 }) => !(owned2 === "trigger" ? triggerNames : otherNames).has(name10.toLowerCase())).map((row) => ({ ...row, found: present(database, row) }));
-  }
-  // Whether the ledger holds a row of this name for each declared object.
-  #claimed(database) {
-    return this.#owners(database)?.every((owner) => owner === this.#name) ?? false;
-  }
-  // The owner that the ledger holds for each declared object, in the order of
-  // the declaration, or undefined when the database has no ledger. The lookup
-  // in sqlite_schema predicts rather than tries: a read of a missing table
-  // fails only with SQLite's generic error 1.
-  #owners(database) {
-    if (stored(database, LEDGER) === void 0)
-      return void 0;
-    const row = database.prepare(`SELECT owner FROM ${LEDGER} WHERE kind = ? AND name = ?`);
-    return this.#objects.map((object3) => row.get(kind(object3), object3.name)?.owner);
-  }
-  // The ledger records the name that owns each declared object, as a kubectl
-  // ApplySet records its members (ADR 0002). It holds no checksum: drift
-  // compares the stored text with the dev database (ADR 0008). An object of a
-  // version before the ledger gets the row of the first declaration that
-  // names it.
-  #record(database) {
-    if (stored(database, LEDGER) === void 0)
-      database.exec(LEDGER_TABLE);
-    const declared = new Set(this.#objects.map((object3) => `${kind(object3)} ${object3.name.toLowerCase()}`));
-    const forget = database.prepare(`DELETE FROM ${LEDGER} WHERE owner = ? AND kind = ? AND name = ?`);
-    for (const { kind: owned2, name: name10 } of database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name))
-      if (!declared.has(`${String(owned2)} ${String(name10).toLowerCase()}`))
-        forget.run(this.#name, String(owned2), String(name10));
-    const row = database.prepare(`INSERT INTO ${LEDGER} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
-    for (const object3 of this.#objects)
-      row.run(object3.name, kind(object3), this.#name);
-  }
-  #keepNeedsForeignKeysOff(database) {
-    const foreignKeysOn = Number(database.prepare("PRAGMA foreign_keys").get()?.foreign_keys) === 1;
-    return foreignKeysOn && this.#stale(database).some(({ object: object3, found }) => object3.type === "table" && found.type === "table" && referenced(database, found.name));
-  }
-  // The indexes and triggers on the declared tables that the declaration does
-  // not name. An index that the CREATE TABLE makes for a PRIMARY KEY or a
-  // UNIQUE has no SQL in sqlite_schema, so it is never one of them.
-  #undeclared(database) {
-    const tables = new Set(this.#objects.filter(({ type }) => type === "table").map(({ name: name10 }) => name10.toLowerCase()));
-    const declared = new Set(this.#objects.map(({ name: name10 }) => name10.toLowerCase()));
-    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ name: name10, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name10).toLowerCase())).map(({ type, name: name10, sql }) => ({
-      type: String(type),
-      name: String(name10),
-      sql: String(sql)
-    }));
-  }
-  #create(database) {
-    for (const object3 of this.#objects)
-      if (stored(database, object3.name) === void 0)
-        database.exec(object3.sql);
-  }
-  #stale(database) {
-    return this.#objects.flatMap((object3) => {
-      const found = stored(database, object3.name);
-      return found !== void 0 && !same2(object3, found) ? [{ object: object3, found }] : [];
-    });
-  }
-  // Drops each stale index, trigger and view, rebuilds each stale table, and
-  // gives the names of the rebuilt tables. SQLite keeps PRAGMA
-  // legacy_alter_table after a rollback, so the old value comes back in any
-  // case.
-  #keep(database, stale) {
-    const tables = stale.filter(({ object: object3, found }) => object3.type === "table" && found.type === "table");
-    for (const entry of stale)
-      if (!tables.includes(entry))
-        drop(database, entry.found);
-    if (tables.length === 0)
-      return [];
-    const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
-    database.exec("PRAGMA legacy_alter_table = ON");
-    try {
-      for (const { object: object3, found } of tables)
-        this.#rebuild(database, object3, found);
-    } finally {
-      database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
-    }
-    const broken = database.prepare("PRAGMA foreign_key_check").get();
-    if (broken !== void 0)
-      throw new Error(`The kept rows break a foreign key: row ${String(broken.rowid)} of ${String(broken.table)} refers to a row of ${String(broken.parent)} that does not exist.`);
-    return tables.map(({ object: object3 }) => object3.name);
-  }
-  // Renames the stored table away, makes it from its declared text, and copies
-  // the columns that both have, by name. With legacy_alter_table on, the
-  // rename leaves the references of other tables, views and triggers to the
-  // name. A column only the declaration has gets its default, and a column
-  // only the stored table has is discarded. The indexes and triggers on the
-  // table go with the old table, and apply makes the declared ones again when
-  // it makes the missing objects.
-  #rebuild(database, object3, found) {
-    const old = `${found.name}_${randomUUID3().replaceAll("-", "")}`;
-    database.exec(`ALTER TABLE ${quoteIdentifier(found.name)} RENAME TO ${quoteIdentifier(old)}`);
-    const counter = sequence(database, old);
-    database.exec(object3.sql);
-    const columns2 = new Set(names(database, object3.name).map((name10) => name10.toLowerCase()));
-    const shared = names(database, old).filter((name10) => columns2.has(name10.toLowerCase())).map(quoteIdentifier);
-    const into = [...shared];
-    const from = [...shared];
-    const target = rowid(database, object3.name);
-    const source2 = rowid(database, old);
-    if (target !== void 0 && source2 !== void 0) {
-      into.unshift(target);
-      from.unshift(source2);
-    }
-    if (into.length > 0)
-      database.exec(`INSERT INTO ${quoteIdentifier(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier(old)}`);
-    if (counter !== void 0 && /\bAUTOINCREMENT\b/i.test(object3.sql)) {
-      database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object3.name);
-      database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object3.name, counter);
-    }
-    database.exec(`DROP TABLE ${quoteIdentifier(old)}`);
-  }
-};
-function empty(blank) {
-  const object3 = blank.prepare('SELECT "name" FROM sqlite_schema').get();
-  if (object3 !== void 0)
-    throw new Error(`The dev database must be empty. It holds ${String(object3.name)}.`);
-}
-function declare(blank, element) {
-  const last = Number(blank.prepare('SELECT coalesce(max(rowid), 0) AS "last" FROM sqlite_schema').get()?.last);
-  const statement = blank.prepare(element);
-  statement.run();
-  if (holds(blank, element.slice(statement.sourceSQL.length)))
-    throw new Error(`An element of a declaration holds one statement. This element holds more: ${element}`);
-  const made = blank.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE rowid > ? ORDER BY rowid').get(last);
-  if (made === void 0)
-    throw new Error(`An element of a declaration makes one object. This element makes none: ${element}`);
-  return {
-    type: String(made.type),
-    name: String(made.name),
-    sql: String(made.sql)
-  };
-}
-function holds(database, text3) {
-  try {
-    database.prepare(text3);
-    return true;
-  } catch (error) {
-    return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
-  }
-}
-function same2(object3, found) {
-  return tokens(object3.sql) === tokens(found.sql);
-}
-function tokens(sql) {
-  const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
-  let text3 = "";
-  let previous = "";
-  let gap = false;
-  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
-    if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
-      gap = true;
-      continue;
-    }
-    if (gap && text3 !== "" && !tight.has(previous) && !tight.has(token))
-      text3 += " ";
-    text3 += token;
-    previous = token;
-    gap = false;
-  }
-  return text3;
-}
-function virtual(object3) {
-  return /^CREATE VIRTUAL TABLE /i.test(object3.sql);
-}
-function kind(object3) {
-  if (virtual(object3))
-    return "virtual table";
-  switch (object3.type) {
-    case "table":
-    case "index":
-    case "view":
-    case "trigger":
-      return object3.type;
-    default:
-      throw new Error(`sqlite_schema lists ${object3.name} with the type ${object3.type}.`);
-  }
-}
-function rowid(database, table) {
-  const list = database.prepare('SELECT "wr" FROM pragma_table_list(?)').get(table);
-  if (Number(list?.wr) === 1)
-    return void 0;
-  const columns2 = new Set(names(database, table).map((name10) => name10.toLowerCase()));
-  return ["rowid", "_rowid_", "oid"].find((name10) => !columns2.has(name10));
-}
-function sequence(database, table) {
-  if (stored(database, "sqlite_sequence") === void 0)
-    return void 0;
-  const row = database.prepare('SELECT "seq" FROM sqlite_sequence WHERE "name" = ?').get(table);
-  return row === void 0 ? void 0 : Number(row.seq);
-}
-function stored(database, name10) {
-  const row = database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name10);
-  return row === void 0 ? void 0 : { type: String(row.type), name: String(row.name), sql: String(row.sql) };
-}
-function drop(database, object3) {
-  database.exec(`DROP ${object3.type.toUpperCase()} ${quoteIdentifier(object3.name)}`);
-}
-function names(database, table) {
-  return database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name: name10 }) => String(name10));
-}
-function compiled(database) {
-  return new Set(database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name: name10 }) => String(name10)).filter((name10) => {
-    try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier(name10)} WHERE 0`);
-      return true;
-    } catch {
-      return false;
-    }
-  }));
-}
-function write(database, table) {
-  const columns2 = names(database, table).map(quoteIdentifier);
-  const name10 = quoteIdentifier(table);
-  database.prepare(`DELETE FROM ${name10} WHERE 0`);
-  database.prepare(`INSERT INTO ${name10} (${columns2.join(", ")}) SELECT ${columns2.join(", ")} FROM ${name10} WHERE 0`);
-  database.prepare(`UPDATE ${name10} SET ${columns2.map((column2) => `${column2} = ${column2}`).join(", ")} WHERE 0`);
-}
-function triggers(database) {
-  return new Set(database.prepare(`SELECT DISTINCT "tbl_name" FROM sqlite_schema WHERE "type" = 'trigger'`).all().map(({ tbl_name }) => String(tbl_name)));
-}
-function writable(database) {
-  return new Set([...triggers(database)].filter((table) => {
-    try {
-      write(database, table);
-      return true;
-    } catch {
-      return false;
-    }
-  }));
-}
-function verify(database, tables, views) {
-  for (const table of tables)
-    write(database, table);
-  for (const view of views)
-    try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier(view)} WHERE 0`);
-    } catch (error) {
-      throw new Error(`The rebuild breaks the view ${view}.`, {
-        cause: error
-      });
-    }
-}
-function referenced(database, table) {
-  return database.prepare(`SELECT 1 FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).get(table) !== void 0;
-}
-function present(database, row) {
-  const found = database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE lower("name") = lower(?) AND ("type" = 'trigger') = ? AND "sql" IS NOT NULL`).get(row.name, row.kind === "trigger" ? 1 : 0);
-  return found === void 0 ? void 0 : {
-    object: {
-      type: String(found.type),
-      name: String(found.name),
-      sql: String(found.sql)
-    },
-    table: String(found.tbl_name)
-  };
-}
-function dependentsFirst(database, tables) {
-  const left = [...tables];
-  const ordered = [];
-  while (left.length > 0) {
-    const index = left.findIndex((table) => !left.some((other) => other !== table && database.prepare('SELECT 1 FROM pragma_foreign_key_list(?) WHERE lower("table") = lower(?)').get(other.name, table.name) !== void 0));
-    ordered.push(...left.splice(index === -1 ? 0 : index, 1));
-  }
-  return ordered;
-}
-function order(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 // node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
-import { open as open11 } from "@zukhruf/sqlite-open";
+import { hash as hash9 } from "node:crypto";
+import { open as open20 } from "@zukhruf/sqlite-open";
 
-// node_modules/@eltjs/elt-sqlite/dist/open-destination.js
-import { chmodSync } from "node:fs";
-import { PersistentWriteAheadLog, open as open9 } from "@zukhruf/sqlite-open";
+// node_modules/@eltjs/elt-sqlite/dist/busy-timeout.js
 var busyTimeout = 3e4;
-function openDestination(path) {
-  using opened = new DisposableStack();
-  const database = opened.use(open9(path, {
-    journal: new PersistentWriteAheadLog(),
-    timeout: busyTimeout
-  }));
-  for (const file of [path, `${path}-wal`, `${path}-shm`])
-    try {
-      chmodSync(file, 384);
-    } catch (error) {
-      if (!(Error.isError(error) && "code" in error && error.code === "ENOENT"))
-        throw error;
-    }
-  opened.move();
-  return database;
-}
 
-// node_modules/@zukhruf/checkpoint/dist/sqlite/sqlite-checkpoint-store.js
-var PAGE = 1e3;
-var SqliteCheckpointStore = class _SqliteCheckpointStore {
-  /**
-   * The two tables of the store. The host applies it before the first store
-   * opens (ADR 0014).
-   */
-  static declaration = new SqliteDeclaration([
-    `CREATE TABLE zukhruf_checkpoints (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, epoch INTEGER NOT NULL, checkpoint_id INTEGER, version INTEGER, position TEXT, PRIMARY KEY (consumer_group, stream, partition)) STRICT`,
-    `CREATE TABLE zukhruf_checkpoint_states (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, state TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (consumer_group, stream, partition, state, key)) STRICT, WITHOUT ROWID`
-  ], { name: "@zukhruf/checkpoint/sqlite" });
-  #database;
-  /** Throws SchemaDriftError when a table is missing or stale, and runs no DDL. */
-  constructor(options2) {
-    _SqliteCheckpointStore.declaration.check(options2.database);
-    this.#database = options2.database;
-  }
-  async claim(key, options2) {
-    options2?.signal?.throwIfAborted();
-    const row = this.#database.prepare(`INSERT INTO zukhruf_checkpoints (consumer_group, stream, partition, epoch) VALUES (?, ?, ?, 1)
-         ON CONFLICT DO UPDATE SET epoch = epoch + 1 RETURNING epoch`).get(key.consumerGroup, key.stream, key.partition);
-    return new FencingToken(integer(key, row, "epoch"));
-  }
-  async read(key, options2) {
-    options2?.signal?.throwIfAborted();
-    const row = this.#database.prepare(`SELECT checkpoint_id, version, position FROM zukhruf_checkpoints
-         WHERE consumer_group = ? AND stream = ? AND partition = ? AND checkpoint_id IS NOT NULL`).get(key.consumerGroup, key.stream, key.partition);
-    if (row === void 0)
-      return void 0;
-    return {
-      checkpointId: Number(integer(key, row, "checkpoint_id")),
-      version: Number(integer(key, row, "version")),
-      json: json(key, row, "position")
-    };
-  }
-  async get(key, state, keys, options2) {
-    options2?.signal?.throwIfAborted();
-    const select = this.#database.prepare(`SELECT version, value FROM zukhruf_checkpoint_states
-       WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
-    const found = /* @__PURE__ */ new Map();
-    for (const name10 of keys) {
-      const row = select.get(key.consumerGroup, key.stream, key.partition, state, stored2(name10));
-      if (row !== void 0)
-        found.set(name10, value(key, row));
-    }
-    return found;
-  }
-  async *scan(key, state, options2) {
-    options2?.signal?.throwIfAborted();
-    const where2 = [key.consumerGroup, key.stream, key.partition, state];
-    const select = (after) => this.#database.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
-         WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? ${after}
-         ORDER BY key LIMIT ${PAGE}`);
-    const next = select("AND key > ?");
-    let rows = select("").all(...where2);
-    for (; ; ) {
-      let last = "";
-      for (const row of rows) {
-        yield [named(key, row), value(key, row)];
-        last = text(key, row, "key");
-      }
-      if (rows.length < PAGE)
-        return;
-      rows = next.all(...where2, last);
-    }
-  }
-  async commit(key, epoch, checkpoint, changes, options2) {
-    options2?.signal?.throwIfAborted();
-    const database = this.#database;
-    const where2 = [key.consumerGroup, key.stream, key.partition];
-    transaction(database, () => {
-      const row = database.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(...where2);
-      if (row === void 0 || integer(key, row, "epoch") !== epoch.value)
-        throw new CheckpointFencedError(key, epoch);
-      const written = options2?.write?.(database);
-      if (written instanceof Promise)
-        throw new TypeError("A write of the SQLite store runs in its transaction, so it cannot return a promise");
-      const clear = database.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
-      for (const state of changes.cleared)
-        clear.run(...where2, state);
-      const remove = database.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
-      for (const [state, keys] of changes.deleted)
-        for (const removed of keys)
-          remove.run(...where2, state, stored2(removed));
-      const put = database.prepare(`INSERT INTO zukhruf_checkpoint_states (consumer_group, stream, partition, state, key, version, value) VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT DO UPDATE SET version = excluded.version, value = excluded.value`);
-      for (const [state, values] of changes.set)
-        for (const [name10, entry] of values)
-          put.run(...where2, state, stored2(name10), entry.version, JSON.stringify(entry.json));
-      database.prepare(`UPDATE zukhruf_checkpoints SET checkpoint_id = ?, version = ?, position = ?
-             WHERE consumer_group = ? AND stream = ? AND partition = ?`).run(checkpoint.checkpointId, checkpoint.version, JSON.stringify(checkpoint.json), ...where2);
-    }, { mode: "immediate" });
-  }
-  async *list(consumerGroup, options2) {
-    options2?.signal?.throwIfAborted();
-    const stream = options2?.stream ?? null;
-    const where2 = [consumerGroup, stream, stream];
-    const select = (after) => this.#database.prepare(`SELECT stream, partition, checkpoint_id, epoch FROM zukhruf_checkpoints
-         WHERE consumer_group = ? AND (? IS NULL OR stream = ?) AND checkpoint_id IS NOT NULL ${after}
-         ORDER BY stream, partition LIMIT ${PAGE}`);
-    const next = select("AND (stream, partition) > (?, ?)");
-    let rows = select("").all(...where2);
-    for (; ; ) {
-      let last = { consumerGroup, stream: "", partition: "" };
-      for (const row of rows) {
-        last = {
-          consumerGroup,
-          stream: String(row["stream"]),
-          partition: String(row["partition"])
-        };
-        yield {
-          stream: last.stream,
-          partition: last.partition,
-          checkpointId: Number(integer(last, row, "checkpoint_id")),
-          epoch: new FencingToken(integer(last, row, "epoch"))
-        };
-      }
-      if (rows.length < PAGE)
-        return;
-      rows = next.all(...where2, last.stream, last.partition);
-    }
-  }
-  async reset(consumerGroup, target, options2) {
-    options2?.signal?.throwIfAborted();
-    const database = this.#database;
-    const partition = target.partition ?? null;
-    transaction(database, () => {
-      database.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-      database.prepare(`DELETE FROM zukhruf_checkpoint_states
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-    }, { mode: "immediate" });
-  }
-};
-function integer(key, row, column2) {
-  const cell = row?.[column2];
-  if (typeof cell === "number" && Number.isInteger(cell))
-    return BigInt(cell);
-  if (typeof cell === "bigint")
-    return cell;
-  throw new CorruptCheckpointError(key, `${column2} is not an integer`);
-}
-function text(key, row, column2) {
-  const cell = row[column2];
-  if (typeof cell === "string")
-    return cell;
-  throw new CorruptCheckpointError(key, `${column2} is not text`);
-}
-function json(key, row, column2) {
-  const source2 = text(key, row, column2);
-  try {
-    return toJson(JSON.parse(source2));
-  } catch (error) {
-    if (error instanceof SyntaxError)
-      throw new CorruptCheckpointError(key, `${column2} is not JSON`);
-    throw error;
-  }
-}
-function value(key, row) {
-  return {
-    version: Number(integer(key, row, "version")),
-    json: json(key, row, "value")
-  };
-}
-function toJson(parsed) {
-  if (parsed === null || typeof parsed === "boolean" || typeof parsed === "number" || typeof parsed === "string")
-    return parsed;
-  if (Array.isArray(parsed))
-    return parsed.map(toJson);
-  if (typeof parsed === "object")
-    return Object.fromEntries(Object.entries(parsed).map(([name10, item]) => [name10, toJson(item)]));
-  throw new TypeError(`JSON.parse gave ${typeof parsed}`);
-}
-function stored2(name10) {
-  return JSON.stringify(name10);
-}
-function named(key, row) {
-  const name10 = json(key, row, "key");
-  if (typeof name10 === "string")
-    return name10;
-  throw new CorruptCheckpointError(key, "key is not a JSON string");
-}
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-change-log.js
+import { open as open13 } from "@zukhruf/sqlite-open";
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-loads.js
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { open as open12 } from "@zukhruf/sqlite-open";
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
+import { createHash as createHash2, hash as hash6 } from "node:crypto";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-identifiers.js
 var internalColumns = [
@@ -34598,11 +36303,10 @@ var SQLiteIdentifiers = class extends Identifiers {
 };
 var identifiers = Object.freeze(new SQLiteIdentifiers());
 var rawTable = (name10) => identifiers.relation(`raw_${name10}`);
-var quote = (name10) => `"${name10.replaceAll('"', '""')}"`;
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-warehouse.js
 function viewDefinition(view) {
-  return `CREATE VIEW ${quote(view.name)} AS ${view.query}`;
+  return `CREATE VIEW ${quoteIdentifier3(view.name)} AS ${view.query}`;
 }
 var epochs = '"_elt_epoch"';
 var loads = '"_elt_loads"';
@@ -34676,7 +36380,7 @@ var syncHistory = new SqliteDeclaration([
     "id" INTEGER PRIMARY KEY,
     "connector" TEXT NOT NULL CHECK (trim("connector") <> ''), "source" TEXT NOT NULL,
     "started_at" TEXT NOT NULL, "completed_at" TEXT, ${status}, "error" TEXT,
-    "failure_type" TEXT CHECK ("failure_type" IN ('config', 'system')),
+    "failure_type" TEXT CHECK ("failure_type" IN ('config', 'system', 'transient')),
     CHECK (("status" = 'running') = ("completed_at" IS NULL)),
     CHECK (("status" IN ('partial', 'failed')) = ("failure_type" IS NOT NULL))
   ) STRICT`,
@@ -34728,84 +36432,27 @@ var warehouse = new SqliteDeclaration([
   `CREATE TABLE ${writersTable} ("target" TEXT PRIMARY KEY, "writer" TEXT NOT NULL) STRICT`,
   `CREATE TABLE ${reloadsTable} ("target" TEXT PRIMARY KEY, "partitions" TEXT NOT NULL) STRICT`,
   `CREATE TABLE ${filesTable} ("scope" TEXT NOT NULL, "name" TEXT NOT NULL, "n" INTEGER NOT NULL, "bytes" BLOB NOT NULL, PRIMARY KEY ("scope", "name", "n")) STRICT`,
-  `CREATE TABLE ${quote(histories)} ("target" TEXT PRIMARY KEY, "history" TEXT NOT NULL) STRICT`,
+  `CREATE TABLE ${quoteIdentifier3(histories)} ("target" TEXT PRIMARY KEY, "history" TEXT NOT NULL) STRICT`,
   ...catalog.statements,
-  ...syncHistory.statements,
-  ...SqliteCheckpointStore.declaration.statements
+  ...syncHistory.statements
 ], { name: "@eltjs/elt-sqlite/warehouse" });
 
-// node_modules/@eltjs/elt-sqlite/dist/sqlite-derived-status.js
-var SQLiteDerivedStatus = class extends DerivedStatus {
-  #database;
-  #dataset;
-  #kind;
-  constructor(database, dataset, kind2, clock) {
-    super(clock);
-    warehouse.check(database);
-    this.#database = database;
-    this.#dataset = dataset;
-    this.#kind = kind2;
-  }
-  // Inside the transaction of a commit that settled count inputs.
-  settled(count) {
-    this.#database.prepare(`UPDATE ${derivedStatus} SET "pending" = max("pending" - ?, 0) WHERE "dataset" = ?`).run(count, this.#dataset);
-  }
-  async write(values) {
-    transaction(this.#database, () => {
-      const columns2 = ["dataset", "kind", ...Object.keys(values)];
-      const names3 = columns2.map((column2) => `"${column2}"`);
-      const placeholders = columns2.map(() => "?");
-      const assignments = names3.slice(1).map((name10) => `${name10} = excluded.${name10}`);
-      this.#database.prepare(`INSERT INTO ${derivedStatus} (${names3.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT ("dataset") DO UPDATE SET ${assignments.join(", ")}`).run(this.#dataset, this.#kind, ...Object.values(values));
-    }, { mode: "immediate" });
-  }
-};
-
-// node_modules/@eltjs/elt-sqlite/dist/sqlite-destination.js
-import { resolve as resolve3 } from "node:path";
-
-// node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
-import { hash as hash6 } from "node:crypto";
-
-// node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
-function describe2(database, relation, description, columns2) {
-  database.exec(`DELETE FROM ${descriptions} WHERE "relation" NOT IN (SELECT "name" FROM sqlite_schema)`);
-  database.prepare(`DELETE FROM ${descriptions} WHERE "relation" = ?`).run(relation);
-  const declared = new Map(database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(relation).map(({ name: name10, type }) => [
-    identifiers.key(String(name10)),
-    String(type).toLowerCase() || null
-  ]));
-  const insert = database.prepare(`INSERT INTO ${descriptions} ("relation", "column", "data_type", "description") VALUES (?, ?, ?, ?)`);
-  insert.run(relation, "", null, description);
-  for (const [column2, { description: description2, dataType }] of Object.entries(columns2))
-    if (description2 !== null)
-      insert.run(relation, column2, dataType ?? declared.get(identifiers.key(column2)) ?? null, description2);
-}
-function describeViews(database, views) {
-  for (const view of views)
-    describe2(database, view.name, view.description, Object.fromEntries(Object.entries(view.columns).map(([column2, description]) => [
-      column2,
-      { description }
-    ])));
-}
-
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-history.js
-import { createHash as createHash2, hash as hash5 } from "node:crypto";
 var SQLiteHistory = class {
   name;
   #table;
   constructor(table) {
     this.#table = table;
-    this.name = `_elt_history_${hash5("sha256", table.location)}`;
+    this.name = `_elt_history_${hash6("sha256", table.location)}`;
   }
   // Made with the target, with written, the quoted columns that each row of
   // the target holds, and recorded as its history. SQLite cannot add a
   // column named rowid, _rowid_ or oid to a table, so the history has the
   // target's columns from the start.
   create(database, written) {
-    database.exec(`CREATE TABLE IF NOT EXISTS ${quote(this.name)} ("replaced_in" INTEGER NOT NULL, ${written.join(", ")})`);
-    database.exec(`CREATE INDEX IF NOT EXISTS ${quote(`${this.name}_replaced_in`)} ON ${quote(this.name)} ("replaced_in")`);
-    database.prepare(`INSERT INTO ${quote(histories)} ("target", "history") VALUES (?, ?) ON CONFLICT ("target") DO UPDATE SET "history" = excluded."history"`).run(this.#table.location, this.name);
+    database.exec(`CREATE TABLE IF NOT EXISTS ${quoteIdentifier3(this.name)} ("replaced_in" INTEGER NOT NULL, ${written.join(", ")})`);
+    database.exec(`CREATE INDEX IF NOT EXISTS ${quoteIdentifier3(`${this.name}_replaced_in`)} ON ${quoteIdentifier3(this.name)} ("replaced_in")`);
+    database.prepare(`INSERT INTO ${quoteIdentifier3(histories)} ("target", "history") VALUES (?, ?) ON CONFLICT ("target") DO UPDATE SET "history" = excluded."history"`).run(this.#table.location, this.name);
   }
   // Copies the rows of the target that rows selects into the history, as
   // replaced in commit replacedIn. rows is the FROM clause of a SELECT in
@@ -34815,28 +36462,28 @@ var SQLiteHistory = class {
     const kept = new Set(names2(database, this.name).map((name10) => identifiers.key(name10)));
     for (const column2 of columns2)
       if (!kept.has(identifiers.key(column2)))
-        database.exec(`ALTER TABLE ${quote(this.name)} ADD COLUMN ${quote(column2)}`);
-    database.prepare(`INSERT INTO ${quote(this.name)} (${columns2.map(quote).join(", ")}, "replaced_in") SELECT ${columns2.map((column2) => `"_elt_old".${quote(column2)}`).join(", ")}, ? ${rows}`).run(replacedIn, ...params);
+        database.exec(`ALTER TABLE ${quoteIdentifier3(this.name)} ADD COLUMN ${quoteIdentifier3(column2)}`);
+    database.prepare(`INSERT INTO ${quoteIdentifier3(this.name)} (${columns2.map(quoteIdentifier3).join(", ")}, "replaced_in") SELECT ${columns2.map((column2) => `"_elt_old".${quoteIdentifier3(column2)}`).join(", ")}, ? ${rows}`).run(replacedIn, ...params);
   }
 };
 function expireHistory(database, through) {
   const exists = (name10) => database.prepare(`SELECT 1 FROM sqlite_schema WHERE "type" = 'table' AND lower("name") = lower(?)`).get(name10) !== void 0;
-  const kept = database.prepare(`SELECT "history" FROM ${quote(histories)}`).all().map((row) => String(row.history));
+  const kept = database.prepare(`SELECT "history" FROM ${quoteIdentifier3(histories)}`).all().map((row) => String(row.history));
   for (const history of kept) {
     if (!exists(history))
       continue;
-    database.prepare(`DELETE FROM ${quote(history)} WHERE "replaced_in" <= ?`).run(through);
+    database.prepare(`DELETE FROM ${quoteIdentifier3(history)} WHERE "replaced_in" <= ?`).run(through);
   }
 }
 function names2(database, table) {
-  return database.prepare(`PRAGMA main.table_info(${quote(table)})`).all().map(({ name: name10 }) => String(name10));
+  return database.prepare(`PRAGMA main.table_info(${quoteIdentifier3(table)})`).all().map(({ name: name10 }) => String(name10));
 }
 function rowHash(columns2, values) {
-  const digest = createHash2("sha256");
+  const digest2 = createHash2("sha256");
   const add = (tag, data) => {
     const bytes = typeof data === "string" ? Buffer.from(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    digest.update(`${tag}${bytes.byteLength}:`);
-    digest.update(bytes);
+    digest2.update(`${tag}${bytes.byteLength}:`);
+    digest2.update(bytes);
   };
   columns2.forEach((column2, index) => {
     const value3 = values[index];
@@ -34852,11 +36499,10 @@ function rowHash(columns2, values) {
     else
       add("b", value3);
   });
-  return digest.digest("hex");
+  return digest2.digest("hex");
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-loads.js
-import { randomUUID as randomUUID4 } from "node:crypto";
 var SQLiteLoad = class _SQLiteLoad {
   database;
   // When the load began, which each row it writes keeps in loaded_at.
@@ -34864,9 +36510,9 @@ var SQLiteLoad = class _SQLiteLoad {
   #id;
   #owner;
   #retaining;
-  constructor(database, id2, loadedAt, owner, retaining) {
+  constructor(database, id, loadedAt, owner, retaining) {
     this.database = database;
-    this.#id = id2;
+    this.#id = id;
     this.loadedAt = loadedAt;
     this.#owner = owner;
     this.#retaining = retaining;
@@ -34876,17 +36522,17 @@ var SQLiteLoad = class _SQLiteLoad {
   // it: the new load closes it, as the sync history of a sole writer fails
   // such a pass.
   static open(path, owner, retaining) {
-    const database = openDestination(path);
+    const database = open12(path, { timeout: busyTimeout });
     const loadedAt = now(retaining.clock);
     try {
       warehouse.check(database);
-      const id2 = transaction(database, () => {
-        const id3 = begin(database, owner, loadedAt);
+      const id = transaction(database, () => {
+        const id2 = begin(database, owner, loadedAt);
         const [column2, name10] = owned(owner);
-        database.prepare(`UPDATE ${loads} SET "closed_at" = ? WHERE ${column2} = ? AND "closed_at" IS NULL AND "id" <> ?`).run(loadedAt, name10, id3);
-        return id3;
+        database.prepare(`UPDATE ${loads} SET "closed_at" = ? WHERE ${column2} = ? AND "closed_at" IS NULL AND "id" <> ?`).run(loadedAt, name10, id2);
+        return id2;
       }, { mode: "immediate" });
-      return new _SQLiteLoad(database, id2, loadedAt, owner, retaining);
+      return new _SQLiteLoad(database, id, loadedAt, owner, retaining);
     } catch (error) {
       database.close();
       throw error;
@@ -34899,9 +36545,9 @@ var SQLiteLoad = class _SQLiteLoad {
   // from being a position until that pass ends.
   static once(database, connection, retaining) {
     const at = now(retaining.clock);
-    const id2 = begin(database, { connector: connection }, at);
-    const committed = Number(database.prepare(`INSERT INTO ${commits} ("load", "committed_at") VALUES (?, ?) RETURNING "number"`).get(id2, at)?.number);
-    database.prepare(`UPDATE ${loads} SET "closed_at" = ? WHERE "id" = ?`).run(at, id2);
+    const id = begin(database, { connector: connection }, at);
+    const committed = Number(database.prepare(`INSERT INTO ${commits} ("load", "committed_at") VALUES (?, ?) RETURNING "number"`).get(id, at)?.number);
+    database.prepare(`UPDATE ${loads} SET "closed_at" = ? WHERE "id" = ?`).run(at, id);
     retain(database, retaining);
     return committed;
   }
@@ -34953,10 +36599,10 @@ function owned(owner) {
   return "connector" in owner ? ['"connector"', owner.connector] : ['"dataset"', owner.dataset];
 }
 var sqliteFile = { engine: "SQLite", noun: "file" };
-function readNumbering(database, schema = "main") {
-  if (schema === "main" && numberingTables.drift(database).drift !== "fits")
+function readNumbering(database, schema2 = "main") {
+  if (schema2 === "main" && numberingTables.drift(database).drift !== "fits")
     return null;
-  const file = quote(schema);
+  const file = quoteIdentifier3(schema2);
   let row;
   try {
     row = database.prepare(`SELECT "epoch", "min_valid", "expired_by" FROM ${file}.${epochs}`).get();
@@ -34985,6 +36631,154 @@ function now(clock) {
   return new Date(clock.Date.now()).toISOString();
 }
 
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-change-log.js
+var SQLiteChangeLog = class {
+  dataset;
+  declaration;
+  store;
+  // The file of the dataset.
+  #database;
+  #tables;
+  // Each table, history and view of the dataset.
+  #outputs;
+  // The table of the dataset's output rows.
+  #output;
+  constructor({ dataset, declaration: declaration2, store, database, tables, outputs, output }) {
+    this.dataset = dataset;
+    this.declaration = declaration2;
+    this.store = store;
+    this.#database = database;
+    this.#tables = tables;
+    this.#outputs = outputs;
+    this.#output = output;
+  }
+  async inputs() {
+    const logs = [];
+    for (const { file, raw, history } of this.#tables) {
+      const read = numbered(file, [raw, history]);
+      if (read === null)
+        return null;
+      const { numbering: numbering2, tables } = read;
+      logs.push({
+        identity: JSON.stringify([file, tables[raw], tables[history]]),
+        epoch: numbering2.epoch,
+        minValid: numbering2.minValid,
+        file,
+        raw,
+        history,
+        mark: async () => {
+          const settled2 = numbered(file, []);
+          return settled2 === null ? null : settled2.numbering.settled;
+        }
+      });
+    }
+    return logs;
+  }
+  async outputs() {
+    const found = identities(this.#database, this.#outputs);
+    return found === null ? null : Object.fromEntries(Object.entries(found).map(([name10, id]) => [name10, String(id)]));
+  }
+  async changedSince(marked) {
+    return marked.some(({ input: { file, raw, history }, mark }) => {
+      using database = open13(file, { readOnly: true, timeout: busyTimeout });
+      return database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(raw)} WHERE "committed_in" > ?) OR EXISTS (SELECT 1 FROM ${quoteIdentifier3(history)} WHERE "replaced_in" > ?) AS "changed"`).get(mark, mark)?.changed !== 0;
+    });
+  }
+  async failed() {
+    return this.#database.prepare(`SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier3(this.#output)} WHERE "status" = 'failed') AS "failed"`).get()?.failed !== 0;
+  }
+};
+function numbered(file, names3) {
+  using database = open13(file, { readOnly: true, timeout: busyTimeout });
+  return transaction(database, () => {
+    const numbering2 = readNumbering(database);
+    const tables = identities(database, names3);
+    return numbering2 === null || tables === null ? null : { numbering: numbering2, tables };
+  }, { mode: "deferred" });
+}
+function identities(database, names3) {
+  const rowid3 = database.prepare(`SELECT rowid AS "id" FROM sqlite_schema WHERE "type" IN ('table', 'view') AND lower("name") = lower(?)`);
+  const found = {};
+  for (const name10 of names3) {
+    const id = rowid3.get(name10)?.id;
+    if (typeof id !== "number")
+      return null;
+    found[name10] = id;
+  }
+  return found;
+}
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-derived-status.js
+var SQLiteDerivedStatus = class extends DerivedStatus {
+  #database;
+  #dataset;
+  #kind;
+  constructor(database, dataset, kind2, clock) {
+    super(clock);
+    warehouse.check(database);
+    this.#database = database;
+    this.#dataset = dataset;
+    this.#kind = kind2;
+  }
+  // Inside the transaction of a commit that settled count inputs.
+  settled(count) {
+    this.#database.prepare(`UPDATE ${derivedStatus} SET "pending" = max("pending" - ?, 0) WHERE "dataset" = ?`).run(count, this.#dataset);
+  }
+  async write(values) {
+    transaction(this.#database, () => {
+      const columns2 = ["dataset", "kind", ...Object.keys(values)];
+      const names3 = columns2.map((column2) => `"${column2}"`);
+      const placeholders = columns2.map(() => "?");
+      const assignments = names3.slice(1).map((name10) => `${name10} = excluded.${name10}`);
+      this.#database.prepare(`INSERT INTO ${derivedStatus} (${names3.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT ("dataset") DO UPDATE SET ${assignments.join(", ")}`).run(this.#dataset, this.#kind, ...Object.values(values));
+    }, { mode: "immediate" });
+  }
+};
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-destination.js
+import { resolve as resolve3 } from "node:path";
+import { open as open17 } from "@zukhruf/sqlite-open";
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
+import { hash as hash7, randomUUID as randomUUID5 } from "node:crypto";
+import { open as open14 } from "@zukhruf/sqlite-open";
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
+function describe2(database, relation, description, columns2) {
+  const orphaned = database.prepare(`SELECT 1 FROM ${descriptions} WHERE "relation" NOT IN (SELECT "name" FROM sqlite_schema) LIMIT 1`).get();
+  if (orphaned !== void 0)
+    database.exec(`DELETE FROM ${descriptions} WHERE "relation" NOT IN (SELECT "name" FROM sqlite_schema)`);
+  const declared = new Map(database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(relation).map(({ name: name10, type }) => [
+    identifiers.key(String(name10)),
+    String(type).toLowerCase() || null
+  ]));
+  const rows = [["", null, description]];
+  for (const [column2, { description: description2, dataType }] of Object.entries(columns2))
+    if (description2 !== null)
+      rows.push([
+        column2,
+        dataType ?? declared.get(identifiers.key(column2)) ?? null,
+        description2
+      ]);
+  const stored2 = new Map(database.prepare(`SELECT "relation", "column", "data_type", "description" FROM ${descriptions} WHERE "relation" = ?`).all(relation).map((row) => [String(row.column), row]));
+  if (stored2.size === rows.length && rows.every(([column2, dataType, description2]) => {
+    const row = stored2.get(column2);
+    return row?.relation === relation && row.data_type === dataType && row.description === description2;
+  }))
+    return;
+  database.prepare(`DELETE FROM ${descriptions} WHERE "relation" = ?`).run(relation);
+  const insert = database.prepare(`INSERT INTO ${descriptions} ("relation", "column", "data_type", "description") VALUES (?, ?, ?, ?)`);
+  for (const [column2, dataType, description2] of rows)
+    insert.run(relation, column2, dataType, description2);
+}
+function describeViews(database, views) {
+  for (const view of views)
+    describe2(database, view.name, view.description, Object.fromEntries(Object.entries(view.columns).map(([column2, description]) => [
+      column2,
+      { description }
+    ])));
+}
+
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-reader-view.js
 var SQLiteReaderView = class {
   #name;
@@ -34994,7 +36788,7 @@ var SQLiteReaderView = class {
   constructor(table, shown) {
     this.#name = table.name;
     this.#raw = table.quotedRaw;
-    this.#definition = `CREATE VIEW ${quote(table.name)} AS SELECT ${shown.join(", ")} FROM ${this.#raw}`;
+    this.#definition = `CREATE VIEW ${quoteIdentifier3(table.name)} AS SELECT ${shown.join(", ")} FROM ${this.#raw}`;
     Object.freeze(this);
   }
   // Refuses, before anything is read, a relation of the view's name that a
@@ -35006,9 +36800,9 @@ var SQLiteReaderView = class {
     if (existing === void 0)
       return;
     const sql = identifiers.key(String(existing.sql));
-    const ours = stale ? sql.startsWith(identifiers.key(`CREATE VIEW ${quote(this.#name)} AS SELECT `)) && sql.endsWith(identifiers.key(` FROM ${this.#raw}`)) : sql === identifiers.key(this.#definition);
+    const ours = stale ? sql.startsWith(identifiers.key(`CREATE VIEW ${quoteIdentifier3(this.#name)} AS SELECT `)) && sql.endsWith(identifiers.key(` FROM ${this.#raw}`)) : sql === identifiers.key(this.#definition);
     if (existing.type !== "view" || !ours)
-      throw new TypeError(`${quote(this.#name)} is not a view of exactly ${this.#raw}; drop it or delete the database`);
+      throw new TypeError(`${quoteIdentifier3(this.#name)} is not a view of exactly ${this.#raw}; drop it or delete the database`);
   }
   // Made only when absent: its definition changes only with the columns of
   // the raw table, and each commit that changes them drops it first, so a
@@ -35019,7 +36813,7 @@ var SQLiteReaderView = class {
       database.exec(this.#definition);
   }
   drop(database) {
-    database.exec(`DROP VIEW IF EXISTS ${quote(this.#name)}`);
+    database.exec(`DROP VIEW IF EXISTS ${quoteIdentifier3(this.#name)}`);
   }
   describe(database, description, columns2) {
     describe2(database, this.#name, description, columns2);
@@ -35064,7 +36858,7 @@ var SQLiteWriter = class extends Writer {
   dropDedupIndexes(database, kept) {
     for (const { name: name10 } of database.prepare(String.raw`SELECT "name" FROM sqlite_schema WHERE "type" = 'index' AND "tbl_name" = ? AND "name" LIKE '\_elt\_dedup\_%' ESCAPE '\'`).all(this.table.raw))
       if (name10 !== kept)
-        database.exec(`DROP INDEX ${quote(String(name10))}`);
+        database.exec(`DROP INDEX ${quoteIdentifier3(String(name10))}`);
   }
   // Refuses, before anything is read, stored rows the load cannot keep.
   inspect(_database) {
@@ -35092,8 +36886,8 @@ var SQLiteWriter = class extends Writer {
   // the k-th copy of some values on one side matches the k-th copy of the
   // same values on the other, so no key is needed.
   #unmatched(left, right) {
-    const numbered = ({ table, id: id2, rows }) => `SELECT ${id2} AS "row", ${version} AS "hash", row_number() OVER (PARTITION BY ${version} ORDER BY ${id2}) AS "copy" FROM ${table}${rows === void 0 ? "" : ` WHERE ${rows}`}`;
-    return `SELECT "mine"."row" FROM (${numbered(left)}) AS "mine" LEFT JOIN (${numbered(right)}) AS "theirs" ON "theirs"."hash" = "mine"."hash" AND "theirs"."copy" = "mine"."copy" WHERE "theirs"."row" IS NULL`;
+    const numbered2 = ({ table, id, rows }) => `SELECT ${id} AS "row", ${version} AS "hash", row_number() OVER (PARTITION BY ${version} ORDER BY ${id}) AS "copy" FROM ${table}${rows === void 0 ? "" : ` WHERE ${rows}`}`;
+    return `SELECT "mine"."row" FROM (${numbered2(left)}) AS "mine" LEFT JOIN (${numbered2(right)}) AS "theirs" ON "theirs"."hash" = "mine"."hash" AND "theirs"."copy" = "mine"."copy" WHERE "theirs"."row" IS NULL`;
   }
   get #target() {
     return { table: this.table.quotedRaw, id: rowid2 };
@@ -35104,10 +36898,10 @@ var SQLiteWriter = class extends Writer {
   // commit and its loaded_at. What remains matches rows of next, so it fits
   // the index of the mode, which the rows that enter then fit too.
   #removeUnmatched(database, next, committedIn, target = this.#target) {
-    const { table, id: id2 } = target;
+    const { table, id } = target;
     const leaving = this.#unmatched(target, next);
-    this.history.keep(database, committedIn, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${id2} IN (${leaving})`);
-    database.exec(`DELETE FROM ${table} WHERE ${id2} IN (${leaving})`);
+    this.history.keep(database, committedIn, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${id} IN (${leaving})`);
+    database.exec(`DELETE FROM ${table} WHERE ${id} IN (${leaving})`);
     this.initialize(database, false);
   }
   // Replaces the rows of the target with the records that the stage keeps,
@@ -35123,7 +36917,7 @@ var SQLiteWriter = class extends Writer {
     this.history.keep(database, replacedIn, `FROM ${this.table.quotedRaw} AS "_elt_old"`);
   }
   get hash() {
-    return hash6("sha256", this.table.location);
+    return hash7("sha256", this.table.location);
   }
   // What a reader sees of each row, its reader view's columns: the stream's
   // columns and loaded_at, none of the internal ones.
@@ -35187,7 +36981,7 @@ var SQLiteWriter = class extends Writer {
   // none of them, and each position before the clear expires, as no reading
   // can read it exactly.
   async clear({ writer, clock, connection }, committed) {
-    using database = openDestination(this.destination.path);
+    using database = open14(this.destination.path, { timeout: busyTimeout });
     warehouse.check(database);
     database.exec("BEGIN IMMEDIATE");
     try {
@@ -35201,7 +36995,7 @@ var SQLiteWriter = class extends Writer {
         });
         database.exec(`DELETE FROM ${this.table.quotedRaw}`);
         expire(database, cleared, "clear");
-        database.exec(`DROP TABLE IF EXISTS ${quote(this.#hiddenName)}`);
+        database.exec(`DROP TABLE IF EXISTS ${quoteIdentifier3(this.#hiddenName)}`);
         this.#reloaded(database);
       }
       database.prepare(`DELETE FROM ${writersTable} WHERE "target" = ?`).run(this.table.location);
@@ -35300,11 +37094,59 @@ var SQLiteWriter = class extends Writer {
   get #hiddenName() {
     return `_elt_next_${this.hash}`;
   }
-  // The table the stream needs under the name, by the text SQLite keeps of
-  // its CREATE TABLE, which a CHECK alone can change. Evolving it keeps its
-  // rows.
-  #declaration(name10) {
-    return new SqliteDeclaration([`CREATE TABLE ${this.table.definition(quote(name10))}`], { name: `@eltjs/elt-sqlite/stream:${name10.toLowerCase()}` });
+  // Whether the table stored under the name is the table the stream needs, by
+  // the text SQLite keeps of its CREATE TABLE, which a CHECK alone can change.
+  #fit(database, name10) {
+    const stored2 = database.prepare('SELECT "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name10);
+    if (stored2 === void 0)
+      return "missing";
+    return stored2.sql === `CREATE TABLE ${this.table.definition(quoteIdentifier3(name10))}` ? "fits" : "stale";
+  }
+  // SQLite's ALTER TABLE cannot change the type or the CHECK of a column, so
+  // the table is made again, as https://www.sqlite.org/lang_altertable.html
+  // (Making Other Kinds Of Table Schema Changes) gives, in the order of
+  // @zukhruf/schema-drift (docs/copied-table-rebuild-from-schema-drift.md):
+  // the stored table is renamed away, the new definition is made under its
+  // name, so a value that the definition refuses fails naming the table, the
+  // columns both have are copied by name with the rowid of each row, and the
+  // old table is dropped. With legacy_alter_table on, the rename leaves each
+  // view that names the table naming the new one; a view that compiled before
+  // and does not now fails the rebuild. SQLite keeps the pragma after a
+  // rollback, so its old value comes back in any case.
+  #rebuild(database) {
+    const views = database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name: name10 }) => String(name10)).filter((view) => {
+      try {
+        database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    const old = `${this.table.raw}_${randomUUID5().replaceAll("-", "")}`;
+    const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
+    database.exec("PRAGMA legacy_alter_table = ON");
+    try {
+      database.exec(`ALTER TABLE ${this.table.quotedRaw} RENAME TO ${quoteIdentifier3(old)}`);
+    } finally {
+      database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
+    }
+    database.exec(`CREATE TABLE ${this.table.definition(this.table.quotedRaw)}`);
+    const columns2 = (table) => database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name: name10 }) => String(name10));
+    const kept = new Set(columns2(this.table.raw).map((name10) => name10.toLowerCase()));
+    const shared = [
+      rowid2,
+      ...columns2(old).filter((name10) => kept.has(name10.toLowerCase())).map(quoteIdentifier3)
+    ].join(", ");
+    database.exec(`INSERT INTO ${this.table.quotedRaw} (${shared}) SELECT ${shared} FROM ${quoteIdentifier3(old)}`);
+    database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
+    for (const view of views)
+      try {
+        database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+      } catch (error) {
+        throw new Error(`The rebuild breaks the view ${view}.`, {
+          cause: error
+        });
+      }
   }
   // Every stored file of the column that a row of the tables or of the
   // history refers to, as a SELECT of "value". A row of the history keeps its
@@ -35313,7 +37155,7 @@ var SQLiteWriter = class extends Writer {
   // while a reload adds the column, a history that has kept no row since, or
   // a target that a clear finds never loaded.
   #referenced(database, column2, tables) {
-    const selects = [...tables, this.history.name].filter((table) => database.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ? COLLATE NOCASE").get(table, column2.name) !== void 0).map((table) => `SELECT ${column2.quotedName} AS "value" FROM ${quote(table)} WHERE ${column2.quotedName} IS NOT NULL`);
+    const selects = [...tables, this.history.name].filter((table) => database.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ? COLLATE NOCASE").get(table, column2.name) !== void 0).map((table) => `SELECT ${column2.quotedName} AS "value" FROM ${quoteIdentifier3(table)} WHERE ${column2.quotedName} IS NOT NULL`);
     return selects.length === 0 ? 'SELECT NULL AS "value" WHERE 0' : selects.join(" UNION ");
   }
   // Keeps in the history, in a commit of its own, each row with a value in a
@@ -35330,17 +37172,17 @@ var SQLiteWriter = class extends Writer {
       ["committed_in", "INTEGER"],
       ["_elt_row_hash", "TEXT"]
     ]);
-    const changed = database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(this.table.raw).filter(({ name: name10, type }) => declared.get(identifiers.key(String(name10))) !== String(type)).map(({ name: name10 }) => `${quote(String(name10))} IS NOT NULL`);
-    if (changed.length === 0)
+    const changed2 = database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(this.table.raw).filter(({ name: name10, type }) => declared.get(identifiers.key(String(name10))) !== String(type)).map(({ name: name10 }) => `${quoteIdentifier3(String(name10))} IS NOT NULL`);
+    if (changed2.length === 0)
       return void 0;
-    const rows = changed.join(" OR ");
+    const rows = changed2.join(" OR ");
     const committedIn = load.commit();
     this.history.keep(database, committedIn, `FROM ${this.table.quotedRaw} AS "_elt_old" WHERE ${rows}`);
     database.prepare(`UPDATE ${this.table.quotedRaw} SET "committed_in" = ?, "loaded_at" = ? WHERE ${rows}`).run(committedIn, load.loadedAt);
     return committedIn;
   }
   // Brings a stored table the stream no longer fits to its shape, keeping
-  // every row: drift rebuilds it from the new definition and copies the
+  // every row: the rebuild makes it from the new definition and copies the
   // columns both have, by name, a column the stream added taking its default
   // (NULL) and one it dropped left behind. A value the new definition refuses
   // fails the load, naming the column, and the transaction leaves the table as
@@ -35351,7 +37193,7 @@ var SQLiteWriter = class extends Writer {
     this.dropDedupIndexes(database, null);
     const changedIn = this.#keepChanged(database, load);
     try {
-      this.#declaration(this.table.raw).apply(database, { rows: "keep" });
+      this.#rebuild(database);
     } catch (cause) {
       throw new TypeError(`The rows stored in ${this.table.quotedRaw} do not fit the new shape of stream ${this.stream.name}: ${errorMessage(cause)}. Clear the copy to load it again, or change the stream so they fit.`, { cause });
     }
@@ -35376,7 +37218,7 @@ var SQLiteWriter = class extends Writer {
   // partitions are replaced as #reloadInPlace replaces a whole target, and
   // the rows of every other partition stay as they are.
   #reloadPartitionsInPlace(database, hidden, partitions, committedIn) {
-    const scoped = quote(`_elt_reloaded_${this.hash}`);
+    const scoped = quoteIdentifier3(`_elt_reloaded_${this.hash}`);
     const [within, values] = this.#within(partitions);
     database.exec(`DROP TABLE IF EXISTS temp.${scoped}`);
     database.prepare(`CREATE TEMP TABLE ${scoped} AS SELECT ${rowid2} AS "row" FROM ${this.table.quotedRaw} WHERE ${within}`).run(...values);
@@ -35406,25 +37248,25 @@ var SQLiteWriter = class extends Writer {
   // commit, and gives its rows to the target at complete().
   prepare(load, { writer, reloading }) {
     const { database, loadedAt } = load;
-    const name10 = quote(`_elt_stage_${this.hash}`);
+    const name10 = quoteIdentifier3(`_elt_stage_${this.hash}`);
     const stage = `temp.${name10}`;
-    const reloadName = quote(`_elt_reload_stage_${this.hash}`);
+    const reloadName = quoteIdentifier3(`_elt_reload_stage_${this.hash}`);
     const reloadStage = `temp.${reloadName}`;
-    const hidden = quote(this.#hiddenName);
+    const hidden = quoteIdentifier3(this.#hiddenName);
     const staging = (table) => `CREATE TEMP TABLE ${table} (${seq} INTEGER PRIMARY KEY, ${op} TEXT NOT NULL, ${this.table.columns.map((column2) => `${column2.quotedName} ${column2.storageType}`).join(", ")}, ${version} TEXT)`;
     let mode;
     let reloads = wholeStream;
-    const open15 = (at) => at === "reload" || at === "continue";
-    const into = () => open15(mode) ? hidden : this.table.quotedRaw;
-    const tables = () => [this.table.raw, ...open15(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
+    const open27 = (at) => at === "reload" || at === "continue";
+    const into = () => open27(mode) ? hidden : this.table.quotedRaw;
+    const tables = () => [this.table.raw, ...open27(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
-      const target = this.#declaration(this.table.raw).drift(database).drift;
+      const target = this.#fit(database, this.table.raw);
       let next = reloadMode({
         reloading,
         destinationSyncMode: this.configuration.destinationSyncMode,
         target,
-        hidden: this.#declaration(this.#hiddenName).drift(database).drift
+        hidden: this.#fit(database, this.#hiddenName)
       });
       if (next === "continue")
         reloads = this.#reloading(database);
@@ -35432,7 +37274,7 @@ var SQLiteWriter = class extends Writer {
         database.exec(`DROP TABLE IF EXISTS ${hidden}`);
         this.#reloaded(database);
       }
-      if (!open15(next))
+      if (!open27(next))
         this.#view.refuse(database, target === "stale");
       if (next === "evolve") {
         this.#evolve(database, load);
@@ -35459,7 +37301,7 @@ var SQLiteWriter = class extends Writer {
       resets = [];
     };
     const claimTarget = () => {
-      if (open15(mode)) {
+      if (open27(mode)) {
         this.own(database, writer);
         return false;
       }
@@ -35467,11 +37309,11 @@ var SQLiteWriter = class extends Writer {
       return this.replaces;
     };
     const claimed = () => false;
-    let claim2 = claimTarget;
+    let claim3 = claimTarget;
     return {
       fresh,
       get reloading() {
-        return open15(mode);
+        return open27(mode);
       },
       values: this.values(database, tables),
       apply: async (operation) => {
@@ -35491,7 +37333,7 @@ var SQLiteWriter = class extends Writer {
           if (mode === "load") {
             mode = "reload";
             reloads = new SomePartitions([partition]);
-          } else if (open15(mode) && reloads instanceof SomePartitions)
+          } else if (open27(mode) && reloads instanceof SomePartitions)
             reloads = reloads.with(partition);
           return;
         }
@@ -35513,10 +37355,10 @@ var SQLiteWriter = class extends Writer {
             database.exec(`CREATE TABLE ${this.table.definition(hidden)}`);
             this.build(database, hidden);
           }
-          if (open15(mode))
+          if (open27(mode))
             this.#reload(database, reloads);
-          const replacing = claim2();
-          const history = open15(mode) ? null : this.history;
+          const replacing = claim3();
+          const history = open27(mode) ? null : this.history;
           for (const partition of resets) {
             const [rows, values] = this.#scope(partition);
             history?.keep(database, committedIn, `FROM ${into()} AS "_elt_old"${rows}`, values);
@@ -35525,7 +37367,7 @@ var SQLiteWriter = class extends Writer {
           const stamp = { loadedAt, committedIn };
           if (replacing)
             this.#replace(database, stage, stamp);
-          else if (open15(mode) && reloads instanceof SomePartitions) {
+          else if (open27(mode) && reloads instanceof SomePartitions) {
             const [within, values] = this.#within(reloads.partitions);
             database.prepare(`INSERT INTO ${reloadStage} SELECT * FROM ${stage} WHERE (${within}) IS TRUE OR (${op} = 'D' AND (${within}) IS NULL)`).run(...values, ...values);
             database.prepare(`DELETE FROM ${stage} WHERE (${within}) IS TRUE`).run(...values);
@@ -35543,7 +37385,7 @@ var SQLiteWriter = class extends Writer {
             merge2();
             return void 0;
           });
-        claim2 = claimed;
+        claim3 = claimed;
         if (mode === "reload")
           mode = "continue";
         committed = { mode, reloads };
@@ -35551,12 +37393,12 @@ var SQLiteWriter = class extends Writer {
       // The swap is one transaction, the checkpoint's when one commits with
       // it.
       complete: async (checkpoint) => {
-        if (!open15(mode))
+        if (!open27(mode))
           return;
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
           this.history.create(database, this.written);
-          const fits = this.#declaration(this.table.raw).drift(database).drift === "fits";
+          const fits = this.#fit(database, this.table.raw) === "fits";
           if (reloads instanceof SomePartitions && fits)
             this.#reloadPartitionsInPlace(database, hidden, reloads.partitions, committedIn);
           else if (reloads instanceof SomePartitions)
@@ -35608,14 +37450,14 @@ var SQLiteAppendWriter = class extends SQLiteWriter {
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
 import { constants as constants2 } from "node:sqlite";
-import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open10, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open15, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
 var asOfFunctions = {
   _elt_unversioned(reason) {
     throw new Error(String(reason));
   },
   // The guard knows the epoch, min_valid and expired_by of the file only: a
   // file made again has another epoch.
-  _elt_readable(schema, position, epoch, minValid, expiredBy) {
+  _elt_readable(schema2, position, epoch, minValid, expiredBy) {
     const asked = parsePosition(String(position), sqliteFile);
     const expired = staleness({
       epoch: String(epoch),
@@ -35624,12 +37466,12 @@ var asOfFunctions = {
     }, asked, sqliteFile);
     if (expired === void 0)
       return 1;
-    throw new Error(`${expired} (the file attached as ${String(schema)})`);
+    throw new Error(`${expired} (the file attached as ${String(schema2)})`);
   }
 };
 function reader(path) {
   try {
-    return open10(path, { readOnly: true, timeout: busyTimeout });
+    return open15(path, { readOnly: true, timeout: busyTimeout });
   } catch (error) {
     if (error instanceof UnavailableError2)
       return null;
@@ -35665,7 +37507,7 @@ function readAsOf(path, position) {
 function shadow(database, number3, past) {
   const targets = versioned(database, "main");
   for (const version2 of targets)
-    database.exec(`CREATE TEMP VIEW ${quote(version2.target)} AS ${selectAsOf(database, version2, number3, "main")}`);
+    database.exec(`CREATE TEMP VIEW ${quoteIdentifier3(version2.target)} AS ${selectAsOf(database, version2, number3, "main")}`);
   if (!past)
     return;
   database.function("_elt_unversioned", asOfFunctions._elt_unversioned);
@@ -35676,66 +37518,66 @@ function shadow(database, number3, past) {
     database.exec(sql.replace(/^CREATE VIEW /, "CREATE TEMP VIEW "));
   refuseQualified(database, views.map(({ name: name10 }) => name10), new Set(targets.map(({ target }) => identifiers.key(target))));
 }
-function selectAsOf(database, { target, history }, number3, schema, guard) {
-  const columns2 = columnsOf(database, quote(target), schema).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
-  const kept = new Set(columnsOf(database, quote(history), schema).map((column2) => identifiers.key(column2)));
-  const current = columns2.map((column2) => `"r".${quote(column2)}`).join(", ");
-  const replaced = columns2.map((column2) => kept.has(identifiers.key(column2)) ? `"r".${quote(column2)}` : `NULL AS ${quote(column2)}`).join(", ");
-  const file = quote(schema);
-  const from = guard === void 0 ? (table) => `FROM ${file}.${quote(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quote(table)} AS "r" WHERE "_elt_readable"(${literal2(schema)}, ${literal2(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
+function selectAsOf(database, { target, history }, number3, schema2, guard) {
+  const columns2 = columnsOf(database, quoteIdentifier3(target), schema2).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
+  const kept = new Set(columnsOf(database, quoteIdentifier3(history), schema2).map((column2) => identifiers.key(column2)));
+  const current = columns2.map((column2) => `"r".${quoteIdentifier3(column2)}`).join(", ");
+  const replaced = columns2.map((column2) => kept.has(identifiers.key(column2)) ? `"r".${quoteIdentifier3(column2)}` : `NULL AS ${quoteIdentifier3(column2)}`).join(", ");
+  const file = quoteIdentifier3(schema2);
+  const from = guard === void 0 ? (table) => `FROM ${file}.${quoteIdentifier3(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quoteIdentifier3(table)} AS "r" WHERE "_elt_readable"(${literal2(schema2)}, ${literal2(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
   return `SELECT ${current} ${from(target)} "r"."committed_in" <= ${number3} UNION ALL SELECT ${replaced} ${from(history)} "r"."committed_in" <= ${number3} AND "r"."replaced_in" > ${number3}`;
 }
-var literal2 = (text3) => `'${text3.replaceAll("'", "''")}'`;
+var literal2 = (text4) => `'${text4.replaceAll("'", "''")}'`;
 var syncHistoryTables = [
   attempts,
   coverage,
   checks,
   derivedStatus
 ].map((table) => table.slice(1, -1));
-function syncHistoryViews2(database, schema, name10) {
+function syncHistoryViews2(database, schema2, name10) {
   return syncHistoryTables.flatMap((table) => {
-    const columns2 = columnsOf(database, quote(table), schema);
+    const columns2 = columnsOf(database, quoteIdentifier3(table), schema2);
     return columns2.length === 0 ? [] : [
-      `CREATE TEMP VIEW ${quote(name10(table))} AS SELECT ${columns2.map((column2) => `NULL AS ${quote(column2)}`).join(", ")} WHERE "_elt_unversioned"('The sync history cannot be read as of a position: it keeps no row versions')`
+      `CREATE TEMP VIEW ${quoteIdentifier3(name10(table))} AS SELECT ${columns2.map((column2) => `NULL AS ${quoteIdentifier3(column2)}`).join(", ")} WHERE "_elt_unversioned"('The sync history cannot be read as of a position: it keeps no row versions')`
     ];
   });
 }
-function storedViews(database, schema) {
-  return database.prepare(String.raw`SELECT "name", "sql" FROM ${quote(schema)}.sqlite_schema WHERE "type" = 'view' AND "name" NOT LIKE 'sqlite\_%' ESCAPE '\'`).all().map(({ name: name10, sql }) => ({ name: String(name10), sql: String(sql) }));
+function storedViews(database, schema2) {
+  return database.prepare(String.raw`SELECT "name", "sql" FROM ${quoteIdentifier3(schema2)}.sqlite_schema WHERE "type" = 'view' AND "name" NOT LIKE 'sqlite\_%' ESCAPE '\'`).all().map(({ name: name10, sql }) => ({ name: String(name10), sql: String(sql) }));
 }
 function refuseQualified(database, views, targets) {
   let found;
-  database.setAuthorizer((action, table, _column, schema, view) => {
-    if (action === constants2.SQLITE_READ && schema === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
+  database.setAuthorizer((action, table, _column, schema2, view) => {
+    if (action === constants2.SQLITE_READ && schema2 === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
       found ??= table;
     return constants2.SQLITE_OK;
   });
   try {
     for (const view of views) {
       try {
-        database.prepare(`SELECT * FROM temp.${quote(view)}`);
+        database.prepare(`SELECT * FROM temp.${quoteIdentifier3(view)}`);
       } catch (error) {
         if (sqliteResultCode2(error)?.code !== SQLITE_ERROR)
           throw error;
       }
       if (found !== void 0)
-        throw new TypeError(`View ${quote(view)} reads ${quote(found)} through main, which shows it as it is now, not as of a position; name the relations without main.`);
+        throw new TypeError(`View ${quoteIdentifier3(view)} reads ${quoteIdentifier3(found)} through main, which shows it as it is now, not as of a position; name the relations without main.`);
     }
   } finally {
     database.setAuthorizer(null);
   }
 }
-function versioned(database, schema) {
-  const file = quote(schema);
+function versioned(database, schema2) {
+  const file = quoteIdentifier3(schema2);
   if (database.prepare(`SELECT 1 FROM ${file}.sqlite_schema WHERE "type" = 'table' AND "name" = ?`).get(histories) === void 0)
     return [];
-  return database.prepare(`SELECT t."name" AS "target", h."history" FROM ${file}.${quote(histories)} AS h JOIN ${file}.sqlite_schema AS t ON t."type" = 'table' AND lower(t."name") = h."target" JOIN ${file}.sqlite_schema AS k ON k."type" = 'table' AND k."name" = h."history"`).all().map(({ target, history }) => ({
+  return database.prepare(`SELECT t."name" AS "target", h."history" FROM ${file}.${quoteIdentifier3(histories)} AS h JOIN ${file}.sqlite_schema AS t ON t."type" = 'table' AND lower(t."name") = h."target" JOIN ${file}.sqlite_schema AS k ON k."type" = 'table' AND k."name" = h."history"`).all().map(({ target, history }) => ({
     target: String(target),
     history: String(history)
   }));
 }
-function columnsOf(database, table, schema = "main") {
-  return database.prepare(`PRAGMA ${quote(schema)}.table_info(${table})`).all().map(({ name: name10 }) => String(name10));
+function columnsOf(database, table, schema2 = "main") {
+  return database.prepare(`PRAGMA ${quoteIdentifier3(schema2)}.table_info(${table})`).all().map(({ name: name10 }) => String(name10));
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-column.js
@@ -35883,7 +37725,7 @@ var SQLiteColumn = class _SQLiteColumn {
     });
   }
   get quotedName() {
-    return quote(this.name);
+    return quoteIdentifier3(this.name);
   }
   get storageType() {
     if (this.array)
@@ -36007,8 +37849,8 @@ var SQLiteColumn = class _SQLiteColumn {
 var SQLiteColumns = class {
   // Scalars, and arrays of scalars or of objects as JSON arrays in TEXT.
   // String formats keep their kind, as in Postgres.
-  static fromSchema(schema) {
-    return schemaColumns(schema, "SQLite").map(({ field: field2, type, ...options2 }) => new SQLiteColumn(field2, type, { ...options2, primaryKey: false }));
+  static fromSchema(schema2) {
+    return schemaColumns(schema2, "SQLite").map(({ field: field2, type, ...options2 }) => new SQLiteColumn(field2, type, { ...options2, primaryKey: false }));
   }
   text(field2) {
     return new SQLiteColumn(field2, "text", {
@@ -36080,7 +37922,7 @@ var SQLiteColumns = class {
 };
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-deduplicating-writer.js
-import { hash as hash7 } from "node:crypto";
+import { hash as hash8 } from "node:crypto";
 var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   deduplication;
   keys;
@@ -36102,7 +37944,7 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   // Named after the table and its key, so a changed key builds a new index
   // and an unchanged one is never rebuilt.
   get #dedupIndex() {
-    return `_elt_dedup_${hash7("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
+    return `_elt_dedup_${hash8("sha256", JSON.stringify([this.table.raw, this.keys.map((key) => key.name)]))}`;
   }
   // A stored table the load merges into must hold keys and cursors of the
   // stream's types, none null, and no key twice, which its index forbids once
@@ -36210,13 +38052,13 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   }
   // A deletion stages its key, and under cursor_newer its cursor, which
   // ranks it with the records of its key and guards the stored row.
-  deletionColumns({ key, cursor }) {
+  deletionColumns({ key, cursor: cursor2 }) {
     this.deduplication.key(key);
     const values = this.keys.map((column2) => column2.encode(key));
     const guard = this.#guard;
     if (guard === void 0)
       return [this.keys, values];
-    const versioned2 = { [guard.field]: cursor };
+    const versioned2 = { [guard.field]: cursor2 };
     this.deduplication.cursor(versioned2);
     return [
       [...this.keys, guard],
@@ -36226,14 +38068,17 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
 };
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-failure-type.js
-import { UnavailableError as UnavailableError3 } from "@zukhruf/sqlite-open";
+import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode3 } from "@zukhruf/sqlite-open";
 var sqliteCodes = /* @__PURE__ */ new Set([8, 26]);
 var fileSystemCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EROFS"]);
 function failureType(error) {
-  return error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && ("errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode) || "code" in error && typeof error.code === "string" && fileSystemCodes.has(error.code)) ? "config" : "system";
+  if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && ("errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode) || "code" in error && typeof error.code === "string" && fileSystemCodes.has(error.code)))
+    return "config";
+  return sqliteResultCode3(error)?.code === SQLITE_BUSY2 ? "transient" : "system";
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
+import { open as open16 } from "@zukhruf/sqlite-open";
 var SQLiteFiles = class extends DatabaseFiles {
   identity = JSON.stringify({ type: "sqlite-files" });
   #path;
@@ -36246,7 +38091,7 @@ var SQLiteFiles = class extends DatabaseFiles {
   // connection checks it, and throws SchemaDriftError when an object is
   // missing or stale.
   async connect() {
-    const database = openDestination(this.#path);
+    const database = open16(this.#path, { timeout: busyTimeout });
     try {
       warehouse.check(database);
       return database;
@@ -36254,6 +38099,11 @@ var SQLiteFiles = class extends DatabaseFiles {
       database.close();
       throw error;
     }
+  }
+  // ON CONFLICT names the key of the table, (scope, name, n), so a file the
+  // scope holds keeps its chunk 0, and no other constraint is ignored.
+  async insert(database, scope, name10, bytes) {
+    database.prepare(`INSERT INTO ${filesTable} ("scope", "name", "n", "bytes") VALUES (?, ?, 0, ?) ON CONFLICT ("scope", "name", "n") DO NOTHING`).run(scope, name10, bytes);
   }
   async write(database, scope, name10, n, bytes) {
     database.prepare(`INSERT INTO ${filesTable} ("scope", "name", "n", "bytes") VALUES (?, ?, ?, ?)`).run(scope, name10, n, bytes);
@@ -36308,7 +38158,7 @@ var SQLiteTable = class _SQLiteTable extends Target {
     super(targetFileReads(columns2 ?? []));
     this.name = view;
     this.raw = rawTable(view);
-    this.columns = Object.freeze(identifiers.columns(columns2 ?? []).map(([column2, stored3]) => column2.named(stored3)));
+    this.columns = Object.freeze(identifiers.columns(columns2 ?? []).map(([column2, stored2]) => column2.named(stored2)));
     Object.freeze(this);
   }
   resolve(stream) {
@@ -36323,7 +38173,7 @@ var SQLiteTable = class _SQLiteTable extends Target {
     return identifiers.key(this.raw);
   }
   get quotedRaw() {
-    return quote(this.raw);
+    return quoteIdentifier3(this.raw);
   }
   get createTableSQL() {
     return `CREATE TABLE IF NOT EXISTS ${this.definition(this.quotedRaw)}`;
@@ -36364,27 +38214,19 @@ var SQLiteDestination = class extends Destination {
   // Each stream's commit is its own short transaction, so no transaction
   // stays open while the sources read.
   async load({ clock, connection }) {
-    using opened = new DisposableStack();
-    const load = opened.use(SQLiteLoad.open(this.path, { connector: connection }, { clock, retention: this.retention }));
-    const checkpoints = new SqliteCheckpointStore({ database: load.database });
-    opened.move();
+    const load = SQLiteLoad.open(this.path, { connector: connection }, { clock, retention: this.retention });
     return {
-      checkpoints,
+      checkpoints: new CheckpointStore(new SqliteDatabase(load.database)),
       prepare: async (configuration, target, binding) => this.createWriter(configuration, target).prepare(load, binding),
       [Symbol.asyncDispose]: async () => load[Symbol.dispose]()
     };
   }
   async checkpoints() {
-    const database = openDestination(this.path);
-    try {
-      return {
-        store: new SqliteCheckpointStore({ database }),
-        [Symbol.asyncDispose]: async () => database.close()
-      };
-    } catch (error) {
-      database.close();
-      throw error;
-    }
+    const database = open17(this.path, { timeout: busyTimeout });
+    return {
+      store: new CheckpointStore(new SqliteDatabase(database)),
+      [Symbol.asyncDispose]: async () => database.close()
+    };
   }
   failureType(error) {
     return failureType(error);
@@ -36398,10 +38240,10 @@ var SQLiteDestination = class extends Destination {
       throw new TypeError("Positions require a SQLite destination file");
     using database = reader(this.path);
     const since = after === void 0 ? void 0 : parsePosition(after, sqliteFile);
-    const numbered = database === null ? null : transaction(database, () => readNumbering(database), {
+    const numbered2 = database === null ? null : transaction(database, () => readNumbering(database), {
       mode: "deferred"
     });
-    return positionsAfter(numbered, since, sqliteFile);
+    return positionsAfter(numbered2, since, sqliteFile);
   }
   // The file as of a position, or as of its newest position: each target,
   // its reader view and each view over them show the rows that the commit of
@@ -36500,7 +38342,8 @@ function storedRuleValues(columns2, row) {
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-parts-table.js
 var SQLitePartsTable = class {
-  #name;
+  // The raw table of the parts.
+  name;
   #view;
   #key;
   #history;
@@ -36511,34 +38354,39 @@ var SQLitePartsTable = class {
   statement;
   constructor({ dataset, description, rule }) {
     this.#view = partsView({ dataset, description, rule });
-    this.#name = rawTable(this.#view.name);
+    this.name = rawTable(this.#view.name);
     this.#key = rule.key.name;
     this.#history = new SQLiteHistory({
-      raw: this.#name,
-      location: identifiers.key(this.#name)
+      raw: this.name,
+      location: identifiers.key(this.name)
     });
     const ruleColumns = { ...rule.output, ...rule.place };
     this.#ruleColumns = ruleColumns;
     this.#columns = Object.freeze(this.#view.columns.map(({ name: name10 }) => name10));
-    this.statement = `CREATE TABLE ${quote(this.#name)} (${[
-      `${quote(rule.key.name)} TEXT NOT NULL`,
+    this.statement = `CREATE TABLE ${quoteIdentifier3(this.name)} (${[
+      `${quoteIdentifier3(rule.key.name)} TEXT NOT NULL`,
       '"seq" INTEGER NOT NULL',
-      ...Object.entries(ruleColumns).map(([column2, { type }]) => `${quote(column2)} ${ruleColumnTypes[type]}`),
+      ...Object.entries(ruleColumns).map(([column2, { type }]) => `${quoteIdentifier3(column2)} ${ruleColumnTypes[type]}`),
       '"committed_in" INTEGER NOT NULL',
       '"_elt_row_hash" TEXT NOT NULL',
-      `PRIMARY KEY (${quote(rule.key.name)}, "seq")`
+      `PRIMARY KEY (${quoteIdentifier3(rule.key.name)}, "seq")`
     ].join(", ")}) STRICT`;
   }
   // The relations that a copy of the pipeline must not make.
   get names() {
-    return [this.#view.name, this.#name];
+    return [this.#view.name, this.name];
+  }
+  // The relations that the declaration makes: the view, the table and its
+  // history.
+  get relations() {
+    return [...this.names, this.#history.name];
   }
   get view() {
     return {
       name: this.#view.name,
       description: this.#view.description,
       columns: Object.fromEntries(this.#view.columns.map(({ name: name10, description }) => [name10, description])),
-      query: `SELECT ${this.#columns.map(quote).join(", ")} FROM ${quote(this.#name)}`
+      query: `SELECT ${this.#columns.map(quoteIdentifier3).join(", ")} FROM ${quoteIdentifier3(this.name)}`
     };
   }
   // Makes the history with the table.
@@ -36548,14 +38396,14 @@ var SQLitePartsTable = class {
   // Before a new declaration replaces the table, the history keeps each of
   // its rows.
   keepAll(database, commit2) {
-    if (database.prepare(`SELECT 1 FROM ${quote(this.#name)} LIMIT 1`).get() === void 0)
+    if (database.prepare(`SELECT 1 FROM ${quoteIdentifier3(this.name)} LIMIT 1`).get() === void 0)
       return;
     this.create(database);
-    this.#history.keep(database, commit2(), `FROM ${quote(this.#name)} AS "_elt_old"`);
+    this.#history.keep(database, commit2(), `FROM ${quoteIdentifier3(this.name)} AS "_elt_old"`);
   }
   // The stored parts of key, in order.
   read(database, key) {
-    return database.prepare(`SELECT * FROM ${quote(this.#name)} WHERE ${quote(this.#key)} = ? ORDER BY "seq"`).all(key).map((row) => storedRuleValues(this.#ruleColumns, row));
+    return database.prepare(`SELECT * FROM ${quoteIdentifier3(this.name)} WHERE ${quoteIdentifier3(this.#key)} = ? ORDER BY "seq"`).all(key).map((row) => storedRuleValues(this.#ruleColumns, row));
   }
   // Writes the parts of key in place of its stored parts, by seq: a part
   // with the row hash of the stored part keeps its commit, another part is
@@ -36563,9 +38411,9 @@ var SQLitePartsTable = class {
   // the new parts is deleted. The history keeps each part it replaces or
   // deletes. A key with no parts keeps none.
   write(database, commit2, key, parts) {
-    const table = quote(this.#name);
-    const keyColumn = quote(this.#key);
-    const stored3 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash11 }) => [Number(seq2), String(hash11)]));
+    const table = quoteIdentifier3(this.name);
+    const keyColumn = quoteIdentifier3(this.#key);
+    const stored2 = new Map(database.prepare(`SELECT "seq", "_elt_row_hash" AS "hash" FROM ${table} WHERE ${keyColumn} = ?`).all(key).map(({ seq: seq2, hash: hash13 }) => [Number(seq2), String(hash13)]));
     const written = this.#written;
     const upsert = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${keyColumn}, "seq") DO UPDATE SET ${written.slice(2).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const ruleColumns = this.#columns.slice(2);
@@ -36576,16 +38424,16 @@ var SQLitePartsTable = class {
         seq2,
         ...ruleColumns.map((column2) => ruleValue(part[column2]))
       ];
-      const hash11 = rowHash(hashed, row);
-      const before = stored3.get(seq2);
-      if (before === hash11)
+      const hash13 = rowHash(hashed, row);
+      const before = stored2.get(seq2);
+      if (before === hash13)
         continue;
       const number3 = commit2();
       if (before !== void 0)
         this.#history.keep(database, number3, `FROM ${table} AS "_elt_old" WHERE "_elt_old".${keyColumn} = ? AND "_elt_old"."seq" = ?`, [key, seq2]);
-      upsert.run(...row, number3, hash11);
+      upsert.run(...row, number3, hash13);
     }
-    if (!stored3.keys().some((seq2) => seq2 >= parts.length))
+    if (!stored2.keys().some((seq2) => seq2 >= parts.length))
       return;
     const beyond = (alias) => `WHERE ${alias}${keyColumn} = ? AND ${alias}"seq" >= ?`;
     this.#history.keep(database, commit2(), `FROM ${table} AS "_elt_old" ${beyond('"_elt_old".')}`, [key, parts.length]);
@@ -36593,9 +38441,12 @@ var SQLitePartsTable = class {
   }
   // The quoted columns that each row holds.
   get #written() {
-    return [...this.#columns, "committed_in", "_elt_row_hash"].map(quote);
+    return [...this.#columns, "committed_in", "_elt_row_hash"].map(quoteIdentifier3);
   }
 };
+
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
+import { open as open18 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/reserved.js
 function isReserved(name10) {
@@ -36603,48 +38454,72 @@ function isReserved(name10) {
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
-function text2(value3, what) {
+function text3(value3, what) {
   if (typeof value3 !== "string" || !value3.trim() || value3.includes("\0") || !value3.isWellFormed())
     throw new TypeError(`Invalid ${what}`);
+}
+var warehouseViews = new Set([catalogView, ...syncHistoryViews].map(({ name: name10 }) => name10.toLowerCase()));
+function madeText(view) {
+  const element = viewDefinition(view);
+  using blank = open18(":memory:");
+  const statement = blank.prepare(element);
+  statement.run();
+  if (holds2(blank, element.slice(statement.sourceSQL.length)))
+    throw new Error(`An element of a declaration holds one statement. This element holds more: ${element}`);
+  return String(blank.prepare('SELECT "sql" FROM sqlite_schema').get()?.sql);
+}
+function holds2(database, text4) {
+  try {
+    database.prepare(text4);
+    return true;
+  } catch (error) {
+    return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
+  }
 }
 function publishSQLiteViews(database, { views }) {
   const names3 = /* @__PURE__ */ new Set();
   for (const view of views) {
-    text2(view.name, "view name");
+    text3(view.name, "view name");
     if (isReserved(view.name))
       throw new TypeError("View names starting with _elt_ are reserved");
     if (names3.has(view.name.toLowerCase()))
       throw new TypeError("Duplicate view names");
     names3.add(view.name.toLowerCase());
-    text2(view.query, "view query");
-    text2(view.description, "view description");
+    text3(view.query, "view query");
+    text3(view.description, "view description");
     for (const [column2, description] of Object.entries(view.columns)) {
-      text2(column2, "column name");
-      text2(description, "column description");
+      text3(column2, "column name");
+      text3(description, "column description");
     }
   }
   if (views.length === 0)
     return;
   transaction(database, () => {
     for (const view of views) {
-      const declaration = new SqliteDeclaration([viewDefinition(view)], {
-        name: `@eltjs/elt-sqlite/view:${view.name.toLowerCase()}`
-      });
-      declaration.apply(database, { rows: "replace" });
+      const made = madeText(view);
+      const stored2 = database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(view.name);
+      if (stored2 !== void 0 && warehouseViews.has(view.name.toLowerCase()))
+        throw new Error(`An object of the declaration belongs to another declaration: ${view.name} (view) belongs to '@eltjs/elt-sqlite/warehouse'.`);
+      if (stored2?.sql === made)
+        continue;
+      if (stored2 !== void 0)
+        database.exec(`DROP ${String(stored2.type).toUpperCase()} ${quoteIdentifier3(String(stored2.name))}`);
+      database.exec(made);
     }
     for (const view of views) {
       const columns2 = database.prepare('SELECT "name" FROM pragma_table_info(?)').all(view.name).map(({ name: name10 }) => String(name10));
       if (columns2.length !== Object.keys(view.columns).length || columns2.some((name10) => !Object.hasOwn(view.columns, name10)))
-        throw new TypeError(`View ${quote(view.name)} must describe exactly its output columns: ${columns2.join(", ")}`);
+        throw new TypeError(`View ${quoteIdentifier3(view.name)} must describe exactly its output columns: ${columns2.join(", ")}`);
     }
     describeViews(database, views);
   }, { mode: "deferred" });
 }
 function withdrawSQLiteView(database, name10) {
-  database.exec(`DROP VIEW IF EXISTS ${quote(name10)}`);
+  database.exec(`DROP VIEW IF EXISTS ${quoteIdentifier3(name10)}`);
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/view.js
+import { open as open19 } from "@zukhruf/sqlite-open";
 var View = class extends DerivedDataset {
   name;
   // The SQLite file the view lives in, where a computed dataset after it
@@ -36662,8 +38537,11 @@ var View = class extends DerivedDataset {
     if (this.#made(connections).has(this.name.toLowerCase()))
       throw new TypeError(`View ${this.name} has the name of a relation a copy makes`);
   }
+  failureType(error) {
+    return this.into.failureType(error);
+  }
   async refresh({ connections, earlier, clock }) {
-    using database = openDestination(this.into.path);
+    using database = open19(this.into.path, { timeout: busyTimeout });
     await refreshView({
       publish: async () => {
         database.prepare(this.#view.query);
@@ -36693,13 +38571,18 @@ var ComputedDataset = class extends DerivedDataset {
   #from;
   #compute;
   #table;
-  #declaration;
+  // The tables of the dataset, each by the CREATE TABLE that makes it, which
+  // SQLite keeps as its text.
+  #tables;
   #history;
   // Every column of an output row, in table order.
   #columns;
   // The rule columns of an output row: none for a table rule, whose columns
   // are the parts'.
   #ruleColumns;
+  // The SHA-256 of what the dataset declares of its tables and their views:
+  // the stream of its position, so a changed declaration starts with none.
+  #declaration;
   constructor({ into, name: name10, description, from, compute }) {
     super();
     this.name = name10;
@@ -36731,20 +38614,29 @@ var ComputedDataset = class extends DerivedDataset {
       ...Object.keys(computedColumns),
       ...Object.keys(this.#ruleColumns)
     ]);
-    const ruleColumns = Object.entries(this.#ruleColumns).map(([column2, { type }]) => `${quote(column2)} ${ruleColumnTypes[type]}`);
-    this.#declaration = new SqliteDeclaration([
-      `CREATE TABLE ${quote(this.#table)} (${[
-        `${quote(compute.key.name)} TEXT PRIMARY KEY`,
-        '"input_hash" TEXT NOT NULL',
-        '"rule" TEXT NOT NULL',
-        `"status" TEXT NOT NULL CHECK ("status" IN ('computed', 'empty', 'failed'))`,
-        '"error" TEXT',
-        ...ruleColumns,
-        '"committed_in" INTEGER NOT NULL',
-        '"_elt_row_hash" TEXT NOT NULL'
-      ].join(", ")}) STRICT`,
-      ..."parts" in this.#compute ? [this.#compute.parts.statement] : []
-    ], { name: `@eltjs/elt-sqlite/computed:${this.#table.toLowerCase()}` });
+    const ruleColumns = Object.entries(this.#ruleColumns).map(([column2, { type }]) => `${quoteIdentifier3(column2)} ${ruleColumnTypes[type]}`);
+    this.#tables = [
+      {
+        name: this.#table,
+        statement: `CREATE TABLE ${quoteIdentifier3(this.#table)} (${[
+          `${quoteIdentifier3(compute.key.name)} TEXT PRIMARY KEY`,
+          '"input_hash" TEXT NOT NULL',
+          '"rule" TEXT NOT NULL',
+          `"status" TEXT NOT NULL CHECK ("status" IN ('computed', 'empty', 'failed'))`,
+          '"error" TEXT',
+          ...ruleColumns,
+          '"committed_in" INTEGER NOT NULL',
+          '"_elt_row_hash" TEXT NOT NULL'
+        ].join(", ")}) STRICT`
+      },
+      ..."parts" in this.#compute ? [this.#compute.parts] : []
+    ];
+    this.#declaration = hash9("sha256", JSON.stringify({
+      tables: this.#tables.map(({ statement }) => statement),
+      description,
+      key: compute.key,
+      columns: compute instanceof TableRule ? { ...compute.output, ...compute.place } : compute.output
+    }));
     Object.freeze(this);
   }
   validate(connections) {
@@ -36760,14 +38652,35 @@ var ComputedDataset = class extends DerivedDataset {
       if (made.includes(name10.toLowerCase()))
         throw new TypeError(`Computed dataset ${this.name} needs ${name10}, which a copy of the pipeline makes`);
   }
+  failureType(error) {
+    return this.#into.failureType(error);
+  }
   async refresh({ connections, clock, signal, trigger }) {
     using load = SQLiteLoad.open(this.#into.path, { dataset: this.name }, { clock, retention: this.#into.retention });
     const status3 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
+    const inputs = this.#inputRelations(connections);
+    const tables = inputs.filter((input) => input.kind === "table");
+    const log = tables.length < inputs.length ? null : new SQLiteChangeLog({
+      dataset: this.name,
+      declaration: this.#declaration,
+      store: new CheckpointStore(new SqliteDatabase(load.database)),
+      database: load.database,
+      tables,
+      outputs: this.#outputs,
+      output: this.#table
+    });
+    await this.#compare(load, status3, { inputs, log, trigger, signal });
+  }
+  // Refreshes the outputs, as the kind of the rule gives the rows that a
+  // refresh reuses: the values of a Rule's row, or the parts of a
+  // TableRule's.
+  async #compare(load, status3, { inputs, log, trigger, signal }) {
     const refresh = {
-      inputs: async () => this.#inputs(connections),
+      inputs: async () => this.#inputs(inputs),
       status: status3,
       trigger,
-      signal
+      signal,
+      log
     };
     const compute = this.#compute;
     if ("parts" in compute) {
@@ -36775,16 +38688,26 @@ var ComputedDataset = class extends DerivedDataset {
       await refreshComputed({
         ...refresh,
         rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored3) => reusedRow(stored3, { parts: parts.read(load.database, stored3.key) }))
+        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored2) => reusedRow(stored2, { parts: parts.read(load.database, stored2.key) }))
       });
     } else
       await refreshComputed({
         ...refresh,
         rule: compute.rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored3, row) => reusedRow(stored3, {
+        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored2, row) => reusedRow(stored2, {
           values: storedRuleValues(this.#ruleColumns, row)
         }))
       });
+  }
+  // The relations that the declaration makes: each table, its history and
+  // its view.
+  get #outputs() {
+    return [
+      this.name,
+      this.#table,
+      this.#history.name,
+      ..."parts" in this.#compute ? this.#compute.parts.relations : []
+    ];
   }
   // Brings the table to its declaration, in the commit that keeps each row a
   // new declaration drops in the history, reads the rows of the keys that
@@ -36798,23 +38721,40 @@ var ComputedDataset = class extends DerivedDataset {
     const { rule } = this.#compute;
     const key = rule.key.name;
     const parts = "parts" in this.#compute ? this.#compute.parts : void 0;
-    const table = quote(this.#table);
-    const byKey = `FROM ${table} AS "_elt_old" WHERE "_elt_old".${quote(key)} = ?`;
+    const table = quoteIdentifier3(this.#table);
+    const byKey = `FROM ${table} AS "_elt_old" WHERE "_elt_old".${quoteIdentifier3(key)} = ?`;
     const commits2 = () => {
       let number3;
       return () => number3 ??= load.commit();
     };
-    const written = [...this.#columns, "committed_in", "_elt_row_hash"].map(quote);
+    const written = [...this.#columns, "committed_in", "_elt_row_hash"].map(quoteIdentifier3);
     const kept = transaction(database, () => {
       const commit2 = commits2();
-      if (this.#declaration.drift(database).drift === "stale") {
+      const stored2 = (name10) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name10);
+      const names3 = new Set(this.#tables.map(({ name: name10 }) => name10.toLowerCase()));
+      for (const { type, name: name10, tbl_name } of database.prepare(`SELECT "type", "name", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all())
+        if (names3.has(String(tbl_name).toLowerCase()))
+          database.exec(`DROP ${String(type).toUpperCase()} ${quoteIdentifier3(String(name10))}`);
+      if (this.#tables.some(({ name: name10, statement }) => {
+        const found = stored2(name10);
+        return found !== void 0 && found.sql !== statement;
+      })) {
         if (database.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== void 0) {
           this.#history.create(database, written);
           this.#history.keep(database, commit2(), `FROM ${table} AS "_elt_old"`);
         }
         parts?.keepAll(database, commit2);
+        for (const { name: name10 } of this.#tables.toReversed()) {
+          const found = stored2(name10);
+          if (found !== void 0)
+            database.exec(`DROP ${String(found.type).toUpperCase()} ${quoteIdentifier3(String(found.name))}`);
+        }
       }
-      this.#declaration.apply(database, { rows: "replace" });
+      if (parts === void 0)
+        database.exec(`DROP TABLE IF EXISTS ${quoteIdentifier3(rawTable(`${this.name}_parts`))}`);
+      for (const { name: name10, statement } of this.#tables)
+        if (stored2(name10) === void 0)
+          database.exec(statement);
       this.#history.create(database, written);
       parts?.create(database);
       publishSQLiteViews(database, {
@@ -36827,13 +38767,13 @@ var ComputedDataset = class extends DerivedDataset {
               ...computedColumns,
               ...Object.fromEntries(Object.entries(this.#ruleColumns).map(([column2, { description }]) => [column2, description]))
             },
-            query: `SELECT ${this.#columns.map(quote).join(", ")} FROM ${table}`
+            query: `SELECT ${this.#columns.map(quoteIdentifier3).join(", ")} FROM ${table}`
           },
           ...parts === void 0 ? [] : [parts.view]
         ]
       });
       const rows = /* @__PURE__ */ new Map();
-      for (const row of database.prepare(`SELECT ${quote(key)} AS "key", "input_hash", "rule", "status" FROM ${table}`).all())
+      for (const row of database.prepare(`SELECT ${quoteIdentifier3(key)} AS "key", "input_hash", "rule", "status" FROM ${table}`).all())
         rows.set(String(row.key), {
           inputHash: String(row.input_hash),
           rule: String(row.rule),
@@ -36841,26 +38781,26 @@ var ComputedDataset = class extends DerivedDataset {
         });
       const read = database.prepare(`SELECT * ${byKey}`);
       const taken = /* @__PURE__ */ new Map();
-      for (const id2 of reuse(rows)) {
-        const row = read.get(id2);
-        const before = rows.get(id2);
+      for (const id of reuse(rows)) {
+        const row = read.get(id);
+        const before = rows.get(id);
         if (row === void 0 || before === void 0)
           continue;
-        const output = reused({ key: id2, ...before }, row);
+        const output = reused({ key: id, ...before }, row);
         if (output !== null)
-          taken.set(id2, output);
+          taken.set(id, output);
       }
-      const remove = database.prepare(`DELETE FROM ${table} WHERE ${quote(key)} = ?`);
-      for (const id2 of rows.keys())
-        if (!keys.has(id2)) {
-          this.#history.keep(database, commit2(), byKey, [id2]);
-          remove.run(id2);
-          parts?.write(database, commit2, id2, []);
+      const remove = database.prepare(`DELETE FROM ${table} WHERE ${quoteIdentifier3(key)} = ?`);
+      for (const id of rows.keys())
+        if (!keys.has(id)) {
+          this.#history.keep(database, commit2(), byKey, [id]);
+          remove.run(id);
+          parts?.write(database, commit2, id, []);
         }
       return taken;
     }, { mode: "immediate" });
-    const version2 = database.prepare(`SELECT "_elt_row_hash" AS "hash" FROM ${table} WHERE ${quote(key)} = ?`);
-    const write3 = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${quote(key)}) DO UPDATE SET ${written.slice(1).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
+    const version2 = database.prepare(`SELECT "_elt_row_hash" AS "hash" FROM ${table} WHERE ${quoteIdentifier3(key)} = ?`);
+    const write3 = database.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${written.map(() => "?").join(", ")}) ON CONFLICT (${quoteIdentifier3(key)}) DO UPDATE SET ${written.slice(1).map((column2) => `${column2} = excluded.${column2}`).join(", ")}`);
     const hashed = this.#columns.map((name10) => ({ name: name10 }));
     const store = (commit2, output) => {
       const row = [
@@ -36871,22 +38811,28 @@ var ComputedDataset = class extends DerivedDataset {
         output.error,
         ...Object.keys(this.#ruleColumns).map((column2) => ruleValue("values" in output ? output.values[column2] : void 0))
       ];
-      const hash11 = rowHash(hashed, row);
+      const hash13 = rowHash(hashed, row);
       const before = version2.get(output.key)?.hash;
-      if (before !== hash11) {
+      if (before !== hash13) {
         const number3 = commit2();
         if (before !== void 0)
           this.#history.keep(database, number3, byKey, [output.key]);
-        write3.run(...row, number3, hash11);
+        write3.run(...row, number3, hash13);
       }
       parts?.write(database, commit2, output.key, "parts" in output ? output.parts : []);
     };
     return {
       reused: kept,
-      store: async (output) => {
-        transaction(database, () => store(commits2(), output), {
-          mode: "immediate"
-        });
+      // The statements of each row run in the one transaction: SQLite runs
+      // in the process, so a row waits for no round trip, only a commit.
+      storeAll: async (outputs) => {
+        if (outputs.length === 0)
+          return;
+        transaction(database, () => {
+          const commit2 = commits2();
+          for (const output of outputs)
+            store(commit2, output);
+        }, { mode: "immediate" });
       },
       settle: async (outputs, settled2) => {
         transaction(database, () => {
@@ -36896,40 +38842,77 @@ var ComputedDataset = class extends DerivedDataset {
           status3.settled(settled2);
         }, { mode: "immediate" });
       },
-      counts: async () => new Map(database.prepare(`SELECT "status", count(*) AS "n" FROM ${table} GROUP BY "status"`).all().map(({ status: status4, n }) => [String(status4), Number(n)]))
+      counts: async () => new Map(database.prepare(`SELECT "status", count(*) AS "n" FROM ${table} GROUP BY "status"`).all().map(({ status: status4, n }) => [String(status4), Number(n)])),
+      // A column of the STRICT table holds every value of its kind that a
+      // rule gives, a NUL character in a key or a text too, so a failed
+      // write is not the fault of one row's value, short of a value past
+      // the length limit of SQLite, 1e9 bytes (SQLITE_TOOBIG).
+      refused: () => null
     };
   }
   // Each input by key, from the rows of each relation of from that exists
   // yet: what the copies loaded, or what a view before this dataset gives. A
-  // key read twice keeps its first input.
+  // key read twice keeps its first input. Each relation gives only the
+  // columns the rule reads that it has, so a row reads as the whole row
+  // would. Each relation is read in one snapshot of its file.
   // null while a relation reads a table that is gone, such as one a person
   // dropped by hand: its copy loads it again, and the dataset waits with what it
   // made, as a view waits. Read as no rows, it would delete every output, and the
   // reload would pay the rule for each again.
-  #inputs(connections) {
+  #inputs(relations) {
     const inputs = /* @__PURE__ */ new Map();
-    for (const target of this.#from) {
-      const path = target instanceof View ? target.into.path : this.#source(connections, target);
-      if (path === void 0)
-        continue;
-      using database = open11(path, { readOnly: true, timeout: busyTimeout });
-      if (database.prepare('SELECT 1 FROM sqlite_schema WHERE lower("name") = lower(?)').get(target.name) === void 0)
-        continue;
-      let rows;
-      try {
-        rows = database.prepare(`SELECT * FROM ${quote(target.name)}`).all();
-      } catch (error) {
-        if (Error.isError(error) && error.message.startsWith("no such table: "))
-          return null;
-        throw error;
-      }
-      for (const row of rows) {
-        const read = this.#compute.rule.read(row);
-        if (read !== null && !inputs.has(read.key))
-          inputs.set(read.key, read.input);
+    const rule = this.#compute.rule;
+    for (const relation of relations) {
+      using database = open20(relation.file, {
+        readOnly: true,
+        timeout: busyTimeout
+      });
+      const read = transaction(database, () => {
+        if (database.prepare('SELECT 1 FROM sqlite_schema WHERE lower("name") = lower(?)').get(relation.name) === void 0)
+          return [];
+        const from = quoteIdentifier3(relation.name);
+        let all2;
+        try {
+          all2 = database.prepare(`SELECT * FROM ${from}`);
+        } catch (error) {
+          if (Error.isError(error) && error.message.startsWith("no such table: "))
+            return null;
+          throw error;
+        }
+        const columns2 = all2.columns().map(({ name: name10 }) => name10);
+        const selected = rule.reads.filter((column2) => columns2.includes(column2)).map(quoteIdentifier3);
+        const rows = selected.length === 0 ? database.prepare(`SELECT 1 FROM ${from}`).all().map(() => ({})) : database.prepare(`SELECT ${selected.join(", ")} FROM ${from}`).all();
+        return rows;
+      }, { mode: "deferred" });
+      if (read === null)
+        return null;
+      for (const row of read) {
+        const input = rule.read(row);
+        if (input !== null && !inputs.has(input.key))
+          inputs.set(input.key, input.input);
       }
     }
     return inputs;
+  }
+  // The relations of from that a refresh reads, each in its file: each view,
+  // and each table that a copy of the pipeline loads into a SQLite file.
+  #inputRelations(connections) {
+    return this.#from.flatMap((target) => {
+      if (target instanceof View)
+        return [{ kind: "view", file: target.into.path, name: target.name }];
+      const file = this.#source(connections, target);
+      if (file === void 0)
+        return [];
+      return [
+        {
+          kind: "table",
+          file,
+          name: target.name,
+          raw: target.raw,
+          history: new SQLiteHistory(target).name
+        }
+      ];
+    });
   }
   // The file of the copy of the pipeline that loads target.
   #source(connections, target) {
@@ -36941,13 +38924,17 @@ var ComputedDataset = class extends DerivedDataset {
   }
 };
 
+// node_modules/@eltjs/elt-sqlite/dist/sqlite-catalog.js
+import { open as open21 } from "@zukhruf/sqlite-open";
+
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of-definitions.js
-import { open as open12 } from "@zukhruf/sqlite-open";
+import { open as open22 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError4, open as open13 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError4, open as open23 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
+import { open as open24 } from "@zukhruf/sqlite-open";
 var SQLiteSyncHistory = class extends SyncHistory {
   #soleWriter;
   // soleWriter: the caller knows that no other process runs a pass of its
@@ -36961,6 +38948,14 @@ var SQLiteSyncHistory = class extends SyncHistory {
   validate(connection) {
     this.#path(connection);
   }
+  // What the destination calls config, and SQLite's ERROR (1), such as a
+  // table or a column of the history that is not there: the history runs
+  // only its own statements on the tables it declares, so only its next
+  // install brings them back. Every other error is system, such as a file
+  // that another process holds locked.
+  failureType(error) {
+    return Error.isError(error) && "errcode" in error && error.errcode === 1 ? "config" : failureType(error);
+  }
   async recordChecks(connection, streamChecks) {
     write2(this.#path(connection), (database) => {
       const check = database.prepare(`INSERT INTO ${checks} ("connector", "stream", "checked_at") VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET "checked_at" = excluded."checked_at"`);
@@ -36972,19 +38967,19 @@ var SQLiteSyncHistory = class extends SyncHistory {
   // rows or the process dies: an unfinished attempt stays running, never success.
   async begin(connection, copies, at) {
     const path = this.#path(connection);
-    const id2 = write2(path, (database) => {
+    const id = write2(path, (database) => {
       const attempt2 = database.prepare(`INSERT INTO ${attempts} ("connector", "source", "started_at") VALUES (?, ?, ?) RETURNING "id"`).get(connection.name, connection.source.identity, at.toISOString());
       if (attempt2 === void 0)
         throw new Error("Sync attempt was not recorded");
-      const id3 = Number(attempt2.id);
+      const id2 = Number(attempt2.id);
       const declare2 = database.prepare(`INSERT INTO ${coverage} ("attempt_id", "stream", "target_table", "sync_mode", "destination_sync_mode", "description", "selection") VALUES (?, ?, ?, ?, ?, ?, ?)`);
       for (const { copy, coverage: coverage2 } of copies)
-        declare2.run(id3, copy.from.name, copy.to.name, copy.configuration.syncMode, copy.configuration.destinationSyncMode, coverage2.description, JSON.stringify(coverage2.selection));
-      return id3;
+        declare2.run(id2, copy.from.name, copy.to.name, copy.configuration.syncMode, copy.configuration.destinationSyncMode, coverage2.description, JSON.stringify(coverage2.selection));
+      return id2;
     });
     return {
-      finish: async (outcomes, upstream, ended) => this.#finish(path, id2, outcomes, upstream, ended),
-      fail: async (error, failureType2, ended) => write2(path, (database) => fail2(database, id2, error, failureType2, ended)),
+      finish: async (outcomes, upstream, ended) => this.#finish(path, id, outcomes, upstream, ended),
+      fail: async (error, failureType2, ended) => write2(path, (database) => fail2(database, id, error, failureType2, ended)),
       // Each write opens the file and closes it, so a pass holds nothing.
       [Symbol.asyncDispose]: async () => {
       }
@@ -37014,8 +39009,8 @@ var SQLiteSyncHistory = class extends SyncHistory {
     const error = new Error("The process running this pass ended before the pass did");
     write2(this.#path(connection), (database) => {
       const unfinished = database.prepare(`SELECT "id" FROM ${attempts} WHERE "connector" = ? AND "status" = 'running'`).all(connection.name);
-      for (const { id: id2 } of unfinished)
-        fail2(database, Number(id2), error, "system", at);
+      for (const { id } of unfinished)
+        fail2(database, Number(id), error, "system", at);
     });
   }
   #path({ name: name10, destination }) {
@@ -37023,23 +39018,23 @@ var SQLiteSyncHistory = class extends SyncHistory {
       throw new TypeError(`Connection ${name10}: SQLite sync history records SQLite destinations only`);
     return persistent(destination);
   }
-  #finish(path, id2, outcomes, upstream, ended) {
+  #finish(path, id, outcomes, upstream, ended) {
     write2(path, (database) => {
       const record5 = database.prepare(`UPDATE ${coverage} SET "status" = ?, "written_count" = ?, "deleted_count" = ?, "failures" = ? WHERE "attempt_id" = ? AND "stream" = ?`);
       for (const outcome of outcomes)
-        record5.run(copyStatus(outcome), outcome.count, outcome.deleted, JSON.stringify(outcome.failures.map(recordedFailure)), id2, outcome.copy.from.name);
+        record5.run(copyStatus(outcome), outcome.count, outcome.deleted, JSON.stringify(outcome.failures.map(recordedFailure)), id, outcome.copy.from.name);
       const bound = database.prepare(`UPDATE ${coverage} SET "upstream_current_as_of" = ? WHERE "attempt_id" = ? AND "stream" = ?`);
       for (const [stream, at] of upstream)
-        bound.run(at.toISOString(), id2, stream);
-      database.prepare(`UPDATE ${attempts} SET "completed_at" = ?, "status" = ?, "error" = ?, "failure_type" = ? WHERE "id" = ?`).run(ended.toISOString(), passStatus(outcomes), passError(outcomes), passFailureType(outcomes), id2);
+        bound.run(at.toISOString(), id, stream);
+      database.prepare(`UPDATE ${attempts} SET "completed_at" = ?, "status" = ?, "error" = ?, "failure_type" = ? WHERE "id" = ?`).run(ended.toISOString(), passStatus(outcomes), passError(outcomes), passFailureType(outcomes), id);
     });
   }
 };
-function fail2(database, id2, error, failureType2, at) {
+function fail2(database, id, error, failureType2, at) {
   database.prepare(`UPDATE ${coverage} SET "status" = 'failed', "failures" = ? WHERE "attempt_id" = ?`).run(JSON.stringify([
     recordedFailure({ partition: null, error, failureType: failureType2 })
-  ]), id2);
-  database.prepare(`UPDATE ${attempts} SET "status" = 'failed', "completed_at" = ?, "error" = ?, "failure_type" = ? WHERE "id" = ?`).run(at.toISOString(), errorMessage(error), failureType2, id2);
+  ]), id);
+  database.prepare(`UPDATE ${attempts} SET "status" = 'failed', "completed_at" = ?, "error" = ?, "failure_type" = ? WHERE "id" = ?`).run(at.toISOString(), errorMessage(error), failureType2, id);
 }
 function persistent({ path }) {
   if (path === ":memory:")
@@ -37047,7 +39042,7 @@ function persistent({ path }) {
   return path;
 }
 function write2(path, work) {
-  using database = openDestination(path);
+  using database = open24(path, { timeout: busyTimeout });
   return transaction(database, () => work(database), { mode: "immediate" });
 }
 
@@ -37194,15 +39189,15 @@ var name$8 = "AI_JSONParseError";
 var marker$8 = `vercel.ai.error.${name$8}`;
 var symbol$8 = Symbol.for(marker$8);
 var JSONParseError = class extends AISDKError {
-  constructor({ text: text3, cause }) {
+  constructor({ text: text4, cause }) {
     super({
       name: name$8,
-      message: `JSON parsing failed: Text: ${text3}.
+      message: `JSON parsing failed: Text: ${text4}.
 Error message: ${getErrorMessage(cause)}`,
       cause
     });
     this[symbol$8] = true;
-    this.text = text3;
+    this.text = text4;
   }
   static isInstance(error) {
     return AISDKError.hasMarker(error, marker$8);
@@ -37320,7 +39315,7 @@ function createParser(config2) {
       "`config` must be an object, got a function instead. Did you mean `createParser({onEvent: fn})`?"
     );
   const { onEvent = noop, onError = noop, onRetry = noop, onComment, maxBufferSize } = config2, pendingFragments = [];
-  let pendingFragmentsLength = 0, isFirstChunk = true, id2, data = "", dataLines = 0, eventType, terminated = false;
+  let pendingFragmentsLength = 0, isFirstChunk = true, id, data = "", dataLines = 0, eventType, terminated = false;
   function feed(chunk) {
     if (terminated)
       throw new Error(
@@ -37343,7 +39338,7 @@ function createParser(config2) {
     trailing !== "" && (pendingFragments.push(trailing), pendingFragmentsLength = trailing.length), checkBufferSize();
   }
   function checkBufferSize() {
-    maxBufferSize !== void 0 && (pendingFragmentsLength + data.length <= maxBufferSize || (terminated = true, pendingFragments.length = 0, pendingFragmentsLength = 0, id2 = void 0, data = "", dataLines = 0, eventType = void 0, onError(
+    maxBufferSize !== void 0 && (pendingFragmentsLength + data.length <= maxBufferSize || (terminated = true, pendingFragments.length = 0, pendingFragmentsLength = 0, id = void 0, data = "", dataLines = 0, eventType = void 0, onError(
       new ParseError(`Buffered data exceeded max buffer size of ${maxBufferSize} characters`, {
         type: "max-buffer-size-exceeded"
       })
@@ -37356,7 +39351,7 @@ function createParser(config2) {
 `, searchIndex);
       for (; lfIndex !== -1; ) {
         if (searchIndex === lfIndex) {
-          dataLines > 0 && onEvent({ id: id2, event: eventType, data }), id2 = void 0, data = "", dataLines = 0, eventType = void 0, searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
+          dataLines > 0 && onEvent({ id, event: eventType, data }), id = void 0, data = "", dataLines = 0, eventType = void 0, searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
 `, searchIndex);
           continue;
         }
@@ -37364,7 +39359,7 @@ function createParser(config2) {
         if (isDataPrefix(chunk, searchIndex, firstCharCode)) {
           const valueStart = chunk.charCodeAt(searchIndex + 5) === SPACE ? searchIndex + 6 : searchIndex + 5, value3 = chunk.slice(valueStart, lfIndex);
           if (dataLines === 0 && chunk.charCodeAt(lfIndex + 1) === LF) {
-            onEvent({ id: id2, event: eventType, data: value3 }), id2 = void 0, data = "", eventType = void 0, searchIndex = lfIndex + 2, lfIndex = chunk.indexOf(`
+            onEvent({ id, event: eventType, data: value3 }), id = void 0, data = "", eventType = void 0, searchIndex = lfIndex + 2, lfIndex = chunk.indexOf(`
 `, searchIndex);
             continue;
           }
@@ -37407,7 +39402,7 @@ ${value22}`, dataLines++;
     }
     if (firstCharCode === 105 && chunk.charCodeAt(start + 1) === 100 && chunk.charCodeAt(start + 2) === 58) {
       const value22 = chunk.slice(chunk.charCodeAt(start + 3) === SPACE ? start + 4 : start + 3, end);
-      value22.includes("\0") || (id2 = value22);
+      value22.includes("\0") || (id = value22);
       return;
     }
     if (firstCharCode === 58) {
@@ -37435,7 +39430,7 @@ ${value22}`, dataLines++;
 ${value3}`, dataLines++;
         break;
       case "id":
-        value3.includes("\0") || (id2 = value3);
+        value3.includes("\0") || (id = value3);
         break;
       case "retry":
         /^\d+$/.test(value3) ? onRetry(parseInt(value3, 10)) : onError(
@@ -37458,17 +39453,17 @@ ${value3}`, dataLines++;
   }
   function dispatchEvent() {
     dataLines > 0 && onEvent({
-      id: id2,
+      id,
       event: eventType,
       data
-    }), id2 = void 0, data = "", dataLines = 0, eventType = void 0;
+    }), id = void 0, data = "", dataLines = 0, eventType = void 0;
   }
   function reset(options2 = {}) {
     if (options2.consume && pendingFragments.length > 0) {
       const incompleteLine = pendingFragments.join("");
       parseLine(incompleteLine, 0, incompleteLine.length);
     }
-    isFirstChunk = true, id2 = void 0, data = "", dataLines = 0, eventType = void 0, pendingFragments.length = 0, pendingFragmentsLength = 0, terminated = false;
+    isFirstChunk = true, id = void 0, data = "", dataLines = 0, eventType = void 0, pendingFragments.length = 0, pendingFragmentsLength = 0, terminated = false;
   }
   return { feed, reset };
 }
@@ -37618,7 +39613,7 @@ function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSig
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText(data)).then((text3) => onMessageText(text3))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText(data)).then((text4) => onMessageText(text4))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -38315,10 +40310,10 @@ function isNonNegativeSafeInteger(value3) {
 }
 var suspectProtoRx = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse(text3) {
-  const obj = JSON.parse(text3);
+function _parse(text4) {
+  const obj = JSON.parse(text4);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx.test(text3) === false && suspectConstructorRx.test(text3) === false) return obj;
+  if (suspectProtoRx.test(text4) === false && suspectConstructorRx.test(text4) === false) return obj;
   return filter(obj);
 }
 function filter(obj) {
@@ -38337,15 +40332,15 @@ function filter(obj) {
   }
   return obj;
 }
-function secureJsonParse(text3) {
+function secureJsonParse(text4) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse(text3);
+    return _parse(text4);
   }
   try {
-    return _parse(text3);
+    return _parse(text4);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -38513,12 +40508,12 @@ function parseIntersectionDef(def, refs) {
     ]
   })].filter((x) => !!x);
   const mergedAllOf = [];
-  allOf.forEach((schema) => {
-    if (isJsonSchema7AllOfType(schema)) mergedAllOf.push(...schema.allOf);
+  allOf.forEach((schema2) => {
+    if (isJsonSchema7AllOfType(schema2)) mergedAllOf.push(...schema2.allOf);
     else {
-      let nestedSchema = schema;
-      if ("additionalProperties" in schema && schema.additionalProperties === false) {
-        const { additionalProperties: _additionalProperties, ...rest } = schema;
+      let nestedSchema = schema2;
+      if ("additionalProperties" in schema2 && schema2.additionalProperties === false) {
+        const { additionalProperties: _additionalProperties, ...rest } = schema2;
         nestedSchema = rest;
       }
       mergedAllOf.push(nestedSchema);
@@ -38690,31 +40685,31 @@ function escapeNonAlphaNumeric(source2) {
   }
   return result;
 }
-function addFormat(schema, value3, message, refs) {
-  if (schema.format || schema.anyOf?.some((x) => x.format)) {
-    if (!schema.anyOf) schema.anyOf = [];
-    if (schema.format) {
-      schema.anyOf.push({ format: schema.format });
-      delete schema.format;
+function addFormat(schema2, value3, message, refs) {
+  if (schema2.format || schema2.anyOf?.some((x) => x.format)) {
+    if (!schema2.anyOf) schema2.anyOf = [];
+    if (schema2.format) {
+      schema2.anyOf.push({ format: schema2.format });
+      delete schema2.format;
     }
-    schema.anyOf.push({
+    schema2.anyOf.push({
       format: value3,
       ...message && refs.errorMessages && { errorMessage: { format: message } }
     });
-  } else schema.format = value3;
+  } else schema2.format = value3;
 }
-function addPattern(schema, regex, message, refs) {
-  if (schema.pattern || schema.allOf?.some((x) => x.pattern)) {
-    if (!schema.allOf) schema.allOf = [];
-    if (schema.pattern) {
-      schema.allOf.push({ pattern: schema.pattern });
-      delete schema.pattern;
+function addPattern(schema2, regex, message, refs) {
+  if (schema2.pattern || schema2.allOf?.some((x) => x.pattern)) {
+    if (!schema2.allOf) schema2.allOf = [];
+    if (schema2.pattern) {
+      schema2.allOf.push({ pattern: schema2.pattern });
+      delete schema2.pattern;
     }
-    schema.allOf.push({
+    schema2.allOf.push({
       pattern: stringifyRegExpWithFlags(regex, refs),
       ...message && refs.errorMessages && { errorMessage: { pattern: message } }
     });
-  } else schema.pattern = stringifyRegExpWithFlags(regex, refs);
+  } else schema2.pattern = stringifyRegExpWithFlags(regex, refs);
 }
 function stringifyRegExpWithFlags(regex, refs) {
   if (!refs.applyRegexFlags || !regex.flags) return regex.source;
@@ -38783,7 +40778,7 @@ function stringifyRegExpWithFlags(regex, refs) {
   return pattern;
 }
 function parseRecordDef(def, refs) {
-  const schema = {
+  const schema2 = {
     type: "object",
     additionalProperties: parseDef(def.valueType._def, {
       ...refs,
@@ -38793,21 +40788,21 @@ function parseRecordDef(def, refs) {
   if (def.keyType?._def.typeName === "ZodString" && def.keyType._def.checks?.length) {
     const { type: _type, ...keyType } = parseStringDef(def.keyType._def, refs);
     return {
-      ...schema,
+      ...schema2,
       propertyNames: keyType
     };
   } else if (def.keyType?._def.typeName === "ZodEnum") return {
-    ...schema,
+    ...schema2,
     propertyNames: { enum: def.keyType._def.values }
   };
   else if (def.keyType?._def.typeName === "ZodBranded" && def.keyType._def.type._def.typeName === "ZodString" && def.keyType._def.type._def.checks?.length) {
     const { type: _type, ...keyType } = parseBrandedDef(def.keyType._def, refs);
     return {
-      ...schema,
+      ...schema2,
       propertyNames: keyType
     };
   }
-  return schema;
+  return schema2;
 }
 function parseMapDef(def, refs) {
   if (refs.mapStrategy === "record") return parseRecordDef(def, refs);
@@ -38997,9 +40992,9 @@ function decideAdditionalProperties(def, refs) {
       return refs.removeAdditionalStrategy === "strict" ? refs.allowedAdditionalProperties : refs.rejectedAdditionalProperties;
   }
 }
-function safeIsOptional(schema) {
+function safeIsOptional(schema2) {
   try {
-    return schema.isOptional();
+    return schema2.isOptional();
   } catch {
     return true;
   }
@@ -39034,13 +41029,13 @@ var parsePipelineDef = (def, refs) => {
       "allOf",
       inputSchema ? "1" : "0"
     ]
-  })].filter((schema) => schema !== void 0) };
+  })].filter((schema2) => schema2 !== void 0) };
 };
 function parsePromiseDef(def, refs) {
   return parseDef(def.type._def, refs);
 }
 function parseSetDef(def, refs) {
-  const schema = {
+  const schema2 = {
     type: "array",
     uniqueItems: true,
     items: parseDef(def.valueType._def, {
@@ -39048,9 +41043,9 @@ function parseSetDef(def, refs) {
       currentPath: [...refs.currentPath, "items"]
     })
   };
-  if (def.minSize) schema.minItems = def.minSize.value;
-  if (def.maxSize) schema.maxItems = def.maxSize.value;
-  return schema;
+  if (def.minSize) schema2.minItems = def.minSize.value;
+  if (def.maxSize) schema2.maxItems = def.maxSize.value;
+  return schema2;
 }
 function parseTupleDef(def, refs) {
   if (def.rest) return {
@@ -39239,11 +41234,11 @@ var getRefs = (options2) => {
     }]))
   };
 };
-var zod3ToJsonSchema = (schema, options2) => {
+var zod3ToJsonSchema = (schema2, options2) => {
   const refs = getRefs(options2);
-  let definitions = typeof options2 === "object" && options2.definitions ? Object.entries(options2.definitions).reduce((acc, [name11, schema2]) => ({
+  let definitions = typeof options2 === "object" && options2.definitions ? Object.entries(options2.definitions).reduce((acc, [name11, schema3]) => ({
     ...acc,
-    [name11]: parseDef(schema2._def, {
+    [name11]: parseDef(schema3._def, {
       ...refs,
       currentPath: [
         ...refs.basePath,
@@ -39253,7 +41248,7 @@ var zod3ToJsonSchema = (schema, options2) => {
     }, true) ?? parseAnyDef()
   }), {}) : void 0;
   const name10 = typeof options2 === "string" ? options2 : options2?.nameStrategy === "title" ? void 0 : options2?.name;
-  const main = parseDef(schema._def, name10 === void 0 ? refs : {
+  const main = parseDef(schema2._def, name10 === void 0 ? refs : {
     ...refs,
     currentPath: [
       ...refs.basePath,
@@ -39282,10 +41277,10 @@ var zod3ToJsonSchema = (schema, options2) => {
 };
 var schemaSymbol = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
 function lazySchema(createSchema) {
-  let schema;
+  let schema2;
   return () => {
-    if (schema == null) schema = createSchema();
-    return schema;
+    if (schema2 == null) schema2 = createSchema();
+    return schema2;
   };
 }
 function jsonSchema(jsonSchema3, { validate: validate2 } = {}) {
@@ -39302,12 +41297,12 @@ function jsonSchema(jsonSchema3, { validate: validate2 } = {}) {
 function isSchema(value3) {
   return typeof value3 === "object" && value3 !== null && schemaSymbol in value3 && value3[schemaSymbol] === true && "jsonSchema" in value3 && "validate" in value3;
 }
-function asSchema(schema) {
-  return schema == null ? jsonSchema({
+function asSchema(schema2) {
+  return schema2 == null ? jsonSchema({
     type: "object",
     properties: {},
     additionalProperties: false
-  }) : isSchema(schema) ? schema : "~standard" in schema ? schema["~standard"].vendor === "zod" ? zodSchema(schema) : standardSchema(schema) : schema();
+  }) : isSchema(schema2) ? schema2 : "~standard" in schema2 ? schema2["~standard"].vendor === "zod" ? zodSchema(schema2) : standardSchema(schema2) : schema2();
 }
 function standardSchema(standardSchema3) {
   return jsonSchema(() => {
@@ -39327,8 +41322,8 @@ function standardSchema(standardSchema3) {
     };
   } });
 }
-function hasStandardJsonSchema(schema) {
-  return schema["~standard"].jsonSchema != null;
+function hasStandardJsonSchema(schema2) {
+  return schema2["~standard"].jsonSchema != null;
 }
 function zod3Schema(zodSchema3, options2) {
   const useReferences = options2?.useReferences ?? false;
@@ -39368,10 +41363,10 @@ function zodSchema(zodSchema3, options2) {
   if (isZod4Schema(zodSchema3)) return zod4Schema(zodSchema3, options2);
   else return zod3Schema(zodSchema3, options2);
 }
-async function validateTypes({ value: value3, schema, context }) {
+async function validateTypes({ value: value3, schema: schema2, context }) {
   const result = await safeValidateTypes({
     value: value3,
-    schema,
+    schema: schema2,
     context
   });
   if (!result.success) throw TypeValidationError.wrap({
@@ -39381,8 +41376,8 @@ async function validateTypes({ value: value3, schema, context }) {
   });
   return result.value;
 }
-async function safeValidateTypes({ value: value3, schema, context }) {
-  const actualSchema = asSchema(schema);
+async function safeValidateTypes({ value: value3, schema: schema2, context }) {
+  const actualSchema = asSchema(schema2);
   try {
     if (actualSchema.validate == null) return {
       success: true,
@@ -39416,39 +41411,39 @@ async function safeValidateTypes({ value: value3, schema, context }) {
     };
   }
 }
-async function parseJSON({ text: text3, schema }) {
+async function parseJSON({ text: text4, schema: schema2 }) {
   try {
-    const value3 = secureJsonParse(text3);
-    if (schema == null) return value3;
+    const value3 = secureJsonParse(text4);
+    if (schema2 == null) return value3;
     return await validateTypes({
       value: value3,
-      schema
+      schema: schema2
     });
   } catch (error) {
     if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) throw error;
     throw new JSONParseError({
-      text: text3,
+      text: text4,
       cause: error
     });
   }
 }
-async function safeParseJSON({ text: text3, schema }) {
+async function safeParseJSON({ text: text4, schema: schema2 }) {
   try {
-    const value3 = secureJsonParse(text3);
-    if (schema == null) return {
+    const value3 = secureJsonParse(text4);
+    if (schema2 == null) return {
       success: true,
       value: value3,
       rawValue: value3
     };
     return await safeValidateTypes({
       value: value3,
-      schema
+      schema: schema2
     });
   } catch (error) {
     return {
       success: false,
       error: JSONParseError.isInstance(error) ? error : new JSONParseError({
-        text: text3,
+        text: text4,
         cause: error
       }),
       rawValue: void 0
@@ -39456,20 +41451,20 @@ async function safeParseJSON({ text: text3, schema }) {
   }
 }
 var DEFAULT_MAX_EVENT_SIZE = 67108864;
-function parseJsonEventStream({ stream, schema, maxEventSize = DEFAULT_MAX_EVENT_SIZE }) {
+function parseJsonEventStream({ stream, schema: schema2, maxEventSize = DEFAULT_MAX_EVENT_SIZE }) {
   return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
     if (data === "[DONE]") return;
     controller.enqueue(await safeParseJSON({
       text: data,
-      schema
+      schema: schema2
     }));
   } }));
 }
-async function parseProviderOptions({ provider, providerOptions, schema }) {
+async function parseProviderOptions({ provider, providerOptions, schema: schema2 }) {
   if (providerOptions?.[provider] == null) return;
   const parsedProviderOptions = await safeValidateTypes({
     value: providerOptions[provider],
-    schema
+    schema: schema2
   });
   if (!parsedProviderOptions.success) throw new InvalidArgumentError({
     argument: "providerOptions",
@@ -39574,11 +41569,11 @@ function redactTelemetryValue(value3) {
     return;
   }
 }
-function createProviderExecutedToolFactory({ id: id2, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+function createProviderExecutedToolFactory({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
   return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool({
     type: "provider",
     isProviderExecuted: true,
-    id: id2,
+    id,
     args: redactArgs == null ? args : withTelemetryRedaction(args, redactArgs),
     inputSchema,
     outputSchema: outputSchema3,
@@ -39850,9 +41845,9 @@ function maskBinariesInJson(binaries) {
     for (const bytes of binaries.values()) Reflect.deleteProperty(bytes, "toJSON");
   };
 }
-function withBinaryFields(schema, binaries) {
-  if (binaries.size === 0) return schema;
-  const actualSchema = asSchema(schema);
+function withBinaryFields(schema2, binaries) {
+  if (binaries.size === 0) return schema2;
+  const actualSchema = asSchema(schema2);
   return jsonSchema({}, { validate: async (value3) => {
     const replaced = replaceBinaryFieldPlaceholders(value3, binaries);
     const unmask = maskBinariesInJson(binaries);
@@ -39991,7 +41986,7 @@ var createJsonResponseHandler = (responseSchema, { experimental_binaryFields } =
   const binaryFieldPaths = experimental_binaryFields?.length ? compileBinaryFieldPaths(experimental_binaryFields) : void 0;
   return async ({ response, url: url2, requestBodyValues }) => {
     let responseBody;
-    let schema = responseSchema;
+    let schema2 = responseSchema;
     if (binaryFieldPaths == null) responseBody = await readResponseBodyAsText({
       response,
       url: url2
@@ -40005,11 +42000,11 @@ var createJsonResponseHandler = (responseSchema, { experimental_binaryFields } =
       });
       const scanned = scanner.finish();
       responseBody = scanned.text;
-      schema = withBinaryFields(responseSchema, scanned.binaries);
+      schema2 = withBinaryFields(responseSchema, scanned.binaries);
     }
     const parsedResult = await safeParseJSON({
       text: responseBody,
-      schema
+      schema: schema2
     });
     const responseHeaders = extractResponseHeaders(response);
     if (!parsedResult.success) throw new APICallError({
@@ -40047,7 +42042,7 @@ var createJsonLinesResponseHandler = (responseSchema, { maxLineBytes = DEFAULT_M
     };
   };
 };
-async function* parseJsonLines({ stream, schema, url: url2, maxLineBytes }) {
+async function* parseJsonLines({ stream, schema: schema2, url: url2, maxLineBytes }) {
   const reader2 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -40079,14 +42074,14 @@ async function* parseJsonLines({ stream, schema, url: url2, maxLineBytes }) {
         offset = decodeEnd;
         if (line.trim().length > 0) yield await parseJSON({
           text: line,
-          schema
+          schema: schema2
         });
       }
     }
     const finalLine = buffer.replace(/\r$/, "");
     if (finalLine.trim().length > 0) yield await parseJSON({
       text: finalLine,
-      schema
+      schema: schema2
     });
   } finally {
     if (!finished) await reader2.cancel().catch(() => {
@@ -40139,10 +42134,10 @@ function resolveSync(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE = "speech-stream.text-done";
-function parseSpeechStreamPart(text3) {
+function parseSpeechStreamPart(text4) {
   let value3;
   try {
-    value3 = secureJsonParse(text3);
+    value3 = secureJsonParse(text4);
   } catch {
     return;
   }
@@ -40224,10 +42219,10 @@ function isUsage(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart(text3) {
+function parseTranscriptionStreamPart(text4) {
   let value3;
   try {
-    value3 = secureJsonParse(text3);
+    value3 = secureJsonParse(text4);
   } catch {
     return;
   }
@@ -40447,8 +42442,8 @@ function looseObject(shape, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function extend2(schema, shape) {
-  return extend(schema, shape);
+function extend2(schema2, shape) {
+  return extend(schema2, shape);
 }
 // @__NO_SIDE_EFFECTS__
 function catchall(inst, catchall2) {
@@ -40683,8 +42678,8 @@ var z = {
   unknown: unknown3,
   url
 };
-function describe4(schema, description) {
-  const clone2 = schema.clone();
+function describe4(schema2, description) {
+  const clone2 = schema2.clone();
   globalRegistry.add(clone2, { description });
   return clone2;
 }
@@ -43016,9 +45011,9 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text3) => {
+        onMessageText: (text4) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart(text3);
+          const part = parseTranscriptionStreamPart(text4);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -43103,14 +45098,14 @@ var GatewaySpeechModel = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text3, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text4, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi({
         url: this.getUrl(),
         headers: combineHeaders(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
-          text: text3,
+          text: text4,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -43205,7 +45200,7 @@ function splitTextDelta(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text3, abortSignal, authMethod }) {
+function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text4, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -43221,7 +45216,7 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text3.cancel().catch(() => {
+        } else text4.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -43235,7 +45230,7 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
         errorControllerWithGatewayError(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text3.getReader();
+        const reader2 = text4.getReader();
         textReader = reader2;
         try {
           while (true) {
@@ -45400,10 +47395,10 @@ async function loadDiagnosticsChannel() {
   if (diagnosticsChannelPromise == null) diagnosticsChannelPromise = Promise.resolve(loadBuiltinModule("node:diagnostics_channel"));
   return diagnosticsChannelPromise;
 }
-function loadBuiltinModule(id2) {
+function loadBuiltinModule(id) {
   const processWithBuiltins = globalThis.process;
   try {
-    return processWithBuiltins?.getBuiltinModule?.(id2);
+    return processWithBuiltins?.getBuiltinModule?.(id);
   } catch {
     return;
   }
@@ -45826,8 +47821,8 @@ var DefaultSteering = class {
       target: this.queued
     });
   }
-  add({ message, id: id2 = generateSteeringId(), target }) {
-    const existingOutcome = this.outcomes.get(id2);
+  add({ message, id = generateSteeringId(), target }) {
+    const existingOutcome = this.outcomes.get(id);
     if (existingOutcome != null) return existingOutcome;
     const userMessage = typeof message === "string" ? {
       role: "user",
@@ -45835,17 +47830,17 @@ var DefaultSteering = class {
     } : message;
     const outcome = this.state === "ended" ? Promise.resolve({
       type: "not-delivered",
-      id: id2,
+      id,
       message: userMessage,
       reason: this.endReason
     }) : new Promise((resolve6) => {
       target.push({
-        id: id2,
+        id,
         message: userMessage,
         resolve: resolve6
       });
     });
-    this.outcomes.set(id2, outcome);
+    this.outcomes.set(id, outcome);
     return outcome;
   }
   [steeringRunStarter]() {
@@ -45888,23 +47883,23 @@ var DefaultSteering = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id: id2, message, resolve: resolve6 } of taken) if (isSent({
+        for (const { id, message, resolve: resolve6 } of taken) if (isSent({
           message,
           sentMessages
         })) {
           delivered.push({
-            id: id2,
+            id,
             message
           });
           resolve6({
             type: "delivered",
-            id: id2,
+            id,
             message,
             stepNumber
           });
         } else resolve6({
           type: "not-delivered",
-          id: id2,
+          id,
           message,
           reason: "removed-by-prepare-step"
         });
@@ -45924,9 +47919,9 @@ var DefaultSteering = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id: id2, message, resolve: resolve6 } of notDelivered) resolve6({
+        for (const { id, message, resolve: resolve6 } of notDelivered) resolve6({
           type: "not-delivered",
-          id: id2,
+          id,
           message,
           reason
         });
@@ -47409,7 +49404,7 @@ var originalGenerateCallId = createIdGenerator({
 
 // node_modules/@eltjs/embedding/dist/embedding.js
 var callLimitMs = 12e4;
-var Embedding = class extends Rule {
+var Embedding = class extends UniformRule {
   key;
   output;
   // Rows embedded and committed together; the model's own limit on values in
@@ -47417,6 +49412,7 @@ var Embedding = class extends Rule {
   batch = 64;
   // One call at a time: a local model server answers one call at a time.
   concurrency = 1;
+  reads;
   #model;
   #clock;
   #fields;
@@ -47441,19 +49437,20 @@ var Embedding = class extends Rule {
       description: `The ${key} of the row the vector is made from.`
     };
     this.#fields = Object.freeze([...fields]);
+    this.reads = [key, ...fields];
     Object.freeze(this);
   }
   read(row) {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text3 = rowText(row, this.#fields);
-    return text3 === null ? null : { key: String(key), input: text3 };
+    const text4 = rowText(row, this.#fields);
+    return text4 === null ? null : { key: String(key), input: text4 };
   }
   // The model and the dimensions make every vector, so they name them all:
   // one model can give vectors of several sizes, as OpenAI's
   // text-embedding-3 models do.
-  async identity() {
+  async madeBy() {
     const model = typeof this.#model === "string" ? this.#model : `${this.#model.provider}/${this.#model.modelId}`;
     return `${model} (${this.output.vector.dimensions} dimensions)`;
   }
@@ -47501,8 +49498,8 @@ function unitVector(embedding) {
 }
 
 // node_modules/@eltjs/vectorizer/dist/copies.js
-function copiesInto(connections, holds2) {
-  return connections.filter(({ destination }) => holds2(destination)).flatMap(({ steps }) => steps);
+function copiesInto(connections, holds3) {
+  return connections.filter(({ destination }) => holds3(destination)).flatMap(({ steps }) => steps);
 }
 
 // node_modules/@eltjs/vectorizer/dist/options.js
@@ -47544,7 +49541,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, destination, key, m
 // node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.13.43",
+  version: "0.24.20",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -47582,12 +49579,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.13.43"
+    "@eltjs/elt": "^0.24.20"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.13.43",
-    "@zukhruf/fs": "^0.8.353",
-    "@zukhruf/sqlite-open": "^0.8.353",
+    "@eltjs/elt-sqlite": "^0.24.20",
+    "@zukhruf/fs": "^0.8.659",
+    "@zukhruf/sqlite-open": "^0.8.659",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -47614,14 +49611,14 @@ var place = {
   }
 };
 var boundaries = [
-  (text3) => Array.from(text3.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
-  (text3) => Array.from(text3.matchAll(/\n/g), (match) => match.index + 1),
+  (text4) => Array.from(text4.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
+  (text4) => Array.from(text4.matchAll(/\n/g), (match) => match.index + 1),
   ...["sentence", "word", "grapheme"].map((granularity) => {
     const segmenter = new Intl.Segmenter("und", { granularity });
-    return (text3) => Array.from(segmenter.segment(text3), ({ index, segment }) => index + segment.length);
+    return (text4) => Array.from(segmenter.segment(text4), ({ index, segment }) => index + segment.length);
   })
 ];
-var Chunking = class extends TableRule {
+var Chunking = class extends UniformTableRule {
   key;
   output = content;
   place = place;
@@ -47629,6 +49626,7 @@ var Chunking = class extends TableRule {
   // batch keeps the commits few.
   batch = 32;
   concurrency = 1;
+  reads;
   #tokenizer;
   #maxTokens;
   #overlapTokens;
@@ -47654,42 +49652,43 @@ var Chunking = class extends TableRule {
       description: `The ${key} of the row the chunks are cut from.`
     };
     this.#fields = Object.freeze([...fields]);
+    this.reads = [key, ...fields];
     Object.freeze(this);
   }
   read(row) {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text3 = rowText(row, this.#fields);
-    return text3 === null ? null : { key: String(key), input: text3 };
+    const text4 = rowText(row, this.#fields);
+    return text4 === null ? null : { key: String(key), input: text4 };
   }
   // The code that cuts, the vocabulary and the sizes make every chunk, so
   // they name them all (ADR 0005).
-  async identity() {
+  async madeBy() {
     return `${package_default.name}@${package_default.version} ${this.#tokenizer.name} ${this.#maxTokens}/${this.#overlapTokens}`;
   }
   async compute(texts) {
     try {
-      return texts.map((text3) => this.#cut(text3));
+      return texts.map((text4) => this.#cut(text4));
     } catch (failure) {
       const error = errorMessage(failure);
       return texts.map(() => ({ error }));
     }
   }
-  #cut(text3) {
-    const pieces = this.#split(text3, 0, text3.length, 0);
+  #cut(text4) {
+    const pieces = this.#split(text4, 0, text4.length, 0);
     if ("grapheme" in pieces)
       return {
-        error: `The grapheme at offset ${[...text3.slice(0, pieces.grapheme)].length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
+        error: `The grapheme at offset ${Array.from(text4.slice(0, pieces.grapheme)).length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
       };
-    const [first, ...rest] = this.#pack(text3, pieces);
+    const [first, ...rest] = this.#pack(text4, pieces);
     return first === void 0 ? { empty: true } : { parts: [first, ...rest] };
   }
   // The pieces of the text between from and to that each fit, cut at the largest
   // boundary that makes them fit. A piece that fits at one boundary is not cut
   // at a smaller one.
-  #split(text3, from, to, level) {
-    const tokens2 = this.#tokenizer.count(text3.slice(from, to));
+  #split(text4, from, to, level) {
+    const tokens2 = this.#tokenizer.count(text4.slice(from, to));
     if (tokens2 <= this.#maxTokens)
       return [{ from, to }];
     const ends = boundaries[level];
@@ -47697,10 +49696,10 @@ var Chunking = class extends TableRule {
       return { grapheme: from, tokens: tokens2 };
     const pieces = [];
     let start = from;
-    for (const end of [...ends(text3.slice(from, to)), to - from]) {
+    for (const end of [...ends(text4.slice(from, to)), to - from]) {
       if (from + end <= start)
         continue;
-      const split = this.#split(text3, start, from + end, level + 1);
+      const split = this.#split(text4, start, from + end, level + 1);
       if ("grapheme" in split)
         return split;
       pieces.push(...split);
@@ -47714,29 +49713,29 @@ var Chunking = class extends TableRule {
   // never fits with it, so each chunk starts after the start of the chunk
   // before it. A chunk ends where the next piece starts, so the chunks tile
   // the text (ADR 0007).
-  #pack(text3, pieces) {
+  #pack(text4, pieces) {
     const chunks = [];
-    const offsets = new Offsets(text3);
+    const offsets = new Offsets(text4);
     let starts = [];
     for (const { from, to } of pieces) {
       const [start2] = starts;
-      if (start2 !== void 0 && !this.#fits(text3.slice(start2, to))) {
-        chunks.push(this.#chunk(text3, start2, from, offsets));
-        starts = this.#overlap(text3, starts, from, to);
+      if (start2 !== void 0 && !this.#fits(text4.slice(start2, to))) {
+        chunks.push(this.#chunk(text4, start2, from, offsets));
+        starts = this.#overlap(text4, starts, from, to);
       }
       starts.push(from);
     }
     const [start] = starts;
     if (start !== void 0)
-      chunks.push(this.#chunk(text3, start, text3.length, offsets));
+      chunks.push(this.#chunk(text4, start, text4.length, offsets));
     return chunks;
   }
   // The last of the starts whose text up to from counts at most overlapTokens,
   // and whose text with the next piece, up to to, fits.
-  #overlap(text3, starts, from, to) {
+  #overlap(text4, starts, from, to) {
     const kept = [];
     for (const start of starts.toReversed()) {
-      if (this.#tokenizer.count(text3.slice(start, from)) > this.#overlapTokens || !this.#fits(text3.slice(start, to)))
+      if (this.#tokenizer.count(text4.slice(start, from)) > this.#overlapTokens || !this.#fits(text4.slice(start, to)))
         break;
       kept.unshift(start);
     }
@@ -47745,29 +49744,29 @@ var Chunking = class extends TableRule {
   // The chunk of text from start to end, in UTF-16 units, with all its white
   // space. A chunk of only white space between two others is a chunk too, so
   // no part of the text is left out (ADR 0007).
-  #chunk(text3, start, end, offsets) {
-    const slice = text3.slice(start, end);
+  #chunk(text4, start, end, offsets) {
+    const slice = text4.slice(start, end);
     const point = offsets.at(start);
     return {
       text: slice,
       tokens: this.#tokenizer.count(slice),
       start: point,
-      end: point + [...slice].length
+      end: point + Array.from(slice).length
     };
   }
-  #fits(text3) {
-    return this.#tokenizer.count(text3) <= this.#maxTokens;
+  #fits(text4) {
+    return this.#tokenizer.count(text4) <= this.#maxTokens;
   }
 };
 var Offsets = class {
   #text;
   #unit = 0;
   #point = 0;
-  constructor(text3) {
-    this.#text = text3;
+  constructor(text4) {
+    this.#text = text4;
   }
   at(unit) {
-    this.#point += [...this.#text.slice(this.#unit, unit)].length;
+    this.#point += Array.from(this.#text.slice(this.#unit, unit)).length;
     this.#unit = unit;
     return this.#point;
   }
@@ -47776,7 +49775,7 @@ var Offsets = class {
 // node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.13.43",
+  version: "0.24.20",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -47826,19 +49825,21 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.13.43",
-    "@eltjs/elt": "^0.13.43",
-    "@eltjs/embedding": "^0.13.43",
-    "@zukhruf/async": "^0.8.353",
-    "@zukhruf/schema-drift": "^0.8.353",
-    "@zukhruf/sqlite-transaction": "^0.8.353",
+    "@eltjs/chunking": "^0.24.20",
+    "@eltjs/elt": "^0.24.20",
+    "@eltjs/embedding": "^0.24.20",
+    "@zukhruf/async": "^0.8.659",
+    "@zukhruf/schema-drift": "^0.8.659",
+    "@zukhruf/sql": "^0.8.659",
+    "@zukhruf/sqlite-open": "^0.8.659",
+    "@zukhruf/sqlite-transaction": "^0.8.659",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.13.43",
-    "@eltjs/elt-sqlite": "^0.13.43",
-    "@eltjs/elt-sqlserver": "^0.13.43",
-    postgres: "^3.4.9"
+    "@eltjs/elt-postgresql": "^0.24.20",
+    "@eltjs/elt-sqlite": "^0.24.20",
+    "@eltjs/elt-sqlserver": "^0.24.20",
+    postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
     "@eltjs/elt-postgresql": {
@@ -47856,19 +49857,18 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.13.43",
-    "@eltjs/elt-sqlite": "^0.13.43",
-    "@eltjs/elt-sqlserver": "^0.13.43",
-    "@types/mssql": "^12.3.0",
-    "@zukhruf/fs": "^0.8.353",
-    "@zukhruf/parameterized-test": "^0.8.353",
-    "@zukhruf/retrieval": "^0.8.353",
-    "@zukhruf/sqlite-open": "^0.8.353",
-    "@zukhruf/testing": "^0.8.353",
-    "@zukhruf/vectors": "^0.8.353",
+    "@eltjs/elt-postgresql": "^0.24.20",
+    "@eltjs/elt-sqlite": "^0.24.20",
+    "@eltjs/elt-sqlserver": "^0.24.20",
+    "@types/mssql": "^12.3.2",
+    "@zukhruf/fs": "^0.8.659",
+    "@zukhruf/parameterized-test": "^0.8.659",
+    "@zukhruf/retrieval": "^0.8.659",
+    "@zukhruf/testing": "^0.8.659",
+    "@zukhruf/vectors": "^0.8.659",
     "gpt-tokenizer": "^4.1.2",
-    mssql: "^12.7.4",
-    postgres: "^3.4.9"
+    mssql: "^12.8.5",
+    postgres: "^4.3.0"
   }
 };
 
@@ -47892,12 +49892,13 @@ function sourceOf(key) {
 function passageRule({ key, fields, chunking, maxIdLength }) {
   return chunking === "none" ? new OnePart({ key, fields, maxIdLength }) : new PassageChunks({ key, fields, chunking, maxIdLength });
 }
-var PassageChunks = class extends TableRule {
+var PassageChunks = class extends UniformTableRule {
   key = source;
   output;
   place;
   batch;
   concurrency;
+  reads;
   #chunking;
   #source;
   #fields;
@@ -47909,6 +49910,7 @@ var PassageChunks = class extends TableRule {
     this.place = this.#chunking.place;
     this.batch = this.#chunking.batch;
     this.concurrency = this.#chunking.concurrency;
+    this.reads = [...keyColumns(key), ...fields];
     this.#source = sourceOf(key);
     this.#fields = Object.freeze([...fields]);
     this.#maxIdLength = maxIdLength;
@@ -47917,8 +49919,8 @@ var PassageChunks = class extends TableRule {
   read(row) {
     return readPassage(row, this.#source, this.#fields, this.#maxIdLength);
   }
-  identity() {
-    return this.#chunking.identity();
+  madeBy() {
+    return this.#chunking.madeBy();
   }
   async compute(inputs) {
     const results = await this.#chunking.compute(inputs.map(textOf3));
@@ -47941,18 +49943,20 @@ var span = {
     description: "The offset after the last code point of the passage: the count of code points of the text."
   }
 };
-var OnePart = class extends TableRule {
+var OnePart = class extends UniformTableRule {
   key = source;
   output = whole;
   place = span;
   // Taking the text is synchronous work, as cutting it is.
   batch = 32;
   concurrency = 1;
+  reads;
   #source;
   #fields;
   #maxIdLength;
   constructor({ key, fields, maxIdLength }) {
     super();
+    this.reads = [...keyColumns(key), ...fields];
     this.#source = sourceOf(key);
     this.#fields = Object.freeze([...fields]);
     this.#maxIdLength = maxIdLength;
@@ -47962,13 +49966,13 @@ var OnePart = class extends TableRule {
     return readPassage(row, this.#source, this.#fields, this.#maxIdLength);
   }
   // The code makes every passage, so its version names them (elt ADR 0005).
-  async identity() {
+  async madeBy() {
     return `${package_default2.name}@${package_default2.version} none`;
   }
   async compute(inputs) {
     return inputs.map((input) => {
-      const text3 = textOf3(input);
-      return fitIds(input, { parts: [{ text: text3, start: 0, end: [...text3].length }] }, this.#maxIdLength);
+      const text4 = textOf3(input);
+      return fitIds(input, { parts: [{ text: text4, start: 0, end: Array.from(text4).length }] }, this.#maxIdLength);
     });
   }
 };
@@ -47976,12 +49980,12 @@ function readPassage(row, source2, fields, maxIdLength) {
   const key = source2(row);
   if (key === null)
     return null;
-  const text3 = rowText(row, fields);
-  if (text3 === null)
+  const text4 = rowText(row, fields);
+  if (text4 === null)
     return null;
   return {
     key,
-    input: maxIdLength === void 0 ? text3 : { source: key, text: text3 }
+    input: maxIdLength === void 0 ? text4 : { source: key, text: text4 }
   };
 }
 var textOf3 = (input) => typeof input === "object" ? input.text : String(input);
@@ -47995,32 +49999,56 @@ function fitIds(input, result, maxIdLength) {
 }
 
 // node_modules/@eltjs/vectorizer/dist/sqlite/keyword-index.js
+import { open as open25 } from "@zukhruf/sqlite-open";
 var KeywordIndex = class extends DerivedDataset {
   name;
   // The FTS5 table, which the passages view joins by rowid.
   index;
   #into;
   #parts;
-  #declaration;
+  // Each object of the index by its name and the CREATE that makes it, which
+  // SQLite keeps as its text.
+  #objects;
   // name: the table of the passages' keywords. index: its FTS5 table. parts:
   // the raw parts table of the chunks, which keeps source, seq and text.
-  constructor({ into, name: name10, index, parts }) {
+  // keywords: the tokenize argument of the FTS5 table, such as 'porter
+  // unicode61' or 'trigram'; SQLite's own tokenizer, unicode61, when absent.
+  // It is part of the statement of the FTS5 table, so a changed tokenize
+  // makes the index again.
+  constructor({ into, name: name10, index, parts, keywords }) {
     super();
     this.name = name10;
     this.index = index;
     this.#into = into;
     this.#parts = parts;
-    const table = quote(name10);
-    const fts = quote(index);
+    const table = quoteIdentifier3(name10);
+    const fts = quoteIdentifier3(index);
     const removal2 = `INSERT INTO ${fts} (${fts}, "rowid", "text") VALUES ('delete', old."rowid", old."text");`;
     const addition = `INSERT INTO ${fts} ("rowid", "text") VALUES (new."rowid", new."text");`;
-    this.#declaration = new SqliteDeclaration([
-      `CREATE TABLE ${table} ("rowid" INTEGER PRIMARY KEY, "id" TEXT NOT NULL UNIQUE, "source" TEXT NOT NULL, "seq" INTEGER NOT NULL, "text" TEXT NOT NULL, UNIQUE ("source", "seq")) STRICT`,
-      `CREATE VIRTUAL TABLE ${fts} USING fts5("text", content = '${name10.replaceAll("'", "''")}')`,
-      `CREATE TRIGGER ${quote(`${name10}_ai`)} AFTER INSERT ON ${table} BEGIN ${addition} END`,
-      `CREATE TRIGGER ${quote(`${name10}_ad`)} AFTER DELETE ON ${table} BEGIN ${removal2} END`,
-      `CREATE TRIGGER ${quote(`${name10}_au`)} AFTER UPDATE ON ${table} BEGIN ${removal2} ${addition} END`
-    ], { name: `@eltjs/vectorizer/keyword-index:${name10.toLowerCase()}` });
+    const literal4 = (text4) => `'${text4.replaceAll("'", "''")}'`;
+    const tokenize = keywords === void 0 ? "" : `, tokenize = ${literal4(keywords.tokenize)}`;
+    this.#objects = [
+      {
+        name: name10,
+        statement: `CREATE TABLE ${table} ("rowid" INTEGER PRIMARY KEY, "id" TEXT NOT NULL UNIQUE, "source" TEXT NOT NULL, "seq" INTEGER NOT NULL, "text" TEXT NOT NULL, UNIQUE ("source", "seq")) STRICT`
+      },
+      {
+        name: index,
+        statement: `CREATE VIRTUAL TABLE ${fts} USING fts5("text", content = ${literal4(name10)}${tokenize})`
+      },
+      {
+        name: `${name10}_ai`,
+        statement: `CREATE TRIGGER ${quoteIdentifier3(`${name10}_ai`)} AFTER INSERT ON ${table} BEGIN ${addition} END`
+      },
+      {
+        name: `${name10}_ad`,
+        statement: `CREATE TRIGGER ${quoteIdentifier3(`${name10}_ad`)} AFTER DELETE ON ${table} BEGIN ${removal2} END`
+      },
+      {
+        name: `${name10}_au`,
+        statement: `CREATE TRIGGER ${quoteIdentifier3(`${name10}_au`)} AFTER UPDATE ON ${table} BEGIN ${removal2} ${addition} END`
+      }
+    ];
     Object.freeze(this);
   }
   validate(connections) {
@@ -48029,15 +50057,18 @@ var KeywordIndex = class extends DerivedDataset {
       if (made.includes(name10.toLowerCase()))
         throw new TypeError(`Keyword index ${this.name} needs ${name10}, which a copy of the pipeline makes`);
   }
+  failureType(error) {
+    return this.#into.failureType(error);
+  }
   async refresh({ clock, signal }) {
-    using database = openDestination(this.#into.path);
+    using database = open25(this.#into.path, { timeout: 3e4 });
     const status3 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
-    const table = quote(this.name);
-    const parts = quote(this.#parts);
+    const table = quoteIdentifier3(this.name);
+    const parts = quoteIdentifier3(this.#parts);
     let counts2;
     try {
       counts2 = transaction(database, () => {
-        this.#declaration.apply(database, { rows: "replace" });
+        this.#make(database);
         database.prepare(`INSERT INTO ${table} ("id", "source", "seq", "text") SELECT p."source" || ':' || p."seq", p."source", p."seq", p."text" FROM ${parts} AS p WHERE true ON CONFLICT ("id") DO UPDATE SET "text" = excluded."text" WHERE ${table}."text" IS NOT excluded."text"`).run();
         database.prepare(`DELETE FROM ${table} WHERE NOT EXISTS (SELECT 1 FROM ${parts} AS p WHERE p."source" = ${table}."source" AND p."seq" = ${table}."seq")`).run();
         const row = database.prepare(`SELECT (SELECT count(*) FROM ${parts}) AS "inputs", (SELECT count(*) FROM ${table}) AS "computed"`).get();
@@ -48056,6 +50087,26 @@ var KeywordIndex = class extends DerivedDataset {
       throw error;
     }
     await status3.current({ ...counts2, empty: 0, failed: 0, pending: 0 });
+  }
+  #make(database) {
+    const stored2 = (name10) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name10);
+    const tables = new Set([this.name, this.index].map((name10) => name10.toLowerCase()));
+    const declared = new Set(this.#objects.map(({ name: name10 }) => name10.toLowerCase()));
+    for (const { type, name: name10, tbl_name } of database.prepare(`SELECT "type", "name", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all())
+      if (tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name10).toLowerCase()))
+        database.exec(`DROP ${String(type).toUpperCase()} ${quoteIdentifier3(String(name10))}`);
+    if (this.#objects.some(({ name: name10, statement }) => {
+      const found = stored2(name10);
+      return found !== void 0 && found.sql !== statement;
+    }))
+      for (const { name: name10 } of this.#objects.toReversed()) {
+        const found = stored2(name10);
+        if (found !== void 0)
+          database.exec(`DROP ${String(found.type).toUpperCase()} ${quoteIdentifier3(String(found.name))}`);
+      }
+    for (const { name: name10, statement } of this.#objects)
+      if (stored2(name10) === void 0)
+        database.exec(statement);
   }
   #missingParts(error) {
     return Error.isError(error) && /^no such table: (?:main\.)?(.+)$/.exec(error.message)?.[1]?.toLowerCase() === this.#parts.toLowerCase();
@@ -48086,6 +50137,9 @@ var Vectorizer = class extends CompositeDataset {
   // columns, that identify a source row. loading: what text of a row the
   // passages cut. metadata: the columns of the source row that each passage
   // gives beside its text; none when absent (Airbyte metadata_fields).
+  // keywords: the tokenize argument of the FTS5 table of the keyword index,
+  // such as 'porter unicode61', 'trigram' or 'unicode61 remove_diacritics
+  // 2', SQLite's own tokenizer, unicode61, when absent.
   constructor(options2) {
     super();
     const { name: name10, description, key, loading: loading2, chunking, embedding } = options2;
@@ -48104,7 +50158,7 @@ var Vectorizer = class extends CompositeDataset {
     this.#metadata = Object.freeze([...metadata3]);
     const into = this.into;
     const columns2 = keyColumns(key);
-    const source2 = options2.from instanceof SQLiteTable ? quote(options2.from.raw) : quote(options2.from.name);
+    const source2 = options2.from instanceof SQLiteTable ? quoteIdentifier3(options2.from.raw) : quoteIdentifier3(options2.from.name);
     const keyDescriptions = Object.fromEntries(columns2.map((column2) => [
       column2,
       `The ${column2} column of the key of the source row.`
@@ -48122,12 +50176,12 @@ var Vectorizer = class extends CompositeDataset {
       index: `${name10}_passages_fts`
     };
     const rawParts = rawTable(`${names3.chunks}_parts`);
-    const parts = quote(rawParts);
-    const embeddingsTable = quote(rawTable(names3.embeddings));
+    const parts = quoteIdentifier3(rawParts);
+    const embeddingsTable = quoteIdentifier3(rawTable(names3.embeddings));
     let files = [];
     let input = options2.from;
     if ("file" in loading2) {
-      const text4 = new ComputedDataset({
+      const text5 = new ComputedDataset({
         into,
         name: names3.text,
         description: `The text of each file of the vectorizer ${name10}. ${description}`,
@@ -48146,9 +50200,9 @@ var Vectorizer = class extends CompositeDataset {
           ...keyDescriptions,
           content: "The text the parser extracted from the file."
         },
-        sql: `SELECT ${columns2.map((column2) => `s.${quote(column2)}`).join(", ")}, t."content" FROM ${source2} AS s JOIN ${quote(names3.text)} AS t ON t."ref" = s.${quote(loading2.file)} WHERE t."status" = 'computed'`
+        sql: `SELECT ${columns2.map((column2) => `s.${quoteIdentifier3(column2)}`).join(", ")}, t."content" FROM ${source2} AS s JOIN ${quoteIdentifier3(names3.text)} AS t ON t."ref" = s.${quoteIdentifier3(loading2.file)} WHERE t."status" = 'computed'`
       });
-      files = [text4, input];
+      files = [text5, input];
     }
     const chunks = new ComputedDataset({
       into,
@@ -48165,9 +50219,10 @@ var Vectorizer = class extends CompositeDataset {
       into,
       name: names3.keywords,
       index: names3.index,
-      parts: rawParts
+      parts: rawParts,
+      keywords: options2.keywords
     });
-    const join15 = typeof key === "string" ? `s.${quote(key)} = p."source"` : columns2.map((column2, index) => `s.${quote(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
+    const join15 = typeof key === "string" ? `s.${quoteIdentifier3(key)} = p."source"` : columns2.map((column2, index) => `s.${quoteIdentifier3(column2)} = json_extract(p."source", '$[${index}]')`).join(" AND ");
     const passages = new View({
       into,
       name: names3.passages,
@@ -48185,7 +50240,7 @@ var Vectorizer = class extends CompositeDataset {
           `The ${column2} column of the source row.`
         ]))
       },
-      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata3.map((column2) => `, s.${quote(column2)} AS ${quote(column2)}`).join("")} FROM ${quote(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join15}`
+      sql: `SELECT k."rowid" AS "rowid", k."id", p."source", p."seq", p."start", p."end", p."text"${metadata3.map((column2) => `, s.${quoteIdentifier3(column2)} AS ${quoteIdentifier3(column2)}`).join("")} FROM ${quoteIdentifier3(names3.keywords)} AS k JOIN ${parts} AS p ON p."source" = k."source" AND p."seq" = k."seq" JOIN ${source2} AS s ON ${join15}`
     });
     const passageTexts = new View({
       into,
@@ -48224,9 +50279,9 @@ var Vectorizer = class extends CompositeDataset {
       embeddings,
       passageVectors
     ];
-    const literal4 = (text4) => `'${text4.replaceAll("'", "''")}'`;
-    const [text3] = files;
-    const fileText = text3 ? literal4(text3.name) : "NULL";
+    const literal4 = (text5) => `'${text5.replaceAll("'", "''")}'`;
+    const [text4] = files;
+    const fileText = text4 ? literal4(text4.name) : "NULL";
     const status3 = new View({
       into,
       name: names3.status,
@@ -48350,7 +50405,7 @@ var SingleFlight = class {
 };
 
 // node_modules/@zukhruf/single-flight/dist/socket/socket-store.js
-import { hash as hash10 } from "node:crypto";
+import { hash as hash12 } from "node:crypto";
 import { mkdirSync as mkdirSync3, realpathSync as realpathSync2 } from "node:fs";
 
 // node_modules/@zukhruf/pipes/dist/no-server-error.js
@@ -48395,7 +50450,7 @@ var PipeAddress = class {
 };
 
 // node_modules/@zukhruf/pipes/dist/pipe-endpoint.js
-import { hash as hash8 } from "node:crypto";
+import { hash as hash10 } from "node:crypto";
 import { once as once3 } from "node:events";
 import { lstat, mkdir as mkdir2, rm as rm4 } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -48489,8 +50544,8 @@ function placementOf(name10, prefix) {
 var WindowsPipe = class {
   path;
   constructor(name10, prefix) {
-    const id2 = isAbsolute2(name10) ? hash8("sha256", win32.resolve(name10).toLowerCase()).slice(0, 32) : name10;
-    this.path = `\\\\.\\pipe\\${prefix}-${id2}`;
+    const id = isAbsolute2(name10) ? hash10("sha256", win32.resolve(name10).toLowerCase()).slice(0, 32) : name10;
+    this.path = `\\\\.\\pipe\\${prefix}-${id}`;
   }
   async prepare() {
   }
@@ -48561,9 +50616,9 @@ var PendingCalls = class {
     this.#link = link;
   }
   /** Opens the connection and sends `request`, or keeps it for the next connection. One id is one call. */
-  add(id2, request, onLost) {
-    if (this.#calls.has(id2)) {
-      throw new RangeError(`A call with the id "${id2}" already waits.`);
+  add(id, request, onLost) {
+    if (this.#calls.has(id)) {
+      throw new RangeError(`A call with the id "${id}" already waits.`);
     }
     const { promise, resolve: resolve6, reject } = Promise.withResolvers();
     const call = {
@@ -48573,33 +50628,33 @@ var PendingCalls = class {
       settler: { resolve: resolve6, reject },
       held: this.#link.hold()
     };
-    this.#calls.set(id2, call);
+    this.#calls.set(id, call);
     this.#link.open();
-    this.#dispatch(id2, call);
+    this.#dispatch(id, call);
     return promise;
   }
   /** The request of the call that waits under `id`. */
-  get(id2) {
-    return this.#calls.get(id2)?.request;
+  get(id) {
+    return this.#calls.get(id)?.request;
   }
   /** The request that the call of `id` sends from now on, when it goes again. */
-  update(id2, request) {
-    const call = this.#calls.get(id2);
+  update(id, request) {
+    const call = this.#calls.get(id);
     if (call)
       call.request = request;
   }
   /** Sends the call of `id` again now, or on the next connection when none is open: its answer asked for another try. */
-  send(id2) {
-    const call = this.#calls.get(id2);
+  send(id) {
+    const call = this.#calls.get(id);
     if (call)
-      this.#dispatch(id2, call);
+      this.#dispatch(id, call);
   }
   /** Removes the call of `id`, so a late answer to it settles nothing. */
-  take(id2) {
-    const call = this.#calls.get(id2);
+  take(id) {
+    const call = this.#calls.get(id);
     if (!call)
       return void 0;
-    this.#calls.delete(id2);
+    this.#calls.delete(id);
     call.held[Symbol.dispose]();
     return {
       ...call.settler,
@@ -48612,40 +50667,40 @@ var PendingCalls = class {
    * waits for one, and settles each lost call whose policy waits for it.
    */
   resume() {
-    for (const [id2, call] of this.#calls) {
+    for (const [id, call] of this.#calls) {
       if (call.delivery.kind === "lost") {
-        call.delivery.atReconnect(this.take(id2));
+        call.delivery.atReconnect(this.take(id));
       } else if (call.delivery.kind === "queued") {
-        this.#dispatch(id2, call);
+        this.#dispatch(id, call);
       }
     }
   }
   /** The open connection is lost, for `reason`: each call that went out on it follows its policy. */
   interrupt(reason) {
-    for (const [id2, call] of this.#calls) {
+    for (const [id, call] of this.#calls) {
       if (call.delivery.kind !== "sent")
         continue;
       const { onLost } = call;
       if (onLost === "resend")
         call.delivery = queued;
       else if ("atLoss" in onLost)
-        onLost.atLoss(this.take(id2), reason);
+        onLost.atLoss(this.take(id), reason);
       else
         call.delivery = { kind: "lost", atReconnect: onLost.atReconnect };
     }
   }
   rejectAll(reason) {
-    for (const id2 of [...this.#calls.keys()]) {
-      const call = this.take(id2);
+    for (const id of [...this.#calls.keys()]) {
+      const call = this.take(id);
       call.reject(reason(call.request));
     }
   }
   /** A request that the channel refuses was not sent, and it never can be: the call leaves the table and rejects with the refusal (rpc ADR 0005). */
-  #dispatch(id2, call) {
+  #dispatch(id, call) {
     try {
       call.delivery = this.#link.send(call.request) ? sent : queued;
     } catch (refusal) {
-      this.take(id2)?.reject(refusal);
+      this.take(id)?.reject(refusal);
     }
   }
 };
@@ -48744,7 +50799,7 @@ var Idle2 = class {
   enter() {
   }
   open() {
-    this.#supervision.become(new Connecting(this.#supervision));
+    this.#supervision.become(new Connecting2(this.#supervision));
   }
   send() {
     return false;
@@ -48755,7 +50810,7 @@ var Idle2 = class {
     this.#supervision.become(new Closed());
   }
 };
-var Connecting = class {
+var Connecting2 = class {
   status = "connecting";
   #supervision;
   #abort = new AbortController();
@@ -48846,7 +50901,7 @@ var Connected = class {
     if (!supervision.isCurrent(this))
       return;
     void this.#connection.close();
-    supervision.become(new Connecting(supervision));
+    supervision.become(new Connecting2(supervision));
     supervision.events.emit("disconnected", reason);
   }
 };
@@ -48886,7 +50941,7 @@ var Closed = class {
 };
 
 // node_modules/@zukhruf/single-flight/dist/client/flight-client.js
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 
 // node_modules/@zukhruf/single-flight/dist/key-lock/key-hold.js
 var KeyHold = class {
@@ -49001,15 +51056,15 @@ var FlightClient = class {
     if (this.#link.status === "closed") {
       throw new Error("This single flight is closed.");
     }
-    const id2 = randomUUID5();
-    this.#runs.set(id2, { onJoin, locking: void 0 });
-    const answer = this.#calls.add(id2, { op: "run", id: id2, key }, "resend");
+    const id = randomUUID6();
+    this.#runs.set(id, { onJoin, locking: void 0 });
+    const answer = this.#calls.add(id, { op: "run", id, key }, "resend");
     try {
       return await untilAborted(answer, signal);
     } catch (error) {
       if (signal?.aborted) {
-        this.#withdraw(id2);
-        this.#abandon(id2);
+        this.#withdraw(id);
+        this.#abandon(id);
       }
       throw error;
     }
@@ -49024,11 +51079,11 @@ var FlightClient = class {
       await new Promise((resolve6) => this.#released.add(resolve6));
     }
     const closing = this.#link.close();
-    for (const id2 of [...this.#runs.keys()]) {
-      this.#take(id2)?.reject(new Error("This single flight is closed."));
+    for (const id of [...this.#runs.keys()]) {
+      this.#take(id)?.reject(new Error("This single flight is closed."));
     }
-    for (const id2 of [...this.#held.keys()])
-      this.#release(id2);
+    for (const id of [...this.#held.keys()])
+      this.#release(id);
     await closing;
   }
   /**
@@ -49037,10 +51092,10 @@ var FlightClient = class {
    * A run that waits for its key's lock leads at the coordinator, so the
    * cancel interrupts that flight: its work never started.
    */
-  #withdraw(id2) {
-    const call = this.#take(id2);
+  #withdraw(id) {
+    const call = this.#take(id);
     if (call?.sent)
-      this.#link.send({ op: "cancel", id: id2 });
+      this.#link.send({ op: "cancel", id });
     return call;
   }
   /**
@@ -49048,12 +51103,12 @@ var FlightClient = class {
    * the answer, so nobody runs the work. The flight is interrupted, and the
    * key's lock goes, instead of leading for the life of the process.
    */
-  #abandon(id2) {
-    const held2 = this.#held.get(id2);
+  #abandon(id) {
+    const held2 = this.#held.get(id);
     if (!held2)
       return;
-    this.#link.send({ op: "cancel", id: id2 });
-    this.#release(id2);
+    this.#link.send({ op: "cancel", id });
+    this.#release(id);
     held2.hold.workEnded();
   }
   /**
@@ -49062,7 +51117,7 @@ var FlightClient = class {
    * stale: the coordinator that minted it is gone, and its successor may have
    * let another run lead. That run goes again as a plain run.
    */
-  async #lock(id2, run, key, token, stop) {
+  async #lock(id, run, key, token, stop) {
     try {
       using locked = new DisposableStack();
       locked.use(await this.#locks.acquire(key, stop));
@@ -49072,21 +51127,21 @@ var FlightClient = class {
       if (!current) {
         locked.dispose();
         run.locking = void 0;
-        this.#calls.send(id2);
+        this.#calls.send(id);
         return;
       }
-      this.#take(id2)?.resolve({
+      this.#take(id)?.resolve({
         kind: "lead",
-        lead: this.#hold(id2, key, token, new KeyHold(locked.move()))
+        lead: this.#hold(id, key, token, new KeyHold(locked.move()))
       });
     } catch (error) {
       if (stop.aborted)
         return;
-      this.#take(id2)?.reject(error);
-      this.#link.send({ op: "cancel", id: id2 });
+      this.#take(id)?.reject(error);
+      this.#link.send({ op: "cancel", id });
     }
   }
-  #hold(id2, key, token, hold) {
+  #hold(id, key, token, hold) {
     const held2 = {
       key,
       token,
@@ -49094,12 +51149,12 @@ var FlightClient = class {
       hold,
       landing: void 0
     };
-    this.#held.set(id2, held2);
+    this.#held.set(id, held2);
     return {
       token,
       signal: held2.lease.signal,
       land: (outcome) => {
-        if (this.#held.get(id2) !== held2 || held2.landing)
+        if (this.#held.get(id) !== held2 || held2.landing)
           return;
         held2.landing = { outcome, keepAlive: this.#link.hold() };
         this.#landed.set(key, hold);
@@ -49107,25 +51162,25 @@ var FlightClient = class {
           if (this.#landed.get(key) === hold)
             this.#landed.delete(key);
         });
-        this.#link.send({ op: "land", id: id2, outcome });
+        this.#link.send({ op: "land", id, outcome });
       },
       ended: () => hold.workEnded()
     };
   }
   /** The flight of `id` is no longer this leader's, so its lease is told and nothing reasserts it. */
-  #lose(id2) {
-    const held2 = this.#held.get(id2);
+  #lose(id) {
+    const held2 = this.#held.get(id);
     if (!held2)
       return;
-    this.#release(id2);
+    this.#release(id);
     held2.lease.lose();
   }
   /** The flight of `id` needs nothing more from this process. */
-  #release(id2) {
-    const held2 = this.#held.get(id2);
+  #release(id) {
+    const held2 = this.#held.get(id);
     held2?.hold.flightEnded();
     held2?.landing?.keepAlive[Symbol.dispose]();
-    this.#held.delete(id2);
+    this.#held.delete(id);
     const waiting = [...this.#released];
     this.#released.clear();
     for (const wake of waiting)
@@ -49179,19 +51234,19 @@ var FlightClient = class {
     }
   }
   /** The caller's `onJoin` runs once per run; a throw from it fails that run only. */
-  #tellJoined(id2, run) {
+  #tellJoined(id, run) {
     try {
       run.onJoin?.();
     } catch (error) {
-      this.#withdraw(id2)?.reject(error);
+      this.#withdraw(id)?.reject(error);
     }
   }
   /** A new connection: reassert the flights this process leads and land them again, then send what waits. */
   #resume() {
-    for (const [id2, { key, token, landing }] of this.#held) {
-      this.#link.send({ op: "reassert", id: id2, key, token: token.toString() });
+    for (const [id, { key, token, landing }] of this.#held) {
+      this.#link.send({ op: "reassert", id, key, token: token.toString() });
       if (landing) {
-        this.#link.send({ op: "land", id: id2, outcome: landing.outcome });
+        this.#link.send({ op: "land", id, outcome: landing.outcome });
       }
     }
     this.#calls.resume();
@@ -49210,16 +51265,16 @@ var FlightClient = class {
   }
   /** No coordinator heard the reassertions, so the flights this process leads may be interrupted already. */
   #fail(error) {
-    for (const id2 of [...this.#held.keys()])
-      this.#lose(id2);
-    for (const id2 of [...this.#runs.keys()])
-      this.#take(id2)?.reject(error);
+    for (const id of [...this.#held.keys()])
+      this.#lose(id);
+    for (const id of [...this.#runs.keys()])
+      this.#take(id)?.reject(error);
   }
   /** Removes a run that is about to be answered, so a late answer for it is ignored. */
-  #take(id2) {
-    this.#runs.get(id2)?.locking?.abort();
-    this.#runs.delete(id2);
-    return this.#calls.take(id2);
+  #take(id) {
+    this.#runs.get(id)?.locking?.abort();
+    this.#runs.delete(id);
+    return this.#calls.take(id);
   }
 };
 
@@ -49724,38 +51779,38 @@ var LeaderElection = class {
     }
   }
   async #attempt(deadline, signal) {
-    const claim2 = await this.open(signal);
+    const claim3 = await this.open(signal);
     let won;
     try {
-      won = await this.#tryUntil(claim2, deadline, signal);
+      won = await this.#tryUntil(claim3, deadline, signal);
     } catch (error) {
-      return cleanUpAfterFailure(error, () => this.close(claim2), "The campaign failed while it tried its claim, and failed to free its attempt.");
+      return cleanUpAfterFailure(error, () => this.close(claim3), "The campaign failed while it tried its claim, and failed to free its attempt.");
     }
     if (won === void 0) {
-      await this.close(claim2);
+      await this.close(claim3);
       return void 0;
     }
-    return this.#begin(claim2, won, signal);
+    return this.#begin(claim3, won, signal);
   }
   /** Tries the claim, and after each try that does not win, waits for a change, until the deadline gives one last try. */
-  async #tryUntil(claim2, deadline, signal) {
+  async #tryUntil(claim3, deadline, signal) {
     for (; ; ) {
-      const won = await this.tryClaim(claim2, signal);
+      const won = await this.tryClaim(claim3, signal);
       if (won !== void 0)
         return won;
       const left = deadline - this.clock.performance.now();
       if (left <= 0)
         return void 0;
-      await this.#waitForChange(claim2, left, signal);
+      await this.#waitForChange(claim3, left, signal);
     }
   }
   /** Waits for the backend's change, up to `left` milliseconds; rejects with `signal.reason` when the caller leaves. */
-  async #waitForChange(claim2, left, signal) {
+  async #waitForChange(claim3, left, signal) {
     using limit = left === Infinity ? void 0 : timeout(left, { clock: this.clock });
     const stops = [signal, limit?.signal].filter((stop) => stop !== void 0);
     const wait2 = AbortSignal.any(stops);
     try {
-      await this.waitForChange(claim2, wait2);
+      await this.waitForChange(claim3, wait2);
     } catch (error) {
       if (!wait2.aborted)
         throw error;
@@ -49763,18 +51818,18 @@ var LeaderElection = class {
     signal?.throwIfAborted();
   }
   /** Hands a won claim to its term, or gives it up when the caller left meanwhile. */
-  async #begin(claim2, won, signal) {
+  async #begin(claim3, won, signal) {
     let term;
     try {
       signal?.throwIfAborted();
       term = new Term({ ...won, election: this.name }, {
-        watch: (lose) => this.watch(claim2, lose),
-        recordCleanShutdown: () => this.recordCleanShutdown(claim2, won.epoch),
-        release: () => this.release(claim2),
-        close: () => this.close(claim2)
+        watch: (lose) => this.watch(claim3, lose),
+        recordCleanShutdown: () => this.recordCleanShutdown(claim3, won.epoch),
+        release: () => this.release(claim3),
+        close: () => this.close(claim3)
       });
     } catch (error) {
-      return cleanUpAfterFailure(error, () => cleanUpAfter(() => this.release(claim2), () => this.close(claim2), "The campaign failed to give its won claim up, and failed to free it."), "The campaign failed to begin the term of its won claim, and failed to give the claim up and free it.");
+      return cleanUpAfterFailure(error, () => cleanUpAfter(() => this.release(claim3), () => this.close(claim3), "The campaign failed to give its won claim up, and failed to free it."), "The campaign failed to begin the term of its won claim, and failed to give the claim up and free it.");
     }
     return term.signal.aborted ? "lost" : term;
   }
@@ -49856,24 +51911,24 @@ function unrefed(timer) {
 // node_modules/@zukhruf/election/dist/sqlite/leader-record.js
 import { readFile as readFile5 } from "node:fs/promises";
 async function writeLeaderRecord(path, { epoch, processId, address: address2, leaseDuration }, clock) {
-  const text3 = JSON.stringify({
+  const text4 = JSON.stringify({
     epoch: epoch.toString(),
     processId,
     address: address2,
     leaseDuration
   });
-  await atomicWrite(path, text3, { clock });
+  await atomicWrite(path, text4, { clock });
 }
 async function readLeaderRecord(path) {
-  let text3;
+  let text4;
   try {
-    text3 = await readFile5(path, "utf8");
+    text4 = await readFile5(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
     throw error;
   }
-  const record5 = JSON.parse(text3);
+  const record5 = JSON.parse(text4);
   if (typeof record5 === "object" && record5 !== null && "epoch" in record5 && typeof record5.epoch === "string" && /^\d+$/.test(record5.epoch) && "processId" in record5 && Number.isSafeInteger(record5.processId) && "address" in record5 && typeof record5.address === "string" && "leaseDuration" in record5 && typeof record5.leaseDuration === "number" && record5.leaseDuration > 0) {
     return {
       epoch: BigInt(record5.epoch),
@@ -49882,7 +51937,7 @@ async function readLeaderRecord(path) {
       leaseDuration: record5.leaseDuration
     };
   }
-  throw new SyntaxError(`The leader record ${path} holds ${JSON.stringify(text3)}, not a leader record.`);
+  throw new SyntaxError(`The leader record ${path} holds ${JSON.stringify(text4)}, not a leader record.`);
 }
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-reader.js
@@ -50177,17 +52232,17 @@ async function readCleanShutdown(path) {
   }
 }
 async function readEpoch(path) {
-  let text3;
+  let text4;
   try {
-    text3 = await readFile6(path, "utf8");
+    text4 = await readFile6(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return 0n;
     throw error;
   }
-  if (!/^\d+$/.test(text3))
-    throw new SyntaxError(`The epoch file ${path} holds ${JSON.stringify(text3)}, not decimal digits.`);
-  return BigInt(text3);
+  if (!/^\d+$/.test(text4))
+    throw new SyntaxError(`The epoch file ${path} holds ${JSON.stringify(text4)}, not decimal digits.`);
+  return BigInt(text4);
 }
 
 // node_modules/@zukhruf/single-flight/dist/connection/flight-election.js
@@ -50336,8 +52391,8 @@ var Party = class {
   id;
   #inbox;
   #role = { kind: "waiting" };
-  constructor(id2, inbox) {
-    this.id = id2;
+  constructor(id, inbox) {
+    this.id = id;
     this.#inbox = inbox;
   }
   get role() {
@@ -50393,8 +52448,8 @@ var Session = class {
   reply(response) {
     this.#phase.reply(response);
   }
-  forget(id2) {
-    this.#parties.delete(id2);
+  forget(id) {
+    this.#parties.delete(id);
   }
   #handle(request) {
     switch (request.op) {
@@ -50438,15 +52493,15 @@ var Session = class {
     this.#phase.close();
   }
   /** A client never sends one id twice on one connection; a second request with it is ignored. */
-  #open(id2) {
-    if (this.#parties.has(id2))
+  #open(id) {
+    if (this.#parties.has(id))
       return void 0;
-    const party = new Party(id2, this);
-    this.#parties.set(id2, party);
+    const party = new Party(id, this);
+    this.#parties.set(id, party);
     return party;
   }
-  #withdraw(id2) {
-    const party = this.#parties.get(id2);
+  #withdraw(id) {
+    const party = this.#parties.get(id);
     if (!party)
       return;
     const role = party.role;
@@ -50459,8 +52514,8 @@ var Session = class {
   /** Ends Serving first, so nothing is answered on a connection that is gone. */
   #end() {
     this.#phase = new Ended2();
-    for (const id2 of [...this.#parties.keys()])
-      this.#withdraw(id2);
+    for (const id of [...this.#parties.keys()])
+      this.#withdraw(id);
   }
 };
 var Serving = class {
@@ -50699,7 +52754,7 @@ function failureOf(error) {
 }
 
 // node_modules/@zukhruf/single-flight/dist/key-lock/key-locks.js
-import { hash as hash9 } from "node:crypto";
+import { hash as hash11 } from "node:crypto";
 import { mkdirSync as mkdirSync2 } from "node:fs";
 import { join as join10 } from "node:path";
 var KeyLocks = class {
@@ -50751,8 +52806,8 @@ var KeyLocks = class {
     }, { interval: this.#pollInterval, signal, clock: this.#clock, ref: false });
   }
   #pathOf(key) {
-    const digest = hash9("sha256", key);
-    return join10(this.#folder, `${digest}.lock`);
+    const digest2 = hash11("sha256", key);
+    return join10(this.#folder, `${digest2}.lock`);
   }
 };
 
@@ -50776,7 +52831,7 @@ var SocketStore = class {
   constructor(directory, { codec, clock, leaseDuration }) {
     this.#codec = codec;
     mkdirSync3(directory, { recursive: true });
-    const endpoint = new PipeEndpoint(hash10("sha256", realpathSync2.native(directory)).slice(0, 32), { prefix: "zukhruf-single-flight" });
+    const endpoint = new PipeEndpoint(hash12("sha256", realpathSync2.native(directory)).slice(0, 32), { prefix: "zukhruf-single-flight" });
     const election = flightElection(directory, clock, leaseDuration);
     const locks = new KeyLocks(directory, POLL_INTERVAL, clock);
     this.#client = new FlightClient(new ConnectionSupervisor(new LocalDirectoryConnector(directory, new ElectingConnector({
@@ -50823,10 +52878,10 @@ var SocketStore = class {
       token: lead.token,
       signal: lead.signal,
       land(value3) {
-        const text3 = codec.encode(value3);
+        const text4 = codec.encode(value3);
         lead.signal.throwIfAborted();
-        lead.land({ value: text3 });
-        return codec.decode(text3);
+        lead.land({ value: text4 });
+        return codec.decode(text4);
       },
       fail: (error) => lead.land({ failure: failureOf(error) }),
       [Symbol.dispose]: () => lead.ended()
@@ -50840,7 +52895,7 @@ var SocketStore = class {
 };
 
 // memory/retrieval/memory-index.ts
-import { open as open14 } from "@zukhruf/sqlite-open";
+import { open as open26 } from "@zukhruf/sqlite-open";
 
 // memory/retrieval/transformers-embedding-model.ts
 var batchSize = 8;
@@ -50942,7 +52997,7 @@ var TransformersEmbeddingModel = class {
     const { tokenizer } = await this.#extractor();
     return {
       name: this.spec.model,
-      count: (text3) => tokenizer.encode(text3, { add_special_tokens: false }).length
+      count: (text4) => tokenizer.encode(text4, { add_special_tokens: false }).length
     };
   }
 };
@@ -51052,7 +53107,8 @@ var MemoryIndex = class _MemoryIndex {
           ]
         })
       ],
-      derived: [vectorizer]
+      derived: [vectorizer],
+      admission: new SemaphoreSlim(1)
     });
     this.path = destination.path;
     this.contract = vectorizer.contract;
@@ -51060,7 +53116,7 @@ var MemoryIndex = class _MemoryIndex {
     this.#embedded = options2.embedded;
   }
   static async create(options2) {
-    const { text: text3, dense, models } = options2;
+    const { text: text4, dense, models } = options2;
     const model = new TransformersEmbeddingModel({
       cacheDir: models,
       spec: dense.embedder
@@ -51093,7 +53149,7 @@ var MemoryIndex = class _MemoryIndex {
         name: VECTORIZER,
         description: "Memories as passages, their vectors and keywords.",
         key: "path",
-        loading: { columns: loadingColumns[text3] },
+        loading: { columns: loadingColumns[text4] },
         metadata: ["project", "type"],
         chunking,
         embedding: { model: counted, dimensions, clock: globalThis }
@@ -51110,7 +53166,7 @@ var MemoryIndex = class _MemoryIndex {
       {
         codec: {
           encode: (refresh) => JSON.stringify(refresh),
-          decode: (text3) => refreshCodec.parse(JSON.parse(text3))
+          decode: (text4) => refreshCodec.parse(JSON.parse(text4))
         },
         clock: globalThis
       }
@@ -51123,11 +53179,11 @@ var MemoryIndex = class _MemoryIndex {
   }
   /** A read-only connection to the index. */
   open() {
-    return open14(this.path, { readOnly: true });
+    return open26(this.path, { readOnly: true });
   }
   async #refresh() {
     {
-      using database2 = openDestination(this.path);
+      using database2 = open26(this.path, { timeout: 3e4 });
       warehouse.apply(database2, { rows: "keep" });
     }
     this.#embedded.count = 0;
@@ -51140,13 +53196,13 @@ var MemoryIndex = class _MemoryIndex {
   #throwOnFailedRows(database) {
     const { failed_sources, failed_vectors } = status2.parse(
       database.prepare(
-        `SELECT "failed_sources", "failed_vectors" FROM ${quote(`${VECTORIZER}_status`)}`
+        `SELECT "failed_sources", "failed_vectors" FROM ${quoteIdentifier3(`${VECTORIZER}_status`)}`
       ).get()
     );
     if (failed_sources === 0 && failed_vectors === 0) return;
     const errors = [`${VECTORIZER}_chunks`, `${VECTORIZER}_embeddings`].flatMap(
       (dataset) => database.prepare(
-        `SELECT DISTINCT "error" FROM ${quote(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
+        `SELECT DISTINCT "error" FROM ${quoteIdentifier3(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
       ).all().map((row) => String(row.error))
     );
     throw new Error(
@@ -51287,7 +53343,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text3) => onMessageText(text3))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text4) => onMessageText(text4))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -51984,10 +54040,10 @@ function isNonNegativeSafeInteger2(value3) {
 }
 var suspectProtoRx2 = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx2 = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse2(text3) {
-  const obj = JSON.parse(text3);
+function _parse2(text4) {
+  const obj = JSON.parse(text4);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx2.test(text3) === false && suspectConstructorRx2.test(text3) === false) return obj;
+  if (suspectProtoRx2.test(text4) === false && suspectConstructorRx2.test(text4) === false) return obj;
   return filter2(obj);
 }
 function filter2(obj) {
@@ -52006,15 +54062,15 @@ function filter2(obj) {
   }
   return obj;
 }
-function secureJsonParse2(text3) {
+function secureJsonParse2(text4) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse2(text3);
+    return _parse2(text4);
   }
   try {
-    return _parse2(text3);
+    return _parse2(text4);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -52182,12 +54238,12 @@ function parseIntersectionDef2(def, refs) {
     ]
   })].filter((x) => !!x);
   const mergedAllOf = [];
-  allOf.forEach((schema) => {
-    if (isJsonSchema7AllOfType2(schema)) mergedAllOf.push(...schema.allOf);
+  allOf.forEach((schema2) => {
+    if (isJsonSchema7AllOfType2(schema2)) mergedAllOf.push(...schema2.allOf);
     else {
-      let nestedSchema = schema;
-      if ("additionalProperties" in schema && schema.additionalProperties === false) {
-        const { additionalProperties: _additionalProperties, ...rest } = schema;
+      let nestedSchema = schema2;
+      if ("additionalProperties" in schema2 && schema2.additionalProperties === false) {
+        const { additionalProperties: _additionalProperties, ...rest } = schema2;
         nestedSchema = rest;
       }
       mergedAllOf.push(nestedSchema);
@@ -52359,31 +54415,31 @@ function escapeNonAlphaNumeric2(source2) {
   }
   return result;
 }
-function addFormat2(schema, value3, message, refs) {
-  if (schema.format || schema.anyOf?.some((x) => x.format)) {
-    if (!schema.anyOf) schema.anyOf = [];
-    if (schema.format) {
-      schema.anyOf.push({ format: schema.format });
-      delete schema.format;
+function addFormat2(schema2, value3, message, refs) {
+  if (schema2.format || schema2.anyOf?.some((x) => x.format)) {
+    if (!schema2.anyOf) schema2.anyOf = [];
+    if (schema2.format) {
+      schema2.anyOf.push({ format: schema2.format });
+      delete schema2.format;
     }
-    schema.anyOf.push({
+    schema2.anyOf.push({
       format: value3,
       ...message && refs.errorMessages && { errorMessage: { format: message } }
     });
-  } else schema.format = value3;
+  } else schema2.format = value3;
 }
-function addPattern2(schema, regex, message, refs) {
-  if (schema.pattern || schema.allOf?.some((x) => x.pattern)) {
-    if (!schema.allOf) schema.allOf = [];
-    if (schema.pattern) {
-      schema.allOf.push({ pattern: schema.pattern });
-      delete schema.pattern;
+function addPattern2(schema2, regex, message, refs) {
+  if (schema2.pattern || schema2.allOf?.some((x) => x.pattern)) {
+    if (!schema2.allOf) schema2.allOf = [];
+    if (schema2.pattern) {
+      schema2.allOf.push({ pattern: schema2.pattern });
+      delete schema2.pattern;
     }
-    schema.allOf.push({
+    schema2.allOf.push({
       pattern: stringifyRegExpWithFlags2(regex, refs),
       ...message && refs.errorMessages && { errorMessage: { pattern: message } }
     });
-  } else schema.pattern = stringifyRegExpWithFlags2(regex, refs);
+  } else schema2.pattern = stringifyRegExpWithFlags2(regex, refs);
 }
 function stringifyRegExpWithFlags2(regex, refs) {
   if (!refs.applyRegexFlags || !regex.flags) return regex.source;
@@ -52452,7 +54508,7 @@ function stringifyRegExpWithFlags2(regex, refs) {
   return pattern;
 }
 function parseRecordDef2(def, refs) {
-  const schema = {
+  const schema2 = {
     type: "object",
     additionalProperties: parseDef2(def.valueType._def, {
       ...refs,
@@ -52462,21 +54518,21 @@ function parseRecordDef2(def, refs) {
   if (def.keyType?._def.typeName === "ZodString" && def.keyType._def.checks?.length) {
     const { type: _type, ...keyType } = parseStringDef2(def.keyType._def, refs);
     return {
-      ...schema,
+      ...schema2,
       propertyNames: keyType
     };
   } else if (def.keyType?._def.typeName === "ZodEnum") return {
-    ...schema,
+    ...schema2,
     propertyNames: { enum: def.keyType._def.values }
   };
   else if (def.keyType?._def.typeName === "ZodBranded" && def.keyType._def.type._def.typeName === "ZodString" && def.keyType._def.type._def.checks?.length) {
     const { type: _type, ...keyType } = parseBrandedDef2(def.keyType._def, refs);
     return {
-      ...schema,
+      ...schema2,
       propertyNames: keyType
     };
   }
-  return schema;
+  return schema2;
 }
 function parseMapDef2(def, refs) {
   if (refs.mapStrategy === "record") return parseRecordDef2(def, refs);
@@ -52672,9 +54728,9 @@ function decideAdditionalProperties2(def, refs) {
       return refs.removeAdditionalStrategy === "strict" ? refs.allowedAdditionalProperties : refs.rejectedAdditionalProperties;
   }
 }
-function safeIsOptional2(schema) {
+function safeIsOptional2(schema2) {
   try {
-    return schema.isOptional();
+    return schema2.isOptional();
   } catch {
     return true;
   }
@@ -52709,13 +54765,13 @@ var parsePipelineDef2 = (def, refs) => {
       "allOf",
       inputSchema ? "1" : "0"
     ]
-  })].filter((schema) => schema !== void 0) };
+  })].filter((schema2) => schema2 !== void 0) };
 };
 function parsePromiseDef2(def, refs) {
   return parseDef2(def.type._def, refs);
 }
 function parseSetDef2(def, refs) {
-  const schema = {
+  const schema2 = {
     type: "array",
     uniqueItems: true,
     items: parseDef2(def.valueType._def, {
@@ -52723,9 +54779,9 @@ function parseSetDef2(def, refs) {
       currentPath: [...refs.currentPath, "items"]
     })
   };
-  if (def.minSize) schema.minItems = def.minSize.value;
-  if (def.maxSize) schema.maxItems = def.maxSize.value;
-  return schema;
+  if (def.minSize) schema2.minItems = def.minSize.value;
+  if (def.maxSize) schema2.maxItems = def.maxSize.value;
+  return schema2;
 }
 function parseTupleDef2(def, refs) {
   if (def.rest) return {
@@ -52914,12 +54970,12 @@ var getRefs2 = (options2) => {
     }]))
   };
 };
-var zod3ToJsonSchema2 = (schema, options2) => {
+var zod3ToJsonSchema2 = (schema2, options2) => {
   const refs = getRefs2(options2);
   let definitions;
   if (typeof options2 === "object" && options2.definitions) {
     definitions = {};
-    for (const [name11, schema2] of Object.entries(options2.definitions)) definitions[name11] = parseDef2(schema2._def, {
+    for (const [name11, schema3] of Object.entries(options2.definitions)) definitions[name11] = parseDef2(schema3._def, {
       ...refs,
       currentPath: [
         ...refs.basePath,
@@ -52929,7 +54985,7 @@ var zod3ToJsonSchema2 = (schema, options2) => {
     }, true) ?? parseAnyDef2();
   }
   const name10 = typeof options2 === "string" ? options2 : options2?.nameStrategy === "title" ? void 0 : options2?.name;
-  const main = parseDef2(schema._def, name10 === void 0 ? refs : {
+  const main = parseDef2(schema2._def, name10 === void 0 ? refs : {
     ...refs,
     currentPath: [
       ...refs.basePath,
@@ -52958,10 +55014,10 @@ var zod3ToJsonSchema2 = (schema, options2) => {
 };
 var schemaSymbol2 = /* @__PURE__ */ Symbol.for("vercel.ai.schema");
 function lazySchema2(createSchema) {
-  let schema;
+  let schema2;
   return () => {
-    if (schema == null) schema = createSchema();
-    return schema;
+    if (schema2 == null) schema2 = createSchema();
+    return schema2;
   };
 }
 function jsonSchema2(jsonSchema3, { validate: validate2 } = {}) {
@@ -52978,12 +55034,12 @@ function jsonSchema2(jsonSchema3, { validate: validate2 } = {}) {
 function isSchema2(value3) {
   return typeof value3 === "object" && value3 !== null && schemaSymbol2 in value3 && value3[schemaSymbol2] === true && "jsonSchema" in value3 && "validate" in value3;
 }
-function asSchema2(schema) {
-  return schema == null ? jsonSchema2({
+function asSchema2(schema2) {
+  return schema2 == null ? jsonSchema2({
     type: "object",
     properties: {},
     additionalProperties: false
-  }) : isSchema2(schema) ? schema : "~standard" in schema ? schema["~standard"].vendor === "zod" ? zodSchema2(schema) : standardSchema2(schema) : schema();
+  }) : isSchema2(schema2) ? schema2 : "~standard" in schema2 ? schema2["~standard"].vendor === "zod" ? zodSchema2(schema2) : standardSchema2(schema2) : schema2();
 }
 function standardSchema2(standardSchema3) {
   return jsonSchema2(() => {
@@ -53003,8 +55059,8 @@ function standardSchema2(standardSchema3) {
     };
   } });
 }
-function hasStandardJsonSchema2(schema) {
-  return schema["~standard"].jsonSchema != null;
+function hasStandardJsonSchema2(schema2) {
+  return schema2["~standard"].jsonSchema != null;
 }
 function zod3Schema2(zodSchema3, options2) {
   const useReferences = options2?.useReferences ?? false;
@@ -53044,10 +55100,10 @@ function zodSchema2(zodSchema3, options2) {
   if (isZod4Schema2(zodSchema3)) return zod4Schema2(zodSchema3, options2);
   else return zod3Schema2(zodSchema3, options2);
 }
-async function validateTypes2({ value: value3, schema, context }) {
+async function validateTypes2({ value: value3, schema: schema2, context }) {
   const result = await safeValidateTypes2({
     value: value3,
-    schema,
+    schema: schema2,
     context
   });
   if (!result.success) throw TypeValidationError.wrap({
@@ -53057,8 +55113,8 @@ async function validateTypes2({ value: value3, schema, context }) {
   });
   return result.value;
 }
-async function safeValidateTypes2({ value: value3, schema, context }) {
-  const actualSchema = asSchema2(schema);
+async function safeValidateTypes2({ value: value3, schema: schema2, context }) {
+  const actualSchema = asSchema2(schema2);
   try {
     if (actualSchema.validate == null) return {
       success: true,
@@ -53092,39 +55148,39 @@ async function safeValidateTypes2({ value: value3, schema, context }) {
     };
   }
 }
-async function parseJSON2({ text: text3, schema }) {
+async function parseJSON2({ text: text4, schema: schema2 }) {
   try {
-    const value3 = secureJsonParse2(text3);
-    if (schema == null) return value3;
+    const value3 = secureJsonParse2(text4);
+    if (schema2 == null) return value3;
     return await validateTypes2({
       value: value3,
-      schema
+      schema: schema2
     });
   } catch (error) {
     if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) throw error;
     throw new JSONParseError({
-      text: text3,
+      text: text4,
       cause: error
     });
   }
 }
-async function safeParseJSON2({ text: text3, schema }) {
+async function safeParseJSON2({ text: text4, schema: schema2 }) {
   try {
-    const value3 = secureJsonParse2(text3);
-    if (schema == null) return {
+    const value3 = secureJsonParse2(text4);
+    if (schema2 == null) return {
       success: true,
       value: value3,
       rawValue: value3
     };
     return await safeValidateTypes2({
       value: value3,
-      schema
+      schema: schema2
     });
   } catch (error) {
     return {
       success: false,
       error: JSONParseError.isInstance(error) ? error : new JSONParseError({
-        text: text3,
+        text: text4,
         cause: error
       }),
       rawValue: void 0
@@ -53132,20 +55188,20 @@ async function safeParseJSON2({ text: text3, schema }) {
   }
 }
 var DEFAULT_MAX_EVENT_SIZE2 = 67108864;
-function parseJsonEventStream2({ stream, schema, maxEventSize = DEFAULT_MAX_EVENT_SIZE2 }) {
+function parseJsonEventStream2({ stream, schema: schema2, maxEventSize = DEFAULT_MAX_EVENT_SIZE2 }) {
   return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
     if (data === "[DONE]") return;
     controller.enqueue(await safeParseJSON2({
       text: data,
-      schema
+      schema: schema2
     }));
   } }));
 }
-async function parseProviderOptions2({ provider, providerOptions, schema }) {
+async function parseProviderOptions2({ provider, providerOptions, schema: schema2 }) {
   if (providerOptions?.[provider] == null) return;
   const parsedProviderOptions = await safeValidateTypes2({
     value: providerOptions[provider],
-    schema
+    schema: schema2
   });
   if (!parsedProviderOptions.success) throw new InvalidArgumentError({
     argument: "providerOptions",
@@ -53250,11 +55306,11 @@ function redactTelemetryValue2(value3) {
     return;
   }
 }
-function createProviderExecutedToolFactory2({ id: id2, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
   return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool2({
     type: "provider",
     isProviderExecuted: true,
-    id: id2,
+    id,
     args: redactArgs == null ? args : withTelemetryRedaction2(args, redactArgs),
     inputSchema,
     outputSchema: outputSchema3,
@@ -53526,9 +55582,9 @@ function maskBinariesInJson2(binaries) {
     for (const bytes of binaries.values()) Reflect.deleteProperty(bytes, "toJSON");
   };
 }
-function withBinaryFields2(schema, binaries) {
-  if (binaries.size === 0) return schema;
-  const actualSchema = asSchema2(schema);
+function withBinaryFields2(schema2, binaries) {
+  if (binaries.size === 0) return schema2;
+  const actualSchema = asSchema2(schema2);
   return jsonSchema2({}, { validate: async (value3) => {
     const replaced = replaceBinaryFieldPlaceholders2(value3, binaries);
     const unmask = maskBinariesInJson2(binaries);
@@ -53667,7 +55723,7 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
   const binaryFieldPaths = experimental_binaryFields?.length ? compileBinaryFieldPaths2(experimental_binaryFields) : void 0;
   return async ({ response, url: url2, requestBodyValues }) => {
     let responseBody;
-    let schema = responseSchema;
+    let schema2 = responseSchema;
     if (binaryFieldPaths == null) responseBody = await readResponseBodyAsText2({
       response,
       url: url2
@@ -53681,11 +55737,11 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
       });
       const scanned = scanner.finish();
       responseBody = scanned.text;
-      schema = withBinaryFields2(responseSchema, scanned.binaries);
+      schema2 = withBinaryFields2(responseSchema, scanned.binaries);
     }
     const parsedResult = await safeParseJSON2({
       text: responseBody,
-      schema
+      schema: schema2
     });
     const responseHeaders = extractResponseHeaders2(response);
     if (!parsedResult.success) throw new APICallError({
@@ -53723,7 +55779,7 @@ var createJsonLinesResponseHandler2 = (responseSchema, { maxLineBytes = DEFAULT_
     };
   };
 };
-async function* parseJsonLines2({ stream, schema, url: url2, maxLineBytes }) {
+async function* parseJsonLines2({ stream, schema: schema2, url: url2, maxLineBytes }) {
   const reader2 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -53755,14 +55811,14 @@ async function* parseJsonLines2({ stream, schema, url: url2, maxLineBytes }) {
         offset = decodeEnd;
         if (line.trim().length > 0) yield await parseJSON2({
           text: line,
-          schema
+          schema: schema2
         });
       }
     }
     const finalLine = buffer.replace(/\r$/, "");
     if (finalLine.trim().length > 0) yield await parseJSON2({
       text: finalLine,
-      schema
+      schema: schema2
     });
   } finally {
     if (!finished) await reader2.cancel().catch(() => {
@@ -53815,10 +55871,10 @@ function resolveSync2(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
-function parseSpeechStreamPart2(text3) {
+function parseSpeechStreamPart2(text4) {
   let value3;
   try {
-    value3 = secureJsonParse2(text3);
+    value3 = secureJsonParse2(text4);
   } catch {
     return;
   }
@@ -53900,10 +55956,10 @@ function isUsage2(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart2(text3) {
+function parseTranscriptionStreamPart2(text4) {
   let value3;
   try {
-    value3 = secureJsonParse2(text3);
+    value3 = secureJsonParse2(text4);
   } catch {
     return;
   }
@@ -54021,8 +56077,8 @@ var z3 = {
   unknown: unknown3,
   url
 };
-function describe5(schema, description) {
-  const clone2 = schema.clone();
+function describe5(schema2, description) {
+  const clone2 = schema2.clone();
   globalRegistry.add(clone2, { description });
   return clone2;
 }
@@ -56351,9 +58407,9 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text3) => {
+        onMessageText: (text4) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart2(text3);
+          const part = parseTranscriptionStreamPart2(text4);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -56438,14 +58494,14 @@ var GatewaySpeechModel2 = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text3, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text4, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
         headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
-          text: text3,
+          text: text4,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -56540,7 +58596,7 @@ function splitTextDelta2(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text3, abortSignal, authMethod }) {
+function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text4, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -56556,7 +58612,7 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text3.cancel().catch(() => {
+        } else text4.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -56570,7 +58626,7 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
         errorControllerWithGatewayError2(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text3.getReader();
+        const reader2 = text4.getReader();
         textReader = reader2;
         try {
           while (true) {
@@ -58749,10 +60805,10 @@ async function loadDiagnosticsChannel2() {
   if (diagnosticsChannelPromise2 == null) diagnosticsChannelPromise2 = Promise.resolve(loadBuiltinModule2("node:diagnostics_channel"));
   return diagnosticsChannelPromise2;
 }
-function loadBuiltinModule2(id2) {
+function loadBuiltinModule2(id) {
   const processWithBuiltins = globalThis.process;
   try {
-    return processWithBuiltins?.getBuiltinModule?.(id2);
+    return processWithBuiltins?.getBuiltinModule?.(id);
   } catch {
     return;
   }
@@ -59175,8 +61231,8 @@ var DefaultSteering2 = class {
       target: this.queued
     });
   }
-  add({ message, id: id2 = generateSteeringId2(), target }) {
-    const existingOutcome = this.outcomes.get(id2);
+  add({ message, id = generateSteeringId2(), target }) {
+    const existingOutcome = this.outcomes.get(id);
     if (existingOutcome != null) return existingOutcome;
     const userMessage = typeof message === "string" ? {
       role: "user",
@@ -59184,17 +61240,17 @@ var DefaultSteering2 = class {
     } : message;
     const outcome = this.state === "ended" ? Promise.resolve({
       type: "not-delivered",
-      id: id2,
+      id,
       message: userMessage,
       reason: this.endReason
     }) : new Promise((resolve6) => {
       target.push({
-        id: id2,
+        id,
         message: userMessage,
         resolve: resolve6
       });
     });
-    this.outcomes.set(id2, outcome);
+    this.outcomes.set(id, outcome);
     return outcome;
   }
   [steeringRunStarter2]() {
@@ -59237,23 +61293,23 @@ var DefaultSteering2 = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id: id2, message, resolve: resolve6 } of taken) if (isSent2({
+        for (const { id, message, resolve: resolve6 } of taken) if (isSent2({
           message,
           sentMessages
         })) {
           delivered.push({
-            id: id2,
+            id,
             message
           });
           resolve6({
             type: "delivered",
-            id: id2,
+            id,
             message,
             stepNumber
           });
         } else resolve6({
           type: "not-delivered",
-          id: id2,
+          id,
           message,
           reason: "removed-by-prepare-step"
         });
@@ -59273,9 +61329,9 @@ var DefaultSteering2 = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id: id2, message, resolve: resolve6 } of notDelivered) resolve6({
+        for (const { id, message, resolve: resolve6 } of notDelivered) resolve6({
           type: "not-delivered",
-          id: id2,
+          id,
           message,
           reason
         });
@@ -61170,7 +63226,7 @@ var embeddingsOf = (query) => {
   if (!isListOfStrings(texts)) {
     throw new RangeError(`The customEmbeddings of a query bundle are not a list of strings: got ${JSON.stringify(texts)}`);
   }
-  if (!texts.every((text3) => /\S/.test(text3))) {
+  if (!texts.every((text4) => /\S/.test(text4))) {
     throw new RangeError(`The customEmbeddings of a query bundle hold a text of no word: got ${JSON.stringify(texts)}`);
   }
   return texts;
@@ -61243,7 +63299,7 @@ var untilSettled = async (work, signal) => {
 };
 
 // node_modules/@zukhruf/retrieval/dist/grouping.js
-var bridge = {
+var bridge2 = {
   fragment: () => {
     throw new Error("retrieval: the Fragment class has not loaded");
   },
@@ -61254,19 +63310,19 @@ var bridge = {
 var Fragment = class _Fragment {
   #parts;
   static {
-    bridge.fragment = (parts) => new _Fragment(parts);
-    bridge.partsOf = (fragment2) => fragment2.#parts;
+    bridge2.fragment = (parts) => new _Fragment(parts);
+    bridge2.partsOf = (fragment2) => fragment2.#parts;
   }
   constructor(parts) {
     this.#parts = parts;
   }
 };
-var fragment = (parts) => bridge.fragment(parts);
-var partsOf = (value3) => bridge.partsOf(value3);
+var fragment = (parts) => bridge2.fragment(parts);
+var partsOf = (value3) => bridge2.partsOf(value3);
 function statementFragments() {
   let aliases = 0;
   return {
-    sql: (text3, ...holes) => fragment(text3.flatMap((part, index) => {
+    sql: (text4, ...holes) => fragment(text4.flatMap((part, index) => {
       const hole = holes[index];
       return hole === void 0 ? [part] : [part, ...partsOf(hole)];
     })),
@@ -61398,7 +63454,7 @@ var FieldCollapse = class {
 };
 function headsWithInnerHits(queries2, rows) {
   const members = /* @__PURE__ */ new Map();
-  const key = (query, id2) => JSON.stringify([query, id2]);
+  const key = (query, id) => JSON.stringify([query, id]);
   for (const row of rows) {
     if (row.innerHits !== null)
       continue;
@@ -61413,11 +63469,11 @@ function headsWithInnerHits(queries2, rows) {
     if (row.innerHits === null)
       continue;
     const { total, hits } = innerHitsCell(row.innerHits);
-    const member = (id2) => {
-      const found = members.get(key(row.query, String(id2)));
+    const member = (id) => {
+      const found = members.get(key(row.query, String(id)));
       if (found !== void 0)
         return found;
-      throw new TypeError(`The statement gave no row for the member ${String(id2)} of ${row.passage.id}`);
+      throw new TypeError(`The statement gave no row for the member ${String(id)} of ${row.passage.id}`);
     };
     const head2 = {
       passage: row.passage,
@@ -61461,10 +63517,10 @@ function fusePassages(fusion, lists) {
       }
     }
   }
-  return fused.map(({ id: id2, score }) => {
-    const entry = found.get(id2);
+  return fused.map(({ id, score }) => {
+    const entry = found.get(id);
     if (entry === void 0) {
-      throw new TypeError(`The fusion gave ${id2}, which no list holds: a fusion gives only the ids of its inputs`);
+      throw new TypeError(`The fusion gave ${id}, which no list holds: a fusion gives only the ids of its inputs`);
     }
     const { item } = entry;
     const vector = item.vector ?? vectors.get(item.passage.id);
@@ -61491,12 +63547,12 @@ function fuseOnId(inputs, scorer, combination) {
       fused.set(doc.id, entry);
     }
   }
-  return [...fused].map(([id2, { contributions, names: names3 }]) => {
+  return [...fused].map(([id, { contributions, names: names3 }]) => {
     const score = combination.combine(contributions);
     if (!Number.isFinite(score)) {
-      throw new TypeError(`The combination gave ${id2} the score ${score}, from ${names3.join(", ")}: a fused score is a finite number`);
+      throw new TypeError(`The combination gave ${id} the score ${score}, from ${names3.join(", ")}: a fused score is a finite number`);
     }
-    return { id: id2, score };
+    return { id, score };
   }).toSorted((a, b) => b.score - a.score);
 }
 function checkWeights(inputs) {
@@ -61625,9 +63681,9 @@ var ModelMismatchError = class extends Error {
   name = "ModelMismatchError";
   stored;
   query;
-  constructor(stored3, query) {
-    super(`The query model ${query.provider}/${query.modelId} is not the model of the stored vectors, ${stored3.provider}/${stored3.modelId}`);
-    this.stored = stored3;
+  constructor(stored2, query) {
+    super(`The query model ${query.provider}/${query.modelId} is not the model of the stored vectors, ${stored2.provider}/${stored2.modelId}`);
+    this.stored = stored2;
     this.query = query;
   }
 };
@@ -61720,10 +63776,10 @@ function mean(values) {
 // node_modules/@zukhruf/retrieval/dist/model-identity.js
 var describe6 = ({ provider, modelId, dimensions }) => `${provider}/${modelId} (${dimensions} dimensions)`;
 var storedForm = /^([^/]+)\/(.+) \((\d+) dimensions\)$/;
-function parseModelIdentity(text3) {
-  const [, provider, modelId, dimensions] = storedForm.exec(text3) ?? [];
+function parseModelIdentity(text4) {
+  const [, provider, modelId, dimensions] = storedForm.exec(text4) ?? [];
   if (provider === void 0 || modelId === void 0 || dimensions === void 0) {
-    throw new TypeError(`The stored model ${JSON.stringify(text3)} is not a model identity of the form "provider/model (n dimensions)"`);
+    throw new TypeError(`The stored model ${JSON.stringify(text4)} is not a model identity of the form "provider/model (n dimensions)"`);
   }
   return { provider, modelId, dimensions: Number(dimensions) };
 }
@@ -61782,7 +63838,7 @@ function column(dialect2, field2) {
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/dialect.js
 var dialect = {
-  identifier: quoteIdentifier,
+  identifier: quoteIdentifier3,
   bind: (parameters, value3) => {
     parameters.push(value3);
     return "?";
@@ -61800,10 +63856,10 @@ function value2(value3) {
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/grouping-sql.js
 var storedFields = /* @__PURE__ */ new Set(["source", "seq", "start", "end"]);
-var columnOf = (field2) => quoteIdentifier(storedFields.has(field2) ? field2 : field2.slice("metadata.".length));
+var columnOf = (field2) => quoteIdentifier3(storedFields.has(field2) ? field2 : field2.slice("metadata.".length));
 function sqliteGroupingSql(passages) {
   const { sql, bind, alias } = statementFragments();
-  const column2 = (row, name10) => sql`${row}.${fragment([quoteIdentifier(name10)])}`;
+  const column2 = (row, name10) => sql`${row}.${fragment([quoteIdentifier3(name10)])}`;
   const field2 = (row, name10) => sql`(SELECT p.${fragment([columnOf(name10)])} FROM ${fragment([passages])} p WHERE p."id" = ${column2(row, "id")})`;
   return {
     sql,
@@ -61833,24 +63889,24 @@ function sqliteGroupingSql(passages) {
     innerHits: ({ total, hits }) => hits === void 0 ? sql`json_object('total', ${total})` : sql`json_object('total', ${total}, 'hits', json(coalesce(${hits}, '[]')))`
   };
 }
-var native = (text3, parameters = []) => fragment([{ native: text3, parameters }]);
+var native = (text4, parameters = []) => fragment([{ native: text4, parameters }]);
 function render(value3) {
   const parameters = [];
-  let text3 = "";
+  let text4 = "";
   for (const part of partsOf(value3)) {
     if (typeof part === "string") {
-      text3 += part;
+      text4 += part;
     } else if ("value" in part) {
-      text3 += "?";
+      text4 += "?";
       parameters.push(part.value);
     } else if ("native" in part) {
-      text3 += part.native;
+      text4 += part.native;
       parameters.push(...part.parameters);
     } else {
       throw new TypeError("A SQLite statement holds SQL that the package wrote for another engine");
     }
   }
-  return { text: text3, parameters };
+  return { text: text4, parameters };
 }
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/passage-rows.js
@@ -61886,20 +63942,20 @@ function passageRows(statement, cellsBefore, parameters, metadata3) {
 }
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-store.js
-var bridge2 = {
+var bridge3 = {
   contractOf: () => {
     throw new Error("retrieval: the SqlitePassageStore class has not loaded");
   }
 };
 function contractOf(store) {
-  return bridge2.contractOf(store);
+  return bridge3.contractOf(store);
 }
 var SqlitePassageStore = class {
   #database;
   #passages;
   #metadata;
   static {
-    bridge2.contractOf = (store) => ({
+    bridge3.contractOf = (store) => ({
       database: store.#database,
       passages: store.#passages,
       metadata: store.#metadata
@@ -61907,7 +63963,7 @@ var SqlitePassageStore = class {
   }
   constructor(options2) {
     this.#database = options2.database;
-    this.#passages = quoteIdentifier(options2.passages);
+    this.#passages = quoteIdentifier3(options2.passages);
     this.#metadata = options2.metadata;
   }
   async get(ids, options2 = {}) {
@@ -61932,18 +63988,18 @@ var SqlitePassageStore = class {
 };
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-vectors.js
-var bridge3 = {
+var bridge4 = {
   relationOf: () => {
     throw new Error("retrieval: the SqlitePassageVectors class has not loaded");
   }
 };
 function relationOf(vectors) {
-  return bridge3.relationOf(vectors);
+  return bridge4.relationOf(vectors);
 }
 var SqlitePassageVectors = class {
   #relation;
   static {
-    bridge3.relationOf = (vectors) => vectors.#relation;
+    bridge4.relationOf = (vectors) => vectors.#relation;
   }
   constructor(options2) {
     const contract = contractOf(options2.store);
@@ -61951,7 +64007,7 @@ var SqlitePassageVectors = class {
       database: contract.database,
       passages: contract.passages,
       metadata: contract.metadata,
-      vectors: quoteIdentifier(options2.table)
+      vectors: quoteIdentifier3(options2.table)
     };
   }
 };
@@ -62002,21 +64058,21 @@ var MemoryExactSearch = class {
     const rows = database.prepare(`SELECT v."id", v."vector" FROM ${vectors} v JOIN ${passages} p ON p."id" = v."id" WHERE v."model" = ? ORDER BY v."id"`).all(model);
     const values = new Float32Array(rows.length * dimensions);
     const ids = rows.map((row, index) => {
-      const id2 = String(row["id"]);
+      const id = String(row["id"]);
       const vector = blob(row["vector"]);
       if (vector.byteLength !== dimensions * 4) {
-        throw new RangeError(`The stored vector of ${id2} has ${vector.byteLength / 4} dimensions, not the ${dimensions} of ${model}`);
+        throw new RangeError(`The stored vector of ${id} has ${vector.byteLength / 4} dimensions, not the ${dimensions} of ${model}`);
       }
       const view = new DataView(vector.buffer, vector.byteOffset, vector.byteLength);
       const start = index * dimensions;
       for (let offset = 0; offset < dimensions; offset++) {
         values[start + offset] = view.getFloat32(offset * 4, true);
       }
-      return id2;
+      return id;
     });
     const loaded = {
       ids,
-      rows: new Map(ids.map((id2, index) => [id2, index])),
+      rows: new Map(ids.map((id, index) => [id, index])),
       values,
       dimensions
     };
@@ -62031,8 +64087,8 @@ var MemoryExactSearch = class {
     const { database, passages, vectors } = this.#relation;
     const parameters = [describe6(identity2)];
     const filter3 = where(dialect, options2.filter, parameters);
-    const rows = database.prepare(`SELECT v."id" FROM ${vectors} v JOIN ${passages} p ON p."id" = v."id" WHERE v."model" = ? AND ${filter3}`).all(...parameters).flatMap(({ id: id2 }) => {
-      const row = loaded.rows.get(String(id2));
+    const rows = database.prepare(`SELECT v."id" FROM ${vectors} v JOIN ${passages} p ON p."id" = v."id" WHERE v."model" = ? AND ${filter3}`).all(...parameters).flatMap(({ id }) => {
+      const row = loaded.rows.get(String(id));
       return row === void 0 ? [] : [row];
     });
     return Uint32Array.from(rows).sort();
@@ -62084,12 +64140,12 @@ var MemoryExactSearch = class {
     ])));
     const [hits, ranked] = [sql.alias(), sql.alias()];
     const passages = native(this.#relation.passages);
-    const stored3 = native(this.#relation.vectors);
+    const stored2 = native(this.#relation.vectors);
     const model = sql.bind(describe6(identity2));
     const vectorOfCell = (vector) => options2.includeVectors === true ? { vector: Array.from(fromSql(Vector, blob(vector)).values) } : {};
     if (grouping.innerHits !== void 0) {
       const top = sql.alias();
-      const { text: text4, parameters: parameters2 } = render(sql.sql`
+      const { text: text5, parameters: parameters2 } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -62103,9 +64159,9 @@ var MemoryExactSearch = class {
       )
       SELECT x."query", x."score", x."collapse", x."innerHits", v."vector", p.*
       FROM (${grouping.innerHits(sql.sql`SELECT * FROM ${hits}`, sql.sql`SELECT * FROM ${top}`, sql)}) x
-      JOIN ${passages} p ON p."id" = x."id" JOIN ${stored3} v ON v."id" = x."id" AND v."model" = ${model}
+      JOIN ${passages} p ON p."id" = x."id" JOIN ${stored2} v ON v."id" = x."id" AND v."model" = ${model}
       ORDER BY x."query", x."score" DESC, x."id"`);
-      return headsWithInnerHits(distances.length, passageRows(database.prepare(text4), 5, parameters2, metadata3).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
+      return headsWithInnerHits(distances.length, passageRows(database.prepare(text5), 5, parameters2, metadata3).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
         query: Number(query),
         passage,
         score: Number(score),
@@ -62114,7 +64170,7 @@ var MemoryExactSearch = class {
         extra: vectorOfCell(vector)
       })));
     }
-    const { text: text3, parameters } = render(sql.sql`
+    const { text: text4, parameters } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -62124,10 +64180,10 @@ var MemoryExactSearch = class {
         FROM (${grouping.heads(sql.sql`SELECT * FROM ${hits}`, sql)}) r
       )
       SELECT r."query", r."score", r."collapse", v."vector", p.*
-      FROM ${ranked} r JOIN ${passages} p ON p."id" = r."id" JOIN ${stored3} v ON v."id" = r."id" AND v."model" = ${model}
+      FROM ${ranked} r JOIN ${passages} p ON p."id" = r."id" JOIN ${stored2} v ON v."id" = r."id" AND v."model" = ${model}
       WHERE r."rank" <= ${sql.bind(options2.topK)}
       ORDER BY r."query", r."rank"`);
-    const rows = passageRows(database.prepare(text3), 4, parameters, metadata3);
+    const rows = passageRows(database.prepare(text4), 4, parameters, metadata3);
     const lists = distances.map(() => []);
     for (const { cells: [query, score, collapse, vector], passage } of rows) {
       lists[Number(query)]?.push({
@@ -62188,7 +64244,7 @@ function nearest(candidates, distances, topK) {
 // node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-keyword-index.js
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-var bridge4 = {
+var bridge5 = {
   indexOf: () => {
     throw new Error("retrieval: the SqliteKeywordIndex class has not loaded");
   }
@@ -62227,7 +64283,7 @@ function loadScoring(database) {
 var SqliteKeywordIndex = class {
   #index;
   static {
-    bridge4.indexOf = (index) => index.#index;
+    bridge5.indexOf = (index) => index.#index;
   }
   constructor(options2) {
     const { database, passages, metadata: metadata3 } = contractOf(options2.store);
@@ -62236,7 +64292,7 @@ var SqliteKeywordIndex = class {
       database,
       passages,
       metadata: metadata3,
-      index: quoteIdentifier(options2.table)
+      index: quoteIdentifier3(options2.table)
     };
   }
 };
@@ -62251,19 +64307,19 @@ var IdentityCheckedSearch = class {
   }
   async retrieve(query, options2) {
     const checked2 = { ...options2, topK: callTopK(options2.topK) };
-    const [text3, ...more] = embeddingsOf(query);
+    const [text4, ...more] = embeddingsOf(query);
     const [passages] = await this.#retrieve(1, checked2, async (signal) => {
       if (more.length === 0) {
         const { embedding } = await embed({
           model: this.#engine.model,
-          value: text3,
+          value: text4,
           ...aiSignal(signal)
         });
         return [embedding];
       }
       const { embeddings } = await embedMany2({
         model: this.#engine.model,
-        values: [text3, ...more],
+        values: [text4, ...more],
         ...aiSignal(signal)
       });
       return [meanVector(embeddings)];
@@ -62289,11 +64345,11 @@ var IdentityCheckedSearch = class {
     const { signal } = options2;
     signal?.throwIfAborted();
     const query = modelName(this.#engine.model);
-    const stored3 = await this.#engine.storedIdentities(signal);
-    const [first] = stored3;
+    const stored2 = await this.#engine.storedIdentities(signal);
+    const [first] = stored2;
     if (first === void 0)
       return Array.from({ length: count }, () => []);
-    const sameModel = stored3.filter(({ provider, modelId }) => provider === query.provider && modelId === query.modelId);
+    const sameModel = stored2.filter(({ provider, modelId }) => provider === query.provider && modelId === query.modelId);
     const [nearest2] = sameModel;
     if (nearest2 === void 0) {
       throw new ModelMismatchError({ provider: first.provider, modelId: first.modelId }, query);
@@ -62419,8 +64475,8 @@ var RECALL_DEFAULTS = {
   },
   reranker: { kind: "on", model: MINILM_L6, depth: 40, textChars: 1500 }
 };
-function indexedText(memory, text3) {
-  switch (text3) {
+function indexedText(memory, text4) {
+  switch (text4) {
     case "full":
       return memory.text();
     case "name-description":
@@ -62441,16 +64497,16 @@ var Bm25Retriever = class {
     );
     this.#index = new Bm25Index(texts, options2.bm25);
     this.#heads = options2.memories.map((memory, index) => {
-      const text3 = texts[index] ?? "";
+      const text4 = texts[index] ?? "";
       return {
         passage: {
           id: `${memory.path}:0`,
-          text: text3,
+          text: text4,
           metadata: { project: memory.project, type: memory.type },
           source: memory.path,
           seq: 0,
           start: 0,
-          end: text3.length
+          end: text4.length
         },
         score: 0,
         collapse: { field: "source", values: [memory.path] }
@@ -62512,7 +64568,7 @@ var CrossEncoderRerankingModel = class {
         `${this.provider} reranks texts, not objects; give each document as text`
       );
     const texts = documents.values.map(
-      (text3) => text3.slice(0, this.#textChars)
+      (text4) => text4.slice(0, this.#textChars)
     );
     const scores = await this.#score(query, texts, abortSignal);
     const ranking = scores.map((relevanceScore, index) => ({ index, relevanceScore })).sort((a, b) => b.relevanceScore - a.relevanceScore);
@@ -63024,9 +65080,9 @@ var ShowPresenter = class {
     const norm2 = slug.toLowerCase().replace(/\.md$/, "");
     const keys = (m2) => {
       const ids = [m2.file.replace(/\.md$/, ""), m2.name].map(
-        (id2) => id2.toLowerCase()
+        (id) => id.toLowerCase()
       );
-      return norm2.includes("/") ? ids.map((id2) => `${m2.projectLabel.toLowerCase()}/${id2}`) : ids;
+      return norm2.includes("/") ? ids.map((id) => `${m2.projectLabel.toLowerCase()}/${id}`) : ids;
     };
     const exact = memories.filter((m2) => keys(m2).includes(norm2));
     const matches2 = exact.length ? exact : memories.filter((m2) => keys(m2).some((k) => k.includes(norm2)));

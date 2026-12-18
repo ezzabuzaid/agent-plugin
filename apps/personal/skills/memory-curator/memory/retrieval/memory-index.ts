@@ -15,14 +15,14 @@ import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
-  openDestination,
-  quote,
   rawTable,
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
 import { SingleFlight } from '@zukhruf/single-flight';
 import { SocketStore } from '@zukhruf/single-flight/socket';
+import { quoteIdentifier } from '@zukhruf/sql/sqlite';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 import z from 'zod';
@@ -157,6 +157,7 @@ export class MemoryIndex {
         }),
       ],
       derived: [vectorizer],
+      admission: new SemaphoreSlim(1),
     });
     this.path = destination.path;
     this.contract = vectorizer.contract;
@@ -242,7 +243,7 @@ export class MemoryIndex {
     // elt's load checks only the fixed objects of its file, so they are applied first, which
     // also makes the file. The rows stay: every memory loaded again would be embedded again.
     {
-      using database = openDestination(this.path);
+      using database = open(this.path, { timeout: 30_000 });
       warehouse.apply(database, { rows: 'keep' });
     }
     this.#embedded.count = 0;
@@ -257,7 +258,7 @@ export class MemoryIndex {
     const { failed_sources, failed_vectors } = status.parse(
       database
         .prepare(
-          `SELECT "failed_sources", "failed_vectors" FROM ${quote(`${VECTORIZER}_status`)}`,
+          `SELECT "failed_sources", "failed_vectors" FROM ${quoteIdentifier(`${VECTORIZER}_status`)}`,
         )
         .get(),
     );
@@ -266,7 +267,7 @@ export class MemoryIndex {
       (dataset) =>
         database
           .prepare(
-            `SELECT DISTINCT "error" FROM ${quote(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`,
+            `SELECT DISTINCT "error" FROM ${quoteIdentifier(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`,
           )
           .all()
           .map((row) => String(row.error)),

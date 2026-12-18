@@ -7,10 +7,11 @@
     "google-tasks": "./src/cli.ts"
   },
   "dependencies": {
-    "@eltjs/elt": "0.13.41",
-    "@eltjs/elt-sqlite": "0.13.41",
-    "@eltjs/vectorizer": "0.13.41",
+    "@eltjs/elt": "0.24.20",
+    "@eltjs/elt-sqlite": "0.24.20",
+    "@eltjs/vectorizer": "0.24.20",
     "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@zukhruf/async": "^0.8.661",
     "@zukhruf/keyring": "^0.8.640",
     "@zukhruf/retrieval": "^0.8.640",
     "@zukhruf/sqlite-open": "^0.8.640",
