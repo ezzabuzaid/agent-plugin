@@ -1408,6 +1408,22 @@ void test.each(
       '/usr/bin/gi? reset --hard',
       /cannot tell which program this runs/,
     ],
+    // #9275
+    [
+      'a csh -c string',
+      "csh -c 'git push'",
+      /^Blocked: the shell guard cannot read a script this command runs \(csh is a shell whose language it does not read\): csh -c 'git push'; write the command out\./,
+    ],
+    [
+      'a tcsh -c string',
+      "tcsh -c 'rm -rf x'",
+      /^Blocked: the shell guard cannot read a script this command runs \(tcsh is a shell whose language it does not read\): tcsh -c 'rm -rf x'; write the command out\./,
+    ],
+    [
+      'a csh that a python script starts',
+      String.raw`python -c "import os; os.system('git status; csh -c git\\ push')"`,
+      /^Blocked a script the guard cannot read \(csh -c git push\)\. A shell command that a node or python script of this command runs starts a shell whose language the guard does not read/,
+    ],
   ] as const,
   ([shape, command, reason]) =>
     test(`refuses ${shape}`, () => {
@@ -1437,6 +1453,8 @@ void test.each(
     ['an ssh command that is one quoted script', 'ssh h "cd /x && ls"'],
     ["a trap's action that runs no git", "trap 'rm -f /tmp/x' EXIT"],
     ['watch of literal words', 'watch -n 5 npm test'],
+    // #9275: bash is a shell the walk reads.
+    ['a bash -c string of read-only git', "bash -c 'git status'"],
   ] as const,
   ([shape, command]) =>
     test(`allows ${shape}`, () => {

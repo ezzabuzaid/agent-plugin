@@ -9,7 +9,7 @@
   "dependencies": {
     "@deepagents/trajectory": "7.116.0",
     "@zukhruf/keyring": "^0.8.640",
-    "@zukhruf/shell": "^0.8.640",
+    "@zukhruf/shell": "^0.8.662",
     "sh-syntax": "0.8.7"
   },
   "devDependencies": {

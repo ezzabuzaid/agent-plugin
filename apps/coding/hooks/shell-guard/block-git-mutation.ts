@@ -1665,6 +1665,8 @@ const REASONS: Record<Reason, string> = {
     'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
   'unwalked-npm-environment':
     "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
+  'unwalked-unread-shell':
+    'A shell command that a node or python script of this command runs starts a shell whose language the guard does not read (csh, tcsh, nu, pwsh…) with a script, so it may run any git command. Write the command out.',
   'unwalked-unknown-program':
     'A shell command that a node or python script of this command runs names its program with a value the guard cannot know (a variable, brace expansion, a glob or a split by an IFS the command sets), so the guard cannot tell which program it is: it may be git. Write the program name out.',
 };
@@ -1758,6 +1760,7 @@ if (walked.kind === 'unread') {
     'unknown-option': 'a wrapper option the guard does not know',
     'npm-environment':
       'its environment may set a config key of the package runner',
+    'unread-shell': 'a shell whose language the guard does not read',
     'unknown-program':
       'its program name comes from a value the guard cannot know, brace expansion, a glob or an IFS split',
   };

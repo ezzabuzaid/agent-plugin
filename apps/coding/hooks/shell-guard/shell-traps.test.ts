@@ -2206,6 +2206,18 @@ void test.each(
       '$y push',
       `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): $y push; write the program name out.`,
     ],
+    // #9275: the walk does not read the language of csh, tcsh and the other shells outside
+    // bash, posix, zsh and mksh, so the script such a shell runs may run anything.
+    [
+      'a csh -c string',
+      "csh -c 'git push'",
+      `Blocked: the shell guard cannot read a script this command runs (csh is a shell whose language it does not read): csh -c 'git push'; write the command out.`,
+    ],
+    [
+      'a tcsh -c string',
+      "tcsh -c 'rm -rf x'",
+      `Blocked: the shell guard cannot read a script this command runs (tcsh is a shell whose language it does not read): tcsh -c 'rm -rf x'; write the command out.`,
+    ],
   ] as const,
   ([shape, command, reason]) =>
     test(`refuses a script the walk does not read: ${shape}`, async () => {
@@ -2239,6 +2251,8 @@ void test.each(
     ['an ssh command that is one quoted script', 'ssh h "cd /x && ls"'],
     ["a trap's action, walked as any command", "trap 'rm -f /tmp/x' EXIT"],
     ['watch of literal words', 'watch -n 5 npm test'],
+    // #9275: bash is a shell the walk reads.
+    ['a bash -c string', "bash -c 'git status'"],
   ] as const,
   ([shape, command]) =>
     test(`reads ${shape}`, () => {

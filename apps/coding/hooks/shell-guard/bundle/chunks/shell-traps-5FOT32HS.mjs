@@ -13,7 +13,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-FOJGHE53.mjs";
+} from "./chunk-RMQXXV4H.mjs";
 import {
   BinCmdOperator,
   walk
@@ -1115,6 +1115,8 @@ function unwalked(item) {
       return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${by}; drop the option or write the command out.`;
     case "npm-environment":
       return `Blocked: the shell guard cannot tell which command this runs (its environment may set a config key of the package runner: npm's script-shell or node-options, pnpm's node-options): ${by}; run it in a command of its own.`;
+    case "unread-shell":
+      return `Blocked: the shell guard cannot read a script this command runs (${item.by.name} is a shell whose language it does not read): ${by}; write the command out.`;
   }
 }
 async function shellTrap({
