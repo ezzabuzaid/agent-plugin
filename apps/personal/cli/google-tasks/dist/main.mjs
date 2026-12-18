@@ -57870,7 +57870,7 @@ var TaskSearch = class {
    */
   async refresh() {
     {
-      using database2 = open22(this.#path, { timeout: 3e4 });
+      using database2 = open22(this.#path);
       warehouse.apply(database2, { rows: "keep" });
     }
     await this.#pipeline.run();

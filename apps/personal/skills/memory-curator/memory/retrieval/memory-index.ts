@@ -243,7 +243,7 @@ export class MemoryIndex {
     // elt's load checks only the fixed objects of its file, so they are applied first, which
     // also makes the file. The rows stay: every memory loaded again would be embedded again.
     {
-      using database = open(this.path, { timeout: 30_000 });
+      using database = open(this.path);
       warehouse.apply(database, { rows: 'keep' });
     }
     this.#embedded.count = 0;

@@ -159,7 +159,7 @@ export class TaskSearch {
     // finds no index. The rows are kept: the tasks rebuild the file, but
     // every task it loaded again would be embedded again.
     {
-      using database = open(this.#path, { timeout: 30_000 });
+      using database = open(this.#path);
       warehouse.apply(database, { rows: 'keep' });
     }
     await this.#pipeline.run();

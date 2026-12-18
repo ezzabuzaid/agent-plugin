@@ -53183,7 +53183,7 @@ var MemoryIndex = class _MemoryIndex {
   }
   async #refresh() {
     {
-      using database2 = open26(this.path, { timeout: 3e4 });
+      using database2 = open26(this.path);
       warehouse.apply(database2, { rows: "keep" });
     }
     this.#embedded.count = 0;
