@@ -18,8 +18,7 @@ import {
 
 await prePush([
   new MergeUpstream(),
-  new NewestRelease({ scope: '@zukhruf' }),
-  new NewestRelease({ scope: '@eltjs' }),
+  new NewestRelease({ scopes: ['@zukhruf', '@eltjs'] }),
   // This repo has no CI, so the push is the only gate that runs the tests (Ezz, 2026-12-04,
   // zukhruf #7232).
   new Build({

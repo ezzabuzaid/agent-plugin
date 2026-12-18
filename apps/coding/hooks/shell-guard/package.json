@@ -8,13 +8,13 @@
   },
   "dependencies": {
     "@deepagents/trajectory": "7.116.0",
-    "@zukhruf/keyring": "^0.8.665",
-    "@zukhruf/shell": "^0.8.665",
+    "@zukhruf/keyring": "^0.8.666",
+    "@zukhruf/shell": "^0.8.666",
     "sh-syntax": "0.8.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.665",
-    "@zukhruf/parameterized-test": "^0.8.665"
+    "@zukhruf/fs": "^0.8.666",
+    "@zukhruf/parameterized-test": "^0.8.666"
   }
 }
