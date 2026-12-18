@@ -33,21 +33,76 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-WSLWZWMG.mjs";
+} from "./chunks/chunk-KJLLFXHR.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-LHMHTEBU.mjs";
+} from "./chunks/chunk-NSAKXB3Z.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/sweep.ts
-import { hash } from "node:crypto";
+import { hash as hash2 } from "node:crypto";
 import { loadavg } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+
+// node_modules/@zukhruf/fencing/dist/fencing-token.js
+var FencingToken = class _FencingToken {
+  value;
+  constructor(value2) {
+    this.value = value2;
+  }
+  /**
+   * Reads decimal digits, the text that `toString` writes, or returns null for
+   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
+   * and a token is never negative.
+   */
+  static parse(text2) {
+    return /^\d+$/.test(text2) ? new _FencingToken(BigInt(text2)) : null;
+  }
+  isNewerThan(other) {
+    return this.value > other.value;
+  }
+  toString() {
+    return this.value.toString();
+  }
+};
+
+// node_modules/@zukhruf/fencing/dist/epoch-token-source.js
+var SEQUENCE_BITS = 32n;
+var EPOCH_LIMIT = 1n << 31n;
+var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
+
+// node_modules/@zukhruf/sql/dist/postgres/quote-identifier.js
+function quoteIdentifier(name) {
+  const bytes = Buffer.byteLength(name, "utf8");
+  if (bytes > 63)
+    throw new RangeError(`A Postgres identifier has at most 63 bytes; this name has ${bytes}.`);
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+// node_modules/@zukhruf/checkpoint/dist/batches.js
+var ROWS = 1e3;
+var BYTES = 4 * 1024 * 1024;
+function* batches(items, encode, bytes) {
+  let batch = [];
+  let size = 0;
+  for (const item of items) {
+    const row = encode(item);
+    batch.push(row);
+    size += bytes(row);
+    if (batch.length === ROWS || size >= BYTES) {
+      yield batch;
+      batch = [];
+      size = 0;
+    }
+  }
+  if (batch.length > 0)
+    yield batch;
+}
 
 // node_modules/@zukhruf/checkpoint/dist/errors.js
 function describe(key) {
@@ -84,15 +139,1019 @@ var CorruptCheckpointError = class extends Error {
   }
 };
 
+// node_modules/@zukhruf/checkpoint/dist/pages.js
+var PAGE_ROWS = 2e4;
+var PAGE_BYTES = 4 * 1024 * 1024;
+function lastPage(rows, bytes) {
+  return rows.length < PAGE_ROWS && bytes < PAGE_BYTES;
+}
+function cursor(key, rows, column) {
+  const last = rows.at(-1)?.[column];
+  if (!Buffer.isBuffer(last))
+    throw new CorruptCheckpointError(key, `${column} is not bytes`);
+  return last;
+}
+
+// node_modules/@zukhruf/checkpoint/dist/rows.js
+function integer(key, row, column) {
+  const cell = row?.[column];
+  if (typeof cell === "number" && Number.isInteger(cell))
+    return BigInt(cell);
+  if (typeof cell === "bigint")
+    return cell;
+  if (typeof cell === "string" && /^-?\d+$/.test(cell))
+    return BigInt(cell);
+  throw new CorruptCheckpointError(key, `${column} is not an integer`);
+}
+function text(key, row, column) {
+  const cell = row[column];
+  if (typeof cell === "string")
+    return cell;
+  throw new CorruptCheckpointError(key, `${column} is not text`);
+}
+function json(key, row, column) {
+  const source = text(key, row, column);
+  try {
+    return toJson(JSON.parse(source));
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      throw new CorruptCheckpointError(key, `${column} is not JSON`);
+    throw error;
+  }
+}
+function value(key, row) {
+  return {
+    version: Number(integer(key, row, "version")),
+    json: json(key, row, "value")
+  };
+}
+function named(key, row) {
+  const name = json(key, row, "key");
+  if (typeof name === "string")
+    return name;
+  throw new CorruptCheckpointError(key, "key is not a JSON string");
+}
+function toJson(parsed2) {
+  if (parsed2 === null || typeof parsed2 === "boolean" || typeof parsed2 === "number" || typeof parsed2 === "string")
+    return parsed2;
+  if (Array.isArray(parsed2))
+    return parsed2.map(toJson);
+  if (typeof parsed2 === "object")
+    return Object.fromEntries(Object.entries(parsed2).map(([name, item]) => [name, toJson(item)]));
+  throw new TypeError(`JSON.parse gave ${typeof parsed2}`);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/checkpoint-driver.js
+function queryOptions(signal) {
+  return signal === void 0 ? {} : { signal };
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/key-hashes.js
+import { hash } from "node:crypto";
+function sha256OfJson(value2) {
+  return hash("sha256", JSON.stringify(value2), "buffer");
+}
+function digest(name) {
+  return sha256OfJson(name);
+}
+function checkpointId(key) {
+  return sha256OfJson([key.consumerGroup, key.stream, key.partition]);
+}
+function groupId(consumerGroup) {
+  return sha256OfJson([consumerGroup]);
+}
+function streamId(consumerGroup, stream) {
+  return sha256OfJson([consumerGroup, stream]);
+}
+function resetId(consumerGroup, target) {
+  return target.partition === void 0 ? null : checkpointId({
+    consumerGroup,
+    stream: target.stream,
+    partition: target.partition
+  });
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/postgres-checkpoint-driver.js
+var PostgresCheckpointDriver = class {
+  #declaration;
+  #checkpoints;
+  #states;
+  constructor(schema) {
+    this.#checkpoints = `${quoteIdentifier(schema)}.zukhruf_checkpoints`;
+    this.#states = `${quoteIdentifier(schema)}.zukhruf_checkpoint_states`;
+    this.#declaration = {
+      name: "@zukhruf/checkpoint/postgres",
+      statements: [
+        `CREATE TABLE ${this.#checkpoints} (id bytea PRIMARY KEY, consumer_group text NOT NULL, stream text NOT NULL, partition text NOT NULL, group_id bytea NOT NULL, stream_id bytea NOT NULL, epoch bigint NOT NULL, checkpoint_id bigint, version integer, position text)`,
+        `CREATE TABLE ${this.#states} (id bytea NOT NULL, state_id bytea NOT NULL, key_id bytea NOT NULL, key text NOT NULL, version integer NOT NULL, value text NOT NULL, PRIMARY KEY (id, state_id, key_id))`
+      ]
+    };
+  }
+  async provision(database, signal) {
+    await database.provision(this.#declaration, {
+      rows: "keep",
+      ...queryOptions(signal)
+    });
+  }
+  async chain(value2, next) {
+    return await next(await value2);
+  }
+  async promised(step) {
+    return await step();
+  }
+  async transaction(database, work) {
+    await database.transaction(work);
+  }
+  async claim(database, key, signal) {
+    const [row] = await database.queryable.query(`INSERT INTO ${this.#checkpoints} AS c (id, consumer_group, stream, partition, group_id, stream_id, epoch) VALUES ($1, $2, $3, $4, $5, $6, 1)
+       ON CONFLICT (id) DO UPDATE SET epoch = c.epoch + 1 RETURNING epoch`, [
+      checkpointId(key),
+      key.consumerGroup,
+      key.stream,
+      key.partition,
+      groupId(key.consumerGroup),
+      streamId(key.consumerGroup, key.stream)
+    ], queryOptions(signal));
+    return row;
+  }
+  async read(database, key, signal) {
+    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
+       WHERE id = $1 AND checkpoint_id IS NOT NULL`, [checkpointId(key)], queryOptions(signal));
+    return row;
+  }
+  async get(database, key, state, keys, signal) {
+    return await database.queryable.query(`SELECT key, version, value FROM ${this.#states}
+       WHERE id = $1 AND state_id = $2 AND key_id = ANY($3::bytea[])`, [checkpointId(key), digest(state), keys.map(digest)], queryOptions(signal));
+  }
+  /** A page of the values in the order of their key hashes (ADR 0017). */
+  async scan(database, key, state, signal) {
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT key_id, key, version, value FROM (
+           SELECT key_id, key, version, value,
+             sum(octet_length(key) + octet_length(value)) OVER (ORDER BY key_id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#states}
+           WHERE id = $1 AND state_id = $2 AND key_id > $3
+           ORDER BY key_id LIMIT ${PAGE_ROWS}
+         ) page
+         WHERE bytes - octet_length(key) - octet_length(value) < ${PAGE_BYTES}
+         ORDER BY key_id`, [checkpointId(key), digest(state), after], queryOptions(signal));
+      const bytes = rows.reduce((sum, row) => sum + Buffer.byteLength(text(key, row, "key")) + Buffer.byteLength(text(key, row, "value")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
+      };
+    };
+    return await page(Buffer.alloc(0));
+  }
+  async fence(transaction2, key, signal) {
+    const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WHERE id = $1 FOR UPDATE`, [checkpointId(key)], queryOptions(signal));
+    return row;
+  }
+  async write(transaction2, write2) {
+    await write2(transaction2);
+  }
+  async save(transaction2, key, checkpoint, changes, signal) {
+    const id = checkpointId(key);
+    const send = (sql, parameters) => transaction2.queryable.query(sql, parameters, queryOptions(signal));
+    let pending = [
+      send(`UPDATE ${this.#checkpoints} SET checkpoint_id = $2, version = $3, position = $4 WHERE id = $1`, [
+        id,
+        checkpoint.checkpointId,
+        checkpoint.version,
+        JSON.stringify(checkpoint.json)
+      ])
+    ];
+    if (changes.cleared.size > 0)
+      pending.push(send(`DELETE FROM ${this.#states} WHERE id = $1 AND state_id = ANY($2::bytea[])`, [id, [...changes.cleared].map(digest)]));
+    for (const batch of batches(keyChanges(changes), (row) => row, changeBytes)) {
+      const deleted = batch.filter((row) => row.kind === "deleted");
+      const set = batch.filter((row) => row.kind === "set");
+      if (deleted.length > 0)
+        pending.push(send(`DELETE FROM ${this.#states} AS s USING unnest($2::bytea[], $3::bytea[]) AS t(state_id, key_id)
+             WHERE s.id = $1 AND s.state_id = t.state_id AND s.key_id = t.key_id`, [
+          id,
+          deleted.map((row) => row.stateId),
+          deleted.map((row) => row.keyId)
+        ]));
+      if (set.length > 0)
+        pending.push(send(`INSERT INTO ${this.#states} (id, state_id, key_id, key, version, value)
+             SELECT $1, s, i, k, v, j FROM unnest($2::bytea[], $3::bytea[], $4::text[], $5::integer[], $6::text[]) AS t(s, i, k, v, j)
+             ON CONFLICT (id, state_id, key_id) DO UPDATE SET version = excluded.version, value = excluded.value`, [
+          id,
+          set.map((row) => row.stateId),
+          set.map((row) => row.keyId),
+          set.map((row) => row.key),
+          set.map((row) => row.version),
+          set.map((row) => row.value)
+        ]));
+      await Promise.all(pending);
+      pending = [];
+    }
+    await Promise.all(pending);
+  }
+  /** A page of the checkpoints in the order of their id hashes (ADR 0017). */
+  async list(database, consumerGroup, stream, signal) {
+    const group = { consumerGroup, stream: stream ?? "", partition: "" };
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT id, stream, partition, checkpoint_id, epoch FROM (
+           SELECT id, stream, partition, checkpoint_id, epoch,
+             sum(octet_length(stream) + octet_length(partition)) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#checkpoints}
+           WHERE group_id = $1 AND ($2::bytea IS NULL OR stream_id = $2) AND checkpoint_id IS NOT NULL AND id > $3
+           ORDER BY id LIMIT ${PAGE_ROWS}
+         ) page
+         WHERE bytes - octet_length(stream) - octet_length(partition) < ${PAGE_BYTES}
+         ORDER BY id`, [
+        groupId(consumerGroup),
+        stream === void 0 ? null : streamId(consumerGroup, stream),
+        after
+      ], queryOptions(signal));
+      const bytes = rows.reduce((sum, row) => sum + Buffer.byteLength(text(group, row, "stream")) + Buffer.byteLength(text(group, row, "partition")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
+      };
+    };
+    return await page(Buffer.alloc(0));
+  }
+  async reset(database, consumerGroup, target, signal) {
+    const parameters = [
+      streamId(consumerGroup, target.stream),
+      resetId(consumerGroup, target)
+    ];
+    await database.transaction(async (transaction2) => {
+      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+         WHERE stream_id = $1 AND ($2::bytea IS NULL OR id = $2)`, parameters, queryOptions(signal));
+      await transaction2.queryable.query(`DELETE FROM ${this.#states} AS s USING ${this.#checkpoints} AS c
+         WHERE c.id = s.id AND c.stream_id = $1 AND ($2::bytea IS NULL OR c.id = $2)`, parameters, queryOptions(signal));
+    });
+  }
+};
+function* keyChanges(changes) {
+  for (const [state, keys] of changes.deleted) {
+    const stateId = digest(state);
+    for (const name of keys)
+      yield { kind: "deleted", stateId, keyId: digest(name) };
+  }
+  for (const [state, values] of changes.set) {
+    const stateId = digest(state);
+    for (const [name, stored2] of values)
+      yield {
+        kind: "set",
+        stateId,
+        keyId: digest(name),
+        key: JSON.stringify(name),
+        version: stored2.version,
+        value: JSON.stringify(stored2.json)
+      };
+  }
+}
+function changeBytes(row) {
+  return row.kind === "deleted" ? row.keyId.length : Buffer.byteLength(row.key) + Buffer.byteLength(row.value);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/sqlite-checkpoint-driver.js
+var PAGE = 1e3;
+var declaration = {
+  name: "@zukhruf/checkpoint/sqlite",
+  statements: [
+    `CREATE TABLE zukhruf_checkpoints (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, epoch INTEGER NOT NULL, checkpoint_id INTEGER, version INTEGER, position TEXT, PRIMARY KEY (consumer_group, stream, partition)) STRICT`,
+    `CREATE TABLE zukhruf_checkpoint_states (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, state TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (consumer_group, stream, partition, state, key)) STRICT, WITHOUT ROWID`
+  ]
+};
+var SqliteCheckpointDriver = class {
+  provision(database, signal) {
+    database.provision(declaration, { rows: "keep", ...queryOptions(signal) });
+  }
+  chain(value2, next) {
+    return next(value2);
+  }
+  /** Runs the step at once: an async function runs to its first await. */
+  async promised(step) {
+    return step();
+  }
+  /**
+   * The BEGIN IMMEDIATE of the database takes the write lock before the fence
+   * reads the epoch. In a transaction of a bound database, work joins it.
+   */
+  transaction(database, work) {
+    database.transaction(work);
+  }
+  claim(database, key) {
+    return database.connection.prepare(`INSERT INTO zukhruf_checkpoints (consumer_group, stream, partition, epoch) VALUES (?, ?, ?, 1)
+         ON CONFLICT DO UPDATE SET epoch = epoch + 1 RETURNING epoch`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  read(database, key) {
+    return database.connection.prepare(`SELECT checkpoint_id, version, position FROM zukhruf_checkpoints
+         WHERE consumer_group = ? AND stream = ? AND partition = ? AND checkpoint_id IS NOT NULL`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  get(database, key, state, keys) {
+    const select = database.connection.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
+       WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
+    return keys.flatMap((name) => {
+      const row = select.get(key.consumerGroup, key.stream, key.partition, state, JSON.stringify(name));
+      return row === void 0 ? [] : [row];
+    });
+  }
+  scan(database, key, state) {
+    const where = [key.consumerGroup, key.stream, key.partition, state];
+    const select = (after) => database.connection.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
+         WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? ${after}
+         ORDER BY key LIMIT ${PAGE}`);
+    const next = select("AND key > ?");
+    const page = (rows) => ({
+      rows,
+      next: rows.length < PAGE ? void 0 : () => page(next.all(...where, String(rows.at(-1)?.["key"])))
+    });
+    return page(select("").all(...where));
+  }
+  fence(database, key) {
+    return database.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
+  }
+  /**
+   * The write returns undefined: the awaited part of an async write would run
+   * after the transaction, so a write that gives anything else is refused, and
+   * the commit rolls back.
+   */
+  write(transaction2, write2) {
+    const written = write2(transaction2);
+    if (written !== void 0)
+      throw new TypeError("The write of a SQLite commit runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
+  }
+  /** One statement for each row: node:sqlite runs each in the process (ADR 0015, point 4). */
+  save(database, key, checkpoint, changes) {
+    const { connection } = database;
+    const where = [key.consumerGroup, key.stream, key.partition];
+    const clear = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
+    for (const state of changes.cleared)
+      clear.run(...where, state);
+    const remove = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
+    for (const [state, keys] of changes.deleted)
+      for (const removed of keys)
+        remove.run(...where, state, JSON.stringify(removed));
+    const put = connection.prepare(`INSERT INTO zukhruf_checkpoint_states (consumer_group, stream, partition, state, key, version, value) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET version = excluded.version, value = excluded.value`);
+    for (const [state, values] of changes.set)
+      for (const [name, entry] of values)
+        put.run(...where, state, JSON.stringify(name), entry.version, JSON.stringify(entry.json));
+    connection.prepare(`UPDATE zukhruf_checkpoints SET checkpoint_id = ?, version = ?, position = ?
+         WHERE consumer_group = ? AND stream = ? AND partition = ?`).run(checkpoint.checkpointId, checkpoint.version, JSON.stringify(checkpoint.json), ...where);
+  }
+  list(database, consumerGroup, stream) {
+    const where = [consumerGroup, stream ?? null, stream ?? null];
+    const select = (after) => database.connection.prepare(`SELECT stream, partition, checkpoint_id, epoch FROM zukhruf_checkpoints
+         WHERE consumer_group = ? AND (? IS NULL OR stream = ?) AND checkpoint_id IS NOT NULL ${after}
+         ORDER BY stream, partition LIMIT ${PAGE}`);
+    const next = select("AND (stream, partition) > (?, ?)");
+    const page = (rows) => {
+      const last = rows.at(-1);
+      return {
+        rows,
+        next: rows.length < PAGE ? void 0 : () => page(next.all(...where, String(last?.["stream"]), String(last?.["partition"])))
+      };
+    };
+    return page(select("").all(...where));
+  }
+  reset(database, consumerGroup, target) {
+    const partition = target.partition ?? null;
+    database.transaction(({ connection }) => {
+      connection.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
+      connection.prepare(`DELETE FROM zukhruf_checkpoint_states
+             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
+    });
+  }
+};
+
+// node_modules/@zukhruf/sql/dist/sqlserver/quote-identifier.js
+function quoteIdentifier2(name) {
+  if (name.length > 128)
+    throw new RangeError(`A SQL Server identifier has at most 128 characters; this name has ${name.length}.`);
+  return `[${name.replaceAll("]", "]]")}]`;
+}
+
+// node_modules/@zukhruf/sql/dist/sqlserver/sqlserver-error.js
+var SqlServerError = class extends Error {
+  number;
+  state;
+  severity;
+  procedure;
+  lineNumber;
+  /** The number is on EF Core's list of transient errors: the same work can succeed when it runs again. */
+  isTransient;
+  cause;
+  constructor(message, cause) {
+    super(message.message, { cause });
+    this.name = new.target.name;
+    this.number = message.number;
+    this.state = message.state;
+    this.severity = message.class;
+    this.procedure = message.procName;
+    this.lineNumber = message.lineNumber;
+    this.isTransient = TRANSIENT.has(message.number);
+    this.cause = cause;
+  }
+};
+var SqlServerUniqueConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerForeignKeyConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerNullConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerTableDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerColumnNotFoundError = class extends SqlServerError {
+};
+var SqlServerTransactionWriteConflictError = class extends SqlServerError {
+};
+var SqlServerTransactionAlreadyClosedError = class extends SqlServerError {
+};
+var SqlServerAuthenticationFailedError = class extends SqlServerError {
+};
+var SqlServerDatabaseDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerDatabaseAlreadyExistsError = class extends SqlServerError {
+};
+var SqlServerTooManyConnectionsError = class extends SqlServerError {
+};
+var SqlServerLengthMismatchError = class extends SqlServerError {
+};
+var SqlServerInconsistentColumnDataError = class extends SqlServerError {
+};
+var SqlServerValueOutOfRangeError = class extends SqlServerError {
+};
+var SqlServerLockTimeoutError = class extends SqlServerError {
+};
+var SqlServerPermissionDeniedError = class extends SqlServerError {
+};
+var VALUE_OUT_OF_RANGE = [
+  108,
+  168,
+  183,
+  187,
+  220,
+  232,
+  236,
+  242,
+  244,
+  248,
+  294,
+  296,
+  298,
+  304,
+  517,
+  535,
+  1007,
+  1080,
+  2386,
+  2568,
+  2570,
+  2579,
+  2742,
+  2950,
+  3194,
+  3250,
+  3606,
+  3995,
+  4079,
+  4867,
+  6244,
+  6398,
+  6937,
+  6938,
+  6960,
+  7116,
+  7135,
+  7722,
+  7810,
+  7981,
+  8115,
+  8165,
+  8351,
+  8411,
+  8727,
+  8729,
+  8968,
+  8991,
+  9109,
+  9204,
+  9526,
+  9527,
+  9746,
+  9813,
+  9835,
+  9838,
+  9839
+];
+var KINDS = new Map([
+  [2601, SqlServerUniqueConstraintViolationError],
+  [2627, SqlServerUniqueConstraintViolationError],
+  [1505, SqlServerUniqueConstraintViolationError],
+  [547, SqlServerForeignKeyConstraintViolationError],
+  [515, SqlServerNullConstraintViolationError],
+  [208, SqlServerTableDoesNotExistError],
+  [207, SqlServerColumnNotFoundError],
+  [1205, SqlServerTransactionWriteConflictError],
+  [3902, SqlServerTransactionAlreadyClosedError],
+  [3903, SqlServerTransactionAlreadyClosedError],
+  [3971, SqlServerTransactionAlreadyClosedError],
+  [18456, SqlServerAuthenticationFailedError],
+  [18470, SqlServerAuthenticationFailedError],
+  [18486, SqlServerAuthenticationFailedError],
+  [18487, SqlServerAuthenticationFailedError],
+  [18488, SqlServerAuthenticationFailedError],
+  [4060, SqlServerDatabaseDoesNotExistError],
+  [1801, SqlServerDatabaseAlreadyExistsError],
+  [5828, SqlServerTooManyConnectionsError],
+  [2628, SqlServerLengthMismatchError],
+  [8169, SqlServerInconsistentColumnDataError],
+  ...VALUE_OUT_OF_RANGE.map((number) => [number, SqlServerValueOutOfRangeError]),
+  [1222, SqlServerLockTimeoutError],
+  [229, SqlServerPermissionDeniedError],
+  [230, SqlServerPermissionDeniedError],
+  [262, SqlServerPermissionDeniedError],
+  // SQL Server 2022 and later send 300 before 297 for a server permission,
+  // such as VIEW SERVER PERFORMANCE STATE.
+  [300, SqlServerPermissionDeniedError]
+]);
+var TRANSIENT = /* @__PURE__ */ new Set([
+  20,
+  64,
+  121,
+  233,
+  539,
+  601,
+  615,
+  617,
+  669,
+  921,
+  926,
+  927,
+  941,
+  952,
+  982,
+  988,
+  997,
+  1203,
+  1204,
+  1205,
+  1215,
+  1216,
+  1221,
+  1222,
+  1232,
+  1404,
+  1413,
+  1421,
+  1438,
+  1532,
+  1533,
+  1534,
+  1535,
+  1807,
+  2021,
+  2816,
+  3429,
+  3635,
+  3935,
+  3941,
+  3947,
+  3948,
+  3950,
+  3953,
+  3957,
+  3960,
+  3966,
+  3980,
+  4060,
+  4117,
+  4184,
+  4221,
+  5280,
+  5529,
+  6292,
+  7951,
+  8628,
+  8645,
+  8651,
+  9020,
+  9515,
+  9985,
+  10053,
+  10054,
+  10060,
+  10922,
+  10928,
+  10929,
+  10930,
+  10936,
+  11001,
+  11539,
+  14355,
+  14817,
+  14868,
+  14906,
+  16528,
+  16554,
+  16555,
+  17065,
+  17066,
+  17067,
+  17197,
+  17889,
+  18401,
+  18858,
+  19413,
+  19416,
+  19494,
+  20041,
+  21503,
+  22225,
+  22226,
+  22335,
+  22353,
+  22355,
+  22358,
+  22427,
+  22430,
+  22491,
+  22493,
+  22498,
+  22754,
+  22758,
+  22759,
+  22760,
+  22984,
+  25003,
+  25738,
+  25740,
+  30080,
+  30085,
+  33123,
+  35216,
+  35218,
+  35256,
+  35293,
+  37202,
+  37327,
+  39025,
+  39108,
+  39110,
+  39151,
+  39152,
+  40106,
+  40143,
+  40189,
+  40197,
+  40501,
+  40540,
+  40613,
+  40623,
+  40642,
+  40648,
+  40671,
+  40675,
+  40890,
+  40903,
+  40918,
+  40938,
+  41301,
+  41302,
+  41305,
+  41325,
+  41339,
+  41383,
+  41614,
+  41619,
+  41640,
+  41700,
+  41701,
+  41823,
+  41839,
+  41840,
+  42029,
+  42108,
+  42109,
+  45153,
+  45156,
+  45157,
+  45161,
+  45179,
+  45182,
+  45319,
+  45547,
+  47132,
+  47137,
+  47139,
+  49510,
+  49802,
+  49918,
+  49919,
+  49920,
+  49977,
+  49983
+]);
+
+// node_modules/@zukhruf/checkpoint/dist/drivers/sqlserver-checkpoint-driver.js
+var SqlServerCheckpointDriver = class {
+  #declaration;
+  #checkpoints;
+  #states;
+  constructor(schema) {
+    this.#checkpoints = `${quoteIdentifier2(schema)}.zukhruf_checkpoints`;
+    this.#states = `${quoteIdentifier2(schema)}.zukhruf_checkpoint_states`;
+    this.#declaration = {
+      name: "@zukhruf/checkpoint/sqlserver",
+      statements: [
+        `CREATE TABLE ${this.#checkpoints} (id binary(32) NOT NULL PRIMARY KEY, consumer_group nvarchar(max) NOT NULL, stream nvarchar(max) NOT NULL, partition nvarchar(max) NOT NULL, group_id binary(32) NOT NULL, stream_id binary(32) NOT NULL, epoch bigint NOT NULL, checkpoint_id bigint NULL, version int NULL, position nvarchar(max) NULL)`,
+        `CREATE TABLE ${this.#states} (id binary(32) NOT NULL, state_id binary(32) NOT NULL, key_id binary(32) NOT NULL, [key] nvarchar(max) NOT NULL, version int NOT NULL, value nvarchar(max) NOT NULL, PRIMARY KEY (id, state_id, key_id))`
+      ]
+    };
+  }
+  async provision(database, signal) {
+    await database.provision(this.#declaration, {
+      rows: "keep",
+      ...queryOptions(signal)
+    });
+  }
+  async chain(value2, next) {
+    return await next(await value2);
+  }
+  async promised(step) {
+    return await step();
+  }
+  async transaction(database, work) {
+    await database.transaction(work);
+  }
+  async claim(database, key, signal) {
+    const [row] = await database.queryable.query(`MERGE ${this.#checkpoints} WITH (HOLDLOCK) AS c
+       USING (SELECT @id AS id) AS s ON c.id = s.id
+       WHEN MATCHED THEN UPDATE SET epoch = c.epoch + 1
+       WHEN NOT MATCHED THEN INSERT (id, consumer_group, stream, partition, group_id, stream_id, epoch)
+         VALUES (@id, @consumerGroup, @stream, @partition, @groupId, @streamId, 1)
+       OUTPUT inserted.epoch;`, {
+      id: checkpointId(key),
+      consumerGroup: key.consumerGroup,
+      stream: key.stream,
+      partition: key.partition,
+      groupId: groupId(key.consumerGroup),
+      streamId: streamId(key.consumerGroup, key.stream)
+    }, queryOptions(signal));
+    return row;
+  }
+  async read(database, key, signal) {
+    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
+       WHERE id = @id AND checkpoint_id IS NOT NULL`, { id: checkpointId(key) }, queryOptions(signal));
+    return row;
+  }
+  async get(database, key, state, keys, signal) {
+    return await database.queryable.query(`SELECT [key], version, value FROM ${this.#states}
+       WHERE id = @id AND state_id = @stateId AND key_id IN (SELECT CONVERT(binary(32), value, 2) FROM OPENJSON(@keys))`, {
+      id: checkpointId(key),
+      stateId: digest(state),
+      keys: JSON.stringify(keys.map(hex))
+    }, queryOptions(signal));
+  }
+  /** A page of the values in the order of their key hashes (ADR 0017). */
+  async scan(database, key, state, signal) {
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT key_id, [key], version, value FROM (
+           SELECT TOP (${PAGE_ROWS}) key_id, [key], version, value,
+             SUM(DATALENGTH([key]) + DATALENGTH(value)) OVER (ORDER BY key_id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#states}
+           WHERE id = @id AND state_id = @stateId AND key_id > @after
+           ORDER BY key_id
+         ) page
+         WHERE bytes - DATALENGTH([key]) - DATALENGTH(value) < ${PAGE_BYTES}
+         ORDER BY key_id`, { id: checkpointId(key), stateId: digest(state), after }, queryOptions(signal));
+      const bytes = rows.reduce((sum, row) => sum + utf16(text(key, row, "key")) + utf16(text(key, row, "value")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
+      };
+    };
+    return await page(Buffer.alloc(32));
+  }
+  async fence(transaction2, key, signal) {
+    const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WITH (UPDLOCK, HOLDLOCK) WHERE id = @id`, { id: checkpointId(key) }, queryOptions(signal));
+    return row;
+  }
+  async write(transaction2, write2) {
+    await write2(transaction2);
+  }
+  /** Batches with OPENJSON, one request at a time (ADR 0015). */
+  async save(transaction2, key, checkpoint, changes, signal) {
+    const { queryable } = transaction2;
+    const id = checkpointId(key);
+    for (const state of changes.cleared)
+      await queryable.query(`DELETE FROM ${this.#states} WHERE id = @id AND state_id = @stateId`, { id, stateId: digest(state) }, queryOptions(signal));
+    for (const [state, keys] of changes.deleted)
+      for (const batch of batches(keys, hex, (keyHash) => keyHash.length))
+        await queryable.query(`DELETE FROM ${this.#states}
+           WHERE id = @id AND state_id = @stateId AND key_id IN (SELECT CONVERT(binary(32), value, 2) FROM OPENJSON(@keys))`, { id, stateId: digest(state), keys: JSON.stringify(batch) }, queryOptions(signal));
+    for (const [state, values] of changes.set)
+      for (const batch of batches(values, stateRow, stateRowBytes))
+        await queryable.query(`MERGE ${this.#states} WITH (HOLDLOCK) AS s
+           USING (SELECT CONVERT(binary(32), key_id, 2) AS key_id, [key], version, value
+                  FROM OPENJSON(@rows) WITH (key_id char(64), [key] nvarchar(max), version int, value nvarchar(max))) AS r
+           ON s.id = @id AND s.state_id = @stateId AND s.key_id = r.key_id
+           WHEN MATCHED THEN UPDATE SET version = r.version, value = r.value
+           WHEN NOT MATCHED THEN INSERT (id, state_id, key_id, [key], version, value)
+             VALUES (@id, @stateId, r.key_id, r.[key], r.version, r.value);`, { id, stateId: digest(state), rows: JSON.stringify(batch) }, queryOptions(signal));
+    await queryable.query(`UPDATE ${this.#checkpoints} SET checkpoint_id = @checkpointId, version = @version, position = @position WHERE id = @id`, {
+      id,
+      checkpointId: checkpoint.checkpointId,
+      version: checkpoint.version,
+      position: JSON.stringify(checkpoint.json)
+    }, queryOptions(signal));
+  }
+  /** A page of the checkpoints in the order of their id hashes (ADR 0017). */
+  async list(database, consumerGroup, stream, signal) {
+    const group = { consumerGroup, stream: stream ?? "", partition: "" };
+    const page = async (after) => {
+      const rows = await database.queryable.query(`SELECT id, stream, partition, checkpoint_id, epoch FROM (
+           SELECT TOP (${PAGE_ROWS}) id, stream, partition, checkpoint_id, epoch,
+             SUM(DATALENGTH(stream) + DATALENGTH(partition)) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS bytes
+           FROM ${this.#checkpoints}
+           WHERE group_id = @groupId AND (@streamId IS NULL OR stream_id = @streamId) AND checkpoint_id IS NOT NULL AND id > @after
+           ORDER BY id
+         ) page
+         WHERE bytes - DATALENGTH(stream) - DATALENGTH(partition) < ${PAGE_BYTES}
+         ORDER BY id`, {
+        groupId: groupId(consumerGroup),
+        streamId: stream === void 0 ? null : streamId(consumerGroup, stream),
+        after
+      }, queryOptions(signal));
+      const bytes = rows.reduce((sum, row) => sum + utf16(text(group, row, "stream")) + utf16(text(group, row, "partition")), 0);
+      return {
+        rows,
+        next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
+      };
+    };
+    return await page(Buffer.alloc(32));
+  }
+  async reset(database, consumerGroup, target, signal) {
+    await database.transaction(async (transaction2) => {
+      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+         WHERE stream_id = @streamId AND (@id IS NULL OR id = @id);
+         DELETE s FROM ${this.#states} AS s JOIN ${this.#checkpoints} AS c ON c.id = s.id
+         WHERE c.stream_id = @streamId AND (@id IS NULL OR c.id = @id);`, {
+        streamId: streamId(consumerGroup, target.stream),
+        id: resetId(consumerGroup, target)
+      }, queryOptions(signal));
+    });
+  }
+};
+function utf16(value2) {
+  return 2 * value2.length;
+}
+function hex(name) {
+  return digest(name).toHex();
+}
+function stateRow([name, stored2]) {
+  return {
+    key_id: hex(name),
+    key: JSON.stringify(name),
+    version: stored2.version,
+    value: JSON.stringify(stored2.json)
+  };
+}
+function stateRowBytes(written) {
+  return Buffer.byteLength(written.key) + Buffer.byteLength(written.value);
+}
+
+// node_modules/@zukhruf/checkpoint/dist/checkpoints.js
+var drivers = {
+  sqlite: () => new SqliteCheckpointDriver(),
+  postgres: (database) => new PostgresCheckpointDriver(database.schema),
+  sqlserver: (database) => new SqlServerCheckpointDriver(database.schema)
+};
+var Checkpoints = class {
+  #database;
+  #driver;
+  constructor(database) {
+    this.#database = database;
+    this.#driver = drivers[database.engine](database);
+  }
+  /** Raises the epoch of the key in one atomic write, and gives it. */
+  async claim(key, options) {
+    const signal = options?.signal;
+    const row = await this.#run(signal, () => this.#driver.claim(this.#database, key, signal));
+    return new FencingToken(integer(key, row, "epoch"));
+  }
+  async read(key, options) {
+    const signal = options?.signal;
+    const row = await this.#run(signal, () => this.#driver.read(this.#database, key, signal));
+    return row === void 0 ? void 0 : {
+      checkpointId: Number(integer(key, row, "checkpoint_id")),
+      version: Number(integer(key, row, "version")),
+      json: json(key, row, "position")
+    };
+  }
+  async get(key, state, keys, options) {
+    const signal = options?.signal;
+    const rows = await this.#run(signal, () => this.#driver.get(this.#database, key, state, keys, signal));
+    return new Map(rows.map((row) => [named(key, row), value(key, row)]));
+  }
+  /** The values of one map state, a page at a time. */
+  async *scan(key, state, options) {
+    const signal = options?.signal;
+    for await (const row of this.#pages(signal, () => this.#driver.scan(this.#database, key, state, signal)))
+      yield [named(key, row), value(key, row)];
+  }
+  /**
+   * In one transaction: checks that the stored epoch is `epoch`, else throws
+   * `CheckpointFencedError` and writes nothing; runs `write`; writes the
+   * checkpoint and the changes (ADRs 0007 and 0020). On SQLite the whole
+   * transaction ends before the call returns.
+   */
+  async commit(key, epoch, checkpoint, changes, options) {
+    const signal = options?.signal;
+    const write2 = options?.write;
+    const driver = this.#driver;
+    await this.#run(signal, () => driver.transaction(this.#database, (transaction2) => driver.chain(driver.fence(transaction2, key, signal), (row) => {
+      if (row === void 0 || integer(key, row, "epoch") !== epoch.value)
+        throw new CheckpointFencedError(key, epoch);
+      const save = () => driver.save(transaction2, key, checkpoint, changes, signal);
+      return write2 === void 0 ? save() : driver.chain(driver.write(transaction2, write2), save);
+    })));
+  }
+  /** The partitions of the group that have a checkpoint, a page at a time. */
+  async *list(consumerGroup, options) {
+    const signal = options?.signal;
+    for await (const row of this.#pages(signal, () => this.#driver.list(this.#database, consumerGroup, options?.stream, signal))) {
+      const key = {
+        consumerGroup,
+        stream: String(row["stream"]),
+        partition: String(row["partition"])
+      };
+      yield {
+        stream: key.stream,
+        partition: key.partition,
+        checkpointId: Number(integer(key, row, "checkpoint_id")),
+        epoch: new FencingToken(integer(key, row, "epoch"))
+      };
+    }
+  }
+  /**
+   * Removes the checkpoint and the map states of one partition, or of each
+   * partition of a stream, and raises the epoch of each key it removes.
+   */
+  async reset(consumerGroup, target, options) {
+    const signal = options?.signal;
+    await this.#run(signal, () => this.#driver.reset(this.#database, consumerGroup, target, signal));
+  }
+  /**
+   * Provisions the two tables (ADR 0021), then runs the verb. Nothing awaits
+   * between the steps on SQLite, so the verb runs before the call returns.
+   */
+  #run(signal, verb) {
+    const driver = this.#driver;
+    return driver.promised(() => {
+      signal?.throwIfAborted();
+      return driver.chain(driver.provision(this.#database, signal), verb);
+    });
+  }
+  /** The rows of each page; no statement stays open between two rows. */
+  async *#pages(signal, first) {
+    let page = await this.#run(signal, first);
+    for (; ; ) {
+      yield* page.rows;
+      if (page.next === void 0)
+        return;
+      page = await this.#driver.promised(page.next);
+    }
+  }
+};
+
+// node_modules/@zukhruf/checkpoint/dist/checkpoint-store.js
+var bridge = {
+  checkpoints: () => {
+    throw new Error("checkpoint: the CheckpointStore class has not loaded");
+  }
+};
+var CheckpointStore = class {
+  #checkpoints;
+  constructor(database) {
+    this.#checkpoints = new Checkpoints(database);
+  }
+  static {
+    bridge.checkpoints = (store) => store.#checkpoints;
+  }
+};
+function verbs(store) {
+  return bridge.checkpoints(store);
+}
+
 // node_modules/@zukhruf/checkpoint/dist/map-state.js
 var MapStateView = class {
-  #store;
+  #checkpoints;
   #key;
   #name;
   #format;
   #pending;
-  constructor(store, key, name, format, pending) {
-    this.#store = store;
+  constructor(checkpoints, key, name, format, pending) {
+    this.#checkpoints = checkpoints;
     this.#key = key;
     this.#name = name;
     this.#format = format;
@@ -106,8 +1165,8 @@ var MapStateView = class {
       return change === null ? void 0 : this.#decode(change);
     if (pending?.kind === "replace")
       return void 0;
-    const stored3 = await this.#store.get(this.#key, this.#name, [key], options);
-    const value2 = stored3.get(key);
+    const stored2 = await this.#checkpoints.get(this.#key, this.#name, [key], options);
+    const value2 = stored2.get(key);
     return value2 === void 0 ? void 0 : this.#decode(value2);
   }
   async has(key, options) {
@@ -118,14 +1177,14 @@ var MapStateView = class {
       return change !== null;
     if (pending?.kind === "replace")
       return false;
-    const stored3 = await this.#store.get(this.#key, this.#name, [key], options);
-    return stored3.has(key);
+    const stored2 = await this.#checkpoints.get(this.#key, this.#name, [key], options);
+    return stored2.has(key);
   }
   async *entries(options) {
     options?.signal?.throwIfAborted();
     const pending = this.#pending.get(this.#name);
     if (pending?.kind !== "replace") {
-      for await (const [key, value2] of this.#store.scan(this.#key, this.#name, options)) {
+      for await (const [key, value2] of this.#checkpoints.scan(this.#key, this.#name, options)) {
         if (!pending?.values.has(key))
           yield [key, this.#decode(value2)];
       }
@@ -175,13 +1234,13 @@ var PartitionContext = class {
    * none. A commit gives the new checkpoint.
    */
   checkpoint;
-  #store;
+  #checkpoints;
   #key;
   #format;
   #pending = /* @__PURE__ */ new Map();
   #checkpointId;
   constructor(store, key, epoch, format, checkpoint) {
-    this.#store = store;
+    this.#checkpoints = verbs(store);
     this.#key = key;
     this.consumerGroup = key.consumerGroup;
     this.stream = key.stream;
@@ -196,7 +1255,7 @@ var PartitionContext = class {
    * view over the same values and changes, read and written with `format`.
    */
   state(name, format) {
-    return new MapStateView(this.#store, this.#key, name, format, this.#pending);
+    return new MapStateView(this.#checkpoints, this.#key, name, format, this.#pending);
   }
   /**
    * Saves the position, the changes of each map state and the next checkpoint
@@ -206,15 +1265,15 @@ var PartitionContext = class {
    */
   async commit(position, options) {
     options?.signal?.throwIfAborted();
-    const checkpointId = this.#checkpointId + 1;
-    await this.#store.commit(this.#key, this.epoch, {
-      checkpointId,
+    const checkpointId2 = this.#checkpointId + 1;
+    await this.#checkpoints.commit(this.#key, this.epoch, {
+      checkpointId: checkpointId2,
       version: this.#format.version,
       json: this.#format.encode(position)
     }, this.#changes(), options);
     this.#pending.clear();
-    this.#checkpointId = checkpointId;
-    return { position, checkpointId };
+    this.#checkpointId = checkpointId2;
+    return { position, checkpointId: checkpointId2 };
   }
   #changes() {
     const cleared = /* @__PURE__ */ new Set();
@@ -244,9 +1303,11 @@ var PartitionContext = class {
 var ConsumerGroup = class {
   name;
   #store;
+  #checkpoints;
   constructor(name, store) {
     this.name = name;
     this.#store = store;
+    this.#checkpoints = verbs(store);
   }
   /**
    * Takes the partition with a new epoch, which fences each older claim, and
@@ -259,17 +1320,17 @@ var ConsumerGroup = class {
       stream: partition.stream,
       partition: partition.partition
     };
-    const epoch = await this.#store.claim(key, options);
-    const stored3 = await this.#store.read(key, options);
-    return new PartitionContext(this.#store, key, epoch, format, stored3 === void 0 ? void 0 : {
-      position: decode(key, format, stored3),
-      checkpointId: stored3.checkpointId
+    const epoch = await this.#checkpoints.claim(key, options);
+    const stored2 = await this.#checkpoints.read(key, options);
+    return new PartitionContext(this.#store, key, epoch, format, stored2 === void 0 ? void 0 : {
+      position: decode(key, format, stored2),
+      checkpointId: stored2.checkpointId
     });
   }
   /** The partitions of this group that have a checkpoint (ADR 0009). */
   async *list(options) {
     options?.signal?.throwIfAborted();
-    yield* this.#store.list(this.name, options);
+    yield* this.#checkpoints.list(this.name, options);
   }
   /**
    * Removes the checkpoint and the map states of one partition, or of each
@@ -277,49 +1338,22 @@ var ConsumerGroup = class {
    */
   async reset(target, options) {
     options?.signal?.throwIfAborted();
-    await this.#store.reset(this.name, target, options);
+    await this.#checkpoints.reset(this.name, target, options);
   }
 };
-function decode(key, format, stored3) {
+function decode(key, format, stored2) {
   try {
-    return format.decode(stored3.version, stored3.json);
+    return format.decode(stored2.version, stored2.json);
   } catch (cause) {
-    throw new IncompatibleCheckpointError(key, stored3.version, cause);
+    throw new IncompatibleCheckpointError(key, stored2.version, cause);
   }
 }
-
-// node_modules/@zukhruf/fencing/dist/fencing-token.js
-var FencingToken = class _FencingToken {
-  value;
-  constructor(value2) {
-    this.value = value2;
-  }
-  /**
-   * Reads decimal digits, the text that `toString` writes, or returns null for
-   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
-   * and a token is never negative.
-   */
-  static parse(text2) {
-    return /^\d+$/.test(text2) ? new _FencingToken(BigInt(text2)) : null;
-  }
-  isNewerThan(other) {
-    return this.value > other.value;
-  }
-  toString() {
-    return this.value.toString();
-  }
-};
-
-// node_modules/@zukhruf/fencing/dist/epoch-token-source.js
-var SEQUENCE_BITS = 32n;
-var EPOCH_LIMIT = 1n << 31n;
-var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
 
 // node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
 import { randomUUID } from "node:crypto";
 
 // node_modules/@zukhruf/sql/dist/sqlite/quote-identifier.js
-function quoteIdentifier(name) {
+function quoteIdentifier3(name) {
   if (name.includes("\0"))
     throw new RangeError(`A SQLite identifier cannot hold a NUL, which ends the SQL text; this name holds one at index ${name.indexOf("\0")}.`);
   return `"${name.replaceAll('"', '""')}"`;
@@ -462,7 +1496,7 @@ var SqliteDeclaration = class {
           const full = removed.flatMap(({ found }) => {
             if (found?.object.type !== "table")
               return [];
-            const count2 = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier(found.object.name)}`).get()?.n);
+            const count2 = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier3(found.object.name)}`).get()?.n);
             return count2 === 0 ? [] : [
               {
                 name: found.object.name,
@@ -511,7 +1545,7 @@ var SqliteDeclaration = class {
         if (goneTables.length > 0)
           for (const view of views)
             try {
-              database.prepare(`SELECT * FROM ${quoteIdentifier(view)} WHERE 0`);
+              database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
             } catch (error) {
               throw new Error(`The removal of ${goneTables.map(({ name }) => name).join(", ")} breaks the view ${view}.`, { cause: error });
             }
@@ -628,11 +1662,11 @@ var SqliteDeclaration = class {
   // it makes the missing objects.
   #rebuild(database, object, found) {
     const old = `${found.name}_${randomUUID().replaceAll("-", "")}`;
-    database.exec(`ALTER TABLE ${quoteIdentifier(found.name)} RENAME TO ${quoteIdentifier(old)}`);
+    database.exec(`ALTER TABLE ${quoteIdentifier3(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
     const counter = sequence(database, old);
     database.exec(object.sql);
     const columns = new Set(names(database, object.name).map((name) => name.toLowerCase()));
-    const shared = names(database, old).filter((name) => columns.has(name.toLowerCase())).map(quoteIdentifier);
+    const shared = names(database, old).filter((name) => columns.has(name.toLowerCase())).map(quoteIdentifier3);
     const into = [...shared];
     const from = [...shared];
     const target = rowid(database, object.name);
@@ -642,12 +1676,12 @@ var SqliteDeclaration = class {
       from.unshift(source);
     }
     if (into.length > 0)
-      database.exec(`INSERT INTO ${quoteIdentifier(object.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier(old)}`);
+      database.exec(`INSERT INTO ${quoteIdentifier3(object.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
     if (counter !== void 0 && /\bAUTOINCREMENT\b/i.test(object.sql)) {
       database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object.name);
       database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object.name, counter);
     }
-    database.exec(`DROP TABLE ${quoteIdentifier(old)}`);
+    database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
 };
 function empty(blank) {
@@ -733,7 +1767,7 @@ function stored(database, name) {
   return row === void 0 ? void 0 : { type: String(row.type), name: String(row.name), sql: String(row.sql) };
 }
 function drop(database, object) {
-  database.exec(`DROP ${object.type.toUpperCase()} ${quoteIdentifier(object.name)}`);
+  database.exec(`DROP ${object.type.toUpperCase()} ${quoteIdentifier3(object.name)}`);
 }
 function names(database, table) {
   return database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name }) => String(name));
@@ -741,7 +1775,7 @@ function names(database, table) {
 function compiled(database) {
   return new Set(database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name }) => String(name)).filter((name) => {
     try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier(name)} WHERE 0`);
+      database.prepare(`SELECT * FROM ${quoteIdentifier3(name)} WHERE 0`);
       return true;
     } catch {
       return false;
@@ -749,8 +1783,8 @@ function compiled(database) {
   }));
 }
 function write(database, table) {
-  const columns = names(database, table).map(quoteIdentifier);
-  const name = quoteIdentifier(table);
+  const columns = names(database, table).map(quoteIdentifier3);
+  const name = quoteIdentifier3(table);
   database.prepare(`DELETE FROM ${name} WHERE 0`);
   database.prepare(`INSERT INTO ${name} (${columns.join(", ")}) SELECT ${columns.join(", ")} FROM ${name} WHERE 0`);
   database.prepare(`UPDATE ${name} SET ${columns.map((column) => `${column} = ${column}`).join(", ")} WHERE 0`);
@@ -773,7 +1807,7 @@ function verify(database, tables, views) {
     write(database, table);
   for (const view of views)
     try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier(view)} WHERE 0`);
+      database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
     } catch (error) {
       throw new Error(`The rebuild breaks the view ${view}.`, {
         cause: error
@@ -807,187 +1841,143 @@ function order(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-// node_modules/@zukhruf/checkpoint/dist/sqlite/sqlite-checkpoint-store.js
-var PAGE = 1e3;
-var SqliteCheckpointStore = class _SqliteCheckpointStore {
-  /**
-   * The two tables of the store. The host applies it before the first store
-   * opens (ADR 0014).
-   */
-  static declaration = new SqliteDeclaration([
-    `CREATE TABLE zukhruf_checkpoints (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, epoch INTEGER NOT NULL, checkpoint_id INTEGER, version INTEGER, position TEXT, PRIMARY KEY (consumer_group, stream, partition)) STRICT`,
-    `CREATE TABLE zukhruf_checkpoint_states (consumer_group TEXT NOT NULL, stream TEXT NOT NULL, partition TEXT NOT NULL, state TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (consumer_group, stream, partition, state, key)) STRICT, WITHOUT ROWID`
-  ], { name: "@zukhruf/checkpoint/sqlite" });
-  #database;
-  /** Throws SchemaDriftError when a table is missing or stale, and runs no DDL. */
-  constructor(options) {
-    _SqliteCheckpointStore.declaration.check(options.database);
-    this.#database = options.database;
-  }
-  async claim(key, options) {
-    options?.signal?.throwIfAborted();
-    const row = this.#database.prepare(`INSERT INTO zukhruf_checkpoints (consumer_group, stream, partition, epoch) VALUES (?, ?, ?, 1)
-         ON CONFLICT DO UPDATE SET epoch = epoch + 1 RETURNING epoch`).get(key.consumerGroup, key.stream, key.partition);
-    return new FencingToken(integer(key, row, "epoch"));
-  }
-  async read(key, options) {
-    options?.signal?.throwIfAborted();
-    const row = this.#database.prepare(`SELECT checkpoint_id, version, position FROM zukhruf_checkpoints
-         WHERE consumer_group = ? AND stream = ? AND partition = ? AND checkpoint_id IS NOT NULL`).get(key.consumerGroup, key.stream, key.partition);
-    if (row === void 0)
-      return void 0;
-    return {
-      checkpointId: Number(integer(key, row, "checkpoint_id")),
-      version: Number(integer(key, row, "version")),
-      json: json(key, row, "position")
-    };
-  }
-  async get(key, state, keys, options) {
-    options?.signal?.throwIfAborted();
-    const select = this.#database.prepare(`SELECT version, value FROM zukhruf_checkpoint_states
-       WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
-    const found = /* @__PURE__ */ new Map();
-    for (const name of keys) {
-      const row = select.get(key.consumerGroup, key.stream, key.partition, state, stored2(name));
-      if (row !== void 0)
-        found.set(name, value(key, row));
-    }
-    return found;
-  }
-  async *scan(key, state, options) {
-    options?.signal?.throwIfAborted();
-    const where = [key.consumerGroup, key.stream, key.partition, state];
-    const select = (after) => this.#database.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
-         WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? ${after}
-         ORDER BY key LIMIT ${PAGE}`);
-    const next = select("AND key > ?");
-    let rows = select("").all(...where);
-    for (; ; ) {
-      let last = "";
-      for (const row of rows) {
-        yield [named(key, row), value(key, row)];
-        last = text(key, row, "key");
-      }
-      if (rows.length < PAGE)
-        return;
-      rows = next.all(...where, last);
-    }
-  }
-  async commit(key, epoch, checkpoint, changes, options) {
-    options?.signal?.throwIfAborted();
-    const database = this.#database;
-    const where = [key.consumerGroup, key.stream, key.partition];
-    transaction(database, () => {
-      const row = database.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(...where);
-      if (row === void 0 || integer(key, row, "epoch") !== epoch.value)
-        throw new CheckpointFencedError(key, epoch);
-      const written = options?.write?.(database);
-      if (written instanceof Promise)
-        throw new TypeError("A write of the SQLite store runs in its transaction, so it cannot return a promise");
-      const clear = database.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
-      for (const state of changes.cleared)
-        clear.run(...where, state);
-      const remove = database.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ? AND key = ?`);
-      for (const [state, keys] of changes.deleted)
-        for (const removed of keys)
-          remove.run(...where, state, stored2(removed));
-      const put = database.prepare(`INSERT INTO zukhruf_checkpoint_states (consumer_group, stream, partition, state, key, version, value) VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT DO UPDATE SET version = excluded.version, value = excluded.value`);
-      for (const [state, values] of changes.set)
-        for (const [name, entry] of values)
-          put.run(...where, state, stored2(name), entry.version, JSON.stringify(entry.json));
-      database.prepare(`UPDATE zukhruf_checkpoints SET checkpoint_id = ?, version = ?, position = ?
-             WHERE consumer_group = ? AND stream = ? AND partition = ?`).run(checkpoint.checkpointId, checkpoint.version, JSON.stringify(checkpoint.json), ...where);
-    }, { mode: "immediate" });
-  }
-  async *list(consumerGroup, options) {
-    options?.signal?.throwIfAborted();
-    const stream = options?.stream ?? null;
-    const where = [consumerGroup, stream, stream];
-    const select = (after) => this.#database.prepare(`SELECT stream, partition, checkpoint_id, epoch FROM zukhruf_checkpoints
-         WHERE consumer_group = ? AND (? IS NULL OR stream = ?) AND checkpoint_id IS NOT NULL ${after}
-         ORDER BY stream, partition LIMIT ${PAGE}`);
-    const next = select("AND (stream, partition) > (?, ?)");
-    let rows = select("").all(...where);
-    for (; ; ) {
-      let last = { consumerGroup, stream: "", partition: "" };
-      for (const row of rows) {
-        last = {
-          consumerGroup,
-          stream: String(row["stream"]),
-          partition: String(row["partition"])
-        };
-        yield {
-          stream: last.stream,
-          partition: last.partition,
-          checkpointId: Number(integer(last, row, "checkpoint_id")),
-          epoch: new FencingToken(integer(last, row, "epoch"))
-        };
-      }
-      if (rows.length < PAGE)
-        return;
-      rows = next.all(...where, last.stream, last.partition);
-    }
-  }
-  async reset(consumerGroup, target, options) {
-    options?.signal?.throwIfAborted();
-    const database = this.#database;
-    const partition = target.partition ?? null;
-    transaction(database, () => {
-      database.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-      database.prepare(`DELETE FROM zukhruf_checkpoint_states
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-    }, { mode: "immediate" });
+// node_modules/@zukhruf/database/dist/declaration-names.js
+var DeclarationNames = class {
+  #statements = /* @__PURE__ */ new Map();
+  /** Keeps the statements of a new name; throws a TypeError when a kept name has other statements. */
+  claim(declaration2) {
+    const statements = this.#statements.get(declaration2.name);
+    if (statements === void 0)
+      this.#statements.set(declaration2.name, [...declaration2.statements]);
+    else if (!sameStatements(statements, declaration2.statements))
+      throw new TypeError(`Two declarations have the name '${declaration2.name}' and other statements: each store's declaration needs a name of its own.`);
   }
 };
-function integer(key, row, column) {
-  const cell = row?.[column];
-  if (typeof cell === "number" && Number.isInteger(cell))
-    return BigInt(cell);
-  if (typeof cell === "bigint")
-    return cell;
-  throw new CorruptCheckpointError(key, `${column} is not an integer`);
+function sameStatements(kept, given) {
+  return kept.length === given.length && kept.every((statement, at) => statement === given[at]);
 }
-function text(key, row, column) {
-  const cell = row[column];
-  if (typeof cell === "string")
-    return cell;
-  throw new CorruptCheckpointError(key, `${column} is not text`);
-}
-function json(key, row, column) {
-  const source = text(key, row, column);
-  try {
-    return toJson(JSON.parse(source));
-  } catch (error) {
-    if (error instanceof SyntaxError)
-      throw new CorruptCheckpointError(key, `${column} is not JSON`);
-    throw error;
+
+// node_modules/@zukhruf/database/dist/sqlite/sqlite-database.js
+var SqliteDatabase = class _SqliteDatabase {
+  /** The engine, by which a store picks its driver. */
+  engine = "sqlite";
+  /** The connection that the host built; a store's driver runs on it. */
+  connection;
+  #session;
+  constructor(connection, options) {
+    this.connection = connection;
+    this.#session = new RootSession(new Shared(connection, options?.migrate ?? true));
   }
-}
-function value(key, row) {
-  return {
-    version: Number(integer(key, row, "version")),
-    json: json(key, row, "value")
-  };
-}
-function toJson(parsed2) {
-  if (parsed2 === null || typeof parsed2 === "boolean" || typeof parsed2 === "number" || typeof parsed2 === "string")
-    return parsed2;
-  if (Array.isArray(parsed2))
-    return parsed2.map(toJson);
-  if (typeof parsed2 === "object")
-    return Object.fromEntries(Object.entries(parsed2).map(([name, item]) => [name, toJson(item)]));
-  throw new TypeError(`JSON.parse gave ${typeof parsed2}`);
-}
-function stored2(name) {
-  return JSON.stringify(name);
-}
-function named(key, row) {
-  const name = json(key, row, "key");
-  if (typeof name === "string")
-    return name;
-  throw new CorruptCheckpointError(key, "key is not a JSON string");
+  /**
+   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
+   * work returns and gives back its value, rolls back when it throws and
+   * rethrows. Work gets a database bound to the transaction, which shares the
+   * provisions of this one. A transaction of a bound database joins it, as on
+   * Postgres and SQL Server (sql ADR 0013). A work that returns a promise is
+   * refused with a TypeError and rolled back: its awaits would let other
+   * statements of the connection run inside the transaction.
+   */
+  transaction(work) {
+    return this.#session.transaction((session) => work(this.#bound(session)));
+  }
+  /**
+   * Makes the declaration fit once for every store of this database: applies
+   * it with rows, or only checks it when the database was built with
+   * `migrate: false`. A store calls it before its first statement. It is
+   * synchronous, as node:sqlite is, so a store's synchronous read provisions
+   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
+   * throws before anything runs.
+   */
+  provision(declaration2, options) {
+    options.signal?.throwIfAborted();
+    this.#session.shared.provision(declaration2, options.rows);
+  }
+  #bound(session) {
+    const bound = new _SqliteDatabase(this.connection);
+    bound.#session = session;
+    return bound;
+  }
+};
+var Shared = class {
+  #connection;
+  #migrate;
+  #names = new DeclarationNames();
+  /** The names whose provision fits; one that threw is not kept. */
+  #provisioned = /* @__PURE__ */ new Set();
+  /** The declarations provisioned in the open transaction. */
+  #inTransaction = /* @__PURE__ */ new Set();
+  constructor(connection, migrate) {
+    this.#connection = connection;
+    this.#migrate = migrate;
+  }
+  /**
+   * One connection is one session, so a provision during a transaction makes
+   * its objects in that transaction, and its rollback undoes them: the
+   * provision is then forgotten, and the next operation runs it again.
+   */
+  provision(declaration2, rows) {
+    this.#names.claim(declaration2);
+    if (this.#provisioned.has(declaration2.name))
+      return;
+    const made = new SqliteDeclaration(declaration2.statements, {
+      name: declaration2.name
+    });
+    if (this.#migrate)
+      made.apply(this.#connection, { rows });
+    else
+      made.check(this.#connection);
+    this.#provisioned.add(declaration2.name);
+    if (this.#connection.isTransaction)
+      this.#inTransaction.add(declaration2.name);
+  }
+  begin(enter) {
+    using transaction2 = new TransactionSession(this);
+    this.#connection.exec("BEGIN IMMEDIATE");
+    this.#inTransaction.clear();
+    try {
+      const value2 = synchronous(enter(transaction2));
+      this.#connection.exec("COMMIT");
+      return value2;
+    } catch (error) {
+      if (this.#connection.isTransaction)
+        this.#connection.exec("ROLLBACK");
+      for (const name of this.#inTransaction)
+        this.#provisioned.delete(name);
+      throw error;
+    } finally {
+      this.#inTransaction.clear();
+    }
+  }
+};
+var RootSession = class {
+  shared;
+  constructor(shared) {
+    this.shared = shared;
+  }
+  transaction(enter) {
+    return this.shared.begin(enter);
+  }
+};
+var TransactionSession = class {
+  shared;
+  #lifetime = new AbortController();
+  constructor(shared) {
+    this.shared = shared;
+  }
+  /** Joins the transaction, as on Postgres and SQL Server (sql ADR 0013). */
+  transaction(enter) {
+    if (this.#lifetime.signal.aborted)
+      throw new Error("The transaction of this database has ended: run the work in a transaction of the root database.");
+    return synchronous(enter(this));
+  }
+  [Symbol.dispose]() {
+    this.#lifetime.abort();
+  }
+};
+function synchronous(value2) {
+  if (typeof value2 === "object" && value2 !== null && "then" in value2 && typeof value2.then === "function")
+    throw new TypeError("The work of a SQLite transaction runs synchronously, as node:sqlite does: it cannot return a promise.");
+  return value2;
 }
 
 // node_modules/@zukhruf/shutdown/dist/shutdown.js
@@ -1290,30 +2280,30 @@ async function measured(experiment, values, signal, trial) {
     `measure(${JSON.stringify(values)}) gave ${JSON.stringify(result)}; it must give { value: a finite number, output: a string }.`
   );
 }
-function refusal(db, stored3, asked) {
-  if (stored3.design !== asked.design || stored3.seed !== asked.seed || stored3.replicates !== asked.replicates) {
-    return `${db} holds the sweep --design ${stored3.design} --seed ${stored3.seed} --replicates ${stored3.replicates}, not --design ${asked.design} --seed ${asked.seed} --replicates ${asked.replicates}. Run with those options to resume it, or give another --db.`;
+function refusal(db, stored2, asked) {
+  if (stored2.design !== asked.design || stored2.seed !== asked.seed || stored2.replicates !== asked.replicates) {
+    return `${db} holds the sweep --design ${stored2.design} --seed ${stored2.seed} --replicates ${stored2.replicates}, not --design ${asked.design} --seed ${asked.seed} --replicates ${asked.replicates}. Run with those options to resume it, or give another --db.`;
   }
-  if (stored3.baseline !== asked.baseline) {
-    return `${db} holds a sweep of the baseline ${JSON.stringify(stored3.baselineValues)}, not ${JSON.stringify(asked.baselineValues)}. Give another --db.`;
+  if (stored2.baseline !== asked.baseline) {
+    return `${db} holds a sweep of the baseline ${JSON.stringify(stored2.baselineValues)}, not ${JSON.stringify(asked.baselineValues)}. Give another --db.`;
   }
-  if (stored3.fingerprint !== asked.fingerprint) {
+  if (stored2.fingerprint !== asked.fingerprint) {
     return `${db} holds a sweep of other configurations: the experiment's space changed since it started. Give another --db.`;
   }
-  if (stored3.kind !== asked.kind) {
-    return `${db} holds a ${stored3.kind} sweep, and the experiment is of the ${asked.kind} kind. Give another --db.`;
+  if (stored2.kind !== asked.kind) {
+    return `${db} holds a ${stored2.kind} sweep, and the experiment is of the ${asked.kind} kind. Give another --db.`;
   }
-  if (stored3.kind === "quality" && asked.kind === "quality") {
+  if (stored2.kind === "quality" && asked.kind === "quality") {
     for (const part of ["rule", "measures"]) {
-      const before = canonicalJson(stored3[part]);
+      const before = canonicalJson(stored2[part]);
       const now = canonicalJson(asked[part]);
       if (before !== now) {
         return `${db} holds a sweep decided by the ${part} ${before}, not ${now}: the decision is fixed before any score. Give another --db to sweep with the new ${part}.`;
       }
     }
     const held = (split) => split === void 0 ? "no split" : `the split ${canonicalJson(split)}`;
-    if (held(stored3.split) !== held(asked.split)) {
-      return `${db} holds a sweep with ${held(stored3.split)}, not ${held(asked.split)}: the cases held out are fixed before any score. Give another --db to sweep with the new split.`;
+    if (held(stored2.split) !== held(asked.split)) {
+      return `${db} holds a sweep with ${held(stored2.split)}, not ${held(asked.split)}: the cases held out are fixed before any score. Give another --db to sweep with the new split.`;
     }
   }
   return void 0;
@@ -1423,7 +2413,7 @@ function qualityRun(experiment, first) {
     line: (response) => means(response.scores)
   };
 }
-var sha256 = (text2) => hash("sha256", text2);
+var sha256 = (text2) => hash2("sha256", text2);
 var nextRun = {
   version: 1,
   encode: (order2) => order2,
@@ -1565,14 +2555,13 @@ async function main() {
     ...experiment.split && { split: experiment.split }
   };
   using database = open(db);
-  SqliteCheckpointStore.declaration.apply(database, { rows: "keep" });
   declareTables(database);
-  const stored3 = readMeta(database, db);
-  const refused = stored3 && refusal(db, stored3, asked);
+  const stored2 = readMeta(database, db);
+  const refused = stored2 && refusal(db, stored2, asked);
   if (refused !== void 0) throw new RefusedError(refused);
   const context = await new ConsumerGroup(
     "sweep",
-    new SqliteCheckpointStore({ database })
+    new CheckpointStore(new SqliteDatabase(database))
   ).claim(
     {
       stream: "runs",
@@ -1595,14 +2584,14 @@ async function main() {
         }
       );
       const oracle = sha256(warmUp.output);
-      if (stored3 === void 0) {
+      if (stored2 === void 0) {
         writeMeta(database, { ...asked, oracle });
-      } else if (stored3.kind === "timing" && stored3.oracle !== oracle) {
+      } else if (stored2.kind === "timing" && stored2.oracle !== oracle) {
         throw new RefusedError(
           `The baseline's warm-up output differs from the oracle ${db} recorded: the baseline is not deterministic, or what it measures changed. Freeze what varies (step 4) and start a new --db.`
         );
       }
-    } else if (stored3 === void 0) {
+    } else if (stored2 === void 0) {
       writeMeta(database, asked);
     }
   }

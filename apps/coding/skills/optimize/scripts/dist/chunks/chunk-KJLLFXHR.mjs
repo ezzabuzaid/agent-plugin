@@ -5,8 +5,9 @@ import {
   IidBootstrap,
   Linear,
   PairedPermutation,
-  PercentileInterval
-} from "./chunk-LHMHTEBU.mjs";
+  PercentileInterval,
+  std
+} from "./chunk-NSAKXB3Z.mjs";
 
 // node_modules/@zukhruf/random/dist/seed/seed-sequence.js
 var MASK32 = 0xffffffffn;
@@ -708,12 +709,31 @@ var assertOwnIds = (experiments) => {
     seen.add(id);
   }
 };
-var differenceOf = (baseline, change) => {
-  const changeQuotient = RatioOfSums.of(change).ratio.quotient;
+var ratioMeans = (baseline, change) => {
   const baselineQuotient = RatioOfSums.of(baseline).ratio.quotient;
-  return changeQuotient === void 0 || baselineQuotient === void 0 ? void 0 : changeQuotient - baselineQuotient;
+  const changeQuotient = RatioOfSums.of(change).ratio.quotient;
+  return baselineQuotient === void 0 || changeQuotient === void 0 ? void 0 : { baseline: baselineQuotient, change: changeQuotient };
 };
-var pairDifference = (pairs) => differenceOf(pairs.map((pair) => pair.baseline), pairs.map((pair) => pair.change));
+var observedOf = (means) => means === void 0 ? void 0 : means.change - means.baseline;
+var differenceOf = (baseline, change) => {
+  return observedOf(ratioMeans(baseline, change));
+};
+var pairMeans = (pairs) => ratioMeans(pairs.map((pair) => pair.baseline), pairs.map((pair) => pair.change));
+var pairDifference = (pairs) => observedOf(pairMeans(pairs));
+var linearized = (units, quotient) => {
+  const average = RatioOfSums.of(units).ratio.whole / units.length;
+  return (unit) => (unit.part - quotient * unit.whole) / average;
+};
+var pairedEffectSize = (pairs, means) => {
+  const observed = means.change - means.baseline;
+  const change = linearized(pairs.map((pair) => pair.change), means.change);
+  const baseline = linearized(pairs.map((pair) => pair.baseline), means.baseline);
+  const terms = pairs.map((pair) => change(pair.change) - baseline(pair.baseline));
+  const [first = 0] = terms;
+  if (terms.every((each) => Math.abs(each - first) <= 1e-12 + 1e-9 * Math.abs(first)))
+    return { kind: "constant", difference: observed };
+  return { kind: "standardized", value: observed / std(terms, { ddof: 1 }) };
+};
 var joinedTests = (baseline, change, name) => {
   const joined = pairTests(baseline, change, "A paired comparison");
   const baselineTests = experimentTests(baseline);
@@ -739,8 +759,8 @@ var PairedComparison = class {
     return this.draw(baseline, change, name, direction).verdict;
   }
   // The verdict, and for a tested one the cut of its bootstrap distribution
-  // at any alpha: the percentile interval of the comparison's quantile method
-  // at alpha / 2 and 1 − alpha / 2 (PercentileInterval#atAlpha).
+  // at any alpha above 0: its BCa interval at alpha
+  // (BcaConfidenceInterval#atAlpha).
   draw(baseline, change, name, { higherIsBetter }) {
     const joined = joinedTests(baseline.experiment, change.experiment, name);
     const pairs = joined.map((test) => ({
@@ -748,7 +768,8 @@ var PairedComparison = class {
       change: testUnit(test.change, name)
     }));
     const direction = higherIsBetter ? 1 : -1;
-    const signs = joined.map((test) => Math.sign((test.change.mean(name).value - test.baseline.mean(name).value) * direction));
+    const differences = joined.map((test) => test.change.mean(name).value - test.baseline.mean(name).value);
+    const signs = differences.map((each) => Math.sign(each * direction));
     const counts = {
       name,
       improvements: signs.filter((sign) => sign > 0).length,
@@ -771,13 +792,17 @@ var PairedComparison = class {
       nResamples,
       randomIndex
     }).distribution(pairs, pairDifference);
-    const observed = pairDifference(pairs);
-    if (observed === void 0 || distribution.length === 0)
+    const means = pairMeans(pairs);
+    if (means === void 0 || distribution.length === 0)
       return untested;
+    const observed = means.change - means.baseline;
     const permutation = new PairedPermutation({ nResamples, randomIndex }).test(pairs.map((pair) => pair.baseline), pairs.map((pair) => pair.change), differenceOf);
     if (permutation === void 0)
       return untested;
-    const interval = this.#interval.of(distribution);
+    const jackknife = pairs.map((_, at) => pairDifference(pairs.toSpliced(at, 1))).filter((value) => value !== void 0);
+    const interval = this.#interval.of({ distribution, observed, jackknife });
+    if (interval === void 0)
+      return untested;
     return {
       verdict: {
         ...counts,
@@ -786,9 +811,11 @@ var PairedComparison = class {
         p: permutation.p,
         smallestP: permutation.smallestP,
         resamples: distribution.length,
-        nResamples
+        nResamples,
+        means,
+        effectSize: pairedEffectSize(pairs, means)
       },
-      cut: (alpha) => this.#interval.atAlpha(alpha).of(distribution)
+      cut: (alpha) => interval.atAlpha(alpha)
     };
   }
 };
@@ -798,7 +825,7 @@ var twoSidedInterval = (alpha, cut) => {
   if (alpha === 0)
     return { bounds: "none" };
   const { low, high } = cut(alpha);
-  return { bounds: "both", level: 1 - alpha, low, high };
+  return { bounds: "both", alpha, low, high };
 };
 var halfLineInterval = (observed) => observed > 0 ? { bounds: "low", low: 0 } : { bounds: "high", high: 0 };
 
@@ -1050,15 +1077,12 @@ var RiskAwareDecision = class {
         paired: verdict.tests,
         ties: verdict.ties
       };
-      const baselineMean = baseline.experiment.total(measure).ratio.quotient;
-      const changeMean = change.experiment.total(measure).ratio.quotient;
-      if (!("cut" in draw) || baselineMean === void 0 || changeMean === void 0)
+      if (!("cut" in draw))
         return { measured };
       const tested = {
         cut: draw.cut,
         means: {
-          baseline: baselineMean,
-          change: changeMean,
+          ...draw.verdict.means,
           difference: draw.verdict.difference.observed
         }
       };
@@ -1216,8 +1240,8 @@ var simultaneousNotation = (interval) => {
     return "(\u2212\u221E, 0]";
   if (interval.bounds === "none")
     return "(\u2212\u221E, \u221E)";
-  const { low, high, level } = interval;
-  return `[${signed(low)}, ${signed(high)}] at ${confidenceLevel(level)}`;
+  const { low, high, alpha } = interval;
+  return `[${signed(low)}, ${signed(high)}] at ${confidenceLevel(1 - alpha)}`;
 };
 
 // node_modules/@zukhruf/evals/dist/scorers/precision.js

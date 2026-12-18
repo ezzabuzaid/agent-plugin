@@ -37212,7 +37212,7 @@ var Connection = class {
 // node_modules/@eltjs/elt/dist/core/computed-refresh.js
 import { hash as hash2 } from "node:crypto";
 
-// node_modules/@zukhruf/async/dist/backoff.js
+// ../../../../node_modules/@zukhruf/async/dist/backoff.js
 var Backoff = class {
   #initial;
   #multiplier;
@@ -37256,7 +37256,7 @@ var Backoff = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/latch.js
+// ../../../../node_modules/@zukhruf/async/dist/latch.js
 var Latch = class {
   /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
   #opened = Promise.withResolvers();
@@ -37272,7 +37272,7 @@ var Latch = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/future.js
+// ../../../../node_modules/@zukhruf/async/dist/future.js
 var Future = class _Future {
   #outcome = new Latch();
   /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
@@ -37300,7 +37300,7 @@ var Future = class _Future {
   }
 };
 
-// node_modules/@zukhruf/async/dist/until-aborted.js
+// ../../../../node_modules/@zukhruf/async/dist/until-aborted.js
 import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
@@ -37317,7 +37317,7 @@ function untilAborted(promise, signal) {
   });
 }
 
-// node_modules/@zukhruf/async/dist/cond.js
+// ../../../../node_modules/@zukhruf/async/dist/cond.js
 var Cond = class {
   /** Opens at the next broadcast. A new latch then takes its place for the waits after that broadcast. */
   #broadcast = new Latch();
@@ -37337,7 +37337,7 @@ var Cond = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/delay.js
+// ../../../../node_modules/@zukhruf/async/dist/delay.js
 import { addAbortListener as addAbortListener2 } from "node:events";
 var TIMER_MAX = 2 ** 31 - 1;
 async function delay3(ms, options) {
@@ -37365,7 +37365,7 @@ function unref(timer) {
   }
 }
 
-// node_modules/@zukhruf/async/dist/outstanding-disposables.js
+// ../../../../node_modules/@zukhruf/async/dist/outstanding-disposables.js
 var OutstandingDisposables = class {
   #issued = /* @__PURE__ */ new Set();
   #onDispose;
@@ -37390,7 +37390,7 @@ var OutstandingDisposables = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/wait-line.js
+// ../../../../node_modules/@zukhruf/async/dist/wait-line.js
 var WaitLine = class {
   /** The turns of the waiters, first in line first. */
   #turns = [];
@@ -37433,7 +37433,7 @@ var WaitLine = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/semaphore-slim.js
+// ../../../../node_modules/@zukhruf/async/dist/semaphore-slim.js
 var SemaphoreSlim = class {
   #free;
   /** The callers that wait for a permit. A dispose gives it to the first one. */
@@ -37471,7 +37471,7 @@ var SemaphoreSlim = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/err-group.js
+// ../../../../node_modules/@zukhruf/async/dist/err-group.js
 var settled = {
   issue() {
     throw new Error("The run of this error group has settled, so it starts no more work");
@@ -37613,18 +37613,18 @@ var ErrGroup = class _ErrGroup {
   }
 };
 
-// node_modules/@zukhruf/async/dist/milliseconds.js
+// ../../../../node_modules/@zukhruf/async/dist/milliseconds.js
 function milliseconds2(name27, ms) {
   if (!(ms > 0 && Number.isFinite(ms)))
     throw new RangeError(`${name27} must be a positive number of milliseconds, not ${ms}`);
   return ms;
 }
 
-// node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+// ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
 var spent = Object.freeze({ [Symbol.dispose]: () => {
 } });
 
-// node_modules/@zukhruf/async/dist/timeout.js
+// ../../../../node_modules/@zukhruf/async/dist/timeout.js
 var PARTS = 10;
 function timeout(ms, { clock, ref }) {
   const controller = new AbortController();
@@ -37648,11 +37648,11 @@ function timeout(ms, { clock, ref }) {
   };
 }
 
-// node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+// ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
 
-// node_modules/@zukhruf/async/dist/wait-group.js
+// ../../../../node_modules/@zukhruf/async/dist/wait-group.js
 var WaitGroup = class {
   /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
   #tokens = new OutstandingDisposables(() => {
@@ -37681,7 +37681,7 @@ var WaitGroup = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/check.js
+// ../../../../node_modules/@zukhruf/async/dist/check.js
 var Check = class {
   watchStarted;
   now;
@@ -37693,7 +37693,7 @@ var Check = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/change-watcher.js
+// ../../../../node_modules/@zukhruf/async/dist/change-watcher.js
 import { setImmediate as nextTurn } from "node:timers/promises";
 function same(a, b) {
   if (Array.isArray(a) && Array.isArray(b))
@@ -37774,7 +37774,7 @@ var ChangeWatcher = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/once.js
+// ../../../../node_modules/@zukhruf/async/dist/once.js
 var Once = class {
   #outcomes = /* @__PURE__ */ new WeakMap();
   of(check, read) {
@@ -37787,7 +37787,7 @@ var Once = class {
   }
 };
 
-// node_modules/@zukhruf/async/dist/gauge.js
+// ../../../../node_modules/@zukhruf/async/dist/gauge.js
 var Gauge = class {
   #once = new Once();
   value(check) {
@@ -38273,9 +38273,9 @@ async function update({ rule, prepare, status: status2, trigger, signal }, input
         group.push(entry);
     }
   }
-  const settle = (rows, settled3) => isolated({
+  const settle = (rows, settled2) => isolated({
     rows,
-    settled: settled3,
+    settled: settled2,
     write: (taken, settles) => outputs.settle(taken, settles),
     refused: (error) => outputs.refused(error),
     failed: (head, error) => made(head, { error })
@@ -38302,7 +38302,7 @@ async function update({ rule, prepare, status: status2, trigger, signal }, input
             if (result === void 0 || isGone(result))
               return [];
             return group.map(({ key, inputHash, rule: identity }) => made({ key, inputHash, rule: identity }, result));
-          }), batch.reduce((settled3, group) => settled3 + group.length, 0));
+          }), batch.reduce((settled2, group) => settled2 + group.length, 0));
         } catch (error) {
           failures.push(error);
           calls.stop();
@@ -38324,9 +38324,9 @@ async function update({ rule, prepare, status: status2, trigger, signal }, input
     pending: 0
   });
 }
-async function isolated({ rows, settled: settled3, write: write3, refused, failed }) {
+async function isolated({ rows, settled: settled2, write: write3, refused, failed }) {
   try {
-    await write3(rows, settled3);
+    await write3(rows, settled2);
     return;
   } catch (error) {
     const why = refused(error);
@@ -38335,14 +38335,14 @@ async function isolated({ rows, settled: settled3, write: write3, refused, faile
       throw error;
     if (others.length === 0) {
       const { key, inputHash, rule } = row;
-      await write3([failed({ key, inputHash, rule }, why)], settled3);
+      await write3([failed({ key, inputHash, rule }, why)], settled2);
       return;
     }
   }
   for (const [index, row] of rows.entries())
     await isolated({
       rows: [row],
-      settled: index === rows.length - 1 ? settled3 - index : 1,
+      settled: index === rows.length - 1 ? settled2 - index : 1,
       write: write3,
       refused,
       failed
@@ -38361,17 +38361,17 @@ var GroupCommit = class {
   // Gives the rows of one call, and how many inputs they settle, to the next
   // commit. Once a commit failed, it rejects with that failure, and the rows
   // are not written.
-  async hand(rows, settled3) {
+  async hand(rows, settled2) {
     for (; ; ) {
       const state = this.#state;
       if (state.kind === "failed")
         throw state.reason;
       if (state.kind === "idle") {
-        void this.#commit([{ rows, settled: settled3 }]);
+        void this.#commit([{ rows, settled: settled2 }]);
         return;
       }
       if (state.next.length < this.#queue) {
-        state.next.push({ rows, settled: settled3 });
+        state.next.push({ rows, settled: settled2 });
         return;
       }
       await this.#changed.wait({ signal: void 0 });
@@ -38393,7 +38393,7 @@ var GroupCommit = class {
       this.#state = { kind: "committing", next };
       this.#changed.broadcast();
       try {
-        await this.#settle(taken.flatMap(({ rows }) => rows), taken.reduce((sum3, { settled: settled3 }) => sum3 + settled3, 0));
+        await this.#settle(taken.flatMap(({ rows }) => rows), taken.reduce((sum3, { settled: settled2 }) => sum3 + settled2, 0));
       } catch (reason) {
         this.#state = { kind: "failed", reason };
         this.#changed.broadcast();
@@ -40559,11 +40559,11 @@ function deletionKey(stream, key) {
 function brokenSignals(signals, selected) {
   const names3 = new Set(selected.map(({ name: name27 }) => name27));
   const paces = /* @__PURE__ */ new Map();
-  for (const { streams, interval, timeout: timeout3 } of signals)
+  for (const { streams, interval, timeout: timeout2 } of signals)
     for (const { name: name27 } of streams) {
       if (!names3.has(name27))
         return `A change signal names an unselected stream: ${name27}`;
-      const pace = `${interval}/${timeout3}`;
+      const pace = `${interval}/${timeout2}`;
       const known = paces.get(name27);
       if (known !== void 0 && known !== pace)
         return `The change signals of stream ${name27} have two intervals`;
@@ -40574,9 +40574,9 @@ function brokenSignals(signals, selected) {
 }
 function watchSignals(signals, options) {
   const paces = /* @__PURE__ */ new Map();
-  for (const { gauge, streams, interval, timeout: timeout3 } of signals) {
-    const key = `${interval}/${timeout3}`;
-    const pace = paces.get(key) ?? { interval, timeout: timeout3, gauges: /* @__PURE__ */ new Map() };
+  for (const { gauge, streams, interval, timeout: timeout2 } of signals) {
+    const key = `${interval}/${timeout2}`;
+    const pace = paces.get(key) ?? { interval, timeout: timeout2, gauges: /* @__PURE__ */ new Map() };
     paces.set(key, pace);
     const read = pace.gauges.get(gauge) ?? new SignalGauge(gauge, options.failureType);
     pace.gauges.set(gauge, read);
@@ -40584,10 +40584,10 @@ function watchSignals(signals, options) {
   }
   return interleave([...paces.values()].map((pace) => watchPace(pace, options)), Number.POSITIVE_INFINITY);
 }
-async function* watchPace({ interval, timeout: timeout3, gauges }, { signal, clock, failureType: failureType2 }) {
+async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clock, failureType: failureType2 }) {
   const watcher = new ChangeWatcher(gauges.values(), {
     interval,
-    timeout: timeout3,
+    timeout: timeout2,
     clock
   });
   for await (const outcomes of watcher.watch(signal)) {
@@ -42142,15 +42142,15 @@ var IterableSource = class extends Source {
     for (const stream of streams) {
       const member = this.#member(stream);
       const own2 = member.declaration.changeSignal;
-      const { interval, timeout: timeout3 } = own2 ?? defaultPace;
+      const { interval, timeout: timeout2 } = own2 ?? defaultPace;
       yield {
         gauge: new Revision(() => member.revision),
         streams: [stream],
         interval,
-        timeout: timeout3
+        timeout: timeout2
       };
       if (own2 !== void 0)
-        yield { gauge: own2.gauge(clock), streams: [stream], interval, timeout: timeout3 };
+        yield { gauge: own2.gauge(clock), streams: [stream], interval, timeout: timeout2 };
     }
   }
   async open() {
@@ -42508,12 +42508,12 @@ import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypt
 import { open as open7 } from "node:fs/promises";
 import { join as join5 } from "node:path";
 
-// node_modules/@zukhruf/fs/dist/draft.js
+// ../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID as randomUUID2 } from "node:crypto";
 var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
 var draftSuffixLength = draftOf("").length;
 
-// node_modules/@zukhruf/fs/dist/patiently.js
+// ../../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE_BACKOFF = new Backoff({
   initial: 5,
   multiplier: 2,
@@ -42521,20 +42521,20 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
-// node_modules/@zukhruf/fs/dist/valid-name.js
+// ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
 function assertValidName(name27) {
   const valid = name27.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name27));
   if (!valid)
     throw Object.assign(new TypeError(`The name ${JSON.stringify(name27)} is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element`), { code: "ERR_INVALID_ARG_VALUE" });
 }
 
-// node_modules/@zukhruf/fs/dist/file-lock.js
+// ../../../../node_modules/@zukhruf/fs/dist/file-lock.js
 import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open6, sqliteResultCode } from "@zukhruf/sqlite-open";
 
-// node_modules/@zukhruf/fs/dist/presence.js
+// ../../../../node_modules/@zukhruf/fs/dist/presence.js
 import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-open";
 
-// node_modules/@zukhruf/fs/dist/temporary-files.js
+// ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43098,12 +43098,12 @@ function readNumbering(database, schema2 = "main") {
     return null;
   const minValid = Number(row?.min_valid);
   const expiredBy = row?.expired_by === "retention" || row?.expired_by === "clear" ? row.expired_by : null;
-  const settled3 = Number(database.prepare(`SELECT coalesce(max("number"), 0) AS "newest" FROM ${file}.${commits}`).get()?.newest);
+  const settled2 = Number(database.prepare(`SELECT coalesce(max("number"), 0) AS "newest" FROM ${file}.${commits}`).get()?.newest);
   const spans = database.prepare(`SELECT min(c."number") AS "first", CASE WHEN l."closed_at" IS NULL THEN NULL ELSE max(c."number") END AS "last" FROM ${file}.${commits} AS c JOIN ${file}.${loads} AS l ON l."id" = c."load" GROUP BY l."id"`).all().map((span2) => ({
     first: Number(span2.first),
     last: span2.last === null ? null : Number(span2.last)
   }));
-  return numbering({ epoch, minValid, expiredBy, settled: settled3, spans });
+  return numbering({ epoch, minValid, expiredBy, settled: settled2, spans });
 }
 function committedAt(database, number3) {
   const at = database.prepare(`SELECT "committed_at" FROM ${commits} WHERE "number" = ?`).get(number3)?.committed_at;
@@ -43149,8 +43149,8 @@ var SQLiteChangeLog = class {
         raw,
         history,
         mark: async () => {
-          const settled3 = numbered(file, []);
-          return settled3 === null ? null : settled3.numbering.settled;
+          const settled2 = numbered(file, []);
+          return settled2 === null ? null : settled2.numbering.settled;
         }
       });
     }
@@ -43971,13 +43971,13 @@ function readAsOf(path, position) {
   const read = readingNumber(readNumbering(database), asked, sqliteFile, path);
   if ("expired" in read)
     return read;
-  const { epoch, number: number3, settled: settled3 } = read;
+  const { epoch, number: number3, settled: settled2 } = read;
   const at = committedAt(database, number3);
   if (at === void 0)
     return {
       expired: `Position ${epoch}:${number3} names no commit of ${path}`
     };
-  shadow(database, number3, number3 < settled3);
+  shadow(database, number3, number3 < settled2);
   stack.move();
   return {
     sql: database,
@@ -45316,12 +45316,12 @@ var ComputedDataset = class extends DerivedDataset {
             store(commit2, output);
         }, { mode: "immediate" });
       },
-      settle: async (outputs, settled3) => {
+      settle: async (outputs, settled2) => {
         transaction(database, () => {
           const commit2 = commits2();
           for (const output of outputs)
             store(commit2, output);
-          status2.settled(settled3);
+          status2.settled(settled2);
         }, { mode: "immediate" });
       },
       counts: async () => new Map(database.prepare(`SELECT "status", count(*) AS "n" FROM ${table} GROUP BY "status"`).all().map(({ status: status3, n }) => [String(status3), Number(n)])),
@@ -56200,326 +56200,6 @@ var responseFrameSchema = z$12.discriminatedUnion("type", [
   noActiveResponseSchema
 ]);
 
-// ../../../../node_modules/@zukhruf/async/dist/latch.js
-var Latch2 = class {
-  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
-  #opened = Promise.withResolvers();
-  /**
-   * A later open changes nothing. A type that names a promise is refused: a
-   * wait would adopt the promise, and could then reject.
-   */
-  open(value3) {
-    this.#opened.resolve({ value: value3 });
-  }
-  wait() {
-    return this.#opened.promise.then(({ value: value3 }) => value3);
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/future.js
-var Future2 = class _Future {
-  #outcome = new Latch2();
-  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
-  static run(work) {
-    const future = new _Future();
-    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
-    return future;
-  }
-  /**
-   * A settled future ignores it. A type that names a promise is refused: the
-   * future would adopt the promise, and its value could then be a failure.
-   */
-  resolve(value3) {
-    this.#outcome.open({ status: "fulfilled", value: value3 });
-  }
-  /** A settled future ignores it. */
-  reject(reason) {
-    this.#outcome.open({ status: "rejected", reason });
-  }
-  async wait() {
-    const outcome = await this.#outcome.wait();
-    if (outcome.status === "rejected")
-      throw outcome.reason;
-    return outcome.value;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/until-aborted.js
-import { addAbortListener as addAbortListener3 } from "node:events";
-function untilAborted2(promise, signal) {
-  if (!signal)
-    return promise;
-  return new Promise((resolve4, reject) => {
-    const listening = addAbortListener3(signal, () => reject(signal.reason));
-    promise.then((value3) => {
-      listening[Symbol.dispose]();
-      resolve4(value3);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
-  });
-}
-
-// ../../../../node_modules/@zukhruf/async/dist/delay.js
-var TIMER_MAX2 = 2 ** 31 - 1;
-
-// ../../../../node_modules/@zukhruf/async/dist/outstanding-disposables.js
-var OutstandingDisposables2 = class {
-  #issued = /* @__PURE__ */ new Set();
-  #onDispose;
-  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
-  constructor(onDispose) {
-    this.#onDispose = onDispose;
-  }
-  /** How many issued disposables are not disposed yet. */
-  get size() {
-    return this.#issued.size;
-  }
-  /** Gives a new disposable, counted in `size` until its first dispose. */
-  issue() {
-    const disposable = {
-      [Symbol.dispose]: () => {
-        if (this.#issued.delete(disposable))
-          this.#onDispose();
-      }
-    };
-    this.#issued.add(disposable);
-    return disposable;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/wait-line.js
-var WaitLine2 = class {
-  /** The turns of the waiters, first in line first. */
-  #turns = [];
-  /** How many callers wait. */
-  get length() {
-    return this.#turns.length;
-  }
-  /**
-   * Waits at the end of the line and returns the value of the turn. When the
-   * signal aborts, also before the call, the caller leaves the line and the
-   * wait rejects with `signal.reason`. When the turn came in the same step as
-   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
-   * give it to the next waiter.
-   */
-  async wait(signal, passOn) {
-    const turn = Promise.withResolvers();
-    let given;
-    const waiter = (value3) => {
-      given = { value: value3 };
-      turn.resolve(value3);
-    };
-    this.#turns.push(waiter);
-    try {
-      return await untilAborted2(turn.promise, signal);
-    } catch (error) {
-      if (given)
-        passOn(given.value);
-      else
-        this.#turns.splice(this.#turns.indexOf(waiter), 1);
-      throw error;
-    }
-  }
-  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
-  next(value3) {
-    const first = this.#turns.shift();
-    if (!first)
-      return false;
-    first(value3);
-    return true;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/semaphore-slim.js
-var SemaphoreSlim2 = class {
-  #free;
-  /** The callers that wait for a permit. A dispose gives it to the first one. */
-  #line = new WaitLine2();
-  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
-  #held = new OutstandingDisposables2(() => this.#release());
-  constructor(permits) {
-    if (!(Number.isInteger(permits) && permits > 0))
-      throw new RangeError(`permits must be a positive integer, not ${permits}`);
-    this.#free = permits;
-  }
-  /**
-   * Gives a permit when one is free, or waits in the line for one. Dispose
-   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
-   * When the signal aborts, also before the call, the caller takes no permit.
-   */
-  async acquire({ signal }) {
-    signal?.throwIfAborted();
-    const free = this.tryAcquire();
-    if (free)
-      return free;
-    await this.#line.wait(signal, () => this.#release());
-    return this.#held.issue();
-  }
-  /** Gives a permit only when one is free, which is never while callers wait in the line. */
-  tryAcquire() {
-    if (this.#free === 0)
-      return void 0;
-    this.#free--;
-    return this.#held.issue();
-  }
-  #release() {
-    if (!this.#line.next())
-      this.#free++;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/err-group.js
-var settled2 = {
-  issue() {
-    throw new Error("The run of this error group has settled, so it starts no more work");
-  }
-};
-var noPlace2 = { [Symbol.dispose]() {
-} };
-var unlimited2 = {
-  acquire: async () => noPlace2,
-  tryAcquire: () => noPlace2
-};
-var ErrGroup2 = class _ErrGroup {
-  #own = new AbortController();
-  #signal;
-  #places;
-  /** The first of a failure or a stop. The run reads it once every work has settled. */
-  #outcome = new Future2();
-  /** The body, each work, and each `go` that waits for a place. */
-  #inFlight = new OutstandingDisposables2(() => {
-    if (this.#inFlight.size > 0)
-      return;
-    this.#admission = settled2;
-    this.#allSettled.open();
-  });
-  #allSettled = new Latch2();
-  /** Counts a new work in flight, until the run has settled. */
-  #admission = this.#inFlight;
-  constructor({ limit, signal }) {
-    this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
-    this.#places = limit === Infinity ? unlimited2 : new SemaphoreSlim2(limit);
-  }
-  /**
-   * Runs `body(group)`, which starts works with `go`. Settles when the body
-   * and every work have settled: it resolves when nothing aborted the group
-   * or a stop came first, and else rejects with the first failure or the
-   * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
-   */
-  static async run(options, body) {
-    const { limit, signal } = options;
-    if (!(limit === Infinity || Number.isInteger(limit) && limit > 0))
-      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit}`);
-    signal?.throwIfAborted();
-    const group = new _ErrGroup(options);
-    group.#start(() => body(group), group.#admission.issue());
-    await group.#allSettled.wait();
-    if (group.#signal.aborted)
-      group.#outcome.reject(group.#signal.reason);
-    else
-      group.#outcome.resolve();
-    await group.#outcome.wait();
-  }
-  /**
-   * Runs `fn(item, signal)` for each item, at most `limit` at once, and
-   * resolves with the results in input order. It reads the next item only
-   * when a place is free. The rules of `run` hold.
-   */
-  static async map(items, options, fn) {
-    const results = [];
-    await _ErrGroup.run(options, async (group) => {
-      let index = 0;
-      let reserved = await group.#reserve();
-      try {
-        for await (const item of items) {
-          const at = index++;
-          group.#start(async () => {
-            results[at] = await fn(item, group.#signal);
-          }, reserved.move());
-          reserved = await group.#reserve();
-        }
-      } finally {
-        reserved.dispose();
-      }
-    });
-    return results;
-  }
-  /** Aborts on the first failure, the caller's abort, a throw of the body, or `stop()`. */
-  get signal() {
-    return this.#signal;
-  }
-  /**
-   * Starts `work(signal)` before it returns when a place is free, as Go's
-   * `errgroup.Go` does; when the group is full it waits for a place, then
-   * starts the work. It resolves once the work started. After the abort it
-   * rejects with the group's reason, and the work never starts.
-   */
-  async go(work) {
-    if (this.tryGo(work))
-      return;
-    this.#start(() => work(this.#signal), await this.#reserve());
-  }
-  /** Starts `work(signal)` and gives `true` only when a place is free now and the group has not aborted. */
-  tryGo(work) {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    if (this.#signal.aborted)
-      return false;
-    const place2 = this.#places.tryAcquire();
-    if (!place2)
-      return false;
-    pending.use(place2);
-    this.#start(() => work(this.#signal), pending.move());
-    return true;
-  }
-  /** Ends the group early with no failure: aborts the signal with an `AbortError`. After an abort it changes nothing. */
-  stop() {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.resolve();
-    this.#own.abort();
-  }
-  /** Holds a place and counts the work in flight; an abort while it waits for the place rejects with the group's reason, and `#start` checks an abort that comes after. */
-  async #reserve() {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    pending.use(await this.#places.acquire({ signal: this.#signal }));
-    return pending.move();
-  }
-  /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
-  #start(work, held) {
-    if (this.#signal.aborted) {
-      held[Symbol.dispose]();
-      this.#signal.throwIfAborted();
-    }
-    void (async () => {
-      using _held = held;
-      try {
-        await work();
-      } catch (error) {
-        this.#fail(error);
-      }
-    })();
-  }
-  /** After the abort, an error is the group's own reason, which is no failure, or a later failure, which is dropped. */
-  #fail(error) {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.reject(error);
-    this.#own.abort(error);
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
-var spent3 = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
-// ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
-var spent4 = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
 // ../../../../node_modules/@zukhruf/retrieval/dist/query-bundle.js
 var bundleOf = (query) => typeof query === "string" ? { query } : query;
 var queryText = (query) => {
@@ -56849,7 +56529,7 @@ var FusionRetriever = class {
     if (call === void 0)
       return { passages: [], failures: /* @__PURE__ */ new Map() };
     const { topK, window: window2 } = call;
-    const answers = await ErrGroup2.map(this.#retrievers, { limit: Infinity, signal: caller }, async ([name27, retriever, weight], signal) => {
+    const answers = await ErrGroup.map(this.#retrievers, { limit: Infinity, signal: caller }, async ([name27, retriever, weight], signal) => {
       try {
         const result = await retriever.retrieve(query, {
           ...options,
@@ -56927,16 +56607,16 @@ function sum2(values) {
 // ../../../../node_modules/@zukhruf/statistics/dist/sum/add-reduceat.js
 var import_blas_ext_base_gsumpw2 = __toESM(require_lib102(), 1);
 
+// ../../../../node_modules/@zukhruf/statistics/dist/sum/mean.js
+function mean(values) {
+  return sum2(values) / values.length;
+}
+
 // ../../../../node_modules/@zukhruf/statistics/dist/least-squares/least-squares.js
 var import_stats_base_dists_t_quantile = __toESM(require_lib203(), 1);
 
 // ../../../../node_modules/@zukhruf/statistics/dist/multiple-testing/graphical-bonferroni.js
 var TOLERANCE = 2 ** -26;
-
-// ../../../../node_modules/@zukhruf/statistics/dist/sum/mean.js
-function mean(values) {
-  return sum2(values) / values.length;
-}
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/model-identity.js
 var describe6 = ({ provider, modelId, dimensions }) => `${provider}/${modelId} (${dimensions} dimensions)`;

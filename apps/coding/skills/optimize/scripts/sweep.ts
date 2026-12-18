@@ -6,8 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { ErrGroup } from '@zukhruf/async';
-import { ConsumerGroup, type Format } from '@zukhruf/checkpoint';
-import { SqliteCheckpointStore } from '@zukhruf/checkpoint/sqlite';
+import {
+  CheckpointStore,
+  ConsumerGroup,
+  type Format,
+} from '@zukhruf/checkpoint';
+import { SqliteDatabase } from '@zukhruf/database/sqlite';
 import { defaultRng } from '@zukhruf/random';
 import {
   type Ban,
@@ -710,7 +714,6 @@ async function main(): Promise<void> {
         };
 
   using database = open(db);
-  SqliteCheckpointStore.declaration.apply(database, { rows: 'keep' });
   declareTables(database);
   const stored = readMeta(database, db);
   const refused = stored && refusal(db, stored, asked);
@@ -718,7 +721,7 @@ async function main(): Promise<void> {
 
   const context = await new ConsumerGroup(
     'sweep',
-    new SqliteCheckpointStore({ database }),
+    new CheckpointStore(new SqliteDatabase(database)),
   ).claim(
     {
       stream: 'runs',

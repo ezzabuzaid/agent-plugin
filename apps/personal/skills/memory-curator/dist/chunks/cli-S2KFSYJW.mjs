@@ -63762,16 +63762,16 @@ function sum2(values) {
 // node_modules/@zukhruf/statistics/dist/sum/add-reduceat.js
 var import_blas_ext_base_gsumpw2 = __toESM(require_lib102(), 1);
 
+// node_modules/@zukhruf/statistics/dist/sum/mean.js
+function mean(values) {
+  return sum2(values) / values.length;
+}
+
 // node_modules/@zukhruf/statistics/dist/least-squares/least-squares.js
 var import_stats_base_dists_t_quantile = __toESM(require_lib203(), 1);
 
 // node_modules/@zukhruf/statistics/dist/multiple-testing/graphical-bonferroni.js
 var TOLERANCE = 2 ** -26;
-
-// node_modules/@zukhruf/statistics/dist/sum/mean.js
-function mean(values) {
-  return sum2(values) / values.length;
-}
 
 // node_modules/@zukhruf/retrieval/dist/model-identity.js
 var describe6 = ({ provider, modelId, dimensions }) => `${provider}/${modelId} (${dimensions} dimensions)`;

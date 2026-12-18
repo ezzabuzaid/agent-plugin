@@ -16,10 +16,10 @@ import {
   ruleMeasures,
   signed,
   simultaneousNotation
-} from "./chunk-WSLWZWMG.mjs";
+} from "./chunk-KJLLFXHR.mjs";
 import {
   Linear
-} from "./chunk-LHMHTEBU.mjs";
+} from "./chunk-NSAKXB3Z.mjs";
 
 // scripts/format.ts
 var number = (value3) => Number(value3.toPrecision(4)).toString();
@@ -66,6 +66,9 @@ var verdictCells = {
   inconclusive: { text: "no difference", tone: "neutral" },
   untested: { text: "untested", tone: "neutral" }
 };
+var cannotReject = (label2, { verdict: { smallestP }, simultaneous }) => simultaneous.bounds === "both" && smallestP > simultaneous.alpha ? [
+  new Note(`${label2}: this test cannot give a p below ${smallestP.toFixed(4)}, above its local level ${simultaneous.alpha.toFixed(4)}, so it cannot reject: it needs more queries, or more resamples when its p is drawn`)
+] : [];
 var difference = ({ difference: { observed, low, high } }) => `${signed(observed)} [${signed(low)}, ${signed(high)}]`;
 var total = (experiment, name) => fixed(experiment.total(name).ratio.quotient ?? Number.NaN);
 
@@ -5391,14 +5394,21 @@ var Verdicts = class {
       const { name } = entry.verdict;
       return [
         plain(name),
-        plain(total(baseline, name)),
-        plain(total(change, name)),
         ..."adjusted" in entry ? [
+          plain(fixed(entry.verdict.means.baseline)),
+          plain(fixed(entry.verdict.means.change)),
           plain(`${difference(entry.verdict)}${kept(entry.verdict)}`),
           plain(fixed(entry.verdict.p)),
           plain(fixed(entry.adjusted)),
           plain(simultaneousNotation(entry.simultaneous))
-        ] : [plain("\u2014"), plain("\u2014"), plain("\u2014"), plain("\u2014")],
+        ] : [
+          plain(total(baseline, name)),
+          plain(total(change, name)),
+          plain("\u2014"),
+          plain("\u2014"),
+          plain("\u2014"),
+          plain("\u2014")
+        ],
         verdictCells[entry.result]
       ];
     };
@@ -5416,7 +5426,8 @@ var Verdicts = class {
         "adjusted p",
         "simultaneous interval",
         "verdict"
-      ], [row(verdicts.primary), ...verdicts.secondaries.map(row)])
+      ], [row(verdicts.primary), ...verdicts.secondaries.map(row)]),
+      ...[verdicts.primary, ...verdicts.secondaries].flatMap((entry) => "adjusted" in entry ? cannotReject(entry.verdict.name, entry) : [])
     ];
   }
 };

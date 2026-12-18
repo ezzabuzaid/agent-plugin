@@ -8382,7 +8382,7 @@ var require_main96 = __commonJS({
       var c;
       var s;
       var z;
-      var R;
+      var R2;
       var u;
       var k;
       if (x < -1 || isnan(x)) {
@@ -8449,16 +8449,16 @@ var require_main96 = __commonJS({
           c += k * LN2_LO;
           return k * LN2_HI + c;
         }
-        R = hfsq * (1 - TWO_THIRDS * f);
-        return k * LN2_HI - (R - (k * LN2_LO + c) - f);
+        R2 = hfsq * (1 - TWO_THIRDS * f);
+        return k * LN2_HI - (R2 - (k * LN2_LO + c) - f);
       }
       s = f / (2 + f);
       z = s * s;
-      R = z * polyval(z);
+      R2 = z * polyval(z);
       if (k === 0) {
-        return f - (hfsq - s * (hfsq + R));
+        return f - (hfsq - s * (hfsq + R2));
       }
-      return k * LN2_HI - (hfsq - (s * (hfsq + R) + (k * LN2_LO + c)) - f);
+      return k * LN2_HI - (hfsq - (s * (hfsq + R2) + (k * LN2_LO + c)) - f);
     }
     module.exports = log1p;
   }
@@ -10290,7 +10290,7 @@ var require_kernel_rempio2 = __commonJS({
     var TWO24 = 16777216;
     var TWON24 = 5960464477539063e-23;
     var F = zeros(20);
-    var Q = zeros(20);
+    var Q3 = zeros(20);
     var FQ = zeros(20);
     var IQ = zeros(20);
     function compute(x, y, jz, q, q0, jk, jv, jx, f) {
@@ -10460,10 +10460,10 @@ var require_kernel_rempio2 = __commonJS({
         for (j = 0; j <= jx; j++) {
           fw += x[j] * F[jx + (i - j)];
         }
-        Q[i] = fw;
+        Q3[i] = fw;
       }
       jz = jk;
-      return compute(x, y, jz, Q, q0, jk, jv, jx, F);
+      return compute(x, y, jz, Q3, q0, jk, jv, jx, F);
     }
     module.exports = kernelRempio2;
   }
@@ -11383,7 +11383,7 @@ var require_main130 = __commonJS({
       var t2;
       var t1;
       var k;
-      var R;
+      var R2;
       var f;
       var i;
       var j;
@@ -11419,11 +11419,11 @@ var require_main130 = __commonJS({
           }
           return k * LN2_HI + k * LN2_LO;
         }
-        R = f * f * (0.5 - ONE_THIRD * f);
+        R2 = f * f * (0.5 - ONE_THIRD * f);
         if (k === 0) {
-          return f - R;
+          return f - R2;
         }
-        return k * LN2_HI - (R - k * LN2_LO - f);
+        return k * LN2_HI - (R2 - k * LN2_LO - f);
       }
       s = f / (2 + f);
       z = s * s;
@@ -11433,18 +11433,18 @@ var require_main130 = __commonJS({
       t1 = w * polyvalP(w);
       t2 = z * polyvalQ(w);
       i |= j;
-      R = t2 + t1;
+      R2 = t2 + t1;
       if (i > 0) {
         hfsq = 0.5 * f * f;
         if (k === 0) {
-          return f - (hfsq - s * (hfsq + R));
+          return f - (hfsq - s * (hfsq + R2));
         }
-        return k * LN2_HI - (hfsq - (s * (hfsq + R) + k * LN2_LO) - f);
+        return k * LN2_HI - (hfsq - (s * (hfsq + R2) + k * LN2_LO) - f);
       }
       if (k === 0) {
-        return f - s * (f - R);
+        return f - s * (f - R2);
       }
-      return k * LN2_HI - (s * (f - R) - k * LN2_LO - f);
+      return k * LN2_HI - (s * (f - R2) - k * LN2_LO - f);
     }
     module.exports = ln;
   }
@@ -12236,7 +12236,7 @@ var require_main135 = __commonJS({
     var SAC = 1;
     var RBC = -0.0098649429247001;
     var SBC = 1;
-    function erfc(x) {
+    function erfc2(x) {
       var sign;
       var ax;
       var z;
@@ -12312,7 +12312,7 @@ var require_main135 = __commonJS({
       }
       return TINY * TINY;
     }
-    module.exports = erfc;
+    module.exports = erfc2;
   }
 });
 
@@ -12329,7 +12329,7 @@ var require_lib176 = __commonJS({
 var require_finite_half_gamma_q = __commonJS({
   "node_modules/@stdlib/math-base-special-gammainc/lib/finite_half_gamma_q.js"(exports, module) {
     "use strict";
-    var erfc = require_lib176();
+    var erfc2 = require_lib176();
     var sqrt = require_lib114();
     var exp = require_lib133();
     var PI = require_lib150();
@@ -12339,7 +12339,7 @@ var require_finite_half_gamma_q = __commonJS({
       var sum2;
       var e;
       var n;
-      e = erfc(sqrt(x));
+      e = erfc2(sqrt(x));
       if (e !== 0 && a > 1) {
         term = exp(-x) / sqrt(PI * x);
         term *= x;
@@ -12604,7 +12604,7 @@ var require_igamma_temme_large = __commonJS({
     "use strict";
     var evalpoly = require_lib104();
     var log1pmx = require_lib178();
-    var erfc = require_lib176();
+    var erfc2 = require_lib176();
     var sqrt = require_lib114();
     var exp = require_lib133();
     var TWO_PI = require_lib179();
@@ -12646,7 +12646,7 @@ var require_igamma_temme_large = __commonJS({
       if (x < a) {
         result = -result;
       }
-      result += erfc(sqrt(y)) / 2;
+      result += erfc2(sqrt(y)) / 2;
       return result;
     }
     module.exports = igammaTemmeLarge;
@@ -12969,7 +12969,7 @@ var require_lgamma_small_imp = __commonJS({
       var prefix;
       var result;
       var r;
-      var R;
+      var R2;
       if (z < EPS) {
         return -ln(z);
       }
@@ -12987,8 +12987,8 @@ var require_lgamma_small_imp = __commonJS({
           zm2 = z - 2;
         }
         r = zm2 * (z + 1);
-        R = rateval1(zm2);
-        result += r * Y1 + r * R;
+        R2 = rateval1(zm2);
+        result += r * Y1 + r * R2;
         return result;
       }
       if (z < 1) {
@@ -13004,8 +13004,8 @@ var require_lgamma_small_imp = __commonJS({
         return result;
       }
       r = zm2 * zm1;
-      R = rateval3(-zm2);
-      result += r * Y3 + r * R;
+      R2 = rateval3(-zm2);
+      result += r * Y3 + r * R2;
       return result;
     }
     module.exports = lgammaSmallImp;
@@ -21741,7 +21741,7 @@ ${indentData}`);
         let nu = Math.min(m, n);
         let ni = Math.min(m + 1, n);
         let s = new Float64Array(ni);
-        let U = new Matrix3(nu, m);
+        let U2 = new Matrix3(nu, m);
         let V = new Matrix3(n, n);
         let e = new Float64Array(n);
         let work = new Float64Array(m);
@@ -21782,7 +21782,7 @@ ${indentData}`);
           }
           if (wantu && k < nct) {
             for (let i = k; i < m; i++) {
-              U.set(k, i, at.get(k, i));
+              U2.set(k, i, at.get(k, i));
             }
           }
           if (k < nrt) {
@@ -21837,34 +21837,34 @@ ${indentData}`);
         if (wantu) {
           for (let j = nct; j < nu; j++) {
             for (let i = 0; i < m; i++) {
-              U.set(j, i, 0);
+              U2.set(j, i, 0);
             }
-            U.set(j, j, 1);
+            U2.set(j, j, 1);
           }
           for (let k = nct - 1; k >= 0; k--) {
             if (s[k] !== 0) {
               for (let j = k + 1; j < nu; j++) {
                 let t = 0;
                 for (let i = k; i < m; i++) {
-                  t += U.get(k, i) * U.get(j, i);
+                  t += U2.get(k, i) * U2.get(j, i);
                 }
-                t = -t / U.get(k, k);
+                t = -t / U2.get(k, k);
                 for (let i = k; i < m; i++) {
-                  U.set(j, i, U.get(j, i) + t * U.get(k, i));
+                  U2.set(j, i, U2.get(j, i) + t * U2.get(k, i));
                 }
               }
               for (let i = k; i < m; i++) {
-                U.set(k, i, -U.get(k, i));
+                U2.set(k, i, -U2.get(k, i));
               }
-              U.set(k, k, 1 + U.get(k, k));
+              U2.set(k, k, 1 + U2.get(k, k));
               for (let i = 0; i < k - 1; i++) {
-                U.set(k, i, 0);
+                U2.set(k, i, 0);
               }
             } else {
               for (let i = 0; i < m; i++) {
-                U.set(k, i, 0);
+                U2.set(k, i, 0);
               }
-              U.set(k, k, 1);
+              U2.set(k, k, 1);
             }
           }
         }
@@ -21961,9 +21961,9 @@ ${indentData}`);
                 e[j] = cs * e[j];
                 if (wantu) {
                   for (let i = 0; i < m; i++) {
-                    t = cs * U.get(j, i) + sn * U.get(k - 1, i);
-                    U.set(k - 1, i, -sn * U.get(j, i) + cs * U.get(k - 1, i));
-                    U.set(j, i, t);
+                    t = cs * U2.get(j, i) + sn * U2.get(k - 1, i);
+                    U2.set(k - 1, i, -sn * U2.get(j, i) + cs * U2.get(k - 1, i));
+                    U2.set(j, i, t);
                   }
                 }
               }
@@ -22025,9 +22025,9 @@ ${indentData}`);
                 e[j + 1] = cs * e[j + 1];
                 if (wantu && j < m - 1) {
                   for (let i = 0; i < m; i++) {
-                    t = cs * U.get(j, i) + sn * U.get(j + 1, i);
-                    U.set(j + 1, i, -sn * U.get(j, i) + cs * U.get(j + 1, i));
-                    U.set(j, i, t);
+                    t = cs * U2.get(j, i) + sn * U2.get(j + 1, i);
+                    U2.set(j + 1, i, -sn * U2.get(j, i) + cs * U2.get(j + 1, i));
+                    U2.set(j, i, t);
                   }
                 }
               }
@@ -22059,9 +22059,9 @@ ${indentData}`);
                 }
                 if (wantu && k < m - 1) {
                   for (let i = 0; i < m; i++) {
-                    t = U.get(k + 1, i);
-                    U.set(k + 1, i, U.get(k, i));
-                    U.set(k, i, t);
+                    t = U2.get(k + 1, i);
+                    U2.set(k + 1, i, U2.get(k, i));
+                    U2.set(k, i, t);
                   }
                 }
                 k++;
@@ -22071,17 +22071,17 @@ ${indentData}`);
             }
           }
         }
-        U = U.isSquare() ? transposeSquareInPlace(U) : U.transpose();
+        U2 = U2.isSquare() ? transposeSquareInPlace(U2) : U2.transpose();
         V = transposeSquareInPlace(V);
         if (swapped) {
           let tmp = V;
-          V = U;
-          U = tmp;
+          V = U2;
+          U2 = tmp;
         }
         this.m = m;
         this.n = n;
         this.s = s;
-        this.U = U;
+        this.U = U2;
         this.V = V;
       }
       solve(value) {
@@ -22096,17 +22096,17 @@ ${indentData}`);
             Ls.set(i, i, 1 / this.s[i]);
           }
         }
-        let U = this.U;
+        let U2 = this.U;
         let V = this.rightSingularVectors;
         let VL = V.mmul(Ls);
         let vrows = V.rows;
-        let urows = U.rows;
+        let urows = U2.rows;
         let VLU = Matrix3.zeros(vrows, urows);
         for (let i = 0; i < vrows; i++) {
           for (let j = 0; j < urows; j++) {
             let sum2 = 0;
             for (let k = 0; k < scols; k++) {
-              sum2 += VL.get(i, k) * U.get(j, k);
+              sum2 += VL.get(i, k) * U2.get(j, k);
             }
             VLU.set(i, j, sum2);
           }
@@ -22129,15 +22129,15 @@ ${indentData}`);
             }
           }
         }
-        let U = this.U;
-        let urows = U.rows;
-        let ucols = U.columns;
+        let U2 = this.U;
+        let urows = U2.rows;
+        let ucols = U2.columns;
         let Y = new Matrix3(vrows, urows);
         for (let i = 0; i < vrows; i++) {
           for (let j = 0; j < urows; j++) {
             let sum2 = 0;
             for (let k = 0; k < ucols; k++) {
-              sum2 += X.get(i, k) * U.get(j, k);
+              sum2 += X.get(i, k) * U2.get(j, k);
             }
             Y.set(i, j, sum2);
           }
@@ -22270,7 +22270,7 @@ ${indentData}`);
         return matrix2.transpose();
       }
       let svdSolution = new SingularValueDecomposition2(matrix2, { autoTranspose: true });
-      let U = svdSolution.leftSingularVectors;
+      let U2 = svdSolution.leftSingularVectors;
       let V = svdSolution.rightSingularVectors;
       let s = svdSolution.diagonal;
       const cutoff = threshold * Math.max(matrix2.rows, matrix2.columns) * s[0];
@@ -22281,7 +22281,7 @@ ${indentData}`);
           s[i] = 0;
         }
       }
-      return V.mmul(Matrix3.diag(s).mmul(U.transpose()));
+      return V.mmul(Matrix3.diag(s).mmul(U2.transpose()));
     }
     function covariance2(xMatrix, yMatrix = xMatrix, options = {}) {
       xMatrix = new Matrix3(xMatrix);
@@ -23884,6 +23884,17 @@ var IidBootstrap = class {
   }
 };
 
+// node_modules/@zukhruf/statistics/dist/sum/sum.js
+var import_blas_ext_base_gsumpw = __toESM(require_lib102(), 1);
+function sum(values) {
+  return 0 + (0, import_blas_ext_base_gsumpw.default)(values.length, values, 1);
+}
+
+// node_modules/@zukhruf/statistics/dist/sum/mean.js
+function mean(values) {
+  return sum(values) / values.length;
+}
+
 // node_modules/@zukhruf/statistics/dist/interval/percentile-interval.js
 var PercentileInterval = class _PercentileInterval {
   #low;
@@ -24015,6 +24026,21 @@ function* everyPattern(n) {
 }
 
 // node_modules/@zukhruf/statistics/dist/quantile/quantile-method.js
+var quantileMethodNames = [
+  "inverted_cdf",
+  "averaged_inverted_cdf",
+  "closest_observation",
+  "interpolated_inverted_cdf",
+  "hazen",
+  "weibull",
+  "linear",
+  "median_unbiased",
+  "normal_unbiased",
+  "lower",
+  "higher",
+  "midpoint",
+  "nearest"
+];
 var QuantileMethod = class {
   of(sorted, q) {
     if (!(q >= 0 && q <= 1))
@@ -24034,6 +24060,7 @@ var QuantileMethod = class {
 
 // node_modules/@zukhruf/statistics/dist/quantile/linear.js
 var Linear = class extends QuantileMethod {
+  name = "linear";
   valueAt(sorted, q) {
     const position = (sorted.length - 1) * q;
     const below = Math.floor(position);
@@ -24045,19 +24072,259 @@ var Linear = class extends QuantileMethod {
   }
 };
 
-// node_modules/@zukhruf/statistics/dist/sum/sum.js
-var import_blas_ext_base_gsumpw = __toESM(require_lib102(), 1);
-function sum(values) {
-  return 0 + (0, import_blas_ext_base_gsumpw.default)(values.length, values, 1);
-}
-
-// node_modules/@zukhruf/statistics/dist/sum/mean.js
-function mean(values) {
-  return sum(values) / values.length;
-}
-
 // node_modules/@zukhruf/statistics/dist/sum/add-reduceat.js
 var import_blas_ext_base_gsumpw2 = __toESM(require_lib102(), 1);
+
+// node_modules/@zukhruf/statistics/dist/correlation/ndtr.js
+function ndtr(a) {
+  const x = a * Math.SQRT1_2;
+  const z = Math.abs(x);
+  if (z < Math.SQRT1_2)
+    return 0.5 + 0.5 * erf(x);
+  const y = 0.5 * erfc(z);
+  return x > 0 ? 1 - y : y;
+}
+var MAXLOG = 709.782712893384;
+var P = [
+  2461969814735305e-25,
+  0.5641895648310689,
+  7.463210564422699,
+  48.63719709856814,
+  196.5208329560771,
+  526.4451949954773,
+  934.5285271719576,
+  1027.5518868951572,
+  557.5353353693994
+];
+var Q = [
+  13.228195115474499,
+  86.70721408859897,
+  354.9377788878199,
+  975.7085017432055,
+  1823.9091668790973,
+  2246.3376081871097,
+  1656.6630919416134,
+  557.5353408177277
+];
+var R = [
+  0.5641895835477551,
+  1.275366707599781,
+  5.019050422511805,
+  6.160210979930536,
+  7.4097426995044895,
+  2.9788666537210022
+];
+var S = [
+  2.2605286322011726,
+  9.396035249380015,
+  12.048953980809666,
+  17.08144507475659,
+  9.608968090632859,
+  3.369076451000815
+];
+var T = [
+  9.604973739870516,
+  90.02601972038427,
+  2232.005345946843,
+  7003.325141128051,
+  55592.30130103949
+];
+var U = [
+  33.56171416475031,
+  521.3579497801527,
+  4594.323829709801,
+  22629.000061389095,
+  49267.39426086359
+];
+function erf(x) {
+  if (x < 0)
+    return -erf(-x);
+  if (Math.abs(x) > 1)
+    return 1 - erfc(x);
+  const z = x * x;
+  return x * polevl(z, T) / p1evl(z, U);
+}
+function erfc(a) {
+  const x = Math.abs(a);
+  if (x < 1)
+    return 1 - erf(a);
+  const z = -a * a;
+  if (z < -MAXLOG)
+    return a < 0 ? 2 : 0;
+  const power = Math.exp(z);
+  const [p, q] = x < 8 ? [polevl(x, P), p1evl(x, Q)] : [polevl(x, R), p1evl(x, S)];
+  const y = power * p / q;
+  return a < 0 ? 2 - y : y;
+}
+function polevl(x, coefficients) {
+  return coefficients.reduce((total, coefficient) => total * x + coefficient);
+}
+function p1evl(x, coefficients) {
+  return coefficients.reduce((total, coefficient) => total * x + coefficient, 1);
+}
+
+// node_modules/@zukhruf/statistics/dist/interval/ndtri.js
+function ndtri(y0) {
+  if (!(y0 >= 0 && y0 <= 1))
+    throw new RangeError(`ndtri reads a probability from 0 to 1, not ${y0}`);
+  if (y0 === 0)
+    return -Infinity;
+  if (y0 === 1)
+    return Infinity;
+  const upper = y0 > 1 - EXP_MINUS_2;
+  const y = upper ? 1 - y0 : y0;
+  if (y > EXP_MINUS_2) {
+    const centered = y - 0.5;
+    const square = centered * centered;
+    const x2 = centered + centered * (square * polevl2(square, P0) / p1evl2(square, Q0));
+    return x2 * S2PI;
+  }
+  const x = Math.sqrt(-2 * Math.log(y));
+  const x0 = x - Math.log(x) / x;
+  const z = 1 / x;
+  const x1 = x < 8 ? z * polevl2(z, P1) / p1evl2(z, Q1) : z * polevl2(z, P2) / p1evl2(z, Q2);
+  const tail = x0 - x1;
+  return upper ? tail : -tail;
+}
+var EXP_MINUS_2 = 0.1353352832366127;
+var S2PI = 2.5066282746310007;
+var P0 = [
+  -59.96335010141079,
+  98.00107541859997,
+  -56.67628574690703,
+  13.931260938727968,
+  -1.2391658386738125
+];
+var Q0 = [
+  1.9544885833814176,
+  4.676279128988815,
+  86.36024213908905,
+  -225.46268785411937,
+  200.26021238006066,
+  -82.03722561683334,
+  15.90562251262117,
+  -1.1833162112133
+];
+var P1 = [
+  4.0554489230596245,
+  31.525109459989388,
+  57.16281922464213,
+  44.08050738932008,
+  14.684956192885803,
+  2.1866330685079025,
+  -0.1402560791713545,
+  -0.03504246268278482,
+  -8574567851546854e-19
+];
+var Q1 = [
+  15.779988325646675,
+  45.39076351288792,
+  41.3172038254672,
+  15.04253856929075,
+  2.504649462083094,
+  -0.14218292285478779,
+  -0.03808064076915783,
+  -9332594808954574e-19
+];
+var P2 = [
+  3.2377489177694603,
+  6.915228890689842,
+  3.9388102529247444,
+  1.3330346081580755,
+  0.20148538954917908,
+  0.012371663481782003,
+  30158155350823543e-20,
+  26580697468673755e-22,
+  6239745391849833e-24
+];
+var Q2 = [
+  6.02427039364742,
+  3.6798356385616087,
+  1.3770209948908132,
+  0.21623699359449663,
+  0.013420400608854318,
+  32801446468212774e-20,
+  28924786474538068e-22,
+  6790194080099813e-24
+];
+function polevl2(x, coefficients) {
+  return coefficients.reduce((total, coefficient) => total * x + coefficient);
+}
+function p1evl2(x, coefficients) {
+  return coefficients.reduce((total, coefficient) => total * x + coefficient, 1);
+}
+
+// node_modules/@zukhruf/statistics/dist/interval/bca-interval.js
+var BcaInterval = class {
+  #alpha;
+  #method;
+  // alpha is the share outside the interval, alpha / 2 in each tail, above
+  // 0 and at most 1: 0.05 for the 95% interval.
+  constructor({ alpha, method }) {
+    assertAlpha(alpha);
+    this.#alpha = alpha;
+    this.#method = method;
+  }
+  // The confidence level, 1 − alpha: the confidence_level of
+  // scipy.stats.bootstrap.
+  get level() {
+    return 1 - this.#alpha;
+  }
+  of({ distribution, observed, jackknife }) {
+    const sorted = distribution.toSorted((a, b) => a - b);
+    const [first] = sorted;
+    if (first === void 0)
+      throw new RangeError("A BCa interval needs at least one resample");
+    if (noSpread(sorted))
+      return new BcaConfidenceInterval(() => new ConfidenceInterval(first, first), this.#alpha);
+    const below = sorted.filter((value) => value < observed).length;
+    const atMost = sorted.filter((value) => value <= observed).length;
+    const bias = ndtri((below + atMost) / (2 * sorted.length));
+    if (!Number.isFinite(bias))
+      return void 0;
+    const acceleration = accelerationOf(jackknife);
+    const method = this.#method;
+    const level = (z) => {
+      const shifted = bias + z;
+      return ndtr(bias + shifted / (1 - acceleration * shifted));
+    };
+    return new BcaConfidenceInterval((alpha) => {
+      const z = ndtri(alpha / 2);
+      return new ConfidenceInterval(method.of(sorted, level(z)), method.of(sorted, level(-z)));
+    }, this.#alpha);
+  }
+};
+var BcaConfidenceInterval = class extends ConfidenceInterval {
+  #cut;
+  constructor(cut, alpha) {
+    assertAlpha(alpha);
+    const { low, high } = cut(alpha);
+    super(low, high);
+    this.#cut = cut;
+  }
+  atAlpha(alpha) {
+    assertAlpha(alpha);
+    return this.#cut(alpha);
+  }
+};
+function assertAlpha(alpha) {
+  if (!(alpha > 0 && alpha <= 1))
+    throw new RangeError(`A BCa interval's alpha is above 0 and at most 1, not ${alpha}`);
+}
+function noSpread(values) {
+  const [first = 0] = values;
+  return values.every((each) => Math.abs(each - first) <= 1e-12 + 1e-9 * Math.abs(first));
+}
+function accelerationOf(jackknife) {
+  const n = jackknife.length;
+  if (n < 2 || noSpread(jackknife))
+    return 0;
+  const dot = mean(jackknife);
+  const u = jackknife.map((value) => (n - 1) * (dot - value));
+  const spread = sum(u.map((value) => value * value)) / n ** 2;
+  const skew = sum(u.map((value) => value ** 3)) / n ** 3;
+  return 1 / 6 * skew / spread ** (3 / 2);
+}
 
 // node_modules/@zukhruf/statistics/dist/interval/difference-interval.js
 var DifferenceInterval = class extends ConfidenceInterval {
@@ -24303,6 +24570,16 @@ function deleted(weights, transitions, rejected) {
   return [nextWeights, nextTransitions];
 }
 
+// node_modules/@zukhruf/statistics/dist/sum/std.js
+function std(values, { ddof = 0 } = {}) {
+  const average = mean(values);
+  const squares = Float64Array.from(values, (value) => {
+    const deviation = value - average;
+    return deviation * deviation;
+  });
+  return Math.sqrt(sum(squares) / Math.max(values.length - ddof, 0));
+}
+
 export {
   Backoff,
   Latch,
@@ -24316,6 +24593,8 @@ export {
   MissingError,
   open,
   IidBootstrap,
+  mean,
+  BcaInterval,
   DifferenceInterval,
   PercentileInterval,
   RankDeficientError,
@@ -24323,8 +24602,9 @@ export {
   GraphicalBonferroni,
   Holm,
   PairedPermutation,
+  quantileMethodNames,
   Linear,
-  mean
+  std
 };
 /*! Bundled license information:
 
