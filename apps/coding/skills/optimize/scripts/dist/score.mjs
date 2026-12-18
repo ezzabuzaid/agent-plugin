@@ -3,11 +3,11 @@ import {
   RefusedError,
   number,
   verdictsMarkdown
-} from "./chunks/chunk-YINMG7W5.mjs";
+} from "./chunks/chunk-HZRL3WZS.mjs";
 import {
   atomicWrite,
   isErrno
-} from "./chunks/chunk-BZ4BEDEX.mjs";
+} from "./chunks/chunk-XBNMVGU6.mjs";
 import {
   AllPairsVerdicts,
   Counts,
@@ -23,12 +23,13 @@ import {
   byName,
   compareStrings,
   defaultRng
-} from "./chunks/chunk-WSLWZWMG.mjs";
+} from "./chunks/chunk-KJLLFXHR.mjs";
 import {
+  BcaInterval,
   DifferenceInterval,
   Linear,
-  PercentileInterval
-} from "./chunks/chunk-LHMHTEBU.mjs";
+  quantileMethodNames
+} from "./chunks/chunk-NSAKXB3Z.mjs";
 import {
   __commonJS,
   __require,
@@ -7794,6 +7795,13 @@ var RunScorecards = class {
 };
 
 // node_modules/@zukhruf/evals/dist/ranking/paired-runs.js
+var quantile = new Linear();
+var interval = new BcaInterval({ alpha: 0.05, method: quantile });
+var marginalInterval = {
+  method: "bca",
+  level: interval.level,
+  quantile: quantile.name
+};
 function seededComparison(test) {
   return new PairedComparison({
     nResamples: test.resamples,
@@ -7806,11 +7814,7 @@ function seededComparison(test) {
         return index;
       };
     },
-    interval: new PercentileInterval({
-      low: 0.025,
-      high: 0.975,
-      method: new Linear()
-    })
+    interval
   });
 }
 function runExperiments(subject, scores, systems, measures) {
@@ -13369,9 +13373,11 @@ var JsonVerdicts = class {
    * is a SyntaxError that names its path, such as `$.verdicts[0].primary`. A
    * tested verdict with no simultaneous interval is a file written before
    * verdicts had one (ADR 0019): a SyntaxError that says to compare the runs
-   * again. A better or worse verdict takes a half-line from 0, and an
-   * inconclusive one two bounds, low at most high, at a level in (0, 1), or
-   * none: another pairing is a SyntaxError. A coverage that has no entry for
+   * again; so is a test with no marginal interval and a tested verdict with no
+   * means or no effect size (ADR 0022), whose means must differ by its
+   * observed difference. A better or worse verdict takes a half-line from 0,
+   * and an inconclusive one two bounds, low at most high, at a level in (0, 1),
+   * or none: another pairing is a SyntaxError. A coverage that has no entry for
    * a run of the design, or has one for a run outside it, which `compareRuns`
    * never gives, is a SyntaxError that names the comparison and each such
    * run.
@@ -13478,7 +13484,21 @@ function readTest(value) {
   const test = object(value, "$.test");
   return {
     resamples: number2(test.resamples, "$.test.resamples"),
-    seed: number2(test.seed, "$.test.seed")
+    seed: number2(test.seed, "$.test.seed"),
+    interval: marginalInterval2(test.interval, "$.test.interval")
+  };
+}
+function marginalInterval2(value, at) {
+  const read = object(written(value, at, "a comparison named its marginal interval"), at);
+  if (read.method === "percentile")
+    throw new SyntaxError(`${at}.method of the verdicts JSON is "percentile": the file was written before the marginal interval was BCa; compare the runs again`);
+  const level = number2(read.level, `${at}.level`);
+  if (!(level > 0 && level < 1))
+    throw refused(`${at}.level`, "a level above 0 and below 1", level);
+  return {
+    method: oneOf(read.method, `${at}.method`, ["bca"]),
+    level,
+    quantile: oneOf(read.quantile, `${at}.quantile`, quantileMethodNames)
   };
 }
 function readCoverage(value, comparison, design) {
@@ -13507,6 +13527,7 @@ function counts(verdict, at) {
 function tested(value, at) {
   const verdict = object(value, at);
   const difference = object(verdict.difference, `${at}.difference`);
+  const observed = number2(difference.observed, `${at}.difference.observed`);
   const p = number2(verdict.p, `${at}.p`);
   return {
     ...counts(verdict, at),
@@ -13515,17 +13536,37 @@ function tested(value, at) {
       "worse",
       "inconclusive"
     ]),
-    difference: new DifferenceInterval(number2(difference.low, `${at}.difference.low`), number2(difference.high, `${at}.difference.high`), number2(difference.observed, `${at}.difference.observed`)),
+    difference: new DifferenceInterval(number2(difference.low, `${at}.difference.low`), number2(difference.high, `${at}.difference.high`), observed),
     p,
     smallestP: smallestP(verdict.smallestP, `${at}.smallestP`, p),
     resamples: number2(verdict.resamples, `${at}.resamples`),
-    nResamples: number2(verdict.nResamples, `${at}.nResamples`)
+    nResamples: number2(verdict.nResamples, `${at}.nResamples`),
+    means: means(verdict.means, `${at}.means`, observed),
+    effectSize: effectSize(verdict.effectSize, `${at}.effectSize`)
   };
 }
-function smallestP(value, at, p) {
+function written(value, at, carried) {
   if (value === void 0)
-    throw new SyntaxError(`${at} of the verdicts JSON is missing: the file was written before a verdict carried its smallest p; compare the runs again`);
-  const read = number2(value, at);
+    throw new SyntaxError(`${at} of the verdicts JSON is missing: the file was written before ${carried}; compare the runs again`);
+  return value;
+}
+function means(value, at, observed) {
+  const read = object(written(value, at, "a verdict carried the means of its runs"), at);
+  const baseline = number2(read.baseline, `${at}.baseline`);
+  const change = number2(read.change, `${at}.change`);
+  if (change - baseline !== observed)
+    throw refused(at, `means whose difference is the observed difference (${observed})`, read);
+  return { baseline, change };
+}
+function effectSize(value, at) {
+  const read = object(written(value, at, "a verdict carried its effect size"), at);
+  const kind = oneOf(read.kind, `${at}.kind`, ["standardized", "constant"]);
+  if (kind === "standardized")
+    return { kind, value: number2(read.value, `${at}.value`) };
+  return { kind, difference: number2(read.difference, `${at}.difference`) };
+}
+function smallestP(value, at, p) {
+  const read = number2(written(value, at, "a verdict carried its smallest p"), at);
   if (!(read > 0 && read <= 1))
     throw refused(at, "a p above 0 and at most 1", read);
   if (!(read <= p))
@@ -13567,27 +13608,25 @@ function adjusted(value, at, results) {
     throw refused(`${at}.result`, `one of ${results.map((each) => JSON.stringify(each)).join(", ")}`, result);
   return read;
 }
-function interval(value, at) {
-  if (value === void 0)
-    throw new SyntaxError(`${at} of the verdicts JSON is missing: the file was written before a verdict carried its simultaneous interval; compare the runs again`);
-  return object(value, at);
+function interval2(value, at) {
+  return object(written(value, at, "a verdict carried its simultaneous interval"), at);
 }
 function twoSided(value, at) {
-  const read = interval(value, at);
+  const read = interval2(value, at);
   const bounds = oneOf(read.bounds, `${at}.bounds`, ["both", "none"]);
   if (bounds === "none")
     return { bounds };
-  const level = number2(read.level, `${at}.level`);
-  if (!(level > 0 && level < 1))
-    throw refused(`${at}.level`, "a level above 0 and below 1", level);
+  const alpha = number2(written(read.alpha, `${at}.alpha`, "an inconclusive interval carried its local level alpha"), `${at}.alpha`);
+  if (!(alpha > 0 && alpha < 1))
+    throw refused(`${at}.alpha`, "a level above 0 and below 1", alpha);
   const low = number2(read.low, `${at}.low`);
   const high = number2(read.high, `${at}.high`);
   if (!(low <= high))
     throw refused(`${at}.high`, `a number at least low (${low})`, high);
-  return { bounds, level, low, high };
+  return { bounds, alpha, low, high };
 }
 function halfLine(value, at) {
-  const read = interval(value, at);
+  const read = interval2(value, at);
   const bounds = oneOf(read.bounds, `${at}.bounds`, ["low", "high"]);
   if (bounds === "low")
     return { bounds, low: zero(read.low, `${at}.low`) };
@@ -13997,6 +14036,7 @@ function compareRuns(declared, scores, measures, coverage) {
   };
   return {
     ...declared,
+    test: { ...declared.test, interval: marginalInterval },
     coverage: covered,
     ...design.verdicts(comparison, { experiment: identified, score })
   };

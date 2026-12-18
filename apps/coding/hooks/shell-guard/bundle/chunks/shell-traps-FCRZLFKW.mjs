@@ -13,7 +13,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-RMQXXV4H.mjs";
+} from "./chunk-DXT7VPSE.mjs";
 import {
   BinCmdOperator,
   walk
