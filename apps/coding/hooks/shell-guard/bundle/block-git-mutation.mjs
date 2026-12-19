@@ -29,7 +29,7 @@ var [
   { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-BFVEUGAK.mjs"),
+  import("./chunks/shell-walk-REW6SO27.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -1137,7 +1137,7 @@ if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-P3DRWIFU.mjs");
+  const { shellTrap } = await import("./chunks/shell-traps-FNE5TZAR.mjs");
   const trap = await shellTrap({
     command,
     tool: toolName,

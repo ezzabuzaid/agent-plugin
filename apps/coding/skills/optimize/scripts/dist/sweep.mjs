@@ -432,7 +432,7 @@ var SqliteCheckpointDriver = class {
   }
   /**
    * The BEGIN IMMEDIATE of the database takes the write lock before the fence
-   * reads the epoch. In a transaction of a bound database, work joins it.
+   * reads the epoch.
    */
   transaction(database, work) {
     database.transaction(work);
@@ -465,8 +465,8 @@ var SqliteCheckpointDriver = class {
     });
     return page(select("").all(...where));
   }
-  fence(database, key) {
-    return database.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
+  fence(transaction2, key) {
+    return transaction2.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
   }
   /**
    * The write returns undefined: the awaited part of an async write would run
@@ -479,8 +479,8 @@ var SqliteCheckpointDriver = class {
       throw new TypeError("The write of a SQLite commit runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
   /** One statement for each row: node:sqlite runs each in the process (ADR 0015, point 4). */
-  save(database, key, checkpoint, changes) {
-    const { connection } = database;
+  save(transaction2, key, checkpoint, changes) {
+    const { connection } = transaction2;
     const where = [key.consumerGroup, key.stream, key.partition];
     const clear = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
     for (const state of changes.cleared)
@@ -1857,90 +1857,51 @@ function sameStatements(kept, given) {
   return kept.length === given.length && kept.every((statement, at) => statement === given[at]);
 }
 
+// node_modules/@zukhruf/database/dist/sqlite/sqlite-database-transaction.js
+var SqliteDatabaseTransaction = class {
+  /** The engine, by which a store picks its driver. */
+  engine = "sqlite";
+  /** The connection of the database, inside the open transaction. */
+  connection;
+  constructor(connection) {
+    this.connection = connection;
+  }
+};
+
 // node_modules/@zukhruf/database/dist/sqlite/sqlite-database.js
-var SqliteDatabase = class _SqliteDatabase {
+var SqliteDatabase = class {
   /** The engine, by which a store picks its driver. */
   engine = "sqlite";
   /** The connection that the host built; a store's driver runs on it. */
   connection;
-  #session;
-  constructor(connection, options) {
-    this.connection = connection;
-    this.#session = new RootSession(new Shared(connection, options?.migrate ?? true));
-  }
-  /**
-   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
-   * work returns and gives back its value, rolls back when it throws and
-   * rethrows. Work gets a database bound to the transaction, which shares the
-   * provisions of this one. A transaction of a bound database joins it, as on
-   * Postgres and SQL Server (sql ADR 0013). A work that returns a promise is
-   * refused with a TypeError and rolled back: its awaits would let other
-   * statements of the connection run inside the transaction.
-   */
-  transaction(work) {
-    return this.#session.transaction((session) => work(this.#bound(session)));
-  }
-  /**
-   * Makes the declaration fit once for every store of this database: applies
-   * it with rows, or only checks it when the database was built with
-   * `migrate: false`. A store calls it before its first statement. It is
-   * synchronous, as node:sqlite is, so a store's synchronous read provisions
-   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
-   * throws before anything runs.
-   */
-  provision(declaration2, options) {
-    options.signal?.throwIfAborted();
-    this.#session.shared.provision(declaration2, options.rows);
-  }
-  #bound(session) {
-    const bound = new _SqliteDatabase(this.connection);
-    bound.#session = session;
-    return bound;
-  }
-};
-var Shared = class {
-  #connection;
   #migrate;
   #names = new DeclarationNames();
   /** The names whose provision fits; one that threw is not kept. */
   #provisioned = /* @__PURE__ */ new Set();
   /** The declarations provisioned in the open transaction. */
   #inTransaction = /* @__PURE__ */ new Set();
-  constructor(connection, migrate) {
-    this.#connection = connection;
-    this.#migrate = migrate;
+  constructor(connection, options) {
+    this.connection = connection;
+    this.#migrate = options?.migrate ?? true;
   }
   /**
-   * One connection is one session, so a provision during a transaction makes
-   * its objects in that transaction, and its rollback undoes them: the
-   * provision is then forgotten, and the next operation runs it again.
+   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
+   * work returns and gives back its value, rolls back when it throws and
+   * rethrows. Work gets the database of the transaction, which no store takes
+   * (ADR 0004). A work that returns a promise is refused with a TypeError and
+   * rolled back: its awaits would let other statements of the connection run
+   * inside the transaction.
    */
-  provision(declaration2, rows) {
-    this.#names.claim(declaration2);
-    if (this.#provisioned.has(declaration2.name))
-      return;
-    const made = new SqliteDeclaration(declaration2.statements, {
-      name: declaration2.name
-    });
-    if (this.#migrate)
-      made.apply(this.#connection, { rows });
-    else
-      made.check(this.#connection);
-    this.#provisioned.add(declaration2.name);
-    if (this.#connection.isTransaction)
-      this.#inTransaction.add(declaration2.name);
-  }
-  begin(enter) {
-    using transaction2 = new TransactionSession(this);
-    this.#connection.exec("BEGIN IMMEDIATE");
+  transaction(work) {
+    this.connection.exec("BEGIN IMMEDIATE");
     this.#inTransaction.clear();
     try {
-      const value2 = synchronous(enter(transaction2));
-      this.#connection.exec("COMMIT");
+      const value2 = synchronous(work(new SqliteDatabaseTransaction(this.connection)));
+      this.connection.exec("COMMIT");
       return value2;
     } catch (error) {
-      if (this.#connection.isTransaction)
-        this.#connection.exec("ROLLBACK");
+      if (this.connection.isTransaction)
+        this.connection.exec("ROLLBACK");
       for (const name of this.#inTransaction)
         this.#provisioned.delete(name);
       throw error;
@@ -1948,30 +1909,32 @@ var Shared = class {
       this.#inTransaction.clear();
     }
   }
-};
-var RootSession = class {
-  shared;
-  constructor(shared) {
-    this.shared = shared;
-  }
-  transaction(enter) {
-    return this.shared.begin(enter);
-  }
-};
-var TransactionSession = class {
-  shared;
-  #lifetime = new AbortController();
-  constructor(shared) {
-    this.shared = shared;
-  }
-  /** Joins the transaction, as on Postgres and SQL Server (sql ADR 0013). */
-  transaction(enter) {
-    if (this.#lifetime.signal.aborted)
-      throw new Error("The transaction of this database has ended: run the work in a transaction of the root database.");
-    return synchronous(enter(this));
-  }
-  [Symbol.dispose]() {
-    this.#lifetime.abort();
+  /**
+   * Makes the declaration fit once for every store of this database: applies
+   * it with rows, or only checks it when the database was built with
+   * `migrate: false`. A store calls it before its first statement. It is
+   * synchronous, as node:sqlite is, so a store's synchronous read provisions
+   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
+   * throws before anything runs. One connection is one session, so a
+   * provision during a transaction makes its objects in that transaction, and
+   * its rollback undoes them: the provision is then forgotten, and the next
+   * operation runs it again.
+   */
+  provision(declaration2, options) {
+    options.signal?.throwIfAborted();
+    this.#names.claim(declaration2);
+    if (this.#provisioned.has(declaration2.name))
+      return;
+    const made = new SqliteDeclaration(declaration2.statements, {
+      name: declaration2.name
+    });
+    if (this.#migrate)
+      made.apply(this.connection, { rows: options.rows });
+    else
+      made.check(this.connection);
+    this.#provisioned.add(declaration2.name);
+    if (this.connection.isTransaction)
+      this.#inTransaction.add(declaration2.name);
   }
 };
 function synchronous(value2) {

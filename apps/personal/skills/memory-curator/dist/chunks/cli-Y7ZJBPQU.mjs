@@ -27334,7 +27334,7 @@ var ClaudeCodeStore = class {
   async chain(session) {
     const seen = /* @__PURE__ */ new Set();
     const found = [];
-    const missing = [];
+    const missing2 = [];
     const queue = [
       { id: session.sessionId, segment: session }
     ];
@@ -27342,7 +27342,7 @@ var ClaudeCodeStore = class {
       if (seen.has(next.id)) continue;
       seen.add(next.id);
       if (!next.segment) {
-        missing.push(next.id);
+        missing2.push(next.id);
         continue;
       }
       found.push(next.segment);
@@ -27366,7 +27366,7 @@ var ClaudeCodeStore = class {
           oldestFirst[index + 1]?.transcriptPath
         )
       ),
-      missing
+      missing: missing2
     };
   }
   /**
@@ -28689,6 +28689,1047 @@ var Catalog = class _Catalog {
   }
 };
 
+// node_modules/@eltjs/elt/dist/core/copy-configuration.js
+var CopyConfiguration = class {
+  stream;
+  fileReads;
+  syncMode;
+  destinationSyncMode;
+  cursorField;
+  primaryKey;
+  // Set only for deduplicating loads; cursor_newer unless the copy selects replace.
+  dedupPolicy;
+  constructor(from, { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy }, fileReads = []) {
+    if (!(from instanceof Stream))
+      throw new TypeError("Copy requires a stream description");
+    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
+      throw new TypeError("Copy requires FileRead declarations");
+    if (new Set(fileReads.map((read) => read.name.toLowerCase())).size !== fileReads.length)
+      throw new TypeError("Duplicate file field names");
+    if (typeof syncMode !== "string" || typeof destinationSyncMode !== "string")
+      throw new TypeError("Both syncMode and destinationSyncMode are required");
+    if (primaryKey !== void 0 && !Array.isArray(primaryKey))
+      throw new TypeError("primaryKey must be an array of field names");
+    if (primaryKey !== void 0 && from.primaryKey.length > 0)
+      throw new TypeError(`Stream ${from.name} defines its own primary key; omit primaryKey`);
+    const deduplicating = destinationSyncMode === "append_dedup" || destinationSyncMode === "overwrite_dedup";
+    this.stream = from;
+    this.fileReads = Object.freeze([...fileReads]);
+    this.syncMode = syncMode;
+    this.destinationSyncMode = destinationSyncMode;
+    const key = deduplicating && from.primaryKey.length > 0 ? from.primaryKey : primaryKey;
+    this.primaryKey = key === void 0 ? void 0 : Object.freeze([...key]);
+    this.dedupPolicy = deduplicating ? dedupPolicy ?? (from.sourceDefinedCursor ? "replace" : "cursor_newer") : dedupPolicy;
+    this.cursorField = cursorField ?? (syncMode === "incremental" || this.dedupPolicy === "cursor_newer" ? from.defaultCursorField?.[0] : void 0);
+    Object.freeze(this);
+  }
+  validate(stream) {
+    if (!this.stream.supportedSyncModes.includes(this.syncMode) || !stream.supportedSyncModes.includes(this.syncMode))
+      throw new TypeError(`Stream ${stream.name} does not support ${this.syncMode}`);
+    this.validateSelection();
+    for (const read of this.fileReads)
+      read.validate(stream);
+  }
+  validateSelection() {
+    for (const read of this.fileReads)
+      read.validate(this.stream);
+    const { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = this;
+    if (syncMode !== "full_refresh" && syncMode !== "incremental")
+      throw new TypeError(`Unsupported syncMode: ${syncMode}`);
+    if (syncMode === "incremental" && (destinationSyncMode === "overwrite" || destinationSyncMode === "overwrite_dedup"))
+      throw new TypeError("Incremental extraction cannot use overwrite loading");
+    if (syncMode === "full_refresh" && destinationSyncMode === "append_dedup")
+      throw new TypeError("Full refresh deduplication requires overwrite_dedup");
+    const { sourceDefinedCursor, emitsDeletes } = this.stream;
+    if (sourceDefinedCursor && cursorField !== void 0)
+      throw new TypeError(`Stream ${this.stream.name} defines its own cursor; omit cursorField`);
+    if (cursorField !== void 0 && !Object.hasOwn(this.stream.jsonSchema.properties ?? {}, cursorField))
+      throw new TypeError(`Stream ${this.stream.name} does not describe cursor field ${cursorField}`);
+    if (syncMode === "incremental" && !sourceDefinedCursor && (typeof cursorField !== "string" || !cursorField))
+      throw new TypeError("Incremental extraction requires cursorField");
+    if (emitsDeletes && syncMode === "incremental" && destinationSyncMode !== "append_dedup")
+      throw new TypeError(`Stream ${this.stream.name} emits deletions; incremental copies require append_dedup`);
+    if (dedupPolicy !== void 0 && dedupPolicy !== "cursor_newer" && dedupPolicy !== "replace")
+      throw new TypeError(`Unsupported dedupPolicy: ${dedupPolicy}`);
+    if (destinationSyncMode === "append_dedup" || destinationSyncMode === "overwrite_dedup") {
+      if (primaryKey === void 0)
+        throw new TypeError(`Stream ${this.stream.name} declares no primary key; select primaryKey`);
+      if (dedupPolicy === "cursor_newer" && cursorField === void 0)
+        throw new TypeError(sourceDefinedCursor ? `Stream ${this.stream.name} has no cursor field to compare; deduplicate with dedupPolicy 'replace'` : "cursor_newer deduplication requires cursorField");
+      new Deduplication(this.stream, primaryKey, cursorField);
+      if (dedupPolicy === "cursor_newer" && cursorField !== void 0 && primaryKey.includes(cursorField))
+        throw new TypeError(`Cursor field ${cursorField} is part of the primary key, so cursor_newer can never update a conflicting row; select dedupPolicy 'replace' to let the newest extraction win`);
+    } else {
+      if (primaryKey !== void 0)
+        throw new TypeError("Select primaryKey only for deduplication loading");
+      if (dedupPolicy !== void 0)
+        throw new TypeError("Select dedupPolicy only for deduplication loading");
+    }
+    if (syncMode === "full_refresh" && destinationSyncMode !== "overwrite_dedup" && cursorField !== void 0)
+      throw new TypeError("Full refresh append/overwrite does not use cursorField");
+  }
+  deduplication() {
+    if (this.primaryKey === void 0)
+      throw new TypeError("Deduplication requires a primaryKey");
+    return new Deduplication(this.stream, this.primaryKey, this.cursorField);
+  }
+};
+
+// node_modules/@eltjs/elt/dist/state/sync-history.js
+import { inspect } from "node:util";
+var checkRecordMs = 6e4;
+var SyncHistory = class {
+  // When each connection's checks were last recorded.
+  #checkedAt = /* @__PURE__ */ new Map();
+  // Refuses, without I/O, a connection this history cannot record.
+  validate(_connection) {
+  }
+  // At that moment a watch's source checked its streams and found them
+  // unchanged since their last copy loaded, so readers see them current as of
+  // then though no pass read them, as a Debezium heartbeat moves a connector's
+  // position with no change to carry. A connection's first check is recorded
+  // at once, and the next at most once a minute; current gives the streams
+  // to record only then, since asking a source can cost a process call.
+  async checked(connection, at, current) {
+    const last = this.#checkedAt.get(connection.name);
+    if (last !== void 0 && at.getTime() - last < checkRecordMs)
+      return;
+    this.#checkedAt.set(connection.name, at.getTime());
+    await this.recordChecks(connection, await current(at));
+  }
+};
+function recordedFailure({ partition, error, failureType: failureType2 }) {
+  return {
+    partition,
+    error: errorMessage(error),
+    failure_type: failureType2,
+    stacktrace: inspect(error)
+  };
+}
+function errorMessage(error) {
+  return Error.isError(error) ? error.message : String(error);
+}
+function copyStatus({ count, deleted, failures, cancelled }) {
+  if (cancelled)
+    return "cancelled";
+  if (failures.length === 0)
+    return "succeeded";
+  return count + deleted > 0 ? "partial" : "failed";
+}
+function passStatus(outcomes) {
+  if (outcomes.some(({ cancelled }) => cancelled))
+    return "cancelled";
+  if (outcomes.every(({ failures }) => failures.length === 0))
+    return "succeeded";
+  return outcomes.some((outcome) => copyStatus(outcome) !== "failed") ? "partial" : "failed";
+}
+function passFailureType(outcomes) {
+  const status3 = passStatus(outcomes);
+  if (status3 === "succeeded" || status3 === "cancelled")
+    return null;
+  const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
+  if (types.has("config"))
+    return "config";
+  return types.has("system") ? "system" : "transient";
+}
+function passError(outcomes) {
+  return outcomes.some(({ failures }) => failures.length > 0) ? describeFailures(outcomes) : null;
+}
+
+// node_modules/@eltjs/elt/dist/core/target.js
+var Target = class {
+  fileReads;
+  constructor(fileReads = []) {
+    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
+      throw new TypeError("Targets require FileRead declarations");
+    const names3 = fileReads.map((read) => read.name.toLowerCase());
+    if (new Set(names3).size !== names3.length)
+      throw new TypeError("Duplicate file field names");
+    this.fileReads = Object.freeze([...fileReads]);
+  }
+};
+function targetFileReads(columns2) {
+  const fields = columns2.map((column2) => column2.field);
+  if (new Set(fields).size !== fields.length)
+    throw new TypeError("Two columns hold one field");
+  if (columns2.filter((column2) => column2.isPrimaryKey).length > 1)
+    throw new TypeError("Only one primary-key column is supported");
+  const fileReads = [];
+  for (const { fileRead } of columns2) {
+    if (fileRead === void 0)
+      continue;
+    if (fileRead.parser === void 0 && fileRead.file.storage === void 0)
+      throw new TypeError(`File field ${fileRead.name} requires a parser or a file storage: .from(file).parse(parser) or .from(file.store(storage))`);
+    fileReads.push(fileRead);
+  }
+  return fileReads;
+}
+
+// node_modules/@eltjs/elt/dist/core/copy.js
+function describeFailures(outcomes) {
+  const failed = /* @__PURE__ */ new Map();
+  for (const { copy, failures } of outcomes)
+    for (const { partition, error } of failures)
+      failed.getOrInsertComputed(errorMessage(error), () => []).push(`${copy.id ?? copy.from.name}${partition === null ? "" : ` ${JSON.stringify(partition)}`}`);
+  return `The following copies did not load completely: ${Array.from(failed, ([message, copies]) => `${copies.join(", ")}: ${message}`).join("; ")}`;
+}
+var Copy = class {
+  from;
+  to;
+  modes;
+  id;
+  constructor(from, to, { id, ...modes } = {
+    syncMode: "full_refresh",
+    destinationSyncMode: "overwrite"
+  }) {
+    if (!from.name || from.name.includes("\0"))
+      throw new TypeError("Copy requires the name of a stream");
+    if (!(to instanceof Target))
+      throw new TypeError("Copy requires a destination target");
+    if (id !== void 0 && (!id || id.includes("\0")))
+      throw new TypeError("Copy id must be nonempty text");
+    this.from = Object.freeze({ name: from.name });
+    this.to = to;
+    this.modes = Object.freeze(modes);
+    this.id = id;
+    Object.freeze(this);
+  }
+  // The target's writer: the declared id names the replication; without one,
+  // the source and stream do.
+  writer(source2) {
+    return JSON.stringify(this.id !== void 0 ? { copy: this.id } : { source: source2.identity, stream: this.from.name });
+  }
+  // The id that names an incremental copy's checkpoint in what a run says
+  // of it; configuring the copy requires one.
+  checkpointId() {
+    if (this.id === void 0)
+      throw new TypeError("Incremental copies require a stable id");
+    return this.id;
+  }
+};
+
+// node_modules/@eltjs/elt/dist/core/connection.js
+var Connection = class {
+  name;
+  source;
+  destination;
+  steps;
+  constructor({ name: name10, source: source2, destination, steps }) {
+    if (!name10.trim() || name10.includes("\0"))
+      throw new TypeError("A connection requires a name");
+    if (!steps.every((step) => step instanceof Copy))
+      throw new TypeError("Connection steps must be Copy declarations");
+    this.name = name10;
+    this.source = source2;
+    this.destination = destination;
+    this.steps = Object.freeze([...steps]);
+    Object.freeze(this);
+  }
+  // Configures each copy with the stream of its name in catalog, what the
+  // source discovered at the start of the run, as Airbyte's platform builds
+  // the configured catalog of a job from the connection's selection and the
+  // discovered catalog. A copy whose stream the catalog does not hold is
+  // missing: it fails alone, as a table that a revoked grant hides does
+  // (ADR 0048). Refuses, without I/O, a copy that its stream, its source or
+  // its destination cannot take.
+  configure(catalog2) {
+    const streams = this.steps.map((copy) => copy.from.name);
+    if (new Set(streams).size !== streams.length)
+      throw new TypeError(`Connection ${this.name} copies each stream once`);
+    const configured = [];
+    const missing2 = [];
+    for (const copy of this.steps) {
+      const stream = catalog2.streams.find(({ name: name10 }) => name10 === copy.from.name);
+      if (stream === void 0) {
+        missing2.push(copy);
+        continue;
+      }
+      const configuration = new CopyConfiguration(stream, copy.modes, copy.to.fileReads);
+      this.source.validate(configuration);
+      this.destination.validate(configuration, copy.to);
+      if (configuration.syncMode === "incremental" && copy.id === void 0)
+        throw new TypeError("Incremental copies require a stable id");
+      configured.push(Object.freeze({ connection: this, copy, configuration }));
+    }
+    return Object.freeze({
+      configured: Object.freeze(configured),
+      missing: Object.freeze(missing2)
+    });
+  }
+};
+
+// node_modules/@eltjs/elt/dist/core/computed-refresh.js
+import { hash as hash2 } from "node:crypto";
+
+// node_modules/@zukhruf/async/dist/backoff.js
+var Backoff = class {
+  #initial;
+  #multiplier;
+  #max;
+  #jitter;
+  #random;
+  constructor(options2) {
+    const { initial, multiplier, max: max3, jitter } = options2;
+    if (!(initial > 0))
+      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
+    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
+      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
+    if (!(max3 >= initial && Number.isFinite(max3)))
+      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
+    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
+      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
+    this.#initial = initial;
+    this.#multiplier = multiplier;
+    this.#max = max3;
+    this.#jitter = jitter;
+    this.#random = options2.random ?? Math.random;
+  }
+  /**
+   * The wait in milliseconds before the next retry. `retries` is the number
+   * of retries before this wait: 0 before the first retry.
+   */
+  duration(retries) {
+    if (!(Number.isInteger(retries) && retries >= 0))
+      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
+    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
+    switch (this.#jitter.kind) {
+      case "none":
+        return d;
+      case "ratio":
+        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
+      case "full":
+        return this.#random() * d;
+      case "equal":
+        return d / 2 + this.#random() * d / 2;
+    }
+  }
+};
+
+// node_modules/@zukhruf/async/dist/latch.js
+var Latch = class {
+  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
+  #opened = Promise.withResolvers();
+  /**
+   * A later open changes nothing. A type that names a promise is refused: a
+   * wait would adopt the promise, and could then reject.
+   */
+  open(value3) {
+    this.#opened.resolve({ value: value3 });
+  }
+  wait() {
+    return this.#opened.promise.then(({ value: value3 }) => value3);
+  }
+};
+
+// node_modules/@zukhruf/async/dist/future.js
+var Future = class _Future {
+  #outcome = new Latch();
+  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
+  static run(work) {
+    const future = new _Future();
+    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
+    return future;
+  }
+  /**
+   * A settled future ignores it. A type that names a promise is refused: the
+   * future would adopt the promise, and its value could then be a failure.
+   */
+  resolve(value3) {
+    this.#outcome.open({ status: "fulfilled", value: value3 });
+  }
+  /** A settled future ignores it. */
+  reject(reason) {
+    this.#outcome.open({ status: "rejected", reason });
+  }
+  async wait() {
+    const outcome = await this.#outcome.wait();
+    if (outcome.status === "rejected")
+      throw outcome.reason;
+    return outcome.value;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/until-aborted.js
+import { addAbortListener } from "node:events";
+function untilAborted(promise, signal) {
+  if (!signal)
+    return promise;
+  return new Promise((resolve6, reject) => {
+    const listening = addAbortListener(signal, () => reject(signal.reason));
+    promise.then((value3) => {
+      listening[Symbol.dispose]();
+      resolve6(value3);
+    }, (error) => {
+      listening[Symbol.dispose]();
+      reject(error);
+    });
+  });
+}
+
+// node_modules/@zukhruf/async/dist/cond.js
+var Cond = class {
+  /** Opens at the next broadcast. A new latch then takes its place for the waits after that broadcast. */
+  #broadcast = new Latch();
+  /**
+   * Ends at the first broadcast after the call, also a broadcast in the
+   * same step. When the signal aborts, also before the call, the wait
+   * rejects with its reason.
+   */
+  async wait({ signal }) {
+    signal?.throwIfAborted();
+    await untilAborted(this.#broadcast.wait(), signal);
+  }
+  /** Ends each wait that started before this call. With no wait, it changes nothing. */
+  broadcast() {
+    this.#broadcast.open();
+    this.#broadcast = new Latch();
+  }
+};
+
+// node_modules/@zukhruf/async/dist/delay.js
+import { addAbortListener as addAbortListener2 } from "node:events";
+var TIMER_MAX = 2 ** 31 - 1;
+async function delay(ms, options2) {
+  const end = options2.clock.performance.now() + ms;
+  let left = ms;
+  while (left > TIMER_MAX) {
+    await wait(TIMER_MAX, options2);
+    left = end - options2.clock.performance.now();
+  }
+  await wait(left, options2);
+}
+function wait(ms, { clock, signal, ref }) {
+  const { promise, resolve: resolve6 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve6, ms);
+  if (ref === false)
+    unref(timer);
+  if (!signal)
+    return promise;
+  const listening = addAbortListener2(signal, () => clock.clearTimeout(timer));
+  return untilAborted(promise, signal).finally(() => listening[Symbol.dispose]());
+}
+function unref(timer) {
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+}
+
+// node_modules/@zukhruf/async/dist/outstanding-disposables.js
+var OutstandingDisposables = class {
+  #issued = /* @__PURE__ */ new Set();
+  #onDispose;
+  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
+  constructor(onDispose) {
+    this.#onDispose = onDispose;
+  }
+  /** How many issued disposables are not disposed yet. */
+  get size() {
+    return this.#issued.size;
+  }
+  /** Gives a new disposable, counted in `size` until its first dispose. */
+  issue() {
+    const disposable = {
+      [Symbol.dispose]: () => {
+        if (this.#issued.delete(disposable))
+          this.#onDispose();
+      }
+    };
+    this.#issued.add(disposable);
+    return disposable;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/wait-line.js
+var WaitLine = class {
+  /** The turns of the waiters, first in line first. */
+  #turns = [];
+  /** How many callers wait. */
+  get length() {
+    return this.#turns.length;
+  }
+  /**
+   * Waits at the end of the line and returns the value of the turn. When the
+   * signal aborts, also before the call, the caller leaves the line and the
+   * wait rejects with `signal.reason`. When the turn came in the same step as
+   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
+   * give it to the next waiter.
+   */
+  async wait(signal, passOn) {
+    const turn = Promise.withResolvers();
+    let given;
+    const waiter = (value3) => {
+      given = { value: value3 };
+      turn.resolve(value3);
+    };
+    this.#turns.push(waiter);
+    try {
+      return await untilAborted(turn.promise, signal);
+    } catch (error) {
+      if (given)
+        passOn(given.value);
+      else
+        this.#turns.splice(this.#turns.indexOf(waiter), 1);
+      throw error;
+    }
+  }
+  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
+  next(value3) {
+    const first = this.#turns.shift();
+    if (!first)
+      return false;
+    first(value3);
+    return true;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/semaphore-slim.js
+var SemaphoreSlim = class {
+  #free;
+  /** The callers that wait for a permit. A dispose gives it to the first one. */
+  #line = new WaitLine();
+  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
+  #held = new OutstandingDisposables(() => this.#release());
+  constructor(permits) {
+    if (!(Number.isInteger(permits) && permits > 0))
+      throw new RangeError(`permits must be a positive integer, not ${permits}`);
+    this.#free = permits;
+  }
+  /**
+   * Gives a permit when one is free, or waits in the line for one. Dispose
+   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
+   * When the signal aborts, also before the call, the caller takes no permit.
+   */
+  async acquire({ signal }) {
+    signal?.throwIfAborted();
+    const free = this.tryAcquire();
+    if (free)
+      return free;
+    await this.#line.wait(signal, () => this.#release());
+    return this.#held.issue();
+  }
+  /** Gives a permit only when one is free, which is never while callers wait in the line. */
+  tryAcquire() {
+    if (this.#free === 0)
+      return void 0;
+    this.#free--;
+    return this.#held.issue();
+  }
+  #release() {
+    if (!this.#line.next())
+      this.#free++;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/err-group.js
+var settled = {
+  issue() {
+    throw new Error("The run of this error group has settled, so it starts no more work");
+  }
+};
+var noPlace = { [Symbol.dispose]() {
+} };
+var unlimited = {
+  acquire: async () => noPlace,
+  tryAcquire: () => noPlace
+};
+var ErrGroup = class _ErrGroup {
+  #own = new AbortController();
+  #signal;
+  #places;
+  /** The first of a failure or a stop. The run reads it once every work has settled. */
+  #outcome = new Future();
+  /** The body, each work, and each `go` that waits for a place. */
+  #inFlight = new OutstandingDisposables(() => {
+    if (this.#inFlight.size > 0)
+      return;
+    this.#admission = settled;
+    this.#allSettled.open();
+  });
+  #allSettled = new Latch();
+  /** Counts a new work in flight, until the run has settled. */
+  #admission = this.#inFlight;
+  constructor({ limit, signal }) {
+    this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
+    this.#places = limit === Infinity ? unlimited : new SemaphoreSlim(limit);
+  }
+  /**
+   * Runs `body(group)`, which starts works with `go`. Settles when the body
+   * and every work have settled: it resolves when nothing aborted the group
+   * or a stop came first, and else rejects with the first failure or the
+   * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
+   */
+  static async run(options2, body) {
+    const { limit, signal } = options2;
+    if (!(limit === Infinity || Number.isInteger(limit) && limit > 0))
+      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit}`);
+    signal?.throwIfAborted();
+    const group = new _ErrGroup(options2);
+    group.#start(() => body(group), group.#admission.issue());
+    await group.#allSettled.wait();
+    if (group.#signal.aborted)
+      group.#outcome.reject(group.#signal.reason);
+    else
+      group.#outcome.resolve();
+    await group.#outcome.wait();
+  }
+  /**
+   * Runs `fn(item, signal)` for each item, at most `limit` at once, and
+   * resolves with the results in input order. It reads the next item only
+   * when a place is free. The rules of `run` hold.
+   */
+  static async map(items, options2, fn) {
+    const results = [];
+    await _ErrGroup.run(options2, async (group) => {
+      let index = 0;
+      let reserved = await group.#reserve();
+      try {
+        for await (const item of items) {
+          const at = index++;
+          group.#start(async () => {
+            results[at] = await fn(item, group.#signal);
+          }, reserved.move());
+          reserved = await group.#reserve();
+        }
+      } finally {
+        reserved.dispose();
+      }
+    });
+    return results;
+  }
+  /** Aborts on the first failure, the caller's abort, a throw of the body, or `stop()`. */
+  get signal() {
+    return this.#signal;
+  }
+  /**
+   * Starts `work(signal)` before it returns when a place is free, as Go's
+   * `errgroup.Go` does; when the group is full it waits for a place, then
+   * starts the work. It resolves once the work started. After the abort it
+   * rejects with the group's reason, and the work never starts.
+   */
+  async go(work) {
+    if (this.tryGo(work))
+      return;
+    this.#start(() => work(this.#signal), await this.#reserve());
+  }
+  /** Starts `work(signal)` and gives `true` only when a place is free now and the group has not aborted. */
+  tryGo(work) {
+    using pending = new DisposableStack();
+    pending.use(this.#admission.issue());
+    if (this.#signal.aborted)
+      return false;
+    const place2 = this.#places.tryAcquire();
+    if (!place2)
+      return false;
+    pending.use(place2);
+    this.#start(() => work(this.#signal), pending.move());
+    return true;
+  }
+  /** Ends the group early with no failure: aborts the signal with an `AbortError`. After an abort it changes nothing. */
+  stop() {
+    if (this.#signal.aborted)
+      return;
+    this.#outcome.resolve();
+    this.#own.abort();
+  }
+  /** Holds a place and counts the work in flight; an abort while it waits for the place rejects with the group's reason, and `#start` checks an abort that comes after. */
+  async #reserve() {
+    using pending = new DisposableStack();
+    pending.use(this.#admission.issue());
+    pending.use(await this.#places.acquire({ signal: this.#signal }));
+    return pending.move();
+  }
+  /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
+  #start(work, held2) {
+    if (this.#signal.aborted) {
+      held2[Symbol.dispose]();
+      this.#signal.throwIfAborted();
+    }
+    void (async () => {
+      using _held = held2;
+      try {
+        await work();
+      } catch (error) {
+        this.#fail(error);
+      }
+    })();
+  }
+  /** After the abort, an error is the group's own reason, which is no failure, or a later failure, which is dropped. */
+  #fail(error) {
+    if (this.#signal.aborted)
+      return;
+    this.#outcome.reject(error);
+    this.#own.abort(error);
+  }
+};
+
+// node_modules/@zukhruf/async/dist/poll.js
+async function poll(attempt2, { interval, signal, clock, deadline, ref }) {
+  for (; ; ) {
+    const value3 = await attempt2();
+    if (value3 !== void 0)
+      return value3;
+    if (deadline !== void 0 && clock.performance.now() >= deadline) {
+      return void 0;
+    }
+    await delay(interval, { clock, signal, ref });
+  }
+}
+
+// node_modules/@zukhruf/async/dist/milliseconds.js
+function milliseconds2(name10, ms) {
+  if (!(ms > 0 && Number.isFinite(ms)))
+    throw new RangeError(`${name10} must be a positive number of milliseconds, not ${ms}`);
+  return ms;
+}
+
+// node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/async/dist/timeout.js
+var PARTS = 10;
+function timeout(ms, { clock, ref }) {
+  const controller = new AbortController();
+  const part = Math.min(Math.max(Math.ceil(ms / PARTS), 1), TIMER_MAX);
+  let timer;
+  const count = (left) => {
+    timer = clock.setTimeout(() => {
+      if (left > part) {
+        count(left - part);
+        return;
+      }
+      controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    }, Math.min(left, part));
+    if (ref !== true)
+      unref(timer);
+  };
+  count(ms);
+  return {
+    signal: controller.signal,
+    [Symbol.dispose]: () => clock.clearTimeout(timer)
+  };
+}
+
+// node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent2 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/wait-group.js
+var WaitGroup = class {
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #tokens = new OutstandingDisposables(() => {
+    if (this.#tokens.size === 0) {
+      this.#zero.open();
+      this.#zero = new Latch();
+    }
+  });
+  /** Opens when the count next reaches zero. A new latch then takes its place for the waits after that zero. */
+  #zero = new Latch();
+  /** Counts one more work until the token is disposed: `using _work = group.add()`. */
+  add() {
+    return this.#tokens.issue();
+  }
+  /**
+   * Ends at once when the count is zero, else when the count next reaches
+   * zero, also when an `add` follows in the same step. When the signal
+   * aborts, also before the call, the wait rejects with its reason, and
+   * the count does not change.
+   */
+  async wait({ signal }) {
+    signal?.throwIfAborted();
+    if (this.#tokens.size === 0)
+      return;
+    await untilAborted(this.#zero.wait(), signal);
+  }
+};
+
+// node_modules/@zukhruf/async/dist/check.js
+var Check = class {
+  watchStarted;
+  now;
+  signal;
+  constructor(watchStarted, now2, signal) {
+    this.watchStarted = watchStarted;
+    this.now = now2;
+    this.signal = signal;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/change-watcher.js
+import { setImmediate as nextTurn } from "node:timers/promises";
+function same(a, b) {
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
+  return Object.is(a, b);
+}
+async function untilRead(read, signal) {
+  try {
+    return await untilAborted(read, signal);
+  } catch (error) {
+    if (!signal.aborted)
+      throw error;
+    throw await Promise.race([
+      read.then(() => signal.reason, (own2) => own2),
+      nextTurn(signal.reason)
+    ]);
+  }
+}
+var ChangeWatcher = class {
+  #gauges;
+  #interval;
+  #timeout;
+  #clock;
+  constructor(gauges, options2) {
+    this.#gauges = [...gauges];
+    this.#interval = milliseconds2("The interval", options2.interval);
+    this.#timeout = milliseconds2("The timeout", options2.timeout);
+    this.#clock = options2.clock;
+  }
+  async *watch(signal) {
+    const watchStarted = this.#clock.Date.now();
+    const last = /* @__PURE__ */ new Map();
+    for (let first = true; ; first = false) {
+      if (signal.aborted)
+        return;
+      if (!first)
+        try {
+          await delay(this.#interval, { clock: this.#clock, signal });
+        } catch (error) {
+          if (signal.aborted)
+            return;
+          throw error;
+        }
+      const outcomes = await this.#check(watchStarted, last, signal);
+      if (signal.aborted)
+        return;
+      yield outcomes;
+    }
+  }
+  // One check. Its timer ends with the check, before the consumer gets it.
+  // The timer keeps the process alive, as the wait between checks does, so a
+  // read that never answers fails at the timeout and the watch goes on.
+  async #check(watchStarted, last, signal) {
+    using limit = timeout(this.#timeout, { clock: this.#clock, ref: true });
+    const check = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit.signal]));
+    const reads = await Promise.all(this.#gauges.map(async (gauge) => {
+      try {
+        const value3 = await untilRead(gauge.value(check), check.signal);
+        return { gauge, read: true, value: value3 };
+      } catch (error) {
+        return { gauge, read: false, error };
+      }
+    }));
+    const outcomes = /* @__PURE__ */ new Map();
+    for (const result of reads) {
+      if (!result.read) {
+        outcomes.set(result.gauge, { state: "failed", error: result.error });
+        continue;
+      }
+      if (last.has(result.gauge) && same(last.get(result.gauge), result.value)) {
+        outcomes.set(result.gauge, { state: "unchanged" });
+        continue;
+      }
+      last.set(result.gauge, result.value);
+      outcomes.set(result.gauge, { state: "changed" });
+    }
+    return outcomes;
+  }
+};
+
+// node_modules/@zukhruf/async/dist/once.js
+var Once = class {
+  #outcomes = /* @__PURE__ */ new WeakMap();
+  of(check, read) {
+    let outcome = this.#outcomes.get(check);
+    if (outcome === void 0) {
+      outcome = Future.run(read);
+      this.#outcomes.set(check, outcome);
+    }
+    return outcome.wait();
+  }
+};
+
+// node_modules/@zukhruf/async/dist/gauge.js
+var Gauge = class {
+  #once = new Once();
+  value(check) {
+    return this.#once.of(check, () => this.read(check));
+  }
+};
+
+// node_modules/@zukhruf/vectors/dist/dimension-mismatch-error.js
+var DimensionMismatchError = class extends Error {
+  name = "DimensionMismatchError";
+  expected;
+  actual;
+  constructor(expected, actual) {
+    super(`The vectors have other dimensions: ${expected} and ${actual}`);
+    this.expected = expected;
+    this.actual = actual;
+  }
+};
+
+// node_modules/@zukhruf/vectors/dist/elements.js
+var elements = /* @__PURE__ */ Symbol("@zukhruf/vectors elements");
+var fromElements = /* @__PURE__ */ Symbol("@zukhruf/vectors fromElements");
+
+// node_modules/@zukhruf/vectors/dist/zero-vector-error.js
+var ZeroVectorError = class extends RangeError {
+  name = "ZeroVectorError";
+  constructor() {
+    super("A vector of length 0 has no unit vector");
+  }
+};
+
+// node_modules/@zukhruf/vectors/dist/vector.js
+var Vector = class _Vector {
+  #values;
+  constructor(values) {
+    this.#values = values;
+  }
+  /** Copies the values. A value that is not finite in float32 is a `RangeError`. */
+  static from(values) {
+    return new _Vector(finite(Float32Array.from(values), "float32"));
+  }
+  static [fromElements](values) {
+    return new _Vector(finite(values, "float32"));
+  }
+  get dimensions() {
+    return this.#values.length;
+  }
+  /** A copy of the values. */
+  get values() {
+    return this.#values.slice();
+  }
+  get [elements]() {
+    return this.#values;
+  }
+};
+var UnitVector = class _UnitVector extends Vector {
+  /** Divides each value by the length, in float64. A length of 0 is a `ZeroVectorError`. */
+  static normalize(vector) {
+    const values = vector[elements];
+    let squares = 0;
+    for (const value3 of values)
+      squares += value3 * value3;
+    const length = Math.sqrt(squares);
+    if (length === 0)
+      throw new ZeroVectorError();
+    return new _UnitVector(Float32Array.from(values, (value3) => value3 / length));
+  }
+};
+var HalfVector = class _HalfVector {
+  #values;
+  constructor(values) {
+    this.#values = values;
+  }
+  /** Copies the values. A value that is not finite in float16 is a `RangeError`. */
+  static from(values) {
+    return new _HalfVector(finite(Float16Array.from(values), "float16"));
+  }
+  get dimensions() {
+    return this.#values.length;
+  }
+  /** A copy of the values. */
+  get values() {
+    return this.#values.slice();
+  }
+  get [elements]() {
+    return this.#values;
+  }
+};
+var Int8Vector = class _Int8Vector {
+  #values;
+  constructor(values) {
+    this.#values = values;
+  }
+  /** Copies the values. A value that is not an integer from -128 to 127 is a `RangeError`. */
+  static from(values) {
+    const source2 = Array.from(values);
+    const index = source2.findIndex((value3) => !Number.isInteger(value3) || value3 < -128 || value3 > 127);
+    if (index !== -1) {
+      throw new RangeError(`Element ${index} of the vector is not an integer from -128 to 127`);
+    }
+    return new _Int8Vector(Int8Array.from(source2));
+  }
+  static [fromElements](values) {
+    return new _Int8Vector(values);
+  }
+  get dimensions() {
+    return this.#values.length;
+  }
+  /** A copy of the values. */
+  get values() {
+    return this.#values.slice();
+  }
+  get [elements]() {
+    return this.#values;
+  }
+};
+var BitVector = class _BitVector {
+  #bytes;
+  constructor(bytes) {
+    this.#bytes = bytes;
+  }
+  /** Packs the bits. A number of bits that is not a multiple of 8 is a `RangeError`. */
+  static from(bits) {
+    if (bits.length % 8 !== 0) {
+      throw new RangeError(`A bit vector has a multiple of 8 bits, not ${bits.length}`);
+    }
+    return new _BitVector(Uint8Array.from({ length: bits.length / 8 }, (_, byte) => {
+      let packed = 0;
+      for (let bit = 0; bit < 8; bit++) {
+        if (bits[byte * 8 + bit])
+          packed |= 1 << bit;
+      }
+      return packed;
+    }));
+  }
+  static [fromElements](bytes) {
+    return new _BitVector(bytes);
+  }
+  get dimensions() {
+    return this.#bytes.length * 8;
+  }
+  /** A copy of the bits, the first bit first. */
+  get bits() {
+    return Array.from(this.#bytes).flatMap((byte) => Array.from({ length: 8 }, (_, bit) => (byte & 1 << bit) !== 0));
+  }
+  get [elements]() {
+    return this.#bytes;
+  }
+};
+function finite(values, type) {
+  const index = values.findIndex((value3) => !Number.isFinite(value3));
+  if (index !== -1) {
+    throw new RangeError(`Element ${index} of the vector is not a finite ${type} number`);
+  }
+  return values;
+}
+
+// node_modules/@eltjs/elt/dist/core/computed-position.js
+import { isDeepStrictEqual } from "node:util";
+
 // node_modules/@zukhruf/fencing/dist/fencing-token.js
 var FencingToken = class _FencingToken {
   value;
@@ -29099,7 +30140,7 @@ var SqliteCheckpointDriver = class {
   }
   /**
    * The BEGIN IMMEDIATE of the database takes the write lock before the fence
-   * reads the epoch. In a transaction of a bound database, work joins it.
+   * reads the epoch.
    */
   transaction(database, work) {
     database.transaction(work);
@@ -29132,8 +30173,8 @@ var SqliteCheckpointDriver = class {
     });
     return page(select("").all(...where2));
   }
-  fence(database, key) {
-    return database.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
+  fence(transaction2, key) {
+    return transaction2.connection.prepare(`SELECT epoch FROM zukhruf_checkpoints WHERE consumer_group = ? AND stream = ? AND partition = ?`).get(key.consumerGroup, key.stream, key.partition);
   }
   /**
    * The write returns undefined: the awaited part of an async write would run
@@ -29146,8 +30187,8 @@ var SqliteCheckpointDriver = class {
       throw new TypeError("The write of a SQLite commit runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
   /** One statement for each row: node:sqlite runs each in the process (ADR 0015, point 4). */
-  save(database, key, checkpoint, changes) {
-    const { connection } = database;
+  save(transaction2, key, checkpoint, changes) {
+    const { connection } = transaction2;
     const where2 = [key.consumerGroup, key.stream, key.partition];
     const clear = connection.prepare(`DELETE FROM zukhruf_checkpoint_states WHERE consumer_group = ? AND stream = ? AND partition = ? AND state = ?`);
     for (const state of changes.cleared)
@@ -30016,1209 +31057,6 @@ function decode(key, format, stored2) {
   }
 }
 
-// node_modules/@eltjs/elt/dist/state/sync-history.js
-import { inspect } from "node:util";
-var checkRecordMs = 6e4;
-var SyncHistory = class {
-  // When each connection's checks were last recorded.
-  #checkedAt = /* @__PURE__ */ new Map();
-  // Refuses, without I/O, a connection this history cannot record.
-  validate(_connection) {
-  }
-  // At that moment a watch's source checked its streams and found them
-  // unchanged since their last copy loaded, so readers see them current as of
-  // then though no pass read them, as a Debezium heartbeat moves a connector's
-  // position with no change to carry. A connection's first check is recorded
-  // at once, and the next at most once a minute; current gives the streams
-  // to record only then, since asking a source can cost a process call.
-  async checked(connection, at, current) {
-    const last = this.#checkedAt.get(connection.name);
-    if (last !== void 0 && at.getTime() - last < checkRecordMs)
-      return;
-    this.#checkedAt.set(connection.name, at.getTime());
-    await this.recordChecks(connection, await current(at));
-  }
-};
-function recordedFailure({ partition, error, failureType: failureType2 }) {
-  return {
-    partition,
-    error: errorMessage(error),
-    failure_type: failureType2,
-    stacktrace: inspect(error)
-  };
-}
-function errorMessage(error) {
-  return Error.isError(error) ? error.message : String(error);
-}
-function copyStatus({ count, deleted, failures, cancelled }) {
-  if (cancelled)
-    return "cancelled";
-  if (failures.length === 0)
-    return "succeeded";
-  return count + deleted > 0 ? "partial" : "failed";
-}
-function passStatus(outcomes) {
-  if (outcomes.some(({ cancelled }) => cancelled))
-    return "cancelled";
-  if (outcomes.every(({ failures }) => failures.length === 0))
-    return "succeeded";
-  return outcomes.some((outcome) => copyStatus(outcome) !== "failed") ? "partial" : "failed";
-}
-function passFailureType(outcomes) {
-  const status3 = passStatus(outcomes);
-  if (status3 === "succeeded" || status3 === "cancelled")
-    return null;
-  const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
-  if (types.has("config"))
-    return "config";
-  return types.has("system") ? "system" : "transient";
-}
-function passError(outcomes) {
-  return outcomes.some(({ failures }) => failures.length > 0) ? describeFailures(outcomes) : null;
-}
-
-// node_modules/@eltjs/elt/dist/core/copy-configuration.js
-var CopyConfiguration = class {
-  stream;
-  fileReads;
-  syncMode;
-  destinationSyncMode;
-  cursorField;
-  primaryKey;
-  // Set only for deduplicating loads; cursor_newer unless the copy selects replace.
-  dedupPolicy;
-  constructor(from, { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy }, fileReads = []) {
-    if (!(from instanceof Stream))
-      throw new TypeError("Copy requires a stream description");
-    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
-      throw new TypeError("Copy requires FileRead declarations");
-    if (new Set(fileReads.map((read) => read.name.toLowerCase())).size !== fileReads.length)
-      throw new TypeError("Duplicate file field names");
-    if (typeof syncMode !== "string" || typeof destinationSyncMode !== "string")
-      throw new TypeError("Both syncMode and destinationSyncMode are required");
-    if (primaryKey !== void 0 && !Array.isArray(primaryKey))
-      throw new TypeError("primaryKey must be an array of field names");
-    if (primaryKey !== void 0 && from.primaryKey.length > 0)
-      throw new TypeError(`Stream ${from.name} defines its own primary key; omit primaryKey`);
-    const deduplicating = destinationSyncMode === "append_dedup" || destinationSyncMode === "overwrite_dedup";
-    this.stream = from;
-    this.fileReads = Object.freeze([...fileReads]);
-    this.syncMode = syncMode;
-    this.destinationSyncMode = destinationSyncMode;
-    const key = deduplicating && from.primaryKey.length > 0 ? from.primaryKey : primaryKey;
-    this.primaryKey = key === void 0 ? void 0 : Object.freeze([...key]);
-    this.dedupPolicy = deduplicating ? dedupPolicy ?? (from.sourceDefinedCursor ? "replace" : "cursor_newer") : dedupPolicy;
-    this.cursorField = cursorField ?? (syncMode === "incremental" || this.dedupPolicy === "cursor_newer" ? from.defaultCursorField?.[0] : void 0);
-    Object.freeze(this);
-  }
-  validate(stream) {
-    if (!this.stream.supportedSyncModes.includes(this.syncMode) || !stream.supportedSyncModes.includes(this.syncMode))
-      throw new TypeError(`Stream ${stream.name} does not support ${this.syncMode}`);
-    this.validateSelection();
-    for (const read of this.fileReads)
-      read.validate(stream);
-  }
-  validateSelection() {
-    for (const read of this.fileReads)
-      read.validate(this.stream);
-    const { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = this;
-    if (syncMode !== "full_refresh" && syncMode !== "incremental")
-      throw new TypeError(`Unsupported syncMode: ${syncMode}`);
-    if (syncMode === "incremental" && (destinationSyncMode === "overwrite" || destinationSyncMode === "overwrite_dedup"))
-      throw new TypeError("Incremental extraction cannot use overwrite loading");
-    if (syncMode === "full_refresh" && destinationSyncMode === "append_dedup")
-      throw new TypeError("Full refresh deduplication requires overwrite_dedup");
-    const { sourceDefinedCursor, emitsDeletes } = this.stream;
-    if (sourceDefinedCursor && cursorField !== void 0)
-      throw new TypeError(`Stream ${this.stream.name} defines its own cursor; omit cursorField`);
-    if (cursorField !== void 0 && !Object.hasOwn(this.stream.jsonSchema.properties ?? {}, cursorField))
-      throw new TypeError(`Stream ${this.stream.name} does not describe cursor field ${cursorField}`);
-    if (syncMode === "incremental" && !sourceDefinedCursor && (typeof cursorField !== "string" || !cursorField))
-      throw new TypeError("Incremental extraction requires cursorField");
-    if (emitsDeletes && syncMode === "incremental" && destinationSyncMode !== "append_dedup")
-      throw new TypeError(`Stream ${this.stream.name} emits deletions; incremental copies require append_dedup`);
-    if (dedupPolicy !== void 0 && dedupPolicy !== "cursor_newer" && dedupPolicy !== "replace")
-      throw new TypeError(`Unsupported dedupPolicy: ${dedupPolicy}`);
-    if (destinationSyncMode === "append_dedup" || destinationSyncMode === "overwrite_dedup") {
-      if (primaryKey === void 0)
-        throw new TypeError(`Stream ${this.stream.name} declares no primary key; select primaryKey`);
-      if (dedupPolicy === "cursor_newer" && cursorField === void 0)
-        throw new TypeError(sourceDefinedCursor ? `Stream ${this.stream.name} has no cursor field to compare; deduplicate with dedupPolicy 'replace'` : "cursor_newer deduplication requires cursorField");
-      new Deduplication(this.stream, primaryKey, cursorField);
-      if (dedupPolicy === "cursor_newer" && cursorField !== void 0 && primaryKey.includes(cursorField))
-        throw new TypeError(`Cursor field ${cursorField} is part of the primary key, so cursor_newer can never update a conflicting row; select dedupPolicy 'replace' to let the newest extraction win`);
-    } else {
-      if (primaryKey !== void 0)
-        throw new TypeError("Select primaryKey only for deduplication loading");
-      if (dedupPolicy !== void 0)
-        throw new TypeError("Select dedupPolicy only for deduplication loading");
-    }
-    if (syncMode === "full_refresh" && destinationSyncMode !== "overwrite_dedup" && cursorField !== void 0)
-      throw new TypeError("Full refresh append/overwrite does not use cursorField");
-  }
-  deduplication() {
-    if (this.primaryKey === void 0)
-      throw new TypeError("Deduplication requires a primaryKey");
-    return new Deduplication(this.stream, this.primaryKey, this.cursorField);
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/file-content.js
-import { open as open3 } from "node:fs/promises";
-var FileContent = class {
-  path;
-  constructor(path) {
-    this.path = path;
-    Object.freeze(this);
-  }
-  async *chunks(size) {
-    if (!Number.isSafeInteger(size) || size <= 0)
-      throw new TypeError("Chunk size must be a positive integer");
-    await using file = await open3(this.path);
-    let remaining = (await file.stat()).size;
-    while (remaining > 0) {
-      const chunk = new Uint8Array(Math.min(size, remaining));
-      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
-      if (bytesRead === 0)
-        throw new Error(`File ${this.path} shrank while it was read`);
-      remaining -= bytesRead;
-      yield chunk.subarray(0, bytesRead);
-    }
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/escalated-failure.js
-var EscalatedFailure = class extends Error {
-  name = "EscalatedFailure";
-  constructor(cause) {
-    super(errorMessage(cause), { cause });
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/raised-failure.js
-var RaisedFailure = class extends Error {
-  name = "RaisedFailure";
-  error;
-  failureType;
-  constructor(error, failureType2) {
-    super(errorMessage(error), { cause: error });
-    this.error = error;
-    this.failureType = failureType2;
-  }
-};
-async function raised(side, call) {
-  try {
-    return await call();
-  } catch (error) {
-    throw raisedFrom(side, error);
-  }
-}
-function raisedFrom(side, error) {
-  return error instanceof RaisedFailure || error instanceof EscalatedFailure ? error : new RaisedFailure(error, side.failureType(error));
-}
-
-// node_modules/@eltjs/elt/dist/core/file-transfer.js
-var FileTransfer = class {
-  #source;
-  reads;
-  location;
-  writer;
-  constructor(source2, reads, location, writer) {
-    this.#source = source2;
-    this.reads = reads;
-    this.location = location;
-    this.writer = writer;
-  }
-  scope(read) {
-    return JSON.stringify({
-      location: this.location,
-      writer: this.writer,
-      field: read.name
-    });
-  }
-  async record(record5) {
-    let data = record5;
-    for (const read of this.reads) {
-      const storage = read.file.storage;
-      if (storage === void 0)
-        continue;
-      const content2 = Reflect.get(Object(data), read.name);
-      if (content2 === null)
-        continue;
-      if (!(content2 instanceof FileContent))
-        throw new TypeError("Stored files require source file content");
-      const source2 = this.#source;
-      const reference = await raised(storage, () => storage.save(this.scope(read), {
-        path: content2.path,
-        chunks: async function* (size) {
-          try {
-            yield* content2.chunks(size);
-          } catch (error) {
-            throw raisedFrom(source2, error);
-          }
-        }
-      }));
-      if (typeof reference !== "string" || !reference || reference.includes("\0") || !reference.isWellFormed())
-        throw new TypeError("File storage must return a nonempty text reference");
-      data = { ...Object(data), [read.name]: reference };
-    }
-    return data;
-  }
-  async flush() {
-    for (const read of this.reads) {
-      const storage = read.file.storage;
-      if (storage === void 0)
-        continue;
-      await raised(storage, () => storage.flush(this.scope(read)));
-    }
-  }
-  async reconcile(values) {
-    for (const read of this.reads) {
-      const storage = read.file.storage;
-      if (storage === void 0)
-        continue;
-      const references = /* @__PURE__ */ new Set();
-      for await (const value3 of values(read.name)) {
-        if (value3 === null)
-          continue;
-        if (typeof value3 !== "string")
-          throw new TypeError("Stored file references must be text or null");
-        references.add(value3);
-      }
-      await raised(storage, () => storage.retain(this.scope(read), references));
-    }
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/target.js
-var Target = class {
-  fileReads;
-  constructor(fileReads = []) {
-    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
-      throw new TypeError("Targets require FileRead declarations");
-    const names3 = fileReads.map((read) => read.name.toLowerCase());
-    if (new Set(names3).size !== names3.length)
-      throw new TypeError("Duplicate file field names");
-    this.fileReads = Object.freeze([...fileReads]);
-  }
-};
-function targetFileReads(columns2) {
-  const fields = columns2.map((column2) => column2.field);
-  if (new Set(fields).size !== fields.length)
-    throw new TypeError("Two columns hold one field");
-  if (columns2.filter((column2) => column2.isPrimaryKey).length > 1)
-    throw new TypeError("Only one primary-key column is supported");
-  const fileReads = [];
-  for (const { fileRead } of columns2) {
-    if (fileRead === void 0)
-      continue;
-    if (fileRead.parser === void 0 && fileRead.file.storage === void 0)
-      throw new TypeError(`File field ${fileRead.name} requires a parser or a file storage: .from(file).parse(parser) or .from(file.store(storage))`);
-    fileReads.push(fileRead);
-  }
-  return fileReads;
-}
-
-// node_modules/@eltjs/elt/dist/core/copy.js
-function describeFailures(outcomes) {
-  const failed = /* @__PURE__ */ new Map();
-  for (const { copy, failures } of outcomes)
-    for (const { partition, error } of failures)
-      failed.getOrInsertComputed(errorMessage(error), () => []).push(`${copy.id ?? copy.from.name}${partition === null ? "" : ` ${JSON.stringify(partition)}`}`);
-  return `The following copies did not load completely: ${Array.from(failed, ([message, copies]) => `${copies.join(", ")}: ${message}`).join("; ")}`;
-}
-var Copy = class {
-  configuration;
-  to;
-  id;
-  constructor(from, to, modes = {
-    syncMode: "full_refresh",
-    destinationSyncMode: "overwrite"
-  }) {
-    if (!(to instanceof Target))
-      throw new TypeError("Copy requires a destination target");
-    this.configuration = new CopyConfiguration(from, modes, to.fileReads);
-    this.to = to;
-    if (modes.id !== void 0 && (!modes.id || modes.id.includes("\0")))
-      throw new TypeError("Copy id must be nonempty text");
-    this.id = modes.id;
-    Object.freeze(this);
-  }
-  get from() {
-    return this.configuration.stream;
-  }
-  // The target's writer: the declared id names the replication; without one,
-  // the source and stream do.
-  writer(source2) {
-    return JSON.stringify(this.id !== void 0 ? { copy: this.id } : { source: source2.identity, stream: this.from.name });
-  }
-  validate(source2, destination) {
-    source2.validate(this.configuration);
-    destination.validate(this.configuration, this.to);
-    if (this.configuration.syncMode === "incremental" && this.id === void 0)
-      throw new TypeError("Incremental copies require a stable id");
-  }
-  // The id that names an incremental copy's checkpoint in what a run says
-  // of it; validate requires one.
-  checkpointId() {
-    if (this.id === void 0)
-      throw new TypeError("Incremental copies require a stable id");
-    return this.id;
-  }
-  // The stream of the copy's checkpoints in its connection's consumer group:
-  // the copy, its source, its target's location and its selection, so a copy
-  // whose input changes identity has a new checkpoint, as Kafka Connect keys
-  // an offset by its source partition (checkpoint ADR 0003). The old one stays
-  // until a reset.
-  checkpointStream(source2, destination) {
-    return JSON.stringify({
-      copy: this.id,
-      source: source2.identity,
-      target: destination.location(this.to),
-      selection: selection(this.configuration)
-    });
-  }
-  // Forgets the copy's progress but keeps its rows, as Airbyte's refresh that
-  // keeps records: the next run reads from no checkpoint. It also accepts a
-  // stream whose declarations changed, keeping its rows under them. The reset
-  // fences a live run of the copy (checkpoint ADR 0009). A full refresh keeps
-  // no checkpoint.
-  async reset({ name: name10, source: source2, destination }, clock) {
-    this.validate(source2, destination);
-    if (this.configuration.syncMode !== "incremental")
-      return;
-    await resetCheckpoints(destination, name10, this.checkpointStream(source2, destination), clock);
-  }
-  // Airbyte's Clear: forgets the copy's checkpoint, then empties the target,
-  // so the next run reloads from scratch. The reset comes first: it fences a
-  // live run, whose commits then land nothing, and a crash between the two
-  // leaves rows with no checkpoint, which the next run reads again.
-  async clear(connection, clock) {
-    const { name: name10, source: source2, destination } = connection;
-    const writer = this.writer(source2);
-    const files = new FileTransfer(source2, this.configuration.fileReads, destination.location(this.to), writer);
-    try {
-      await this.reset(connection, clock);
-      await destination.clear(this.configuration, this.to, { writer, clock, connection: name10 }, (values) => files.reconcile(values));
-    } catch (error) {
-      throw error instanceof RaisedFailure ? error.error : error;
-    }
-  }
-};
-async function resetCheckpoints(destination, group, stream, clock) {
-  await using checkpoints = await destination.checkpoints({ clock });
-  await new ConsumerGroup(group, checkpoints.store).reset({ stream });
-}
-function selection(configuration) {
-  const { stream, fileReads, syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = configuration;
-  return {
-    fileReads,
-    syncMode,
-    destinationSyncMode,
-    cursorField,
-    dedupPolicy,
-    primaryKey: stream.primaryKey.length > 0 ? void 0 : primaryKey
-  };
-}
-
-// node_modules/@eltjs/elt/dist/core/connection.js
-var Connection = class {
-  name;
-  source;
-  destination;
-  steps;
-  constructor({ name: name10, source: source2, destination, steps }) {
-    if (!name10.trim() || name10.includes("\0"))
-      throw new TypeError("A connection requires a name");
-    if (!steps.every((step) => step instanceof Copy))
-      throw new TypeError("Connection steps must be Copy declarations");
-    this.name = name10;
-    this.source = source2;
-    this.destination = destination;
-    this.steps = Object.freeze([...steps]);
-    Object.freeze(this);
-  }
-  validate() {
-    const streams = this.steps.map((copy) => copy.from.name);
-    if (new Set(streams).size !== streams.length)
-      throw new TypeError(`Connection ${this.name} copies each stream once`);
-    for (const copy of this.steps)
-      copy.validate(this.source, this.destination);
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/computed-refresh.js
-import { hash as hash2 } from "node:crypto";
-
-// node_modules/@zukhruf/async/dist/backoff.js
-var Backoff = class {
-  #initial;
-  #multiplier;
-  #max;
-  #jitter;
-  #random;
-  constructor(options2) {
-    const { initial, multiplier, max: max3, jitter } = options2;
-    if (!(initial > 0))
-      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
-    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
-      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
-    if (!(max3 >= initial && Number.isFinite(max3)))
-      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
-    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
-      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
-    this.#initial = initial;
-    this.#multiplier = multiplier;
-    this.#max = max3;
-    this.#jitter = jitter;
-    this.#random = options2.random ?? Math.random;
-  }
-  /**
-   * The wait in milliseconds before the next retry. `retries` is the number
-   * of retries before this wait: 0 before the first retry.
-   */
-  duration(retries) {
-    if (!(Number.isInteger(retries) && retries >= 0))
-      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
-    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
-    switch (this.#jitter.kind) {
-      case "none":
-        return d;
-      case "ratio":
-        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
-      case "full":
-        return this.#random() * d;
-      case "equal":
-        return d / 2 + this.#random() * d / 2;
-    }
-  }
-};
-
-// node_modules/@zukhruf/async/dist/latch.js
-var Latch = class {
-  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
-  #opened = Promise.withResolvers();
-  /**
-   * A later open changes nothing. A type that names a promise is refused: a
-   * wait would adopt the promise, and could then reject.
-   */
-  open(value3) {
-    this.#opened.resolve({ value: value3 });
-  }
-  wait() {
-    return this.#opened.promise.then(({ value: value3 }) => value3);
-  }
-};
-
-// node_modules/@zukhruf/async/dist/future.js
-var Future = class _Future {
-  #outcome = new Latch();
-  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
-  static run(work) {
-    const future = new _Future();
-    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
-    return future;
-  }
-  /**
-   * A settled future ignores it. A type that names a promise is refused: the
-   * future would adopt the promise, and its value could then be a failure.
-   */
-  resolve(value3) {
-    this.#outcome.open({ status: "fulfilled", value: value3 });
-  }
-  /** A settled future ignores it. */
-  reject(reason) {
-    this.#outcome.open({ status: "rejected", reason });
-  }
-  async wait() {
-    const outcome = await this.#outcome.wait();
-    if (outcome.status === "rejected")
-      throw outcome.reason;
-    return outcome.value;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/until-aborted.js
-import { addAbortListener } from "node:events";
-function untilAborted(promise, signal) {
-  if (!signal)
-    return promise;
-  return new Promise((resolve6, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise.then((value3) => {
-      listening[Symbol.dispose]();
-      resolve6(value3);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
-  });
-}
-
-// node_modules/@zukhruf/async/dist/cond.js
-var Cond = class {
-  /** Opens at the next broadcast. A new latch then takes its place for the waits after that broadcast. */
-  #broadcast = new Latch();
-  /**
-   * Ends at the first broadcast after the call, also a broadcast in the
-   * same step. When the signal aborts, also before the call, the wait
-   * rejects with its reason.
-   */
-  async wait({ signal }) {
-    signal?.throwIfAborted();
-    await untilAborted(this.#broadcast.wait(), signal);
-  }
-  /** Ends each wait that started before this call. With no wait, it changes nothing. */
-  broadcast() {
-    this.#broadcast.open();
-    this.#broadcast = new Latch();
-  }
-};
-
-// node_modules/@zukhruf/async/dist/delay.js
-import { addAbortListener as addAbortListener2 } from "node:events";
-var TIMER_MAX = 2 ** 31 - 1;
-async function delay(ms, options2) {
-  const end = options2.clock.performance.now() + ms;
-  let left = ms;
-  while (left > TIMER_MAX) {
-    await wait(TIMER_MAX, options2);
-    left = end - options2.clock.performance.now();
-  }
-  await wait(left, options2);
-}
-function wait(ms, { clock, signal, ref }) {
-  const { promise, resolve: resolve6 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve6, ms);
-  if (ref === false)
-    unref(timer);
-  if (!signal)
-    return promise;
-  const listening = addAbortListener2(signal, () => clock.clearTimeout(timer));
-  return untilAborted(promise, signal).finally(() => listening[Symbol.dispose]());
-}
-function unref(timer) {
-  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
-  }
-}
-
-// node_modules/@zukhruf/async/dist/outstanding-disposables.js
-var OutstandingDisposables = class {
-  #issued = /* @__PURE__ */ new Set();
-  #onDispose;
-  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
-  constructor(onDispose) {
-    this.#onDispose = onDispose;
-  }
-  /** How many issued disposables are not disposed yet. */
-  get size() {
-    return this.#issued.size;
-  }
-  /** Gives a new disposable, counted in `size` until its first dispose. */
-  issue() {
-    const disposable = {
-      [Symbol.dispose]: () => {
-        if (this.#issued.delete(disposable))
-          this.#onDispose();
-      }
-    };
-    this.#issued.add(disposable);
-    return disposable;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/wait-line.js
-var WaitLine = class {
-  /** The turns of the waiters, first in line first. */
-  #turns = [];
-  /** How many callers wait. */
-  get length() {
-    return this.#turns.length;
-  }
-  /**
-   * Waits at the end of the line and returns the value of the turn. When the
-   * signal aborts, also before the call, the caller leaves the line and the
-   * wait rejects with `signal.reason`. When the turn came in the same step as
-   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
-   * give it to the next waiter.
-   */
-  async wait(signal, passOn) {
-    const turn = Promise.withResolvers();
-    let given;
-    const waiter = (value3) => {
-      given = { value: value3 };
-      turn.resolve(value3);
-    };
-    this.#turns.push(waiter);
-    try {
-      return await untilAborted(turn.promise, signal);
-    } catch (error) {
-      if (given)
-        passOn(given.value);
-      else
-        this.#turns.splice(this.#turns.indexOf(waiter), 1);
-      throw error;
-    }
-  }
-  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
-  next(value3) {
-    const first = this.#turns.shift();
-    if (!first)
-      return false;
-    first(value3);
-    return true;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/semaphore-slim.js
-var SemaphoreSlim = class {
-  #free;
-  /** The callers that wait for a permit. A dispose gives it to the first one. */
-  #line = new WaitLine();
-  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
-  #held = new OutstandingDisposables(() => this.#release());
-  constructor(permits) {
-    if (!(Number.isInteger(permits) && permits > 0))
-      throw new RangeError(`permits must be a positive integer, not ${permits}`);
-    this.#free = permits;
-  }
-  /**
-   * Gives a permit when one is free, or waits in the line for one. Dispose
-   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
-   * When the signal aborts, also before the call, the caller takes no permit.
-   */
-  async acquire({ signal }) {
-    signal?.throwIfAborted();
-    const free = this.tryAcquire();
-    if (free)
-      return free;
-    await this.#line.wait(signal, () => this.#release());
-    return this.#held.issue();
-  }
-  /** Gives a permit only when one is free, which is never while callers wait in the line. */
-  tryAcquire() {
-    if (this.#free === 0)
-      return void 0;
-    this.#free--;
-    return this.#held.issue();
-  }
-  #release() {
-    if (!this.#line.next())
-      this.#free++;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/err-group.js
-var settled = {
-  issue() {
-    throw new Error("The run of this error group has settled, so it starts no more work");
-  }
-};
-var noPlace = { [Symbol.dispose]() {
-} };
-var unlimited = {
-  acquire: async () => noPlace,
-  tryAcquire: () => noPlace
-};
-var ErrGroup = class _ErrGroup {
-  #own = new AbortController();
-  #signal;
-  #places;
-  /** The first of a failure or a stop. The run reads it once every work has settled. */
-  #outcome = new Future();
-  /** The body, each work, and each `go` that waits for a place. */
-  #inFlight = new OutstandingDisposables(() => {
-    if (this.#inFlight.size > 0)
-      return;
-    this.#admission = settled;
-    this.#allSettled.open();
-  });
-  #allSettled = new Latch();
-  /** Counts a new work in flight, until the run has settled. */
-  #admission = this.#inFlight;
-  constructor({ limit, signal }) {
-    this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
-    this.#places = limit === Infinity ? unlimited : new SemaphoreSlim(limit);
-  }
-  /**
-   * Runs `body(group)`, which starts works with `go`. Settles when the body
-   * and every work have settled: it resolves when nothing aborted the group
-   * or a stop came first, and else rejects with the first failure or the
-   * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
-   */
-  static async run(options2, body) {
-    const { limit, signal } = options2;
-    if (!(limit === Infinity || Number.isInteger(limit) && limit > 0))
-      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit}`);
-    signal?.throwIfAborted();
-    const group = new _ErrGroup(options2);
-    group.#start(() => body(group), group.#admission.issue());
-    await group.#allSettled.wait();
-    if (group.#signal.aborted)
-      group.#outcome.reject(group.#signal.reason);
-    else
-      group.#outcome.resolve();
-    await group.#outcome.wait();
-  }
-  /**
-   * Runs `fn(item, signal)` for each item, at most `limit` at once, and
-   * resolves with the results in input order. It reads the next item only
-   * when a place is free. The rules of `run` hold.
-   */
-  static async map(items, options2, fn) {
-    const results = [];
-    await _ErrGroup.run(options2, async (group) => {
-      let index = 0;
-      let reserved = await group.#reserve();
-      try {
-        for await (const item of items) {
-          const at = index++;
-          group.#start(async () => {
-            results[at] = await fn(item, group.#signal);
-          }, reserved.move());
-          reserved = await group.#reserve();
-        }
-      } finally {
-        reserved.dispose();
-      }
-    });
-    return results;
-  }
-  /** Aborts on the first failure, the caller's abort, a throw of the body, or `stop()`. */
-  get signal() {
-    return this.#signal;
-  }
-  /**
-   * Starts `work(signal)` before it returns when a place is free, as Go's
-   * `errgroup.Go` does; when the group is full it waits for a place, then
-   * starts the work. It resolves once the work started. After the abort it
-   * rejects with the group's reason, and the work never starts.
-   */
-  async go(work) {
-    if (this.tryGo(work))
-      return;
-    this.#start(() => work(this.#signal), await this.#reserve());
-  }
-  /** Starts `work(signal)` and gives `true` only when a place is free now and the group has not aborted. */
-  tryGo(work) {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    if (this.#signal.aborted)
-      return false;
-    const place2 = this.#places.tryAcquire();
-    if (!place2)
-      return false;
-    pending.use(place2);
-    this.#start(() => work(this.#signal), pending.move());
-    return true;
-  }
-  /** Ends the group early with no failure: aborts the signal with an `AbortError`. After an abort it changes nothing. */
-  stop() {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.resolve();
-    this.#own.abort();
-  }
-  /** Holds a place and counts the work in flight; an abort while it waits for the place rejects with the group's reason, and `#start` checks an abort that comes after. */
-  async #reserve() {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    pending.use(await this.#places.acquire({ signal: this.#signal }));
-    return pending.move();
-  }
-  /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
-  #start(work, held2) {
-    if (this.#signal.aborted) {
-      held2[Symbol.dispose]();
-      this.#signal.throwIfAborted();
-    }
-    void (async () => {
-      using _held = held2;
-      try {
-        await work();
-      } catch (error) {
-        this.#fail(error);
-      }
-    })();
-  }
-  /** After the abort, an error is the group's own reason, which is no failure, or a later failure, which is dropped. */
-  #fail(error) {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.reject(error);
-    this.#own.abort(error);
-  }
-};
-
-// node_modules/@zukhruf/async/dist/poll.js
-async function poll(attempt2, { interval, signal, clock, deadline, ref }) {
-  for (; ; ) {
-    const value3 = await attempt2();
-    if (value3 !== void 0)
-      return value3;
-    if (deadline !== void 0 && clock.performance.now() >= deadline) {
-      return void 0;
-    }
-    await delay(interval, { clock, signal, ref });
-  }
-}
-
-// node_modules/@zukhruf/async/dist/milliseconds.js
-function milliseconds2(name10, ms) {
-  if (!(ms > 0 && Number.isFinite(ms)))
-    throw new RangeError(`${name10} must be a positive number of milliseconds, not ${ms}`);
-  return ms;
-}
-
-// node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
-var spent = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
-// node_modules/@zukhruf/async/dist/timeout.js
-var PARTS = 10;
-function timeout(ms, { clock, ref }) {
-  const controller = new AbortController();
-  const part = Math.min(Math.max(Math.ceil(ms / PARTS), 1), TIMER_MAX);
-  let timer;
-  const count = (left) => {
-    timer = clock.setTimeout(() => {
-      if (left > part) {
-        count(left - part);
-        return;
-      }
-      controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
-    }, Math.min(left, part));
-    if (ref !== true)
-      unref(timer);
-  };
-  count(ms);
-  return {
-    signal: controller.signal,
-    [Symbol.dispose]: () => clock.clearTimeout(timer)
-  };
-}
-
-// node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
-var spent2 = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
-// node_modules/@zukhruf/async/dist/ref-count.js
-var RefCount = class {
-  #handle;
-  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
-  #holds = new OutstandingDisposables(() => {
-    if (this.#holds.size === 0)
-      this.#handle.unref();
-  });
-  constructor(handle) {
-    this.#handle = handle;
-  }
-  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
-  hold() {
-    const token = this.#holds.issue();
-    if (this.#holds.size === 1)
-      this.#handle.ref();
-    return token;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/wait-group.js
-var WaitGroup = class {
-  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
-  #tokens = new OutstandingDisposables(() => {
-    if (this.#tokens.size === 0) {
-      this.#zero.open();
-      this.#zero = new Latch();
-    }
-  });
-  /** Opens when the count next reaches zero. A new latch then takes its place for the waits after that zero. */
-  #zero = new Latch();
-  /** Counts one more work until the token is disposed: `using _work = group.add()`. */
-  add() {
-    return this.#tokens.issue();
-  }
-  /**
-   * Ends at once when the count is zero, else when the count next reaches
-   * zero, also when an `add` follows in the same step. When the signal
-   * aborts, also before the call, the wait rejects with its reason, and
-   * the count does not change.
-   */
-  async wait({ signal }) {
-    signal?.throwIfAborted();
-    if (this.#tokens.size === 0)
-      return;
-    await untilAborted(this.#zero.wait(), signal);
-  }
-};
-
-// node_modules/@zukhruf/async/dist/check.js
-var Check = class {
-  watchStarted;
-  now;
-  signal;
-  constructor(watchStarted, now2, signal) {
-    this.watchStarted = watchStarted;
-    this.now = now2;
-    this.signal = signal;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/change-watcher.js
-import { setImmediate as nextTurn } from "node:timers/promises";
-function same(a, b) {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
-  return Object.is(a, b);
-}
-async function untilRead(read, signal) {
-  try {
-    return await untilAborted(read, signal);
-  } catch (error) {
-    if (!signal.aborted)
-      throw error;
-    throw await Promise.race([
-      read.then(() => signal.reason, (own2) => own2),
-      nextTurn(signal.reason)
-    ]);
-  }
-}
-var ChangeWatcher = class {
-  #gauges;
-  #interval;
-  #timeout;
-  #clock;
-  constructor(gauges, options2) {
-    this.#gauges = [...gauges];
-    this.#interval = milliseconds2("The interval", options2.interval);
-    this.#timeout = milliseconds2("The timeout", options2.timeout);
-    this.#clock = options2.clock;
-  }
-  async *watch(signal) {
-    const watchStarted = this.#clock.Date.now();
-    const last = /* @__PURE__ */ new Map();
-    for (let first = true; ; first = false) {
-      if (signal.aborted)
-        return;
-      if (!first)
-        try {
-          await delay(this.#interval, { clock: this.#clock, signal });
-        } catch (error) {
-          if (signal.aborted)
-            return;
-          throw error;
-        }
-      const outcomes = await this.#check(watchStarted, last, signal);
-      if (signal.aborted)
-        return;
-      yield outcomes;
-    }
-  }
-  // One check. Its timer ends with the check, before the consumer gets it.
-  // The timer keeps the process alive, as the wait between checks does, so a
-  // read that never answers fails at the timeout and the watch goes on.
-  async #check(watchStarted, last, signal) {
-    using limit = timeout(this.#timeout, { clock: this.#clock, ref: true });
-    const check = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit.signal]));
-    const reads = await Promise.all(this.#gauges.map(async (gauge) => {
-      try {
-        const value3 = await untilRead(gauge.value(check), check.signal);
-        return { gauge, read: true, value: value3 };
-      } catch (error) {
-        return { gauge, read: false, error };
-      }
-    }));
-    const outcomes = /* @__PURE__ */ new Map();
-    for (const result of reads) {
-      if (!result.read) {
-        outcomes.set(result.gauge, { state: "failed", error: result.error });
-        continue;
-      }
-      if (last.has(result.gauge) && same(last.get(result.gauge), result.value)) {
-        outcomes.set(result.gauge, { state: "unchanged" });
-        continue;
-      }
-      last.set(result.gauge, result.value);
-      outcomes.set(result.gauge, { state: "changed" });
-    }
-    return outcomes;
-  }
-};
-
-// node_modules/@zukhruf/async/dist/once.js
-var Once = class {
-  #outcomes = /* @__PURE__ */ new WeakMap();
-  of(check, read) {
-    let outcome = this.#outcomes.get(check);
-    if (outcome === void 0) {
-      outcome = Future.run(read);
-      this.#outcomes.set(check, outcome);
-    }
-    return outcome.wait();
-  }
-};
-
-// node_modules/@zukhruf/async/dist/gauge.js
-var Gauge = class {
-  #once = new Once();
-  value(check) {
-    return this.#once.of(check, () => this.read(check));
-  }
-};
-
-// node_modules/@zukhruf/vectors/dist/dimension-mismatch-error.js
-var DimensionMismatchError = class extends Error {
-  name = "DimensionMismatchError";
-  expected;
-  actual;
-  constructor(expected, actual) {
-    super(`The vectors have other dimensions: ${expected} and ${actual}`);
-    this.expected = expected;
-    this.actual = actual;
-  }
-};
-
-// node_modules/@zukhruf/vectors/dist/elements.js
-var elements = /* @__PURE__ */ Symbol("@zukhruf/vectors elements");
-var fromElements = /* @__PURE__ */ Symbol("@zukhruf/vectors fromElements");
-
-// node_modules/@zukhruf/vectors/dist/zero-vector-error.js
-var ZeroVectorError = class extends RangeError {
-  name = "ZeroVectorError";
-  constructor() {
-    super("A vector of length 0 has no unit vector");
-  }
-};
-
-// node_modules/@zukhruf/vectors/dist/vector.js
-var Vector = class _Vector {
-  #values;
-  constructor(values) {
-    this.#values = values;
-  }
-  /** Copies the values. A value that is not finite in float32 is a `RangeError`. */
-  static from(values) {
-    return new _Vector(finite(Float32Array.from(values), "float32"));
-  }
-  static [fromElements](values) {
-    return new _Vector(finite(values, "float32"));
-  }
-  get dimensions() {
-    return this.#values.length;
-  }
-  /** A copy of the values. */
-  get values() {
-    return this.#values.slice();
-  }
-  get [elements]() {
-    return this.#values;
-  }
-};
-var UnitVector = class _UnitVector extends Vector {
-  /** Divides each value by the length, in float64. A length of 0 is a `ZeroVectorError`. */
-  static normalize(vector) {
-    const values = vector[elements];
-    let squares = 0;
-    for (const value3 of values)
-      squares += value3 * value3;
-    const length = Math.sqrt(squares);
-    if (length === 0)
-      throw new ZeroVectorError();
-    return new _UnitVector(Float32Array.from(values, (value3) => value3 / length));
-  }
-};
-var HalfVector = class _HalfVector {
-  #values;
-  constructor(values) {
-    this.#values = values;
-  }
-  /** Copies the values. A value that is not finite in float16 is a `RangeError`. */
-  static from(values) {
-    return new _HalfVector(finite(Float16Array.from(values), "float16"));
-  }
-  get dimensions() {
-    return this.#values.length;
-  }
-  /** A copy of the values. */
-  get values() {
-    return this.#values.slice();
-  }
-  get [elements]() {
-    return this.#values;
-  }
-};
-var Int8Vector = class _Int8Vector {
-  #values;
-  constructor(values) {
-    this.#values = values;
-  }
-  /** Copies the values. A value that is not an integer from -128 to 127 is a `RangeError`. */
-  static from(values) {
-    const source2 = Array.from(values);
-    const index = source2.findIndex((value3) => !Number.isInteger(value3) || value3 < -128 || value3 > 127);
-    if (index !== -1) {
-      throw new RangeError(`Element ${index} of the vector is not an integer from -128 to 127`);
-    }
-    return new _Int8Vector(Int8Array.from(source2));
-  }
-  static [fromElements](values) {
-    return new _Int8Vector(values);
-  }
-  get dimensions() {
-    return this.#values.length;
-  }
-  /** A copy of the values. */
-  get values() {
-    return this.#values.slice();
-  }
-  get [elements]() {
-    return this.#values;
-  }
-};
-var BitVector = class _BitVector {
-  #bytes;
-  constructor(bytes) {
-    this.#bytes = bytes;
-  }
-  /** Packs the bits. A number of bits that is not a multiple of 8 is a `RangeError`. */
-  static from(bits) {
-    if (bits.length % 8 !== 0) {
-      throw new RangeError(`A bit vector has a multiple of 8 bits, not ${bits.length}`);
-    }
-    return new _BitVector(Uint8Array.from({ length: bits.length / 8 }, (_, byte) => {
-      let packed = 0;
-      for (let bit = 0; bit < 8; bit++) {
-        if (bits[byte * 8 + bit])
-          packed |= 1 << bit;
-      }
-      return packed;
-    }));
-  }
-  static [fromElements](bytes) {
-    return new _BitVector(bytes);
-  }
-  get dimensions() {
-    return this.#bytes.length * 8;
-  }
-  /** A copy of the bits, the first bit first. */
-  get bits() {
-    return Array.from(this.#bytes).flatMap((byte) => Array.from({ length: 8 }, (_, bit) => (byte & 1 << bit) !== 0));
-  }
-  get [elements]() {
-    return this.#bytes;
-  }
-};
-function finite(values, type) {
-  const index = values.findIndex((value3) => !Number.isFinite(value3));
-  if (index !== -1) {
-    throw new RangeError(`Element ${index} of the vector is not a finite ${type} number`);
-  }
-  return values;
-}
-
-// node_modules/@eltjs/elt/dist/core/computed-position.js
-import { isDeepStrictEqual } from "node:util";
-
 // node_modules/@eltjs/elt/dist/core/lossless-json.js
 function lossless(value3) {
   switch (typeof value3) {
@@ -31354,6 +31192,14 @@ async function changed(log, marked, trigger) {
   ]);
   return answers.includes(true);
 }
+
+// node_modules/@eltjs/elt/dist/core/escalated-failure.js
+var EscalatedFailure = class extends Error {
+  name = "EscalatedFailure";
+  constructor(cause) {
+    super(errorMessage(cause), { cause });
+  }
+};
 
 // node_modules/@eltjs/elt/dist/core/table-rule.js
 var TableRule = class {
@@ -31736,9 +31582,9 @@ var Destination = class {
 
 // node_modules/@eltjs/elt/dist/core/composite-dataset.js
 var CompositeDataset = class {
-  // Refuses, without I/O, a declaration the pipeline's copies cannot feed.
-  // The pipeline then validates each member.
-  validate(_connections) {
+  // Refuses, without I/O, a declaration the pipeline's copies, as the run
+  // configured them, cannot feed. The pipeline then validates each member.
+  validate(_copies) {
   }
 };
 function declaredMembers(dataset) {
@@ -31765,8 +31611,9 @@ var DerivedDatasetsError = class extends AggregateError {
   }
 };
 var DerivedDataset = class {
-  // Refuses, without I/O, a declaration the pipeline's copies cannot feed.
-  validate(_connections) {
+  // Refuses, without I/O, a declaration the pipeline's copies, as the run
+  // configured them, cannot feed.
+  validate(_copies) {
   }
 };
 
@@ -31961,6 +31808,30 @@ var PassFailed = class {
   }
 };
 
+// node_modules/@eltjs/elt/dist/core/file-content.js
+import { open as open3 } from "node:fs/promises";
+var FileContent = class {
+  path;
+  constructor(path) {
+    this.path = path;
+    Object.freeze(this);
+  }
+  async *chunks(size) {
+    if (!Number.isSafeInteger(size) || size <= 0)
+      throw new TypeError("Chunk size must be a positive integer");
+    await using file = await open3(this.path);
+    let remaining = (await file.stat()).size;
+    while (remaining > 0) {
+      const chunk = new Uint8Array(Math.min(size, remaining));
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0)
+        throw new Error(`File ${this.path} shrank while it was read`);
+      remaining -= bytesRead;
+      yield chunk.subarray(0, bytesRead);
+    }
+  }
+};
+
 // node_modules/@eltjs/elt/dist/core/file-extension.js
 import { extname } from "node:path";
 function fileExtension(name10) {
@@ -32002,8 +31873,8 @@ var syncHistoryRelations = {
       target_exists: "Whether that reader view exists now, independent of this historical attempt. Existence does not prove successful extraction or current contents.",
       sync_mode: "Requested source mode: incremental or full_refresh. Incremental copies can resume saved state; the selection describes their configured scope, not every request made on this pass.",
       destination_sync_mode: "Requested load mode, such as append_dedup. Partial passes can leave previously committed changes in the destination.",
-      description: "Connector-owned explanation of the scope, date boundaries, selection keys and source limitations for this stream.",
-      selection: "Structured configured selection, interpreted using description. Not computed from rows. Empty object means no additional configured selection, not unlimited upstream history.",
+      description: "Connector-owned explanation of the scope, date boundaries, selection keys and source limitations for this stream. NULL, with selection, when the run never described the stream: its source failed to describe its streams, or has no stream of this name; the attempt then failed, and its error says why.",
+      selection: "Structured configured selection, interpreted using description. Not computed from rows. Empty object means no additional configured selection, not unlimited upstream history. NULL when description is NULL.",
       status: "running: no outcome recorded; succeeded: copy completed with no failures, even with zero changes; partial: failures after committed writes/deletes; failed: failures without committed row changes, or an error without outcomes; cancelled: the run was stopped on request before this copy ended, keeping what it committed. Consult failures for affected partitions.",
       written_count: "Accepted record operations committed by this copy during this pass, including deduplication no-ops. Not changed-row or total-record counts. Zero is valid after success. NULL means no counts were reported.",
       deleted_count: "Accepted deletion operations committed by this copy during this pass, including already-absent keys. Not a count of rows actually removed. NULL means no counts were reported.",
@@ -32168,6 +32039,143 @@ function assertInPartition(stream, partition, value3) {
   }
 }
 
+// node_modules/@eltjs/elt/dist/core/raised-failure.js
+var RaisedFailure = class extends Error {
+  name = "RaisedFailure";
+  error;
+  failureType;
+  constructor(error, failureType2) {
+    super(errorMessage(error), { cause: error });
+    this.error = error;
+    this.failureType = failureType2;
+  }
+};
+async function raised(side, call) {
+  try {
+    return await call();
+  } catch (error) {
+    throw raisedFrom(side, error);
+  }
+}
+function raisedFrom(side, error) {
+  return error instanceof RaisedFailure || error instanceof EscalatedFailure ? error : new RaisedFailure(error, side.failureType(error));
+}
+
+// node_modules/@eltjs/elt/dist/core/file-transfer.js
+var FileTransfer = class {
+  #source;
+  reads;
+  location;
+  writer;
+  constructor(source2, reads, location, writer) {
+    this.#source = source2;
+    this.reads = reads;
+    this.location = location;
+    this.writer = writer;
+  }
+  scope(read) {
+    return JSON.stringify({
+      location: this.location,
+      writer: this.writer,
+      field: read.name
+    });
+  }
+  async record(record5) {
+    let data = record5;
+    for (const read of this.reads) {
+      const storage = read.file.storage;
+      if (storage === void 0)
+        continue;
+      const content2 = Reflect.get(Object(data), read.name);
+      if (content2 === null)
+        continue;
+      if (!(content2 instanceof FileContent))
+        throw new TypeError("Stored files require source file content");
+      const source2 = this.#source;
+      const reference = await raised(storage, () => storage.save(this.scope(read), {
+        path: content2.path,
+        chunks: async function* (size) {
+          try {
+            yield* content2.chunks(size);
+          } catch (error) {
+            throw raisedFrom(source2, error);
+          }
+        }
+      }));
+      if (typeof reference !== "string" || !reference || reference.includes("\0") || !reference.isWellFormed())
+        throw new TypeError("File storage must return a nonempty text reference");
+      data = { ...Object(data), [read.name]: reference };
+    }
+    return data;
+  }
+  async flush() {
+    for (const read of this.reads) {
+      const storage = read.file.storage;
+      if (storage === void 0)
+        continue;
+      await raised(storage, () => storage.flush(this.scope(read)));
+    }
+  }
+  async reconcile(values) {
+    for (const read of this.reads) {
+      const storage = read.file.storage;
+      if (storage === void 0)
+        continue;
+      const references = /* @__PURE__ */ new Set();
+      for await (const value3 of values(read.name)) {
+        if (value3 === null)
+          continue;
+        if (typeof value3 !== "string")
+          throw new TypeError("Stored file references must be text or null");
+        references.add(value3);
+      }
+      await raised(storage, () => storage.retain(this.scope(read), references));
+    }
+  }
+};
+
+// node_modules/@eltjs/elt/dist/core/configured-copy.js
+function checkpointStream({ connection: { source: source2, destination }, copy, configuration }) {
+  return JSON.stringify({
+    copy: copy.id,
+    source: source2.identity,
+    target: destination.location(copy.to),
+    selection: selection(configuration)
+  });
+}
+async function resetCopy(configured, clock) {
+  if (configured.configuration.syncMode !== "incremental")
+    return;
+  const { name: name10, destination } = configured.connection;
+  await resetCheckpoints(destination, name10, checkpointStream(configured), clock);
+}
+async function clearCopy(configured, clock) {
+  const { connection: { name: name10, source: source2, destination }, copy, configuration } = configured;
+  const writer = copy.writer(source2);
+  const files = new FileTransfer(source2, configuration.fileReads, destination.location(copy.to), writer);
+  try {
+    await resetCopy(configured, clock);
+    await destination.clear(configuration, copy.to, { writer, clock, connection: name10 }, (values) => files.reconcile(values));
+  } catch (error) {
+    throw error instanceof RaisedFailure ? error.error : error;
+  }
+}
+async function resetCheckpoints(destination, group, stream, clock) {
+  await using checkpoints = await destination.checkpoints({ clock });
+  await new ConsumerGroup(group, checkpoints.store).reset({ stream });
+}
+function selection(configuration) {
+  const { stream, fileReads, syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = configuration;
+  return {
+    fileReads,
+    syncMode,
+    destinationSyncMode,
+    cursorField,
+    dedupPolicy,
+    primaryKey: stream.primaryKey.length > 0 ? void 0 : primaryKey
+  };
+}
+
 // node_modules/@eltjs/elt/dist/core/derived-refreshes.js
 var Idle = class {
 };
@@ -32192,7 +32200,8 @@ var Waiting = class {
 };
 var DerivedRefreshes = class {
   #datasets;
-  #connections;
+  // The copies configured so far: a connection configures after a retry.
+  #copies;
   #clock;
   #signal;
   #retry;
@@ -32216,9 +32225,9 @@ var DerivedRefreshes = class {
   #failed = new Cond();
   // Wakes each wait of refresh() once the state changed.
   #changed = new Cond();
-  constructor({ datasets, connections, clock, signal, retry, escalate }) {
+  constructor({ datasets, copies, clock, signal, retry, escalate }) {
     this.#datasets = datasets;
-    this.#connections = connections;
+    this.#copies = copies;
     this.#clock = clock;
     this.#signal = signal;
     this.#retry = retry;
@@ -32302,7 +32311,7 @@ var DerivedRefreshes = class {
         this.#tried.set(member, tried);
         try {
           await member.refresh({
-            connections: this.#connections,
+            copies: this.#copies(),
             clock: this.#clock,
             earlier: earlier.slice(0, before + index),
             signal: this.#signal,
@@ -32951,90 +32960,51 @@ function sameStatements(kept, given) {
   return kept.length === given.length && kept.every((statement, at) => statement === given[at]);
 }
 
+// node_modules/@zukhruf/database/dist/sqlite/sqlite-database-transaction.js
+var SqliteDatabaseTransaction = class {
+  /** The engine, by which a store picks its driver. */
+  engine = "sqlite";
+  /** The connection of the database, inside the open transaction. */
+  connection;
+  constructor(connection) {
+    this.connection = connection;
+  }
+};
+
 // node_modules/@zukhruf/database/dist/sqlite/sqlite-database.js
-var SqliteDatabase = class _SqliteDatabase {
+var SqliteDatabase = class {
   /** The engine, by which a store picks its driver. */
   engine = "sqlite";
   /** The connection that the host built; a store's driver runs on it. */
   connection;
-  #session;
-  constructor(connection, options2) {
-    this.connection = connection;
-    this.#session = new RootSession(new Shared(connection, options2?.migrate ?? true));
-  }
-  /**
-   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
-   * work returns and gives back its value, rolls back when it throws and
-   * rethrows. Work gets a database bound to the transaction, which shares the
-   * provisions of this one. A transaction of a bound database joins it, as on
-   * Postgres and SQL Server (sql ADR 0013). A work that returns a promise is
-   * refused with a TypeError and rolled back: its awaits would let other
-   * statements of the connection run inside the transaction.
-   */
-  transaction(work) {
-    return this.#session.transaction((session) => work(this.#bound(session)));
-  }
-  /**
-   * Makes the declaration fit once for every store of this database: applies
-   * it with rows, or only checks it when the database was built with
-   * `migrate: false`. A store calls it before its first statement. It is
-   * synchronous, as node:sqlite is, so a store's synchronous read provisions
-   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
-   * throws before anything runs.
-   */
-  provision(declaration2, options2) {
-    options2.signal?.throwIfAborted();
-    this.#session.shared.provision(declaration2, options2.rows);
-  }
-  #bound(session) {
-    const bound = new _SqliteDatabase(this.connection);
-    bound.#session = session;
-    return bound;
-  }
-};
-var Shared = class {
-  #connection;
   #migrate;
   #names = new DeclarationNames();
   /** The names whose provision fits; one that threw is not kept. */
   #provisioned = /* @__PURE__ */ new Set();
   /** The declarations provisioned in the open transaction. */
   #inTransaction = /* @__PURE__ */ new Set();
-  constructor(connection, migrate) {
-    this.#connection = connection;
-    this.#migrate = migrate;
+  constructor(connection, options2) {
+    this.connection = connection;
+    this.#migrate = options2?.migrate ?? true;
   }
   /**
-   * One connection is one session, so a provision during a transaction makes
-   * its objects in that transaction, and its rollback undoes them: the
-   * provision is then forgotten, and the next operation runs it again.
+   * Runs work in a transaction, synchronously, as node:sqlite is: commits when
+   * work returns and gives back its value, rolls back when it throws and
+   * rethrows. Work gets the database of the transaction, which no store takes
+   * (ADR 0004). A work that returns a promise is refused with a TypeError and
+   * rolled back: its awaits would let other statements of the connection run
+   * inside the transaction.
    */
-  provision(declaration2, rows) {
-    this.#names.claim(declaration2);
-    if (this.#provisioned.has(declaration2.name))
-      return;
-    const made = new SqliteDeclaration(declaration2.statements, {
-      name: declaration2.name
-    });
-    if (this.#migrate)
-      made.apply(this.#connection, { rows });
-    else
-      made.check(this.#connection);
-    this.#provisioned.add(declaration2.name);
-    if (this.#connection.isTransaction)
-      this.#inTransaction.add(declaration2.name);
-  }
-  begin(enter) {
-    using transaction2 = new TransactionSession(this);
-    this.#connection.exec("BEGIN IMMEDIATE");
+  transaction(work) {
+    this.connection.exec("BEGIN IMMEDIATE");
     this.#inTransaction.clear();
     try {
-      const value3 = synchronous(enter(transaction2));
-      this.#connection.exec("COMMIT");
+      const value3 = synchronous(work(new SqliteDatabaseTransaction(this.connection)));
+      this.connection.exec("COMMIT");
       return value3;
     } catch (error) {
-      if (this.#connection.isTransaction)
-        this.#connection.exec("ROLLBACK");
+      if (this.connection.isTransaction)
+        this.connection.exec("ROLLBACK");
       for (const name10 of this.#inTransaction)
         this.#provisioned.delete(name10);
       throw error;
@@ -33042,30 +33012,32 @@ var Shared = class {
       this.#inTransaction.clear();
     }
   }
-};
-var RootSession = class {
-  shared;
-  constructor(shared) {
-    this.shared = shared;
-  }
-  transaction(enter) {
-    return this.shared.begin(enter);
-  }
-};
-var TransactionSession = class {
-  shared;
-  #lifetime = new AbortController();
-  constructor(shared) {
-    this.shared = shared;
-  }
-  /** Joins the transaction, as on Postgres and SQL Server (sql ADR 0013). */
-  transaction(enter) {
-    if (this.#lifetime.signal.aborted)
-      throw new Error("The transaction of this database has ended: run the work in a transaction of the root database.");
-    return synchronous(enter(this));
-  }
-  [Symbol.dispose]() {
-    this.#lifetime.abort();
+  /**
+   * Makes the declaration fit once for every store of this database: applies
+   * it with rows, or only checks it when the database was built with
+   * `migrate: false`. A store calls it before its first statement. It is
+   * synchronous, as node:sqlite is, so a store's synchronous read provisions
+   * first (ADR 0002): a drift throws `SchemaDriftError`, and an aborted signal
+   * throws before anything runs. One connection is one session, so a
+   * provision during a transaction makes its objects in that transaction, and
+   * its rollback undoes them: the provision is then forgotten, and the next
+   * operation runs it again.
+   */
+  provision(declaration2, options2) {
+    options2.signal?.throwIfAborted();
+    this.#names.claim(declaration2);
+    if (this.#provisioned.has(declaration2.name))
+      return;
+    const made = new SqliteDeclaration(declaration2.statements, {
+      name: declaration2.name
+    });
+    if (this.#migrate)
+      made.apply(this.connection, { rows: options2.rows });
+    else
+      made.check(this.connection);
+    this.#provisioned.add(declaration2.name);
+    if (this.connection.isTransaction)
+      this.#inTransaction.add(declaration2.name);
   }
 };
 function synchronous(value3) {
@@ -33112,7 +33084,11 @@ var Source = class {
   // How many streams one read reads at once; their messages interleave. A
   // source raising it reads its context from several extracts together.
   concurrency = 1;
-  async discover() {
+  // Airbyte's discover: the streams of the source as it describes them now.
+  // The pipeline asks at the start of each run and each watch, and aborts
+  // signal when the discovery takes longer than its limit (ADR 0048). A
+  // source whose streams are fixed gives its catalog.
+  async discover(_options) {
     return this.catalog;
   }
   // Check source-owned metadata without extraction or rediscovery.
@@ -33369,29 +33345,28 @@ var Replicated = class {
   pruned = false;
   #progress = new Reporting();
   #deletions;
-  copy;
-  connection;
+  configured;
   // Told each time the copy made rows visible in its target.
   published;
   files;
   #source;
   // Stops the read that the copy is part of.
   #escalate;
-  constructor(copy, connection, source2, destination, published2, escalate) {
-    this.copy = copy;
-    this.connection = connection;
+  constructor(configured, source2, destination, published2, escalate) {
+    const { copy, configuration } = configured;
+    this.configured = configured;
     this.published = published2;
     this.#source = source2;
     this.#escalate = escalate;
-    this.files = new FileTransfer(source2, copy.configuration.fileReads, destination.location(copy.to), copy.writer(source2));
+    this.files = new FileTransfer(source2, configuration.fileReads, destination.location(copy.to), copy.writer(source2));
   }
   get stream() {
-    return this.copy.from;
+    return this.configured.configuration.stream;
   }
   // Checks each DELETE of the copy. Built at the first one, when the copy
   // is known to be valid.
   get deletions() {
-    return this.#deletions ??= deletionsOf(this.stream, this.copy.configuration);
+    return this.#deletions ??= deletionsOf(this.stream, this.configured.configuration);
   }
   // What did not load, of the kind that the side that raised the error says
   // it is: the destination, whose load keeps the checkpoints, or a file
@@ -33406,7 +33381,7 @@ var Replicated = class {
   // stopped run cancels its copies with the reason of its signal.
   outcome() {
     return {
-      copy: this.copy,
+      copy: this.configured.copy,
       ...this.committed,
       failures: this.failures,
       cancelled: this.cancelled || this.failures.some(({ error }) => error instanceof EscalatedFailure)
@@ -33422,14 +33397,14 @@ var Replicated = class {
     this.#notify(this.failures.length === 0 ? "complete" : "incomplete");
   }
   #notify(status3) {
-    passChannels.progress.publish(new CopyProgress(this.connection, this.copy, status3, { ...this.emitted }, { ...this.committed }));
+    passChannels.progress.publish(new CopyProgress(this.configured.connection, this.configured.copy, status3, { ...this.emitted }, { ...this.committed }));
   }
 };
 async function replicate(source2, destination, copies, connection, committed, signal, clock) {
   let escalated;
   const escalation = new AbortController();
   const reading = signal === void 0 ? escalation.signal : AbortSignal.any([signal, escalation.signal]);
-  const replications = copies.map((copy) => new Replicated(copy, connection, source2, destination, committed, (failure) => {
+  const replications = copies.map((copy) => new Replicated(copy, source2, destination, committed, (failure) => {
     escalated ??= failure;
     escalation.abort(failure);
   }));
@@ -33453,7 +33428,7 @@ async function transfer(source2, destination, connection, replications, signal, 
   if (replications.length === 0)
     return;
   const byStream = new Map(replications.map((replication) => [replication.stream.name, replication]));
-  const incremental = (replication) => replication.copy.configuration.syncMode === "incremental";
+  const incremental = (replication) => replication.configured.configuration.syncMode === "incremental";
   signal?.throwIfAborted();
   await using load = await raisingLoad(destination, {
     clock,
@@ -33477,12 +33452,12 @@ async function transfer(source2, destination, connection, replications, signal, 
   const prepared = [];
   for (const replication of reading)
     try {
-      replication.stage = await load.prepare(replication.copy.configuration, replication.copy.to, {
-        writer: replication.copy.writer(source2),
+      replication.stage = await load.prepare(replication.configured.configuration, replication.configured.copy.to, {
+        writer: replication.configured.copy.writer(source2),
         reloading: replication.claims.values().some(({ position }) => position?.reloading === true)
       });
       if (replication.stage.fresh && incremental(replication)) {
-        const stream = replication.copy.checkpointStream(source2, destination);
+        const stream = checkpointStream(replication.configured);
         await raised(destination, () => group.reset({ stream }));
         await claimCheckpoints(replication, group, source2, destination);
       }
@@ -33501,7 +33476,7 @@ async function transfer(source2, destination, connection, replications, signal, 
     replication.resumed
   ]));
   try {
-    for await (const message of source2.read(prepared.map(({ copy }) => copy.configuration), resumed, { signal, clock })) {
+    for await (const message of source2.read(prepared.map(({ configured }) => configured.configuration), resumed, { signal, clock })) {
       signal?.throwIfAborted();
       const replication = byStream.get(validStream(message));
       if (replication === void 0 || !prepared.includes(replication))
@@ -33558,7 +33533,7 @@ async function transfer(source2, destination, connection, replications, signal, 
           }, land));
           if (!replication.pruned) {
             replication.pruned = true;
-            await prune(replication, group, source2, destination);
+            await prune(replication, group, destination);
           }
         } else {
           await started(replication).apply(operation.type === "RECORD" ? {
@@ -33592,10 +33567,11 @@ async function transfer(source2, destination, connection, replications, signal, 
   }
 }
 async function claim2(replication, group, source2, destination) {
-  const { copy } = replication;
-  const listed = copy.from.partitionKey === void 0 ? [{ scope: "0", partition: null }] : source2.partitionsOf(copy.configuration);
-  const stream = copy.checkpointStream(source2, destination);
-  const current = declarationsOf(copy.from);
+  const { configured } = replication;
+  const { copy, configuration } = configured;
+  const listed = configuration.stream.partitionKey === void 0 ? [{ scope: "0", partition: null }] : source2.partitionsOf(configuration);
+  const stream = checkpointStream(configured);
+  const current = declarationsOf(configuration.stream);
   const claims = /* @__PURE__ */ new Map();
   for (const { scope, partition } of listed) {
     const context = await raised(destination, () => group.claim({ stream, partition: scope }, copyPosition));
@@ -33621,10 +33597,10 @@ function resumptions(claims) {
     states: context
   }));
 }
-async function prune(replication, group, source2, destination) {
+async function prune(replication, group, destination) {
   if (replication.stream.partitionKey === void 0)
     return;
-  const stream = replication.copy.checkpointStream(source2, destination);
+  const stream = checkpointStream(replication.configured);
   await raised(destination, async () => {
     const unlisted2 = [];
     for await (const { partition } of group.list({ stream }))
@@ -33672,7 +33648,7 @@ async function durably(replication, destination, commit2) {
   } catch (error) {
     if (error instanceof CheckpointFencedError)
       throw error;
-    throw new RaisedFailure(new Error(`Checkpoint ${replication.copy.checkpointId()} was not saved after the destination committed; the next run replays from the last saved checkpoint`, { cause: error }), destination.failureType(error));
+    throw new RaisedFailure(new Error(`Checkpoint ${replication.configured.copy.checkpointId()} was not saved after the destination committed; the next run replays from the last saved checkpoint`, { cause: error }), destination.failureType(error));
   }
 }
 function fenced(error) {
@@ -33840,8 +33816,8 @@ function brokenSignals(signals, selected) {
         return `The change signals of stream ${name10} have two intervals`;
       paces.set(name10, pace);
     }
-  const missing = selected.find(({ name: name10 }) => !paces.has(name10));
-  return missing === void 0 ? void 0 : `No change signal tells about stream ${missing.name}`;
+  const missing2 = selected.find(({ name: name10 }) => !paces.has(name10));
+  return missing2 === void 0 ? void 0 : `No change signal tells about stream ${missing2.name}`;
 }
 function watchSignals(signals, options2) {
   const paces = /* @__PURE__ */ new Map();
@@ -33918,6 +33894,7 @@ var Halted = class {
 
 // node_modules/@eltjs/elt/dist/core/pipeline.js
 var stopGraceMs = 1e3;
+var discoveryLimitMs = 10 * 6e4;
 var retryLimit = 5;
 var retryBackoff = new Backoff({
   initial: 1e4,
@@ -33962,30 +33939,23 @@ var Pipeline = class {
   // from no checkpoint. A live run of a copy is fenced, and its next commit
   // lands nothing (checkpoint ADR 0009).
   async reset(steps = this.connections.flatMap((connection) => connection.steps)) {
-    this.#assertDistinct();
-    for (const connection of this.connections)
-      connection.validate();
-    for (const copy of steps) {
-      const connection = this.connections.find(({ steps: steps2 }) => steps2.includes(copy));
-      if (connection === void 0)
-        throw new TypeError("Only this pipeline's copies can be reset");
-      await copy.reset(connection, this.#clock);
-    }
+    for (const copy of await this.#configured(steps, "reset"))
+      await resetCopy(copy, this.#clock);
   }
   // Airbyte's Clear for these copies: removes each checkpoint, then empties
   // each target. The reset fences a live run of a copy, so nothing that run
   // commits lands in the emptied target.
   async clear(steps = this.connections.flatMap((connection) => connection.steps)) {
-    this.#assertDistinct();
-    for (const connection of this.connections)
-      connection.validate();
-    for (const copy of steps) {
-      const connection = this.connections.find(({ steps: steps2 }) => steps2.includes(copy));
-      if (connection === void 0)
-        throw new TypeError("Only this pipeline's copies can be cleared");
-      await copy.clear(connection, this.#clock);
-    }
+    for (const copy of await this.#configured(steps, "cleared"))
+      await clearCopy(copy, this.#clock);
   }
+  // Before its first pass, each connection's source discovers its streams
+  // and each copy is configured with the stream of its name (ADR 0048). A
+  // discovery that fails, or takes longer than its limit, fails only its
+  // connection, as a read does: each of its copies gets the failure with its
+  // type, a transient one is tried again with a new discovery, and the run
+  // rejects with a PipelineError. A copy whose stream the source does not
+  // have fails alone, as config; the other copies read.
   // Once signal aborts, each pass stops at its next message and is recorded as
   // cancelled, and the run rejects with the signal's reason, as fetch does. A
   // stop that comes after the passes ended only stops the derived data
@@ -34010,12 +33980,13 @@ var Pipeline = class {
   // refresh runs after it (ADR 0037).
   async run(options2) {
     const signal = options2?.signal;
-    await this.#declare();
+    const declared = await this.#declare(signal);
+    const configured = new Map(declared.flatMap((plan) => plan.kind === "configured" ? [[plan.connection, plan.configured]] : []));
     const escalation = new AbortController();
     const waits = AbortSignal.any(signal === void 0 ? [escalation.signal] : [escalation.signal, signal]);
     using refreshes = new DerivedRefreshes({
       datasets: this.#declared,
-      connections: this.connections,
+      copies: () => [...configured.values()].flat(),
       clock: this.#clock,
       signal,
       retry: { limit: retryLimit, backoff: retryBackoff },
@@ -34023,9 +33994,9 @@ var Pipeline = class {
     });
     let passes;
     try {
-      passes = await Promise.allSettled(this.connections.map(async (connection) => {
+      passes = await Promise.allSettled(declared.map(async (plan) => {
         try {
-          return await this.#attempts(connection, signal, waits, () => refreshes.request("commit"));
+          return await this.#attempts(plan, signal, waits, () => refreshes.request("commit"), (copies) => configured.set(plan.connection, copies));
         } catch (error) {
           if (error instanceof EscalatedFailure)
             escalation.abort(error);
@@ -34055,6 +34026,10 @@ var Pipeline = class {
   // that fails for a transient reason, such as a warehouse the history cannot
   // reach, the watch tries again on the back-off of its retries, with no
   // limit: no change of a source starts a watch that never started (ADR 0043).
+  // Each connection's source then discovers its streams (ADR 0048). A
+  // connection whose discovery fails yields a pass whose copies failed, stops
+  // on a config failure, and discovers again on the back-off of the retries
+  // on a system or a transient one, while the other connections watch.
   // A stop during a wait ends the watch with no error. Any other failure, and
   // an escalated one, rejects as itself.
   //
@@ -34075,11 +34050,14 @@ var Pipeline = class {
   // failure stops every connection, and the watch rejects with it as itself
   // once they stopped (ADR 0037).
   async *watch({ signal }) {
+    let declared;
     for (let retries = 0; ; retries += 1) {
       try {
-        await this.#declare();
+        declared = await this.#declare(signal);
         break;
       } catch (error) {
+        if (signal.aborted && error === signal.reason)
+          return;
         if (error instanceof EscalatedFailure || this.history.failureType(error) !== "transient")
           throw error;
       }
@@ -34099,9 +34077,10 @@ var Pipeline = class {
     const watching = AbortSignal.any([signal, controller.signal]);
     const stopped2 = [];
     let escalated;
+    const configured = new Map(declared.flatMap((plan) => plan.kind === "configured" ? [[plan.connection, plan.configured]] : []));
     using refreshes = new DerivedRefreshes({
       datasets: this.#declared,
-      connections: this.connections,
+      copies: () => [...configured.values()].flat(),
       clock: this.#clock,
       signal: watching,
       retry: { limit: retryLimit, backoff: retryBackoff },
@@ -34110,7 +34089,7 @@ var Pipeline = class {
         controller.abort();
       }
     });
-    const passes = interleave(this.connections.filter(({ steps }) => steps.length > 0).map((connection) => this.#watch(connection, watching, controller, stopped2, () => refreshes.request("commit"))), Number.POSITIVE_INFINITY);
+    const passes = interleave(declared.filter(({ connection }) => connection.steps.length > 0).map((plan) => this.#watch(plan, watching, controller, stopped2, () => refreshes.request("commit"), (copies) => configured.set(plan.connection, copies))), Number.POSITIVE_INFINITY);
     const events = interleave([
       (async function* () {
         yield* passes;
@@ -34134,10 +34113,64 @@ var Pipeline = class {
     if (stopped2.length > 0)
       throw new WatchError(stopped2, stopped2.map(errorMessage).join("; "));
   }
-  async *#watch(connection, signal, everyone, stopped2, committed) {
+  async *#watch(declared, signal, everyone, stopped2, committed, configured) {
+    const { connection } = declared;
+    let plan = declared;
+    for (let retries2 = 0, last; plan.kind === "undiscovered"; retries2 += 1) {
+      const { failure: failure2 } = plan;
+      if (failure2.failureType !== last) {
+        last = failure2.failureType;
+        let result;
+        try {
+          result = await this.#pass(connection, [], undiscovered(connection, failure2), signal, signal, committed);
+        } catch (error) {
+          if (signal.aborted && error === signal.reason)
+            return;
+          everyone.abort();
+          throw error;
+        }
+        yield result.kind === "pass" ? result : this.#unrecorded(connection, result);
+      }
+      if (failure2.failureType === "config") {
+        stopped2.push(connectionError(connection, failure2.error));
+        return;
+      }
+      try {
+        await delay(retryBackoff.duration(retries2), {
+          clock: this.#clock,
+          signal
+        });
+      } catch (stop) {
+        if (stop === signal.reason)
+          return;
+        throw stop;
+      }
+      let next;
+      try {
+        next = await this.#configure(connection, signal);
+      } catch (stop) {
+        if (signal.aborted && stop === signal.reason)
+          return;
+        throw stop;
+      }
+      if (next.kind === "refused") {
+        await this.#recordWatched(connection, next.failure, next.stopped, signal);
+        stopped2.push(connectionError(connection, next.failure));
+        return;
+      }
+      plan = next;
+    }
+    configured(plan.configured);
+    const copies = plan.configured;
+    let unread = missing(plan.missing);
+    if (copies.length === 0) {
+      const result = await this.#pass(connection, [], unread, signal, signal, committed);
+      yield result.kind === "pass" ? result : this.#unrecorded(connection, result);
+      return;
+    }
     const controller = new AbortController();
     const watching = AbortSignal.any([signal, controller.signal]);
-    const streams = new Map(connection.steps.map((copy) => [copy.from.name, copy.from]));
+    const streams = new Map(copies.map(({ configuration: { stream } }) => [stream.name, stream]));
     const pending = /* @__PURE__ */ new Set();
     const loading2 = /* @__PURE__ */ new Set();
     const loaded = /* @__PURE__ */ new Set();
@@ -34194,7 +34227,7 @@ var Pipeline = class {
                   continue;
                 failing.set(name10, failureType2);
                 try {
-                  await this.#recordWatched(connection, outcome.error, [name10], watching);
+                  await this.#recordWatched(connection, outcome.error, covered(copies.filter(({ copy }) => copy.from.name === name10)), watching);
                 } catch (error) {
                   if (!watching.aborted)
                     unrecorded = { error };
@@ -34252,13 +34285,14 @@ var Pipeline = class {
             this.#clock.clearTimeout(retrying);
           continue;
         }
-        const steps = connection.steps.filter((copy) => pending.has(copy.from.name));
+        const steps = copies.filter(({ copy }) => pending.has(copy.from.name));
         pending.clear();
-        for (const copy of steps)
+        for (const { copy } of steps)
           loading2.add(copy.from.name);
         let result;
         try {
-          result = await this.#pass(connection, steps, signal, signal, committed);
+          result = await this.#pass(connection, steps, unread, signal, signal, committed);
+          unread = [];
         } catch (error) {
           if (signal.aborted && error === signal.reason)
             break;
@@ -34286,7 +34320,7 @@ var Pipeline = class {
       if (unrecorded !== void 0)
         throw unrecorded.error;
       if (failure !== void 0) {
-        await this.#recordWatched(connection, failure.error, [...streams.keys()], signal);
+        await this.#recordWatched(connection, failure.error, covered(copies), signal);
         stopped2.push(connectionError(connection, failure.error));
       }
     } catch (error) {
@@ -34321,11 +34355,15 @@ var Pipeline = class {
   // committed. Rejects with the history's error when it could not record a
   // pass for another reason, or the last attempt of a copy, and with waits'
   // reason when it aborts during a wait.
-  async #attempts(connection, signal, waits, committed) {
+  async #attempts(declared, signal, waits, committed, configured) {
+    const { connection } = declared;
     const outcomes = /* @__PURE__ */ new Map();
     const unrecorded = /* @__PURE__ */ new Map();
-    for (let attempt2 = 1, steps = connection.steps; ; attempt2 += 1) {
-      const result = await this.#pass(connection, steps, signal, waits, committed);
+    let plan = declared;
+    let steps = plan.kind === "configured" ? plan.configured : [];
+    let unread = plan.kind === "configured" ? missing(plan.missing) : undiscovered(connection, plan.failure);
+    for (let attempt2 = 1; ; attempt2 += 1) {
+      const result = await this.#pass(connection, steps, unread, signal, waits, committed);
       if (result.kind === "unrecorded" && this.history.failureType(result.error) !== "transient")
         throw result.error;
       const pass = result.kind === "pass" ? result : this.#unrecorded(connection, result);
@@ -34348,7 +34386,26 @@ var Pipeline = class {
         clock: this.#clock,
         signal: waits
       });
-      steps = failed.map(({ copy }) => copy);
+      if (plan.kind === "configured") {
+        const { configured: copies } = plan;
+        steps = copies.filter(({ copy }) => failed.some((outcome) => outcome.copy === copy));
+        unread = [];
+        continue;
+      }
+      const next = await this.#configure(connection, waits);
+      if (next.kind === "refused") {
+        await this.#recordFailure(connection, next.failure, next.stopped).catch((error) => {
+          throw unrecordedFailure(connection, next.failure, error);
+        });
+        throw next.failure;
+      }
+      plan = next;
+      if (plan.kind === "configured") {
+        configured(plan.configured);
+        steps = plan.configured;
+        unread = missing(plan.missing);
+      } else
+        unread = undiscovered(connection, plan.failure);
     }
     if (unrecorded.size > 0)
       throw [...unrecorded.values()][0];
@@ -34361,20 +34418,23 @@ var Pipeline = class {
   // until its history recorded how it ended. A pass that waits for its permit
   // has begun nothing: when waits aborts, it rejects with waits' reason, and
   // the history records no attempt (ADR 0044).
-  async #pass(connection, steps, signal, waits, committed) {
+  async #pass(connection, steps, unread, signal, waits, committed) {
     using _admitted = await this.#admission.acquire({ signal: waits });
     const { source: source2 } = connection;
-    const asked = await Promise.all(steps.map(async (copy) => {
+    const asked = await Promise.all(steps.map(async (configured) => {
       try {
-        return { copy, upstream: await source2.currentAsOf(copy.from) };
+        return {
+          configured,
+          upstream: await source2.currentAsOf(configured.configuration.stream)
+        };
       } catch (error) {
-        return { copy, unknown: { error } };
+        return { configured, unknown: { error } };
       }
     }));
-    const declared = steps.map((copy) => ({
-      copy,
-      coverage: source2.coverage(copy.from)
-    }));
+    const declared = [
+      ...covered(steps),
+      ...unread.map(({ copy }) => ({ copy }))
+    ];
     let begun;
     try {
       begun = await this.history.begin(connection, declared, this.#now());
@@ -34382,7 +34442,7 @@ var Pipeline = class {
       return {
         kind: "unrecorded",
         error,
-        outcomes: steps.map((copy) => ({
+        outcomes: [...steps, ...unread].map(({ copy }) => ({
           copy,
           count: 0,
           deleted: 0,
@@ -34393,12 +34453,12 @@ var Pipeline = class {
     }
     await using record5 = begun;
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
-      const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.copy] : []), connection, committed, signal, this.#clock);
+      const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.configured] : []), connection, committed, signal, this.#clock);
       const outcomes = [
         ...read,
         ...asked.flatMap((answer) => "unknown" in answer ? [
           {
-            copy: answer.copy,
+            copy: answer.configured.copy,
             count: 0,
             deleted: 0,
             failures: [
@@ -34410,10 +34470,17 @@ var Pipeline = class {
             ],
             cancelled: false
           }
-        ] : [])
+        ] : []),
+        ...unread.map(({ copy, failure }) => ({
+          copy,
+          count: 0,
+          deleted: 0,
+          failures: [failure],
+          cancelled: false
+        }))
       ];
       try {
-        await record5.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.copy.from.name, answer.upstream]] : [])), this.#now());
+        await record5.finish(outcomes, new Map(asked.flatMap((answer) => "upstream" in answer && answer.upstream !== null ? [[answer.configured.copy.from.name, answer.upstream]] : [])), this.#now());
       } catch (error) {
         if (escalated !== void 0)
           throw escalated;
@@ -34475,44 +34542,123 @@ var Pipeline = class {
         });
       }
   }
-  // Records a failure as a failed attempt of the streams that it stopped: why
-  // a connection stopped, or why the change signal of one stream failed. It
-  // rejects with the history's own error when the history cannot.
+  // Records a failure as a failed attempt of the copies that it stopped: why
+  // a connection could not be configured or stopped, or why the change
+  // signal of one stream failed. A failure of a discovery has the failure
+  // type that #discover gave it. It rejects with the history's own error
+  // when the history cannot.
   async #recordFailure(connection, failure, stopped2) {
-    const failureType2 = connection.source.failureType(failure);
-    const streams = connection.steps.filter((copy, index, steps) => stopped2.includes(copy.from.name) && steps.findIndex(({ from }) => from.name === copy.from.name) === index);
+    const error = unraised(failure);
+    const failureType2 = failure instanceof RaisedFailure ? failure.failureType : connection.source.failureType(failure);
     {
-      await using record5 = await this.history.begin(connection, streams.map((copy) => ({
-        copy,
-        coverage: connection.source.coverage(copy.from)
-      })), this.#now());
-      await record5.fail(failure, failureType2, this.#now());
+      await using record5 = await this.history.begin(connection, stopped2, this.#now());
+      await record5.fail(error, failureType2, this.#now());
     }
-    passChannels.failure.publish(new PassFailed(connection, failure, failureType2));
+    passChannels.failure.publish(new PassFailed(connection, error, failureType2));
   }
-  // Every declaration is checked before any connection reads, so a wiring
-  // mistake stops the whole pipeline; the connection it belongs to records it,
-  // in a history installed first.
-  async #declare() {
+  // The streams of a source as it describes them now, within
+  // discoveryLimitMs on the pipeline's clock. A discovery that the limit
+  // stops is a transient failure, and any other failure of the source has
+  // the source's failure type, as a RaisedFailure; a stop of signal rejects
+  // with its reason.
+  async #discover(source2, signal) {
+    const limit = new AbortController();
+    const timer = this.#clock.setTimeout(() => limit.abort(new DOMException(`Source ${source2.identity} did not describe its streams within ${discoveryLimitMs / 6e4} minutes`, "TimeoutError")), discoveryLimitMs);
+    try {
+      return await source2.discover({
+        signal: signal === void 0 ? limit.signal : AbortSignal.any([signal, limit.signal])
+      });
+    } catch (error) {
+      if (signal?.aborted === true && error === signal.reason)
+        throw error;
+      throw limit.signal.aborted && error === limit.signal.reason ? new RaisedFailure(error, "transient") : raisedFrom(source2, error);
+    } finally {
+      this.#clock.clearTimeout(timer);
+    }
+  }
+  // A connection as its source describes its streams now: its copies
+  // configured; why the source could not describe them, a RaisedFailure with
+  // its failure type; or a copy refused, with the copies that the refusal
+  // stopped. A stop of signal, and an escalated failure, reject.
+  async #configure(connection, signal) {
+    let catalog2;
+    try {
+      catalog2 = await this.#discover(connection.source, signal);
+    } catch (failure) {
+      if (failure instanceof RaisedFailure)
+        return { kind: "undiscovered", connection, failure };
+      throw failure;
+    }
+    try {
+      return {
+        kind: "configured",
+        connection,
+        ...connection.configure(catalog2)
+      };
+    } catch (failure) {
+      return {
+        kind: "refused",
+        connection,
+        failure,
+        stopped: declaredOf(connection, catalog2.streams)
+      };
+    }
+  }
+  // Every source discovers its streams, side by side and each within
+  // discoveryLimitMs, and every declaration is configured and checked,
+  // before any connection reads (ADR 0048). A wiring mistake, a copy that
+  // its stream, its source or its destination refuses, stops the whole
+  // pipeline: each connection that made one records why, in a history
+  // installed first, and the first rejects. A source that could not describe
+  // its streams fails only its connection, whose attempt records it. The
+  // derived datasets are checked once every connection is configured; a run
+  // or a watch that starts while a source cannot describe its streams checks
+  // none. A stop of signal rejects with its reason and records nothing.
+  async #declare(signal) {
     this.#assertDistinct();
     for (const connection of this.connections)
       this.history.validate(connection);
     await this.history.install(this.connections, this.#now());
-    for (const connection of this.connections)
-      try {
-        connection.validate();
-      } catch (error) {
-        await this.#recordFailure(connection, error, connection.steps.map(({ from }) => from.name)).catch((unrecorded) => {
-          throw unrecordedFailure(connection, error, unrecorded);
-        });
-        throw error;
+    const results = await Promise.all(this.connections.map((connection) => this.#configure(connection, signal)));
+    signal?.throwIfAborted();
+    const refused = results.filter((result) => result.kind === "refused");
+    for (const { connection, failure, stopped: stopped2 } of refused)
+      await this.#recordFailure(connection, failure, stopped2).catch((unrecorded) => {
+        throw unrecordedFailure(connection, failure, unrecorded);
+      });
+    const [first] = refused;
+    if (first !== void 0)
+      throw first.failure;
+    const plans = results.filter((result) => result.kind !== "refused");
+    if (plans.every((plan) => plan.kind === "configured")) {
+      const configured = plans.flatMap((plan) => plan.configured);
+      for (const dataset of this.#declared) {
+        dataset.validate(configured);
+        if (dataset instanceof CompositeDataset)
+          for (const member of dataset.members)
+            member.validate(configured);
       }
-    for (const dataset of this.#declared) {
-      dataset.validate(this.connections);
-      if (dataset instanceof CompositeDataset)
-        for (const member of dataset.members)
-          member.validate(this.connections);
     }
+    return Object.freeze(plans);
+  }
+  // Copies of this pipeline as their connections configure them now, with
+  // the streams that their sources discover, so a reset or a clear changes
+  // nothing until each copy it names is this pipeline's and valid.
+  async #configured(steps, verb) {
+    this.#assertDistinct();
+    const plans = await Promise.all(this.connections.filter((connection) => steps.some((copy) => connection.steps.includes(copy))).map(async (connection) => connection.configure(await this.#discover(connection.source, void 0).catch((error) => {
+      throw unraised(error);
+    }))));
+    const configured = plans.flatMap((plan) => plan.configured);
+    const unknown4 = plans.flatMap((plan) => plan.missing);
+    return steps.map((copy) => {
+      if (unknown4.includes(copy))
+        throw new TypeError(`Unknown stream: ${copy.from.name}`);
+      const found = configured.find((each) => each.copy === copy);
+      if (found === void 0)
+        throw new TypeError(`Only this pipeline's copies can be ${verb}`);
+      return found;
+    });
   }
   // The time of an event the history records, on the pipeline's clock.
   #now() {
@@ -34555,6 +34701,37 @@ async function checked(source2, checks2) {
 }
 function isDisposable(value3) {
   return Symbol.dispose in value3 || Symbol.asyncDispose in value3;
+}
+function unraised(error) {
+  return error instanceof RaisedFailure ? error.error : error;
+}
+function undiscovered(connection, { error, failureType: failureType2 }) {
+  return connection.steps.filter((copy, index, steps) => steps.findIndex(({ from }) => from.name === copy.from.name) === index).map((copy) => ({
+    copy,
+    failure: { partition: null, error, failureType: failureType2 }
+  }));
+}
+function missing(copies) {
+  return copies.map((copy) => ({
+    copy,
+    failure: {
+      partition: null,
+      error: new TypeError(`Unknown stream: ${copy.from.name}`),
+      failureType: "config"
+    }
+  }));
+}
+function covered(copies) {
+  return copies.map(({ connection, copy, configuration }) => ({
+    copy,
+    coverage: connection.source.coverage(configuration.stream)
+  }));
+}
+function declaredOf(connection, streams) {
+  return connection.steps.filter((copy, index, steps) => steps.findIndex(({ from }) => from.name === copy.from.name) === index).map((copy) => {
+    const stream = streams.find(({ name: name10 }) => name10 === copy.from.name);
+    return stream === void 0 ? { copy } : { copy, coverage: connection.source.coverage(stream) };
+  });
 }
 
 // node_modules/@eltjs/elt/dist/core/position.js
@@ -35710,7 +35887,7 @@ function describeTarget(configuration, columns2) {
     lines.push(configuration.dedupPolicy === "replace" || cursorField === void 0 ? "For a repeated key, the newest extracted record wins." : `For a repeated key, the greatest ${named2(cursorField)} wins; equal cursors retain the first accepted record. Text cursors compare ${textOrdering(deduplication.format(cursorField))}.`);
   }
   const { properties } = stream.jsonSchema;
-  const missing = meaning === null ? ["the stream"] : [];
+  const missing2 = meaning === null ? ["the stream"] : [];
   const describe7 = (column2) => {
     if (column2.fileRead?.parser !== void 0)
       return `Text extracted from the source file by parser ${column2.fileRead.parser.identity}. NULL when the source file is unavailable or the parser returns no text.`;
@@ -35718,7 +35895,7 @@ function describeTarget(configuration, columns2) {
       return `${column2.fileRead.file.storage.reference} NULL when the source file is unavailable.`;
     const description = annotation(properties?.[column2.field]?.description);
     if (description === null)
-      missing.push(column2.field);
+      missing2.push(column2.field);
     return description;
   };
   const described = Object.fromEntries(columns2.map((column2) => {
@@ -35736,7 +35913,7 @@ function describeTarget(configuration, columns2) {
     meaning,
     table: lines.join("\n"),
     columns: Object.freeze(described),
-    missing: Object.freeze(missing)
+    missing: Object.freeze(missing2)
   });
 }
 function textOrdering(format) {
@@ -35758,11 +35935,11 @@ var Writer = class {
 };
 
 // node_modules/@eltjs/elt/dist/core/view-refresh.js
-async function refreshView({ publish, missing, awaited, withdraw, status: status3 }) {
+async function refreshView({ publish, missing: missing2, awaited, withdraw, status: status3 }) {
   try {
     await publish();
   } catch (error) {
-    const relation = missing(error);
+    const relation = missing2(error);
     if (relation !== void 0 && awaited.has(relation)) {
       await withdraw();
       await status3.waiting();
@@ -36198,13 +36375,13 @@ var DatabaseFiles = class extends FileStorage {
   async retain(scope, references) {
     const key = hash5("sha256", scope);
     await this.#use(async (connection) => {
-      const missing = new Set(references);
+      const missing2 = new Set(references);
       const obsolete = [];
       for (const name10 of await this.names(connection, key))
-        if (!missing.delete(`${key}/${name10}`))
+        if (!missing2.delete(`${key}/${name10}`))
           obsolete.push(name10);
-      if (missing.size > 0)
-        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing][0]}`);
+      if (missing2.size > 0)
+        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing2][0]}`);
       if (obsolete.length > 0)
         await this.remove(connection, key, obsolete);
     });
@@ -36389,12 +36566,13 @@ var syncHistory = new SqliteDeclaration([
     "attempt_id" INTEGER NOT NULL REFERENCES ${attempts}("id"),
     "stream" TEXT NOT NULL, "target_table" TEXT NOT NULL,
     "sync_mode" TEXT NOT NULL, "destination_sync_mode" TEXT NOT NULL,
-    "description" TEXT NOT NULL CHECK (trim("description") <> ''),
-    "selection" TEXT NOT NULL CHECK (json_valid("selection")), ${status},
+    "description" TEXT CHECK (trim("description") <> ''),
+    "selection" TEXT CHECK (json_valid("selection")), ${status},
     "written_count" INTEGER CHECK ("written_count" >= 0),
     "deleted_count" INTEGER CHECK ("deleted_count" >= 0),
     "failures" TEXT NOT NULL DEFAULT '[]' CHECK (json_valid("failures")),
     "upstream_current_as_of" TEXT,
+    CHECK (("description" IS NULL) = ("selection" IS NULL)),
     PRIMARY KEY ("attempt_id", "stream")
   ) STRICT`,
   // Each stream's latest check by a watch that found it unchanged.
@@ -36841,9 +37019,9 @@ var SQLiteWriter = class extends Writer {
     this.history = new SQLiteHistory(table);
     this.#view = new SQLiteReaderView(table, this.shown);
     this.#description = describeTarget(configuration, table.columns);
-    const { missing } = this.#description;
-    if (missing.length > 0)
-      throw new TypeError(`Reader view ${table.name} needs JSON Schema descriptions for ${missing.join(", ")} of stream ${this.stream.name}`);
+    const { missing: missing2 } = this.#description;
+    if (missing2.length > 0)
+      throw new TypeError(`Reader view ${table.name} needs JSON Schema descriptions for ${missing2.join(", ")} of stream ${this.stream.name}`);
   }
   // What the target needs before rows of its mode enter it: at its first
   // commit, once it evolves, and once a difference removed the rows that
@@ -38533,14 +38711,14 @@ var View = class extends DerivedDataset {
     this.#view = { name: name10, description, columns: columns2, query: sql };
     Object.freeze(this);
   }
-  validate(connections) {
-    if (this.#made(connections).has(this.name.toLowerCase()))
+  validate(copies) {
+    if (this.#made(copies).has(this.name.toLowerCase()))
       throw new TypeError(`View ${this.name} has the name of a relation a copy makes`);
   }
   failureType(error) {
     return this.into.failureType(error);
   }
-  async refresh({ connections, earlier, clock }) {
+  async refresh({ copies, earlier, clock }) {
     using database = open19(this.into.path, { timeout: busyTimeout });
     await refreshView({
       publish: async () => {
@@ -38549,7 +38727,7 @@ var View = class extends DerivedDataset {
       },
       missing: (error) => Error.isError(error) ? /^no such table: (?:main\.)?(.+)$/.exec(error.message)?.[1]?.toLowerCase() : void 0,
       awaited: /* @__PURE__ */ new Set([
-        ...this.#made(connections),
+        ...this.#made(copies),
         ...earlier.map(({ name: name10 }) => name10.toLowerCase())
       ]),
       withdraw: async () => withdrawSQLiteView(database, this.name),
@@ -38558,8 +38736,8 @@ var View = class extends DerivedDataset {
   }
   // The reader views and raw tables the pipeline's copies make in this view's
   // file, in lower case, as SQLite compares names.
-  #made(connections) {
-    return new Set(connections.filter(({ destination }) => destination instanceof SQLiteDestination && destination.path === this.into.path).flatMap(({ steps }) => steps).flatMap(({ to }) => [to.name, to.raw]).map((name10) => name10.toLowerCase()));
+  #made(copies) {
+    return new Set(copies.filter(({ connection: { destination } }) => destination instanceof SQLiteDestination && destination.path === this.into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name10) => name10.toLowerCase()));
   }
 };
 
@@ -38639,11 +38817,11 @@ var ComputedDataset = class extends DerivedDataset {
     }));
     Object.freeze(this);
   }
-  validate(connections) {
+  validate(copies) {
     for (const target of this.#from)
-      if (!(target instanceof View) && this.#source(connections, target) === void 0)
+      if (!(target instanceof View) && this.#source(copies, target) === void 0)
         throw new TypeError(`Computed dataset ${this.name} reads ${target.name}, which no copy of the pipeline loads`);
-    const made = connections.filter(({ destination }) => this.#same(destination)).flatMap(({ steps }) => steps).flatMap(({ to }) => [to.name, to.raw]).map((name10) => name10.toLowerCase());
+    const made = copies.filter(({ connection }) => this.#same(connection.destination)).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name10) => name10.toLowerCase());
     for (const name10 of [
       this.name,
       this.#table,
@@ -38655,10 +38833,10 @@ var ComputedDataset = class extends DerivedDataset {
   failureType(error) {
     return this.#into.failureType(error);
   }
-  async refresh({ connections, clock, signal, trigger }) {
+  async refresh({ copies, clock, signal, trigger }) {
     using load = SQLiteLoad.open(this.#into.path, { dataset: this.name }, { clock, retention: this.#into.retention });
     const status3 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
-    const inputs = this.#inputRelations(connections);
+    const inputs = this.#inputRelations(copies);
     const tables = inputs.filter((input) => input.kind === "table");
     const log = tables.length < inputs.length ? null : new SQLiteChangeLog({
       dataset: this.name,
@@ -38896,11 +39074,11 @@ var ComputedDataset = class extends DerivedDataset {
   }
   // The relations of from that a refresh reads, each in its file: each view,
   // and each table that a copy of the pipeline loads into a SQLite file.
-  #inputRelations(connections) {
+  #inputRelations(copies) {
     return this.#from.flatMap((target) => {
       if (target instanceof View)
         return [{ kind: "view", file: target.into.path, name: target.name }];
-      const file = this.#source(connections, target);
+      const file = this.#source(copies, target);
       if (file === void 0)
         return [];
       return [
@@ -38915,9 +39093,9 @@ var ComputedDataset = class extends DerivedDataset {
     });
   }
   // The file of the copy of the pipeline that loads target.
-  #source(connections, target) {
-    const connection = connections.find(({ steps }) => steps.some(({ to }) => to === target));
-    return connection?.destination instanceof SQLiteDestination ? connection.destination.path : void 0;
+  #source(copies, target) {
+    const destination = copies.find(({ copy }) => copy.to === target)?.connection.destination;
+    return destination instanceof SQLiteDestination ? destination.path : void 0;
   }
   #same(destination) {
     return destination instanceof SQLiteDestination && destination.path === this.#into.path;
@@ -38973,8 +39151,8 @@ var SQLiteSyncHistory = class extends SyncHistory {
         throw new Error("Sync attempt was not recorded");
       const id2 = Number(attempt2.id);
       const declare2 = database.prepare(`INSERT INTO ${coverage} ("attempt_id", "stream", "target_table", "sync_mode", "destination_sync_mode", "description", "selection") VALUES (?, ?, ?, ?, ?, ?, ?)`);
-      for (const { copy, coverage: coverage2 } of copies)
-        declare2.run(id2, copy.from.name, copy.to.name, copy.configuration.syncMode, copy.configuration.destinationSyncMode, coverage2.description, JSON.stringify(coverage2.selection));
+      for (const declared of copies)
+        declare2.run(id2, declared.copy.from.name, declared.copy.to.name, declared.copy.modes.syncMode, declared.copy.modes.destinationSyncMode, "coverage" in declared ? declared.coverage.description : null, "coverage" in declared ? JSON.stringify(declared.coverage.selection) : null);
       return id2;
     });
     return {
@@ -49498,8 +49676,8 @@ function unitVector(embedding) {
 }
 
 // node_modules/@eltjs/vectorizer/dist/copies.js
-function copiesInto(connections, holds3) {
-  return connections.filter(({ destination }) => holds3(destination)).flatMap(({ steps }) => steps);
+function copiesInto(copies, holds3) {
+  return copies.filter(({ connection }) => holds3(connection.destination));
 }
 
 // node_modules/@eltjs/vectorizer/dist/options.js
@@ -49522,11 +49700,11 @@ function refuseColumns({ vectorizer, key, metadata: metadata3, contract }) {
 
 // node_modules/@eltjs/vectorizer/dist/declared-columns.js
 function refuseUndeclaredColumns({ vectorizer, from, copies, destination, key, metadata: metadata3, loading: loading2 }) {
-  const copy = copies.find(({ to }) => to === from);
-  if (copy === void 0)
+  const configured = copies.find(({ copy }) => copy.to === from);
+  if (configured === void 0)
     throw new TypeError(`Vectorizer ${vectorizer} reads ${from.name}, which no copy of the pipeline loads into ${destination}`);
   const declared = /* @__PURE__ */ new Set([
-    ...Object.keys(copy.from.jsonSchema.properties ?? {}),
+    ...Object.keys(configured.configuration.stream.jsonSchema.properties ?? {}),
     ...from.columns.map(({ name: name10 }) => name10)
   ]);
   for (const column2 of [
@@ -49535,13 +49713,13 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, destination, key, m
     ..."columns" in loading2 ? loading2.columns : [loading2.file]
   ])
     if (!declared.has(column2))
-      throw new TypeError(`Vectorizer ${vectorizer} reads the column ${column2} of ${from.name}, which the stream ${copy.from.name} does not declare`);
+      throw new TypeError(`Vectorizer ${vectorizer} reads the column ${column2} of ${from.name}, which the stream ${configured.configuration.stream.name} does not declare`);
 }
 
 // node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.20",
+  version: "0.24.25",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -49579,12 +49757,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.20"
+    "@eltjs/elt": "^0.24.25"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.20",
-    "@zukhruf/fs": "^0.8.659",
-    "@zukhruf/sqlite-open": "^0.8.659",
+    "@eltjs/elt-sqlite": "^0.24.25",
+    "@zukhruf/fs": "^0.8.674",
+    "@zukhruf/sqlite-open": "^0.8.674",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -49775,7 +49953,7 @@ var Offsets = class {
 // node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.20",
+  version: "0.24.25",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -49825,20 +50003,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.20",
-    "@eltjs/elt": "^0.24.20",
-    "@eltjs/embedding": "^0.24.20",
-    "@zukhruf/async": "^0.8.659",
-    "@zukhruf/schema-drift": "^0.8.659",
-    "@zukhruf/sql": "^0.8.659",
-    "@zukhruf/sqlite-open": "^0.8.659",
-    "@zukhruf/sqlite-transaction": "^0.8.659",
+    "@eltjs/chunking": "^0.24.25",
+    "@eltjs/elt": "^0.24.25",
+    "@eltjs/embedding": "^0.24.25",
+    "@zukhruf/async": "^0.8.674",
+    "@zukhruf/schema-drift": "^0.8.674",
+    "@zukhruf/sql": "^0.8.674",
+    "@zukhruf/sqlite-open": "^0.8.674",
+    "@zukhruf/sqlite-transaction": "^0.8.674",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.20",
-    "@eltjs/elt-sqlite": "^0.24.20",
-    "@eltjs/elt-sqlserver": "^0.24.20",
+    "@eltjs/elt-postgresql": "^0.24.25",
+    "@eltjs/elt-sqlite": "^0.24.25",
+    "@eltjs/elt-sqlserver": "^0.24.25",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -49857,15 +50035,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.20",
-    "@eltjs/elt-sqlite": "^0.24.20",
-    "@eltjs/elt-sqlserver": "^0.24.20",
+    "@eltjs/elt-postgresql": "^0.24.25",
+    "@eltjs/elt-sqlite": "^0.24.25",
+    "@eltjs/elt-sqlserver": "^0.24.25",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.659",
-    "@zukhruf/parameterized-test": "^0.8.659",
-    "@zukhruf/retrieval": "^0.8.659",
-    "@zukhruf/testing": "^0.8.659",
-    "@zukhruf/vectors": "^0.8.659",
+    "@zukhruf/fs": "^0.8.674",
+    "@zukhruf/parameterized-test": "^0.8.674",
+    "@zukhruf/retrieval": "^0.8.674",
+    "@zukhruf/testing": "^0.8.674",
+    "@zukhruf/vectors": "^0.8.674",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -50051,8 +50229,8 @@ var KeywordIndex = class extends DerivedDataset {
     ];
     Object.freeze(this);
   }
-  validate(connections) {
-    const made = copiesInto(connections, (destination) => destination instanceof SQLiteDestination && destination.path === this.#into.path).flatMap(({ to }) => [to.name, to.raw]).map((name10) => name10.toLowerCase());
+  validate(copies) {
+    const made = copiesInto(copies, (destination) => destination instanceof SQLiteDestination && destination.path === this.#into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name10) => name10.toLowerCase());
     for (const name10 of [this.name, this.index])
       if (made.includes(name10.toLowerCase()))
         throw new TypeError(`Keyword index ${this.name} needs ${name10}, which a copy of the pipeline makes`);
@@ -50310,14 +50488,14 @@ var Vectorizer = class extends CompositeDataset {
   // vectorizer, and the copy's stream must declare each column that the
   // vectorizer reads. A View's columns are its own SQL's, so its first
   // refresh tells, as for any view.
-  validate(connections) {
+  validate(copies) {
     const from = this.#from;
     if (!(from instanceof SQLiteTable))
       return;
     refuseUndeclaredColumns({
       vectorizer: this.name,
       from,
-      copies: copiesInto(connections, (destination) => destination instanceof SQLiteDestination && destination.path === this.into.path),
+      copies: copiesInto(copies, (destination) => destination instanceof SQLiteDestination && destination.path === this.into.path),
       destination: this.into.path,
       key: this.#key,
       metadata: this.#metadata,
