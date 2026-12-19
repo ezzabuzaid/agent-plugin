@@ -223,7 +223,11 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { ClaudeCodeStore, SessionReadError } from '@deepagents/trajectory';
+import {
+  ClaudeCodeAdapter,
+  ClaudeCodeStore,
+  SessionReadError,
+} from '@deepagents/trajectory';
 
 import {
   NO_LEDGER,
@@ -485,7 +489,7 @@ async function main() {
   sayChecks(invokedSkills(main, tools));
 
   print('Promises');
-  sayChecks([...ownPromises(main), ...dialogAnswers(tools)]);
+  sayChecks([...ownPromises(main), ...dialogAnswers(trajectories)]);
 
   const last = () =>
     `${open === 0 ? 'Nothing open.' : `Open: ${open}`}${toMark > 0 ? ` To mark: ${toMark}` : ''}`;
@@ -1697,17 +1701,20 @@ function ownPromises(main) {
   return [...found];
 }
 
-function dialogAnswers(tools) {
-  return tools
-    .filter(
-      (call) =>
-        call.main && call.name === 'AskUserQuestion' && call.detail?.answers,
-    )
-    .flatMap((call) =>
-      Object.entries(call.detail.answers).map(([question, answer]) =>
-        clip(`answer: ${question} → ${answer}`),
-      ),
-    );
+// Each answer the user gave in a dialog of a main transcript.
+function dialogAnswers(trajectories) {
+  const { facts } = new ClaudeCodeAdapter();
+  return trajectories.flatMap((trajectory) => {
+    const root = trajectory.trajectory_id ?? trajectory.session_id;
+    return facts
+      .answers(trajectory)
+      .filter((dialog) => dialog.trajectoryId === root)
+      .flatMap((dialog) =>
+        dialog.answers.map(({ question, answer }) =>
+          clip(`answer: ${question} → ${answer}`),
+        ),
+      );
+  });
 }
 
 try {

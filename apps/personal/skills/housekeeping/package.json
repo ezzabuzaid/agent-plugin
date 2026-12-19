@@ -7,7 +7,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@deepagents/trajectory": "7.115.0"
+    "@deepagents/trajectory": "7.123.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
