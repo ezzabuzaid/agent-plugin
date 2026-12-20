@@ -1,7 +1,6 @@
 ---
 name: update-docs
-description: Keeps the docs of each library project of a repository current from evidence (the project's history, its consumers' call sites, Claude Code transcripts and memories). It finds the gaps, writes the picked docs through subagents, has a blind judge check each draft, and commits the approved ones. Use when the user types /coding:update-docs <project>, /coding:update-docs next <project>, /coding:update-docs all (every due project, one lead subagent each), /coding:update-docs next (the scheduled unattended run), /coding:update-docs dry-run <project>, or /coding:update-docs alone.
-disable-model-invocation: true
+description: Keeps the docs of each library project of a repository current from evidence (the project's history, its consumers' call sites, Claude Code transcripts and memories). It finds the gaps, writes the picked docs through subagents, has a blind judge check each draft, and commits the approved ones. Use it yourself, without asking the user to run it, when a library project's docs are due: a new package or README, a change to its API or behavior, or recipes to write. Also use it when the user types /coding:update-docs <project>, /coding:update-docs next <project>, /coding:update-docs all (every due project, one lead subagent each), /coding:update-docs next (the scheduled unattended run), /coding:update-docs dry-run <project>, or /coding:update-docs alone.
 argument-hint: '[<project> | next [<project>] | all | dry-run <project>]'
 ---
 
