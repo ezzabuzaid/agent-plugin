@@ -47,6 +47,7 @@
     "@zukhruf/nx/test",
     "@zukhruf/nx/mod",
     "@zukhruf/nx/api-report",
+    "@zukhruf/nx/dataset",
     {
       "plugin": "@agent-plugin/nx-plugin",
       "options": {

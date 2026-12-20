@@ -35717,20 +35717,32 @@ var Connection = class {
   // Configures each copy with the stream of its name in catalog, what the
   // source discovered at the start of the run, as Airbyte's platform builds
   // the configured catalog of a job from the connection's selection and the
-  // discovered catalog. A copy whose stream the catalog does not hold is
-  // missing: it fails alone, as a table that a revoked grant hides does
-  // (ADR 0048). Refuses, without I/O, a copy that its stream, its source or
-  // its destination cannot take.
+  // discovered catalog. A copy whose stream the catalog does not hold, or
+  // whose stream does not support its sync mode, is unconfigured: it fails
+  // alone, as a table that a revoked grant hides does, since the source
+  // describes its streams again each run and a stream can lose its key as its
+  // upstream changes (ADR 0048). Refuses, without I/O, a copy that its
+  // source or its destination cannot take.
   configure(catalog2) {
     const streams = this.steps.map((copy) => copy.from.name);
     if (new Set(streams).size !== streams.length)
       throw new TypeError(`Connection ${this.name} copies each stream once`);
     const configured = [];
-    const missing2 = [];
+    const unconfigured = [];
     for (const copy of this.steps) {
       const stream = catalog2.streams.find(({ name: name27 }) => name27 === copy.from.name);
       if (stream === void 0) {
-        missing2.push(copy);
+        unconfigured.push({
+          copy,
+          error: new TypeError(`Unknown stream: ${copy.from.name}`)
+        });
+        continue;
+      }
+      if (!stream.supportedSyncModes.includes(copy.modes.syncMode)) {
+        unconfigured.push({
+          copy,
+          error: new TypeError(`Stream ${stream.name} does not support ${copy.modes.syncMode}`)
+        });
         continue;
       }
       const configuration = new CopyConfiguration(stream, copy.modes, copy.to.fileReads);
@@ -35742,7 +35754,7 @@ var Connection = class {
     }
     return Object.freeze({
       configured: Object.freeze(configured),
-      missing: Object.freeze(missing2)
+      unconfigured: Object.freeze(unconfigured)
     });
   }
 };
@@ -39126,7 +39138,7 @@ var DerivedRefreshes = class {
   async #wait(waiting, at) {
     const signal = this.#signal === void 0 ? waiting.ended.signal : AbortSignal.any([waiting.ended.signal, this.#signal]);
     try {
-      await delay3(at - this.#clock.performance.now(), {
+      await delay3(Math.max(0, at - this.#clock.performance.now()), {
         clock: this.#clock,
         signal
       });
@@ -40129,7 +40141,7 @@ var Replicated = class {
     passChannels.progress.publish(new CopyProgress(this.configured.connection, this.configured.copy, status2, { ...this.emitted }, { ...this.committed }));
   }
 };
-async function replicate(source2, destination, copies, connection, committed, signal, clock) {
+async function replicate(source2, destination, copies, connection, committed, signal, clock, snapshots) {
   let escalated;
   const escalation = new AbortController();
   const reading = signal === void 0 ? escalation.signal : AbortSignal.any([signal, escalation.signal]);
@@ -40138,7 +40150,7 @@ async function replicate(source2, destination, copies, connection, committed, si
     escalation.abort(failure);
   }));
   try {
-    await transfer(source2, destination, connection, replications, reading, clock);
+    await transfer(source2, destination, connection, replications, reading, clock, snapshots);
   } catch (error) {
     for (const replication of replications)
       if (!replication.ended) {
@@ -40147,13 +40159,15 @@ async function replicate(source2, destination, copies, connection, committed, si
       }
   }
   for (const replication of replications)
+    await releaseClaims(replication);
+  for (const replication of replications)
     replication.settle();
   return {
     outcomes: replications.map((replication) => replication.outcome()),
     escalated
   };
 }
-async function transfer(source2, destination, connection, replications, signal, clock) {
+async function transfer(source2, destination, connection, replications, signal, clock, snapshots) {
   if (replications.length === 0)
     return;
   const byStream = new Map(replications.map((replication) => [replication.stream.name, replication]));
@@ -40169,7 +40183,7 @@ async function transfer(source2, destination, connection, replications, signal, 
   for (const replication of replications)
     try {
       if (incremental(replication))
-        await claimCheckpoints(replication, group, source2, destination);
+        await claimCheckpoints(replication, group, source2, destination, snapshots);
       else
         replication.resumed = resumptions(await claim2(replication, uncommitted, source2, destination));
       reading.push(replication);
@@ -40188,7 +40202,7 @@ async function transfer(source2, destination, connection, replications, signal, 
       if (replication.stage.fresh && incremental(replication)) {
         const stream = checkpointStream(replication.configured);
         await raised(destination, () => group.reset({ stream }));
-        await claimCheckpoints(replication, group, source2, destination);
+        await claimCheckpoints(replication, group, source2, destination, snapshots);
       }
       await replication.files.reconcile(replication.stage.values);
       prepared.push(replication);
@@ -40310,20 +40324,34 @@ async function claim2(replication, group, source2, destination) {
       if (changed2.length > 0)
         throw new StreamChangeError(copy.checkpointId(), changed2);
     }
-    claims.set(scope, { scope, partition, context, position });
+    claims.set(scope, { scope, partition, states: context, position });
   }
   return claims;
 }
-async function claimCheckpoints(replication, group, source2, destination) {
-  replication.claims = await claim2(replication, group, source2, destination);
+async function claimCheckpoints(replication, group, source2, destination, snapshots) {
+  await releaseClaims(replication);
+  const claims = await claim2(replication, group, source2, destination);
+  for (const [scope, { partition, states, position }] of claims)
+    replication.claims.set(scope, {
+      scope,
+      partition,
+      states: await snapshots.claimed(states),
+      position
+    });
   replication.resumed = resumptions(replication.claims);
 }
+async function releaseClaims(replication) {
+  const claims = [...replication.claims.values()];
+  replication.claims.clear();
+  for (const { states } of claims)
+    await states[Symbol.asyncDispose]();
+}
 function resumptions(claims) {
-  return Array.from(claims.values(), ({ scope, partition, position, context }) => ({
+  return Array.from(claims.values(), ({ scope, partition, position, states }) => ({
     scope,
     partition,
     state: position?.state ?? null,
-    states: context
+    states
   }));
 }
 async function prune(replication, group, destination) {
@@ -40342,10 +40370,10 @@ async function prune(replication, group, destination) {
 function checkpointing(replication, destination, claimed, position, land) {
   return async (write3) => {
     if (write3 !== void 0)
-      await claimed.context.commit(position, { write: write3 });
+      await claimed.states.commit(position, write3);
     else {
       await land();
-      await durably(replication, destination, () => claimed.context.commit(position));
+      await durably(replication, destination, () => claimed.states.commit(position, void 0));
     }
     claimed.position = position;
   };
@@ -40363,7 +40391,7 @@ async function completeReload(replication, destination, stage) {
   await stage.complete(first === void 0 ? void 0 : checkpointing(replication, destination, first.claimed, first.position, publish));
   await publish();
   for (const { claimed, position } of rest) {
-    await durably(replication, destination, () => claimed.context.commit(position));
+    await durably(replication, destination, () => claimed.states.commit(position, void 0));
     claimed.position = position;
   }
 }
@@ -40545,8 +40573,8 @@ function brokenSignals(signals, selected) {
         return `The change signals of stream ${name27} have two intervals`;
       paces.set(name27, pace);
     }
-  const missing2 = selected.find(({ name: name27 }) => !paces.has(name27));
-  return missing2 === void 0 ? void 0 : `No change signal tells about stream ${missing2.name}`;
+  const missing = selected.find(({ name: name27 }) => !paces.has(name27));
+  return missing === void 0 ? void 0 : `No change signal tells about stream ${missing.name}`;
 }
 function watchSignals(signals, options) {
   const paces = /* @__PURE__ */ new Map();
@@ -40618,6 +40646,97 @@ var Halted = class {
   }
   async read() {
     return { result: { status: "rejected", reason: this.#reason }, next: this };
+  }
+};
+
+// ../../../../node_modules/@eltjs/elt/dist/core/snapshot-indexes.js
+var SnapshotIndexes = class {
+  #kept = /* @__PURE__ */ new Map();
+  // The map states of the partition that context claimed, with the index
+  // kept of its snapshot when it still equals the stored one: no claim or
+  // reset came between the claim that committed it and this one, as each
+  // takes the next epoch (checkpoint ADR 0019), and this claim read the
+  // checkpoint that the index equals. Any other kept index is disposed.
+  async claimed(context) {
+    const key = this.#key(context);
+    const kept = this.#kept.get(key);
+    if (kept === void 0)
+      return new ClaimedStates(context, this, unfilled);
+    this.#kept.delete(key);
+    if (context.epoch.value === kept.epoch + 1n && context.checkpoint?.checkpointId === kept.checkpointId)
+      return new ClaimedStates(context, this, {
+        kind: "mirrored",
+        index: kept.index,
+        checkpointId: kept.checkpointId
+      });
+    await kept.index[Symbol.asyncDispose]();
+    return new ClaimedStates(context, this, unfilled);
+  }
+  // Keeps index, which equals the snapshot that checkpoint checkpointId of
+  // context's partition saved, for the next pass.
+  async keep(context, index, checkpointId2) {
+    const key = this.#key(context);
+    const replaced = this.#kept.get(key);
+    this.#kept.set(key, { index, epoch: context.epoch.value, checkpointId: checkpointId2 });
+    await replaced?.index[Symbol.asyncDispose]();
+  }
+  #key({ stream, partition }) {
+    return JSON.stringify([stream, partition]);
+  }
+  async [Symbol.asyncDispose]() {
+    const kept = [...this.#kept.values()];
+    this.#kept.clear();
+    for (const { index } of kept)
+      await index[Symbol.asyncDispose]();
+  }
+};
+var unfilled = { kind: "unfilled" };
+var ClaimedStates = class {
+  #context;
+  #indexes;
+  #snapshot;
+  constructor(context, indexes, snapshot) {
+    this.#context = context;
+    this.#indexes = indexes;
+    this.#snapshot = snapshot;
+  }
+  state(name27, format) {
+    return this.#context.state(name27, format);
+  }
+  // The index of the snapshot in the map states: the one kept from the last
+  // pass, or the one an earlier diff of this claim used, else the one that
+  // fill makes from the map states.
+  async snapshotIndex(fill) {
+    if (this.#snapshot.kind !== "unfilled")
+      return this.#snapshot.index;
+    const index = await fill();
+    this.#snapshot = { kind: "ahead", index };
+    return index;
+  }
+  // The diff made a new state of the index, which the next commit saves.
+  advanced() {
+    if (this.#snapshot.kind === "unfilled")
+      throw new TypeError("A diff advanced a snapshot index it never asked for");
+    this.#snapshot = { kind: "ahead", index: this.#snapshot.index };
+  }
+  // Commits position with the map states' changes, in write's transaction
+  // when it is given (ADR 0038).
+  async commit(position, write3) {
+    const { checkpointId: checkpointId2 } = await this.#context.commit(position, write3 === void 0 ? {} : { write: write3 });
+    if (this.#snapshot.kind !== "unfilled")
+      this.#snapshot = {
+        kind: "mirrored",
+        index: this.#snapshot.index,
+        checkpointId: checkpointId2
+      };
+  }
+  async [Symbol.asyncDispose]() {
+    const snapshot = this.#snapshot;
+    this.#snapshot = unfilled;
+    if (snapshot.kind === "mirrored")
+      await this.#indexes.keep(this.#context, snapshot.index, snapshot.checkpointId);
+    else if (snapshot.kind === "ahead")
+      await snapshot.index[Symbol.asyncDispose]();
   }
 };
 
@@ -40844,6 +40963,7 @@ var Pipeline = class {
   }
   async *#watch(declared, signal, everyone, stopped2, committed, configured) {
     const { connection } = declared;
+    await using snapshots = new SnapshotIndexes();
     let plan = declared;
     for (let retries2 = 0, last; plan.kind === "undiscovered"; retries2 += 1) {
       const { failure: failure2 } = plan;
@@ -40851,7 +40971,7 @@ var Pipeline = class {
         last = failure2.failureType;
         let result;
         try {
-          result = await this.#pass(connection, [], undiscovered(connection, failure2), signal, signal, committed);
+          result = await this.#pass(connection, [], undiscovered(connection, failure2), signal, signal, committed, snapshots);
         } catch (error) {
           if (signal.aborted && error === signal.reason)
             return;
@@ -40891,9 +41011,9 @@ var Pipeline = class {
     }
     configured(plan.configured);
     const copies = plan.configured;
-    let unread = missing(plan.missing);
+    let unread = unconfiguredCopies(plan.unconfigured);
     if (copies.length === 0) {
-      const result = await this.#pass(connection, [], unread, signal, signal, committed);
+      const result = await this.#pass(connection, [], unread, signal, signal, committed, snapshots);
       yield result.kind === "pass" ? result : this.#unrecorded(connection, result);
       return;
     }
@@ -41008,7 +41128,7 @@ var Pipeline = class {
           if (finished)
             break;
           const due = Math.min(...[...retries.values()].map(({ at }) => at));
-          const retrying = Number.isFinite(due) ? this.#clock.setTimeout(() => changed2.broadcast(), due - this.#clock.performance.now()) : void 0;
+          const retrying = Number.isFinite(due) ? this.#clock.setTimeout(() => changed2.broadcast(), Math.max(0, due - this.#clock.performance.now())) : void 0;
           await changed2.wait({ signal: void 0 });
           if (retrying !== void 0)
             this.#clock.clearTimeout(retrying);
@@ -41020,7 +41140,7 @@ var Pipeline = class {
           loading2.add(copy.from.name);
         let result;
         try {
-          result = await this.#pass(connection, steps, unread, signal, signal, committed);
+          result = await this.#pass(connection, steps, unread, signal, signal, committed, snapshots);
           unread = [];
         } catch (error) {
           if (signal.aborted && error === signal.reason)
@@ -41086,13 +41206,14 @@ var Pipeline = class {
   // reason when it aborts during a wait.
   async #attempts(declared, signal, waits, committed, configured) {
     const { connection } = declared;
+    await using snapshots = new SnapshotIndexes();
     const outcomes = /* @__PURE__ */ new Map();
     const unrecorded = /* @__PURE__ */ new Map();
     let plan = declared;
     let steps = plan.kind === "configured" ? plan.configured : [];
-    let unread = plan.kind === "configured" ? missing(plan.missing) : undiscovered(connection, plan.failure);
+    let unread = plan.kind === "configured" ? unconfiguredCopies(plan.unconfigured) : undiscovered(connection, plan.failure);
     for (let attempt2 = 1; ; attempt2 += 1) {
-      const result = await this.#pass(connection, steps, unread, signal, waits, committed);
+      const result = await this.#pass(connection, steps, unread, signal, waits, committed, snapshots);
       if (result.kind === "unrecorded" && this.history.failureType(result.error) !== "transient")
         throw result.error;
       const pass = result.kind === "pass" ? result : this.#unrecorded(connection, result);
@@ -41132,7 +41253,7 @@ var Pipeline = class {
       if (plan.kind === "configured") {
         configured(plan.configured);
         steps = plan.configured;
-        unread = missing(plan.missing);
+        unread = unconfiguredCopies(plan.unconfigured);
       } else
         unread = undiscovered(connection, plan.failure);
     }
@@ -41147,7 +41268,7 @@ var Pipeline = class {
   // until its history recorded how it ended. A pass that waits for its permit
   // has begun nothing: when waits aborts, it rejects with waits' reason, and
   // the history records no attempt (ADR 0044).
-  async #pass(connection, steps, unread, signal, waits, committed) {
+  async #pass(connection, steps, unread, signal, waits, committed, snapshots) {
     using _admitted = await this.#admission.acquire({ signal: waits });
     const { source: source2 } = connection;
     const asked = await Promise.all(steps.map(async (configured) => {
@@ -41182,7 +41303,7 @@ var Pipeline = class {
     }
     await using record3 = begun;
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
-      const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.configured] : []), connection, committed, signal, this.#clock);
+      const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.configured] : []), connection, committed, signal, this.#clock, snapshots);
       const outcomes = [
         ...read,
         ...asked.flatMap((answer) => "unknown" in answer ? [
@@ -41336,9 +41457,10 @@ var Pipeline = class {
   // Every source discovers its streams, side by side and each within
   // discoveryLimitMs, and every declaration is configured and checked,
   // before any connection reads (ADR 0048). A wiring mistake, a copy that
-  // its stream, its source or its destination refuses, stops the whole
-  // pipeline: each connection that made one records why, in a history
-  // installed first, and the first rejects. A source that could not describe
+  // its source or its destination refuses, stops the whole pipeline: each
+  // connection that made one records why, in a history installed first, and
+  // the first rejects. A copy whose stream is unknown or does not support its
+  // sync mode fails alone, as config. A source that could not describe
   // its streams fails only its connection, whose attempt records it. The
   // derived datasets are checked once every connection is configured; a run
   // or a watch that starts while a source cannot describe its streams checks
@@ -41379,10 +41501,11 @@ var Pipeline = class {
       throw unraised(error);
     }))));
     const configured = plans.flatMap((plan) => plan.configured);
-    const unknown3 = plans.flatMap((plan) => plan.missing);
+    const unconfigured = plans.flatMap((plan) => plan.unconfigured);
     return steps.map((copy) => {
-      if (unknown3.includes(copy))
-        throw new TypeError(`Unknown stream: ${copy.from.name}`);
+      const refused = unconfigured.find((each) => each.copy === copy);
+      if (refused !== void 0)
+        throw refused.error;
       const found = configured.find((each) => each.copy === copy);
       if (found === void 0)
         throw new TypeError(`Only this pipeline's copies can be ${verb}`);
@@ -41440,14 +41563,10 @@ function undiscovered(connection, { error, failureType: failureType2 }) {
     failure: { partition: null, error, failureType: failureType2 }
   }));
 }
-function missing(copies) {
-  return copies.map((copy) => ({
+function unconfiguredCopies(copies) {
+  return copies.map(({ copy, error }) => ({
     copy,
-    failure: {
-      partition: null,
-      error: new TypeError(`Unknown stream: ${copy.from.name}`),
-      failureType: "config"
-    }
+    failure: { partition: null, error, failureType: "config" }
   }));
 }
 function covered(copies) {
@@ -42164,11 +42283,8 @@ async function* diffVersionedSnapshot({ stream, syncMode }, records, states, opt
       yield { stream: stream.name, data };
     return;
   }
-  await using index = new SqliteSnapshotIndex();
-  await index.fill({
-    snapshot: states.state(snapshotStates.snapshot, snapshotValue).entries(),
-    listed: states.state(snapshotStates.listed, snapshotValue).entries()
-  });
+  await using owned2 = new AsyncDisposableStack();
+  const index = states instanceof ClaimedStates ? await states.snapshotIndex(() => filledIndex(states)) : owned2.use(await filledIndex(states));
   const { continues, state = { from: null, to: null } } = options;
   for await (const change of differential.diff(untilStopped(records, options.signal), index, {
     ...options,
@@ -42178,6 +42294,8 @@ async function* diffVersionedSnapshot({ stream, syncMode }, records, states, opt
       yield messageOf(deduplication, change);
       continue;
     }
+    if (states instanceof ClaimedStates)
+      states.advanced();
     writeChanges(states, snapshotStates.snapshot, change.state.snapshot);
     writeListed(states, snapshotStates.listed, change.state.listed);
     yield {
@@ -42186,6 +42304,16 @@ async function* diffVersionedSnapshot({ stream, syncMode }, records, states, opt
       state: change.type === "finish" ? state.to : state.from
     };
   }
+}
+async function filledIndex(states) {
+  await using stack = new AsyncDisposableStack();
+  const index = stack.use(new SqliteSnapshotIndex());
+  await index.fill({
+    snapshot: states.state(snapshotStates.snapshot, snapshotValue).entries(),
+    listed: states.state(snapshotStates.listed, snapshotValue).entries()
+  });
+  stack.move();
+  return index;
 }
 var stateEvery = 1e4;
 var snapshotStates = {
@@ -42616,7 +42744,7 @@ function describeTarget(configuration, columns2) {
     lines.push(configuration.dedupPolicy === "replace" || cursorField === void 0 ? "For a repeated key, the newest extracted record wins." : `For a repeated key, the greatest ${named2(cursorField)} wins; equal cursors retain the first accepted record. Text cursors compare ${textOrdering(deduplication.format(cursorField))}.`);
   }
   const { properties } = stream.jsonSchema;
-  const missing2 = meaning === null ? ["the stream"] : [];
+  const missing = meaning === null ? ["the stream"] : [];
   const describe7 = (column2) => {
     if (column2.fileRead?.parser !== void 0)
       return `Text extracted from the source file by parser ${column2.fileRead.parser.identity}. NULL when the source file is unavailable or the parser returns no text.`;
@@ -42624,7 +42752,7 @@ function describeTarget(configuration, columns2) {
       return `${column2.fileRead.file.storage.reference} NULL when the source file is unavailable.`;
     const description = annotation(properties?.[column2.field]?.description);
     if (description === null)
-      missing2.push(column2.field);
+      missing.push(column2.field);
     return description;
   };
   const described = Object.fromEntries(columns2.map((column2) => {
@@ -42642,7 +42770,7 @@ function describeTarget(configuration, columns2) {
     meaning,
     table: lines.join("\n"),
     columns: Object.freeze(described),
-    missing: Object.freeze(missing2)
+    missing: Object.freeze(missing)
   });
 }
 function textOrdering(format) {
@@ -42664,11 +42792,11 @@ var Writer = class {
 };
 
 // ../../../../node_modules/@eltjs/elt/dist/core/view-refresh.js
-async function refreshView({ publish, missing: missing2, awaited, withdraw, status: status2 }) {
+async function refreshView({ publish, missing, awaited, withdraw, status: status2 }) {
   try {
     await publish();
   } catch (error) {
-    const relation = missing2(error);
+    const relation = missing(error);
     if (relation !== void 0 && awaited.has(relation)) {
       await withdraw();
       await status2.waiting();
@@ -42857,13 +42985,13 @@ var DatabaseFiles = class extends FileStorage {
   async retain(scope, references) {
     const key = hash5("sha256", scope);
     await this.#use(async (connection) => {
-      const missing2 = new Set(references);
+      const missing = new Set(references);
       const obsolete = [];
       for (const name27 of await this.names(connection, key))
-        if (!missing2.delete(`${key}/${name27}`))
+        if (!missing.delete(`${key}/${name27}`))
           obsolete.push(name27);
-      if (missing2.size > 0)
-        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing2][0]}`);
+      if (missing.size > 0)
+        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing][0]}`);
       if (obsolete.length > 0)
         await this.remove(connection, key, obsolete);
     });
@@ -43501,9 +43629,9 @@ var SQLiteWriter = class extends Writer {
     this.history = new SQLiteHistory(table);
     this.#view = new SQLiteReaderView(table, this.shown);
     this.#description = describeTarget(configuration, table.columns);
-    const { missing: missing2 } = this.#description;
-    if (missing2.length > 0)
-      throw new TypeError(`Reader view ${table.name} needs JSON Schema descriptions for ${missing2.join(", ")} of stream ${this.stream.name}`);
+    const { missing } = this.#description;
+    if (missing.length > 0)
+      throw new TypeError(`Reader view ${table.name} needs JSON Schema descriptions for ${missing.join(", ")} of stream ${this.stream.name}`);
   }
   // What the target needs before rows of its mode enter it: at its first
   // commit, once it evolves, and once a difference removed the rows that
@@ -45845,7 +45973,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, destination, key, m
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.25",
+  version: "0.24.35",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -45883,12 +46011,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.25"
+    "@eltjs/elt": "^0.24.35"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.25",
-    "@zukhruf/fs": "^0.8.674",
-    "@zukhruf/sqlite-open": "^0.8.674",
+    "@eltjs/elt-sqlite": "^0.24.35",
+    "@zukhruf/fs": "^0.8.679",
+    "@zukhruf/sqlite-open": "^0.8.679",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -46079,7 +46207,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.25",
+  version: "0.24.35",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -46129,20 +46257,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.25",
-    "@eltjs/elt": "^0.24.25",
-    "@eltjs/embedding": "^0.24.25",
-    "@zukhruf/async": "^0.8.674",
-    "@zukhruf/schema-drift": "^0.8.674",
-    "@zukhruf/sql": "^0.8.674",
-    "@zukhruf/sqlite-open": "^0.8.674",
-    "@zukhruf/sqlite-transaction": "^0.8.674",
+    "@eltjs/chunking": "^0.24.35",
+    "@eltjs/elt": "^0.24.35",
+    "@eltjs/embedding": "^0.24.35",
+    "@zukhruf/async": "^0.8.679",
+    "@zukhruf/schema-drift": "^0.8.679",
+    "@zukhruf/sql": "^0.8.679",
+    "@zukhruf/sqlite-open": "^0.8.679",
+    "@zukhruf/sqlite-transaction": "^0.8.679",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.25",
-    "@eltjs/elt-sqlite": "^0.24.25",
-    "@eltjs/elt-sqlserver": "^0.24.25",
+    "@eltjs/elt-postgresql": "^0.24.35",
+    "@eltjs/elt-sqlite": "^0.24.35",
+    "@eltjs/elt-sqlserver": "^0.24.35",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -46161,15 +46289,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.25",
-    "@eltjs/elt-sqlite": "^0.24.25",
-    "@eltjs/elt-sqlserver": "^0.24.25",
+    "@eltjs/elt-postgresql": "^0.24.35",
+    "@eltjs/elt-sqlite": "^0.24.35",
+    "@eltjs/elt-sqlserver": "^0.24.35",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.674",
-    "@zukhruf/parameterized-test": "^0.8.674",
-    "@zukhruf/retrieval": "^0.8.674",
-    "@zukhruf/testing": "^0.8.674",
-    "@zukhruf/vectors": "^0.8.674",
+    "@zukhruf/fs": "^0.8.679",
+    "@zukhruf/parameterized-test": "^0.8.679",
+    "@zukhruf/retrieval": "^0.8.679",
+    "@zukhruf/testing": "^0.8.679",
+    "@zukhruf/vectors": "^0.8.679",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -57790,14 +57918,14 @@ var TaskSearch = class {
       })
     });
     const options = { topK: limit };
-    const missing2 = this.#withoutVectors(database);
-    if (missing2 > 0) {
+    const missing = this.#withoutVectors(database);
+    if (missing > 0) {
       const found = await anyWord.retrieve(text6, options);
       return {
         found: "by words",
         ids: idsOf(found.passages),
         warning: new KeywordsOnlyWarning(
-          `${missing2} tasks have no vector yet, so these tasks hold a word of the text and none was found by meaning. A sync with an OpenRouter key embeds them.`
+          `${missing} tasks have no vector yet, so these tasks hold a word of the text and none was found by meaning. A sync with an OpenRouter key embeds them.`
         )
       };
     }
@@ -57842,11 +57970,11 @@ var TaskSearch = class {
            SELECT 1 FROM "${this.#contract.vectors}" AS v WHERE v.id = p.id
          )`
     ).get();
-    const missing2 = row?.missing;
-    if (typeof missing2 !== "number") {
+    const missing = row?.missing;
+    if (typeof missing !== "number") {
       throw new TypeError("Could not count the passages without vectors.");
     }
-    return missing2;
+    return missing;
   }
 };
 function idsOf(found) {
