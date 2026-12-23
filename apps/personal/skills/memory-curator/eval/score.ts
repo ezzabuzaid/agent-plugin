@@ -47,7 +47,7 @@ import {
 } from '@zukhruf/evals/report';
 import { isErrno } from '@zukhruf/fs';
 import { defaultRng } from '@zukhruf/random';
-import { Linear, PercentileInterval } from '@zukhruf/statistics';
+import { BcaInterval, Linear, PercentileInterval } from '@zukhruf/statistics';
 import z from 'zod';
 
 import { type Split, paths, readQrels, readQueries, readRun } from './data.ts';
@@ -172,8 +172,6 @@ function logOf(
 
 const NRESAMPLES = 2000;
 const SEED = 31957;
-const interval = () =>
-  new PercentileInterval({ low: 0.025, high: 0.975, method: new Linear() });
 const indices = () => {
   const generator = defaultRng(SEED);
   return (n: number) => generator.integers(0, n, 1)[0] ?? Number.NaN;
@@ -182,13 +180,17 @@ const indices = () => {
 const bootstrapDraws = () => ({
   nResamples: NRESAMPLES,
   randomIndex: indices(),
-  interval: interval(),
+  interval: new PercentileInterval({
+    low: 0.025,
+    high: 0.975,
+    method: new Linear(),
+  }),
 });
 // Each verdict asks for its own stream (by its two ids and its name): one seed per verdict, as ranx does.
 const pairedDraws = () => ({
   nResamples: NRESAMPLES,
   stream: indices,
-  interval: interval(),
+  interval: new BcaInterval({ alpha: 0.05, method: new Linear() }),
 });
 
 // Recall as it ships: RECALL_DEFAULTS, as a configuration of the space.
