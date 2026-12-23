@@ -89,6 +89,9 @@
     },
     {
       "path": "./tools/skill-evals/optimize"
+    },
+    {
+      "path": "./tools/web-crawl"
     }
   ]
 }

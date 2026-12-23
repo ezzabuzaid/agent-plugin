@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "coding",
-      "description": "Progressive Guardrails output style, the write-test skill and its four test agents, the remove-code skill, the guardrail skill, the node-native skill, the lib-creator skill, the update-docs skill and its three docs agents, the house-rules skill, the rollover skill with its mod, the kickoff, optimize, harness-experiment-builder, portless-target, setup-agent-debug-logs and socratic skills, the researcher, reviewer and implementer agents, and the hooks shell-guard, compile-guard, upstream-notice and format-on-write.",
+      "description": "Progressive Guardrails output style, the write-test skill and its four test agents, the remove-code skill, the guardrail skill, the node-native skill, the lib-creator skill, the update-docs skill and its three docs agents, the web-crawl skill, the house-rules skill, the rollover skill with its mod, the kickoff, optimize, harness-experiment-builder, portless-target, setup-agent-debug-logs and socratic skills, the researcher, reviewer and implementer agents, and the hooks shell-guard, compile-guard, upstream-notice and format-on-write.",
       "source": "./apps/coding",
       "category": "development"
     },

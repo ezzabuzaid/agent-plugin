@@ -21,7 +21,8 @@
     "apps/personal/cli/models",
     "tools/claude-pool",
     "tools/coding-bundle",
-    "tools/nx-plugin"
+    "tools/nx-plugin",
+    "tools/web-crawl"
   ],
   "devDependencies": {
     "@e18e/eslint-plugin": "0.8.1",
