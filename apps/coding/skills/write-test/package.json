@@ -16,7 +16,6 @@
     "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
     "@zukhruf/parameterized-test": "^0.8.730",
-    "@zukhruf/testing": "^0.8.730",
-    "tsx": "4.23.15"
+    "@zukhruf/testing": "^0.8.730"
   }
 }
