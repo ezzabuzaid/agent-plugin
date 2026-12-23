@@ -243,9 +243,14 @@ var PATIENCE_BACKOFF = new Backoff({
 
 // ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
 function assertValidName(name) {
-  const valid = name.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name));
-  if (!valid)
-    throw Object.assign(new TypeError(`The name ${JSON.stringify(name)} is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element`), { code: "ERR_INVALID_ARG_VALUE" });
+  if (!isValidName(name))
+    throw invalidName(name, 'is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element');
+}
+function isValidName(name) {
+  return name.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name));
+}
+function invalidName(name, reason) {
+  return Object.assign(new TypeError(`The name ${JSON.stringify(name)} ${reason}`), { code: "ERR_INVALID_ARG_VALUE" });
 }
 
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/open.js

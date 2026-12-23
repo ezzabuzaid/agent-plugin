@@ -5,7 +5,7 @@
   "type": "module",
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.705",
-    "@zukhruf/parameterized-test": "^0.8.705"
+    "@zukhruf/fs": "^0.8.713",
+    "@zukhruf/parameterized-test": "^0.8.713"
   }
 }

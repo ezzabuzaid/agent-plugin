@@ -263,14 +263,17 @@ var PostgresCheckpointDriver = class {
     await database.transaction(work);
   }
   async claim(database, key, signal) {
-    const [row] = await database.queryable.query(`INSERT INTO ${this.#checkpoints} AS c (id, consumer_group, stream, partition, group_id, stream_id, epoch) VALUES ($1, $2, $3, $4, $5, $6, 1)
+    const [row] = await database.queryable.query(`WITH locked AS MATERIALIZED (SELECT pg_catalog.pg_advisory_xact_lock_shared($7))
+       INSERT INTO ${this.#checkpoints} AS c (id, consumer_group, stream, partition, group_id, stream_id, epoch)
+       SELECT $1, $2, $3, $4, $5, $6, 1 FROM locked
        ON CONFLICT (id) DO UPDATE SET epoch = c.epoch + 1 RETURNING epoch`, [
       checkpointId(key),
       key.consumerGroup,
       key.stream,
       key.partition,
       groupId(key.consumerGroup),
-      streamId(key.consumerGroup, key.stream)
+      streamId(key.consumerGroup, key.stream),
+      streamLock(key.consumerGroup, key.stream)
     ], queryOptions(signal));
     return row;
   }
@@ -307,8 +310,9 @@ var PostgresCheckpointDriver = class {
     const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WHERE id = $1 FOR UPDATE`, [checkpointId(key)], queryOptions(signal));
     return row;
   }
-  async write(transaction2, write2) {
+  async write(transaction2, write2, signal) {
     await write2(transaction2);
+    signal?.throwIfAborted();
   }
   async save(transaction2, key, checkpoint, changes, signal) {
     const id = checkpointId(key);
@@ -374,19 +378,21 @@ var PostgresCheckpointDriver = class {
     };
     return await page(Buffer.alloc(0));
   }
-  async reset(database, consumerGroup, target, signal) {
+  async reset(transaction2, consumerGroup, target, signal) {
+    await transaction2.queryable.query("SELECT pg_catalog.pg_advisory_xact_lock($1)", [streamLock(consumerGroup, target.stream)], queryOptions(signal));
     const parameters = [
       streamId(consumerGroup, target.stream),
       resetId(consumerGroup, target)
     ];
-    await database.transaction(async (transaction2) => {
-      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
-         WHERE stream_id = $1 AND ($2::bytea IS NULL OR id = $2)`, parameters, queryOptions(signal));
-      await transaction2.queryable.query(`DELETE FROM ${this.#states} AS s USING ${this.#checkpoints} AS c
-         WHERE c.id = s.id AND c.stream_id = $1 AND ($2::bytea IS NULL OR c.id = $2)`, parameters, queryOptions(signal));
-    });
+    await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+       WHERE stream_id = $1 AND ($2::bytea IS NULL OR id = $2)`, parameters, queryOptions(signal));
+    await transaction2.queryable.query(`DELETE FROM ${this.#states} AS s USING ${this.#checkpoints} AS c
+       WHERE c.id = s.id AND c.stream_id = $1 AND ($2::bytea IS NULL OR c.id = $2)`, parameters, queryOptions(signal));
   }
 };
+function streamLock(consumerGroup, stream) {
+  return streamId(consumerGroup, stream).readBigInt64BE();
+}
 function* keyChanges(changes) {
   for (const [state, keys] of changes.deleted) {
     const stateId = digest(state);
@@ -471,12 +477,12 @@ var SqliteCheckpointDriver = class {
   /**
    * The write returns undefined: the awaited part of an async write would run
    * after the transaction, so a write that gives anything else is refused, and
-   * the commit rolls back.
+   * the commit or the reset rolls back.
    */
   write(transaction2, write2) {
     const written = write2(transaction2);
     if (written !== void 0)
-      throw new TypeError("The write of a SQLite commit runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
+      throw new TypeError("The write of a SQLite commit or reset runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
   /** One statement for each row: node:sqlite runs each in the process (ADR 0015, point 4). */
   save(transaction2, key, checkpoint, changes) {
@@ -512,14 +518,13 @@ var SqliteCheckpointDriver = class {
     };
     return page(select("").all(...where));
   }
-  reset(database, consumerGroup, target) {
+  reset(transaction2, consumerGroup, target) {
+    const { connection } = transaction2;
     const partition = target.partition ?? null;
-    database.transaction(({ connection }) => {
-      connection.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-      connection.prepare(`DELETE FROM zukhruf_checkpoint_states
-             WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
-    });
+    connection.prepare(`UPDATE zukhruf_checkpoints SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+         WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
+    connection.prepare(`DELETE FROM zukhruf_checkpoint_states
+         WHERE consumer_group = ? AND stream = ? AND (? IS NULL OR partition = ?)`).run(consumerGroup, target.stream, partition, partition);
   }
 };
 
@@ -889,18 +894,23 @@ var SqlServerCheckpointDriver = class {
     await database.transaction(work);
   }
   async claim(database, key, signal) {
-    const [row] = await database.queryable.query(`MERGE ${this.#checkpoints} WITH (HOLDLOCK) AS c
+    const [row] = await database.queryable.query(`SET XACT_ABORT ON;
+       BEGIN TRANSACTION;
+       ${lockStream("Shared")}
+       MERGE ${this.#checkpoints} WITH (HOLDLOCK) AS c
        USING (SELECT @id AS id) AS s ON c.id = s.id
        WHEN MATCHED THEN UPDATE SET epoch = c.epoch + 1
        WHEN NOT MATCHED THEN INSERT (id, consumer_group, stream, partition, group_id, stream_id, epoch)
          VALUES (@id, @consumerGroup, @stream, @partition, @groupId, @streamId, 1)
-       OUTPUT inserted.epoch;`, {
+       OUTPUT inserted.epoch;
+       COMMIT TRANSACTION;`, {
       id: checkpointId(key),
       consumerGroup: key.consumerGroup,
       stream: key.stream,
       partition: key.partition,
       groupId: groupId(key.consumerGroup),
-      streamId: streamId(key.consumerGroup, key.stream)
+      streamId: streamId(key.consumerGroup, key.stream),
+      streamLock: streamLock2(key.consumerGroup, key.stream)
     }, queryOptions(signal));
     return row;
   }
@@ -941,8 +951,9 @@ var SqlServerCheckpointDriver = class {
     const [row] = await transaction2.queryable.query(`SELECT epoch FROM ${this.#checkpoints} WITH (UPDLOCK, HOLDLOCK) WHERE id = @id`, { id: checkpointId(key) }, queryOptions(signal));
     return row;
   }
-  async write(transaction2, write2) {
+  async write(transaction2, write2, signal) {
     await write2(transaction2);
+    signal?.throwIfAborted();
   }
   /** Batches with OPENJSON, one request at a time (ADR 0015). */
   async save(transaction2, key, checkpoint, changes, signal) {
@@ -995,18 +1006,26 @@ var SqlServerCheckpointDriver = class {
     };
     return await page(Buffer.alloc(32));
   }
-  async reset(database, consumerGroup, target, signal) {
-    await database.transaction(async (transaction2) => {
-      await transaction2.queryable.query(`UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
-         WHERE stream_id = @streamId AND (@id IS NULL OR id = @id);
-         DELETE s FROM ${this.#states} AS s JOIN ${this.#checkpoints} AS c ON c.id = s.id
-         WHERE c.stream_id = @streamId AND (@id IS NULL OR c.id = @id);`, {
-        streamId: streamId(consumerGroup, target.stream),
-        id: resetId(consumerGroup, target)
-      }, queryOptions(signal));
-    });
+  async reset(transaction2, consumerGroup, target, signal) {
+    await transaction2.queryable.query(`${lockStream("Exclusive")}
+       UPDATE ${this.#checkpoints} SET epoch = epoch + 1, checkpoint_id = NULL, version = NULL, position = NULL
+       WHERE stream_id = @streamId AND (@id IS NULL OR id = @id);
+       DELETE s FROM ${this.#states} AS s JOIN ${this.#checkpoints} AS c ON c.id = s.id
+       WHERE c.stream_id = @streamId AND (@id IS NULL OR c.id = @id);`, {
+      streamId: streamId(consumerGroup, target.stream),
+      id: resetId(consumerGroup, target),
+      streamLock: streamLock2(consumerGroup, target.stream)
+    }, queryOptions(signal));
   }
 };
+function streamLock2(consumerGroup, stream) {
+  return `@zukhruf/checkpoint ${streamId(consumerGroup, stream).toHex()}`;
+}
+function lockStream(mode) {
+  return `DECLARE @locked int;
+       EXEC @locked = sys.sp_getapplock @Resource = @streamLock, @LockMode = '${mode}', @LockOwner = 'Transaction';
+       IF @locked < 0 THROW 51000, N'The lock of a stream of @zukhruf/checkpoint was not granted.', 1;`;
+}
 function utf16(value2) {
   return 2 * value2.length;
 }
@@ -1078,7 +1097,7 @@ var Checkpoints = class {
       if (row === void 0 || integer(key, row, "epoch") !== epoch.value)
         throw new CheckpointFencedError(key, epoch);
       const save = () => driver.save(transaction2, key, checkpoint, changes, signal);
-      return write2 === void 0 ? save() : driver.chain(driver.write(transaction2, write2), save);
+      return write2 === void 0 ? save() : driver.chain(driver.write(transaction2, write2, signal), save);
     })));
   }
   /** The partitions of the group that have a checkpoint, a page at a time. */
@@ -1099,12 +1118,19 @@ var Checkpoints = class {
     }
   }
   /**
-   * Removes the checkpoint and the map states of one partition, or of each
-   * partition of a stream, and raises the epoch of each key it removes.
+   * In one transaction: raises the epoch of each key of one partition, or of
+   * each partition of a stream, and removes its checkpoint and map states;
+   * then runs `write`, also when there was no key (ADR 0023). On SQLite the
+   * whole transaction ends before the call returns.
    */
   async reset(consumerGroup, target, options) {
     const signal = options?.signal;
-    await this.#run(signal, () => this.#driver.reset(this.#database, consumerGroup, target, signal));
+    const write2 = options?.write;
+    const driver = this.#driver;
+    await this.#run(signal, () => driver.transaction(this.#database, (transaction2) => {
+      const removed = driver.reset(transaction2, consumerGroup, target, signal);
+      return write2 === void 0 ? removed : driver.chain(removed, () => driver.write(transaction2, write2, signal));
+    }));
   }
   /**
    * Provisions the two tables (ADR 0021), then runs the verb. Nothing awaits
@@ -1339,7 +1365,9 @@ var ConsumerGroup = class {
   }
   /**
    * Removes the checkpoint and the map states of one partition, or of each
-   * partition of a stream, and fences their live owners (ADR 0009).
+   * partition of a stream, and fences their live owners (ADR 0009). With
+   * `write`, the store runs it in the same transaction, after it raises the
+   * epochs, also when there is no checkpoint to remove (ADR 0023).
    */
   async reset(target, options) {
     options?.signal?.throwIfAborted();
