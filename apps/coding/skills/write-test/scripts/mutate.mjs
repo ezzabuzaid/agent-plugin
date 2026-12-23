@@ -679,7 +679,8 @@ async function dockerObjects(env) {
     }
     return { engine: engine.trim(), objects };
   } catch (error) {
-    if (error.code === "ENOENT" || typeof error.code === "number") return null;
+    if (error.code === "ENOENT" || typeof error.code === "number" || error.killed)
+      return null;
     throw error;
   }
 }

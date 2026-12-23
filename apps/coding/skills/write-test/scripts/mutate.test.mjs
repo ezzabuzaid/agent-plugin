@@ -87,12 +87,13 @@ function treeOf(root, files) {
 
 // Async on purpose: a hung mutate must not block this runner's own timeout.
 // The spec goes in on stdin, as a prover pipes it; `cwd` is wherever the
-// prover's shell happens to be.
+// prover's shell happens to be. Only a test about Docker lists the engine
+// (listsDocker): the real one is shared, and each listing waits for it.
 async function mutate(
   signal,
   root,
   spec,
-  { cwd = root, env = {}, script = mutateScript } = {},
+  { cwd = root, env = {}, script = mutateScript, listsDocker = false } = {},
 ) {
   const child = spawn(process.execPath, [script], {
     cwd,
@@ -100,7 +101,9 @@ async function mutate(
     signal,
     killSignal: 'SIGKILL',
   });
-  child.stdin.end(JSON.stringify(spec));
+  child.stdin.end(
+    JSON.stringify(listsDocker ? spec : { docker: false, ...spec }),
+  );
   let stdout = '';
   let stderr = '';
   child.stdout.setEncoding('utf8');
@@ -182,6 +185,7 @@ test('a spec file named as an argument is refused at once, without waiting on st
     JSON.stringify({
       cwd: tree,
       command: nodeTests(['src/']),
+      docker: false,
       mutations: [],
     }),
   );
@@ -582,6 +586,7 @@ void test.each(/** @type {const} */ (['SIGTERM', 'SIGINT']), (signal) =>
       JSON.stringify({
         cwd: tree,
         command: nodeTests(['src/']),
+        docker: false,
         timeoutSeconds: 60,
         mutations: [
           {
@@ -1861,7 +1866,7 @@ test("a mutant that breaks a test's Docker cleanup is reported with the containe
           },
         ],
       },
-      { env: dockerEnv },
+      { env: dockerEnv, listsDocker: true },
     );
 
     assert.equal(status, 0);
@@ -1940,16 +1945,54 @@ test("a Docker engine that does not answer within the spec's timeout is no engin
     'src/clamp.test.mjs': clampTest,
   });
 
-  const { status, lines } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['src/']),
-    // A TEST-NET-1 address: nothing there answers, so a connect waits.
-    env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
-    timeoutSeconds: 3,
-    mutations: [],
-  });
+  const { status, lines } = await mutate(
+    t.signal,
+    root,
+    {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      // A TEST-NET-1 address: nothing there answers, so a connect waits.
+      env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
+      timeoutSeconds: 3,
+      mutations: [],
+    },
+    { listsDocker: true },
+  );
 
   assert.equal(status, 0);
+  const baseline = lines.find((line) => line.kind === 'baseline');
+  assert.equal(baseline.verdict, 'PASS');
+  assert.equal(Object.hasOwn(baseline, 'docker'), false);
+});
+
+test('a Docker call that ends by the signal of the timeout is no engine too: the run goes on, and its line has no docker report', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // sleep catches no signal, so it ends with no exit code, as the Docker CLI does before it
+  // installs its handlers.
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexec sleep 60\n', {
+    mode: 0o755,
+  });
+  const tree = treeOf(root, {
+    'src/clamp.mjs': clampSource,
+    'src/clamp.test.mjs': clampTest,
+  });
+
+  const { status, stderr, lines } = await mutate(
+    t.signal,
+    root,
+    {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 3,
+      mutations: [],
+    },
+    { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
+  );
+
+  assert.equal(status, 0, stderr);
   const baseline = lines.find((line) => line.kind === 'baseline');
   assert.equal(baseline.verdict, 'PASS');
   assert.equal(Object.hasOwn(baseline, 'docker'), false);
@@ -1987,7 +2030,7 @@ test('a spec with "docker": false never lists the engine, and one without it doe
           t.signal,
           root,
           { cwd: tree, command: nodeTests(['src/']), mutations: [], ...extra },
-          { env: { PATH: `${bin}:${process.env.PATH}` } },
+          { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
         );
 
         assert.equal(status, 0, stderr);
@@ -2040,7 +2083,7 @@ test('an engine that lists over 1 MiB of containers is read whole: the run goes 
     t.signal,
     root,
     { cwd: tree, command: nodeTests(['src/']), mutations: [] },
-    { env: { PATH: `${bin}:${process.env.PATH}` } },
+    { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
   );
 
   assert.equal(status, 0, stderr);

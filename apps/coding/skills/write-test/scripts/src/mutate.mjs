@@ -367,9 +367,15 @@ async function dockerObjects(env) {
     return { engine: engine.trim(), objects };
   } catch (error) {
     // ENOENT: no docker CLI. A numeric code: the CLI exited non-zero, as it
-    // does when no engine answers, and as it does (143) when the spec's
-    // timeout stops a call to an engine that never answers.
-    if (error.code === 'ENOENT' || typeof error.code === 'number') return null;
+    // does when no engine answers. killed: the spec's timeout stopped the
+    // call; the CLI exits 143 then, or has no code when the signal came
+    // before it handles signals, as on a busy machine.
+    if (
+      error.code === 'ENOENT' ||
+      typeof error.code === 'number' ||
+      error.killed
+    )
+      return null;
     throw error;
   }
 }
