@@ -3,8 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "@zukhruf/keyring": "0.8.714",
-    "@zukhruf/sqlite-open": "0.8.714",
+    "@zukhruf/keyring": "0.8.715",
+    "@zukhruf/sqlite-open": "0.8.715",
     "onnxruntime-node": "1.30.0",
     "sharp": "0.35.6"
   }
