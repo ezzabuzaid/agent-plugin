@@ -7,15 +7,15 @@
     "google-tasks": "./src/cli.ts"
   },
   "dependencies": {
-    "@eltjs/elt": "0.24.65",
-    "@eltjs/elt-sqlite": "0.24.65",
-    "@eltjs/vectorizer": "0.24.65",
+    "@eltjs/elt": "0.24.66",
+    "@eltjs/elt-sqlite": "0.24.66",
+    "@eltjs/vectorizer": "0.24.66",
     "@openrouter/ai-sdk-provider": "^3.1.0",
-    "@zukhruf/async": "^0.8.718",
-    "@zukhruf/keyring": "^0.8.718",
-    "@zukhruf/retrieval": "^0.8.718",
-    "@zukhruf/sqlite-open": "^0.8.718",
-    "@zukhruf/sqlite-transaction": "^0.8.718",
+    "@zukhruf/async": "^0.8.730",
+    "@zukhruf/keyring": "^0.8.730",
+    "@zukhruf/retrieval": "^0.8.730",
+    "@zukhruf/sqlite-open": "^0.8.730",
+    "@zukhruf/sqlite-transaction": "^0.8.730",
     "ai": "^7.0.187",
     "zod": "^4.6.7"
   },
@@ -25,8 +25,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.718",
-    "@zukhruf/testing": "^0.8.718",
+    "@zukhruf/fs": "^0.8.730",
+    "@zukhruf/testing": "^0.8.730",
     "msw": "^3.0.8"
   }
 }
