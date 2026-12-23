@@ -38136,7 +38136,7 @@ function reusedRow({ key, inputHash, rule, status: status2 }, made) {
 }
 async function refreshComputed(refresh) {
   const { log, rule, status: status2, signal } = refresh;
-  try {
+  await status2.record(async () => {
     if (log === null)
       await compare(refresh, {
         fingerprint: await rule.fingerprint(),
@@ -38144,15 +38144,7 @@ async function refreshComputed(refresh) {
       });
     else
       await fromPosition({ ...refresh, log }, (identified) => compare(refresh, identified));
-  } catch (error) {
-    if (signal?.aborted !== true && !(error instanceof EscalatedFailure))
-      await status2.failed(errorMessage(error)).catch((unrecorded) => process.emitWarning("derived_status could not record a failed refresh", {
-        type: "UnrecordedRefreshWarning",
-        code: "ELT_UNRECORDED_REFRESH",
-        detail: errorMessage(unrecorded)
-      }));
-    throw error;
-  }
+  }, { signal });
 }
 async function compare(refresh, identified) {
   using inputs = new ReadInputs(refresh.rule);
@@ -38528,7 +38520,30 @@ var DerivedStatus = class {
       ...refreshed
     });
   }
-  failed(error) {
+  // Runs the refresh of the dataset and records its failure, and rejects with
+  // that failure whatever the record does. A stop is not the dataset's failure,
+  // and neither is an escalated failure (ADR 0037). A status that cannot be
+  // written, such as on a lost connection, does not hide why the refresh
+  // failed. signal is a required key, so a kind of dataset cannot forget that
+  // its refresh stops.
+  async record(refresh, { signal }) {
+    try {
+      await refresh();
+    } catch (error) {
+      if (signal?.aborted !== true && !(error instanceof EscalatedFailure))
+        try {
+          await this.#failed(errorMessage(error));
+        } catch (unrecorded) {
+          process.emitWarning("derived_status could not record a failed refresh", {
+            type: "UnrecordedRefreshWarning",
+            code: "ELT_UNRECORDED_REFRESH",
+            detail: errorMessage(unrecorded)
+          });
+        }
+      throw error;
+    }
+  }
+  #failed(error) {
     return this.write({ state: "failed", refreshing_since: null, error });
   }
   #now() {
@@ -43506,20 +43521,20 @@ var Writer = class {
 };
 
 // ../../../../node_modules/@eltjs/elt/dist/core/view-refresh.js
-async function refreshView({ publish, missing, awaited, withdraw, status: status2 }) {
-  try {
-    await publish();
-  } catch (error) {
-    const relation = missing(error);
-    if (relation !== void 0 && awaited.has(relation)) {
+async function refreshView({ publish, missing, awaited, withdraw, status: status2, signal }) {
+  await status2.record(async () => {
+    try {
+      await publish();
+    } catch (error) {
+      const relation = missing(error);
+      if (relation === void 0 || !awaited.has(relation))
+        throw error;
       await withdraw();
       await status2.waiting();
       return;
     }
-    await status2.failed(errorMessage(error));
-    throw error;
-  }
-  await status2.current();
+    await status2.current();
+  }, { signal });
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
@@ -46136,7 +46151,7 @@ var View = class extends DerivedDataset {
   failureType(error) {
     return this.into.failureType(error);
   }
-  async refresh({ copies, earlier, clock }) {
+  async refresh({ copies, earlier, clock, signal }) {
     using database = open16(this.into.path, { timeout: busyTimeout });
     await refreshView({
       publish: async () => {
@@ -46149,7 +46164,8 @@ var View = class extends DerivedDataset {
         ...earlier.flatMap(derivedRelations).map((name27) => name27.toLowerCase())
       ]),
       withdraw: async () => withdrawSQLiteView(database, this.name),
-      status: new SQLiteDerivedStatus(database, this.name, "view", clock)
+      status: new SQLiteDerivedStatus(database, this.name, "view", clock),
+      signal
     });
   }
   // The reader views and raw tables the pipeline's copies make in this view's
@@ -46786,7 +46802,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.60",
+  version: "0.24.65",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -46824,12 +46840,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.60"
+    "@eltjs/elt": "^0.24.65"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.60",
-    "@zukhruf/fs": "^0.8.715",
-    "@zukhruf/sqlite-open": "^0.8.715",
+    "@eltjs/elt-sqlite": "^0.24.65",
+    "@zukhruf/fs": "^0.8.718",
+    "@zukhruf/sqlite-open": "^0.8.718",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -47020,7 +47036,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.60",
+  version: "0.24.65",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -47070,20 +47086,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.60",
-    "@eltjs/elt": "^0.24.60",
-    "@eltjs/embedding": "^0.24.60",
-    "@zukhruf/async": "^0.8.715",
-    "@zukhruf/schema-drift": "^0.8.715",
-    "@zukhruf/sql": "^0.8.715",
-    "@zukhruf/sqlite-open": "^0.8.715",
-    "@zukhruf/sqlite-transaction": "^0.8.715",
+    "@eltjs/chunking": "^0.24.65",
+    "@eltjs/elt": "^0.24.65",
+    "@eltjs/embedding": "^0.24.65",
+    "@zukhruf/async": "^0.8.718",
+    "@zukhruf/schema-drift": "^0.8.718",
+    "@zukhruf/sql": "^0.8.718",
+    "@zukhruf/sqlite-open": "^0.8.718",
+    "@zukhruf/sqlite-transaction": "^0.8.718",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.60",
-    "@eltjs/elt-sqlite": "^0.24.60",
-    "@eltjs/elt-sqlserver": "^0.24.60",
+    "@eltjs/elt-postgresql": "^0.24.65",
+    "@eltjs/elt-sqlite": "^0.24.65",
+    "@eltjs/elt-sqlserver": "^0.24.65",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -47102,15 +47118,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.60",
-    "@eltjs/elt-sqlite": "^0.24.60",
-    "@eltjs/elt-sqlserver": "^0.24.60",
+    "@eltjs/elt-postgresql": "^0.24.65",
+    "@eltjs/elt-sqlite": "^0.24.65",
+    "@eltjs/elt-sqlserver": "^0.24.65",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.715",
-    "@zukhruf/parameterized-test": "^0.8.715",
-    "@zukhruf/retrieval": "^0.8.715",
-    "@zukhruf/testing": "^0.8.715",
-    "@zukhruf/vectors": "^0.8.715",
+    "@zukhruf/fs": "^0.8.718",
+    "@zukhruf/parameterized-test": "^0.8.718",
+    "@zukhruf/retrieval": "^0.8.718",
+    "@zukhruf/testing": "^0.8.718",
+    "@zukhruf/vectors": "^0.8.718",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -47310,34 +47326,33 @@ var KeywordIndex = class extends DerivedDataset {
     const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
     const table = quoteIdentifier3(this.name);
     const parts = quoteIdentifier3(this.#parts);
-    let counts2;
-    try {
-      counts2 = transaction(database, () => {
-        this.#make(database);
-        database.prepare(`INSERT INTO ${table} ("id", "source", "seq", "text") SELECT p."source" || ':' || p."seq", p."source", p."seq", p."text" FROM ${parts} AS p WHERE true ON CONFLICT ("id") DO UPDATE SET "text" = excluded."text" WHERE ${table}."text" IS NOT excluded."text"`).run();
-        database.prepare(`DELETE FROM ${table} WHERE NOT EXISTS (SELECT 1 FROM ${parts} AS p WHERE p."source" = ${table}."source" AND p."seq" = ${table}."seq")`).run();
-        const row = database.prepare(`SELECT (SELECT count(*) FROM ${parts}) AS "inputs", (SELECT count(*) FROM ${table}) AS "computed"`).get();
-        return {
-          inputs: Number(row?.inputs),
-          computed: Number(row?.computed)
-        };
-      }, { mode: "immediate" });
-    } catch (error) {
-      if (this.#missingParts(error)) {
+    await status2.record(async () => {
+      let counts2;
+      try {
+        counts2 = transaction(database, () => {
+          this.#make(database);
+          database.prepare(`INSERT INTO ${table} ("id", "source", "seq", "text") SELECT p."source" || ':' || p."seq", p."source", p."seq", p."text" FROM ${parts} AS p WHERE true ON CONFLICT ("id") DO UPDATE SET "text" = excluded."text" WHERE ${table}."text" IS NOT excluded."text"`).run();
+          database.prepare(`DELETE FROM ${table} WHERE NOT EXISTS (SELECT 1 FROM ${parts} AS p WHERE p."source" = ${table}."source" AND p."seq" = ${table}."seq")`).run();
+          const row = database.prepare(`SELECT (SELECT count(*) FROM ${parts}) AS "inputs", (SELECT count(*) FROM ${table}) AS "computed"`).get();
+          return {
+            inputs: Number(row?.inputs),
+            computed: Number(row?.computed)
+          };
+        }, { mode: "immediate" });
+      } catch (error) {
+        if (!this.#missingParts(error))
+          throw error;
         await status2.waiting();
         return;
       }
-      if (signal?.aborted !== true)
-        await status2.failed(errorMessage(error));
-      throw error;
-    }
-    await status2.current({
-      ...counts2,
-      empty: 0,
-      failed: 0,
-      pending: 0,
-      rule: null
-    });
+      await status2.current({
+        ...counts2,
+        empty: 0,
+        failed: 0,
+        pending: 0,
+        rule: null
+      });
+    }, { signal });
   }
   #make(database) {
     const stored2 = (name27) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name27);
