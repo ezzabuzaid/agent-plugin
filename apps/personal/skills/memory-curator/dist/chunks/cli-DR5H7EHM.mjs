@@ -1054,14 +1054,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text5, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text6, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text5;
+        return text6;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text5.length <= endStep)
-        return text5;
+      if (text6.length <= endStep)
+        return text6;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1078,14 +1078,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text5, i, indent.length);
+        i = consumeMoreIndentedLines(text6, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text5[i += 1]; ) {
+      for (let ch; ch = text6[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text5[i + 1]) {
+          switch (text6[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1102,12 +1102,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text5, i, indent.length);
+            i = consumeMoreIndentedLines(text6, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text5[i + 1];
+            const next = text6[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1119,12 +1119,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text5[i += 1];
+                ch = text6[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text5;
+                return text6;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1139,39 +1139,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text5;
+        return text6;
       if (onFold)
         onFold();
-      let res = text5.slice(0, folds[0]);
+      let res = text6.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text5.length;
+        const end2 = folds[i2 + 1] || text6.length;
         if (fold === 0)
           res = `
-${indent}${text5.slice(0, end2)}`;
+${indent}${text6.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text5[fold]}\\`;
+            res += `${text6[fold]}\\`;
           res += `
-${indent}${text5.slice(fold + 1, end2)}`;
+${indent}${text6.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text5, i, indent) {
+    function consumeMoreIndentedLines(text6, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text5[start];
+      let ch = text6[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text5[++i];
+          ch = text6[++i];
         } else {
           do {
-            ch = text5[++i];
+            ch = text6[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text5[start];
+          ch = text6[start];
         }
       }
       return end;
@@ -27654,8 +27654,8 @@ var Command = class {
     this.args = findAllBrackets(rawName);
     this.examples = [];
   }
-  usage(text5) {
-    this.usageText = text5;
+  usage(text6) {
+    this.usageText = text6;
     return this;
   }
   allowUnknownOptions() {
@@ -27912,8 +27912,8 @@ var CAC = class extends EventTarget {
   *
   * This is not used by sub-commands.
   */
-  usage(text5) {
-    this.globalCommand.usage(text5);
+  usage(text6) {
+    this.globalCommand.usage(text6);
     return this;
   }
   /**
@@ -28837,8 +28837,8 @@ function passStatus(outcomes) {
   return outcomes.some((outcome) => copyStatus(outcome) !== "failed") ? "partial" : "failed";
 }
 function passFailureType(outcomes) {
-  const status3 = passStatus(outcomes);
-  if (status3 === "succeeded" || status3 === "cancelled")
+  const status2 = passStatus(outcomes);
+  if (status2 === "succeeded" || status2 === "cancelled")
     return null;
   const types = new Set(outcomes.flatMap(({ failures }) => failures.map(({ failureType: failureType2 }) => failureType2)));
   if (types.has("config"))
@@ -29828,8 +29828,8 @@ var FencingToken = class _FencingToken {
    * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
    * and a token is never negative.
    */
-  static parse(text5) {
-    return /^\d+$/.test(text5) ? new _FencingToken(BigInt(text5)) : null;
+  static parse(text6) {
+    return /^\d+$/.test(text6) ? new _FencingToken(BigInt(text6)) : null;
   }
   isNewerThan(other) {
     return this.value > other.value;
@@ -31245,7 +31245,7 @@ function isInput(json3) {
 function isIdentities(json3) {
   return jsonObject(json3) && Object.values(json3).every((identity2) => typeof identity2 === "string");
 }
-async function fromPosition({ log, rule, status: status3, trigger, signal }, compare2) {
+async function fromPosition({ log, rule, status: status2, trigger, signal }, compare2) {
   const identified = rule.fingerprint();
   const logged = [claim(log), log.inputs(), log.outputs()];
   const [fingerprint, claimed, inputs, outputs] = await Promise.all([
@@ -31258,7 +31258,7 @@ async function fromPosition({ log, rule, status: status3, trigger, signal }, com
   const position = claimed.checkpoint?.position;
   const kept = position === void 0 || inputs === null || position.fingerprint !== fingerprint || !isDeepStrictEqual(position.outputs, outputs) ? null : still(position.inputs, inputs);
   if (kept !== null && !await changed(log, kept, trigger)) {
-    await status3.current();
+    await status2.current();
     return;
   }
   const marked = inputs === null ? null : await marks(inputs);
@@ -31394,19 +31394,19 @@ function refuseTakenColumns({ dataset, rule, reserved, key }) {
     taken.set(key(column2), column2);
   }
 }
-function reusedRow({ key, inputHash, rule, status: status3 }, made) {
+function reusedRow({ key, inputHash, rule, status: status2 }, made) {
   const head2 = { key, inputHash, rule };
-  if (status3 === "empty")
-    return { ...head2, status: status3, error: null };
-  if (status3 !== "computed")
+  if (status2 === "empty")
+    return { ...head2, status: status2, error: null };
+  if (status2 !== "computed")
     return null;
   if ("values" in made)
-    return { ...head2, status: status3, error: null, values: made.values };
+    return { ...head2, status: status2, error: null, values: made.values };
   const [first, ...rest] = made.parts;
-  return first === void 0 ? null : { ...head2, status: status3, error: null, parts: [first, ...rest] };
+  return first === void 0 ? null : { ...head2, status: status2, error: null, parts: [first, ...rest] };
 }
 async function refreshComputed(refresh) {
-  const { log, rule, status: status3, signal } = refresh;
+  const { log, rule, status: status2, signal } = refresh;
   try {
     if (log === null)
       await compare(refresh, {
@@ -31417,7 +31417,7 @@ async function refreshComputed(refresh) {
       await fromPosition({ ...refresh, log }, (identified) => compare(refresh, identified));
   } catch (error) {
     if (signal?.aborted !== true && !(error instanceof EscalatedFailure))
-      await status3.failed(errorMessage(error)).catch((unrecorded) => process.emitWarning("derived_status could not record a failed refresh", {
+      await status2.failed(errorMessage(error)).catch((unrecorded) => process.emitWarning("derived_status could not record a failed refresh", {
         type: "UnrecordedRefreshWarning",
         code: "ELT_UNRECORDED_REFRESH",
         detail: errorMessage(unrecorded)
@@ -31446,7 +31446,7 @@ function ofTableRule(refresh) {
 function address(inputHash, rule) {
   return `${inputHash}\0${rule}`;
 }
-async function update({ rule, prepare, status: status3, trigger, signal, identified }, inputs, made) {
+async function update({ rule, prepare, status: status2, trigger, signal, identified }, inputs, made) {
   const addressed = [];
   await ErrGroup.run({ limit: rule.concurrency, signal: void 0 }, async (reads) => {
     for (const [index, { key, input }] of inputs.entries().map((entry, index2) => [index2, entry])) {
@@ -31515,7 +31515,7 @@ async function update({ rule, prepare, status: status3, trigger, signal, identif
     refused: (error) => outputs.refused(error),
     failed: (head2, error) => unmade(head2, { error })
   });
-  await status3.refreshing({
+  await status2.refreshing({
     ...counts(await outputs.counts(), addressed.length),
     pending: due.length
   });
@@ -31581,7 +31581,7 @@ async function update({ rule, prepare, status: status3, trigger, signal, identif
     throw failures.find((failure) => failure instanceof EscalatedFailure) ?? failures[0];
   if (signal?.aborted === true)
     return;
-  await status3.current({
+  await status2.current({
     ...counts(await outputs.counts(), addressed.length),
     pending: 0,
     rule: identified.fingerprint
@@ -31813,8 +31813,8 @@ import { basename as basename4 } from "node:path";
 
 // node_modules/@eltjs/elt/dist/core/rule.js
 function rowText(row, fields) {
-  const text5 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
-  return text5 === "" ? null : text5;
+  const text6 = fields.map((field2) => row[field2]).filter((value3) => typeof value3 === "string" && value3.trim() !== "").join("\n");
+  return text6 === "" ? null : text6;
 }
 var Rule = class {
 };
@@ -31934,10 +31934,10 @@ var CopyProgress = class {
   status;
   emitted;
   committed;
-  constructor(connection, copy, status3, emitted, committed) {
+  constructor(connection, copy, status2, emitted, committed) {
     this.connection = connection;
     this.copy = copy;
-    this.status = status3;
+    this.status = status2;
     this.emitted = emitted;
     this.committed = committed;
   }
@@ -32971,9 +32971,9 @@ function declare(blank, element) {
     sql: String(made.sql)
   };
 }
-function holds(database, text5) {
+function holds(database, text6) {
   try {
-    database.prepare(text5);
+    database.prepare(text6);
     return true;
   } catch (error) {
     return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
@@ -32984,7 +32984,7 @@ function same2(object3, found) {
 }
 function tokens(sql) {
   const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
-  let text5 = "";
+  let text6 = "";
   let previous = "";
   let gap = false;
   for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
@@ -32992,13 +32992,13 @@ function tokens(sql) {
       gap = true;
       continue;
     }
-    if (gap && text5 !== "" && !tight.has(previous) && !tight.has(token))
-      text5 += " ";
-    text5 += token;
+    if (gap && text6 !== "" && !tight.has(previous) && !tight.has(token))
+      text6 += " ";
+    text6 += token;
     previous = token;
     gap = false;
   }
-  return text5;
+  return text6;
 }
 function virtual(object3) {
   return /^CREATE VIRTUAL TABLE /i.test(object3.sql);
@@ -33236,9 +33236,9 @@ var StreamStatus = class {
   status;
   partition;
   error;
-  constructor(stream, status3, partition = null, error = void 0) {
+  constructor(stream, status2, partition = null, error = void 0) {
     this.stream = stream;
-    this.status = status3;
+    this.status = status2;
     this.partition = partition;
     this.error = error;
     Object.freeze(this);
@@ -33560,8 +33560,8 @@ var Replicated = class {
     this.#progress = new Settled();
     this.#notify(this.failures.length === 0 ? "complete" : "incomplete");
   }
-  #notify(status3) {
-    passChannels.progress.publish(new CopyProgress(this.configured.connection, this.configured.copy, status3, { ...this.emitted }, { ...this.committed }));
+  #notify(status2) {
+    passChannels.progress.publish(new CopyProgress(this.configured.connection, this.configured.copy, status2, { ...this.emitted }, { ...this.committed }));
   }
 };
 async function replicate(source2, destination, copies, connection, committed, signal, clock, snapshots) {
@@ -36777,20 +36777,95 @@ var Writer = class {
 };
 
 // node_modules/@eltjs/elt/dist/core/view-refresh.js
-async function refreshView({ publish, missing, awaited, withdraw, status: status3 }) {
+async function refreshView({ publish, missing, awaited, withdraw, status: status2 }) {
   try {
     await publish();
   } catch (error) {
     const relation = missing(error);
     if (relation !== void 0 && awaited.has(relation)) {
       await withdraw();
-      await status3.waiting();
+      await status2.waiting();
       return;
     }
-    await status3.failed(errorMessage(error));
+    await status2.failed(errorMessage(error));
     throw error;
   }
-  await status3.current();
+  await status2.current();
+}
+
+// node_modules/@eltjs/elt/dist/state/derived-dataset-status.js
+function recordedDerivedStatuses(rows) {
+  const datasets = rows.map(recordedDerivedStatus).filter((status2) => status2 !== null);
+  return {
+    complete: datasets.length > 0 && datasets.every(({ complete }) => complete),
+    datasets
+  };
+}
+function recordedDerivedStatus(row) {
+  const state = derivedState(row.state);
+  if (!row.relationExists && state !== "waiting" && state !== "failed")
+    return null;
+  const dataset = { dataset: String(row.dataset), asOf: row.asOf };
+  const failure = { complete: false, error: String(row.error) };
+  const unfinished = { complete: false, error: null };
+  if (row.kind === "view") {
+    const view = { ...dataset, kind: "view" };
+    switch (state) {
+      case "failed":
+        return { ...view, state, ...failure };
+      case "current":
+        return { ...view, state, complete: true, error: null };
+      default:
+        return { ...view, state, ...unfinished };
+    }
+  }
+  if (row.kind !== "computed")
+    throw new TypeError(`Unknown kind of derived dataset ${String(row.kind)}`);
+  if (row.inputs === null) {
+    const uncounted = { ...dataset, kind: "computed", rule: null };
+    switch (state) {
+      case "failed":
+        return { ...uncounted, state, ...failure };
+      case "waiting":
+        return { ...uncounted, state, ...unfinished };
+      default:
+        throw new TypeError(`derived_status gave the ${state} dataset ${dataset.dataset} no counts`);
+    }
+  }
+  const counted = {
+    ...dataset,
+    kind: "computed",
+    inputs: Number(row.inputs),
+    computed: Number(row.computed),
+    empty: Number(row.empty),
+    failed: Number(row.failed),
+    pending: Number(row.pending),
+    rule: row.rule === null ? null : String(row.rule)
+  };
+  switch (state) {
+    case "failed":
+      return { ...counted, state, ...failure };
+    case "current":
+      return {
+        ...counted,
+        state,
+        complete: counted.failed === 0 && counted.pending === 0,
+        error: null
+      };
+    default:
+      return { ...counted, state, ...unfinished };
+  }
+}
+function derivedState(value3) {
+  switch (value3) {
+    case "waiting":
+    case "refreshing":
+    case "current":
+    case "failed":
+      return value3;
+    default:
+      throw new TypeError(`Unknown state of a derived dataset ${String(value3)}`);
+  }
 }
 
 // node_modules/@eltjs/elt/dist/storage/database-files.js
@@ -38625,7 +38700,7 @@ function selectAsOf(database, { target, history }, number3, schema3, guard) {
   const from = guard === void 0 ? (table) => `FROM ${file}.${quoteIdentifier3(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quoteIdentifier3(table)} AS "r" WHERE "_elt_readable"(${literal2(schema3)}, ${literal2(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
   return `SELECT ${current} ${from(target)} "r"."committed_in" <= ${number3} UNION ALL SELECT ${replaced} ${from(history)} "r"."committed_in" <= ${number3} AND "r"."replaced_in" > ${number3}`;
 }
-var literal2 = (text5) => `'${text5.replaceAll("'", "''")}'`;
+var literal2 = (text6) => `'${text6.replaceAll("'", "''")}'`;
 var syncHistoryTables = [
   attempts,
   coverage,
@@ -39582,9 +39657,9 @@ function madeText(view) {
     throw new Error(`An element of a declaration holds one statement. This element holds more: ${element}`);
   return String(blank.prepare('SELECT "sql" FROM sqlite_schema').get()?.sql);
 }
-function holds2(database, text5) {
+function holds2(database, text6) {
   try {
-    database.prepare(text5);
+    database.prepare(text6);
     return true;
   } catch (error) {
     return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
@@ -39777,7 +39852,7 @@ var ComputedDataset = class extends DerivedDataset {
   }
   async refresh({ copies, clock, signal, trigger }) {
     using load = SQLiteLoad.open(this.#into.path, { dataset: this.name }, { clock, retention: this.#into.retention });
-    const status3 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
+    const status2 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
     const inputs = this.#inputRelations(copies);
     const tables = inputs.filter((input) => input.kind === "table");
     const log = tables.length < inputs.length ? null : new SQLiteChangeLog({
@@ -39789,15 +39864,15 @@ var ComputedDataset = class extends DerivedDataset {
       outputs: this.#outputs,
       output: this.#table
     });
-    await this.#compare(load, status3, { inputs, log, trigger, signal });
+    await this.#compare(load, status2, { inputs, log, trigger, signal });
   }
   // Refreshes the outputs, as the kind of the rule gives the rows that a
   // refresh reuses: the values of a Rule's row, or the parts of a
   // TableRule's.
-  async #compare(load, status3, { inputs, log, trigger, signal }) {
+  async #compare(load, status2, { inputs, log, trigger, signal }) {
     const refresh = {
       rows: async (take) => this.#rows(inputs, take),
-      status: status3,
+      status: status2,
       trigger,
       signal,
       log
@@ -39808,13 +39883,13 @@ var ComputedDataset = class extends DerivedDataset {
       await refreshComputed({
         ...refresh,
         rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored2) => reusedRow(stored2, { parts: parts.read(load.database, stored2.key) }))
+        prepare: async (keys, reuse) => this.#prepare(load, status2, keys, reuse, (stored2) => reusedRow(stored2, { parts: parts.read(load.database, stored2.key) }))
       });
     } else
       await refreshComputed({
         ...refresh,
         rule: compute.rule,
-        prepare: async (keys, reuse) => this.#prepare(load, status3, keys, reuse, (stored2, row) => reusedRow(stored2, {
+        prepare: async (keys, reuse) => this.#prepare(load, status2, keys, reuse, (stored2, row) => reusedRow(stored2, {
           values: storedRuleValues(this.#ruleColumns, row)
         }))
       });
@@ -39836,7 +39911,7 @@ var ComputedDataset = class extends DerivedDataset {
   // number of its commit at its first change, so one that changes no row
   // takes none. reused gives the row that a refresh reuses of a stored row,
   // from the stored output and its row in the table.
-  #prepare(load, status3, keys, reuse, reused) {
+  #prepare(load, status2, keys, reuse, reused) {
     const { database } = load;
     const { rule } = this.#compute;
     const key = rule.key.name;
@@ -39959,10 +40034,10 @@ var ComputedDataset = class extends DerivedDataset {
           const commit2 = commits2();
           for (const output of outputs)
             store(commit2, output);
-          status3.settled(settled2);
+          status2.settled(settled2);
         }, { mode: "immediate" });
       },
-      counts: async () => new Map(database.prepare(`SELECT "status", count(*) AS "n" FROM ${table} GROUP BY "status"`).all().map(({ status: status4, n }) => [String(status4), Number(n)])),
+      counts: async () => new Map(database.prepare(`SELECT "status", count(*) AS "n" FROM ${table} GROUP BY "status"`).all().map(({ status: status3, n }) => [String(status3), Number(n)])),
       // A column of the STRICT table holds every value of its kind that a
       // rule gives, a NUL character in a key or a text too, so a failed
       // write is not the fault of one row's value, short of a value past
@@ -40048,6 +40123,41 @@ import { open as open23 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
 import { UnavailableError as UnavailableError4, open as open24 } from "@zukhruf/sqlite-open";
+function readDerivedStatus(path) {
+  using data = reader2(path);
+  if (data === null || syncHistory.drift(data).drift !== "fits")
+    return recordedDerivedStatuses([]);
+  return recordedDerivedStatuses(data.prepare(`SELECT d.*, EXISTS (SELECT 1 FROM sqlite_schema r
+          WHERE r.type IN ('table', 'view') AND lower(r.name) = lower(d.dataset)) AS relation_exists
+        FROM derived_status d ORDER BY d.dataset`).all().map((row) => ({
+    dataset: row.dataset,
+    kind: row.kind,
+    state: row.state,
+    asOf: text5(row.as_of),
+    error: row.error,
+    inputs: row.inputs,
+    computed: row.computed,
+    empty: row.empty,
+    failed: row.failed,
+    pending: row.pending,
+    rule: row.rule,
+    relationExists: row.relation_exists === 1
+  })));
+}
+function reader2(path) {
+  try {
+    return open24(path, { readOnly: true, timeout: busyTimeout });
+  } catch (error) {
+    if (error instanceof UnavailableError4)
+      return null;
+    throw error;
+  }
+}
+function text5(value3) {
+  if (value3 === void 0)
+    throw new TypeError("A sync history view lacks a column it declares");
+  return value3 === null ? null : String(value3);
+}
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
 import { open as open25 } from "@zukhruf/sqlite-open";
@@ -40305,15 +40415,15 @@ var name$8 = "AI_JSONParseError";
 var marker$8 = `vercel.ai.error.${name$8}`;
 var symbol$8 = Symbol.for(marker$8);
 var JSONParseError = class extends AISDKError {
-  constructor({ text: text5, cause }) {
+  constructor({ text: text6, cause }) {
     super({
       name: name$8,
-      message: `JSON parsing failed: Text: ${text5}.
+      message: `JSON parsing failed: Text: ${text6}.
 Error message: ${getErrorMessage(cause)}`,
       cause
     });
     this[symbol$8] = true;
-    this.text = text5;
+    this.text = text6;
   }
   static isInstance(error) {
     return AISDKError.hasMarker(error, marker$8);
@@ -40729,7 +40839,7 @@ function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSig
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText(data)).then((text5) => onMessageText(text5))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText(data)).then((text6) => onMessageText(text6))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -41284,12 +41394,12 @@ async function readResponseWithSizeLimit({ response, url: url2, maxBytes = DEFAU
   }
   const body = response.body;
   if (body == null) return /* @__PURE__ */ new Uint8Array(0);
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) break;
       totalBytes += value3.length;
       if (totalBytes > maxBytes) throw new DownloadError({
@@ -41304,10 +41414,10 @@ async function readResponseWithSizeLimit({ response, url: url2, maxBytes = DEFAU
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(onChunk != null ? 0 : totalBytes);
@@ -41426,10 +41536,10 @@ function isNonNegativeSafeInteger(value3) {
 }
 var suspectProtoRx = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse(text5) {
-  const obj = JSON.parse(text5);
+function _parse(text6) {
+  const obj = JSON.parse(text6);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx.test(text5) === false && suspectConstructorRx.test(text5) === false) return obj;
+  if (suspectProtoRx.test(text6) === false && suspectConstructorRx.test(text6) === false) return obj;
   return filter(obj);
 }
 function filter(obj) {
@@ -41448,15 +41558,15 @@ function filter(obj) {
   }
   return obj;
 }
-function secureJsonParse(text5) {
+function secureJsonParse(text6) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse(text5);
+    return _parse(text6);
   }
   try {
-    return _parse(text5);
+    return _parse(text6);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -42527,9 +42637,9 @@ async function safeValidateTypes({ value: value3, schema: schema3, context }) {
     };
   }
 }
-async function parseJSON({ text: text5, schema: schema3 }) {
+async function parseJSON({ text: text6, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse(text5);
+    const value3 = secureJsonParse(text6);
     if (schema3 == null) return value3;
     return await validateTypes({
       value: value3,
@@ -42538,14 +42648,14 @@ async function parseJSON({ text: text5, schema: schema3 }) {
   } catch (error) {
     if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) throw error;
     throw new JSONParseError({
-      text: text5,
+      text: text6,
       cause: error
     });
   }
 }
-async function safeParseJSON({ text: text5, schema: schema3 }) {
+async function safeParseJSON({ text: text6, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse(text5);
+    const value3 = secureJsonParse(text6);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -42559,7 +42669,7 @@ async function safeParseJSON({ text: text5, schema: schema3 }) {
     return {
       success: false,
       error: JSONParseError.isInstance(error) ? error : new JSONParseError({
-        text: text5,
+        text: text6,
         cause: error
       }),
       rawValue: void 0
@@ -42978,18 +43088,18 @@ function withBinaryFields(schema3, binaries) {
 var textDecoder = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES = 67108864;
 function wrapResponseBodyStream({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -43016,7 +43126,7 @@ function wrapResponseBodyStream({ stream, url: url2, requestBodyValues, statusCo
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -43159,14 +43269,14 @@ var createJsonLinesResponseHandler = (responseSchema, { maxLineBytes = DEFAULT_M
   };
 };
 async function* parseJsonLines({ stream, schema: schema3, url: url2, maxLineBytes }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let lineBytes = 0;
   let finished = false;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         finished = true;
         buffer += decoder.decode();
@@ -43200,9 +43310,9 @@ async function* parseJsonLines({ stream, schema: schema3, url: url2, maxLineByte
       schema: schema3
     });
   } finally {
-    if (!finished) await reader2.cancel().catch(() => {
+    if (!finished) await reader3.cancel().catch(() => {
     });
-    reader2.releaseLock();
+    reader3.releaseLock();
   }
 }
 function isJSONSerializable(value3) {
@@ -43250,10 +43360,10 @@ function resolveSync(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE = "speech-stream.text-done";
-function parseSpeechStreamPart(text5) {
+function parseSpeechStreamPart(text6) {
   let value3;
   try {
-    value3 = secureJsonParse(text5);
+    value3 = secureJsonParse(text6);
   } catch {
     return;
   }
@@ -43335,10 +43445,10 @@ function isUsage(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart(text5) {
+function parseTranscriptionStreamPart(text6) {
   let value3;
   try {
-    value3 = secureJsonParse(text5);
+    value3 = secureJsonParse(text6);
   } catch {
     return;
   }
@@ -45190,13 +45300,13 @@ var GatewayVideoModel = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader2 = parseJsonEventStream({
+          const reader3 = parseJsonEventStream({
             stream: response.body,
             schema: gatewayVideoEventSchema,
             maxEventSize: MAX_RESULT_EVENT_SIZE
           }).getReader();
-          const { done, value: parseResult } = await reader2.read();
-          reader2.releaseLock();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
           if (done || !parseResult) throw new APICallError({
             message: "SSE stream ended without a data event",
             url: url2,
@@ -46091,11 +46201,11 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
         errorControllerWithGatewayError(controller, error, authMethod);
       };
       const sendAudio = async (socket) => {
-        const reader2 = audio.getReader();
-        audioReader = reader2;
+        const reader3 = audio.getReader();
+        audioReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
             const bytes = typeof value3 === "string" ? convertBase64ToUint8Array(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES) {
@@ -46105,8 +46215,8 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (audioReader === reader2) audioReader = void 0;
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
         }
         if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE }));
       };
@@ -46127,9 +46237,9 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text5) => {
+        onMessageText: (text6) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart(text5);
+          const part = parseTranscriptionStreamPart(text6);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -46214,14 +46324,14 @@ var GatewaySpeechModel = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text5, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text6, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi({
         url: this.getUrl(),
         headers: combineHeaders(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
-          text: text5,
+          text: text6,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -46316,7 +46426,7 @@ function splitTextDelta(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text5, abortSignal, authMethod }) {
+function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, startFrame, text: text6, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -46332,7 +46442,7 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text5.cancel().catch(() => {
+        } else text6.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -46346,11 +46456,11 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
         errorControllerWithGatewayError(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text5.getReader();
-        textReader = reader2;
+        const reader3 = text6.getReader();
+        textReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished || textStopped) break;
             let first = true;
             const pieces = splitTextDelta(value3.text);
@@ -46369,8 +46479,8 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (textReader === reader2) textReader = void 0;
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
         }
         if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE }));
       };
@@ -50560,8 +50670,8 @@ var Embedding = class extends UniformRule {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text5 = rowText(row, this.#fields);
-    return text5 === null ? null : { key: String(key), input: text5 };
+    const text6 = rowText(row, this.#fields);
+    return text6 === null ? null : { key: String(key), input: text6 };
   }
   // The model and the dimensions make every vector, so they name them all:
   // one model can give vectors of several sizes, as OpenAI's
@@ -50730,11 +50840,11 @@ var place = {
   }
 };
 var boundaries = [
-  (text5) => Array.from(text5.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
-  (text5) => Array.from(text5.matchAll(/\n/g), (match) => match.index + 1),
+  (text6) => Array.from(text6.matchAll(/\n\s*\n/g), (match) => match.index + match[0].length),
+  (text6) => Array.from(text6.matchAll(/\n/g), (match) => match.index + 1),
   ...["sentence", "word", "grapheme"].map((granularity) => {
     const segmenter = new Intl.Segmenter("und", { granularity });
-    return (text5) => Array.from(segmenter.segment(text5), ({ index, segment }) => index + segment.length);
+    return (text6) => Array.from(segmenter.segment(text6), ({ index, segment }) => index + segment.length);
   })
 ];
 var Chunking = class extends UniformTableRule {
@@ -50778,8 +50888,8 @@ var Chunking = class extends UniformTableRule {
     const key = row[this.key.name];
     if (typeof key !== "string" && typeof key !== "number")
       return null;
-    const text5 = rowText(row, this.#fields);
-    return text5 === null ? null : { key: String(key), input: text5 };
+    const text6 = rowText(row, this.#fields);
+    return text6 === null ? null : { key: String(key), input: text6 };
   }
   // The code that cuts, the vocabulary and the sizes make every chunk, so
   // they name them all (ADR 0005).
@@ -50788,26 +50898,26 @@ var Chunking = class extends UniformTableRule {
   }
   async compute(texts) {
     try {
-      return texts.map((text5) => this.#cut(text5));
+      return texts.map((text6) => this.#cut(text6));
     } catch (failure) {
       const error = errorMessage(failure);
       return texts.map(() => ({ error }));
     }
   }
-  #cut(text5) {
-    const pieces = this.#split(text5, 0, text5.length, 0);
+  #cut(text6) {
+    const pieces = this.#split(text6, 0, text6.length, 0);
     if ("grapheme" in pieces)
       return {
-        error: `The grapheme at offset ${Array.from(text5.slice(0, pieces.grapheme)).length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
+        error: `The grapheme at offset ${Array.from(text6.slice(0, pieces.grapheme)).length} counts ${pieces.tokens} tokens, more than maxTokens ${this.#maxTokens}.`
       };
-    const [first, ...rest] = this.#pack(text5, pieces);
+    const [first, ...rest] = this.#pack(text6, pieces);
     return first === void 0 ? { empty: true } : { parts: [first, ...rest] };
   }
   // The pieces of the text between from and to that each fit, cut at the largest
   // boundary that makes them fit. A piece that fits at one boundary is not cut
   // at a smaller one.
-  #split(text5, from, to, level) {
-    const tokens2 = this.#tokenizer.count(text5.slice(from, to));
+  #split(text6, from, to, level) {
+    const tokens2 = this.#tokenizer.count(text6.slice(from, to));
     if (tokens2 <= this.#maxTokens)
       return [{ from, to }];
     const ends = boundaries[level];
@@ -50815,10 +50925,10 @@ var Chunking = class extends UniformTableRule {
       return { grapheme: from, tokens: tokens2 };
     const pieces = [];
     let start = from;
-    for (const end of [...ends(text5.slice(from, to)), to - from]) {
+    for (const end of [...ends(text6.slice(from, to)), to - from]) {
       if (from + end <= start)
         continue;
-      const split = this.#split(text5, start, from + end, level + 1);
+      const split = this.#split(text6, start, from + end, level + 1);
       if ("grapheme" in split)
         return split;
       pieces.push(...split);
@@ -50832,29 +50942,29 @@ var Chunking = class extends UniformTableRule {
   // never fits with it, so each chunk starts after the start of the chunk
   // before it. A chunk ends where the next piece starts, so the chunks tile
   // the text (ADR 0007).
-  #pack(text5, pieces) {
+  #pack(text6, pieces) {
     const chunks = [];
-    const offsets = new Offsets(text5);
+    const offsets = new Offsets(text6);
     let starts = [];
     for (const { from, to } of pieces) {
       const [start2] = starts;
-      if (start2 !== void 0 && !this.#fits(text5.slice(start2, to))) {
-        chunks.push(this.#chunk(text5, start2, from, offsets));
-        starts = this.#overlap(text5, starts, from, to);
+      if (start2 !== void 0 && !this.#fits(text6.slice(start2, to))) {
+        chunks.push(this.#chunk(text6, start2, from, offsets));
+        starts = this.#overlap(text6, starts, from, to);
       }
       starts.push(from);
     }
     const [start] = starts;
     if (start !== void 0)
-      chunks.push(this.#chunk(text5, start, text5.length, offsets));
+      chunks.push(this.#chunk(text6, start, text6.length, offsets));
     return chunks;
   }
   // The last of the starts whose text up to from counts at most overlapTokens,
   // and whose text with the next piece, up to to, fits.
-  #overlap(text5, starts, from, to) {
+  #overlap(text6, starts, from, to) {
     const kept = [];
     for (const start of starts.toReversed()) {
-      if (this.#tokenizer.count(text5.slice(start, from)) > this.#overlapTokens || !this.#fits(text5.slice(start, to)))
+      if (this.#tokenizer.count(text6.slice(start, from)) > this.#overlapTokens || !this.#fits(text6.slice(start, to)))
         break;
       kept.unshift(start);
     }
@@ -50863,8 +50973,8 @@ var Chunking = class extends UniformTableRule {
   // The chunk of text from start to end, in UTF-16 units, with all its white
   // space. A chunk of only white space between two others is a chunk too, so
   // no part of the text is left out (ADR 0007).
-  #chunk(text5, start, end, offsets) {
-    const slice = text5.slice(start, end);
+  #chunk(text6, start, end, offsets) {
+    const slice = text6.slice(start, end);
     const point = offsets.at(start);
     return {
       text: slice,
@@ -50873,16 +50983,16 @@ var Chunking = class extends UniformTableRule {
       end: point + Array.from(slice).length
     };
   }
-  #fits(text5) {
-    return this.#tokenizer.count(text5) <= this.#maxTokens;
+  #fits(text6) {
+    return this.#tokenizer.count(text6) <= this.#maxTokens;
   }
 };
 var Offsets = class {
   #text;
   #unit = 0;
   #point = 0;
-  constructor(text5) {
-    this.#text = text5;
+  constructor(text6) {
+    this.#text = text6;
   }
   at(unit) {
     this.#point += Array.from(this.#text.slice(this.#unit, unit)).length;
@@ -51090,8 +51200,8 @@ var OnePart = class extends UniformTableRule {
   }
   async compute(inputs) {
     return inputs.map((input) => {
-      const text5 = textOf3(input);
-      return fitIds(input, { parts: [{ text: text5, start: 0, end: Array.from(text5).length }] }, this.#maxIdLength);
+      const text6 = textOf3(input);
+      return fitIds(input, { parts: [{ text: text6, start: 0, end: Array.from(text6).length }] }, this.#maxIdLength);
     });
   }
 };
@@ -51099,12 +51209,12 @@ function readPassage(row, source2, fields, maxIdLength) {
   const key = source2(row);
   if (key === null)
     return null;
-  const text5 = rowText(row, fields);
-  if (text5 === null)
+  const text6 = rowText(row, fields);
+  if (text6 === null)
     return null;
   return {
     key,
-    input: maxIdLength === void 0 ? text5 : { source: key, text: text5 }
+    input: maxIdLength === void 0 ? text6 : { source: key, text: text6 }
   };
 }
 var textOf3 = (input) => typeof input === "object" ? input.text : String(input);
@@ -51144,7 +51254,7 @@ var KeywordIndex = class extends DerivedDataset {
     const fts = quoteIdentifier3(index);
     const removal2 = `INSERT INTO ${fts} (${fts}, "rowid", "text") VALUES ('delete', old."rowid", old."text");`;
     const addition = `INSERT INTO ${fts} ("rowid", "text") VALUES (new."rowid", new."text");`;
-    const literal4 = (text5) => `'${text5.replaceAll("'", "''")}'`;
+    const literal4 = (text6) => `'${text6.replaceAll("'", "''")}'`;
     const tokenize = keywords === void 0 ? "" : `, tokenize = ${literal4(keywords.tokenize)}`;
     this.#objects = [
       {
@@ -51181,7 +51291,7 @@ var KeywordIndex = class extends DerivedDataset {
   }
   async refresh({ clock, signal }) {
     using database = open26(this.#into.path, { timeout: 3e4 });
-    const status3 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
+    const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
     const table = quoteIdentifier3(this.name);
     const parts = quoteIdentifier3(this.#parts);
     let counts2;
@@ -51198,14 +51308,14 @@ var KeywordIndex = class extends DerivedDataset {
       }, { mode: "immediate" });
     } catch (error) {
       if (this.#missingParts(error)) {
-        await status3.waiting();
+        await status2.waiting();
         return;
       }
       if (signal?.aborted !== true)
-        await status3.failed(errorMessage(error));
+        await status2.failed(errorMessage(error));
       throw error;
     }
-    await status3.current({
+    await status2.current({
       ...counts2,
       empty: 0,
       failed: 0,
@@ -51306,7 +51416,7 @@ var Vectorizer = class extends CompositeDataset {
     let files = [];
     let input = options2.from;
     if ("file" in loading2) {
-      const text6 = new ComputedDataset({
+      const text7 = new ComputedDataset({
         into,
         name: names3.text,
         description: `The text of each file of the vectorizer ${name10}. ${description}`,
@@ -51327,7 +51437,7 @@ var Vectorizer = class extends CompositeDataset {
         },
         sql: `SELECT ${columns2.map((column2) => `s.${quoteIdentifier3(column2)}`).join(", ")}, t."content" FROM ${source2} AS s JOIN ${quoteIdentifier3(names3.text)} AS t ON t."ref" = s.${quoteIdentifier3(loading2.file)} WHERE t."status" = 'computed'`
       });
-      files = [text6, input];
+      files = [text7, input];
     }
     const chunks = new ComputedDataset({
       into,
@@ -51404,10 +51514,10 @@ var Vectorizer = class extends CompositeDataset {
       embeddings,
       passageVectors
     ];
-    const literal4 = (text6) => `'${text6.replaceAll("'", "''")}'`;
-    const [text5] = files;
-    const fileText = text5 ? literal4(text5.name) : "NULL";
-    const status3 = new View({
+    const literal4 = (text7) => `'${text7.replaceAll("'", "''")}'`;
+    const [text6] = files;
+    const fileText = text6 ? literal4(text6.name) : "NULL";
+    const status2 = new View({
       into,
       name: names3.status,
       description: `How far the relations of the vectorizer ${name10} are in step with their source. ${description}`,
@@ -51423,7 +51533,7 @@ var Vectorizer = class extends CompositeDataset {
       },
       sql: `WITH "members" ("dataset") AS (VALUES ${leaves.map(({ name: member }) => `(${literal4(member)})`).join(", ")}), "rows" AS (SELECT m."dataset", coalesce(d."state", 'waiting') AS "state", d."as_of", coalesce(d."pending", 0) AS "pending", coalesce(d."failed", 0) AS "failed" FROM "members" AS m LEFT JOIN "derived_status" AS d ON d."dataset" = m."dataset") SELECT CASE max(CASE "state" WHEN 'failed' THEN 3 WHEN 'waiting' THEN 2 WHEN 'refreshing' THEN 1 ELSE 0 END) WHEN 3 THEN 'failed' WHEN 2 THEN 'waiting' WHEN 1 THEN 'refreshing' ELSE 'current' END AS "state", CASE WHEN count("as_of") = count(*) THEN min("as_of") END AS "as_of", (SELECT "pending" FROM "rows" WHERE "dataset" = ${literal4(names3.chunks)}) AS "pending_sources", (SELECT "pending" FROM "rows" WHERE "dataset" = ${literal4(names3.embeddings)}) AS "pending_vectors", (SELECT "failed" FROM "rows" WHERE "dataset" = ${literal4(names3.chunks)}) AS "failed_sources", (SELECT "failed" FROM "rows" WHERE "dataset" = ${literal4(names3.embeddings)}) AS "failed_vectors", coalesce((SELECT "pending" FROM "rows" WHERE "dataset" = ${fileText}), 0) AS "pending_files", coalesce((SELECT "failed" FROM "rows" WHERE "dataset" = ${fileText}), 0) AS "failed_files" FROM "rows"`
     });
-    this.members = Object.freeze([...leaves, status3]);
+    this.members = Object.freeze([...leaves, status2]);
     this.contract = Object.freeze({
       passages: names3.passages,
       vectors: names3.passageVectors,
@@ -53070,24 +53180,24 @@ function unrefed(timer) {
 // node_modules/@zukhruf/election/dist/sqlite/leader-record.js
 import { readFile as readFile5 } from "node:fs/promises";
 async function writeLeaderRecord(path, { epoch, processId, address: address2, leaseDuration }, clock) {
-  const text5 = JSON.stringify({
+  const text6 = JSON.stringify({
     epoch: epoch.toString(),
     processId,
     address: address2,
     leaseDuration
   });
-  await atomicWrite(path, text5, { clock });
+  await atomicWrite(path, text6, { clock });
 }
 async function readLeaderRecord(path) {
-  let text5;
+  let text6;
   try {
-    text5 = await readFile5(path, "utf8");
+    text6 = await readFile5(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return void 0;
     throw error;
   }
-  const record5 = JSON.parse(text5);
+  const record5 = JSON.parse(text6);
   if (typeof record5 === "object" && record5 !== null && "epoch" in record5 && typeof record5.epoch === "string" && /^\d+$/.test(record5.epoch) && "processId" in record5 && Number.isSafeInteger(record5.processId) && "address" in record5 && typeof record5.address === "string" && "leaseDuration" in record5 && typeof record5.leaseDuration === "number" && record5.leaseDuration > 0) {
     return {
       epoch: BigInt(record5.epoch),
@@ -53096,7 +53206,7 @@ async function readLeaderRecord(path) {
       leaseDuration: record5.leaseDuration
     };
   }
-  throw new SyntaxError(`The leader record ${path} holds ${JSON.stringify(text5)}, not a leader record.`);
+  throw new SyntaxError(`The leader record ${path} holds ${JSON.stringify(text6)}, not a leader record.`);
 }
 
 // node_modules/@zukhruf/election/dist/sqlite/leader-reader.js
@@ -53391,17 +53501,17 @@ async function readCleanShutdown(path) {
   }
 }
 async function readEpoch(path) {
-  let text5;
+  let text6;
   try {
-    text5 = await readFile6(path, "utf8");
+    text6 = await readFile6(path, "utf8");
   } catch (error) {
     if (isErrno(error, "ENOENT"))
       return 0n;
     throw error;
   }
-  if (!/^\d+$/.test(text5))
-    throw new SyntaxError(`The epoch file ${path} holds ${JSON.stringify(text5)}, not decimal digits.`);
-  return BigInt(text5);
+  if (!/^\d+$/.test(text6))
+    throw new SyntaxError(`The epoch file ${path} holds ${JSON.stringify(text6)}, not decimal digits.`);
+  return BigInt(text6);
 }
 
 // node_modules/@zukhruf/single-flight/dist/connection/flight-election.js
@@ -54037,10 +54147,10 @@ var SocketStore = class {
       token: lead.token,
       signal: lead.signal,
       land(value3) {
-        const text5 = codec.encode(value3);
+        const text6 = codec.encode(value3);
         lead.signal.throwIfAborted();
-        lead.land({ value: text5 });
-        return codec.decode(text5);
+        lead.land({ value: text6 });
+        return codec.decode(text6);
       },
       fail: (error) => lead.land({ failure: failureOf(error) }),
       [Symbol.dispose]: () => lead.ended()
@@ -54156,7 +54266,7 @@ var TransformersEmbeddingModel = class {
     const { tokenizer } = await this.#extractor();
     return {
       name: this.spec.model,
-      count: (text5) => tokenizer.encode(text5, { add_special_tokens: false }).length
+      count: (text6) => tokenizer.encode(text6, { add_special_tokens: false }).length
     };
   }
 };
@@ -54188,16 +54298,13 @@ var loadingColumns = {
   description: ["description"]
 };
 var refreshCodec = external_exports.object({ embedded: external_exports.number() });
-var status2 = external_exports.object({
-  failed_sources: external_exports.number(),
-  failed_vectors: external_exports.number()
-});
 var MemoryIndex = class _MemoryIndex {
   path;
   contract;
   /** The model of every stored vector; a query is embedded by it too. */
   model;
   #pipeline;
+  #datasets;
   #embedded;
   constructor(options2) {
     const { path, memories } = options2;
@@ -54269,13 +54376,14 @@ var MemoryIndex = class _MemoryIndex {
       derived: [vectorizer],
       admission: new SemaphoreSlim(1)
     });
+    this.#datasets = vectorizer.members.map(({ name: name10 }) => name10);
     this.path = destination.path;
     this.contract = vectorizer.contract;
     this.model = options2.model;
     this.#embedded = options2.embedded;
   }
   static async create(options2) {
-    const { text: text5, dense, models } = options2;
+    const { text: text6, dense, models } = options2;
     const model = new TransformersEmbeddingModel({
       cacheDir: models,
       spec: dense.embedder
@@ -54308,7 +54416,7 @@ var MemoryIndex = class _MemoryIndex {
         name: VECTORIZER,
         description: "Memories as passages, their vectors and keywords.",
         key: "path",
-        loading: { columns: loadingColumns[text5] },
+        loading: { columns: loadingColumns[text6] },
         metadata: ["project", "type"],
         chunking,
         embedding: { model: counted, dimensions, clock: globalThis }
@@ -54325,7 +54433,7 @@ var MemoryIndex = class _MemoryIndex {
       {
         codec: {
           encode: (refresh) => JSON.stringify(refresh),
-          decode: (text5) => refreshCodec.parse(JSON.parse(text5))
+          decode: (text6) => refreshCodec.parse(JSON.parse(text6))
         },
         clock: globalThis
       }
@@ -54342,33 +54450,56 @@ var MemoryIndex = class _MemoryIndex {
   }
   async #refresh() {
     {
-      using database2 = open27(this.path);
-      warehouse.apply(database2, { rows: "keep" });
+      using database = open27(this.path);
+      warehouse.apply(database, { rows: "keep" });
     }
     this.#embedded.count = 0;
     await this.#pipeline.run();
-    using database = this.open();
-    this.#throwOnFailedRows(database);
+    this.#throwOnIncomplete();
     return { embedded: this.#embedded.count };
   }
   // elt keeps a row that failed, with its error, and does not throw: a search would miss it.
-  #throwOnFailedRows(database) {
-    const { failed_sources, failed_vectors } = status2.parse(
-      database.prepare(
-        `SELECT "failed_sources", "failed_vectors" FROM ${quoteIdentifier3(`${VECTORIZER}_status`)}`
-      ).get()
+  // The file can also hold datasets of an earlier version, whose status never changes again, so
+  // only the datasets of the vectorizer count.
+  #throwOnIncomplete() {
+    const statuses = new Map(
+      readDerivedStatus(this.path).datasets.map((status2) => [
+        status2.dataset,
+        status2
+      ])
     );
-    if (failed_sources === 0 && failed_vectors === 0) return;
-    const errors = [`${VECTORIZER}_chunks`, `${VECTORIZER}_embeddings`].flatMap(
-      (dataset) => database.prepare(
-        `SELECT DISTINCT "error" FROM ${quoteIdentifier3(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
-      ).all().map((row) => String(row.error))
-    );
-    throw new Error(
-      `The index ${this.path} failed ${failed_sources} memories and ${failed_vectors} vectors: ${errors.join("; ")}`
-    );
+    const chunks = `${VECTORIZER}_chunks`;
+    const embeddings = `${VECTORIZER}_embeddings`;
+    const failedMemories = failedRows(statuses.get(chunks));
+    const failedVectors = failedRows(statuses.get(embeddings));
+    if (failedMemories > 0 || failedVectors > 0) {
+      using database = this.open();
+      const errors = [chunks, embeddings].flatMap(
+        (dataset) => database.prepare(
+          `SELECT DISTINCT "error" FROM ${quoteIdentifier3(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`
+        ).all().map((row) => String(row.error))
+      );
+      throw new Error(
+        `The index ${this.path} failed ${failedMemories} memories and ${failedVectors} vectors: ${errors.join("; ")}`
+      );
+    }
+    const incomplete = this.#datasets.flatMap((dataset) => {
+      const status2 = statuses.get(dataset);
+      if (status2 === void 0) return [`${dataset} has no status`];
+      if (status2.complete) return [];
+      const rows = "pending" in status2 ? ` with ${status2.failed} failed and ${status2.pending} pending rows` : "";
+      const reason = status2.error === null ? "" : `: ${status2.error}`;
+      return [`${dataset} is ${status2.state}${rows}${reason}`];
+    });
+    if (incomplete.length > 0)
+      throw new Error(
+        `The index ${this.path} is not complete: ${incomplete.join("; ")}`
+      );
   }
 };
+function failedRows(status2) {
+  return status2 !== void 0 && "failed" in status2 ? status2.failed : 0;
+}
 
 // node_modules/@zukhruf/retrieval/dist/combinations.js
 function sum() {
@@ -54502,7 +54633,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text5) => onMessageText(text5))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text6) => onMessageText(text6))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -55057,12 +55188,12 @@ async function readResponseWithSizeLimit2({ response, url: url2, maxBytes = DEFA
   }
   const body = response.body;
   if (body == null) return /* @__PURE__ */ new Uint8Array(0);
-  const reader2 = body.getReader();
+  const reader3 = body.getReader();
   const chunks = [];
   let totalBytes = 0;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) break;
       totalBytes += value3.length;
       if (totalBytes > maxBytes) throw new DownloadError2({
@@ -55077,10 +55208,10 @@ async function readResponseWithSizeLimit2({ response, url: url2, maxBytes = DEFA
     }
   } finally {
     try {
-      await reader2.cancel();
+      await reader3.cancel();
     } catch {
     } finally {
-      reader2.releaseLock();
+      reader3.releaseLock();
     }
   }
   const result = new Uint8Array(onChunk != null ? 0 : totalBytes);
@@ -55199,10 +55330,10 @@ function isNonNegativeSafeInteger2(value3) {
 }
 var suspectProtoRx2 = /"(?:_|\\u005[Ff])(?:_|\\u005[Ff])(?:p|\\u0070)(?:r|\\u0072)(?:o|\\u006[Ff])(?:t|\\u0074)(?:o|\\u006[Ff])(?:_|\\u005[Ff])(?:_|\\u005[Ff])"\s*:/;
 var suspectConstructorRx2 = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
-function _parse2(text5) {
-  const obj = JSON.parse(text5);
+function _parse2(text6) {
+  const obj = JSON.parse(text6);
   if (obj === null || typeof obj !== "object") return obj;
-  if (suspectProtoRx2.test(text5) === false && suspectConstructorRx2.test(text5) === false) return obj;
+  if (suspectProtoRx2.test(text6) === false && suspectConstructorRx2.test(text6) === false) return obj;
   return filter2(obj);
 }
 function filter2(obj) {
@@ -55221,15 +55352,15 @@ function filter2(obj) {
   }
   return obj;
 }
-function secureJsonParse2(text5) {
+function secureJsonParse2(text6) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
   } catch {
-    return _parse2(text5);
+    return _parse2(text6);
   }
   try {
-    return _parse2(text5);
+    return _parse2(text6);
   } finally {
     Error.stackTraceLimit = stackTraceLimit;
   }
@@ -56307,9 +56438,9 @@ async function safeValidateTypes2({ value: value3, schema: schema3, context }) {
     };
   }
 }
-async function parseJSON2({ text: text5, schema: schema3 }) {
+async function parseJSON2({ text: text6, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse2(text5);
+    const value3 = secureJsonParse2(text6);
     if (schema3 == null) return value3;
     return await validateTypes2({
       value: value3,
@@ -56318,14 +56449,14 @@ async function parseJSON2({ text: text5, schema: schema3 }) {
   } catch (error) {
     if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) throw error;
     throw new JSONParseError({
-      text: text5,
+      text: text6,
       cause: error
     });
   }
 }
-async function safeParseJSON2({ text: text5, schema: schema3 }) {
+async function safeParseJSON2({ text: text6, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse2(text5);
+    const value3 = secureJsonParse2(text6);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -56339,7 +56470,7 @@ async function safeParseJSON2({ text: text5, schema: schema3 }) {
     return {
       success: false,
       error: JSONParseError.isInstance(error) ? error : new JSONParseError({
-        text: text5,
+        text: text6,
         cause: error
       }),
       rawValue: void 0
@@ -56758,18 +56889,18 @@ function withBinaryFields2(schema3, binaries) {
 var textDecoder2 = new TextDecoder();
 var DEFAULT_MAX_JSON_LINE_BYTES2 = 67108864;
 function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusCode, responseHeaders }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   let readerReleased = false;
   const releaseReader = () => {
     if (!readerReleased) {
-      reader2.releaseLock();
+      reader3.releaseLock();
       readerReleased = true;
     }
   };
   return new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value: value3 } = await reader2.read();
+        const { done, value: value3 } = await reader3.read();
         if (done) {
           releaseReader();
           controller.close();
@@ -56796,7 +56927,7 @@ function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusC
     },
     async cancel(reason) {
       try {
-        await reader2.cancel(reason);
+        await reader3.cancel(reason);
       } finally {
         releaseReader();
       }
@@ -56939,14 +57070,14 @@ var createJsonLinesResponseHandler2 = (responseSchema, { maxLineBytes = DEFAULT_
   };
 };
 async function* parseJsonLines2({ stream, schema: schema3, url: url2, maxLineBytes }) {
-  const reader2 = stream.getReader();
+  const reader3 = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let lineBytes = 0;
   let finished = false;
   try {
     while (true) {
-      const { done, value: value3 } = await reader2.read();
+      const { done, value: value3 } = await reader3.read();
       if (done) {
         finished = true;
         buffer += decoder.decode();
@@ -56980,9 +57111,9 @@ async function* parseJsonLines2({ stream, schema: schema3, url: url2, maxLineByt
       schema: schema3
     });
   } finally {
-    if (!finished) await reader2.cancel().catch(() => {
+    if (!finished) await reader3.cancel().catch(() => {
     });
-    reader2.releaseLock();
+    reader3.releaseLock();
   }
 }
 function isJSONSerializable2(value3) {
@@ -57030,10 +57161,10 @@ function resolveSync2(value3) {
 var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
 var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
 var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
-function parseSpeechStreamPart2(text5) {
+function parseSpeechStreamPart2(text6) {
   let value3;
   try {
-    value3 = secureJsonParse2(text5);
+    value3 = secureJsonParse2(text6);
   } catch {
     return;
   }
@@ -57115,10 +57246,10 @@ function isUsage2(value3) {
 }
 var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
 var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart2(text5) {
+function parseTranscriptionStreamPart2(text6) {
   let value3;
   try {
-    value3 = secureJsonParse2(text5);
+    value3 = secureJsonParse2(text6);
   } catch {
     return;
   }
@@ -58629,13 +58760,13 @@ var GatewayVideoModel2 = class {
             requestBodyValues,
             statusCode: response.status
           });
-          const reader2 = parseJsonEventStream2({
+          const reader3 = parseJsonEventStream2({
             stream: response.body,
             schema: gatewayVideoEventSchema2,
             maxEventSize: MAX_RESULT_EVENT_SIZE2
           }).getReader();
-          const { done, value: parseResult } = await reader2.read();
-          reader2.releaseLock();
+          const { done, value: parseResult } = await reader3.read();
+          reader3.releaseLock();
           if (done || !parseResult) throw new APICallError({
             message: "SSE stream ended without a data event",
             url: url2,
@@ -59530,11 +59661,11 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
         errorControllerWithGatewayError2(controller, error, authMethod);
       };
       const sendAudio = async (socket) => {
-        const reader2 = audio.getReader();
-        audioReader = reader2;
+        const reader3 = audio.getReader();
+        audioReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished) break;
             const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES2) {
@@ -59544,8 +59675,8 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (audioReader === reader2) audioReader = void 0;
+          reader3.releaseLock();
+          if (audioReader === reader3) audioReader = void 0;
         }
         if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
       };
@@ -59566,9 +59697,9 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
           socket.send(JSON.stringify(startFrame));
           sendAudio(socket).catch(finishWithError);
         },
-        onMessageText: (text5) => {
+        onMessageText: (text6) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart2(text5);
+          const part = parseTranscriptionStreamPart2(text6);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -59653,14 +59784,14 @@ var GatewaySpeechModel2 = class {
   get provider() {
     return this.config.provider;
   }
-  async doGenerate({ text: text5, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
+  async doGenerate({ text: text6, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
     const resolvedHeaders = this.config.headers ? await resolve5(this.config.headers) : void 0;
     try {
       const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
         url: this.getUrl(),
         headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve5(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
-          text: text5,
+          text: text6,
           ...voice && { voice },
           ...outputFormat && { outputFormat },
           ...instructions && { instructions },
@@ -59755,7 +59886,7 @@ function splitTextDelta2(delta) {
   }
   return pieces;
 }
-function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text5, abortSignal, authMethod }) {
+function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, startFrame, text: text6, abortSignal, authMethod }) {
   let finished = false;
   let cleanup = () => {
   };
@@ -59771,7 +59902,7 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
           textReader.cancel().catch(() => {
           });
           textReader = void 0;
-        } else text5.cancel().catch(() => {
+        } else text6.cancel().catch(() => {
         });
       };
       cleanup = (closeCode) => {
@@ -59785,11 +59916,11 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
         errorControllerWithGatewayError2(controller, error, authMethod);
       };
       const sendText = async (socket) => {
-        const reader2 = text5.getReader();
-        textReader = reader2;
+        const reader3 = text6.getReader();
+        textReader = reader3;
         try {
           while (true) {
-            const { done, value: value3 } = await reader2.read();
+            const { done, value: value3 } = await reader3.read();
             if (done || finished || textStopped) break;
             let first = true;
             const pieces = splitTextDelta2(value3.text);
@@ -59808,8 +59939,8 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
             }
           }
         } finally {
-          reader2.releaseLock();
-          if (textReader === reader2) textReader = void 0;
+          reader3.releaseLock();
+          if (textReader === reader3) textReader = void 0;
         }
         if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
       };
@@ -64385,7 +64516,7 @@ var embeddingsOf = (query) => {
   if (!isListOfStrings(texts)) {
     throw new RangeError(`The customEmbeddings of a query bundle are not a list of strings: got ${JSON.stringify(texts)}`);
   }
-  if (!texts.every((text5) => /\S/.test(text5))) {
+  if (!texts.every((text6) => /\S/.test(text6))) {
     throw new RangeError(`The customEmbeddings of a query bundle hold a text of no word: got ${JSON.stringify(texts)}`);
   }
   return texts;
@@ -64481,7 +64612,7 @@ var partsOf = (value3) => bridge2.partsOf(value3);
 function statementFragments() {
   let aliases = 0;
   return {
-    sql: (text5, ...holes) => fragment(text5.flatMap((part, index) => {
+    sql: (text6, ...holes) => fragment(text6.flatMap((part, index) => {
       const hole = holes[index];
       return hole === void 0 ? [part] : [part, ...partsOf(hole)];
     })),
@@ -64935,10 +65066,10 @@ var TOLERANCE = 2 ** -26;
 // node_modules/@zukhruf/retrieval/dist/model-identity.js
 var describe6 = ({ provider, modelId, dimensions }) => `${provider}/${modelId} (${dimensions} dimensions)`;
 var storedForm = /^([^/]+)\/(.+) \((\d+) dimensions\)$/;
-function parseModelIdentity(text5) {
-  const [, provider, modelId, dimensions] = storedForm.exec(text5) ?? [];
+function parseModelIdentity(text6) {
+  const [, provider, modelId, dimensions] = storedForm.exec(text6) ?? [];
   if (provider === void 0 || modelId === void 0 || dimensions === void 0) {
-    throw new TypeError(`The stored model ${JSON.stringify(text5)} is not a model identity of the form "provider/model (n dimensions)"`);
+    throw new TypeError(`The stored model ${JSON.stringify(text6)} is not a model identity of the form "provider/model (n dimensions)"`);
   }
   return { provider, modelId, dimensions: Number(dimensions) };
 }
@@ -65048,24 +65179,24 @@ function sqliteGroupingSql(passages) {
     innerHits: ({ total, hits }) => hits === void 0 ? sql`json_object('total', ${total})` : sql`json_object('total', ${total}, 'hits', json(coalesce(${hits}, '[]')))`
   };
 }
-var native = (text5, parameters = []) => fragment([{ native: text5, parameters }]);
+var native = (text6, parameters = []) => fragment([{ native: text6, parameters }]);
 function render(value3) {
   const parameters = [];
-  let text5 = "";
+  let text6 = "";
   for (const part of partsOf(value3)) {
     if (typeof part === "string") {
-      text5 += part;
+      text6 += part;
     } else if ("value" in part) {
-      text5 += "?";
+      text6 += "?";
       parameters.push(part.value);
     } else if ("native" in part) {
-      text5 += part.native;
+      text6 += part.native;
       parameters.push(...part.parameters);
     } else {
       throw new TypeError("A SQLite statement holds SQL that the package wrote for another engine");
     }
   }
-  return { text: text5, parameters };
+  return { text: text6, parameters };
 }
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/passage-rows.js
@@ -65304,7 +65435,7 @@ var MemoryExactSearch = class {
     const vectorOfCell = (vector) => options2.includeVectors === true ? { vector: Array.from(fromSql(Vector, blob(vector)).values) } : {};
     if (grouping.innerHits !== void 0) {
       const top = sql.alias();
-      const { text: text6, parameters: parameters2 } = render(sql.sql`
+      const { text: text7, parameters: parameters2 } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -65320,7 +65451,7 @@ var MemoryExactSearch = class {
       FROM (${grouping.innerHits(sql.sql`SELECT * FROM ${hits}`, sql.sql`SELECT * FROM ${top}`, sql)}) x
       JOIN ${passages} p ON p."id" = x."id" JOIN ${stored2} v ON v."id" = x."id" AND v."model" = ${model}
       ORDER BY x."query", x."score" DESC, x."id"`);
-      return headsWithInnerHits(distances.length, passageRows(database.prepare(text6), 5, parameters2, metadata3).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
+      return headsWithInnerHits(distances.length, passageRows(database.prepare(text7), 5, parameters2, metadata3).map(({ cells: [query, score, collapse, innerHits, vector], passage }) => ({
         query: Number(query),
         passage,
         score: Number(score),
@@ -65329,7 +65460,7 @@ var MemoryExactSearch = class {
         extra: vectorOfCell(vector)
       })));
     }
-    const { text: text5, parameters } = render(sql.sql`
+    const { text: text6, parameters } = render(sql.sql`
       WITH ${hits} AS MATERIALIZED (
         SELECT j."value" ->> 0 AS "query", j."value" ->> 1 AS "id", CAST(j."value" ->> 2 AS REAL) AS "score"
         FROM json_each(${sql.bind(scored)}) j
@@ -65342,7 +65473,7 @@ var MemoryExactSearch = class {
       FROM ${ranked} r JOIN ${passages} p ON p."id" = r."id" JOIN ${stored2} v ON v."id" = r."id" AND v."model" = ${model}
       WHERE r."rank" <= ${sql.bind(options2.topK)}
       ORDER BY r."query", r."rank"`);
-    const rows = passageRows(database.prepare(text5), 4, parameters, metadata3);
+    const rows = passageRows(database.prepare(text6), 4, parameters, metadata3);
     const lists = distances.map(() => []);
     for (const { cells: [query, score, collapse, vector], passage } of rows) {
       lists[Number(query)]?.push({
@@ -65466,19 +65597,19 @@ var IdentityCheckedSearch = class {
   }
   async retrieve(query, options2) {
     const checked2 = { ...options2, topK: callTopK(options2.topK) };
-    const [text5, ...more] = embeddingsOf(query);
+    const [text6, ...more] = embeddingsOf(query);
     const [passages] = await this.#retrieve(1, checked2, async (signal) => {
       if (more.length === 0) {
         const { embedding } = await embed({
           model: this.#engine.model,
-          value: text5,
+          value: text6,
           ...aiSignal(signal)
         });
         return [embedding];
       }
       const { embeddings } = await embedMany2({
         model: this.#engine.model,
-        values: [text5, ...more],
+        values: [text6, ...more],
         ...aiSignal(signal)
       });
       return [meanVector(embeddings)];
@@ -65634,8 +65765,8 @@ var RECALL_DEFAULTS = {
   },
   reranker: { kind: "on", model: MINILM_L6, depth: 40, textChars: 1500 }
 };
-function indexedText(memory, text5) {
-  switch (text5) {
+function indexedText(memory, text6) {
+  switch (text6) {
     case "full":
       return memory.text();
     case "name-description":
@@ -65656,16 +65787,16 @@ var Bm25Retriever = class {
     );
     this.#index = new Bm25Index(texts, options2.bm25);
     this.#heads = options2.memories.map((memory, index) => {
-      const text5 = texts[index] ?? "";
+      const text6 = texts[index] ?? "";
       return {
         passage: {
           id: `${memory.path}:0`,
-          text: text5,
+          text: text6,
           metadata: { project: memory.project, type: memory.type },
           source: memory.path,
           seq: 0,
           start: 0,
-          end: text5.length
+          end: text6.length
         },
         score: 0,
         collapse: { field: "source", values: [memory.path] }
@@ -65727,7 +65858,7 @@ var CrossEncoderRerankingModel = class {
         `${this.provider} reranks texts, not objects; give each document as text`
       );
     const texts = documents.values.map(
-      (text5) => text5.slice(0, this.#textChars)
+      (text6) => text6.slice(0, this.#textChars)
     );
     const scores = await this.#score(query, texts, abortSignal);
     const ranking = scores.map((relevanceScore, index) => ({ index, relevanceScore })).sort((a, b) => b.relevanceScore - a.relevanceScore);
