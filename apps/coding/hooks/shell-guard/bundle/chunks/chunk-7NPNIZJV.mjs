@@ -20,7 +20,7 @@ import {
 // shell-walk.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { resolve as resolve3 } from "node:path";
+import { isAbsolute as isAbsolute3, resolve as resolve3 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/shell/dist/npm-exec.js
 var NPM_LOAD = { kind: "npm-load" };
@@ -7842,6 +7842,37 @@ function untestedCd(command3, moves) {
     hint: cdHint(move, statement2)
   };
 }
+function sameShell(move, later) {
+  for (let shell2 = later.executionEnvironment; shell2 !== null; shell2 = shell2.parent)
+    if (shell2 === move.executionEnvironment) return true;
+  return false;
+}
+var sameFrame2 = (a, b) => a.kind === "list" ? b.kind === "list" && a.list === b.list && a.index === b.index : b.kind === "binary" && a.cmd === b.cmd && a.side === b.side;
+function chainedAfter(cd2, later) {
+  const at = cd2.path.findIndex(
+    (frame, index) => later.path[index] === void 0 || !sameFrame2(frame, later.path[index])
+  );
+  const split = cd2.path[at];
+  const other = later.path[at];
+  return split?.kind === "binary" && split.side === "x" && split.cmd.op === BinCmdOperator.AndStmt && other?.kind === "binary" && other.cmd === split.cmd && cd2.path.slice(at + 1).every(
+    (frame) => frame.kind === "binary" && frame.cmd.op === BinCmdOperator.AndStmt
+  );
+}
+function assumedFolder(command3, moves) {
+  const folders = [];
+  let later = command3;
+  for (const move of moves.toReversed()) {
+    const [operand, ...more] = move.args;
+    if (move.name !== "cd" || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0 || !sameShell(move, later) || untestedStatement(move, later) === null && !chainedAfter(move, later))
+      return null;
+    folders.unshift(operand.value);
+    const from = commandCwd(move);
+    if (from !== null || isAbsolute3(operand.value))
+      return resolve3(from ?? "/", ...folders);
+    later = move;
+  }
+  return null;
+}
 function cdHint(cd2, statement2) {
   const { script } = cd2;
   const move = spelled(script, {
@@ -7869,5 +7900,6 @@ export {
   spelled,
   statementText,
   FOLDER_MOVES,
-  untestedCd
+  untestedCd,
+  assumedFolder
 };

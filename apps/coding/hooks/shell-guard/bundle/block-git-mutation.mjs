@@ -29,7 +29,7 @@ var [
   { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-REW6SO27.mjs"),
+  import("./chunks/shell-walk-G7B6GG5I.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -142,8 +142,11 @@ var WRITE_CONFIG_FLAGS = /* @__PURE__ */ new Set([
   "--edit",
   "-e"
 ]);
+function errorText(err) {
+  return Error.isError(err) ? err.message : String(err);
+}
 function logError(stage, err) {
-  const message = Error.isError(err) ? err.message : String(err);
+  const message = errorText(err);
   try {
     appendFileSync(
       LOG_PATH,
@@ -1136,9 +1139,15 @@ var toolName = input.tool_name ?? "";
 if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
+var shellTraps = await import("./chunks/shell-traps-5PR3NMZ3.mjs").catch((err) => {
+  logError("shell-traps", err);
+  deny(
+    `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
+  );
+  process.exit(0);
+});
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-FNE5TZAR.mjs");
-  const trap = await shellTrap({
+  const trap = await shellTraps.shellTrap({
     command,
     tool: toolName,
     cwd,
@@ -1150,6 +1159,10 @@ try {
   }
 } catch (err) {
   logError("shell-traps", err);
+  deny(
+    `Blocked: the shell guard failed while it checked this command (${errorText(err)}), so it cannot check it. Ask the user, or report the error with the command. Command: ${command}`
+  );
+  process.exit(0);
 }
 if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 var walked = await walkGit(command, "bash", cwd, cwd, 0);

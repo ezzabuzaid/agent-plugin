@@ -4,9 +4,16 @@
 // as agents mean by default, and in zsh agent-shell.sh (beside this file) sets
 // SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -33,6 +40,7 @@ import {
 
 import {
   FOLDER_MOVES,
+  assumedFolder,
   commandCwd,
   isAndOr,
   isPipe,
@@ -1717,6 +1725,194 @@ function closeCheckFiltered(
     : undefined;
 }
 
+// ---- a project's tests run by bare node --test -----------------------------------
+//
+// #9843, Ezz 2026-12-24: a test of an Nx project runs through the project's test target,
+// which builds its dependencies first and runs node --test with the project's own flags
+// from the project's folder. A bare `node --test` on its files skips both. The target
+// passes the words after `--` to node --test, so file paths and filters go there.
+
+// node options that take the next word as their value (`node --help`, Node 26), so that
+// word is no path of the run. `--test-isolation` lists without `=…` in the help text.
+const NODE_TEST_VALUE_OPTIONS = new Set([
+  ...NODE_VALUE_OPTIONS,
+  '--disable-warning',
+  '--experimental-test-tag-filter',
+  '--experimental-test-isolation',
+  '--test-concurrency',
+  '--test-coverage-branches',
+  '--test-coverage-exclude',
+  '--test-coverage-functions',
+  '--test-coverage-include',
+  '--test-coverage-lines',
+  '--test-global-setup',
+  '--test-isolation',
+  '--test-name-pattern',
+  '--test-random-seed',
+  '--test-reporter',
+  '--test-reporter-destination',
+  '--test-rerun-failures',
+  '--test-shard',
+  '--test-skip-pattern',
+  '--test-timeout',
+  '--watch-path',
+]);
+
+// The options that choose which tests run: the target takes them after `--`.
+const NODE_TEST_FILTERS = new Set([
+  '--test-name-pattern',
+  '--test-skip-pattern',
+  '--test-only',
+  '--experimental-test-tag-filter',
+]);
+
+interface NodeTestRun {
+  // The paths the run names, as written: files, folders or globs.
+  paths: string[];
+  // The filter options as the script spells them, each with its value.
+  filters: string[];
+}
+
+// A `node --test` call: its paths and filters, or null for any other call. Without --test
+// before it, node's first operand is a script, and the words after it are the script's. A
+// word whose value the walk does not know is neither a path nor a filter.
+function nodeTestRun(call: Call): NodeTestRun | null {
+  if (call.program.value.split('/').at(-1) !== 'node') return null;
+  const run: NodeTestRun = { paths: [], filters: [] };
+  let test = false;
+  let options = true;
+  const { args } = call;
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i]!;
+    if (word.kind !== 'known') continue;
+    const { value } = word;
+    if (!options || !value.startsWith('-')) {
+      if (!test) return null;
+      run.paths.push(value);
+      continue;
+    }
+    if (value === '--') {
+      options = false;
+      continue;
+    }
+    if (value === '--test') test = true;
+    if (NODE_NO_SCRIPT.has(value)) return null;
+    const name = value.split('=')[0]!;
+    const takesNext = !value.includes('=') && NODE_TEST_VALUE_OPTIONS.has(name);
+    const spelling = [spelled(call.script, word.node)];
+    if (takesNext && args[i + 1]) {
+      spelling.push(spelled(call.script, args[i + 1]!.node));
+      i += 1;
+    }
+    if (NODE_TEST_FILTERS.has(name)) run.filters.push(spelling.join(' '));
+  }
+  return test ? run : null;
+}
+
+interface NxProject {
+  name: string;
+  // The project's folder, from the workspace root.
+  root: string;
+  // The workspace root.
+  workspace: string;
+}
+
+// The folder that holds nx.json at or above `folder`, or null outside an Nx workspace.
+function nxWorkspace(folder: string): string | null {
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'nx.json'))) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+// The Nx project with a test target that holds `path`. Nx's own project graph, which it
+// writes to .nx/workspace-data after each computation, names each project's root and the
+// targets its plugins inferred; `nx show project` computes the same graph but starts Nx,
+// seconds a hook cannot spend. A workspace whose graph Nx has not written yet, or is
+// writing (a half-written file), has no project to name.
+function nxTestProject(path: string): NxProject | null {
+  const workspace = nxWorkspace(path);
+  if (workspace === null) return null;
+  let graph: {
+    nodes: Record<string, { data: { root: string; targets?: object } }>;
+  };
+  try {
+    graph = JSON.parse(
+      readFileSync(
+        join(workspace, '.nx/workspace-data/project-graph.json'),
+        'utf8',
+      ),
+    );
+  } catch (error) {
+    if (
+      error instanceof SyntaxError ||
+      (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+    )
+      return null;
+    throw error;
+  }
+  const inside = relative(workspace, path);
+  let found: NxProject | null = null;
+  for (const [name, { data }] of Object.entries(graph.nodes)) {
+    const { root } = data;
+    if (
+      root !== '.' &&
+      (inside === root || inside.startsWith(`${root}/`)) &&
+      data.targets !== undefined &&
+      'test' in data.targets &&
+      (found === null || root.length > found.root.length)
+    )
+      found = { name, root, workspace };
+  }
+  return found;
+}
+
+// A word quoted for bash when it holds a character the shell reads.
+const shellWord = (word: string) =>
+  /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+
+// The literal folder or file of a path: a glob is cut at its first glob character.
+function literalPath(path: string): string {
+  const glob = path.search(/[*?[{]/);
+  return glob === -1 ? path : dirname(`${path.slice(0, glob)}x`);
+}
+
+// A relative path is read in the folder the call runs in, or, after untested cds (`cd /a; cd
+// b && node --test …`), in the folder they reach when each works: the refusal names the
+// target, which needs no cd. In a folder the walk cannot tell (`cd "$x"`), a relative path
+// is let through, and so is a run on another machine.
+function bareNodeTest(
+  call: Call,
+  moves: readonly ProgramCommand[],
+): string | undefined {
+  if (call.place.kind !== 'local') return undefined;
+  const run = nodeTestRun(call);
+  if (run === null) return undefined;
+  const cwd = commandCwd(call) ?? assumedFolder(call, moves);
+  const projects = new Map<string, { project: NxProject; files: string[] }>();
+  for (const path of run.paths.length > 0 ? run.paths : ['.']) {
+    if (!isAbsolute(path) && cwd === null) continue;
+    const project = nxTestProject(within(cwd, literalPath(path)));
+    if (project === null) continue;
+    const entry = projects.get(project.name) ?? { project, files: [] };
+    const file = relative(
+      join(project.workspace, project.root),
+      within(cwd, path),
+    );
+    if (file !== '') entry.files.push(file);
+    projects.set(project.name, entry);
+  }
+  if (projects.size === 0) return undefined;
+  const commands = [...projects.values()].map(({ project, files }) => {
+    const args = [...files.map(shellWord), ...run.filters];
+    return `\`npx nx run ${project.name}:test${args.length > 0 ? ` -- ${args.join(' ')}` : ''}\``;
+  });
+  const roots = [...projects.values()]
+    .map(({ project }) => `${project.name} (${project.root})`)
+    .join(' and ');
+  return `Blocked: this node --test runs the tests of the Nx project ${roots} bare, which skips the build of its dependencies and the project's own test flags. Run ${commands.join(' and ')}: the target runs node --test in the project's folder and passes the words after -- to it, so test files go there relative to that folder, with filters such as --test-name-pattern. To prove a test against a mutant, use write-test's mutate.mjs. A test file in no Nx project, such as a probe in a scratch folder, may run bare.`;
+}
+
 // ---- the folder a call runs in ---------------------------------------------------
 
 // The checks that read the folder a call runs in. In a folder the walk does not know, a
@@ -1897,6 +2093,9 @@ export async function shellTrap({
   let unreadHint: string | null = null;
   // The walk yields a nested shell's script right after the command that starts it.
   let runner: ProgramCommand | null = null;
+  // The first bare node --test of a project's tests. Every other refusal of the command
+  // speaks first: once the command is fixed for it, this one still holds.
+  let bare: string | undefined;
   for (const item of items) {
     if (item.kind === 'script') {
       scripts.push(item);
@@ -1922,6 +2121,7 @@ export async function shellTrap({
         // Last, so a more specific refusal of the same call speaks first.
         killTimeoutAroundRunner(call);
       if (reason) return reason;
+      bare ??= bareNodeTest(call, moves.get(call.script) ?? []);
       if (FOLDER_MOVES.has(item.name))
         moves.set(item.script, [...(moves.get(item.script) ?? []), item]);
     } else if (unread === null) {
@@ -1941,6 +2141,7 @@ export async function shellTrap({
     const reason = trap(script);
     if (reason) return reason;
   }
+  if (bare) return bare;
   if (unread === null) return null;
   return unreadHint === null
     ? unwalked(unread)
