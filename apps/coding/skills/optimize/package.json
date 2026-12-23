@@ -13,7 +13,7 @@
     "@zukhruf/evals": "0.8.713",
     "@zukhruf/fs": "0.8.713",
     "@zukhruf/process": "0.8.713",
-    "@zukhruf/random": "0.8.713",
+    "@zukhruf/random": "0.8.714",
     "@zukhruf/search-space": "0.8.713",
     "@zukhruf/shutdown": "0.8.713",
     "@zukhruf/sqlite-open": "0.8.713",
