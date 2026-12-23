@@ -45,7 +45,7 @@ in [`agents/`](./agents) do the reading and the judging:
   a copy of the tree (a mod's tests run in a copy of the mod's folder), and reports CAUGHT or SURVIVED per test, using the skill's `scripts/`.
 - **test-gotcha-reviewer**: checks the diff against the skill's gotchas.
 
-The scripts have their own tests: `node --test skills/write-test/scripts/*.test.mjs`.
+The scripts have their own tests: `npx nx run write-test-skill:test` (the shell guard refuses a bare `node --test` on them, #9843).
 
 ## remove-code skill
 
