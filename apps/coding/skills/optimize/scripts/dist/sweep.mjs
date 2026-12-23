@@ -33,12 +33,12 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-YGYQU5FE.mjs";
+} from "./chunks/chunk-TA7QTOLR.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-NSAKXB3Z.mjs";
+} from "./chunks/chunk-GPQJAGHD.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -554,8 +554,6 @@ var SqlServerError = class extends Error {
 };
 var SqlServerUniqueConstraintViolationError = class extends SqlServerError {
 };
-var SqlServerForeignKeyConstraintViolationError = class extends SqlServerError {
-};
 var SqlServerNullConstraintViolationError = class extends SqlServerError {
 };
 var SqlServerTableDoesNotExistError = class extends SqlServerError {
@@ -577,6 +575,8 @@ var SqlServerTooManyConnectionsError = class extends SqlServerError {
 var SqlServerLengthMismatchError = class extends SqlServerError {
 };
 var SqlServerInconsistentColumnDataError = class extends SqlServerError {
+};
+var SqlServerInvalidInputValueError = class extends SqlServerError {
 };
 var SqlServerValueOutOfRangeError = class extends SqlServerError {
 };
@@ -647,7 +647,6 @@ var KINDS = new Map([
   [2601, SqlServerUniqueConstraintViolationError],
   [2627, SqlServerUniqueConstraintViolationError],
   [1505, SqlServerUniqueConstraintViolationError],
-  [547, SqlServerForeignKeyConstraintViolationError],
   [515, SqlServerNullConstraintViolationError],
   [208, SqlServerTableDoesNotExistError],
   [207, SqlServerColumnNotFoundError],
@@ -665,11 +664,17 @@ var KINDS = new Map([
   [5828, SqlServerTooManyConnectionsError],
   [2628, SqlServerLengthMismatchError],
   [8169, SqlServerInconsistentColumnDataError],
+  [8114, SqlServerInvalidInputValueError],
+  [245, SqlServerInvalidInputValueError],
+  [241, SqlServerInvalidInputValueError],
   ...VALUE_OUT_OF_RANGE.map((number) => [number, SqlServerValueOutOfRangeError]),
   [1222, SqlServerLockTimeoutError],
   [229, SqlServerPermissionDeniedError],
   [230, SqlServerPermissionDeniedError],
   [262, SqlServerPermissionDeniedError],
+  // A permission an action needs, such as ALTER on the schema of a view that
+  // sp_refreshview refreshes.
+  [297, SqlServerPermissionDeniedError],
   // SQL Server 2022 and later send 300 before 297 for a server permission,
   // such as VIEW SERVER PERFORMANCE STATE.
   [300, SqlServerPermissionDeniedError]
