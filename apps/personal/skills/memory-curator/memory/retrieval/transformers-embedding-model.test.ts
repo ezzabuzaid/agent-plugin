@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
-import { env } from '@huggingface/transformers';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 import { embed, embedMany } from 'ai';
@@ -24,7 +26,8 @@ const passages = [
 
 // The model folder is left as the 2026-11-16 loss left the old one: the folder and its
 // config exist, but the ONNX model and the tokenizer files are gone. The Hub is stood in
-// for by a local server over the shared model cache, so the download needs no network.
+// for by a local server over the shared model cache, so the download needs no network. The host
+// of the Hub is one setting for the whole process, so the embedding runs in a child process.
 test('a model whose folder lost its files downloads them again and embeds the query', async () => {
   await using root = await new TemporaryFiles().directory('memory-embedder-');
   // The shared cache holds the model (a no-op once any run has filled it).
@@ -35,7 +38,7 @@ test('a model whose folder lost its files downloads them again and embeds the qu
     }),
     value: 'warm',
   });
-  const hub = createServer((req, res) => {
+  await using hub = createServer((req, res) => {
     // {model}/resolve/{revision}/{file} → MODEL_CACHE_DIR/{model}/{file}
     const [, org, name, , , ...file] = (req.url ?? '').split('/');
     readFile(join(MODEL_CACHE_DIR, org ?? '', name ?? '', ...file)).then(
@@ -43,11 +46,9 @@ test('a model whose folder lost its files downloads them again and embeds the qu
       () => res.writeHead(404).end(),
     );
   });
-  await new Promise<void>((resolve) => hub.listen(0, '127.0.0.1', resolve));
-  const remoteHost = env.remoteHost;
+  await once(hub.listen(0, '127.0.0.1'), 'listening');
   const address = hub.address();
   assert.ok(address !== null && typeof address === 'object');
-  env.remoteHost = `http://127.0.0.1:${address.port}/`;
   const modelDir = join(root.path, 'Xenova', 'bge-small-en-v1.5');
   await mkdir(modelDir, { recursive: true });
   await writeFile(
@@ -55,22 +56,33 @@ test('a model whose folder lost its files downloads them again and embeds the qu
     '{"model_type": "bert", "pad_token_id": 0}',
   );
 
-  try {
+  const program = `
+    import { env } from '@huggingface/transformers';
+    import { embed } from 'ai';
+    import {
+      TransformersEmbeddingModel,
+      queryEmbeddingModel,
+    } from ${JSON.stringify(import.meta.resolve('./transformers-embedding-model.ts'))};
+    env.remoteHost = ${JSON.stringify(`http://127.0.0.1:${address.port}/`)};
     const { embedding } = await embed({
       model: queryEmbeddingModel(
         new TransformersEmbeddingModel({
-          cacheDir: root.path,
-          spec: BGE_SMALL_EN_V15,
+          cacheDir: ${JSON.stringify(root.path)},
+          spec: ${JSON.stringify(BGE_SMALL_EN_V15)},
         }),
       ),
       value: 'how are tests written',
     });
+    process.stdout.write(JSON.stringify(embedding));
+  `;
 
-    assert.equal(embedding.length, 384);
-  } finally {
-    env.remoteHost = remoteHost;
-    hub.close();
-  }
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    ['--input-type=module', '--eval', program],
+    { cwd: import.meta.dirname },
+  );
+
+  assert.equal(JSON.parse(stdout).length, 384);
 });
 
 test('the passage model reads a passage only up to the maxTokens of its spec', async () => {

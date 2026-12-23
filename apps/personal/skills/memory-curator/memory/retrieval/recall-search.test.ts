@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -11,7 +11,6 @@ import {
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { Vectorizer } from '@eltjs/vectorizer/sqlite';
-import { env } from '@huggingface/transformers';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
@@ -65,6 +64,7 @@ test('a BM25-only search loads no model and ranks first the memory that holds th
       body: 'Set busy_timeout before WAL.',
     },
   ]);
+  const models = join(root.path, 'models');
   const search = RecallSearch.over({
     settings: {
       text: 'full',
@@ -72,22 +72,17 @@ test('a BM25-only search loads no model and ranks first the memory that holds th
       reranker: { kind: 'off' },
     },
     memories,
-    // An empty model folder with downloads off: any model load would throw.
-    models: join(root.path, 'models'),
+    models,
   });
-  const allowRemoteModels = env.allowRemoteModels;
-  env.allowRemoteModels = false;
 
-  try {
-    const { ranked } = await search.search('busy_timeout WAL', 2);
+  const { ranked } = await search.search('busy_timeout WAL', 2);
 
-    assert.equal(
-      ranked[0]?.item,
-      memories.find(({ name }) => name === 'sqlite'),
-    );
-  } finally {
-    env.allowRemoteModels = allowRemoteModels;
-  }
+  assert.equal(
+    ranked[0]?.item,
+    memories.find(({ name }) => name === 'sqlite'),
+  );
+  // A model load downloads into this folder, or throws when it cannot.
+  await assert.rejects(access(models), { code: 'ENOENT' });
 });
 
 test('a dense-only search embeds the corpus and finds a memory that shares no word with the query', async () => {
