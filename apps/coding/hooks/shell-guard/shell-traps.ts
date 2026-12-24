@@ -311,6 +311,13 @@ function bareQualifier(script: Script): string | null {
   );
 }
 
+// Whether the command's own text holds this script. A shell also reads files: one that the
+// command sources, or a startup file such as ~/.zshenv, where the user sets path on purpose
+// (#9311).
+function isOwnText({ source }: Script): boolean {
+  return 'in' in source ? isOwnText(source.in) : source.kind === 'line';
+}
+
 function trap(script: Script): string | null {
   const zsh = script.variant === 'zsh';
   const checks = [
@@ -2137,7 +2144,7 @@ export async function shellTrap({
     return unreadable(failure.error, dialect);
   // A refusal of a command or a script the walk read speaks before a script it could not
   // read: it names the fix.
-  for (const script of scripts) {
+  for (const script of scripts.filter(isOwnText)) {
     const reason = trap(script);
     if (reason) return reason;
   }

@@ -180,6 +180,9 @@ function bareQualifier(script) {
     return `Blocked: the Bash tool's zsh runs with NO_BARE_GLOB_QUAL, so \`(${qualifier})\` in \`${prefix}(${qualifier})\` is not a glob qualifier: ${remedy}`;
   }) ?? null;
 }
+function isOwnText({ source }) {
+  return "in" in source ? isOwnText(source.in) : source.kind === "line";
+}
 function trap(script) {
   const zsh = script.variant === "zsh";
   const checks = [
@@ -1300,7 +1303,7 @@ async function shellTrap({
   }
   if (unread === null && failure !== null)
     return unreadable(failure.error, dialect);
-  for (const script of scripts) {
+  for (const script of scripts.filter(isOwnText)) {
     const reason = trap(script);
     if (reason) return reason;
   }

@@ -22,9 +22,17 @@ const SCRIPT =
   process.env.GIT_GUARD_SCRIPT ??
   new URL('./bundle/block-git-mutation.mjs', import.meta.url).pathname;
 
+// No such folder, so the startup files of the user who runs the suite change no verdict (#9311).
+const NO_HOME = join(import.meta.dirname, 'no-home');
+
 function decide(
   command: string,
-  { tool = 'Bash', background = false, cwd = process.cwd() } = {},
+  {
+    tool = 'Bash',
+    background = false,
+    cwd = process.cwd(),
+    home = NO_HOME,
+  } = {},
 ): string | null {
   const result = spawnSync('node', [SCRIPT], {
     input: JSON.stringify({
@@ -35,6 +43,7 @@ function decide(
         : { command },
     }),
     encoding: 'utf8',
+    env: { ...process.env, HOME: home },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout
@@ -55,6 +64,25 @@ function assertAllowed(command: string, options = {}) {
     `expected allow for: ${command}`,
   );
 }
+
+test("allows a nested zsh when the user's own .zshenv sets path, and still refuses the command's own assignment", () => {
+  // Arrange: the startup file as Homebrew's users write it (#9311)
+  using home = new TemporaryFiles().directorySync('zshenv-');
+  writeFileSync(
+    join(home.path, '.zshenv'),
+    'typeset -U path fpath\npath=(/opt/homebrew/bin $path)\n',
+  );
+
+  // Act and assert
+  assertAllowed("zsh -c 'git status'", { home: home.path });
+  assertAllowed("zsh <<'EOF'\ngit status\nEOF", { home: home.path });
+  assertDenied("zsh -c 'path=/tmp/x; ls'", /zsh ties `path` to PATH/, {
+    home: home.path,
+  });
+  assertDenied(`zsh -c 'eval "path=/tmp/x; ls"'`, /zsh ties `path` to PATH/, {
+    home: home.path,
+  });
+});
 
 const BT = '`';
 // #9052: the refusal of a call whose relative path only the folder resolves, in a folder
@@ -648,7 +676,7 @@ test('denies a link that an earlier cd, a variable, ~, $HOME or $PWD puts in the
   const scratch = '/private/tmp/x';
   const app = /makes a link by hand in \/Users\/me\/code\/app\/node_modules; /;
   const home = new RegExp(
-    `makes a link by hand in ${RegExp.escape(homedir())}/code/app/node_modules; `,
+    `makes a link by hand in ${RegExp.escape(NO_HOME)}/code/app/node_modules; `,
   );
   assertDenied(
     'cd packages/x && ln -s ../../../packages/pipes node_modules/@zukhruf/pipes',
