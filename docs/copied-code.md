@@ -30,7 +30,7 @@ The same parts: `WrappableModel` as the type of the search's `model` option, and
 
 ## M4: the stand-in for the embedding model
 
-agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
+agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` in agent-backlog since 330e444, `conceptOf` here. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
 
 M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended: agent-backlog deleted its copy with its OpenRouter model in c8bb28c, and `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts` stays here with no copy.
 
