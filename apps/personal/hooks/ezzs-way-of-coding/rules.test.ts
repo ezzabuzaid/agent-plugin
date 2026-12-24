@@ -3606,7 +3606,7 @@ test('a Bash command that writes an auto-memory MEMORY.md other than by an appen
   await test.each(
     [
       // The 2026-12-18 compaction, as it ran.
-      `cd ~/.claude/projects/-Users-ezzabuzaid-Desktop-Kortext-klp-web/memory && node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const kept = readFileSync("MEMORY.md", "utf8").split("\\n").filter((line) => !line.includes("SUPERSEDED")); writeFileSync("MEMORY.md", kept.join("\\n"));'`,
+      `cd ~/.claude/projects/-Users-me-Desktop-project/memory && node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; const kept = readFileSync("MEMORY.md", "utf8").split("\\n").filter((line) => !line.includes("SUPERSEDED")); writeFileSync("MEMORY.md", kept.join("\\n"));'`,
       `cd ${MEMORY_FOLDER} && sed -i.bak 's/a/b/' MEMORY.md`,
       `cd ${MEMORY_FOLDER} && perl -pi -e 's/a/b/' MEMORY.md`,
       `head -n 140 ${MUTEX_MEMORY} > /tmp/kept.md && cat /tmp/kept.md > ${MUTEX_MEMORY}`,
