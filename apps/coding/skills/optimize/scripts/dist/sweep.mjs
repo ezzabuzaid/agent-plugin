@@ -1739,10 +1739,9 @@ function declare(blank, element) {
 }
 function holds(database, text2) {
   try {
-    database.prepare(text2);
-    return true;
+    return database.prepare(text2).sourceSQL !== "";
   } catch (error) {
-    return !(Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE");
+    return Error.isError(error) && "code" in error && error.code === "ERR_SQLITE_ERROR";
   }
 }
 function same(object, found) {
