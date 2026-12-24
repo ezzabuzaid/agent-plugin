@@ -422,7 +422,7 @@ test('a 401 on a swapped-in account marks it broken and resends on the next acco
   });
   await using pool = await startTestPool({
     upstream: upstream.origin,
-    rotation: [keychainEntry('a'), keychainEntry('b'), keychainEntry('c')],
+    rotation: [keychainEntry('c'), keychainEntry('a'), keychainEntry('b')],
     tokens: new Map([
       ['a', setupToken('token-a')],
       ['b', setupToken('token-b')],
@@ -513,7 +513,7 @@ test("a pool member's non-inference request keeps the caller's own token", async
   });
   await using pool = await startTestPool({
     upstream: upstream.origin,
-    rotation: [keychainEntry('a'), keychainEntry('b')],
+    rotation: [keychainEntry('b'), keychainEntry('a')],
     tokens: new Map([
       ['a', setupToken('token-a')],
       ['b', setupToken('token-b')],
@@ -688,13 +688,92 @@ async function arrangeTwoKnownResets() {
   };
 }
 
-test("a new session whose own account works stays on it, though another account's weekly quota resets sooner", async () => {
+test('a new session goes to the first account of the rotation, though its own login is another working account whose weekly quota resets sooner', async () => {
   await using arranged = await arrangeTwoKnownResets();
 
-  const response = await message(arranged.pool.origin, 'token-a', session3);
+  const response = await message(arranged.pool.origin, 'token-b', session3);
 
   assert.equal(await response.text(), 'from a');
   assert.deepEqual(arranged.upstream.tokens(), ['Bearer token-a']);
+});
+
+test('a new session that starts on the first account while its login is another account has not moved', async (t) => {
+  const now = Date.UTC(2026, 0, 1);
+  await using upstream = await fakeAnthropic((_seen, response) =>
+    allowed(response, 'ok', { sevenDay: now + day, fiveHour: now + hour }),
+  );
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([
+      ['a', setupToken('token-a')],
+      ['b', setupToken('token-b')],
+    ]),
+    now: () => now,
+  });
+
+  await (await message(pool.origin, 'token-b', session1)).text();
+  const [event] = await waitFor(
+    () => {
+      assert.equal(pool.events.length, 1);
+      return pool.events;
+    },
+    { signal: t.signal },
+  );
+
+  assert.deepEqual(event!.caller, {
+    kind: 'member',
+    account: 'b',
+    via: 'token',
+  });
+  assert.equal(event!.answeredBy, 'a');
+  assert.equal(event!.moved, undefined);
+  assert.deepEqual(
+    pool.logLines.filter((line) => line.startsWith('session ')),
+    [],
+  );
+});
+
+test('a session keeps its account after the rotation is reordered, while a new session follows the new order', async (t) => {
+  const now = Date.UTC(2026, 0, 1);
+  await using upstream = await fakeAnthropic((seen, response) =>
+    allowed(response, seen.authorization!, {
+      sevenDay: now + day,
+      fiveHour: now + hour,
+    }),
+  );
+  await using pool = await startTestPool({
+    upstream: upstream.origin,
+    rotation: [keychainEntry('a'), keychainEntry('b')],
+    tokens: new Map([
+      ['a', setupToken('token-a')],
+      ['b', setupToken('token-b')],
+    ]),
+    now: () => now,
+  });
+  const before = await (await message(pool.origin, 'token-a', session1)).text();
+
+  // The pool's watch can miss a change made before it runs; the write repeats until the pool shows it.
+  await waitFor(
+    async () => {
+      await rewriteConfig(pool.configPath, upstream.origin, [
+        keychainEntry('b'),
+        keychainEntry('a'),
+      ]);
+      const { accounts } = await poolStatus(pool.origin);
+      assert.deepEqual(
+        accounts.map((account) => account.alias),
+        ['b', 'a'],
+      );
+    },
+    { signal: t.signal },
+  );
+  const pinned = await (await message(pool.origin, 'token-a', session1)).text();
+  const fresh = await (await message(pool.origin, 'token-a', session2)).text();
+
+  assert.equal(before, 'Bearer token-a');
+  assert.equal(pinned, 'Bearer token-a');
+  assert.equal(fresh, 'Bearer token-b');
 });
 
 test("a session that moved stays on its new account after its own account's limit resets", async () => {
@@ -717,24 +796,31 @@ test('a session pin is forgotten after 24 hours idle', async () => {
   assert.equal(await response.text(), 'from a');
 });
 
-test('a new session whose own account is at its limit goes to the account whose weekly quota resets soonest', async () => {
-  const now = Date.now();
+test("a new session goes to the next account of the rotation when the first is at its limit, though a later account's weekly quota resets sooner", async () => {
+  const start = Date.UTC(2026, 0, 1);
+  let now = start;
   await using upstream = await fakeAnthropic((seen, response) => {
     if (seen.authorization === 'Bearer token-a') {
       rejected(response, '{}', {
         claim: 'seven_day',
-        reset: now + 3 * day,
-        sevenDay: now + 3 * day,
+        reset: start + 3 * day,
+        sevenDay: start + 3 * day,
       });
-    } else if (seen.authorization === 'Bearer token-b') {
-      allowed(response, 'from b', {
-        sevenDay: now + 5 * day,
-        fiveHour: now + hour,
+    } else if (seen.authorization === 'Bearer token-c') {
+      allowed(response, 'from c', {
+        sevenDay: start + 2 * day,
+        fiveHour: start + hour,
+      });
+    } else if (seen.body.includes('"limit-b"')) {
+      rejected(response, '{}', {
+        claim: 'five_hour',
+        reset: start + hour,
+        sevenDay: start + 5 * day,
       });
     } else {
-      allowed(response, 'from c', {
-        sevenDay: now + 2 * day,
-        fiveHour: now + hour,
+      allowed(response, 'from b', {
+        sevenDay: start + 5 * day,
+        fiveHour: start + hour,
       });
     }
   });
@@ -748,14 +834,18 @@ test('a new session whose own account is at its limit goes to the account whose 
     ]),
     now: () => now,
   });
-  await (await message(pool.origin, 'token-b', session1)).text();
-  await (await message(pool.origin, 'token-c', session2)).text();
+  // All three weekly resets must be known before b's limit ends.
+  const arranged = await (
+    await message(pool.origin, 'token-a', session1, '{"limit-b":true}')
+  ).text();
+  now += hour + 60_000;
   upstream.seen.length = 0;
 
-  const response = await message(pool.origin, 'token-a', session3);
+  const response = await message(pool.origin, 'token-a', session2);
 
-  assert.equal(await response.text(), 'from c');
-  assert.deepEqual(upstream.tokens(), ['Bearer token-a', 'Bearer token-c']);
+  assert.equal(arranged, 'from c');
+  assert.equal(await response.text(), 'from b');
+  assert.deepEqual(upstream.tokens(), ['Bearer token-b']);
 });
 
 test('a streamed answer reaches the client event by event, intact and in order', async (t) => {
@@ -1664,7 +1754,7 @@ test("Claude Code's headers reach upstream on a swapped request, and hop-by-hop 
   });
   await using pool = await startTestPool({
     upstream: upstream.origin,
-    rotation: [keychainEntry('a'), keychainEntry('b')],
+    rotation: [keychainEntry('b'), keychainEntry('a')],
     tokens: new Map([
       ['a', setupToken('token-a')],
       ['b', setupToken('token-b')],
@@ -1905,13 +1995,15 @@ test('after a restart a parked account gets no request, and a session keeps the 
   };
   {
     await using first = await startTestPool(setup);
-    // a reaches its limit and session 1 moves to b; c then reports the sooner weekly reset.
     await (await message(first.origin, 'token-a', session1)).text();
-    await (await message(first.origin, 'token-c', session2)).text();
   }
   upstream.seen.length = 0;
 
-  await using restarted = await startTestPool(setup);
+  // With c before b, only the pin leads to b.
+  await using restarted = await startTestPool({
+    ...setup,
+    rotation: [keychainEntry('a'), keychainEntry('c'), keychainEntry('b')],
+  });
   const response = await message(restarted.origin, 'token-a', session1);
 
   assert.equal(await response.text(), 'from b');
@@ -2121,7 +2213,6 @@ test("a session's last use before a restart keeps its pin, though that use alone
   {
     await using first = await startTestPool(setup);
     await (await message(first.origin, 'token-a', session1)).text();
-    await (await message(first.origin, 'token-c', session2)).text();
     now += 23 * hour;
     await (await message(first.origin, 'token-a', session1)).text();
   }
@@ -2129,7 +2220,11 @@ test("a session's last use before a restart keeps its pin, though that use alone
   now += 2 * hour;
   upstream.seen.length = 0;
 
-  await using restarted = await startTestPool(setup);
+  // With c before b, only the pin leads to b.
+  await using restarted = await startTestPool({
+    ...setup,
+    rotation: [keychainEntry('a'), keychainEntry('c'), keychainEntry('b')],
+  });
   const response = await message(restarted.origin, 'token-a', session1);
 
   assert.equal(await response.text(), 'from b');

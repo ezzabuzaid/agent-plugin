@@ -819,13 +819,10 @@ class Pool implements Disposable {
   }
 
   /**
-   * A session moves only when its account hits a limit: it stays on its pin, or else on the caller's own account.
-   * A session that moved stays on its new pin after its own account resets: moving back would rebuild its cache
-   * for no limit.
+   * The pin comes first, and a session does not go back after a reset: the prompt cache belongs to one account.
    */
   async #choose(
     session: string | undefined,
-    caller: Member,
     attempted: ReadonlySet<string>,
   ): Promise<Member | undefined> {
     const open = this.#members.filter(
@@ -838,17 +835,9 @@ class Pool implements Disposable {
         this.#healthOf(member.entry.alias).state === 'ok',
     );
     const pinned = session === undefined ? undefined : this.#pins.get(session);
-    const stay =
-      usable.find((member) => member.entry.alias === pinned?.alias) ??
-      usable.find((member) => member.entry.alias === caller.entry.alias);
-    if (stay) {
-      return stay;
-    }
-    // A session that must move spends the quota that resets soonest; accounts with no known reset follow in config order.
-    const reset = (member: Member) =>
-      this.#knowledgeOf(member.entry.alias).sevenDayReset ??
-      Number.POSITIVE_INFINITY;
-    return usable.toSorted((left, right) => reset(left) - reset(right))[0];
+    return (
+      usable.find((member) => member.entry.alias === pinned?.alias) ?? usable[0]
+    );
   }
 
   #why(alias: string): string {
@@ -1101,11 +1090,11 @@ class Pool implements Disposable {
     const pinned =
       session === undefined ? undefined : this.#pins.get(session)?.alias;
     const attempted = new Set<string>();
-    // The account this session was on: its pin, or else the account of its own login.
-    const movedFrom = pinned ?? caller.entry.alias;
+    // A session with no pin was on no account, so never count a move from the caller's.
+    let movedFrom = pinned;
     const rejections = new Map<string, BufferedResponse>();
     for (;;) {
-      const target = await this.#choose(session, caller, attempted);
+      const target = await this.#choose(session, attempted);
       if (!target?.credential) {
         await this.#answerWhenNoneIsOpen(
           request,
@@ -1120,6 +1109,7 @@ class Pool implements Disposable {
       }
       const alias = target.entry.alias;
       attempted.add(alias);
+      movedFrom ??= alias;
       // On its own account a caller keeps its own token: it may be a login of that account the pool does not hold.
       const { response, attempt } = await this.#send(
         trail,

@@ -2,6 +2,15 @@
 
 A local proxy that rotates Claude Code across several Claude accounts. `claude-pool` with no command prints its usage.
 
+## Which account a session uses
+
+1. The account the session is pinned to: the one that answered its last request. The pool forgets a pin after 24 hours without a request.
+2. With no pin, the first usable account in the order of `rotation` in `~/.config/claude-pool/accounts.json`. The account Claude Code is logged in with gets no preference.
+
+A session moves only when its account hits a quota limit, the token the pool holds for it stops working, or it leaves the rotation. It then goes to the first usable account of the list and is pinned there. It does not move back when the old account resets, because the prompt cache belongs to one account.
+
+To change the order, reorder the entries of `rotation` in that file. The running pool reloads the file by itself. The change moves no pinned session; it affects only sessions with no pin. `add` and `include` put an account at the end of the list.
+
 ## Where the tokens live
 
 Each setup-token entry of `~/.config/claude-pool/accounts.json` names a `service` (`<alias>-oauth-token`) and an `account` (its email). The pool keeps no token in that file. The token is the item of that service and account in the OS keyring, read and written with [`@zukhruf/keyring`](https://github.com/JanuaryLabs/zukhruf/tree/main/packages/keyring): the Keychain on macOS, the Secret Service on Linux. On Linux the pool needs a Secret Service on its session bus; without one, each read fails and the account is unavailable.
