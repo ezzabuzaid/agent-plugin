@@ -188,7 +188,8 @@ own Prettier. Like upstream-notice, it imports only Node built-ins and runs as s
   SubagentStop checks that the TypeScript drafts of the turn compile.
 
 Each is an Nx project: edit the source, run `npx nx run <project>:build` and commit the bundle with
-it; a test fails while the bundle is stale.
+it. A project whose build file calls `bundleCommand` is checked for a stale bundle by its
+`bundle:check` target, which the pre-push runs; one that does not yet is checked by a test of its own.
 
 ## researcher agent
 
@@ -221,8 +222,9 @@ the Nx project for the plugin's named agents, in two roles:
 
 Both entries call one module (`src/researcher/report.ts` for the report checks, `src/researcher/checks.ts` for the rest; the transcript readers, the write check and the hand-back length and path check are shared in `src/`).
 A plugin agent's own frontmatter `hooks:` do not run, so they are not used. `bundle/` is committed
-(the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`; a test fails
-when the bundle is stale.
+(the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`. A
+project whose build file calls `bundleCommand` is checked for a stale bundle by its `bundle:check`
+target, which the pre-push runs; one that does not yet is checked by a test of its own.
 
 ## house-rules skill
 

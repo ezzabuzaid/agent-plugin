@@ -13,8 +13,9 @@ Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostTool
 PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop.
 
 It is the Nx project `ezzs-way-of-coding`: edit the source, run
-`npx nx run ezzs-way-of-coding:build` and commit the bundle with it; a test fails while the bundle
-is stale.
+`npx nx run ezzs-way-of-coding:build` and commit the bundle with it. A project whose build file
+calls `bundleCommand` is checked for a stale bundle by its `bundle:check` target, which the pre-push
+runs; one that does not yet is checked by a test of its own.
 
 ## native-deps hook
 
@@ -43,7 +44,8 @@ their own path in the plugin cache, so their bundles find the native set:
 - `google-tasks`: [`cli/google-tasks`](./cli/google-tasks/), Google Tasks in a local SQLite cache.
 
 Each CLI under `cli/` is an Nx project: edit the source, run `npx nx run <project>:build` and commit
-`dist/` with it; a test fails while the bundle is stale.
+`dist/` with it. A project whose build file calls `bundleCommand` is checked for a stale bundle by its
+`bundle:check` target, which the pre-push runs; one that does not yet is checked by a test of its own.
 
 ## git hooks
 
@@ -90,9 +92,9 @@ on the usage of the Claude plan, with no open session. An automation is a folder
 `~/.claude/automations/` with an RFC 5545 schedule. The script ships as
 [`scripts/dist/automations.mjs`](./skills/automations/scripts/dist/automations.mjs), the
 source and its packages bundled by `npx nx run automations:build`, so it runs from the plugin with
-no install; a test fails while the bundle does not match the source. `sync` copies the bundle to
-`~/.claude/automations/runner.mjs`, which the launchd jobs run, so a plugin update reaches
-them at the next `sync`. macOS and Claude Code only.
+no install; `npx nx run automations:bundle:check`, which the pre-push runs, fails while the bundle
+does not match the source. `sync` copies the bundle to `~/.claude/automations/runner.mjs`, which the
+launchd jobs run, so a plugin update reaches them at the next `sync`. macOS and Claude Code only.
 
 The script has its own tests: `npx nx run automations:test`.
 
