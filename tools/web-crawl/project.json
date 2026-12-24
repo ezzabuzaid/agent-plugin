@@ -4,5 +4,19 @@
   "sourceRoot": "tools/web-crawl/src",
   "projectType": "application",
   "tags": ["scope:tools"],
-  "implicitDependencies": ["coding-bundle"]
+  "implicitDependencies": ["coding-bundle"],
+  "targets": {
+    "test": {
+      "inputs": [
+        "...",
+        "{workspaceRoot}/apps/coding/skills/web-crawl/scripts/web-crawl.mjs"
+      ]
+    },
+    "bundle:check": {
+      "inputs": [
+        "...",
+        "{workspaceRoot}/apps/coding/skills/web-crawl/scripts/web-crawl.mjs"
+      ]
+    }
+  }
 }

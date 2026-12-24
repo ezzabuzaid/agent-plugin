@@ -34,7 +34,7 @@ async function run(command: Command, signal: AbortSignal): Promise<boolean> {
   const { out } = command;
   const full = new AbortController();
   const stop = AbortSignal.any([signal, full.signal]);
-  const web = new Web(stop, command.delay);
+  const web = new Web(stop, command.delay, globalThis);
   const files = new PageFiles(out);
   const report = new Report();
   using _progress = setInterval(() => console.error(report.progress()), 30_000);

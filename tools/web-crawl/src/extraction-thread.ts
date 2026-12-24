@@ -30,11 +30,13 @@ export class ExtractionThread {
   async extract(task: Task, signal: AbortSignal): Promise<Article | null> {
     const worker = this.#worker;
     const limit = AbortSignal.timeout(this.#limit);
+    // The array that once() gives has no types.
+    const answered = Promise.withResolvers<Result>();
+    worker.once('message', answered.resolve);
     worker.ref();
     worker.postMessage(task);
-    let result: Result;
     try {
-      [result] = await once(worker, 'message', {
+      await once(worker, 'message', {
         signal: AbortSignal.any([signal, limit]),
       });
     } catch (error) {
@@ -48,6 +50,7 @@ export class ExtractionThread {
       );
     }
     worker.unref();
+    const result = await answered.promise;
     if ('error' in result) throw new Error(result.error);
     return result.article;
   }

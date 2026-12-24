@@ -56,8 +56,12 @@ export class Web {
   readonly #markdown: WebArticle;
   readonly #signal: AbortSignal;
 
-  /** delay is in seconds; undefined leaves the crawler's own. */
-  constructor(signal: AbortSignal, delay: number | undefined) {
+  /** delay is in seconds, on the clock; undefined leaves the crawler's own. */
+  constructor(
+    signal: AbortSignal,
+    delay: number | undefined,
+    clock: ConstructorParameters<typeof Origins>[2],
+  ) {
     this.#signal = signal;
     const thread = new ExtractionThread(60_000);
     this.#extractions = [
@@ -67,7 +71,7 @@ export class Web {
     this.#origins = new Origins(
       this.#http,
       null,
-      globalThis,
+      clock,
       delay === undefined ? {} : { delay: delay * 1000 },
     );
     this.#both = new WebArticle(this.#extractions, this.#origins.http);

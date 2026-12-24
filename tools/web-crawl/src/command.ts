@@ -112,7 +112,8 @@ function parsed<T>(parse: () => T): T {
 }
 
 function folder(out: string | undefined): string {
-  if (!out) throw new UsageError('--out is required');
+  if (out === undefined || out === '')
+    throw new UsageError('--out is required');
   return out;
 }
 

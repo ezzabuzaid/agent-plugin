@@ -42,9 +42,9 @@ export class PageFiles {
     await writeFile(
       path,
       `${opening(url)}${frontMatter({
-        title: article.title || undefined,
-        author: article.byline || undefined,
-        published: article.publishedTime || undefined,
+        title: filled(article.title),
+        author: filled(article.byline),
+        published: filled(article.publishedTime),
       })}---\n\n${article.markdown}`,
     );
     return file;
@@ -91,18 +91,22 @@ function frontMatter(fields: Readonly<Record<string, string | undefined>>) {
     : stringify(fields, { lineWidth: 0 });
 }
 
+function filled(text: string | null | undefined): string | undefined {
+  return text === null || text === '' ? undefined : text;
+}
+
 function fold(file: string) {
   return file.normalize('NFC').toUpperCase();
 }
 
 function fileName({ host, pathname, search }: URL): string {
   const folders = pathname.slice(1).split('/');
-  const last = folders.pop() || 'index';
+  const last = folders.pop();
   return [
     segment(host),
     // A folder never ends in .md, so it never has the name of a page's file.
     ...folders.map((folder) => segment(folder).replace(/\.md$/i, '$&_')),
-    segment(last + search),
+    segment(`${last === undefined || last === '' ? 'index' : last}${search}`),
   ].join('/');
 }
 

@@ -1,21 +1,50 @@
 import assert from 'node:assert/strict';
-import { type ChildProcess, execFile } from 'node:child_process';
+import { type ChildProcess, execFile, fork } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, cp, mkdir, readFile, readdir } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { setTimeout } from 'node:timers/promises';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
+import { InstantClock } from '@eltjs/sdk-web-crawler/testing';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 import { suite, test } from '@zukhruf/parameterized-test';
 
-import { options } from '../build.ts';
+import { parseCommand } from './command.ts';
 import { ExtractionThread, ThreadedExtraction } from './extraction-thread.ts';
+import { Web } from './web.ts';
 
 const source = fileURLToPath(new URL('cli.ts', import.meta.url));
+const shipped = fileURLToPath(
+  new URL(
+    '../../../apps/coding/skills/web-crawl/scripts/web-crawl.mjs',
+    import.meta.url,
+  ),
+);
+
+// Loaded before the program, it sends the URL of each page that the program
+// gives to its reading thread: no output of a crawl tells that.
+const readingReporter = `data:text/javascript,${encodeURIComponent(`
+import { Worker } from 'node:worker_threads';
+const { postMessage } = Worker.prototype;
+Worker.prototype.postMessage = function (task) {
+  postMessage.call(this, task);
+  process.send(task.page.url);
+};
+`)}`;
+
+// Loaded before the program, it sends the length of each timer that the program
+// starts: the time of a request also counts the load of the machine.
+const timerReporter = `data:text/javascript,${encodeURIComponent(`
+const { setTimeout } = globalThis;
+globalThis.setTimeout = (callback, ms, ...args) => {
+  process.send(ms);
+  return setTimeout(callback, ms, ...args);
+};
+`)}`;
 
 type Answer = (request: IncomingMessage, response: ServerResponse) => unknown;
 
@@ -66,14 +95,12 @@ async function serve(answers: Readonly<Record<string, Answer>>) {
   const requests: {
     url: string;
     userAgent: string | undefined;
-    at: number;
   }[] = [];
   const serving = await new HttpServer((request, response) => {
     const url = request.url ?? '';
     requests.push({
       url,
       userAgent: request.headers['user-agent'],
-      at: performance.now(),
     });
     const answer = answers[url];
     if (answer) answer(request, response);
@@ -89,16 +116,24 @@ async function serve(answers: Readonly<Record<string, Answer>>) {
 }
 
 async function finished(child: ChildProcess) {
-  let stdout = '';
-  let stderr = '';
-  child.stdout?.on('data', (chunk) => (stdout += chunk));
-  child.stderr?.on('data', (chunk) => (stderr += chunk));
-  const [code, signal] = await once(child, 'close');
+  assert.ok(child.stdout);
+  assert.ok(child.stderr);
+  const closing: Promise<unknown[]> = once(child, 'close');
+  const [[code, signal], stdout, stderr] = await Promise.all([
+    closing,
+    text(child.stdout),
+    text(child.stderr),
+  ]);
   return { code, signal, stdout, stderr };
 }
 
 function crawl(...args: string[]) {
   return finished(execFile(process.execPath, [source, ...args]));
+}
+
+function present<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('The value is missing');
+  return value;
 }
 
 /** The files that page printed, relative to the out folder. */
@@ -109,8 +144,44 @@ function printedFiles(stdout: string, out: string) {
     .map((line) => line.split(` : ${out}/`)[1] ?? line);
 }
 
-async function report(out: string) {
-  return JSON.parse(await readFile(join(out, 'web-crawl.json'), 'utf8'));
+type ListedPage = Readonly<Record<string, string>> & {
+  readonly state: string;
+  readonly url: string;
+};
+type List = {
+  readonly start: unknown;
+  readonly include: unknown;
+  readonly pages: readonly ListedPage[];
+};
+
+async function report(out: string): Promise<List> {
+  const list: unknown = JSON.parse(
+    await readFile(join(out, 'web-crawl.json'), 'utf8'),
+  );
+  assert.ok(isList(list), 'web-crawl.json is not a list of pages');
+  return list;
+}
+
+function isList(value: unknown): value is List {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'start' in value &&
+    'include' in value &&
+    'pages' in value &&
+    Array.isArray(value.pages) &&
+    value.pages.every(isListedPage)
+  );
+}
+
+function isListedPage(value: unknown): value is ListedPage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'state' in value &&
+    'url' in value &&
+    Object.values(value).every((field: unknown) => typeof field === 'string')
+  );
 }
 
 void suite('web-crawl', { concurrency: true }, () => {
@@ -144,7 +215,7 @@ void suite('web-crawl', { concurrency: true }, () => {
       `${web.origin}/docs/*\\?`,
     ]);
     assert.deepEqual(
-      new Set(pages.map(({ file }: { file: string }) => file)),
+      new Set(pages.map(({ file }) => file)),
       new Set([
         `${web.host}/docs.md`,
         `${web.host}/docs/a.md`,
@@ -189,26 +260,72 @@ void suite('web-crawl', { concurrency: true }, () => {
     await using folder = await new TemporaryFiles().directory('web-crawl-');
     await using web = await serve({
       '/a': markdown('# A\n'),
-      '/b': markdown('# B\n'),
-      '/c': markdown('# C\n'),
     });
-    const urls = ['/a', '/b', '/c'].map((path) => `${web.origin}${path}`);
-    const out = join(folder.path, 'out');
+    const child = fork(
+      source,
+      ['page', `${web.origin}/a`, '--delay', '3600', '--out', folder.path],
+      { execArgv: ['--import', timerReporter], silent: true },
+    );
+    const end = finished(child);
+    const waits: number[] = [];
+    child.on('message', (ms) => {
+      // Each request has a timer of 30 seconds, its time limit.
+      if (typeof ms !== 'number' || ms <= 30_000) return;
+      waits.push(ms);
+      child.kill('SIGINT');
+    });
+    try {
+      const { signal } = await end;
 
-    const { code } = await crawl(
+      assert.equal(waits.length, 1, 'The crawl did not wait once');
+      const wait = present(waits[0]);
+      // The delay counts from the start of the robots.txt request, so the wait is
+      // the hour less the time of that request. Half the delay is never over the
+      // lower bound, and twice the delay is over the upper one.
+      assert.ok(wait > 1_800_000, `${wait} ms`);
+      assert.ok(wait <= 3_600_000, `${wait} ms`);
+      assert.equal(signal, 'SIGINT');
+      assert.deepEqual(web.paths(), ['/robots.txt']);
+    } finally {
+      child.kill('SIGKILL');
+    }
+  });
+
+  test('--delay 0.10 starts a request each 100 ms of the clock', async () => {
+    const clock = new InstantClock({ now: () => 0 });
+    const times: number[] = [];
+    const timed =
+      (answer: Answer): Answer =>
+      (request, response) => {
+        times.push(clock.performance.now());
+        return answer(request, response);
+      };
+    await using web = await serve({
+      '/robots.txt': timed(status(404)),
+      '/a': timed(markdown('# A\n')),
+      '/b': timed(markdown('# B\n')),
+      '/c': timed(markdown('# C\n')),
+    });
+    const { start, delay } = parseCommand([
       'page',
-      ...urls,
+      ...['/a', '/b', '/c'].map((path) => `${web.origin}${path}`),
       '--delay',
       '0.10',
       '--out',
-      out,
+      'x',
+    ]);
+    const { signal } = new AbortController();
+
+    const visits = await Array.fromAsync(
+      new Web(signal, delay, clock).pages(start),
     );
 
-    assert.equal(code, 0);
+    assert.deepEqual(
+      visits.map(({ state }) => state),
+      ['read', 'read', 'read'],
+    );
     assert.deepEqual(web.paths(), ['/robots.txt', '/a', '/b', '/c']);
-    const span = web.requests.at(-1)!.at - web.requests[0]!.at;
-    // Three waits: about 300 ms with the option, and 3 seconds without it.
-    assert.ok(span >= 250 && span < 2000, `${span} ms`);
+    assert.deepEqual(times, [0, 100, 200, 300]);
   });
 
   test('--include sets the scope in place of the start path', async () => {
@@ -308,6 +425,19 @@ void suite('web-crawl', { concurrency: true }, () => {
     assert.deepEqual(web.paths(), ['/robots.txt', '/docs/']);
   });
 
+  test('a page with no title has none in its front matter', async () => {
+    await using folder = await new TemporaryFiles().directory('web-crawl-');
+    await using web = await serve({ '/untitled': html('') });
+
+    await crawl('page', `${web.origin}/untitled`, '--out', folder.path);
+
+    const text = await readFile(
+      join(folder.path, web.host, 'untitled.md'),
+      'utf8',
+    );
+    assert.ok(text.startsWith(`---\nurl: ${web.origin}/untitled\n---\n`), text);
+  });
+
   test('site reports each page that robots.txt refuses, linked ones too, and requests none', async () => {
     await using folder = await new TemporaryFiles().directory('web-crawl-');
     await using web = await serve({
@@ -335,16 +465,14 @@ void suite('web-crawl', { concurrency: true }, () => {
     assert.equal(saved, `2 pages saved to ${out}`);
     assert.equal(count, '2 pages refused by robots.txt:');
     assert.deepEqual(
-      [first, second].toSorted(),
-      refused.map((url) => `  ${url}`),
+      new Set([first, second]),
+      new Set(refused.map((url) => `  ${url}`)),
     );
     assert.deepEqual(rest, [`Full list: ${out}/web-crawl.json`, '']);
     const { pages } = await report(out);
     assert.deepEqual(
       new Set(
-        pages
-          .filter(({ state }: { state: string }) => state === 'refused')
-          .map(({ url }: { url: string }) => url),
+        pages.filter(({ state }) => state === 'refused').map(({ url }) => url),
       ),
       new Set(refused),
     );
@@ -413,7 +541,7 @@ void suite('web-crawl', { concurrency: true }, () => {
     const printed = printedFiles(stdout, out);
     assert.equal(printed.length, Object.keys(files).length, stdout);
     for (const [index, [path, expected]] of Object.entries(files).entries()) {
-      const file = printed[index]!;
+      const file = present(printed[index]);
       const name = file.slice(web.host.length + 1);
       if (typeof expected === 'string') assert.equal(name, expected);
       else assert.match(name, expected);
@@ -448,7 +576,7 @@ void suite('web-crawl', { concurrency: true }, () => {
     const [a, b] = printedFiles(stdout, folder.path);
     assert.equal(a, `${web.host}/a.md`, stdout);
     assert.match(await readFile(join(folder.path, a), 'utf8'), /# New\n$/);
-    assert.match(b!, /\/b\.[\da-f]{8}\.md$/);
+    assert.match(present(b), /\/b\.[\da-f]{8}\.md$/);
     assert.equal(
       await readFile(join(folder.path, web.host, 'b.md'), 'utf8'),
       'my notes\n',
@@ -550,11 +678,11 @@ Full list: ${out}/web-crawl.json
 
   test('SIGINT in the middle of a crawl still writes the report with what was saved', async () => {
     await using folder = await new TemporaryFiles().directory('web-crawl-');
-    const reached = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<IncomingMessage>();
     await using web = await serve({
       '/docs': html('Docs', ['/docs/a', '/docs/slow', '/docs/b', '/blog']),
       '/docs/a': html('Page A'),
-      '/docs/slow': () => reached.resolve(),
+      '/docs/slow': (request) => reached.resolve(request),
     });
     const out = join(folder.path, 'out');
     const child = execFile(process.execPath, [
@@ -617,9 +745,8 @@ Full list: ${out}/web-crawl.json
     );
 
     const { pages } = await report(out);
-    const { reason } = pages.find(
-      ({ state }: { state: string }) => state === 'failed',
-    );
+    const failed = present(pages.find(({ state }) => state === 'failed'));
+    const reason = present(failed['reason']);
     assert.match(reason, / answered 429, /);
     assert.equal(
       stdout,
@@ -633,8 +760,7 @@ Full list: ${out}/web-crawl.json
     assert.deepEqual(
       new Set(
         pages.map(
-          ({ state, url }: { state: string; url: string }) =>
-            `${state} ${url.slice(web.origin.length)}`,
+          ({ state, url }) => `${state} ${url.slice(web.origin.length)}`,
         ),
       ),
       new Set([
@@ -722,7 +848,7 @@ Full list: ${out}/web-crawl.json
       signal,
     );
 
-    assert.ok(article?.markdown.includes(prose[0]!));
+    assert.ok(article?.markdown.includes(present(prose[0])));
   });
 
   test('the default scope leaves out query strings, and a start URL with one brings them in', async () => {
@@ -779,11 +905,12 @@ Full list: ${out}/web-crawl.json
     const files = printedFiles(stdout, folder.path);
     assert.equal(new Set(files).size, paths.length, stdout);
     for (const [index, file] of files.entries()) {
+      const path = present(paths[index]);
       assert.ok(Buffer.byteLength(file) <= 900, `${file.length} bytes`);
       assert.match(file, /\.[\da-f]{8}\.md$/);
       assert.ok(
         (await readFile(join(folder.path, file), 'utf8')).endsWith(
-          `# ${paths[index]}\n`,
+          `# ${path}\n`,
         ),
       );
     }
@@ -808,7 +935,7 @@ Full list: ${out}/web-crawl.json
     );
 
     const [a, b] = printedFiles(stdout, folder.path);
-    assert.match(a!, /\/a : failed: EISDIR/);
+    assert.match(present(a), /\/a : failed: EISDIR/);
     assert.equal(b, `${web.host}/b.md`);
     assert.equal(code, 0);
   });
@@ -846,35 +973,32 @@ Full list: ${out}/web-crawl.json
   void test.each(
     [
       ['the source', source],
-      ['the bundle', options.outfile!],
+      ['the bundle', shipped],
     ] as const,
     ([name, program]) =>
       test(`${name} ends at a signal while it reads a slow page`, async () => {
         await using folder = await new TemporaryFiles().directory('web-crawl-');
-        const reached = Promise.withResolvers<void>();
         await using web = await serve({
           '/docs': html('Docs', ['/docs/a', '/docs/slow']),
           '/docs/a': html('Page A'),
           '/docs/slow': (_, response) => {
             response.setHeader('content-type', 'text/html');
             response.end(slowPage);
-            reached.resolve();
           },
         });
         const out = join(folder.path, 'out');
-        const child = execFile(process.execPath, [
+        const child = fork(
           program,
-          'site',
-          `${web.origin}/docs`,
-          '--delay',
-          '0',
-          '--out',
-          out,
-        ]);
+          ['site', `${web.origin}/docs`, '--delay', '0', '--out', out],
+          { execArgv: ['--import', readingReporter], silent: true },
+        );
         const end = finished(child);
+        const reading = Promise.withResolvers<unknown>();
+        child.on('message', (url) => {
+          if (url === `${web.origin}/docs/slow`) reading.resolve(url);
+        });
         try {
-          await reached.promise;
-          await setTimeout(3000);
+          await Promise.race([reading.promise, end]);
 
           child.kill('SIGINT');
 
@@ -968,11 +1092,10 @@ ${web.origin}/missing : failed: 404
   test('a sitemap that fails is not a failed page', async () => {
     await using folder = await new TemporaryFiles().directory('web-crawl-');
     await using web = await serve({
-      '/robots.txt': (request, response) =>
-        plain(`Sitemap: http://${request.headers.host}/map.xml\n`)(
-          request,
-          response,
-        ),
+      '/robots.txt': (request, response) => {
+        const host = present(request.headers.host);
+        plain(`Sitemap: http://${host}/map.xml\n`)(request, response);
+      },
       '/map.xml': status(500),
       '/docs': html('Docs'),
     });
@@ -1022,6 +1145,7 @@ Full list: ${out}/web-crawl.json
       ['an unknown subcommand', ['crawl', 'https://example.com', '--out', 'x']],
       ['no URL', ['page', '--out', 'x']],
       ['no --out', ['page', 'https://example.com']],
+      ['an empty --out', ['page', 'https://example.com', '--out', '']],
       ['a URL that is not http', ['page', 'ftp://example.com', '--out', 'x']],
       [
         '--include with page',
@@ -1075,8 +1199,7 @@ Full list: ${out}/web-crawl.json
       '/docs/a': markdown('# Page A\n'),
     });
     const bundle = join(folder.path, 'web-crawl.mjs');
-    assert.ok(options.outfile);
-    await cp(options.outfile, bundle);
+    await cp(shipped, bundle);
     const out = join(folder.path, 'out');
 
     const { code, stderr } = await finished(

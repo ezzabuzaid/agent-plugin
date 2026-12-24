@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import {
   type BundleOptions,
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // jsdom reads two files of its own package while it loads, and a bundle has no
@@ -38,7 +38,7 @@ const edits = [
   },
 ];
 
-export const options: BundleOptions = {
+const options: BundleOptions = {
   ...bundleOptions(
     {
       root: import.meta.dirname,
@@ -74,4 +74,4 @@ export const options: BundleOptions = {
   ],
 };
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);
