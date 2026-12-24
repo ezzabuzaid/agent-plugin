@@ -6,8 +6,9 @@ committed `bundle/hook.mjs` with Node — wired by the `personal` plugin's
 `../hooks.json` (see Install) — which holds the package version pinned in
 `package.json`, so the hook reads no `node_modules` and a root `npm install`
 cannot break it (#7099). Edit `hook.ts` and `rules/`, then
-`npx nx run ezzs-way-of-coding:build`, and commit `bundle/` with the source; a
-test fails while the bundle is stale. Each rule module stays its own chunk
+`npx nx run ezzs-way-of-coding:build`, and commit `bundle/` with the source;
+`npx nx run ezzs-way-of-coding:bundle:check` fails while the bundle is stale, and
+the pre-push hook runs it. Each rule module stays its own chunk
 (`bundle/chunks/<module>-<hash>.mjs`), so the hook still loads each one with
 its own `import()`. It has no runtime dependency on a project checkout.
 

@@ -1,7 +1,6 @@
 import { parseArgs } from 'node:util';
 
 import {
-  type ClaudeHookInput,
   type ReminderHookConfig,
   evaluateReminderHook,
   readStdin,
@@ -29,12 +28,21 @@ if (raw.trim().length !== 0 && config) {
   // environment of its hooks; settings.json passes it as the first argument, so
   // the hook reads no environment and loads no schema. The rules read it from
   // the input, so a test can state it.
-  const parsed: ClaudeHookInput = JSON.parse(raw);
-  const input = {
-    ...parsed,
-    claude_code_entrypoint:
-      parseArgs({ allowPositionals: true }).positionals[0] || undefined,
-  };
-  const output = await evaluateReminderHook(input, config);
-  if (output) writeOutput(output);
+  const [entrypoint] = parseArgs({ allowPositionals: true }).positionals;
+  const parsed: unknown = JSON.parse(raw);
+  // Every rule names the events it runs on, so an input without one gets no output.
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'hook_event_name' in parsed &&
+    typeof parsed.hook_event_name === 'string'
+  ) {
+    const input = {
+      ...parsed,
+      hook_event_name: parsed.hook_event_name,
+      claude_code_entrypoint: entrypoint === '' ? undefined : entrypoint,
+    };
+    const output = await evaluateReminderHook(input, config);
+    if (output) writeOutput(output);
+  }
 }

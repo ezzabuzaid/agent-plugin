@@ -10,9 +10,10 @@ var subagentGuards = [
     // an input that is not an object is the tool's to reject, not this guard's.
     when: (input) => {
       try {
-        const agent = input.tool_input;
-        if (input.tool_name !== "Agent" || typeof agent !== "object" || agent === null)
+        const toolInput = input.tool_input;
+        if (input.tool_name !== "Agent" || typeof toolInput !== "object" || toolInput === null)
           return false;
+        const agent = toolInput;
         if (agent.subagent_type === "fork" || agent.isolation === "remote")
           return false;
         return agent.effort == null || typeof agent.effort === "string" && agent.effort.trim() === "";

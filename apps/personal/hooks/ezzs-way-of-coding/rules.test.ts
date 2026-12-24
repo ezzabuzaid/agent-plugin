@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { inspect, promisify } from 'node:util';
+import { inspect } from 'node:util';
 
 import {
   type ClaudeHookInput,
@@ -11,9 +11,6 @@ import {
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from './build.ts';
 import { ezzsWayOfCodingConfig } from './rules/index.ts';
 
 test('session harvest stays generic instead of injecting project-specific memory', async () => {
@@ -272,7 +269,7 @@ test('mined reminders fire on matching prompts', async (t) => {
       'infra-as-code-only',
       'Provision a new GCS bucket for artifacts via terraform.',
     ],
-  ];
+  ] as const;
 
   await test.each(cases, ([id, prompt]) =>
     t.test(id, async () => {
@@ -305,7 +302,7 @@ test('surface reminder forbids removal beyond the ask without asking to keep or 
         block.startsWith('[prompt:preserve-existing-surface]\n'),
       ) ?? '';
 
-  assert.match(reminder, /Do not remove\b[^.]*\bbeyond\b/);
+  assert.match(reminder, /Do not remove\b[^.]+\bbeyond\b/);
   assert.doesNotMatch(reminder, /keep the surface|\bstub|annotate/i);
 });
 
@@ -346,7 +343,7 @@ test('mined reminders stay quiet on near-miss prompts', async (t) => {
       'Update the plan file, then publish the package.',
     ],
     ['infra-as-code-only', 'Deploy the preview build to the static docs host.'],
-  ];
+  ] as const;
 
   await test.each(cases, ([id, prompt]) =>
     t.test(id, async () => {
@@ -1507,7 +1504,7 @@ test('a subagent hand-back that reports an unverified gap is refused the first t
 
   assert.equal(output?.hookSpecificOutput?.permissionDecision, 'deny');
   assert.match(
-    output?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    output.hookSpecificOutput.permissionDecisionReason ?? '',
     /hands an unverified gap to your caller[\s\S]*run the live check[\s\S]*exact blocker[\s\S]*call SubagentHandback again; that call goes through/,
   );
 });
@@ -1759,7 +1756,7 @@ test('a hand-back without a text report goes through', async (t) => {
         assert.equal(
           output?.hookSpecificOutput?.permissionDecision,
           undefined,
-          String(JSON.stringify(toolInput)),
+          inspect(toolInput),
         );
       }),
   );
@@ -1812,18 +1809,15 @@ test('a session is told to send implementation briefs to coding:implementer with
 });
 
 // The hook gets its input from JSON.parse, so a malformed tool_input reaches
-// the rules as it is; the round trip gives the tests the same any-typed input.
-const preAgent = (tool_input: unknown) =>
-  evaluateReminderHook(
-    JSON.parse(
-      JSON.stringify({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'Agent',
-        tool_input,
-      }),
-    ),
+// the rules as it is. Typed as a plain object, the call can hold one here too.
+const preToolUse = (tool_name: string, tool_input: unknown) => {
+  const call: object = { tool_name, tool_input };
+  return evaluateReminderHook(
+    { hook_event_name: 'PreToolUse', ...call },
     ezzsWayOfCodingConfig,
   );
+};
+const preAgent = (tool_input: unknown) => preToolUse('Agent', tool_input);
 
 test('an Agent call that names no effort is refused with the rule for picking one', async (t) => {
   await test.each(
@@ -1840,7 +1834,7 @@ test('an Agent call that names no effort is refused with the rule for picking on
           JSON.stringify(tool_input),
         );
         assert.match(
-          output?.hookSpecificOutput?.permissionDecisionReason ?? '',
+          output.hookSpecificOutput.permissionDecisionReason ?? '',
           /user, CLAUDE\.md, a skill or a memory[\s\S]*`low`[\s\S]*checked against the brief alone[\s\S]*`medium`[\s\S]*decides what matters[\s\S]*again with `effort` set; "lower" and "higher"/,
         );
       }),
@@ -3261,13 +3255,6 @@ test('ask-in-the-tool says to explain in the chat and ask briefly in the dialog'
   );
 });
 
-const preToolUse = (tool_name: string, tool_input: unknown) =>
-  evaluateReminderHook(
-    JSON.parse(
-      JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input }),
-    ),
-    ezzsWayOfCodingConfig,
-  );
 const refusal = async (tool_name: string, tool_input: unknown) => {
   const output = await preToolUse(tool_name, tool_input);
   return output?.hookSpecificOutput?.permissionDecision === 'deny'
@@ -3331,7 +3318,7 @@ test('an AskUserQuestion whose question or any option description is over its li
         {
           questions: [
             ...dialog('Push #5408 now?').questions,
-            ...dialog(`${'x'.repeat(151)}`).questions,
+            ...dialog('x'.repeat(151)).questions,
           ],
         },
       ],
@@ -3442,6 +3429,9 @@ test('an Agent brief that reads MEMORY.md, or asks for a shrink and a size in di
   );
 });
 
+const indexLine = (index: number) =>
+  `- [Memory ${index}](memory-${index}.md) — when ${index} matters`;
+
 // An auto-memory folder under a temporary home, so the guard reads the index on disk.
 async function memoryIndex(entries: number) {
   const folder = await new TemporaryFiles().directory(
@@ -3455,11 +3445,7 @@ async function memoryIndex(entries: number) {
     'memory',
   );
   await mkdir(memory, { recursive: true });
-  const lines = Array.from(
-    { length: entries },
-    (_, index) =>
-      `- [Memory ${index}](memory-${index}.md) — when ${index} matters`,
-  );
+  const lines = Array.from({ length: entries }, (_, index) => indexLine(index));
   const filePath = join(memory, 'MEMORY.md');
   await writeFile(filePath, `${lines.join('\n')}\n`);
   return {
@@ -3587,27 +3573,27 @@ test('an Edit of a MEMORY.md that drops more than one index line and more than a
 
 test('an Edit of a MEMORY.md that changes, removes or adds one index line goes through', async (t) => {
   await using index = await memoryIndex(20);
-  const { filePath, lines } = index;
+  const { filePath } = index;
   await test.each(
     [
       [
         'a description changed in place',
         {
-          old_string: lines[4],
+          old_string: indexLine(4),
           new_string: '- [Memory 4](memory-4.md) — a new hook',
         },
       ],
-      ['one line removed', { old_string: `${lines[7]}\n`, new_string: '' }],
+      ['one line removed', { old_string: `${indexLine(7)}\n`, new_string: '' }],
       [
         'one line added',
         {
-          old_string: lines[9],
-          new_string: `${lines[9]}\n- [New](new.md) — new`,
+          old_string: indexLine(9),
+          new_string: `${indexLine(9)}\n- [New](new.md) — new`,
         },
       ],
       [
         'two of twenty removed (a tenth)',
-        { old_string: `${lines[0]}\n${lines[1]}\n`, new_string: '' },
+        { old_string: `${indexLine(0)}\n${indexLine(1)}\n`, new_string: '' },
       ],
       [
         'an old_string that is not in the file',
@@ -3974,14 +3960,14 @@ async function runHook(
   const [stdout, stderr, code] = await Promise.all([
     text(child.stdout),
     text(child.stderr),
-    new Promise((resolve) => child.on('close', resolve)),
+    new Promise((resolve) => void child.on('close', resolve)),
   ]);
   return { stdout, stderr, code };
 }
 
 async function text(stream: NodeJS.ReadableStream | null) {
   let all = '';
-  for await (const chunk of stream ?? []) all += chunk;
+  for await (const chunk of stream ?? []) all += chunk.toString();
   return all;
 }
 
@@ -4075,14 +4061,6 @@ test('with rules/index.ts broken, the hook exits 0 with no output and names inde
   );
 });
 
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'bundle/ is stale: run npm run build',
-  );
-});
-
 // Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
 // break (an ESM bundle calling require) or a missed dependency fails here.
 test('the bundle runs alone, with no node_modules, and denies a 200-character AskUserQuestion', async () => {
@@ -4104,7 +4082,7 @@ test('the bundle runs alone, with no node_modules, and denies a 200-character As
 const PUSH_WORKFLOW = 'on:\n  push:\n    branches: [main]\njobs: {}\n';
 
 async function gitRepo(path: string, workflow?: string) {
-  await promisify(execFile)('git', ['init', '-q', path]);
+  execFileSync('git', ['init', '-q', path]);
   if (workflow === undefined) return;
   await mkdir(join(path, '.github', 'workflows'), { recursive: true });
   await writeFile(join(path, '.github', 'workflows', 'release.yml'), workflow);

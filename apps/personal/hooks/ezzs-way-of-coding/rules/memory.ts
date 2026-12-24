@@ -22,13 +22,13 @@ const SHRINK = String.raw`\b(?:compact|compress|condense|shorten|shrink|trim|rew
 const SHRINK_VERB = new RegExp(String.raw`${SHRINK}\b`, 'i');
 // The object follows the verb within four words, with no punctuation between.
 const SHRINKS_MEMORY = new RegExp(
-  String.raw`${SHRINK}\s+(?:[\w'-]+\s+){0,4}(?:[\x60"']?\S*(?:\bMEMORY\.md|/memory/\S+\.md)|index\b|memory files?\b)`,
+  String.raw`${SHRINK}\s+(?:[\w'-]+\s+){0,4}(?:\S*(?:\bMEMORY\.md|/memory/\S+\.md)|index\b|memory files?\b)`,
   'i',
 );
 const SIZE = String.raw`\b(?:under|below|to|within|at most|about|~)\s*~?\d+(?:\.\d+)?\s*`;
-const FILE_SIZE = new RegExp(String.raw`${SIZE}(?:KB|kB|K|KiB|bytes)\b`, 'i');
+const FILE_SIZE = new RegExp(String.raw`${SIZE}(?:KB|K|KiB|bytes)\b`, 'i');
 const SIZE_TARGET = new RegExp(
-  String.raw`${SIZE}(?:KB|kB|K|KiB|bytes|lines|chars|characters)\b`,
+  String.raw`${SIZE}(?:KB|K|KiB|bytes|lines|chars|characters)\b`,
   'i',
 );
 
@@ -44,7 +44,7 @@ function ordersAShrink(sentence: string): boolean {
 // is still refused' (#6233). A quoted order with no framing phrase still is.
 const QUOTED = String.raw`(?:"[^"\n]*"|\x60[^\x60\n]*\x60|“[^”\n]*”)`;
 const QUOTED_EXAMPLES = new RegExp(
-  String.raw`\b(?:for example|for instance|e\.g\.|such as|tests? that)[\s,:]*${QUOTED}(?:\s*(?:,|\bor\b|\band\b)\s*${QUOTED})*`,
+  String.raw`\b(?:for example|for instance|e\.g\.|such as|tests? that)[\s,:]*${QUOTED}(?:\s*(?:,|or|and)\s*${QUOTED})*`,
   'gi',
 );
 
@@ -167,9 +167,10 @@ function redirectsOver(
   return codeWords.some((code, at) => {
     const redirect = /^(?:\d*|&)>(?!>|&)(.*)$/.exec(code);
     if (!redirect || code.includes('>>')) return false;
-    const target = redirect[1]
-      ? words[at]?.slice(code.length - redirect[1].length)
-      : words[at + 1];
+    const target =
+      redirect[1] !== undefined && redirect[1] !== ''
+        ? words[at]?.slice(code.length - redirect[1].length)
+        : words[at + 1];
     return target !== undefined && isMemoryIndex(target, directory);
   });
 }

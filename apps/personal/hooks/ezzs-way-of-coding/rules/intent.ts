@@ -37,7 +37,7 @@ export function asksAQuestion(text: string): boolean {
   const lastLine = words.split('\n').filter(Boolean).at(-1) ?? '';
   return (
     lastLine.includes('?') ||
-    /^(what|why|how|is|are|can|do|does|did|where|which|who|should|could|would|will|have|has)\b[^.!]*$/i.test(
+    /^(?:what|why|how|is|are|can|do|does|did|where|which|who|should|could|would|will|have|has)\b[^.!]*$/i.test(
       words,
     )
   );

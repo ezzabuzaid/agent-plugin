@@ -10,13 +10,18 @@ export const subagentGuards: GuardRule[] = [
     // an input that is not an object is the tool's to reject, not this guard's.
     when: (input) => {
       try {
-        const agent = input.tool_input;
+        const toolInput: unknown = input.tool_input;
         if (
           input.tool_name !== 'Agent' ||
-          typeof agent !== 'object' ||
-          agent === null
+          typeof toolInput !== 'object' ||
+          toolInput === null
         )
           return false;
+        const agent: {
+          subagent_type?: unknown;
+          isolation?: unknown;
+          effort?: unknown;
+        } = toolInput;
         // The Agent tool ignores effort for a fork and for a remote agent.
         if (agent.subagent_type === 'fork' || agent.isolation === 'remote')
           return false;

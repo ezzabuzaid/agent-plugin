@@ -2,7 +2,6 @@ import { execFile } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import type {
   ClaudeHookInput,
@@ -20,7 +19,7 @@ import { handedBackThisTurn, transcriptSteps } from './transcript.ts';
 // A bare "unverified" counts only as a standalone word: not inside a hyphenated
 // name such as this rule's id, and not in talk about *calling* something unverified.
 const unverifiedClaim =
-  /(?:(?<![-\w])(?<!call(?:ed|ing)? (?:it |them |this |something |anything |behavior )?)unverified(?![-\w])|\b(?:not (?:yet )?(?:been )?(?:verified|confirmed|tested|exercised) live|not (?:yet )?(?:been )?verified|could(?:n't| not) (?:verify|confirm|test)|did(?:n't| not) (?:verify|probe|test)(?: (?:it|this|them))? live|(?:synthetic|mock(?:ed)?) (?:tests?|fixtures?) only|covered (?:only )?by (?:synthetic|mock(?:ed)?) (?:tests?|fixtures?)(?: only)?|untested live|without (?:a )?live (?:check|verification|probe))\b)/i;
+  /(?<![-\w])(?<!call(?:ed|ing)? (?:it |them |this |something |anything |behavior )?)unverified(?![-\w])|\b(?:not (?:yet )?(?:been )?(?:verified|confirmed|tested|exercised) live|not (?:yet )?(?:been )?verified|could(?:n't| not) (?:verify|confirm|test)|did(?:n't| not) (?:verify|probe|test)(?: (?:it|this|them))? live|(?:synthetic|mock(?:ed)?) (?:tests?|fixtures?) only|covered (?:only )?by (?:synthetic|mock(?:ed)?) (?:tests?|fixtures?)(?: only)?|untested live|without (?:a )?live (?:check|verification|probe))\b/i;
 
 // Text that mentions a word does not claim it (the use–mention distinction).
 // Fenced code blocks quote output or messages, code spans name things (rule
@@ -31,7 +30,7 @@ const unverifiedClaim =
 export function prose(text: string): string {
   return text
     .replaceAll(
-      /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm,
+      /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm,
       ' ',
     )
     .replaceAll(/`[^`]*`/g, ' ')
@@ -68,7 +67,16 @@ export async function finalAssistantText(
   return prose(last);
 }
 
-const run = promisify(execFile);
+// It rejects with execFile's own error, whose `code` is git's exit code or the
+// errno of a git that did not start.
+function git(args: string[]): Promise<string> {
+  const { promise, resolve: done, reject } = Promise.withResolvers<string>();
+  execFile('git', args, (error, stdout) => {
+    if (error === null) done(stdout);
+    else reject(error);
+  });
+  return promise;
+}
 
 function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error
@@ -115,13 +123,8 @@ function pushDirectories(segments: ShellSegment[], cwd: string | undefined) {
 // git exits 128 outside a repository; ENOENT when git or the directory is missing.
 async function topLevel(directory: string): Promise<string | undefined> {
   try {
-    const { stdout } = await run('git', [
-      '-C',
-      directory,
-      'rev-parse',
-      '--show-toplevel',
-    ]);
-    return stdout.trim();
+    const path = await git(['-C', directory, 'rev-parse', '--show-toplevel']);
+    return path.trim();
   } catch (error) {
     if (errorCode(error) === 128 || errorCode(error) === 'ENOENT')
       return undefined;

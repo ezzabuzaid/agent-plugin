@@ -3,7 +3,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   GIT_PUSH,
   shellSegments
-} from "./chunk-QIJLRY6K.mjs";
+} from "./chunk-FP5LNHEY.mjs";
 import {
   stopEvents
 } from "./chunk-4XOMYMQU.mjs";
@@ -23,7 +23,6 @@ import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join as join2, resolve } from "node:path";
-import { promisify } from "node:util";
 var import_yaml = __toESM(require_dist(), 1);
 
 // rules/transcript.ts
@@ -91,10 +90,10 @@ function claudeCode(extra) {
 }
 
 // rules/verification.ts
-var unverifiedClaim = /(?:(?<![-\w])(?<!call(?:ed|ing)? (?:it |them |this |something |anything |behavior )?)unverified(?![-\w])|\b(?:not (?:yet )?(?:been )?(?:verified|confirmed|tested|exercised) live|not (?:yet )?(?:been )?verified|could(?:n't| not) (?:verify|confirm|test)|did(?:n't| not) (?:verify|probe|test)(?: (?:it|this|them))? live|(?:synthetic|mock(?:ed)?) (?:tests?|fixtures?) only|covered (?:only )?by (?:synthetic|mock(?:ed)?) (?:tests?|fixtures?)(?: only)?|untested live|without (?:a )?live (?:check|verification|probe))\b)/i;
+var unverifiedClaim = /(?<![-\w])(?<!call(?:ed|ing)? (?:it |them |this |something |anything |behavior )?)unverified(?![-\w])|\b(?:not (?:yet )?(?:been )?(?:verified|confirmed|tested|exercised) live|not (?:yet )?(?:been )?verified|could(?:n't| not) (?:verify|confirm|test)|did(?:n't| not) (?:verify|probe|test)(?: (?:it|this|them))? live|(?:synthetic|mock(?:ed)?) (?:tests?|fixtures?) only|covered (?:only )?by (?:synthetic|mock(?:ed)?) (?:tests?|fixtures?)(?: only)?|untested live|without (?:a )?live (?:check|verification|probe))\b/i;
 function prose(text) {
   return text.replaceAll(
-    /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm,
+    /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm,
     " "
   ).replaceAll(/`[^`]*`/g, " ").replaceAll(
     /"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?<![\w'])'[^'\n]+'(?![\w'])/g,
@@ -115,7 +114,14 @@ async function finalAssistantText(input) {
   }
   return prose(last);
 }
-var run = promisify(execFile);
+function git(args) {
+  const { promise, resolve: done, reject } = Promise.withResolvers();
+  execFile("git", args, (error, stdout) => {
+    if (error === null) done(stdout);
+    else reject(error);
+  });
+  return promise;
+}
 function errorCode(error) {
   return typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
 }
@@ -149,13 +155,8 @@ function pushDirectories(segments, cwd) {
 }
 async function topLevel(directory) {
   try {
-    const { stdout } = await run("git", [
-      "-C",
-      directory,
-      "rev-parse",
-      "--show-toplevel"
-    ]);
-    return stdout.trim();
+    const path = await git(["-C", directory, "rev-parse", "--show-toplevel"]);
+    return path.trim();
   } catch (error) {
     if (errorCode(error) === 128 || errorCode(error) === "ENOENT")
       return void 0;

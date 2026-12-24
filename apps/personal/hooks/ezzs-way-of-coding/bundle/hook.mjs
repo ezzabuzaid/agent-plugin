@@ -12,7 +12,7 @@ import "./chunks/chunk-66BOEFZ3.mjs";
 import { parseArgs } from "node:util";
 async function rulesConfig() {
   try {
-    return (await import("./chunks/rules-VSETMJ6M.mjs")).ezzsWayOfCodingConfig;
+    return (await import("./chunks/rules-PKW2YM6Z.mjs")).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}
@@ -24,11 +24,15 @@ async function rulesConfig() {
 var raw = await readStdin();
 var config = await rulesConfig();
 if (raw.trim().length !== 0 && config) {
+  const [entrypoint] = parseArgs({ allowPositionals: true }).positionals;
   const parsed = JSON.parse(raw);
-  const input = {
-    ...parsed,
-    claude_code_entrypoint: parseArgs({ allowPositionals: true }).positionals[0] || void 0
-  };
-  const output = await evaluateReminderHook(input, config);
-  if (output) writeOutput(output);
+  if (typeof parsed === "object" && parsed !== null && "hook_event_name" in parsed && typeof parsed.hook_event_name === "string") {
+    const input = {
+      ...parsed,
+      hook_event_name: parsed.hook_event_name,
+      claude_code_entrypoint: entrypoint === "" ? void 0 : entrypoint
+    };
+    const output = await evaluateReminderHook(input, config);
+    if (output) writeOutput(output);
+  }
 }

@@ -90,7 +90,7 @@ const MULTI_QUESTION_PATTERNS = [
   // "the" points back at questions that exist ("one of the three questions in the agent").
   // An ask puts the questions right after the count: a colon, "for you", "before I", or a list.
   // A count alone describes: "5 questions, all from collection book 176286".
-  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered|answers|covers|addresses)\b[^.!?\n]{0,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
+  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered|answers|covers|addresses)\b[^.!?\n]{1,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
   /\bclarifying questions?\b/i,
   /\bjust to (confirm|check|make sure|clarify)\b/i,
   // After a wait on something that is not the user ("I wait for those five before I
@@ -127,7 +127,7 @@ const MULTI_QUESTION_PATTERNS = [
   ),
   /\b(is|stays|remains) your call\b/i,
   /\b(decision|choice|call|pick)s? (is|are|stays|remains) yours\b/i,
-  /\bconfirm\b[^.\n]*\bor (say|tell me|let me know)\b/i,
+  /\bconfirm\b[^.\n]+\bor (say|tell me|let me know)\b/i,
   // Only as an imperative: at the start of a sentence or line, or after "or"/"so"/"just".
   // Mid-sentence "can't say which items …" describes, it does not ask.
   /(^|[.!;:]\s+|\b(or|so|just)\s+)(tell me|let me know|say) (if|whether|which)\b/im,
@@ -148,7 +148,7 @@ const MULTI_QUESTION_PATTERNS = [
   /(?<!\b(?:per|with|on|after|got|had|took|have|without|for|wait for)\s)\byour (go|go-ahead|direction)\b(?!\s+(to|from|on|is|was|has been)\b)/i,
   /\b(wait(s|ing)? for|needs?) your (go|go-ahead|direction)\b/i,
   new RegExp(
-    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)\s(?:is\s)?)\bwait(s|ing)? (on|for) (you|your (answer|go|word|pick|reply|direction))\b(?![*_:\s]*(nothing|none|no one)\b)`,
+    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)\s(?:is\s)?)\bwait(s|ing)? (on|for) (you|your (answer|go|word|pick|reply|direction))\b(?![*_:\s]+(nothing|none|no one)\b)`,
     'i',
   ),
   /\b(both|it|they|the questions?|my questions?) (is|are) (above|in the chat|in chat)\b/i,
@@ -156,7 +156,7 @@ const MULTI_QUESTION_PATTERNS = [
 ];
 
 const OFFER_LEAD_PATTERN =
-  /\b(want me to|should I|do you want|would you (like|prefer)|which (one|approach|option|of these)|can you (clarify|confirm)|let me know (if|whether))\b/i;
+  /\b(?:want me to|should I|do you want|would you (?:like|prefer)|which (?:one|approach|option|of these)|can you (?:clarify|confirm)|let me know (?:if|whether))\b/i;
 
 // A question recorded with agent-backlog conditions add --question waits in the backlog,
 // not on this turn: the user rejected or deferred it (#5847: "#5830 waits for your go,
@@ -270,7 +270,7 @@ const BACKLOG_WRITE =
   /\bagent-backlog (?:items (?:create|update|complete|reopen|delete)|conditions (?:add|remove|resolve)|repos relink)\b/;
 // A shell write into a record: memory, a plan, a STATUS or HANDOFF file.
 const BASH_RECORD_WRITE =
-  /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-\w*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
+  /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-[^\Wi]*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
 
 // Any write the turn made, so a turn with one is not an answer alone. A
 // message to a subagent or a peer acts too (the blind judge, 2026-11-26).
@@ -293,7 +293,7 @@ function writes(call: ToolCall): boolean {
 // The final message claims the session can close: the claims an inline sweep
 // or a close-out writes.
 const CLOSE_CLAIM =
-  /\bSafe to close\b|\bNothing new\b|\bnothing (of mine )?(is )?(still )?running\b|\b(all|everything) (is )?(done|finished)\b/i;
+  /\bSafe to close\b|\bNothing new\b|\bnothing (?:of mine )?(?:is )?(?:still )?running\b|\b(?:all|everything) (?:is )?(?:done|finished)\b/i;
 
 /**
  * Due when, since the last housekeeping sweep, the session committed or
@@ -304,7 +304,8 @@ const CLOSE_CLAIM =
  * again. Claude Code writes a `stop_hook_summary` entry each time a turn stops.
  */
 async function housekeepingDue(input: ClaudeHookInput): Promise<boolean> {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
+    return false;
 
   let sweptThisTurn = false;
   let changed = false;
@@ -396,7 +397,7 @@ function dialogAnswers(step: Step): HumanInput[] {
 // matches loosely, so a typo such as "remiaining" is still a wrap-up (the blind
 // judge, 2026-11-26), and "reminds" is not one.
 const WRAP_UP_QUESTION =
-  /\b(what(?:'|’)?s left|what is left|what(?:(?:'|’)?s| is)? rem[aeiou]{1,4}n(?:ing|s)?\b|anything (rem[aeiou]{1,4}ning|left)|can I close|are you sure|double[- ]check|what are you waiting (for|on)|what now|finished everything)\b/i;
+  /\b(?:what(?:'|’)?s left|what is left|what(?:(?:'|’)?s| is)? rem[aeiou]{1,4}n(?:ing|s)?|anything (?:rem[aeiou]{1,4}ning|left)|can I close|are you sure|double[- ]check|what are you waiting (?:for|on)|what now|finished everything)\b/i;
 
 type Turn = {
   lastHumanInput?: HumanInput;
@@ -435,7 +436,8 @@ const HANDED_COMMAND = /^[ \t]*!(?!\[)[ \t]*\S/m;
  * wrap-up questions are left out).
  */
 async function questionOnlyTurn(input: ClaudeHookInput): Promise<boolean> {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
+    return false;
   const { lastHumanInput, blocks, lastText } = await currentTurn(
     input.transcript_path,
   );
@@ -478,7 +480,8 @@ const CLOSE_OUT_SCRIPTS = [
 async function closeOutScriptsRanThisTurn(
   input: ClaudeHookInput,
 ): Promise<boolean> {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
+    return false;
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every((script) =>
@@ -497,10 +500,11 @@ function runningWork(input: ClaudeHookInput): string[] {
       .filter(Boolean)
       .join(' ');
     const description = stringField(task, 'description');
-    if (name && description) return `${name} (${description})`;
+    if (description !== undefined && description !== '')
+      return name === '' ? description : `${name} (${description})`;
     // Claude Code sends background_tasks with no schema: a task with no type, id or
     // description is still running work, so it is shown as Claude Code sent it.
-    return name || description || JSON.stringify(task);
+    return name === '' ? JSON.stringify(task) : name;
   });
 }
 
@@ -511,7 +515,7 @@ function runningWork(input: ClaudeHookInput): string[] {
 // on?" on 2026-11-26..27 (#6067). It matched 62 of 1458 real final messages of 2026-11-13..27;
 // any wait wording matched 562, which would bring back the noise 5833640 removed.
 const DEFERS_NEXT_WORK =
-  /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{0,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;
+  /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{1,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;
 
 async function defersWorkToRunningWork(
   input: ClaudeHookInput,

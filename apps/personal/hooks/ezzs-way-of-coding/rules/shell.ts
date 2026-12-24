@@ -1,7 +1,7 @@
 // A heredoc body, up to its delimiter line (or the end, when it has none); the
 // rest of the line that opens it stays, since it is still shell code.
 const HEREDOC_BODY =
-  /<<-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
+  /<<-?[ \t]*(['"]?)([\w.-]+)(?![\w.-])\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
 const QUOTE_SLOT = /\0(\d+)\0/g;
 // The code a shell runs from its -c argument: `timeout 900 bash -c "git add … && git commit …"`.
@@ -9,7 +9,7 @@ const SHELL_DASH_C =
   /\b(?:ba|z)?sh\s+-\w*c\s+(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')/g;
 // Commands and shell keywords that run the command after them: timeout 1500,
 // gtimeout -s KILL 900, caffeinate -dimsu, nohup, time, env, sudo, exec, if, then, do.
-const COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
+const COMMAND_WRAPPERS = String.raw`(?:(?:if|then|else|elif|do|while|until|!)\s+|g?timeout(?:\s+-[sk]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+\d+[smhd]?\s+|caffeinate(?:\s+-\w+)*\s+|(?:nohup|time|sudo|exec|command)\s+|env(?:\s+\w+=\S*)*\s+)*`;
 const LEAD = String.raw`^[\s({]*(?:\w+=\S*\s+)*${COMMAND_WRAPPERS}`;
 const GIT_OPTIONS = String.raw`(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*`;
 

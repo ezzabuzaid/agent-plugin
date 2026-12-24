@@ -2,7 +2,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   shellSegments
-} from "./chunk-QIJLRY6K.mjs";
+} from "./chunk-FP5LNHEY.mjs";
 import "./chunk-66BOEFZ3.mjs";
 
 // rules/memory.ts
@@ -12,13 +12,13 @@ import { isAbsolute, join, resolve } from "node:path";
 var SHRINK = String.raw`\b(?:compact|compress|condense|shorten|shrink|trim|rewrite|consolidate)\w*`;
 var SHRINK_VERB = new RegExp(String.raw`${SHRINK}\b`, "i");
 var SHRINKS_MEMORY = new RegExp(
-  String.raw`${SHRINK}\s+(?:[\w'-]+\s+){0,4}(?:[\x60"']?\S*(?:\bMEMORY\.md|/memory/\S+\.md)|index\b|memory files?\b)`,
+  String.raw`${SHRINK}\s+(?:[\w'-]+\s+){0,4}(?:\S*(?:\bMEMORY\.md|/memory/\S+\.md)|index\b|memory files?\b)`,
   "i"
 );
 var SIZE = String.raw`\b(?:under|below|to|within|at most|about|~)\s*~?\d+(?:\.\d+)?\s*`;
-var FILE_SIZE = new RegExp(String.raw`${SIZE}(?:KB|kB|K|KiB|bytes)\b`, "i");
+var FILE_SIZE = new RegExp(String.raw`${SIZE}(?:KB|K|KiB|bytes)\b`, "i");
 var SIZE_TARGET = new RegExp(
-  String.raw`${SIZE}(?:KB|kB|K|KiB|bytes|lines|chars|characters)\b`,
+  String.raw`${SIZE}(?:KB|K|KiB|bytes|lines|chars|characters)\b`,
   "i"
 );
 function ordersAShrink(sentence) {
@@ -26,7 +26,7 @@ function ordersAShrink(sentence) {
 }
 var QUOTED = String.raw`(?:"[^"\n]*"|\x60[^\x60\n]*\x60|“[^”\n]*”)`;
 var QUOTED_EXAMPLES = new RegExp(
-  String.raw`\b(?:for example|for instance|e\.g\.|such as|tests? that)[\s,:]*${QUOTED}(?:\s*(?:,|\bor\b|\band\b)\s*${QUOTED})*`,
+  String.raw`\b(?:for example|for instance|e\.g\.|such as|tests? that)[\s,:]*${QUOTED}(?:\s*(?:,|or|and)\s*${QUOTED})*`,
   "gi"
 );
 function briefsACompaction(prompt) {
@@ -94,7 +94,7 @@ function redirectsOver(codeWords, words, directory) {
   return codeWords.some((code, at) => {
     const redirect = /^(?:\d*|&)>(?!>|&)(.*)$/.exec(code);
     if (!redirect || code.includes(">>")) return false;
-    const target = redirect[1] ? words[at]?.slice(code.length - redirect[1].length) : words[at + 1];
+    const target = redirect[1] !== void 0 && redirect[1] !== "" ? words[at]?.slice(code.length - redirect[1].length) : words[at + 1];
     return target !== void 0 && isMemoryIndex(target, directory);
   });
 }

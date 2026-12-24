@@ -4,15 +4,15 @@ import {
   claudeCode,
   finalAssistantText,
   transcriptSteps
-} from "./chunk-QNRPMWXT.mjs";
+} from "./chunk-DFVUAL2R.mjs";
 import {
   GIT_COMMIT_OR_PUSH,
   shellSegments
-} from "./chunk-QIJLRY6K.mjs";
+} from "./chunk-FP5LNHEY.mjs";
 import {
   RELAYED_PROMPT,
   asksAQuestion
-} from "./chunk-NCUEHEXP.mjs";
+} from "./chunk-B4JHFZFL.mjs";
 import "./chunk-4XOMYMQU.mjs";
 import "./chunk-GSNJ3EFZ.mjs";
 import {
@@ -72,7 +72,7 @@ var MULTI_QUESTION_PATTERNS = [
   // "the" points back at questions that exist ("one of the three questions in the agent").
   // An ask puts the questions right after the count: a colon, "for you", "before I", or a list.
   // A count alone describes: "5 questions, all from collection book 176286".
-  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered|answers|covers|addresses)\b[^.!?\n]{0,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
+  /(?<!\b(sent|asked|forwarded|relayed|passed|posted|answered|answers|covers|addresses)\b[^.!?\n]{1,30})(?<!["'`“‘]|\bthe\s)\b(a few|couple of|two|three|four|some|several|\d+)\s+(quick\s+)?questions?\b(?=[^.!?\n]{0,40}(:|\bfor you\b|\bbefore (I|we)\b)|[^\n]{0,40}\n\s*(\d+[.)]|[-*])\s)/i,
   /\bclarifying questions?\b/i,
   /\bjust to (confirm|check|make sure|clarify)\b/i,
   // After a wait on something that is not the user ("I wait for those five before I
@@ -109,7 +109,7 @@ var MULTI_QUESTION_PATTERNS = [
   ),
   /\b(is|stays|remains) your call\b/i,
   /\b(decision|choice|call|pick)s? (is|are|stays|remains) yours\b/i,
-  /\bconfirm\b[^.\n]*\bor (say|tell me|let me know)\b/i,
+  /\bconfirm\b[^.\n]+\bor (say|tell me|let me know)\b/i,
   // Only as an imperative: at the start of a sentence or line, or after "or"/"so"/"just".
   // Mid-sentence "can't say which items …" describes, it does not ask.
   /(^|[.!;:]\s+|\b(or|so|just)\s+)(tell me|let me know|say) (if|whether|which)\b/im,
@@ -130,13 +130,13 @@ var MULTI_QUESTION_PATTERNS = [
   /(?<!\b(?:per|with|on|after|got|had|took|have|without|for|wait for)\s)\byour (go|go-ahead|direction)\b(?!\s+(to|from|on|is|was|has been)\b)/i,
   /\b(wait(s|ing)? for|needs?) your (go|go-ahead|direction)\b/i,
   new RegExp(
-    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)\s(?:is\s)?)\bwait(s|ing)? (on|for) (you|your (answer|go|word|pick|reply|direction))\b(?![*_:\s]*(nothing|none|no one)\b)`,
+    String.raw`(?<!\b(?:nothing|no one|nobody|not|${NONE_OF}|no \w+|no \w+ \w+)\s(?:is\s)?)\bwait(s|ing)? (on|for) (you|your (answer|go|word|pick|reply|direction))\b(?![*_:\s]+(nothing|none|no one)\b)`,
     "i"
   ),
   /\b(both|it|they|the questions?|my questions?) (is|are) (above|in the chat|in chat)\b/i,
   /\bnext step is (yours|your)\b/i
 ];
-var OFFER_LEAD_PATTERN = /\b(want me to|should I|do you want|would you (like|prefer)|which (one|approach|option|of these)|can you (clarify|confirm)|let me know (if|whether))\b/i;
+var OFFER_LEAD_PATTERN = /\b(?:want me to|should I|do you want|would you (?:like|prefer)|which (?:one|approach|option|of these)|can you (?:clarify|confirm)|let me know (?:if|whether))\b/i;
 var RECORDED_QUESTION = /\bquestions? (?:is |are )?recorded\b/i;
 var POINTS_BACK = /\b(?:its|their)\b/i;
 var REFERS_BACK = /^(?:and |but |so )?(?:it|they)\b/i;
@@ -190,7 +190,7 @@ function changesState(call) {
   return runsGitCommitOrPush(bashCommand(call));
 }
 var BACKLOG_WRITE = /\bagent-backlog (?:items (?:create|update|complete|reopen|delete)|conditions (?:add|remove|resolve)|repos relink)\b/;
-var BASH_RECORD_WRITE = /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-\w*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
+var BASH_RECORD_WRITE = /(?:>>?|\btee\b|\bsed\s+-i|\bperl\s+-[^\Wi]*i|\bmv\b|\bcp\b)[^\n;&|]*?(?:\/memory\/|\/\.claude\/plans\/|STATUS|HANDOFF|MEMORY\.md)/;
 function writes(call) {
   if (["Edit", "Write", "NotebookEdit", "SendMessage"].includes(
     call.function_name
@@ -199,9 +199,10 @@ function writes(call) {
   const command = bashCommand(call);
   return changesState(call) || changesTasks(call) || BACKLOG_WRITE.test(command) || BASH_RECORD_WRITE.test(command);
 }
-var CLOSE_CLAIM = /\bSafe to close\b|\bNothing new\b|\bnothing (of mine )?(is )?(still )?running\b|\b(all|everything) (is )?(done|finished)\b/i;
+var CLOSE_CLAIM = /\bSafe to close\b|\bNothing new\b|\bnothing (?:of mine )?(?:is )?(?:still )?running\b|\b(?:all|everything) (?:is )?(?:done|finished)\b/i;
 async function housekeepingDue(input) {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
+    return false;
   let sweptThisTurn = false;
   let changed = false;
   for (const step of await transcriptSteps(
@@ -258,7 +259,7 @@ function dialogAnswers(step) {
     return field(answered, "answers") === void 0 ? [] : [{ text: typedDialogAnswers(answered), startsTurn: false }];
   });
 }
-var WRAP_UP_QUESTION = /\b(what(?:'|’)?s left|what is left|what(?:(?:'|’)?s| is)? rem[aeiou]{1,4}n(?:ing|s)?\b|anything (rem[aeiou]{1,4}ning|left)|can I close|are you sure|double[- ]check|what are you waiting (for|on)|what now|finished everything)\b/i;
+var WRAP_UP_QUESTION = /\b(?:what(?:'|’)?s left|what is left|what(?:(?:'|’)?s| is)? rem[aeiou]{1,4}n(?:ing|s)?|anything (?:rem[aeiou]{1,4}ning|left)|can I close|are you sure|double[- ]check|what are you waiting (?:for|on)|what now|finished everything)\b/i;
 async function currentTurn(transcriptPath) {
   let turn = { blocks: [], lastText: "" };
   for (const step of await transcriptSteps(
@@ -278,7 +279,8 @@ async function currentTurn(transcriptPath) {
 }
 var HANDED_COMMAND = /^[ \t]*!(?!\[)[ \t]*\S/m;
 async function questionOnlyTurn(input) {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
+    return false;
   const { lastHumanInput, blocks, lastText } = await currentTurn(
     input.transcript_path
   );
@@ -299,7 +301,8 @@ var CLOSE_OUT_SCRIPTS = [
   /records-check\.mjs/
 ];
 async function closeOutScriptsRanThisTurn(input) {
-  if (!input.transcript_path) return false;
+  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
+    return false;
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every(
@@ -312,11 +315,12 @@ function runningWork(input) {
   return tasks.map((task) => {
     const name = [stringField(task, "type"), stringField(task, "id")].filter(Boolean).join(" ");
     const description = stringField(task, "description");
-    if (name && description) return `${name} (${description})`;
-    return name || description || JSON.stringify(task);
+    if (description !== void 0 && description !== "")
+      return name === "" ? description : `${name} (${description})`;
+    return name === "" ? JSON.stringify(task) : name;
   });
 }
-var DEFERS_NEXT_WORK = /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{0,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;
+var DEFERS_NEXT_WORK = /\b(?:next after (?:it|that|them)\b|next,? in order\b|(?:when|once|after) (?:it|they|that|th(?:is|ese)|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:finishes|finish|lands|land|completes|reports|returns|is done|are done|is back|ends)\b[^.\n]{1,60}\b(?:I(?:'|’)ll|I will|then|starts?|begins?)\b|(?:starts?|begins?|comes) (?:once|after|when) (?:it|they|that|the [\w#/.-]+(?: [\w#/.-]+){0,3}) (?:is back|finishes|lands|reports|completes)\b|every remaining item waits on|(?:everything|all) (?:left|else|remaining) waits on)/i;
 async function defersWorkToRunningWork(input) {
   return runningWork(input).length > 0 && DEFERS_NEXT_WORK.test(await finalAssistantText(input));
 }

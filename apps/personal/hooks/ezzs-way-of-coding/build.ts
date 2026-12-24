@@ -4,8 +4,8 @@
 // module with its own import() (#5777); splitting keeps each one its own chunk.
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // yaml, inside @deepagents/experimental, is CommonJS and requires Node built-ins.
@@ -21,4 +21,4 @@ export const options = bundleOptions(
   ],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);
