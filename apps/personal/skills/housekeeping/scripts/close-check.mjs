@@ -9730,7 +9730,7 @@ var LEADING = /* @__PURE__ */ new Set([
 ]);
 function commandWords(words) {
   let k = 0;
-  while (k < words.length && (LEADING.has(words[k]) || /^[A-Za-z_]\w*=/.test(words[k])))
+  while (k < words.length && (LEADING.has(words[k]) || /^[a-z_]\w*=/i.test(words[k])))
     k++;
   return words.slice(k);
 }
@@ -10192,13 +10192,13 @@ function conditionLine(condition, inspect, naming) {
 }
 function untilLine(condition, inspect) {
   const { text } = condition;
-  const items = [...text.matchAll(/(?<!PR )#(\d+)(?!\w)/gi)].map(
+  const items = [...text.matchAll(/(?<!PR )#(\d+)\b/gi)].map(
     (m) => Number(m[1])
   );
   const specs = [...text.matchAll(VERSION)].map((m) => m[1]);
   const head2 = `until "${clip(text)}"`;
   if (items.length === 0 && specs.length === 0)
-    return /\b(Ezz|the user)\b|\ba third\b/i.test(text) ? { text: head2 } : { text: `${head2}: no trigger named`, mark: "open" };
+    return /\b(?:Ezz|the user)\b|\ba third\b/i.test(text) ? { text: head2 } : { text: `${head2}: no trigger named`, mark: "open" };
   const found = [];
   const done = [];
   for (const id of new Set(items)) {
@@ -10360,22 +10360,34 @@ function remoteUrl(push) {
   }
 }
 function isLocalPath(url) {
-  if (url.startsWith("file://") || /^[A-Za-z]:[\\/]/.test(url)) return true;
+  if (url.startsWith("file://") || /^[a-z]:[\\/]/i.test(url)) return true;
   return !url.includes("://") && !/^[^/\\]+:/.test(url);
 }
 var isGreen = (run) => run.status === "completed" && run.conclusion === "success";
 var runLine = (run) => `${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ""} ${run.url}`;
 var iso2 = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+function scalarText(line) {
+  const quote = line[0];
+  if (quote === '"' || quote === "'") {
+    for (let end = line.indexOf(quote, 2); end !== -1; end = line.indexOf(quote, end + 1))
+      if (/^\s*(?:#|$)/.test(line.slice(end + 1))) return line.slice(1, end);
+  }
+  const comment = line.indexOf("#", 1);
+  return (comment === -1 ? line : line.slice(0, comment)).trimEnd();
+}
+function scalarValues(text, pattern) {
+  return [...text.matchAll(pattern)].map(
+    ([, space, line]) => line === void 0 ? space.match(/./g)?.at(-1) : scalarText(line)
+  ).filter((value) => value !== void 0);
+}
 function scheduledWorkflows(repo, sha) {
   const files = git(repo, ["ls-tree", "--name-only", sha, ".github/workflows/"]).split("\n").filter((file) => /\.ya?ml$/.test(file));
   const found = [];
   for (const file of files) {
     const text = git(repo, ["show", `${sha}:${file}`]);
-    const crons = [
-      ...text.matchAll(/^\s*(?:-\s*)?cron:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/gm)
-    ].map((match) => match[2]);
+    const crons = scalarValues(text, /^\s*(?:-\s*)?cron:(\s*)(\S.*)?/gm);
     if (crons.length === 0) continue;
-    const name = text.match(/^name:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/m)?.[2] ?? basename3(file);
+    const name = scalarValues(text, /^name:(\s*)(\S.*)?/gm)[0] ?? basename3(file);
     found.push({ file: basename3(file), name, crons });
   }
   return found;
@@ -10668,7 +10680,7 @@ function isTestCommand(words) {
   if (["vitest", "jest", "mocha"].includes(program)) return true;
   if (program === "nx")
     return rest.some(
-      (w) => /(^|[:,])test([:,]|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w)
+      (w) => /(?:^|[:,])test(?:[:,]|$)/.test(w) || /^--targets?=(?:.*,)?test(?:,|$)/.test(w)
     );
   if (["npm", "pnpm", "yarn", "bun"].includes(program))
     return rest.includes("test");
@@ -10951,8 +10963,8 @@ function planLines(tools) {
     }
     lines.push({ text: plan, mark: false });
     for (const line of readFileSync2(plan, "utf8").split("\n")) {
-      const step = line.match(/^(\d+)\.\s+(.*)$/);
-      const box = line.match(/^\s*[-*] \[([ xX])\]\s+(.*)$/);
+      const step = line.match(/^(\d+)\.\s+((?:\S.*)?)$/);
+      const box = line.match(/^\s*[-*] \[([ x])\]\s+((?:\S.*)?)$/i);
       const plain = (text) => text.replaceAll("**", "");
       if (step)
         lines.push({
@@ -10968,7 +10980,7 @@ function planLines(tools) {
   }
   return lines;
 }
-var isCommand = (text) => /^\s*<command-(name|message)>/.test(text);
+var isCommand = (text) => /^\s*<command-(?:name|message)>/.test(text);
 var isMeta = (step) => step.extra.claude_code.is_meta === true;
 var fromUser = (step) => step.source === "user" || isMeta(step);
 function typedPrompts(main2) {
@@ -10995,7 +11007,7 @@ function invokedSkills(main2, tools) {
   }
   return [...skills].filter(([name]) => name.split(":").at(-1) !== "housekeeping").map(([, line]) => line);
 }
-var PROMISE = /\b(I['’]ll|I will|I promise)\b|\bnext,? I\b/i;
+var PROMISE = /\b(?:I['’]ll|I will|I promise)\b|\bnext,? I\b/i;
 function ownPromises(main2) {
   const found = /* @__PURE__ */ new Set();
   let closing = [];

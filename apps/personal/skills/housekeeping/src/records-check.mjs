@@ -402,7 +402,7 @@ function declarations(path, text) {
   const add = (kind, name) => found.add(`${kind}\0${name}`);
   for (const m of text.matchAll(
     new RegExp(
-      String.raw`\bexport\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class|type|interface|enum|namespace)\s+(${IDENTIFIER})`,
+      String.raw`\bexport\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function(?:\s*\*)?|const|let|var|class|type|interface|enum|namespace)\s+(${IDENTIFIER})`,
       'g',
     ),
   ))
@@ -429,7 +429,7 @@ function declarations(path, text) {
     for (const part of topLevelParts(text, m.index + m[0].length)) {
       const key = part.match(
         new RegExp(
-          String.raw`^\s*(?:async\s+)?\*?\s*(?:(['"])([^'"]+)\1|(${IDENTIFIER}))\s*(?:[:(]|$)`,
+          String.raw`^\s*(?:async\s+)?(?:\*\s*)?(?:(['"])([^'"]+)\1|(${IDENTIFIER}))\s*(?:[:(]|$)`,
         ),
       );
       if (key && !part.trim().startsWith('...'))
@@ -447,7 +447,7 @@ function declarations(path, text) {
       add('flag', `--${m[2]}`);
     for (const line of text.split('\n')) {
       if (USAGE_LINE.test(line))
-        for (const m of line.matchAll(/(?<![\w-])--[A-Za-z][\w-]*/g))
+        for (const m of line.matchAll(/(?<![\w-])--[a-z][\w-]*/gi))
           add('flag', m[0]);
     }
   }
@@ -540,7 +540,7 @@ function memoryFiles(repo) {
   const dir = join(
     claudeRoot,
     'projects',
-    repo.replace(/[^A-Za-z0-9]/g, '-'),
+    repo.replace(/[^a-z0-9]/gi, '-'),
     'memory',
   );
   return existsSync(dir)

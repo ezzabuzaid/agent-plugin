@@ -2,8 +2,8 @@
 // dependencies as one file. ../references/RULINGS.md says why.
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // yaml, plist and @xmldom/xmldom are CommonJS and require Node built-ins.
@@ -16,4 +16,4 @@ export const options = bundleOptions(
   [REQUIRE_SHIM],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

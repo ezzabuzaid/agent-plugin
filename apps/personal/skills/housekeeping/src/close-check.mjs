@@ -683,13 +683,13 @@ function conditionLine(condition, inspect, naming) {
 // will make it true or notice (Ezz 2026-12-17, #8952).
 function untilLine(condition, inspect) {
   const { text } = condition;
-  const items = [...text.matchAll(/(?<!PR )#(\d+)(?!\w)/gi)].map((m) =>
+  const items = [...text.matchAll(/(?<!PR )#(\d+)\b/gi)].map((m) =>
     Number(m[1]),
   );
   const specs = [...text.matchAll(VERSION)].map((m) => m[1]);
   const head = `until "${clip(text)}"`;
   if (items.length === 0 && specs.length === 0)
-    return /\b(Ezz|the user)\b|\ba third\b/i.test(text)
+    return /\b(?:Ezz|the user)\b|\ba third\b/i.test(text)
       ? { text: head }
       : { text: `${head}: no trigger named`, mark: 'open' };
   const found = [];
@@ -887,7 +887,7 @@ function remoteUrl(push) {
 
 // A git URL that names a folder on disk: file://, or a path (git's scp form `host:path` and any `scheme://` are not).
 function isLocalPath(url) {
-  if (url.startsWith('file://') || /^[A-Za-z]:[\\/]/.test(url)) return true;
+  if (url.startsWith('file://') || /^[a-z]:[\\/]/i.test(url)) return true;
   return !url.includes('://') && !/^[^/\\]+:/.test(url);
 }
 
@@ -896,6 +896,30 @@ const isGreen = (run) =>
 const runLine = (run) =>
   `${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ''} ${run.url}`;
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+// The text of a YAML scalar on one line, whose first character is no space: its quotes and the comment after it dropped.
+function scalarText(line) {
+  const quote = line[0];
+  if (quote === '"' || quote === "'")
+    for (
+      let end = line.indexOf(quote, 2);
+      end !== -1;
+      end = line.indexOf(quote, end + 1)
+    )
+      if (/^\s*(?:#|$)/.test(line.slice(end + 1))) return line.slice(1, end);
+  const comment = line.indexOf('#', 1);
+  return (comment === -1 ? line : line.slice(0, comment)).trimEnd();
+}
+
+// The value of each key that `pattern` finds. Its groups are the white space after the colon and the scalar's line,
+// which is missing only when the text ends in that white space: the value is then its last space.
+function scalarValues(text, pattern) {
+  return [...text.matchAll(pattern)]
+    .map(([, space, line]) =>
+      line === undefined ? space.match(/./g)?.at(-1) : scalarText(line),
+    )
+    .filter((value) => value !== undefined);
+}
 
 // The workflows at `sha` that run on a schedule: each .github/workflows/*.y(a)ml whose text has a `cron:` entry (GitHub
 // reads `cron` only under `on.schedule`), with its top-level `name` (else its file name) and its cron expressions.
@@ -906,12 +930,10 @@ function scheduledWorkflows(repo, sha) {
   const found = [];
   for (const file of files) {
     const text = git(repo, ['show', `${sha}:${file}`]);
-    const crons = [
-      ...text.matchAll(/^\s*(?:-\s*)?cron:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/gm),
-    ].map((match) => match[2]);
+    const crons = scalarValues(text, /^\s*(?:-\s*)?cron:(\s*)(\S.*)?/gm);
     if (crons.length === 0) continue;
     const name =
-      text.match(/^name:\s*(['"]?)(.+?)\1\s*(?:#.*)?$/m)?.[2] ?? basename(file);
+      scalarValues(text, /^name:(\s*)(\S.*)?/gm)[0] ?? basename(file);
     found.push({ file: basename(file), name, crons });
   }
   return found;
@@ -1253,7 +1275,8 @@ function isTestCommand(words) {
   if (program === 'nx')
     return rest.some(
       (w) =>
-        /(^|[:,])test([:,]|$)/.test(w) || /^--targets?=(.*,)?test(,|$)/.test(w),
+        /(?:^|[:,])test(?:[:,]|$)/.test(w) ||
+        /^--targets?=(?:.*,)?test(?:,|$)/.test(w),
     );
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(program))
     return rest.includes('test');
@@ -1609,8 +1632,8 @@ function planLines(tools) {
     }
     lines.push({ text: plan, mark: false });
     for (const line of readFileSync(plan, 'utf8').split('\n')) {
-      const step = line.match(/^(\d+)\.\s+(.*)$/);
-      const box = line.match(/^\s*[-*] \[([ xX])\]\s+(.*)$/);
+      const step = line.match(/^(\d+)\.\s+((?:\S.*)?)$/);
+      const box = line.match(/^\s*[-*] \[([ x])\]\s+((?:\S.*)?)$/i);
       const plain = (text) => text.replaceAll('**', '');
       if (step)
         lines.push({
@@ -1627,7 +1650,7 @@ function planLines(tools) {
   return lines;
 }
 
-const isCommand = (text) => /^\s*<command-(name|message)>/.test(text);
+const isCommand = (text) => /^\s*<command-(?:name|message)>/.test(text);
 const isMeta = (step) => step.extra.claude_code.is_meta === true;
 // A step from a user line or a prompt: a user step (typed, queued while the agent worked, a notification), or text
 // Claude Code injected as one (isMeta: a skill body, a command expansion). Tool results are not steps.
@@ -1677,7 +1700,7 @@ function invokedSkills(main, tools) {
     .map(([, line]) => line);
 }
 
-const PROMISE = /\b(I['’]ll|I will|I promise)\b|\bnext,? I\b/i;
+const PROMISE = /\b(?:I['’]ll|I will|I promise)\b|\bnext,? I\b/i;
 
 // Text the agent wrote after its turn's last tool call: what the user reads at the end of a turn. Narration before a
 // tool call ("Next I'll read X") is kept by that call; a promise in the closing text has no call to keep it. One

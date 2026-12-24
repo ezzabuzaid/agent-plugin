@@ -546,6 +546,8 @@ test("a scheduled workflow's runs on the pushed branch since the first push are 
   using s = sandbox();
   const c = s.commitFiles({
     '.github/workflows/ci.yml': 'name: CI\non: push\n',
+    '.github/workflows/monthly.yml':
+      "name: 'Monthly #1' # slow\non:\n  schedule:\n    - cron: 0 5 1 * * # the first\n    - cron: '0 5 15 * *'\n",
     '.github/workflows/nightly.yml':
       "name: Nightly\non:\n  schedule:\n    - cron: '17 3 * * *'\n",
     '.github/workflows/weekly.yaml':
@@ -558,6 +560,7 @@ test("a scheduled workflow's runs on the pushed branch since the first push are 
     `run list --workflow ${file} --branch main --event schedule --created >=2026-11-26T10:00:00Z --json name,status,conclusion,url,headSha`;
   s.standIn('gh', {
     [ghKey(c.sha)]: green,
+    [scheduled('monthly.yml')]: '[]',
     [scheduled('nightly.yml')]: JSON.stringify([
       {
         name: 'Nightly',
@@ -578,6 +581,7 @@ test("a scheduled workflow's runs on the pushed branch since the first push are 
       `  ${s.work} main ${c.sha.slice(0, 12)}`,
       '    CI: completed success https://ci/1',
       `  ${s.work} main: scheduled workflows since 2026-11-26T10:00:00Z`,
+      '    CHECK Monthly #1: no scheduled run since the push (cron 0 5 1 * *, 0 5 15 * *)',
       '    OPEN Nightly: completed failure https://ci/9 (head abcdef012345)',
       '    CHECK weekly.yaml: no scheduled run since the push (cron 0 5 * * 1)',
     ].join('\n'),

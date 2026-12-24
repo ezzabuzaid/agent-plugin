@@ -33321,21 +33321,33 @@ var Automation = class _Automation {
   }
 };
 var StateFile = class {
-  static async read(folder) {
+  #path;
+  constructor(folder) {
+    this.#path = join3(folder, "state.json");
+  }
+  /** The fields as the file has them: a person can edit it. */
+  async read() {
+    let state;
     try {
-      return JSON.parse(await readFile3(join3(folder, "state.json"), "utf8"));
+      state = JSON.parse(await readFile3(this.#path, "utf8"));
     } catch (error) {
       if (isErrno(error, "ENOENT")) return void 0;
       throw error;
     }
+    return isMapping(state) ? state : {};
   }
-  static async write(folder, state) {
-    await atomicWrite(
-      join3(folder, "state.json"),
-      `${JSON.stringify(state, null, 2)}
-`,
-      { clock: globalThis }
-    );
+  async lastRun() {
+    const state = await this.read();
+    if (state === void 0) return void 0;
+    if (typeof state.lastRunAt !== "string")
+      throw new TypeError(`${this.#path}: lastRunAt must be text`);
+    return Temporal.Instant.from(state.lastRunAt);
+  }
+  async write(state) {
+    await atomicWrite(this.#path, `${JSON.stringify(state, null, 2)}
+`, {
+      clock: globalThis
+    });
   }
 };
 var Runner = class _Runner {
@@ -33345,12 +33357,11 @@ var Runner = class _Runner {
   }
   async fire({ ifDue }) {
     const automation = this.#automation;
+    const stateFile = new StateFile(automation.folder);
     const now = Temporal.Now.instant();
     if (ifDue) {
       if (automation.status === "paused") return 0;
-      const state = await StateFile.read(automation.folder);
-      const since = state === void 0 ? void 0 : Temporal.Instant.from(state.lastRunAt);
-      if (!automation.schedule.isDue(since, now)) return 0;
+      if (!automation.schedule.isDue(await stateFile.lastRun(), now)) return 0;
       if (automation.requiresAcPower && await this.#onBattery()) {
         this.#log("on battery power: skipped; a check on AC power runs it");
         return 0;
@@ -33364,7 +33375,7 @@ var Runner = class _Runner {
       AbortSignal.timeout(automation.timeoutMs)
     );
     const exitCode = _Runner.#exitCode(outcome);
-    await StateFile.write(automation.folder, {
+    await stateFile.write({
       lastRunAt: now.toString(),
       exitCode,
       ...outcome.sessionId === void 0 ? {} : { sessionId: outcome.sessionId }
@@ -33469,11 +33480,15 @@ var Runner = class _Runner {
     });
     const stop = () => {
       child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 1e4).unref();
+      setTimeout(() => {
+        child.kill("SIGKILL");
+      }, 1e4).unref();
     };
     signal.addEventListener("abort", stop, { once: true });
     let stdout = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk) => stdout += chunk);
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout += chunk;
+    });
     try {
       await once10(child, "close");
       return {
@@ -33563,7 +33578,9 @@ var Runner = class _Runner {
       stdio: ["ignore", "pipe", "ignore"]
     });
     let stdout = "";
-    pmset.stdout.setEncoding("utf8").on("data", (chunk) => stdout += chunk);
+    pmset.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout += chunk;
+    });
     await once10(pmset, "close");
     return stdout.includes("'Battery Power'");
   }
@@ -33645,9 +33662,8 @@ var Sync = class {
 async function hasTimeLeft(automation, now) {
   if (automation.status !== "active") return false;
   if (automation.schedule.next(now) !== null) return true;
-  const state = await StateFile.read(automation.folder);
   return automation.schedule.isDue(
-    state === void 0 ? void 0 : Temporal.Instant.from(state.lastRunAt),
+    await new StateFile(automation.folder).lastRun(),
     now
   );
 }
@@ -33657,7 +33673,7 @@ async function list({ json }) {
   const now = Temporal.Now.instant();
   const rows = await Promise.all(
     automations.map(async (automation) => {
-      const state = await StateFile.read(automation.folder);
+      const state = await new StateFile(automation.folder).read();
       const service = await launchd.service(LABEL_PREFIX + automation.id).state();
       return {
         id: automation.id,
@@ -33683,7 +33699,9 @@ async function list({ json }) {
   }
   for (const row of rows) {
     console.log(
-      `${row.id}  ${row.status}${row.status === "active" && !row.installed ? " (not installed: run sync)" : ""}  next ${row.next ?? "-"}  last ${row.lastRunAt ?? "-"} (exit ${row.lastExit ?? "-"})`
+      `${row.id}  ${row.status}${row.status === "active" && !row.installed ? " (not installed: run sync)" : ""}  next ${row.next ?? "-"}  last %s (exit %s)`,
+      row.lastRunAt ?? "-",
+      row.lastExit ?? "-"
     );
   }
   for (const error of errors) console.error(error.message);

@@ -6,10 +6,6 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from '../build.mjs';
-
 // A session of one user message, in a HOME with no session ledger and a PATH with no
 // agent-backlog: each script reads it through @deepagents/trajectory and lists what is open.
 function run(script, root) {
@@ -32,15 +28,6 @@ function run(script, root) {
     env: { HOME: home, PATH: '/usr/bin:/bin' },
   });
 }
-
-test('the committed bundles are what build.mjs makes of the sources', async () => {
-  for (const option of options)
-    assert.deepEqual(
-      await staleFiles(option),
-      [],
-      `${option.outfile} is stale: run npm run build`,
-    );
-});
 
 function runsAlone(name) {
   using root = new TemporaryFiles().directorySync('housekeeping-bundle-');

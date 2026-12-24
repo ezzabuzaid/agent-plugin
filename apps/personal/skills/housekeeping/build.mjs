@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 /** The esbuild options of each script's bundle. */
@@ -23,7 +23,7 @@ export const options = ['close-check', 'records-check'].map((name) => {
   );
   return bundleOptions(
     {
-      // The project root, where nx runs the build and its staleness test.
+      // The project root, where nx runs the build and bundle:check.
       root: import.meta.dirname,
       entry: entry.pathname,
       outfile: new URL(`scripts/${name}.mjs`, import.meta.url).pathname,
@@ -38,4 +38,4 @@ export const options = ['close-check', 'records-check'].map((name) => {
   );
 });
 
-if (import.meta.main) for (const option of options) await writeBundle(option);
+if (import.meta.main) await bundleCommand(...options);

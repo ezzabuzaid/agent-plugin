@@ -287,7 +287,7 @@ function commandWords(words) {
   let k = 0;
   while (
     k < words.length &&
-    (LEADING.has(words[k]) || /^[A-Za-z_]\w*=/.test(words[k]))
+    (LEADING.has(words[k]) || /^[a-z_]\w*=/i.test(words[k]))
   )
     k++;
   return words.slice(k);

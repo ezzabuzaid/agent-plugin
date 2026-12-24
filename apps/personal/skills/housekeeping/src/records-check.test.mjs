@@ -105,7 +105,7 @@ function sandbox({ backlog = [], installed = true } = {}) {
       home,
       '.claude',
       'projects',
-      work.replace(/[^A-Za-z0-9]/g, '-'),
+      work.replace(/[^a-z0-9]/gi, '-'),
       'memory',
     );
     mkdirSync(dir, { recursive: true });
