@@ -9,7 +9,9 @@
 - `claude(args, cwd, input, minutes)`: `claude -p … --output-format json --` with the prompt on stdin.
 - `sandboxed()` and its `pooled()`: the microVM run (see below), with the allowed hosts, the mounts and the claude args as parameters.
 - `refusalsOf(sessionId, refusal, projects?)`: the transcript walk, with each agent's refusal pattern as a parameter.
-- `exists()`, `readJsonl()`, `resumable()` (the worker queue that skips a job whose file exists) and `judgeBlind()` (the random X/Y order, the verdict schema around each eval's report schema, and the `judged/<n>.json` record).
+- `commandLine(usage)`: the step and the config path, or the usage and exit 2.
+- `readJson()` and `readJsonl()`, which parse a file with a zod schema, and the schemas `runResult`, `transcriptEntry` and `judged(report)`.
+- `exists()`, `resumable()` (the worker queue that skips a job whose file exists) and `judgeBlind()` (the random X/Y order, the verdict schema around each eval's report schema, and the `judged/<n>.json` record).
 
 ## What stays in each eval
 
@@ -23,6 +25,10 @@
 | Judge scores false claims, citations, misses, actionability, source quality | Judge scores each known bug found or missed, and labels each other finding real, false or noise | The question is recall and precision against the key                          |
 | Timeout 90 min                                                              | 60 min                                                                                          | A review of one commit is shorter than a research run                         |
 | The table                                                                   | The table                                                                                       | Each table sums its own judge schema                                          |
+
+## Copied in both, on the record
+
+`reportOf` of `run.ts` and of `review.ts` end with the same throw for a claude result of an error subtype that left no report: `run <n>-<arm> has no report: <subtype> <errors>`. What each one tries before it differs (the row of `reportOf` above), so the two functions are not one; `implement.ts` reads `diff.patch` and has no such throw. Mirror every fix of the message or its fields in both files and name both in the commit. A third eval that needs it moves it to `harness.ts` (#10285).
 
 ## The microVM run
 

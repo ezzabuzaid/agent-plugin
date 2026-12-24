@@ -28,58 +28,86 @@ import { randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+
+import { z } from 'zod';
 
 import {
-  type RunResult,
   claude,
+  commandLine,
   exists,
   isolation,
   judgeBlind,
+  judged,
+  readJson,
   readJsonl,
   refusalsOf,
   resumable,
+  runResult,
+  transcriptEntry,
 } from './harness.ts';
 
-const {
-  positionals: [step, configPath],
-} = parseArgs({ allowPositionals: true });
-if (
-  step === undefined ||
-  step === '' ||
-  configPath === undefined ||
-  configPath === ''
-) {
-  process.stderr.write(
-    'usage: node eval/run.ts <research|judge|table> <config.json>\n',
-  );
-  process.exit(2);
-}
+const { step, configPath } = commandLine(
+  'node eval/run.ts <research|judge|table> <config.json>',
+);
 
-type Arm =
-  | { name: string; mode: 'agents'; model: string; agent: string }
-  | { name: string; mode: 'plugin'; plugin: string };
-type Brief = { n: number; kind: string; cwd: string; brief: string };
-type RunRecord = {
-  n: number;
-  arm: string;
-  slug: string;
-  seconds: number;
-  result: RunResult;
+const armSchema = z.discriminatedUnion('mode', [
+  z.looseObject({
+    name: z.string(),
+    mode: z.literal('agents'),
+    model: z.string(),
+    agent: z.string(),
+  }),
+  z.looseObject({
+    name: z.string(),
+    mode: z.literal('plugin'),
+    plugin: z.string(),
+  }),
+]);
+type Arm = z.infer<typeof armSchema>;
+const briefSchema = z.looseObject({
+  n: z.number(),
+  kind: z.string(),
+  cwd: z.string(),
+  brief: z.string(),
+});
+type Brief = z.infer<typeof briefSchema>;
+const runRecord = z.looseObject({
+  n: z.number(),
+  arm: z.string(),
+  slug: z.string(),
+  seconds: z.number(),
+  result: runResult,
   // plugin mode: where the subagent wrote its report, and what the researcher hook refused.
-  reportPath?: string;
-  refusals?: string[];
-};
+  reportPath: z.string().optional(),
+  refusals: z.array(z.string()).optional(),
+});
+type RunRecord = z.infer<typeof runRecord>;
+// The scores the table sums, of the judge schema below.
+const scored = judged(
+  z.looseObject({
+    false_claims: z.array(z.looseObject({ severity: z.string() })),
+    citations_checked: z.number(),
+    citations_wrong: z.number(),
+    misses: z.array(z.string()),
+    actionable: z.number(),
+    source_quality: z.number(),
+  }),
+);
 
-const config: { briefs: string; out: string; arms: Arm[] } = JSON.parse(
-  await readFile(configPath, 'utf8'),
+const config = await readJson(
+  configPath,
+  z.looseObject({
+    briefs: z.string(),
+    out: z.string(),
+    arms: z.array(armSchema),
+  }),
 );
 if (config.arms.length !== 2)
   throw new Error('config.arms must hold exactly two arms');
 const out = resolve(config.out);
 await mkdir(join(out, 'runs'), { recursive: true });
 await mkdir(join(out, 'judged'), { recursive: true });
-const briefs = await readJsonl<Brief>(config.briefs);
+const briefs = await readJsonl(config.briefs, briefSchema);
 
 // A research run may also read the web; the judge fetches the cited URLs.
 const web = ['WebFetch', 'WebSearch'];
@@ -107,23 +135,34 @@ async function reportOf(record: RunRecord): Promise<string> {
     (await exists(record.reportPath))
   )
     return readFile(record.reportPath, 'utf8');
-  if (/Verdict/.test(record.result.result)) return record.result.result;
+  const { result } = record;
+  if (result.subtype === 'success' && /Verdict/.test(result.result))
+    return result.result;
   const projects = join(homedir(), '.claude/projects');
-  for await (const path of glob(`*/${record.result.session_id}.jsonl`, {
+  for await (const path of glob(`*/${result.session_id}.jsonl`, {
     cwd: projects,
   })) {
     const texts = (await readFile(join(projects, path), 'utf8'))
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line))
-      .filter((entry) => entry.type === 'assistant')
-      .flatMap((entry) => entry.message?.content ?? [])
-      .filter((part) => part.type === 'text' && /Verdict/.test(part.text))
-      .map((part): string => part.text);
+      .map((line) => transcriptEntry.parse(JSON.parse(line)))
+      .flatMap(({ type, message }) =>
+        type === 'assistant' && Array.isArray(message?.content)
+          ? message.content
+          : [],
+      )
+      .flatMap(({ type, text }) =>
+        type === 'text' && text !== undefined && /Verdict/.test(text)
+          ? [text]
+          : [],
+      );
     const last = texts.at(-1);
     if (last !== undefined) return last;
   }
-  return record.result.result;
+  if (result.subtype === 'success') return result.result;
+  throw new Error(
+    `run ${record.n}-${record.arm} has no report: ${result.subtype} ${result.errors.join('; ')}`,
+  );
 }
 
 // grep.app's MCP server, which --strict-mcp-config would otherwise hide from the agent.
@@ -256,6 +295,7 @@ if (step === 'judge') {
     cases: briefs,
     out,
     arms: config.arms,
+    record: runRecord,
     reportOf,
     report: {
       type: 'object',
@@ -306,23 +346,20 @@ if (step === 'table') {
   for (const arm of config.arms) {
     const rows = await Promise.all(
       briefs.map(async (brief) => {
-        const judged = JSON.parse(
-          await readFile(join(out, 'judged', `${brief.n}.json`), 'utf8'),
+        const { X, verdict } = await readJson(
+          join(out, 'judged', `${brief.n}.json`),
+          scored,
         );
-        const key = judged.X === arm.name ? 'X' : 'Y';
-        const mine = judged.verdict.reports[key];
-        const record: RunRecord = JSON.parse(
-          await readFile(
-            join(out, 'runs', `${brief.n}-${arm.name}.json`),
-            'utf8',
-          ),
+        const key = X === arm.name ? 'X' : 'Y';
+        const mine = verdict.reports[key];
+        const record = await readJson(
+          join(out, 'runs', `${brief.n}-${arm.name}.json`),
+          runRecord,
         );
         const severity = (level: string) =>
-          mine.false_claims.filter(
-            (claim: { severity: string }) => claim.severity === level,
-          ).length;
+          mine.false_claims.filter((claim) => claim.severity === level).length;
         return {
-          wins: judged.verdict.winner === key ? 1 : 0,
+          wins: verdict.winner === key ? 1 : 0,
           major: severity('major'),
           minor: severity('minor'),
           misses: mine.misses.length,

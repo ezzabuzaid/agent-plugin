@@ -46,96 +46,111 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+
+import { z } from 'zod';
 
 import {
-  type Endpoint,
-  type RunResult,
   claude,
+  commandLine,
   exists,
+  hasText,
   isolation,
   judgeBlind,
+  judged,
+  readJson,
   readJsonl,
   refusalsOf,
   resumable,
+  runResult,
   sandboxed,
 } from './harness.ts';
 
-const {
-  positionals: [step, configPath],
-} = parseArgs({ allowPositionals: true });
-if (
-  step === undefined ||
-  step === '' ||
-  configPath === undefined ||
-  configPath === ''
-) {
-  process.stderr.write(
-    'usage: node eval/review.ts <review|judge|table> <config.json>\n',
-  );
-  process.exit(2);
-}
-
-type Arm = {
-  name: string;
-  plugin: string;
-  mounts?: string[];
-} & (
-  | { sandbox?: false; endpoint?: never; opus?: never }
-  | { sandbox: true; endpoint?: Endpoint; opus?: never }
-  | { sandbox: true; endpoint?: never; opus: string }
+const { step, configPath } = commandLine(
+  'node eval/review.ts <review|judge|table> <config.json>',
 );
-type Bug = {
-  id: string;
-  file: string;
-  line: number;
-  defect: string;
-  failure_scenario: string;
-};
-type Fixture = {
-  n: number;
-  kind: string;
-  repo: string;
-  summary: string;
-  claim?: string;
-  bugs: Bug[];
-};
-type RunRecord = {
-  n: number;
-  arm: string;
-  slug: string;
-  seconds: number;
-  result: RunResult;
-  reportPath: string;
-  refusals: string[];
-  // A sandbox run's ~/.claude/projects, mounted from the host.
-  projects?: string;
-};
 
-const config: { key: string; out: string; arms: Arm[] } = JSON.parse(
-  await readFile(configPath, 'utf8'),
+const armFields = {
+  name: z.string(),
+  plugin: z.string(),
+  mounts: z.array(z.string()).optional(),
+};
+const opusRule =
+  '"opus" needs "sandbox": true and no "endpoint", whose model serves every alias';
+const armSchema = z.union([
+  z.looseObject({
+    ...armFields,
+    sandbox: z.literal(false).optional(),
+    endpoint: z
+      .never(
+        '"endpoint" needs "sandbox": true, only a microVM run points claude at a local model server',
+      )
+      .optional(),
+    opus: z.never(opusRule).optional(),
+  }),
+  z.looseObject({
+    ...armFields,
+    sandbox: z.literal(true),
+    endpoint: z
+      .looseObject({ baseUrl: z.string(), model: z.string() })
+      .optional(),
+    opus: z.never(opusRule).optional(),
+  }),
+  z.looseObject({
+    ...armFields,
+    sandbox: z.literal(true),
+    endpoint: z.never().optional(),
+    opus: z.string(),
+  }),
+]);
+type Arm = z.infer<typeof armSchema>;
+const fixtureSchema = z.looseObject({
+  n: z.number(),
+  kind: z.string(),
+  repo: z.string(),
+  summary: z.string(),
+  claim: z.string().optional(),
+  bugs: z.array(
+    z.looseObject({
+      id: z.string(),
+      file: z.string(),
+      line: z.number(),
+      defect: z.string(),
+      failure_scenario: z.string(),
+    }),
+  ),
+});
+type Fixture = z.infer<typeof fixtureSchema>;
+const runRecord = z.looseObject({
+  n: z.number(),
+  arm: z.string(),
+  slug: z.string(),
+  seconds: z.number(),
+  result: runResult,
+  reportPath: z.string(),
+  refusals: z.array(z.string()),
+  // A sandbox run's ~/.claude/projects, mounted from the host.
+  projects: z.string().optional(),
+});
+type RunRecord = z.infer<typeof runRecord>;
+// The scores the table sums, of the judge schema below.
+const scored = judged(
+  z.looseObject({
+    bugs: z.array(z.looseObject({ found: z.boolean() })),
+    other_findings: z.array(z.looseObject({ label: z.string() })),
+  }),
+);
+
+const config = await readJson(
+  configPath,
+  z.looseObject({ key: z.string(), out: z.string(), arms: z.array(armSchema) }),
 );
 if (config.arms.length !== 2)
   throw new Error('config.arms must hold exactly two arms');
-// The type forbids it, but the config is JSON.
-for (const { name, sandbox, endpoint, opus } of config.arms) {
-  if (endpoint && !sandbox)
-    throw new Error(
-      `arm ${name}: "endpoint" needs "sandbox": true, only a microVM run points claude at a local model server`,
-    );
-  if (opus && (!sandbox || endpoint))
-    throw new Error(
-      `arm ${name}: "opus" needs "sandbox": true and no "endpoint", whose model serves every alias`,
-    );
-}
 const out = resolve(config.out);
 await mkdir(join(out, 'runs'), { recursive: true });
 await mkdir(join(out, 'judged'), { recursive: true });
-const fixtures = await readJsonl<Fixture>(config.key);
+const fixtures = await readJsonl(config.key, fixtureSchema);
 const MINUTES = 60;
-
-const hasText = (value: string | undefined): value is string =>
-  value !== undefined && value !== '';
 
 const REFUSAL = /is read-only: it judges|report is not ready to hand back/;
 
@@ -143,7 +158,11 @@ const REFUSAL = /is read-only: it judges|report is not ready to hand back/;
 async function reportOf(record: RunRecord): Promise<string> {
   if (await exists(record.reportPath))
     return readFile(record.reportPath, 'utf8');
-  return record.result.result;
+  const { result } = record;
+  if (result.subtype === 'success') return result.result;
+  throw new Error(
+    `run ${record.n}-${record.arm} has no report: ${result.subtype} ${result.errors.join('; ')}`,
+  );
 }
 
 async function review(fixture: Fixture, arm: Arm, file: string) {
@@ -245,6 +264,7 @@ if (step === 'judge') {
     cases: fixtures,
     out,
     arms: config.arms,
+    record: runRecord,
     reportOf,
     report: {
       type: 'object',
@@ -299,29 +319,24 @@ Then the winner: more known bugs found first, then fewer false findings, then mo
 }
 
 if (step === 'table') {
-  type Scored = {
-    bugs: { found: boolean }[];
-    other_findings: { label: string }[];
-  };
   for (const arm of config.arms) {
     const rows = await Promise.all(
       fixtures.map(async (fixture) => {
-        const judged = JSON.parse(
-          await readFile(join(out, 'judged', `${fixture.n}.json`), 'utf8'),
+        const { X, verdict } = await readJson(
+          join(out, 'judged', `${fixture.n}.json`),
+          scored,
         );
-        const key = judged.X === arm.name ? 'X' : 'Y';
-        const mine: Scored = judged.verdict.reports[key];
-        const record: RunRecord = JSON.parse(
-          await readFile(
-            join(out, 'runs', `${fixture.n}-${arm.name}.json`),
-            'utf8',
-          ),
+        const key = X === arm.name ? 'X' : 'Y';
+        const mine = verdict.reports[key];
+        const record = await readJson(
+          join(out, 'runs', `${fixture.n}-${arm.name}.json`),
+          runRecord,
         );
         const labelled = (label: string) =>
           mine.other_findings.filter((finding) => finding.label === label)
             .length;
         return {
-          wins: judged.verdict.winner === key ? 1 : 0,
+          wins: verdict.winner === key ? 1 : 0,
           found: mine.bugs.filter((bug) => bug.found).length,
           bugs: fixture.bugs.length,
           real: labelled('real'),

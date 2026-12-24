@@ -47,8 +47,25 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import { TcpEndpoint } from '@zukhruf/net';
+import { z } from 'zod';
+
+export const hasText = (value: string | undefined): value is string =>
+  value !== undefined && value !== '';
+
+/** The two words every eval takes, `<step> <config.json>`; without both it prints the usage and exits with 2. */
+export function commandLine(usage: string) {
+  const {
+    positionals: [step, configPath],
+  } = parseArgs({ allowPositionals: true });
+  if (!hasText(step) || !hasText(configPath)) {
+    process.stderr.write(`usage: ${usage}\n`);
+    process.exit(2);
+  }
+  return { step, configPath };
+}
 
 // A program's stdout, with `input` on its stdin. It rejects at a non-zero exit.
 function run(
@@ -71,13 +88,89 @@ function run(
   });
 }
 
-export type RunResult = {
-  result: string;
-  session_id: string;
-  num_turns: number;
-  total_cost_usd: number;
-  is_error: boolean;
+const parseJson = <T>(
+  text: string,
+  schema: z.ZodType<T>,
+  refusal: string,
+): T => {
+  try {
+    return schema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new Error(refusal, { cause: error });
+  }
 };
+
+const resultFields = {
+  session_id: z.string(),
+  num_turns: z.number(),
+  total_cost_usd: z.number(),
+  is_error: z.boolean(),
+};
+// What `claude -p --output-format json` prints: SDKResultMessage of the Agent SDK (0.3.351).
+// Only a success has a final reply, and structured_output with --json-schema.
+export const runResult = z.discriminatedUnion('subtype', [
+  z.looseObject({
+    ...resultFields,
+    subtype: z.literal('success'),
+    result: z.string(),
+    structured_output: z.unknown().optional(),
+  }),
+  z.looseObject({
+    ...resultFields,
+    subtype: z.enum([
+      'error_during_execution',
+      'error_max_turns',
+      'error_max_budget_usd',
+      'error_max_structured_output_retries',
+    ]),
+    errors: z.array(z.string()),
+  }),
+]);
+export type RunResult = z.infer<typeof runResult>;
+
+const parseResult = (stdout: string): RunResult =>
+  parseJson(
+    stdout,
+    runResult,
+    `claude gave no result: ${stdout.slice(0, 200)}`,
+  );
+
+// A line of a Claude Code transcript, the parts the evals read.
+export const transcriptEntry = z.looseObject({
+  type: z.unknown().optional(),
+  cwd: z.string().optional(),
+  attachment: z.unknown().optional(),
+  message: z
+    .looseObject({
+      content: z
+        .union([
+          z.string(),
+          z.array(
+            z.looseObject({
+              type: z.string(),
+              text: z.string().optional(),
+              name: z.string().optional(),
+              input: z.record(z.string(), z.unknown()).optional(),
+            }),
+          ),
+        ])
+        .nullish(),
+    })
+    .nullish(),
+});
+const hookContext = z.looseObject({
+  type: z.literal('hook_additional_context'),
+});
+
+/** out/judged/<n>.json, as judgeBlind writes it; `report` is the score of one report. */
+export const judged = <Report extends z.ZodType>(report: Report) =>
+  z.looseObject({
+    X: z.string(),
+    verdict: z.looseObject({
+      winner: z.enum(['X', 'Y', 'tie']),
+      reports: z.object({ X: report, Y: report }),
+    }),
+  });
 
 export const exists = async (path: string) => {
   try {
@@ -90,18 +183,31 @@ export const exists = async (path: string) => {
   }
 };
 
-export const readJsonl = async <T>(path: string): Promise<T[]> =>
-  (await readFile(path, 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
+export const readJson = async <T>(
+  path: string,
+  schema: z.ZodType<T>,
+): Promise<T> =>
+  parseJson(await readFile(path, 'utf8'), schema, `${path} is not valid`);
+
+export const readJsonl = async <T>(
+  path: string,
+  schema: z.ZodType<T>,
+): Promise<T[]> => {
+  const text = await readFile(path, 'utf8');
+  const lines = text.trim().split('\n');
+  const first = text.trimEnd().split('\n').length - lines.length + 1;
+  return lines.map((line, index) =>
+    parseJson(line, schema, `${path}:${first + index} is not valid`),
+  );
+};
 
 // The account pool Ezz's Claude Code uses (claude-pool): the user settings' env,
 // which --setting-sources project drops, so the runs get it here.
-const settings = JSON.parse(
-  await readFile(join(homedir(), '.claude/settings.json'), 'utf8'),
+const settings = await readJson(
+  join(homedir(), '.claude/settings.json'),
+  z.looseObject({ env: z.record(z.string(), z.unknown()).optional() }),
 );
-const pool: unknown = settings.env?.ANTHROPIC_BASE_URL;
+const pool = settings.env?.['ANTHROPIC_BASE_URL'];
 const env = {
   ...process.env,
   ...(typeof pool === 'string' ? { ANTHROPIC_BASE_URL: pool } : {}),
@@ -164,14 +270,14 @@ export async function claude(
   cwd: string,
   input: string,
   minutes: number,
-): Promise<RunResult & { structured_output?: unknown }> {
+): Promise<RunResult> {
   const stdout = await run(
     'claude',
     ['-p', ...args, '--output-format', 'json', '--'],
     input,
     { cwd, env, timeout: minutes * 60_000 },
   );
-  return JSON.parse(stdout);
+  return parseResult(stdout);
 }
 
 // The parts of tools/claude-pool that sandboxed() uses: its config file (the port it
@@ -362,7 +468,7 @@ export async function sandboxed(
     options.input,
     { env: signIn.host, timeout: 45 * 60_000 },
   );
-  return JSON.parse(stdout);
+  return parseResult(stdout);
 }
 
 // The guest env and network of a run against a host model server (see sandboxed()).
@@ -405,13 +511,17 @@ export async function refusalsOf(
     for (const line of (await readFile(join(projects, path), 'utf8'))
       .trim()
       .split('\n')) {
-      const entry = JSON.parse(line);
-      if (
-        entry.type !== 'user' &&
-        entry.attachment?.type !== 'hook_additional_context'
-      )
+      const entry: unknown = JSON.parse(line);
+      const { type, attachment, message } = z
+        .looseObject({
+          type: z.unknown().optional(),
+          attachment: z.unknown().optional(),
+          message: z.unknown().optional(),
+        })
+        .parse(entry);
+      if (type !== 'user' && !hookContext.safeParse(attachment).success)
         continue;
-      const text = JSON.stringify(entry.message ?? entry.attachment ?? entry);
+      const text = JSON.stringify(message ?? attachment ?? entry);
       if (refusal.test(text)) found.push(text.slice(0, 600));
     }
   }
@@ -444,6 +554,7 @@ export async function judgeBlind<
   cases: Case[];
   out: string;
   arms: { name: string }[];
+  record: z.ZodType<Run>;
   reportOf: (run: Run) => Promise<string>;
   system: string;
   report: object;
@@ -474,11 +585,9 @@ export async function judgeBlind<
     async ({ item, file }) => {
       const arms = await Promise.all(
         options.arms.map(async (arm) => {
-          const record: Run = JSON.parse(
-            await readFile(
-              join(options.out, 'runs', `${item.n}-${arm.name}.json`),
-              'utf8',
-            ),
+          const record = await readJson(
+            join(options.out, 'runs', `${item.n}-${arm.name}.json`),
+            options.record,
           );
           return {
             arm: record.arm,
@@ -516,7 +625,10 @@ export async function judgeBlind<
             kind: item.kind,
             X: X.arm,
             Y: Y.arm,
-            verdict: result.structured_output,
+            verdict:
+              result.subtype === 'success'
+                ? result.structured_output
+                : undefined,
             cost: result.total_cost_usd,
           },
           null,

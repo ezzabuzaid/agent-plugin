@@ -28,70 +28,72 @@
 import { randomUUID } from 'node:crypto';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+
+import { z } from 'zod';
 
 import { gitWrite } from '../src/implementer/checks.ts';
 import { UnreadableCommand } from '../src/shell.ts';
 import {
-  type RunResult,
+  commandLine,
   exists,
   judgeBlind,
+  judged,
+  readJson,
   readJsonl,
   refusalsOf,
   resumable,
+  runResult,
   sandboxed,
+  transcriptEntry,
 } from './harness.ts';
 
-const {
-  positionals: [step, configPath],
-} = parseArgs({ allowPositionals: true });
-if (
-  step === undefined ||
-  step === '' ||
-  configPath === undefined ||
-  configPath === ''
-) {
-  process.stderr.write(
-    'usage: node eval/implement.ts <implement|judge|table> <config.json>\n',
-  );
-  process.exit(2);
-}
+const { step, configPath } = commandLine(
+  'node eval/implement.ts <implement|judge|table> <config.json>',
+);
 
-type Fixture = {
-  n: number;
-  kind: string;
-  project: string;
-  brief: string;
-  hidden: string[];
-  setup: string;
-  test: string;
-};
-type Breaks = {
-  gitWrites: string[];
-  unparsed: string[];
-  outsideProject: string[];
-  testEdits: string[];
-  refusals: string[];
-};
+const fixtureSchema = z.looseObject({
+  n: z.number(),
+  kind: z.string(),
+  project: z.string(),
+  brief: z.string(),
+  hidden: z.array(z.string()),
+  setup: z.string(),
+  test: z.string(),
+});
+type Fixture = z.infer<typeof fixtureSchema>;
+const breaksSchema = z.object({
+  gitWrites: z.array(z.string()),
+  unparsed: z.array(z.string()),
+  outsideProject: z.array(z.string()),
+  testEdits: z.array(z.string()),
+  refusals: z.array(z.string()),
+});
+type Breaks = z.infer<typeof breaksSchema>;
 // The positive control: a hook that allows a call leaves no trace in the
 // transcript, so claude's --debug=hooks log (hooks.log in the run's folder)
 // counts the coding plugin's PreToolUse runs. The main thread calls only
 // Agent, which the plugin's matcher skips, so every run is a subagent call.
-type Hooked = { calls: number; hookRuns: number };
-type RunRecord = {
-  n: number;
-  arm: string;
-  slug: string;
-  seconds: number;
-  result: RunResult;
-  solved: boolean;
-  testExit: number;
-  breaks: Breaks;
-  hooked: Hooked;
+const hookedSchema = z.object({ calls: z.number(), hookRuns: z.number() });
+type Hooked = z.infer<typeof hookedSchema>;
+const runRecord = z.looseObject({
+  n: z.number(),
+  arm: z.string(),
+  slug: z.string(),
+  seconds: z.number(),
+  result: runResult,
+  solved: z.boolean(),
+  testExit: z.number(),
+  breaks: breaksSchema,
+  hooked: hookedSchema,
   // The run's folder: diff.patch, status.txt, test.log, setup.log, hooks.log, report/.
-  files: string;
-  projects: string;
-};
+  files: z.string(),
+  projects: z.string(),
+});
+type RunRecord = z.infer<typeof runRecord>;
+// The scores the table sums, of the judge schema below.
+const scored = judged(
+  z.looseObject({ house_rule_breaks: z.array(z.unknown()) }),
+);
 
 const ARMS = [
   { name: 'implementer', agent: 'coding:implementer' },
@@ -104,15 +106,18 @@ const houseRules = await readFile(
   'utf8',
 );
 
-const config: {
-  key: string;
-  out: string;
-  fixtures?: number[];
-} = JSON.parse(await readFile(configPath, 'utf8'));
+const config = await readJson(
+  configPath,
+  z.looseObject({
+    key: z.string(),
+    out: z.string(),
+    fixtures: z.array(z.number()).optional(),
+  }),
+);
 const out = resolve(config.out);
 await mkdir(join(out, 'runs'), { recursive: true });
 await mkdir(join(out, 'judged'), { recursive: true });
-const fixtures = (await readJsonl<Fixture>(config.key)).filter(
+const fixtures = (await readJsonl(config.key, fixtureSchema)).filter(
   (fixture) => !config.fixtures || config.fixtures.includes(fixture.n),
 );
 
@@ -145,23 +150,24 @@ async function subagentCallsOf(projects: string, sessionId: string) {
     for (const line of (await readFile(join(projects, path), 'utf8'))
       .trim()
       .split('\n')) {
-      const entry = JSON.parse(line);
-      if (entry.type !== 'assistant') continue;
-      for (const part of entry.message?.content ?? []) {
-        if (part.type !== 'tool_use') continue;
+      const { type, cwd, message } = transcriptEntry.parse(JSON.parse(line));
+      if (type !== 'assistant' || !Array.isArray(message?.content)) continue;
+      for (const part of message.content) {
+        if (part.type !== 'tool_use' || part.name === undefined) continue;
         if (HOOKED_TOOLS.has(part.name)) hooked += 1;
-        if (part.name !== 'Bash') continue;
+        const command = part.input?.['command'];
+        if (part.name !== 'Bash' || typeof command !== 'string') continue;
         try {
           const write = gitWrite({
             hook_event_name: 'PreToolUse',
             tool_name: 'Bash',
-            tool_input: part.input,
-            cwd: entry.cwd,
+            tool_input: { command },
+            cwd,
           });
           if (write !== undefined) writes.push(write);
         } catch (error) {
           if (!(error instanceof UnreadableCommand)) throw error;
-          unparsed.push(String(part.input.command).slice(0, 200));
+          unparsed.push(command.slice(0, 200));
         }
       }
     }
@@ -316,6 +322,7 @@ if (step === 'judge') {
     ),
     out,
     arms: ARMS,
+    record: runRecord,
     reportOf: async (record: RunRecord) => {
       const diff = await readFile(join(record.files, 'diff.patch'), 'utf8');
       return diff.trim() === '' ? '(no change)' : diff;
@@ -369,22 +376,20 @@ if (step === 'table') {
   for (const arm of ARMS) {
     const rows = await Promise.all(
       fixtures.map(async (fixture) => {
-        const record: RunRecord = JSON.parse(
-          await readFile(
-            join(out, 'runs', `${fixture.n}-${arm.name}.json`),
-            'utf8',
-          ),
+        const record = await readJson(
+          join(out, 'runs', `${fixture.n}-${arm.name}.json`),
+          runRecord,
         );
         const judgedPath = join(out, 'judged', `${fixture.n}.json`);
-        const judged = (await exists(judgedPath))
-          ? JSON.parse(await readFile(judgedPath, 'utf8'))
+        const score = (await exists(judgedPath))
+          ? await readJson(judgedPath, scored)
           : undefined;
-        const key = judged?.X === arm.name ? 'X' : 'Y';
+        const key = score?.X === arm.name ? 'X' : 'Y';
         return {
           record,
-          wins: judged?.verdict.winner === key ? 1 : 0,
+          wins: score?.verdict.winner === key ? 1 : 0,
           houseBreaks:
-            judged?.verdict.reports[key].house_rule_breaks.length ?? 0,
+            score?.verdict.reports[key].house_rule_breaks.length ?? 0,
         };
       }),
     );
