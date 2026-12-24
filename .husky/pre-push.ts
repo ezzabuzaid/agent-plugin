@@ -7,8 +7,8 @@
 // next push builds against it (zukhruf git-hooks ADR 0007). Both scopes move
 // in one commit, as @eltjs asks for @zukhruf with `^` ranges and an old @eltjs
 // can break under a new @zukhruf. Build builds each pushed commit in its own
-// snapshot, never the working tree. NODE_ENV is set for the tools, so a shell
-// that sets another value builds the same.
+// snapshot, never the working tree. It sets NODE_ENV=production for the tools,
+// so a shell that sets another value builds the same.
 import {
   Build,
   MergeUpstream,
@@ -21,14 +21,8 @@ await prePush([
   new NewestRelease({ scopes: ['@zukhruf', '@eltjs'] }),
   // A step of its own, before the build: a `build` task writes the bundles in the
   // snapshot, so a `bundle:check` that runs after it finds a stale one fresh.
-  new Build({
-    targets: ['bundle:check'],
-    env: { NODE_ENV: 'production' },
-  }),
+  new Build({ targets: ['bundle:check'] }),
   // This repo has no CI, so the push is the only gate that runs the tests (Ezz, 2026-12-04,
   // zukhruf #7232).
-  new Build({
-    targets: ['build', 'test', 'api-report', 'skill:check'],
-    env: { NODE_ENV: 'production' },
-  }),
+  new Build({ targets: ['build', 'test', 'api-report', 'skill:check'] }),
 ]);

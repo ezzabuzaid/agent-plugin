@@ -273,8 +273,15 @@ const bundled = (call: string) => ({
   'packages/tool/package.json': JSON.stringify({
     name: 'tool',
     type: 'module',
+    dependencies: { library: '*' },
   }),
-  'packages/tool/main.js': "console.log('one');\n",
+  'packages/tool/main.js':
+    "import { text } from '../library/text.js';\nconsole.log(text);\n",
+  'packages/library/package.json': JSON.stringify({
+    name: 'library',
+    type: 'module',
+  }),
+  'packages/library/text.js': "export const text = 'one';\n",
   'packages/tool/build.mjs': `import { bundleCommand, bundleOptions, writeBundle } from '@agent-plugin/coding-bundle';
 const root = import.meta.dirname;
 const options = bundleOptions({ root, entry: root + '/main.js', outfile: root + '/bundle/main.mjs' });
@@ -282,7 +289,7 @@ await ${call}(options);
 `,
 });
 
-test('bundle:check passes on a fresh bundle, from the cache when nothing changed, and fails on a stale one without writing it', async () => {
+test('bundle:check passes on a fresh bundle, from the cache when nothing changed, and fails on a hand-edited or stale one without writing it', async () => {
   // Arrange
   await using probe = await workspace(bundled('bundleCommand'));
   const root = join(probe.path, 'packages/tool');
@@ -293,6 +300,14 @@ test('bundle:check passes on a fresh bundle, from the cache when nothing changed
   // Act
   const fresh = probe.run('run', 'tool:bundle:check');
   const unchanged = probe.run('run', 'tool:bundle:check');
+  await writeFile(bundle, `${committed}// edited by hand\n`);
+  const edited = probe.run('run', 'tool:bundle:check');
+  await writeFile(bundle, committed);
+  const library = join(probe.path, 'packages/library/text.js');
+  const librarySource = await readFile(library, 'utf8');
+  await writeFile(library, "export const text = 'two';\n");
+  const staleLibrary = probe.run('run', 'tool:bundle:check');
+  await writeFile(library, librarySource);
   await writeFile(join(root, 'main.js'), "console.log('two');\n");
   const stale = probe.run('run', 'tool:bundle:check');
 
@@ -301,7 +316,11 @@ test('bundle:check passes on a fresh bundle, from the cache when nothing changed
   assert.match(fresh.output, /0\/1 hit/);
   assert.equal(unchanged.status, 0, unchanged.output);
   assert.match(unchanged.output, /1\/1 hit/);
-  assert.notEqual(stale.status, 0);
+  assert.notEqual(edited.status, 0, edited.output);
+  assert.match(edited.output, /Stale files:\n {2}bundle\/main\.mjs\n/);
+  assert.notEqual(staleLibrary.status, 0, staleLibrary.output);
+  assert.match(staleLibrary.output, /Stale files:\n {2}bundle\/main\.mjs\n/);
+  assert.notEqual(stale.status, 0, stale.output);
   assert.match(stale.output, /Stale files:\n {2}bundle\/main\.mjs\n/);
   assert.equal(await readFile(bundle, 'utf8'), committed);
 });
