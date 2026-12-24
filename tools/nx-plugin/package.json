@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.747"
+    "@zukhruf/fs": "^0.8.752"
   },
   "peerDependencies": {
     "@nx/devkit": "24.1.1"

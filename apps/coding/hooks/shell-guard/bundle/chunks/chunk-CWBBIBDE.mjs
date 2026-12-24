@@ -22,6 +22,14 @@ import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute as isAbsolute3, resolve as resolve3 } from "node:path";
 
+// ../../../../node_modules/@zukhruf/shell/dist/nth.js
+function nth(list, index) {
+  const entry = list[index];
+  if (entry === void 0)
+    throw new RangeError(`The index ${index} is outside a list of ${list.length} entries.`);
+  return entry;
+}
+
 // ../../../../node_modules/@zukhruf/shell/dist/npm-exec.js
 var NPM_LOAD = { kind: "npm-load" };
 var loaded = {};
@@ -40,11 +48,13 @@ async function load() {
     import("./nopt-LZGYYW5C.mjs")
   ]);
   const { definitions, nerfDarts } = npmDefinitions;
+  const shorthands = { ...npmDefinitions.shorthands };
+  Object.setPrototypeOf(shorthands, null);
   return {
     nopt,
     definitions,
     nerfDarts,
-    shorthands: Object.assign(/* @__PURE__ */ Object.create(null), npmDefinitions.shorthands),
+    shorthands,
     types: Config.getTypesFromDefinitions(definitions).types,
     typeDefs,
     npxSwitches: /* @__PURE__ */ new Set([
@@ -83,7 +93,7 @@ function unknownKey(npm, key) {
     return false;
   if (!key.includes(":"))
     return true;
-  const base = key.split(":").at(-1);
+  const base = key.slice(key.lastIndexOf(":") + 1);
   return !Object.hasOwn(npm.definitions, base) && !npm.nerfDarts.includes(base);
 }
 var PROGRAM_KEYS = ["script-shell", "node-options", "editor"];
@@ -111,13 +121,13 @@ function npmExec(npm, runs2, words) {
   const positional = [];
   let left = 0;
   for (let i = 0; i < args.length; i += 1) {
-    const read2 = args[i];
+    const read2 = nth(args, i);
     const open = parse(npm, [...args.slice(0, i), "-y"]).argv.remain.length === left;
     const remain = parse(npm, args.slice(0, i + 1)).argv.remain;
     if (remain.length > left) {
       const origin = origins[i];
       if (remain.at(-1) !== read2 || origin !== null && origin !== void 0 && words[origin] !== read2)
-        return unknown((words[origin ?? -1] ?? read2).split("=")[0]);
+        return unknown((words[origin ?? -1] ?? read2).replace(/=.*/s, ""));
       positional.push(i);
     }
     left = remain.length;
@@ -125,7 +135,7 @@ function npmExec(npm, runs2, words) {
     if (value.startsWith(UNKNOWN) && open && positional.indexOf(i) !== 1 && parsed["call"] !== value)
       return unknown(read2.replace(UNKNOWN, ""));
   }
-  if (parsed["versions"] || parsed["version"] || parsed["usage"])
+  if (["versions", "version", "usage"].some((name) => Boolean(parsed[name])))
     return null;
   const program2 = PROGRAM_KEYS.find((name) => parsed[name] !== void 0);
   if (program2 !== void 0)
@@ -141,7 +151,12 @@ function npmExec(npm, runs2, words) {
     return nodeGyp ? unknown("--node-gyp") : { kind: "stdin" };
   return {
     kind: "command",
-    words: positional.slice(1).map((i) => origins[i]),
+    words: positional.slice(1).map((i) => {
+      const origin = nth(origins, i);
+      if (origin === null)
+        throw new Error(`npm exec runs the word ${nth(args, i)}, which the line does not hold`);
+      return origin;
+    }),
     nodeGyp
   };
 }
@@ -173,7 +188,7 @@ function npxArgv(npm, words) {
     args.splice(at, count, ...added);
   };
   for (let i = 1; i < args.length; i += 1) {
-    const arg = args[i];
+    const arg = nth(args, i);
     if (arg === "--")
       break;
     if (!arg.startsWith("-")) {
@@ -182,14 +197,15 @@ function npxArgv(npm, words) {
       break;
     }
     const [key = "", ...v] = arg.replace(/^-+/, "").split("=");
+    const shorthand = npm.shorthands[key];
     if (key === "p")
       args[i] = ["--package", ...v].join("=");
     else if (key === "shell")
       args[i] = ["--script-shell", ...v].join("=");
     else if (key === "no-install")
       args[i] = "--yes=false";
-    else if (Object.hasOwn(npm.shorthands, key) && !REMOVED.has(key)) {
-      replace(i, 1, ...npm.shorthands[key], ...v.length > 0 ? [v.join("=")] : []);
+    else if (shorthand !== void 0 && !REMOVED.has(key)) {
+      replace(i, 1, ...shorthand, ...v.length > 0 ? [v.join("=")] : []);
       i -= 1;
       continue;
     }
@@ -211,8 +227,8 @@ function npxArgv(npm, words) {
 import { isAbsolute as isAbsolute2, resolve as resolve2 } from "node:path/posix";
 
 // ../../../../node_modules/@zukhruf/shell/dist/words.js
-var ASSIGNMENT_SHAPE = /^[A-Za-z_]\w*(?:\[[^\]=]*\])?\+?=/;
-var SUBSCRIPTED = /^[A-Za-z_]\w*\[/;
+var ASSIGNMENT_SHAPE = /^[a-z_]\w*(?:\[[^\]=]*\])?\+?=/i;
+var SUBSCRIPTED = /^[a-z_]\w*\[/i;
 function tildes(word, known, role) {
   const { options } = known;
   const { variant } = options;
@@ -320,22 +336,25 @@ var ANSI_C = {
   "?": "?"
 };
 var ANSI_C_ESCAPE = /\\(?:([0-7]{1,3})|x([\dA-Fa-f]{1,2})|u([\dA-Fa-f]{1,4})|U([\dA-Fa-f]{1,8})|c(.)|(.))/gs;
-var unescapeAnsiC = (text) => text.replaceAll(ANSI_C_ESCAPE, (escape, octal, hex, u4, u8, control, other) => {
-  if (octal !== void 0)
-    return String.fromCharCode(Number.parseInt(octal, 8) & 255);
-  if (hex !== void 0)
-    return String.fromCharCode(Number.parseInt(hex, 16));
-  const point = u4 ?? u8;
-  if (point !== void 0) {
-    const code = Number.parseInt(point, 16);
-    return code <= 1114111 ? String.fromCodePoint(code) : escape;
-  }
-  if (control !== void 0)
-    return control === "?" ? "\x7F" : String.fromCharCode(control.charCodeAt(0) & 31);
-  return ANSI_C[other ?? ""] ?? escape;
-}).split("\0")[0];
+var unescapeAnsiC = (text) => (
+  // An argument is a C string: bash cuts it at a decoded NUL, `$'a\0b'` is `a`.
+  nth(text.replaceAll(ANSI_C_ESCAPE, (escape, octal, hex, u4, u8, control, other) => {
+    if (octal !== void 0)
+      return String.fromCharCode(Number.parseInt(octal, 8) & 255);
+    if (hex !== void 0)
+      return String.fromCharCode(Number.parseInt(hex, 16));
+    const point = u4 ?? u8;
+    if (point !== void 0) {
+      const code = Number.parseInt(point, 16);
+      return code <= 1114111 ? String.fromCodePoint(code) : escape;
+    }
+    if (control !== void 0)
+      return control === "?" ? "\x7F" : String.fromCharCode(control.charCodeAt(0) & 31);
+    return ANSI_C[other ?? ""] ?? escape;
+  }).split("\0"), 0)
+);
 function parameterName(source, part) {
-  const name = /^\$(?:([A-Za-z_]\w*|[1-9#@*])|\{[=~]*([A-Za-z_]\w*|\d+|[#@*])\})$/.exec(nodeText(source, part));
+  const name = /^\$(?:([a-z_]\w*|[1-9#@*])|\{[=~]*([a-z_]\w*|\d+|[#@*])\})$/i.exec(nodeText(source, part));
   return name?.[1] ?? name?.[2] ?? null;
 }
 function joiner(known) {
@@ -354,7 +373,7 @@ function positionalValue(key, known) {
   if (key === "#")
     return String(positional.length);
   if (key === "@")
-    return positional.length === 1 ? positional[0] : null;
+    return positional.length === 1 ? nth(positional, 0) : null;
   if (key === "*") {
     const between = joiner(known);
     return between === null || positional.includes(null) ? null : positional.join(between);
@@ -362,13 +381,13 @@ function positionalValue(key, known) {
   const at = Number(key);
   if (at === 0)
     return null;
-  return at > positional.length ? "" : positional[at - 1];
+  return at > positional.length ? "" : nth(positional, at - 1);
 }
 function paramValue(source, part, known) {
   const key = parameterName(source, part);
   if (key === null)
     return null;
-  if (!/^[A-Za-z_]/.test(key))
+  if (!/^[a-z_]/i.test(key))
     return positionalValue(key, known);
   return known.variables.value(key) ?? null;
 }
@@ -382,7 +401,7 @@ function arithmValue(source, x, known) {
     const [part, ...others] = x.parts;
     if (part === void 0 || others.length > 0)
       return null;
-    const value2 = part.type === "ParamExp" ? paramValue(source, part, known) : part.type === "Lit" && /^[A-Za-z_]\w*$/.test(part.value) ? known.variables.value(part.value) ?? null : part.type === "Lit" ? part.value : null;
+    const value2 = part.type === "ParamExp" ? paramValue(source, part, known) : part.type === "Lit" && /^[a-z_]\w*$/i.test(part.value) ? known.variables.value(part.value) ?? null : part.type === "Lit" ? part.value : null;
     return value2 !== null && DECIMAL.test(value2) ? BigInt.asIntN(64, BigInt(value2)) : null;
   }
   if (x.type === "UnaryArithm") {
@@ -434,11 +453,11 @@ function partsValue(source, word, known, tildes2) {
   return out;
 }
 var PATTERN = /[*?]|\[.*\]/s;
-var BRACES = /\{[^{}]*(?:,|\.\.)[^{}]*\}/;
+var BRACES = /\{(?:[^{},.]|\.(?!\.))*(?:,|\.\.)[^{}]*\}/;
 var DEFAULT_IFS = " 	\n";
 var IFS_WHITESPACE = new Set(DEFAULT_IFS);
 function splitOnIfs(value, ifs) {
-  const escaped = (chars2) => chars2.map((ch) => String.raw`\u{${ch.codePointAt(0).toString(16)}}`);
+  const escaped = (chars2) => chars2.map((ch) => RegExp.escape(ch));
   const chars = [...new Set(ifs)];
   const white = escaped(chars.filter((ch) => IFS_WHITESPACE.has(ch))).join("");
   const hard = escaped(chars.filter((ch) => !IFS_WHITESPACE.has(ch))).join("");
@@ -615,7 +634,7 @@ function stdinText(source, stmt) {
   return null;
 }
 var unescapeHeredoc = (text) => text.replaceAll(/\\([$`\\\n])/g, (_, ch) => ch === "\n" ? "" : ch);
-var literalHeredoc = (delimiter) => delimiter !== null && delimiter.parts.some((part) => part.type !== "Lit" || part.value.includes("\\"));
+var literalHeredoc = (delimiter) => delimiter?.parts.some((part) => part.type !== "Lit" || part.value.includes("\\")) ?? false;
 var UNKNOWN2 = { kind: "unknown" };
 var STDIN_FROM_FILE = /* @__PURE__ */ new Set([
   RedirOperator.RdrIn,
@@ -840,11 +859,11 @@ function conditionalStatus(x, options, word) {
           return null;
         return a.value === b.value === (x.op !== BinTestOperator.TsNoMatch);
       }
-      const name = INTEGER_OPERATORS.get(x.op);
-      if (name === void 0)
+      const compare = INTEGER.get(INTEGER_OPERATORS.get(x.op) ?? "");
+      if (compare === void 0)
         return null;
       const read2 = integers(a.value, b.value);
-      return read2 === null ? null : INTEGER.get(name)(...read2);
+      return read2 === null ? null : compare(...read2);
     }
   }
 }
@@ -1351,7 +1370,7 @@ var joinExported = (a, b) => a === b ? a : "some";
 function joinVariable(a, b) {
   const set = a.set === void 0 && b.set === void 0 ? void 0 : {
     paths: a.set?.paths === "all" && b.set?.paths === "all" ? "all" : "some",
-    text: a.set !== void 0 && b.set !== void 0 && a.set.text === b.set.text ? a.set.text : null,
+    text: a.set !== void 0 && a.set.text === b.set?.text ? a.set.text : null,
     elements: a.set?.elements !== void 0 && b.set?.elements !== void 0 && sameList(a.set.elements, b.set.elements) ? a.set.elements : void 0
   };
   return {
@@ -1487,7 +1506,10 @@ function startExports(variant, values3, exports) {
   }
   if (variant !== "zsh")
     return;
-  values3.set("OLDPWD", values3.get("PWD"));
+  const pwd = values3.get("PWD");
+  if (pwd === void 0)
+    throw new Error("zsh sets OLDPWD to PWD, which has no value");
+  values3.set("OLDPWD", pwd);
   exports.set("OLDPWD", unknown);
   for (const name of ["HOME", "LOGNAME"]) {
     const given2 = exports.get(name);
@@ -1581,7 +1603,7 @@ function startScope(cwd, environment, variant, parent) {
     unknownAliases: null,
     options,
     importsAny: imports && environment.rest === "unknown",
-    passedIFS: ifs === void 0 || imports ? void 0 : variant === "zsh" ? ifs : { kind: "maybe-unset" }
+    passedIFS: imports ? void 0 : ifs
   };
 }
 var clone = (scope) => ({
@@ -1622,8 +1644,8 @@ var sameRestores = (a, b) => a === null || b === null ? a === b : a.paths === b.
 var sameFrame = (a, b) => samePositional(a.positional, b.positional) && sameRestores(a.restores, b.restores) && sameEach(a.hidden, b.hidden, sameHidden) && (a.unnamed === null || b.unnamed === null ? a.unnamed === b.unnamed : sameEach(a.unnamed, b.unnamed, sameHidden));
 var sameTraps = (a, b) => [...a].every((x) => [...b].some((y) => sameTrap(x, y))) && [...b].every((y) => [...a].some((x) => sameTrap(x, y)));
 var samePositional = (a, b) => a === null || b === null ? a === b : a.length === b.length && a.every((value, i) => value === b[i]);
-var joinPositional = (a, b) => a === null || b === null || a.length !== b.length ? null : samePositional(a, b) ? a : a.map((value, i) => value === b[i] ? value : null);
-var same = (a, b) => a.cwd === b.cwd && samePositional(a.positional, b.positional) && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, b.locals[i])) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS);
+var joinPositional = (a, b) => b === null || a?.length !== b.length ? null : samePositional(a, b) ? a : a.map((value, i) => value === b[i] ? value : null);
+var same = (a, b) => a.cwd === b.cwd && samePositional(a.positional, b.positional) && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, nth(b.locals, i))) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS);
 var samePassed = (a, b) => a === void 0 || b === void 0 ? a === b : a.kind === b.kind && (a.kind !== "set" || b.kind === "set" && a.value === b.value);
 function joinEach(a, b, same2, differ) {
   const joined2 = /* @__PURE__ */ new Map();
@@ -1682,6 +1704,8 @@ function joinFunction(x, y) {
   if (x?.kind === "unknown" || y?.kind === "unknown")
     return { kind: "unknown", paths };
   const declared = x ?? y;
+  if (declared === void 0)
+    throw new Error("two paths join a function that neither declares");
   if (x !== void 0 && y !== void 0 && !sameDeclaration(x.declaration, y.declaration))
     return { kind: "unknown", paths };
   return {
@@ -1744,7 +1768,12 @@ var contexts = (scope, name) => scope.options.variant === "zsh" ? [
   }
 ] : [
   { held: scope.variables.get(name), maybe: false },
-  ...scope.locals.toReversed().flatMap((frame) => frame.hidden.has(name) ? [{ held: frame.hidden.get(name), maybe: false }] : frame.unnamed === null ? [] : [{ held: frame.unnamed.get(name) ?? UNSET, maybe: true }])
+  ...scope.locals.toReversed().flatMap((frame) => {
+    const held = frame.hidden.get(name);
+    if (held !== void 0)
+      return [{ held, maybe: false }];
+    return frame.unnamed === null ? [] : [{ held: frame.unnamed.get(name) ?? UNSET, maybe: true }];
+  })
 ];
 function contextValue([context, ...outer], unlisted) {
   if (context === void 0)
@@ -1901,15 +1930,15 @@ function forgetNumber(scope, name) {
   storeVariable(scope, name, () => null);
 }
 function elementName(word) {
-  const element = /^([A-Za-z_]\w*)\[(.*)\]$/s.exec(word ?? "");
-  return element === null ? null : { name: element[1], index: element[2] };
+  const element = /^([a-z_]\w*)\[(.*)\]$/is.exec(word ?? "");
+  return element === null ? null : { name: nth(element, 1), index: nth(element, 2) };
 }
 var NAME_DEPTH = 16;
 function holdsNoWrite(scope, text, depth = 0) {
   const value = text.trim();
-  if (value === "" || /^(?:0[Xx][\dA-Fa-f]+|\d+(?:#[\w@]+)?)$/.test(value))
+  if (value === "" || /^(?:0x[\da-f]+|\d+(?:#[\w@]+)?)$/i.test(value))
     return true;
-  if (!/^[A-Za-z_]\w*$/.test(value) || depth === NAME_DEPTH)
+  if (!/^[a-z_]\w*$/i.test(value) || depth === NAME_DEPTH)
     return false;
   if (scope.variables.surelyUnset(value))
     return true;
@@ -2205,20 +2234,21 @@ function declarationArg(word) {
   const [head, ...tail] = word.parts;
   if (head?.type !== "Lit")
     return { ...arg, naked: true, name: null, value: word };
-  const assignment = /^([A-Za-z_]\w*)=/.exec(head.value);
+  const assignment = /^([a-z_]\w*)=/i.exec(head.value);
   if (assignment === null) {
-    if (tail.length === 0 && /^[A-Za-z_]\w*$/.test(head.value))
+    if (tail.length === 0 && /^[a-z_]\w*$/i.test(head.value))
       return { ...arg, naked: true, name: head, value: null };
     return { ...arg, naked: true, name: null, value: word };
   }
-  const name = assignment[1];
+  const name = nth(assignment, 1);
   const after = name.length + 1;
   const parts = head.value.length === after ? tail : [litFrom(head, after, head.value.slice(after)), ...tail];
+  const [part] = parts;
   return {
     ...arg,
     naked: false,
     name: litFrom(head, 0, name),
-    value: parts.length === 0 ? null : { type: "Word", start: parts[0].start, end: word.end, parts }
+    value: part === void 0 ? null : { type: "Word", start: part.start, end: word.end, parts }
   };
 }
 function litFrom(lit, offset, value) {
@@ -2294,8 +2324,8 @@ function writtenArgs(walker, cmd, scope) {
         continue;
       const assignment = /^([^=]*?)(\+?)=(.*)$/s.exec(text);
       written.push(assignment === null ? { name: text, value: void 0, append: false } : {
-        name: assignment[1],
-        value: assignment[3],
+        name: nth(assignment, 1),
+        value: nth(assignment, 3),
         append: assignment[2] === "+"
       });
     }
@@ -2316,7 +2346,7 @@ function assignWritten(scope, { name, value, append }) {
     forgetNumber(scope, element.name);
     return;
   }
-  if (!/^[A-Za-z_]\w*$/.test(name))
+  if (!/^[a-z_]\w*$/i.test(name))
     return;
   storeVariable(scope, name, (variable) => writtenValue(scope, variable, value, scope.variables.value(variable), append));
 }
@@ -2370,7 +2400,7 @@ function defineNamerefs(walker, cmd, scope, written) {
     scope.variables.update(name, (variable) => ({
       ...variable,
       set: { paths: "all", text: null, elements: void 0 },
-      nameref: named2 !== null && /^[A-Za-z_]\w*$/.test(named2) ? named2 : null
+      nameref: named2 !== null && /^[a-z_]\w*$/i.test(named2) ? named2 : null
     }));
 }
 function exportVariables(walker, cmd, scope, written) {
@@ -2490,7 +2520,7 @@ function mayHold(variables, name) {
   if (set === void 0)
     return !variables.surelyUnset(name);
   if (set.elements !== void 0)
-    return set.elements === null || set.elements.length > 0;
+    return set.elements.length > 0;
   return set.text !== "";
 }
 function mayLookElsewhere(shell2) {
@@ -2527,8 +2557,7 @@ function cdOptions(shell2, words) {
         flag = "P";
       } else if (letter === "L") {
         physical = false;
-        if (flag === void 0)
-          flag = "L";
+        flag ??= "L";
       } else if (letters === null && letter !== "e")
         return "fails";
     }
@@ -2619,13 +2648,14 @@ function readOptions(grammar, words, from) {
   const startsOption = grammar.plus === true ? /^[-+]/ : /^-/;
   let j = from;
   for (; j < words.length; j += 1) {
-    const word = unquote(words[j].written);
+    const token = nth(words, j);
+    const word = unquote(token.written);
     if (word === "--") {
       j += 1;
       break;
     }
     const start = j;
-    const value = (cut, next2) => cut < word.length ? words[start].value?.slice(cut) ?? null : next2 ? words[j += 1]?.value ?? null : null;
+    const value = (cut, next2) => cut < word.length ? token.value?.slice(cut) ?? null : next2 ? words[j += 1]?.value ?? null : null;
     if (word === "-" && arguments_(grammar.short, "-") === "none") {
       options.push({
         name: "-",
@@ -2638,7 +2668,7 @@ function readOptions(grammar, words, from) {
       continue;
     }
     if (word.startsWith("--")) {
-      const name = word.slice(2).split("=")[0];
+      const name = word.slice(2).replace(/=.*/s, "");
       const option = grammar.long.find((long) => long.name === name);
       const attached = word.includes("=");
       if (option === void 0 || option.arg === "none" && attached)
@@ -2661,7 +2691,7 @@ function readOptions(grammar, words, from) {
       continue;
     }
     for (let k = 1; k < word.length; k += 1) {
-      const letter = word[k];
+      const letter = word.charAt(k);
       const arg = arguments_(grammar.short, letter);
       if (arg === void 0)
         return { kind: "unknown-option", option: `-${letter}` };
@@ -3269,7 +3299,7 @@ function shellFlags(variant, tokens) {
   for (; i < words.length; i += 1) {
     const word = words[i];
     if (word === null || word === void 0) {
-      if (runsString || word === void 0 || SCRIPT_FILE.test(tokens[i].written)) {
+      if (runsString || word === void 0 || SCRIPT_FILE.test(nth(tokens, i).written)) {
         operand = i;
         break;
       }
@@ -3291,7 +3321,7 @@ function shellFlags(variant, tokens) {
       i += 1;
       continue;
     }
-    if (/^(?:--|\+-)[A-Za-z]/.test(word)) {
+    if (/^(?:--|\+-)[a-z]/i.test(word)) {
       if (word === "--posix" && variant !== "zsh")
         changes.push((options) => setNamed(options, "posix", true));
       if (word === "--login" && variant !== "zsh")
@@ -3314,7 +3344,7 @@ function shellFlags(variant, tokens) {
     const on = word.startsWith("-");
     let taken = 0;
     for (let k = 0; k < word.length - 1; k += 1) {
-      const letter = word[k + 1];
+      const letter = word.charAt(k + 1);
       if (letter === "c" && on)
         runsString = true;
       else if (letter === "s" && on)
@@ -3374,7 +3404,7 @@ function arraySet(variant, words) {
     if (!/^[-+]./.test(word))
       break;
     for (let i = 1; i < word.length; i += 1) {
-      const letter = word[i];
+      const letter = word.charAt(i);
       if (letter === "s")
         sorted = true;
       else if (letter === "o") {
@@ -3513,7 +3543,7 @@ function unreadEnds(walker, scope, reach) {
 }
 
 // ../../../../node_modules/@zukhruf/shell/dist/wrappers.js
-var baseName = (path) => path.split("/").at(-1);
+var baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 var NOTHING_PRESERVED = { kind: "none" };
 function joinPreserved(a, b) {
   if (a.kind === "none")
@@ -4280,7 +4310,7 @@ function npmRunner(npm, { runs: runs2 }, words, from) {
       texts2.push(value);
     else if (!text.startsWith("-"))
       texts2.push(`${UNKNOWN}${text}`);
-    else if (/^--?[\w.:@/-]+=/.test(text)) {
+    else if (/^-[\w.:@/-]+=/.test(text)) {
       const at = text.indexOf("=") + 1;
       texts2.push(`${text.slice(0, at)}${UNKNOWN}${text.slice(at)}`);
     } else
@@ -4309,25 +4339,25 @@ function npmRunner(npm, { runs: runs2 }, words, from) {
     words: [
       ...words.slice(0, from),
       ...own,
-      ...exec.words.map((i) => given2[i])
+      ...exec.words.map((i) => nth(given2, i))
     ],
     // npm exports a key its command line gives as npm_config_* (@npmcli/config
     // set-envs.js).
     edits: exec.nodeGyp ? [{ kind: "vary", names: ["npm_config_node_gyp"] }] : []
   };
 }
-var ended = (words, at) => at > 0 && unquote(words[at - 1].written) === "--";
+var ended = (words, at) => at > 0 && unquote(nth(words, at - 1).written) === "--";
 function preservedBy(option, words) {
   if (option.value !== null)
     return { kind: "names", names: option.value.split(",") };
-  if (unquote(words[option.at].written).includes("="))
+  if (unquote(nth(words, option.at).written).includes("="))
     return { kind: "unknown" };
   return { kind: "all" };
 }
 function meant(wrapper, words, from) {
   let at = from;
   if (wrapper.kind === "command" && wrapper.legacy !== void 0)
-    while (at < words.length && wrapper.legacy.test(unquote(words[at].written)))
+    while (at < words.length && wrapper.legacy.test(unquote(nth(words, at).written)))
       at += 1;
   const options = [];
   const assigned = [];
@@ -4338,7 +4368,7 @@ function meant(wrapper, words, from) {
     options.push(...read2.options);
     at = read2.at;
     const among = wrapper.kind === "command" && wrapper.operands.kind === "assignments-among-options" ? wrapper.operands.pattern : null;
-    if (among === null || at >= words.length || ended(words, at) || !among.test(unquote(words[at].written)))
+    if (among === null || at >= words.length || ended(words, at) || !among.test(unquote(nth(words, at).written)))
       break;
     assigned.push({ kind: "set", at });
     at += 1;
@@ -4493,10 +4523,10 @@ function unwrapSubcommand(wrapper, words, from) {
     }
   };
 }
-var DURATION = /^(?:\s*\+?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|0x(?:[\da-f]+\.?[\da-f]*|\.[\da-f]+)(?:p[+-]?\d+)?|inf(?:inity)?)[smhd]?|\$\{?[A-Z_]\w*\}?)$/i;
+var DURATION = /^(?:\s*\+?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|0x(?:[\da-f]+(?:\.[\da-f]*)?|\.[\da-f]+)(?:p[+-]?\d+)?|inf(?:inity)?)[smhd]?|\$\{?[A-Z_]\w*\}?)$/i;
 var optionAfterOperand = (words, at) => {
   for (let i = at; i < words.length; i += 1) {
-    const word = unquote(words[i].written);
+    const word = unquote(nth(words, i).written);
     if (word === "--")
       return null;
     if (/^-./.test(word))
@@ -4535,7 +4565,7 @@ function commandOptions(wrapper, words, from) {
       if (j >= words.length)
         return null;
       if (!options.stay)
-        folders.push(words[j].value);
+        folders.push(nth(words, j).value);
       j += 1;
       break;
     case "lock-file":
@@ -4703,7 +4733,10 @@ var FIND_RUNS = /* @__PURE__ */ new Map([
 ]);
 var switches = (...names) => names.map((name) => ({ name, arg: "optional" }));
 var values = (...names) => names.map((name) => ({ name, arg: "required" }));
-var aliased = (options, aliases) => options.map((option) => aliases[option.name] === void 0 ? option : { ...option, alias: aliases[option.name] });
+var aliased = (options, aliases) => options.map((option) => {
+  const alias = aliases[option.name];
+  return alias === void 0 ? option : { ...option, alias };
+});
 var DOCKER_GLOBAL = command({
   short: "Dc:H:l:hv",
   long: aliased([
@@ -5038,13 +5071,13 @@ function expansionWrite(walker, node, scope) {
   const assigned = node.type === "BinaryArithm" && ARITHMETIC_ASSIGNS.has(node.op) ? node.x : node.type === "UnaryArithm" && (node.op === UnAritOperator.Inc || node.op === UnAritOperator.Dec) ? node.x : void 0;
   if (assigned === void 0)
     return;
-  const name = assigned === null ? void 0 : /^[A-Za-z_]\w*(?=\[|$)/.exec(nodeText(walker.source, assigned))?.[0];
+  const name = assigned === null ? void 0 : /^[a-z_]\w*(?=\[|$)/i.exec(nodeText(walker.source, assigned))?.[0];
   if (name === void 0)
     forgetAll(scope);
   else
     forgetNumber(scope, name);
 }
-var isPlainArithm = (expr) => expr.parts.length === 1 && expr.parts[0].type === "Lit";
+var isPlainArithm = (expr) => expr.parts.length === 1 && expr.parts[0]?.type === "Lit";
 function arithmeticAssignments(walker, exprs, scope) {
   for (const expr of exprs) {
     if (expr?.type !== "BinaryArithm")
@@ -5054,7 +5087,7 @@ function arithmeticAssignments(walker, exprs, scope) {
       continue;
     }
     const [part, ...others] = expr.x?.type === "Word" ? expr.x.parts : [];
-    if (expr.op !== BinAritOperator.Assgn || part?.type !== "Lit" || others.length > 0 || !/^[A-Za-z_]\w*$/.test(part.value))
+    if (expr.op !== BinAritOperator.Assgn || part?.type !== "Lit" || others.length > 0 || !/^[a-z_]\w*$/i.test(part.value))
       continue;
     const value = arithmValue(walker.source, expr.y, scope);
     if (value !== null)
@@ -5082,7 +5115,7 @@ function arithmeticOf(node) {
     case "ArrayElem":
       return [node.index];
     case "ParamExp": {
-      const index = node.index?.type === "Word" && node.index.parts.length === 1 && node.index.parts[0].type === "Lit" && /^[@*]$/.test(node.index.parts[0].value) ? null : node.index;
+      const index = node.index?.type === "Word" && node.index.parts.length === 1 && node.index.parts[0]?.type === "Lit" && /^[@*]$/.test(node.index.parts[0].value) ? null : node.index;
       return [index, node.slice?.offset ?? null, node.slice?.length ?? null];
     }
     case "BinaryTest":
@@ -5241,20 +5274,20 @@ function* command2(walker, stmt, scope, filtered) {
       }
       yield* substitutions(walker, stmt, cmd.loop, scope);
       const over = loopValues(walker, cmd, scope);
-      if (over === null || over.values === null) {
-        const names = over?.names ?? [];
+      const names = over?.names ?? [];
+      const values3 = over?.values ?? null;
+      if (values3 === null)
         return yield* mayRepeat(walker, scope, (at2) => {
           for (const name of names)
             forget(at2, name);
           return statements(walker, cmd.do, at2, filtered);
         });
-      }
       const ends = /* @__PURE__ */ new Map();
       let at = scope;
-      for (const value of over.values) {
+      for (const value of values3) {
         if (at === void 0)
           return ends;
-        for (const name of over.names)
+        for (const name of names)
           setVariable(at, name, value);
         const pass = yield* round(walker, at, (from) => statements(walker, cmd.do, from, filtered));
         merge(ends, pass.out);
@@ -5426,7 +5459,7 @@ function* ifClause(walker, cmd, scope, filtered) {
     return ends;
   return merge(ends, cmd.else === null ? next(checked.failed) : cmd.else.cond.length === 0 ? yield* statements(walker, cmd.else.then, checked.failed, filtered) : yield* ifClause(walker, cmd.else, checked.failed, filtered));
 }
-var matchesAll = (pattern) => pattern.parts.length === 1 && pattern.parts[0].type === "Lit" && pattern.parts[0].value === "*";
+var matchesAll = (pattern) => pattern.parts.length === 1 && pattern.parts[0]?.type === "Lit" && pattern.parts[0].value === "*";
 function* caseClause(walker, stmt, cmd, scope, filtered) {
   yield* substitutions(walker, stmt, cmd.word, scope);
   const ends = /* @__PURE__ */ new Map();
@@ -5733,9 +5766,10 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
     }
   }
   for (; ; ) {
-    const name = baseName(words[at].written);
+    const { written } = nth(words, at);
+    const name = baseName(written);
     const wrapper = table.get(name);
-    if (wrapper === void 0 || name !== words[at].written && !onPath(wrapper))
+    if (wrapper === void 0 || name !== written && !onPath(wrapper))
       break;
     if (wrapper.kind === "npm")
       npm = true;
@@ -5780,7 +5814,7 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
       name,
       from: at + 1,
       to: next2.at,
-      edits: next2.kind === "next" || next2.kind === "reordered" ? next2.edits : []
+      edits: next2.edits
     });
     at = next2.at;
   }
@@ -5824,7 +5858,7 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     substitution: walker.substitution,
     executionEnvironment: scope.environment
   };
-  const program2 = word(words[found.at]);
+  const program2 = word(nth(words, found.at));
   if (program2.kind === "unknown")
     return { ...shared, kind: "unknown-program", program: program2 };
   const fields = wordFields(walker.source, program2.node, scope, "word");
@@ -5852,7 +5886,7 @@ function commandEnvironment(walker, words, found, assigns, scope) {
   }), (variables) => passMaintained(variables, scope.options.variant, found.wrappers[0]?.name === "exec"), found.wrappers.flatMap(({ edits }) => edits.map((edit) => {
     if (edit.kind !== "set")
       return edit;
-    const { node, value } = words[edit.at];
+    const { node, value } = nth(words, edit.at);
     return {
       kind: "set",
       setting: operandSetting(value, scriptText(walker.source, node))
@@ -5866,19 +5900,20 @@ function joinedScript(walker, words, known) {
 }
 function splitCommand(walker, words, found, assigns, scope) {
   const written = (node) => nodeText(walker.source, node);
-  let split = false;
-  const head = words.slice(0, found.reads).map((lexeme) => {
+  const read2 = words.slice(0, found.reads);
+  const split = read2.map((lexeme) => {
     const fields = wordFields(walker.source, lexeme.node, scope, "word");
     if (lexeme.value === null || fields === null || fields.length === 1 && fields[0] === lexeme.value)
-      return written(lexeme.node);
-    split = true;
+      return null;
     return fields.map(quote).join(" ");
   });
-  return split ? [
+  if (split.every((text) => text === null))
+    return null;
+  return [
     ...assigns.map(written),
-    ...head,
+    ...read2.map(({ node }, i) => split[i] ?? written(node)),
     ...words.slice(found.reads).map(({ node }) => written(node))
-  ].join(" ") : null;
+  ].join(" ");
 }
 function* call(walker, stmt, args, assigns, scope, filtered) {
   const words = lexemes(walker.source, args, scope);
@@ -6013,7 +6048,7 @@ function functionAt(words, timed, scope) {
     }
   }
   for (; at < words.length; at += 1) {
-    const name = words[at].value;
+    const name = nth(words, at).value;
     if (name === null)
       return void 0;
     const called = lookupFunction(name, scope);
@@ -6271,9 +6306,10 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
       scope.positional = given2;
   } else if (name === "shift")
     scope.positional = shifted(builtin, scope);
-  else if (name === "local" && scope.options.variant === "posix")
-    saveOptions(scope, builtin.slice(1).some(({ value }) => value === null) ? null : builtin.slice(1).map(({ value }) => value));
-  else if (name === "shopt")
+  else if (name === "local" && scope.options.variant === "posix") {
+    const given2 = builtin.slice(1).map(({ value }) => value);
+    saveOptions(scope, given2.every((value) => value !== null) ? given2 : null);
+  } else if (name === "shopt")
     setShellOptions(scope, shoptCommand(scope.options, values2(builtin)));
   else if (scope.options.variant === "zsh" && (name === "setopt" || name === "unsetopt"))
     setShellOptions(scope, forgetOptions(scope.options));
@@ -6320,7 +6356,7 @@ function setPositional(walker, builtin, scope) {
   const zsh = scope.options.variant === "zsh";
   let sorted = false;
   for (let at = 1; at < builtin.length; at += 1) {
-    const word = builtin[at].value;
+    const word = nth(builtin, at).value;
     if (word === null)
       return null;
     const ends = word === "--" || word === "-";
@@ -6361,7 +6397,7 @@ function unset(words, scope) {
   let at = 1;
   let only = "";
   for (; at < words.length; at += 1) {
-    const flags = words[at].value;
+    const flags = nth(words, at).value;
     if (flags === "--") {
       at += 1;
       break;
@@ -6566,25 +6602,28 @@ var WRITERS = /* @__PURE__ */ new Map([
   ["printf", []]
 ]);
 function writeVariables(walker, stmt, words, scope) {
-  const [first2, ...rest] = words;
+  const first2 = nth(words, 0);
+  const rest = words.slice(1);
   const extra = WRITERS.get(first2.written) ?? [];
   const printfTarget = /^-v(.*)$/s.exec(rest[0]?.written ?? "");
   if (first2.written === "printf" && printfTarget === null)
     return;
-  if (rest.some(({ value }) => value === null)) {
+  const values3 = rest.map(({ value }) => value);
+  if (!values3.every((value) => value !== null)) {
     forgetAll(scope);
     return;
   }
-  const values3 = rest.map(({ value }) => value);
   for (const name of [...extra, ...values3]) {
     const element = elementName(name);
     if (element !== null && !holdsNoWrite(scope, element.index))
       forgetAll(scope);
-    if (/^[A-Za-z_]/.test(name))
-      forget(scope, /^\w+/.exec(name)[0]);
+    const plain = /^[a-z_]\w*/i.exec(name);
+    if (plain !== null)
+      forget(scope, plain[0]);
   }
   if (printfTarget !== null) {
-    const [name, ...printed] = printfTarget[1] ? [printfTarget[1], ...values3.slice(1)] : values3.slice(1);
+    const attached = nth(printfTarget, 1);
+    const [name, ...printed] = attached === "" ? values3.slice(1) : [attached, ...values3.slice(1)];
     const output = printfOutput(printed);
     if (name !== void 0 && output !== null)
       setVariable(scope, name, output);
@@ -6592,8 +6631,8 @@ function writeVariables(walker, stmt, words, scope) {
   }
   const fed = stdinFed(walker.source, walker.script, stmt, scope);
   const named2 = values3.at(-1);
-  if (first2.written === "read" && fed.kind === "text" && (scope.variables.value("IFS") ?? DEFAULT_IFS) === DEFAULT_IFS && scope.variables.value("IFS") !== null && (values3.length === 1 || values3.length === 2 && values3[0] === "-r") && /^[A-Za-z_]\w*$/.test(named2)) {
-    const line = fed.text.split("\n")[0].replaceAll(/^[ \t]+|[ \t]+$/g, "");
+  if (first2.written === "read" && named2 !== void 0 && fed.kind === "text" && (scope.variables.value("IFS") ?? DEFAULT_IFS) === DEFAULT_IFS && scope.variables.value("IFS") !== null && (values3.length === 1 || values3.length === 2 && values3[0] === "-r") && /^[a-z_]\w*$/i.test(named2)) {
+    const line = nth(fed.text.split("\n"), 0).replaceAll(/^[ \t]+|[ \t]+$/g, "");
     if (values3[0] === "-r" || !line.includes("\\"))
       setVariable(scope, named2, line);
   }
@@ -6617,12 +6656,12 @@ function defineAliases(walker, words, scope) {
     const definition = /^([^=\s/$`'"]+)=(.*)$/s.exec(value);
     if (!definition)
       continue;
-    scope.aliases.set(definition[1], {
-      text: definition[2],
+    scope.aliases.set(nth(definition, 1), {
+      text: nth(definition, 2),
       ready: readyNow(walker),
       definedIn: walker.script
     });
-    scope.unaliased.delete(definition[1]);
+    scope.unaliased.delete(nth(definition, 1));
   }
 }
 function unalias(walker, words, scope) {
@@ -6922,7 +6961,7 @@ function sourceFailed(walker, name, scope, wrappers) {
       ends = "both";
     else
       ends = "exit";
-  } else if (options.variant === "zsh")
+  } else
     ends = "both";
   if (ends === "next")
     return /* @__PURE__ */ new Map([["failed", scope]]);
@@ -7170,7 +7209,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       yield { kind: "unwalked", reason: "unread-shell", by };
   } else if (name === "find") {
     for (let i = 1; i < words.length; i += 1) {
-      const where = FIND_RUNS.get(words[i].written);
+      const where = FIND_RUNS.get(nth(words, i).written);
       if (where === void 0)
         continue;
       const end = words.findIndex(({ written }, j) => j > i && (written === ";" || written === "+"));
@@ -7259,7 +7298,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
         interactive: false
       });
     } else if (after.kind === "next")
-      yield* nestedShell(walker, stmt, [words[0], ...words.slice(after.at)], "posix", user, scope, filtered, by, "login");
+      yield* nestedShell(walker, stmt, [nth(words, 0), ...words.slice(after.at)], "posix", user, scope, filtered, by, "login");
   } else if (name === "docker" || name === "docker-compose") {
     const start = dockerCommand(words);
     if (start === null)
@@ -7303,7 +7342,7 @@ function dockerArgv(words, start) {
     return command3;
   if (value === null || /[\s'"\\]/.test(value) || entrypoint.next !== entrypoint.at + 2)
     return null;
-  return [words[entrypoint.at + 1], ...command3];
+  return [nth(words, entrypoint.at + 1), ...command3];
 }
 function* started(walker, stmt, given2, cwd, scope, filtered) {
   if (given2.length === 0)
@@ -7659,7 +7698,7 @@ function syntaxError(text, variant, error) {
     variant,
     line: Number(place[1]),
     column: Number(place[2]),
-    reason: place[3]
+    reason: nth(place, 3)
   }, { cause: error });
 }
 function swallows(stmt) {

@@ -29,7 +29,7 @@ var [
   { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-VFBCYDUC.mjs"),
+  import("./chunks/shell-walk-PJPVZRC4.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -1139,7 +1139,7 @@ var toolName = input.tool_name ?? "";
 if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-UKNHJDUA.mjs").catch((err) => {
+var shellTraps = await import("./chunks/shell-traps-ABFRZHOR.mjs").catch((err) => {
   logError("shell-traps", err);
   deny(
     `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`

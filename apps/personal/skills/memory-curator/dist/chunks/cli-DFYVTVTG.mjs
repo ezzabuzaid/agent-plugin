@@ -28255,7 +28255,7 @@ var Base64Format = class extends FieldFormat {
   name = "base64";
   orderable = false;
   accepts(value3) {
-    return /^[A-Za-z0-9+/]*={0,2}$/.test(value3) && value3.length % 4 === 0 && Buffer.from(value3, "base64").toString("base64") === value3;
+    return /^[a-z0-9+/]*={0,2}$/i.test(value3) && value3.length % 4 === 0 && Buffer.from(value3, "base64").toString("base64") === value3;
   }
 };
 
@@ -28341,7 +28341,7 @@ var Int64Format = class extends FieldFormat {
   name = "int64";
   ordering = "as 64-bit integers";
   accepts(value3) {
-    if (!/^-?(0|[1-9]\d*)$/.test(value3) || value3 === "-0")
+    if (!/^-?(?:0|[1-9]\d*)$/.test(value3) || value3 === "-0")
       return false;
     const integer2 = BigInt(value3);
     return integer2 >= min && integer2 <= max;
@@ -28374,11 +28374,12 @@ function declaredFormat(schema3) {
       throw new TypeError("precision and scale refine a format");
     return null;
   }
+  const encoding = contentEncoding;
   const types = typeof schema3.type === "string" ? [schema3.type] : schema3.type;
   if (types.filter((type) => type !== "null").join() !== "string")
-    throw new TypeError(`${format === void 0 ? `contentEncoding ${contentEncoding}` : format} spells a string`);
-  if (contentEncoding !== void 0) {
-    if (contentEncoding !== "base64" || format !== void 0 || precision !== void 0 || scale !== void 0)
+    throw new TypeError(`${format === void 0 ? `contentEncoding ${String(encoding)}` : format} spells a string`);
+  if (encoding !== void 0) {
+    if (encoding !== "base64" || format !== void 0 || precision !== void 0 || scale !== void 0)
       throw new TypeError("contentEncoding is base64 alone");
     return new Base64Format();
   }
@@ -28414,7 +28415,8 @@ var Deduplication = class {
   constructor(stream, primaryKey, cursorField) {
     this.stream = stream;
     this.cursorField = cursorField;
-    if (!Array.isArray(primaryKey) || primaryKey.length === 0 || new Set(primaryKey).size !== primaryKey.length)
+    const fields = primaryKey;
+    if (!Array.isArray(fields) || primaryKey.length === 0 || new Set(primaryKey).size !== primaryKey.length)
       throw new TypeError("Deduplication requires distinct primaryKey fields");
     this.primaryKey = Object.freeze([...primaryKey]);
     for (const field2 of this.primaryKey)
@@ -28443,10 +28445,11 @@ var Deduplication = class {
     return format;
   }
   type(field2) {
-    const properties = this.stream.jsonSchema.properties;
-    if (typeof field2 !== "string" || !field2 || properties === null || typeof properties !== "object" || !Object.hasOwn(properties, field2))
+    const { properties } = this.stream.jsonSchema;
+    const declared = properties;
+    if (typeof field2 !== "string" || !field2 || declared === null || typeof declared !== "object" || !Object.hasOwn(declared, field2))
       throw new TypeError(`Schema must describe key/cursor field ${field2}`);
-    const type = properties[field2]?.type;
+    const type = properties?.[field2]?.type;
     if (type !== "string" && type !== "number" && type !== "integer" && type !== "boolean")
       throw new TypeError(`Key/cursor field ${field2} requires one non-null scalar schema type`);
     return type;
@@ -28564,8 +28567,9 @@ var FileRead = class {
       throw new TypeError("File storage identity changed after configuration");
     if (this.file.acceptedBy?.identity !== this.acceptingIdentity)
       throw new TypeError("Accepting parser identity changed after configuration");
-    const { properties } = stream.jsonSchema;
-    if (stream.jsonSchema.type !== "object" || properties === null || typeof properties !== "object" || Array.isArray(properties))
+    const type = stream.jsonSchema.type;
+    const properties = stream.jsonSchema.properties;
+    if (type !== "object" || properties === null || typeof properties !== "object" || Array.isArray(properties))
       throw new TypeError("File extraction requires an object metadata schema");
     if (Object.keys(properties).some((name10) => name10.toLowerCase() === this.name.toLowerCase()))
       throw new TypeError("File field collides with source metadata");
@@ -28587,6 +28591,10 @@ var FileRead = class {
 };
 
 // node_modules/@eltjs/elt/dist/core/stream.js
+function requireTrue(name10, declared) {
+  if (declared !== void 0 && declared !== true)
+    throw new TypeError(`${name10} must be true when declared`);
+}
 var Stream = class {
   name;
   jsonSchema;
@@ -28616,16 +28624,14 @@ var Stream = class {
   constructor({ name: name10, jsonSchema: jsonSchema3, primaryKey = [], supportedSyncModes, supportsFileTransfer, sourceDefinedCursor, defaultCursorField, emitsDeletes, partitionKey, expiresBy, listsEveryRow }) {
     if (!name10 || name10.includes("\0"))
       throw new TypeError("Invalid stream name");
-    if (!Array.isArray(supportedSyncModes) || supportedSyncModes.length === 0 || !supportedSyncModes.every((mode) => mode === "full_refresh" || mode === "incremental") || new Set(supportedSyncModes).size !== supportedSyncModes.length)
+    const modes = supportedSyncModes;
+    if (!Array.isArray(modes) || supportedSyncModes.length === 0 || !modes.every((mode) => mode === "full_refresh" || mode === "incremental") || new Set(supportedSyncModes).size !== supportedSyncModes.length)
       throw new TypeError("A stream requires distinct supported sync modes");
     this.name = name10;
-    if (supportsFileTransfer !== void 0 && supportsFileTransfer !== true)
-      throw new TypeError("supportsFileTransfer must be true when declared");
+    requireTrue("supportsFileTransfer", supportsFileTransfer);
     this.supportsFileTransfer = supportsFileTransfer;
-    if (sourceDefinedCursor !== void 0 && sourceDefinedCursor !== true)
-      throw new TypeError("sourceDefinedCursor must be true when declared");
-    if (emitsDeletes !== void 0 && emitsDeletes !== true)
-      throw new TypeError("emitsDeletes must be true when declared");
+    requireTrue("sourceDefinedCursor", sourceDefinedCursor);
+    requireTrue("emitsDeletes", emitsDeletes);
     if ((sourceDefinedCursor || emitsDeletes) && !supportedSyncModes.includes("incremental"))
       throw new TypeError("A source-defined cursor or deletions require incremental support");
     if (emitsDeletes && primaryKey.length === 0)
@@ -28651,22 +28657,22 @@ var Stream = class {
     this.primaryKey = Object.freeze([...primaryKey]);
     this.supportedSyncModes = Object.freeze([...supportedSyncModes]);
     if (partitionKey !== void 0) {
-      if (!Array.isArray(partitionKey) || partitionKey.length === 0 || new Set(partitionKey).size !== partitionKey.length || !partitionKey.every((field2) => primaryKey.includes(field2)))
+      const fields = partitionKey;
+      if (!Array.isArray(fields) || partitionKey.length === 0 || new Set(partitionKey).size !== partitionKey.length || !partitionKey.every((field2) => primaryKey.includes(field2)))
         throw new TypeError("partitionKey fields must be distinct members of primaryKey");
       this.partitionKey = Object.freeze([...partitionKey]);
       new Deduplication(this, this.partitionKey);
     }
     if (expiresBy !== void 0) {
       const field2 = jsonSchema3.properties?.[expiresBy];
-      if (!emitsDeletes || field2 === void 0 || field2.type !== "string" || field2.format !== "date-time")
+      if (!emitsDeletes || field2?.type !== "string" || field2.format !== "date-time")
         throw new TypeError("expiresBy must name a non-null date-time property of a stream that emits deletions");
       if (field2.precision !== void 0 && field2.precision !== 3)
         throw new TypeError(`expiresBy ${expiresBy} must keep milliseconds; it declares precision ${field2.precision}`);
       this.expiresBy = expiresBy;
     }
     if (listsEveryRow !== void 0) {
-      if (listsEveryRow !== true)
-        throw new TypeError("listsEveryRow must be true when declared");
+      requireTrue("listsEveryRow", listsEveryRow);
       if (!emitsDeletes || expiresBy !== void 0)
         throw new TypeError("A stream that lists every row emits deletions and does not expire");
       this.listsEveryRow = listsEveryRow;
@@ -28747,8 +28753,9 @@ var CopyConfiguration = class {
     for (const read of this.fileReads)
       read.validate(this.stream);
     const { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = this;
-    if (syncMode !== "full_refresh" && syncMode !== "incremental")
-      throw new TypeError(`Unsupported syncMode: ${syncMode}`);
+    const mode = syncMode;
+    if (mode !== "full_refresh" && mode !== "incremental")
+      throw new TypeError(`Unsupported syncMode: ${String(mode)}`);
     if (syncMode === "incremental" && (destinationSyncMode === "overwrite" || destinationSyncMode === "overwrite_dedup"))
       throw new TypeError("Incremental extraction cannot use overwrite loading");
     if (syncMode === "full_refresh" && destinationSyncMode === "append_dedup")
@@ -28762,8 +28769,9 @@ var CopyConfiguration = class {
       throw new TypeError("Incremental extraction requires cursorField");
     if (emitsDeletes && syncMode === "incremental" && destinationSyncMode !== "append_dedup")
       throw new TypeError(`Stream ${this.stream.name} emits deletions; incremental copies require append_dedup`);
-    if (dedupPolicy !== void 0 && dedupPolicy !== "cursor_newer" && dedupPolicy !== "replace")
-      throw new TypeError(`Unsupported dedupPolicy: ${dedupPolicy}`);
+    const policy = dedupPolicy;
+    if (policy !== void 0 && policy !== "cursor_newer" && policy !== "replace")
+      throw new TypeError(`Unsupported dedupPolicy: ${String(dedupPolicy)}`);
     if (destinationSyncMode === "append_dedup" || destinationSyncMode === "overwrite_dedup") {
       if (primaryKey === void 0)
         throw new TypeError(`Stream ${this.stream.name} declares no primary key; select primaryKey`);
@@ -29810,7 +29818,10 @@ var ReadInputs = class {
   #input(row) {
     if (!(row instanceof Uint8Array))
       throw new TypeError("A kept row is not the bytes that fill wrote");
-    const loaded = deserialize(row);
+    const kept = deserialize(row);
+    if (typeof kept !== "object" || kept === null)
+      throw new TypeError("A kept row is not the row that fill wrote");
+    const loaded = { ...kept };
     const input = this.#rule.read(loaded);
     if (input === null)
       throw new TypeError("The rule read no input of a row that it read an input of before");
@@ -31298,7 +31309,7 @@ function still(kept, inputs) {
   const marked = [];
   for (const [index, input] of inputs.entries()) {
     const position = kept[index];
-    if (position === void 0 || position.identity !== input.identity || position.epoch !== input.epoch || position.mark < input.minValid)
+    if (position?.identity !== input.identity || position.epoch !== input.epoch || position.mark < input.minValid)
       return null;
     marked.push({ input, mark: position.mark });
   }
@@ -31487,7 +31498,7 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
         });
         continue;
       }
-      if (before !== void 0 && before.inputHash === inputHash && before.rule === identity2) {
+      if (before?.inputHash === inputHash && before.rule === identity2) {
         if (before.status !== "failed" || trigger.kind === "commit")
           continue;
       }
@@ -31689,7 +31700,7 @@ function misfits(columns2, values) {
     if (value3 === void 0)
       continue;
     if (column2.type === "integer" && !Number.isSafeInteger(value3))
-      return `The column ${name10} takes a safe integer, and the rule gave ${String(value3)}.`;
+      return `The column ${name10} takes a safe integer, and the rule gave ${value3 instanceof Vector ? "a vector" : String(value3)}.`;
     if (column2.type === "vector" && value3 instanceof Vector && value3.dimensions !== column2.dimensions)
       return `The column ${name10} takes a vector of ${column2.dimensions} dimensions, and the rule gave one of ${value3.dimensions}.`;
   }
@@ -31717,6 +31728,12 @@ var Destination = class {
       throw new TypeError("Copy file reads must match the destination target");
     if (!this.supportedDestinationSyncModes.includes(configuration.destinationSyncMode))
       throw new TypeError(`Destination does not support ${configuration.destinationSyncMode}`);
+  }
+  // Resets the checkpoints of a stream in a consumer group, on a connection
+  // of their own.
+  async resetCheckpoints({ group, stream, clock }) {
+    await using checkpoints = await this.checkpoints({ clock });
+    await new ConsumerGroup(group, checkpoints.store).reset({ stream });
   }
   async clear(configuration, target, clearing, committed) {
     await this.createWriter(configuration, target).clear(clearing, committed);
@@ -32009,7 +32026,7 @@ var FileContent = class {
 import { extname } from "node:path";
 function fileExtension(name10) {
   const extension = extname(name10);
-  return /^\.[a-zA-Z0-9]{1,16}$/.test(extension) ? extension : "";
+  return /^\.[a-z0-9]{1,16}$/i.test(extension) ? extension : "";
 }
 
 // node_modules/@eltjs/elt/dist/core/identifiers.js
@@ -32125,10 +32142,10 @@ function shortHash(name10) {
   return hash3("sha256", name10).slice(0, 8);
 }
 function sanitize(name10) {
-  const clean = name10.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\s+/gu, "_").replace(/[^A-Za-z0-9_]/gu, "_").replace(/^_(?=elt_)/i, "");
+  const clean = name10.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\s+/gu, "_").replace(/\W/gu, "_").replace(/^_(?=elt_)/i, "");
   if (clean === "")
     return "_";
-  return /^[0-9]/.test(clean) ? `_${clean}` : clean;
+  return /^\d/.test(clean) ? `_${clean}` : clean;
 }
 var Identifiers = class {
   // Each column with its name, in field order: a sanitized name another
@@ -32236,6 +32253,18 @@ function raisedFrom(side, error) {
 }
 
 // node_modules/@eltjs/elt/dist/core/file-transfer.js
+function raisingContent(source2, content2) {
+  class RaisingContent extends FileContent {
+    async *chunks(size) {
+      try {
+        yield* content2.chunks(size);
+      } catch (error) {
+        throw raisedFrom(source2, error);
+      }
+    }
+  }
+  return new RaisingContent(content2.path);
+}
 var FileTransfer = class {
   #source;
   reads;
@@ -32266,16 +32295,7 @@ var FileTransfer = class {
       if (!(content2 instanceof FileContent))
         throw new TypeError("Stored files require source file content");
       const source2 = this.#source;
-      const reference = await raised(storage, () => storage.save(this.scope(read), {
-        path: content2.path,
-        chunks: async function* (size) {
-          try {
-            yield* content2.chunks(size);
-          } catch (error) {
-            throw raisedFrom(source2, error);
-          }
-        }
-      }));
+      const reference = await raised(storage, () => storage.save(this.scope(read), raisingContent(source2, content2)));
       if (typeof reference !== "string" || !reference || reference.includes("\0") || !reference.isWellFormed())
         throw new TypeError("File storage must return a nonempty text reference");
       data = { ...Object(data), [read.name]: reference };
@@ -32321,7 +32341,11 @@ async function resetCopy(configured, clock) {
   if (configured.configuration.syncMode !== "incremental")
     return;
   const { name: name10, destination } = configured.connection;
-  await resetCheckpoints(destination, name10, checkpointStream(configured), clock);
+  await destination.resetCheckpoints({
+    group: name10,
+    stream: checkpointStream(configured),
+    clock
+  });
 }
 async function clearCopy(configured, clock) {
   const { connection: { source: source2, destination }, copy, configuration } = configured;
@@ -32332,10 +32356,6 @@ async function clearCopy(configured, clock) {
   } catch (error) {
     throw error instanceof RaisedFailure ? error.error : error;
   }
-}
-async function resetCheckpoints(destination, group, stream, clock) {
-  await using checkpoints = await destination.checkpoints({ clock });
-  await new ConsumerGroup(group, checkpoints.store).reset({ stream });
 }
 async function emptyTarget(destination, configured, { writer, clock }, committed) {
   const { connection: { name: name10 }, copy, configuration } = configured;
@@ -32967,7 +32987,8 @@ var SqliteDeclaration = class {
     }
     if (into.length > 0)
       database.exec(`INSERT INTO ${quoteIdentifier3(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
-    if (counter !== void 0 && /\bAUTOINCREMENT\b/i.test(object3.sql)) {
+    const autoincrement = object3.sql.matchAll(TOKEN).some(([token]) => token.toUpperCase() === "AUTOINCREMENT");
+    if (counter !== void 0 && autoincrement) {
       database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object3.name);
       database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object3.name, counter);
     }
@@ -33004,12 +33025,13 @@ function holds(database, text6) {
 function same2(object3, found) {
   return tokens(object3.sql) === tokens(found.sql);
 }
+var TOKEN = /[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|\ufeff|[\w$\u0080-\uffff]+|[\s\S]/gy;
 function tokens(sql) {
   const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
   let text6 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
+  for (const [token] of sql.matchAll(TOKEN)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;
@@ -33258,7 +33280,7 @@ var StreamStatus = class {
   status;
   partition;
   error;
-  constructor(stream, status2, partition = null, error = void 0) {
+  constructor(stream, status2, partition = null, error) {
     this.stream = stream;
     this.status = status2;
     this.partition = partition;
@@ -33944,7 +33966,7 @@ async function breakStage(replication, error, signal) {
   }
 }
 function validStream(message) {
-  if (message === null || typeof message !== "object" || typeof message.stream !== "string")
+  if (message === null || typeof message !== "object" || !("stream" in message) || typeof message.stream !== "string")
     throw new TypeError("Source must emit records with stream and data, DELETE, RESET or STATE messages");
   return message.stream;
 }
@@ -34036,7 +34058,11 @@ function watchSignals(signals, options2) {
   const paces = /* @__PURE__ */ new Map();
   for (const { gauge, streams, interval, timeout: timeout2 } of signals) {
     const key = `${interval}/${timeout2}`;
-    const pace = paces.get(key) ?? { interval, timeout: timeout2, gauges: /* @__PURE__ */ new Map() };
+    const pace = paces.get(key) ?? {
+      interval,
+      timeout: timeout2,
+      gauges: /* @__PURE__ */ new Map()
+    };
     paces.set(key, pace);
     const read = pace.gauges.get(gauge) ?? new SignalGauge(gauge, options2.failureType);
     pace.gauges.set(gauge, read);
@@ -35358,7 +35384,6 @@ var Pipeline = class {
     watching.addEventListener("abort", () => changed2.broadcast(), {
       once: true
     });
-    let finished = false;
     let failure;
     let unrecorded;
     const broken = (message) => {
@@ -35443,20 +35468,15 @@ var Pipeline = class {
         }
       } finally {
         controller.abort();
-        finished = true;
         changed2.broadcast();
       }
     })();
     try {
       while (!watching.aborted && failure === void 0 && unrecorded === void 0) {
-        if (!finished) {
-          for (const [name10, { at }] of retries)
-            if (at <= this.#clock.performance.now())
-              pending.add(name10);
-        }
+        for (const [name10, { at }] of retries)
+          if (at <= this.#clock.performance.now())
+            pending.add(name10);
         if (pending.size === 0) {
-          if (finished)
-            break;
           const due = Math.min(...[...retries.values()].map(({ at }) => at));
           const retrying = Number.isFinite(due) ? this.#clock.setTimeout(() => changed2.broadcast(), Math.max(0, due - this.#clock.performance.now())) : void 0;
           await changed2.wait({ signal: void 0 });
@@ -35709,7 +35729,8 @@ var Pipeline = class {
   async #recordWatched(connection, failure, stopped2, signal) {
     for (let retries = 0; ; retries += 1)
       try {
-        return await this.#recordFailure(connection, failure, stopped2);
+        await this.#recordFailure(connection, failure, stopped2);
+        return;
       } catch (error) {
         if (this.history.failureType(error) === "config")
           throw unrecordedFailure(connection, failure, error);
@@ -36509,10 +36530,11 @@ var SnapshotMember = class extends Member {
   #versions;
   constructor(name10, declaration2) {
     super();
-    const { jsonSchema: jsonSchema3, primaryKey, deletions, rowVersion } = declaration2;
+    const { jsonSchema: jsonSchema3, primaryKey, rowVersion } = declaration2;
+    const deletions = declaration2.deletions;
     requirePrimaryKey(name10, primaryKey);
     if (deletions !== void 0 && deletions !== "closed-world")
-      throw new TypeError(`Stream ${name10} declares deletions ${String(deletions)}; only closed-world is known`);
+      throw new TypeError(`Stream ${name10} declares deletions ${String(declaration2.deletions)}; only closed-world is known`);
     this.stream = new Stream({
       name: name10,
       jsonSchema: jsonSchema3,
@@ -36834,6 +36856,11 @@ function recordedDerivedStatuses(rows) {
     datasets
   };
 }
+function ruleFingerprint(rule) {
+  if (rule === null || typeof rule === "string")
+    return rule;
+  throw new TypeError("derived_status gave a rule that is not text");
+}
 function recordedDerivedStatus(row) {
   const state = derivedState(row.state);
   if (!row.relationExists && state !== "waiting" && state !== "failed")
@@ -36873,7 +36900,7 @@ function recordedDerivedStatus(row) {
     empty: Number(row.empty),
     failed: Number(row.failed),
     pending: Number(row.pending),
-    rule: row.rule === null ? null : String(row.rule)
+    rule: ruleFingerprint(row.rule)
   };
   switch (state) {
     case "failed":
@@ -37335,8 +37362,9 @@ var DatabaseFiles = class extends FileStorage {
       for (const name10 of await this.names(connection, key))
         if (!missing.delete(`${key}/${name10}`))
           obsolete.push(name10);
-      if (missing.size > 0)
-        throw new Error(`Stored attachment is missing or outside its scope: ${[...missing][0]}`);
+      const [lost] = missing;
+      if (lost !== void 0)
+        throw new Error(`Stored attachment is missing or outside its scope: ${lost}`);
       if (obsolete.length > 0)
         await this.remove(connection, key, obsolete);
     });
@@ -37741,7 +37769,7 @@ function readNumbering(database, schema3 = "main") {
   try {
     row = database.prepare(`SELECT "epoch", "min_valid", "expired_by" FROM ${file}.${epochs}`).get();
   } catch (error) {
-    if (Error.isError(error) && /^no such (table|column): /.test(error.message))
+    if (Error.isError(error) && /^no such (?:table|column): /.test(error.message))
       return null;
     throw error;
   }
@@ -38657,22 +38685,23 @@ var SQLiteAppendWriter = class extends SQLiteWriter {
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
 import { constants as constants2 } from "node:sqlite";
 import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open16, sqliteResultCode as sqliteResultCode3 } from "@zukhruf/sqlite-open";
+var argumentText = (value3) => ArrayBuffer.isView(value3) ? "a blob" : String(value3);
 var asOfFunctions = {
   _elt_unversioned(reason) {
-    throw new Error(String(reason));
+    throw new Error(argumentText(reason));
   },
   // The guard knows the epoch, min_valid and expired_by of the file only: a
   // file made again has another epoch.
   _elt_readable(schema3, position, epoch, minValid, expiredBy) {
-    const asked = parsePosition(String(position), sqliteFile);
+    const asked = parsePosition(argumentText(position), sqliteFile);
     const expired = staleness({
-      epoch: String(epoch),
+      epoch: argumentText(epoch),
       minValid: Number(minValid),
       expiredBy: expiredBy === "retention" || expiredBy === "clear" ? expiredBy : null
     }, asked, sqliteFile);
     if (expired === void 0)
       return 1;
-    throw new Error(`${expired} (the file attached as ${String(schema3)})`);
+    throw new Error(`${expired} (the file attached as ${argumentText(schema3)})`);
   }
 };
 function reader(path) {
@@ -38716,7 +38745,7 @@ function shadow(database, number3, past) {
     database.exec(`CREATE TEMP VIEW ${quoteIdentifier3(version2.target)} AS ${selectAsOf(database, version2, number3, "main")}`);
   if (!past)
     return;
-  database.function("_elt_unversioned", asOfFunctions._elt_unversioned);
+  database.function("_elt_unversioned", (reason) => asOfFunctions._elt_unversioned(reason));
   for (const view of syncHistoryViews2(database, "main", (table) => table))
     database.exec(view);
   const views = storedViews(database, "main");
@@ -39425,7 +39454,7 @@ var SQLiteDestination = class extends Destination {
     if (!path)
       throw new TypeError("SQLite requires a database path");
     if (retention.sign < 0)
-      throw new RangeError(`Retention ${retention} must not be negative`);
+      throw new RangeError(`Retention ${retention.toString()} must not be negative`);
     this.path = path === ":memory:" ? path : resolve3(path);
     this.retention = retention;
     Object.freeze(this);
@@ -39504,7 +39533,7 @@ var SQLiteDestination = class extends Destination {
       case "overwrite":
         return new SQLiteOverwriteWriter(configuration, this, table);
       default:
-        throw new TypeError(`Destination does not support ${configuration.destinationSyncMode}`);
+        throw new TypeError(`Destination does not support ${String(configuration.destinationSyncMode)}`);
     }
   }
 };
@@ -39672,7 +39701,7 @@ import { open as open19 } from "@zukhruf/sqlite-open";
 
 // node_modules/@eltjs/elt-sqlite/dist/reserved.js
 function isReserved(name10) {
-  return /^(_elt_|zukhruf_checkpoints$|zukhruf_checkpoint_states$|zukhruf_schema_drift$)/i.test(name10);
+  return /^(?:_elt_|zukhruf_checkpoints$|zukhruf_checkpoint_states$|zukhruf_schema_drift$)/i.test(name10);
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
@@ -50803,7 +50832,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.69",
+  version: "0.24.70",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -50841,12 +50870,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.69"
+    "@eltjs/elt": "^0.24.70"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.69",
-    "@zukhruf/fs": "^0.8.746",
-    "@zukhruf/sqlite-open": "^0.8.746",
+    "@eltjs/elt-sqlite": "^0.24.70",
+    "@zukhruf/fs": "^0.8.748",
+    "@zukhruf/sqlite-open": "^0.8.748",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -51037,7 +51066,7 @@ var Offsets = class {
 // node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.69",
+  version: "0.24.70",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -51087,20 +51116,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.69",
-    "@eltjs/elt": "^0.24.69",
-    "@eltjs/embedding": "^0.24.69",
-    "@zukhruf/async": "^0.8.746",
-    "@zukhruf/schema-drift": "^0.8.746",
-    "@zukhruf/sql": "^0.8.746",
-    "@zukhruf/sqlite-open": "^0.8.746",
-    "@zukhruf/sqlite-transaction": "^0.8.746",
+    "@eltjs/chunking": "^0.24.70",
+    "@eltjs/elt": "^0.24.70",
+    "@eltjs/embedding": "^0.24.70",
+    "@zukhruf/async": "^0.8.748",
+    "@zukhruf/schema-drift": "^0.8.748",
+    "@zukhruf/sql": "^0.8.748",
+    "@zukhruf/sqlite-open": "^0.8.748",
+    "@zukhruf/sqlite-transaction": "^0.8.748",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.69",
-    "@eltjs/elt-sqlite": "^0.24.69",
-    "@eltjs/elt-sqlserver": "^0.24.69",
+    "@eltjs/elt-postgresql": "^0.24.70",
+    "@eltjs/elt-sqlite": "^0.24.70",
+    "@eltjs/elt-sqlserver": "^0.24.70",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -51119,15 +51148,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.69",
-    "@eltjs/elt-sqlite": "^0.24.69",
-    "@eltjs/elt-sqlserver": "^0.24.69",
+    "@eltjs/elt-postgresql": "^0.24.70",
+    "@eltjs/elt-sqlite": "^0.24.70",
+    "@eltjs/elt-sqlserver": "^0.24.70",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.746",
-    "@zukhruf/parameterized-test": "^0.8.746",
-    "@zukhruf/retrieval": "^0.8.746",
-    "@zukhruf/testing": "^0.8.746",
-    "@zukhruf/vectors": "^0.8.746",
+    "@zukhruf/fs": "^0.8.748",
+    "@zukhruf/parameterized-test": "^0.8.748",
+    "@zukhruf/retrieval": "^0.8.748",
+    "@zukhruf/testing": "^0.8.748",
+    "@zukhruf/vectors": "^0.8.748",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -52876,11 +52905,12 @@ var BetweenTries = class {
       clock: this.#clock,
       signal: AbortSignal.any([signal, stepped.signal])
     });
-    const left = watching.observer.left.then((reason) => {
+    const left = watching.observer.left.then(async (reason) => {
       this.#settled(watching);
       if (reason === "absent")
-        return step;
-      this.#retries = 0;
+        await step;
+      else
+        this.#retries = 0;
     });
     try {
       await Promise.race([step, left]);
@@ -64843,12 +64873,21 @@ function headsWithInnerHits(queries2, rows) {
     const head2 = {
       passage: row.passage,
       score: row.score,
-      collapse: row.collapse,
+      collapse: collapseCell(row.collapse),
       ...row.extra
     };
     lists[row.query]?.push(hits === void 0 ? { ...head2, innerHits: { total } } : { ...head2, innerHits: { total, hits: hits.map(member) } });
   }
   return lists;
+}
+function collapseCell(cell) {
+  const value3 = JSON.parse(String(cell));
+  if (isCollapse(value3))
+    return value3;
+  throw new TypeError(`A collapse cell is {"field", "values", "over"?}, not ${String(cell)}`);
+}
+function isCollapse(value3) {
+  return typeof value3 === "object" && value3 !== null && "field" in value3 && typeof value3.field === "string" && "values" in value3 && Array.isArray(value3.values) && (!("over" in value3) || isCollapse(value3.over));
 }
 function innerHitsCell(cell) {
   const value3 = JSON.parse(String(cell));
@@ -65216,7 +65255,10 @@ function value2(value3) {
   if (value3 === null || typeof value3 === "string" || typeof value3 === "number" || typeof value3 === "bigint" || value3 instanceof Uint8Array) {
     return value3;
   }
-  throw new TypeError(`A filter value is a string, a number, a bigint, a boolean, null or a Uint8Array, not ${String(value3)}`);
+  throw notInputValue(value3);
+}
+function notInputValue(value3) {
+  return new TypeError(`A filter value is a string, a number, a bigint, a boolean, null or a Uint8Array, not ${String(value3)}`);
 }
 
 // node_modules/@zukhruf/retrieval/dist/sqlite/grouping-sql.js
@@ -65530,7 +65572,7 @@ var MemoryExactSearch = class {
         query: Number(query),
         passage,
         score: Number(score),
-        collapse: JSON.parse(String(collapse)),
+        collapse,
         innerHits,
         extra: vectorOfCell(vector)
       })));
@@ -65554,7 +65596,7 @@ var MemoryExactSearch = class {
       lists[Number(query)]?.push({
         passage,
         score: Number(score),
-        collapse: JSON.parse(String(collapse)),
+        collapse: collapseCell(collapse),
         ...vectorOfCell(vector)
       });
     }
@@ -65622,7 +65664,7 @@ var suffixes = {
 };
 function loadScoring(database) {
   const platform = `${process.platform}-${process.arch}`;
-  const library = new URL(`${platform}/retrieval_bm25.${suffixes[process.platform]}`, lib);
+  const library = new URL(`${platform}/retrieval_bm25.${String(suffixes[process.platform])}`, lib);
   try {
     database.loadExtension(fileURLToPath(library), "sqlite3_retrievalbm_init");
   } catch (cause) {

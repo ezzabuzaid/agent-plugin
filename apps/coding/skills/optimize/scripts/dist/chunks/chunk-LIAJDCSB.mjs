@@ -268,8 +268,11 @@ var Generator = class {
 };
 
 // node_modules/@zukhruf/random/dist/generator/default-rng.js
-function defaultRng(seed) {
+function defaultRng(seed = osEntropy()) {
   return new Generator(new PCG64(new SeedSequence(seed)));
+}
+function osEntropy() {
+  return BigInt(`0x${crypto.getRandomValues(new Uint8Array(16)).toHex()}`);
 }
 
 // node_modules/@zukhruf/random/dist/generator/random-state.js
@@ -768,9 +771,9 @@ var PairedComparison = class {
       change: testUnit(test.change, name)
     }));
     const direction = higherIsBetter ? 1 : -1;
-    const differences = joined.map((test) => test.change.mean(name).value - test.baseline.mean(name).value);
-    const signs = differences.map((each) => Math.sign(each * direction));
-    const counts = {
+    const differences2 = joined.map((test) => test.change.mean(name).value - test.baseline.mean(name).value);
+    const signs = differences2.map((each) => Math.sign(each * direction));
+    const counts2 = {
       name,
       improvements: signs.filter((sign) => sign > 0).length,
       regressions: signs.filter((sign) => sign < 0).length,
@@ -778,7 +781,7 @@ var PairedComparison = class {
       tests: pairs.length
     };
     const untested = {
-      verdict: { ...counts, result: "untested" }
+      verdict: { ...counts2, result: "untested" }
     };
     if (pairs.length < 2)
       return untested;
@@ -805,7 +808,7 @@ var PairedComparison = class {
       return untested;
     return {
       verdict: {
-        ...counts,
+        ...counts2,
         result: decide(permutation.p, observed, higherIsBetter),
         difference: new DifferenceInterval(interval.low, interval.high, observed),
         p: permutation.p,
@@ -1209,18 +1212,20 @@ var Note = class {
 };
 
 // node_modules/@zukhruf/evals/dist/presentation/count.js
-var count = new Intl.NumberFormat("en").format;
+var counts = new Intl.NumberFormat("en");
+var count = (value) => counts.format(value);
 
 // node_modules/@zukhruf/evals/dist/presentation/number-formats.js
-var { format: percent } = new Intl.NumberFormat("en", {
+var percents = new Intl.NumberFormat("en", {
   style: "percent",
   maximumFractionDigits: 1
 });
-var { format: signed } = new Intl.NumberFormat("en", {
+var differences = new Intl.NumberFormat("en", {
   signDisplay: "exceptZero",
   minimumFractionDigits: 3,
   maximumFractionDigits: 3
 });
+var signed = (value) => differences.format(value);
 var confidenceLevel = (level) => {
   const at = (digits2) => new Intl.NumberFormat("en", {
     style: "percent",

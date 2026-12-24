@@ -1069,6 +1069,7 @@ var init_formats = __esm({
         matches: (head2, name) => pytorchNames.some((extension) => name.endsWith(extension)) && (holds(head2, 0, zipMagic) || pickleProtocols.some((protocol) => holds(head2, 0, [128, protocol])))
       },
       { format: "tflite", matches: (head2) => holds(head2, 4, "TFL3") },
+      { format: "litertlm", matches: (head2) => holds(head2, 0, "LITERTLM") },
       {
         // An HDF5 file (Keras 2 `.h5`), or the zip of a Keras 3 `.keras` file.
         format: "keras",
@@ -12128,7 +12129,9 @@ var init_model_inventory = __esm({
             };
             drafts.set(key, draft);
           } else {
-            draft.names.push(name);
+            if (!draft.names.some((each) => each.source === source4 && each.id === id)) {
+              draft.names.push(name);
+            }
             for (const { identity: identity3, file: file2 } of files) {
               if (draft.identities.has(identity3))
                 continue;
@@ -22191,6 +22194,7 @@ var init_folder_tree = __esm({
       ".pth",
       ".ckpt",
       ".tflite",
+      ".litertlm",
       ".h5",
       ".hdf5",
       ".keras",
@@ -43188,7 +43192,7 @@ function runs({ id, status }) {
   const argument = flag === -1 ? void 0 : args[flag + 1];
   if (argument !== void 0)
     return { kind: "file", path: argument };
-  const preset = /^\s*model\s*=\s*(?<path>\S.*)$/m.exec(status?.preset ?? "")?.groups?.["path"]?.trimEnd();
+  const preset = /^\s*model\s*=[ \t]*(?<path>\S.*)$/m.exec(status?.preset ?? "")?.groups?.["path"]?.trimEnd();
   if (preset !== void 0)
     return { kind: "file", path: preset };
   return id.startsWith("/") ? { kind: "file", path: id } : { kind: "unknown" };
@@ -63997,7 +64001,9 @@ function openPhase(channel, waiting) {
           callback(error62);
       });
     },
-    end: () => channel.end(),
+    end: () => {
+      channel.end();
+    },
     // ssh2 1.17.0 sends CHANNEL_WINDOW_ADJUST for data that comes after its
     // CHANNEL_CLOSE: windowAdjust (Channel.js:280) skips only the state
     // closed, not closing. A server on golang.org/x/crypto/ssh, such as
@@ -64155,7 +64161,7 @@ function splitOptions(text2) {
   let option = "";
   let quoted = false;
   for (let index = 0; index < text2.length; index++) {
-    const character = text2[index];
+    const character = text2.charAt(index);
     if (character === "\\" && quoted && text2[index + 1] === '"') {
       option += '\\"';
       index++;
@@ -64257,14 +64263,11 @@ async function readIfPresent(file2) {
 }
 function parseLine(text2, file2, line) {
   const fields = text2.trim().split(/[ \t]+/);
-  if (fields[0] === void 0 || fields[0] === "" || fields[0].startsWith("#"))
+  const [first] = fields;
+  if (first === void 0 || first === "" || first.startsWith("#"))
     return void 0;
-  let marker;
-  if (fields[0] === "@revoked" || fields[0] === "@cert-authority") {
-    marker = fields[0];
-    fields.shift();
-  }
-  const [hosts, type, blob] = fields;
+  const marker = first === "@revoked" || first === "@cert-authority" ? first : void 0;
+  const [hosts, type, blob] = marker === void 0 ? fields : fields.slice(1);
   if (hosts === void 0 || type === void 0 || blob === void 0) {
     return void 0;
   }
@@ -64707,7 +64710,9 @@ var init_session = __esm({
       async #collect(command2, streams) {
         const chunks = [];
         for (const stream of streams) {
-          stream.on("data", (chunk) => chunks.push(chunk));
+          stream.on("data", (chunk) => {
+            chunks.push(chunk);
+          });
         }
         await this.run(command2);
         await Promise.all(streams.map((stream) => finished7(stream)));
@@ -64738,8 +64743,12 @@ var init_session = __esm({
           if (!channel.stream.write(chunk, failed))
             this.#stdin.pause();
         });
-        channel.stream.on("drain", () => this.#stdin.resume());
-        this.#stdin.once("end", () => channel.stream.end());
+        channel.stream.on("drain", () => {
+          this.#stdin.resume();
+        });
+        this.#stdin.once("end", () => {
+          channel.stream.end();
+        });
         channel.stream.once("error", failed);
         channel.stream.pipe(this.#stdout);
         channel.stderr.pipe(this.#stderr);
@@ -64838,7 +64847,9 @@ var init_ssh2_agent_forwarding = __esm({
       // stream both ways; it listens for no error of the stream.
       getStream(callback) {
         this.#open().then((stream) => {
-          stream.on("error", () => stream.destroy());
+          stream.on("error", () => {
+            stream.destroy();
+          });
           callback(void 0, stream);
         }, (error62) => callback(Error.isError(error62) ? error62 : new Error(String(error62))));
       }
@@ -64847,8 +64858,14 @@ var init_ssh2_agent_forwarding = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/ssh2-algorithm-negotiation.js
+function isNegotiatingProtocol(value) {
+  return value instanceof Object && "_offer" in value && value._offer instanceof Object && "_packetRW" in value && value._packetRW instanceof Object && "read" in value._packetRW && "_onError" in value && typeof value._onError === "function";
+}
 function onAlgorithmMismatch(connection, mismatched) {
   const protocol = Reflect.get(connection, "_protocol");
+  if (!isNegotiatingProtocol(protocol)) {
+    throw new Error("ssh: the ssh2 connection has no protocol with a key exchange");
+  }
   let peer;
   const watch = (reader2) => {
     const ssh2Read = reader2.read.bind(reader2);
@@ -65027,9 +65044,11 @@ function openClientSession(client, start) {
   return bridge3.openSession(client, start);
 }
 function reply(signal, start, undo) {
-  if (signal?.aborted)
-    return Promise.reject(signal.reason);
   const answered = Promise.withResolvers();
+  if (signal?.aborted) {
+    answered.reject(signal.reason);
+    return answered.promise;
+  }
   let aborted3 = false;
   const onAbort = () => {
     aborted3 = true;
@@ -65041,7 +65060,10 @@ function reply(signal, start, undo) {
     return !aborted3;
   };
   try {
-    start((value) => settle2() ? answered.resolve(value) : undo(value), (error62) => settle2() && answered.reject(error62));
+    start((value) => settle2() ? answered.resolve(value) : undo(value), (error62) => {
+      if (settle2())
+        answered.reject(error62);
+    });
   } catch (error62) {
     settle2();
     answered.reject(error62);
@@ -65113,7 +65135,9 @@ function adaptChannel(channel, endedBy) {
       errorMessage: errorMessage ?? ""
     };
   });
-  const closed = new Promise((resolve3) => channel.once("close", () => resolve3([exit, endedBy()])));
+  const closed = new Promise((resolve3) => {
+    channel.once("close", () => resolve3([exit, endedBy()]));
+  });
   return {
     // A lost connection ends the stream as a close does: wait() reports it.
     stream: new ChannelStream(channel, () => void 0),
@@ -65447,7 +65471,12 @@ var init_client2 = __esm({
           if (this.#phase !== connected)
             return;
           const cancelled = Promise.withResolvers();
-          forward.cancel((error62) => error62 ? cancelled.reject(error62) : cancelled.resolve());
+          forward.cancel((error62) => {
+            if (error62)
+              cancelled.reject(error62);
+            else
+              cancelled.resolve();
+          });
           await cancelled.promise;
         });
       }
@@ -65462,7 +65491,9 @@ var init_client2 = __esm({
           resolve3({
             key: `${host}:${bound}`,
             address: joinHostPort(host, bound),
-            cancel: (callback) => connection.unforwardIn(host, bound, callback)
+            cancel: (callback) => {
+              connection.unforwardIn(host, bound, callback);
+            }
           });
         });
       }
@@ -65476,7 +65507,9 @@ var init_client2 = __esm({
           resolve3({
             key: path10,
             address: path10,
-            cancel: (callback) => connection.openssh_unforwardInStreamLocal(path10, callback)
+            cancel: (callback) => {
+              connection.openssh_unforwardInStreamLocal(path10, callback);
+            }
           });
         });
       }
@@ -66308,7 +66341,9 @@ var init_control_stream = __esm({
         else if (this.readableEnded)
           this.destroy();
         else
-          this.once("end", () => this.destroy());
+          this.once("end", () => {
+            this.destroy();
+          });
       }
       _read() {
         this.#socket.resume();
@@ -66427,7 +66462,9 @@ function protocolError() {
 async function greet(path10, signal) {
   const socket = connect2(signal === void 0 ? { path: path10 } : { path: path10, signal });
   await once10(socket, "connect");
-  socket.on("error", () => socket.destroy());
+  socket.on("error", () => {
+    socket.destroy();
+  });
   try {
     await readHello(socket, new NoHelloError("ssh: the peer at the control socket sent no hello: it closed first, or it speaks another protocol"));
     return socket;
@@ -66456,7 +66493,9 @@ async function sendRequest(socket, ask2) {
 }
 function dialStream(socket) {
   const stream = new ControlStream(socket, {
-    destroyed: () => socket.destroy()
+    destroyed: () => {
+      socket.destroy();
+    }
   });
   let eof = false;
   let failure2;
@@ -66483,7 +66522,11 @@ function sessionChannel(socket) {
   const stream = new ControlStream(socket, {
     destroyed: () => void 0
   });
-  const stderr = new Readable7({ read: () => socket.resume() });
+  const stderr = new Readable7({
+    read: () => {
+      socket.resume();
+    }
+  });
   let eof = false;
   let ending;
   const receiveEof = () => {
@@ -66564,7 +66607,9 @@ function serveDial(channel, socket) {
       case FrameType.data:
         if (!channel.write(frame.payload)) {
           socket.pause();
-          channel.once("drain", () => socket.resume());
+          channel.once("drain", () => {
+            socket.resume();
+          });
         }
         return;
       case FrameType.eof:
@@ -66575,7 +66620,9 @@ function serveDial(channel, socket) {
     }
   });
   relay(channel, socket, FrameType.data);
-  channel.once("end", () => socket.write(encode3(FrameType.eof)));
+  channel.once("end", () => {
+    socket.write(encode3(FrameType.eof));
+  });
   let failure2;
   channel.once("error", (error62) => {
     failure2 = error62;
@@ -66586,14 +66633,18 @@ function serveDial(channel, socket) {
     }
     socket.end();
   });
-  socket.once("close", () => channel.destroy());
+  socket.once("close", () => {
+    channel.destroy();
+  });
 }
 function relay(source4, socket, type) {
   source4.on("data", (chunk) => {
     if (socket.write(encode3(type, chunk)))
       return;
     source4.pause();
-    socket.once("drain", () => source4.resume());
+    socket.once("drain", () => {
+      source4.resume();
+    });
   });
 }
 var init_serve_dial = __esm({
@@ -66610,7 +66661,9 @@ function serveSession(session, socket) {
     if (!apply(session, socket, frame))
       socket.destroy();
   });
-  session.stdin.once("error", () => socket.resume());
+  session.stdin.once("error", () => {
+    socket.resume();
+  });
   relay(session.stdout, socket, FrameType.data);
   relay(session.stderr, socket, FrameType.extendedData);
   const outputEnded = Promise.allSettled([
@@ -66628,7 +66681,9 @@ function apply(session, socket, frame) {
     case FrameType.data:
       if (!session.stdin.write(frame.payload) && !session.stdin.destroyed) {
         socket.pause();
-        session.stdin.once("drain", () => socket.resume());
+        session.stdin.once("drain", () => {
+          socket.resume();
+        });
       }
       return true;
     case FrameType.eof:
@@ -66672,7 +66727,9 @@ var init_serve_session = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/control/control-master.js
 function serveConnection(client, socket) {
-  socket.on("error", () => socket.destroy());
+  socket.on("error", () => {
+    socket.destroy();
+  });
   socket.write(encode3(FrameType.hello));
   const closed = new Error("ssh: the control client closed the connection");
   void readFirstFrame(socket, closed).then((frame) => open6(client, socket, frame), (error62) => {
@@ -66696,7 +66753,9 @@ async function open6(client, socket, frame) {
   try {
     if (request.kind === "dial") {
       const channel = await client.dial(request.network, request.address);
-      if (closedBefore(socket, () => channel.destroy()))
+      if (closedBefore(socket, () => {
+        channel.destroy();
+      }))
         return;
       reply2(socket, { opened: true });
       serveDial(channel, socket);
@@ -67063,8 +67122,12 @@ var init_shared_connection = __esm({
             });
             return channel === "lost" ? this.#role.openSession(start) : sessionChannel(channel);
           },
-          ref: () => hold.ref(),
-          unref: () => hold.unref(),
+          ref: () => {
+            hold.ref();
+          },
+          unref: () => {
+            hold.unref();
+          },
           close: async () => {
             if (hold.destroyed)
               return;
@@ -67268,7 +67331,7 @@ function mpint(unsigned) {
   while (start < unsigned.length && unsigned[start] === 0)
     start++;
   const value = unsigned.subarray(start);
-  const high = value.length > 0 && (value[0] ?? 0) & 128;
+  const high = ((value[0] ?? 0) & 128) !== 0;
   return string4(high ? Buffer.concat([Buffer.of(0), value]) : value);
 }
 var SSH_AGENT_FAILURE, SSH_AGENT_SUCCESS, SSH_AGENTC_REQUEST_IDENTITIES, SSH_AGENT_IDENTITIES_ANSWER, SSH_AGENTC_SIGN_REQUEST, SSH_AGENT_SIGN_RESPONSE, SSH_AGENTC_ADD_IDENTITY, SSH_AGENTC_REMOVE_IDENTITY, SSH_AGENTC_REMOVE_ALL_IDENTITIES, SSH_AGENTC_LOCK, SSH_AGENTC_UNLOCK, SSH_AGENTC_ADD_ID_CONSTRAINED, SSH_AGENT_CONSTRAIN_LIFETIME, SSH_AGENT_CONSTRAIN_CONFIRM, signatureFlags, maxMessageLength, Open, Closed, AgentClient, Reader;
@@ -67419,7 +67482,7 @@ var init_agent = __esm({
         const answer = await this.#request(type, fields);
         if (answer[0] === SSH_AGENT_SUCCESS)
           return;
-        const reason = answer[0] === SSH_AGENT_FAILURE ? "" : ` (${answer[0]})`;
+        const reason = answer[0] === SSH_AGENT_FAILURE ? "" : ` (${String(answer[0])})`;
         throw new Error(`ssh: the agent refused to ${action}${reason}`);
       }
       #request(type, fields) {
@@ -67533,7 +67596,9 @@ var init_identities = __esm({
         const path10 = this.#host.identityAgent;
         if (path10 === void 0)
           return [];
-        const socket = this.#agent.adopt(connect3(path10), (each) => each.destroy());
+        const socket = this.#agent.adopt(connect3(path10), (each) => {
+          each.destroy();
+        });
         try {
           await once12(socket, "connect");
         } catch (error62) {
@@ -67614,7 +67679,8 @@ import { Socket as Socket2 } from "node:net";
 import { Duplex as Duplex7, finished as finished10 } from "node:stream";
 function startProxyCommand(command2, host, environment) {
   const expanded = expandProxyCommand(`exec ${command2}`, host);
-  const shell = environment["SHELL"] || "/bin/sh";
+  const named3 = environment["SHELL"];
+  const shell = named3 === void 0 || named3 === "" ? "/bin/sh" : named3;
   return new ProxyCommandTransport(spawn2(shell, ["-c", expanded], {
     env: environment,
     stdio: ["pipe", "pipe", "inherit"]
@@ -67663,15 +67729,23 @@ var init_proxy_command = __esm({
         super({ allowHalfOpen: false });
         this.#child = child;
         this.#pipes = [pipeOf(child.stdin), pipeOf(child.stdout)];
-        child.once("error", (error62) => this.destroy(error62));
+        child.once("error", (error62) => {
+          this.destroy(error62);
+        });
         child.stdout.on("data", (chunk) => {
           if (!this.push(chunk))
             child.stdout.pause();
         });
-        child.stdout.once("end", () => this.push(null));
-        child.stdout.once("error", (error62) => this.destroy(error62));
+        child.stdout.once("end", () => {
+          this.push(null);
+        });
+        child.stdout.once("error", (error62) => {
+          this.destroy(error62);
+        });
         child.stdin.on("error", () => void 0);
-        this.once("finish", () => this.destroy());
+        this.once("finish", () => {
+          this.destroy();
+        });
       }
       ref() {
         this.#child.ref();

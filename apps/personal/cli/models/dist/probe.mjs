@@ -639,6 +639,7 @@ var signatures = [
     matches: (head2, name) => pytorchNames.some((extension) => name.endsWith(extension)) && (holds(head2, 0, zipMagic) || pickleProtocols.some((protocol) => holds(head2, 0, [128, protocol])))
   },
   { format: "tflite", matches: (head2) => holds(head2, 4, "TFL3") },
+  { format: "litertlm", matches: (head2) => holds(head2, 0, "LITERTLM") },
   {
     // An HDF5 file (Keras 2 `.h5`), or the zip of a Keras 3 `.keras` file.
     format: "keras",
@@ -11058,7 +11059,9 @@ var ModelInventory = class {
         };
         drafts.set(key, draft);
       } else {
-        draft.names.push(name);
+        if (!draft.names.some((each) => each.source === source4 && each.id === id)) {
+          draft.names.push(name);
+        }
         for (const { identity: identity3, file: file2 } of files) {
           if (draft.identities.has(identity3))
             continue;
@@ -19641,6 +19644,7 @@ var modelExtensions = /* @__PURE__ */ new Set([
   ".pth",
   ".ckpt",
   ".tflite",
+  ".litertlm",
   ".h5",
   ".hdf5",
   ".keras",
@@ -40156,7 +40160,7 @@ function runs({ id, status }) {
   const argument = flag === -1 ? void 0 : args[flag + 1];
   if (argument !== void 0)
     return { kind: "file", path: argument };
-  const preset = /^\s*model\s*=\s*(?<path>\S.*)$/m.exec(status?.preset ?? "")?.groups?.["path"]?.trimEnd();
+  const preset = /^\s*model\s*=[ \t]*(?<path>\S.*)$/m.exec(status?.preset ?? "")?.groups?.["path"]?.trimEnd();
   if (preset !== void 0)
     return { kind: "file", path: preset };
   return id.startsWith("/") ? { kind: "file", path: id } : { kind: "unknown" };

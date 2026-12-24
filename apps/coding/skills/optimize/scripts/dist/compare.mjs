@@ -3,8 +3,9 @@ import {
   SearchSpace,
   SearchSpaceError,
   branches,
+  nth,
   quoted
-} from "./chunks/chunk-K5HYCABJ.mjs";
+} from "./chunks/chunk-3F5APJQF.mjs";
 import {
   RefusedError,
   compareQuality,
@@ -15,7 +16,7 @@ import {
   reportPage,
   restricted,
   verdictsMarkdown
-} from "./chunks/chunk-27GCG2GF.mjs";
+} from "./chunks/chunk-L634HYV6.mjs";
 import {
   atomicWrite
 } from "./chunks/chunk-NHRP4RNF.mjs";
@@ -30,7 +31,7 @@ import {
   readQualityResponses,
   readResponses,
   readTestRead
-} from "./chunks/chunk-R5HI4J3Y.mjs";
+} from "./chunks/chunk-LIAJDCSB.mjs";
 import {
   Holm,
   IidBootstrap,
@@ -87,7 +88,8 @@ function fitBranch(slots, runs, level) {
   const x = runs.map(({ values: row }) => [
     1,
     ...coded.flatMap(({ name, values }) => {
-      const at = values.indexOf(row.get(name));
+      const held2 = row.get(name);
+      const at = values.findIndex((value) => value === held2);
       const reference = values.length - 1;
       return values.slice(0, reference).map((_, column2) => at === reference ? -1 : at === column2 ? 1 : 0);
     })
@@ -105,16 +107,16 @@ function fitBranch(slots, runs, level) {
     const columns = Array.from({ length: reference }, (_, at) => first + at);
     const levels = values.slice(0, reference).map((value, at) => ({
       value,
-      effect: estimate(fit.coefficients[first + at], fit.standardErrors[first + at])
+      effect: estimate(nth(fit.coefficients, first + at), nth(fit.standardErrors, first + at))
     }));
-    const sum = columns.reduce((total, at) => total + fit.coefficients[at], 0);
-    const variance = columns.reduce((total, row) => total + columns.reduce((inner, at) => inner + fit.covariance[row][at], 0), 0);
+    const sum = columns.reduce((total, at) => total + nth(fit.coefficients, at), 0);
+    const variance = columns.reduce((total, row) => total + columns.reduce((inner, at) => inner + nth(nth(fit.covariance, row), at), 0), 0);
     return {
       name,
       levels: [
         ...levels,
         {
-          value: values[reference],
+          value: nth(values, reference),
           effect: estimate(-sum, Math.sqrt(variance))
         }
       ]
@@ -122,7 +124,7 @@ function fitBranch(slots, runs, level) {
   });
   return {
     branch,
-    mean: estimate(fit.coefficients[0], fit.standardErrors[0]),
+    mean: estimate(nth(fit.coefficients, 0), nth(fit.standardErrors, 0)),
     factors,
     residualDf: fit.residualDf
   };
@@ -133,11 +135,11 @@ function fitModel(x, y, branch, factorOf) {
   } catch (error) {
     if (error instanceof RankDeficientError) {
       const aliased = [
-        ...new Set(error.dependentColumns.map((column) => factorOf[column - 1]))
+        ...new Set(error.dependentColumns.map((column) => nth(factorOf, column - 1)))
       ];
       throw new SearchSpaceError(`The runs of the branch ${JSON.stringify(branch)} cannot separate the effects of ${quoted(aliased)} from the effects of the factors declared before them; run a design that varies them independently, such as screening.`, { cause: error });
     }
-    const parameters = x[0].length;
+    const parameters = nth(x, 0).length;
     if (error instanceof RangeError && x.length <= parameters)
       throw new RangeError(x.length === parameters ? `The ${x.length} runs of the branch ${JSON.stringify(branch)} estimate its ${parameters} parameters exactly and leave no residual degrees of freedom; replicate the design to estimate the standard errors.` : `The ${x.length} runs of the branch ${JSON.stringify(branch)} are fewer than its ${parameters} parameters; run at least ${parameters} configurations, such as a screening design, and replicate the design to estimate the standard errors.`, { cause: error });
     throw error;

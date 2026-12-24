@@ -6,6 +6,16 @@ import {
 
 // node_modules/@zukhruf/search-space/dist/space.js
 import { hash } from "node:crypto";
+
+// node_modules/@zukhruf/search-space/dist/nth.js
+function nth(list, index) {
+  const entry = list[index];
+  if (entry === void 0)
+    throw new RangeError(`The index ${index} is outside a list of ${list.length} entries.`);
+  return entry;
+}
+
+// node_modules/@zukhruf/search-space/dist/space.js
 var SearchSpaceError = class extends Error {
   name = "SearchSpaceError";
 };
@@ -28,6 +38,7 @@ var Configuration = class {
   }
 };
 var label = (value) => typeof value === "string" ? `"${value}"` : String(value);
+var isObject = (value) => value !== null && typeof value === "object";
 var isScalar = (value) => typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
 var quoted = (names) => names.map((name) => `"${name}"`).join(" and ");
 var isRange = (factor) => !Array.isArray(factor);
@@ -36,7 +47,10 @@ var isContinuous = (range) => range.type === "float" && !isStepped(range);
 var isList = (clause) => Array.isArray(clause);
 var ON_STEP = 1e-8;
 function countDecimals(value) {
-  const [, fraction, exponent] = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
+  const digits = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
+  if (digits === null)
+    throw new RangeError(`${value} is not a finite number.`);
+  const [, fraction, exponent] = digits;
   return Math.max(0, (fraction?.length ?? 0) - Number(exponent ?? 0));
 }
 var MAX_DECIMALS = 100;
@@ -89,7 +103,7 @@ function inRange(range, value) {
 }
 var RANGE_KEYS = /* @__PURE__ */ new Set(["type", "low", "high", "step", "log", "source"]);
 function checkRange(name, range) {
-  if (range === null || typeof range !== "object")
+  if (!isObject(range))
     throw new SearchSpaceError(`The factor "${name}" is neither a list of levels nor a range.`);
   const refuse = (why) => new SearchSpaceError(`The range of the factor "${name}" ${why}.`);
   for (const key of Object.keys(range))
@@ -183,7 +197,7 @@ function compileFactor(name, factor, within) {
   const levels = [];
   const continuous = [];
   for (const level of factor) {
-    if (level === null || typeof level !== "object")
+    if (!isObject(level))
       throw new SearchSpaceError(`A level of the factor "${name}" is ${label(level)}; a level is an object with a value and a source.`);
     if (!isScalar(level.value))
       throw new SearchSpaceError(`A level of the factor "${name}" has the value ${label(level.value)}; a value is a string, a boolean or a finite number.`);
@@ -242,7 +256,7 @@ function* declarationsIn(factors, path) {
 }
 function together(a, b) {
   for (let depth = 0; depth < Math.min(a.path.length, b.path.length); depth++) {
-    const [x, y] = [a.path[depth], b.path[depth]];
+    const [x, y] = [nth(a.path, depth), nth(b.path, depth)];
     if (x.levels !== y.levels)
       return true;
     if (x.index !== y.index)
@@ -258,7 +272,7 @@ function someTogether(chosen2, rest) {
 }
 var BOUND_KEYS = /* @__PURE__ */ new Set(["gt", "gte", "lt", "lte"]);
 function clauseRefusal(factor, clause) {
-  if (clause === null || typeof clause !== "object")
+  if (!isObject(clause))
     return `gives ${label(clause)}; a clause is a list of values or a bound`;
   if (isList(clause)) {
     if (clause.length === 0)
@@ -310,9 +324,9 @@ function satisfiable(range, bound) {
   return first < steps.size && belowUpperBounds(bound, steps.valueAt(Number(first)));
 }
 function checkBan(ban, position, declarations) {
-  if (ban === null || typeof ban !== "object")
+  if (!isObject(ban))
     throw new SearchSpaceError(`A ban is ${label(ban)}; a ban is an object with when and source.`);
-  if (ban.when === null || typeof ban.when !== "object")
+  if (!isObject(ban.when))
     throw new SearchSpaceError(`The ban at position ${position} has the when ${label(ban.when)}; when is an object of clauses.`);
   const clauses = Object.entries(ban.when);
   if (typeof ban.source !== "string" || ban.source.trim() === "")
@@ -324,15 +338,16 @@ function checkBan(ban, position, declarations) {
     const declared = declarations.get(name);
     if (declared === void 0)
       throw refuse(`names the factor "${name}", which the space does not have`);
-    const fitting = declared.filter((declaration) => clauseRefusal(declaration.factor, clause) === void 0);
+    const refusals = declared.map(({ factor }) => clauseRefusal(factor, clause));
+    const fitting = declared.filter((_, index) => refusals[index] === void 0);
     if (fitting.length === 0)
-      throw refuse(`on the factor "${name}" ${clauseRefusal(declared[0].factor, clause)}`);
+      throw refuse(`on the factor "${name}" ${nth(refusals, 0)}`);
     return fitting.map((declaration) => ({ declaration, clause }));
   });
   const clauseOn = new Map(choices.flat().map(({ declaration, clause }) => [declaration.factor, clause]));
   const reachable = ({ path }) => path.every(({ levels, index }) => {
     const clause = clauseOn.get(levels);
-    return clause === void 0 || !isList(clause) || clause.includes(levels[index].value);
+    return clause === void 0 || !isList(clause) || clause.includes(nth(levels, index).value);
   });
   if (!someTogether([], choices.map((fitting) => fitting.map(({ declaration }) => declaration).filter((declaration) => reachable(declaration)))))
     throw refuse(`names ${quoted(clauses.map(([name]) => name))}, which never appear together in one configuration`);
@@ -408,11 +423,11 @@ var SearchSpace = class {
   /** How many configurations the space holds, computed from the declaration without listing them. */
   size;
   constructor(factors, options) {
-    if (factors === null || typeof factors !== "object" || Object.keys(factors).length === 0)
+    if (!isObject(factors) || Object.keys(factors).length === 0)
       throw new SearchSpaceError("A search space is declared as an object of at least one factor.");
     const compiled = compile(factors, /* @__PURE__ */ new Set());
     if (options !== void 0) {
-      if (options === null || typeof options !== "object")
+      if (!isObject(options))
         throw new SearchSpaceError(`The options are ${label(options)}; options are an object with bans.`);
       if (!Array.isArray(options.bans))
         throw new SearchSpaceError(`The bans are ${label(options.bans)}; bans are a list.`);
@@ -474,7 +489,7 @@ var h = (t, n = {}) => {
 
 // node_modules/@zukhruf/search-space/dist/designs/covering-array-core.js
 var absent = Object.freeze({});
-var present = (cell) => cell !== absent;
+var present = (cell) => ["string", "number", "boolean"].includes(typeof cell);
 var isLevels = (clause) => Array.isArray(clause);
 function cover(columns, bans, strength, salt) {
   if (!Number.isInteger(strength) || strength < 1 || strength > columns.length)
@@ -565,10 +580,13 @@ function cover(columns, bans, strength, salt) {
     ...salt === void 0 ? {} : { salt }
   });
   return rows2.map((row) => {
+    if (!(row instanceof Object))
+      throw new TypeError(`covertable gave the row ${String(row)}, not an object.`);
+    const cells = new Map(Object.entries(row));
     const named2 = {};
     for (const column of columns) {
-      const value = row[key(column.name)];
-      if (value !== void 0 && present(value))
+      const value = cells.get(key(column.name));
+      if (present(value))
         named2[column.name] = value;
     }
     return named2;
@@ -589,7 +607,7 @@ function mergeable(occurrences) {
   const owning = /* @__PURE__ */ new Set();
   for (const { node } of occurrences)
     for (const [index, value] of domain(node).entries()) {
-      const owns = node.kind === "levels" && node.levels[index].factors.length > 0;
+      const owns = node.kind === "levels" && nth(node.levels, index).factors.length > 0;
       if (seen.has(value) && (owns || owning.has(value)))
         return false;
       seen.add(value);
@@ -644,10 +662,10 @@ function coveringArray(space, options) {
   return cover(columns, bans, options.strength).map((row) => {
     const values = {};
     for (const [column, value] of Object.entries(row))
-      values[names[Number(column)]] = value;
+      values[nth(names, Number(column))] = value;
     if (space.contains(values))
       return space.configuration(values);
-    throw new Error(`covertable gave a row this space does not contain: ${whyRefused(space, values)}.`);
+    throw new Error(`covertable gave a row this space does not contain: ${String(whyRefused(space, values))}.`);
   });
 }
 
@@ -751,7 +769,7 @@ function subsetRows(counts, reduction) {
   if (counts.length < 2 || gridSize < reduction)
     return fullFactorial(counts);
   try {
-    return gsd(counts, reduction)[0];
+    return nth(gsd(counts, reduction), 0);
   } catch (error) {
     if (error instanceof ReductionTooLargeError)
       return fullFactorial(counts);
@@ -777,7 +795,7 @@ function fractional(space, options) {
       const values = {};
       let column = 0;
       for (const slot of branch)
-        values[slot.name] = slot.kind === "fixed" ? slot.value : free[column][row[column++]];
+        values[slot.name] = slot.kind === "fixed" ? slot.value : nth(nth(free, column), nth(row, column++));
       return space.contains(values) ? [space.configuration(values)] : [];
     });
   });
@@ -788,12 +806,12 @@ function decode(factors, index, into) {
   const digits = new Array(factors.length);
   let rest = index;
   for (let position = factors.length - 1; position >= 0; position--) {
-    const radix = Number(factors[position].size);
+    const radix = Number(nth(factors, position).size);
     digits[position] = rest % radix;
     rest = Math.floor(rest / radix);
   }
   factors.forEach((factor, position) => {
-    let digit = digits[position];
+    let digit = nth(digits, position);
     if (factor.kind === "steps") {
       into[factor.name] = factor.valueAt(digit);
       return;
@@ -827,7 +845,7 @@ function grid(space) {
         throw new RangeError(`The index ${index} is outside the grid of ${length} configurations (0 to ${length - 1}).`);
       const values = valuesAt(index);
       if (!space.contains(values))
-        throw new RangeError(`The index ${index} is a hole in the grid: ${whyRefused(space, values)}.`);
+        throw new RangeError(`The index ${index} is a hole in the grid: ${String(whyRefused(space, values))}.`);
       return new Configuration(values);
     },
     *[Symbol.iterator]() {
@@ -888,8 +906,8 @@ function boxBehnken(k) {
   const points = [];
   for (let first = 0; first < k - 1; first++)
     for (let second = first + 1; second < k; second++)
-      for (const [a, b] of corners(2))
-        points.push(centre(k).with(first, a).with(second, b));
+      for (const corner of corners(2))
+        points.push(centre(k).with(first, nth(corner, 0)).with(second, nth(corner, 1)));
   return [...points, centre(k)];
 }
 function natural(range, code) {
@@ -919,11 +937,11 @@ function responseSurface(space, options) {
       throw new SearchSpaceError(`The combination ${named2()} has no range factor; a response surface varies ranges.`);
     if (options.design === "box-behnken" && ranges.length < 3)
       throw new SearchSpaceError(`The combination ${named2()} has ${ranges.length} range factors (${ranges.map((slot) => `"${slot.name}"`).join(" and ")}); a Box-Behnken design needs at least 3.`);
-    const position = new Map(ranges.map((slot, index) => [slot.name, index]));
     for (const point of DESIGNS[options.design](ranges.length)) {
       const values = {};
+      let range = 0;
       for (const slot of combination)
-        values[slot.name] = slot.kind === "fixed" ? slot.value : natural(slot.range, point[position.get(slot.name)]);
+        values[slot.name] = slot.kind === "fixed" ? slot.value : natural(slot.range, nth(point, range++));
       if (!space.contains(values))
         continue;
       const configuration = space.configuration(values);
@@ -940,7 +958,7 @@ var LISTABLE = 2e5;
 var count = (value) => value.toLocaleString("en-US");
 function drawLog(range, random) {
   const [low, high] = range.type === "int" ? [range.low - 0.5, range.high + 0.5] : [range.low, range.high];
-  const [unit] = random.random(1);
+  const unit = nth(random.random(1), 0);
   const drawn = Math.exp(Math.log(low) + unit * (Math.log(high) - Math.log(low)));
   const value = range.type === "int" ? Math.round(drawn) : drawn;
   return Math.min(range.high, Math.max(range.low, value));
@@ -950,10 +968,9 @@ function drawRange(range, random) {
     return drawLog(range, random);
   if (!isContinuous(range)) {
     const steps = new Steps(range);
-    const [step] = random.integers(0, Number(steps.size), 1);
-    return steps.valueAt(step);
+    return steps.valueAt(nth(random.integers(0, Number(steps.size), 1), 0));
   }
-  const [unit] = random.random(1);
+  const unit = nth(random.random(1), 0);
   return range.low + unit * (range.high - range.low);
 }
 var everyLevel = (levels) => levels;
@@ -977,8 +994,7 @@ function draw(factors, random, choices, into) {
       continue;
     }
     const levels = choices(factor);
-    const [index] = random.integers(0, levels.length, 1);
-    const level = levels[index];
+    const level = nth(levels, nth(random.integers(0, levels.length, 1), 0));
     into[name] = level.value;
     if (level.factors)
       draw(level.factors, random, choices, into);
@@ -1015,7 +1031,7 @@ function sample(space, n, random) {
     throw new SearchSpaceError(`${chosen2.size} of ${n} configurations after ${count(PATIENCE)} draws in a row added none; the grid of ${count(space.size.count)} is too large to list.${bans}`);
   const rest = [...grid(space)].filter((configuration) => !chosen2.has(configuration.id));
   const order = random.permutation(rest.length).slice(0, n - chosen2.size);
-  return [...chosen2.values(), ...order.map((index) => rest[index])];
+  return [...chosen2.values(), ...order.map((index) => nth(rest, index))];
 }
 
 // node_modules/@zukhruf/search-space/dist/designs/runs.js
@@ -1033,11 +1049,11 @@ function runs(configurations, options) {
   const list = [];
   for (const block of blocks)
     for (let replicate = 0; replicate < replicates; replicate++) {
-      const standardOrders = randomize ? randomize.permutation(configurations.length) : configurations.map((_, index) => index);
+      const standardOrders = randomize === false ? configurations.map((_, index) => index) : randomize.permutation(configurations.length);
       for (const standardOrder of standardOrders)
         for (let repeat = 0; repeat < repeats; repeat++)
           list.push({
-            configuration: configurations[standardOrder],
+            configuration: nth(configurations, standardOrder),
             order: list.length,
             standardOrder,
             replicate,
@@ -1057,10 +1073,29 @@ var EXCHANGES = 100;
 var GAIN = 1e-6;
 var CANDIDATES = 4096;
 var WALK = 2 ** 16;
+var outside = (length, index) => new RangeError(`The index ${index} is outside ${length} entries.`);
+function int32(entries, index) {
+  const entry = entries[index];
+  if (entry === void 0)
+    throw outside(entries.length, index);
+  return entry;
+}
+function bigint(entries, index) {
+  const entry = entries[index];
+  if (entry === void 0)
+    throw outside(entries.length, index);
+  return entry;
+}
+function float64(entries, index) {
+  const entry = entries[index];
+  if (entry === void 0)
+    throw outside(entries.length, index);
+  return entry;
+}
 var gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 var lcm = (a, b) => a / gcd(a, b) * b;
 var roundUp = (value, step) => Math.ceil(value / step) * step;
-var matched = (bans, levels) => bans.some((clauses) => clauses.every(({ place, holds }) => holds[levels[place]]));
+var matched = (bans, levels) => bans.some((clauses) => clauses.every(({ place, holds }) => holds[nth(levels, place)]));
 var Echelon = class {
   #rows = [];
   #pivots = [];
@@ -1071,12 +1106,12 @@ var Echelon = class {
   add(row) {
     let reduced = row.map(BigInt);
     for (const [index, kept] of this.#rows.entries()) {
-      const pivot2 = this.#pivots[index];
-      const factor = reduced[pivot2];
+      const pivot2 = nth(this.#pivots, index);
+      const factor = nth(reduced, pivot2);
       if (factor === 0n)
         continue;
-      const head = kept[pivot2];
-      reduced = reduced.map((entry, at) => entry * head - factor * kept[at]);
+      const head = nth(kept, pivot2);
+      reduced = reduced.map((entry, at) => entry * head - factor * nth(kept, at));
     }
     const pivot = reduced.findIndex((entry) => entry !== 0n);
     if (pivot === -1)
@@ -1095,13 +1130,15 @@ function* walk(counts, ends, budget, step = 1, fixed) {
   const last = counts.length - 1;
   let place = 0;
   while (place >= 0) {
-    if ((levels[place] += step) === after[place]) {
-      levels[place] = before[place];
+    const level = nth(levels, place) + step;
+    levels[place] = level;
+    if (level === after[place]) {
+      levels[place] = nth(before, place);
       place--;
     } else if (++budget.placed > WALK) {
       budget.cut = true;
       return;
-    } else if (!matched(ends[place], levels)) {
+    } else if (!matched(nth(ends, place), levels)) {
       if (place < last)
         place++;
       else
@@ -1123,12 +1160,12 @@ var Component = class {
   #budget = { placed: 0, cut: false };
   constructor(columns, counts, bans) {
     this.columns = columns;
-    this.counts = columns.map((column) => counts[column]);
+    this.counts = columns.map((column) => nth(counts, column));
     this.bans = bans;
     this.parameters = minimumRuns(this.counts);
     const ends = columns.map(() => []);
     for (const { clauses } of bans)
-      ends[columns.indexOf(clauses.at(-1).column)].push(clauses.map(({ column, holds }) => ({
+      nth(ends, columns.indexOf(nth(clauses, clauses.length - 1).column)).push(clauses.map(({ column, holds }) => ({
         place: columns.indexOf(column),
         holds
       })));
@@ -1182,10 +1219,10 @@ var Component = class {
     for (let rejected = 0; rows2.length < count2 && rejected < count2; ) {
       const levels = [];
       for (const [place, size] of this.counts.entries()) {
-        const open = Array.from({ length: size }, (_, level) => level).filter((level) => !matched(this.#ends[place], [...levels, level]));
+        const open = Array.from({ length: size }, (_, level) => level).filter((level) => !matched(nth(this.#ends, place), [...levels, level]));
         if (open.length === 0)
           break;
-        levels.push(open[random.integers(0, open.length, 1)[0]]);
+        levels.push(nth(open, nth(random.integers(0, open.length, 1), 0)));
       }
       if (levels.length === this.counts.length)
         rows2.push(levels);
@@ -1200,7 +1237,7 @@ var Component = class {
     const rows2 = this.basis.map((levels) => coded(levels, this.counts));
     let first = 1;
     return this.columns.filter((_, place) => {
-      const width = this.counts[place] - 1;
+      const width = nth(this.counts, place) - 1;
       const without = new Echelon();
       for (const row of rows2)
         without.add(row.toSpliced(first, width));
@@ -1242,18 +1279,18 @@ function rank(matrix) {
   let previous = 1n;
   for (let column = 0; column < width && found < matrix.length; column++) {
     let row = found;
-    while (row < matrix.length && matrix[row][column] === 0n)
+    while (row < matrix.length && nth(matrix, row)[column] === 0n)
       row++;
     if (row === matrix.length)
       continue;
-    [matrix[found], matrix[row]] = [matrix[row], matrix[found]];
-    const top = matrix[found];
-    const head = top[column];
+    [matrix[found], matrix[row]] = [nth(matrix, row), nth(matrix, found)];
+    const top = nth(matrix, found);
+    const head = bigint(top, column);
     for (let below = found + 1; below < matrix.length; below++) {
-      const current = matrix[below];
-      const factor = current[column];
+      const current = nth(matrix, below);
+      const factor = bigint(current, column);
       for (let other = column + 1; other < width; other++)
-        current[other] = (head * current[other] - factor * top[other]) / previous;
+        current[other] = (head * bigint(current, other) - factor * bigint(top, other)) / previous;
       current[column] = 0n;
     }
     previous = head;
@@ -1262,11 +1299,16 @@ function rank(matrix) {
   return found;
 }
 function fullRank(columns, counts) {
-  const n = columns[0].length;
+  const n = nth(columns, 0).length;
   const width = minimumRuns(counts);
   if (width > n)
     return false;
-  const matrix = Array.from({ length: n }, (_, row) => coded(columns.map((column) => column[row]), counts).map(BigInt));
+  const matrix = Array.from({ length: n }, (_, row) => {
+    const levels = [];
+    for (const column of columns)
+      levels.push(int32(column, row));
+    return coded(levels, counts).map(BigInt);
+  });
   return rank(matrix) === width;
 }
 function search(n, counts, bans, random, work) {
@@ -1275,13 +1317,13 @@ function search(n, counts, bans, random, work) {
   for (const [placed, levels] of counts.entries()) {
     const placing = counts.slice(0, placed + 1);
     const bound = lowerBound(n, placing);
-    const banned = new Uint8Array(n * levels);
+    const banned = new Int32Array(n * levels);
     for (const { clauses } of bans) {
-      const last = clauses.at(-1);
+      const last = nth(clauses, clauses.length - 1);
       if (last.column !== placed)
         continue;
       for (let row = 0; row < n; row++)
-        if (clauses.every(({ column: column2, holds }) => column2 === placed || holds[columns[column2][row]])) {
+        if (clauses.every(({ column: column2, holds }) => column2 === placed || holds[int32(nth(columns, column2), row)])) {
           for (const [level, holds] of last.holds.entries())
             if (holds)
               banned[row * levels + level] = 1;
@@ -1296,13 +1338,15 @@ function search(n, counts, bans, random, work) {
     columns.push(column);
     for (let row = 0; row < n; row++)
       for (let other = 0; other < n; other++)
-        if (column[row] === column[other])
-          matches[row * n + other]++;
+        if (column[row] === column[other]) {
+          const pair = row * n + other;
+          matches[pair] = int32(matches, pair) + 1;
+        }
   }
   let j2 = 0;
   for (let row = 0; row < n; row++)
     for (let other = row + 1; other < n; other++)
-      j2 += matches[row * n + other] ** 2;
+      j2 += int32(matches, row * n + other) ** 2;
   return { columns, j2 };
 }
 var holdsOrthogonal = (n, counts) => counts.every((first, index) => counts.slice(index + 1).every((second) => n % (first * second) === 0));
@@ -1338,11 +1382,15 @@ function interchange(n, levels, placed, matches, banned, bound, column, work) {
   let badness = 0;
   work.pairs += n * (n - 1) / 2;
   for (let row = 0; row < n; row++) {
-    badness += banned[row * levels + column[row]];
+    const own = int32(column, row);
+    badness += int32(banned, row * levels + own);
     for (let other = 0; other < n; other++) {
-      sums[row * levels + column[other]] += matches[row * n + other];
+      const level = int32(column, other);
+      const matched2 = int32(matches, row * n + other);
+      const held = row * levels + level;
+      sums[held] = int32(sums, held) + matched2;
       if (other > row) {
-        const delta = matches[row * n + other] + (column[row] === column[other] ? 1 : 0);
+        const delta = matched2 + (own === level ? 1 : 0);
         j2 += delta * delta;
       }
     }
@@ -1350,23 +1398,30 @@ function interchange(n, levels, placed, matches, banned, bound, column, work) {
   while (badness > 0 || j2 > bound) {
     work.pairs += n * (n - 1) / 2;
     let [first, second, fewer, lower] = [-1, -1, 0, 0];
-    for (let a = 0; a < n; a++)
+    for (let a = 0; a < n; a++) {
+      const x2 = int32(column, a);
+      const [bannedNow, sumNow] = [
+        int32(banned, a * levels + x2),
+        int32(sums, a * levels + x2)
+      ];
       for (let b = a + 1; b < n; b++) {
-        const [x2, y2] = [column[a], column[b]];
+        const y2 = int32(column, b);
         if (x2 === y2)
           continue;
-        const banRelief = banned[a * levels + x2] + banned[b * levels + y2] - banned[a * levels + y2] - banned[b * levels + x2];
-        const relief = 2 * (sums[a * levels + x2] - sums[b * levels + x2] - sums[a * levels + y2] + sums[b * levels + y2] + 2 * matches[a * n + b] - 2 * placed);
+        const banRelief = bannedNow + int32(banned, b * levels + y2) - int32(banned, a * levels + y2) - int32(banned, b * levels + x2);
+        const relief = 2 * (sumNow - int32(sums, b * levels + x2) - int32(sums, a * levels + y2) + int32(sums, b * levels + y2) + 2 * int32(matches, a * n + b) - 2 * placed);
         if (banRelief > fewer || banRelief === fewer && relief > lower)
           [first, second, fewer, lower] = [a, b, banRelief, relief];
       }
+    }
     if (first === -1)
       break;
-    const [x, y] = [column[first], column[second]];
+    const [x, y] = [int32(column, first), int32(column, second)];
     for (let row = 0; row < n; row++) {
-      const shift = matches[row * n + second] - matches[row * n + first];
-      sums[row * levels + x] += shift;
-      sums[row * levels + y] -= shift;
+      const shift = int32(matches, row * n + second) - int32(matches, row * n + first);
+      const [held, freed] = [row * levels + x, row * levels + y];
+      sums[held] = int32(sums, held) + shift;
+      sums[freed] = int32(sums, freed) - shift;
     }
     [column[first], column[second]] = [y, x];
     badness -= fewer;
@@ -1379,16 +1434,16 @@ function components(counts, bans) {
   const root = (column) => {
     let top = column;
     while (parent[top] !== top)
-      top = parent[top];
+      top = nth(parent, top);
     return top;
   };
   for (const { clauses } of bans)
     for (const { column } of clauses)
-      parent[root(column)] = root(clauses[0].column);
+      parent[root(column)] = root(nth(clauses, 0).column);
   const groups = Map.groupBy(counts.keys(), root);
-  return [...groups.values()].map((columns) => new Component(columns, counts, bans.filter((ban) => columns.includes(ban.clauses[0].column))));
+  return [...groups.values()].map((columns) => new Component(columns, counts, bans.filter((ban) => columns.includes(nth(ban.clauses, 0).column))));
 }
-var named = (indices, names) => indices.toSorted((a, b) => a - b).map((index) => `"${names[index]}"`).join(", ");
+var named = (indices, names) => indices.toSorted((a, b) => a - b).map((index) => `"${nth(names, index)}"`).join(", ");
 var banList = (bans) => bans.map(({ source }) => `"${source}"`).join(", ");
 function checkEstimable(parts, counts, order, names) {
   const short = parts.filter((part) => part.rank < part.parameters);
@@ -1397,7 +1452,7 @@ function checkEstimable(parts, counts, order, names) {
   const columns = new Set(short.flatMap((part) => part.inestimable()));
   const touching = short.flatMap((part) => part.bans.filter((ban) => ban.clauses.some(({ column }) => columns.has(column))));
   const bans = `${touching.length === 1 ? "The ban" : "The bans"} ${banList(touching)} ${touching.length === 1 ? "leaves" : "leave"}`;
-  const factors = named([...columns].map((column) => order[column]), names);
+  const factors = named([...columns].map((column) => nth(order, column)), names);
   const found = parts.reduce((sum, part) => sum + part.rank - 1, 1);
   throw new SearchSpaceError(`${bans} the main effects of ${factors} inestimable: only ${found} of the ${minimumRuns(counts)} parameters can be estimated on the rows they allow, at any run size.`);
 }
@@ -1406,20 +1461,20 @@ function candidates(counts, parts, random) {
     const levels = new Array(counts.length);
     for (const [index, part] of parts.entries())
       for (const [place, column] of part.columns.entries())
-        levels[column] = choice[index][place];
+        levels[column] = nth(nth(choice, index), place);
     return levels;
   };
   const lists = parts.map((part) => part.listed(CANDIDATES));
   const sizes = lists.map((list) => list?.length ?? Infinity);
   if (sizes.reduce((product2, size) => product2 * size, 1) <= CANDIDATES)
-    return fullFactorial(sizes).map((choice) => row(choice.map((index, part) => lists[part][index])));
-  const base = parts.map((part) => part.basis[0]);
+    return fullFactorial(sizes).map((choice) => row(choice.map((index, part) => nth(nth(lists, part), index))));
+  const base = parts.map((part) => nth(part.basis, 0));
   const changed = parts.flatMap((part, index) => part.basis.slice(1).map((other) => row(base.with(index, other))));
   const draws = parts.map((part, index) => {
     const list = lists[index];
-    return list === void 0 ? part.drawn(random, CANDIDATES) : random.integers(0, list.length, CANDIDATES).map((at) => list[at]);
+    return list === void 0 ? part.drawn(random, CANDIDATES) : random.integers(0, list.length, CANDIDATES).map((at) => nth(list, at));
   });
-  const drawn = Array.from({ length: Math.min(...draws.map((draw2) => draw2.length)) }, (_, draw2) => row(draws.map((rows2) => rows2[draw2])));
+  const drawn = Array.from({ length: Math.min(...draws.map((draw2) => draw2.length)) }, (_, draw2) => row(draws.map((rows2) => nth(rows2, draw2))));
   return [row(base), ...changed, ...drawn];
 }
 function inverted(matrix, width) {
@@ -1433,24 +1488,24 @@ function inverted(matrix, width) {
   for (let column = 0; column < width; column++) {
     let pivot = column;
     for (let row = column + 1; row < width; row++)
-      if (Math.abs(rows2[row * span + column]) > Math.abs(rows2[pivot * span + column]))
+      if (Math.abs(float64(rows2, row * span + column)) > Math.abs(float64(rows2, pivot * span + column)))
         pivot = row;
     if (pivot !== column)
       for (let index = 0; index < span; index++)
         [rows2[column * span + index], rows2[pivot * span + index]] = [
-          rows2[pivot * span + index],
-          rows2[column * span + index]
+          float64(rows2, pivot * span + index),
+          float64(rows2, column * span + index)
         ];
-    const head = rows2[column * span + column];
+    const head = float64(rows2, column * span + column);
     logDeterminant += Math.log(Math.abs(head));
     for (let index = 0; index < span; index++)
-      rows2[column * span + index] /= head;
+      rows2[column * span + index] = float64(rows2, column * span + index) / head;
     for (let row = 0; row < width; row++) {
-      const factor = rows2[row * span + column];
+      const factor = float64(rows2, row * span + column);
       if (row === column || factor === 0)
         continue;
       for (let index = 0; index < span; index++)
-        rows2[row * span + index] -= factor * rows2[column * span + index];
+        rows2[row * span + index] = float64(rows2, row * span + index) - factor * float64(rows2, column * span + index);
     }
   }
   const inverse = new Float64Array(width * width);
@@ -1463,10 +1518,10 @@ function information(x, design) {
   const sums = new Float64Array(width * width);
   for (const index of design)
     for (let a = 0; a < width; a++) {
-      const entry = values[index * width + a];
+      const entry = float64(values, index * width + a);
       if (entry !== 0)
         for (let b = 0; b < width; b++)
-          sums[a * width + b] += entry * values[index * width + b];
+          sums[a * width + b] = float64(sums, a * width + b) + entry * float64(values, index * width + b);
     }
   return sums;
 }
@@ -1475,23 +1530,24 @@ function start(x, n, random) {
   const residual = Float64Array.from(x.values);
   const unit = new Float64Array(width);
   const design = [];
-  let next = random.integers(0, count2, 1)[0];
+  let next = nth(random.integers(0, count2, 1), 0);
   while (design.length < width) {
     design.push(next);
     let norm = 0;
     for (let a = 0; a < width; a++)
-      norm += residual[next * width + a] ** 2;
+      norm += float64(residual, next * width + a) ** 2;
     for (let a = 0; a < width; a++)
-      unit[a] = residual[next * width + a] / Math.sqrt(norm);
+      unit[a] = float64(residual, next * width + a) / Math.sqrt(norm);
     let longest = -1;
     for (let row = 0; row < count2; row++) {
       let along = 0;
       for (let a = 0; a < width; a++)
-        along += unit[a] * residual[row * width + a];
+        along += float64(unit, a) * float64(residual, row * width + a);
       let length = 0;
       for (let a = 0; a < width; a++) {
-        residual[row * width + a] -= along * unit[a];
-        length += residual[row * width + a] ** 2;
+        const left = float64(residual, row * width + a) - along * float64(unit, a);
+        residual[row * width + a] = left;
+        length += left ** 2;
       }
       if (length > longest)
         [next, longest] = [row, length];
@@ -1510,18 +1566,18 @@ function exchange(x, design) {
       for (let a = 0; a < width; a++) {
         let sum = 0;
         for (let b = 0; b < width; b++)
-          sum += inverse[a * width + b] * values[row * width + b];
+          sum += float64(inverse, a * width + b) * float64(values, row * width + b);
         toward[row * width + a] = sum;
-        spread[row] += sum * values[row * width + a];
+        spread[row] = float64(spread, row) + sum * float64(values, row * width + a);
       }
     let [out, into, gain] = [-1, -1, 1 + GAIN];
     for (const [place, index] of design.entries()) {
-      const own = spread[index];
+      const own = float64(spread, index);
       for (let candidate = 0; candidate < count2; candidate++) {
         let cross = 0;
         for (let a = 0; a < width; a++)
-          cross += toward[index * width + a] * values[candidate * width + a];
-        const factor = (1 + spread[candidate]) * (1 - own) + cross * cross;
+          cross += float64(toward, index * width + a) * float64(values, candidate * width + a);
+        const factor = (1 + float64(spread, candidate)) * (1 - own) + cross * cross;
         if (factor > gain)
           [out, into, gain] = [place, candidate, factor];
       }
@@ -1542,13 +1598,13 @@ function optimal(n, counts, rows2, random) {
     count: rows2.length,
     width
   };
-  let kept;
-  for (let attempt = 0; attempt < STARTS; attempt++) {
+  let kept = exchange(x, start(x, n, random));
+  for (let attempt = 1; attempt < STARTS; attempt++) {
     const next = exchange(x, start(x, n, random));
-    if (kept === void 0 || next.logDeterminant > kept.logDeterminant)
+    if (next.logDeterminant > kept.logDeterminant)
       kept = next;
   }
-  return kept.design.map((index) => rows2[index]);
+  return kept.design.map((index) => nth(rows2, index));
 }
 var screened = (slot) => slot.kind === "levels" ? slot.values : [slot.range.low, slot.range.high];
 function screenBranch(space, branch, random, runs2) {
@@ -1558,12 +1614,12 @@ function screenBranch(space, branch, random, runs2) {
     const values = {};
     let column = 0;
     for (const slot of branch)
-      values[slot.name] = slot.kind === "fixed" ? slot.value : free[column].values[row[column++]];
+      values[slot.name] = slot.kind === "fixed" ? slot.value : nth(nth(free, column).values, nth(row, column++));
     return values;
   };
-  const order = free.map((_, index) => index).sort((a, b) => free[b].values.length - free[a].values.length);
-  const position = new Map(order.map((index, column) => [free[index].name, column]));
-  const counts = order.map((index) => free[index].values.length);
+  const order = free.map((_, index) => index).sort((a, b) => nth(free, b).values.length - nth(free, a).values.length);
+  const position = new Map(order.map((index, column) => [nth(free, index).name, column]));
+  const counts = order.map((index) => nth(free, index).values.length);
   const declared = /* @__PURE__ */ new Map();
   chosen(space.factors, fixed, declared);
   const bans = [];
@@ -1580,7 +1636,7 @@ function screenBranch(space, branch, random, runs2) {
       else if (column === void 0)
         applies = clauseHolds(factor, clause, fixed.get(name));
       else {
-        const holds = free[order[column]].values.map((value) => clauseHolds(factor, clause, value));
+        const holds = nth(free, nth(order, column)).values.map((value) => clauseHolds(factor, clause, value));
         applies = holds.includes(true);
         clauses.push({ column, holds });
       }
@@ -1603,12 +1659,12 @@ function screenBranch(space, branch, random, runs2) {
     return [];
   const tied = parts.find((part) => part.cut);
   if (tied !== void 0)
-    throw new SearchSpaceError(`Too many factors are tied together by bans to check that their main effects can be estimated: the bans ${banList(tied.bans)} join ${named(tied.columns.map((column) => order[column]), free.map((slot) => slot.name))}, and ${WALK.toLocaleString("en-US")} levels placed in a walk of their grid reached ${tied.rank} of their ${tied.parameters} parameters.`);
+    throw new SearchSpaceError(`Too many factors are tied together by bans to check that their main effects can be estimated: the bans ${banList(tied.bans)} join ${named(tied.columns.map((column) => nth(order, column)), free.map((slot) => slot.name))}, and ${WALK.toLocaleString("en-US")} levels placed in a walk of their grid reached ${tied.rank} of their ${tied.parameters} parameters.`);
   checkEstimable(parts, counts, order, free.map((slot) => slot.name));
   return rows(counts, order, parts, bans, random, runs2 ?? runSize(counts)).flatMap((row) => {
     const levels = [];
     for (const [column, index] of order.entries())
-      levels[index] = row[column];
+      levels[index] = nth(row, column);
     const values = configuration(levels);
     return space.contains(values) ? [space.configuration(values)] : [];
   });
@@ -1616,11 +1672,11 @@ function screenBranch(space, branch, random, runs2) {
 function rows(counts, order, parts, bans, random, n) {
   const columns = best(n, counts, bans, random);
   if (columns !== void 0)
-    return Array.from({ length: n }, (_, row) => columns.map((column) => column[row]));
+    return Array.from({ length: n }, (_, row) => columns.map((column) => int32(column, row)));
   const declaration = order.map((_, index) => order.indexOf(index));
   return optimal(n, counts, candidates(counts, parts, random), random).sort((a, b) => {
     const column = declaration.find((other) => a[other] !== b[other]);
-    return column === void 0 ? 0 : a[column] - b[column];
+    return column === void 0 ? 0 : nth(a, column) - nth(b, column);
   });
 }
 function screening(space, options) {
@@ -1629,7 +1685,7 @@ function screening(space, options) {
   if (runs2 !== void 0) {
     if (split2.length > 1)
       throw new RangeError(`runs sets the run size of a flat space; this space has ${split2.length} branches, each with its own run size.`);
-    const counts = split2[0].flatMap((slot) => slot.kind === "fixed" ? [] : [screened(slot).length]);
+    const counts = nth(split2, 0).flatMap((slot) => slot.kind === "fixed" ? [] : [screened(slot).length]);
     const step = balancedStep(counts);
     const effects = minimumRuns(counts);
     if (!Number.isInteger(runs2) || runs2 % step !== 0 || runs2 < effects)
@@ -1639,6 +1695,7 @@ function screening(space, options) {
 }
 
 export {
+  nth,
   SearchSpaceError,
   quoted,
   SearchSpace,

@@ -16,7 +16,7 @@ import {
   ruleMeasures,
   signed,
   simultaneousNotation
-} from "./chunk-R5HI4J3Y.mjs";
+} from "./chunk-LIAJDCSB.mjs";
 import {
   Linear
 } from "./chunk-JM2FM6F6.mjs";
@@ -5337,7 +5337,7 @@ var list4 = new Intl.ListFormat("en", { type: "conjunction" });
 var linear = new Linear();
 
 // node_modules/@zukhruf/evals/dist/report/cost.js
-var { format: dollars } = new Intl.NumberFormat("en", {
+var usd = new Intl.NumberFormat("en", {
   style: "currency",
   currency: "USD",
   minimumFractionDigits: 2,
@@ -5345,7 +5345,7 @@ var { format: dollars } = new Intl.NumberFormat("en", {
 });
 
 // node_modules/@zukhruf/evals/dist/report/throughput.js
-var { format: rate } = new Intl.NumberFormat("en", {
+var rates = new Intl.NumberFormat("en", {
   maximumFractionDigits: 1
 });
 
@@ -5385,9 +5385,9 @@ var Verdicts = class {
   claim;
   primitives;
   constructor(pair2, { verdicts }) {
-    const ids = [pair2.baseline.info.id, pair2.change.info.id];
-    if (ids[0] !== verdicts.baseline || ids[1] !== verdicts.change)
-      throw new RangeError(`The pair compares "${ids[1]}" with "${ids[0]}", and the verdicts compare "${verdicts.change}" with "${verdicts.baseline}"`);
+    const { baseline: from, change: to } = pair2;
+    if (from.info.id !== verdicts.baseline || to.info.id !== verdicts.change)
+      throw new RangeError(`The pair compares "${to.info.id}" with "${from.info.id}", and the verdicts compare "${verdicts.change}" with "${verdicts.baseline}"`);
     const baseline = pair2.baseline.experiment();
     const change = pair2.change.experiment();
     const row = (entry) => {

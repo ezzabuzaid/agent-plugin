@@ -428,6 +428,7 @@ var modelExtensions = /* @__PURE__ */ new Set([
   ".pth",
   ".ckpt",
   ".tflite",
+  ".litertlm",
   ".h5",
   ".hdf5",
   ".keras",

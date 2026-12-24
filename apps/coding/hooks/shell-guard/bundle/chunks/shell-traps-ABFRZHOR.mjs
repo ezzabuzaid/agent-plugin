@@ -14,7 +14,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-XA3TXKAX.mjs";
+} from "./chunk-CWBBIBDE.mjs";
 import {
   BinCmdOperator,
   walk

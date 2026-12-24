@@ -3,7 +3,7 @@ import {
   RefusedError,
   number,
   verdictsMarkdown
-} from "./chunks/chunk-27GCG2GF.mjs";
+} from "./chunks/chunk-L634HYV6.mjs";
 import {
   atomicWrite,
   isErrno
@@ -23,7 +23,7 @@ import {
   byName,
   compareStrings,
   defaultRng
-} from "./chunks/chunk-R5HI4J3Y.mjs";
+} from "./chunks/chunk-LIAJDCSB.mjs";
 import {
   BcaInterval,
   DifferenceInterval,
@@ -7507,7 +7507,7 @@ var Qrels = class {
 };
 
 // node_modules/@zukhruf/evals/dist/ranking/qrels-format.js
-var WHOLE_NUMBER = /^[+-]?[0-9]+$/;
+var WHOLE_NUMBER = /^[+-]?\d+$/;
 var Judgments = class {
   #file;
   #grades = /* @__PURE__ */ new Map();
@@ -13200,7 +13200,7 @@ function inTrecOrder(documents) {
 // node_modules/@zukhruf/evals/dist/ranking/trec-lines.js
 var TREC_SPACE = /[ \t\n\v\f\r]+/;
 var BYTE_ORDER_MARK = String.fromCodePoint(65279);
-var DECIMAL = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+var DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 function* trecLines(text2) {
   const lines = (text2.startsWith(BYTE_ORDER_MARK) ? text2.slice(1) : text2).split("\n");
   for (const [index, line] of lines.entries()) {
@@ -13855,11 +13855,12 @@ var BASES = /* @__PURE__ */ new Map([
     }
   ]
 ]);
-var NAME = /^(?<base>[A-Za-z_]\w*)(?:\((?<params>[^()]*)\))?(?:@(?<k>.*))?$/;
-var WHOLE_NUMBER2 = /^(?:0|[1-9][0-9]*)$/;
+var NAME = /^(?<base>[a-z_]\w*)(?:\((?<params>[^()]*)\))?(?:@(?<k>.*))?$/i;
+var WHOLE_NUMBER2 = /^(?:0|[1-9]\d*)$/;
 function parseMeasure(name) {
   const parts = NAME.exec(name)?.groups;
-  const base = parts?.base === void 0 ? void 0 : BASES.get(parts.base);
+  const baseName = parts?.base ?? "";
+  const base = BASES.get(baseName);
   if (parts === void 0 || base === void 0)
     throw new RangeError(`${JSON.stringify(name)} is not the name of a measure: write a base of ${[...BASES.keys()].join(", ")}, its params in parentheses, then @ and its cut-off, as nDCG@10 or P(rel=2)@5`);
   const params = parsedParams(name, base, parts.params);
@@ -13868,13 +13869,13 @@ function parseMeasure(name) {
     switch (base.cutoff) {
       case "required":
         if (k === void 0)
-          throw new RangeError(`${parts.base} needs a cut-off, as ${parts.base}@10`);
+          throw new RangeError(`${baseName} needs a cut-off, as ${baseName}@10`);
         return base.build(k, params);
       case "optional":
         return base.build(k, params);
       case "none":
         if (k !== void 0)
-          throw new RangeError(`${parts.base} takes no cut-off`);
+          throw new RangeError(`${baseName} takes no cut-off`);
         return base.build(params);
     }
   } catch (error) {
