@@ -4,15 +4,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@zukhruf/async": "^0.8.746",
-    "@zukhruf/fs": "^0.8.746",
-    "@zukhruf/model-discovery": "^0.8.746",
-    "@zukhruf/process": "^0.8.746",
-    "@zukhruf/ssh": "^0.8.746"
+    "@zukhruf/async": "^0.8.747",
+    "@zukhruf/fs": "^0.8.747",
+    "@zukhruf/model-discovery": "^0.8.747",
+    "@zukhruf/process": "^0.8.747",
+    "@zukhruf/ssh": "^0.8.747"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/parameterized-test": "^0.8.746",
+    "@zukhruf/parameterized-test": "^0.8.747",
     "esbuild": "^0.28.2"
   },
   "scripts": {
