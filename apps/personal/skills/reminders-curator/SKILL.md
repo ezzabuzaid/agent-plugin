@@ -96,10 +96,12 @@ into `reminderRules` or `guardRules`):
 Every new rule gets black-box tests in `rules.test.ts` through
 `evaluateReminderHook` (no lifecycle hooks; self-contained AAA): one prompt
 that must fire it, and one near-miss that must not — the near-miss is what
-keeps patterns honest. Then:
+keeps patterns honest. Then run the tests, and `bundle:check`, because the
+tests do not notice a rule edit that was not built into `bundle/`:
 
 ```sh
 cd ~/Desktop/January/agent-plugin && npx nx run ezzs-way-of-coding:test
+npx nx run ezzs-way-of-coding:bundle:check
 ```
 
 ### 6. Trim the sources
