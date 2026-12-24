@@ -116,17 +116,22 @@ offers, never that your removal is safe.
 
 - Capture the **baseline first** — run the repo's checks before touching anything and note
   what already fails, so a pre-existing or concurrent failure cannot be mistaken for yours.
-- Prefer an executable assertion the repo already owns over reasoning from source, and
-  **confirm it reaches the site**: read the test, or break the site in memory and watch it
-  fail, with `coding:write-test`'s `scripts/mutate.mjs` (or the `coding:test-mutation-prover`
-  agent). Never break it by editing the file on disk: in a shared checkout, every peer's build,
-  test and commit sees the broken file, and an interrupted restore leaves it there (#6711: a
-  full disk left a mutant in `apps/offers/src/task.ts`). A suite that passes is not evidence it
+- **First look for a test that already covers the behaviour.** Start at the outermost surface
+  (the running server, the CLI, the package's entry) and search by the behaviour, not by the
+  name of the code: a black-box test never names the function you remove. Then **confirm it
+  reaches the site**: read the test, or break the site in memory and watch it fail, with
+  `coding:write-test`'s `scripts/mutate.mjs` (or the `coding:test-mutation-prover` agent).
+  Never break it by editing the file on disk: in a shared checkout, every peer's build, test
+  and commit sees the broken file, and an interrupted restore leaves it there (#6711: a full
+  disk left a mutant in `apps/offers/src/task.ts`). A suite that passes is not evidence it
   touches your change.
-- **No test reaches the site → write one first**, through `coding:write-test`, before the
-  edit. It passes on the old code (or goes RED first where the change alters behaviour on
-  purpose) and still passes after. A probe run once in the shell proves the day, not the
-  future: it is not the observation.
+- **Only when none covers it, write one first**, through `coding:write-test`, at that same
+  outermost surface, before the edit. It passes on the old code (or goes RED first where the
+  change alters behaviour on purpose) and still passes after. A probe run once in the shell
+  proves the day, not the future: it is not the observation.
+- **A test that must change although no behaviour changed tests an internal seam.** Report it as
+  a finding, with the black-box test that should replace it. Where black-box tests cover all of
+  the behaviour, a removal changes no test and needs no new one.
 - After a bulk edit, **grep the old shape to zero**. A patch that reports success is not
   evidence the sites are gone.
 - Name the proof boundary honestly: if two of seventeen touched projects were executed, say
@@ -138,9 +143,9 @@ repo-wide grep after a rename — from the repo's own agent instructions
 (`AGENTS.md` / `CLAUDE.md`) before you need them, not while reporting. A repo that
 documents none is itself a finding worth handing back.
 
-**Done when:** every removal is observed by a test that reaches it — one the repo owns, or one
-written first. *Unproven* is only for a site no test can reach; say why, at the top of the
-report — not as a closing caveat.
+**Done when:** every removal is observed by a test that reaches it — one the repo owns, named in
+the report, or one written first because the search found none. *Unproven* is only for a site no
+test can reach; say why, at the top of the report — not as a closing caveat.
 
 *Why:* one run closed with "build ✓, eslint ✓, prettier ✓, `fmt -check` ✓" having just
 shipped staging logs stamped `environment: "production"` into the production stream. One
@@ -149,7 +154,9 @@ first edit from a fourteen-error pile. One spent five turns proving a red build 
 another agent because no baseline was taken. One applied a dozen native-API swaps across a
 monorepo, proving four of them (a content-type parser with a behaviour change among them) by
 shell probes that were never committed, so nothing guards them now (Ezz, 2026-11-06: "does
-the skill write regression test before it changes things?").
+the skill write regression test before it changes things?"). One started three new server
+tests for wiring that moved unchanged, before it had listed the existing tests that covered it
+(Ezz, 2026-12-24: "it should first see if any test case already cover this behavior").
 
 ### 6. Self-audit — apply all of the above to what the change ADDED
 
