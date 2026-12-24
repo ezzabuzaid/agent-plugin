@@ -750,6 +750,7 @@ test('with a Touch only line the implementer may still write files git cannot co
   await using folder = await new TemporaryFiles().directory('impl-');
   await assert.rejects(
     run('git', ['-C', folder.path, 'rev-parse', '--show-toplevel']),
+    { code: 128, stderr: /not a git repository/ },
   );
   const repo = await gitRepo(folder.path);
   const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
@@ -775,6 +776,7 @@ test('after `cd ~` or a bare `cd` a Bash write lands in the home folder, so a sc
         await using home = await new TemporaryFiles().directory('home-');
         await assert.rejects(
           run('git', ['-C', home.path, 'rev-parse', '--show-toplevel']),
+          { code: 128, stderr: /not a git repository/ },
         );
         await using folder = await new TemporaryFiles().directory('impl-');
         const repo = await gitRepo(folder.path);
