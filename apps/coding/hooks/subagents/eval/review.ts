@@ -15,8 +15,8 @@
 //     "opus"?: "<Claude model id>" } × 2] }.
 // A sandbox arm runs in a microsandbox microVM (claude-clean image): an empty home, so no
 // CLAUDE.md, memory, settings or skills reach the agent; the fixture repo, the plugin and
-// `mounts` read-only at their host paths; network to claude-pool's port only, which
-// picks the account; see harness.ts sandboxed().
+// `mounts` read-only at their host paths; network to the run's own gateway only, which
+// passes on to claude-pool, and the pool picks the account; see harness.ts sandboxed().
 // A sandbox arm with `endpoint` runs its whole session against that local
 // Anthropic-compatible server on the host (--model and every alias = its `model`),
 // not through claude-pool; the VM may reach only that port on 172.16.0.0/12, because
