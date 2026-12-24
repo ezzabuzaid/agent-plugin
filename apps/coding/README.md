@@ -26,8 +26,9 @@ and can fully replace the base coding instructions with `keep-coding-instruction
 A plugin installs from git with no `node_modules`, so a script that needs npm packages ships as a
 committed esbuild bundle. [`tools/coding-bundle/src/bundle.ts`](../../tools/coding-bundle/src/bundle.ts) makes its options,
 writes it, and lists its stale files; its `bundleCommand` is the program of a build file, which
-writes the bundles, or with `--check` writes nothing and fails with the list of stale files. Each project's build script and staleness test use `bundle.ts`
-(update-docs, write-test, node-native's probe, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding), and each project keeps its own test that the
+writes the bundles, or with `--check` writes nothing and fails with the list of stale files. Each project's build script uses `bundle.ts`
+(update-docs, write-test, node-native's probe, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding).
+A project whose build file calls `bundleCommand` is checked for a stale bundle by its `bundle:check` target; one that does not yet is checked by a test of its own. Each project keeps its own test that the
 bundle runs alone. These packages are npm workspaces of the repository root: one `npm install` at
 the root installs them, and none has a lockfile of its own.
 
