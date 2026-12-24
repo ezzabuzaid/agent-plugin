@@ -35,14 +35,21 @@
 //   /30 (172.16.0.5 and 172.16.0.9 for two parallel VMs), and the name
 //   host.microsandbox.internal resolves to the VM's own one (msb 0.8.5, probed
 //   2026-12-17), so a guest names the host by that name and the rule is
-//   172.16.0.0/12 on the one port.
+//   172.16.0.0/12 on the one port. All three facts held on msb 0.8.7 (probed 2026-12-24).
+// - up to msb 0.7.16, `ls -l` on a mounted folder said "Permission denied" for each entry
+//   it listed, and a weak model took the repo for a locked one (#9985); 0.8.7 does not.
 import { execFile } from 'node:child_process';
 import { randomInt } from 'node:crypto';
+import { once } from 'node:events';
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+
+import { TcpEndpoint } from '@zukhruf/net';
 
 const run = promisify(execFile);
 
@@ -155,9 +162,9 @@ export async function claude(
 }
 
 // The parts of tools/claude-pool that sandboxed() uses: its config file (the port it
-// listens on) and its token store (the host's own Claude Code login, its `native`
-// entry). They are loaded at run time, so this project takes no build reference on
-// tools/claude-pool.
+// listens on, for a computer whose user settings name no pool) and its token store (the
+// host's own Claude Code login, its `native` entry). They are loaded at run time, so this
+// project takes no build reference on tools/claude-pool.
 type ClaudePoolConfig = {
   configPath(): string;
   readConfig(path: string): Promise<{ port: number }>;
@@ -176,15 +183,35 @@ const claudePool = <T>(file: string): Promise<T> =>
 // A run is killed after this long, so the login it starts with must outlast it.
 const runMinutes = 45;
 
+// A VM reaches only this computer, and the pool may run on another one (devbox since
+// December 2026: the MacBook's runs then died with ECONNREFUSED, #9992). So each run
+// listens on a free port here and passes every connection on to the pool of the user
+// settings. A pool that is down fails the first dial, before the VM starts and not after
+// the guest's 3 minutes of retries.
+async function poolGateway() {
+  const { configPath, readConfig } =
+    await claudePool<ClaudePoolConfig>('config.ts');
+  const address = new URL(
+    typeof pool === 'string'
+      ? pool
+      : `http://127.0.0.1:${(await readConfig(configPath())).port}`,
+  );
+  const dial = () => connect(Number(address.port || 80), address.hostname);
+  const probe = dial();
+  await once(probe, 'connect');
+  probe.destroy();
+  return new TcpEndpoint().listen((guest) => {
+    // A broken connection ends both sides, and the guest's Claude Code retries.
+    pipeline(guest, dial(), guest, () => {});
+  });
+}
+
 // The guest env and network of a run through claude-pool (see sandboxed()). The guest
 // sends what the host's own sessions send: the host's Claude Code login as its bearer
 // and Claude Code's x-claude-code-session-id. The pool knows that bearer as a member
 // (its token, or its account's email), pins the session to an account and moves it
 // when that account hits a limit; no account is named here.
 async function pooled(hosts: string[], secrets: Secret[]) {
-  const { configPath, readConfig } =
-    await claudePool<ClaudePoolConfig>('config.ts');
-  const { port } = await readConfig(configPath());
   const { tokenStore } =
     await claudePool<ClaudePoolTokenStore>('token-store.ts');
   const login = await tokenStore().read({ source: 'native' });
@@ -195,7 +222,10 @@ async function pooled(hosts: string[], secrets: Secret[]) {
       `the host's Claude Code login expires at ${new Date(login.expiresAt).toISOString()}, within a run's ${runMinutes} minutes; run claude on the host to refresh it`,
     );
   const outside = [...hosts, ...secrets.map((secret) => secret.host)];
+  const gateway = await poolGateway();
+  const { port } = gateway.address;
   return {
+    gateway,
     guest: {
       ANTHROPIC_BASE_URL: `http://host.microsandbox.internal:${port}`,
     },
@@ -228,9 +258,10 @@ async function pooled(hosts: string[], secrets: Secret[]) {
 // host; `writable` mounted at its host path as the start folder; the guest's
 // ~/.claude/projects mounted out to `projects` for the transcripts. Claude goes
 // through claude-pool, signed in as the host's own Claude Code login (pooled());
-// network is denied except the pool's port and `hosts`. A run that installs or tests in the guest (the
-// implementer eval) passes `wrapper`, a guest program handed the `claude -p …`
-// command as its arguments, whose stdout must be claude's alone; `env` for its
+// network is denied except the run's own gateway to the pool (poolGateway()) and `hosts`.
+// A run that installs or tests in the guest (the implementer eval) passes `wrapper`, a
+// guest program handed the `claude -p …` command as its arguments, whose stdout must be
+// claude's alone; `env` for its
 // parameters; `owned` for private volumes removed with the VM (`/work:kind=disk,size=8G`);
 // and `memory` past the 3G default.
 // A run that must not see host paths (the optimize skill's evals) passes `mounts`,
@@ -275,6 +306,7 @@ export async function sandboxed(
   const signIn = options.endpoint
     ? local(options.endpoint)
     : await pooled(options.hosts, options.secrets ?? []);
+  await using _gateway = signIn.gateway;
   const pending = run(
     'msb',
     [
@@ -328,6 +360,7 @@ export async function sandboxed(
 function local({ baseUrl, model }: Endpoint) {
   const url = new URL(baseUrl);
   return {
+    gateway: undefined,
     guest: {
       ANTHROPIC_BASE_URL: baseUrl,
       ANTHROPIC_API_KEY: 'local',

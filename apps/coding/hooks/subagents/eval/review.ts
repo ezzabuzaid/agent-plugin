@@ -11,7 +11,8 @@
 // config.json: { "key": "<key.jsonl path>", "out": "<folder outside ~/.claude and any repo>",
 //   "arms": [{ "name", "plugin": "<plugin folder holding agents/reviewer.md>",
 //     "sandbox"?: true, "mounts"?: ["<host folder>"],
-//     "endpoint"?: { "baseUrl": "http://host.microsandbox.internal:<port>", "model": "<id>" } } × 2] }.
+//     "endpoint"?: { "baseUrl": "http://host.microsandbox.internal:<port>", "model": "<id>" },
+//     "opus"?: "<Claude model id>" } × 2] }.
 // A sandbox arm runs in a microsandbox microVM (claude-clean image): an empty home, so no
 // CLAUDE.md, memory, settings or skills reach the agent; the fixture repo, the plugin and
 // `mounts` read-only at their host paths; network to claude-pool's port only, which
@@ -21,6 +22,8 @@
 // not through claude-pool; the VM may reach only that port on 172.16.0.0/12, because
 // msb refused a host-name rule for plain HTTP and the VM gateway's IP worked (probe
 // in harness.ts). `endpoint` on a non-sandbox arm is rejected at config load.
+// A sandbox arm with `opus` runs the reviewer (`model: opus`) on that Claude model; without
+// it the image's Claude Code picks (2.1.333 picks claude-opus-5-5, seen 2026-12-24).
 // A plugin folder is the coding plugin itself, or a fixture plugin named
 // `coding` whose hooks point at the coding bundle, so both arms run as the
 // agent type coding:reviewer under the same hooks.
@@ -73,7 +76,9 @@ type Arm = {
   plugin: string;
   mounts?: string[];
 } & (
-  { sandbox?: false; endpoint?: never } | { sandbox: true; endpoint?: Endpoint }
+  | { sandbox?: false; endpoint?: never; opus?: never }
+  | { sandbox: true; endpoint?: Endpoint; opus?: never }
+  | { sandbox: true; endpoint?: never; opus: string }
 );
 type Bug = {
   id: string;
@@ -108,11 +113,16 @@ const config: { key: string; out: string; arms: Arm[] } = JSON.parse(
 if (config.arms.length !== 2)
   throw new Error('config.arms must hold exactly two arms');
 // The type forbids it, but the config is JSON.
-for (const { name, sandbox, endpoint } of config.arms)
+for (const { name, sandbox, endpoint, opus } of config.arms) {
   if (endpoint && !sandbox)
     throw new Error(
       `arm ${name}: "endpoint" needs "sandbox": true, only a microVM run points claude at a local model server`,
     );
+  if (opus && (!sandbox || endpoint))
+    throw new Error(
+      `arm ${name}: "opus" needs "sandbox": true and no "endpoint", whose model serves every alias`,
+    );
+}
 const out = resolve(config.out);
 await mkdir(join(out, 'runs'), { recursive: true });
 await mkdir(join(out, 'judged'), { recursive: true });
@@ -156,6 +166,9 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
         writable: dirname(reportPath),
         projects,
         ...(arm.endpoint ? { endpoint: arm.endpoint } : { hosts: [] }),
+        ...(arm.opus
+          ? { env: { ANTHROPIC_DEFAULT_OPUS_MODEL: arm.opus } }
+          : {}),
         args: [
           '--plugin-dir',
           resolve(arm.plugin),
