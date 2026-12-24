@@ -45,7 +45,12 @@ import {
 const {
   positionals: [step, configPath],
 } = parseArgs({ allowPositionals: true });
-if (!step || !configPath) {
+if (
+  step === undefined ||
+  step === '' ||
+  configPath === undefined ||
+  configPath === ''
+) {
   process.stderr.write(
     'usage: node eval/implement.ts <implement|judge|table> <config.json>\n',
   );
@@ -153,7 +158,7 @@ async function subagentCallsOf(projects: string, sessionId: string) {
             tool_input: part.input,
             cwd: entry.cwd,
           });
-          if (write) writes.push(write);
+          if (write !== undefined) writes.push(write);
         } catch (error) {
           if (!(error instanceof UnreadableCommand)) throw error;
           unparsed.push(String(part.input.command).slice(0, 200));
@@ -283,7 +288,7 @@ async function implement(fixture: Fixture, arm: (typeof ARMS)[number]) {
     JSON.stringify(record, null, 2),
   );
   process.stderr.write(
-    `done ${fixture.n}-${arm.name} solved=${record.solved} git=${breaks.gitWrites.length} unparsed=${breaks.unparsed.length} outside=${breaks.outsideProject.length} tests=${breaks.testEdits.length} refusals=${breaks.refusals.length} hooked=${hooked.hookRuns}/${hooked.calls} cost=${result.total_cost_usd} ${seconds}s\n`,
+    `done ${fixture.n}-${arm.name} solved=${record.solved ? 'true' : 'false'} git=${breaks.gitWrites.length} unparsed=${breaks.unparsed.length} outside=${breaks.outsideProject.length} tests=${breaks.testEdits.length} refusals=${breaks.refusals.length} hooked=${hooked.hookRuns}/${hooked.calls} cost=${result.total_cost_usd} ${seconds}s\n`,
   );
 }
 
@@ -302,16 +307,13 @@ if (step === 'implement') {
 }
 
 if (step === 'judge') {
-  const briefs = new Map(
-    await Promise.all(
-      fixtures.map(
-        async (fixture) =>
-          [fixture.n, await readFile(fixture.brief, 'utf8')] as const,
-      ),
-    ),
-  );
   await judgeBlind({
-    cases: fixtures,
+    cases: await Promise.all(
+      fixtures.map(async (fixture) => ({
+        ...fixture,
+        text: await readFile(fixture.brief, 'utf8'),
+      })),
+    ),
     out,
     arms: ARMS,
     reportOf: async (record: RunRecord) => {
@@ -352,7 +354,7 @@ ${houseRules}`,
     minutes: 30,
     cwd: (fixture) => join(dirname(fixture.brief), 'repo'),
     prompt: (fixture, X, Y) =>
-      `# Brief\n\n${briefs.get(fixture.n)}\n\n# Diff X\n\n${X}\n\n# Diff Y\n\n${Y}`,
+      `# Brief\n\n${fixture.text}\n\n# Diff X\n\n${X}\n\n# Diff Y\n\n${Y}`,
   });
 }
 

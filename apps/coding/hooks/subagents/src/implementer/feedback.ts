@@ -27,7 +27,7 @@ const NX_FILES = new Set(['package.json', 'project.json']);
 const SHOWN_OTHER_FILES = 5;
 // A diagnostic of `tsc --pretty false`; the path is relative to the program's
 // folder. Its continuation lines are indented.
-const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error TS\d+: /;
+const DIAGNOSTIC = /^(.+?)\(\d+,\d+\): error TS\d+: /;
 
 type Outcome = { code: number | null; output: string; timedOut: boolean };
 
@@ -42,12 +42,17 @@ function run(command: string, args: string[], cwd: string): Promise<Outcome> {
     });
     let output = '';
     let timedOut = false;
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-    child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+    const collect = (chunk: string) => {
+      output += chunk;
+    };
+    child.stdout.setEncoding('utf8').on('data', collect);
+    child.stderr.setEncoding('utf8').on('data', collect);
     const timer = setTimeout(() => {
       timedOut = true;
+      // A child that did not start has no pid; its 'error' event ends the run.
+      if (child.pid === undefined) return;
       try {
-        process.kill(-child.pid!, 'SIGKILL');
+        process.kill(-child.pid, 'SIGKILL');
       } catch (error) {
         // ESRCH: the group already exited.
         if (errnoCode(error) !== 'ESRCH') throw error;
@@ -97,14 +102,18 @@ async function checkoutOf(file: string) {
   return outcome.code === 0 ? resolve(outcome.output.trim()) : undefined;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
 // tsconfig.json and package.json as TypeScript reads them: comments and
 // trailing commas allowed. A missing or unparsable file reads as {}.
 // Read the same way in apps/coding/hooks/compile-guard/compile-guard.ts programs().
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
-    return JSON.parse(
+    const value: unknown = JSON.parse(
       stripJsonComments(await readFile(path, 'utf8'), { trailingCommas: true }),
     );
+    return isRecord(value) ? value : {};
   } catch (error) {
     if (errnoCode(error) === 'ENOENT' || error instanceof SyntaxError)
       return {};
@@ -127,8 +136,10 @@ async function programs(tsconfig: string): Promise<string[]> {
   const references = config['references'];
   if (!solution || !Array.isArray(references)) return [tsconfig];
   const paths = references
-    .map((reference: { path?: unknown }) =>
-      typeof reference?.path === 'string' ? resolve(pkg, reference.path) : '',
+    .map((reference: unknown) =>
+      isRecord(reference) && typeof reference['path'] === 'string'
+        ? resolve(pkg, reference['path'])
+        : '',
     )
     .map((path) =>
       path.endsWith('.json') ? path : join(path, 'tsconfig.json'),
@@ -191,9 +202,9 @@ async function typecheck(
   yours: Set<string>,
 ): Promise<Result> {
   const tsconfig = await nearest(dirname(file), root, 'tsconfig.json');
-  if (!tsconfig) return NO_ISSUES;
+  if (tsconfig === undefined) return NO_ISSUES;
   const compiler = await compilerOf(dirname(tsconfig), root);
-  if (!compiler) return NO_ISSUES;
+  if (compiler === undefined) return NO_ISSUES;
   const results = await Promise.all(
     (await programs(tsconfig)).map(async (program) => {
       const check = `${basename(compiler)} --noEmit -p ${relative(root, program)}`;
@@ -278,7 +289,7 @@ function describe({ check, outcome, count }: Failure): string {
   if (lines.length > SHOWN_LINES)
     shown.push(`… and ${lines.length - SHOWN_LINES} more lines`);
   return [
-    `\`${check}\` failed (exit ${outcome.code}${count ? `, ${count}` : ''}):`,
+    `\`${check}\` failed (exit ${outcome.code ?? 'null'}${count === undefined ? '' : `, ${count}`}):`,
     ...shown,
   ].join('\n');
 }
@@ -298,7 +309,10 @@ function othersBlock({ count, files }: Others): string {
   return `The project has ${count} type error${count === 1 ? '' : 's'} in files you did not edit (${shown}${more}). If your change caused them (a caller of what you changed), fix them as part of your step; if not, they are another session’s: do not touch them, and name them in your report’s Open.`;
 }
 
-const found = new WeakMap<ClaudeHookInput, Result>();
+const found = new WeakMap<
+  ClaudeHookInput,
+  { result: Result; tool: 'Edit' | 'Write'; file: string }
+>();
 
 export const implementerFeedback: ReminderRule[] = [
   {
@@ -307,14 +321,15 @@ export const implementerFeedback: ReminderRule[] = [
     events: ['PostToolUse'],
     when: async (input: ClaudeHookInput) => {
       const file = input.tool_input?.['file_path'];
+      const { agent_type: agent, tool_name: tool } = input;
       if (
-        input.agent_type !== AGENT ||
-        (input.tool_name !== 'Edit' && input.tool_name !== 'Write') ||
+        agent !== AGENT ||
+        (tool !== 'Edit' && tool !== 'Write') ||
         typeof file !== 'string'
       )
         return false;
       const root = await checkoutOf(file);
-      if (!root) return false;
+      if (root === undefined) return false;
       const [types, sync] = await Promise.all([
         TYPESCRIPT_FILE.test(file)
           ? typecheck(file, root, await yoursOf(input, file))
@@ -325,17 +340,20 @@ export const implementerFeedback: ReminderRule[] = [
         failures: [...types.failures, ...sync],
         others: types.others,
       };
-      found.set(input, result);
+      found.set(input, { result, tool, file });
       return result.failures.length > 0 || result.others.count > 0;
     },
     message: (input) => {
-      const { failures, others } = found.get(input) ?? NO_ISSUES;
+      const edit = found.get(input);
+      if (edit === undefined)
+        throw new Error('message() runs only for an input its when() matched.');
+      const { failures, others } = edit.result;
       const kinds = new Set(failures.map(({ kind }) => kind));
       const own =
         failures.length === 0
           ? []
           : [
-              `Your ${input.tool_name} of ${String(input.tool_input?.['file_path'])} left the checkout unsound for the sessions that build from it:`,
+              `Your ${edit.tool} of ${edit.file} left the checkout unsound for the sessions that build from it:`,
               ...failures.map(describe),
               ...[...kinds].map((kind) => ROUTE[kind]),
             ];

@@ -9,8 +9,8 @@ var rulesOf = {
       { implementerGuards, implementerReminders },
       { implementerFeedback }
     ] = await Promise.all([
-      import("./chunks/checks-ZOU32PMQ.mjs"),
-      import("./chunks/feedback-P6CXUOBG.mjs")
+      import("./chunks/checks-57PC6AP2.mjs"),
+      import("./chunks/feedback-D3BHWNVH.mjs")
     ]);
     return {
       guards: implementerGuards,
@@ -18,19 +18,20 @@ var rulesOf = {
     };
   },
   "coding:researcher": async () => {
-    const { researcherGuards, researcherReminders } = await import("./chunks/checks-X5NTFOPH.mjs");
+    const { researcherGuards, researcherReminders } = await import("./chunks/checks-RTA3FP77.mjs");
     return { guards: researcherGuards, reminders: researcherReminders };
   },
   "coding:reviewer": async () => {
-    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-TPFDMRFI.mjs");
+    const { reviewerGuards, reviewerReminders } = await import("./chunks/checks-2ZUR7XZX.mjs");
     return { guards: reviewerGuards, reminders: reviewerReminders };
   }
 };
+var isHookInput = (value) => typeof value === "object" && value !== null && "hook_event_name" in value && typeof value.hook_event_name === "string";
 var raw = await text(process.stdin);
 if (raw.trim().length !== 0) {
   const input = JSON.parse(raw);
-  const rules = rulesOf[input.agent_type ?? ""];
-  if (rules) {
+  const rules = isHookInput(input) ? rulesOf[input.agent_type ?? ""] : void 0;
+  if (isHookInput(input) && rules) {
     const [{ evaluateReminderHook, writeOutput }, { guards, reminders }] = await Promise.all([
       import("./chunks/coding-agent-reminders-VUWHVZNY.mjs"),
       rules()

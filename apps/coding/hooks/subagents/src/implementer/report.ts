@@ -3,15 +3,12 @@
 // and the patch it names, so the hand-back hook and the agent's own
 // check-report.ts both run them. No package import, so check-report.mjs
 // bundles small.
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { promisify } from 'node:util';
 
 import { codeOf, expandHome, readText } from '../files.ts';
+import { git } from '../git.ts';
 import { HANDBACK_WORDS, cut, wordCount } from '../handback.ts';
-
-const git = promisify(execFile);
 
 const RESULT = /^Result:\s*(?:(?:done|partial)\b|blocked:\s*\S).*$/m;
 
@@ -44,7 +41,7 @@ export function changed(report: string): Changed | undefined {
 }
 
 function commitStatus(report: string): CommitStatus {
-  const line = report.match(/^Commit status:\s*(.*?)\s*$/m)?.[1];
+  const line = report.match(/^Commit status:\s*(\S.*)?$/m)?.[1]?.trimEnd();
   if (line === undefined) return { kind: 'malformed' };
   if (/^uncommitted\b/.test(line)) return { kind: 'uncommitted' };
   const patch = line.match(/^patch:\s*(\S+)$/)?.[1]?.replaceAll('`', '');
@@ -86,13 +83,8 @@ export async function checkoutRoot(
   folder: string,
 ): Promise<string | undefined> {
   try {
-    const { stdout } = await git('git', [
-      '-C',
-      folder,
-      'rev-parse',
-      '--show-toplevel',
-    ]);
-    return stdout.trim();
+    const top = await git(['-C', folder, 'rev-parse', '--show-toplevel']);
+    return top.trim();
   } catch (error) {
     if (codeOf(error) === 128) return undefined;
     throw error;
@@ -102,7 +94,7 @@ export async function checkoutRoot(
 // The paths `git status` shows as changed in the checkout at `root` (modified,
 // added, deleted, renamed from or to, untracked), relative to it.
 async function statusPaths(root: string): Promise<Set<string>> {
-  const { stdout } = await git('git', [
+  const entries = await git([
     '-C',
     root,
     'status',
@@ -112,7 +104,7 @@ async function statusPaths(root: string): Promise<Set<string>> {
   ]);
   // -z: `XY path`, and a rename's or copy's source as its own entry after it.
   return new Set(
-    stdout
+    entries
       .split('\0')
       .filter(Boolean)
       .map((entry) =>
@@ -181,7 +173,9 @@ export async function implementerProblems(report: string): Promise<string[]> {
       problems.push(
         `Changed paths must be relative to the Repo line: ${absolute.map(({ path }) => path).join(' ')}`,
       );
-    const unnamed = list.items.filter(({ what }) => !what);
+    const unnamed = list.items.filter(
+      ({ what }) => what === undefined || what === '',
+    );
     if (unnamed.length > 0)
       problems.push(
         `These Changed items do not say what changed (\`- <path> — <what changed>\`): ${unnamed.map(({ path }) => path).join(' ')}`,

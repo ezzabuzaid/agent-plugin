@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
+
+import { run } from '../testing/run.ts';
 
 // Every child runs with no GIT_* variable: inside a git hook (pre-push) git
 // sets GIT_DIR and GIT_INDEX_FILE, which would point the tests' git at the
@@ -24,7 +26,6 @@ const childEnv = {
   NX_DAEMON: 'false',
   NX_NO_CLOUD: 'true',
 };
-const git = promisify(execFile);
 const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
 // The workspace's own installs: tsc and nx, as a repo has them.
 const workspaceModules = new URL(
@@ -41,11 +42,12 @@ async function postEdit(
     tool = 'Edit',
     extra = {},
   }: { agent?: string; tool?: string; extra?: Record<string, unknown> } = {},
-) {
+): Promise<unknown> {
   const child = spawn(process.execPath, [hookEntry], {
     stdio: ['pipe', 'pipe', 'inherit'],
     env: childEnv,
   });
+  const closed = once(child, 'close');
   child.stdin.end(
     JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -58,7 +60,7 @@ async function postEdit(
     }),
   );
   const out = await text(child.stdout);
-  await new Promise((done) => child.once('close', done));
+  await closed;
   return out.trim() === '' ? undefined : JSON.parse(out);
 }
 function feedback(output: unknown): string {
@@ -79,7 +81,7 @@ function feedback(output: unknown): string {
 
 // A git checkout with one TypeScript project and its compiler.
 async function checkout(path: string, modules = workspaceModules) {
-  await git('git', ['init', '-q', path], { env: childEnv });
+  await run('git', ['init', '-q', path], { env: childEnv });
   if (modules) await symlink(modules, join(path, 'node_modules'));
   await writeFile(
     join(path, 'tsconfig.json'),
@@ -161,7 +163,7 @@ test('an implementer edit that breaks the types gets the errors, their count and
 test('a TypeScript edit in a package typechecks the programs its solution-style tsconfig references, not the root', async () => {
   await using folder = await new TemporaryFiles().directory('feedback-');
   const root = folder.path;
-  await git('git', ['init', '-q', root], { env: childEnv });
+  await run('git', ['init', '-q', root], { env: childEnv });
   await symlink(workspaceModules, join(root, 'node_modules'));
   await mkdir(join(root, 'packages', 'a'), { recursive: true });
   // The root program has no inputs: checking it instead fails another way.
@@ -280,7 +282,7 @@ test('a type error in a file the implementer wrote earlier comes back as its own
 test('a solution-style tsconfig with comments still has its referenced programs typechecked', async () => {
   await using folder = await new TemporaryFiles().directory('feedback-');
   const root = folder.path;
-  await git('git', ['init', '-q', root], { env: childEnv });
+  await run('git', ['init', '-q', root], { env: childEnv });
   await symlink(workspaceModules, join(root, 'node_modules'));
   await writeFile(
     join(root, 'tsconfig.json'),
@@ -350,7 +352,7 @@ test('an implementer edit that leaves a file unformatted gets no feedback', asyn
 test('an implementer edit of a package.json that leaves nx out of sync gets the sync:check result', async () => {
   await using folder = await new TemporaryFiles().directory('feedback-');
   const root = folder.path;
-  await git('git', ['init', '-q', root], { env: childEnv });
+  await run('git', ['init', '-q', root], { env: childEnv });
   await symlink(workspaceModules, join(root, 'node_modules'));
   await mkdir(join(root, 'packages', 'a'), { recursive: true });
   await mkdir(join(root, 'packages', 'b'), { recursive: true });

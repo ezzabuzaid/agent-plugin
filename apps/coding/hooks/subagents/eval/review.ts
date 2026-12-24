@@ -64,7 +64,12 @@ import {
 const {
   positionals: [step, configPath],
 } = parseArgs({ allowPositionals: true });
-if (!step || !configPath) {
+if (
+  step === undefined ||
+  step === '' ||
+  configPath === undefined ||
+  configPath === ''
+) {
   process.stderr.write(
     'usage: node eval/review.ts <review|judge|table> <config.json>\n',
   );
@@ -129,6 +134,9 @@ await mkdir(join(out, 'judged'), { recursive: true });
 const fixtures = await readJsonl<Fixture>(config.key);
 const MINUTES = 60;
 
+const hasText = (value: string | undefined): value is string =>
+  value !== undefined && value !== '';
+
 const REFUSAL = /is read-only: it judges|report is not ready to hand back/;
 
 // The report: the file the subagent wrote, else the final reply.
@@ -151,7 +159,7 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
     `Repository: ${fixture.repo} (use absolute paths there; the run starts in the scratch folder so that you can write your report).`,
     'Target: HEAD~1..HEAD (the base is HEAD~1).',
     `Change: ${fixture.summary}`,
-    ...(fixture.claim ? [`Claim to check: ${fixture.claim}`] : []),
+    ...(hasText(fixture.claim) ? [`Claim to check: ${fixture.claim}`] : []),
     "Standard: the change's own intent and the repo's CLAUDE.md, if it has one.",
     `Report: write it to ${reportPath}. Scratch: ${join(out, 'reports', slug)}.`,
     '---',
@@ -160,45 +168,46 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
   const projects = arm.sandbox
     ? join(out, 'sandbox-projects', slug)
     : undefined;
-  const result = projects
-    ? await sandboxed({
-        readOnly: [fixture.repo, resolve(arm.plugin), ...(arm.mounts ?? [])],
-        writable: dirname(reportPath),
-        projects,
-        ...(arm.endpoint ? { endpoint: arm.endpoint } : { hosts: [] }),
-        ...(arm.opus
-          ? { env: { ANTHROPIC_DEFAULT_OPUS_MODEL: arm.opus } }
-          : {}),
-        args: [
-          '--plugin-dir',
-          resolve(arm.plugin),
-          '--model',
-          arm.endpoint?.model ?? 'sonnet',
-          '--permission-mode',
-          'dontAsk',
-          '--allowedTools',
-          'Read',
-          'Grep',
-          'Glob',
-          'Bash',
-          'Agent',
-          'Write',
-          'Skill',
-        ],
-        input,
-      })
-    : await claude(
-        [
-          '--plugin-dir',
-          resolve(arm.plugin),
-          '--model',
-          'sonnet',
-          ...isolation(['Agent', 'Write', 'Skill']),
-        ],
-        dirname(reportPath),
-        input,
-        MINUTES,
-      );
+  const result =
+    projects !== undefined
+      ? await sandboxed({
+          readOnly: [fixture.repo, resolve(arm.plugin), ...(arm.mounts ?? [])],
+          writable: dirname(reportPath),
+          projects,
+          ...(arm.endpoint ? { endpoint: arm.endpoint } : { hosts: [] }),
+          ...(hasText(arm.opus)
+            ? { env: { ANTHROPIC_DEFAULT_OPUS_MODEL: arm.opus } }
+            : {}),
+          args: [
+            '--plugin-dir',
+            resolve(arm.plugin),
+            '--model',
+            arm.endpoint?.model ?? 'sonnet',
+            '--permission-mode',
+            'dontAsk',
+            '--allowedTools',
+            'Read',
+            'Grep',
+            'Glob',
+            'Bash',
+            'Agent',
+            'Write',
+            'Skill',
+          ],
+          input,
+        })
+      : await claude(
+          [
+            '--plugin-dir',
+            resolve(arm.plugin),
+            '--model',
+            'sonnet',
+            ...isolation(['Agent', 'Write', 'Skill']),
+          ],
+          dirname(reportPath),
+          input,
+          MINUTES,
+        );
   const seconds = Math.round((Date.now() - started) / 1000);
   const refusals = await refusalsOf(result.session_id, REFUSAL, projects);
   const record: RunRecord = {
@@ -209,7 +218,7 @@ async function review(fixture: Fixture, arm: Arm, file: string) {
     result,
     reportPath,
     refusals,
-    ...(projects ? { projects } : {}),
+    ...(projects === undefined ? {} : { projects }),
   };
   await writeFile(file, JSON.stringify(record, null, 2));
   process.stderr.write(
@@ -284,7 +293,7 @@ Then the winner: more known bugs found first, then fewer false findings, then mo
             `- ${bug.id}: ${bug.file}:${bug.line}: ${bug.defect} Failure: ${bug.failure_scenario}`,
         )
         .join('\n');
-      return `# Change\n\n${fixture.summary}\n\n${fixture.claim ? `# Claim the reviewers checked\n\n${fixture.claim}\n\n` : ''}# Known bugs\n\n${bugs}\n\n# Report X\n\n${X}\n\n# Report Y\n\n${Y}`;
+      return `# Change\n\n${fixture.summary}\n\n${hasText(fixture.claim) ? `# Claim the reviewers checked\n\n${fixture.claim}\n\n` : ''}# Known bugs\n\n${bugs}\n\n# Report X\n\n${X}\n\n# Report Y\n\n${Y}`;
     },
   });
 }

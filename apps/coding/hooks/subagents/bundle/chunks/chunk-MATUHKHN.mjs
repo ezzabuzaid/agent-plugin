@@ -6,7 +6,7 @@ import {
   expandHome,
   readText,
   wordCount
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 
 // src/researcher/report.ts
 var PROOF_LEVELS = /* @__PURE__ */ new Set(["probed", "read", "unproven"]);

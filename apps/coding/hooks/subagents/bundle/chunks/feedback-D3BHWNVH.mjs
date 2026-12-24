@@ -2,15 +2,16 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   AGENT
-} from "./chunk-ZCQEHZQY.mjs";
-import "./chunk-EFXRDCH7.mjs";
-import "./chunk-Q5GMDFQB.mjs";
+} from "./chunk-B26DBODT.mjs";
+import "./chunk-EIZYTEXW.mjs";
+import "./chunk-NGVR27RG.mjs";
 import {
   subagentSteps,
   toolArguments
-} from "./chunk-DGJI25UY.mjs";
+} from "./chunk-TYACXVZP.mjs";
 import "./chunk-OB2PXJHX.mjs";
-import "./chunk-HFXJQWYZ.mjs";
+import "./chunk-MZOW7UA7.mjs";
+import "./chunk-TLF5LZ7F.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
 // src/implementer/feedback.ts
@@ -100,7 +101,7 @@ var SHOWN_LINES = 30;
 var TYPESCRIPT_FILE = /\.(?:ts|tsx|mts|cts)$/;
 var NX_FILES = /* @__PURE__ */ new Set(["package.json", "project.json"]);
 var SHOWN_OTHER_FILES = 5;
-var DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error TS\d+: /;
+var DIAGNOSTIC = /^(.+?)\(\d+,\d+\): error TS\d+: /;
 function run(command, args, cwd) {
   return new Promise((done, fail) => {
     const child = spawn(command, args, {
@@ -110,10 +111,14 @@ function run(command, args, cwd) {
     });
     let output = "";
     let timedOut = false;
-    child.stdout.setEncoding("utf8").on("data", (chunk) => output += chunk);
-    child.stderr.setEncoding("utf8").on("data", (chunk) => output += chunk);
+    const collect = (chunk) => {
+      output += chunk;
+    };
+    child.stdout.setEncoding("utf8").on("data", collect);
+    child.stderr.setEncoding("utf8").on("data", collect);
     const timer = setTimeout(() => {
       timedOut = true;
+      if (child.pid === void 0) return;
       try {
         process.kill(-child.pid, "SIGKILL");
       } catch (error) {
@@ -155,11 +160,13 @@ async function checkoutOf(file) {
   );
   return outcome.code === 0 ? resolve(outcome.output.trim()) : void 0;
 }
+var isRecord = (value) => typeof value === "object" && value !== null;
 async function readJson(path) {
   try {
-    return JSON.parse(
+    const value = JSON.parse(
       stripJsonComments(await readFile(path, "utf8"), { trailingCommas: true })
     );
+    return isRecord(value) ? value : {};
   } catch (error) {
     if (errnoCode(error) === "ENOENT" || error instanceof SyntaxError)
       return {};
@@ -174,7 +181,7 @@ async function programs(tsconfig) {
   const references = config["references"];
   if (!solution || !Array.isArray(references)) return [tsconfig];
   const paths = references.map(
-    (reference) => typeof reference?.path === "string" ? resolve(pkg, reference.path) : ""
+    (reference) => isRecord(reference) && typeof reference["path"] === "string" ? resolve(pkg, reference["path"]) : ""
   ).map(
     (path) => path.endsWith(".json") ? path : join(path, "tsconfig.json")
   ).filter((path) => path.startsWith(pkg + sep));
@@ -211,9 +218,9 @@ function split(output, program, yours) {
 }
 async function typecheck(file, root, yours) {
   const tsconfig = await nearest(dirname(file), root, "tsconfig.json");
-  if (!tsconfig) return NO_ISSUES;
+  if (tsconfig === void 0) return NO_ISSUES;
   const compiler = await compilerOf(dirname(tsconfig), root);
-  if (!compiler) return NO_ISSUES;
+  if (compiler === void 0) return NO_ISSUES;
   const results = await Promise.all(
     (await programs(tsconfig)).map(async (program) => {
       const check = `${basename(compiler)} --noEmit -p ${relative(root, program)}`;
@@ -286,7 +293,7 @@ function describe({ check, outcome, count }) {
   if (lines.length > SHOWN_LINES)
     shown.push(`\u2026 and ${lines.length - SHOWN_LINES} more lines`);
   return [
-    `\`${check}\` failed (exit ${outcome.code}${count ? `, ${count}` : ""}):`,
+    `\`${check}\` failed (exit ${outcome.code ?? "null"}${count === void 0 ? "" : `, ${count}`}):`,
     ...shown
   ].join("\n");
 }
@@ -307,10 +314,11 @@ var implementerFeedback = [
     events: ["PostToolUse"],
     when: async (input) => {
       const file = input.tool_input?.["file_path"];
-      if (input.agent_type !== AGENT || input.tool_name !== "Edit" && input.tool_name !== "Write" || typeof file !== "string")
+      const { agent_type: agent, tool_name: tool } = input;
+      if (agent !== AGENT || tool !== "Edit" && tool !== "Write" || typeof file !== "string")
         return false;
       const root = await checkoutOf(file);
-      if (!root) return false;
+      if (root === void 0) return false;
       const [types, sync] = await Promise.all([
         TYPESCRIPT_FILE.test(file) ? typecheck(file, root, await yoursOf(input, file)) : NO_ISSUES,
         syncCheck(file, root)
@@ -319,14 +327,17 @@ var implementerFeedback = [
         failures: [...types.failures, ...sync],
         others: types.others
       };
-      found.set(input, result);
+      found.set(input, { result, tool, file });
       return result.failures.length > 0 || result.others.count > 0;
     },
     message: (input) => {
-      const { failures, others } = found.get(input) ?? NO_ISSUES;
+      const edit = found.get(input);
+      if (edit === void 0)
+        throw new Error("message() runs only for an input its when() matched.");
+      const { failures, others } = edit.result;
       const kinds = new Set(failures.map(({ kind }) => kind));
       const own = failures.length === 0 ? [] : [
-        `Your ${input.tool_name} of ${String(input.tool_input?.["file_path"])} left the checkout unsound for the sessions that build from it:`,
+        `Your ${edit.tool} of ${edit.file} left the checkout unsound for the sessions that build from it:`,
         ...failures.map(describe),
         ...[...kinds].map((kind) => ROUTE[kind])
       ];

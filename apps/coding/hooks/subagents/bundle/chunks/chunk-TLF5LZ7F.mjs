@@ -38,10 +38,10 @@ async function handbackReport(message) {
     /^Report:\s*((?:~|\/)[^\s`'")\]]+\.md)\b/m
   )?.[1];
   const path = labelled ?? paths.at(-1);
-  const report = path ? await readText(expandHome(path)) : void 0;
+  const report = path === void 0 ? void 0 : await readText(expandHome(path));
   if (report === void 0)
     problems.push(
-      path ? `The report ${path} does not exist; write it, then hand back its path.` : "The hand-back names no report file; write the report and name its path."
+      path === void 0 ? "The hand-back names no report file; write the report and name its path." : `The report ${path} does not exist; write it, then hand back its path.`
     );
   return { problems, report };
 }

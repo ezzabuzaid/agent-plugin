@@ -128,7 +128,7 @@ function shellStrings(words: string[]): string[] {
   for (let i = 1; i < words.length; i++) {
     const arg = words[i] ?? '';
     if (arg === '-o' || arg === '+o') i++;
-    else if (/^-[a-zA-Z]+$/.test(arg)) command ||= arg.includes('c');
+    else if (/^-[a-z]+$/i.test(arg)) command ||= arg.includes('c');
     else return command ? [arg] : [];
   }
   return [];
@@ -214,20 +214,23 @@ function cutHeredocs(command: string): { text: string; heredocs: Heredoc[] } {
       quote = char;
       text += char;
     } else if (command.startsWith('<<', i) && !command.startsWith('<<<', i)) {
+      // A `-` with no word after it is the delimiter itself.
       const operator =
-        /^<<(-?)[ \t]*(?:'([^']*)'|"([^"]*)"|(\\?)([^\s;&|<>()]+))/.exec(
+        /^<<(?:(-)(?=[ \t]*[^\s;&|<>()]))?[ \t]*(?:'([^']*)'|"([^"]*)"|([^\s;&|<>()]+))/.exec(
           command.slice(i),
         );
       if (operator === null) {
         text += char;
         continue;
       }
-      const [whole, dash, single, double, escaped, bare] = operator;
+      const [whole, dash, single, double, word] = operator;
+      const escaped = word !== undefined && /^\\./s.test(word);
+      const bare = escaped ? word.slice(1) : word;
       text += ` < __heredoc_${heredocs.length + pending.length}__ `;
       pending.push({
         delimiter: single ?? double ?? bare ?? '',
         dash: dash === '-',
-        quoted: bare === undefined || escaped === '\\',
+        quoted: bare === undefined || escaped,
       });
       i += whole.length - 1;
     } else if (char === '#' && (text === '' || /[\s;&|()]$/.test(text))) {

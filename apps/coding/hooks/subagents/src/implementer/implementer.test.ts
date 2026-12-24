@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
+
+import { runToEnd as endOf, run as runProgram } from '../testing/run.ts';
 
 // Every child runs with no GIT_* variable: inside a git hook (pre-push) git
 // sets GIT_DIR and GIT_INDEX_FILE, which would point the tests' git at the
@@ -14,9 +16,10 @@ import { test } from '@zukhruf/parameterized-test';
 const childEnv = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
 );
-const execFileAsync = promisify(execFile);
 const run = (file: string, args: string[], options: { cwd?: string } = {}) =>
-  execFileAsync(file, args, { ...options, env: childEnv });
+  runProgram(file, args, { ...options, env: childEnv });
+const runToEnd = (file: string, args: string[]) =>
+  endOf(file, args, { env: childEnv });
 const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
 const scriptEntry = new URL('check-report.ts', import.meta.url).pathname;
 
@@ -24,14 +27,15 @@ const scriptEntry = new URL('check-report.ts', import.meta.url).pathname;
 async function hook(
   input: Record<string, unknown>,
   env: Record<string, string> = {},
-) {
+): Promise<unknown> {
   const child = spawn(process.execPath, [hookEntry], {
     stdio: ['pipe', 'pipe', 'inherit'],
     env: { ...childEnv, ...env },
   });
+  const closed = once(child, 'close');
   child.stdin.end(JSON.stringify(input));
   const out = await text(child.stdout);
-  await new Promise((done) => child.once('close', done));
+  await closed;
   return out.trim() === '' ? undefined : JSON.parse(out);
 }
 function specific(output: unknown, field: string): string | undefined {
@@ -748,10 +752,14 @@ test('with a Touch only line the implementer may still write files git cannot co
   // repo is a folder below it. A run whose temp folder is in a checkout would
   // make the file committable, so the arrange step checks that first.
   await using folder = await new TemporaryFiles().directory('impl-');
-  await assert.rejects(
-    run('git', ['-C', folder.path, 'rev-parse', '--show-toplevel']),
-    { code: 128, stderr: /not a git repository/ },
-  );
+  const outside = await runToEnd('git', [
+    '-C',
+    folder.path,
+    'rev-parse',
+    '--show-toplevel',
+  ]);
+  assert.equal(outside.code, 128);
+  assert.match(outside.stderr, /not a git repository/);
   const repo = await gitRepo(folder.path);
   const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
 
@@ -774,10 +782,14 @@ test('after `cd ~` or a bare `cd` a Bash write lands in the home folder, so a sc
       t.test(command, async () => {
         // The home sits outside any checkout; the repo is a folder elsewhere.
         await using home = await new TemporaryFiles().directory('home-');
-        await assert.rejects(
-          run('git', ['-C', home.path, 'rev-parse', '--show-toplevel']),
-          { code: 128, stderr: /not a git repository/ },
-        );
+        const outside = await runToEnd('git', [
+          '-C',
+          home.path,
+          'rev-parse',
+          '--show-toplevel',
+        ]);
+        assert.equal(outside.code, 128);
+        assert.match(outside.stderr, /not a git repository/);
         await using folder = await new TemporaryFiles().directory('impl-');
         const repo = await gitRepo(folder.path);
         const brief = `Repo: ${repo}\nTouch only: src/a.ts`;
@@ -996,7 +1008,7 @@ test('a Touch only glob with exclusions allows what it matches and refuses what 
       ['Bash', { command: 'rm -rf packages/a' }, 'deny'],
     ] as const,
     ([tool, toolInput, expected]) =>
-      t.test(`${tool} ${Object.values(toolInput)[0]}`, async () => {
+      t.test(`${tool} ${Object.values(toolInput).join(' ')}`, async () => {
         await using folder = await new TemporaryFiles().directory('impl-');
         const repo = await gitRepo(folder.path);
         const brief = `Repo: ${repo}\nTouch only: *.md files outside docs/adr, packages/*/docs/adr and packages/*/etc.`;
@@ -1359,18 +1371,21 @@ test('the implementer’s rules leave other agents and the main session alone', 
       ['the main session', 'Write', { file_path: '~/.claude/settings.json' }],
     ] as const,
     ([agent, tool, toolInput]) =>
-      t.test(`${agent}: ${tool} ${Object.values(toolInput)[0]}`, async () => {
-        await using home = await new TemporaryFiles().directory('home-');
+      t.test(
+        `${agent}: ${tool} ${Object.values(toolInput).join(' ')}`,
+        async () => {
+          await using home = await new TemporaryFiles().directory('home-');
 
-        const output = await preTool(
-          tool,
-          toolInput,
-          { agent_type: agent === 'the main session' ? undefined : agent },
-          { HOME: home.path },
-        );
+          const output = await preTool(
+            tool,
+            toolInput,
+            { agent_type: agent === 'the main session' ? undefined : agent },
+            { HOME: home.path },
+          );
 
-        assert.doesNotMatch(reason(output), /coding:implementer/);
-      }),
+          assert.doesNotMatch(reason(output), /coding:implementer/);
+        },
+      ),
   );
 });
 
@@ -1403,7 +1418,10 @@ test('the implementer’s Touch only rule leaves other agents and the main sessi
 async function changedRepo(folder: string): Promise<string> {
   const repo = await gitRepo(folder);
   for (const name of ['a.ts', 'gone.ts', 'untouched.ts'])
-    await writeFile(join(repo, 'src', name), `export const ${name[0]} = 1;\n`);
+    await writeFile(
+      join(repo, 'src', name),
+      `export const ${name.charAt(0)} = 1;\n`,
+    );
   await run('git', ['add', '.'], { cwd: repo });
   await run(
     'git',
@@ -1841,12 +1859,10 @@ test('the implementer’s check-report names what its report lacks and exits 1 w
   );
 
   const passed = await run(process.execPath, [scriptEntry, good]);
-  const failed = await run(process.execPath, [scriptEntry, bad]).catch(
-    (error: { code: number; stdout: string; stderr: string }) => error,
-  );
+  const failed = await runToEnd(process.execPath, [scriptEntry, bad]);
 
   assert.match(passed.stdout, /The report passes its checks\./);
-  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(failed.code, 1);
   assert.match(
     failed.stdout,
     /git status shows no change to[^\n]*src\/untouched\.ts[\s\S]*1 to fix\./,
@@ -1903,7 +1919,8 @@ test('a large implementer report still gets a hand-back of at most 300 words tha
   const words = message.split(/\s+/).filter(Boolean).length;
   const output = await handback(folder.path, message);
 
-  assert.ok(words > 0 && words <= 300, `${words} words:\n${message}`);
+  assert.ok(words > 0, 'no hand-back');
+  assert.ok(words <= 300, `${words} words:\n${message}`);
   assert.notEqual(decision(output), 'deny');
   assert.match(message, /^\+\d+ more in the report\.$/m);
   assert.match(message, /^Gates: 3 run, 2 non-zero:$/m);
@@ -1917,8 +1934,8 @@ test('a large implementer report still gets a hand-back of at most 300 words tha
 });
 
 // bundle/ is what the plugin ships; the agent runs its check-report.mjs and
-// Claude Code runs hook.mjs. The staleness test in researcher.test.ts covers
-// every entry of build.ts.
+// Claude Code runs hook.mjs. The bundle:check target fails when an entry of
+// build.ts is stale.
 test('the bundled implementer check-report prints the hand-back, and the bundled hook refuses the implementer’s commit', async () => {
   await using folder = await new TemporaryFiles().directory('impl-');
   const repo = await changedRepo(folder.path);

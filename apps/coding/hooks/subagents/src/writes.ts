@@ -1,14 +1,11 @@
 // Which writes a read-only named agent may make: only files git cannot commit.
-import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { promisify } from 'node:util';
 
 import { codeOf } from './files.ts';
+import { git } from './git.ts';
 
 export const WRITES = new Set(['Edit', 'Write', 'NotebookEdit']);
-
-const git = promisify(execFile);
 
 /** Whether `path` is a folder; false when nothing is there. */
 export async function isFolder(path: string): Promise<boolean> {
@@ -25,13 +22,8 @@ export async function isFolder(path: string): Promise<boolean> {
 // cannot see it (128 outside any work tree), so git runs from the folder.
 async function workTreeRoot(folder: string): Promise<boolean> {
   try {
-    const { stdout } = await git('git', [
-      '-C',
-      folder,
-      'rev-parse',
-      '--show-toplevel',
-    ]);
-    return stdout.trim() === (await realpath(folder));
+    const top = await git(['-C', folder, 'rev-parse', '--show-toplevel']);
+    return top.trim() === (await realpath(folder));
   } catch (error) {
     if (codeOf(error) === 128) return false;
     throw error;
@@ -52,7 +44,7 @@ export async function committable(path: string): Promise<boolean> {
     folder = dirname(folder);
   }
   try {
-    await git('git', ['-C', folder, 'check-ignore', '-q', '--', path]);
+    await git(['-C', folder, 'check-ignore', '-q', '--', path]);
     return false;
   } catch (error) {
     const code = codeOf(error);

@@ -3,8 +3,8 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   reviewHandback,
   reviewProblems
-} from "../chunks/chunk-45ROJEHM.mjs";
-import "../chunks/chunk-HFXJQWYZ.mjs";
+} from "../chunks/chunk-2QX2COYZ.mjs";
+import "../chunks/chunk-TLF5LZ7F.mjs";
 import "../chunks/chunk-KTVEKAIS.mjs";
 
 // src/reviewer/check-report.ts
@@ -14,7 +14,7 @@ import { parseArgs } from "node:util";
 var {
   positionals: [path]
 } = parseArgs({ allowPositionals: true });
-if (!path) {
+if (path === void 0 || path === "") {
   process.stderr.write("usage: check-report.mjs <report.md>\n");
   process.exit(2);
 }

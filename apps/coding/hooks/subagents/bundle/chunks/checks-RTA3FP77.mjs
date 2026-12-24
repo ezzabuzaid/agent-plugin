@@ -2,17 +2,18 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   reportProblems
-} from "./chunk-JCRDBGJJ.mjs";
+} from "./chunk-MATUHKHN.mjs";
 import {
   WRITES,
   committable,
   handbackRules,
   toolArguments
-} from "./chunk-DGJI25UY.mjs";
+} from "./chunk-TYACXVZP.mjs";
 import "./chunk-OB2PXJHX.mjs";
+import "./chunk-MZOW7UA7.mjs";
 import {
   handbackReport
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
 // src/researcher/checks.ts
@@ -25,15 +26,40 @@ function retrieved(url, evidence) {
   const repo = bare.match(
     /^https?:\/\/(?:github\.com|raw\.githubusercontent\.com|api\.github\.com\/repos)\/([\w.-]+\/[\w.-]+)/
   )?.[1];
-  if (repo) return evidence.includes(repo.replace(/\.git$/, ""));
+  if (repo !== void 0) return evidence.includes(repo.replace(/\.git$/, ""));
   const name = bare.match(
     /^https?:\/\/(?:www\.)?npmjs\.com\/package\/((?:@[\w.-]+\/)?[\w.-]+)/
   )?.[1];
-  if (name)
+  if (name !== void 0)
     return new RegExp(
       `npm (?:view|pack|info|show) ${name.replaceAll(".", "\\.")}\\b`
     ).test(evidence);
   return false;
+}
+function fenceEnd(lines, start) {
+  const fence = /^(?:`{3,}|~{3,})/.exec(lines[start] ?? "")?.[0] ?? "";
+  for (let length = fence.length; length >= 3; length--) {
+    const mark = fence.slice(0, length);
+    const end = lines.findIndex(
+      (line, index) => index > start && line.startsWith(mark) && line.slice(length).trim() === ""
+    );
+    if (end !== -1) return end;
+  }
+  return void 0;
+}
+function withoutVerbatim(report) {
+  const lines = report.split("\n");
+  const prose = [];
+  for (let index = 0; index < lines.length; index++) {
+    const end = fenceEnd(lines, index);
+    if (end === void 0)
+      prose.push((lines[index] ?? "").replace(/`[^`]+`/g, " "));
+    else {
+      prose.push(" ");
+      index = end;
+    }
+  }
+  return prose.join("\n");
 }
 function runProblems(steps, report) {
   const problems = [];
@@ -44,14 +70,12 @@ function runProblems(steps, report) {
     );
   const evidence = [
     ...commands,
-    ...toolArguments(steps, "WebFetch").map((args) => String(args.url ?? ""))
+    ...toolArguments(steps, "WebFetch").map((args) => args.url).filter((url) => typeof url === "string")
   ].join("\n").toLowerCase();
-  const prose = report.replace(
-    /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm,
-    " "
-  );
   const unfetched = [
-    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [])
+    ...new Set(
+      withoutVerbatim(report).match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? []
+    )
   ].filter((url) => !retrieved(url, evidence));
   if (unfetched.length > 0)
     problems.push(

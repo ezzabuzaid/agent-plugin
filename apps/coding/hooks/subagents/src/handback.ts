@@ -40,12 +40,13 @@ export async function handbackReport(
     /^Report:\s*((?:~|\/)[^\s`'")\]]+\.md)\b/m,
   )?.[1];
   const path = labelled ?? paths.at(-1);
-  const report = path ? await readText(expandHome(path)) : undefined;
+  const report =
+    path === undefined ? undefined : await readText(expandHome(path));
   if (report === undefined)
     problems.push(
-      path
-        ? `The report ${path} does not exist; write it, then hand back its path.`
-        : 'The hand-back names no report file; write the report and name its path.',
+      path === undefined
+        ? 'The hand-back names no report file; write the report and name its path.'
+        : `The report ${path} does not exist; write it, then hand back its path.`,
     );
   return { problems, report };
 }

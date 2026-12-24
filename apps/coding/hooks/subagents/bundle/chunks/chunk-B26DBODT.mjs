@@ -5,13 +5,13 @@ import {
   checkoutRoot,
   implementerProblems,
   reportRepo
-} from "./chunk-EFXRDCH7.mjs";
+} from "./chunk-EIZYTEXW.mjs";
 import {
   gitSubcommand,
   programName,
   readableBash,
   simpleCommands
-} from "./chunk-Q5GMDFQB.mjs";
+} from "./chunk-NGVR27RG.mjs";
 import {
   WRITES,
   claudeCodeRoot,
@@ -19,15 +19,17 @@ import {
   handbackRules,
   isFolder,
   subagentSteps
-} from "./chunk-DGJI25UY.mjs";
+} from "./chunk-TYACXVZP.mjs";
+import {
+  git
+} from "./chunk-MZOW7UA7.mjs";
 import {
   codeOf,
   expandHome,
   handbackReport
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 
 // src/implementer/checks.ts
-import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
@@ -39,8 +41,6 @@ import {
   resolve,
   sep
 } from "node:path";
-import { promisify } from "node:util";
-var git = promisify(execFile);
 var AGENT = "coding:implementer";
 var GIT_READS = /* @__PURE__ */ new Set([
   "status",
@@ -329,17 +329,20 @@ var applyReadsStdin = (args) => {
   return patches.length === 0 || patches.includes("-");
 };
 function renamedFrom(names) {
-  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(names);
-  if (braced === null) return names.split(" => ")[0] ?? names;
-  const [, before = "", from = "", , after = ""] = braced;
-  return `${before}${from}${after}`.replaceAll("//", "/");
+  const close = names.lastIndexOf("}");
+  const arrow = names.slice(0, Math.max(close, 0)).lastIndexOf(" => ");
+  const open = names.slice(0, Math.max(arrow, 0)).lastIndexOf("{");
+  if (open === -1) return names.split(" => ")[0] ?? names;
+  return `${names.slice(0, open)}${names.slice(open + 1, arrow)}${names.slice(close + 1)}`.replaceAll(
+    "//",
+    "/"
+  );
 }
 async function patched(globals, args, cwd) {
   if (applyReports(args) || applyReadsStdin(args)) return [];
   let stdout;
   try {
-    ({ stdout } = await git(
-      "git",
+    stdout = await git(
       [
         ...globals,
         "apply",
@@ -348,8 +351,8 @@ async function patched(globals, args, cwd) {
         "--summary",
         ...args.filter((arg) => arg !== "--apply")
       ],
-      { cwd }
-    ));
+      cwd
+    );
   } catch (error) {
     if (typeof codeOf(error) === "number") return [];
     throw error;
@@ -481,6 +484,32 @@ function latestLine(messages, label) {
 var EXCLUDING = /* @__PURE__ */ new Set(["outside", "except", "excluding", "not"]);
 var isGlob = (entry) => /[*?[{]/.test(entry);
 var pathLike = (word) => /[/*?[{~.]/.test(word);
+function touchTokens(value) {
+  const tokens = [];
+  let word = "";
+  const endWord = () => {
+    if (word !== "") tokens.push(word);
+    word = "";
+  };
+  for (let i = 0; i < value.length; i++) {
+    const char = value.charAt(i);
+    if (char === "{") {
+      const brace = /^\{[^}`]*\}/.exec(value.slice(i))?.[0] ?? char;
+      word += brace;
+      i += brace.length - 1;
+    } else if (/[\s`,;]/.test(char)) {
+      endWord();
+      if (char === "," || char === ";") tokens.push(char);
+      const close = char === "`" ? value.indexOf("`", i + 1) : -1;
+      if (close !== -1) {
+        tokens.push(value.slice(i, close + 1));
+        i = close;
+      }
+    } else word += char;
+  }
+  endWord();
+  return tokens;
+}
 function touchEntries(value) {
   const includes = [];
   const excludes = [];
@@ -500,7 +529,7 @@ function touchEntries(value) {
     }
     words = [];
   };
-  const tokens = withoutNotes(value).matchAll(/`[^`]*`|[,;]|(?:\{[^}`]*\}|[^\s`,;])+/g).map(([token]) => token).toArray();
+  const tokens = touchTokens(withoutNotes(value));
   for (const [index, token] of tokens.entries()) {
     const word = token.toLowerCase();
     if (token === ",") end();
@@ -553,7 +582,7 @@ async function scopeOf(steps) {
     unread
   };
 }
-function refusalOf(scope, input, path) {
+function refusalOf(scope, tool, path) {
   switch (scope.kind) {
     case "not-one-line":
       return `${AGENT} cannot read the paths of \`${scope.line.trimEnd()}\` (from ${scope.source}): a Touch only line lists its paths on that one line, comma-separated (\`Touch only: a, b, c\`), not as a list below it. Report that in Open; the main session resends the brief.`;
@@ -562,7 +591,7 @@ function refusalOf(scope, input, path) {
     case "missing-repo":
       return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case "listed":
-      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${tool} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
   }
 }
 function readAs({ includes, excludes, unread }) {
@@ -676,12 +705,13 @@ var implementerGuards = [
   {
     id: "implementer-protected-paths",
     when: async (input) => {
-      if (input.agent_type !== AGENT) return false;
+      const { agent_type: agent, tool_name: tool } = input;
+      if (agent !== AGENT || tool === void 0) return false;
       for (const target of await writeTargets(input))
         if (await claudeOwn(target))
           return refuse(
             input,
-            `${AGENT} never writes Claude Code\u2019s own memories and settings (refused: ${input.tool_name} ${target.path}). Name the change in Open; the main session makes it.`
+            `${AGENT} never writes Claude Code\u2019s own memories and settings (refused: ${tool} ${target.path}). Name the change in Open; the main session makes it.`
           );
       return false;
     },
@@ -693,7 +723,8 @@ var implementerGuards = [
     // hand-back rules do: a hook that cannot read its input never traps the agent.
     id: "implementer-touch-only",
     when: async (input) => {
-      if (input.agent_type !== AGENT) return false;
+      const { agent_type: agent, tool_name: tool } = input;
+      if (agent !== AGENT || tool === void 0) return false;
       const targets = await writeTargets(input);
       if (targets.length === 0) return false;
       const scope = await scopeOf(await subagentSteps(input) ?? []);
@@ -713,10 +744,10 @@ var implementerGuards = [
           letThrough.push(path);
           continue;
         }
-        return refuse(input, refusalOf(scope, input, path));
+        return refuse(input, refusalOf(scope, tool, path));
       }
       if (scope.kind === "listed" && letThrough.length > 0)
-        unchecked.set(input, { scope, paths: letThrough });
+        unchecked.set(input, { scope, tool, paths: letThrough });
       return false;
     },
     deny: denial
@@ -734,13 +765,11 @@ var implementerReminders = [
     events: ["PreToolUse"],
     when: (input) => unchecked.has(input),
     message: (input) => {
-      const { scope, paths } = unchecked.get(input) ?? {
-        scope: void 0,
-        paths: []
-      };
-      if (scope === void 0)
+      const write = unchecked.get(input);
+      if (write === void 0)
         throw new Error("message() runs only for an input its when() matched.");
-      return `${AGENT}'s guard let ${input.tool_name} ${paths.join(" ")} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
+      const { scope, tool, paths } = write;
+      return `${AGENT}'s guard let ${tool} ${paths.join(" ")} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
     }
   }
 ];

@@ -71,12 +71,10 @@ function repoWrite(words: string[]): string | undefined {
       return undefined;
     if (sub !== undefined && GIT_WRITES.has(sub.name)) return `git ${sub.name}`;
   }
-  if (
-    ['npm', 'pnpm', 'yarn', 'bun'].includes(name) &&
-    INSTALLS.has(rest[0] ?? '')
-  )
-    return `${name} ${rest[0]}`;
-  if (name === 'nx' && NX_WRITES.has(rest[0] ?? '')) return `nx ${rest[0]}`;
+  const [verb = ''] = rest;
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && INSTALLS.has(verb))
+    return `${name} ${verb}`;
+  if (name === 'nx' && NX_WRITES.has(verb)) return `nx ${verb}`;
   if (name === 'prettier' && (rest.includes('--write') || rest.includes('-w')))
     return 'prettier --write';
   if (name === 'eslint' && rest.includes('--fix')) return 'eslint --fix';
@@ -87,20 +85,21 @@ function repoWrite(words: string[]): string | undefined {
 // git could commit, or a shell command that writes to a repo.
 async function repoChange(input: ClaudeHookInput): Promise<string | undefined> {
   const start = input.cwd ?? '/';
-  if (WRITES.has(input.tool_name ?? '')) {
+  const { tool_name: tool } = input;
+  if (tool === undefined) return undefined;
+  if (WRITES.has(tool)) {
     const target =
       input.tool_input?.file_path ?? input.tool_input?.notebook_path;
     if (typeof target !== 'string' || target === '') return undefined;
     return (await committable(resolve(start, expandHome(target))))
-      ? `${input.tool_name} ${target}`
+      ? `${tool} ${target}`
       : undefined;
   }
   const command = input.tool_input?.command;
-  if (input.tool_name !== 'Bash' || typeof command !== 'string')
-    return undefined;
+  if (tool !== 'Bash' || typeof command !== 'string') return undefined;
   for (const { words, redirects, cwd } of simpleCommands(command, start)) {
     const write = repoWrite(words);
-    if (write) return write;
+    if (write !== undefined) return write;
     for (const target of redirects)
       if (await committable(resolve(cwd, expandHome(target))))
         return `> ${target}`;
@@ -132,7 +131,7 @@ export const reviewerGuards: GuardRule[] = [
     when: async (input: ClaudeHookInput) => {
       if (input.agent_type !== AGENT) return false;
       const change = await repoChange(input);
-      if (change) found.set(input, [change]);
+      if (change !== undefined) found.set(input, [change]);
       return change !== undefined;
     },
     deny: (input) =>

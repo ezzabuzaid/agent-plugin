@@ -38,15 +38,50 @@ function retrieved(url: string, evidence: string): boolean {
   const repo = bare.match(
     /^https?:\/\/(?:github\.com|raw\.githubusercontent\.com|api\.github\.com\/repos)\/([\w.-]+\/[\w.-]+)/,
   )?.[1];
-  if (repo) return evidence.includes(repo.replace(/\.git$/, ''));
+  if (repo !== undefined) return evidence.includes(repo.replace(/\.git$/, ''));
   const name = bare.match(
     /^https?:\/\/(?:www\.)?npmjs\.com\/package\/((?:@[\w.-]+\/)?[\w.-]+)/,
   )?.[1];
-  if (name)
+  if (name !== undefined)
     return new RegExp(
       `npm (?:view|pack|info|show) ${name.replaceAll('.', '\\.')}\\b`,
     ).test(evidence);
   return false;
+}
+
+// The line that closes the fence `lines[start]` opens. A fence no line closes
+// at its full length is closed by the longest shorter one.
+function fenceEnd(lines: string[], start: number): number | undefined {
+  const fence = /^(?:`{3,}|~{3,})/.exec(lines[start] ?? '')?.[0] ?? '';
+  for (let length = fence.length; length >= 3; length--) {
+    const mark = fence.slice(0, length);
+    const end = lines.findIndex(
+      (line, index) =>
+        index > start &&
+        line.startsWith(mark) &&
+        line.slice(length).trim() === '',
+    );
+    if (end !== -1) return end;
+  }
+  return undefined;
+}
+
+// A URL in a fenced block or inline code is a value or a template
+// (`https://github.com/<repo>/blob/<SHA>`), not a citation: lychee too skips
+// verbatim sections unless --include-verbatim.
+function withoutVerbatim(report: string): string {
+  const lines = report.split('\n');
+  const prose: string[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const end = fenceEnd(lines, index);
+    if (end === undefined)
+      prose.push((lines[index] ?? '').replace(/`[^`]+`/g, ' '));
+    else {
+      prose.push(' ');
+      index = end;
+    }
+  }
+  return prose.join('\n');
 }
 
 /** What the run lacks, from the agent's own transcript. */
@@ -61,19 +96,16 @@ export function runProblems(steps: Step[], report: string): string[] {
     );
   const evidence = [
     ...commands,
-    ...toolArguments(steps, 'WebFetch').map((args) => String(args.url ?? '')),
+    ...toolArguments(steps, 'WebFetch')
+      .map((args) => args.url)
+      .filter((url) => typeof url === 'string'),
   ]
     .join('\n')
     .toLowerCase();
-  // A URL in a fenced block or inline code is a value or a template
-  // (`https://github.com/<repo>/blob/<SHA>`), not a citation: lychee too skips
-  // verbatim sections unless --include-verbatim.
-  const prose = report.replace(
-    /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\S\n]*$|`[^`\n]+`/gm,
-    ' ',
-  );
   const unfetched = [
-    ...new Set(prose.match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? []),
+    ...new Set(
+      withoutVerbatim(report).match(/https?:\/\/[^\s)>\]`'"|]+/g) ?? [],
+    ),
   ].filter((url) => !retrieved(url, evidence));
   if (unfetched.length > 0)
     problems.push(

@@ -11,7 +11,7 @@ import { implementerHandback, implementerProblems } from './report.ts';
 const {
   positionals: [path],
 } = parseArgs({ allowPositionals: true });
-if (!path) {
+if (path === undefined || path === '') {
   process.stderr.write('usage: check-report.mjs <report.md>\n');
   process.exit(2);
 }

@@ -2,12 +2,12 @@
 // script ship as bundle/, with the chunks they share.
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // yaml, inside @deepagents/experimental, is CommonJS and requires Node built-ins.
-export const options = bundleOptions(
+const options = bundleOptions(
   {
     root: import.meta.dirname,
     entries: [
@@ -24,4 +24,4 @@ export const options = bundleOptions(
   ],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

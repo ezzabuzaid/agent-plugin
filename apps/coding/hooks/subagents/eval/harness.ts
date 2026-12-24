@@ -47,11 +47,29 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 
 import { TcpEndpoint } from '@zukhruf/net';
 
-const run = promisify(execFile);
+// A program's stdout, with `input` on its stdin. It rejects at a non-zero exit.
+function run(
+  file: string,
+  args: string[],
+  input: string,
+  options: { cwd?: string; env: NodeJS.ProcessEnv; timeout: number },
+): Promise<string> {
+  return new Promise((done, fail) => {
+    const child = execFile(
+      file,
+      args,
+      { ...options, maxBuffer: 256 << 20 },
+      (error: Error | null, stdout) => {
+        if (error === null) done(stdout);
+        else fail(error);
+      },
+    );
+    child.stdin?.end(input);
+  });
+}
 
 export type RunResult = {
   result: string;
@@ -147,18 +165,13 @@ export async function claude(
   input: string,
   minutes: number,
 ): Promise<RunResult & { structured_output?: unknown }> {
-  const pending = run(
+  const stdout = await run(
     'claude',
     ['-p', ...args, '--output-format', 'json', '--'],
-    {
-      cwd,
-      env,
-      maxBuffer: 256 << 20,
-      timeout: minutes * 60_000,
-    },
+    input,
+    { cwd, env, timeout: minutes * 60_000 },
   );
-  pending.child.stdin?.end(input);
-  return JSON.parse((await pending).stdout);
+  return JSON.parse(stdout);
 }
 
 // The parts of tools/claude-pool that sandboxed() uses: its config file (the port it
@@ -166,12 +179,12 @@ export async function claude(
 // host's own Claude Code login, its `native` entry). They are loaded at run time, so this
 // project takes no build reference on tools/claude-pool.
 type ClaudePoolConfig = {
-  configPath(): string;
-  readConfig(path: string): Promise<{ port: number }>;
+  configPath: () => string;
+  readConfig: (path: string) => Promise<{ port: number }>;
 };
 type ClaudePoolTokenStore = {
-  tokenStore(): {
-    read(entry: { source: 'native' }): Promise<{
+  tokenStore: () => {
+    read: (entry: { source: 'native' }) => Promise<{
       token: string;
       expiresAt: number;
     }>;
@@ -307,7 +320,7 @@ export async function sandboxed(
     ? local(options.endpoint)
     : await pooled(options.hosts, options.secrets ?? []);
   await using _gateway = signIn.gateway;
-  const pending = run(
+  const stdout = await run(
     'msb',
     [
       'run',
@@ -346,14 +359,10 @@ export async function sandboxed(
       'json',
       '--',
     ],
-    {
-      env: signIn.host,
-      maxBuffer: 256 << 20,
-      timeout: 45 * 60_000,
-    },
+    options.input,
+    { env: signIn.host, timeout: 45 * 60_000 },
   );
-  pending.child.stdin?.end(options.input);
-  return JSON.parse((await pending).stdout);
+  return JSON.parse(stdout);
 }
 
 // The guest env and network of a run against a host model server (see sandboxed()).

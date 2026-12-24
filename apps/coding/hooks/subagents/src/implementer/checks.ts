@@ -2,7 +2,6 @@
 // study research/implementer-agent-contract.md, approved 2026-12-05): it only
 // reads git, and the main session commits. The judgment rules (library first,
 // design approval, no workaround) stay in apps/coding/agents/implementer.md.
-import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import {
@@ -14,7 +13,6 @@ import {
   resolve,
   sep,
 } from 'node:path';
-import { promisify } from 'node:util';
 
 import type {
   ClaudeHookInput,
@@ -24,6 +22,7 @@ import type {
 import { type Step, claudeCodeRoot } from '@deepagents/trajectory';
 
 import { codeOf, expandHome } from '../files.ts';
+import { git } from '../git.ts';
 import { handbackRules } from '../handback-rules.ts';
 import { handbackReport } from '../handback.ts';
 import { readableBash } from '../readable.ts';
@@ -36,8 +35,6 @@ import {
   implementerProblems,
   reportRepo,
 } from './report.ts';
-
-const git = promisify(execFile);
 
 export const AGENT = 'coding:implementer';
 
@@ -426,11 +423,16 @@ export const applyReadsStdin = (args: string[]) => {
 };
 
 // The old side of a --summary rename line: `src/{a.ts => b.ts}` or `a => b`.
+// A name may hold a brace too, so the last `{… => …}` is the rename.
 function renamedFrom(names: string): string {
-  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(names);
-  if (braced === null) return names.split(' => ')[0] ?? names;
-  const [, before = '', from = '', , after = ''] = braced;
-  return `${before}${from}${after}`.replaceAll('//', '/');
+  const close = names.lastIndexOf('}');
+  const arrow = names.slice(0, Math.max(close, 0)).lastIndexOf(' => ');
+  const open = names.slice(0, Math.max(arrow, 0)).lastIndexOf('{');
+  if (open === -1) return names.split(' => ')[0] ?? names;
+  return `${names.slice(0, open)}${names.slice(open + 1, arrow)}${names.slice(close + 1)}`.replaceAll(
+    '//',
+    '/',
+  );
 }
 
 // The files a git apply changes, as git itself reads the patch: a dry run of
@@ -445,8 +447,7 @@ async function patched(
   if (applyReports(args) || applyReadsStdin(args)) return [];
   let stdout: string;
   try {
-    ({ stdout } = await git(
-      'git',
+    stdout = await git(
       [
         ...globals,
         'apply',
@@ -455,8 +456,8 @@ async function patched(
         '--summary',
         ...args.filter((arg) => arg !== '--apply'),
       ],
-      { cwd },
-    ));
+      cwd,
+    );
   } catch (error) {
     if (typeof codeOf(error) === 'number') return [];
     throw error;
@@ -712,6 +713,36 @@ const isGlob = (entry: string) => /[*?[{]/.test(entry);
 // (`src`, `docs`): followed by more words it is prose (`the files it breaks`).
 const pathLike = (word: string) => /[/*?[{~.]/.test(word);
 
+// The tokens of a Touch only value: each `,` and `;`, each backticked span, and
+// each word, which holds a `{a, b}` brace whole. A backtick with no partner is
+// dropped.
+function touchTokens(value: string): string[] {
+  const tokens: string[] = [];
+  let word = '';
+  const endWord = () => {
+    if (word !== '') tokens.push(word);
+    word = '';
+  };
+  for (let i = 0; i < value.length; i++) {
+    const char = value.charAt(i);
+    if (char === '{') {
+      const brace = /^\{[^}`]*\}/.exec(value.slice(i))?.[0] ?? char;
+      word += brace;
+      i += brace.length - 1;
+    } else if (/[\s`,;]/.test(char)) {
+      endWord();
+      if (char === ',' || char === ';') tokens.push(char);
+      const close = char === '`' ? value.indexOf('`', i + 1) : -1;
+      if (close !== -1) {
+        tokens.push(value.slice(i, close + 1));
+        i = close;
+      }
+    } else word += char;
+  }
+  endWord();
+  return tokens;
+}
+
 // The entries of a Touch only value. A comma or semicolon ends an entry, and
 // so does a bare `and` right after an entry's path or at its start (`a and b`,
 // `a, b and c`, `a, and b`),
@@ -740,10 +771,7 @@ function touchEntries(value: string) {
     }
     words = [];
   };
-  const tokens = withoutNotes(value)
-    .matchAll(/`[^`]*`|[,;]|(?:\{[^}`]*\}|[^\s`,;])+/g)
-    .map(([token]) => token)
-    .toArray();
+  const tokens = touchTokens(withoutNotes(value));
   for (const [index, token] of tokens.entries()) {
     const word = token.toLowerCase();
     if (token === ',') end();
@@ -814,7 +842,7 @@ async function scopeOf(steps: Step[]): Promise<Scope> {
 // holds one, naming the message the Touch only line came from.
 function refusalOf(
   scope: Exclude<Scope, { kind: 'anywhere' }>,
-  input: ClaudeHookInput,
+  tool: string,
   path: string,
 ) {
   switch (scope.kind) {
@@ -825,7 +853,7 @@ function refusalOf(
     case 'missing-repo':
       return `${AGENT} cannot place ${path}: \`${scope.repoLine}\` names no folder. Report that in Open; the main session resends the brief.`;
     case 'listed':
-      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${input.tool_name} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
+      return `${AGENT} writes only the paths in \`${scope.line}\`, from ${scope.source} (refused: ${tool} ${path}). ${readAs(scope)} A change it needs elsewhere goes into Open.`;
   }
 }
 
@@ -948,7 +976,7 @@ const handback = handbackRules({
 // The writes the touch-only guard let through unchecked, for its reminder.
 const unchecked = new WeakMap<
   ClaudeHookInput,
-  { scope: Listed; paths: string[] }
+  { scope: Listed; tool: string; paths: string[] }
 >();
 
 // when() writes a guard's refusal and deny() returns it, for the same hook input.
@@ -1002,12 +1030,13 @@ export const implementerGuards: GuardRule[] = [
   {
     id: 'implementer-protected-paths',
     when: async (input: ClaudeHookInput) => {
-      if (input.agent_type !== AGENT) return false;
+      const { agent_type: agent, tool_name: tool } = input;
+      if (agent !== AGENT || tool === undefined) return false;
       for (const target of await writeTargets(input))
         if (await claudeOwn(target))
           return refuse(
             input,
-            `${AGENT} never writes Claude Code’s own memories and settings (refused: ${input.tool_name} ${target.path}). Name the change in Open; the main session makes it.`,
+            `${AGENT} never writes Claude Code’s own memories and settings (refused: ${tool} ${target.path}). Name the change in Open; the main session makes it.`,
           );
       return false;
     },
@@ -1019,7 +1048,8 @@ export const implementerGuards: GuardRule[] = [
     // hand-back rules do: a hook that cannot read its input never traps the agent.
     id: 'implementer-touch-only',
     when: async (input: ClaudeHookInput) => {
-      if (input.agent_type !== AGENT) return false;
+      const { agent_type: agent, tool_name: tool } = input;
+      if (agent !== AGENT || tool === undefined) return false;
       const targets = await writeTargets(input);
       if (targets.length === 0) return false;
       const scope = await scopeOf((await subagentSteps(input)) ?? []);
@@ -1044,10 +1074,10 @@ export const implementerGuards: GuardRule[] = [
           letThrough.push(path);
           continue;
         }
-        return refuse(input, refusalOf(scope, input, path));
+        return refuse(input, refusalOf(scope, tool, path));
       }
       if (scope.kind === 'listed' && letThrough.length > 0)
-        unchecked.set(input, { scope, paths: letThrough });
+        unchecked.set(input, { scope, tool, paths: letThrough });
       return false;
     },
     deny: denial,
@@ -1066,13 +1096,11 @@ export const implementerReminders: ReminderRule[] = [
     events: ['PreToolUse'],
     when: (input: ClaudeHookInput) => unchecked.has(input),
     message: (input) => {
-      const { scope, paths } = unchecked.get(input) ?? {
-        scope: undefined,
-        paths: [],
-      };
-      if (scope === undefined)
+      const write = unchecked.get(input);
+      if (write === undefined)
         throw new Error('message() runs only for an input its when() matched.');
-      return `${AGENT}'s guard let ${input.tool_name} ${paths.join(' ')} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
+      const { scope, tool, paths } = write;
+      return `${AGENT}'s guard let ${tool} ${paths.join(' ')} through unchecked against \`${scope.line}\` (from ${scope.source}). ${readAs(scope)} If the line allows it, say in Open which part; if not, restore it and name the change in Open.`;
     },
   },
 ];

@@ -128,7 +128,11 @@ export async function reviewProblems(report: string): Promise<string[]> {
     if (row.vote !== 'CONFIRMED') continue;
     const quote = row.proof.match(/`([^`]+)`/)?.[1]?.trim();
     const near = lines.slice(at - 1, at + QUOTE_REACH);
-    if (!quote || !near.some((text) => text.includes(quote)))
+    if (
+      quote === undefined ||
+      quote === '' ||
+      !near.some((text) => text.includes(quote))
+    )
       problems.push(
         `Finding #${row.n} is CONFIRMED but quotes no line found at ${row.cite}: put the line in backticks in the proof cell.`,
       );

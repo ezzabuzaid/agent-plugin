@@ -1,29 +1,27 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
+import { run, runToEnd } from '../testing/run.ts';
 
-import { options } from '../../build.ts';
-
-const run = promisify(execFile);
 const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
 const scriptEntry = new URL('check-report.ts', import.meta.url).pathname;
 
 // The hook as Claude Code runs it: hook input on stdin, the decision on stdout.
-async function hook(input: Record<string, unknown>) {
+async function hook(input: Record<string, unknown>): Promise<unknown> {
   const child = spawn(process.execPath, [hookEntry], {
     stdio: ['pipe', 'pipe', 'inherit'],
   });
+  const closed = once(child, 'close');
   child.stdin.end(JSON.stringify(input));
   const out = await text(child.stdout);
-  await new Promise((done) => child.once('close', done));
+  await closed;
   return out.trim() === '' ? undefined : JSON.parse(out);
 }
 // The hook's PreToolUse decision fields, read from its JSON output.
@@ -408,11 +406,9 @@ test('the agent’s check-report names what its report lacks and exits 1', async
   const report = join(folder.path, 'report.md');
   await writeFile(report, goodReport('n/a').replace('Verdict:', 'Answer:'));
 
-  const result = await run(process.execPath, [scriptEntry, report]).catch(
-    (error: { code: number; stdout: string }) => error,
-  );
+  const result = await runToEnd(process.execPath, [scriptEntry, report]);
 
-  assert.equal('code' in result ? result.code : 0, 1);
+  assert.equal(result.code, 1);
   assert.match(
     result.stdout,
     /no `Verdict:` line[\s\S]*1 to fix\.[\s\S]*hand-back also checks/,
@@ -527,17 +523,9 @@ test('a researcher stop with nothing to fix, a continued stop, or a turn that ha
 });
 
 // bundle/ is what the plugin ships: it installs from git with no node_modules.
-// The tests above run src/ so that mutation proofs reach the code; these two
-// guard the bundle itself (the same pair as apps/personal/skills/automations; the build is tools/coding-bundle's).
+// The tests above run src/ so that mutation proofs reach the code; the next one
+// runs the bundle itself, and the bundle:check target fails when it is stale.
 const project = new URL('../..', import.meta.url).pathname;
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'bundle/ is stale: run npm run build',
-  );
-});
 
 // Runs a copy of bundle/ with no node_modules anywhere above it, so a bundling
 // break (an ESM bundle calling require) or a missed dependency fails here.
@@ -565,7 +553,7 @@ test('the bundle runs alone, as the plugin installs it, and refuses a committabl
       tool_input: { file_path: join(repo, 'README.md') },
     }),
   );
-  const output = JSON.parse(await text(child.stdout));
+  const output: unknown = JSON.parse(await text(child.stdout));
   const { stdout } = await run(process.execPath, [
     bundle('researcher/check-report.mjs'),
     report,
@@ -592,10 +580,10 @@ test('the hand-back the researcher’s check-report prints for a passing report 
   await writeFile(report, goodReport(`${cited}:1`));
 
   const { stdout } = await run(process.execPath, [scriptEntry, report]);
-  const message = printedHandback(stdout);
-  const output = await handback(folder.path, [recall], message ?? '');
+  const message = printedHandback(stdout) ?? '';
+  const output = await handback(folder.path, [recall], message);
 
-  assert.ok(message, stdout);
+  assert.notEqual(message, '', stdout);
   assert.notEqual(decision(output), 'deny', reason(output));
 });
 
@@ -616,7 +604,8 @@ test('a researcher report with a long Verdict still gets a hand-back of at most 
   const message = printedHandback(stdout) ?? '';
   const words = message.split(/\s+/).filter(Boolean).length;
 
-  assert.ok(words > 0 && words <= 300, `${words} words:\n${message}`);
+  assert.ok(words > 0, 'no hand-back');
+  assert.ok(words <= 300, `${words} words:\n${message}`);
   assert.match(message, /^Verdict: Yes, X ships Y since 2\.0\./m);
   assert.match(message, /the rest is in the report/);
   assert.match(message, new RegExp(`^Report: ${report}$`, 'm'));
@@ -648,11 +637,9 @@ test('the researcher’s check-report prints no hand-back for a report that fail
   const report = join(folder.path, 'report.md');
   await writeFile(report, goodReport('n/a').replace('Verdict:', 'Answer:'));
 
-  const failed = await run(process.execPath, [scriptEntry, report]).catch(
-    (error: { code: number; stdout: string }) => error,
-  );
+  const failed = await runToEnd(process.execPath, [scriptEntry, report]);
 
-  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(failed.code, 1);
   assert.equal(printedHandback(failed.stdout), undefined, failed.stdout);
 });
 

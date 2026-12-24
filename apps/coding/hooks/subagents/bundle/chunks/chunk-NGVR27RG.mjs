@@ -2,7 +2,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   expandHome
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 import {
   __commonJS,
   __toESM
@@ -567,7 +567,7 @@ function shellStrings(words) {
   for (let i = 1; i < words.length; i++) {
     const arg = words[i] ?? "";
     if (arg === "-o" || arg === "+o") i++;
-    else if (/^-[a-zA-Z]+$/.test(arg)) command ||= arg.includes("c");
+    else if (/^-[a-z]+$/i.test(arg)) command ||= arg.includes("c");
     else return command ? [arg] : [];
   }
   return [];
@@ -633,19 +633,21 @@ function cutHeredocs(command) {
       quote = char;
       text += char;
     } else if (command.startsWith("<<", i) && !command.startsWith("<<<", i)) {
-      const operator = /^<<(-?)[ \t]*(?:'([^']*)'|"([^"]*)"|(\\?)([^\s;&|<>()]+))/.exec(
+      const operator = /^<<(?:(-)(?=[ \t]*[^\s;&|<>()]))?[ \t]*(?:'([^']*)'|"([^"]*)"|([^\s;&|<>()]+))/.exec(
         command.slice(i)
       );
       if (operator === null) {
         text += char;
         continue;
       }
-      const [whole, dash, single, double, escaped, bare] = operator;
+      const [whole, dash, single, double, word] = operator;
+      const escaped = word !== void 0 && /^\\./s.test(word);
+      const bare = escaped ? word.slice(1) : word;
       text += ` < __heredoc_${heredocs.length + pending.length}__ `;
       pending.push({
         delimiter: single ?? double ?? bare ?? "",
         dash: dash === "-",
-        quoted: bare === void 0 || escaped === "\\"
+        quoted: bare === void 0 || escaped
       });
       i += whole.length - 1;
     } else if (char === "#" && (text === "" || /[\s;&|()]$/.test(text))) {

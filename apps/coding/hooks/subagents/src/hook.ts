@@ -42,11 +42,20 @@ const rulesOf: Record<
   },
 };
 
+// Every hook input names its event; no rule here acts on a value that does not.
+const isHookInput = (value: unknown): value is ClaudeHookInput =>
+  typeof value === 'object' &&
+  value !== null &&
+  'hook_event_name' in value &&
+  typeof value.hook_event_name === 'string';
+
 const raw = await text(process.stdin);
 if (raw.trim().length !== 0) {
-  const input: ClaudeHookInput = JSON.parse(raw);
-  const rules = rulesOf[input.agent_type ?? ''];
-  if (rules) {
+  const input: unknown = JSON.parse(raw);
+  const rules = isHookInput(input)
+    ? rulesOf[input.agent_type ?? '']
+    : undefined;
+  if (isHookInput(input) && rules) {
     const [{ evaluateReminderHook, writeOutput }, { guards, reminders }] =
       await Promise.all([
         import('@deepagents/experimental/coding-agent-reminders'),

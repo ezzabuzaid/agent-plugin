@@ -44,7 +44,12 @@ import {
 const {
   positionals: [step, configPath],
 } = parseArgs({ allowPositionals: true });
-if (!step || !configPath) {
+if (
+  step === undefined ||
+  step === '' ||
+  configPath === undefined ||
+  configPath === ''
+) {
   process.stderr.write(
     'usage: node eval/run.ts <research|judge|table> <config.json>\n',
   );
@@ -84,17 +89,23 @@ async function agentText(path: string) {
   const match = (await readFile(resolve(path), 'utf8')).match(
     /^---\n([\s\S]*?)\n---\n([\s\S]*)$/,
   );
-  if (!match?.[1] || !match[2]) throw new Error(`${path} has no frontmatter`);
+  const [, frontmatter = '', body = ''] = match ?? [];
+  if (frontmatter === '' || body === '')
+    throw new Error(`${path} has no frontmatter`);
   return {
-    description: match[1].match(/^description: (.*)$/m)?.[1] ?? '',
-    body: match[2],
+    description: frontmatter.match(/^description: (.*)$/m)?.[1] ?? '',
+    body,
   };
 }
 
 // The report: the file a plugin-mode subagent wrote, else the final reply when it
 // holds a Verdict, else the last transcript reply that does.
 async function reportOf(record: RunRecord): Promise<string> {
-  if (record.reportPath && (await exists(record.reportPath)))
+  if (
+    record.reportPath !== undefined &&
+    record.reportPath !== '' &&
+    (await exists(record.reportPath))
+  )
     return readFile(record.reportPath, 'utf8');
   if (/Verdict/.test(record.result.result)) return record.result.result;
   const projects = join(homedir(), '.claude/projects');
@@ -110,7 +121,7 @@ async function reportOf(record: RunRecord): Promise<string> {
       .filter((part) => part.type === 'text' && /Verdict/.test(part.text))
       .map((part): string => part.text);
     const last = texts.at(-1);
-    if (last) return last;
+    if (last !== undefined) return last;
   }
   return record.result.result;
 }

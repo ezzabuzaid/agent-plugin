@@ -2,23 +2,24 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   reviewProblems
-} from "./chunk-45ROJEHM.mjs";
+} from "./chunk-2QX2COYZ.mjs";
 import {
   gitSubcommand,
   programName,
   readableBash,
   simpleCommands
-} from "./chunk-Q5GMDFQB.mjs";
+} from "./chunk-NGVR27RG.mjs";
 import {
   WRITES,
   committable,
   handbackRules
-} from "./chunk-DGJI25UY.mjs";
+} from "./chunk-TYACXVZP.mjs";
 import "./chunk-OB2PXJHX.mjs";
+import "./chunk-MZOW7UA7.mjs";
 import {
   expandHome,
   handbackReport
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 import "./chunk-KTVEKAIS.mjs";
 
 // src/reviewer/checks.ts
@@ -67,9 +68,10 @@ function repoWrite(words) {
       return void 0;
     if (sub !== void 0 && GIT_WRITES.has(sub.name)) return `git ${sub.name}`;
   }
-  if (["npm", "pnpm", "yarn", "bun"].includes(name) && INSTALLS.has(rest[0] ?? ""))
-    return `${name} ${rest[0]}`;
-  if (name === "nx" && NX_WRITES.has(rest[0] ?? "")) return `nx ${rest[0]}`;
+  const [verb = ""] = rest;
+  if (["npm", "pnpm", "yarn", "bun"].includes(name) && INSTALLS.has(verb))
+    return `${name} ${verb}`;
+  if (name === "nx" && NX_WRITES.has(verb)) return `nx ${verb}`;
   if (name === "prettier" && (rest.includes("--write") || rest.includes("-w")))
     return "prettier --write";
   if (name === "eslint" && rest.includes("--fix")) return "eslint --fix";
@@ -77,17 +79,18 @@ function repoWrite(words) {
 }
 async function repoChange(input) {
   const start = input.cwd ?? "/";
-  if (WRITES.has(input.tool_name ?? "")) {
+  const { tool_name: tool } = input;
+  if (tool === void 0) return void 0;
+  if (WRITES.has(tool)) {
     const target = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
     if (typeof target !== "string" || target === "") return void 0;
-    return await committable(resolve(start, expandHome(target))) ? `${input.tool_name} ${target}` : void 0;
+    return await committable(resolve(start, expandHome(target))) ? `${tool} ${target}` : void 0;
   }
   const command = input.tool_input?.command;
-  if (input.tool_name !== "Bash" || typeof command !== "string")
-    return void 0;
+  if (tool !== "Bash" || typeof command !== "string") return void 0;
   for (const { words, redirects, cwd } of simpleCommands(command, start)) {
     const write = repoWrite(words);
-    if (write) return write;
+    if (write !== void 0) return write;
     for (const target of redirects)
       if (await committable(resolve(cwd, expandHome(target))))
         return `> ${target}`;
@@ -113,7 +116,7 @@ var reviewerGuards = [
     when: async (input) => {
       if (input.agent_type !== AGENT) return false;
       const change = await repoChange(input);
-      if (change) found.set(input, [change]);
+      if (change !== void 0) found.set(input, [change]);
       return change !== void 0;
     },
     deny: (input) => [

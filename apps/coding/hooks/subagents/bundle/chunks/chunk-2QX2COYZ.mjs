@@ -6,7 +6,7 @@ import {
   expandHome,
   readText,
   wordCount
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 
 // src/reviewer/report.ts
 import { isAbsolute, join } from "node:path";
@@ -107,7 +107,7 @@ async function reviewProblems(report) {
     if (row.vote !== "CONFIRMED") continue;
     const quote = row.proof.match(/`([^`]+)`/)?.[1]?.trim();
     const near = lines.slice(at - 1, at + QUOTE_REACH);
-    if (!quote || !near.some((text) => text.includes(quote)))
+    if (quote === void 0 || quote === "" || !near.some((text) => text.includes(quote)))
       problems.push(
         `Finding #${row.n} is CONFIRMED but quotes no line found at ${row.cite}: put the line in backticks in the proof cell.`
       );

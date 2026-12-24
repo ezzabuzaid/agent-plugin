@@ -4,8 +4,11 @@ import {
   require_dist
 } from "./chunk-OB2PXJHX.mjs";
 import {
+  git
+} from "./chunk-MZOW7UA7.mjs";
+import {
   codeOf
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 import {
   __toESM
 } from "./chunk-KTVEKAIS.mjs";
@@ -872,12 +875,9 @@ function handbackRules({
 }
 
 // src/writes.ts
-import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { dirname as dirname2 } from "node:path";
-import { promisify } from "node:util";
 var WRITES = /* @__PURE__ */ new Set(["Edit", "Write", "NotebookEdit"]);
-var git = promisify(execFile);
 async function isFolder(path) {
   try {
     return (await stat(path)).isDirectory();
@@ -889,13 +889,8 @@ async function isFolder(path) {
 }
 async function workTreeRoot(folder) {
   try {
-    const { stdout } = await git("git", [
-      "-C",
-      folder,
-      "rev-parse",
-      "--show-toplevel"
-    ]);
-    return stdout.trim() === await realpath(folder);
+    const top = await git(["-C", folder, "rev-parse", "--show-toplevel"]);
+    return top.trim() === await realpath(folder);
   } catch (error) {
     if (codeOf(error) === 128) return false;
     throw error;
@@ -909,7 +904,7 @@ async function committable(path) {
     folder = dirname2(folder);
   }
   try {
-    await git("git", ["-C", folder, "check-ignore", "-q", "--", path]);
+    await git(["-C", folder, "check-ignore", "-q", "--", path]);
     return false;
   } catch (error) {
     const code = codeOf(error);

@@ -1,20 +1,20 @@
 // Built from src/ by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  git
+} from "./chunk-MZOW7UA7.mjs";
+import {
   HANDBACK_WORDS,
   codeOf,
   cut,
   expandHome,
   readText,
   wordCount
-} from "./chunk-HFXJQWYZ.mjs";
+} from "./chunk-TLF5LZ7F.mjs";
 
 // src/implementer/report.ts
-import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { promisify } from "node:util";
-var git = promisify(execFile);
 var RESULT = /^Result:\s*(?:(?:done|partial)\b|blocked:\s*\S).*$/m;
 function changed(report) {
   if (/^Changed:\s*none\s*$/m.test(report)) return { kind: "none" };
@@ -29,7 +29,7 @@ function changed(report) {
   };
 }
 function commitStatus(report) {
-  const line2 = report.match(/^Commit status:\s*(.*?)\s*$/m)?.[1];
+  const line2 = report.match(/^Commit status:\s*(\S.*)?$/m)?.[1]?.trimEnd();
   if (line2 === void 0) return { kind: "malformed" };
   if (/^uncommitted\b/.test(line2)) return { kind: "uncommitted" };
   const patch = line2.match(/^patch:\s*(\S+)$/)?.[1]?.replaceAll("`", "");
@@ -56,20 +56,15 @@ function gates(report) {
 }
 async function checkoutRoot(folder) {
   try {
-    const { stdout } = await git("git", [
-      "-C",
-      folder,
-      "rev-parse",
-      "--show-toplevel"
-    ]);
-    return stdout.trim();
+    const top = await git(["-C", folder, "rev-parse", "--show-toplevel"]);
+    return top.trim();
   } catch (error) {
     if (codeOf(error) === 128) return void 0;
     throw error;
   }
 }
 async function statusPaths(root) {
-  const { stdout } = await git("git", [
+  const entries = await git([
     "-C",
     root,
     "status",
@@ -78,7 +73,7 @@ async function statusPaths(root) {
     "--untracked-files=all"
   ]);
   return new Set(
-    stdout.split("\0").filter(Boolean).map(
+    entries.split("\0").filter(Boolean).map(
       (entry) => /^[ MADRCU?!]{2} /.test(entry) ? entry.slice(3) : entry
     )
   );
@@ -137,7 +132,9 @@ async function implementerProblems(report) {
       problems.push(
         `Changed paths must be relative to the Repo line: ${absolute.map(({ path }) => path).join(" ")}`
       );
-    const unnamed = list.items.filter(({ what }) => !what);
+    const unnamed = list.items.filter(
+      ({ what }) => what === void 0 || what === ""
+    );
     if (unnamed.length > 0)
       problems.push(
         `These Changed items do not say what changed (\`- <path> \u2014 <what changed>\`): ${unnamed.map(({ path }) => path).join(" ")}`

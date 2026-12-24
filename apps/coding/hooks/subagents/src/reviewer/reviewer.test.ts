@@ -1,25 +1,27 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-const run = promisify(execFile);
+import { run, runToEnd } from '../testing/run.ts';
+
 const hookEntry = new URL('../hook.ts', import.meta.url).pathname;
 const scriptEntry = new URL('check-report.ts', import.meta.url).pathname;
 
 // The hook as Claude Code runs it: hook input on stdin, the decision on stdout.
-async function hook(input: Record<string, unknown>) {
+async function hook(input: Record<string, unknown>): Promise<unknown> {
   const child = spawn(process.execPath, [hookEntry], {
     stdio: ['pipe', 'pipe', 'inherit'],
   });
+  const closed = once(child, 'close');
   child.stdin.end(JSON.stringify(input));
   const out = await text(child.stdout);
-  await new Promise((done) => child.once('close', done));
+  await closed;
   return out.trim() === '' ? undefined : JSON.parse(out);
 }
 function specific(output: unknown, field: string): string | undefined {
@@ -442,12 +444,10 @@ test('the reviewer’s check-report names what its report lacks and exits 1, and
   );
 
   const passed = await run(process.execPath, [scriptEntry, good]);
-  const failed = await run(process.execPath, [scriptEntry, bad]).catch(
-    (error: { code: number; stdout: string }) => error,
-  );
+  const failed = await runToEnd(process.execPath, [scriptEntry, bad]);
 
   assert.match(passed.stdout, /The report passes its checks\./);
-  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(failed.code, 1);
   assert.match(failed.stdout, /no `Verdict:` line[\s\S]*1 to fix\./);
 });
 
@@ -463,10 +463,10 @@ test('the hand-back the reviewer’s check-report prints for a passing report go
   await writeFile(report, goodReport(repo));
 
   const { stdout } = await run(process.execPath, [scriptEntry, report]);
-  const message = printedHandback(stdout);
-  const output = await handback(folder.path, message ?? '');
+  const message = printedHandback(stdout) ?? '';
+  const output = await handback(folder.path, message);
 
-  assert.ok(message, stdout);
+  assert.notEqual(message, '', stdout);
   assert.notEqual(decision(output), 'deny', reason(output));
 });
 
@@ -491,7 +491,8 @@ test('a reviewer report with many important findings still gets a hand-back of a
   const message = printedHandback(stdout) ?? '';
   const words = message.split(/\s+/).filter(Boolean).length;
 
-  assert.ok(words > 0 && words <= 300, `${words} words:\n${message}`);
+  assert.ok(words > 0, 'no hand-back');
+  assert.ok(words <= 300, `${words} words:\n${message}`);
   assert.match(message, /\+\d+ more important findings? in the report/);
   assert.ok(
     message
@@ -540,11 +541,9 @@ test('the reviewer’s check-report prints no hand-back for a report that fails 
     goodReport(repo).replace('Verdict: incorrect', 'Answer: incorrect'),
   );
 
-  const failed = await run(process.execPath, [scriptEntry, report]).catch(
-    (error: { code: number; stdout: string }) => error,
-  );
+  const failed = await runToEnd(process.execPath, [scriptEntry, report]);
 
-  assert.equal('code' in failed ? failed.code : 0, 1);
+  assert.equal(failed.code, 1);
   assert.equal(printedHandback(failed.stdout), undefined, failed.stdout);
 });
 
