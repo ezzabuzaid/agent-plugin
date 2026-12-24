@@ -23801,7 +23801,7 @@ function inMemory(path) {
     return true;
   if (!name.startsWith("file:"))
     return false;
-  return name.startsWith("file::memory:") || /[?&]mode=memory(&|$)/.test(name);
+  return name.startsWith("file::memory:") || /[?&]mode=memory(?:&|$)/.test(name);
 }
 function connect(path, options) {
   try {

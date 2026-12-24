@@ -42,7 +42,7 @@ if (data) {
   });
 }
 try {
-  await import("./chunks/cli-PUZI2JNY.mjs");
+  await import("./chunks/cli-AV7Q6L2Q.mjs");
 } catch (error) {
   if (data || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;

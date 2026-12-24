@@ -33,12 +33,12 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-LKYGXMPA.mjs";
+} from "./chunks/chunk-R5HI4J3Y.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-W5XHMBHP.mjs";
+} from "./chunks/chunk-JM2FM6F6.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -480,7 +480,8 @@ var SqliteCheckpointDriver = class {
    * the commit or the reset rolls back.
    */
   write(transaction2, write2) {
-    const written = write2(transaction2);
+    const run = write2;
+    const written = run(transaction2);
     if (written !== void 0)
       throw new TypeError("The write of a SQLite commit or reset runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
@@ -1422,9 +1423,11 @@ function declarationName(options) {
 }
 function refuseOthers(name, declared) {
   const others = [];
-  for (const object of declared)
-    if (object.kind !== "schema" && object.owner !== null && object.owner !== name)
-      others.push(`${object.qualified} (${object.kind}) belongs to '${String(object.owner)}'`);
+  for (const { qualified, kind: kind2, owner } of declared) {
+    const other = `${qualified} (${kind2}) belongs to '${String(owner)}'`;
+    if (kind2 !== "schema" && owner !== null && owner !== name)
+      others.push(other);
+  }
   if (others.length > 0)
     throw new Error(`An object of the declaration belongs to another declaration: ${others.join(", ")}.`);
 }
@@ -1501,8 +1504,9 @@ var SqliteDeclaration = class {
   // again (ADR 0007).
   apply(database, options) {
     const { rows } = options;
-    if (rows !== "replace" && rows !== "keep")
-      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(rows)}.`);
+    const given = rows;
+    if (given !== "replace" && given !== "keep")
+      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(given)}.`);
     if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
       return;
     if (rows === "keep") {
@@ -2019,7 +2023,9 @@ var Shutdown = class {
       process.kill(process.pid, cause.terminationSignal);
       process.exitCode = convertProcessSignalToExitCode(cause.terminationSignal);
     } else if (this.#controller.signal.aborted) {
-      process.exitCode ||= 1;
+      const { exitCode } = process;
+      if (exitCode === void 0 || exitCode === null || exitCode === 0)
+        process.exitCode = 1;
     }
   };
   constructor() {

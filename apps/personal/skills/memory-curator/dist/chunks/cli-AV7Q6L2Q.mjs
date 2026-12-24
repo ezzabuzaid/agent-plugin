@@ -30279,7 +30279,8 @@ var SqliteCheckpointDriver = class {
    * the commit or the reset rolls back.
    */
   write(transaction2, write3) {
-    const written = write3(transaction2);
+    const run = write3;
+    const written = run(transaction2);
     if (written !== void 0)
       throw new TypeError("The write of a SQLite commit or reset runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
@@ -32675,9 +32676,11 @@ function declarationName(options2) {
 }
 function refuseOthers(name10, declared) {
   const others = [];
-  for (const object3 of declared)
-    if (object3.kind !== "schema" && object3.owner !== null && object3.owner !== name10)
-      others.push(`${object3.qualified} (${object3.kind}) belongs to '${String(object3.owner)}'`);
+  for (const { qualified, kind: kind2, owner } of declared) {
+    const other = `${qualified} (${kind2}) belongs to '${String(owner)}'`;
+    if (kind2 !== "schema" && owner !== null && owner !== name10)
+      others.push(other);
+  }
   if (others.length > 0)
     throw new Error(`An object of the declaration belongs to another declaration: ${others.join(", ")}.`);
 }
@@ -32754,8 +32757,9 @@ var SqliteDeclaration = class {
   // again (ADR 0007).
   apply(database, options2) {
     const { rows } = options2;
-    if (rows !== "replace" && rows !== "keep")
-      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(rows)}.`);
+    const given = rows;
+    if (given !== "replace" && given !== "keep")
+      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(given)}.`);
     if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
       return;
     if (rows === "keep") {
@@ -34163,12 +34167,23 @@ function keyOf(values) {
     return value3;
   }));
 }
+function notWritten(key) {
+  return new TypeError(`Key ${key} is not one that a snapshot differential wrote`);
+}
 function keyValuesOf(key) {
   const values = JSON.parse(key);
+  if (!Array.isArray(values))
+    throw notWritten(key);
   return values.map((value3) => {
-    if (typeof value3 !== "object")
+    if (typeof value3 === "string" || typeof value3 === "number" || typeof value3 === "boolean")
       return value3;
-    return "bytes" in value3 ? Uint8Array.fromBase64(value3.bytes, { alphabet: "base64url" }) : BigInt(value3.bigint);
+    if (typeof value3 === "object" && value3 !== null) {
+      if ("bytes" in value3 && typeof value3.bytes === "string")
+        return Uint8Array.fromBase64(value3.bytes, { alphabet: "base64url" });
+      if ("bigint" in value3 && typeof value3.bigint === "string")
+        return BigInt(value3.bigint);
+    }
+    throw notWritten(key);
   });
 }
 function readEntry(collection, key, value3) {
@@ -51817,6 +51832,8 @@ var DefaultFolderSocket = class {
   #folder;
   #uid;
   constructor(name10, prefix) {
+    if (process.getuid === void 0)
+      throw new Error("This platform has no user ids");
     this.#uid = process.getuid();
     this.#folder = `/tmp/${prefix}-${this.#uid}`;
     this.path = checkedSocketPath(`${this.#folder}/${name10}`);
@@ -52335,7 +52352,9 @@ var FlightClient = class {
    */
   async close() {
     while (this.#held.values().some(({ landing }) => landing)) {
-      await new Promise((resolve6) => this.#released.add(resolve6));
+      await new Promise((resolve6) => {
+        this.#released.add(resolve6);
+      });
     }
     const closing = this.#link.close();
     for (const id of [...this.#runs.keys()]) {
@@ -52454,7 +52473,14 @@ var FlightClient = class {
           return;
         const stop = new AbortController();
         run.locking = stop;
-        void this.#lock(response.id, run, request.key, FencingToken.parse(response.token), stop.signal);
+        void this.#lock(
+          response.id,
+          run,
+          request.key,
+          // isFlightResponse admits only a token of decimal digits.
+          new FencingToken(BigInt(response.token)),
+          stop.signal
+        );
         return;
       }
       case "joined": {
@@ -52568,7 +52594,9 @@ async function welcome(socket) {
     socket.write(jsonLine({ op: "welcome" }));
     return true;
   }
-  socket.end(jsonLine({ op: "refused", protocol: PROTOCOL, version: PROTOCOL_VERSION }), () => socket.destroy());
+  socket.end(jsonLine({ op: "refused", protocol: PROTOCOL, version: PROTOCOL_VERSION }), () => {
+    socket.destroy();
+  });
   return false;
 }
 function parse2(line) {
@@ -52664,18 +52692,6 @@ var JsonLinesDecoder = class extends TransformStream {
 };
 
 // node_modules/@zukhruf/single-flight/dist/connection/socket-connection.js
-var closedCodes = [
-  // The write that meets the closed peer.
-  "EPIPE",
-  // A write after the peer ended its side: Node then ends this side too.
-  "ERR_STREAM_WRITE_AFTER_END",
-  // A write after the socket was destroyed.
-  "ERR_STREAM_DESTROYED",
-  // A write that waits when the peer closes with unread bytes.
-  "ECONNRESET",
-  // The write in progress when the socket is destroyed.
-  "ECANCELED"
-];
 var SocketConnection = class extends EventEmitter2 {
   #socket;
   /** A write after the socket closed reports the error through its callback. */
@@ -52683,10 +52699,15 @@ var SocketConnection = class extends EventEmitter2 {
   constructor(socket) {
     super();
     this.#socket = socket;
-    this.#write = promisify(socket.write).bind(socket);
+    const write3 = socket.write.bind(socket);
+    this.#write = promisify((line, done) => {
+      write3(line, done);
+    });
     leaveErrorsToClose(socket);
     void this.#read();
-    socket.once("close", () => this.emit("close", socket.errored ?? void 0));
+    socket.once("close", () => {
+      this.emit("close", socket.errored ?? void 0);
+    });
   }
   /**
    * Gives each value to the listeners, `null` too. A line that is not JSON,
@@ -52707,17 +52728,9 @@ var SocketConnection = class extends EventEmitter2 {
    * (rpc ADR 0005).
    */
   send(message) {
-    return this.#writeLine(jsonLine(message));
-  }
-  async #writeLine(line) {
-    try {
-      await this.#write(line);
-    } catch (error) {
-      if (closedCodes.some((code) => isErrno(error, code))) {
-        throw new ConnectionClosedError({ cause: error });
-      }
-      throw error;
-    }
+    return this.#write(jsonLine(message)).catch((error) => {
+      throw new ConnectionClosedError({ cause: error });
+    });
   }
   ref() {
     this.#socket.ref();
@@ -52928,7 +52941,9 @@ async function reach(address2) {
 }
 async function greetUnlessAborted(socket, signal) {
   using greeting = new DisposableStack();
-  greeting.defer(() => socket.destroy());
+  greeting.defer(() => {
+    socket.destroy();
+  });
   const greeted = await untilAborted(greet(socket), signal);
   greeting.move();
   return greeted;
@@ -53765,7 +53780,8 @@ var Session = class {
         if (!party)
           return;
         if (request.flight !== void 0) {
-          return this.#coordinator.rejoin(party, request.key, request.flight);
+          this.#coordinator.rejoin(party, request.key, request.flight);
+          return;
         }
         void this.#coordinator.run(party, request.key).catch((error) => this.#fail(error));
         return;
@@ -53773,17 +53789,26 @@ var Session = class {
       case "land": {
         const role = this.#parties.get(request.id)?.role;
         if (role?.kind !== "leading") {
-          return this.reply({ op: "rejected", id: request.id });
+          this.reply({ op: "rejected", id: request.id });
+          return;
         }
-        return this.#coordinator.land(role.flight, request.outcome);
+        this.#coordinator.land(role.flight, request.outcome);
+        return;
       }
       case "cancel":
-        return this.#withdraw(request.id);
+        this.#withdraw(request.id);
+        return;
       case "reassert": {
         const party = this.#open(request.id);
         if (!party)
           return;
-        return this.#coordinator.reassert(party, request.key, FencingToken.parse(request.token));
+        this.#coordinator.reassert(
+          party,
+          request.key,
+          // isFlightRequest admits only a token of decimal digits.
+          new FencingToken(BigInt(request.token))
+        );
+        return;
       }
     }
   }
@@ -53795,7 +53820,8 @@ var Session = class {
    */
   #fail(error) {
     if (error instanceof EpochExhaustedError && this.#onTokensExhausted) {
-      return this.#onTokensExhausted();
+      this.#onTokensExhausted();
+      return;
     }
     this.#phase.close();
   }
@@ -53883,13 +53909,18 @@ var FlightCoordinator = class {
     if (!party.waiting)
       return;
     const inProgress = this.#flights.get(key);
-    if (inProgress?.is(flight))
-      return inProgress.add(party);
+    if (inProgress?.is(flight)) {
+      inProgress.add(party);
+      return;
+    }
     const ending = this.#endings.get(key);
-    if (ending?.flight.is(flight))
-      return party.end(ending.answer);
+    if (ending?.flight.is(flight)) {
+      party.end(ending.answer);
+      return;
+    }
     if (!inProgress && this.#held(key)) {
-      return this.#parked.park(key, party, () => this.rejoin(party, key, flight));
+      this.#parked.park(key, party, () => this.rejoin(party, key, flight));
+      return;
     }
     party.end({ op: "interrupted" });
   }
@@ -53900,10 +53931,13 @@ var FlightCoordinator = class {
    */
   reassert(party, key, token) {
     const claimed = this.#flights.get(key);
-    if (claimed?.token.value === token.value)
-      return claimed.handOver(party);
+    if (claimed?.token.value === token.value) {
+      claimed.handOver(party);
+      return;
+    }
     if (claimed && !token.isNewerThan(claimed.token)) {
-      return party.end({ op: "rejected" });
+      party.end({ op: "rejected" });
+      return;
     }
     if (claimed) {
       claimed.leader.end({ op: "rejected" });
@@ -53943,7 +53977,8 @@ var FlightCoordinator = class {
     if (!party.waiting || this.#join(party, key))
       return;
     if (this.#held(key)) {
-      return this.#parked.park(key, party, () => this.#decide(party, key, token));
+      this.#parked.park(key, party, () => this.#decide(party, key, token));
+      return;
     }
     this.#start(new Flight(key, token, party), (flight) => party.lead(flight));
   }
@@ -53995,7 +54030,9 @@ var FlightServer = class _FlightServer {
     const server = await endpoint.listen((socket) => {
       socket.unref();
       connections.add(socket);
-      socket.once("close", () => connections.delete(socket));
+      socket.once("close", () => {
+        connections.delete(socket);
+      });
       void welcome(socket).then((speaksOurs) => {
         if (!speaksOurs)
           return;

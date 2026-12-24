@@ -19217,12 +19217,12 @@ var StartedProcess = class {
   lines() {
     return this.#output.lines();
   }
-  /** Resolves at the first line that `line` names; rejects when the process ends first. */
+  /** The first line that `line` names; rejects when the process ends first. */
   async ready(line) {
     const matches = typeof line === "string" ? (seen) => seen === line : (seen) => line.test(seen);
     for await (const seen of this.lines())
       if (matches(seen))
-        return;
+        return { readyLine: seen };
     throw new ProcessEndedError(this.name, await this.ended, this.stderrTail(), "it was ready");
   }
   stderrTail() {
@@ -19369,15 +19369,14 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
       await started.stop();
       throw signal.reason;
     }
-    return started;
+    return { started, found: void 0 };
   }
   try {
-    await untilAborted(ready(started), signal);
+    return { started, found: await untilAborted(ready(started), signal) };
   } catch (error62) {
     await started.stop();
     throw signal?.aborted === true ? signal.reason : error62;
   }
-  return started;
 }
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
@@ -19498,17 +19497,18 @@ var Command = class {
   run({ input: input2, signal } = {}) {
     return runUnderKeeper(this.#target, { input: input2, signal, ipc: false });
   }
-  // The signature above ties the type to the options, which no runtime value proves.
-  start(options = {}) {
+  // The signatures above tie the type to the options, which no runtime value proves.
+  async start(options = {}) {
     const { ready } = options;
-    return startUnderKeeper(this.#target, {
+    const { started, found } = await startUnderKeeper(this.#target, {
       stdin: options.stdin ?? "pipe",
       stdout: options.stdout ?? "pipe",
       stderr: options.stderr ?? "pipe",
       signal: options.signal,
-      ready: ready === void 0 ? void 0 : (started) => started.ready(ready.line),
+      ready: ready === void 0 ? void 0 : (launched) => launched.ready(ready.line),
       channel: void 0
     });
+    return Object.assign(started, found);
   }
 };
 function targetOf(file2, args, options) {
@@ -39811,9 +39811,9 @@ var DiskWalk = class {
     const configured = /* @__PURE__ */ new Set();
     const onlyFolders = /* @__PURE__ */ new Set();
     const problems = [];
-    let killed = false;
+    const killed = new AbortController();
     const kill = () => {
-      killed = true;
+      killed.abort();
       child.signal("SIGKILL", { to: "group" });
     };
     signal.addEventListener("abort", kill, { once: true });
@@ -39835,7 +39835,7 @@ var DiskWalk = class {
         try {
           json2 = JSON.parse(line);
         } catch (error62) {
-          if (killed && error62 instanceof SyntaxError)
+          if (killed.signal.aborted && error62 instanceof SyntaxError)
             break;
           throw error62;
         }
@@ -39867,7 +39867,7 @@ var DiskWalk = class {
         }
       }
       const end = await child.ended;
-      if (!killed && end.exitCode !== 0)
+      if (!killed.signal.aborted && end.exitCode !== 0)
         throw new ExitError("walker", { ...end, stderr: child.stderrTail() });
     } finally {
       clock.clearTimeout(timer);
@@ -40156,7 +40156,7 @@ function runs({ id, status }) {
   const argument = flag === -1 ? void 0 : args[flag + 1];
   if (argument !== void 0)
     return { kind: "file", path: argument };
-  const preset = /^\s*model\s*=\s*(?<path>.+?)\s*$/m.exec(status?.preset ?? "")?.groups?.["path"];
+  const preset = /^\s*model\s*=\s*(?<path>\S.*)$/m.exec(status?.preset ?? "")?.groups?.["path"]?.trimEnd();
   if (preset !== void 0)
     return { kind: "file", path: preset };
   return id.startsWith("/") ? { kind: "file", path: id } : { kind: "unknown" };
@@ -40317,13 +40317,15 @@ var Ollama = class {
 };
 function ollamaName(manifestPath) {
   const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
+  if (registry2 === void 0 || namespace === void 0 || model === void 0 || tag === void 0)
+    throw new Error(`ollama: ${manifestPath} is not manifests/<registry>/<namespace>/<model>/<tag>`);
   return `${repository(registry2, namespace, model)}:${tag}`;
 }
 function repository(registry2, namespace, model) {
   if (registry2 !== "registry.ollama.ai")
     return `${registry2}/${namespace}/${model}`;
   if (namespace === "library")
-    return `${model}`;
+    return model;
   return `${namespace}/${model}`;
 }
 

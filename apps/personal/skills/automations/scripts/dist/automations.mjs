@@ -26506,12 +26506,12 @@ var StartedProcess = class {
   lines() {
     return this.#output.lines();
   }
-  /** Resolves at the first line that `line` names; rejects when the process ends first. */
+  /** The first line that `line` names; rejects when the process ends first. */
   async ready(line) {
     const matches = typeof line === "string" ? (seen) => seen === line : (seen) => line.test(seen);
     for await (const seen of this.lines())
       if (matches(seen))
-        return;
+        return { readyLine: seen };
     throw new ProcessEndedError(this.name, await this.ended, this.stderrTail(), "it was ready");
   }
   stderrTail() {
@@ -26658,15 +26658,14 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
       await started.stop();
       throw signal.reason;
     }
-    return started;
+    return { started, found: void 0 };
   }
   try {
-    await untilAborted(ready(started), signal);
+    return { started, found: await untilAborted(ready(started), signal) };
   } catch (error) {
     await started.stop();
     throw signal?.aborted === true ? signal.reason : error;
   }
-  return started;
 }
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
@@ -26787,17 +26786,18 @@ var Command = class {
   run({ input, signal } = {}) {
     return runUnderKeeper(this.#target, { input, signal, ipc: false });
   }
-  // The signature above ties the type to the options, which no runtime value proves.
-  start(options = {}) {
+  // The signatures above tie the type to the options, which no runtime value proves.
+  async start(options = {}) {
     const { ready } = options;
-    return startUnderKeeper(this.#target, {
+    const { started, found } = await startUnderKeeper(this.#target, {
       stdin: options.stdin ?? "pipe",
       stdout: options.stdout ?? "pipe",
       stderr: options.stderr ?? "pipe",
       signal: options.signal,
-      ready: ready === void 0 ? void 0 : (started) => started.ready(ready.line),
+      ready: ready === void 0 ? void 0 : (launched) => launched.ready(ready.line),
       channel: void 0
     });
+    return Object.assign(started, found);
   }
 };
 function targetOf(file, args, options) {

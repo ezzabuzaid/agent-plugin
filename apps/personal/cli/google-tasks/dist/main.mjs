@@ -37008,7 +37008,8 @@ var SqliteCheckpointDriver = class {
    * the commit or the reset rolls back.
    */
   write(transaction2, write3) {
-    const written = write3(transaction2);
+    const run = write3;
+    const written = run(transaction2);
     if (written !== void 0)
       throw new TypeError("The write of a SQLite commit or reset runs synchronously in its transaction, as node:sqlite does: it must return undefined, not a promise.");
   }
@@ -39404,9 +39405,11 @@ function declarationName(options) {
 }
 function refuseOthers(name27, declared) {
   const others = [];
-  for (const object3 of declared)
-    if (object3.kind !== "schema" && object3.owner !== null && object3.owner !== name27)
-      others.push(`${object3.qualified} (${object3.kind}) belongs to '${String(object3.owner)}'`);
+  for (const { qualified, kind: kind2, owner } of declared) {
+    const other = `${qualified} (${kind2}) belongs to '${String(owner)}'`;
+    if (kind2 !== "schema" && owner !== null && owner !== name27)
+      others.push(other);
+  }
   if (others.length > 0)
     throw new Error(`An object of the declaration belongs to another declaration: ${others.join(", ")}.`);
 }
@@ -39483,8 +39486,9 @@ var SqliteDeclaration = class {
   // again (ADR 0007).
   apply(database, options) {
     const { rows } = options;
-    if (rows !== "replace" && rows !== "keep")
-      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(rows)}.`);
+    const given = rows;
+    if (given !== "replace" && given !== "keep")
+      throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(given)}.`);
     if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
       return;
     if (rows === "keep") {
@@ -40892,12 +40896,23 @@ function keyOf(values) {
     return value3;
   }));
 }
+function notWritten(key) {
+  return new TypeError(`Key ${key} is not one that a snapshot differential wrote`);
+}
 function keyValuesOf(key) {
   const values = JSON.parse(key);
+  if (!Array.isArray(values))
+    throw notWritten(key);
   return values.map((value3) => {
-    if (typeof value3 !== "object")
+    if (typeof value3 === "string" || typeof value3 === "number" || typeof value3 === "boolean")
       return value3;
-    return "bytes" in value3 ? Uint8Array.fromBase64(value3.bytes, { alphabet: "base64url" }) : BigInt(value3.bigint);
+    if (typeof value3 === "object" && value3 !== null) {
+      if ("bytes" in value3 && typeof value3.bytes === "string")
+        return Uint8Array.fromBase64(value3.bytes, { alphabet: "base64url" });
+      if ("bigint" in value3 && typeof value3.bigint === "string")
+        return BigInt(value3.bigint);
+    }
+    throw notWritten(key);
   });
 }
 function readEntry(collection, key, value3) {
