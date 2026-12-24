@@ -1,8 +1,10 @@
 // A coding plugin installs from git with no node_modules, so a script that needs
 // npm packages ships as a committed esbuild bundle: one ES module per entry with
-// its dependencies inside. Each project's build script makes its options here,
-// writes them with writeBundle, and its test asserts staleFiles is empty, so a
-// commit that changes the source without the bundle fails.
+// its dependencies inside. Each project's build file makes its options here and
+// hands them to bundleCommand, which writes the bundles, or with --check fails
+// when a committed one is stale. tools/nx-plugin runs that check as the cached
+// target bundle:check, so a push that changes the source without the bundle
+// fails.
 import {
   mkdir,
   readFile,
@@ -11,7 +13,8 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { type BuildOptions, build } from 'esbuild';
 
@@ -65,6 +68,33 @@ export function bundleOptions(
 }
 
 /**
+ * The program of a project's build file: `node build.ts` writes each bundle.
+ * `node build.ts --check` writes no file; when a bundle on disk differs from a
+ * build of the source, it lists the stale files on stderr, relative to the
+ * working folder, and the process exits with 1.
+ */
+export async function bundleCommand(
+  ...bundles: readonly BundleOptions[]
+): Promise<void> {
+  const { values } = parseArgs({ options: { check: { type: 'boolean' } } });
+  if (values.check !== true) {
+    for (const options of bundles) await writeBundle(options);
+    return;
+  }
+  const stale: string[] = [];
+  for (const options of bundles) stale.push(...(await staleFiles(options)));
+  if (stale.length === 0) return;
+  console.error(
+    [
+      'The committed bundle is not what a build of the source makes. Stale files:',
+      ...stale.map((path) => `  ${relative(process.cwd(), path)}`),
+      "Run the project's build target and commit the files.",
+    ].join('\n'),
+  );
+  process.exitCode = 1;
+}
+
+/**
  * Writes the bundle without a moment in which it is missing: each file goes to a
  * temporary name and is renamed over the old one, so a reader sees the old file
  * or the new one, and the folder is never emptied. A file in a split bundle's
@@ -98,7 +128,7 @@ export async function writeBundle(options: BundleOptions): Promise<void> {
     });
     await rename(draft, path);
   }
-  if (options.outdir)
+  if (options.outdir !== undefined)
     for (const path of await unmade(options.outdir, outputFiles))
       await rm(path, { force: true });
 }
@@ -106,7 +136,8 @@ export async function writeBundle(options: BundleOptions): Promise<void> {
 /**
  * The bundle files on disk that differ from a build of the source now: changed
  * or missing outputs, and files in a split bundle's folder the build no longer
- * makes. Empty when the bundle is fresh.
+ * makes. Empty when the bundle is fresh. The bytes are compared, not the text:
+ * an output can be a binary file, such as wasm.
  */
 export async function staleFiles(options: BundleOptions): Promise<string[]> {
   const { outputFiles } = await build({
@@ -115,34 +146,39 @@ export async function staleFiles(options: BundleOptions): Promise<string[]> {
     logLevel: 'silent',
   });
   const stale: string[] = [];
-  for (const { path, text } of outputFiles) {
-    if ((await readText(path)) !== text) stale.push(path);
+  for (const { path, contents } of outputFiles) {
+    if ((await readBytes(path))?.equals(contents) !== true) stale.push(path);
   }
-  if (options.outdir)
+  if (options.outdir !== undefined)
     stale.push(...(await unmade(options.outdir, outputFiles)));
   return stale;
 }
 
-/** The files in `outdir` that are not among the build's outputs. */
+/** The files in `outdir` that are not among the build's outputs; none when it does not exist. */
 async function unmade(
   outdir: string,
   outputFiles: readonly { path: string }[],
 ): Promise<string[]> {
   const made = new Set(outputFiles.map(({ path }) => path));
-  const files: string[] = [];
-  for (const name of await readdir(outdir, {
-    recursive: true,
-    withFileTypes: true,
-  })) {
-    const path = join(name.parentPath, name.name);
-    if (name.isFile() && !made.has(path)) files.push(path);
+  try {
+    const names = await readdir(outdir, {
+      recursive: true,
+      withFileTypes: true,
+    });
+    return names
+      .filter((name) => name.isFile())
+      .map((name) => join(name.parentPath, name.name))
+      .filter((path) => !made.has(path));
+  } catch (error) {
+    if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
+      return [];
+    throw error;
   }
-  return files;
 }
 
-async function readText(path: string): Promise<string | undefined> {
+async function readBytes(path: string): Promise<Buffer | undefined> {
   try {
-    return await readFile(path, 'utf8');
+    return await readFile(path);
   } catch (error) {
     if (Error.isError(error) && 'code' in error && error.code === 'ENOENT')
       return undefined;

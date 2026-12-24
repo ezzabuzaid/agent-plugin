@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const run = promisify(execFile);
 const script = join(import.meta.dirname, 'check-marketplace.ts');
 
 const marketplace = (...plugins: unknown[]) =>
@@ -18,15 +16,11 @@ async function check(files: Record<string, string>) {
     files,
   });
   execFileSync('git', ['init', '--quiet'], { cwd: directory.path });
-  try {
-    await run('node', [script], { cwd: directory.path });
-    return { code: 0, stderr: '' };
-  } catch (error) {
-    if (Error.isError(error) && 'code' in error && 'stderr' in error) {
-      return { code: error.code, stderr: String(error.stderr) };
-    }
-    throw error;
-  }
+  const { status, stderr } = spawnSync('node', [script], {
+    cwd: directory.path,
+    encoding: 'utf8',
+  });
+  return { code: status, stderr };
 }
 
 const hooks = (command: string) =>

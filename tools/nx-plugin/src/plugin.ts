@@ -34,10 +34,12 @@ const marketplaceScript = join(
  * only. Any other skill is named `<name>-skill`, from the `name` of its
  * frontmatter (the folder name when it has none). The project of a folder with
  * a `.claude-plugin/marketplace.json` gets a cached `marketplace:check`
- * target, which checks the paths that its local plugins fill in.
+ * target, which checks the paths that its local plugins fill in. A project
+ * whose build file calls `bundleCommand` of @agent-plugin/coding-bundle gets a
+ * cached `bundle:check` target.
  */
 export const createNodes: CreateNodes<SkillOptions> = [
-  '{SKILL.md,**/SKILL.md,package.json,**/package.json,project.json,**/project.json,.claude-plugin/marketplace.json,**/.claude-plugin/marketplace.json}',
+  '{SKILL.md,**/SKILL.md,package.json,**/package.json,project.json,**/project.json,.claude-plugin/marketplace.json,**/.claude-plugin/marketplace.json,build.ts,**/build.ts,build.mjs,**/build.mjs}',
   async (files, options, context) => {
     const roots = new Set(
       projectRootFiles(
@@ -89,7 +91,22 @@ export const createNodes: CreateNodes<SkillOptions> = [
       options,
       context,
     );
-    return [...marketplaces, ...skillNodes];
+    const bundles = await createNodesFromFiles(
+      (file) => ({
+        projects: {
+          [dirname(file)]: { targets: bundleTargets(basename(file)) },
+        },
+      }),
+      files.filter(
+        (file) =>
+          ['build.ts', 'build.mjs'].includes(basename(file)) &&
+          roots.has(dirname(file)) &&
+          hasCheckMode(join(context.workspaceRoot, file)),
+      ),
+      options,
+      context,
+    );
+    return [...marketplaces, ...skillNodes, ...bundles];
   },
 ];
 
@@ -118,6 +135,34 @@ function marketplaceTargets(
         ).map((folder) => `{workspaceRoot}/${join(root, folder)}/**/*`),
         ...(source.startsWith('..') ? [] : [`{workspaceRoot}/${source}/*.ts`]),
       ],
+    },
+  };
+}
+
+/**
+ * Only `bundleCommand` reads `--check`. Any other build file ignores the flag
+ * and writes its bundle, so a check of it would pass and change files.
+ */
+function hasCheckMode(buildFile: string): boolean {
+  return /\bbundleCommand\(/.test(readFileSync(buildFile, 'utf8'));
+}
+
+/**
+ * The inputs are the project, the workspace packages it bundles and, as none
+ * names an external dependency, every installed package. A bundle outside the
+ * project root is an input that the project's own project.json adds. No
+ * `^build`: a bundle is made of the source of the packages, and a build would
+ * write a dependency's bundle before its own check reads it.
+ */
+function bundleTargets(buildFile: string): Record<string, TargetConfiguration> {
+  return {
+    'bundle:check': {
+      executor: 'nx:run-commands',
+      options: { command: `node ${buildFile} --check`, cwd: '{projectRoot}' },
+      cache: true,
+      inputs: ['default', '^default'],
+      outputs: [],
+      dependsOn: ['generate', '^sdk'],
     },
   };
 }

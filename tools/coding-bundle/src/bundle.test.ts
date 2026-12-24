@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
   mkdir,
@@ -13,7 +13,6 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
@@ -24,7 +23,101 @@ import {
   writeBundle,
 } from './bundle.ts';
 
-const run = promisify(execFile);
+const bundleModule = new URL('bundle.ts', import.meta.url).href;
+
+/** A project whose build file hands two bundles, one with a binary asset, to bundleCommand. */
+async function project() {
+  const folder = await new TemporaryFiles().directory('bundle-', {
+    files: {
+      'src/a.js': "import path from './a.wasm';\nconsole.log(path);\n",
+      'src/b.js': "console.log('one');\n",
+      'build.mjs': `import { bundleCommand, bundleOptions } from ${JSON.stringify(bundleModule)};
+const root = import.meta.dirname;
+await bundleCommand(
+  {
+    ...bundleOptions({ root, entries: [root + '/src/a.js'], outdir: root + '/bundle' }),
+    loader: { '.wasm': 'file' },
+    assetNames: '[name]',
+  },
+  bundleOptions({ root, entry: root + '/src/b.js', outfile: root + '/b.mjs' }),
+);
+`,
+    },
+  });
+  await writeFile(join(folder.path, 'src/a.wasm'), Buffer.from([0, 0xfe]));
+  return {
+    path: folder.path,
+    build: (...args: string[]) => {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        ['build.mjs', ...args],
+        { cwd: folder.path, encoding: 'utf8' },
+      );
+      return { status, stdout, stderr };
+    },
+    [Symbol.asyncDispose]: () => folder[Symbol.asyncDispose](),
+  };
+}
+
+const passed = { status: 0, stdout: '', stderr: '' };
+const staleReport = (...files: string[]) => ({
+  status: 1,
+  stdout: '',
+  stderr: [
+    'The committed bundle is not what a build of the source makes. Stale files:',
+    ...files.map((file) => `  ${file}`),
+    "Run the project's build target and commit the files.\n",
+  ].join('\n'),
+});
+
+test('a build file writes each bundle, and its --check passes on what it wrote', async () => {
+  await using probe = await project();
+
+  const written = probe.build();
+  const checked = probe.build('--check');
+
+  assert.deepEqual(written, passed);
+  assert.deepEqual(checked, passed);
+  assert.deepEqual((await readdir(join(probe.path, 'bundle'))).toSorted(), [
+    'a.mjs',
+    'a.wasm',
+  ]);
+});
+
+test('--check fails with the stale files of every bundle and writes none of them', async () => {
+  await using probe = await project();
+  probe.build();
+  // Read as UTF-8, this byte and the one it replaces are the same character.
+  await writeFile(join(probe.path, 'bundle/a.wasm'), Buffer.from([0, 0xff]));
+  await writeFile(join(probe.path, 'src/b.js'), "console.log('two');\n");
+
+  const checked = probe.build('--check');
+  const again = probe.build('--check');
+
+  assert.deepEqual(checked, staleReport('bundle/a.wasm', 'b.mjs'));
+  assert.deepEqual(again, checked);
+});
+
+test('--check names each file of a bundle that was never written', async () => {
+  await using probe = await project();
+
+  const checked = probe.build('--check');
+
+  assert.deepEqual(
+    checked,
+    staleReport('bundle/a.wasm', 'bundle/a.mjs', 'b.mjs'),
+  );
+});
+
+test('a build file refuses an argument it does not know and writes nothing', async () => {
+  await using probe = await project();
+
+  const { status, stderr } = probe.build('--chekc');
+
+  assert.equal(status, 1);
+  assert.match(stderr, /Unknown option '--chekc'/);
+  assert.equal(existsSync(join(probe.path, 'b.mjs')), false);
+});
 
 test('a written bundle is fresh, and a changed or missing bundle file is named stale', async () => {
   await using folder = await new TemporaryFiles().directory('bundle-');
@@ -99,11 +192,13 @@ test('a split bundle writes each entry after every chunk, so a reader of a new e
       chunks.map((name) => written(join(outdir, 'chunks', name))),
     )
   ).reduce((max, time) => (time > max ? time : max));
-  for (const name of ['a.mjs', 'b.mjs'])
-    assert.ok(
-      (await written(join(outdir, name))) >= lastChunk,
-      `${name} must be written after every chunk`,
-    );
+  const entryTimes = await Promise.all(
+    ['a.mjs', 'b.mjs'].map((name) => written(join(outdir, name))),
+  );
+  assert.ok(
+    entryTimes.every((time) => time >= lastChunk),
+    'each entry must be written after every chunk',
+  );
 });
 
 // #7199: esbuild writes each module's path as a comment relative to its
@@ -121,10 +216,10 @@ test('a bundle written from one folder is fresh when checked from another', asyn
   const check = `import { bundleOptions, staleFiles } from ${JSON.stringify(new URL('bundle.ts', import.meta.url).pathname)};
 process.stdout.write(JSON.stringify(await staleFiles(bundleOptions(${JSON.stringify(spec)}))));`;
 
-  const { stdout } = await run(
+  const stdout = execFileSync(
     process.execPath,
     ['--input-type=module', '-e', check],
-    { cwd: elsewhere },
+    { cwd: elsewhere, encoding: 'utf8' },
   );
 
   assert.deepEqual(JSON.parse(stdout), []);
@@ -182,7 +277,9 @@ test('a bundle with the require shim runs a CommonJS dependency that requires a 
     ]),
   );
 
-  const { stdout } = await run(process.execPath, [outfile]);
+  const stdout = execFileSync(process.execPath, [outfile], {
+    encoding: 'utf8',
+  });
 
   assert.equal(stdout, 'sep:/\n');
 });
@@ -205,11 +302,11 @@ test('a reader never finds the bundle folder or an entry file missing or half-wr
 
   const entryFile = join(outdir, 'a.mjs');
   const whole = await readFile(entryFile, 'utf8');
-  let writing = true;
+  const written = new AbortController();
   const missing: string[] = [];
   const partial: string[] = [];
   const reader = (async () => {
-    while (writing) {
+    while (!written.signal.aborted) {
       for (const path of [outdir, entryFile])
         if (!existsSync(path)) missing.push(path);
       // Under a write that empties the folder this read throws ENOENT, which
@@ -220,7 +317,7 @@ test('a reader never finds the bundle folder or an entry file missing or half-wr
     }
   })();
   for (let round = 0; round < 5; round++) await writeBundle(options);
-  writing = false;
+  written.abort();
   await reader;
 
   assert.deepEqual(missing, []);

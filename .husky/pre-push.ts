@@ -19,6 +19,12 @@ import {
 await prePush([
   new MergeUpstream(),
   new NewestRelease({ scopes: ['@zukhruf', '@eltjs'] }),
+  // A step of its own, before the build: a `build` task writes the bundles in the
+  // snapshot, so a `bundle:check` that runs after it finds a stale one fresh.
+  new Build({
+    targets: ['bundle:check'],
+    env: { NODE_ENV: 'production' },
+  }),
   // This repo has no CI, so the push is the only gate that runs the tests (Ezz, 2026-12-04,
   // zukhruf #7232).
   new Build({

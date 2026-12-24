@@ -15,7 +15,7 @@ import { dirname, join, normalize } from 'node:path';
 import { localPlugins } from './marketplace.ts';
 
 const variable =
-  /\$(?:\{(CLAUDE_PLUGIN_ROOT|CLAUDE_SKILL_DIR)\}|(CLAUDE_PLUGIN_ROOT|CLAUDE_SKILL_DIR)\b)((?:\/[\w.@+-]+)+)/g;
+  /\$(?:\{(CLAUDE_PLUGIN_ROOT|CLAUDE_SKILL_DIR)\}|(CLAUDE_PLUGIN_ROOT|CLAUDE_SKILL_DIR))((?:\/[\w.@+-]+)+)/g;
 
 const problems: string[] = [];
 for (const folder of localPlugins(
@@ -60,7 +60,9 @@ async function pluginProblems(folder: string): Promise<string[]> {
     const text = await readFile(join(folder, file), 'utf8');
     for (const [index, line] of text.split('\n').entries()) {
       for (const match of line.matchAll(variable)) {
-        const name = match[1] ?? match[2];
+        const name = [match[1], match[2]].includes('CLAUDE_SKILL_DIR')
+          ? 'CLAUDE_SKILL_DIR'
+          : 'CLAUDE_PLUGIN_ROOT';
         // A path at the end of a sentence keeps its full stop out.
         const path = (match[3] ?? '').replace(/\.+$/, '');
         const where = `${join(folder, file)}:${index + 1}: $\{${name}}${path}`;

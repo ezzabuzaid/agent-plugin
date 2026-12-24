@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const run = promisify(execFile);
 const script = join(import.meta.dirname, 'check-skill.ts');
 
 /** Runs the check in `<temp>/<folder>`, a git repo that holds `files`. */
@@ -22,15 +20,11 @@ async function check(
   });
   const cwd = join(directory.path, folder);
   execFileSync('git', ['init', '--quiet'], { cwd: directory.path });
-  try {
-    await run('node', [script, ...args], { cwd });
-    return { code: 0, stderr: '' };
-  } catch (error) {
-    if (Error.isError(error) && 'code' in error && 'stderr' in error) {
-      return { code: error.code, stderr: String(error.stderr) };
-    }
-    throw error;
-  }
+  const { status, stderr } = spawnSync('node', [script, ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+  return { code: status, stderr };
 }
 
 const skill = (name: string, description = `Does ${name}.`) =>
