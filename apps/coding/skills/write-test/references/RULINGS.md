@@ -1,6 +1,6 @@
 # Rulings behind write-test
 
-Every gate question and gotcha in [SKILL.md](../SKILL.md) comes from a correction or a decision Ezz made. Each entry gives his words (profanity edited out, emphasis kept), what happened, and the source memory (`project/file` under `~/.claude/projects/-Users-ezzabuzaid-Desktop-<project>/memory/`) or the dated skill reflection (`~/.claude/skills-reflections/`).
+Every gate question and gotcha in [SKILL.md](../SKILL.md) comes from a correction or a decision Ezz made. Each entry gives his words (profanity edited out, emphasis kept), what happened, and the source memory (`project/file` under `~/.claude/projects/-Users-ezzabuzaid-Desktop-<project>/memory/`) or the dated skill reflection (`~/.claude/skills-reflections/`). A ruling from a work project gives only its date.
 
 ## Gate: test only what actually breaks
 
@@ -44,11 +44,11 @@ Every gate question and gotcha in [SKILL.md](../SKILL.md) comes from a correctio
 
 **No module-path mocks.** A `vi.mock('@stdlib/ui')` went inert when the package moved, and two tests kept passing while asserting nothing: _"avoid those mocks and do the real path, it is creating a lot of problems."_ If a mock is unavoidable, make it throw once to prove it is live. `January-text2sql/feedback-no-module-path-mocks.md`
 
-**A mock nobody asserted on was never load-bearing.** Before building a service to "properly" replace a deleted mock, check whether it was ever asserted, varied, or needed. `Kortext-klp-web/feedback_verify_before_refactor.md`
+**A mock nobody asserted on was never load-bearing.** Before building a service to "properly" replace a deleted mock, check whether it was ever asserted, varied, or needed. (a work project, 2026-04-27)
 
-**E2E means the real screen and the real network.** _"should not this actualy be real e2e tests? like render the actual chat and stuff"_. `Kortext-klp-web/feedback_real_e2e_for_chat.md`
+**E2E means the real screen and the real network.** _"should not this actualy be real e2e tests? like render the actual chat and stuff"_. (a work project, 2026-04-28)
 
-**No shared fixture modules.** _"the test fixture pattern is prohibited. inline the fixture in each test file. test files are isolated and collocate all they need"_ (2026-08-29) `experiments-factory/no-shared-test-fixture-modules.md`. _"I absolutely hate using fixtures."_ Spawned `*.fixture.ts` runners became in-process tests. "Needs a fixture" points to a seam defect to report. `January-text2sql/feedback-no-fixtures-test-in-process.md`. No `*.fixtures.ts` across specs, and no test-shaped `*.constants.ts`. `Kortext-klp-web/feedback_no_fixture_files_no_dollar_methods.md`
+**No shared fixture modules.** _"the test fixture pattern is prohibited. inline the fixture in each test file. test files are isolated and collocate all they need"_ (2026-08-29) `experiments-factory/no-shared-test-fixture-modules.md`. _"I absolutely hate using fixtures."_ Spawned `*.fixture.ts` runners became in-process tests. "Needs a fixture" points to a seam defect to report. `January-text2sql/feedback-no-fixtures-test-in-process.md`. No `*.fixtures.ts` across specs, and no test-shaped `*.constants.ts`. (a work project, 2026-09-14)
 
 **Harness lives outside `src/` and exposes only the black box.** _"can we move testing stuff out of app logic? it is so conflicting now. we need to enforce and properly state the nature of black box testing"_ (2026-09-22). The harness is its own project that returns `client`/`signIn`/tokens, never prisma or queues. `January-text2sql/feedback-test-infra-outside-src-black-box-surface.md`. Classes inside a harness are deliberate; don't flatten them. `mo-virtual-care/feedback_keep_classes_in_test_harness.md`
 
@@ -167,4 +167,4 @@ The precedent is PIT, which creates its mutants in memory and loads them into it
 
 ## Framework notes (not repo rules)
 
-These matter only in vitest/React/Angular projects: RTL needs `cleanup()` inline in `finally` (`January-text2sql/feedback_rtl_explicit_cleanup.md`); call `userEvent.setup()` before mocking the clipboard (`feedback_userevent_clipboard_order.md`); wrap mounts in `<StrictMode>` when tests pass but the browser fails (`feedback_strictmode_repro.md`); use a real `HttpTestingController` over service stubs (`Kortext-klp-web/feedback_real_services_in_tests.md`).
+These matter only in vitest/React/Angular projects: RTL needs `cleanup()` inline in `finally` (`January-text2sql/feedback_rtl_explicit_cleanup.md`); call `userEvent.setup()` before mocking the clipboard (`feedback_userevent_clipboard_order.md`); wrap mounts in `<StrictMode>` when tests pass but the browser fails (`feedback_strictmode_repro.md`); use a real `HttpTestingController` over service stubs (a work project, 2026-04-29).
