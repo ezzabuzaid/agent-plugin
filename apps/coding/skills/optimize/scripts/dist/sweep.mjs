@@ -33,7 +33,7 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-LIAJDCSB.mjs";
+} from "./chunks/chunk-WRVXU6NE.mjs";
 import {
   ErrGroup,
   mean,
@@ -1714,11 +1714,8 @@ var SqliteDeclaration = class {
     }
     if (into.length > 0)
       database.exec(`INSERT INTO ${quoteIdentifier3(object.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
-    const autoincrement = object.sql.matchAll(TOKEN).some(([token]) => token.toUpperCase() === "AUTOINCREMENT");
-    if (counter !== void 0 && autoincrement) {
-      database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object.name);
-      database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object.name, counter);
-    }
+    if (counter !== void 0)
+      database.prepare('UPDATE sqlite_sequence SET "seq" = ? WHERE "name" = ?').run(counter, object.name);
     database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
 };
@@ -1752,13 +1749,12 @@ function holds(database, text2) {
 function same(object, found) {
   return tokens(object.sql) === tokens(found.sql);
 }
-var TOKEN = /[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|\ufeff|[\w$\u0080-\uffff]+|[\s\S]/gy;
 function tokens(sql) {
   const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
   let text2 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(TOKEN)) {
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;

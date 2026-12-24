@@ -1052,6 +1052,8 @@ var RiskAwareDecision = class {
     const twice = names.filter((name, at) => names.indexOf(name) !== at);
     if (twice.length > 0)
       throw new RangeError(`A decision rule names each measure once, in one role; named again: ${[...new Set(twice)].join(", ")}`);
+    if (rule.success.length === 0 && rule.guardrails.length === 0)
+      throw new RangeError(`A decision rule has a success measure or a guardrail, not ${JSON.stringify(rule)}`);
     for (const { measure, margin } of rule.guardrails) {
       const value = margin.relative ?? margin.absolute;
       if (!(Number.isFinite(value) && value > 0))

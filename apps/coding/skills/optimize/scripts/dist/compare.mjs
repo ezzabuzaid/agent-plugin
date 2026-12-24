@@ -16,7 +16,7 @@ import {
   reportPage,
   restricted,
   verdictsMarkdown
-} from "./chunks/chunk-L634HYV6.mjs";
+} from "./chunks/chunk-6GV7WIZV.mjs";
 import {
   atomicWrite
 } from "./chunks/chunk-NHRP4RNF.mjs";
@@ -31,7 +31,7 @@ import {
   readQualityResponses,
   readResponses,
   readTestRead
-} from "./chunks/chunk-LIAJDCSB.mjs";
+} from "./chunks/chunk-WRVXU6NE.mjs";
 import {
   Holm,
   IidBootstrap,

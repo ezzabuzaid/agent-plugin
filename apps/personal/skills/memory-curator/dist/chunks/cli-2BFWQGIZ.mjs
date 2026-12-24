@@ -28946,6 +28946,10 @@ var Connection = class {
     this.steps = Object.freeze([...steps]);
     Object.freeze(this);
   }
+  // The name of each stream that it copies.
+  get streams() {
+    return [...new Set(this.steps.map(({ from }) => from.name))];
+  }
   // Configures each copy with the stream of its name in catalog, what the
   // source discovered at the start of the run, as Airbyte's platform builds
   // the configured catalog of a job from the connection's selection and the
@@ -28956,8 +28960,7 @@ var Connection = class {
   // upstream changes (ADR 0048). Refuses, without I/O, a copy that its
   // source or its destination cannot take.
   configure(catalog2) {
-    const streams = this.steps.map((copy) => copy.from.name);
-    if (new Set(streams).size !== streams.length)
+    if (this.streams.length !== this.steps.length)
       throw new TypeError(`Connection ${this.name} copies each stream once`);
     const configured = [];
     const unconfigured = [];
@@ -32084,12 +32087,12 @@ var syncHistoryRelations = {
       failure_type: attempt.failure_type,
       last_successful_attempt_id: "Most recently completed all-copies-successful attempt; NULL if none. Its coverage may differ from the latest attempt.",
       last_successful_sync_at: "Completion time of that successful pass, advanced even if no rows changed. NULL if no successful pass was recorded. Never inferred from loaded_at or record modification dates.",
-      current_as_of: "The oldest current_as_of among the connector's streams in stream_status: everything it loaded matched its upstream at least as of this time. NULL until every stream has loaded once. An old value means its data is that old: no pass or watch has refreshed it since, a change failed to load, or the app that writes its upstream has not written it since, as WhatsApp while it is closed."
+      current_as_of: "The oldest current_as_of among the streams that the connector copies: everything it loads matched its upstream at least as of this time. NULL until every stream has loaded once. An old value means its data is that old: no pass or watch has refreshed it since, a change failed to load, or the app that writes its upstream has not written it since, as WhatsApp while it is closed."
     }
   },
   stream_status: {
     name: "stream_status",
-    description: "One row per connector and stream: the latest attempt that declared the stream, independently the last attempt in which its copy succeeded, and how current the stream is. A watch pass reads only the streams its source reported changed, so a connector can succeed in sync_status while one of its streams last failed, and an unchanged stream keeps an old last_successful_sync_at while its watch keeps it current, up to when its source says its upstream was last current; judge a stream here, by current_as_of. NULL success means that stream never completed.",
+    description: "One row per connector and stream that the connector copies: the latest attempt that declared the stream, independently the last attempt in which its copy succeeded, and how current the stream is. A watch pass reads only the streams its source reported changed, so a connector can succeed in sync_status while one of its streams last failed, and an unchanged stream keeps an old last_successful_sync_at while its watch keeps it current, up to when its source says its upstream was last current; judge a stream here, by current_as_of. NULL success means that stream never completed. A stream that its connector no longer copies has no row; its attempts stay in extraction_coverage.",
     columns: {
       connector: attempt.connector,
       stream: "Source stream name.",
@@ -32098,6 +32101,7 @@ var syncHistoryRelations = {
       started_at: attempt.started_at,
       completed_at: attempt.completed_at,
       status: "This stream's copy status in the latest attempt: running, succeeded, partial, failed or cancelled. Other streams of the same attempt may differ.",
+      last_completed_at: "Completion time of the most recently started attempt of this stream that ended, however it ended: succeeded, partial, failed or cancelled. NULL if none ended, as while the stream runs its first attempt.",
       last_successful_attempt_id: "Most recent completed attempt in which this stream's copy succeeded; NULL if none.",
       last_successful_sync_at: "Completion time of that attempt, advanced even if no rows changed. NULL if this stream never succeeded. Never inferred from loaded_at or record modification dates.",
       current_as_of: "When the stream last matched its upstream: when its last successful pass began reading, or a later check by a watch that found the stream unchanged since, whichever is later, and never later than when its source says the upstream itself was last current, as an app writes its store only while it runs. A watch records its checks about once a minute. NULL if the stream never succeeded. A stream whose latest change failed to load keeps the time before that change, so its age is how stale it is; compare it with the current time to judge freshness."
@@ -32987,11 +32991,8 @@ var SqliteDeclaration = class {
     }
     if (into.length > 0)
       database.exec(`INSERT INTO ${quoteIdentifier3(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
-    const autoincrement = object3.sql.matchAll(TOKEN).some(([token]) => token.toUpperCase() === "AUTOINCREMENT");
-    if (counter !== void 0 && autoincrement) {
-      database.prepare('DELETE FROM sqlite_sequence WHERE "name" = ?').run(object3.name);
-      database.prepare('INSERT INTO sqlite_sequence ("name", "seq") VALUES (?, ?)').run(object3.name, counter);
-    }
+    if (counter !== void 0)
+      database.prepare('UPDATE sqlite_sequence SET "seq" = ? WHERE "name" = ?').run(counter, object3.name);
     database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
 };
@@ -33025,13 +33026,12 @@ function holds(database, text6) {
 function same2(object3, found) {
   return tokens(object3.sql) === tokens(found.sql);
 }
-var TOKEN = /[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|\ufeff|[\w$\u0080-\uffff]+|[\s\S]/gy;
 function tokens(sql) {
   const tight = /* @__PURE__ */ new Set(["(", ")", ",", ";"]);
   let text6 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(TOKEN)) {
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;
@@ -37486,7 +37486,9 @@ var derivedStatus = '"_elt_derived_status"';
 var attempts = '"_elt_sync_attempts"';
 var coverage = '"_elt_extraction_coverage"';
 var checks = '"_elt_stream_checks"';
+var connectionStreams = '"_elt_connection_streams"';
 var status = `"status" TEXT NOT NULL DEFAULT 'running' CHECK ("status" IN ('running', 'succeeded', 'partial', 'failed', 'cancelled'))`;
+var copied = `(SELECT k."connector", s."value" AS "stream" FROM ${connectionStreams} k, json_each(k."streams") s)`;
 var currency = `"stream_success" AS (
         SELECT a."connector", c."stream", min(a."started_at", coalesce(c."upstream_current_as_of", a."started_at")) AS "current_as_of",
           row_number() OVER (PARTITION BY a."connector", c."stream" ORDER BY a."completed_at" DESC, a."id" DESC) AS "rank"
@@ -37494,7 +37496,7 @@ var currency = `"stream_success" AS (
       ), "currency" AS (
         SELECT d."connector", d."stream",
           CASE WHEN s."current_as_of" IS NULL THEN NULL ELSE max(s."current_as_of", coalesce(k."checked_at", s."current_as_of")) END AS "current_as_of"
-        FROM (SELECT DISTINCT a."connector", c."stream" FROM ${coverage} c JOIN ${attempts} a ON a."id" = c."attempt_id") d
+        FROM ${copied} d
         LEFT JOIN "stream_success" s ON s."connector" = d."connector" AND s."stream" = d."stream" AND s."rank" = 1
         LEFT JOIN ${checks} k ON k."connector" = d."connector" AND k."stream" = d."stream"
       )`;
@@ -37521,6 +37523,10 @@ var queries = {
         SELECT a."connector", c."stream", c."target_table", a."id", a."started_at", a."completed_at", c."status",
           row_number() OVER (PARTITION BY a."connector", c."stream" ORDER BY a."id" DESC) AS "rank"
         FROM ${coverage} c JOIN ${attempts} a ON a."id" = c."attempt_id"
+      ), "ended" AS (
+        SELECT a."connector", c."stream", a."completed_at",
+          row_number() OVER (PARTITION BY a."connector", c."stream" ORDER BY a."id" DESC) AS "rank"
+        FROM ${coverage} c JOIN ${attempts} a ON a."id" = c."attempt_id" WHERE a."completed_at" IS NOT NULL
       ), "success" AS (
         SELECT a."connector", c."stream", a."id", a."completed_at",
           row_number() OVER (PARTITION BY a."connector", c."stream" ORDER BY a."completed_at" DESC, a."id" DESC) AS "rank"
@@ -37528,9 +37534,11 @@ var queries = {
       )
       SELECT d."connector", d."stream", d."target_table",
         d."id" AS "latest_attempt_id", d."started_at", d."completed_at", d."status",
+        e."completed_at" AS "last_completed_at",
         s."id" AS "last_successful_attempt_id", s."completed_at" AS "last_successful_sync_at", c."current_as_of"
       FROM "declared" d LEFT JOIN "success" s ON s."connector" = d."connector" AND s."stream" = d."stream" AND s."rank" = 1
-      LEFT JOIN "currency" c ON c."connector" = d."connector" AND c."stream" = d."stream"
+      LEFT JOIN "ended" e ON e."connector" = d."connector" AND e."stream" = d."stream" AND e."rank" = 1
+      JOIN "currency" c ON c."connector" = d."connector" AND c."stream" = d."stream"
       WHERE d."rank" = 1 ORDER BY d."connector", d."stream"`,
   derived_status: `SELECT "dataset", "kind", "state", "as_of", "refreshed_at", "refreshing_since", "error", "inputs", "computed", "empty", "failed", "pending", "rule" FROM ${derivedStatus} ORDER BY "dataset"`
 };
@@ -37562,6 +37570,10 @@ var syncHistory = new SqliteDeclaration([
   `CREATE TABLE ${checks} (
     "connector" TEXT NOT NULL, "stream" TEXT NOT NULL, "checked_at" TEXT NOT NULL,
     PRIMARY KEY ("connector", "stream")
+  ) STRICT`,
+  // The streams that each connection copies, as its last install gave them.
+  `CREATE TABLE ${connectionStreams} (
+    "connector" TEXT PRIMARY KEY, "streams" TEXT NOT NULL CHECK (json_type("streams") = 'array')
   ) STRICT`,
   `CREATE TABLE ${derivedStatus} (
     "dataset" TEXT PRIMARY KEY,
@@ -38767,6 +38779,7 @@ var syncHistoryTables = [
   attempts,
   coverage,
   checks,
+  connectionStreams,
   derivedStatus
 ].map((table) => table.slice(1, -1));
 function syncHistoryViews2(database, schema3, name10) {
@@ -40276,19 +40289,22 @@ var SQLiteSyncHistory = class extends SyncHistory {
   // Checks the warehouse declaration in each connection's file, which the
   // host applied with the history's tables and views and the catalog, and
   // throws SchemaDriftError when an object is missing or stale; then
-  // describes the views of the history and the catalog there. A sole writer
+  // describes the views of the history and the catalog there, and records the
+  // streams that each connection copies in place of those it copied before,
+  // which the status views regard. A sole writer
   // then records every pass of its connections that began and never
   // ended as failed: the process running it ended first, so no outcome will
   // come, as Airbyte fails a connection's unfinished jobs before it starts the
   // next. Any other caller leaves them running, since another process may
   // still be running them.
   async install(connections, at) {
-    for (const path of new Set(connections.map((each) => this.#path(each)))) {
+    const files = Map.groupBy(connections, (each) => this.#path(each));
+    for (const [path, copying] of files)
       write2(path, (database) => {
         warehouse.check(database);
         describeViews(database, [...syncHistoryViews, catalogView]);
+        recordStreams(database, copying);
       });
-    }
     if (this.#soleWriter)
       for (const connection of connections)
         this.#failUnfinished(connection, at);
@@ -40318,6 +40334,11 @@ var SQLiteSyncHistory = class extends SyncHistory {
     });
   }
 };
+function recordStreams(database, connections) {
+  const record5 = database.prepare(`INSERT INTO ${connectionStreams} ("connector", "streams") VALUES (?, ?) ON CONFLICT DO UPDATE SET "streams" = excluded."streams"`);
+  for (const { name: name10, streams } of connections)
+    record5.run(name10, JSON.stringify(streams));
+}
 function fail2(database, id, error, failureType2, at) {
   database.prepare(`UPDATE ${coverage} SET "status" = 'failed', "failures" = ? WHERE "attempt_id" = ?`).run(JSON.stringify([
     recordedFailure({ partition: null, error, failureType: failureType2 })
@@ -50832,7 +50853,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.70",
+  version: "0.24.71",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -50870,12 +50891,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.70"
+    "@eltjs/elt": "^0.24.71"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.70",
-    "@zukhruf/fs": "^0.8.748",
-    "@zukhruf/sqlite-open": "^0.8.748",
+    "@eltjs/elt-sqlite": "^0.24.71",
+    "@zukhruf/fs": "^0.8.756",
+    "@zukhruf/sqlite-open": "^0.8.756",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -51066,7 +51087,7 @@ var Offsets = class {
 // node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.70",
+  version: "0.24.71",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -51116,20 +51137,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.70",
-    "@eltjs/elt": "^0.24.70",
-    "@eltjs/embedding": "^0.24.70",
-    "@zukhruf/async": "^0.8.748",
-    "@zukhruf/schema-drift": "^0.8.748",
-    "@zukhruf/sql": "^0.8.748",
-    "@zukhruf/sqlite-open": "^0.8.748",
-    "@zukhruf/sqlite-transaction": "^0.8.748",
+    "@eltjs/chunking": "^0.24.71",
+    "@eltjs/elt": "^0.24.71",
+    "@eltjs/embedding": "^0.24.71",
+    "@zukhruf/async": "^0.8.756",
+    "@zukhruf/schema-drift": "^0.8.756",
+    "@zukhruf/sql": "^0.8.756",
+    "@zukhruf/sqlite-open": "^0.8.756",
+    "@zukhruf/sqlite-transaction": "^0.8.756",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.70",
-    "@eltjs/elt-sqlite": "^0.24.70",
-    "@eltjs/elt-sqlserver": "^0.24.70",
+    "@eltjs/elt-postgresql": "^0.24.71",
+    "@eltjs/elt-sqlite": "^0.24.71",
+    "@eltjs/elt-sqlserver": "^0.24.71",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -51148,15 +51169,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.70",
-    "@eltjs/elt-sqlite": "^0.24.70",
-    "@eltjs/elt-sqlserver": "^0.24.70",
+    "@eltjs/elt-postgresql": "^0.24.71",
+    "@eltjs/elt-sqlite": "^0.24.71",
+    "@eltjs/elt-sqlserver": "^0.24.71",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.748",
-    "@zukhruf/parameterized-test": "^0.8.748",
-    "@zukhruf/retrieval": "^0.8.748",
-    "@zukhruf/testing": "^0.8.748",
-    "@zukhruf/vectors": "^0.8.748",
+    "@zukhruf/fs": "^0.8.756",
+    "@zukhruf/parameterized-test": "^0.8.756",
+    "@zukhruf/retrieval": "^0.8.756",
+    "@zukhruf/testing": "^0.8.756",
+    "@zukhruf/vectors": "^0.8.756",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
