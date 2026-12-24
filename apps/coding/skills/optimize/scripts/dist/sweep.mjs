@@ -10,7 +10,7 @@ import {
   runs,
   sample,
   screening
-} from "./chunks/chunk-YTYADJEE.mjs";
+} from "./chunks/chunk-K5HYCABJ.mjs";
 import {
   StaleSweepError,
   canonicalJson,
@@ -33,12 +33,12 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-TA7QTOLR.mjs";
+} from "./chunks/chunk-LKYGXMPA.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-GPQJAGHD.mjs";
+} from "./chunks/chunk-W5XHMBHP.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -1752,7 +1752,7 @@ function tokens(sql) {
   let text2 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;

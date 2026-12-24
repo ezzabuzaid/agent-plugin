@@ -1,14 +1,14 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   atomicWrite
-} from "./chunks/chunk-FRQ2CFBV.mjs";
+} from "./chunks/chunk-ZJ66BLJP.mjs";
 import {
   Latch,
   Linear,
   Lock,
   poll,
   untilAborted
-} from "./chunks/chunk-GPQJAGHD.mjs";
+} from "./chunks/chunk-W5XHMBHP.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/time.ts
@@ -7876,13 +7876,12 @@ exec "$@"
 `;
 var SHELL_VARIABLES = ["PWD", "SHLVL", "OLDPWD", "_"];
 function environmentFixes(env) {
-  const given = SHELL_VARIABLES.filter((name) => name in env);
   return [
-    ...SHELL_VARIABLES.filter((name) => !(name in env)).flatMap((name) => [
-      "-u",
-      name
-    ]),
-    ...given.map((name) => `${name}=${env[name]}`)
+    ...SHELL_VARIABLES.filter((name) => env[name] === void 0).flatMap((name) => ["-u", name]),
+    ...SHELL_VARIABLES.flatMap((name) => {
+      const value = env[name];
+      return value === void 0 ? [] : [`${name}=${value}`];
+    })
   ];
 }
 
@@ -8005,16 +8004,16 @@ var StartedProcess = class {
 async function stopGroup(pgid, programEnded, { grace, clock }) {
   signalGroup(pgid, "SIGTERM");
   signalGroup(pgid, "SIGCONT");
-  const killed = Promise.withResolvers();
+  const killed = new Latch();
   const timer = clock.setTimeout(() => {
     signalGroup(pgid, "SIGKILL");
-    killed.resolve();
+    killed.open();
   }, grace);
   const settled = new AbortController();
   try {
     const killedFirst = await Promise.race([
       programEnded.then(() => false),
-      killed.promise.then(() => true)
+      killed.wait().then(() => true)
     ]);
     if (killedFirst)
       return;
@@ -8026,7 +8025,7 @@ async function stopGroup(pgid, programEnded, { grace, clock }) {
       if (!settled.signal.aborted)
         throw error;
     });
-    await Promise.race([killed.promise, emptied]);
+    await Promise.race([killed.wait(), emptied]);
   } finally {
     settled.abort();
     clock.clearTimeout(timer);

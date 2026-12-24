@@ -4493,7 +4493,7 @@ function unwrapSubcommand(wrapper, words, from) {
     }
   };
 }
-var DURATION = /^(?:\s*\+?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|0x(?:[\da-f]+\.?[\da-f]*|\.[\da-f]+)(?:p[+-]?\d+)?|inf(?:inity)?)[smhd]?|\$\{?[A-Za-z_]\w*\}?)$/i;
+var DURATION = /^(?:\s*\+?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|0x(?:[\da-f]+\.?[\da-f]*|\.[\da-f]+)(?:p[+-]?\d+)?|inf(?:inity)?)[smhd]?|\$\{?[A-Z_]\w*\}?)$/i;
 var optionAfterOperand = (words, at) => {
   for (let i = at; i < words.length; i += 1) {
     const word = unquote(words[i].written);

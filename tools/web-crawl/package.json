@@ -9,14 +9,14 @@
   "dependencies": {
     "@eltjs/sdk-web-article": "0.24.68",
     "@eltjs/sdk-web-crawler": "0.24.68",
-    "@zukhruf/shutdown": "^0.8.739",
+    "@zukhruf/shutdown": "^0.8.743",
     "got": "16.1.0",
     "yaml": "2.9.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.739",
-    "@zukhruf/net": "^0.8.739",
-    "@zukhruf/parameterized-test": "^0.8.739"
+    "@zukhruf/fs": "^0.8.743",
+    "@zukhruf/net": "^0.8.743",
+    "@zukhruf/parameterized-test": "^0.8.743"
   }
 }

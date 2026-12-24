@@ -29079,16 +29079,16 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve6, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise.then((value3) => {
-      listening[Symbol.dispose]();
-      resolve6(value3);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
+  const { promise: settled2, resolve: resolve6, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise.then((value3) => {
+    listening[Symbol.dispose]();
+    resolve6(value3);
+  }, (error) => {
+    listening[Symbol.dispose]();
+    reject(error);
   });
+  return settled2;
 }
 
 // node_modules/@zukhruf/async/dist/cond.js
@@ -29135,7 +29135,7 @@ function wait(ms, { clock, signal, ref }) {
 }
 function unref(timer) {
   if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
+    Reflect.apply(timer.unref, timer, []);
   }
 }
 
@@ -29502,8 +29502,11 @@ var Check = class {
 
 // node_modules/@zukhruf/async/dist/change-watcher.js
 import { setImmediate as nextTurn } from "node:timers/promises";
+function isList(value3) {
+  return Array.isArray(value3);
+}
 function same(a, b) {
-  if (Array.isArray(a) && Array.isArray(b))
+  if (isList(a) && isList(b))
     return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
   return Object.is(a, b);
 }
@@ -29533,19 +29536,20 @@ var ChangeWatcher = class {
   async *watch(signal) {
     const watchStarted = this.#clock.Date.now();
     const last = /* @__PURE__ */ new Map();
+    const stopped2 = () => signal.aborted;
     for (let first = true; ; first = false) {
-      if (signal.aborted)
+      if (stopped2())
         return;
       if (!first)
         try {
           await delay(this.#interval, { clock: this.#clock, signal });
         } catch (error) {
-          if (signal.aborted)
+          if (stopped2())
             return;
           throw error;
         }
       const outcomes = await this.#check(watchStarted, last, signal);
-      if (signal.aborted)
+      if (stopped2())
         return;
       yield outcomes;
     }
@@ -33001,7 +33005,7 @@ function tokens(sql) {
   let text6 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;
@@ -37130,7 +37134,7 @@ var unknown2 = { kind: "unknown" };
 var judges = {
   linux: (path) => statfsOfNearest(path).then(({ type }) => {
     const fileSystem = linuxNetworkFileSystems.get(BigInt.asUintN(32, type));
-    return fileSystem ? { kind: "network", fileSystem } : local;
+    return fileSystem === void 0 ? local : { kind: "network", fileSystem };
   }, () => unknown2),
   win32: async (path) => isUncPath(path) ? { kind: "network", fileSystem: "UNC share" } : local
 };
@@ -51901,8 +51905,9 @@ var PendingCalls = class {
   /** Removes the call of `id`, so a late answer to it settles nothing. */
   take(id) {
     const call = this.#calls.get(id);
-    if (!call)
-      return void 0;
+    return call && this.#remove(id, call);
+  }
+  #remove(id, call) {
     this.#calls.delete(id);
     call.held[Symbol.dispose]();
     return {
@@ -51918,7 +51923,7 @@ var PendingCalls = class {
   resume() {
     for (const [id, call] of this.#calls) {
       if (call.delivery.kind === "lost") {
-        call.delivery.atReconnect(this.take(id));
+        call.delivery.atReconnect(this.#remove(id, call));
       } else if (call.delivery.kind === "queued") {
         this.#dispatch(id, call);
       }
@@ -51933,16 +51938,17 @@ var PendingCalls = class {
       if (onLost === "resend")
         call.delivery = queued;
       else if ("atLoss" in onLost)
-        onLost.atLoss(this.take(id), reason);
+        onLost.atLoss(this.#remove(id, call), reason);
       else
-        call.delivery = { kind: "lost", atReconnect: onLost.atReconnect };
+        call.delivery = {
+          kind: "lost",
+          atReconnect: (taken) => onLost.atReconnect(taken)
+        };
     }
   }
   rejectAll(reason) {
-    for (const id of [...this.#calls.keys()]) {
-      const call = this.take(id);
-      call.reject(reason(call.request));
-    }
+    for (const [id, call] of [...this.#calls])
+      this.#remove(id, call).reject(reason(call.request));
   }
   /** A request that the channel refuses was not sent, and it never can be: the call leaves the table and rejects with the refusal (rpc ADR 0005). */
   #dispatch(id, call) {
@@ -51999,8 +52005,12 @@ function connectorOf(source2) {
   const connections = [source2].values();
   return { connect: async () => connections.next().value };
 }
-var keepAlive = (connection) => connection.ref();
-var letExit = (connection) => connection.unref();
+var keepAlive = (connection) => {
+  connection.ref();
+};
+var letExit = (connection) => {
+  connection.unref();
+};
 var Supervision = class {
   connector;
   events;
@@ -52654,6 +52664,18 @@ var JsonLinesDecoder = class extends TransformStream {
 };
 
 // node_modules/@zukhruf/single-flight/dist/connection/socket-connection.js
+var closedCodes = [
+  // The write that meets the closed peer.
+  "EPIPE",
+  // A write after the peer ended its side: Node then ends this side too.
+  "ERR_STREAM_WRITE_AFTER_END",
+  // A write after the socket was destroyed.
+  "ERR_STREAM_DESTROYED",
+  // A write that waits when the peer closes with unread bytes.
+  "ECONNRESET",
+  // The write in progress when the socket is destroyed.
+  "ECANCELED"
+];
 var SocketConnection = class extends EventEmitter2 {
   #socket;
   /** A write after the socket closed reports the error through its callback. */
@@ -52691,7 +52713,7 @@ var SocketConnection = class extends EventEmitter2 {
     try {
       await this.#write(line);
     } catch (error) {
-      if (isErrno(error, "EPIPE") || isErrno(error, "ERR_STREAM_DESTROYED")) {
+      if (closedCodes.some((code) => isErrno(error, code))) {
         throw new ConnectionClosedError({ cause: error });
       }
       throw error;
@@ -53155,7 +53177,9 @@ var LeaderPipe = class _LeaderPipe {
       socket.on("error", () => {
       });
       connections.add(socket);
-      socket.once("close", () => connections.delete(socket));
+      socket.once("close", () => {
+        connections.delete(socket);
+      });
       socket.write(HEARTBEAT);
     });
     return new _LeaderPipe(server.unref(), connections, heartbeat(connections, heartbeatInterval, clock));
@@ -53185,7 +53209,7 @@ function heartbeat(connections, interval, clock) {
 }
 function unrefed(timer) {
   if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
+    Reflect.apply(timer.unref, timer, []);
   }
   return timer;
 }
@@ -53240,11 +53264,12 @@ async function readLeader(recordPath, options2) {
   return untilLeft(socket, record5, options2);
 }
 function untilLeft(socket, { processId, leaseDuration }, { clock, ref, signal }) {
+  const { promise, resolve: resolve6, reject } = Promise.withResolvers();
   if (signal.aborted) {
     socket.destroy();
-    return Promise.reject(signal.reason);
+    reject(signal.reason);
+    return promise;
   }
-  const { promise, resolve: resolve6, reject } = Promise.withResolvers();
   let timer;
   let ended = false;
   let refused = false;

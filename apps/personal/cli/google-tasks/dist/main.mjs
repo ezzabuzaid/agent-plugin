@@ -35868,16 +35868,16 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve4, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise.then((value3) => {
-      listening[Symbol.dispose]();
-      resolve4(value3);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
+  const { promise: settled2, resolve: resolve4, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise.then((value3) => {
+    listening[Symbol.dispose]();
+    resolve4(value3);
+  }, (error) => {
+    listening[Symbol.dispose]();
+    reject(error);
   });
+  return settled2;
 }
 
 // ../../../../node_modules/@zukhruf/async/dist/cond.js
@@ -35924,7 +35924,7 @@ function wait(ms, { clock, signal, ref }) {
 }
 function unref(timer) {
   if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
+    Reflect.apply(timer.unref, timer, []);
   }
 }
 
@@ -36258,8 +36258,11 @@ var Check = class {
 
 // ../../../../node_modules/@zukhruf/async/dist/change-watcher.js
 import { setImmediate as nextTurn } from "node:timers/promises";
+function isList(value3) {
+  return Array.isArray(value3);
+}
 function same(a, b) {
-  if (Array.isArray(a) && Array.isArray(b))
+  if (isList(a) && isList(b))
     return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
   return Object.is(a, b);
 }
@@ -36289,19 +36292,20 @@ var ChangeWatcher = class {
   async *watch(signal) {
     const watchStarted = this.#clock.Date.now();
     const last = /* @__PURE__ */ new Map();
+    const stopped2 = () => signal.aborted;
     for (let first = true; ; first = false) {
-      if (signal.aborted)
+      if (stopped2())
         return;
       if (!first)
         try {
           await delay3(this.#interval, { clock: this.#clock, signal });
         } catch (error) {
-          if (signal.aborted)
+          if (stopped2())
             return;
           throw error;
         }
       const outcomes = await this.#check(watchStarted, last, signal);
-      if (signal.aborted)
+      if (stopped2())
         return;
       yield outcomes;
     }
@@ -39730,7 +39734,7 @@ function tokens(sql) {
   let text7 = "";
   let previous = "";
   let gap = false;
-  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[^]/gy)) {
+  for (const [token] of sql.matchAll(/[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\s\S]/gy)) {
     if (/^(?:[ \t\n\f\r]|--|\/\*)/.test(token)) {
       gap = true;
       continue;

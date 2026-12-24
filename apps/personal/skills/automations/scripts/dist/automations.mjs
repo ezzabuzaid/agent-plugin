@@ -18086,16 +18086,16 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve2, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise.then((value) => {
-      listening[Symbol.dispose]();
-      resolve2(value);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
+  const { promise: settled, resolve: resolve2, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise.then((value) => {
+    listening[Symbol.dispose]();
+    resolve2(value);
+  }, (error) => {
+    listening[Symbol.dispose]();
+    reject(error);
   });
+  return settled;
 }
 
 // ../../../../../node_modules/@zukhruf/async/dist/delay.js
@@ -18122,7 +18122,7 @@ function wait(ms2, { clock, signal, ref }) {
 }
 function unref(timer) {
   if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
+    Reflect.apply(timer.unref, timer, []);
   }
 }
 
@@ -26405,13 +26405,12 @@ exec "$@"
 `;
 var SHELL_VARIABLES = ["PWD", "SHLVL", "OLDPWD", "_"];
 function environmentFixes(env) {
-  const given = SHELL_VARIABLES.filter((name) => name in env);
   return [
-    ...SHELL_VARIABLES.filter((name) => !(name in env)).flatMap((name) => [
-      "-u",
-      name
-    ]),
-    ...given.map((name) => `${name}=${env[name]}`)
+    ...SHELL_VARIABLES.filter((name) => env[name] === void 0).flatMap((name) => ["-u", name]),
+    ...SHELL_VARIABLES.flatMap((name) => {
+      const value = env[name];
+      return value === void 0 ? [] : [`${name}=${value}`];
+    })
   ];
 }
 
@@ -26534,16 +26533,16 @@ var StartedProcess = class {
 async function stopGroup(pgid, programEnded, { grace, clock }) {
   signalGroup(pgid, "SIGTERM");
   signalGroup(pgid, "SIGCONT");
-  const killed = Promise.withResolvers();
+  const killed = new Latch();
   const timer = clock.setTimeout(() => {
     signalGroup(pgid, "SIGKILL");
-    killed.resolve();
+    killed.open();
   }, grace);
   const settled = new AbortController();
   try {
     const killedFirst = await Promise.race([
       programEnded.then(() => false),
-      killed.promise.then(() => true)
+      killed.wait().then(() => true)
     ]);
     if (killedFirst)
       return;
@@ -26555,7 +26554,7 @@ async function stopGroup(pgid, programEnded, { grace, clock }) {
       if (!settled.signal.aborted)
         throw error;
     });
-    await Promise.race([killed.promise, emptied]);
+    await Promise.race([killed.wait(), emptied]);
   } finally {
     settled.abort();
     clock.clearTimeout(timer);

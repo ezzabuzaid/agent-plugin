@@ -170,16 +170,16 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise2, signal) {
   if (!signal)
     return promise2;
-  return new Promise((resolve3, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise2.then((value) => {
-      listening[Symbol.dispose]();
-      resolve3(value);
-    }, (error62) => {
-      listening[Symbol.dispose]();
-      reject(error62);
-    });
+  const { promise: settled2, resolve: resolve3, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise2.then((value) => {
+    listening[Symbol.dispose]();
+    resolve3(value);
+  }, (error62) => {
+    listening[Symbol.dispose]();
+    reject(error62);
   });
+  return settled2;
 }
 var init_until_aborted = __esm({
   "../../../../node_modules/@zukhruf/async/dist/until-aborted.js"() {
@@ -224,7 +224,7 @@ function wait(ms, { clock, signal, ref }) {
 }
 function unref(timer) {
   if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    timer.unref();
+    Reflect.apply(timer.unref, timer, []);
   }
 }
 var TIMER_MAX;
@@ -21127,13 +21127,12 @@ var init_file = __esm({
 
 // ../../../../node_modules/@zukhruf/process/dist/keeper.js
 function environmentFixes(env) {
-  const given = SHELL_VARIABLES.filter((name) => name in env);
   return [
-    ...SHELL_VARIABLES.filter((name) => !(name in env)).flatMap((name) => [
-      "-u",
-      name
-    ]),
-    ...given.map((name) => `${name}=${env[name]}`)
+    ...SHELL_VARIABLES.filter((name) => env[name] === void 0).flatMap((name) => ["-u", name]),
+    ...SHELL_VARIABLES.flatMap((name) => {
+      const value = env[name];
+      return value === void 0 ? [] : [`${name}=${value}`];
+    })
   ];
 }
 var KEEPER, SHELL_VARIABLES;
@@ -21291,16 +21290,16 @@ var init_started_process = __esm({
 async function stopGroup(pgid, programEnded, { grace, clock }) {
   signalGroup(pgid, "SIGTERM");
   signalGroup(pgid, "SIGCONT");
-  const killed = Promise.withResolvers();
+  const killed = new Latch();
   const timer = clock.setTimeout(() => {
     signalGroup(pgid, "SIGKILL");
-    killed.resolve();
+    killed.open();
   }, grace);
   const settled2 = new AbortController();
   try {
     const killedFirst = await Promise.race([
       programEnded.then(() => false),
-      killed.promise.then(() => true)
+      killed.wait().then(() => true)
     ]);
     if (killedFirst)
       return;
@@ -21312,7 +21311,7 @@ async function stopGroup(pgid, programEnded, { grace, clock }) {
       if (!settled2.signal.aborted)
         throw error62;
     });
-    await Promise.race([killed.promise, emptied]);
+    await Promise.race([killed.wait(), emptied]);
   } finally {
     settled2.abort();
     clock.clearTimeout(timer);

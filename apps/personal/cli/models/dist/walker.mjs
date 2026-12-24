@@ -94,16 +94,16 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  return new Promise((resolve, reject) => {
-    const listening = addAbortListener(signal, () => reject(signal.reason));
-    promise.then((value) => {
-      listening[Symbol.dispose]();
-      resolve(value);
-    }, (error) => {
-      listening[Symbol.dispose]();
-      reject(error);
-    });
+  const { promise: settled2, resolve, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise.then((value) => {
+    listening[Symbol.dispose]();
+    resolve(value);
+  }, (error) => {
+    listening[Symbol.dispose]();
+    reject(error);
   });
+  return settled2;
 }
 
 // ../../../../node_modules/@zukhruf/async/dist/delay.js
