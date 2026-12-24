@@ -29,7 +29,7 @@
     "@types/mdast": "4.0.4",
     "@types/node": "^26.6.11",
     "@zukhruf/evals": "0.8.752",
-    "@zukhruf/parameterized-test": "0.8.752",
+    "@zukhruf/parameterized-test": "0.8.753",
     "@zukhruf/random": "0.8.752",
     "@zukhruf/search-space": "0.8.752",
     "mdast-util-gfm-table": "2.0.1",
