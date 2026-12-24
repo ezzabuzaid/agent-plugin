@@ -7,22 +7,22 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@zukhruf/async": "0.8.745",
-    "@zukhruf/checkpoint": "0.8.745",
-    "@zukhruf/database": "0.8.745",
-    "@zukhruf/evals": "0.8.745",
-    "@zukhruf/fs": "0.8.745",
-    "@zukhruf/process": "0.8.745",
-    "@zukhruf/random": "0.8.745",
-    "@zukhruf/search-space": "0.8.745",
-    "@zukhruf/shutdown": "0.8.745",
-    "@zukhruf/sqlite-open": "0.8.745",
-    "@zukhruf/sqlite-transaction": "0.8.745",
-    "@zukhruf/statistics": "0.8.745",
+    "@zukhruf/async": "0.8.746",
+    "@zukhruf/checkpoint": "0.8.746",
+    "@zukhruf/database": "0.8.746",
+    "@zukhruf/evals": "0.8.746",
+    "@zukhruf/fs": "0.8.746",
+    "@zukhruf/process": "0.8.746",
+    "@zukhruf/random": "0.8.746",
+    "@zukhruf/search-space": "0.8.746",
+    "@zukhruf/shutdown": "0.8.746",
+    "@zukhruf/sqlite-open": "0.8.746",
+    "@zukhruf/sqlite-transaction": "0.8.746",
+    "@zukhruf/statistics": "0.8.746",
     "canonicalize": "5.1.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "@zukhruf/parameterized-test": "0.8.745"
+    "@zukhruf/parameterized-test": "0.8.746"
   }
 }
