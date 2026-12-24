@@ -53,7 +53,7 @@ Gates:
 | npx nx run <project>:typecheck | 0 | |
 
 Commit status: uncommitted | patch: <absolute path>
-Open: <what is left; problems seen elsewhere; tests that look wrong> | none
+Open: <what is left; problems seen elsewhere; tests that look wrong; what slowed you down, with its cost> | none
 ```
 
 - Each Changed path is relative to the Repo line and is a file you edited; write `Changed: none` when you edited no file.

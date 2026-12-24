@@ -443,6 +443,34 @@ test('root sessions receive out-of-scope capture guidance', async (t) => {
   );
 });
 
+test('root sessions are asked for the friction of each task', async (t) => {
+  await test.each(['SessionStart', 'Setup'], (hookEventName) =>
+    t.test(
+      typeof hookEventName === 'string'
+        ? hookEventName
+        : inspect(hookEventName),
+      async () => {
+        const output = await evaluateReminderHook(
+          { hook_event_name: hookEventName },
+          ezzsWayOfCodingConfig,
+        );
+
+        const context = output?.hookSpecificOutput?.additionalContext ?? '';
+        assert.match(context, /\[session:friction-log\]/);
+        assert.match(context, /Friction you got past is not completed work\./);
+        assert.match(
+          context,
+          /The limit of two ranks the report; it does not limit what you file\./,
+        );
+        assert.match(
+          context,
+          /Fix a small one in the path of the task when you meet it/,
+        );
+      },
+    ),
+  );
+});
+
 test('subagents leave out-of-scope backlog writes to the root agent', async (t) => {
   await test.each(['SubagentStart', 'SubagentStop'], (hookEventName) =>
     t.test(
@@ -457,7 +485,7 @@ test('subagents leave out-of-scope backlog writes to the root agent', async (t) 
 
         assert.doesNotMatch(
           output?.hookSpecificOutput?.additionalContext ?? '',
-          /capture-out-of-scope-followups/,
+          /capture-out-of-scope-followups|friction-log/,
         );
       },
     ),

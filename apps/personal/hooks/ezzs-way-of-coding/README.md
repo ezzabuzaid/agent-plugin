@@ -107,6 +107,19 @@ investment categories — what the item is) and `--work-type
 business|internal|change|unplanned` (Phoenix Project four types — how the
 work entered the system).
 
+The `friction-log` session rule (Ezz, 2026-12-24) asks a root session for what
+slowed it down when it finishes a task: the two that cost most go in the final
+report, each with what happened, how to reproduce it and its cost as a count
+from the transcript. Before it, an agent filed a problem that remained and said
+nothing of one it got past (a test it ran three times, a guard that refused a
+correct command), because the capture rule leaves out "completed work". Ezz
+ruled that his earlier rulings hold beside it: every problem is still filed
+(the limit of two ranks the report only), and a small one in the path of the
+task is still fixed at once. Each friction not fixed is an item whose title
+starts `friction:`, which `agent-backlog items list --all -q friction` finds.
+The rulings are in `apps/personal/skills/housekeeping/references/RULINGS.md`
+("The friction log").
+
 The `/wait-what` register is on in every session (Ezz, 2026-11-27, after 86
 sessions in four weeks asked for plain explanations and `/wait-what` was typed
 48 times). The `wait-what-register` session rule fires on every `SessionStart`

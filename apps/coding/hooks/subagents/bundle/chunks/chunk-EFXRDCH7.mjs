@@ -171,7 +171,7 @@ async function implementerProblems(report) {
     }
   if (!/^Open:\s*\S/m.test(report))
     problems.push(
-      "The report has no `Open:` line (what is left, problems seen elsewhere, tests that look wrong, or none)."
+      "The report has no `Open:` line (what is left, problems seen elsewhere, tests that look wrong, what slowed you down, or none)."
     );
   return problems;
 }

@@ -41,7 +41,7 @@ var [
   load("infra.ts", () => import("./infra-TCORBH6Y.mjs")),
   load("memory.ts", () => import("./memory-7PNCVRBK.mjs")),
   load("records.ts", () => import("./records-ZDI3TDUN.mjs")),
-  load("scope.ts", () => import("./scope-SXU4SYIX.mjs")),
+  load("scope.ts", () => import("./scope-TMFOODIH.mjs")),
   load("stop.ts", () => import("./stop-WKSY7WHP.mjs")),
   load("subagents.ts", () => import("./subagents-MCT6C5QN.mjs")),
   load("testing.ts", () => import("./testing-T5DKMXBJ.mjs")),
