@@ -88,7 +88,7 @@ The same parts: every `project.json` folder is a root, and a `package.json` fold
 
 ## C17: the environment of a child nx run in a test
 
-Source: `apps/coding/hooks/subagents/src/implementer/feedback.test.ts:11-26` (`childEnv`, agent-plugin cbeba30). Copy: `tools/nx-plugin/src/plugin.test.ts` (`workspace().env`, b323f3d), written before the source was found, for the same failure: the pre-push snapshot sets `NX_WORKSPACE_DATA_DIRECTORY`, and a child nx that inherits it writes its project graph over the outer run's, so every later build fails with "Could not find project".
+Source: `apps/coding/hooks/subagents/src/implementer/feedback.test.ts` (`childEnv`, agent-plugin cbeba30). Copy: `tools/nx-plugin/src/plugin.test.ts` (`workspace().env`, b323f3d), written before the source was found, for the same failure: the pre-push snapshot sets `NX_WORKSPACE_DATA_DIRECTORY`, and a child nx that inherits it writes its project graph over the outer run's, so every later build fails with "Could not find project".
 
 The same parts: drop every `NX_*` variable of `process.env`, then set `NX_DAEMON: 'false'` and `NX_NO_CLOUD: 'true'`. The different parts: the source also drops `GIT_*` (its children run git inside the hook); the copy points `NX_WORKSPACE_DATA_DIRECTORY` and `NX_CACHE_DIRECTORY` into the probe workspace. Interim rule: mirror every fix in both copies and name both files in the commit; extract one helper when a third test needs it (#8768).
 
@@ -140,3 +140,9 @@ The different parts:
 - The key: `OPENROUTER_API_KEY` or the OS keyring here, `OPENROUTER_API_KEY` alone in the copy.
 
 Interim rule: mirror every change of the two facts in both files and name both files in the commit. Backlog #10147 holds the trigger, a third consumer.
+
+## C24: `git` as a promise of what it writes to stdout
+
+Source: `apps/coding/hooks/subagents/src/git.ts` (`git`, 67701ff). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`git`, 37d9ce7), both made 2026-12-24 (#10007), because the personal plugin's bundle does not reach into the coding plugin's hooks.
+
+The same parts: `execFile('git', args)` with no shell, resolved with stdout and rejected with execFile's own error, whose `code` is git's exit code or the errno of a git that did not start. The different parts: the source takes a `cwd`, and the copy's one caller names its folder with `git -C`; the source uses `new Promise`, the copy `Promise.withResolvers`. `apps/coding/skills/update-docs/scripts/src/git.ts` is no copy: its class has its own error type, environment and buffer limit. Interim rule: mirror every fix in both copies and name both files in the commit; both end when `@zukhruf/git` (zukhruf backlog #8574) replaces the private git wrappers.

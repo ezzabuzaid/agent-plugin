@@ -200,9 +200,11 @@ function writes(call) {
   return changesState(call) || changesTasks(call) || BACKLOG_WRITE.test(command) || BASH_RECORD_WRITE.test(command);
 }
 var CLOSE_CLAIM = /\bSafe to close\b|\bNothing new\b|\bnothing (?:of mine )?(?:is )?(?:still )?running\b|\b(?:all|everything) (?:is )?(?:done|finished)\b/i;
+function hasTranscript(input) {
+  return typeof input.transcript_path === "string" && input.transcript_path !== "";
+}
 async function housekeepingDue(input) {
-  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
-    return false;
+  if (!hasTranscript(input)) return false;
   let sweptThisTurn = false;
   let changed = false;
   for (const step of await transcriptSteps(
@@ -279,8 +281,7 @@ async function currentTurn(transcriptPath) {
 }
 var HANDED_COMMAND = /^[ \t]*!(?!\[)[ \t]*\S/m;
 async function questionOnlyTurn(input) {
-  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
-    return false;
+  if (!hasTranscript(input)) return false;
   const { lastHumanInput, blocks, lastText } = await currentTurn(
     input.transcript_path
   );
@@ -301,8 +302,7 @@ var CLOSE_OUT_SCRIPTS = [
   /records-check\.mjs/
 ];
 async function closeOutScriptsRanThisTurn(input) {
-  if (typeof input.transcript_path !== "string" || input.transcript_path === "")
-    return false;
+  if (!hasTranscript(input)) return false;
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every(

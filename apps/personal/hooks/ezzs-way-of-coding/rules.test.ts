@@ -721,6 +721,52 @@ test('bash error reminder fires on error lines a successful command hides', asyn
   );
 });
 
+// A shell ends a heredoc only at a line that is the whole word, and reads one
+// that never ends to the end of the command.
+test('bash error reminder reads no program from a heredoc whose word never comes', async (t) => {
+  const command = 'cat <<EOF\ngrep x\nE\nls';
+  const cases = ['ls: a line of data', 'grep: a line of data'];
+
+  await test.each(cases, (stdout) =>
+    t.test(stdout, async () => {
+      assert.doesNotMatch(
+        await bashReminder(command, stdout),
+        /bash-error-root-cause/,
+      );
+    }),
+  );
+});
+
+test('bash error reminder reads the programs after the line that ends a heredoc', async (t) => {
+  const commands = [
+    'cat <<EOF\ngrep x\nE\nEOF\nls y | cat',
+    "cat <<-'EOF' | wc -l\n\tgrep x\n\tEOF\nls y | cat",
+    // Quoted text, a here-string, a shift, a comment and an escaped < open no
+    // heredoc.
+    'echo "COPY <<EOF /x"\nls y | cat',
+    'cat <<<EOF\nls y | cat',
+    'mask=$((1 << bits))\nls y | cat',
+    "node -e '\nconst m = 1 << bits;\nconsole.log(m)\n'\nls y | cat",
+    '# see cat <<EOF in docs\nls y | cat',
+    'echo $[ 1 << n ]\nls y | cat',
+    'echo ${s: 1 << n }\nls y | cat',
+    'a[1 << n ]=5\nls y | cat',
+    'echo \\<<EOF >&2\nls y | cat',
+  ];
+
+  await test.each(commands, (command) =>
+    t.test(command, async () => {
+      assert.match(
+        await bashReminder(
+          command,
+          "ls: cannot access 'y': No such file or directory",
+        ),
+        /\[tool-result:bash-error-root-cause\]/,
+      );
+    }),
+  );
+});
+
 test('bash error reminder fires on a failure word in a separate stderr', async () => {
   const context = await bashReminder(
     'make all',

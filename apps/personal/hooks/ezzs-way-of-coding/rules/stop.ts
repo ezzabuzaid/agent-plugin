@@ -295,6 +295,14 @@ function writes(call: ToolCall): boolean {
 const CLOSE_CLAIM =
   /\bSafe to close\b|\bNothing new\b|\bnothing (?:of mine )?(?:is )?(?:still )?running\b|\b(?:all|everything) (?:is )?(?:done|finished)\b/i;
 
+function hasTranscript(
+  input: ClaudeHookInput,
+): input is ClaudeHookInput & { transcript_path: string } {
+  return (
+    typeof input.transcript_path === 'string' && input.transcript_path !== ''
+  );
+}
+
 /**
  * Due when, since the last housekeeping sweep, the session committed or
  * pushed, or when the final message makes a close
@@ -304,8 +312,7 @@ const CLOSE_CLAIM =
  * again. Claude Code writes a `stop_hook_summary` entry each time a turn stops.
  */
 async function housekeepingDue(input: ClaudeHookInput): Promise<boolean> {
-  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
-    return false;
+  if (!hasTranscript(input)) return false;
 
   let sweptThisTurn = false;
   let changed = false;
@@ -436,8 +443,7 @@ const HANDED_COMMAND = /^[ \t]*!(?!\[)[ \t]*\S/m;
  * wrap-up questions are left out).
  */
 async function questionOnlyTurn(input: ClaudeHookInput): Promise<boolean> {
-  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
-    return false;
+  if (!hasTranscript(input)) return false;
   const { lastHumanInput, blocks, lastText } = await currentTurn(
     input.transcript_path,
   );
@@ -480,8 +486,7 @@ const CLOSE_OUT_SCRIPTS = [
 async function closeOutScriptsRanThisTurn(
   input: ClaudeHookInput,
 ): Promise<boolean> {
-  if (typeof input.transcript_path !== 'string' || input.transcript_path === '')
-    return false;
+  if (!hasTranscript(input)) return false;
   const { blocks } = await currentTurn(input.transcript_path);
   const commands = blocks.map(bashCommand);
   return CLOSE_OUT_SCRIPTS.every((script) =>

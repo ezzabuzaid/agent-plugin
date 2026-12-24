@@ -50,10 +50,11 @@ var COMMAND_PREFIXES = /* @__PURE__ */ new Set([
   "else",
   "!"
 ]);
-var HEREDOC_BODY = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[^\S\n]*\2(?=\n|$)/g;
+var HEREDOC_BODY = /<<-?\s*(['"]?)(\w+)\b\1([^\n]*)\n[\s\S]*?\n[^\S\n]*\2(?=\n|$)/g;
+var UNENDED_HEREDOC = /^((?:(?!\(\()[^'"<#[{\\])*)<<-?[ \t]*(['"]?)(?!\d)(\w+)\2(?=[\s;&|<>)])([^\n]*)\n(?![\s\S]*\b\3\b)[\s\S]*/;
 function programsOf(command) {
   const programs = /* @__PURE__ */ new Set();
-  const commands = command.replaceAll(HEREDOC_BODY, "$3");
+  const commands = command.replaceAll(HEREDOC_BODY, "$3").replace(UNENDED_HEREDOC, "$1$4");
   for (const segment of commands.split(/\|\|?|&&|\$\(|[;\n`(]/)) {
     const words = segment.trim().split(/\s+/);
     const program = words.find((word) => !COMMAND_PREFIXES.has(word) && !/^\w+=/.test(word))?.split("/").at(-1);

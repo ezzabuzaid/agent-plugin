@@ -88,11 +88,25 @@ const COMMAND_PREFIXES = new Set([
 // 255`), and a line that starts with one of these names is such a diagnostic.
 // A heredoc body is data for a program, not a command, so it is left out.
 const HEREDOC_BODY =
-  /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[^\S\n]*\2(?=\n|$)/g;
+  /<<-?\s*(['"]?)(\w+)\b\1([^\n]*)\n[\s\S]*?\n[^\S\n]*\2(?=\n|$)/g;
+// A shell reads a heredoc whose word never comes to the end of the command.
+// Many a << opens no heredoc, so one counts only when none of these comes
+// before it, anywhere in the command:
+// - a quote: text or a quoted script, such as node -e '… 1 << bits …'
+// - a <: a here-string, <<<
+// - a #: a comment
+// - a ((, [ or {: a shift in $(( )), $[ ], an array index or ${ }
+// - a \: an escaped \<<
+// Not covered on purpose: a true unended heredoc after one of these. Its lines
+// are read as commands, which can only add a reminder, never lose one.
+const UNENDED_HEREDOC =
+  /^((?:(?!\(\()[^'"<#[{\\])*)<<-?[ \t]*(['"]?)(?!\d)(\w+)\2(?=[\s;&|<>)])([^\n]*)\n(?![\s\S]*\b\3\b)[\s\S]*/;
 
 function programsOf(command: string): Set<string> {
   const programs = new Set<string>();
-  const commands = command.replaceAll(HEREDOC_BODY, '$3');
+  const commands = command
+    .replaceAll(HEREDOC_BODY, '$3')
+    .replace(UNENDED_HEREDOC, '$1$4');
   for (const segment of commands.split(/\|\|?|&&|\$\(|[;\n`(]/)) {
     const words = segment.trim().split(/\s+/);
     const program = words
