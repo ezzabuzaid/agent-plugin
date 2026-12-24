@@ -10,8 +10,6 @@ Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `app
 
 The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
 
-`apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` is no longer a copy: agent-backlog c8bb28c moved `--similar` to a llama.cpp server and deleted its OpenRouter model and key reader.
-
 ## S1: the Linux read rule of a secret (closed)
 
 The copies are gone (agent-plugin #7544, 2026-12-07): `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
@@ -126,3 +124,19 @@ The same part: a child run gets `process.env` without `CLAUDE_CONFIG_DIR`, so a 
 Source: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`directoryOf`, `isCd` and the `cd` walk in `pushDirectories`; last changed in 75459f2). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/memory.ts` (`directoryOf`, `isCd` and the `cd` walk in `overwritesMemoryIndex`), made 2026-12-18 for #9295 so the memory-compaction-is-the-users rule finds a MEMORY.md that a Bash command names after a `cd`.
 
 The same parts: the walk starts at the hook input's `cwd`; each `cd <dir>` segment, except `cd -`, moves it; `directoryOf` reads no word or `~` as the home folder, expands `~/`, keeps an absolute path and resolves a relative one against the current directory (none when there is no current directory). `directoryOf` and `isCd` are byte-identical. The different parts: the source records the directory of each `git push` (a `git -C` wins); the copy tests each segment for a write to the memory index. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third rule needs it (#9306).
+
+## C23: one host and a request budget for an OpenRouter embedding model
+
+Source: `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts`. Copy: agent-backlog `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in agent-backlog b178312 (#8281). agent-backlog's `docs/copied-code.md` holds the same entry as C22.
+
+The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` with `wrapEmbeddingModel`, and both hold two facts about OpenRouter. Hosts give different vectors for one text, so one pinned host makes them all, with no fallback. OpenRouter refuses a request whose texts together pass the model's context, so each request stays under it.
+
+The different parts:
+
+- The model and the host: `qwen/qwen3-embedding-8b` at `deepinfra` here, `perplexity/pplx-embed-v1-0.6b` at `perplexity` in the copy.
+- The pin: `order` with `allow_fallbacks: false` and no `zdr` here, where the model id also names the host; `only` with `zdr: true` in the copy.
+- The budget: 72,000 characters a request here, and a request that OpenRouter still refuses goes again as two halves; at most 16 texts a request in the copy (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window.
+- The dimensions: the source sends `dimensions`; the copy sends none.
+- The key: `OPENROUTER_API_KEY` or the OS keyring here, `OPENROUTER_API_KEY` alone in the copy.
+
+Interim rule: mirror every change of the two facts in both files and name both files in the commit. Backlog #10147 holds the trigger, a third consumer.
