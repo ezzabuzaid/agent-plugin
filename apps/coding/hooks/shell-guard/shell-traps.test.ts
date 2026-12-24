@@ -23,7 +23,8 @@ const SCRIPT =
   new URL('./bundle/block-git-mutation.mjs', import.meta.url).pathname;
 
 // No such folder, so the startup files of the user who runs the suite change no verdict (#9311).
-const NO_HOME = join(import.meta.dirname, 'no-home');
+// Not below the suite: the pre-push snapshot runs in a scratch folder, where links stay open.
+const NO_HOME = '/no-home';
 
 function decide(
   command: string,
