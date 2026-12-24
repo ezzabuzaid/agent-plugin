@@ -7590,13 +7590,19 @@ import {
 } from "node:fs";
 import { readFile as readFile4 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename3, dirname as dirname4, join as join7, relative, sep } from "node:path";
+import { basename as basename3, dirname as dirname4, join as join6, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
+
+// node_modules/@deepagents/trajectory/dist/chunk-OK5SWKZH.js
+import { join } from "node:path";
+function claudeCodeRoot(env) {
+  return env.CLAUDE_CONFIG_DIR || join(env.HOME, ".claude");
+}
 
 // node_modules/@deepagents/trajectory/dist/index.js
 import { readFile, readdir } from "node:fs/promises";
 import { join as join2 } from "node:path";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join as join3 } from "node:path";
 
 // node_modules/diff/libesm/util/string.js
 function hasOnlyWinLineEndings(string) {
@@ -8155,10 +8161,9 @@ function applyStructuredPatch(source, patch, options = {}) {
 // node_modules/@deepagents/trajectory/dist/index.js
 var import_yaml = __toESM(require_dist(), 1);
 import { readFile as readFile2, readdir as readdir2, stat } from "node:fs/promises";
-import { dirname as dirname2, isAbsolute, join as join3, resolve } from "node:path";
-import { join as join4 } from "node:path";
+import { dirname as dirname2, isAbsolute, join as join32, resolve } from "node:path";
 import { open as open2, readFile as readFile3, readdir as readdir3, stat as stat2 } from "node:fs/promises";
-import { basename as basename2, dirname as dirname3, join as join5 } from "node:path";
+import { basename as basename2, dirname as dirname3, join as join4 } from "node:path";
 
 // node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
@@ -8191,6 +8196,49 @@ function* walkSteps(trajectory) {
     yield* walkSteps(subagent);
   }
 }
+function* stepToolCalls(step) {
+  for (const call of step.tool_calls ?? []) {
+    const result = step.observation?.results.find(
+      (candidate) => candidate.source_call_id === call.tool_call_id && candidate.content != null
+    );
+    yield { call, result };
+  }
+}
+function* walkToolCalls(trajectory) {
+  for (const { trajectoryId, step } of walkSteps(trajectory)) {
+    if (step.source !== "agent") continue;
+    for (const { call, result } of stepToolCalls(step)) {
+      yield { trajectoryId, step, call, result };
+    }
+  }
+}
+function resultText(content) {
+  if (typeof content === "string") return content;
+  return (content ?? []).flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
+}
+function toolCallFacts(trajectory, read) {
+  return [...walkToolCalls(trajectory)].map(
+    ({ trajectoryId, step, call, result }) => {
+      const base = {
+        trajectoryId,
+        stepId: step.step_id,
+        ...step.timestamp ? { timestamp: step.timestamp } : {},
+        toolCallId: call.tool_call_id,
+        tool: call.function_name,
+        arguments: call.arguments
+      };
+      if (result === void 0) return { kind: "unreturned", ...base };
+      const { isError, timestamp } = read(result);
+      return {
+        kind: "returned",
+        ...base,
+        result: resultText(result.content),
+        isError,
+        ...timestamp ? { resultTimestamp: timestamp } : {}
+      };
+    }
+  );
+}
 var INTERRUPTS = /* @__PURE__ */ new Map([
   ["[Request interrupted by user]", "response"],
   ["[Request interrupted by user for tool use]", "tool_use"]
@@ -8207,7 +8255,7 @@ function claudeCodeToolDenials(trajectory) {
     (call) => {
       const denialKind = call.claudeCode?.tool_denial_kind;
       if (typeof denialKind !== "string") return [];
-      const text3 = textOf(call.result.content);
+      const text3 = resultText(call.result.content);
       const decision = rejection(record(call.claudeCode?.permission_decision));
       const located = {
         trajectoryId: call.trajectoryId,
@@ -8313,19 +8361,18 @@ function interruptDuring(step) {
   return INTERRUPTS.get(step.message);
 }
 function* callResults(trajectory) {
-  for (const { trajectoryId, step } of walkSteps(trajectory)) {
-    if (step.source !== "agent") continue;
-    for (const result of step.observation?.results ?? []) {
-      const toolCallId = result.source_call_id ?? "";
-      yield {
-        trajectoryId,
-        stepId: step.step_id,
-        toolCallId,
-        tool: step.tool_calls?.find((call) => call.tool_call_id === toolCallId)?.function_name ?? "",
-        result,
-        claudeCode: record(result.extra?.claude_code)
-      };
-    }
+  for (const { trajectoryId, step, call, result } of walkToolCalls(
+    trajectory
+  )) {
+    if (result === void 0) continue;
+    yield {
+      trajectoryId,
+      stepId: step.step_id,
+      toolCallId: call.tool_call_id,
+      tool: call.function_name,
+      result,
+      claudeCode: record(result.extra?.claude_code)
+    };
   }
 }
 function rejection(decision) {
@@ -8341,10 +8388,6 @@ function rejection(decision) {
     source: decision.source,
     ...Object.fromEntries(optional)
   };
-}
-function textOf(content) {
-  if (typeof content === "string") return content;
-  return (content ?? []).flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
 }
 function record(value) {
   return isRecord(value) ? value : void 0;
@@ -8377,68 +8420,75 @@ var claudeCodeFacts = {
       form,
       text: text3
     })
-  )
+  ),
+  toolCalls: (trajectory) => toolCallFacts(trajectory, (result) => {
+    const claudeCode = record2(result.extra?.claude_code);
+    const timestamp = claudeCode?.timestamp;
+    return {
+      isError: claudeCode?.is_error === true,
+      ...typeof timestamp === "string" && !Number.isNaN(Date.parse(timestamp)) ? { timestamp } : {}
+    };
+  })
 };
+function record2(value) {
+  return isRecord2(value) ? value : void 0;
+}
+function isRecord2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 var SUBAGENT_FILE = /^agent-(.+)\.jsonl$/;
-var placeInChain = /* @__PURE__ */ Symbol("placeInChain");
-var ClaudeCodeSession = class _ClaudeCodeSession {
+var ClaudeCodeSession = class {
   sessionId;
   transcriptPath;
-  /** The run this segment belongs to: the first session id of its /clear chain (ADR 0007). */
-  runId;
-  /** The next segment's transcript, when the chain continues after this one. */
-  continuedBy;
-  constructor(sessionId, transcriptPath, runId, continuedBy) {
-    this.sessionId = sessionId;
-    this.transcriptPath = transcriptPath;
-    this.runId = runId;
-    this.continuedBy = continuedBy;
-  }
-  /** The session of a main transcript path, such as a hook's `transcript_path`. */
-  static fromTranscriptPath(path) {
-    const name = basename(path);
-    if (!name.endsWith(".jsonl") || basename(dirname(path)) === "subagents") {
+  /**
+   * The session of a main transcript path, such as a hook's `transcript_path`.
+   * Throws `TypeError` when the path is not a `<session-id>.jsonl` outside a
+   * `subagents/` folder, as `new URL` throws on a bad URL.
+   */
+  constructor(transcriptPath) {
+    const name = basename(transcriptPath);
+    if (!name.endsWith(".jsonl") || basename(dirname(transcriptPath)) === "subagents") {
       throw new TypeError(
-        `not a Claude Code main transcript (expected <session-id>.jsonl; a subagent file is a ClaudeCodeSubagent): ${path}`
+        `not a Claude Code main transcript (expected <session-id>.jsonl; a subagent file is a ClaudeCodeSubagent): ${transcriptPath}`
       );
     }
-    const sessionId = name.slice(0, -".jsonl".length);
-    return new _ClaudeCodeSession(sessionId, path, sessionId, void 0);
-  }
-  /** The chain gives each segment its run and its successor. */
-  static [placeInChain](session, runId, continuedBy) {
-    return new _ClaudeCodeSession(
-      session.sessionId,
-      session.transcriptPath,
-      runId,
-      continuedBy
-    );
+    this.sessionId = name.slice(0, -".jsonl".length);
+    this.transcriptPath = transcriptPath;
   }
   /** The folder that holds this session's subagent transcripts. */
   get subagentsPath() {
-    return join(dirname(this.transcriptPath), this.sessionId, "subagents");
+    return join3(dirname(this.transcriptPath), this.sessionId, "subagents");
+  }
+  /** The folder where Claude Code saves this session's tool outputs too large for the transcript. */
+  get toolResultsPath() {
+    return join3(dirname(this.transcriptPath), this.sessionId, "tool-results");
+  }
+  /** The memory folder of this session's project, beside its transcript. */
+  get memoryPath() {
+    return join3(dirname(this.transcriptPath), "memory");
   }
 };
-var ClaudeCodeSubagent = class _ClaudeCodeSubagent {
+var ClaudeCodeSubagent = class {
   agentId;
   /** The session that started this subagent. */
   sessionId;
   transcriptPath;
-  constructor(agentId, sessionId, transcriptPath) {
-    this.agentId = agentId;
-    this.sessionId = sessionId;
-    this.transcriptPath = transcriptPath;
-  }
-  /** The subagent of a subagent transcript path, such as a hook's `agent_transcript_path`. */
-  static fromTranscriptPath(path) {
-    const match = SUBAGENT_FILE.exec(basename(path));
-    const subagents = dirname(path);
+  /**
+   * The subagent of a subagent transcript path, such as a hook's
+   * `agent_transcript_path`. Throws `TypeError` when the path is not
+   * `<session-id>/subagents/agent-<id>.jsonl`, as `new URL` throws on a bad URL.
+   */
+  constructor(transcriptPath) {
+    const match = SUBAGENT_FILE.exec(basename(transcriptPath));
+    const subagents = dirname(transcriptPath);
     if (!match || basename(subagents) !== "subagents") {
       throw new TypeError(
-        `not a Claude Code subagent transcript (expected <session-id>/subagents/agent-<id>.jsonl): ${path}`
+        `not a Claude Code subagent transcript (expected <session-id>/subagents/agent-<id>.jsonl): ${transcriptPath}`
       );
     }
-    return new _ClaudeCodeSubagent(match[1], basename(dirname(subagents)), path);
+    this.agentId = match[1];
+    this.sessionId = basename(dirname(subagents));
+    this.transcriptPath = transcriptPath;
   }
   /** The `.meta.json` file beside the transcript, which names the call that spawned it. */
   get metaPath() {
@@ -8504,25 +8554,32 @@ var ClaudeCodeAdapter = class {
         }
       } else if (entry.type === "user") {
         steps.push(personStep(entry, steps.length + 1));
-      } else if (entry.type === "attachment" && record2(entry.attachment)?.type === "queued_command") {
+      } else if (entry.type === "attachment" && record3(entry.attachment)?.type === "queued_command") {
         steps.push(queuedStep(entry, steps.length + 1));
       } else if (entry.type === "attachment") {
         steps.push(attachmentStep(entry, steps.length + 1));
       } else if (entry.type === "system") {
         steps.push(systemRowStep(entry, steps.length + 1));
       } else if (!collectSessionEntry(entry, meta)) {
-        const type = stringOr(entry.type) ?? "(no type)";
+        const type = stringOr(entry.type);
         unmapped.set(type, (unmapped.get(type) ?? 0) + 1);
       }
     }
     for (const [entryType, count] of unmapped) {
-      diagnostics.push({
-        code: "unmapped_entry",
-        path,
-        entryType,
-        count,
-        message: `${count} ${entryType} entries are bookkeeping with no step`
-      });
+      diagnostics.push(
+        entryType === void 0 ? {
+          code: "unmapped_entry",
+          path,
+          count,
+          message: `${count} entries without a type are bookkeeping with no step`
+        } : {
+          code: "unmapped_entry",
+          path,
+          entryType,
+          count,
+          message: `${count} ${entryType} entries are bookkeeping with no step`
+        }
+      );
     }
     const [first, ...rest] = steps;
     if (!first) {
@@ -8534,8 +8591,8 @@ var ClaudeCodeAdapter = class {
     const trajectory = {
       schema_version: ATIF_SCHEMA_VERSION,
       ...isMain ? {
-        session_id: session.runId,
-        ...session.continuedBy ? { continued_trajectory_ref: session.continuedBy } : {}
+        session_id: options.run?.id ?? session.sessionId,
+        ...options.run?.continuedBy ? { continued_trajectory_ref: options.run.continuedBy } : {}
       } : {
         session_id: session.sessionId,
         trajectory_id: session.trajectoryId
@@ -8577,7 +8634,7 @@ var ClaudeCodeAdapter = class {
     }
     const embedded = [];
     for (const name of names.filter((file) => /^agent-.+\.jsonl$/.test(file)).toSorted()) {
-      const subagent = ClaudeCodeSubagent.fromTranscriptPath(
+      const subagent = new ClaudeCodeSubagent(
         join2(session.subagentsPath, name)
       );
       try {
@@ -8606,7 +8663,7 @@ var ClaudeCodeAdapter = class {
     }
     for (const { subagent, trajectory } of embedded) {
       const spawnedBy = stringOr(
-        record2(await readJson(subagent.metaPath))?.toolUseId
+        record3(await readJson(subagent.metaPath))?.toolUseId
       );
       const result = spawnedBy ? results.get(spawnedBy) : void 0;
       if (!result) {
@@ -8629,9 +8686,12 @@ var ClaudeCodeAdapter = class {
   }
 };
 function personStep(entry, stepId) {
-  const origin = record2(entry.origin)?.kind;
+  const origin = record3(entry.origin)?.kind;
   const isMeta2 = entry.isMeta === true;
-  const message = textOf2(record2(entry.message)?.content);
+  const content = record3(entry.message)?.content;
+  const message = resultText(
+    typeof content === "string" ? content : textParts(content)
+  );
   const claudeCode = {
     ...identity(entry),
     ...typeof origin === "string" ? { origin } : {},
@@ -8648,7 +8708,7 @@ function personStep(entry, stepId) {
   };
 }
 function agentStep(entry, messages, nextStepId) {
-  const message = record2(entry.message) ?? {};
+  const message = record3(entry.message) ?? {};
   const id = stringOr(message.id) ?? stringOr(entry.uuid) ?? String(nextStepId);
   let known = messages.get(id);
   if (!known) {
@@ -8672,10 +8732,10 @@ function agentStep(entry, messages, nextStepId) {
   if (requestId) claudeCode.request_id = requestId;
   const stopReason = stringOr(message.stop_reason);
   if (stopReason) claudeCode.stop_reason = stopReason;
-  const usage = record2(message.usage);
-  if (usage) step.metrics = metricsOf(usage);
+  const usage = record3(message.usage);
+  if (usage) step.metrics = new Usage(usage).metrics();
   for (const block of Array.isArray(message.content) ? message.content : []) {
-    const part = record2(block);
+    const part = record3(block);
     if (part?.type === "text" && typeof part.text === "string") {
       step.message = step.message === "" ? part.text : `${String(step.message)}
 ${part.text}`;
@@ -8687,32 +8747,41 @@ ${part.thinking}`;
       step.tool_calls.push({
         tool_call_id: stringOr(part.id) ?? "",
         function_name: stringOr(part.name) ?? "",
-        arguments: record2(part.input) ?? {}
+        arguments: record3(part.input) ?? {}
       });
     }
   }
   return step;
 }
 var SYNTHETIC_MODEL = "<synthetic>";
-function metricsOf(usage) {
-  const input = numberOr(usage.input_tokens);
-  const cacheCreation = numberOr(usage.cache_creation_input_tokens);
-  const cacheRead = numberOr(usage.cache_read_input_tokens);
-  return {
-    prompt_tokens: input + cacheCreation + cacheRead,
-    completion_tokens: numberOr(usage.output_tokens),
-    cached_tokens: cacheRead,
-    extra: {
-      input_tokens: input,
-      cache_creation_input_tokens: cacheCreation,
-      cache_read_input_tokens: cacheRead
-    }
-  };
-}
+var Usage = class {
+  #input;
+  #cacheCreation;
+  #cacheRead;
+  #output;
+  constructor(usage) {
+    this.#input = numberOr(usage.input_tokens);
+    this.#cacheCreation = numberOr(usage.cache_creation_input_tokens);
+    this.#cacheRead = numberOr(usage.cache_read_input_tokens);
+    this.#output = numberOr(usage.output_tokens);
+  }
+  metrics() {
+    return {
+      prompt_tokens: this.#input + this.#cacheCreation + this.#cacheRead,
+      completion_tokens: this.#output,
+      cached_tokens: this.#cacheRead,
+      extra: {
+        input_tokens: this.#input,
+        cache_creation_input_tokens: this.#cacheCreation,
+        cache_read_input_tokens: this.#cacheRead
+      }
+    };
+  }
+};
 function toolResults(entry) {
-  const content = record2(entry.message)?.content;
+  const content = record3(entry.message)?.content;
   return Array.isArray(content) ? content.flatMap(
-    (block) => isRecord2(block) && block.type === "tool_result" ? [block] : []
+    (block) => isRecord3(block) && block.type === "tool_result" ? [block] : []
   ) : [];
 }
 function observationResult(entry, block) {
@@ -8726,7 +8795,7 @@ function observationResult(entry, block) {
         is_error: block.is_error === true,
         ...entry.toolUseResult === void 0 ? {} : { tool_use_result: entry.toolUseResult },
         ...typeof entry.toolDenialKind === "string" ? { tool_denial_kind: entry.toolDenialKind } : {},
-        ...isRecord2(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
+        ...isRecord3(entry.permissionDecision) ? { permission_decision: entry.permissionDecision } : {}
       }
     }
   };
@@ -8734,14 +8803,14 @@ function observationResult(entry, block) {
 function textParts(content) {
   if (!Array.isArray(content)) return [];
   return content.flatMap(
-    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
+    (block) => isRecord3(block) && block.type === "text" && typeof block.text === "string" ? [{ type: "text", text: block.text }] : []
   );
 }
 function numberOr(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 function attachmentStep(entry, stepId) {
-  const attachment = record2(entry.attachment) ?? {};
+  const attachment = record3(entry.attachment) ?? {};
   const content = attachment.content;
   let message = "";
   if (Array.isArray(content)) {
@@ -8811,8 +8880,8 @@ function finalMetrics(steps) {
   };
 }
 function queuedStep(entry, stepId) {
-  const attachment = record2(entry.attachment) ?? {};
-  const origin = record2(attachment.origin)?.kind;
+  const attachment = record3(entry.attachment) ?? {};
+  const origin = record3(attachment.origin)?.kind;
   return {
     step_id: stepId,
     source: "user",
@@ -8840,21 +8909,14 @@ function identity(entry) {
     Object.entries(keys).filter(([, value]) => value !== void 0)
   );
 }
-function textOf2(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.flatMap(
-    (block) => isRecord2(block) && block.type === "text" && typeof block.text === "string" ? [block.text] : []
-  ).join("\n");
-}
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function record2(value) {
-  return isRecord2(value) ? value : void 0;
+function record3(value) {
+  return isRecord3(value) ? value : void 0;
 }
 function errnoCode(error) {
-  return isRecord2(error) ? error.code : void 0;
+  return isRecord3(error) ? error.code : void 0;
 }
 function stringOr(value) {
   return typeof value === "string" ? value : void 0;
@@ -8887,7 +8949,7 @@ function* entries(text3, path, diagnostics) {
 function parseObject(raw) {
   try {
     const value = JSON.parse(raw);
-    return record2(value);
+    return record3(value);
   } catch {
     return void 0;
   }
@@ -8929,7 +8991,7 @@ var ClaudeCodeMemoryFolder = class {
       (a, b) => a.name.localeCompare(b.name)
     )) {
       if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-      const path = join3(this.path, entry.name);
+      const path = join32(this.path, entry.name);
       if (entry.name === INDEX) {
         const text4 = await readFile2(path, "utf8");
         index = { path, text: text4, loaded: loadedPart(text4) };
@@ -8972,33 +9034,29 @@ var ClaudeCodeMemoryFolder = class {
 };
 function stepActivity(step, trajectoryId, folder) {
   if (step.source === "system") {
-    const attachment = record3(claudeCodeOf(step.extra)?.attachment);
+    const attachment = record4(record4(step.extra?.claude_code)?.attachment);
     if (attachment?.type !== "relevant_memories") return [];
     const memories = Array.isArray(attachment.memories) ? attachment.memories : [];
     return memories.flatMap((memory) => {
-      const path = inFolder(record3(memory)?.path, folder);
+      const path = inFolder(record4(memory)?.path, folder);
       return path === void 0 ? [] : [{ kind: "recalled", path, trajectoryId, stepId: step.step_id }];
     });
   }
   if (step.source !== "agent") return [];
-  return (step.tool_calls ?? []).flatMap((call) => {
+  return [...stepToolCalls(step)].flatMap(({ call, result }) => {
     const path = inFolder(call.arguments.file_path, folder);
     if (path === void 0) return [];
-    const event = callActivity(step, call.tool_call_id, call.function_name);
+    const event = callActivity(result, call.tool_call_id, call.function_name);
     return event === void 0 ? [] : [{ ...event, path, trajectoryId, stepId: step.step_id }];
   });
 }
-function callActivity(step, toolCallId, tool) {
-  const claudeCode = claudeCodeOf(
-    step.observation?.results.find(
-      (result2) => result2.source_call_id === toolCallId
-    )?.extra
-  );
+function callActivity(observed, toolCallId, tool) {
+  const claudeCode = record4(observed?.extra?.claude_code);
   if (claudeCode === void 0 || claudeCode.is_error === true) {
     return void 0;
   }
   if (tool === "Read") return { kind: "read", toolCallId };
-  const result = record3(claudeCode.tool_use_result);
+  const result = record4(claudeCode.tool_use_result);
   if (result === void 0) return void 0;
   const before = typeof result.originalFile === "string" ? result.originalFile : null;
   if (tool === "Write") {
@@ -9035,7 +9093,7 @@ function patched(text3, hunks) {
   return result === false ? void 0 : result;
 }
 function isHunk(value) {
-  const hunk = record3(value);
+  const hunk = record4(value);
   return typeof hunk?.oldStart === "number" && typeof hunk.oldLines === "number" && typeof hunk.newStart === "number" && typeof hunk.newLines === "number" && Array.isArray(hunk.lines) && hunk.lines.every((line) => typeof line === "string");
 }
 function changedOutsideTools(writes) {
@@ -9056,11 +9114,8 @@ function changedOutsideTools(writes) {
   }
   return diagnostics;
 }
-function claudeCodeOf(extra) {
-  return record3(extra?.claude_code);
-}
-function record3(value) {
-  return isRecord3(value) ? value : void 0;
+function record4(value) {
+  return isRecord4(value) ? value : void 0;
 }
 function parseMemory(path, text3, changed) {
   const content = text3.replace(/^\uFEFF/, "");
@@ -9082,14 +9137,14 @@ function parseMemory(path, text3, changed) {
       message: `the frontmatter is not valid YAML: ${Error.isError(error) ? error.message : String(error)}`
     };
   }
-  if (!isRecord3(frontmatter)) {
+  if (!isRecord4(frontmatter)) {
     return {
       code: "invalid_memory_frontmatter",
       path,
       message: "the frontmatter is not a YAML mapping"
     };
   }
-  const metadata = isRecord3(frontmatter.metadata) ? frontmatter.metadata : void 0;
+  const metadata = isRecord4(frontmatter.metadata) ? frontmatter.metadata : void 0;
   const layout = metadata !== void 0 && "type" in metadata ? "metadata" : "flat";
   const stamps = layout === "metadata" ? metadata : frontmatter;
   const { name, description } = frontmatter;
@@ -9140,11 +9195,8 @@ function loadedPart(text3) {
 function isMemoryType(value) {
   return TYPES.some((type) => type === value);
 }
-function isRecord3(value) {
+function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function claudeCodeRoot(env) {
-  return env.CLAUDE_CONFIG_DIR || join4(env.HOME, ".claude");
 }
 var HEAD_BYTES = 64 * 1024;
 var ClaudeCodeStore = class {
@@ -9155,9 +9207,10 @@ var ClaudeCodeStore = class {
   }
   /**
    * Each main transcript (`projects/<project>/<id>.jsonl`) changed at or after
-   * `since`, newest first, with the first `cwd` and `entrypoint` of its first 64 KB (ADR 0008's
-   * amendment). It never reads a whole transcript, and subagent transcripts are
-   * not sessions.
+   * `since`, newest first, with the first `cwd` and `entrypoint` of its first
+   * 64 KB (ADR 0008's amendment). A session changed when its main transcript
+   * or one of its subagent transcripts did. It never reads a whole transcript,
+   * and subagent transcripts are not sessions.
    */
   async *sessions(options) {
     const since = options.since.getTime();
@@ -9165,16 +9218,22 @@ var ClaudeCodeStore = class {
     for (const project of await this.#projects()) {
       for (const name of await listOrEmpty(project)) {
         if (!name.endsWith(".jsonl")) continue;
-        const path = join5(project, name);
-        const changed = (await stat2(path)).mtimeMs;
-        if (changed >= since) found.push({ path, changed });
+        const session = new ClaudeCodeSession(join4(project, name));
+        const subagents = session.subagentsPath;
+        const subagentTimes = await Promise.all(
+          (await listOrEmpty(subagents)).filter((file) => file.endsWith(".jsonl")).map(async (file) => (await stat2(join4(subagents, file))).mtimeMs)
+        );
+        const changed = Math.max(
+          (await stat2(session.transcriptPath)).mtimeMs,
+          ...subagentTimes
+        );
+        if (changed >= since) found.push({ session, changed });
       }
     }
-    for (const { path, changed } of found.toSorted(
+    for (const { session, changed } of found.toSorted(
       (a, b) => b.changed - a.changed
     )) {
-      const session = ClaudeCodeSession.fromTranscriptPath(path);
-      const { cwd, entrypoint } = await head(path);
+      const { cwd, entrypoint } = await head(session.transcriptPath);
       yield {
         session,
         id: session.sessionId,
@@ -9193,7 +9252,7 @@ var ClaudeCodeStore = class {
    */
   async memoryWrites(listing, trajectory) {
     const folder = new ClaudeCodeMemoryFolder({
-      path: join5(dirname3(listing.session.transcriptPath), "memory")
+      path: listing.session.memoryPath
     });
     const { events, diagnostics } = folder.activity(trajectory);
     const writes = events.flatMap(
@@ -9211,12 +9270,52 @@ var ClaudeCodeStore = class {
     );
     return { writes, diagnostics };
   }
+  /**
+   * The full text of each tool output the trajectory and its subagents saved
+   * to `tool-results/`, from the file the result's `toolUseResult.persistedOutputPath`
+   * names, or else its `<persisted-output>` preview header (WebFetch records
+   * no path). The file is found by its name in the main session's own
+   * `projects/<project>/<id>/tool-results/`, a subagent's too, never at the
+   * recorded absolute path, which goes stale when a project folder moves. A
+   * `.json` file holds content blocks, whose text parts are joined; any other
+   * file is UTF-8 text. A file that is gone gives a `missing_persisted_output`
+   * diagnostic; any other read error throws.
+   */
+  async persistedOutputs(listing, trajectory) {
+    const toolResults2 = listing.session.toolResultsPath;
+    const outputs = [];
+    const diagnostics = [];
+    for (const { trajectoryId, step, call, result } of walkToolCalls(
+      trajectory
+    )) {
+      if (result === void 0) continue;
+      const pointer = persistedOutputPath(result);
+      if (pointer === void 0) continue;
+      const path = join4(toolResults2, basename2(pointer));
+      const text3 = await readPersistedOutput(path);
+      if (text3 === void 0) {
+        diagnostics.push({
+          code: "missing_persisted_output",
+          path,
+          message: `the saved output of tool call ${call.tool_call_id} is gone`
+        });
+        continue;
+      }
+      outputs.push({
+        trajectoryId,
+        stepId: step.step_id,
+        toolCallId: call.tool_call_id,
+        text: text3
+      });
+    }
+    return { outputs, diagnostics };
+  }
   /** The session whose transcript a project holds, or undefined when none does. */
   async session(sessionId) {
     if (!isSessionId(sessionId)) return void 0;
     for (const project of await this.#projects()) {
-      const path = join5(project, `${sessionId}.jsonl`);
-      if (await isFile(path)) return ClaudeCodeSession.fromTranscriptPath(path);
+      const path = join4(project, `${sessionId}.jsonl`);
+      if (await isFile(path)) return new ClaudeCodeSession(path);
     }
     return void 0;
   }
@@ -9225,8 +9324,9 @@ var ClaudeCodeStore = class {
    * agent-plugin housekeeping's `apps/personal/skills/housekeeping/src/session.mjs` walks it). It follows every
    * `claude_code_session` a `derived-from` entry names, whatever its `via`,
    * skips ids already in the chain (a resume names its own session), and looks
-   * beside the current transcript before every project. Each segment carries
-   * the chain's first id as its run and the next segment's transcript.
+   * beside the current transcript before every project. Each segment's run
+   * has the chain's first id and the next segment's transcript; a reader
+   * passes it to `read(session, { run })`.
    */
   async chain(session) {
     const seen = /* @__PURE__ */ new Set();
@@ -9243,26 +9343,26 @@ var ClaudeCodeStore = class {
         continue;
       }
       found.push(next.segment);
-      for (const id of await derivedFrom(next.segment.transcriptPath)) {
-        if (seen.has(id)) continue;
-        const beside = join5(
+      for (const id2 of await derivedFrom(next.segment.transcriptPath)) {
+        if (seen.has(id2)) continue;
+        const beside = join4(
           dirname3(next.segment.transcriptPath),
-          `${id}.jsonl`
+          `${id2}.jsonl`
         );
-        const segment = isSessionId(id) && await isFile(beside) ? ClaudeCodeSession.fromTranscriptPath(beside) : await this.session(id);
-        queue.push({ id, segment });
+        const segment = isSessionId(id2) && await isFile(beside) ? new ClaudeCodeSession(beside) : await this.session(id2);
+        queue.push({ id: id2, segment });
       }
     }
     const oldestFirst = found.toReversed();
-    const runId = oldestFirst[0]?.sessionId ?? session.sessionId;
+    const id = oldestFirst[0]?.sessionId ?? session.sessionId;
     return {
-      sessions: oldestFirst.map(
-        (segment, index) => ClaudeCodeSession[placeInChain](
-          segment,
-          runId,
-          oldestFirst[index + 1]?.transcriptPath
-        )
-      ),
+      segments: oldestFirst.map((segment, index) => {
+        const continuedBy = oldestFirst[index + 1]?.transcriptPath;
+        return {
+          session: segment,
+          run: continuedBy === void 0 ? { id } : { id, continuedBy }
+        };
+      }),
       missing
     };
   }
@@ -9274,7 +9374,7 @@ var ClaudeCodeStore = class {
    */
   async *memoryFolders() {
     for (const project of await this.#projects()) {
-      const path = join5(project, "memory");
+      const path = join4(project, "memory");
       if (!await isFolder(path)) continue;
       yield {
         project: basename2(project),
@@ -9282,10 +9382,11 @@ var ClaudeCodeStore = class {
       };
     }
   }
+  /** The project folders; a root without `projects/` throws the file system's error, so a wrong root never lists as empty. */
   async #projects() {
-    const projects = join5(this.root, "projects");
-    const names = await listOrEmpty(projects);
-    return names.map((name) => join5(projects, name));
+    const projects = join4(this.root, "projects");
+    const names = await readdir3(projects);
+    return names.map((name) => join4(projects, name));
   }
 };
 async function derivedFrom(path) {
@@ -9306,11 +9407,11 @@ async function derivedFrom(path) {
     } catch {
       continue;
     }
-    if (!isRecord4(entry) || entry.type !== "derived-from" || !Array.isArray(entry.sessions)) {
+    if (!isRecord5(entry) || entry.type !== "derived-from" || !Array.isArray(entry.sessions)) {
       continue;
     }
     for (const from of entry.sessions) {
-      if (isRecord4(from) && from.type === "claude_code_session" && typeof from.id === "string") {
+      if (isRecord5(from) && from.type === "claude_code_session" && typeof from.id === "string") {
         ids.push(from.id);
       }
     }
@@ -9319,7 +9420,7 @@ async function derivedFrom(path) {
 }
 async function head(path) {
   await using file = await open2(path).catch((error) => {
-    const code = isRecord4(error) ? error.code : void 0;
+    const code = isRecord5(error) ? error.code : void 0;
     if (code === "ENOENT" || code === "EACCES") return void 0;
     throw error;
   });
@@ -9337,17 +9438,39 @@ async function head(path) {
     } catch {
       continue;
     }
-    if (!isRecord4(entry)) continue;
+    if (!isRecord5(entry)) continue;
     if (typeof entry.cwd === "string") cwd ??= entry.cwd;
     if (typeof entry.entrypoint === "string") entrypoint ??= entry.entrypoint;
   }
   return { cwd, entrypoint };
 }
+var PERSISTED_OUTPUT_HEADER = /^<persisted-output>\nOutput too large \([^)]+\)\. Full output saved to: ([^\n]+)\n/;
+function persistedOutputPath(result) {
+  const claudeCode = result.extra?.claude_code;
+  const toolUseResult = isRecord5(claudeCode) ? claudeCode.tool_use_result : void 0;
+  if (isRecord5(toolUseResult) && typeof toolUseResult.persistedOutputPath === "string") {
+    return toolUseResult.persistedOutputPath;
+  }
+  return PERSISTED_OUTPUT_HEADER.exec(resultText(result.content))?.[1];
+}
+async function readPersistedOutput(path) {
+  let text3;
+  try {
+    text3 = await readFile3(path, "utf8");
+  } catch (error) {
+    if (isRecord5(error) && error.code === "ENOENT") return void 0;
+    throw error;
+  }
+  if (!path.endsWith(".json")) return text3;
+  const blocks = JSON.parse(text3);
+  if (!Array.isArray(blocks)) return text3;
+  return resultText(textParts(blocks));
+}
 async function listOrEmpty(path) {
   try {
     return await readdir3(path);
   } catch (error) {
-    const code = isRecord4(error) ? error.code : void 0;
+    const code = isRecord5(error) ? error.code : void 0;
     if (code === "ENOENT" || code === "ENOTDIR") return [];
     throw error;
   }
@@ -9356,7 +9479,7 @@ async function isFile(path) {
   try {
     return (await stat2(path)).isFile();
   } catch (error) {
-    if (isRecord4(error) && error.code === "ENOENT") return false;
+    if (isRecord5(error) && error.code === "ENOENT") return false;
     throw error;
   }
 }
@@ -9364,14 +9487,14 @@ async function isFolder(path) {
   try {
     return (await stat2(path)).isDirectory();
   } catch (error) {
-    if (isRecord4(error) && error.code === "ENOENT") return false;
+    if (isRecord5(error) && error.code === "ENOENT") return false;
     throw error;
   }
 }
 function isSessionId(id) {
   return id !== "" && id !== "." && id !== ".." && !/[/\\]/.test(id);
 }
-function isRecord4(value) {
+function isRecord5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var UUID = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
@@ -9383,7 +9506,7 @@ var ROLLOUT_FILE_NAME = new RegExp(
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join as join6, resolve as resolve2 } from "node:path";
+import { join as join5, resolve as resolve2 } from "node:path";
 var UsageError = class extends Error {
 };
 var claudeRoot = claudeCodeRoot({ ...process.env, HOME: homedir() });
@@ -9391,7 +9514,7 @@ async function sessionChain(transcriptOption, { subagents }) {
   const store = new ClaudeCodeStore({ root: claudeRoot });
   let session;
   if (transcriptOption) {
-    session = ClaudeCodeSession.fromTranscriptPath(transcriptOption);
+    session = new ClaudeCodeSession(transcriptOption);
   } else {
     const id = process.env.CLAUDE_CODE_SESSION_ID;
     if (!id)
@@ -9401,16 +9524,16 @@ async function sessionChain(transcriptOption, { subagents }) {
     session = await store.session(id);
     if (!session)
       throw new UsageError(
-        `no transcript for session ${id} under ${join6(claudeRoot, "projects")}`
+        `no transcript for session ${id} under ${join5(claudeRoot, "projects")}`
       );
   }
-  const { sessions, missing } = await store.chain(session);
-  const adapter = new ClaudeCodeAdapter();
+  const { segments, missing } = await store.chain(session);
   const trajectories = [];
-  for (const segment of sessions) {
-    const { trajectory, diagnostics } = await adapter.read(segment, {
-      subagents
-    });
+  for (const segment of segments) {
+    const { trajectory, diagnostics } = await store.adapter.read(
+      segment.session,
+      { subagents, run: segment.run }
+    );
     const unreadable = diagnostics.find(
       (diagnostic) => diagnostic.code === "unreadable_subagent"
     );
@@ -9422,7 +9545,7 @@ async function sessionChain(transcriptOption, { subagents }) {
     trajectories.push(trajectory);
   }
   const started = new Map(
-    sessions.map(({ sessionId }, k) => [
+    segments.map(({ session: { sessionId } }, k) => [
       sessionId,
       Date.parse(
         trajectories[k].steps.find((step) => step.timestamp)?.timestamp
@@ -9431,7 +9554,7 @@ async function sessionChain(transcriptOption, { subagents }) {
   );
   return {
     ids: [
-      ...sessions.map(({ sessionId }) => sessionId).toReversed(),
+      ...segments.map(({ session: { sessionId } }) => sessionId).toReversed(),
       ...missing
     ],
     trajectories,
@@ -9440,37 +9563,25 @@ async function sessionChain(transcriptOption, { subagents }) {
   };
 }
 function toolCalls(trajectories) {
-  const calls = [];
-  for (const trajectory of trajectories) {
-    const transcripts = [
-      { steps: trajectory.steps, main: true },
-      ...(trajectory.subagent_trajectories ?? []).map(({ steps }) => ({
-        steps,
-        main: false
-      }))
-    ];
-    for (const { steps, main: main2 } of transcripts) {
-      for (const step of steps) {
-        for (const call of step.tool_calls ?? []) {
-          const result = step.observation?.results.find(
-            (r) => r.source_call_id === call.tool_call_id
-          );
-          if (!result) continue;
-          const back = result.extra.claude_code;
-          calls.push({
-            name: call.function_name,
-            input: call.arguments,
-            cwd: step.extra.claude_code.cwd,
-            at: Date.parse(step.timestamp),
-            done: Date.parse(back.timestamp),
-            main: main2,
-            detail: back.tool_use_result
-          });
-        }
-      }
-    }
-  }
-  return calls;
+  const { facts } = new ClaudeCodeAdapter();
+  return trajectories.flatMap((trajectory) => {
+    const root = trajectory.trajectory_id ?? trajectory.session_id;
+    const cwds = new Map(
+      walkSteps(trajectory).map(({ trajectoryId, step }) => [
+        `${trajectoryId}:${step.step_id}`,
+        /** @type {{ cwd?: string } | undefined} */
+        step.extra?.claude_code?.cwd
+      ])
+    );
+    return facts.toolCalls(trajectory).filter((call) => call.kind === "returned").map((call) => ({
+      name: call.tool,
+      input: call.arguments,
+      cwd: cwds.get(`${call.trajectoryId}:${call.stepId}`),
+      at: Date.parse(call.timestamp ?? ""),
+      done: Date.parse(call.resultTimestamp ?? ""),
+      main: call.trajectoryId === root
+    }));
+  });
 }
 function bashCalls(calls) {
   return calls.filter(
@@ -9488,7 +9599,7 @@ var indexOrEnd = (line, text, from) => {
 };
 var expand = (p, cwd) => p === "~" ? homedir() : resolve2(
   cwd ?? process.cwd(),
-  p.startsWith("~/") ? join6(homedir(), p.slice(2)) : p
+  p.startsWith("~/") ? join5(homedir(), p.slice(2)) : p
 );
 function simpleCommands(line) {
   const commands = [];
@@ -9659,7 +9770,7 @@ function sessionLedger({ ids, missing, started }) {
   for (const id of ids) {
     let text;
     try {
-      text = readFileSync(join6(claudeRoot, "ledger", `${id}.jsonl`), "utf8");
+      text = readFileSync(join5(claudeRoot, "ledger", `${id}.jsonl`), "utf8");
     } catch (error) {
       if (error.code === "ENOENT") continue;
       throw error;
@@ -9696,7 +9807,7 @@ function sessionLedger({ ids, missing, started }) {
 function ledgerInstalledAt() {
   let marker;
   try {
-    marker = readFileSync(join6(claudeRoot, "ledger", "installed-at"), "utf8");
+    marker = readFileSync(join5(claudeRoot, "ledger", "installed-at"), "utf8");
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -9719,7 +9830,7 @@ function ledgerInstalledAt() {
   });
   return registered ? at : null;
 }
-var NO_LEDGER = `session ledger not installed (no ${join6(claudeRoot, "ledger", "installed-at")}, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
+var NO_LEDGER = `session ledger not installed (no ${join5(claudeRoot, "ledger", "installed-at")}, or hook.session-ledger-commit.command or hook.session-ledger-ref.command not in git's global config): the commits and pushes of this session were not read; install it: start a Claude Code session with the personal plugin enabled (its SessionStart git-hooks installer registers both keys and writes installed-at)`;
 var iso = (ms) => Number.isNaN(ms) ? "at no known time" : new Date(ms).toISOString();
 var uncoveredLine = ({ id, started }, installedAt) => {
   const since = Number.isNaN(started) ? "" : ` --since=${iso(started)}`;
@@ -9936,9 +10047,9 @@ async function main() {
   print("Skills");
   sayChecks(invokedSkills(main2, tools));
   print("Promises");
-  sayChecks([...ownPromises(main2), ...dialogAnswers(tools)]);
+  sayChecks([...ownPromises(main2), ...dialogAnswers(trajectories)]);
   const last = () => `${open3 === 0 ? "Nothing open." : `Open: ${open3}`}${toMark > 0 ? ` To mark: ${toMark}` : ""}`;
-  const log = join7(claudeRoot, "housekeeping", "runs", `${ids[0]}.log`);
+  const log = join6(claudeRoot, "housekeeping", "runs", `${ids[0]}.log`);
   try {
     mkdirSync(dirname4(log), { recursive: true });
     appendFileSync(
@@ -10357,7 +10468,7 @@ function scheduledRuns(pushes) {
 }
 function packageOf(dir, repo) {
   for (let at = dir; inside(at, repo); at = dirname4(at)) {
-    if (existsSync(join7(at, "package.json")) || existsSync(join7(at, "project.json")))
+    if (existsSync(join6(at, "package.json")) || existsSync(join6(at, "project.json")))
       return at;
     if (at === repo) break;
   }
@@ -10427,7 +10538,7 @@ function changedPackageDocs(read, tools) {
   for (const [repo, changed] of repos) {
     const packages = /* @__PURE__ */ new Set();
     for (const file of changed) {
-      let dir = dirname4(join7(repo, file));
+      let dir = dirname4(join6(repo, file));
       while (!existsSync(dir) && inside(dir, repo)) dir = dirname4(dir);
       const pkg = packageOf(dir, repo);
       if (pkg) packages.add(pkg);
@@ -10437,13 +10548,13 @@ function changedPackageDocs(read, tools) {
     const marks = [];
     for (const pkg of [...packages].sort()) {
       for (const name of PACKAGE_DOCS)
-        if (unchanged(join7(pkg, name)))
-          marks.push(relative(repo, join7(pkg, name)));
-      const adr = join7(pkg, "docs", "adr");
+        if (unchanged(join6(pkg, name)))
+          marks.push(relative(repo, join6(pkg, name)));
+      const adr = join6(pkg, "docs", "adr");
       const decisions = existsSync(adr) ? readdirSync(adr).filter((name) => name.endsWith(".md")) : [];
       if (decisions.length === 0) continue;
       const edited = decisions.filter(
-        (name) => changed.has(relative(repo, join7(adr, name)))
+        (name) => changed.has(relative(repo, join6(adr, name)))
       ).length;
       const count = `${decisions.length} decision${decisions.length === 1 ? "" : "s"}${edited > 0 ? `, ${edited} changed by this session` : ""}`;
       marks.push(
@@ -10452,7 +10563,7 @@ function changedPackageDocs(read, tools) {
     }
     if (!packages.has(repo)) {
       for (const name of REPO_DOCS)
-        if (unchanged(join7(repo, name))) marks.push(name);
+        if (unchanged(join6(repo, name))) marks.push(name);
     }
     if (marks.length === 0) continue;
     lines.push({ text: repo, mark: false });
@@ -10461,7 +10572,7 @@ function changedPackageDocs(read, tools) {
   return lines;
 }
 function readReview(sha) {
-  const file = join7(claudeRoot, "housekeeping", "reviews", `${sha}.md`);
+  const file = join6(claudeRoot, "housekeeping", "reviews", `${sha}.md`);
   let text;
   try {
     text = readFileSync2(file, "utf8");
@@ -10506,7 +10617,7 @@ function unansweredReason(repo, sha, commits) {
     "--format=",
     sha
   ]).split("\n").filter(Boolean);
-  const other = touched.find((file) => !named.has(join7(repo, file)));
+  const other = touched.find((file) => !named.has(join6(repo, file)));
   if (other !== void 0)
     return `: it answers ${answered.map((s) => s.slice(0, 8)).join(", ")}, but changes ${other}, which no STALE line of ${answered.length === 1 ? "that review" : "those reviews"} names`;
   return null;
@@ -10571,7 +10682,7 @@ function packageNames(pkg) {
   const names = /* @__PURE__ */ new Set([basename3(pkg)]);
   for (const file of ["package.json", "project.json"]) {
     try {
-      const { name } = JSON.parse(readFileSync2(join7(pkg, file), "utf8"));
+      const { name } = JSON.parse(readFileSync2(join6(pkg, file), "utf8"));
       if (typeof name === "string") names.add(name);
     } catch (error) {
       if (error.code !== "ENOENT" && !(error instanceof SyntaxError))
@@ -10646,7 +10757,7 @@ function untestedPackages(tools, calls, read) {
   for (const entry of read) {
     if ("error" in entry) continue;
     for (const name of entry.files) {
-      const file = join7(entry.repo, name);
+      const file = join6(entry.repo, name);
       if (byEdit.has(file)) continue;
       let dir = dirname4(file);
       while (!existsSync(dir) && inside(dir, entry.repo)) dir = dirname4(dir);
@@ -10730,7 +10841,7 @@ function leftByTestRuns(tools, calls) {
       continue;
     }
     const born = untracked.filter(
-      (path) => path.endsWith("/") && bornSince(join7(repo, path), start)
+      (path) => path.endsWith("/") && bornSince(join6(repo, path), start)
     );
     if (born.length === 0) continue;
     lines.push({ text: repo, mark: false });
@@ -10747,7 +10858,7 @@ function bornSince(path, start) {
   }
 }
 function outsideRepos(path) {
-  if (inside(path, claudeRoot) && !inside(path, join7(claudeRoot, "scratch")))
+  if (inside(path, claudeRoot) && !inside(path, join6(claudeRoot, "scratch")))
     return false;
   if (!existsSync(path)) return false;
   return repoRoot(dirname4(path)) === null;
@@ -10782,7 +10893,7 @@ function createdOutsideRepos(tools, calls) {
   ).sort();
   const home = homedir2();
   const bases = [
-    join7(claudeRoot, "scratch"),
+    join6(claudeRoot, "scratch"),
     "/private/tmp",
     "/tmp",
     "/private/var/folders",
@@ -10796,7 +10907,7 @@ function createdOutsideRepos(tools, calls) {
       bases.find((b) => inside(path, b) && path !== b)
     );
     const parts = relative(base, path).split(sep);
-    return join7(base, ...parts.slice(0, Math.min(2, parts.length - 1)));
+    return join6(base, ...parts.slice(0, Math.min(2, parts.length - 1)));
   };
   return [...Map.groupBy(tops, folderOf)].map(
     ([folder, group]) => clip(
@@ -10806,7 +10917,7 @@ function createdOutsideRepos(tools, calls) {
 }
 var literalWrites = (writes, dir) => writes.filter((w) => !/[$`*?]/.test(w)).map((w) => expand(w, dir)).filter((file) => !inside(file, "/dev"));
 function memoryLines(tools, calls) {
-  const projects = join7(claudeRoot, "projects");
+  const projects = join6(claudeRoot, "projects");
   const written = /* @__PURE__ */ new Set();
   for (const { file } of editedFiles(tools)) written.add(file);
   for (const call of calls)
@@ -10818,13 +10929,13 @@ function memoryLines(tools, calls) {
   return memories.map((file) => {
     const shown = relative(projects, file);
     if (!existsSync(file)) return { text: `${shown} (gone)`, mark: false };
-    const index = readdirSync(dirname4(file)).filter((name2) => /^MEMORY.*\.md$/.test(name2)).map((name2) => readFileSync2(join7(dirname4(file), name2), "utf8")).join("\n");
+    const index = readdirSync(dirname4(file)).filter((name2) => /^MEMORY.*\.md$/.test(name2)).map((name2) => readFileSync2(join6(dirname4(file), name2), "utf8")).join("\n");
     const name = basename3(file);
     return new RegExp(`(^|[^\\w.-])${RegExp.escape(name)}`).test(index) ? { text: shown, mark: "check" } : { text: `${shown}: no MEMORY*.md line names ${name}`, mark: "open" };
   });
 }
 function planLines(tools) {
-  const plansDir = join7(claudeRoot, "plans");
+  const plansDir = join6(claudeRoot, "plans");
   const plans = /* @__PURE__ */ new Set();
   for (const call of tools) {
     if (!EDIT_TOOLS.has(call.name) || typeof call.input.file_path !== "string")
@@ -10903,14 +11014,16 @@ function ownPromises(main2) {
   flush();
   return [...found];
 }
-function dialogAnswers(tools) {
-  return tools.filter(
-    (call) => call.main && call.name === "AskUserQuestion" && call.detail?.answers
-  ).flatMap(
-    (call) => Object.entries(call.detail.answers).map(
-      ([question, answer]) => clip(`answer: ${question} \u2192 ${answer}`)
-    )
-  );
+function dialogAnswers(trajectories) {
+  const { facts } = new ClaudeCodeAdapter();
+  return trajectories.flatMap((trajectory) => {
+    const root = trajectory.trajectory_id ?? trajectory.session_id;
+    return facts.answers(trajectory).filter((dialog) => dialog.trajectoryId === root).flatMap(
+      (dialog) => dialog.answers.map(
+        ({ question, answer }) => clip(`answer: ${question} \u2192 ${answer}`)
+      )
+    );
+  });
 }
 try {
   process.exitCode = await main();

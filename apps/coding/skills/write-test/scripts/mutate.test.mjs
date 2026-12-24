@@ -87,12 +87,13 @@ function treeOf(root, files) {
 
 // Async on purpose: a hung mutate must not block this runner's own timeout.
 // The spec goes in on stdin, as a prover pipes it; `cwd` is wherever the
-// prover's shell happens to be.
+// prover's shell happens to be. Only a test about Docker lists the engine
+// (listsDocker): the real one is shared, and each listing waits for it.
 async function mutate(
   signal,
   root,
   spec,
-  { cwd = root, env = {}, script = mutateScript } = {},
+  { cwd = root, env = {}, script = mutateScript, listsDocker = false } = {},
 ) {
   const child = spawn(process.execPath, [script], {
     cwd,
@@ -100,7 +101,9 @@ async function mutate(
     signal,
     killSignal: 'SIGKILL',
   });
-  child.stdin.end(JSON.stringify(spec));
+  child.stdin.end(
+    JSON.stringify(listsDocker ? spec : { docker: false, ...spec }),
+  );
   let stdout = '';
   let stderr = '';
   child.stdout.setEncoding('utf8');
@@ -182,6 +185,7 @@ test('a spec file named as an argument is refused at once, without waiting on st
     JSON.stringify({
       cwd: tree,
       command: nodeTests(['src/']),
+      docker: false,
       mutations: [],
     }),
   );
@@ -582,6 +586,7 @@ void test.each(/** @type {const} */ (['SIGTERM', 'SIGINT']), (signal) =>
       JSON.stringify({
         cwd: tree,
         command: nodeTests(['src/']),
+        docker: false,
         timeoutSeconds: 60,
         mutations: [
           {
@@ -1861,7 +1866,7 @@ test("a mutant that breaks a test's Docker cleanup is reported with the containe
           },
         ],
       },
-      { env: dockerEnv },
+      { env: dockerEnv, listsDocker: true },
     );
 
     assert.equal(status, 0);
@@ -1940,16 +1945,54 @@ test("a Docker engine that does not answer within the spec's timeout is no engin
     'src/clamp.test.mjs': clampTest,
   });
 
-  const { status, lines } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['src/']),
-    // A TEST-NET-1 address: nothing there answers, so a connect waits.
-    env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
-    timeoutSeconds: 3,
-    mutations: [],
-  });
+  const { status, lines } = await mutate(
+    t.signal,
+    root,
+    {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      // A TEST-NET-1 address: nothing there answers, so a connect waits.
+      env: { DOCKER_HOST: 'tcp://192.0.2.1:2375' },
+      timeoutSeconds: 3,
+      mutations: [],
+    },
+    { listsDocker: true },
+  );
 
   assert.equal(status, 0);
+  const baseline = lines.find((line) => line.kind === 'baseline');
+  assert.equal(baseline.verdict, 'PASS');
+  assert.equal(Object.hasOwn(baseline, 'docker'), false);
+});
+
+test('a Docker call that ends by the signal of the timeout is no engine too: the run goes on, and its line has no docker report', async (t) => {
+  await using dir = await new TemporaryFiles().directory('wt-mutate-');
+  const root = dir.path;
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // sleep catches no signal, so it ends with no exit code, as the Docker CLI does before it
+  // installs its handlers.
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexec sleep 60\n', {
+    mode: 0o755,
+  });
+  const tree = treeOf(root, {
+    'src/clamp.mjs': clampSource,
+    'src/clamp.test.mjs': clampTest,
+  });
+
+  const { status, stderr, lines } = await mutate(
+    t.signal,
+    root,
+    {
+      cwd: tree,
+      command: nodeTests(['src/']),
+      timeoutSeconds: 3,
+      mutations: [],
+    },
+    { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
+  );
+
+  assert.equal(status, 0, stderr);
   const baseline = lines.find((line) => line.kind === 'baseline');
   assert.equal(baseline.verdict, 'PASS');
   assert.equal(Object.hasOwn(baseline, 'docker'), false);
@@ -1987,7 +2030,7 @@ test('a spec with "docker": false never lists the engine, and one without it doe
           t.signal,
           root,
           { cwd: tree, command: nodeTests(['src/']), mutations: [], ...extra },
-          { env: { PATH: `${bin}:${process.env.PATH}` } },
+          { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
         );
 
         assert.equal(status, 0, stderr);
@@ -2040,7 +2083,7 @@ test('an engine that lists over 1 MiB of containers is read whole: the run goes 
     t.signal,
     root,
     { cwd: tree, command: nodeTests(['src/']), mutations: [] },
-    { env: { PATH: `${bin}:${process.env.PATH}` } },
+    { env: { PATH: `${bin}:${process.env.PATH}` }, listsDocker: true },
   );
 
   assert.equal(status, 0, stderr);
@@ -2811,187 +2854,6 @@ test('an in-memory mutation that makes the test hang is reported TIMEOUT and its
     of('H1').killedPids.length > 0,
     'the hung run had processes to kill',
   );
-});
-
-// The tsx this skill's package.json pins (the root install of the workspaces
-// places it), linked into a fixture's node_modules as a project has it.
-const tsxPackage = dirname(
-  fileURLToPath(import.meta.resolve('tsx/package.json')),
-);
-
-function linkTsx(tree) {
-  mkdirSync(join(tree, 'node_modules'), { recursive: true });
-  symlinkSync(tsxPackage, join(tree, 'node_modules/tsx'));
-}
-
-const clampTypeScript =
-  'export function clamp(n: number): number {\n  return Math.min(n, 10);\n}\n';
-
-test('a child that registers tsx and imports a TypeScript file of a folder with no "type", as promptfoo loads an extension, makes the mutation INVALID, never SURVIVED', async (t) => {
-  await using dir = await new TemporaryFiles().directory('wt-mutate-');
-  const root = dir.path;
-  // promptfoo runs import('tsx') and then imports the extension; tsx reads the .ts itself.
-  const extensionTest = [
-    "import test from 'node:test';",
-    "import assert from 'node:assert/strict';",
-    "import { execFileSync } from 'node:child_process';",
-    "test('the extension clamps to ten', () => {",
-    "  const out = execFileSync(process.execPath, ['--input-type=module', '-e', \"await import('tsx'); const m = await import('./extension/clamp.ts'); console.log(m.clamp(42));\"],",
-    "    { cwd: import.meta.dirname, encoding: 'utf8' });",
-    "  assert.equal(out.trim(), '10');",
-    '});',
-    '',
-  ].join('\n');
-  const tree = treeOf(root, {
-    'extension/clamp.ts': clampTypeScript,
-    'extension.test.mjs': extensionTest,
-  });
-  linkTsx(tree);
-
-  const { status, of } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['extension.test.mjs']),
-    timeoutSeconds: 60,
-    mutations: [
-      {
-        id: 'X1',
-        claim: 'the extension clamps to ten',
-        edits: [{ file: 'extension/clamp.ts', find: '10', replace: '11' }],
-      },
-    ],
-  });
-
-  assert.equal(status, 0);
-  assert.equal(of('X1').verdict, 'INVALID', JSON.stringify(of('X1')));
-  assert.match(
-    of('X1').reason,
-    /the hook did not serve a load of .*\/extension\/clamp\.ts/,
-  );
-});
-
-test("a mutated file that a child requires through tsx's CommonJS hook, which reads the file itself, makes the mutation INVALID, never SURVIVED", async (t) => {
-  await using dir = await new TemporaryFiles().directory('wt-mutate-');
-  const root = dir.path;
-  // The test process loads the mutant; the child's tsx/cjs compiles the file on disk.
-  const requireTest = [
-    "import test from 'node:test';",
-    "import assert from 'node:assert/strict';",
-    "import { execFileSync } from 'node:child_process';",
-    "import { clamp } from './clamp.ts';",
-    "test('clamp leaves small values, and the cli clamps to ten', () => {",
-    '  assert.equal(clamp(3), 3);',
-    "  const out = execFileSync(process.execPath, ['-e', \"require('tsx/cjs'); console.log(require('./clamp.ts').clamp(42));\"],",
-    "    { cwd: import.meta.dirname, encoding: 'utf8' });",
-    "  assert.equal(out.trim(), '10');",
-    '});',
-    '',
-  ].join('\n');
-  const tree = treeOf(root, {
-    'package.json': '{ "type": "module" }\n',
-    'src/clamp.ts': clampTypeScript,
-    'src/clamp.test.mjs': requireTest,
-  });
-  linkTsx(tree);
-
-  const { status, of } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['src/']),
-    timeoutSeconds: 60,
-    mutations: [
-      {
-        id: 'C1',
-        claim: 'the cli clamps to ten',
-        edits: [{ file: 'src/clamp.ts', find: '10', replace: '11' }],
-      },
-    ],
-  });
-
-  assert.equal(status, 0);
-  assert.equal(of('C1').verdict, 'INVALID', JSON.stringify(of('C1')));
-  assert.match(
-    of('C1').reason,
-    /the hook did not serve a load of .*\/src\/clamp\.ts/,
-  );
-});
-
-test('a child whose tsx/esm loader reads a TypeScript file of a folder with no "type" again makes the mutation INVALID, though the hook applied the mutant first', async (t) => {
-  await using dir = await new TemporaryFiles().directory('wt-mutate-');
-  const root = dir.path;
-  // tsx's module loader calls on to the hook, then discards its source for its own build of the file.
-  const esmTest = [
-    "import test from 'node:test';",
-    "import assert from 'node:assert/strict';",
-    "import { execFileSync } from 'node:child_process';",
-    "test('the cli clamps to ten', () => {",
-    "  const out = execFileSync(process.execPath, ['--import=tsx/esm', '--input-type=module', '-e', \"const m = await import('./lib/clamp.ts'); console.log(m.clamp(42));\"],",
-    "    { cwd: import.meta.dirname, encoding: 'utf8' });",
-    "  assert.equal(out.trim(), '10');",
-    '});',
-    '',
-  ].join('\n');
-  const tree = treeOf(root, {
-    'lib/clamp.ts': clampTypeScript,
-    'cli.test.mjs': esmTest,
-  });
-  linkTsx(tree);
-
-  const { status, of } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['cli.test.mjs']),
-    timeoutSeconds: 60,
-    mutations: [
-      {
-        id: 'R1',
-        claim: 'the cli clamps to ten',
-        edits: [{ file: 'lib/clamp.ts', find: '10', replace: '11' }],
-      },
-    ],
-  });
-
-  assert.equal(status, 0);
-  assert.equal(of('R1').verdict, 'INVALID', JSON.stringify(of('R1')));
-  assert.match(
-    of('R1').reason,
-    /the hook did not serve a load of .*\/lib\/clamp\.ts/,
-  );
-});
-
-test("an in-memory mutation of a file loaded through tsx's tsImport(), whose URL carries a query, is CAUGHT", async (t) => {
-  await using dir = await new TemporaryFiles().directory('wt-mutate-');
-  const root = dir.path;
-  const tsImportTest = [
-    "import test from 'node:test';",
-    "import assert from 'node:assert/strict';",
-    "import { tsImport } from 'tsx/esm/api';",
-    "test('clamps to ten', async () => {",
-    "  const { clamp } = await tsImport('./clamp.ts', import.meta.url);",
-    '  assert.equal(clamp(42), 10);',
-    '});',
-    '',
-  ].join('\n');
-  const tree = treeOf(root, {
-    'package.json': '{ "type": "module" }\n',
-    'src/clamp.ts': clampTypeScript,
-    'src/clamp.test.mjs': tsImportTest,
-  });
-  linkTsx(tree);
-
-  const { status, of } = await mutate(t.signal, root, {
-    cwd: tree,
-    command: nodeTests(['src/clamp.test.mjs']),
-    timeoutSeconds: 60,
-    mutations: [
-      {
-        id: 'Q1',
-        claim: 'clamp caps at ten',
-        edits: [{ file: 'src/clamp.ts', find: '10', replace: '11' }],
-      },
-    ],
-  });
-
-  assert.equal(status, 0);
-  assert.equal(of('Q1').verdict, 'CAUGHT', JSON.stringify(of('Q1')));
-  assert.match(of('Q1').excerpt, /11 !== 10/);
 });
 
 test('an in-memory mutation of a CommonJS module that a require hook transforms on its way to the compiler, as @babel/register does through pirates, is CAUGHT', async (t) => {

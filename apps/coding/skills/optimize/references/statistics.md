@@ -17,7 +17,7 @@
 - **gain** / **loss**: the ratio CI is wholly on the better / worse side of 1.
 - **underpowered**: `smallest p` is above the variant's Holm level, so no difference could show. With n pairs the smallest p is 2/2^n (0.002 at 10 pairs). Add replicates or screen fewer variants at once.
 - **noise**: none of the above. Drop the factor.
-- **unpaired**: one replicate, so no pairing: only a ratio CI. Rerun with `--replicates 10` before you claim anything.
+- **unpaired**: one replicate, so no pairing: only a ratio CI. Rerun with `--replicates 10` before you claim anything; when the setting can change the output, use many inputs paired by input instead (SKILL.md step 2).
 
 Use `--higher-is-better` for a timing response where more is better (throughput). A score of each case (recall, nDCG) is a quality experiment: its `measures` give each direction (below).
 

@@ -29,7 +29,7 @@ var [
   { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-C6375XGV.mjs"),
+  import("./chunks/shell-walk-G7B6GG5I.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -142,8 +142,11 @@ var WRITE_CONFIG_FLAGS = /* @__PURE__ */ new Set([
   "--edit",
   "-e"
 ]);
+function errorText(err) {
+  return Error.isError(err) ? err.message : String(err);
+}
 function logError(stage, err) {
-  const message = Error.isError(err) ? err.message : String(err);
+  const message = errorText(err);
   try {
     appendFileSync(
       LOG_PATH,
@@ -1099,6 +1102,7 @@ var REASONS = {
   "unwalked-unknown-text": "A shell command that a node or python script of this command runs runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
   "unwalked-unknown-option": "A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout\u2026) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.",
   "unwalked-npm-environment": "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
+  "unwalked-unread-shell": "A shell command that a node or python script of this command runs starts a shell whose language the guard does not read (csh, tcsh, nu, pwsh\u2026) with a script, so it may run any git command. Write the command out.",
   "unwalked-unknown-program": "A shell command that a node or python script of this command runs names its program with a value the guard cannot know (a variable, brace expansion, a glob or a split by an IFS the command sets), so the guard cannot tell which program it is: it may be git. Write the program name out."
 };
 function block(command2, blocked) {
@@ -1135,9 +1139,15 @@ var toolName = input.tool_name ?? "";
 if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
 var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
 var cwd = input.cwd ?? process.cwd();
+var shellTraps = await import("./chunks/shell-traps-5PR3NMZ3.mjs").catch((err) => {
+  logError("shell-traps", err);
+  deny(
+    `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
+  );
+  process.exit(0);
+});
 try {
-  const { shellTrap } = await import("./chunks/shell-traps-7SFENSXP.mjs");
-  const trap = await shellTrap({
+  const trap = await shellTraps.shellTrap({
     command,
     tool: toolName,
     cwd,
@@ -1149,6 +1159,10 @@ try {
   }
 } catch (err) {
   logError("shell-traps", err);
+  deny(
+    `Blocked: the shell guard failed while it checked this command (${errorText(err)}), so it cannot check it. Ask the user, or report the error with the command. Command: ${command}`
+  );
+  process.exit(0);
 }
 if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 var walked = await walkGit(command, "bash", cwd, cwd, 0);
@@ -1167,6 +1181,7 @@ if (walked.kind === "unread") {
     "unknown-text": "its text depends on a value the guard cannot know",
     "unknown-option": "a wrapper option the guard does not know",
     "npm-environment": "its environment may set a config key of the package runner",
+    "unread-shell": "a shell whose language the guard does not read",
     "unknown-program": "its program name comes from a value the guard cannot know, brace expansion, a glob or an IFS split"
   };
   const { item } = walked;

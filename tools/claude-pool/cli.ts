@@ -24,11 +24,11 @@ const usage = `usage: claude-pool <command>
   serve                           run the pool on 127.0.0.1
   status                          show each account of the running pool
   exclude <alias>                 move an account out of the rotation
-  include <alias>                 move an account back into the rotation
-  add <alias> --account <email>   store a setup token and add the account to the rotation; <email> is the Claude
-                                  account the token logs in to; the token comes from stdin (a pipe, or the
-                                  terminal with echo off) and goes to the OS keyring as the item of service
-                                  <alias>-oauth-token and account <email>
+  include <alias>                 move an account back into the rotation, at its end: the pool uses it last
+  add <alias> --account <email>   store a setup token and add the account at the end of the rotation: the pool uses
+                                  it last; <email> is the Claude account the token logs in to; the token comes
+                                  from stdin (a pipe, or the terminal with echo off) and goes to the OS keyring
+                                  as the item of service <alias>-oauth-token and account <email>
 
 Every entry of accounts.json names its account's email, the native one too:
   { "alias": "claude", "email": "<the email Claude Code is logged in with>", "source": "native" }

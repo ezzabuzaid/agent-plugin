@@ -6,6 +6,9 @@
   "tags": ["scope:tools"],
   "implicitDependencies": ["coding-bundle", "native-deps"],
   "targets": {
+    "build": {
+      "inputs": ["production", "!{projectRoot}/eval/**/*", "..."]
+    },
     "eval-print": {
       "executor": "nx:run-commands",
       "cache": false,

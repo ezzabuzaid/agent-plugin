@@ -510,6 +510,12 @@ var init_err_group = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/async/dist/idle-handle.js
+var init_idle_handle = __esm({
+  "../../../../node_modules/@zukhruf/async/dist/idle-handle.js"() {
+  }
+});
+
 // ../../../../node_modules/@zukhruf/async/dist/lock.js
 var Lock;
 var init_lock = __esm({
@@ -699,6 +705,7 @@ var init_dist = __esm({
     init_delay();
     init_err_group();
     init_future();
+    init_idle_handle();
     init_latch();
     init_lock();
     init_poll();
@@ -957,7 +964,17 @@ var init_presence = __esm({
     init_dist2();
     init_errno();
     init_file_lock();
+    init_file_stamp();
     init_patiently();
+  }
+});
+
+// ../../../../node_modules/@zukhruf/fs/dist/presence-group.js
+var init_presence_group = __esm({
+  "../../../../node_modules/@zukhruf/fs/dist/presence-group.js"() {
+    init_errno();
+    init_presence();
+    init_valid_name();
   }
 });
 
@@ -994,6 +1011,7 @@ var init_dist3 = __esm({
     init_network_directory_error();
     init_patiently();
     init_presence();
+    init_presence_group();
     init_safe_file_name();
     init_sync_directory();
     init_temporary_files();

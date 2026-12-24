@@ -3,6 +3,7 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   FOLDER_MOVES,
   ShellSyntaxError,
+  assumedFolder,
   commandCwd,
   isAndOr,
   isPipe,
@@ -13,7 +14,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-RMQXXV4H.mjs";
+} from "./chunk-7NPNIZJV.mjs";
 import {
   BinCmdOperator,
   walk
@@ -22,9 +23,16 @@ import "./chunk-JFBSJDY3.mjs";
 
 // shell-traps.ts
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve
+} from "node:path";
 import { parseArgs } from "node:util";
 function firstOf(stmts, find) {
   let found;
@@ -736,7 +744,6 @@ function commitAfterVerification(call, words) {
 var FIRST_STATUS = {
   zsh: "${pipestatus[1]}",
   bash: "${PIPESTATUS[0]}",
-  mksh: "${PIPESTATUS[0]}",
   posix: null
 };
 function exitAfterPipe(call, words, head) {
@@ -1032,6 +1039,129 @@ function closeCheckFiltered(call, cwd) {
     return void 0;
   return CLOSE_CHECK.test(within(cwd, script)) ? CLOSE_CHECK_FILTERED : void 0;
 }
+var NODE_TEST_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+  ...NODE_VALUE_OPTIONS,
+  "--disable-warning",
+  "--experimental-test-tag-filter",
+  "--experimental-test-isolation",
+  "--test-concurrency",
+  "--test-coverage-branches",
+  "--test-coverage-exclude",
+  "--test-coverage-functions",
+  "--test-coverage-include",
+  "--test-coverage-lines",
+  "--test-global-setup",
+  "--test-isolation",
+  "--test-name-pattern",
+  "--test-random-seed",
+  "--test-reporter",
+  "--test-reporter-destination",
+  "--test-rerun-failures",
+  "--test-shard",
+  "--test-skip-pattern",
+  "--test-timeout",
+  "--watch-path"
+]);
+var NODE_TEST_FILTERS = /* @__PURE__ */ new Set([
+  "--test-name-pattern",
+  "--test-skip-pattern",
+  "--test-only",
+  "--experimental-test-tag-filter"
+]);
+function nodeTestRun(call) {
+  if (call.program.value.split("/").at(-1) !== "node") return null;
+  const run = { paths: [], filters: [] };
+  let test = false;
+  let options = true;
+  const { args } = call;
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i];
+    if (word.kind !== "known") continue;
+    const { value } = word;
+    if (!options || !value.startsWith("-")) {
+      if (!test) return null;
+      run.paths.push(value);
+      continue;
+    }
+    if (value === "--") {
+      options = false;
+      continue;
+    }
+    if (value === "--test") test = true;
+    if (NODE_NO_SCRIPT.has(value)) return null;
+    const name = value.split("=")[0];
+    const takesNext = !value.includes("=") && NODE_TEST_VALUE_OPTIONS.has(name);
+    const spelling = [spelled(call.script, word.node)];
+    if (takesNext && args[i + 1]) {
+      spelling.push(spelled(call.script, args[i + 1].node));
+      i += 1;
+    }
+    if (NODE_TEST_FILTERS.has(name)) run.filters.push(spelling.join(" "));
+  }
+  return test ? run : null;
+}
+function nxWorkspace(folder) {
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "nx.json"))) return dir;
+    if (dirname(dir) === dir) return null;
+  }
+}
+function nxTestProject(path) {
+  const workspace = nxWorkspace(path);
+  if (workspace === null) return null;
+  let graph;
+  try {
+    graph = JSON.parse(
+      readFileSync(
+        join(workspace, ".nx/workspace-data/project-graph.json"),
+        "utf8"
+      )
+    );
+  } catch (error) {
+    if (error instanceof SyntaxError || Error.isError(error) && "code" in error && error.code === "ENOENT")
+      return null;
+    throw error;
+  }
+  const inside = relative(workspace, path);
+  let found = null;
+  for (const [name, { data }] of Object.entries(graph.nodes)) {
+    const { root } = data;
+    if (root !== "." && (inside === root || inside.startsWith(`${root}/`)) && data.targets !== void 0 && "test" in data.targets && (found === null || root.length > found.root.length))
+      found = { name, root, workspace };
+  }
+  return found;
+}
+var shellWord = (word) => /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+function literalPath(path) {
+  const glob = path.search(/[*?[{]/);
+  return glob === -1 ? path : dirname(`${path.slice(0, glob)}x`);
+}
+function bareNodeTest(call, moves) {
+  if (call.place.kind !== "local") return void 0;
+  const run = nodeTestRun(call);
+  if (run === null) return void 0;
+  const cwd = commandCwd(call) ?? assumedFolder(call, moves);
+  const projects = /* @__PURE__ */ new Map();
+  for (const path of run.paths.length > 0 ? run.paths : ["."]) {
+    if (!isAbsolute(path) && cwd === null) continue;
+    const project = nxTestProject(within(cwd, literalPath(path)));
+    if (project === null) continue;
+    const entry = projects.get(project.name) ?? { project, files: [] };
+    const file = relative(
+      join(project.workspace, project.root),
+      within(cwd, path)
+    );
+    if (file !== "") entry.files.push(file);
+    projects.set(project.name, entry);
+  }
+  if (projects.size === 0) return void 0;
+  const commands = [...projects.values()].map(({ project, files }) => {
+    const args = [...files.map(shellWord), ...run.filters];
+    return `\`npx nx run ${project.name}:test${args.length > 0 ? ` -- ${args.join(" ")}` : ""}\``;
+  });
+  const roots = [...projects.values()].map(({ project }) => `${project.name} (${project.root})`).join(" and ");
+  return `Blocked: this node --test runs the tests of the Nx project ${roots} bare, which skips the build of its dependencies and the project's own test flags. Run ${commands.join(" and ")}: the target runs node --test in the project's folder and passes the words after -- to it, so test files go there relative to that folder, with filters such as --test-name-pattern. To prove a test against a mutant, use write-test's mutate.mjs. A test file in no Nx project, such as a probe in a scratch folder, may run bare.`;
+}
 var FOLDER_CHECKS = [
   closeCheckFiltered,
   nodeModulesSymlink,
@@ -1115,6 +1245,8 @@ function unwalked(item) {
       return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${by}; drop the option or write the command out.`;
     case "npm-environment":
       return `Blocked: the shell guard cannot tell which command this runs (its environment may set a config key of the package runner: npm's script-shell or node-options, pnpm's node-options): ${by}; run it in a command of its own.`;
+    case "unread-shell":
+      return `Blocked: the shell guard cannot read a script this command runs (${item.by.name} is a shell whose language it does not read): ${by}; write the command out.`;
   }
 }
 async function shellTrap({
@@ -1141,6 +1273,7 @@ async function shellTrap({
   let unread = null;
   let unreadHint = null;
   let runner = null;
+  let bare;
   for (const item of items) {
     if (item.kind === "script") {
       scripts.push(item);
@@ -1153,6 +1286,7 @@ async function shellTrap({
       killByPattern(call, chosen) ?? pgrepWatcher(call) ?? (tool === "Bash" ? zukhrufReleaseWait(call) ?? hiddenFailure(call, pipefail) : void 0) ?? fastWatch(call) ?? // Last, so a more specific refusal of the same call speaks first.
       killTimeoutAroundRunner(call);
       if (reason) return reason;
+      bare ??= bareNodeTest(call, moves.get(call.script) ?? []);
       if (FOLDER_MOVES.has(item.name))
         moves.set(item.script, [...moves.get(item.script) ?? [], item]);
     } else if (unread === null) {
@@ -1170,6 +1304,7 @@ async function shellTrap({
     const reason = trap(script);
     if (reason) return reason;
   }
+  if (bare) return bare;
   if (unread === null) return null;
   return unreadHint === null ? unwalked(unread) : `${unwalked(unread)} ${unreadHint}`;
 }

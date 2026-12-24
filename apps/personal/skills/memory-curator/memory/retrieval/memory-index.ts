@@ -10,12 +10,19 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
+import {
+  Connection,
+  Copy,
+  type DerivedDatasetStatus,
+  IterableSource,
+  Pipeline,
+} from '@eltjs/elt';
 import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
   rawTable,
+  readDerivedStatus,
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
@@ -64,17 +71,13 @@ const loadingColumns = {
 
 const refreshCodec = z.object({ embedded: z.number() });
 
-const status = z.object({
-  failed_sources: z.number(),
-  failed_vectors: z.number(),
-});
-
 export class MemoryIndex {
   readonly path: string;
   readonly contract: SqliteContract;
   /** The model of every stored vector; a query is embedded by it too. */
   readonly model: TransformersEmbeddingModel;
   readonly #pipeline: Pipeline<SQLiteTable>;
+  readonly #datasets: readonly string[];
   readonly #embedded: { count: number };
 
   private constructor(
@@ -159,6 +162,7 @@ export class MemoryIndex {
       derived: [vectorizer],
       admission: new SemaphoreSlim(1),
     });
+    this.#datasets = vectorizer.members.map(({ name }) => name);
     this.path = destination.path;
     this.contract = vectorizer.contract;
     this.model = options.model;
@@ -248,32 +252,56 @@ export class MemoryIndex {
     }
     this.#embedded.count = 0;
     await this.#pipeline.run();
-    using database = this.open();
-    this.#throwOnFailedRows(database);
+    this.#throwOnIncomplete();
     return { embedded: this.#embedded.count };
   }
 
   // elt keeps a row that failed, with its error, and does not throw: a search would miss it.
-  #throwOnFailedRows(database: DatabaseSync): void {
-    const { failed_sources, failed_vectors } = status.parse(
-      database
-        .prepare(
-          `SELECT "failed_sources", "failed_vectors" FROM ${quoteIdentifier(`${VECTORIZER}_status`)}`,
-        )
-        .get(),
+  // The file can also hold datasets of an earlier version, whose status never changes again, so
+  // only the datasets of the vectorizer count.
+  #throwOnIncomplete(): void {
+    const statuses = new Map(
+      readDerivedStatus(this.path).datasets.map((status) => [
+        status.dataset,
+        status,
+      ]),
     );
-    if (failed_sources === 0 && failed_vectors === 0) return;
-    const errors = [`${VECTORIZER}_chunks`, `${VECTORIZER}_embeddings`].flatMap(
-      (dataset) =>
+    const chunks = `${VECTORIZER}_chunks`;
+    const embeddings = `${VECTORIZER}_embeddings`;
+    const failedMemories = failedRows(statuses.get(chunks));
+    const failedVectors = failedRows(statuses.get(embeddings));
+    if (failedMemories > 0 || failedVectors > 0) {
+      using database = this.open();
+      const errors = [chunks, embeddings].flatMap((dataset) =>
         database
           .prepare(
             `SELECT DISTINCT "error" FROM ${quoteIdentifier(rawTable(dataset))} WHERE "status" = 'failed' AND "error" IS NOT NULL LIMIT 3`,
           )
           .all()
           .map((row) => String(row.error)),
-    );
-    throw new Error(
-      `The index ${this.path} failed ${failed_sources} memories and ${failed_vectors} vectors: ${errors.join('; ')}`,
-    );
+      );
+      throw new Error(
+        `The index ${this.path} failed ${failedMemories} memories and ${failedVectors} vectors: ${errors.join('; ')}`,
+      );
+    }
+    const incomplete = this.#datasets.flatMap((dataset) => {
+      const status = statuses.get(dataset);
+      if (status === undefined) return [`${dataset} has no status`];
+      if (status.complete) return [];
+      const rows =
+        'pending' in status
+          ? ` with ${status.failed} failed and ${status.pending} pending rows`
+          : '';
+      const reason = status.error === null ? '' : `: ${status.error}`;
+      return [`${dataset} is ${status.state}${rows}${reason}`];
+    });
+    if (incomplete.length > 0)
+      throw new Error(
+        `The index ${this.path} is not complete: ${incomplete.join('; ')}`,
+      );
   }
+}
+
+function failedRows(status: DerivedDatasetStatus | undefined): number {
+  return status !== undefined && 'failed' in status ? status.failed : 0;
 }

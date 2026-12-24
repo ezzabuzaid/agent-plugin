@@ -164,8 +164,13 @@ const WRITE_CONFIG_FLAGS = new Set([
   '-e',
 ]);
 
+// A declaration, hoisted: logError runs before this line when shell-walk.ts fails to load.
+function errorText(err: unknown) {
+  return Error.isError(err) ? err.message : String(err);
+}
+
 function logError(stage: string, err: unknown) {
-  const message = Error.isError(err) ? err.message : String(err);
+  const message = errorText(err);
   try {
     appendFileSync(
       LOG_PATH,
@@ -1665,6 +1670,8 @@ const REASONS: Record<Reason, string> = {
     'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
   'unwalked-npm-environment':
     "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
+  'unwalked-unread-shell':
+    'A shell command that a node or python script of this command runs starts a shell whose language the guard does not read (csh, tcsh, nu, pwsh…) with a script, so it may run any git command. Write the command out.',
   'unwalked-unknown-program':
     'A shell command that a node or python script of this command runs names its program with a value the guard cannot know (a variable, brace expansion, a glob or a split by an IFS the command sets), so the guard cannot tell which program it is: it may be git. Write the program name out.',
 };
@@ -1713,11 +1720,19 @@ if (toolName !== 'Bash' && toolName !== 'Monitor') process.exit(0);
 const command = input.tool_input?.command ?? input.tool_input?.cmd ?? '';
 const cwd = input.cwd ?? process.cwd();
 
-// A shell check that fails to load or run must not switch off the git guard below,
-// so it is imported here and not at the top of the file.
+// The shell checks fail closed (#9843, Ezz 2026-12-24): a shell-traps.ts that cannot load
+// or throws while it reads the command denies the call with its error, as a logged failure
+// switched every check off unseen. It is imported here and not at the top of the file,
+// where a failed import would exit 1, which lets the command run.
+const shellTraps = await import('./shell-traps.ts').catch((err: unknown) => {
+  logError('shell-traps', err);
+  deny(
+    `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`,
+  );
+  process.exit(0);
+});
 try {
-  const { shellTrap } = await import('./shell-traps.ts');
-  const trap = await shellTrap({
+  const trap = await shellTraps.shellTrap({
     command,
     tool: toolName,
     cwd,
@@ -1729,6 +1744,10 @@ try {
   }
 } catch (err) {
   logError('shell-traps', err);
+  deny(
+    `Blocked: the shell guard failed while it checked this command (${errorText(err)}), so it cannot check it. Ask the user, or report the error with the command. Command: ${command}`,
+  );
+  process.exit(0);
 }
 
 // git calls, and the tree copiers that copiesCheckout reads (#7216).
@@ -1737,8 +1756,8 @@ if (!/git|\b(?:cp|rsync|ditto|tar)\b/.test(command)) process.exit(0);
 const walked = await walkGit(command, 'bash', cwd, cwd, 0);
 
 if (walked.kind === 'unreadable') {
-  // shellTrap refuses a command the parser cannot read, so the walk gets one only
-  // when shell-traps.ts failed: the guard refuses it as it refuses input it cannot read.
+  // A backstop: shellTrap refuses a command the parser cannot read, and a failure of
+  // shell-traps.ts denies before this point (#9843), so this runs only if that changes.
   const message = Error.isError(walked.error)
     ? `${walked.error.name}: ${walked.error.message}`
     : String(walked.error);
@@ -1758,14 +1777,15 @@ if (walked.kind === 'unread') {
     'unknown-option': 'a wrapper option the guard does not know',
     'npm-environment':
       'its environment may set a config key of the package runner',
+    'unread-shell': 'a shell whose language the guard does not read',
     'unknown-program':
       'its program name comes from a value the guard cannot know, brace expansion, a glob or an IFS split',
   };
   const { item } = walked;
   const why = item.kind === 'unknown-program' ? item.kind : item.reason;
   const script = unreadCommand(item);
-  // shellTrap refuses a script the walk did not read, so the walk gets one only when
-  // shell-traps.ts failed: the guard refuses what it cannot check (D5).
+  // A backstop: shellTrap refuses a script the walk did not read, and a failure of
+  // shell-traps.ts denies before this point (#9843); the guard refuses what it cannot check (D5).
   logError('walk', `unwalked script (${why}): ${script}`);
   process.stderr.write(
     `Blocked: the git guard hook could not read a script this command runs (${UNWALKED_WHY[why]}): ${script}; write the command out.\n`,

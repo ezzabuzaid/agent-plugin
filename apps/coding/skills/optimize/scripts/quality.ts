@@ -5,7 +5,7 @@ import {
   type Score,
 } from '@zukhruf/evals';
 import { defaultRng } from '@zukhruf/random';
-import { Linear, PercentileInterval } from '@zukhruf/statistics';
+import { BcaInterval, Linear } from '@zukhruf/statistics';
 
 import type { Declared, Scores, Split } from './sweep-store.ts';
 
@@ -19,8 +19,8 @@ export function ruleMeasures(rule: DecisionRule): string[] {
 }
 
 /**
- * The paired test of a quality compare: a paired bootstrap interval of the
- * difference (0.025 to 0.975) and a paired permutation p, 10000 resamples
+ * The paired test of a quality compare: a paired BCa bootstrap interval of
+ * the difference (alpha 0.05) and a paired permutation p, 10000 resamples
  * each. Every verdict draws from its own generator of the seed, so it depends
  * on its own two configurations' scores and the seed only.
  */
@@ -37,11 +37,7 @@ export function pairedComparison(seed: number): PairedComparison {
         return index;
       };
     },
-    interval: new PercentileInterval({
-      low: 0.025,
-      high: 0.975,
-      method: new Linear(),
-    }),
+    interval: new BcaInterval({ alpha: 0.05, method: new Linear() }),
   });
 }
 

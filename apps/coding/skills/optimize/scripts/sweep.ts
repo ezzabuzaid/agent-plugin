@@ -778,7 +778,7 @@ async function main(): Promise<void> {
       }
       await context.commit(at + batch.length, {
         write: (transaction) => {
-          kind.insert(transaction, responses);
+          kind.insert(transaction.connection, responses);
         },
       });
       for (const response of responses) {

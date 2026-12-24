@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ClaudeCodeStore } from '@deepagents/trajectory';
-import { env } from '@huggingface/transformers';
+import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
+import {
+  SQLiteDestination,
+  SQLiteSyncHistory,
+  warehouse,
+} from '@eltjs/elt-sqlite';
+import { Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
+import { open } from '@zukhruf/sqlite-open';
+import { MockEmbeddingModelV4 } from 'ai/test';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { loadProjects } from '../projects.ts';
@@ -55,6 +64,7 @@ test('a BM25-only search loads no model and ranks first the memory that holds th
       body: 'Set busy_timeout before WAL.',
     },
   ]);
+  const models = join(root.path, 'models');
   const search = RecallSearch.over({
     settings: {
       text: 'full',
@@ -62,22 +72,17 @@ test('a BM25-only search loads no model and ranks first the memory that holds th
       reranker: { kind: 'off' },
     },
     memories,
-    // An empty model folder with downloads off: any model load would throw.
-    models: join(root.path, 'models'),
+    models,
   });
-  const allowRemoteModels = env.allowRemoteModels;
-  env.allowRemoteModels = false;
 
-  try {
-    const { ranked } = await search.search('busy_timeout WAL', 2);
+  const { ranked } = await search.search('busy_timeout WAL', 2);
 
-    assert.equal(
-      ranked[0]?.item,
-      memories.find(({ name }) => name === 'sqlite'),
-    );
-  } finally {
-    env.allowRemoteModels = allowRemoteModels;
-  }
+  assert.equal(
+    ranked[0]?.item,
+    memories.find(({ name }) => name === 'sqlite'),
+  );
+  // A model load downloads into this folder, or throws when it cannot.
+  await assert.rejects(access(models), { code: 'ENOENT' });
 });
 
 test('a dense-only search embeds the corpus and finds a memory that shares no word with the query', async () => {
@@ -121,6 +126,121 @@ test('a dense-only search embeds the corpus and finds a memory that shares no wo
 
   assert.equal(embedded, 3);
   assert.equal(names(ranked)[0], 'soup');
+});
+
+test('a refresh throws the count and the error of a memory that the model cannot embed', async () => {
+  await using root = await new TemporaryFiles().directory('memory-search-');
+  const memories = await memoriesIn(root.path, [
+    {
+      name: 'long',
+      description: 'a long note',
+      body: 'pumpkin '.repeat(700),
+    },
+  ]);
+  const index = await MemoryIndex.create({
+    path: join(root.path, 'index', 'recall.sqlite'),
+    memories,
+    text: 'full',
+    // The model has 512 positions, so a text that this cap lets through fails inside it.
+    dense: {
+      embedder: { ...BGE_SMALL_EN_V15, maxTokens: 4096 },
+      chunking: { kind: 'off' },
+    },
+    models: MODEL_CACHE_DIR,
+  });
+
+  await assert.rejects(index.refresh(), {
+    message: /failed 0 memories and 1 vectors: .*512 by \d+/s,
+  });
+});
+
+test('a dataset with failed rows that the index no longer declares does not stop a refresh', async () => {
+  await using root = await new TemporaryFiles().directory('memory-search-');
+  const path = join(root.path, 'index', 'recall.sqlite');
+  await mkdir(join(root.path, 'index'));
+  {
+    using database = open(path);
+    warehouse.apply(database, { rows: 'keep' });
+  }
+  const destination = new SQLiteDestination({ path });
+  const notes = destination.table('earlier_notes');
+  const source = new IterableSource({
+    identity: 'earlier-version',
+    streams: {
+      notes: {
+        description: 'The notes of an earlier version of the index.',
+        jsonSchema: {
+          type: 'object',
+          description: 'A note.',
+          properties: {
+            path: { type: 'string', description: 'The path of the note.' },
+            content: { type: 'string', description: 'The text of the note.' },
+          },
+          required: ['path', 'content'],
+        },
+        primaryKey: ['path'],
+        snapshot: () => [{ path: 'soup.md', content: 'Pumpkin soup.' }],
+      },
+    },
+  });
+  await new Pipeline({
+    clock: globalThis,
+    history: new SQLiteSyncHistory(),
+    connections: [
+      new Connection({
+        name: 'earlier',
+        source,
+        destination,
+        steps: [
+          new Copy(source.streams.notes, notes, {
+            syncMode: 'full_refresh',
+            destinationSyncMode: 'overwrite_dedup',
+          }),
+        ],
+      }),
+    ],
+    derived: [
+      new Vectorizer({
+        into: destination,
+        from: notes,
+        name: 'earlier',
+        description: 'The passages of the earlier version.',
+        key: 'path',
+        loading: { columns: ['content'] },
+        chunking: 'none',
+        embedding: {
+          model: new MockEmbeddingModelV4({
+            doEmbed: async () => {
+              throw new Error('the earlier model is gone');
+            },
+          }),
+          dimensions: 3,
+          clock: globalThis,
+        },
+      }),
+    ],
+    admission: new SemaphoreSlim(1),
+  }).run();
+  const index = await MemoryIndex.create({
+    path,
+    memories: await memoriesIn(root.path, [
+      { name: 'git', description: 'a note', body: 'Never stash.' },
+    ]),
+    text: 'full',
+    dense: bge({ kind: 'off' }),
+    models: MODEL_CACHE_DIR,
+  });
+
+  const { embedded } = await index.refresh();
+
+  assert.equal(embedded, 1);
+  using database = index.open();
+  const leftover = database
+    .prepare(
+      `SELECT "failed" FROM "derived_status" WHERE "dataset" = 'earlier_embeddings'`,
+    )
+    .get();
+  assert.equal(leftover?.failed, 1);
 });
 
 test('a hybrid search gives a memory that both lists hold once, with the reciprocal ranks of both', async () => {

@@ -1265,7 +1265,10 @@ function withBrokenFile(
   file: string,
   source: string | null,
   run: (
-    decide: (command: string) => { status: number | null; denied: boolean },
+    decide: (command: string) => {
+      status: number | null;
+      reason: string | null;
+    },
     log: () => string,
   ) => void,
 ) {
@@ -1308,31 +1311,51 @@ function withBrokenFile(
       encoding: 'utf8',
       env: { ...env, HOME: home },
     });
-    return { status: result.status, denied: result.stdout.includes('"deny"') };
+    // The reason of a PreToolUse deny on stdout; null when the hook denied nothing.
+    const reason: string | null =
+      result.stdout === ''
+        ? null
+        : JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason;
+    return { status: result.status, reason };
   };
   run(decide, () =>
     readFileSync(join(home, '.claude/hooks/block-git-mutation.log'), 'utf8'),
   );
 }
 
-const BROKEN_CHECKS: [string, string | null][] = [
+// #9843: the shell checks fail closed, with the error in the refusal (Ezz 2026-12-24).
+const BROKEN_CHECKS: [string, string | null, RegExp][] = [
   [
     'throws when called',
     "export function shellTrap() { throw new Error('boom'); }\n",
+    /^Blocked: the shell guard failed while it checked this command \(boom\)/,
   ],
-  ['has a syntax error', 'export function shellTrap( {\n'],
+  [
+    'has a syntax error',
+    'export function shellTrap( {\n',
+    /^Blocked: the shell guard could not load shell-traps\.ts \(.+\)/,
+  ],
   [
     'throws while loading',
     "throw new Error('boom');\nexport function shellTrap() { return null; }\n",
+    /^Blocked: the shell guard could not load shell-traps\.ts \(boom\)/,
   ],
-  ['is missing', null],
+  [
+    'is missing',
+    null,
+    /^Blocked: the shell guard could not load shell-traps\.ts \(Cannot find module/,
+  ],
 ];
 
-void test.each(BROKEN_CHECKS, ([name, source]) =>
-  test(`keeps the git guard, runs a good command and logs it when shell-traps.ts ${name}`, () => {
+void test.each(BROKEN_CHECKS, ([name, source, refusal]) =>
+  test(`denies every command with the error, and logs it, when shell-traps.ts ${name}`, () => {
     withBrokenFile('shell-traps.ts', source, (decide, log) => {
-      assert.deepEqual(decide('git reset --hard'), { status: 0, denied: true });
-      assert.deepEqual(decide('ls'), { status: 0, denied: false });
+      for (const command of ['ls', 'git reset --hard']) {
+        const { status, reason } = decide(command);
+        assert.equal(status, 0);
+        assert.match(reason ?? 'allowed', refusal);
+        assert.ok(reason?.endsWith(`Command: ${command}`), reason ?? 'allowed');
+      }
       assert.match(log(), /stage=shell-traps/);
     });
   }),
@@ -1348,9 +1371,9 @@ void test.each(BROKEN_READERS, ([name, source]) =>
     withBrokenFile('shell-walk.ts', source, (decide, log) => {
       assert.deepEqual(decide('git reset --hard'), {
         status: 2,
-        denied: false,
+        reason: null,
       });
-      assert.deepEqual(decide('ls'), { status: 2, denied: false });
+      assert.deepEqual(decide('ls'), { status: 2, reason: null });
       assert.match(log(), /stage=shell-walk/);
     });
   }),
@@ -1918,7 +1941,8 @@ void test.each(
   ] as const,
   ([shape, command]) =>
     test(`allows a close-check run read whole: ${shape}`, () => {
-      assertAllowed(command);
+      // Outside an Nx workspace, where node --test of a project's tests is refused (#9843).
+      assertAllowed(command, { cwd: '/' });
     }),
 );
 
@@ -2206,6 +2230,19 @@ void test.each(
       '$y push',
       `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): $y push; write the program name out.`,
     ],
+    // #9275: the walk does not read the language of csh, tcsh and the other shells outside
+    // bash, posix and zsh (ksh and mksh too since 0.8.665), so the script such a shell runs
+    // may run anything.
+    [
+      'a csh -c string',
+      "csh -c 'git push'",
+      `Blocked: the shell guard cannot read a script this command runs (csh is a shell whose language it does not read): csh -c 'git push'; write the command out.`,
+    ],
+    [
+      'a tcsh -c string',
+      "tcsh -c 'rm -rf x'",
+      `Blocked: the shell guard cannot read a script this command runs (tcsh is a shell whose language it does not read): tcsh -c 'rm -rf x'; write the command out.`,
+    ],
   ] as const,
   ([shape, command, reason]) =>
     test(`refuses a script the walk does not read: ${shape}`, async () => {
@@ -2239,6 +2276,8 @@ void test.each(
     ['an ssh command that is one quoted script', 'ssh h "cd /x && ls"'],
     ["a trap's action, walked as any command", "trap 'rm -f /tmp/x' EXIT"],
     ['watch of literal words', 'watch -n 5 npm test'],
+    // #9275: bash is a shell the walk reads.
+    ['a bash -c string', "bash -c 'git status'"],
   ] as const,
   ([shape, command]) =>
     test(`reads ${shape}`, () => {
@@ -2474,3 +2513,161 @@ void test.each(
       else assertAllowed(command);
     }),
 );
+
+// #9843: an Nx workspace whose project graph, as Nx writes it to .nx/workspace-data, holds
+// `web` (apps/web) with a test target and `docs` (apps/docs) with none.
+function nxWorkspace(folder: string) {
+  writeFileSync(join(folder, 'nx.json'), '{}');
+  mkdirSync(join(folder, '.nx/workspace-data'), { recursive: true });
+  writeFileSync(
+    join(folder, '.nx/workspace-data/project-graph.json'),
+    JSON.stringify({
+      nodes: {
+        root: { data: { root: '.', targets: { test: {} } } },
+        web: { data: { root: 'apps/web', targets: { test: {}, build: {} } } },
+        docs: { data: { root: 'apps/docs', targets: { build: {} } } },
+      },
+    }),
+  );
+}
+
+const BARE_NODE_TEST = /this node --test runs the tests of the Nx project web/;
+
+void test.each(
+  [
+    [
+      'a test file from the workspace root',
+      'node --test apps/web/src/a.test.ts',
+      '',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'a test file from the project folder, with flags around --test',
+      'node --no-warnings --test --test-reporter spec src/a.test.ts',
+      'apps/web',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'a filter, behind env assignments and timeout',
+      `NODE_ENV=test timeout 60 node --test --test-name-pattern "two words" src/a.test.ts`,
+      'apps/web',
+      `npx nx run web:test -- src/a.test.ts --test-name-pattern "two words"`,
+    ],
+    [
+      'after cd &&',
+      'cd apps/web && node --test src/a.test.ts',
+      '',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'after an untested cd',
+      'cd apps/web; node --test src/a.test.ts',
+      '',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'after an absolute cd, then a relative one',
+      `cd {root} && node fix.mjs\ncd apps/web && gtimeout -k 30 200 node --test --test-name-pattern='a|b' src/a.test.ts 2>&1 | head -120`,
+      '/',
+      `npx nx run web:test -- src/a.test.ts --test-name-pattern='a|b'`,
+    ],
+    [
+      'after a cd into one folder, then an absolute cd into the project',
+      `cd /tmp/scratch; python3 fix.py\ncd {root}/apps/web\nfor i in 1 2 3; do node --test --test-reporter=tap src/a.test.ts | grep '^not ok'; done`,
+      '/',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'after three untested cds',
+      'cd apps; cd web; cd src; node --test a.test.ts',
+      '',
+      'npx nx run web:test -- src/a.test.ts',
+    ],
+    [
+      'with no file, in the project folder',
+      'node --test',
+      'apps/web/src',
+      'npx nx run web:test -- src',
+    ],
+    [
+      'a glob, kept for the target',
+      `node --test 'apps/web/src/**/*.test.ts'`,
+      '',
+      `npx nx run web:test -- 'src/**/*.test.ts'`,
+    ],
+    [
+      'an absolute path from outside the workspace',
+      'node --test {root}/apps/web/a.test.ts',
+      '/',
+      'npx nx run web:test -- a.test.ts',
+    ],
+    [
+      'in a nested shell',
+      `bash -c 'node --test apps/web/a.test.ts'`,
+      '',
+      'npx nx run web:test -- a.test.ts',
+    ],
+  ] as const,
+  ([shape, command, at, fix]) =>
+    test(`denies a bare node --test of an Nx project's tests: ${shape}`, () => {
+      using folder = new TemporaryFiles().directorySync('nx-');
+      nxWorkspace(folder.path);
+      const cwd = at === '/' ? '/' : join(folder.path, at);
+      const refusal = decide(command.replace('{root}', folder.path), { cwd });
+      assert.match(refusal ?? '', BARE_NODE_TEST);
+      assert.ok(refusal?.includes(`\`${fix}\``), refusal ?? 'allowed');
+    }),
+);
+
+void test.each(
+  [
+    ['a project with no test target', 'node --test apps/docs/a.test.ts'],
+    ['a file in no project of the workspace', 'node --test scripts/a.test.ts'],
+    [
+      'a probe in a folder outside the workspace',
+      'node --test /tmp/probe/a.test.ts',
+    ],
+    [
+      'node running a script, with --test as its argument',
+      'node apps/web/run.js --test src/a.test.ts',
+    ],
+    ['node --test inside quoted text', `echo "node --test apps/web/a.test.ts"`],
+    [
+      'node --test in a grep pattern',
+      `ps -eo args | grep -E 'node --test apps/web'`,
+    ],
+    [
+      'node --test in a heredoc',
+      `cat > /tmp/r.md <<'EOF'\n| node --test apps/web/a.test.ts | 0 |\nEOF`,
+    ],
+    ['the target itself', 'npx nx run web:test -- src/a.test.ts'],
+    ['on another machine', `ssh host 'node --test apps/web/a.test.ts'`],
+    [
+      'after untested cds that start from a folder the walk cannot know',
+      'cd "$UNSET_FOLDER"; cd apps/web && node --test src/a.test.ts',
+    ],
+    [
+      'after a cd in a subshell, which moves no later folder',
+      'cd /tmp/scratch; (cd apps/web); node --test src/a.test.ts',
+    ],
+    [
+      'after a cd that runs only when another fails',
+      'cd /tmp/scratch; true || cd apps/web; node --test src/a.test.ts',
+    ],
+  ] as const,
+  ([shape, command]) =>
+    test(`allows a node --test that runs no Nx project's tests bare: ${shape}`, () => {
+      using folder = new TemporaryFiles().directorySync('nx-');
+      nxWorkspace(folder.path);
+      assertAllowed(command, { cwd: folder.path });
+    }),
+);
+
+test('allows node --test in a repo with no nx.json, and in a workspace whose graph Nx has not written', () => {
+  using plain = new TemporaryFiles().directorySync('plain-');
+  mkdirSync(join(plain.path, 'apps/web'), { recursive: true });
+  writeFileSync(join(plain.path, 'apps/web/project.json'), '{}');
+  assertAllowed('node --test apps/web/a.test.ts', { cwd: plain.path });
+  writeFileSync(join(plain.path, 'nx.json'), '{}');
+  assertAllowed('node --test apps/web/a.test.ts', { cwd: plain.path });
+});

@@ -26,7 +26,7 @@ and can fully replace the base coding instructions with `keep-coding-instruction
 A plugin installs from git with no `node_modules`, so a script that needs npm packages ships as a
 committed esbuild bundle. [`tools/coding-bundle/src/bundle.ts`](../../tools/coding-bundle/src/bundle.ts) makes its options,
 writes it, and lists its stale files; each project's build script and staleness test use it
-(update-docs, write-test, node-native's probe, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding), and each project keeps its own test that the
+(update-docs, write-test, node-native's probe, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding), and each project keeps its own test that the
 bundle runs alone. These packages are npm workspaces of the repository root: one `npm install` at
 the root installs them, and none has a lockfile of its own.
 
@@ -45,7 +45,7 @@ in [`agents/`](./agents) do the reading and the judging:
   a copy of the tree (a mod's tests run in a copy of the mod's folder), and reports CAUGHT or SURVIVED per test, using the skill's `scripts/`.
 - **test-gotcha-reviewer**: checks the diff against the skill's gotchas.
 
-The scripts have their own tests: `node --test skills/write-test/scripts/*.test.mjs`.
+The scripts have their own tests: `npx nx run write-test-skill:test` (the shell guard refuses a bare `node --test` on them, #9843).
 
 ## remove-code skill
 
@@ -102,6 +102,18 @@ git and to the ledger: a run claims its paths, stamps each draft, and commits on
 stamps prove is its own, so peer sessions in the same checkout keep their edits. A repository
 opts in with `.claude/update-docs.json`, which names its docs guide, its map file and the paths
 no run may claim. `/coding:update-docs all` runs one lead subagent per due project.
+
+## web-crawl skill
+
+[`skills/web-crawl`](./skills/web-crawl/SKILL.md) saves one web page, or every page of a site
+below a start URL, as Markdown files with YAML front matter. It asks each site for Markdown first
+and converts the HTML when there is none. It obeys `robots.txt` and waits a second between two
+requests to one site. After a crawl, `web-crawl.json` lists what became of each URL, also of those
+that a stopped crawl did not reach. Pages that need a login, a click or JavaScript are outside it.
+
+The source and the tests are in [`tools/web-crawl`](../../tools/web-crawl):
+`npx nx run web-crawl:build` writes the bundle, `scripts/web-crawl.mjs`, and
+`npx nx run web-crawl:test` runs the tests.
 
 ## rollover skill and mod
 

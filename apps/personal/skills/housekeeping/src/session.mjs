@@ -12,6 +12,7 @@ import {
   ClaudeCodeStore,
   SessionReadError,
   claudeCodeRoot,
+  walkSteps,
 } from '@deepagents/trajectory';
 
 export class UsageError extends Error {}
@@ -31,7 +32,7 @@ export async function sessionChain(transcriptOption, { subagents }) {
   const store = new ClaudeCodeStore({ root: claudeRoot });
   let session;
   if (transcriptOption) {
-    session = ClaudeCodeSession.fromTranscriptPath(transcriptOption);
+    session = new ClaudeCodeSession(transcriptOption);
   } else {
     const id = process.env.CLAUDE_CODE_SESSION_ID;
     if (!id)
@@ -44,13 +45,13 @@ export async function sessionChain(transcriptOption, { subagents }) {
         `no transcript for session ${id} under ${join(claudeRoot, 'projects')}`,
       );
   }
-  const { sessions, missing } = await store.chain(session);
-  const adapter = new ClaudeCodeAdapter();
+  const { segments, missing } = await store.chain(session);
   const trajectories = [];
-  for (const segment of sessions) {
-    const { trajectory, diagnostics } = await adapter.read(segment, {
-      subagents,
-    });
+  for (const segment of segments) {
+    const { trajectory, diagnostics } = await store.adapter.read(
+      segment.session,
+      { subagents, run: segment.run },
+    );
     const unreadable = diagnostics.find(
       (diagnostic) => diagnostic.code === 'unreadable_subagent',
     );
@@ -62,7 +63,7 @@ export async function sessionChain(transcriptOption, { subagents }) {
     trajectories.push(trajectory);
   }
   const started = new Map(
-    sessions.map(({ sessionId }, k) => [
+    segments.map(({ session: { sessionId } }, k) => [
       sessionId,
       Date.parse(
         trajectories[k].steps.find((step) => step.timestamp)?.timestamp,
@@ -71,7 +72,7 @@ export async function sessionChain(transcriptOption, { subagents }) {
   );
   return {
     ids: [
-      ...sessions.map(({ sessionId }) => sessionId).toReversed(),
+      ...segments.map(({ session: { sessionId } }) => sessionId).toReversed(),
       ...missing,
     ],
     trajectories,
@@ -80,42 +81,34 @@ export async function sessionChain(transcriptOption, { subagents }) {
   };
 }
 
-// Every tool call that has its result, in transcript order: its name, input, the result's structured detail
-// (toolUseResult), working directory, whether it is in a main transcript, and two times in ms since the epoch (NaN
-// when the entry has none): `at`, when the agent's message that holds it began, and `done`, when its result came back.
-// The calls of one message share `at`; Claude Code runs them one after another, so `done` orders them.
+// Every tool call that has its result, in transcript order (each trajectory's main steps, then each subagent's): its
+// name, input, working directory, whether it is in a main transcript, and two times in ms since the epoch (NaN when
+// the entry has none): `at`, when the agent's message that holds it began, and `done`, when its result came back.
+// The calls of one message share `at`; Claude Code runs them one after another, so `done` orders them. The calls and
+// their results come from @deepagents/trajectory's Facts.toolCalls; the working directory from the step that holds each.
 export function toolCalls(trajectories) {
-  const calls = [];
-  for (const trajectory of trajectories) {
-    const transcripts = [
-      { steps: trajectory.steps, main: true },
-      ...(trajectory.subagent_trajectories ?? []).map(({ steps }) => ({
-        steps,
-        main: false,
-      })),
-    ];
-    for (const { steps, main } of transcripts) {
-      for (const step of steps) {
-        for (const call of step.tool_calls ?? []) {
-          const result = step.observation?.results.find(
-            (r) => r.source_call_id === call.tool_call_id,
-          );
-          if (!result) continue;
-          const back = result.extra.claude_code;
-          calls.push({
-            name: call.function_name,
-            input: call.arguments,
-            cwd: step.extra.claude_code.cwd,
-            at: Date.parse(step.timestamp),
-            done: Date.parse(back.timestamp),
-            main,
-            detail: back.tool_use_result,
-          });
-        }
-      }
-    }
-  }
-  return calls;
+  const { facts } = new ClaudeCodeAdapter();
+  return trajectories.flatMap((trajectory) => {
+    const root = trajectory.trajectory_id ?? trajectory.session_id;
+    const cwds = new Map(
+      walkSteps(trajectory).map(({ trajectoryId, step }) => [
+        `${trajectoryId}:${step.step_id}`,
+        /** @type {{ cwd?: string } | undefined} */ (step.extra?.claude_code)
+          ?.cwd,
+      ]),
+    );
+    return facts
+      .toolCalls(trajectory)
+      .filter((call) => call.kind === 'returned')
+      .map((call) => ({
+        name: call.tool,
+        input: call.arguments,
+        cwd: cwds.get(`${call.trajectoryId}:${call.stepId}`),
+        at: Date.parse(call.timestamp ?? ''),
+        done: Date.parse(call.resultTimestamp ?? ''),
+        main: call.trajectoryId === root,
+      }));
+  });
 }
 
 // Every Bash call of `calls` (a toolCalls result) with its working directory and times, in transcript order.

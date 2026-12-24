@@ -1,0 +1,8 @@
+{
+  "name": "web-crawl",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/web-crawl/src",
+  "projectType": "application",
+  "tags": ["scope:tools"],
+  "implicitDependencies": ["coding-bundle"]
+}

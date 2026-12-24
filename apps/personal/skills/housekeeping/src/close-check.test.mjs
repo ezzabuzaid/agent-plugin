@@ -69,7 +69,8 @@ function sandbox({
   const bin = join(root, 'bin');
   const home = join(root, 'home');
   mkdirSync(bin);
-  mkdirSync(home);
+  // A Claude Code config folder always holds projects/; @deepagents/trajectory's store throws ENOENT without it.
+  mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
   writeFileSync(
     join(home, '.gitconfig'),
     hooks.map((name) => LEDGER_HOOKS[name]).join(''),
@@ -2434,7 +2435,17 @@ test("each answer the user gave to the agent's question is listed to mark", () =
             },
           ],
         },
-        detail: { answers: { 'Build it now?': 'Build it now' } },
+        // Claude Code's toolUseResult repeats the dialog's questions beside the answers keyed by their text.
+        detail: {
+          questions: [
+            {
+              question: 'Build it now?',
+              header: 'Build',
+              options: [{ label: 'Build it now' }, { label: 'Later' }],
+            },
+          ],
+          answers: { 'Build it now?': 'Build it now' },
+        },
       },
     ]),
   );

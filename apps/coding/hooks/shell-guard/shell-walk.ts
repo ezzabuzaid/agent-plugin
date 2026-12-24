@@ -4,10 +4,11 @@
 // failure would leave it in the old folder.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import {
   type Environment,
+  type PathFrame,
   type ProgramCommand,
   type Reached,
   type Script,
@@ -167,6 +168,83 @@ export function untestedCd(
       hint: cdHint(move, statement),
     }
   );
+}
+
+// ---- the folder when every cd works ------------------------------------------------
+
+// Whether `later` runs in the shell of `move` or in one that shell forks (a side of a pipe):
+// a cd in a subshell or a `$( )` moves no folder of a command outside it.
+function sameShell(move: ProgramCommand, later: ProgramCommand): boolean {
+  for (
+    let shell: ProgramCommand['executionEnvironment'] | null =
+      later.executionEnvironment;
+    shell !== null;
+    shell = shell.parent
+  )
+    if (shell === move.executionEnvironment) return true;
+  return false;
+}
+
+const sameFrame = (a: PathFrame, b: PathFrame) =>
+  a.kind === 'list'
+    ? b.kind === 'list' && a.list === b.list && a.index === b.index
+    : b.kind === 'binary' && a.cmd === b.cmd && a.side === b.side;
+
+// Whether `later` runs only after `cd` works, in one chain of `&&` (`cd X && cmd`, `a && cd X
+// && b | cmd`): the two part at an `&&` with the cd on its left, which reaches the cd through
+// `&&` sides only.
+function chainedAfter(cd: ProgramCommand, later: ProgramCommand): boolean {
+  const at = cd.path.findIndex(
+    (frame, index) =>
+      later.path[index] === undefined || !sameFrame(frame, later.path[index]),
+  );
+  const split = cd.path[at];
+  const other = later.path[at];
+  return (
+    split?.kind === 'binary' &&
+    split.side === 'x' &&
+    split.cmd.op === BinCmdOperator.AndStmt &&
+    other?.kind === 'binary' &&
+    other.cmd === split.cmd &&
+    cd.path
+      .slice(at + 1)
+      .every(
+        (frame) =>
+          frame.kind === 'binary' && frame.cmd.op === BinCmdOperator.AndStmt,
+      )
+  );
+}
+
+// #9843: the folder `command` runs in when every `cd` before it works, or null. The walk
+// knows no folder after an untested `cd X;`, so neither after each cd that follows it (`cd
+// /a/repo; cd packages/x && cmd`). This reads the script's moves back from the command, each
+// a plain `cd <folder>` that the next step runs after (an untested `cd X;`, or `cd X &&`) in
+// its shell, to a cd whose folder the walk knows or whose folder is absolute. For a check
+// whose refusal needs no cd, so no `cd X || exit` hint goes with it.
+export function assumedFolder(
+  command: ProgramCommand,
+  moves: readonly ProgramCommand[],
+): string | null {
+  const folders: string[] = [];
+  let later = command;
+  for (const move of moves.toReversed()) {
+    const [operand, ...more] = move.args;
+    if (
+      move.name !== 'cd' ||
+      operand?.kind !== 'known' ||
+      operand.value.startsWith('-') ||
+      more.length > 0 ||
+      !sameShell(move, later) ||
+      (untestedStatement(move, later) === null && !chainedAfter(move, later))
+    )
+      return null;
+    folders.unshift(operand.value);
+    const from = commandCwd(move);
+    if (from !== null || isAbsolute(operand.value))
+      return resolve(from ?? '/', ...folders);
+    later = move;
+  }
+  return null;
 }
 
 // The end of a refusal of a command that runs after an untested `cd X`. It asks for
