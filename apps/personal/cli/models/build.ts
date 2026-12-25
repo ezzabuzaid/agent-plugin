@@ -8,11 +8,11 @@
 // `allowScripts`), so it stays out of the bundle.
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
-export const cli = {
+const cli = {
   // ssh2 and its dependencies are CommonJS and require Node built-ins.
   ...bundleOptions(
     {
@@ -25,20 +25,16 @@ export const cli = {
   external: ['cpu-features'],
 };
 
-export const probe = bundleOptions({
+const probe = bundleOptions({
   root: import.meta.dirname,
   entry: new URL('src/host.ts', import.meta.url).pathname,
   outfile: new URL('dist/probe.mjs', import.meta.url).pathname,
 });
 
-export const walker = bundleOptions({
+const walker = bundleOptions({
   root: import.meta.dirname,
   entry: '@zukhruf/model-discovery/walker',
   outfile: new URL('dist/walker.mjs', import.meta.url).pathname,
 });
 
-if (import.meta.main) {
-  await writeBundle(cli);
-  await writeBundle(probe);
-  await writeBundle(walker);
-}
+if (import.meta.main) await bundleCommand(cli, probe, walker);

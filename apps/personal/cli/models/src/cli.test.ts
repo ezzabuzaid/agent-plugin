@@ -9,11 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 import { poll, timeout, untilAborted } from '@zukhruf/async';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
-import type { Model } from '@zukhruf/model-discovery';
+import type { Inventory, Model } from '@zukhruf/model-discovery';
 import { test } from '@zukhruf/parameterized-test';
 import { Command } from '@zukhruf/process';
-
-import type { FleetReport, HostReport } from './report.ts';
 
 const cli = fileURLToPath(new URL('cli.ts', import.meta.url));
 
@@ -128,8 +126,46 @@ async function modelServer(payload: unknown) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
-  assert.ok(address !== null && typeof address === 'object');
+  assert.ok(isObject(address));
   return Object.assign(server, { port: address.port });
+}
+
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+function isModel(value: unknown): value is Model {
+  return (
+    isObject(value) &&
+    'names' in value &&
+    Array.isArray(value.names) &&
+    value.names.length > 0 &&
+    value.names.every(isObject) &&
+    'files' in value &&
+    Array.isArray(value.files) &&
+    value.files.length > 0 &&
+    value.files.every(
+      (file: unknown) =>
+        isObject(file) && 'path' in file && typeof file.path === 'string',
+    ) &&
+    'servedBy' in value &&
+    Array.isArray(value.servedBy) &&
+    value.servedBy.every(isObject)
+  );
+}
+
+function isInventory(value: unknown): value is Inventory {
+  return (
+    isObject(value) &&
+    'models' in value &&
+    Array.isArray(value.models) &&
+    value.models.every(isModel) &&
+    'unattached' in value &&
+    Array.isArray(value.unattached) &&
+    'problems' in value &&
+    Array.isArray(value.problems) &&
+    value.problems.every(isObject)
+  );
 }
 
 /**
@@ -140,7 +176,7 @@ async function probe(
   directory: string,
   root: string,
   bin: string,
-): Promise<HostReport> {
+): Promise<Inventory> {
   const run = await new Command(process.execPath, [cli, 'probe', root], {
     env: {
       ...process.env,
@@ -150,7 +186,8 @@ async function probe(
     clock: globalThis,
   }).run();
   assert.equal(run.exitCode, 0, run.stderr);
-  const report: HostReport = JSON.parse(run.stdout);
+  const report: unknown = JSON.parse(run.stdout);
+  assert.ok(isInventory(report), run.stdout);
   const inside = (path: string) => path.startsWith(`${directory}/`);
   return {
     ...report,
@@ -163,7 +200,7 @@ async function probe(
   };
 }
 
-function only(report: HostReport): Model {
+function only(report: Inventory): Model {
   assert.equal(report.models.length, 1, JSON.stringify(report.models));
   const [model] = report.models;
   assert.ok(model);
@@ -563,6 +600,35 @@ test('models knows only this machine when HOME has no ~/.ssh/config', async () =
   );
 });
 
+interface Failure {
+  readonly kind: unknown;
+  readonly host: unknown;
+  readonly error: string;
+}
+
+/** Whether the caller printed a report whose every problem has an error message. */
+function isFailures(value: unknown): value is {
+  readonly hosts: unknown;
+  readonly models: unknown;
+  readonly problems: readonly Failure[];
+} {
+  return (
+    isObject(value) &&
+    'hosts' in value &&
+    'models' in value &&
+    'problems' in value &&
+    Array.isArray(value.problems) &&
+    value.problems.every(
+      (problem: unknown) =>
+        isObject(problem) &&
+        'kind' in problem &&
+        'host' in problem &&
+        'error' in problem &&
+        typeof problem.error === 'string',
+    )
+  );
+}
+
 /*
  * ssh -G reads the config of the user's passwd home, not of HOME, so a Host of the test's config resolves as that
  * name alone: a name under .invalid, which no resolver answers (RFC 6761), is a host the caller cannot reach.
@@ -576,12 +642,14 @@ test('models reports a host it cannot reach as host-unreachable, exits 2 and pro
   const run = await models(['CLOSED.INVALID', '--json'], home);
 
   assert.equal(run.exitCode, 2, run.stderr);
-  const report: FleetReport = JSON.parse(run.stdout);
+  const report: unknown = JSON.parse(run.stdout);
+  assert.ok(isFailures(report), run.stdout);
   assert.deepEqual(report.hosts, []);
   assert.deepEqual(report.models, []);
   assert.equal(report.problems.length, 1, run.stdout);
   const [problem] = report.problems;
-  assert.ok(problem?.kind === 'host-unreachable', run.stdout);
+  assert.ok(problem);
+  assert.equal(problem.kind, 'host-unreachable', run.stdout);
   assert.equal(problem.host, 'closed.invalid');
   assert.match(problem.error, /closed\.invalid/);
 });
@@ -708,10 +776,10 @@ test('models leaves no walker and no temporary folder on this machine when the c
     ({ command }) =>
       command.includes(`${temporary}/`) && command.includes('/walker.mjs'),
   );
-  const [folder, ...others] = await readdir(temporary);
-  assert.ok(folder !== undefined && others.length === 0);
+  const folders = await readdir(temporary);
+  assert.equal(folders.length, 1);
   // The probe and the walker it starts; the frame they came in is gone.
-  assert.deepEqual((await readdir(join(temporary, folder))).toSorted(), [
+  assert.deepEqual((await readdir(join(temporary, ...folders))).toSorted(), [
     'models.mjs',
     'walker.mjs',
   ]);

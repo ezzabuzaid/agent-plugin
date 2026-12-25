@@ -52,13 +52,15 @@ export function skillSources(home: string, claude: string, cwd: string) {
 
 /** The top-level `key: value` pairs of a Markdown file's YAML front matter. */
 export function parseFrontmatter(content: string): Record<string, string> {
-  const block = /^---\s*\n([\s\S]*?)\n---/.exec(content)?.[1];
-  if (block === undefined) return {};
+  const opening = /^---\s*\n/.exec(content)?.[0];
+  if (opening === undefined) return {};
+  const end = content.indexOf('\n---', opening.length);
+  if (end === -1) return {};
   const fields: Record<string, string> = {};
   let currentKey = '';
   let currentValue = '';
-  for (const line of block.split('\n')) {
-    const pair = /^(\w[\w-]*):\s*(.*)$/.exec(line);
+  for (const line of content.slice(opening.length, end).split('\n')) {
+    const pair = /^(\w[\w-]*):\s*((?:\S.*)?)$/.exec(line);
     if (pair) {
       if (currentKey) fields[currentKey] = currentValue.trim();
       currentKey = pair[1] ?? '';
@@ -141,7 +143,10 @@ export async function indexSkills(
         throw error;
       }
       const meta = parseFrontmatter(content);
-      const name = meta['name'] || basename(dirname(file));
+      const name =
+        meta['name'] === undefined || meta['name'] === ''
+          ? basename(dirname(file))
+          : meta['name'];
       const key = name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -150,7 +155,9 @@ export async function indexSkills(
       skills.push({
         kind: 'skill',
         name,
-        ...(description ? { description } : {}),
+        ...(description === undefined || description === ''
+          ? {}
+          : { description }),
         source: source.label,
         sourceType: source.type,
         path: file,

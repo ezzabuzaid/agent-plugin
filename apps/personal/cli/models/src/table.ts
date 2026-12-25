@@ -8,14 +8,15 @@ import type { FleetReport, HostProblem } from './report.ts';
 const none = '—';
 
 function humanBytes(bytes: number): string {
-  const units = ['B', 'kB', 'MB', 'GB', 'TB'];
   let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
+  let unit = 'B';
+  for (const larger of ['kB', 'MB', 'GB', 'TB']) {
+    if (value >= 1000) {
+      value /= 1000;
+      unit = larger;
+    }
   }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+  return `${unit === 'B' ? value : value.toFixed(1)} ${unit}`;
 }
 
 /** The model's file, or the deepest folder that holds all its files. */

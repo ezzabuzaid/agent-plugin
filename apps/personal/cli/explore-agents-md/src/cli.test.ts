@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
@@ -31,12 +30,11 @@ test('--json lists each folder with a CLAUDE.md or an AGENTS.md under the roots,
   const api = await fileFacts(join(root, 'repo/packages/api/AGENTS.md'));
   const global = await fileFacts(join(root, '.claude/CLAUDE.md'));
 
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    CLI,
-    '--json',
-    '--root',
-    root,
-  ]);
+  const stdout = execFileSync(
+    process.execPath,
+    [CLI, '--json', '--root', root],
+    { encoding: 'utf8' },
+  );
 
   assert.deepEqual(JSON.parse(stdout), [
     {

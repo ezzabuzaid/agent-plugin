@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { serve } from './server.ts';
+import { serving } from '../testing/serving.ts';
+
+const CLI = join(import.meta.dirname, '../src/cli.ts');
 
 // A temporary folder with a home and a project, written from `files` (paths
 // start with `home/` or `project/`), and the explorer over them; it scans the
@@ -18,24 +20,14 @@ async function explorer(files: Record<string, string>) {
   );
   const home = join(tree.path, 'home');
   const cwd = join(tree.path, 'project');
-  const server = stack.use(
-    serve({
-      port: 0,
-      home,
-      claude: join(home, '.claude'),
-      cwd,
-      roots: [cwd],
-    }),
-  );
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address && typeof address === 'object');
+  await mkdir(cwd, { recursive: true });
+  const { url } = stack.use(await serving({ cli: CLI, home, cwd }));
   const owned = stack.move();
   return {
     root: tree.path,
     home,
     cwd,
-    url: `http://localhost:${address.port}`,
+    url,
     [Symbol.asyncDispose]: () => owned.disposeAsync(),
   };
 }
@@ -58,6 +50,55 @@ test('the skills tab lists each skill of ~/.claude/skills with its front matter'
       path: join(app.home, '.claude/skills/greet/SKILL.md'),
       rootDir: join(app.home, '.claude/skills/greet'),
       extra: { model: 'sonnet' },
+    },
+  ]);
+});
+
+test('the skills tab names a skill with an empty name after its folder and leaves out an empty description', async () => {
+  await using app = await explorer({
+    'home/.claude/skills/greet/SKILL.md': '---\nname:\ndescription:\n---\n',
+  });
+
+  const skills = await (await fetch(`${app.url}/api/skills`)).json();
+
+  assert.deepEqual(skills, [
+    {
+      kind: 'skill',
+      name: 'greet',
+      source: 'User Skills',
+      sourceType: 'user',
+      path: join(app.home, '.claude/skills/greet/SKILL.md'),
+      rootDir: join(app.home, '.claude/skills/greet'),
+      extra: {},
+    },
+  ]);
+});
+
+test('the hooks tab names a plugin with an empty manifest name after its folder', async () => {
+  await using app = await explorer({
+    'home/.claude/plugins/cache/market/tool/1.0.0/.claude-plugin/plugin.json':
+      '{"name":""}',
+    'home/.claude/plugins/cache/market/tool/1.0.0/hooks/hooks.json':
+      JSON.stringify({
+        hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo' }] }] },
+      }),
+  });
+
+  const hooks = await (await fetch(`${app.url}/api/hooks`)).json();
+
+  const pluginRoot = join(app.home, '.claude/plugins/cache/market/tool/1.0.0');
+  assert.deepEqual(hooks, [
+    {
+      kind: 'hook',
+      id: 'Plugin: tool::Stop::0',
+      event: 'Stop',
+      matcher: '',
+      command: 'echo',
+      scriptExists: false,
+      source: 'Plugin: tool',
+      sourceType: 'plugin',
+      configPath: join(pluginRoot, 'hooks/hooks.json'),
+      rootDir: pluginRoot,
     },
   ]);
 });
@@ -235,18 +276,22 @@ test('the tree and file APIs serve a scanned folder and refuse a path outside ev
 });
 
 test('serve listens on the loopback address only, so no other machine on the network reaches the files it shows', async () => {
-  await using tree = await new TemporaryFiles().directory('explore-');
-  await using server = serve({
-    port: 0,
-    home: tree.path,
-    claude: join(tree.path, '.claude'),
-    cwd: tree.path,
-    roots: [tree.path],
-  });
-  await once(server, 'listening');
+  const network = Object.values(networkInterfaces())
+    .flat()
+    .find((address) => address?.family === 'IPv4' && !address.internal);
+  assert.ok(network, 'this case needs an IPv4 address on a network');
+  await using app = await explorer({});
+  const { port } = new URL(app.url);
 
-  const address = server.address();
+  const loopback = await fetch(`http://127.0.0.1:${port}/api/skills`);
 
-  assert.ok(address && typeof address === 'object');
-  assert.equal(address.address, '127.0.0.1');
+  assert.equal(loopback.status, 200);
+  await assert.rejects(
+    fetch(`http://${network.address}:${port}/api/skills`),
+    (error) =>
+      Error.isError(error) &&
+      Error.isError(error.cause) &&
+      'code' in error.cause &&
+      error.cause.code === 'ECONNREFUSED',
+  );
 });

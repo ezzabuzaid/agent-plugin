@@ -20598,14 +20598,14 @@ async function buildTree(dir, depth = 5) {
 import { lstat, readFile, readdir as readdir3 } from "node:fs/promises";
 import { dirname, join as join4, resolve as resolve2 } from "node:path";
 function resolveScriptPath(command2, home, pluginRoot) {
-  const tokens = command2.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const tokens = command2.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? [];
   for (const raw of tokens) {
     let token = raw.replaceAll(/^["']|["']$/g, "");
-    if (pluginRoot) {
+    if (pluginRoot !== void 0) {
       token = token.replaceAll("${CLAUDE_PLUGIN_ROOT}", pluginRoot);
     }
     if (token.startsWith("~/")) token = join4(home, token.slice(2));
-    if (/\.(sh|mjs|cjs|js|ts|mts|cts|py|rb)$/i.test(token)) {
+    if (/\.(?:sh|mjs|cjs|js|ts|mts|cts|py|rb)$/i.test(token)) {
       return resolve2(token);
     }
   }
@@ -20623,7 +20623,7 @@ async function extractDescription(scriptPath) {
   for (const line of content.split("\n").slice(0, 12)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#!")) continue;
-    const comment = /^(?:#|\/\/)\s*(.+)$/.exec(trimmed)?.[1]?.trim();
+    const comment = /^(?:#|\/\/)\s*(\S.*|[^\S\r\n\u2028\u2029])$/.exec(trimmed)?.[1]?.trim();
     if (comment === void 0) return void 0;
     if (!fileShape.test(comment)) return comment;
   }
@@ -20635,7 +20635,9 @@ async function pluginInfo(configPath, manifestNames) {
     manifestNames.set(pluginRoot, await readManifestName(pluginRoot));
   }
   const manifestName = manifestNames.get(pluginRoot);
-  if (manifestName) return { pluginRoot, pluginName: manifestName };
+  if (manifestName !== void 0 && manifestName !== "") {
+    return { pluginRoot, pluginName: manifestName };
+  }
   const segments = pluginRoot.split("/");
   const last = segments.at(-1) ?? "";
   const pluginName = /^v?\d/.test(last) ? segments.at(-2) ?? last : last;
@@ -20670,7 +20672,7 @@ async function expandHookEntries(config2, configPath, sourceType, baseLabel, hom
         const scriptPath = resolveScriptPath(command2, home, plugin?.pluginRoot);
         let scriptExists = false;
         let description;
-        if (scriptPath) {
+        if (scriptPath !== void 0) {
           try {
             await lstat(scriptPath);
             scriptExists = true;
@@ -20879,13 +20881,15 @@ function skillSources(home, claude, cwd) {
   ];
 }
 function parseFrontmatter(content) {
-  const block2 = /^---\s*\n([\s\S]*?)\n---/.exec(content)?.[1];
-  if (block2 === void 0) return {};
+  const opening = /^---\s*\n/.exec(content)?.[0];
+  if (opening === void 0) return {};
+  const end = content.indexOf("\n---", opening.length);
+  if (end === -1) return {};
   const fields = {};
   let currentKey = "";
   let currentValue = "";
-  for (const line of block2.split("\n")) {
-    const pair = /^(\w[\w-]*):\s*(.*)$/.exec(line);
+  for (const line of content.slice(opening.length, end).split("\n")) {
+    const pair = /^(\w[\w-]*):\s*((?:\S.*)?)$/.exec(line);
     if (pair) {
       if (currentKey) fields[currentKey] = currentValue.trim();
       currentKey = pair[1] ?? "";
@@ -20949,7 +20953,7 @@ async function indexSkills(home, claude, cwd) {
         throw error62;
       }
       const meta3 = parseFrontmatter(content);
-      const name = meta3["name"] || basename2(dirname3(file2));
+      const name = meta3["name"] === void 0 || meta3["name"] === "" ? basename2(dirname3(file2)) : meta3["name"];
       const key = name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -20957,7 +20961,7 @@ async function indexSkills(home, claude, cwd) {
       skills.push({
         kind: "skill",
         name,
-        ...description ? { description } : {},
+        ...description === void 0 || description === "" ? {} : { description },
         source: source.label,
         sourceType: source.type,
         path: file2,

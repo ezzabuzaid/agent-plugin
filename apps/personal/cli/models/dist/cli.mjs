@@ -43734,7 +43734,9 @@ async function hostAliases(path10, home, read2) {
   }
   const aliases = [];
   for (const line of config2.split("\n")) {
-    const match = /^\s*(?<keyword>[^\s=#]+)\s*[=\s]\s*(?<rest>.*)$/.exec(line);
+    const match = /^\s*(?<keyword>[^\s=#]+)(?:\s+(?:=\s*)?|=\s*)(?<rest>(?:\S.*)?)$/.exec(
+      line
+    );
     const keyword = match?.groups?.keyword?.toLowerCase();
     const rest2 = words(match?.groups?.rest ?? "");
     if (keyword === "host") {
@@ -68250,11 +68252,15 @@ async function runOverSsh(alias, bundle, signal) {
   await using client = await config2.dial({ clock: globalThis, signal });
   await using session = client.newSession();
   const stderr = [];
-  session.stderr.on("data", (chunk) => stderr.push(chunk));
+  session.stderr.on("data", (chunk) => {
+    stderr.push(chunk);
+  });
   await session.start(script);
   session.stdin.write(framed(bundle));
   const ran = Promise.all([
-    text(session.stdout).finally(() => session.stdin.end()),
+    text(session.stdout).finally(() => {
+      session.stdin.end();
+    }),
     session.wait()
   ]);
   try {
@@ -68309,14 +68315,15 @@ var init_run_host = __esm({
 import { dirname as dirname4 } from "node:path";
 import { styleText } from "node:util";
 function humanBytes(bytes) {
-  const units = ["B", "kB", "MB", "GB", "TB"];
   let value = bytes;
-  let unit = 0;
-  while (value >= 1e3 && unit < units.length - 1) {
-    value /= 1e3;
-    unit += 1;
+  let unit = "B";
+  for (const larger of ["kB", "MB", "GB", "TB"]) {
+    if (value >= 1e3) {
+      value /= 1e3;
+      unit = larger;
+    }
   }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+  return `${unit === "B" ? value : value.toFixed(1)} ${unit}`;
 }
 function location(model) {
   const [first, ...rest2] = model.files;

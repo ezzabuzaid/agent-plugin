@@ -28,14 +28,14 @@ function resolveScriptPath(
   home: string,
   pluginRoot?: string,
 ): string | undefined {
-  const tokens = command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const tokens = command.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? [];
   for (const raw of tokens) {
     let token = raw.replaceAll(/^["']|["']$/g, '');
-    if (pluginRoot) {
+    if (pluginRoot !== undefined) {
       token = token.replaceAll('${CLAUDE_PLUGIN_ROOT}', pluginRoot);
     }
     if (token.startsWith('~/')) token = join(home, token.slice(2));
-    if (/\.(sh|mjs|cjs|js|ts|mts|cts|py|rb)$/i.test(token)) {
+    if (/\.(?:sh|mjs|cjs|js|ts|mts|cts|py|rb)$/i.test(token)) {
       return resolve(token);
     }
   }
@@ -58,7 +58,9 @@ async function extractDescription(
   for (const line of content.split('\n').slice(0, 12)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#!')) continue;
-    const comment = /^(?:#|\/\/)\s*(.+)$/.exec(trimmed)?.[1]?.trim();
+    const comment = /^(?:#|\/\/)\s*(\S.*|[^\S\r\n\u2028\u2029])$/
+      .exec(trimmed)?.[1]
+      ?.trim();
     if (comment === undefined) return undefined;
     if (!fileShape.test(comment)) return comment;
   }
@@ -77,7 +79,9 @@ async function pluginInfo(
     manifestNames.set(pluginRoot, await readManifestName(pluginRoot));
   }
   const manifestName = manifestNames.get(pluginRoot);
-  if (manifestName) return { pluginRoot, pluginName: manifestName };
+  if (manifestName !== undefined && manifestName !== '') {
+    return { pluginRoot, pluginName: manifestName };
+  }
 
   const segments = pluginRoot.split('/');
   const last = segments.at(-1) ?? '';
@@ -139,7 +143,7 @@ async function expandHookEntries(
         const scriptPath = resolveScriptPath(command, home, plugin?.pluginRoot);
         let scriptExists = false;
         let description: string | undefined;
-        if (scriptPath) {
+        if (scriptPath !== undefined) {
           try {
             await lstat(scriptPath);
             scriptExists = true;

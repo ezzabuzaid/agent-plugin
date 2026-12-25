@@ -1,30 +1,47 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
+interface PrintedModel {
+  readonly names: unknown;
+  readonly files: readonly { readonly path: string }[];
+}
 
-import { cli, probe, walker } from '../build.ts';
-import type { HostReport } from './report.ts';
-
-const run = promisify(execFile);
-
-test('the committed bundles are what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    [
-      ...(await staleFiles(cli)),
-      ...(await staleFiles(probe)),
-      ...(await staleFiles(walker)),
-    ],
-    [],
-    'dist is stale: run npx nx run models:build',
+function isPrintedFile(value: unknown): value is { path: string } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'path' in value &&
+    typeof value.path === 'string'
   );
-});
+}
+
+function isPrintedModel(value: unknown): value is PrintedModel {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'names' in value &&
+    'files' in value &&
+    Array.isArray(value.files) &&
+    value.files.every(isPrintedFile)
+  );
+}
+
+function isPrintedReport(
+  value: unknown,
+): value is { models: readonly PrintedModel[] } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'models' in value &&
+    Array.isArray(value.models) &&
+    value.models.every(isPrintedModel)
+  );
+}
 
 test('the bundle runs from the plugin with no node_modules, and its walker finds a model under a root', async () => {
   await using root = await new TemporaryFiles().directory('models-bundle-');
@@ -41,13 +58,15 @@ test('the bundle runs from the plugin with no node_modules, and its walker finds
   const path = join(models, 'model.safetensors');
   await writeFile(path, Buffer.concat([length, json]));
 
-  const { stdout } = await run(
+  const run = await new Command(
     process.execPath,
     [join(dist, 'cli.mjs'), 'probe', models],
-    { env: { ...process.env, HOME: home } },
-  );
+    { env: { ...process.env, HOME: home }, clock: globalThis },
+  ).run();
 
-  const report: HostReport = JSON.parse(stdout);
+  assert.equal(run.exitCode, 0, run.stderr);
+  const report: unknown = JSON.parse(run.stdout);
+  assert.ok(isPrintedReport(report), run.stdout);
   assert.deepEqual(
     report.models
       .filter(({ files }) => files.some((file) => file.path === path))

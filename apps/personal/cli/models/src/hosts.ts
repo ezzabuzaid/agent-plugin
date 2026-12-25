@@ -50,7 +50,10 @@ async function hostAliases(
   }
   const aliases: string[] = [];
   for (const line of config.split('\n')) {
-    const match = /^\s*(?<keyword>[^\s=#]+)\s*[=\s]\s*(?<rest>.*)$/.exec(line);
+    const match =
+      /^\s*(?<keyword>[^\s=#]+)(?:\s+(?:=\s*)?|=\s*)(?<rest>(?:\S.*)?)$/.exec(
+        line,
+      );
     const keyword = match?.groups?.keyword?.toLowerCase();
     const rest = words(match?.groups?.rest ?? '');
     if (keyword === 'host') {

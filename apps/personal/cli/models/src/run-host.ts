@@ -94,11 +94,15 @@ async function runOverSsh(
   await using client = await config.dial({ clock: globalThis, signal });
   await using session = client.newSession();
   const stderr: Buffer[] = [];
-  session.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
+  session.stderr.on('data', (chunk: Buffer) => {
+    stderr.push(chunk);
+  });
   await session.start(script);
   session.stdin.write(framed(bundle));
   const ran = Promise.all([
-    text(session.stdout).finally(() => session.stdin.end()),
+    text(session.stdout).finally(() => {
+      session.stdin.end();
+    }),
     session.wait(),
   ]);
   try {
