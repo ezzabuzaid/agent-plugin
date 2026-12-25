@@ -67170,7 +67170,11 @@ var Bm25Retriever = class {
           end: text6.length
         },
         score: 0,
-        collapse: { field: "source", values: [memory.path] }
+        collapse: {
+          field: "source",
+          nullPolicy: "collapse",
+          values: [memory.path]
+        }
       };
     });
   }

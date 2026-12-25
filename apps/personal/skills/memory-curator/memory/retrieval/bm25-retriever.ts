@@ -66,7 +66,11 @@ export class Bm25Retriever implements Retriever<
           end: text.length,
         },
         score: 0,
-        collapse: { field: 'source', values: [memory.path] },
+        collapse: {
+          field: 'source',
+          nullPolicy: 'collapse',
+          values: [memory.path],
+        },
       };
     });
   }

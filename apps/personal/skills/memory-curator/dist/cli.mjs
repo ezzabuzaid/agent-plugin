@@ -42,7 +42,7 @@ if (data !== void 0 && data !== "") {
   });
 }
 try {
-  await import("./chunks/cli-VSDB2H5S.mjs");
+  await import("./chunks/cli-GQXUQYQS.mjs");
 } catch (error) {
   if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;
