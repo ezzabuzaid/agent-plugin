@@ -28,7 +28,7 @@ committed esbuild bundle. [`tools/coding-bundle/src/bundle.ts`](../../tools/codi
 writes it, and lists its stale files; its `bundleCommand` is the program of a build file, which
 writes the bundles, or with `--check` writes nothing and fails with the list of stale files. Each project's build script uses `bundle.ts`
 (update-docs, write-test, node-native's probe, web-crawl, the named agents' checks in `hooks/subagents`, the hooks shell-guard and compile-guard, and in the personal plugin automations and ezzs-way-of-coding).
-A project whose build file calls `bundleCommand` is checked for a stale bundle by its `bundle:check` target; one that does not yet is checked by a test of its own. Each project keeps its own test that the
+Every bundle is checked for staleness by its project's `bundle:check` target, which the pre-push runs. Each project keeps its own test that the
 bundle runs alone. These packages are npm workspaces of the repository root: one `npm install` at
 the root installs them, and none has a lockfile of its own.
 
@@ -188,8 +188,8 @@ own Prettier. Like upstream-notice, it imports only Node built-ins and runs as s
   SubagentStop checks that the TypeScript drafts of the turn compile.
 
 Each is an Nx project: edit the source, run `npx nx run <project>:build` and commit the bundle with
-it. A project whose build file calls `bundleCommand` is checked for a stale bundle by its
-`bundle:check` target, which the pre-push runs; one that does not yet is checked by a test of its own.
+it. Every bundle is checked for staleness by its project's `bundle:check` target, which the
+pre-push runs.
 
 ## researcher agent
 
@@ -222,9 +222,8 @@ the Nx project for the plugin's named agents, in two roles:
 
 Both entries call one module (`src/researcher/report.ts` for the report checks, `src/researcher/checks.ts` for the rest; the transcript readers, the write check and the hand-back length and path check are shared in `src/`).
 A plugin agent's own frontmatter `hooks:` do not run, so they are not used. `bundle/` is committed
-(the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`. A
-project whose build file calls `bundleCommand` is checked for a stale bundle by its `bundle:check`
-target, which the pre-push runs; one that does not yet is checked by a test of its own.
+(the plugin installs from git with no `node_modules`): edit `src/`, then `npm run build`. Every
+bundle is checked for staleness by its project's `bundle:check` target, which the pre-push runs.
 
 ## house-rules skill
 

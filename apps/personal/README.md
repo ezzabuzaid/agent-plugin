@@ -13,9 +13,8 @@ Setup, SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostTool
 PostToolUseFailure, PostToolBatch, Stop, SubagentStart and SubagentStop.
 
 It is the Nx project `ezzs-way-of-coding`: edit the source, run
-`npx nx run ezzs-way-of-coding:build` and commit the bundle with it. A project whose build file
-calls `bundleCommand` is checked for a stale bundle by its `bundle:check` target, which the pre-push
-runs; one that does not yet is checked by a test of its own.
+`npx nx run ezzs-way-of-coding:build` and commit the bundle with it. Every bundle is checked for
+staleness by its project's `bundle:check` target, which the pre-push runs.
 
 ## native-deps hook
 
@@ -44,8 +43,8 @@ their own path in the plugin cache, so their bundles find the native set:
 - `google-tasks`: [`cli/google-tasks`](./cli/google-tasks/), Google Tasks in a local SQLite cache.
 
 Each CLI under `cli/` is an Nx project: edit the source, run `npx nx run <project>:build` and commit
-`dist/` with it. A project whose build file calls `bundleCommand` is checked for a stale bundle by its
-`bundle:check` target, which the pre-push runs; one that does not yet is checked by a test of its own.
+`dist/` with it. Every bundle is checked for staleness by its project's `bundle:check` target, which
+the pre-push runs.
 
 ## git hooks
 
