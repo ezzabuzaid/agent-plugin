@@ -7,8 +7,8 @@
  */
 import type { DataType } from '@huggingface/transformers';
 
-import type { Memory } from '../domain.ts';
 import { BGE_SMALL_EN_V15, type EmbeddingModelSpec } from './embedder.ts';
+import type { SearchableMemory } from './searchable-memory.ts';
 
 /** Which text of a memory is indexed and read by the reranker. */
 export type IndexedText = 'full' | 'name-description' | 'description';
@@ -79,7 +79,7 @@ export const RECALL_DEFAULTS = {
 
 /** The text of `memory` that `text` names. */
 export function indexedText(
-  memory: Pick<Memory, 'text' | 'name' | 'description'>,
+  memory: Pick<SearchableMemory, 'text' | 'name' | 'description'>,
   text: IndexedText,
 ): string {
   switch (text) {

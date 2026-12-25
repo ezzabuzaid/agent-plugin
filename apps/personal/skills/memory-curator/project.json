@@ -4,7 +4,7 @@
   "sourceRoot": "apps/personal/skills/memory-curator",
   "projectType": "application",
   "tags": ["scope:tools"],
-  "implicitDependencies": ["coding-bundle", "native-deps"],
+  "implicitDependencies": ["coding-bundle", "memory-recall", "native-deps"],
   "targets": {
     "build": {
       "inputs": ["production", "!{projectRoot}/eval/**/*", "..."]

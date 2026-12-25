@@ -3,7 +3,7 @@ import {
   __require
 } from "./chunk-JVZTSKKL.mjs";
 
-// node_modules/@huggingface/transformers/dist/transformers.node.mjs
+// ../../../../node_modules/@huggingface/transformers/dist/transformers.node.mjs
 import fs from "fs";
 import path from "path";
 import url from "url";
@@ -12,10 +12,10 @@ import fs3 from "fs";
 import path2 from "path";
 import { createRequire } from "module";
 
-// node_modules/onnxruntime-common/dist/esm/version.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/version.js
 var version = "1.30.0";
 
-// node_modules/onnxruntime-common/dist/esm/env-impl.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/env-impl.js
 var logLevelValue = "warning";
 var env = {
   wasm: {},
@@ -37,7 +37,7 @@ var env = {
 };
 Object.defineProperty(env, "logLevel", { enumerable: true });
 
-// node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor-conversion-impl.js
 var tensorToDataURL = (tensor, options) => {
   const canvas = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(1, 1);
   canvas.width = tensor.dims[3];
@@ -196,7 +196,7 @@ var tensorToImageData = (tensor, options) => {
   return image;
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor-factory-impl.js
 var bufferToTensor = (buffer, options) => {
   if (buffer === void 0) {
     throw new Error("Image buffer must be defined");
@@ -405,7 +405,7 @@ var tensorFromMLTensor = (mlTensor, options) => {
 };
 var tensorFromPinnedBuffer = (type, buffer, dims) => new Tensor({ location: "cpu-pinned", type, data: buffer, dims: dims ?? [buffer.length] });
 
-// node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor-impl-type-mapping.js
 var NUMERIC_TENSOR_TYPE_TO_TYPEDARRAY_MAP = /* @__PURE__ */ new Map([
   ["float32", Float32Array],
   ["uint8", Uint8Array],
@@ -454,7 +454,7 @@ var checkTypedArray = () => {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor-utils-impl.js
 var calculateSize = (dims) => {
   let size = 1;
   for (let i = 0; i < dims.length; i++) {
@@ -506,7 +506,7 @@ var tensorReshape = (tensor, dims) => {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor-impl.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor-impl.js
 var Tensor = class {
   /**
    * implementation.
@@ -773,10 +773,10 @@ var Tensor = class {
   }
 };
 
-// node_modules/onnxruntime-common/dist/esm/tensor.js
+// ../../../../node_modules/onnxruntime-common/dist/esm/tensor.js
 var Tensor2 = Tensor;
 
-// node_modules/@huggingface/transformers/dist/transformers.node.mjs
+// ../../../../node_modules/@huggingface/transformers/dist/transformers.node.mjs
 import fs5 from "fs";
 import { Readable } from "stream";
 import { pipeline as pipe } from "stream/promises";

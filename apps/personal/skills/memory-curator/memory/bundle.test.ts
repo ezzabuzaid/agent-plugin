@@ -6,7 +6,6 @@ import {
   mkdir,
   readFile,
   readdir,
-  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -16,7 +15,7 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import z from 'zod';
 
-import { MODEL_CACHE_DIR } from './model-cache.ts';
+import { linkSharedModels } from './testing/link-shared-models.ts';
 
 // The packages the shipped bundle leaves out, because each loads native files from its own folder.
 const external = ['@zukhruf/sqlite-open', 'onnxruntime-node', 'sharp'];
@@ -71,14 +70,17 @@ test('the shipped bundle loads exactly the packages the native set is checked fo
   assert.deepEqual([...new Set(loaded)].toSorted(), external);
 });
 
-// The bundle was built and tested against the skill's own install, so the set the
-// native-deps hook installs pins the same versions, all from the registry.
-test('the native set pins each package the bundle leaves out at the version the skill installs', async () => {
+// The bundle was built from the skill's own install and, for recall, the workspace's, so the set
+// the native-deps hook installs pins the versions of both, all from the registry.
+test('the native set pins each package the bundle leaves out at the version the skill and the workspace install', async () => {
   const native = await readLockfile(
     new URL('package-lock.json', nativeManifest),
   );
   const skill = await readLockfile(
     new URL('../package-lock.json', import.meta.url),
+  );
+  const workspace = await readLockfile(
+    new URL('../../../../../package-lock.json', import.meta.url),
   );
 
   const { dependencies } = manifest.parse(
@@ -93,6 +95,7 @@ test('the native set pins each package the bundle leaves out at the version the 
   );
   const pinned = external.map((name) => [name, dependencies[name]]);
   assert.deepEqual(versionsIn(skill, external), pinned);
+  assert.deepEqual(versionsIn(workspace, external), pinned);
   assert.deepEqual(versionsIn(native, external), pinned);
   assert.ok(native.lockfileVersion >= 2);
   assert.deepEqual(
@@ -149,9 +152,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
   );
   // Recall's cache, and so its index, is the HOME's own; its model folder links to the shared
   // models, so none is downloaded again.
-  const cache = join(home, '.cache/memory-curator');
-  await mkdir(cache, { recursive: true });
-  await symlink(MODEL_CACHE_DIR, join(cache, 'transformers'), 'dir');
+  await linkSharedModels(home);
   const data = join(root.path, 'data');
   const cli = join(plugin, 'skills/memory-curator/dist/cli.mjs');
   const env = {

@@ -11,8 +11,8 @@ import { test } from '@zukhruf/parameterized-test';
 import { embed, embedMany } from 'ai';
 import z from 'zod';
 
-import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { BGE_SMALL_EN_V15 } from './embedder.ts';
+import { MODEL_CACHE_DIR } from './testing/model-cache.ts';
 import {
   TransformersEmbeddingModel,
   passageEmbeddingModel,

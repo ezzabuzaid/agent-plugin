@@ -1,18 +1,17 @@
 /** recall-command.ts — `recall <query>`: hybrid RAG recall (the heavy command). */
 import type { CAC } from 'cac';
 
-import { loadProjects } from '../projects.ts';
-import { RecallPresenter } from '../reporting/recall-presenter.ts';
-import { MemoryIndex } from '../retrieval/memory-index.ts';
 import {
+  MemoryIndex,
+  RECALL_DEFAULTS,
   type RecallFilter,
   RecallSearch,
-  matches,
-} from '../retrieval/recall-search.ts';
-import {
-  RECALL_DEFAULTS,
   type RerankerSettings,
-} from '../retrieval/settings.ts';
+  matches,
+} from '@agent-plugin/memory-recall';
+
+import { loadProjects } from '../projects.ts';
+import { RecallPresenter } from '../reporting/recall-presenter.ts';
 import {
   type CommandContext,
   type GlobalCliOptions,

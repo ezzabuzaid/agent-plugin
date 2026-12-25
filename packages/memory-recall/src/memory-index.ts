@@ -34,7 +34,7 @@ import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 import z from 'zod';
 
-import type { Memory } from '../domain.ts';
+import type { SearchableMemory } from './searchable-memory.ts';
 import type { DenseSettings, IndexedText } from './settings.ts';
 import {
   TransformersEmbeddingModel,
@@ -45,7 +45,7 @@ export interface MemoryIndexOptions {
   /** The SQLite file of the index. */
   readonly path: string;
   /** Every memory: a refresh removes from the index each memory left out. */
-  readonly memories: readonly Memory[];
+  readonly memories: readonly SearchableMemory[];
   readonly text: IndexedText;
   readonly dense: DenseSettings;
   /** The folder of the transformers.js models. */

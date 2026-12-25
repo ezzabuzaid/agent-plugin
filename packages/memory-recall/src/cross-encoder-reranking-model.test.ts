@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from '@zukhruf/parameterized-test';
 import { rerank } from 'ai';
 
-import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { CrossEncoderRerankingModel } from './cross-encoder-reranking-model.ts';
 import { MINILM_L6 } from './settings.ts';
+import { MODEL_CACHE_DIR } from './testing/model-cache.ts';
 
 const query = 'how are tests run in this repo';
 const documents = [

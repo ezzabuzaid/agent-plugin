@@ -101,6 +101,9 @@
     },
     {
       "path": "./packages/umbrela"
+    },
+    {
+      "path": "./packages/memory-recall"
     }
   ]
 }

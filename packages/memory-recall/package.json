@@ -1,0 +1,29 @@
+{
+  "name": "@agent-plugin/memory-recall",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/provider": "4.0.40",
+    "@eltjs/chunking": "0.24.79",
+    "@eltjs/elt": "0.24.79",
+    "@eltjs/elt-sqlite": "0.24.79",
+    "@eltjs/vectorizer": "0.24.79",
+    "@huggingface/transformers": "4.3.2",
+    "@zukhruf/async": "^0.8.792",
+    "@zukhruf/retrieval": "^0.8.792",
+    "@zukhruf/single-flight": "^0.8.792",
+    "@zukhruf/sql": "^0.8.792",
+    "@zukhruf/sqlite-open": "^0.8.792",
+    "ai": "7.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@zukhruf/fs": "^0.8.792",
+    "@zukhruf/parameterized-test": "^0.8.792"
+  }
+}

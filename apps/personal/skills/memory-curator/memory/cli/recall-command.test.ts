@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import z from 'zod';
 
-import { MODEL_CACHE_DIR } from '../model-cache.ts';
+import { linkSharedModels } from '../testing/link-shared-models.ts';
 import { sealedEnv } from '../testing/sealed-env.ts';
 
 const cli = join(import.meta.dirname, '..', 'cli.ts');
@@ -30,9 +30,7 @@ const recall = async (env: NodeJS.ProcessEnv, args: string[]) => {
 // The environment of a recall under a temporary HOME: its cache, and so its index, is the
 // HOME's own, and its model folder links to the shared models, so none is downloaded again.
 async function recallEnvironment(home: string): Promise<NodeJS.ProcessEnv> {
-  const cache = join(home, '.cache', 'memory-curator');
-  await mkdir(cache, { recursive: true });
-  await symlink(MODEL_CACHE_DIR, join(cache, 'transformers'), 'dir');
+  await linkSharedModels(home);
   const environment = sealedEnv(home);
   delete environment.XDG_CACHE_HOME;
   return environment;

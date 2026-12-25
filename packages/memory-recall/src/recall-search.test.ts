@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { ClaudeCodeStore } from '@deepagents/trajectory';
 import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
 import {
   SQLiteDestination,
@@ -16,31 +15,35 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 import { MockEmbeddingModelV4 } from 'ai/test';
 
-import { MODEL_CACHE_DIR } from '../model-cache.ts';
-import { loadProjects } from '../projects.ts';
 import { BGE_SMALL_EN_V15 } from './embedder.ts';
 import { MemoryIndex } from './memory-index.ts';
 import { RecallSearch } from './recall-search.ts';
+import type { SearchableMemory } from './searchable-memory.ts';
 import { type Chunking, type DenseSettings, MINILM_L6 } from './settings.ts';
+import { MODEL_CACHE_DIR } from './testing/model-cache.ts';
 
-// Memories as Claude Code writes them, read back through the store that recall reads.
-async function memoriesIn(
-  root: string,
-  memories: { name: string; description: string; body: string }[],
-) {
-  const folder = join(root, '.claude', 'projects', '-work-app', 'memory');
-  await mkdir(folder, { recursive: true });
-  for (const { name, description, body } of memories)
-    await writeFile(
-      join(folder, `${name}.md`),
-      `---\nname: ${name}\ndescription: ${description}\ntype: reference\n---\n${body}\n`,
-    );
-  const projects = await loadProjects(
-    new ClaudeCodeStore({ root: join(root, '.claude') }),
-    undefined,
+type Fields = {
+  readonly project: string;
+  readonly type: string;
+  readonly name: string;
+  readonly description: string;
+  readonly body: string;
+};
+
+// A memory whose text is what the memory-curator skill indexes: type, name, description and body.
+const memory = ({ body, ...fields }: Fields): SearchableMemory => ({
+  ...fields,
+  path: `/projects/${fields.project}/memory/${fields.name}.md`,
+  text: () =>
+    [`[${fields.type}]`, fields.name, fields.description, body].join('\n'),
+});
+
+const references = (
+  memories: readonly Omit<Fields, 'project' | 'type'>[],
+): SearchableMemory[] =>
+  memories.map((fields) =>
+    memory({ project: '-work-app', type: 'reference', ...fields }),
   );
-  return projects.flatMap((project) => project.memories);
-}
 
 const bge = (chunking: Chunking): DenseSettings => ({
   embedder: BGE_SMALL_EN_V15,
@@ -52,7 +55,7 @@ const names = (ranked: readonly { item: { name: string } }[]) =>
 
 test('a BM25-only search loads no model and ranks first the memory that holds the query words', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'soup',
       description: 'a recipe',
@@ -87,7 +90,7 @@ test('a BM25-only search loads no model and ranks first the memory that holds th
 
 test('a dense-only search embeds the corpus and finds a memory that shares no word with the query', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'soup',
       description: 'a recipe',
@@ -130,7 +133,7 @@ test('a dense-only search embeds the corpus and finds a memory that shares no wo
 
 test('a refresh throws the count and the error of a memory that the model cannot embed', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'long',
       description: 'a long note',
@@ -223,7 +226,7 @@ test('a dataset with failed rows that the index no longer declares does not stop
   }).run();
   const index = await MemoryIndex.create({
     path,
-    memories: await memoriesIn(root.path, [
+    memories: references([
       { name: 'git', description: 'a note', body: 'Never stash.' },
     ]),
     text: 'full',
@@ -245,7 +248,7 @@ test('a dataset with failed rows that the index no longer declares does not stop
 
 test('a hybrid search gives a memory that both lists hold once, with the reciprocal ranks of both', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'soup',
       description: 'a recipe',
@@ -288,8 +291,7 @@ test('a hybrid search gives a memory that both lists hold once, with the recipro
 });
 
 test('with description text, words found only in a body do not count', async () => {
-  await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'in-body',
       description: 'a database note',
@@ -323,8 +325,7 @@ test('with description text, words found only in a body do not count', async () 
 });
 
 test('the reranker reads only the depth candidates, so the result holds at most depth memories', async () => {
-  await using root = await new TemporaryFiles().directory('memory-search-');
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     { name: 'a', description: 'triage a bug', body: 'Reproduce first.' },
     {
       name: 'b',
@@ -356,7 +357,7 @@ test('with chunking on, a memory whose match lies past the model input cap score
     'The quarterly logistics report lists warehouse shelving inventory counts. '.repeat(
       80,
     );
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     {
       name: 'long',
       description: 'a long note',
@@ -398,9 +399,8 @@ test('with chunking on, a memory whose match lies past the model input cap score
 });
 
 test('BM25 applies its k1 and b: b weighs document length, k1 how much a repeated word counts', async () => {
-  await using root = await new TemporaryFiles().directory('memory-search-');
   const padding = 'unrelated words about other topics entirely '.repeat(10);
-  const memories = await memoriesIn(root.path, [
+  const memories = references([
     { name: 'short', description: 'note', body: 'pumpkin' },
     { name: 'long', description: 'note', body: `pumpkin ${padding}` },
     { name: 'repeated', description: 'note', body: 'pumpkin pumpkin pumpkin' },
@@ -433,23 +433,19 @@ test('BM25 applies its k1 and b: b weighs document length, k1 how much a repeate
 
 test('a filter narrows both sides of a hybrid search to the memories it reads', async () => {
   await using root = await new TemporaryFiles().directory('memory-search-');
-  const folder = join(root.path, '.claude', 'projects');
-  const write = async (project: string, name: string, type: string) => {
-    await mkdir(join(folder, project, 'memory'), { recursive: true });
-    await writeFile(
-      join(folder, project, 'memory', `${name}.md`),
-      `---\nname: ${name}\ndescription: sqlite busy_timeout note\ntype: ${type}\n---\nSet busy_timeout before WAL.\n`,
-    );
-  };
-  await write('-work-app', 'app-feedback', 'feedback');
-  await write('-work-app', 'app-reference', 'reference');
-  await write('-work-other', 'other-feedback', 'feedback');
-  const memories = (
-    await loadProjects(
-      new ClaudeCodeStore({ root: join(root.path, '.claude') }),
-      undefined,
-    )
-  ).flatMap((project) => project.memories);
+  const note = (project: string, name: string, type: string) =>
+    memory({
+      project,
+      type,
+      name,
+      description: 'sqlite busy_timeout note',
+      body: 'Set busy_timeout before WAL.',
+    });
+  const memories = [
+    note('-work-app', 'app-feedback', 'feedback'),
+    note('-work-app', 'app-reference', 'reference'),
+    note('-work-other', 'other-feedback', 'feedback'),
+  ];
   const dense = bge({ kind: 'off' });
   const index = await MemoryIndex.create({
     path: join(root.path, 'index', 'recall.sqlite'),

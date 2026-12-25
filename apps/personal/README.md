@@ -108,6 +108,8 @@ Each says in its frontmatter when it applies:
 [`session-review`](./skills/session-review/SKILL.md) and
 [`skill-forensics`](./skills/skill-forensics/SKILL.md). `housekeeping` and `memory-curator` keep
 their packages in their own folders: `npm ci --prefix apps/personal/skills/<name>` from the repo root.
+`memory-curator` run from its source also needs the root `npm ci`, for
+[`packages/memory-recall`](../../packages/memory-recall/README.md); its `dist/cli.mjs` does not.
 
 ## Install
 

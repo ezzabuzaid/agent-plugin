@@ -25,15 +25,16 @@ import {
 } from '@zukhruf/search-space';
 import { Linear } from '@zukhruf/statistics';
 
+import {
+  type DenseSettings,
+  type IndexedText,
+  MemoryIndex,
+  RecallSearch,
+  type RecallSettings,
+} from '@agent-plugin/memory-recall';
+
 import type { Memory } from '../memory/domain.ts';
 import { MODEL_CACHE_DIR } from '../memory/model-cache.ts';
-import { MemoryIndex } from '../memory/retrieval/memory-index.ts';
-import { RecallSearch } from '../memory/retrieval/recall-search.ts';
-import type {
-  DenseSettings,
-  IndexedText,
-  RecallSettings,
-} from '../memory/retrieval/settings.ts';
 import { corpusId, frozenMemories, paths, readQueries } from './data.ts';
 import { type RecallValues, recallSettings, recallSpace } from './space.ts';
 
@@ -114,7 +115,7 @@ async function recallSearch(
   settings: RecallSettings,
   memories: readonly Memory[],
   smoke: boolean,
-): Promise<{ search: RecallSearch; embedded: number }> {
+): Promise<{ search: RecallSearch<Memory>; embedded: number }> {
   const { search } = settings;
   if (search.kind === 'bm25')
     return {

@@ -10,6 +10,9 @@
   "exclude": ["**/*.test.ts"],
   "references": [
     {
+      "path": "../../../../packages/memory-recall/tsconfig.app.json"
+    },
+    {
       "path": "../../../../packages/umbrela/tsconfig.app.json"
     },
     {

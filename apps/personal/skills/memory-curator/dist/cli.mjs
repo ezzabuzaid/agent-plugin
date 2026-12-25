@@ -1,7 +1,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   external_exports
-} from "./chunks/chunk-UZK2D3FD.mjs";
+} from "./chunks/chunk-TJTFVDP6.mjs";
 import "./chunks/chunk-JVZTSKKL.mjs";
 
 // memory/launch.ts
@@ -42,7 +42,7 @@ if (data !== void 0 && data !== "") {
   });
 }
 try {
-  await import("./chunks/cli-GQXUQYQS.mjs");
+  await import("./chunks/cli-5QPGYJLR.mjs");
 } catch (error) {
   if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;

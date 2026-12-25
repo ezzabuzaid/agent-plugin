@@ -2,14 +2,14 @@ import { createRequire as __createRequire } from 'node:module'; const require = 
 import {
   require_token_error,
   require_token_util
-} from "./chunk-7OJYTJUN.mjs";
+} from "./chunk-53LW7PZA.mjs";
 import {
   __commonJS
 } from "./chunk-JVZTSKKL.mjs";
 
-// node_modules/@vercel/oidc/dist/token.js
+// ../../../../node_modules/@vercel/oidc/dist/token.js
 var require_token = __commonJS({
-  "node_modules/@vercel/oidc/dist/token.js"(exports, module) {
+  "../../../../node_modules/@vercel/oidc/dist/token.js"(exports, module) {
     var __defProp = Object.defineProperty;
     var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
     var __getOwnPropNames = Object.getOwnPropertyNames;

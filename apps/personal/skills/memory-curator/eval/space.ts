@@ -8,15 +8,15 @@
  */
 import { SearchSpace, type Values } from '@zukhruf/search-space';
 
-import type { EmbeddingModelSpec } from '../memory/retrieval/embedder.ts';
 import type {
   Bm25Settings,
   Chunking,
   CrossEncoderSpec,
   DenseSettings,
+  EmbeddingModelSpec,
   RecallSettings,
   RerankerSettings,
-} from '../memory/retrieval/settings.ts';
+} from '@agent-plugin/memory-recall';
 
 // The embedding models, each with the input format of its card.
 const embedders = {

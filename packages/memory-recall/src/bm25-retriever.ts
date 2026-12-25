@@ -16,9 +16,9 @@ import type {
   StoredPassage,
 } from '@zukhruf/retrieval';
 
-import type { Memory } from '../domain.ts';
 import { Bm25Index } from './lexical-index.ts';
 import type { MemoryMetadata } from './memory-index.ts';
+import type { SearchableMemory } from './searchable-memory.ts';
 import {
   type Bm25Settings,
   type IndexedText,
@@ -32,7 +32,7 @@ export type MemoryHead = ItemOf<MemoryPassage, FieldCollapse<'source'>>;
 
 export interface Bm25RetrieverOptions {
   /** The memories it searches; its IDF counts only these. */
-  readonly memories: readonly Memory[];
+  readonly memories: readonly SearchableMemory[];
   readonly text: IndexedText;
   readonly bm25: Bm25Settings;
 }

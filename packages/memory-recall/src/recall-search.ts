@@ -27,7 +27,6 @@ import {
 } from '@zukhruf/retrieval/sqlite';
 import z from 'zod';
 
-import type { MemType, Memory } from '../domain.ts';
 import {
   Bm25Retriever,
   type MemoryHead,
@@ -35,6 +34,7 @@ import {
 } from './bm25-retriever.ts';
 import { CrossEncoderRerankingModel } from './cross-encoder-reranking-model.ts';
 import type { MemoryIndex } from './memory-index.ts';
+import type { SearchableMemory } from './searchable-memory.ts';
 import type {
   Bm25Settings,
   IndexedText,
@@ -45,38 +45,50 @@ import { queryEmbeddingModel } from './transformers-embedding-model.ts';
 
 /** Which memories a search reads; an absent field reads every value. */
 export type RecallFilter = {
-  readonly type?: MemType;
+  readonly type?: string;
   /** The ids of the projects whose memories it reads. */
   readonly projects?: readonly string[];
 };
 
-export type Scored = { readonly item: Memory; readonly score: number };
+/** `item` is the memory object the search was given. */
+export type Scored<M extends SearchableMemory> = {
+  readonly item: M;
+  readonly score: number;
+};
 
-export type Recall = { readonly ranked: readonly Scored[] };
+export type Recall<M extends SearchableMemory> = {
+  readonly ranked: readonly Scored<M>[];
+};
 
 /** Whether the filter reads the memory. */
-export function matches(memory: Memory, filter: RecallFilter): boolean {
+export function matches(
+  memory: SearchableMemory,
+  filter: RecallFilter,
+): boolean {
   return (
     (filter.type === undefined || memory.type === filter.type) &&
     (filter.projects === undefined || filter.projects.includes(memory.project))
   );
 }
 
-type Options<S extends SearchSettings> = {
+type Options<S extends SearchSettings, M extends SearchableMemory> = {
   readonly settings: {
     readonly text: IndexedText;
     readonly search: S;
     readonly reranker: RerankerSettings;
   };
   /** Every memory of the index. */
-  readonly memories: readonly Memory[];
+  readonly memories: readonly M[];
   readonly filter?: RecallFilter;
   /** The folder of the transformers.js models. */
   readonly models: string;
 };
 
 /** A search with a dense side reads its index; a BM25-only search has none. */
-export type RecallSearchOptions<S extends SearchSettings> = Options<S> &
+export type RecallSearchOptions<
+  S extends SearchSettings,
+  M extends SearchableMemory,
+> = Options<S, M> &
   ([S] extends [{ readonly kind: 'bm25' }]
     ? { readonly index?: never }
     : { readonly index: MemoryIndex });
@@ -108,20 +120,20 @@ type Reranking =
       readonly model: CrossEncoderRerankingModel;
     };
 
-export class RecallSearch {
+export class RecallSearch<M extends SearchableMemory> {
   readonly #plan: Plan;
   readonly #reranking: Reranking;
-  readonly #byPath: ReadonlyMap<string, Memory>;
+  readonly #byPath: ReadonlyMap<string, M>;
   readonly #filter: Filter<MemoryPassage> | undefined;
 
-  static over<S extends SearchSettings>(
-    options: RecallSearchOptions<S>,
-  ): RecallSearch {
+  static over<S extends SearchSettings, M extends SearchableMemory>(
+    options: RecallSearchOptions<S, M>,
+  ): RecallSearch<M> {
     return new RecallSearch(options);
   }
 
   private constructor(
-    options: Options<SearchSettings> & { readonly index?: MemoryIndex },
+    options: Options<SearchSettings, M> & { readonly index?: MemoryIndex },
   ) {
     const { settings, filter = {}, models } = options;
     const memories = options.memories.filter((memory) =>
@@ -170,7 +182,7 @@ export class RecallSearch {
   }
 
   /** The best `k` memories for the query, with their scores, best first. */
-  async search(query: string, k: number): Promise<Recall> {
+  async search(query: string, k: number): Promise<Recall<M>> {
     const plan = this.#plan;
     if (plan.kind === 'bm25') return this.#ranked(plan.bm25, query, k);
     using database = plan.index.open();
@@ -225,7 +237,7 @@ export class RecallSearch {
     first: ScoredRetriever,
     query: string,
     k: number,
-  ): Promise<Recall> {
+  ): Promise<Recall<M>> {
     const reranking = this.#reranking;
     const { passages } =
       reranking.kind === 'on'
