@@ -43,10 +43,19 @@ const lockfile = z.object({
 const readLockfile = async (url: URL) =>
   lockfile.parse(JSON.parse(await readFile(url, 'utf8')));
 
+/** Each name with the distinct versions of all its entries, the nested ones included. */
 const versionsIn = (
   { packages }: z.infer<typeof lockfile>,
   names: readonly string[],
-) => names.map((name) => [name, packages[`node_modules/${name}`]?.version]);
+) =>
+  names.map((name) => [
+    name,
+    ...new Set(
+      Object.entries(packages)
+        .filter(([path]) => `/${path}`.endsWith(`/node_modules/${name}`))
+        .map(([, { version }]) => version),
+    ),
+  ]);
 
 // The forms in which esbuild prints a load: a static import or re-export on its own line, an
 // import() call, and a call of a require function under any name (__require, requireFromHere).

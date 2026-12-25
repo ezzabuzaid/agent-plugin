@@ -42,10 +42,19 @@ const lockfile = z.object({
 const readLockfile = async (url: URL) =>
   lockfile.parse(JSON.parse(await readFile(url, 'utf8')));
 
+/** Each name with the distinct versions of all its entries, the nested ones included. */
 const versionsIn = (
   { packages }: z.infer<typeof lockfile>,
   names: readonly string[],
-) => names.map((name) => [name, packages[`node_modules/${name}`]?.version]);
+) =>
+  names.map((name) => [
+    name,
+    ...new Set(
+      Object.entries(packages)
+        .filter(([path]) => `/${path}`.endsWith(`/node_modules/${name}`))
+        .map(([, { version }]) => version),
+    ),
+  ]);
 
 const dist = new URL('../dist/', import.meta.url);
 
