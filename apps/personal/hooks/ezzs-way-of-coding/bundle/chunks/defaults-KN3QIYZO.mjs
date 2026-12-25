@@ -1,18 +1,18 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   typedByUser
-} from "./chunk-B4JHFZFL.mjs";
+} from "./chunk-5QAOXHLR.mjs";
 import {
   sessionEvents
-} from "./chunk-4XOMYMQU.mjs";
+} from "./chunk-XDVN5BCV.mjs";
 import {
   always
-} from "./chunk-GSNJ3EFZ.mjs";
-import "./chunk-NTSQBUNR.mjs";
-import "./chunk-66BOEFZ3.mjs";
+} from "./chunk-VJJMXKR2.mjs";
+import "./chunk-DZJQHPRY.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/defaults.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/defaults.ts
 var HARVEST_SCAN = "SESSION HARVEST: Scan recent messages for unsaved user preferences, corrections, or clarifications.";
 var HARVEST_ROUTE = "Before saving a correction, ask whether a machine could check it (a type, lint rule, git hook, CI step, agent hook or permission rule). If yes, follow the guardrail skill; if its check is not built in this session, save the memory and name the follow-up that will build it.";
 var HARVEST_SCOPE = `Save only a rule meant to hold in later sessions. A correction about the current task or turn, or an instruction meant for this session ("just for now", "don't store this"), is not a memory: apply it in the work. When unsure, do not save.`;

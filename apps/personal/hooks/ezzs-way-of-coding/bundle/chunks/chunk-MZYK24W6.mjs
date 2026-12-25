@@ -1,7 +1,7 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 
-// rules/shell.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/shell.ts
 var HEREDOC_BODY = /<<-?[ \t]*(['"]?)([\w.-]+)(?![\w.-])\1([^\n]*)\n(?:(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)|[\s\S]*$)/g;
 var QUOTED = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g;
 var QUOTE_SLOT = /\0(\d+)\0/g;

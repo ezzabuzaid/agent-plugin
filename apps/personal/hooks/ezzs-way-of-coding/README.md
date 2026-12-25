@@ -5,7 +5,9 @@ This is Ezz's global Claude Code application of
 committed `bundle/hook.mjs` with Node — wired by the `personal` plugin's
 `../hooks.json` (see Install) — which holds the package version pinned in
 `package.json`, so the hook reads no `node_modules` and a root `npm install`
-cannot break it (#7099). Edit `hook.ts` and `rules/`, then
+cannot break it (#7099). The rules and their tests are the package
+[`packages/ezzs-way-rules`](../../../../packages/ezzs-way-rules/README.md).
+Edit `hook.ts` or the rules in the package's `src/rules/`, then
 `npx nx run ezzs-way-of-coding:build`, and commit `bundle/` with the source;
 `npx nx run ezzs-way-of-coding:bundle:check` fails while the bundle is stale, and
 the pre-push hook runs it. Each rule module stays its own chunk
@@ -38,7 +40,7 @@ reset. Continue the task you were working on…". The prompt rules and the
 session harvest read only a prompt that the user typed. The UI and dependency reminders fire on a
 phrase, such as "build a dashboard page" or "update the packages", not on two
 words anywhere in a long prompt. `answer-first` fires when the typed prompt
-asks a question (`asksAQuestion` in `rules/intent.ts`, the same test the Stop
+asks a question (`asksAQuestion` in the package's `rules/intent.ts`, the same test the Stop
 rules use for a question-only turn) and tells the agent to answer it in the
 chat before other work: in four weeks, "answer my question first" rose from 2
 to 13 sessions a week (#6069). It adds that a question he types as the answer
@@ -58,6 +60,9 @@ after a push (2026-11-30).
 printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"Build a custom executor."}' \
   | node bundle/hook.mjs
 
+npx nx run ezzs-way-rules:test
+npx nx run ezzs-way-rules:typecheck
+
 npx nx run ezzs-way-of-coding:build
 npx nx run ezzs-way-of-coding:bundle:check
 
@@ -66,7 +71,7 @@ npx nx run ezzs-way-of-coding:typecheck
 ```
 
 Every session on the machine runs the hook, so one broken rule file must not
-turn off the others. `rules/index.ts` loads each rule module with its own
+turn off the others. The package's `rules/index.ts` loads each rule module with its own
 `import()`. When a module throws while it loads, stderr gets one line that
 names the module and the error, that module gives no rules, and the rules of
 the other modules stay on. When `rules/index.ts` itself cannot load, `hook.ts`
@@ -75,7 +80,7 @@ module imports (for example `verification.ts`, which `stop.ts` imports) also
 turns off the modules that import it. Keep the order of the guards in
 `rules/index.ts`: the first guard that refuses a call gives the reason.
 
-Node strips the types when it runs the tests, and esbuild strips them when it builds the bundle; neither checks them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change.
+Node strips the types when it runs the tests, and esbuild strips them when it builds the bundle; neither checks them. The `typecheck` target is the only type check (it runs lint and the format check first): run it with `test` after each change, in the package for a rule and here for `hook.ts`. The tests of the rules are in the package (`src/rules.test.ts`); `hook.test.ts` here runs the committed bundle.
 
 Claude Code names how it started (`CLAUDE_CODE_ENTRYPOINT`: `cli` in a terminal, `sdk-cli` under `claude -p`) only in the environment of the hooks it runs. `../hooks.json` passes it to the hook as the first argument (`node …/bundle/hook.mjs "$CLAUDE_CODE_ENTRYPOINT"`), so the hook reads no environment and loads no schema; the rules read the value from the input, so a test can state it.
 
@@ -95,7 +100,7 @@ each entry, under each of those events, whose command runs
 The AGENTS.md/CLAUDE.md explorer CLI lives at `../../cli/explore-agents-md/`
 (bin: `explore-agents-md`); the `reminders-curator` skill
 (../../skills/reminders-curator) runs it to mine repeated guidance out of
-those files and encode it here as rules.
+those files and encode it in `packages/ezzs-way-rules` as rules.
 
 Out-of-scope follow-up capture works in every repository with no configuration:
 the global `agent-backlog` command stores all repositories' items in one

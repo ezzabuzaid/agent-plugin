@@ -1,7 +1,7 @@
 // Claude Code runs this hook on every tool call of every session, so it runs
 // from bundle/, committed, and reads no node_modules: a root npm install that
-// changes @deepagents cannot break it (#7099). rules/index.ts loads each rule
-// module with its own import() (#5777); splitting keeps each one its own chunk.
+// changes @deepagents cannot break it (#7099). @agent-plugin/ezzs-way-rules loads
+// each rule module with its own import() (#5777); splitting keeps each one its own chunk.
 import {
   REQUIRE_SHIM,
   bundleCommand,
@@ -16,7 +16,7 @@ export const options = bundleOptions(
     outdir: new URL('./bundle', import.meta.url).pathname,
   },
   [
-    '// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.',
+    '// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.',
     REQUIRE_SHIM,
   ],
 );

@@ -1,8 +1,8 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
-import "./chunk-66BOEFZ3.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/dialog.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/dialog.ts
 var QUESTION_LIMIT = 150;
 var DESCRIPTION_LIMIT = 100;
 function longerThan(value, limit) {

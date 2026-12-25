@@ -13,11 +13,12 @@ more places.
 
 ## Locations
 
-- Hook + rules: `~/Desktop/January/agent-plugin/apps/personal/hooks/ezzs-way-of-coding/`
+- Rules: `~/Desktop/January/agent-plugin/packages/ezzs-way-rules/src/`
   (rules live in `rules/<theme>.ts` files — evidence, change-safety, testing,
   collaboration, frontend, infra, failures, defaults — assembled by
-  `rules/index.ts`; `rules.test.ts` is the black-box suite; Claude Code
-  executes the committed `bundle/hook.mjs` of the personal plugin on its hook
+  `rules/index.ts`; `rules.test.ts` is the black-box suite)
+- Hook: `~/Desktop/January/agent-plugin/apps/personal/hooks/ezzs-way-of-coding/`
+  (Claude Code executes the committed `bundle/hook.mjs` of the personal plugin on its hook
   events, so a rule edit reaches sessions after `npx nx run
   ezzs-way-of-coding:build` and a push of the commit that holds `bundle/`,
   once each machine updates the plugin to that commit)
@@ -93,15 +94,16 @@ into `reminderRules` or `guardRules`):
 
 ### 5. Test
 
-Every new rule gets black-box tests in `rules.test.ts` through
+Every new rule gets black-box tests in the package's `rules.test.ts` through
 `evaluateReminderHook` (no lifecycle hooks; self-contained AAA): one prompt
 that must fire it, and one near-miss that must not — the near-miss is what
-keeps patterns honest. Then run the tests, and `bundle:check`, because the
-tests do not notice a rule edit that was not built into `bundle/`:
+keeps patterns honest. Then run the package's tests, build the hook, and run
+the hook's tests, which run the built `bundle/`:
 
 ```sh
-cd ~/Desktop/January/agent-plugin && npx nx run ezzs-way-of-coding:test
-npx nx run ezzs-way-of-coding:bundle:check
+cd ~/Desktop/January/agent-plugin && npx nx run ezzs-way-rules:test
+npx nx run ezzs-way-of-coding:build
+npx nx run ezzs-way-of-coding:test
 ```
 
 ### 6. Trim the sources

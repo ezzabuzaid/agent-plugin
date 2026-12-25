@@ -1,11 +1,11 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   shellSegments
-} from "./chunk-FP5LNHEY.mjs";
-import "./chunk-66BOEFZ3.mjs";
+} from "./chunk-MZYK24W6.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/memory.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/memory.ts
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";

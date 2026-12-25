@@ -1,11 +1,11 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   contentPattern,
   not
-} from "./chunk-GSNJ3EFZ.mjs";
+} from "./chunk-VJJMXKR2.mjs";
 
-// rules/intent.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/intent.ts
 var RELAYED_PROMPT = /^(?:Another Claude session sent a message:\n)?<(?:agent-message|cross-session-message) |^<task-notification>\n|^(?:Your claude\.ai usage limit has reset|Your claude\.ai usage is available again before the usage-limit reset|You can continue now)\. Continue the task you were working on when the (?:usage )?limit was reached;/;
 var typedByUser = not(contentPattern(RELAYED_PROMPT));
 function asksAQuestion(text) {

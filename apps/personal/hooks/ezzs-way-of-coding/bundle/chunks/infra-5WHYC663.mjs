@@ -1,19 +1,19 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   typedByUser
-} from "./chunk-B4JHFZFL.mjs";
+} from "./chunk-5QAOXHLR.mjs";
 import {
   promptEvents
-} from "./chunk-4XOMYMQU.mjs";
+} from "./chunk-XDVN5BCV.mjs";
 import {
   and,
   contentPattern
-} from "./chunk-GSNJ3EFZ.mjs";
-import "./chunk-NTSQBUNR.mjs";
-import "./chunk-66BOEFZ3.mjs";
+} from "./chunk-VJJMXKR2.mjs";
+import "./chunk-DZJQHPRY.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/infra.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/infra.ts
 var infraRules = [
   // Mined from virtual-care/infra + global CLAUDE.md (reminders-curator, 2026-07-10).
   {

@@ -56,7 +56,7 @@ const [
   load('verification.ts', () => import('./verification.ts')),
 ]);
 
-export const reminderRules: ReminderRule[] = [
+const reminderRules: ReminderRule[] = [
   ...(defaults?.defaultsRules ?? []),
   ...(evidence?.evidenceRules ?? []),
   ...(changeSafety?.changeSafetyRules ?? []),
@@ -72,7 +72,7 @@ export const reminderRules: ReminderRule[] = [
 
 // A refusal that ends the call's purpose comes before one that only fixes how
 // it is made: a compaction brief is refused before its missing effort.
-export const guardRules: GuardRule[] = [
+const guardRules: GuardRule[] = [
   ...(verification?.verificationGuards ?? []),
   ...(memory?.memoryGuards ?? []),
   ...(subagents?.subagentGuards ?? []),

@@ -6,7 +6,7 @@ import baseConfig, {
 
 export default defineConfig(
   ...baseConfig,
-  // The committed bundle that `npm run build` makes of hook.ts and rules/.
+  // The committed bundle that `npm run build` makes of hook.ts and @agent-plugin/ezzs-way-rules.
   { ignores: ['bundle/**'] },
   {
     files: ['**/*.ts'],

@@ -1,8 +1,8 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
-import "./chunk-66BOEFZ3.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/index.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/index.ts
 async function load(file, importModule) {
   try {
     return await importModule();
@@ -31,21 +31,21 @@ var [
   testing,
   verification
 ] = await Promise.all([
-  load("change-safety.ts", () => import("./change-safety-64FBGPTX.mjs")),
-  load("collaboration.ts", () => import("./collaboration-XNRDP62S.mjs")),
-  load("defaults.ts", () => import("./defaults-77ETHUMR.mjs")),
-  load("dialog.ts", () => import("./dialog-G2A4H24E.mjs")),
-  load("evidence.ts", () => import("./evidence-7CP3LEEG.mjs")),
-  load("failures.ts", () => import("./failures-OO7CAWFQ.mjs")),
-  load("frontend.ts", () => import("./frontend-EQHH4M44.mjs")),
-  load("infra.ts", () => import("./infra-FHGF6SFL.mjs")),
-  load("memory.ts", () => import("./memory-TNPEW53A.mjs")),
-  load("records.ts", () => import("./records-ZDI3TDUN.mjs")),
-  load("scope.ts", () => import("./scope-TMFOODIH.mjs")),
-  load("stop.ts", () => import("./stop-NDCMVLCU.mjs")),
-  load("subagents.ts", () => import("./subagents-MROOI533.mjs")),
-  load("testing.ts", () => import("./testing-SK525RR3.mjs")),
-  load("verification.ts", () => import("./verification-QKBKN6QB.mjs"))
+  load("change-safety.ts", () => import("./change-safety-MLTXONBK.mjs")),
+  load("collaboration.ts", () => import("./collaboration-KX3YSTT2.mjs")),
+  load("defaults.ts", () => import("./defaults-KN3QIYZO.mjs")),
+  load("dialog.ts", () => import("./dialog-J6GY2B5H.mjs")),
+  load("evidence.ts", () => import("./evidence-H7XJ4EOH.mjs")),
+  load("failures.ts", () => import("./failures-R4U2S7A7.mjs")),
+  load("frontend.ts", () => import("./frontend-SJZJP2AY.mjs")),
+  load("infra.ts", () => import("./infra-5WHYC663.mjs")),
+  load("memory.ts", () => import("./memory-3U42D3LT.mjs")),
+  load("records.ts", () => import("./records-2EVLYMRT.mjs")),
+  load("scope.ts", () => import("./scope-DWOB5GLY.mjs")),
+  load("stop.ts", () => import("./stop-VCFCCGWR.mjs")),
+  load("subagents.ts", () => import("./subagents-EMPK7KQN.mjs")),
+  load("testing.ts", () => import("./testing-JNBWWSBM.mjs")),
+  load("verification.ts", () => import("./verification-AF37Z6UA.mjs"))
 ]);
 var reminderRules = [
   ...defaults?.defaultsRules ?? [],
@@ -72,7 +72,5 @@ var ezzsWayOfCodingConfig = {
   guards: guardRules
 };
 export {
-  ezzsWayOfCodingConfig,
-  guardRules,
-  reminderRules
+  ezzsWayOfCodingConfig
 };

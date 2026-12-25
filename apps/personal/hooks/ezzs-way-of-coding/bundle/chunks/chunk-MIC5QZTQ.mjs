@@ -1,31 +1,31 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   GIT_PUSH,
   shellSegments
-} from "./chunk-FP5LNHEY.mjs";
+} from "./chunk-MZYK24W6.mjs";
 import {
   stopEvents
-} from "./chunk-4XOMYMQU.mjs";
+} from "./chunk-XDVN5BCV.mjs";
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSession,
   ClaudeCodeSubagent,
   SessionReadError,
   require_dist
-} from "./chunk-NTSQBUNR.mjs";
+} from "./chunk-DZJQHPRY.mjs";
 import {
   __toESM
-} from "./chunk-66BOEFZ3.mjs";
+} from "./chunk-2UR44S2X.mjs";
 
-// rules/verification.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/verification.ts
 import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join as join2, resolve } from "node:path";
 var import_yaml = __toESM(require_dist(), 1);
 
-// rules/transcript.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/transcript.ts
 import { join } from "node:path";
 async function transcriptSteps(session) {
   try {
@@ -89,7 +89,7 @@ function claudeCode(extra) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
 }
 
-// rules/verification.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/verification.ts
 var unverifiedClaim = /(?<![-\w])(?<!call(?:ed|ing)? (?:it |them |this |something |anything |behavior )?)unverified(?![-\w])|\b(?:not (?:yet )?(?:been )?(?:verified|confirmed|tested|exercised) live|not (?:yet )?(?:been )?verified|could(?:n't| not) (?:verify|confirm|test)|did(?:n't| not) (?:verify|probe|test)(?: (?:it|this|them))? live|(?:synthetic|mock(?:ed)?) (?:tests?|fixtures?) only|covered (?:only )?by (?:synthetic|mock(?:ed)?) (?:tests?|fixtures?)(?: only)?|untested live|without (?:a )?live (?:check|verification|probe))\b/i;
 function prose(text) {
   return text.replaceAll(

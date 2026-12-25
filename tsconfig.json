@@ -92,6 +92,9 @@
     },
     {
       "path": "./tools/web-crawl"
+    },
+    {
+      "path": "./packages/ezzs-way-rules"
     }
   ]
 }

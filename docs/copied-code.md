@@ -34,7 +34,7 @@ agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cl
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
-Source: `apps/personal/hooks/ezzs-way-of-coding/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `apps/coding/hooks/subagents/src/transcript.ts` (moved there from the researcher's checks.ts on 2026-12-04, so coding:researcher and coding:reviewer import one copy), made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
+Source: `packages/ezzs-way-rules/src/rules/transcript.ts` (`subagentSteps`, `startsAgentTurn`, `handbackIds`, `handedBackThisTurn`, `claudeCode`). Copy: `apps/coding/hooks/subagents/src/transcript.ts` (moved there from the researcher's checks.ts on 2026-12-04, so coding:researcher and coding:reviewer import one copy), made 2026-12-03 for #7100 so the coding plugin's bundle does not reach into Ezz's own hooks.
 
 The same parts: the subagent transcript path (`<session>/subagents/agent-<id>.jsonl` beside the hook input's `transcript_path`), the whole-read through `@deepagents/trajectory` that gives up on an invalid JSON line, where a subagent turn starts, and "handed back earlier this turn" leaving out the call being judged. The different part: the copy takes the steps it already read instead of reading them again, and inlines `handbackIds`. Backlog #7110 holds the trigger, a third hook or script that reads a subagent's transcript.
 
@@ -119,7 +119,7 @@ The same part: a child run gets `process.env` without `CLAUDE_CONFIG_DIR`, so a 
 
 ## C22: the directory a shell segment runs in
 
-Source: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`directoryOf`, `isCd` and the `cd` walk in `pushDirectories`; last changed in 75459f2). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/memory.ts` (`directoryOf`, `isCd` and the `cd` walk in `overwritesMemoryIndex`), made 2026-12-18 for #9295 so the memory-compaction-is-the-users rule finds a MEMORY.md that a Bash command names after a `cd`.
+Source: `packages/ezzs-way-rules/src/rules/verification.ts` (`directoryOf`, `isCd` and the `cd` walk in `pushDirectories`; last changed in 75459f2). Copy: `packages/ezzs-way-rules/src/rules/memory.ts` (`directoryOf`, `isCd` and the `cd` walk in `overwritesMemoryIndex`), made 2026-12-18 for #9295 so the memory-compaction-is-the-users rule finds a MEMORY.md that a Bash command names after a `cd`.
 
 The same parts: the walk starts at the hook input's `cwd`; each `cd <dir>` segment, except `cd -`, moves it; `directoryOf` reads no word or `~` as the home folder, expands `~/`, keeps an absolute path and resolves a relative one against the current directory (none when there is no current directory). `directoryOf` and `isCd` are byte-identical. The different parts: the source records the directory of each `git push` (a `git -C` wins); the copy tests each segment for a write to the memory index. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third rule needs it (#9306).
 
@@ -143,7 +143,7 @@ Interim rule: mirror every change of the two facts in the three files and name t
 
 ## C24: `git` as a promise of what it writes to stdout
 
-Source: `apps/coding/hooks/subagents/src/git.ts` (`git`, 67701ff). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`git`, 37d9ce7), both made 2026-12-24 (#10007), because the personal plugin's bundle does not reach into the coding plugin's hooks.
+Source: `apps/coding/hooks/subagents/src/git.ts` (`git`, 67701ff). Copy: `packages/ezzs-way-rules/src/rules/verification.ts` (`git`, 37d9ce7), both made 2026-12-24 (#10007), because the personal plugin's bundle does not reach into the coding plugin's hooks.
 
 The same parts: `execFile('git', args)` with no shell, resolved with stdout and rejected with execFile's own error, whose `code` is git's exit code or the errno of a git that did not start. The different parts: the source takes a `cwd`, and the copy's one caller names its folder with `git -C`; the source uses `new Promise`, the copy `Promise.withResolvers`. `apps/coding/skills/update-docs/scripts/src/git.ts` is no copy: its class has its own error type, environment and buffer limit. Interim rule: mirror every fix in both copies and name both files in the commit; both end when `@zukhruf/git` (zukhruf backlog #8574) replaces the private git wrappers.
 

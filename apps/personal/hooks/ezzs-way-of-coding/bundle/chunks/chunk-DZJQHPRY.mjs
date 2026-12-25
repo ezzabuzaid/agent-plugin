@@ -1,10 +1,10 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   __commonJS,
   __require,
   __toESM
-} from "./chunk-66BOEFZ3.mjs";
+} from "./chunk-2UR44S2X.mjs";
 
 // ../../../../node_modules/yaml/dist/nodes/identity.js
 var require_identity = __commonJS({

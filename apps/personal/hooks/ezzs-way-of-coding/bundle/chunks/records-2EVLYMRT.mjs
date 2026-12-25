@@ -1,8 +1,8 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
-import "./chunk-66BOEFZ3.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/records.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/records.ts
 import { basename } from "node:path";
 var SESSION_FOLDER_PATH = /(?:\/private)?\/tmp\/claude-\d+\/[^/\s*?[]+\/[^/\s*?[]+\//;
 var SESSION_FOLDER_PATHS = new RegExp(SESSION_FOLDER_PATH.source, "g");

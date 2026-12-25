@@ -1,0 +1,7 @@
+{
+  "name": "ezzs-way-rules",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/ezzs-way-rules/src",
+  "projectType": "library",
+  "tags": ["scope:tools"]
+}

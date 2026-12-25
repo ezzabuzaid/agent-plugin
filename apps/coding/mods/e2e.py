@@ -17,7 +17,7 @@ import argparse, glob, json, os, pty, select, signal, struct, subprocess, sys, t
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CODING = f'{REPO}/apps/coding'
-BIG_FILES = [f'{REPO}/apps/personal/hooks/ezzs-way-of-coding/rules.test.ts', f'{REPO}/apps/coding/skills/node-native/surface.json']
+BIG_FILES = [f'{REPO}/packages/ezzs-way-rules/src/rules.test.ts', f'{REPO}/apps/coding/skills/node-native/surface.json']
 HOME = os.path.expanduser('~')
 TRAJECTORY = '7.62.0'  # the @deepagents/trajectory release whose bin this reads (its ADR 0010)
 

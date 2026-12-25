@@ -1,26 +1,26 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   claudeCode,
   finalAssistantText,
   transcriptSteps
-} from "./chunk-DFVUAL2R.mjs";
+} from "./chunk-MIC5QZTQ.mjs";
 import {
   GIT_COMMIT_OR_PUSH,
   shellSegments
-} from "./chunk-FP5LNHEY.mjs";
+} from "./chunk-MZYK24W6.mjs";
 import {
   RELAYED_PROMPT,
   asksAQuestion
-} from "./chunk-B4JHFZFL.mjs";
-import "./chunk-4XOMYMQU.mjs";
-import "./chunk-GSNJ3EFZ.mjs";
+} from "./chunk-5QAOXHLR.mjs";
+import "./chunk-XDVN5BCV.mjs";
+import "./chunk-VJJMXKR2.mjs";
 import {
   ClaudeCodeSession
-} from "./chunk-NTSQBUNR.mjs";
-import "./chunk-66BOEFZ3.mjs";
+} from "./chunk-DZJQHPRY.mjs";
+import "./chunk-2UR44S2X.mjs";
 
-// rules/stop.ts
+// ../../../../node_modules/@agent-plugin/ezzs-way-rules/src/rules/stop.ts
 var PRE_QUESTION_VERBS = [
   "proceed",
   "continue",

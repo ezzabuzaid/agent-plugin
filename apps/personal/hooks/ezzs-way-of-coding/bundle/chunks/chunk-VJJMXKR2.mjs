@@ -1,9 +1,9 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   ClaudeCodeAdapter,
   ClaudeCodeSession
-} from "./chunk-NTSQBUNR.mjs";
+} from "./chunk-DZJQHPRY.mjs";
 
 // ../../../../node_modules/@deepagents/experimental/dist/coding-agent-reminders/index.js
 async function evaluateReminderHook(input, config) {

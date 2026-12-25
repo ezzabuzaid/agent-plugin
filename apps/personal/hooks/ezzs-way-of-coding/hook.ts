@@ -7,12 +7,12 @@ import {
   writeOutput,
 } from '@deepagents/experimental/coding-agent-reminders';
 
-// rules/index.ts loads each rule module on its own; this import is dynamic so
+// The package's rules/index.ts loads each rule module on its own; this import is dynamic so
 // that an index.ts that cannot load is named on stderr and the hook still
 // exits 0, instead of crashing for every session on the machine (#5777).
 async function rulesConfig(): Promise<ReminderHookConfig | undefined> {
   try {
-    return (await import('./rules/index.ts')).ezzsWayOfCodingConfig;
+    return (await import('@agent-plugin/ezzs-way-rules')).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}\n`,

@@ -7,6 +7,7 @@
     "build": "node build.ts"
   },
   "dependencies": {
+    "@agent-plugin/ezzs-way-rules": "*",
     "@deepagents/experimental": "7.108.5",
     "@deepagents/trajectory": "7.108.5",
     "yaml": "2.9.1"

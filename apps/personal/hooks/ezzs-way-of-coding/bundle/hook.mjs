@@ -1,18 +1,18 @@
-// Built from hook.ts and rules/ by npm run build (bundle/): edit the source, then rebuild.
+// Built from hook.ts and @agent-plugin/ezzs-way-rules by npm run build (bundle/): edit the source, then rebuild.
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   evaluateReminderHook,
   readStdin,
   writeOutput
-} from "./chunks/chunk-GSNJ3EFZ.mjs";
-import "./chunks/chunk-NTSQBUNR.mjs";
-import "./chunks/chunk-66BOEFZ3.mjs";
+} from "./chunks/chunk-VJJMXKR2.mjs";
+import "./chunks/chunk-DZJQHPRY.mjs";
+import "./chunks/chunk-2UR44S2X.mjs";
 
 // hook.ts
 import { parseArgs } from "node:util";
 async function rulesConfig() {
   try {
-    return (await import("./chunks/rules-ZUODQLBB.mjs")).ezzsWayOfCodingConfig;
+    return (await import("./chunks/rules-45DE2Q43.mjs")).ezzsWayOfCodingConfig;
   } catch (error) {
     process.stderr.write(
       `ezzs-way-of-coding: rules/index.ts failed to load, every rule is off: ${Error.isError(error) ? error.message : String(error)}

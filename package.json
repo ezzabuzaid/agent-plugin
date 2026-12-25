@@ -19,6 +19,7 @@
     "apps/personal/cli/explore-agents-md",
     "apps/personal/cli/google-tasks",
     "apps/personal/cli/models",
+    "packages/*",
     "tools/claude-pool",
     "tools/coding-bundle",
     "tools/nx-plugin",
