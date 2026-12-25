@@ -112,15 +112,18 @@ try {
   const {
     positionals: [event, session, claudeConfig],
   } = parseArgs({ allowPositionals: true });
-  const lines = session ? facts(session, event) : [];
-  if (lines.length > 0) {
-    if (!claudeConfig) throw new Error('no Claude config folder argument');
-    const dir = join(claudeConfig, 'ledger');
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(
-      join(dir, `${session}.jsonl`),
-      lines.map((fact) => JSON.stringify(fact) + '\n').join(''),
-    );
+  if (session !== undefined && session !== '') {
+    const lines = facts(session, event);
+    if (lines.length > 0) {
+      if (claudeConfig === undefined || claudeConfig === '')
+        throw new Error('no Claude config folder argument');
+      const dir = join(claudeConfig, 'ledger');
+      mkdirSync(dir, { recursive: true });
+      appendFileSync(
+        join(dir, `${session}.jsonl`),
+        lines.map((fact) => JSON.stringify(fact) + '\n').join(''),
+      );
+    }
   }
 } catch (error) {
   process.stderr.write(

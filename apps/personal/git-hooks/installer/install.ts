@@ -70,7 +70,13 @@ const COPY_NAME = new RegExp(`^[0-9a-f]{${HASH_LENGTH}}$`);
 
 const { positionals } = parseArgs({ allowPositionals: true, strict: true });
 const [data, claudeConfig] = positionals;
-if (!data || !claudeConfig || positionals.length !== 2) {
+if (
+  data === undefined ||
+  data === '' ||
+  claudeConfig === undefined ||
+  claudeConfig === '' ||
+  positionals.length !== 2
+) {
   process.stderr.write(
     'usage: node install.ts <data dir> <claude config dir>\n',
   );

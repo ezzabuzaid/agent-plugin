@@ -45,6 +45,8 @@ function machine(
     `#!/bin/sh\nprintf '%s\\n' "$*" >> '${starts}'\nexec '${process.execPath}' "$@"\n`,
     { mode: 0o755 },
   );
+  const path = process.env['PATH'];
+  if (path === undefined) throw new Error('the runner has no PATH');
   const config = join(root, 'gitconfig');
   writeFileSync(
     config,
@@ -70,7 +72,7 @@ function machine(
     ),
     HOME: home,
     TMPDIR: join(root, 'tmp-link'),
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: `${bin}:${path}`,
     GIT_CONFIG_GLOBAL: config,
     GIT_CONFIG_NOSYSTEM: '1',
     ...(session === undefined ? {} : { CLAUDE_CODE_SESSION_ID: session }),
@@ -85,11 +87,10 @@ function machine(
     assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout.trim();
   };
-  const ledger = () =>
-    readFileSync(join(ledgerDir, `${session}.jsonl`), 'utf8')
-      .trimEnd()
-      .split('\n')
-      .map((line) => JSON.parse(line));
+  const ledger = () => {
+    if (session === undefined) throw new Error('a machine with no session');
+    return readLedger(join(ledgerDir, `${session}.jsonl`));
+  };
   const nodeStarts = () =>
     existsSync(starts)
       ? readFileSync(starts, 'utf8').trimEnd().split('\n')
@@ -103,6 +104,25 @@ function machine(
     ledger,
     nodeStarts,
   };
+}
+
+type LedgerLine = Record<string, unknown> & { at: string };
+
+function readLedger(path: string): LedgerLine[] {
+  return readFileSync(path, 'utf8')
+    .trimEnd()
+    .split('\n')
+    .map((line) => {
+      const fact: unknown = JSON.parse(line);
+      if (
+        typeof fact !== 'object' ||
+        fact === null ||
+        !('at' in fact) ||
+        typeof fact.at !== 'string'
+      )
+        throw new TypeError(`not a ledger line: ${line}`);
+      return { ...fact, at: fact.at };
+    });
 }
 
 // A work repo with one commit and a local bare remote named origin.
@@ -171,7 +191,7 @@ test('a push writes one ref line for refs/remotes/origin/main with the pushed sh
 
   assert.equal(push.status, 0, push.stderr);
   assert.doesNotMatch(push.stderr, /^ledger: /m);
-  const refs = m.ledger().filter((fact) => fact.kind === 'ref');
+  const refs = m.ledger().filter((fact) => fact['kind'] === 'ref');
   assert.deepEqual(refs, [
     {
       session: SESSION,
@@ -195,7 +215,7 @@ test('a push in a repo with core.logAllRefUpdates=false writes its ref line by u
 
   m.git(work, 'push', '-q', 'origin', 'main');
 
-  const refs = m.ledger().filter((fact) => fact.kind === 'ref');
+  const refs = m.ledger().filter((fact) => fact['kind'] === 'ref');
   assert.deepEqual(
     refs.map(({ ref, new: value, by }) => ({ ref, new: value, by })),
     [{ ref: 'refs/remotes/origin/main', new: head, by: 'unknown' }],
@@ -323,7 +343,8 @@ test('a repo inside TMPDIR writes nothing on commit or push', () => {
 });
 
 test("a repo under Claude Code's scratchpad root writes nothing on commit or push, also with TMPDIR elsewhere", () => {
-  const scratchpad = `/tmp/claude-${process.getuid?.()}`;
+  assert.ok(process.getuid);
+  const scratchpad = `/tmp/claude-${process.getuid()}`;
   mkdirSync(scratchpad, { recursive: true, mode: 0o700 });
   using dir = new TemporaryFiles().directorySync('session-ledger-', {
     parent: scratchpad,
@@ -377,13 +398,7 @@ test('with CLAUDE_CONFIG_DIR set a commit writes its line to the ledger in that 
 
   const sha = commit(m.git, work, 'a', 'one');
 
-  const lines = readFileSync(
-    join(claudeConfigDir, 'ledger', `${SESSION}.jsonl`),
-    'utf8',
-  )
-    .trimEnd()
-    .split('\n')
-    .map((line) => JSON.parse(line));
+  const lines = readLedger(join(claudeConfigDir, 'ledger', `${SESSION}.jsonl`));
   assert.deepEqual(
     lines.map(({ kind, sha }) => ({ kind, sha })),
     [{ kind: 'commit', sha }],

@@ -100,22 +100,25 @@ test('a fresh install copies the hooks into the data folder, registers them in t
   assert.match(id ?? '', /^[0-9a-f]{16}$/);
   assert.deepEqual(m.copies(), [id]);
   const copy = join(m.data, 'git-hooks', id ?? '');
-  for (const file of [
+  const runtime = [
     'push-guard/hook.sh',
     'session-ledger/hook.sh',
     'session-ledger/ledger.ts',
-  ])
-    assert.deepEqual(
-      readFileSync(join(copy, file)),
-      readFileSync(join(GIT_HOOKS, file)),
+  ];
+  assert.deepEqual(
+    runtime.map((file) => ({ file, bytes: readFileSync(join(copy, file)) })),
+    runtime.map((file) => ({
       file,
-    );
+      bytes: readFileSync(join(GIT_HOOKS, file)),
+    })),
+  );
   assert.deepEqual(m.hooks(), registration(copy));
   assert.equal(result.stdout, '');
   const marker = readFileSync(m.marker, 'utf8');
   assert.match(marker, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
   const at = Date.parse(marker.trimEnd());
-  assert.ok(at > Date.now() - 60_000 && at <= Date.now(), marker);
+  assert.ok(at > Date.now() - 60_000, marker);
+  assert.ok(at <= Date.now(), marker);
 });
 
 test('installed-at goes to the Claude config folder of the second argument, not under HOME', async () => {
@@ -171,8 +174,9 @@ test('a change of the hooks moves the config to a new copy; the old copy stays f
   const m = machine(root.path);
   const plugin = pluginCopy(root.path);
   m.install(plugin.installer);
-  const [old] = m.copies();
-  const oldCopy = join(m.data, 'git-hooks', old ?? '');
+  const old = m.copies();
+  assert.equal(old.length, 1);
+  const oldCopy = join(m.data, 'git-hooks', ...old);
   // Old as a folder, but the config names it until the next run moves it away.
   utimesSync(oldCopy, AN_HOUR_AGO, AN_HOUR_AGO);
   const marker = readFileSync(m.marker, 'utf8');
@@ -185,9 +189,9 @@ test('a change of the hooks moves the config to a new copy; the old copy stays f
   utimesSync(oldCopy, AN_HOUR_AGO, AN_HOUR_AGO);
   m.install(plugin.installer);
 
-  const fresh = afterMove.find((id) => id !== old) ?? '';
+  const fresh = afterMove.find((id) => !old.includes(id)) ?? '';
   assert.match(fresh, /^[0-9a-f]{16}$/);
-  assert.deepEqual(afterMove, [old, fresh].toSorted());
+  assert.deepEqual(afterMove, [...old, fresh].toSorted());
   assert.deepEqual(afterRerun, afterMove);
   assert.deepEqual(m.copies(), [fresh]);
   assert.deepEqual(m.hooks(), registration(join(m.data, 'git-hooks', fresh)));
@@ -284,7 +288,7 @@ test("a commit runs the installed session ledger from the data folder after the 
   )
     .trimEnd()
     .split('\n')
-    .map((line) => JSON.parse(line));
+    .map((line): unknown => JSON.parse(line));
   assert.partialDeepStrictEqual(lines, [
     { session: SESSION, kind: 'commit', sha, ref: 'refs/heads/main' },
   ]);

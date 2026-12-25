@@ -150,7 +150,7 @@ function commitAs(
     `user.email=${email}`,
     'commit',
     '-q',
-    ...(author ? [`--author=${author}`] : []),
+    ...(author === undefined ? [] : [`--author=${author}`]),
     '-m',
     name,
     '--',
