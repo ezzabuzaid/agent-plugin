@@ -9,9 +9,9 @@
   "dependencies": {
     "@agent-plugin/google-tasks-cache": "*",
     "@ai-sdk/provider-utils": "5.0.99",
-    "@eltjs/elt": "0.24.79",
-    "@eltjs/elt-sqlite": "0.24.79",
-    "@eltjs/vectorizer": "0.24.79",
+    "@eltjs/elt": "0.24.80",
+    "@eltjs/elt-sqlite": "0.24.80",
+    "@eltjs/vectorizer": "0.24.80",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "@zukhruf/async": "^0.8.794",
     "@zukhruf/keyring": "^0.8.794",

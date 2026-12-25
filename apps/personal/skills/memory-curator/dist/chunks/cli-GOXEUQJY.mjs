@@ -32264,6 +32264,14 @@ function fileExtension(name10) {
   return /^\.[a-z0-9]{1,16}$/i.test(extension) ? extension : "";
 }
 
+// ../../../../node_modules/@eltjs/elt/dist/core/free-name.js
+function freeName(name10, isTaken) {
+  let free = name10;
+  for (let next = 1; isTaken(free); next += 1)
+    free = `${name10}_${next}`;
+  return free;
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/core/identifiers.js
 import { hash as hash3 } from "node:crypto";
 
@@ -32395,11 +32403,9 @@ var Identifiers = class {
   // field.
   columns(columns2) {
     const taken = new Set(this.ownColumns.map((name10) => this.key(name10)));
+    const named2 = (field2) => this.#fit(sanitize(field2), field2);
     return columns2.map((column2) => {
-      const { field: field2 } = column2;
-      let name10 = this.#fit(sanitize(field2), field2);
-      for (let suffix = 1; taken.has(this.key(name10)); suffix += 1)
-        name10 = this.#fit(sanitize(`${field2}_${suffix}`), `${field2}_${suffix}`);
+      const name10 = named2(freeName(column2.field, (field2) => taken.has(this.key(named2(field2)))));
       taken.add(this.key(name10));
       return [column2, name10];
     });
@@ -71218,7 +71224,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.79",
+  version: "0.24.80",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -71256,12 +71262,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.79"
+    "@eltjs/elt": "^0.24.80"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.79",
-    "@zukhruf/fs": "^0.8.790",
-    "@zukhruf/sqlite-open": "^0.8.790",
+    "@eltjs/elt-sqlite": "^0.24.80",
+    "@zukhruf/fs": "^0.8.794",
+    "@zukhruf/sqlite-open": "^0.8.794",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -71452,7 +71458,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.79",
+  version: "0.24.80",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -71502,20 +71508,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.79",
-    "@eltjs/elt": "^0.24.79",
-    "@eltjs/embedding": "^0.24.79",
-    "@zukhruf/async": "^0.8.790",
-    "@zukhruf/schema-drift": "^0.8.790",
-    "@zukhruf/sql": "^0.8.790",
-    "@zukhruf/sqlite-open": "^0.8.790",
-    "@zukhruf/sqlite-transaction": "^0.8.790",
+    "@eltjs/chunking": "^0.24.80",
+    "@eltjs/elt": "^0.24.80",
+    "@eltjs/embedding": "^0.24.80",
+    "@zukhruf/async": "^0.8.794",
+    "@zukhruf/schema-drift": "^0.8.794",
+    "@zukhruf/sql": "^0.8.794",
+    "@zukhruf/sqlite-open": "^0.8.794",
+    "@zukhruf/sqlite-transaction": "^0.8.794",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.79",
-    "@eltjs/elt-sqlite": "^0.24.79",
-    "@eltjs/elt-sqlserver": "^0.24.79",
+    "@eltjs/elt-postgresql": "^0.24.80",
+    "@eltjs/elt-sqlite": "^0.24.80",
+    "@eltjs/elt-sqlserver": "^0.24.80",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -71534,15 +71540,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.79",
-    "@eltjs/elt-sqlite": "^0.24.79",
-    "@eltjs/elt-sqlserver": "^0.24.79",
+    "@eltjs/elt-postgresql": "^0.24.80",
+    "@eltjs/elt-sqlite": "^0.24.80",
+    "@eltjs/elt-sqlserver": "^0.24.80",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.790",
-    "@zukhruf/parameterized-test": "^0.8.790",
-    "@zukhruf/retrieval": "^0.8.790",
-    "@zukhruf/testing": "^0.8.790",
-    "@zukhruf/vectors": "^0.8.790",
+    "@zukhruf/fs": "^0.8.794",
+    "@zukhruf/parameterized-test": "^0.8.794",
+    "@zukhruf/retrieval": "^0.8.794",
+    "@zukhruf/testing": "^0.8.794",
+    "@zukhruf/vectors": "^0.8.794",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
