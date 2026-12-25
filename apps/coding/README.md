@@ -181,7 +181,8 @@ own Prettier. Like upstream-notice, it imports only Node built-ins and runs as s
 `node_modules`:
 
 - [`hooks/shell-guard/`](./hooks/shell-guard/README.md): `bundle/block-git-mutation.mjs` checks each Bash and
-  Monitor command before it runs. At each SessionStart `source-agent-shell.ts` (Node built-ins, run
+  Monitor command before it runs; its shell checks are the library
+  [`packages/shell-traps`](../../packages/shell-traps/README.md). At each SessionStart `source-agent-shell.ts` (Node built-ins, run
   as source) appends `source '<plugin root>/hooks/shell-guard/agent-shell.sh'` to the session's
   `CLAUDE_ENV_FILE`, and Claude Code runs that file's text before every Bash command.
 - [`hooks/compile-guard/`](./hooks/compile-guard/README.md): `bundle/compile-guard.mjs` at Stop and

@@ -17,11 +17,6 @@ import {
   walk
 } from "./chunk-TE27HRC3.mjs";
 
-// shell-walk.ts
-import { readFileSync as readFileSync2 } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute as isAbsolute3, resolve as resolve3 } from "node:path";
-
 // ../../../../node_modules/@zukhruf/shell/dist/nth.js
 function nth(list, index) {
   const entry = list[index];
@@ -2689,18 +2684,18 @@ function logical({ cwd, variables }) {
   const { set } = variables.get("PWD");
   return cwd !== null && set?.paths === "all" && set.text === cwd ? cwd : null;
 }
-function oldFolder(shell2) {
-  const { variant } = shell2.options;
+function oldFolder(shell) {
+  const { variant } = shell.options;
   if (variant === "zsh" || variant === "posix")
-    return logical(shell2);
-  const { set } = shell2.variables.get("PWD");
+    return logical(shell);
+  const { set } = shell.variables.get("PWD");
   return set?.paths === "all" ? set.text : null;
 }
-var unknownMove = (shell2) => ({
+var unknownMove = (shell) => ({
   kind: "moves",
   folder: null,
   pwd: null,
-  oldpwd: oldFolder(shell2)
+  oldpwd: oldFolder(shell)
 });
 function mayHold(variables, name) {
   const { set } = variables.get(name);
@@ -2710,23 +2705,23 @@ function mayHold(variables, name) {
     return set.elements.length > 0;
   return set.text !== "";
 }
-function mayLookElsewhere(shell2) {
-  if (shell2.options.cdableVars !== false)
+function mayLookElsewhere(shell) {
+  if (shell.options.cdableVars !== false)
     return true;
-  return mayHold(shell2.variables, "CDPATH") || shell2.options.variant === "zsh" && mayHold(shell2.variables, "cdpath");
+  return mayHold(shell.variables, "CDPATH") || shell.options.variant === "zsh" && mayHold(shell.variables, "cdpath");
 }
-function cdOptions(shell2, words) {
-  const letters = shell2.options.variant === "zsh" ? /^-[qsLP]+$/ : null;
-  const chased = chases(shell2.options);
+function cdOptions(shell, words) {
+  const letters = shell.options.variant === "zsh" ? /^-[qsLP]+$/ : null;
+  const chased = chases(shell.options);
   let physical = chased.links;
   let flag;
   const read2 = () => {
-    if (shell2.options.variant !== "zsh")
+    if (shell.options.variant !== "zsh")
       return { links: physical, dots: physical };
     if (flag === "P")
       return { links: true, dots: true };
     if (flag === "L")
-      return { links: false, dots: shell2.options.chaseDots };
+      return { links: false, dots: shell.options.chaseDots };
     return chased;
   };
   for (const [at, word] of words.entries()) {
@@ -2751,61 +2746,61 @@ function cdOptions(shell2, words) {
   }
   return { ...read2(), operands: [] };
 }
-function cd(shell2, words) {
-  const read2 = cdOptions(shell2, words);
+function cd(shell, words) {
+  const read2 = cdOptions(shell, words);
   if (read2 === "fails")
     return STAYS;
   if (read2 === "unknown")
-    return unknownMove(shell2);
+    return unknownMove(shell);
   const { operands: operands2 } = read2;
-  const { variant } = shell2.options;
+  const { variant } = shell.options;
   if (variant === "bash" && operands2.length > 1)
     return STAYS;
-  if (!isBashOptions(shell2.options)) {
+  if (!isBashOptions(shell.options)) {
     if (operands2.length > 2)
       return STAYS;
     if (operands2.length === 2)
-      return unknownMove(shell2);
+      return unknownMove(shell);
   }
   const [operand] = operands2;
   if (operand === void 0)
-    return home(shell2, read2);
+    return home(shell, read2);
   if (operand === null || operand === "-" || /^[+-]\d+$/.test(operand))
-    return unknownMove(shell2);
+    return unknownMove(shell);
   if (operand === "")
-    return variant === "bash" ? STAYS : to(shell2, ".", read2);
-  return to(shell2, operand, read2);
+    return variant === "bash" ? STAYS : to(shell, ".", read2);
+  return to(shell, operand, read2);
 }
-function home(shell2, resolving) {
-  const { set } = shell2.variables.get("HOME");
-  if (shell2.variables.surelyUnset("HOME"))
+function home(shell, resolving) {
+  const { set } = shell.variables.get("HOME");
+  if (shell.variables.surelyUnset("HOME"))
     return STAYS;
   if (set?.paths !== "all" || set.text === null)
-    return unknownMove(shell2);
-  return to(shell2, set.text === "" ? "." : set.text, resolving);
+    return unknownMove(shell);
+  return to(shell, set.text === "" ? "." : set.text, resolving);
 }
-function to(shell2, operand, { links, dots }) {
+function to(shell, operand, { links, dots }) {
   const absolute = isAbsolute(operand);
   const parts = operand.split("/");
   const [first2] = parts;
-  if (!absolute && first2 !== "." && first2 !== ".." && mayLookElsewhere(shell2))
-    return unknownMove(shell2);
+  if (!absolute && first2 !== "." && first2 !== ".." && mayLookElsewhere(shell))
+    return unknownMove(shell);
   const at = parts.indexOf("..");
   const dotDot = at !== -1;
   if (dots !== false && dotDot)
-    return unknownMove(shell2);
+    return unknownMove(shell);
   if (dotDot && parts.slice(at).some((part) => part !== ".." && part !== "." && part !== ""))
-    return unknownMove(shell2);
-  let base = shell2.cwd;
+    return unknownMove(shell);
+  let base = shell.cwd;
   if (absolute)
     base = "/";
   else if (dotDot)
-    base = logical(shell2);
+    base = logical(shell);
   if (base === null)
-    return unknownMove(shell2);
+    return unknownMove(shell);
   const folder = resolve(base, operand);
-  const named2 = absolute || dotDot || logical(shell2) !== null;
-  const { variant } = shell2.options;
+  const named2 = absolute || dotDot || logical(shell) !== null;
+  const { variant } = shell.options;
   let text = folder;
   if (/^\/\/(?!\/)/.test(operand) && variant !== "zsh")
     text = `/${folder}`;
@@ -2813,7 +2808,7 @@ function to(shell2, operand, { links, dots }) {
     kind: "moves",
     folder,
     pwd: links !== false || !named2 ? null : text,
-    oldpwd: oldFolder(shell2)
+    oldpwd: oldFolder(shell)
   };
 }
 
@@ -3872,20 +3867,20 @@ function unwrap(wrapper, words, from) {
 var programOptions = (program2, words) => commandOptions(program2, words, 1, "once");
 function npmRunner(npm, { runs: runs2 }, words, from) {
   const given2 = words.slice(from);
-  const texts2 = [];
+  const texts = [];
   for (const { value, written } of given2) {
     const text = unquote(written);
     if (value !== null)
-      texts2.push(value);
+      texts.push(value);
     else if (!text.startsWith("-"))
-      texts2.push(`${UNKNOWN}${text}`);
+      texts.push(`${UNKNOWN}${text}`);
     else if (/^-[\w.:@/-]+=/.test(text)) {
       const at = text.indexOf("=") + 1;
-      texts2.push(`${text.slice(0, at)}${UNKNOWN}${text.slice(at)}`);
+      texts.push(`${text.slice(0, at)}${UNKNOWN}${text.slice(at)}`);
     } else
       return { kind: "unknown-option", option: text };
   }
-  const exec = npmExec(npm, runs2, texts2);
+  const exec = npmExec(npm, runs2, texts);
   if (exec.kind === "none")
     return shifting(given2.slice(0, exec.reads), "again");
   if (exec.kind === "unknown-option")
@@ -3987,7 +3982,7 @@ function meant(wrapper, words, from, reading) {
   const edits = [];
   let preserved = NOTHING_PRESERVED;
   let call2 = null;
-  let shell2 = false;
+  let shell = false;
   let alone = false;
   let stay = false;
   let lost = false;
@@ -4007,7 +4002,7 @@ function meant(wrapper, words, from, reading) {
         call2 = { script: option.value };
         break;
       case "shell":
-        shell2 = true;
+        shell = true;
         break;
       case "alone":
         alone = true;
@@ -4059,7 +4054,7 @@ function meant(wrapper, words, from, reading) {
       ...assigned
     ],
     call: call2,
-    shell: shell2,
+    shell,
     stay
   };
 }
@@ -4698,16 +4693,16 @@ function laterCommands(options, words) {
     masked: value ?? "",
     value
   }));
-  const texts2 = /* @__PURE__ */ new Map();
+  const texts = /* @__PURE__ */ new Map();
   for (let from = 1; from < words.length; from += 1) {
     const read2 = readOptions(EMULATE_OPTIONS, tokens, from);
     if (read2.kind !== "options")
       continue;
     for (const option of read2.options)
       if (option.name === "-c" && option.next <= words.length)
-        texts2.set(option.at, option.value);
+        texts.set(option.at, option.value);
   }
-  const [first2, ...more] = texts2.values();
+  const [first2, ...more] = texts.values();
   return first2 === void 0 ? { kind: "sets", options: forgotten } : { kind: "may-run", options: forgotten, texts: [first2, ...more] };
 }
 function emulateCommand(options, words) {
@@ -4749,19 +4744,19 @@ function emulateCommand(options, words) {
     text: unknown ? null : command3.value
   };
 }
-function starts(variant, shell2, bash) {
+function starts(variant, shell, bash) {
   switch (variant) {
     case "bash":
-      return { variant, ...shell2, actsLikeSh: false, ...bash };
+      return { variant, ...shell, actsLikeSh: false, ...bash };
     case "posix":
       return {
         variant,
-        ...shell2,
+        ...shell,
         actsLikeSh: true,
         noprofile: bash.noprofile
       };
     case "zsh":
-      return { variant, ...shell2 };
+      return { variant, ...shell };
   }
 }
 var BASH_VALUE_OPTIONS = /* @__PURE__ */ new Set([
@@ -6691,10 +6686,10 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
       scope.options = emulated.options;
     else {
       const runs2 = emulated.kind === "runs";
-      const texts2 = runs2 ? [emulated.text] : emulated.texts;
+      const texts = runs2 ? [emulated.text] : emulated.texts;
       const after = runs2 ? scope.options : emulated.options;
       const ends = runs2 ? /* @__PURE__ */ new Map() : next(clone(scope));
-      for (const text of texts2) {
+      for (const text of texts) {
         const at = clone(scope);
         at.options = emulated.options;
         if (text === null) {
@@ -7526,8 +7521,8 @@ function* startupTries(walker, tries, at, startup, start, filtered) {
     const read2 = readFile(files, path);
     return read2.kind === "missing" ? [] : [{ path, read: read2 }];
   });
-  const texts2 = there.flatMap(({ path, read: read2 }) => read2.kind === "text" ? [{ path, text: read2.text }] : []);
-  const [file] = texts2;
+  const texts = there.flatMap(({ path, read: read2 }) => read2.kind === "text" ? [{ path, text: read2.text }] : []);
+  const [file] = texts;
   if (file === void 0)
     return none;
   if (tries.kind === "build" && there.length === 1)
@@ -7573,9 +7568,9 @@ function* runs(walker, stmt, given2, by, scope, filtered) {
   const words = given2.flatMap(eachField);
   const name = by.name;
   const cwd = by.place.kind === "local" ? by.place.cwd : null;
-  const shell2 = SHELL_LANGUAGES.get(name);
-  if (shell2 !== void 0) {
-    yield* nestedShell(walker, stmt, words, shell2, shellStart(walker, by), scope, filtered, by);
+  const shell = SHELL_LANGUAGES.get(name);
+  if (shell !== void 0) {
+    yield* nestedShell(walker, stmt, words, shell, shellStart(walker, by), scope, filtered, by);
     return;
   }
   if (UNREAD_SHELLS.has(name)) {
@@ -7834,7 +7829,7 @@ function fedStdin(walker, stmt, known) {
     return fed;
   return walker.piped.get(stmt) ?? { kind: "unknown" };
 }
-function* nestedShell(walker, stmt, words, variant, start, scope, filtered, by, shell2 = "named") {
+function* nestedShell(walker, stmt, words, variant, start, scope, filtered, by, shell = "named") {
   const flags = argv0(shellFlags(variant, words), by);
   const { runsString, readsStdin } = flags;
   if (flags.unknown)
@@ -7855,7 +7850,7 @@ function* nestedShell(walker, stmt, words, variant, start, scope, filtered, by, 
       return;
     yield* nested(walker, argument(walker, script2), variant, { ...start, oneRead: variant === "zsh" }, filtered, by, {
       positional: given2?.slice(2) ?? null,
-      files: readsAtStart(start, flags, shell2),
+      files: readsAtStart(start, flags, shell),
       options: flags.options,
       afterFiles: afterFiles(flags.starts),
       interactive: flags.starts.interactive
@@ -7870,7 +7865,7 @@ function* nestedShell(walker, stmt, words, variant, start, scope, filtered, by, 
   else if (script.kind === "text") {
     yield* nested(walker, script, variant, start, filtered, by, {
       positional: given2,
-      files: readsAtStart(start, flags, shell2),
+      files: readsAtStart(start, flags, shell),
       options: flags.options,
       afterFiles: afterFiles(flags.starts),
       interactive: flags.starts.interactive
@@ -7917,8 +7912,8 @@ function argv0(flags, by) {
   if (login !== true)
     login = name === null ? null : name.startsWith("-") || login;
   const base = name === null ? null : baseName(name);
-  const shell2 = base !== null && name?.startsWith("-") === true && base.startsWith("-") ? base.slice(1) : base;
-  const actsLikeSh = shell2 === null ? null : shell2 === "sh";
+  const shell = base !== null && name?.startsWith("-") === true && base.startsWith("-") ? base.slice(1) : base;
+  const actsLikeSh = shell === null ? null : shell === "sh";
   const { starts: starts2 } = flags;
   switch (starts2.variant) {
     case "bash":
@@ -7947,10 +7942,10 @@ var ZSHENV_PATHS = [
   "/opt/homebrew/etc/zshenv",
   "/usr/local/etc/zshenv"
 ];
-function readsAtStart(start, flags, shell2) {
+function readsAtStart(start, flags, shell) {
   const { starts: starts2 } = flags;
   const { login, interactive } = starts2;
-  if (shell2 === "login" || login === null || interactive === null)
+  if (shell === "login" || login === null || interactive === null)
     return UNKNOWN_FILES;
   const options = flagged(startOptions(starts2.variant, start.environment), flags.options);
   const notFollowed = fixedFile({ kind: "not-followed" });
@@ -8213,129 +8208,8 @@ var ShellParser = class _ShellParser {
   }
 };
 
-// bundle:sh-wasm.ts
-import { readFileSync } from "node:fs";
-
-// ../../../../node_modules/sh-syntax/main.wasm
-var main_default = "../main.wasm";
-
-// bundle:sh-wasm.ts
-var wasm = () => readFileSync(new URL(main_default, import.meta.url));
-
-// shell-walk.ts
-var shell = new ShellParser(await WebAssembly.compile(wasm()));
-var HOOK_ENVIRONMENT = {
-  variables: new Map([
-    ...Object.entries(process.env).flatMap(
-      ([name, value]) => value === void 0 || name === "PWD" ? [] : [[name, { kind: "set", value }]]
-    ),
-    ["HOME", { kind: "set", value: homedir() }]
-  ]),
-  rest: "unset"
-};
-var isObject = (value) => typeof value === "object" && value !== null;
-var walkLine2 = (text, variant, cwd) => shell.parse(text, variant).walk({
-  cwd,
-  environment: HOOK_ENVIRONMENT,
-  read: (path) => readFileSync2(path, "utf8")
-});
-var wordText = (word) => word.kind === "known" ? word.value : word.text;
-var texts = (command3) => [
-  command3.program.value,
-  ...command3.args.map(wordText)
-];
-var commandCwd = (command3) => command3.place.kind === "local" ? command3.place.cwd : null;
-var isPipe = (cmd) => cmd.op === BinCmdOperator.Pipe || cmd.op === BinCmdOperator.PipeAll;
-var isAndOr = (cmd) => cmd.op === BinCmdOperator.AndStmt || cmd.op === BinCmdOperator.OrStmt;
-var spelled = (script, node) => Buffer.from(script.text).subarray(node.start, node.end).toString();
-var statementText = (script, stmt) => spelled(script, stmt).replace(/\s*;$/, "");
-var FOLDER_MOVES = /* @__PURE__ */ new Set(["cd", "pushd", "popd"]);
-function untestedStatement(cd2, call2) {
-  const at = cd2.path.findLastIndex(
-    (frame) => frame.kind === "list" && call2.path.some(
-      (outer) => outer.kind === "list" && outer.list === frame.list && outer.index > frame.index
-    )
-  );
-  const statement2 = cd2.path[at];
-  const sides = cd2.path.slice(at + 1);
-  const side = sides.at(-1);
-  if (statement2?.kind !== "list" || !sides.every((frame) => frame.kind === "binary" && isAndOr(frame.cmd)) || side?.kind === "binary" && side.side === "y" && side.cmd.op === BinCmdOperator.OrStmt)
-    return null;
-  return statement2.list[statement2.index] ?? null;
-}
-function untestedCd(command3, moves) {
-  const move = moves.at(-1);
-  if (move?.name !== "cd" || command3.place.kind !== "local" || command3.place.cwd !== null)
-    return null;
-  const from = commandCwd(move);
-  const [operand, ...more] = move.args;
-  if (from === null || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0)
-    return null;
-  const statement2 = untestedStatement(move, command3);
-  return statement2 && {
-    folder: resolve3(from, operand.value),
-    hint: cdHint(move, statement2)
-  };
-}
-function sameShell(move, later) {
-  for (let shell2 = later.executionEnvironment; shell2 !== null; shell2 = shell2.parent)
-    if (shell2 === move.executionEnvironment) return true;
-  return false;
-}
-var sameFrame2 = (a, b) => a.kind === "list" ? b.kind === "list" && a.list === b.list && a.index === b.index : b.kind === "binary" && a.cmd === b.cmd && a.side === b.side;
-function chainedAfter(cd2, later) {
-  const at = cd2.path.findIndex(
-    (frame, index) => later.path[index] === void 0 || !sameFrame2(frame, later.path[index])
-  );
-  const split = cd2.path[at];
-  const other = later.path[at];
-  return split?.kind === "binary" && split.side === "x" && split.cmd.op === BinCmdOperator.AndStmt && other?.kind === "binary" && other.cmd === split.cmd && cd2.path.slice(at + 1).every(
-    (frame) => frame.kind === "binary" && frame.cmd.op === BinCmdOperator.AndStmt
-  );
-}
-function assumedFolder(command3, moves) {
-  const folders = [];
-  let later = command3;
-  for (const move of moves.toReversed()) {
-    const [operand, ...more] = move.args;
-    if (move.name !== "cd" || operand?.kind !== "known" || operand.value.startsWith("-") || more.length > 0 || !sameShell(move, later) || untestedStatement(move, later) === null && !chainedAfter(move, later))
-      return null;
-    folders.unshift(operand.value);
-    const from = commandCwd(move);
-    if (from !== null || isAbsolute3(operand.value))
-      return resolve3(from ?? "/", ...folders);
-    later = move;
-  }
-  return null;
-}
-function cdHint(cd2, statement2) {
-  const { script } = cd2;
-  const move = spelled(script, {
-    start: statement2.start,
-    end: cd2.stmt.end
-  }).replace(/\s*;$/, "");
-  const rest = spelled(script, {
-    start: cd2.stmt.end,
-    end: statement2.end
-  }).replace(/\s*;$/, "");
-  const tested2 = `${move} || exit`;
-  const reads = rest === "" || rest.includes("\n") ? "" : `, so the statement reads \`${tested2}${rest}\``;
-  return `Bash runs it in the old folder when \`${move}\` fails, as a \`;\` or a newline comes between them: write \`${tested2}\` in place of \`${move}\`${reads}.`;
-}
-
 export {
   ShellSyntaxError,
-  shell,
-  isObject,
-  walkLine2 as walkLine,
-  wordText,
-  texts,
-  commandCwd,
-  isPipe,
-  isAndOr,
-  spelled,
-  statementText,
-  FOLDER_MOVES,
-  untestedCd,
-  assumedFolder
+  ShellLine,
+  ShellParser
 };

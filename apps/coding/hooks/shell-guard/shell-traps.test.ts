@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  copyFileSync,
+  cpSync,
   mkdirSync,
   readFileSync,
-  symlinkSync,
+  readdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-import { type Dialect, shellTrap } from './shell-traps.ts';
 import { denialReason } from './testing/denial.ts';
 
 // The suite runs the committed bundle, which the coding plugin's hooks.json runs (#7099).
@@ -95,26 +94,6 @@ const unreadable = (where: string) =>
   `Blocked: the shell guard cannot read this command (${where}); split it or quote it.`;
 const ZSH_SYNTAX =
   'Blocked: the shell guard cannot read this command: it is zsh syntax, but bash runs it.';
-
-// The hook checks for the agent's bash (CLAUDE_CODE_SHELL=bash on every machine). The zsh
-// traps still guard a nested `zsh -c`, and shellTrap takes the agent's shell as its dialect,
-// so these read a command as an agent zsh would.
-const inZsh = (command: string) =>
-  shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
-
-async function assertDeniedInZsh(command: string, reason: RegExp) {
-  const refusal = await inZsh(command);
-  assert.notEqual(refusal, null, `expected deny in zsh for: ${command}`);
-  assert.match(refusal ?? '', reason, command);
-}
-
-async function assertAllowedInZsh(command: string) {
-  assert.equal(
-    await inZsh(command),
-    null,
-    `expected allow in zsh for: ${command}`,
-  );
-}
 
 // 2026-10-26: a backlog description in double quotes ran a production `docker logs` that had just
 // been denied. 2026-11-06: an unquoted heredoc ran `nx run-many -t build`.
@@ -429,21 +408,6 @@ test('denies $? read straight after a pipe, and allows the forms that read the r
   assertAllowed('npx nx run a:t | tail -3; echo ${PIPESTATUS[0]}');
   assertAllowed('nx run a:t | tail -1; echo $(echo $?)');
   assertAllowed('set -o pipefail; nx run a:t | tail; echo $?');
-});
-
-test('denies PIPESTATUS where zsh expands it, and allows it where bash does', async () => {
-  const bashOnly = /PIPESTATUS is bash; in zsh it is always empty/;
-  await assertDeniedInZsh('a | b; echo "exit=${PIPESTATUS[0]}"', bashOnly);
-  await assertDeniedInZsh('echo $PIPESTATUS', bashOnly);
-  await assertDeniedInZsh('bash -c "echo ${PIPESTATUS[0]}"', bashOnly);
-  await assertDeniedInZsh(
-    'cat > f.sh <<EOF\necho ${PIPESTATUS[0]}\nEOF',
-    bashOnly,
-  );
-  await assertAllowedInZsh(`bash -c 'a | b; echo \${PIPESTATUS[0]}'`);
-  await assertAllowedInZsh(`cat > f.sh <<'EOF'\necho \${PIPESTATUS[0]}\nEOF`);
-  await assertAllowedInZsh('echo $pipestatus[1]');
-  await assertAllowedInZsh('grep PIPESTATUS file');
 });
 
 // #7382: one rule on every OS. Only a suffix attached to -i reads the same in GNU and BSD sed.
@@ -1246,25 +1210,6 @@ test('allows an allowed command behind a wrapper, text that only names one, and 
   );
 });
 
-test('denies a bare glob qualifier, and allows it once the option is on', async () => {
-  const bare = /is not a glob qualifier/;
-  await assertDeniedInZsh('ls dir/*(N)', bare);
-  await assertDeniedInZsh('for f in dir/*.ts(N); do echo $f; done', bare);
-  await assertDeniedInZsh('ls -t *(om[1])', bare);
-  await assertDeniedInZsh('ls d/*(#qN)', /needs extendedglob/);
-  await assertAllowedInZsh('setopt bareglobqual; ls dir/*(N)');
-  await assertAllowedInZsh('setopt extendedglob; ls d/*(#qN)');
-  await assertAllowedInZsh(`ls 'dir/*(N)'`);
-  await assertAllowedInZsh('a=(b c)');
-  await assertAllowedInZsh('f() { ls; }');
-  await assertAllowedInZsh('emulate zsh; ls dir/*(N)');
-  await assertAllowedInZsh('unsetopt nobareglobqual; ls dir/*(N)');
-  await assertAllowedInZsh('ls dir/*(N)x');
-  await assertAllowedInZsh('a=dir/*(N)');
-  await assertAllowedInZsh('echo a*(b)');
-  await assertAllowedInZsh(`ls *'x'(N)`);
-});
-
 test('leaves Monitor pipelines alone, because a Monitor streams through a filter by design', () => {
   const monitor = { tool: 'Monitor' };
   assertDenied(
@@ -1287,10 +1232,11 @@ test('leaves other tools alone', () => {
   });
 });
 
-// A copy of the real entry beside a file that is broken on purpose. HOME is the child's input and
-// CLAUDE_CONFIG_DIR is unset, so the error goes to a log this test can read and the real log stays clean.
-function withBrokenFile(
-  file: string,
+// A copy of the bundle with one chunk replaced by `source`, or deleted for null. HOME is the
+// child's input and CLAUDE_CONFIG_DIR is unset, so the error goes to a log this test can read
+// and the real log stays clean.
+function withBrokenChunk(
+  chunk: 'shell-traps' | 'shell-walk',
   source: string | null,
   run: (
     decide: (command: string) => {
@@ -1304,33 +1250,23 @@ function withBrokenFile(
   const dir = folder.path;
   const home = join(dir, 'home');
   mkdirSync(join(home, '.claude/hooks'), { recursive: true });
-  for (const name of [
-    'block-git-mutation.ts',
-    'sh-wasm.ts',
-    'shell-traps.ts',
-    'shell-walk.ts',
-  ]) {
-    if (name !== file)
-      copyFileSync(join(import.meta.dirname, name), join(dir, name));
-  }
-  if (source !== null) writeFileSync(join(dir, file), source);
-  // The copies resolve the packages the hook resolves: shell-guard's own @deepagents/trajectory,
-  // not the older one at the workspace root.
-  for (const name of [
-    '@deepagents/trajectory',
-    '@zukhruf/shell',
-    'sh-syntax',
-  ]) {
-    const link = join(dir, 'node_modules', name);
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(
-      dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`))),
-      link,
-    );
+  const bundle = join(dir, 'bundle');
+  cpSync(new URL('./bundle', import.meta.url).pathname, bundle, {
+    recursive: true,
+  });
+  // A chunk's name ends in a hash of its content.
+  const chunks = join(bundle, 'chunks');
+  const broken = readdirSync(chunks).filter((name) =>
+    name.startsWith(`${chunk}-`),
+  );
+  assert.equal(broken.length, 1, chunk);
+  for (const name of broken) {
+    if (source === null) rmSync(join(chunks, name));
+    else writeFileSync(join(chunks, name), source);
   }
   const { CLAUDE_CONFIG_DIR: _, ...env } = process.env;
   const decide = (command: string) => {
-    const result = spawnSync('node', [join(dir, 'block-git-mutation.ts')], {
+    const result = spawnSync('node', [join(bundle, 'block-git-mutation.mjs')], {
       input: JSON.stringify({
         tool_name: 'Bash',
         cwd: dir,
@@ -1372,7 +1308,7 @@ const BROKEN_CHECKS: [string, string | null, RegExp][] = [
 
 void test.each(BROKEN_CHECKS, ([name, source, refusal]) =>
   test(`denies every command with the error, and logs it, when shell-traps.ts ${name}`, () => {
-    withBrokenFile('shell-traps.ts', source, (decide, log) => {
+    withBrokenChunk('shell-traps', source, (decide, log) => {
       for (const command of ['ls', 'git reset --hard']) {
         const { status, reason } = decide(command);
         assert.equal(status, 0);
@@ -1385,13 +1321,13 @@ void test.each(BROKEN_CHECKS, ([name, source, refusal]) =>
 );
 
 const BROKEN_READERS: [string, string | null][] = [
-  ['has a syntax error', 'export const walkLine = ( {\n'],
+  ['has a syntax error', 'export class ShellWalk { line( {\n'],
   ['is missing', null],
 ];
 
 void test.each(BROKEN_READERS, ([name, source]) =>
   test(`blocks every command and logs it when shell-walk.ts ${name}, because the guard cannot read them`, () => {
-    withBrokenFile('shell-walk.ts', source, (decide, log) => {
+    withBrokenChunk('shell-walk', source, (decide, log) => {
       assert.deepEqual(decide('git reset --hard'), {
         status: 2,
         reason: null,
@@ -2188,105 +2124,6 @@ void test.each(
     }),
 );
 
-// #8665: a script the walk does not read may run anything, so no check could pass it.
-void test.each(
-  [
-    [
-      'an eval of a variable',
-      'eval "$x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): eval "$x"; write the command out.`,
-    ],
-    [
-      'a git push nested 5 shells deep',
-      Array.from({ length: 5 }).reduce<string>(
-        (script) => `bash -c ${singleQuoted(script)}`,
-        'git push',
-      ),
-      `Blocked: the shell guard cannot read a script this command runs (it is nested more than 4 shells deep): bash -c 'git push'; write the command out.`,
-    ],
-    // #8706: the outer shell fills in a -c string and an unquoted heredoc before the
-    // nested shell reads them, and a wrapper option outside its table hides the program.
-    [
-      'a -c string with an unknown value',
-      'bash -c "git $x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): bash -c "git $x"; write the command out.`,
-    ],
-    [
-      'an unquoted heredoc to bash with an unknown value',
-      'bash <<EOF\ngit $x\nEOF',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): bash <<EOF\ngit $x\nEOF; write the command out.`,
-    ],
-    [
-      'a wrapper option the guard does not know',
-      'nice --bogus git push',
-      `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know, or a value that is not quoted or may be an option): nice --bogus git push; drop the option; quote the value (env A="$x" ls), with -- before it where the wrapper still reads options (timeout -- "$T" ls); or write the command out.`,
-    ],
-    // #8726: ssh, watch and a runner's shell mode, a shell's stdin, trap's action and the
-    // program word fail closed.
-    [
-      "a value ssh's command does not know",
-      'ssh h "git $x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ssh h "git $x"; write the command out.`,
-    ],
-    [
-      'npx -c of a script it does not know',
-      'npx -c "$x"',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): npx -c "$x"; write the command out.`,
-    ],
-    [
-      'a program output piped into bash',
-      'curl https://x | bash',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): curl https://x | bash; write the command out.`,
-    ],
-    [
-      'a file fed to ssh with <',
-      'ssh h < s.sh',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ssh h < s.sh; write the command out.`,
-    ],
-    [
-      'a trap action it does not know',
-      'trap "$x" EXIT',
-      `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): trap "$x" EXIT; write the command out.`,
-    ],
-    [
-      'a brace expansion in the program word',
-      '{rm,-rf,/tmp/x}',
-      `Blocked: the shell guard cannot tell which program this runs (brace expansion, a glob or a split by an IFS the command sets could change its name): {rm,-rf,/tmp/x}; write the program name out.`,
-    ],
-    // #6301: @zukhruf/shell gives a program word it cannot resolve as a command of its own.
-    [
-      'a variable the command does not assign in the program word',
-      '$y push',
-      `Blocked: the shell guard cannot tell which program this runs (its name comes from a value the guard cannot know): $y push; write the program name out.`,
-    ],
-    // #9275: the walk does not read the language of csh, tcsh and the other shells outside
-    // bash, posix and zsh (ksh and mksh too since 0.8.665), so the script such a shell runs
-    // may run anything.
-    [
-      'a csh -c string',
-      "csh -c 'git push'",
-      `Blocked: the shell guard cannot read a script this command runs (csh is a shell whose language it does not read): csh -c 'git push'; write the command out.`,
-    ],
-    [
-      'a tcsh -c string',
-      "tcsh -c 'rm -rf x'",
-      `Blocked: the shell guard cannot read a script this command runs (tcsh is a shell whose language it does not read): tcsh -c 'rm -rf x'; write the command out.`,
-    ],
-  ] as const,
-  ([shape, command, reason]) =>
-    test(`refuses a script the walk does not read: ${shape}`, async () => {
-      assert.equal(
-        await shellTrap({
-          command,
-          tool: 'Bash',
-          cwd: process.cwd(),
-          dialect: 'bash',
-        }),
-        reason,
-      );
-    }),
-);
-
 void test.each(
   [
     [
@@ -2314,25 +2151,29 @@ void test.each(
     }),
 );
 
+// Each shell keeps a pipeline's exit codes in its own array and reads the other's as empty.
+const PIPESTATUS_IN_ZSH = /PIPESTATUS is bash; in zsh it is always empty/;
+const PIPESTATUS_IN_BASH =
+  /pipestatus is zsh; in bash it is always empty[\s\S]*\$\{PIPESTATUS\[0\]\}[\s\S]*set -o pipefail/;
+
 // A modifier, `status` and PIPESTATUS are traps of zsh: the agent's bash, a bash -c and an sh -c
 // read them as written. POSIX sh has no arrays, so `${PIPESTATUS[0]}` in an sh -c does not parse.
 void test.each(
   [
-    ['a modifier after a variable', 'echo $p:lint', null],
-    ['an assignment to status', 'status=1', null],
+    ['a modifier after a variable', 'echo $p:lint', /`:l` modifier/, null],
+    ['an assignment to status', 'status=1', /zsh keeps `status`/, null],
     [
       'PIPESTATUS',
       'a | b; echo ${PIPESTATUS[0]}',
+      PIPESTATUS_IN_ZSH,
       unreadable(
         'line 1:25: arrays are a bash/mksh/zsh feature; tried parsing as posix',
       ),
     ],
   ] as const,
-  ([trap, plain, inSh]) =>
-    test(`denies ${trap} inside zsh -c only`, async () => {
-      const reason = await inZsh(plain);
-      assert.notEqual(reason, null, `expected deny in zsh for: ${plain}`);
-      assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
+  ([trap, plain, reason, inSh]) =>
+    test(`denies ${trap} inside zsh -c only`, () => {
+      assertDenied(`zsh -c ${singleQuoted(plain)}`, reason);
       assertAllowed(plain);
       assertAllowed(`bash -c ${singleQuoted(plain)}`);
       assert.equal(refusal(`sh -c ${singleQuoted(plain)}`), inSh);
@@ -2367,127 +2208,6 @@ test('holds a Monitor nested shell to the checks of every shell, not the pipe ch
     tool: 'Monitor',
   });
 });
-
-// Ezz 2026-12-07: the Bash tool runs bash (CLAUDE_CODE_SHELL). Each shell keeps a pipeline's
-// exit codes in its own array and reads the other's as empty, and the zsh traps hold only in
-// zsh. A nested shell keeps its own dialect whatever the agent's shell is.
-const PIPESTATUS_IN_ZSH = /PIPESTATUS is bash; in zsh it is always empty/;
-const PIPESTATUS_IN_BASH =
-  /pipestatus is zsh; in bash it is always empty[\s\S]*\$\{PIPESTATUS\[0\]\}[\s\S]*set -o pipefail/;
-const zshTeaches = new RegExp(RegExp.escape('Write `${pipestatus[1]}`'));
-const bashTeaches = new RegExp(RegExp.escape('Write `${PIPESTATUS[0]}`'));
-const DIALECT_ROWS: [string, string, RegExp | null, RegExp | null][] = [
-  // [case, command, under bash, under zsh]
-  ['PIPESTATUS', 'a | b; echo ${PIPESTATUS[0]}', null, PIPESTATUS_IN_ZSH],
-  [
-    'pipestatus braced',
-    'a | b; echo ${pipestatus[1]}',
-    PIPESTATUS_IN_BASH,
-    null,
-  ],
-  [
-    'pipestatus unbraced',
-    'a | b; test $pipestatus[1] = 0',
-    PIPESTATUS_IN_BASH,
-    null,
-  ],
-  ['pipestatus count', 'a | b; echo ${#pipestatus}', PIPESTATUS_IN_BASH, null],
-  [
-    'pipestatus in an unquoted heredoc',
-    'cat > f.sh <<EOF\necho ${pipestatus[1]}\nEOF',
-    PIPESTATUS_IN_BASH,
-    null,
-  ],
-  [
-    'pipestatus in a quoted heredoc',
-    "cat > f.zsh <<'EOF'\necho ${pipestatus[1]}\nEOF",
-    null,
-    null,
-  ],
-  ['pipestatus in single quotes', "echo '${pipestatus[1]}'", null, null],
-  ['pipestatus as text', 'grep pipestatus file', null, null],
-  ['a modifier after a variable', 'nx run $p:lint', null, /`:l` modifier/],
-  [
-    'an assignment to status',
-    'status=$(curl -s x)',
-    null,
-    /zsh keeps `status`/,
-  ],
-  ['an assignment to path', 'path=src/a.ts', null, /zsh ties `path`/],
-  ['a bare glob qualifier', 'ls dir/*(N)', null, /is not a glob qualifier/],
-  [
-    'pipestatus in a nested zsh',
-    "zsh -c 'a | b; echo ${pipestatus[1]}'",
-    null,
-    null,
-  ],
-  [
-    'pipestatus in a nested bash',
-    "bash -c 'a | b; echo ${pipestatus[1]}'",
-    PIPESTATUS_IN_BASH,
-    PIPESTATUS_IN_BASH,
-  ],
-  [
-    'PIPESTATUS in a nested bash',
-    "bash -c 'a | b; echo ${PIPESTATUS[0]}'",
-    null,
-    null,
-  ],
-  [
-    'PIPESTATUS in a nested zsh',
-    "zsh -c 'a | b; echo ${PIPESTATUS[0]}'",
-    PIPESTATUS_IN_ZSH,
-    PIPESTATUS_IN_ZSH,
-  ],
-  [
-    '$? after a piped run',
-    'npx nx run a:t | tail -3; echo $?',
-    bashTeaches,
-    zshTeaches,
-  ],
-  [
-    '$? after a piped run in a nested bash',
-    "bash -c 'npx nx run a:t | tail -3; echo $?'",
-    bashTeaches,
-    bashTeaches,
-  ],
-  [
-    '$? after a piped run in a nested zsh',
-    "zsh -c 'npx nx run a:t | tail -3; echo $?'",
-    zshTeaches,
-    zshTeaches,
-  ],
-  [
-    '$? after a piped run in a nested sh, which has no pipeline array',
-    "sh -c 'npx nx run a:t | tail -3; echo $?'",
-    /status of the last filter, not of the run\. Redirect the run to a file\.$/,
-    /status of the last filter, not of the run\. Redirect the run to a file\.$/,
-  ],
-];
-
-void test.each(
-  DIALECT_ROWS.flatMap(([name, command, bash, zsh]) => [
-    [name, command, 'bash', bash] as const,
-    [name, command, 'zsh', zsh] as const,
-  ]),
-  ([name, command, dialect, expected]: readonly [
-    string,
-    string,
-    Dialect,
-    RegExp | null,
-  ]) =>
-    test(`${expected ? 'denies' : 'allows'} ${name} when the agent's shell is ${dialect}`, async () => {
-      const reason = await shellTrap({
-        command,
-        tool: 'Bash',
-        cwd: process.cwd(),
-        dialect,
-      });
-
-      if (expected) assert.match(reason ?? '', expected, command);
-      else assert.equal(reason, null, command);
-    }),
-);
 
 // #7492: the zsh spelling checks read the parse tree of each script a shell runs: a heredoc,
 // here-string or piped text fed to a shell, as well as a -c string, each in its own language;

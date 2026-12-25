@@ -2,27 +2,26 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   FOLDER_MOVES,
-  ShellSyntaxError,
   assumedFolder,
   commandCwd,
   isAndOr,
-  isObject,
   isPipe,
-  shell,
   spelled,
   statementText,
   texts,
   untestedCd,
-  walkLine,
   wordText
-} from "./chunk-ZN3NZZWG.mjs";
+} from "./chunk-6T7TCZRP.mjs";
+import {
+  ShellSyntaxError
+} from "./chunk-TWTXEADD.mjs";
 import {
   BinCmdOperator,
   walk
 } from "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 
-// shell-traps.ts
+// ../../../../node_modules/@agent-plugin/shell-traps/src/shell-traps.ts
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -35,6 +34,7 @@ import {
   resolve
 } from "node:path";
 import { parseArgs } from "node:util";
+var isObject = (value) => typeof value === "object" && value !== null;
 var isOneOf = (word, names) => names.some((name) => name === word);
 function firstOf(stmts, find) {
   let found;
@@ -1228,22 +1228,13 @@ function sourceAfterUntestedCd(item, moves) {
     return null;
   return untestedCd(by, moves)?.hint ?? null;
 }
-function unreadable(error, dialect) {
+function unreadable(walk2, error, dialect) {
   const start = "Blocked: the shell guard cannot read this command";
   if (!(error instanceof ShellSyntaxError))
     return `${start} (${Error.isError(error) ? `${error.name}: ${error.message}` : String(error)}); split it or quote it.`;
-  if (dialect === "bash" && error.variant === "bash" && readsAsZsh(error.text))
+  if (dialect === "bash" && error.variant === "bash" && walk2.parses(error.text, "zsh"))
     return `${start}: it is zsh syntax, but bash runs it.`;
   return `${start} (line ${error.line}:${error.column}: ${error.reason}); split it or quote it.`;
-}
-function readsAsZsh(text) {
-  try {
-    shell.parse(text, "zsh");
-    return true;
-  } catch (error) {
-    if (error instanceof ShellSyntaxError) return false;
-    throw error;
-  }
 }
 function runnerText({ script, stmt, path }) {
   const frame = path.at(-1);
@@ -1268,16 +1259,11 @@ function unwalked(item) {
       return `Blocked: the shell guard cannot read a script this command runs (${item.by.name} is a shell whose language it does not read): ${by}; write the command out.`;
   }
 }
-async function shellTrap({
-  command,
-  tool,
-  cwd,
-  dialect
-}) {
+async function shellTrap(walk2, { command, tool, cwd, dialect }) {
   const items = [];
   let failure = null;
   try {
-    for await (const item of walkLine(command, dialect, cwd)) items.push(item);
+    for await (const item of walk2.line(command, dialect, cwd)) items.push(item);
   } catch (error) {
     failure = { error };
   }
@@ -1318,7 +1304,7 @@ async function shellTrap({
     }
   }
   if (unread === null && failure !== null)
-    return unreadable(failure.error, dialect);
+    return unreadable(walk2, failure.error, dialect);
   for (const script of scripts.filter(isOwnText)) {
     const reason = trap(script);
     if (reason !== null) return reason;

@@ -33,29 +33,58 @@ interface HookInput {
 const CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 const LOG_PATH = join(CLAUDE, 'hooks', 'block-git-mutation.log');
 
+// Node has the WebAssembly global, but neither @types/node nor the ESNext lib declare its
+// functions (the DOM lib does), so the one this file calls is declared here.
+declare global {
+  namespace WebAssembly {
+    function compile(bytes: Uint8Array): Promise<Module>;
+  }
+}
+
+// The hook's one parser, from the main.wasm that sh-wasm.ts reads (the copy beside the
+// bundle, in the bundle). After a failure that breaks its Go runtime it starts a new one
+// from this module, so it never looks for the package sh-syntax.
+//
+// The Bash tool's shell starts from the environment the hook gets, so the walk starts from
+// it too, and a name it does not hold is unset. PWD is the hook's own folder, and bash
+// sets PWD to the folder it starts in, so it is left out: the walk gives $PWD from the
+// command's folder and each cd. HOME is the user's home, which `~` reads.
+async function loadWalk() {
+  const [{ ShellWalk, ...reader }, { ShellParser }, { wasm }] =
+    await Promise.all([
+      import('@agent-plugin/shell-traps/walk'),
+      import('@zukhruf/shell'),
+      import('./sh-wasm.ts'),
+    ]);
+  const environment: Environment = {
+    variables: new Map([
+      ...Object.entries(process.env).flatMap(([name, value]) =>
+        value === undefined || name === 'PWD'
+          ? []
+          : [[name, { kind: 'set', value }] as const],
+      ),
+      ['HOME', { kind: 'set', value: homedir() }],
+    ]),
+    rest: 'unset',
+  };
+  const parser = new ShellParser(await WebAssembly.compile(wasm()));
+  return { ...reader, walk: new ShellWalk(parser, environment) };
+}
+
 // The guard cannot read a command without the walk. A failed static import
 // exits 1, which lets the command run; only exit 2 blocks a PreToolUse call.
 const [
-  {
-    FOLDER_MOVES,
-    commandCwd,
-    isObject,
-    statementText,
-    texts,
-    untestedCd,
-    walkLine,
-  },
+  { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walk },
   { BinCmdOperator },
-] = await Promise.all([
-  import('./shell-walk.ts'),
-  import('sh-syntax/sync'),
-]).catch((err: unknown) => {
-  logError('shell-walk', err);
-  process.stderr.write(
-    'Blocked: the git guard hook could not load shell-walk.ts, so it cannot check this command.\n',
-  );
-  process.exit(2);
-});
+] = await Promise.all([loadWalk(), import('sh-syntax/sync')]).catch(
+  (err: unknown) => {
+    logError('shell-walk', err);
+    process.stderr.write(
+      'Blocked: the git guard hook could not load shell-walk.ts, so it cannot check this command.\n',
+    );
+    process.exit(2);
+  },
+);
 
 const READ_ONLY_COMMANDS = new Set([
   'add',
@@ -1417,7 +1446,7 @@ async function walkGit(
 ): Promise<GitWalk> {
   const items: Reached[] = [];
   try {
-    for await (const item of walkLine(command, variant, start))
+    for await (const item of walk.line(command, variant, start))
       items.push(item);
   } catch (error) {
     // A text the parser cannot read, or a parser whose Go runtime broke on a deep tree.
@@ -1715,14 +1744,14 @@ function block(command: string, blocked: Blocked[]) {
 
 // The call of the Bash or Monitor tool that the input describes, or null for another tool.
 function shellCall(input: unknown): HookInput | null {
-  if (!isObject(input) || Array.isArray(input))
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
     throw new TypeError('the input is not an object');
   const tool = 'tool_name' in input ? input.tool_name : null;
   if (tool !== 'Bash' && tool !== 'Monitor') return null;
 
   const args = 'tool_input' in input ? input.tool_input : null;
   let command: unknown = '';
-  if (isObject(args)) {
+  if (typeof args === 'object' && args !== null) {
     if ('command' in args) command = args.command;
     else if ('cmd' in args) command = args.cmd;
   }
@@ -1760,15 +1789,17 @@ const cwd = input.cwd ?? process.cwd();
 // or throws while it reads the command denies the call with its error, as a logged failure
 // switched every check off unseen. It is imported here and not at the top of the file,
 // where a failed import would exit 1, which lets the command run.
-const shellTraps = await import('./shell-traps.ts').catch((err: unknown) => {
-  logError('shell-traps', err);
-  deny(
-    `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`,
-  );
-  process.exit(0);
-});
+const shellTraps = await import('@agent-plugin/shell-traps').catch(
+  (err: unknown) => {
+    logError('shell-traps', err);
+    deny(
+      `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`,
+    );
+    process.exit(0);
+  },
+);
 try {
-  const trap = await shellTraps.shellTrap({
+  const trap = await shellTraps.shellTrap(walk, {
     command,
     tool,
     cwd,

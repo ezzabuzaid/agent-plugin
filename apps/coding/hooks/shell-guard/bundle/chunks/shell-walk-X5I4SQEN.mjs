@@ -2,33 +2,30 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   FOLDER_MOVES,
+  ShellWalk,
   assumedFolder,
   commandCwd,
   isAndOr,
-  isObject,
   isPipe,
-  shell,
   spelled,
   statementText,
   texts,
   untestedCd,
-  walkLine,
   wordText
-} from "./chunk-ZN3NZZWG.mjs";
+} from "./chunk-6T7TCZRP.mjs";
+import "./chunk-TWTXEADD.mjs";
 import "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 export {
   FOLDER_MOVES,
+  ShellWalk,
   assumedFolder,
   commandCwd,
   isAndOr,
-  isObject,
   isPipe,
-  shell,
   spelled,
   statementText,
   texts,
   untestedCd,
-  walkLine,
   wordText
 };

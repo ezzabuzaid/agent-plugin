@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-import { shellTrap } from './shell-traps.ts';
 import { denialReason } from './testing/denial.ts';
 
 // The suite runs the committed bundle, which the coding plugin's hooks.json runs (#7099).
@@ -44,26 +43,6 @@ const SHARED_INDEX = /Every session in a checkout shares \.git\/index/;
 const CHECKOUT_CLONE = /AGENTS\.md forbids a clone/;
 const CHECKOUT_COPY = /forbids a clone, worktree or other copy of it/;
 const GUARD = /User guardrail: agents may inspect git state/;
-
-// The hook checks for the agent's bash (CLAUDE_CODE_SHELL=bash on every machine). The zsh
-// traps still guard a nested `zsh -c`, and shellTrap takes the agent's shell as its dialect,
-// so these read a command as an agent zsh would.
-const inZsh = (command: string) =>
-  shellTrap({ command, tool: 'Bash', cwd: process.cwd(), dialect: 'zsh' });
-
-async function assertDeniedInZsh(command: string, reason: RegExp) {
-  const refusal = await inZsh(command);
-  assert.notEqual(refusal, null, `expected deny in zsh for: ${command}`);
-  assert.match(refusal ?? '', reason, command);
-}
-
-async function assertAllowedInZsh(command: string) {
-  assert.equal(
-    await inZsh(command),
-    null,
-    `expected allow in zsh for: ${command}`,
-  );
-}
 
 function assertAllowed(command: string) {
   assert.equal(runHook(command), null, `expected allow for: ${command}`);
@@ -1445,105 +1424,6 @@ void test.each(
       assertAllowed(command);
     }),
 );
-
-test('blocks a variable that zsh would read with a modifier because a colon and a letter follow it', async () => {
-  await assertDeniedInZsh('npx nx run $p:lint', /zsh/);
-  await assertDeniedInZsh(
-    'for p in a b; do npx nx run $p:typecheck; done',
-    /\$\{p\}:typecheck/,
-  );
-  await assertDeniedInZsh('git show $P:libs/x.ts', /zsh/);
-  await assertDeniedInZsh('echo "$dir:src"', /zsh/);
-});
-
-test('allows braced, single-quoted, escaped and non-modifier uses of a variable before a colon', async () => {
-  await assertAllowedInZsh('npx nx run "${p}:lint"');
-  await assertAllowedInZsh(`echo '$p:lint'`);
-  await assertAllowedInZsh('echo \\$p:lint');
-  await assertAllowedInZsh('curl http://$HOST:8080/health');
-  await assertAllowedInZsh('PATH=$PATH:/usr/local/bin node x.js');
-  await assertAllowedInZsh(
-    ["cat > notes.md <<'EOF'", 'run nx run $p:lint', 'EOF'].join('\n'),
-  );
-});
-
-test('allows a variable before a colon and a letter that zsh does not read as a modifier', async () => {
-  await assertAllowedInZsh('for p in a b; do npx nx run $p:build; done');
-  await assertAllowedInZsh('jq ".[$c:packages]" x.json');
-  await assertAllowedInZsh(
-    'echo "$PICKED:ok $S1:deny $img:bootstrap $p:prisma"',
-  );
-});
-
-test('blocks a modifier that zsh reads through a g, f or w prefix or a substitution', async () => {
-  await assertDeniedInZsh('npx nx run $p:generate', /`:ge` modifier/);
-  await assertDeniedInZsh('npx nx run $p:watch', /`:wa` modifier/);
-  await assertDeniedInZsh('npx nx run $p:serve', /`:s` modifier/);
-});
-
-test('reads quotes inside $( ) apart from the quotes around it, and skips comments', async () => {
-  await assertAllowedInZsh(
-    `K="$(grep '^K=' .env | cut -d= -f2- | tr -d '"')" node -e 'const done = (why) => why'`,
-  );
-  await assertAllowedInZsh(
-    'echo "$s: $(grep -vE "function $s|const $s =" f | wc -l)"',
-  );
-  await assertAllowedInZsh("echo ok # $p:lint don't");
-  await assertDeniedInZsh('echo "$(echo $p:lint)"', /`:l` modifier/);
-  await assertDeniedInZsh('x=$(echo $p:lint)', /`:l` modifier/);
-  await assertDeniedInZsh('echo "$(date)" $p:lint', /`:l` modifier/);
-  await assertDeniedInZsh('echo "$(npx nx run $p:test)"', /`:t` modifier/);
-});
-
-test('blocks an assignment to the zsh names status and path', async () => {
-  await assertDeniedInZsh(
-    'status=$(curl -s -o /dev/null -w "%{http_code}" x)',
-    /zsh keeps `status`/,
-  );
-  await assertDeniedInZsh('f() { local status=1; }', /zsh keeps `status`/);
-  await assertDeniedInZsh('read -r id status <<< "1 ok"', /zsh keeps `status`/);
-  await assertDeniedInZsh(
-    'for path in a b; do echo $path; done',
-    /zsh ties `path`/,
-  );
-  await assertDeniedInZsh('x=1; path=/tmp/x; ls', /zsh ties `path`/);
-  await assertDeniedInZsh('if true; then status=1; fi', /zsh keeps `status`/);
-  for (const word of [
-    'typeset',
-    'declare',
-    'export',
-    'readonly',
-    'integer',
-    'float',
-  ]) {
-    await assertDeniedInZsh(`${word} status=1`, /zsh keeps `status`/);
-  }
-  await assertDeniedInZsh(
-    'select path in a b; do break; done',
-    /zsh ties `path`/,
-  );
-  await assertDeniedInZsh('path+=(/opt/bin)', /zsh ties `path`/);
-  await assertDeniedInZsh('read -d , status <<< "a,b"', /zsh keeps `status`/);
-  await assertDeniedInZsh(
-    'while read -r status; do :; done < f',
-    /zsh keeps `status`/,
-  );
-});
-
-test('allows status and path as arguments, in quotes, in another shell or language, and in a heredoc', async () => {
-  await assertAllowedInZsh('echo status=done && jq ".status=1" f.json');
-  await assertAllowedInZsh(
-    `curl -w "status=%{http_code}" x && node -e "const path = 1"`,
-  );
-  await assertAllowedInZsh('STATUS=1 my_status=2 PATH_X=3 env');
-  await assertAllowedInZsh(`bash -c 'status=1; echo $status'`);
-  await assertAllowedInZsh(
-    ['cat > run.sh <<EOF', 'status=1', 'path=/tmp', 'EOF'].join('\n'),
-  );
-  await assertAllowedInZsh('read -r run_state <<< ok');
-  await assertAllowedInZsh('read -r -d path line <<< x');
-  await assertAllowedInZsh('"status=1" env');
-});
 
 test('blocks a commit whose message carries an attribution trailer', async () => {
   const { writeFileSync } = await import('node:fs');

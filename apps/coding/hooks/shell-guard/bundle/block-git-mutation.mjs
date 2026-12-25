@@ -25,27 +25,36 @@ function claudeCodeRoot(env) {
 // block-git-mutation.ts
 var CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 var LOG_PATH = join2(CLAUDE, "hooks", "block-git-mutation.log");
+async function loadWalk() {
+  const [{ ShellWalk, ...reader }, { ShellParser }, { wasm }] = await Promise.all([
+    import("./chunks/shell-walk-X5I4SQEN.mjs"),
+    import("./chunks/dist-X3W36CU6.mjs"),
+    import("./chunks/sh-wasm-CIUUCTSD.mjs")
+  ]);
+  const environment = {
+    variables: new Map([
+      ...Object.entries(process.env).flatMap(
+        ([name, value]) => value === void 0 || name === "PWD" ? [] : [[name, { kind: "set", value }]]
+      ),
+      ["HOME", { kind: "set", value: homedir() }]
+    ]),
+    rest: "unset"
+  };
+  const parser = new ShellParser(await WebAssembly.compile(wasm()));
+  return { ...reader, walk: new ShellWalk(parser, environment) };
+}
 var [
-  {
-    FOLDER_MOVES,
-    commandCwd,
-    isObject,
-    statementText,
-    texts,
-    untestedCd,
-    walkLine
-  },
+  { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walk },
   { BinCmdOperator }
-] = await Promise.all([
-  import("./chunks/shell-walk-DWBXL4DB.mjs"),
-  import("./chunks/sync-AKNUHNBD.mjs")
-]).catch((err) => {
-  logError("shell-walk", err);
-  process.stderr.write(
-    "Blocked: the git guard hook could not load shell-walk.ts, so it cannot check this command.\n"
-  );
-  process.exit(2);
-});
+] = await Promise.all([loadWalk(), import("./chunks/sync-AKNUHNBD.mjs")]).catch(
+  (err) => {
+    logError("shell-walk", err);
+    process.stderr.write(
+      "Blocked: the git guard hook could not load shell-walk.ts, so it cannot check this command.\n"
+    );
+    process.exit(2);
+  }
+);
 var READ_ONLY_COMMANDS = /* @__PURE__ */ new Set([
   "add",
   "apply",
@@ -920,7 +929,7 @@ async function blockedGitCommands(command2, variant, cwd2, start, depth) {
 async function walkGit(command2, variant, cwd2, start, depth) {
   const items = [];
   try {
-    for await (const item of walkLine(command2, variant, start))
+    for await (const item of walk.line(command2, variant, start))
       items.push(item);
   } catch (error) {
     return { kind: "unreadable", error };
@@ -1136,13 +1145,13 @@ function block(command2, blocked) {
   deny(reason);
 }
 function shellCall(input2) {
-  if (!isObject(input2) || Array.isArray(input2))
+  if (typeof input2 !== "object" || input2 === null || Array.isArray(input2))
     throw new TypeError("the input is not an object");
   const tool2 = "tool_name" in input2 ? input2.tool_name : null;
   if (tool2 !== "Bash" && tool2 !== "Monitor") return null;
   const args = "tool_input" in input2 ? input2.tool_input : null;
   let command2 = "";
-  if (isObject(args)) {
+  if (typeof args === "object" && args !== null) {
     if ("command" in args) command2 = args.command;
     else if ("cmd" in args) command2 = args.cmd;
   }
@@ -1168,15 +1177,17 @@ var input = await readInput();
 if (input === null) process.exit(0);
 var { tool, command } = input;
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-KZBQ3N3Y.mjs").catch((err) => {
-  logError("shell-traps", err);
-  deny(
-    `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
-  );
-  process.exit(0);
-});
+var shellTraps = await import("./chunks/shell-traps-I4XNKK4Y.mjs").catch(
+  (err) => {
+    logError("shell-traps", err);
+    deny(
+      `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
+    );
+    process.exit(0);
+  }
+);
 try {
-  const trap = await shellTraps.shellTrap({
+  const trap = await shellTraps.shellTrap(walk, {
     command,
     tool,
     cwd,

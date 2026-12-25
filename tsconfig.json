@@ -95,6 +95,9 @@
     },
     {
       "path": "./packages/ezzs-way-rules"
+    },
+    {
+      "path": "./packages/shell-traps"
     }
   ]
 }

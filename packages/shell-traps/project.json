@@ -1,0 +1,7 @@
+{
+  "name": "shell-traps",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/shell-traps/src",
+  "projectType": "library",
+  "tags": ["scope:tools"]
+}

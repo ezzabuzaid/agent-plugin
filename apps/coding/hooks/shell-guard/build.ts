@@ -37,8 +37,8 @@ const options: BundleOptions = {
       // Two modules of the source read sh-syntax's main.wasm, so the bundle takes
       // its own in their place: sh-wasm.ts, which reads the bundle's main.wasm, and
       // sh-syntax/sync, which starts a Go runtime from ../../main.wasm of its own
-      // folder as it loads. The hook's one runtime is shell-walk.ts's ShellParser,
-      // so the bundle's sh-syntax/sync gives its exports and starts none.
+      // folder as it loads. The hook's one runtime is block-git-mutation.ts's
+      // ShellParser, so the bundle's sh-syntax/sync gives its exports and starts none.
       name: 'main.wasm in the bundle',
       setup(build) {
         build.onResolve({ filter: /^sh-syntax\/sync$/ }, () => ({

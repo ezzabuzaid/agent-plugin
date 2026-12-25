@@ -11,6 +11,9 @@
   "references": [
     {
       "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    },
+    {
+      "path": "../../../../packages/shell-traps/tsconfig.app.json"
     }
   ]
 }

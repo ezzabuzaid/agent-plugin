@@ -1,9 +1,8 @@
-// The hook's one reader of shell text: @zukhruf/shell's walk, on one parser, for the shell
-// checks (shell-traps.ts) and the git guard (block-git-mutation.ts). It also holds what both
-// read of a command the walk reached: its words, its folder, and the `cd X;` before it whose
-// failure would leave it in the old folder.
+// The one reader of shell text for the shell checks (shell-traps.ts) and the hook's git guard:
+// @zukhruf/shell's walk, on the parser and from the environment that the host gives. It also
+// holds what both read of a command the walk reached: its words, its folder, and the `cd X;`
+// before it whose failure would leave it in the old folder.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 
 import {
@@ -12,61 +11,49 @@ import {
   type ProgramCommand,
   type Reached,
   type Script,
-  ShellParser,
+  type ShellParser,
+  ShellSyntaxError,
   type ShellVariant,
   type Word,
 } from '@zukhruf/shell';
 import { BinCmdOperator, type BinaryCmd, type Stmt } from 'sh-syntax/sync';
 
-import { wasm } from './sh-wasm.ts';
+// The host's parser, and the environment that its commands start from.
+export class ShellWalk {
+  readonly #parser: ShellParser;
+  readonly #environment: Environment;
 
-// Node has the WebAssembly global, but neither @types/node nor the ESNext lib declare its
-// functions (the DOM lib does), so the one this file calls is declared here.
-declare global {
-  namespace WebAssembly {
-    function compile(bytes: Uint8Array): Promise<Module>;
+  constructor(parser: ShellParser, environment: Environment) {
+    this.#parser = parser;
+    this.#environment = environment;
+  }
+
+  // Each item of a text's walk, from the folder `cwd` (null when the host does not know it).
+  // The walk reads the files that `source` and `.` name, and a nested shell's startup files,
+  // as the agent's shell would. A text the parser cannot read throws ShellSyntaxError.
+  line(
+    text: string,
+    variant: ShellVariant,
+    cwd: string | null,
+  ): AsyncGenerator<Reached, void, undefined> {
+    return this.#parser.parse(text, variant).walk({
+      cwd,
+      environment: this.#environment,
+      read: (path) => readFileSync(path, 'utf8'),
+    });
+  }
+
+  // Whether the text is in the variant's syntax.
+  parses(text: string, variant: ShellVariant): boolean {
+    try {
+      this.#parser.parse(text, variant);
+      return true;
+    } catch (error) {
+      if (error instanceof ShellSyntaxError) return false;
+      throw error;
+    }
   }
 }
-
-// The hook's one parser, from the main.wasm that sh-wasm.ts reads (the copy beside the
-// bundle, in the bundle). After a failure that breaks its Go runtime it starts a new one
-// from this module, so it never looks for the package sh-syntax.
-export const shell = new ShellParser(await WebAssembly.compile(wasm()));
-
-// The Bash tool's shell starts from the environment the hook gets, so the walk starts from
-// it too, and a name it does not hold is unset. PWD is the hook's own folder, and bash
-// sets PWD to the folder it starts in, so it is left out: the walk gives $PWD from the
-// command's folder and each cd. HOME is the user's home, which `~` reads.
-const HOOK_ENVIRONMENT: Environment = {
-  variables: new Map([
-    ...Object.entries(process.env).flatMap(([name, value]) =>
-      value === undefined || name === 'PWD'
-        ? []
-        : [[name, { kind: 'set', value }] as const],
-    ),
-    ['HOME', { kind: 'set', value: homedir() }],
-  ]),
-  rest: 'unset',
-};
-
-// A parsed JSON value whose fields can be read. A list is an object here too: a check that
-// must refuse one says so itself.
-export const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null;
-
-// Each item of a text's walk, from the folder `cwd` (null when the hook does not know it).
-// The walk reads the files that `source` and `.` name, and a nested shell's startup files,
-// as the agent's shell would. A text the parser cannot read throws ShellSyntaxError.
-export const walkLine = (
-  text: string,
-  variant: ShellVariant,
-  cwd: string | null,
-): AsyncGenerator<Reached, void, undefined> =>
-  shell.parse(text, variant).walk({
-    cwd,
-    environment: HOOK_ENVIRONMENT,
-    read: (path) => readFileSync(path, 'utf8'),
-  });
 
 // A word's value when the walk knows it, else the word with its expansions as written.
 export const wordText = (word: Word) =>

@@ -1,7 +1,7 @@
 // Shell traps that a machine can see in a Bash or Monitor command. Each check
 // was measured against 45 days of real commands: under about 1 hit in 10 on good
 // code. Word splitting, unmatched globs and `=word` have no check here: bash reads them
-// as agents mean by default, and in zsh agent-shell.sh (beside this file) sets
+// as agents mean by default, and in zsh apps/coding/hooks/shell-guard/agent-shell.sh sets
 // SH_WORD_SPLIT, NO_NOMATCH and NO_EQUALS.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -40,17 +40,15 @@ import {
 
 import {
   FOLDER_MOVES,
+  type ShellWalk,
   assumedFolder,
   commandCwd,
   isAndOr,
-  isObject,
   isPipe,
-  shell,
   spelled,
   statementText,
   texts,
   untestedCd,
-  walkLine,
   wordText,
 } from './shell-walk.ts';
 
@@ -64,6 +62,11 @@ export interface ShellCommand {
 }
 
 export type Dialect = 'bash' | 'zsh';
+
+// A parsed JSON value whose fields can be read. A list is an object here too: a check that
+// must refuse one says so itself.
+const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
 
 // A simple command the walk reached, with every command of the walk by the statement that
 // holds it, so a check can read the commands around it in its pipeline and list.
@@ -2027,23 +2030,17 @@ function sourceAfterUntestedCd(
 // `-c` script or a heredoc to a shell it cannot read, is refused: no check could see it.
 // The refusal says where the parser stopped, or that bash text the parser cannot read is
 // zsh syntax, which is how an agent that writes zsh hits it.
-function unreadable(error: unknown, dialect: Dialect): string {
+function unreadable(walk: ShellWalk, error: unknown, dialect: Dialect): string {
   const start = 'Blocked: the shell guard cannot read this command';
   if (!(error instanceof ShellSyntaxError))
     return `${start} (${Error.isError(error) ? `${error.name}: ${error.message}` : String(error)}); split it or quote it.`;
-  if (dialect === 'bash' && error.variant === 'bash' && readsAsZsh(error.text))
+  if (
+    dialect === 'bash' &&
+    error.variant === 'bash' &&
+    walk.parses(error.text, 'zsh')
+  )
     return `${start}: it is zsh syntax, but bash runs it.`;
   return `${start} (line ${error.line}:${error.column}: ${error.reason}); split it or quote it.`;
-}
-
-function readsAsZsh(text: string): boolean {
-  try {
-    shell.parse(text, 'zsh');
-    return true;
-  } catch (error) {
-    if (error instanceof ShellSyntaxError) return false;
-    throw error;
-  }
 }
 
 // The command that runs a script the walk did not read, with the pipe that writes into it:
@@ -2082,17 +2079,15 @@ function unwalked(item: UnwalkedScript | UnknownProgramCommand): string {
 // Monitor streams through grep by design, so the pipe checks are for Bash only, but a
 // Monitor run of close-check is held to the same rule as Bash. A time-capped Monitor
 // watch of a zukhruf release is allowed (#7258).
-export async function shellTrap({
-  command,
-  tool,
-  cwd,
-  dialect,
-}: ShellCommand): Promise<string | null> {
+export async function shellTrap(
+  walk: ShellWalk,
+  { command, tool, cwd, dialect }: ShellCommand,
+): Promise<string | null> {
   // Every item first: a check reads the commands around its own, also those after it.
   const items: Reached[] = [];
   let failure: { error: unknown } | null = null;
   try {
-    for await (const item of walkLine(command, dialect, cwd)) items.push(item);
+    for await (const item of walk.line(command, dialect, cwd)) items.push(item);
   } catch (error) {
     // A text the parser cannot read, a parser whose Go runtime broke on a deep tree (a
     // RangeError of a stack overflow) and a walk that overflowed alike leave the command
@@ -2157,7 +2152,7 @@ export async function shellTrap({
     }
   }
   if (unread === null && failure !== null)
-    return unreadable(failure.error, dialect);
+    return unreadable(walk, failure.error, dialect);
   // A refusal of a command or a script the walk read speaks before a script it could not
   // read: it names the fix.
   for (const script of scripts.filter(isOwnText)) {
