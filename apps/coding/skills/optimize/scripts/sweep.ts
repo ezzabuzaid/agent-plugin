@@ -171,7 +171,7 @@ function count(text: string | undefined, what: string): number {
   const value = Number(text);
   if (text === undefined || !Number.isInteger(value) || value < 1) {
     throw new UsageError(
-      `${what} must be a whole number of at least 1, not "${text}".`,
+      `${what} must be a whole number of at least 1, not "${text ?? 'undefined'}".`,
     );
   }
   return value;
@@ -287,10 +287,10 @@ function isMeasure(value: unknown): value is Measure {
   return typeof value === 'function';
 }
 
+const imported = <Module>(file: string): Promise<Module> =>
+  import(pathToFileURL(resolve(file)).href);
+
 async function loadExperiment(file: string): Promise<Experiment> {
-  const module: Record<string, unknown> = await import(
-    pathToFileURL(resolve(file)).href
-  );
   const {
     factors,
     bans = [],
@@ -299,7 +299,7 @@ async function loadExperiment(file: string): Promise<Experiment> {
     measures,
     rule,
     split,
-  } = module;
+  } = await imported<Record<string, unknown>>(file);
   if (
     !isFactors(factors) ||
     !isBans(bans) ||

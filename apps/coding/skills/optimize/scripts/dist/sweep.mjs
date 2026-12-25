@@ -33,7 +33,7 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-WRVXU6NE.mjs";
+} from "./chunks/chunk-CIQYEUMB.mjs";
 import {
   ErrGroup,
   mean,
@@ -2126,7 +2126,7 @@ function count(text2, what) {
   const value2 = Number(text2);
   if (text2 === void 0 || !Number.isInteger(value2) || value2 < 1) {
     throw new UsageError(
-      `${what} must be a whole number of at least 1, not "${text2}".`
+      `${what} must be a whole number of at least 1, not "${text2 ?? "undefined"}".`
     );
   }
   return value2;
@@ -2221,8 +2221,8 @@ function designed(design, space, baseline, seed) {
 function isMeasure(value2) {
   return typeof value2 === "function";
 }
+var imported = (file) => import(pathToFileURL(resolve(file)).href);
 async function loadExperiment(file) {
-  const module = await import(pathToFileURL(resolve(file)).href);
   const {
     factors,
     bans = [],
@@ -2231,7 +2231,7 @@ async function loadExperiment(file) {
     measures,
     rule,
     split
-  } = module;
+  } = await imported(file);
   if (!isFactors(factors) || !isBans(bans) || !isFactorValues(baseline) || !isMeasure(measure)) {
     throw new UsageError(
       `${file} must export factors (an object of factors), optionally bans (a list), baseline (its values) and measure(values, signal, trial).`

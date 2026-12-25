@@ -9,7 +9,6 @@
     "types": ["node"]
   },
   "include": ["build.ts", "src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"],
   "references": [
     {
       "path": "../../../../../tools/coding-bundle/tsconfig.app.json"

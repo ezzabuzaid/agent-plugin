@@ -1426,7 +1426,8 @@ function checkedScores(result, measures, values) {
     throw fail(`measures does not declare ${undeclared.join(", ")}`);
   }
   const scores = /* @__PURE__ */ new Map();
-  for (const [name, cases] of Object.entries(result)) {
+  const measured = Object.entries(result);
+  for (const [name, cases] of measured) {
     if (typeof cases !== "object" || cases === null || Array.isArray(cases)) {
       throw fail(`${name} is not an object of cases`);
     }
@@ -1816,7 +1817,7 @@ function readMeta(database, db) {
 function canonicalJson(value) {
   const canonical = canonicalize(value);
   if (canonical === void 0) {
-    throw new TypeError(`${String(value)} has no JSON.`);
+    throw new TypeError(`${JSON.stringify(value)} has no JSON.`);
   }
   return canonical;
 }

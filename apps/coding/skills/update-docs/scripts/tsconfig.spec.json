@@ -8,7 +8,7 @@
     "noUncheckedSideEffectImports": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.test.ts"],
+  "include": ["test/**/*.test.ts"],
   "references": [
     {
       "path": "./tsconfig.app.json"

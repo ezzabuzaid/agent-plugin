@@ -9,11 +9,18 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { cli, command, writeToy } from './testing/cli.ts';
 
-async function compared(directory: string): Promise<unknown> {
+async function compared(directory: string): Promise<object> {
   const run = await cli('compare', ['--json', 'compare.json'], directory);
   assert.equal(run.exitCode, 0, run.stderr);
-  return JSON.parse(await readFile(join(directory, 'compare.json'), 'utf8'));
+  const report: unknown = JSON.parse(
+    await readFile(join(directory, 'compare.json'), 'utf8'),
+  );
+  assert.ok(isObject(report));
+  return report;
 }
+
+const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
 
 async function callCount(directory: string): Promise<number> {
   const log = await readFile(join(directory, 'calls.log'), 'utf8');
@@ -124,9 +131,7 @@ export async function measure(values: { speed: string }) {
     design: 'screening',
     rows: [{ label: 'baseline' }, { label: 'speed=fast', verdict: 'unpaired' }],
   });
-  assert.ok(
-    typeof report === 'object' && report !== null && !('mainEffects' in report),
-  );
+  assert.ok(!('mainEffects' in report));
   assert.match(JSON.stringify(report), /No main effects: /);
 });
 
@@ -154,7 +159,7 @@ test('a neighbourhood sweep changes one factor of the baseline at a time: a gain
     notes: [],
   });
   assert.ok(
-    typeof report === 'object' && report !== null && !('mainEffects' in report),
+    !('mainEffects' in report),
     'main effects come only from a screening sweep',
   );
 });
@@ -246,9 +251,7 @@ test('a variant whose output differs from the baseline is a WRONG ANSWER', async
       { label: 'cache=on', verdict: 'gain' },
     ],
   });
-  assert.ok(
-    typeof report === 'object' && report !== null && !('mainEffects' in report),
-  );
+  assert.ok(!('mainEffects' in report));
   assert.match(
     JSON.stringify(report),
     /give a WRONG ANSWER; fix what breaks the oracle/,
@@ -364,18 +367,18 @@ test('a stopped sweep resumes without running its committed runs again', async (
     started.signal('SIGINT');
     assert.deepEqual(await started.ended, { signal: 'SIGINT' });
   }
-  const { n: committed } = responses(directory.path);
+  const committed = Number(responses(directory.path)['n']);
   const callsBefore = await callCount(directory.path);
 
   const resumed = await cli('sweep', [experiment], directory.path);
 
   assert.equal(resumed.exitCode, 0, resumed.stderr);
-  assert.equal(typeof committed, 'number');
-  assert.ok(Number(committed) >= 5 && Number(committed) < 60);
+  assert.ok(committed >= 5);
+  assert.ok(committed < 60);
   assert.match(resumed.stdout, new RegExp(`60 runs, ${committed} done`));
   assert.equal(
     (await callCount(directory.path)) - callsBefore,
-    1 + 60 - Number(committed),
+    1 + 60 - committed,
     'one warm-up and each run that was not committed',
   );
   assert.deepEqual(responses(directory.path), { n: 60, runs: 60 });

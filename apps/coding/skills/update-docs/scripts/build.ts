@@ -2,13 +2,13 @@
 // dependencies as one file.
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // @alwaysmeticulous/agent-traces, under @deepagents/trajectory, is CommonJS and requires Node
 // built-ins.
-export const options = bundleOptions(
+const options = bundleOptions(
   {
     root: import.meta.dirname,
     entry: new URL('./src/main.ts', import.meta.url).pathname,
@@ -17,4 +17,4 @@ export const options = bundleOptions(
   [REQUIRE_SHIM],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

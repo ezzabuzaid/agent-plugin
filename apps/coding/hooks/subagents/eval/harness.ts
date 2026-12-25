@@ -67,7 +67,9 @@ export function commandLine(usage: string) {
   return { step, configPath };
 }
 
-// A program's stdout, with `input` on its stdin. It rejects at a non-zero exit.
+// A program's stdout, with `input` on its stdin. It rejects at a non-zero exit with
+// execFile's error plus `stdout` and `stderr`, which the bare callback leaves out: the
+// optimize evals read claude's own error from them, and a crash prints them.
 function run(
   file: string,
   args: string[],
@@ -79,9 +81,9 @@ function run(
       file,
       args,
       { ...options, maxBuffer: 256 << 20 },
-      (error: Error | null, stdout) => {
+      (error: Error | null, stdout, stderr) => {
         if (error === null) done(stdout);
-        else fail(error);
+        else fail(Object.assign(error, { stdout, stderr }));
       },
     );
     child.stdin?.end(input);

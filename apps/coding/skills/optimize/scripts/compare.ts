@@ -555,10 +555,16 @@ const sweptCases = (responses: readonly QualityResponse[]) =>
   responses[0] === undefined ? [] : caseIds(responses[0].scores);
 
 /** The dev winner and the runner-up, when there is one. */
-const chosen = ({ ranked }: QualityComparison) => ranked.slice(0, 2);
+function chosen({
+  ranked: [winner, ...others],
+}: QualityComparison): QualityComparison['ranked'] {
+  return [winner, ...others.slice(0, 1)];
+}
 
-const labels = (comparison: QualityComparison) =>
-  chosen(comparison).map(({ log }) => log.info.label);
+function labels(comparison: QualityComparison): readonly [string, ...string[]] {
+  const [winner, ...others] = chosen(comparison);
+  return [winner.log.info.label, ...others.map(({ log }) => log.info.label)];
+}
 
 function chosenJson(comparison: QualityComparison) {
   const [winner, runnerUp] = labels(comparison);
@@ -579,8 +585,7 @@ function splitNotes(
   testRead: TestRead | undefined,
 ): string[] {
   const [winner, runnerUp] = labels(comparison);
-  const named =
-    runnerUp === undefined ? `${winner}` : `${winner} and ${runnerUp}`;
+  const named = runnerUp === undefined ? winner : `${winner} and ${runnerUp}`;
   return [
     `dev: decided on ${dev.length} dev cases; ${split.test.length} test cases are held out. dev winner: ${winner}${runnerUp === undefined ? '' : `; runner-up: ${runnerUp}`}.`,
     testRead === undefined

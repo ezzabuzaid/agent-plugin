@@ -1,7 +1,4 @@
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
 
 export class GitFailed extends Error {
   override name = 'GitFailed';
@@ -32,36 +29,34 @@ export class Git {
   }
 
   async run(args: readonly string[]): Promise<string> {
-    try {
-      const { stdout } = await run('git', ['-C', this.directory, ...args], {
+    const ended = Promise.withResolvers<string>();
+    execFile(
+      'git',
+      ['-C', this.directory, ...args],
+      {
         encoding: 'utf8',
         env: this.#variables,
         maxBuffer: 512 * 1024 * 1024,
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
+      },
+      settle(args, ended),
+    );
+    return await ended.promise;
   }
 
   /** Output that may not be text, such as a blob. */
   async bytes(args: readonly string[]): Promise<Buffer> {
-    try {
-      const { stdout } = await run('git', ['-C', this.directory, ...args], {
+    const ended = Promise.withResolvers<Buffer>();
+    execFile(
+      'git',
+      ['-C', this.directory, ...args],
+      {
         encoding: 'buffer',
         env: this.#variables,
         maxBuffer: 512 * 1024 * 1024,
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
+      },
+      settle(args, ended),
+    );
+    return await ended.promise;
   }
 
   /** git grep exits 1 when nothing matches: that is an empty result. */
@@ -77,14 +72,22 @@ export class Git {
   }
 }
 
-function isExit(
-  error: unknown,
-): error is { code: number; stderr: string | Buffer } {
-  return (
-    Error.isError(error) &&
-    'code' in error &&
-    typeof error.code === 'number' &&
-    'stderr' in error &&
-    (typeof error.stderr === 'string' || Buffer.isBuffer(error.stderr))
-  );
+/**
+ * The callback of an execFile of git: a git that exited with a code rejects
+ * with GitFailed, and one that did not start or was ended with execFile's own
+ * error, which holds the output as promisify(execFile) gives it.
+ */
+function settle<Output extends string | Buffer>(
+  args: readonly string[],
+  { resolve, reject }: PromiseWithResolvers<Output>,
+) {
+  return (error: Error | null, stdout: Output, stderr: Output): void => {
+    if (error === null) {
+      resolve(stdout);
+    } else if ('code' in error && typeof error.code === 'number') {
+      reject(new GitFailed(args, error.code, String(stderr)));
+    } else {
+      reject(Object.assign(error, { stdout, stderr }));
+    }
+  };
 }

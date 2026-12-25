@@ -56,7 +56,7 @@ const command = new Command(file, args, {
   clock: globalThis,
 });
 
-async function once(): Promise<number> {
+const once = async (): Promise<number> => {
   const started = performance.now();
   const completed = await command.run();
   const ms = performance.now() - started;
@@ -73,7 +73,7 @@ async function once(): Promise<number> {
     process.exit(1);
   }
   return ms;
-}
+};
 
 for (const _warmup of Array.from({ length: warmup })) await once();
 

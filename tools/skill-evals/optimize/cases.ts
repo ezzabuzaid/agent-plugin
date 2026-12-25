@@ -7,6 +7,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 
+import evals from './evals.json' with { type: 'json' };
+
 export type Case = {
   id: number;
   name: string;
@@ -24,36 +26,12 @@ export type Arm =
 
 export type Pins = { model: string; effort: string; permissionMode: string };
 
-export type Grading = {
-  assertion_results: { text: string; passed: boolean; evidence: string }[];
-  summary: { passed: number; failed: number; total: number; pass_rate: number };
-};
-
-type ClaudeJson = {
-  result?: string;
-  is_error?: boolean;
-  terminal_reason?: string;
-  api_error_status?: number;
-  api_error?: string;
-  duration_ms?: number;
-  num_turns?: number;
-  total_cost_usd?: number;
-  modelUsage?: Record<string, unknown>;
-  usage?: Partial<
-    Record<
-      | 'input_tokens'
-      | 'output_tokens'
-      | 'cache_read_input_tokens'
-      | 'cache_creation_input_tokens',
-      number
-    >
-  >;
-};
-
 // The part of apps/coding/hooks/subagents/eval/harness.ts that these evals use. It is
 // loaded at run time, as harness.ts loads claude-pool's config and token store, so this project
-// takes no build reference on coding-subagents.
+// takes no build reference on coding-subagents. The schema of claude's result stays there:
+// here the result is unknown, and field() reads the parts that these evals record.
 type Harness = {
+  hasText(value: string | undefined): value is string;
   sandboxed(options: {
     readOnly: string[];
     writable: string;
@@ -65,7 +43,7 @@ type Harness = {
     workdir?: string;
     hosts: string[];
     secrets?: { name: string; host: string; value: string }[];
-  }): Promise<ClaudeJson>;
+  }): Promise<unknown>;
   resumable<Job extends { file: string }>(
     jobs: Job[],
     workers: number,
@@ -76,9 +54,11 @@ type Harness = {
 // This folder is tools/skill-evals/optimize; the paths below are named from the repo root.
 const repoRoot = resolve(import.meta.dirname, '../../..');
 
-export const harness: Harness = await import(
-  pathToFileURL(join(repoRoot, 'apps/coding/hooks/subagents/eval/harness.ts'))
-    .href
+const loaded = <Module>(file: string): Promise<Module> =>
+  import(pathToFileURL(join(repoRoot, file)).href);
+
+export const harness: Harness = await loaded(
+  'apps/coding/hooks/subagents/eval/harness.ts',
 );
 
 const skill = join(repoRoot, 'apps/coding/skills/optimize');
@@ -89,11 +69,26 @@ export const fixtures = join(workspace, 'fixtures');
 export const isNotFound = (error: unknown) =>
   Error.isError(error) && 'code' in error && error.code === 'ENOENT';
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
+
+/** A field of parsed JSON, undefined when the JSON has none. */
+export const field = (json: unknown, name: string): unknown =>
+  isRecord(json) ? json[name] : undefined;
+
+/** A field as a message shows it: text as it is, any other value as JSON. */
+export const shown = (value: unknown): string =>
+  typeof value === 'string' ? value : JSON.stringify(value);
+
+/** Claude's final reply; an error result has none. */
+function reply(result: unknown): string {
+  const text = field(result, 'result');
+  return typeof text === 'string' ? text : '';
+}
+
 const home = (path: string) => path.replace(/^~(?=\/)/, homedir());
 
-export const cases: Case[] = JSON.parse(
-  await readFile(join(import.meta.dirname, 'evals.json'), 'utf8'),
-).evals;
+export const cases: Case[] = evals.evals;
 
 export function findCase(id: number): Case {
   const found = cases.find((item) => item.id === id);
@@ -111,14 +106,14 @@ export async function parseArm(spec: string): Promise<Arm> {
       : spec.startsWith('baseline:')
         ? resolve(home(spec.slice('baseline:'.length)))
         : undefined;
-  if (!folder)
+  if (folder === undefined)
     throw new Error(
       `arm ${spec}: name optimize, baseline:<skill folder> or none`,
     );
   const name = /^name:\s*(\S+)\s*$/m.exec(
     await readFile(join(folder, 'SKILL.md'), 'utf8'),
   )?.[1];
-  if (!name) throw new Error(`${folder}/SKILL.md names no skill`);
+  if (name === undefined) throw new Error(`${folder}/SKILL.md names no skill`);
   return {
     kind: 'skill',
     label: spec === 'optimize' ? 'optimize' : `baseline-${basename(folder)}`,
@@ -164,7 +159,8 @@ export async function runCase(options: {
   const openaiKey = parseEnv(await readFile(options.openaiEnv, 'utf8'))[
     'OPENAI_API_KEY'
   ];
-  if (!openaiKey) throw new Error(`${options.openaiEnv} has no OPENAI_API_KEY`);
+  if (!harness.hasText(openaiKey))
+    throw new Error(`${options.openaiEnv} has no OPENAI_API_KEY`);
 
   const start = performance.now();
   const run = await settled(
@@ -224,21 +220,25 @@ export async function runCase(options: {
       ...(failure === undefined ? {} : { failure }),
     }),
   );
-  const usage = result.usage ?? {};
+  const usage = field(result, 'usage');
+  const tokens = (name: string) => {
+    const count = field(usage, name);
+    return typeof count === 'number' ? count : 0;
+  };
   await writeFile(
     join(out, 'timing.json'),
     JSON.stringify(
       {
         total_tokens:
-          (usage.input_tokens ?? 0) +
-          (usage.output_tokens ?? 0) +
-          (usage.cache_read_input_tokens ?? 0) +
-          (usage.cache_creation_input_tokens ?? 0),
-        duration_ms: result.duration_ms,
-        num_turns: result.num_turns,
-        cost_usd: result.total_cost_usd,
-        models: Object.keys(result.modelUsage ?? {}),
-        is_error: result.is_error,
+          tokens('input_tokens') +
+          tokens('output_tokens') +
+          tokens('cache_read_input_tokens') +
+          tokens('cache_creation_input_tokens'),
+        duration_ms: field(result, 'duration_ms'),
+        num_turns: field(result, 'num_turns'),
+        cost_usd: field(result, 'total_cost_usd'),
+        models: Object.keys(field(result, 'modelUsage') ?? {}),
+        is_error: field(result, 'is_error'),
       },
       null,
       1,
@@ -249,18 +249,20 @@ export async function runCase(options: {
     : { ok: false as const, reason: failure };
 }
 
-type Settled = { result?: ClaudeJson; exit: number; stderr: string };
+/** `result` is claude's JSON as it was printed, or undefined when its output is no JSON. */
+type Settled = { result: unknown; exit: number; stderr: string };
 
 // Why a run failed: claude's own error (`is_error`, such as "api_error 429
 // usage_limit_reached: You've hit your weekly limit"), else a VM that exited
 // non-zero; undefined for a run that answered.
 function describeFailure(run: Settled): string | undefined {
-  if (run.result?.is_error) {
-    const { terminal_reason, api_error_status, api_error, result } = run.result;
-    const kind = [terminal_reason, api_error_status, api_error]
+  if (field(run.result, 'is_error') === true) {
+    const kind = ['terminal_reason', 'api_error_status', 'api_error']
+      .map((name) => field(run.result, name))
       .filter((part) => part !== undefined)
+      .map((part) => shown(part ?? ''))
       .join(' ');
-    return `${kind || 'error'}: ${result ?? ''}`;
+    return `${kind || 'error'}: ${reply(run.result)}`;
   }
   if (run.exit !== 0)
     return `msb exited ${run.exit}: ${run.stderr.trim().split('\n').at(-1) ?? ''}`;
@@ -269,7 +271,7 @@ function describeFailure(run: Settled): string | undefined {
 
 // A run whose VM exits non-zero still has claude's JSON (or none) on stdout,
 // which execFile's error carries with the exit code.
-async function settled(pending: Promise<ClaudeJson>): Promise<Settled> {
+async function settled(pending: Promise<unknown>): Promise<Settled> {
   try {
     return { result: await pending, exit: 0, stderr: '' };
   } catch (error) {
@@ -290,7 +292,7 @@ async function settled(pending: Promise<ClaudeJson>): Promise<Settled> {
   }
 }
 
-function parsed(stdout: string): ClaudeJson | undefined {
+function parsed(stdout: string): unknown {
   try {
     return JSON.parse(stdout);
   } catch (error) {
@@ -312,17 +314,18 @@ export async function gradeRun(options: {
   effort: string;
 }) {
   const { item, out } = options;
-  const recorded: { failure?: string } = JSON.parse(
+  const recorded: unknown = JSON.parse(
     await readFile(join(out, 'run.json'), 'utf8'),
   );
-  if (recorded.failure !== undefined)
+  const failed = field(recorded, 'failure');
+  if (failed !== undefined)
     return {
       ok: false as const,
-      reason: `the run failed: ${recorded.failure}`,
+      reason: `the run failed: ${shown(failed)}`,
     };
-  const answer = parsed(
-    await readFile(join(out, 'outputs/result.json'), 'utf8'),
-  )?.result;
+  const answer = reply(
+    parsed(await readFile(join(out, 'outputs/result.json'), 'utf8')),
+  );
   const plans = await Promise.all(
     (await Array.fromAsync(glob(join(out, 'outputs/plans/*')))).map((plan) =>
       readFile(plan, 'utf8'),
@@ -334,7 +337,7 @@ export async function gradeRun(options: {
     'Grade each assertion below as PASS or FAIL. Require concrete evidence for a PASS: quote the words of the output that show it. A label without substance is a FAIL. Judge only what the output says, not what the agent might have meant.',
     `Assertions:\n${item.assertions.map((assertion, i) => `${i + 1}. ${assertion}`).join('\n')}`,
     'Reply with JSON only, no prose: {"assertion_results": [{"text": "<assertion>", "passed": true|false, "evidence": "<quote or reason>"}]}',
-    `=== AGENT ANSWER ===\n${answer ?? ''}`,
+    `=== AGENT ANSWER ===\n${answer}`,
     `=== AGENT PLAN ===\n${plans.length === 0 ? '(no plan file)' : plans.join('\n\n')}`,
   ].join('\n\n');
   const grader = join(out, 'grader');
@@ -357,8 +360,8 @@ export async function gradeRun(options: {
   const failure = describeFailure(run);
   if (failure !== undefined)
     return { ok: false as const, reason: `the grader failed: ${failure}` };
-  const text = run.result.result ?? '';
-  let graded: Pick<Grading, 'assertion_results'>;
+  const text = reply(run.result);
+  let graded: unknown;
   try {
     graded = JSON.parse(
       text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
@@ -373,27 +376,28 @@ export async function gradeRun(options: {
       reason: `the grader's reply is not JSON (${error.message}); it is kept in ${join(grader, 'reply.txt')}`,
     };
   }
-  if (!Array.isArray(graded.assertion_results)) {
+  const results = field(graded, 'assertion_results');
+  if (!isRecord(graded) || !Array.isArray(results)) {
     await writeFile(join(grader, 'reply.txt'), text);
     return {
       ok: false as const,
       reason: `the grader's reply has no assertion_results list; it is kept in ${join(grader, 'reply.txt')}`,
     };
   }
-  const passed = graded.assertion_results.filter((r) => r.passed).length;
-  const total = graded.assertion_results.length;
-  const grading: Grading = {
-    ...graded,
-    summary: {
-      passed,
-      failed: total - passed,
-      total,
-      pass_rate: passed / total,
-    },
+  const passed = results.filter((one) => Boolean(field(one, 'passed'))).length;
+  const total = results.length;
+  const summary = {
+    passed,
+    failed: total - passed,
+    total,
+    pass_rate: passed / total,
   };
   await keepEarlier(join(out, 'grading.json'));
-  await writeFile(join(out, 'grading.json'), JSON.stringify(grading, null, 1));
-  return { ok: true as const, summary: grading.summary };
+  await writeFile(
+    join(out, 'grading.json'),
+    JSON.stringify({ ...graded, summary }, null, 1),
+  );
+  return { ok: true as const, summary };
 }
 
 async function keepEarlier(file: string) {

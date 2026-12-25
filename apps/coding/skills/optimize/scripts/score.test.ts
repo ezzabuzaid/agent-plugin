@@ -7,33 +7,21 @@ import { test } from '@zukhruf/parameterized-test';
 
 import { cli } from './testing/cli.ts';
 
-type Scored = {
-  readonly queries: number;
-  readonly noRelevant: number;
-  readonly measures: readonly string[];
-  readonly coverage: {
-    readonly k: number;
-    readonly unjudged: Record<string, number>;
-  };
-  readonly runs: Record<
-    string,
-    {
-      readonly answered: number;
-      readonly mean: Record<string, number>;
-      readonly scores: Record<string, Record<string, number>>;
-    }
-  >;
-  readonly comparison?: {
-    readonly verdicts: readonly {
-      readonly baseline: string;
-      readonly change: string;
-      readonly primary: {
-        readonly result: string;
-        readonly verdict: { readonly name: string };
-      };
-    }[];
-  };
-};
+type Json = Readonly<Record<string, unknown>>;
+
+const isRecord = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null;
+
+function record(value: unknown): Json {
+  assert.ok(isRecord(value), `${JSON.stringify(value)} is no object`);
+  return value;
+}
+
+/** What score.json holds of the run named bm25. */
+const bm25 = (json: Json) => record(record(json['runs'])['bm25']);
+
+const mean = (json: Json, measure: string) =>
+  record(bm25(json)['mean'])[measure];
 
 const jsonl = (rows: readonly object[]) =>
   rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
@@ -43,16 +31,16 @@ async function scored(
   directory: string,
   files: Readonly<Record<string, string>>,
   args: readonly string[],
-): Promise<{ readonly json: Scored; readonly stdout: string }> {
+): Promise<{ readonly json: Json; readonly stdout: string }> {
   for (const [name, text] of Object.entries(files)) {
     await writeFile(join(directory, name), text);
   }
   const run = await cli('score', [...args, '--json', 'score.json'], directory);
   assert.equal(run.exitCode, 0, run.stderr);
-  const json: Scored = JSON.parse(
+  const json: unknown = JSON.parse(
     await readFile(join(directory, 'score.json'), 'utf8'),
   );
-  return { json, stdout: run.stdout };
+  return { json: record(json), stdout: run.stdout };
 }
 
 // Case 1, query "3" of @zukhruf/evals' pytrec-eval fixture (pytrec_eval 0.5.11
@@ -84,8 +72,8 @@ test('nDCG@10 and RR@10 of a query equal pytrec_eval values for it', async () =>
     ['--qrels', 'grades.jsonl', 'bm25.jsonl'],
   );
 
-  assert.equal(json.runs.bm25?.mean['nDCG@10'], 0.43067655807339306);
-  assert.equal(json.runs.bm25?.mean['RR@10'], 0.25);
+  assert.equal(mean(json, 'nDCG@10'), 0.43067655807339306);
+  assert.equal(mean(json, 'RR@10'), 0.25);
 });
 
 // Catches a mean over the queries the run answered (the run's own queries)
@@ -102,9 +90,11 @@ test('a judged query the run lacks scores 0 and counts in the mean', async () =>
   );
 
   assert.equal(json.queries, 2);
-  assert.equal(json.runs.bm25?.answered, 1);
-  assert.equal(json.runs.bm25?.scores['nDCG@10']?.q4, 0);
-  assert.equal(json.runs.bm25?.mean['nDCG@10'], 0.43067655807339306 / 2);
+  assert.partialDeepStrictEqual(bm25(json), {
+    answered: 1,
+    scores: { 'nDCG@10': { q4: 0 } },
+  });
+  assert.equal(mean(json, 'nDCG@10'), 0.43067655807339306 / 2);
   assert.match(stdout, /^\| bm25 \| 1 \| 0\.2153 \| 0\.125 \| 0\.15 \|$/m);
 });
 
@@ -123,8 +113,10 @@ test('a run line with no document is a query the run lacks', async () => {
     ['--qrels', 'grades.jsonl', 'bm25.jsonl'],
   );
 
-  assert.equal(json.runs.bm25?.answered, 1);
-  assert.equal(json.runs.bm25?.scores['nDCG@10']?.q4, 0);
+  assert.partialDeepStrictEqual(bm25(json), {
+    answered: 1,
+    scores: { 'nDCG@10': { q4: 0 } },
+  });
 });
 
 // Catches a mean that drops a judged query with no relevant document, which
@@ -143,7 +135,7 @@ test('a judged query that grades no document above 0 scores 0 and is counted', a
   );
 
   assert.equal(json.noRelevant, 1);
-  assert.equal(json.runs.bm25?.mean['nDCG@10'], 0.43067655807339306 / 2);
+  assert.equal(mean(json, 'nDCG@10'), 0.43067655807339306 / 2);
   assert.match(stdout, /^2 judged queries, 1 of them grading no document/m);
 });
 
@@ -175,7 +167,7 @@ test('Unjudged@10 is the share of the top 10 that is ungraded or graded below 0'
     ['--qrels', 'grades.jsonl', 'bm25.jsonl'],
   );
 
-  assert.equal(json.runs.bm25?.mean['Unjudged@10'], 0.2);
+  assert.equal(mean(json, 'Unjudged@10'), 0.2);
   assert.deepEqual(json.coverage, { k: 10, unjudged: { bm25: 0.2 } });
   assert.match(stdout, /^Unjudged@10: the share of a run's top 10/m);
 });
@@ -302,7 +294,7 @@ await test.each(
       );
 
       assert.equal(reference.json.queries, 3);
-      assert.ok((reference.json.runs.bm25?.mean['nDCG@10'] ?? 0) > 0);
+      assert.ok(Number(mean(reference.json, 'nDCG@10')) > 0);
       assert.deepEqual(other.json.runs, reference.json.runs);
     }),
 );
@@ -326,7 +318,7 @@ test('a TREC run whose lines name another run is refused until NAME=PATH names i
 
   assert.equal(refused.exitCode, 1);
   assert.match(refused.stderr, /names the run "bm25", not "first".*pass NAME=/);
-  assert.deepEqual(Object.keys(named.json.runs), ['bm25']);
+  assert.deepEqual(Object.keys(record(named.json['runs'])), ['bm25']);
 });
 
 // Catches a measure name the package would print otherwise being accepted
@@ -443,7 +435,7 @@ test('--per-query prints a row for each run and judged query, and --json holds t
   assert.match(stdout, /^\| bm25 \| 3 \| 0\.4307 \| 0\.3 \|$/m);
   assert.match(stdout, /^\| bm25 \| q4 \| 0 \| 0 \|$/m);
   assert.deepEqual(json.measures, ['nDCG@10']);
-  assert.deepEqual(json.runs.bm25?.scores, {
+  assert.deepEqual(bm25(json)['scores'], {
     'nDCG@10': { '3': 0.43067655807339306, q4: 0 },
   });
 });

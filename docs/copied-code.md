@@ -112,7 +112,7 @@ The same part: the folder is `CLAUDE_CONFIG_DIR` when it is set and not empty, e
 
 Source: `apps/personal/skills/memory-curator/memory/testing/sealed-env.ts` (`sealedEnv`), shared by memory-curator's four CLI tests. Copies, made 2026-12-17 for #8954, in other packages:
 
-- `apps/coding/skills/update-docs/scripts/src/update-docs.test.ts` (`sealedEnv`, byte-identical).
+- `apps/coding/skills/update-docs/scripts/test/update-docs.test.ts` (`sealedEnv`, byte-identical).
 - `apps/personal/skills/housekeeping/src/close-check.test.mjs` (inline filter).
 
 The same part: a child run gets `process.env` without `CLAUDE_CONFIG_DIR`, so a test inside a claude-pool session reads the temporary HOME's Claude folder, not the session's. The different part: housekeeping also drops `GIT_*` and `CLAUDE_CODE_SESSION_ID` and sets its own `PATH`. Interim rule: mirror a fix in each copy and name each copy's file in the commit.
@@ -146,3 +146,9 @@ Interim rule: mirror every change of the two facts in the three files and name t
 Source: `apps/coding/hooks/subagents/src/git.ts` (`git`, 67701ff). Copy: `apps/personal/hooks/ezzs-way-of-coding/rules/verification.ts` (`git`, 37d9ce7), both made 2026-12-24 (#10007), because the personal plugin's bundle does not reach into the coding plugin's hooks.
 
 The same parts: `execFile('git', args)` with no shell, resolved with stdout and rejected with execFile's own error, whose `code` is git's exit code or the errno of a git that did not start. The different parts: the source takes a `cwd`, and the copy's one caller names its folder with `git -C`; the source uses `new Promise`, the copy `Promise.withResolvers`. `apps/coding/skills/update-docs/scripts/src/git.ts` is no copy: its class has its own error type, environment and buffer limit. Interim rule: mirror every fix in both copies and name both files in the commit; both end when `@zukhruf/git` (zukhruf backlog #8574) replaces the private git wrappers.
+
+## C25: a fake `msb`, login and claude-pool for a test of the VM evals
+
+Source: `apps/coding/hooks/subagents/eval/harness.test.ts` (`fakeHome` and the optimize test's setup, 5cb87a5). Copy: `tools/skill-evals/optimize/run.test.ts` (`temporaryHome` and `evaluate`), made 2026-12-25 for #10007, because one project's test does not import another's.
+
+The same parts: a temporary home whose `.claude/settings.json` names a listening local port as `ANTHROPIC_BASE_URL`; a `.claude/.credentials.json` with a fake login that does not expire; an `openai.env` with a fake key; a Node script named `msb`, first on the `PATH`, that reads its stdin to the end and then prints a claude result; the skip on macOS, where the login is in the Keychain. The different parts: the source's fake can also be named `claude`, and it prints one text and exits with 0; the copy's prints one output for the agent and one for the grader (the VM with `2G` of memory), each with its own stderr and exit code. Interim rule: mirror every fix in both copies and name both files in the commit; extract when a third test needs a fake VM (#10373).

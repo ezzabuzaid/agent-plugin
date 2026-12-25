@@ -42,9 +42,10 @@ export const measure: Measure<typeof factors> = async (values, signal) => {
       signal,
     },
   );
-  const closed = once(child, 'close');
+  const closed: Promise<unknown[]> = once(child, 'close');
+  const chunks: AsyncIterable<string> = child.stdout.setEncoding('utf8');
   let stdout = '';
-  for await (const chunk of child.stdout.setEncoding('utf8')) stdout += chunk;
+  for await (const chunk of chunks) stdout += chunk;
   const [code] = await closed;
   const ms = performance.now() - started;
   if (code !== 0) throw new Error(`The command exited with ${String(code)}.`);

@@ -310,7 +310,7 @@ export function canonicalJson(
 ): string {
   const canonical = canonicalize(value);
   if (canonical === undefined) {
-    throw new TypeError(`${String(value)} has no JSON.`);
+    throw new TypeError(`${JSON.stringify(value)} has no JSON.`);
   }
   return canonical;
 }

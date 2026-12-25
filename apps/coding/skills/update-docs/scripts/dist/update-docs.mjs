@@ -9310,8 +9310,6 @@ var CommitNotAsClaimed = class extends UpdateDocsError {
 
 // src/git.ts
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-var run = promisify(execFile);
 var GitFailed = class extends Error {
   name = "GitFailed";
   exitCode;
@@ -9332,35 +9330,33 @@ var Git = class _Git {
     return new _Git(directory, this.#variables);
   }
   async run(args) {
-    try {
-      const { stdout } = await run("git", ["-C", this.directory, ...args], {
+    const ended = Promise.withResolvers();
+    execFile(
+      "git",
+      ["-C", this.directory, ...args],
+      {
         encoding: "utf8",
         env: this.#variables,
         maxBuffer: 512 * 1024 * 1024
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
+      },
+      settle(args, ended)
+    );
+    return await ended.promise;
   }
   /** Output that may not be text, such as a blob. */
   async bytes(args) {
-    try {
-      const { stdout } = await run("git", ["-C", this.directory, ...args], {
+    const ended = Promise.withResolvers();
+    execFile(
+      "git",
+      ["-C", this.directory, ...args],
+      {
         encoding: "buffer",
         env: this.#variables,
         maxBuffer: 512 * 1024 * 1024
-      });
-      return stdout;
-    } catch (error) {
-      if (isExit(error)) {
-        throw new GitFailed(args, error.code, String(error.stderr));
-      }
-      throw error;
-    }
+      },
+      settle(args, ended)
+    );
+    return await ended.promise;
   }
   /** git grep exits 1 when nothing matches: that is an empty result. */
   async grep(args) {
@@ -9374,8 +9370,16 @@ var Git = class _Git {
     }
   }
 };
-function isExit(error) {
-  return Error.isError(error) && "code" in error && typeof error.code === "number" && "stderr" in error && (typeof error.stderr === "string" || Buffer.isBuffer(error.stderr));
+function settle(args, { resolve: resolve3, reject }) {
+  return (error, stdout, stderr) => {
+    if (error === null) {
+      resolve3(stdout);
+    } else if ("code" in error && typeof error.code === "number") {
+      reject(new GitFailed(args, error.code, String(stderr)));
+    } else {
+      reject(Object.assign(error, { stdout, stderr }));
+    }
+  };
 }
 
 // src/update-docs.ts
@@ -10197,8 +10201,8 @@ var DeltaCommand = class {
   async run(ledger) {
     const projects = await this.#workspace.projects();
     const ran = projects.flatMap((project) => {
-      const run2 = ledger.runs.get(project.name);
-      return run2 === void 0 ? [] : [{ project, lastRun: run2.lastRun }];
+      const run = ledger.runs.get(project.name);
+      return run === void 0 ? [] : [{ project, lastRun: run.lastRun }];
     });
     const collected = await this.#evidence.collect(
       ran.map(({ project, lastRun }) => ({
@@ -10309,7 +10313,7 @@ var FinishCommand = class {
 var OpenCommand = class {
   run(ledger) {
     const lines = [...ledger.runs].toSorted(([a], [b]) => a.localeCompare(b)).flatMap(
-      ([project, run2]) => run2.open.map(
+      ([project, run]) => run.open.map(
         ({ title, target }) => `${project}: ${title} (${target})
 `
       )
@@ -10381,10 +10385,10 @@ var ShowCommand = class {
   }
   async run(name, ledger) {
     const project = await this.#workspace.project(name);
-    const run2 = ledger.runs.get(project.name);
+    const run = ledger.runs.get(project.name);
     return {
       exitCode: 0,
-      stdout: `${JSON.stringify(run2 ?? { state: "never-run" }, null, 2)}
+      stdout: `${JSON.stringify(run ?? { state: "never-run" }, null, 2)}
 `
     };
   }
@@ -11057,7 +11061,7 @@ var Ledger = class _Ledger {
       new Map(
         Object.entries(projects).map(([name, value2]) => {
           const at = `projects.${name}`;
-          const run2 = shape.object(value2, at, [
+          const run = shape.object(value2, at, [
             "lastRun",
             "commits",
             "queued",
@@ -11067,9 +11071,9 @@ var Ledger = class _Ledger {
           return [
             name,
             {
-              lastRun: shape.instant(run2.get("lastRun"), `${at}.lastRun`),
+              lastRun: shape.instant(run.get("lastRun"), `${at}.lastRun`),
               commits: shape.list(
-                run2.get("commits"),
+                run.get("commits"),
                 `${at}.commits`,
                 (each, p) => {
                   const commit = shape.object(each, p, [
@@ -11084,9 +11088,9 @@ var Ledger = class _Ledger {
                   };
                 }
               ),
-              queued: items.queued(run2.get("queued"), `${at}.queued`),
-              open: items.open(run2.get("open"), `${at}.open`),
-              blocked: items.blocked(run2.get("blocked"), `${at}.blocked`)
+              queued: items.queued(run.get("queued"), `${at}.queued`),
+              open: items.open(run.get("open"), `${at}.open`),
+              blocked: items.blocked(run.get("blocked"), `${at}.blocked`)
             }
           ];
         })
@@ -11102,7 +11106,7 @@ var Ledger = class _Ledger {
    * blocked items replace the earlier ones, so a watched run that wrote a
    * queued candidate drops it.
    */
-  finished(project, run2) {
+  finished(project, run) {
     const before = this.#projects.get(project);
     return new _Ledger(
       this.#file,
@@ -11111,11 +11115,11 @@ var Ledger = class _Ledger {
         [
           project,
           {
-            lastRun: run2.lastRun,
-            commits: [...before?.commits ?? [], ...run2.commits],
-            queued: run2.queued,
-            open: run2.open,
-            blocked: run2.blocked
+            lastRun: run.lastRun,
+            commits: [...before?.commits ?? [], ...run.commits],
+            queued: run.queued,
+            open: run.open,
+            blocked: run.blocked
           }
         ]
       ])

@@ -16,7 +16,7 @@ import {
   reportPage,
   restricted,
   verdictsMarkdown
-} from "./chunks/chunk-6GV7WIZV.mjs";
+} from "./chunks/chunk-FC4XT7HD.mjs";
 import {
   atomicWrite
 } from "./chunks/chunk-NHRP4RNF.mjs";
@@ -31,7 +31,7 @@ import {
   readQualityResponses,
   readResponses,
   readTestRead
-} from "./chunks/chunk-WRVXU6NE.mjs";
+} from "./chunks/chunk-CIQYEUMB.mjs";
 import {
   Holm,
   IidBootstrap,
@@ -571,8 +571,15 @@ ${edgeLine(edge)}`);
   }
 }
 var sweptCases = (responses) => responses[0] === void 0 ? [] : caseIds(responses[0].scores);
-var chosen = ({ ranked }) => ranked.slice(0, 2);
-var labels = (comparison) => chosen(comparison).map(({ log }) => log.info.label);
+function chosen({
+  ranked: [winner, ...others]
+}) {
+  return [winner, ...others.slice(0, 1)];
+}
+function labels(comparison) {
+  const [winner, ...others] = chosen(comparison);
+  return [winner.log.info.label, ...others.map(({ log }) => log.info.label)];
+}
 function chosenJson(comparison) {
   const [winner, runnerUp] = labels(comparison);
   return { winner, ...runnerUp !== void 0 && { runnerUp } };
@@ -583,7 +590,7 @@ var held = (split, responses) => ({
 });
 function splitNotes(comparison, { split, dev }, testRead) {
   const [winner, runnerUp] = labels(comparison);
-  const named = runnerUp === void 0 ? `${winner}` : `${winner} and ${runnerUp}`;
+  const named = runnerUp === void 0 ? winner : `${winner} and ${runnerUp}`;
   return [
     `dev: decided on ${dev.length} dev cases; ${split.test.length} test cases are held out. dev winner: ${winner}${runnerUp === void 0 ? "" : `; runner-up: ${runnerUp}`}.`,
     testRead === void 0 ? `next: compare --test scores the ${split.test.length} test cases once, for ${named}.` : `test: the test split was read at ${testRead.at} for ${testRead.configurations.join(" and ")}; it is spent: the next decision needs fresh cases.`

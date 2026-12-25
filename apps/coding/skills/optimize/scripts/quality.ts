@@ -98,7 +98,8 @@ export function checkedScores(
     throw fail(`measures does not declare ${undeclared.join(', ')}`);
   }
   const scores = new Map<string, ReadonlyMap<string, number>>();
-  for (const [name, cases] of Object.entries(result)) {
+  const measured: [string, unknown][] = Object.entries(result);
+  for (const [name, cases] of measured) {
     if (typeof cases !== 'object' || cases === null || Array.isArray(cases)) {
       throw fail(`${name} is not an object of cases`);
     }

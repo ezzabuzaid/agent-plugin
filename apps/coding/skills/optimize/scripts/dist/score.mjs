@@ -3,7 +3,7 @@ import {
   RefusedError,
   number,
   verdictsMarkdown
-} from "./chunks/chunk-6GV7WIZV.mjs";
+} from "./chunks/chunk-FC4XT7HD.mjs";
 import {
   atomicWrite,
   isErrno
@@ -23,7 +23,7 @@ import {
   byName,
   compareStrings,
   defaultRng
-} from "./chunks/chunk-WRVXU6NE.mjs";
+} from "./chunks/chunk-CIQYEUMB.mjs";
 import {
   BcaInterval,
   DifferenceInterval,
@@ -14306,7 +14306,7 @@ function fields(given) {
 }
 function wholeNumber2(flag, value, least) {
   const parsed2 = Number(value);
-  if (!/^[0-9]+$/.test(value) || parsed2 < least) {
+  if (!/^\d+$/.test(value) || parsed2 < least) {
     misuse(
       `${flag} must be a whole number of at least ${least}, not "${value}".`
     );

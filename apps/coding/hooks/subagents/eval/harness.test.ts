@@ -114,6 +114,29 @@ void test.each(
     }),
 );
 
+void test('a claude that exits with 3 rejects with its code, stdout and stderr', async () => {
+  await using folder = await new TemporaryFiles().directory('harness-eval-');
+  const env = await fakeHome(folder.path, 'claude', '', {});
+  await writeFile(
+    join(folder.path, 'bin/claude'),
+    '#!/bin/sh\ncat >/dev/null\necho out\necho err >&2\nexit 3\n',
+  );
+
+  const ended = await evaluate(
+    `import { claude } from ${JSON.stringify(harness)};
+const { code, stdout, stderr } = await claude([], ${JSON.stringify(folder.path)}, 'prompt', 1).catch((error) => error);
+process.stdout.write(JSON.stringify({ code, stdout, stderr }));`,
+    env,
+  );
+
+  assert.equal(ended.code, 0, ended.stderr);
+  assert.deepEqual(JSON.parse(ended.stdout), {
+    code: 3,
+    stdout: 'out\n',
+    stderr: 'err\n',
+  });
+});
+
 void test('a bad .jsonl line is refused with its file and line number', async () => {
   await using folder = await new TemporaryFiles().directory('harness-eval-');
   const env = await fakeHome(folder.path, 'claude', '', {});

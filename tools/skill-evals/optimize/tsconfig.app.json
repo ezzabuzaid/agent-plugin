@@ -6,5 +6,6 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "evals.json"],
+  "exclude": ["*.test.ts"]
 }

@@ -15,24 +15,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
-
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from '../build.ts';
-import {
-  ClaimOvertaken,
-  ClaimRefused,
-  CommitRefused,
-  ConfigMissing,
-  NoClaim,
-  NotStamped,
-  NothingToCommit,
-  ProjectClaimed,
-  ReportInvalid,
-  StampMismatch,
-  SubjectRefused,
-} from './errors.ts';
-import { UpdateDocs } from './update-docs.ts';
+import { Command } from '@zukhruf/process';
 
 // The runner's environment under a temporary HOME, without CLAUDE_CONFIG_DIR, so a run inside a
 // claude-pool session reads the temporary HOME's Claude folder, not the session's.
@@ -45,6 +28,62 @@ function sealedEnv(home: string): NodeJS.ProcessEnv {
     ),
     HOME: home,
   };
+}
+
+// Git reads no config file of the user or the machine, so a hook or a signing key named there
+// cannot act on a fixture repository. The user's ignore and attributes files are found through
+// XDG_CONFIG_HOME, also when GIT_CONFIG_GLOBAL is set.
+const NO_USER_GIT_CONFIG = {
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  XDG_CONFIG_HOME: '/dev/null',
+};
+
+const MAIN = join(import.meta.dirname, '../src/main.ts');
+
+/** What a caller of the program sees when it ends. */
+interface Ended {
+  readonly exitCode: number | undefined;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** The update-docs program, run in the folder for the user of the home. */
+function updateDocs(cwd: string, home: string) {
+  const run = async (argv: readonly string[]): Promise<Ended> => {
+    const { exitCode, stdout, stderr } = await new Command(
+      process.execPath,
+      [MAIN, ...argv],
+      {
+        env: {
+          ...sealedEnv(home),
+          ...NO_USER_GIT_CONFIG,
+          // With both set, Node prints a warning before the program's own stderr.
+          NO_COLOR: undefined,
+          FORCE_COLOR: undefined,
+        },
+        clock: globalThis,
+        cwd,
+      },
+    ).run();
+    return { exitCode, stdout, stderr };
+  };
+  return {
+    run,
+    /** A run that must succeed. */
+    ok: async (argv: readonly string[]): Promise<Ended> => {
+      const ended = await run(argv);
+      assert.equal(ended.exitCode, 0, `${argv.join(' ')}: ${ended.stderr}`);
+      return ended;
+    },
+  };
+}
+
+/** Asserts that the program refused, with a reason that starts so. */
+function assertRefused({ exitCode, stdout, stderr }: Ended, reason: string) {
+  assert.equal(exitCode, 2, stderr);
+  assert.equal(stdout, '');
+  assert.equal(stderr.slice(0, reason.length), reason);
 }
 
 async function write(root: string, files: Record<string, string>) {
@@ -61,10 +100,14 @@ function git(directory: string, args: readonly string[], date?: string) {
     {
       cwd: directory,
       encoding: 'utf8',
-      env:
-        date === undefined
-          ? process.env
-          : { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+      env: {
+        ...process.env,
+        ...NO_USER_GIT_CONFIG,
+        ...(date !== undefined && {
+          GIT_AUTHOR_DATE: date,
+          GIT_COMMITTER_DATE: date,
+        }),
+      },
     },
   );
   assert.equal(status, 0, stderr);
@@ -84,16 +127,13 @@ async function commit(
   return git(directory, ['rev-parse', 'HEAD']);
 }
 
+const LEDGER_REASON =
+  'it is a copy ledger, which copy-check owns: edit it by hand and run copy-check';
+
 const REPO_CONFIG = {
   guide: 'docs/writing-package-docs.md',
   map: 'CONTEXT-MAP.md',
-  refuse: [
-    {
-      glob: '**/docs/copied-*.md',
-      reason:
-        'it is a copy ledger, which copy-check owns: edit it by hand and run copy-check',
-    },
-  ],
+  refuse: [{ glob: '**/docs/copied-*.md', reason: LEDGER_REASON }],
 };
 
 /** A workspace with the pool library and the repo's config, committed once. */
@@ -206,11 +246,18 @@ async function transcript(home: string, folder: string, lines: string[]) {
   return join(home, path);
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** The JSON object that a tool printed, or a line of a transcript holds. */
+function parsed(text: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(text);
+  assert.ok(isObject(value), text);
+  return value;
+}
+
 function records(stdout: string): Record<string, unknown>[] {
-  return stdout
-    .split('\n')
-    .filter(Boolean)
-    .map((line): Record<string, unknown> => JSON.parse(line));
+  return stdout.split('\n').filter(Boolean).map(parsed);
 }
 
 /**
@@ -241,10 +288,9 @@ async function docsWorkspace(root: string) {
 }
 
 /** The folder of the repo's ledger, claims and run reports, as repo prints it. */
-async function state(tool: UpdateDocs): Promise<string> {
-  const { stdout } = await tool.run(['repo']);
-  const printed: { state: string } = JSON.parse(stdout);
-  return printed.state;
+async function state(tool: ReturnType<typeof updateDocs>): Promise<string> {
+  const { stdout } = await tool.ok(['repo']);
+  return String(parsed(stdout)['state']);
 }
 
 function sha256(text: string): string {
@@ -272,11 +318,7 @@ test('finish rejects a report with an empty title, names the field, and leaves t
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await workspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
   await write(home.path, {
     'good.json': JSON.stringify({
       committed: [],
@@ -293,7 +335,7 @@ test('finish rejects a report with an empty title, names the field, and leaves t
       open: [{ title: ' ', target: 'packages/pool/README.md' }],
     }),
   });
-  await tool.run([
+  await tool.ok([
     'finish',
     'pool',
     '--started',
@@ -305,7 +347,7 @@ test('finish rejects a report with an empty title, names the field, and leaves t
   const before = await readFile(ledger, 'utf8');
 
   // Act
-  const rejected = tool.run([
+  const rejected = await tool.run([
     'finish',
     'pool',
     '--started',
@@ -315,9 +357,9 @@ test('finish rejects a report with an empty title, names the field, and leaves t
   ]);
 
   // Assert
-  await assert.rejects(
+  assertRefused(
     rejected,
-    (error) => error instanceof ReportInvalid && error.path === 'open[0].title',
+    `The report ${join(home.path, 'bad.json')} is invalid at open[0].title: `,
   );
   assert.equal(await readFile(ledger, 'utf8'), before);
 });
@@ -327,11 +369,7 @@ test('finish rejects a report with an unknown key and a wrong type, each by its 
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await workspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
   await write(home.path, {
     'extra.json': JSON.stringify({
       committed: [],
@@ -357,20 +395,18 @@ test('finish rejects a report with an unknown key and a wrong type, each by its 
     ]);
 
   // Act
-  const extra = await finish('extra.json').then(
-    () => 'resolved',
-    (error: unknown) => error,
-  );
-  const type = await finish('type.json').then(
-    () => 'resolved',
-    (error: unknown) => error,
-  );
+  const extra = await finish('extra.json');
+  const type = await finish('type.json');
 
   // Assert
-  assert.ok(extra instanceof ReportInvalid);
-  assert.equal(extra.path, 'blocked[0].severity');
-  assert.ok(type instanceof ReportInvalid);
-  assert.equal(type.path, 'open[0].title');
+  assertRefused(
+    extra,
+    `The report ${join(home.path, 'extra.json')} is invalid at blocked[0].severity: `,
+  );
+  assertRefused(
+    type,
+    `The report ${join(home.path, 'type.json')} is invalid at open[0].title: `,
+  );
   await assert.rejects(readFile(join(await state(tool), 'ledger.json')), {
     code: 'ENOENT',
   });
@@ -413,14 +449,10 @@ test('a transcript bundle keeps the prompt, tool input and assistant text that n
   await transcript(home.path, '-hooks', [
     hook.prompt('2026-03-03T10:00:00Z', 'judge @zukhruf/pool'),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   const found = records(stdout).filter(({ source }) => source === 'transcript');
@@ -437,14 +469,10 @@ test('a transcript bundle keeps the prompt, tool input and assistant text that n
   );
   const [file = '', uuid] = String(found[0]?.ref).split('#');
   assert.match(file, /^-work\/[\da-f-]+\.jsonl$/);
-  const cited = (
-    await readFile(join(home.path, '.claude', 'projects', file), 'utf8')
-  )
-    .split('\n')
-    .filter(Boolean)
-    .map((line): { uuid?: string; message?: unknown } => JSON.parse(line))
-    .find((entry) => entry.uuid === uuid);
-  assert.deepEqual(cited?.message, {
+  const cited = records(
+    await readFile(join(home.path, '.claude', 'projects', file), 'utf8'),
+  ).find((entry) => entry['uuid'] === uuid);
+  assert.deepEqual(cited?.['message'], {
     role: 'user',
     content: 'why does @zukhruf/pool drop a job?',
   });
@@ -467,14 +495,10 @@ test('a prompt the user typed while the agent worked, naming the package, is a p
       'side note: does @zukhruf/pool retry a job?',
     ),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -501,14 +525,10 @@ test('--since drops the transcript lines and files older than the start', async 
   ]);
   const old = new Date('2026-04-01T00:00:00Z');
   await utimes(staleFile, old, old);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run([
+  const { stdout } = await tool.ok([
     'evidence',
     'pool',
     '--since',
@@ -569,14 +589,10 @@ test('a repo a session ran in that declares the package gives its call sites; on
       exclude: [excluded.path],
     }),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -613,14 +629,10 @@ test('a package commit that changes only Markdown is no evidence, and one that c
     'fix(pool): two',
     '2026-03-01T00:00:00Z',
   );
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -667,12 +679,8 @@ test("delta right after finish lists nothing for the project, though the run's d
       open: [],
     }),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'finish',
     'pool',
     '--started',
@@ -682,7 +690,7 @@ test("delta right after finish lists nothing for the project, though the run's d
   ]);
 
   // Act
-  const { stdout } = await tool.run(['delta']);
+  const { stdout } = await tool.ok(['delta']);
 
   // Assert
   assert.deepEqual(JSON.parse(stdout), { changed: [], neverRun: [] });
@@ -716,12 +724,8 @@ test('delta counts a code commit made after the last run, and lists projects tha
       open: [],
     }),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'finish',
     'pool',
     '--started',
@@ -737,7 +741,7 @@ test('delta counts a code commit made after the last run, and lists projects tha
   );
 
   // Act
-  const { stdout } = await tool.run(['delta']);
+  const { stdout } = await tool.ok(['delta']);
 
   // Assert
   assert.deepEqual(JSON.parse(stdout), {
@@ -790,14 +794,10 @@ test('the projects are the tracked project.json files of type library wherever t
       name: '@acme/copy',
     }),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['delta']);
+  const { stdout } = await tool.ok(['delta']);
 
   // Assert
   assert.deepEqual(JSON.parse(stdout), {
@@ -826,32 +826,25 @@ test("repo prints the folder that holds this repo's state, and the guide and map
     'feat(pool): the first pool',
     '2026-01-01T00:00:00Z',
   );
-  const tool = (root: string) =>
-    new UpdateDocs({
-      claude: join(home.path, '.claude'),
-      repoRoot: root,
-      variables: process.env,
-    });
-  const missing = (error: unknown) =>
-    error instanceof ConfigMissing &&
-    error.message.includes(join(bare.path, '.claude/update-docs.json'));
+  const tool = (root: string) => updateDocs(root, home.path);
+  const missing = `This repo has no ${join(bare.path, '.claude/update-docs.json')}: `;
 
   // Act
-  const { stdout } = await tool(repo.path).run(['repo']);
+  const { stdout } = await tool(repo.path).ok(['repo']);
 
   // Assert
-  const printed: Record<string, string> = JSON.parse(stdout);
+  const printed = parsed(stdout);
   assert.deepEqual(
-    { guide: printed.guide, map: printed.map },
+    { guide: printed['guide'], map: printed['map'] },
     { guide: 'docs/writing-package-docs.md', map: 'CONTEXT-MAP.md' },
   );
   assert.equal(
-    dirname(printed.state ?? ''),
+    dirname(String(printed['state'])),
     join(home.path, '.claude/plans/update-docs'),
   );
-  await assert.rejects(tool(bare.path).run(['repo']), missing);
-  await assert.rejects(
-    tool(bare.path).run(['claim', 'pool', 'packages/pool/README.md']),
+  assertRefused(await tool(bare.path).run(['repo']), missing);
+  assertRefused(
+    await tool(bare.path).run(['claim', 'pool', 'packages/pool/README.md']),
     missing,
   );
 });
@@ -883,13 +876,9 @@ test('open exits 0 and prints each open item, and exits 1 when every item is blo
       open: [],
     }),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
   const finish = (report: string) =>
-    tool.run([
+    tool.ok([
       'finish',
       'pool',
       '--started',
@@ -901,17 +890,18 @@ test('open exits 0 and prints each open item, and exits 1 when every item is blo
   // Act
   const none = await tool.run(['open']);
   await finish('open.json');
-  const open = await tool.run(['open']);
+  const open = await tool.ok(['open']);
   await finish('blocked.json');
   const blocked = await tool.run(['open']);
 
   // Assert
-  assert.deepEqual(none, { exitCode: 1, stdout: '' });
+  assert.deepEqual(none, { exitCode: 1, stdout: '', stderr: '' });
   assert.deepEqual(open, {
     exitCode: 0,
     stdout: 'pool: Document campaigns (packages/pool/README.md)\n',
+    stderr: '',
   });
-  assert.deepEqual(blocked, { exitCode: 1, stdout: '' });
+  assert.deepEqual(blocked, { exitCode: 1, stdout: '', stderr: '' });
 });
 
 test('claim refuses a path a peer has edited or not committed, a non-Markdown path and a path outside the project, and records nothing', async () => {
@@ -923,16 +913,8 @@ test('claim refuses a path a peer has edited or not committed, a non-Markdown pa
     'packages/pool/README.md': '# pool, a peer is editing\n',
     'packages/pool/docs/draft.md': '# a peer has not committed this\n',
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  const claim = (path: string) =>
-    tool.run(['claim', 'pool', path]).then(
-      () => 'claimed',
-      (error: unknown) => error,
-    );
+  const tool = updateDocs(repo.path, home.path);
+  const claim = (path: string) => tool.run(['claim', 'pool', path]);
 
   // Act
   const refusals = [
@@ -944,19 +926,15 @@ test('claim refuses a path a peer has edited or not committed, a non-Markdown pa
 
   // Assert
   assert.deepEqual(
-    refusals.map((error) =>
-      error instanceof ClaimRefused
-        ? { path: error.path, refusal: error.refusal }
-        : error,
-    ),
+    refusals,
     [
-      { path: 'packages/pool/README.md', refusal: 'uncommitted' },
-      { path: 'packages/pool/docs/draft.md', refusal: 'uncommitted' },
-      { path: 'packages/pool/src/index.ts', refusal: 'not-markdown' },
-      { path: 'packages/lease/README.md', refusal: 'outside-project' },
-    ],
+      'Cannot claim packages/pool/README.md: it has uncommitted changes, maybe another session is editing it\n',
+      'Cannot claim packages/pool/docs/draft.md: it has uncommitted changes, maybe another session is editing it\n',
+      'Cannot claim packages/pool/src/index.ts: it is not a .md file\n',
+      'Cannot claim packages/lease/README.md: it is neither under packages/pool/ nor the map CONTEXT-MAP.md\n',
+    ].map((stderr) => ({ exitCode: 2, stdout: '', stderr })),
   );
-  await assert.rejects(tool.run(['stamp', 'pool']), NoClaim);
+  assertRefused(await tool.run(['stamp', 'pool']), 'pool has no open claim\n');
 });
 
 test("claim refuses a path a glob of the repo's config refuses, at the root or in the project, with the config's reason", async () => {
@@ -964,16 +942,8 @@ test("claim refuses a path a glob of the repo's config refuses, at the root or i
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  const claim = (path: string) =>
-    tool.run(['claim', 'pool', path]).then(
-      () => 'claimed',
-      (error: unknown) => error,
-    );
+  const tool = updateDocs(repo.path, home.path);
+  const claim = (path: string) => tool.run(['claim', 'pool', path]);
 
   // Act
   const refusals = [
@@ -983,25 +953,13 @@ test("claim refuses a path a glob of the repo's config refuses, at the root or i
 
   // Assert
   assert.deepEqual(
-    refusals.map((error) =>
-      error instanceof ClaimRefused
-        ? { path: error.path, refusal: error.refusal, message: error.message }
-        : error,
-    ),
+    refusals,
     [
-      {
-        path: 'docs/copied-code.md',
-        refusal: 'repo-config',
-        message: `Cannot claim docs/copied-code.md: ${REPO_CONFIG.refuse[0]?.reason}`,
-      },
-      {
-        path: 'packages/pool/docs/copied-from-lease.md',
-        refusal: 'repo-config',
-        message: `Cannot claim packages/pool/docs/copied-from-lease.md: ${REPO_CONFIG.refuse[0]?.reason}`,
-      },
-    ],
+      `Cannot claim docs/copied-code.md: ${LEDGER_REASON}\n`,
+      `Cannot claim packages/pool/docs/copied-from-lease.md: ${LEDGER_REASON}\n`,
+    ].map((stderr) => ({ exitCode: 2, stdout: '', stderr })),
   );
-  await assert.rejects(tool.run(['stamp', 'pool']), NoClaim);
+  assertRefused(await tool.run(['stamp', 'pool']), 'pool has no open claim\n');
 });
 
 test("claim takes the map file the repo's config names, and refuses another file at the root", async () => {
@@ -1021,27 +979,21 @@ test("claim takes the map file the repo's config names, and refuses another file
     'chore: the map is GLOSSARY-MAP.md',
     '2026-01-03T00:00:00Z',
   );
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const old = tool.run(['claim', 'pool', 'CONTEXT-MAP.md']);
-  await assert.rejects(
+  const old = await tool.run(['claim', 'pool', 'CONTEXT-MAP.md']);
+  assertRefused(
     old,
-    (error) =>
-      error instanceof ClaimRefused &&
-      error.refusal === 'outside-project' &&
-      error.path === 'CONTEXT-MAP.md',
+    'Cannot claim CONTEXT-MAP.md: it is neither under packages/pool/ nor the map GLOSSARY-MAP.md\n',
   );
-  await tool.run(['claim', 'pool', 'GLOSSARY-MAP.md']);
+  await tool.ok(['claim', 'pool', 'GLOSSARY-MAP.md']);
 
   // Assert
-  assert.deepEqual(await tool.run(['stamp', 'pool']), {
+  assert.deepEqual(await tool.ok(['stamp', 'pool']), {
     exitCode: 0,
     stdout: `GLOSSARY-MAP.md sha256:${sha256('# Glossary map\n')}\n`,
+    stderr: '',
   });
 });
 
@@ -1052,12 +1004,7 @@ test('two repos with a project of the same name keep apart their claims and thei
   await using two = await new TemporaryFiles().directory('update-docs-two-');
   await docsWorkspace(one.path);
   await docsWorkspace(two.path);
-  const tool = (root: string) =>
-    new UpdateDocs({
-      claude: join(home.path, '.claude'),
-      repoRoot: root,
-      variables: process.env,
-    });
+  const tool = (root: string) => updateDocs(root, home.path);
   await write(home.path, {
     'report.json': JSON.stringify({
       committed: [],
@@ -1066,8 +1013,8 @@ test('two repos with a project of the same name keep apart their claims and thei
       open: [],
     }),
   });
-  await tool(one.path).run(['claim', 'pool', 'packages/pool/README.md']);
-  await tool(one.path).run([
+  await tool(one.path).ok(['claim', 'pool', 'packages/pool/README.md']);
+  await tool(one.path).ok([
     'finish',
     'pool',
     '--started',
@@ -1077,14 +1024,15 @@ test('two repos with a project of the same name keep apart their claims and thei
   ]);
 
   // Act
-  await tool(two.path).run(['claim', 'pool', 'packages/pool/README.md']);
-  const shown = await tool(two.path).run(['show', 'pool']);
+  await tool(two.path).ok(['claim', 'pool', 'packages/pool/README.md']);
+  const shown = await tool(two.path).ok(['show', 'pool']);
 
   // Assert
   assert.deepEqual(JSON.parse(shown.stdout), { state: 'never-run' });
-  assert.deepEqual(await tool(two.path).run(['stamp', 'pool']), {
+  assert.deepEqual(await tool(two.path).ok(['stamp', 'pool']), {
     exitCode: 0,
     stdout: `packages/pool/README.md sha256:${sha256('# pool\n')}\n`,
+    stderr: '',
   });
 });
 
@@ -1095,18 +1043,14 @@ test('claim run as a command exits 2 with the reason on stderr', async () => {
   await docsWorkspace(repo.path);
 
   // Act
-  const { status, stderr } = spawnSync(
-    process.execPath,
-    [join(import.meta.dirname, 'main.ts'), 'claim', 'pool', 'notes.txt'],
-    {
-      cwd: repo.path,
-      encoding: 'utf8',
-      env: sealedEnv(home.path),
-    },
-  );
+  const { exitCode, stderr } = await updateDocs(repo.path, home.path).run([
+    'claim',
+    'pool',
+    'notes.txt',
+  ]);
 
   // Assert
-  assert.equal(status, 2);
+  assert.equal(exitCode, 2);
   assert.equal(stderr, 'Cannot claim notes.txt: it is not a .md file\n');
 });
 
@@ -1118,18 +1062,12 @@ test('a command run from a folder outside any git repository exits 2 with one li
   );
 
   // Act
-  const { status, stderr } = spawnSync(
-    process.execPath,
-    [join(import.meta.dirname, 'main.ts'), 'delta'],
-    {
-      cwd: elsewhere.path,
-      encoding: 'utf8',
-      env: sealedEnv(home.path),
-    },
-  );
+  const { exitCode, stderr } = await updateDocs(elsewhere.path, home.path).run([
+    'delta',
+  ]);
 
   // Assert
-  assert.equal(status, 2);
+  assert.equal(exitCode, 2);
   assert.equal(
     stderr,
     `${elsewhere.path} is not inside a git repository: run update-docs from the repository whose docs it updates\n`,
@@ -1141,33 +1079,19 @@ test("a command run from a folder inside the repo works on the repo's own claims
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const main = (cwd: string, args: readonly string[]) =>
-    spawnSync(
-      process.execPath,
-      [join(import.meta.dirname, 'main.ts'), ...args],
-      {
-        cwd,
-        encoding: 'utf8',
-        env: sealedEnv(home.path),
-      },
-    );
-  const claimed = main(join(repo.path, 'packages/pool'), [
+  await updateDocs(join(repo.path, 'packages/pool'), home.path).ok([
     'claim',
     'pool',
     'packages/pool/README.md',
   ]);
-  assert.equal(claimed.status, 0, claimed.stderr);
 
   // Act
-  const stamped = main(repo.path, ['stamp', 'pool']);
+  const stamped = await updateDocs(repo.path, home.path).ok(['stamp', 'pool']);
 
   // Assert
-  assert.deepEqual(
-    { status: stamped.status, stdout: stamped.stdout },
-    {
-      status: 0,
-      stdout: `packages/pool/README.md sha256:${sha256('# pool\n')}\n`,
-    },
+  assert.equal(
+    stamped.stdout,
+    `packages/pool/README.md sha256:${sha256('# pool\n')}\n`,
   );
 });
 
@@ -1176,35 +1100,29 @@ test("claim refuses the context map that another project's claim holds, and a se
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'lease', 'CONTEXT-MAP.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'lease', 'CONTEXT-MAP.md']);
 
   // Act
-  const shared = tool.run([
+  const shared = await tool.run([
     'claim',
     'pool',
     'packages/pool/README.md',
     'CONTEXT-MAP.md',
   ]);
-  await assert.rejects(
+  assertRefused(
     shared,
-    (error) =>
-      error instanceof ClaimRefused &&
-      error.refusal === 'claimed' &&
-      error.path === 'CONTEXT-MAP.md',
+    'Cannot claim CONTEXT-MAP.md: the open claim of lease holds it\n',
   );
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
-  const again = tool.run(['claim', 'pool', 'packages/pool/docs/old.md']);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
+  const again = await tool.run(['claim', 'pool', 'packages/pool/docs/old.md']);
 
   // Assert
-  await assert.rejects(again, ProjectClaimed);
-  assert.deepEqual(await tool.run(['stamp', 'pool']), {
+  assertRefused(again, 'pool already has an open claim, made at ');
+  assert.deepEqual(await tool.ok(['stamp', 'pool']), {
     exitCode: 0,
     stdout: `packages/pool/README.md sha256:${sha256('# pool\n')}\n`,
+    stderr: '',
   });
 });
 
@@ -1213,14 +1131,10 @@ test('commit refuses when a claimed file changed after the stamp, commits nothin
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
   await write(repo.path, { 'packages/pool/README.md': '# pool, drafted\n' });
-  await tool.run(['stamp', 'pool']);
+  await tool.ok(['stamp', 'pool']);
   await write(repo.path, {
     'packages/pool/README.md': '# pool, drafted\n\nA peer added this.\n',
     'packages/pool/src/index.ts': 'export const pool = 2;\n',
@@ -1232,22 +1146,25 @@ test('commit refuses when a claimed file changed after the stamp, commits nothin
   };
 
   // Act
-  const committed = tool.run(['commit', 'pool', '--subject', 'the readme']);
+  const committed = await tool.run([
+    'commit',
+    'pool',
+    '--subject',
+    'the readme',
+  ]);
 
   // Assert
-  await assert.rejects(
+  assertRefused(
     committed,
-    (error) =>
-      error instanceof StampMismatch &&
-      error.paths.join() === 'packages/pool/README.md',
+    'Changed after the stamp, so another session may have edited them: packages/pool/README.md\n',
   );
   assert.deepEqual(
     { head: head(repo.path), index: git(repo.path, ['ls-files', '-s']) },
     before,
   );
-  await assert.rejects(
-    tool.run(['commit', 'pool', '--subject', 'the readme']),
-    StampMismatch,
+  assertRefused(
+    await tool.run(['commit', 'pool', '--subject', 'the readme']),
+    'Changed after the stamp, so another session may have edited them: packages/pool/README.md\n',
   );
 });
 
@@ -1256,12 +1173,8 @@ test("commit makes one docs commit of exactly the claimed paths that changed, ke
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1269,13 +1182,13 @@ test("commit makes one docs commit of exactly the claimed paths that changed, ke
     'packages/pool/docs/old.md',
     'CONTEXT-MAP.md',
   ]);
-  const unwritten = await tool.run(['stamp', 'pool']);
+  const unwritten = await tool.ok(['stamp', 'pool']);
   await write(repo.path, {
     'packages/pool/README.md': '# pool\n\nCampaigns.\n',
     'packages/pool/docs/recipe.md': '# Run a campaign\n',
   });
   await rm(join(repo.path, 'packages/pool/docs/old.md'));
-  const written = await tool.run(['stamp', 'pool']);
+  const written = await tool.ok(['stamp', 'pool']);
   await write(repo.path, {
     'packages/pool/src/index.ts': 'export const pool = 2;\n',
   });
@@ -1283,7 +1196,7 @@ test("commit makes one docs commit of exactly the claimed paths that changed, ke
   const base = head(repo.path);
 
   // Act
-  const { stdout } = await tool.run([
+  const { stdout } = await tool.ok([
     'commit',
     'pool',
     '--subject',
@@ -1342,7 +1255,7 @@ test("commit makes one docs commit of exactly the claimed paths that changed, ke
     ]),
     '',
   );
-  await assert.rejects(tool.run(['stamp', 'pool']), NoClaim);
+  assertRefused(await tool.run(['stamp', 'pool']), 'pool has no open claim\n');
 });
 
 test('a failing pre-commit hook stops the commit, leaves the shared index as it was and keeps the claim, and the hook reads the commit of the claimed paths alone', async () => {
@@ -1350,18 +1263,14 @@ test('a failing pre-commit hook stops the commit, leaves the shared index as it 
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'CONTEXT-MAP.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'CONTEXT-MAP.md']);
   await write(repo.path, {
     'CONTEXT-MAP.md': '# Context map\n\n| pool | jobs |\n',
     'packages/pool/src/index.ts': 'export const pool = 2;\n',
   });
   git(repo.path, ['add', 'packages/pool/src/index.ts']);
-  await tool.run(['stamp', 'pool']);
+  await tool.ok(['stamp', 'pool']);
   const hook = join(repo.path, '.git/hooks/pre-commit');
   const seen = join(home.path, 'staged-in-hook.txt');
   await write(repo.path, {
@@ -1374,15 +1283,15 @@ test('a failing pre-commit hook stops the commit, leaves the shared index as it 
   };
 
   // Act
-  const refused = await tool
-    .run(['commit', 'pool', '--subject', 'the pool row'])
-    .then(
-      () => 'committed',
-      (error: unknown) => error,
-    );
+  const refused = await tool.run([
+    'commit',
+    'pool',
+    '--subject',
+    'the pool row',
+  ]);
   const indexAfterRefusal = git(repo.path, ['ls-files', '-s']);
   await rm(hook);
-  const { stdout } = await tool.run([
+  const { stdout } = await tool.ok([
     'commit',
     'pool',
     '--subject',
@@ -1390,8 +1299,8 @@ test('a failing pre-commit hook stops the commit, leaves the shared index as it 
   ]);
 
   // Assert
-  assert.ok(refused instanceof CommitRefused);
-  assert.match(refused.message, /refused by the hook/);
+  assertRefused(refused, 'git commit failed; nothing was committed:\n');
+  assert.match(refused.stderr, /refused by the hook/);
   assert.equal(indexAfterRefusal, before.index);
   assert.equal(await readFile(seen, 'utf8'), 'CONTEXT-MAP.md\n');
   assert.equal(git(repo.path, ['rev-parse', `${stdout.trim()}^`]), before.head);
@@ -1410,31 +1319,37 @@ test('commit refuses with no stamp, a subject the commit-msg hook would refuse, 
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
   const before = head(repo.path);
 
   // Act
-  const unstamped = tool.run(['commit', 'pool', '--subject', 'the readme']);
-  await assert.rejects(unstamped, NotStamped);
-  await tool.run(['stamp', 'pool']);
-  const scoped = tool.run([
+  const unstamped = await tool.run([
+    'commit',
+    'pool',
+    '--subject',
+    'the readme',
+  ]);
+  assertRefused(unstamped, 'commit needs a stamp of packages/pool/README.md: ');
+  await tool.ok(['stamp', 'pool']);
+  const scoped = await tool.run([
     'commit',
     'pool',
     '--subject',
     'campaigns (#3840): waves',
   ]);
-  const unchanged = tool.run(['commit', 'pool', '--subject', 'the readme']);
+  const unchanged = await tool.run([
+    'commit',
+    'pool',
+    '--subject',
+    'the readme',
+  ]);
 
   // Assert
-  await assert.rejects(scoped, SubjectRefused);
-  await assert.rejects(unchanged, NothingToCommit);
+  assertRefused(scoped, 'The subject "campaigns (#3840): waves" holds "): ", ');
+  assertRefused(unchanged, 'No claimed path of pool differs from HEAD; ');
   assert.equal(head(repo.path), before);
-  assert.equal((await tool.run(['stamp', 'pool'])).exitCode, 0);
+  await tool.ok(['stamp', 'pool']);
 });
 
 test('release --revert puts a drafted file back and deletes a created one', async () => {
@@ -1442,12 +1357,8 @@ test('release --revert puts a drafted file back and deletes a created one', asyn
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1457,10 +1368,10 @@ test('release --revert puts a drafted file back and deletes a created one', asyn
     'packages/pool/README.md': '# pool, a rejected draft\n',
     'packages/pool/docs/recipe.md': '# A rejected recipe\n',
   });
-  await tool.run(['stamp', 'pool']);
+  await tool.ok(['stamp', 'pool']);
 
   // Act
-  await tool.run(['release', 'pool', '--revert']);
+  await tool.ok(['release', 'pool', '--revert']);
 
   // Assert
   assert.equal(
@@ -1472,7 +1383,7 @@ test('release --revert puts a drafted file back and deletes a created one', asyn
     false,
   );
   assert.equal(git(repo.path, ['status', '--porcelain', '--', 'packages']), '');
-  await assert.rejects(tool.run(['stamp', 'pool']), NoClaim);
+  assertRefused(await tool.run(['stamp', 'pool']), 'pool has no open claim\n');
 });
 
 test('release --revert refuses without a stamp and when a file changed after the stamp, and reverts nothing', async () => {
@@ -1480,12 +1391,8 @@ test('release --revert refuses without a stamp and when a file changed after the
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1495,22 +1402,23 @@ test('release --revert refuses without a stamp and when a file changed after the
     'packages/pool/README.md': '# pool, a rejected draft\n',
     'packages/pool/docs/recipe.md': '# A rejected recipe\n',
   });
-  const unstamped = tool.run(['release', 'pool', '--revert']);
-  await assert.rejects(unstamped, NotStamped);
-  await tool.run(['stamp', 'pool']);
+  const unstamped = await tool.run(['release', 'pool', '--revert']);
+  assertRefused(
+    unstamped,
+    'release --revert needs a stamp of packages/pool/README.md, packages/pool/docs/recipe.md: ',
+  );
+  await tool.ok(['stamp', 'pool']);
   await write(repo.path, {
     'packages/pool/README.md': '# pool, a peer rewrote it\n',
   });
 
   // Act
-  const reverted = tool.run(['release', 'pool', '--revert']);
+  const reverted = await tool.run(['release', 'pool', '--revert']);
 
   // Assert
-  await assert.rejects(
+  assertRefused(
     reverted,
-    (error) =>
-      error instanceof StampMismatch &&
-      error.paths.join() === 'packages/pool/README.md',
+    'Changed after the stamp, so another session may have edited them: packages/pool/README.md\n',
   );
   assert.equal(
     await readFile(join(repo.path, 'packages/pool/README.md'), 'utf8'),
@@ -1527,12 +1435,8 @@ test('a claim of a project whose run died after stamping one draft refuses with 
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1540,23 +1444,18 @@ test('a claim of a project whose run died after stamping one draft refuses with 
     'packages/pool/docs/recipe.md',
   ]);
   await write(repo.path, { 'packages/pool/README.md': '# pool, drafted\n' });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
   // The run dies while its second writer writes the recipe.
   await write(repo.path, {
     'packages/pool/docs/recipe.md': '# A recipe, half',
   });
 
   // Act
-  const refused = await tool
-    .run(['claim', 'pool', 'packages/pool/README.md'])
-    .then(
-      () => 'claimed',
-      (error: unknown) => error,
-    );
-  assert.ok(refused instanceof ProjectClaimed, String(refused));
-  for (const line of refused.message.split('\n')) {
+  const refused = await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  assertRefused(refused, 'pool already has an open claim, made at ');
+  for (const line of refused.stderr.split('\n')) {
     if (line.startsWith('  release ')) {
-      await tool.run(line.trim().split(' '));
+      await tool.ok(line.trim().split(' '));
     }
   }
 
@@ -1570,12 +1469,13 @@ test('a claim of a project whose run died after stamping one draft refuses with 
     '# A recipe, half',
   );
   assert.ok(
-    refused.message.includes('git diff -- packages/pool/docs/recipe.md'),
-    refused.message,
+    refused.stderr.includes('git diff -- packages/pool/docs/recipe.md'),
+    refused.stderr,
   );
-  assert.deepEqual(await tool.run(['stamp', 'pool']), {
+  assert.deepEqual(await tool.ok(['stamp', 'pool']), {
     exitCode: 0,
     stdout: `packages/pool/docs/recipe.md sha256:${sha256('# A recipe, half')}\n`,
+    stderr: '',
   });
 });
 
@@ -1584,12 +1484,8 @@ test('a stamp of one claimed path lets release --revert put that path back, whil
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1599,22 +1495,30 @@ test('a stamp of one claimed path lets release --revert put that path back, whil
     'packages/pool/README.md': '# pool, a rejected draft\n',
     'packages/pool/docs/old.md': '# old, still being written\n',
   });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
-  const unstamped = (error: unknown) =>
-    error instanceof NotStamped &&
-    error.paths.join() === 'packages/pool/docs/old.md';
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
 
   // Act
-  const reverted = tool.run([
+  const reverted = await tool.run([
     'release',
     'pool',
     '--revert',
     'packages/pool/docs/old.md',
   ]);
-  const committed = tool.run(['commit', 'pool', '--subject', 'the readme']);
-  await assert.rejects(reverted, unstamped);
-  await assert.rejects(committed, unstamped);
-  await tool.run(['release', 'pool', '--revert', 'packages/pool/README.md']);
+  const committed = await tool.run([
+    'commit',
+    'pool',
+    '--subject',
+    'the readme',
+  ]);
+  assertRefused(
+    reverted,
+    'release --revert needs a stamp of packages/pool/docs/old.md: ',
+  );
+  assertRefused(
+    committed,
+    'commit needs a stamp of packages/pool/docs/old.md: ',
+  );
+  await tool.ok(['release', 'pool', '--revert', 'packages/pool/README.md']);
 
   // Assert
   assert.equal(
@@ -1636,19 +1540,15 @@ test('a second stamp of a path its writer rewrote lets commit take the rewrite',
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
   await write(repo.path, { 'packages/pool/README.md': '# pool, rejected\n' });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
   await write(repo.path, { 'packages/pool/README.md': '# pool, rewritten\n' });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
 
   // Act
-  const { stdout } = await tool.run([
+  const { stdout } = await tool.ok([
     'commit',
     'pool',
     '--subject',
@@ -1667,33 +1567,32 @@ test("release --revert of a draft that another session changed after its stamp r
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
   await write(repo.path, {
     'packages/pool/README.md': '# pool\n\nA line of the draft.\n',
   });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
   await write(repo.path, {
     'packages/pool/README.md':
       '# pool\n\nA line of the draft.\n\nA line of another session.\n',
   });
 
   // Act
-  const refused = await tool
-    .run(['release', 'pool', '--revert', 'packages/pool/README.md'])
-    .then(
-      () => 'reverted',
-      (error: unknown) => error,
-    );
+  const refused = await tool.run([
+    'release',
+    'pool',
+    '--revert',
+    'packages/pool/README.md',
+  ]);
 
   // Assert
-  assert.ok(refused instanceof StampMismatch, String(refused));
-  assert.ok(refused.message.includes('+A line of the draft.'), refused.message);
-  assert.ok(!refused.message.includes('another session.'), refused.message);
+  assertRefused(
+    refused,
+    'Changed after the stamp, so another session may have edited them: packages/pool/README.md\n',
+  );
+  assert.ok(refused.stderr.includes('+A line of the draft.'), refused.stderr);
+  assert.ok(!refused.stderr.includes('another session.'), refused.stderr);
   assert.equal(
     await readFile(join(repo.path, 'packages/pool/README.md'), 'utf8'),
     '# pool\n\nA line of the draft.\n\nA line of another session.\n',
@@ -1705,15 +1604,11 @@ test("release --revert of a draft whose file another session committed after the
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run(['claim', 'pool', 'packages/pool/README.md']);
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok(['claim', 'pool', 'packages/pool/README.md']);
   const draft = '# pool\n\nA line of the draft.\n';
   await write(repo.path, { 'packages/pool/README.md': draft });
-  await tool.run(['stamp', 'pool', 'packages/pool/README.md']);
+  await tool.ok(['stamp', 'pool', 'packages/pool/README.md']);
   // Another session commits its own version of the file, as a commit through
   // a private index does, and leaves the draft in the working tree.
   await commit(
@@ -1725,16 +1620,19 @@ test("release --revert of a draft whose file another session committed after the
   await write(repo.path, { 'packages/pool/README.md': draft });
 
   // Act
-  const refused = await tool
-    .run(['release', 'pool', '--revert', 'packages/pool/README.md'])
-    .then(
-      () => 'reverted',
-      (error: unknown) => error,
-    );
+  const refused = await tool.run([
+    'release',
+    'pool',
+    '--revert',
+    'packages/pool/README.md',
+  ]);
 
   // Assert
-  assert.ok(refused instanceof ClaimOvertaken, String(refused));
-  assert.ok(refused.message.includes('+A line of the draft.'), refused.message);
+  assertRefused(
+    refused,
+    'A commit changed them since the claim: packages/pool/README.md\n',
+  );
+  assert.ok(refused.stderr.includes('+A line of the draft.'), refused.stderr);
   assert.equal(
     await readFile(join(repo.path, 'packages/pool/README.md'), 'utf8'),
     draft,
@@ -1746,12 +1644,8 @@ test('release without --revert gives back the listed paths, or all of them, and 
   await using home = await new TemporaryFiles().directory('update-docs-home-');
   await using repo = await new TemporaryFiles().directory('update-docs-repo-');
   await docsWorkspace(repo.path);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  await tool.run([
+  const tool = updateDocs(repo.path, home.path);
+  await tool.ok([
     'claim',
     'pool',
     'packages/pool/README.md',
@@ -1760,16 +1654,16 @@ test('release without --revert gives back the listed paths, or all of them, and 
   await write(repo.path, { 'packages/pool/README.md': '# pool, kept\n' });
 
   // Act
-  await tool.run(['release', 'pool', 'packages/pool/README.md']);
-  const rest = await tool.run(['stamp', 'pool']);
-  await tool.run(['release', 'pool']);
+  await tool.ok(['release', 'pool', 'packages/pool/README.md']);
+  const rest = await tool.ok(['stamp', 'pool']);
+  await tool.ok(['release', 'pool']);
 
   // Assert
   assert.equal(
     rest.stdout,
     `packages/pool/docs/old.md sha256:${sha256('# old\n')}\n`,
   );
-  await assert.rejects(tool.run(['stamp', 'pool']), NoClaim);
+  assertRefused(await tool.run(['stamp', 'pool']), 'pool has no open claim\n');
   assert.equal(
     await readFile(join(repo.path, 'packages/pool/README.md'), 'utf8'),
     '# pool, kept\n',
@@ -1813,14 +1707,10 @@ test('a session in the workspace gives its prompts and assistant texts but no to
     beside.prompt('2026-03-03T10:00:00Z', 'fix the build'),
     beside.toolUse('2026-03-03T10:00:01Z', { command: 'ls @zukhruf/pool' }),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -1872,14 +1762,10 @@ test('a line a resumed session copied from an earlier one is given once, by the 
     resumed.toolUse('2026-03-01T10:00:01Z', { command: 'cat @zukhruf/pool' }),
     resumed.text('2026-03-02T10:00:00Z', 'cat @zukhruf/pool'),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   const firstSession = firstFile.split('/').at(-1)?.replace('.jsonl', '');
@@ -1915,14 +1801,10 @@ test('a session gives at most 12 records, its prompts and then its newest others
     work.toolUse('2026-03-01T10:03:00Z', { command: long(2000) }),
     work.prompt('2026-03-01T10:04:00Z', 'and @zukhruf/pool leases?'),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   const found = records(stdout).filter(({ source }) => source === 'transcript');
@@ -1961,14 +1843,10 @@ test('a session gives the lines before its first /update-docs command and none f
     work.toolUse('2026-03-01T10:00:04Z', { command: 'cat @zukhruf/pool' }),
     work.prompt('2026-03-01T10:00:05Z', 'also @zukhruf/pool leases'),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -2024,33 +1902,27 @@ test("show prints a project's ledger entry or that it never ran, and finish repl
       [{ kind: 'docker-recipe', title: 't', evidence: [], reason: 'r' }],
     ),
   });
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
-  const finish = (file: string, started: string) =>
-    tool.run([
-      'finish',
-      'pool',
-      '--started',
-      started,
-      '--report',
-      join(home.path, file),
-    ]);
+  const tool = updateDocs(repo.path, home.path);
+  const finish = (file: string, started: string) => [
+    'finish',
+    'pool',
+    '--started',
+    started,
+    '--report',
+    join(home.path, file),
+  ];
 
   // Act
-  const never = await tool.run(['show', 'pool']);
-  await finish('one.json', '2026-06-01T00:00:00Z');
-  await finish('two.json', '2026-07-01T00:00:00Z');
-  const shown = await tool.run(['show', 'pool']);
-  const bad = finish('bad.json', '2026-08-01T00:00:00Z');
+  const never = await tool.ok(['show', 'pool']);
+  await tool.ok(finish('one.json', '2026-06-01T00:00:00Z'));
+  await tool.ok(finish('two.json', '2026-07-01T00:00:00Z'));
+  const shown = await tool.ok(['show', 'pool']);
+  const bad = await tool.run(finish('bad.json', '2026-08-01T00:00:00Z'));
 
   // Assert
-  await assert.rejects(
+  assertRefused(
     bad,
-    (error) =>
-      error instanceof ReportInvalid && error.path === 'queued[0].kind',
+    `The report ${join(home.path, 'bad.json')} is invalid at queued[0].kind: `,
   );
   assert.deepEqual(JSON.parse(never.stdout), { state: 'never-run' });
   assert.deepEqual(JSON.parse(shown.stdout), {
@@ -2120,14 +1992,10 @@ test('a bundle over 120,000 bytes keeps every prompt ahead of the package commit
       ),
     ]);
   }
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   const lines = records(stdout);
@@ -2154,7 +2022,8 @@ test('a bundle over 120,000 bytes keeps every prompt ahead of the package commit
       [8, 7, 6, 5, 4, 3, 2, 1, 0].map((index) => `${day}.${index}`),
     ),
   );
-  assert.ok(texts >= 4 && texts < 18);
+  assert.ok(texts >= 4);
+  assert.ok(texts < 18);
   assert.deepEqual(
     kept
       .filter((record) => tier(record) === 'transcript:assistant-text')
@@ -2189,7 +2058,7 @@ test('a bundle over 120,000 bytes keeps every prompt ahead of the package commit
     'transcript:tool-input': 0,
   };
   assert.deepEqual(
-    last?.omitted,
+    last.omitted,
     Object.fromEntries(
       Object.entries(generated).map(([name, count]) => [
         name,
@@ -2198,7 +2067,7 @@ test('a bundle over 120,000 bytes keeps every prompt ahead of the package commit
     ),
   );
   assert.equal(
-    last?.oldestKept,
+    last.oldestKept,
     kept
       .map(({ ts }) => String(ts))
       .toSorted((a, b) =>
@@ -2220,14 +2089,10 @@ test('a bundle under 120,000 bytes has every record and no omitted record', asyn
   await transcript(home.path, '-app', [
     work.prompt('2026-03-01T10:00:00Z', 'why does @zukhruf/pool drop a job?'),
   ]);
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   assert.deepEqual(
@@ -2263,6 +2128,7 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
     cwd: repo.path,
     input: `${stream}\n`,
     encoding: 'utf8',
+    env: { ...process.env, ...NO_USER_GIT_CONFIG },
   });
   assert.equal(imported.status, 0, imported.stderr);
   const long = (label: string) =>
@@ -2280,14 +2146,10 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
       ),
     );
   }
-  const tool = new UpdateDocs({
-    claude: join(home.path, '.claude'),
-    repoRoot: repo.path,
-    variables: process.env,
-  });
+  const tool = updateDocs(repo.path, home.path);
 
   // Act
-  const { stdout } = await tool.run(['evidence', 'pool']);
+  const { stdout } = await tool.ok(['evidence', 'pool']);
 
   // Assert
   const lines = records(stdout);
@@ -2295,7 +2157,7 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
   const kept = lines.filter(({ source }) => source === 'package-commit').length;
   assert.ok(Buffer.byteLength(stdout) <= 120_000);
   assert.equal(last?.source, 'omitted');
-  assert.deepEqual(last?.omitted, {
+  assert.deepEqual(last.omitted, {
     'transcript:prompt': 0,
     'consumer-commit': 0,
     'consumer-site': 0,
@@ -2306,14 +2168,6 @@ test('the omitted record counts toward the 120,000 bytes, so a bundle cut among 
 });
 
 const BUNDLE = new URL('../dist/update-docs.mjs', import.meta.url).pathname;
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'dist/update-docs.mjs is stale: run npm run build',
-  );
-});
 
 test('the bundle runs alone, with no node_modules beside it, as the plugin installs it', async () => {
   await using dir = await new TemporaryFiles().directory('update-docs-alone-');

@@ -7,7 +7,7 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { findCase, gradeRun, runFolder, workspace } from './cases.ts';
+import { findCase, gradeRun, harness, runFolder, workspace } from './cases.ts';
 
 const usage = `usage: node tools/skill-evals/optimize/grade.ts --iteration <n> --arm <label>... [options] <case-id>...
   --run <r>              the run folder, run-<r> (1)
@@ -31,7 +31,11 @@ if (values.help) {
   console.log(usage);
   process.exit(0);
 }
-if (!values.iteration || !values.arm || positionals.length === 0)
+if (
+  !harness.hasText(values.iteration) ||
+  !values.arm ||
+  positionals.length === 0
+)
   throw new Error(usage);
 
 const root = join(

@@ -166,7 +166,7 @@ function fields(given: readonly string[]): Fields {
 
 function wholeNumber(flag: string, value: string, least: number): number {
   const parsed = Number(value);
-  if (!/^[0-9]+$/.test(value) || parsed < least) {
+  if (!/^\d+$/.test(value) || parsed < least) {
     misuse(
       `${flag} must be a whole number of at least ${least}, not "${value}".`,
     );

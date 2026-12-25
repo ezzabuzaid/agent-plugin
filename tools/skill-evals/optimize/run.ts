@@ -56,7 +56,11 @@ if (values.help) {
   console.log(usage);
   process.exit(0);
 }
-if (!values.iteration || !values.arm || positionals.length === 0)
+if (
+  !harness.hasText(values.iteration) ||
+  !values.arm ||
+  positionals.length === 0
+)
   throw new Error(usage);
 
 const iteration = join(workspace, `iteration-${values.iteration}`);

@@ -8318,7 +8318,7 @@ var command = new Command(file, args, {
   env: process.env,
   clock: globalThis
 });
-async function once10() {
+var once10 = async () => {
   const started = performance.now();
   const completed = await command.run();
   const ms2 = performance.now() - started;
@@ -8337,7 +8337,7 @@ ${completed.stderr}`
     process.exit(1);
   }
   return ms2;
-}
+};
 for (const _warmup of Array.from({ length: warmup })) await once10();
 var timed = [];
 for (const run of Array.from({ length: runs }, (_, at) => at)) {

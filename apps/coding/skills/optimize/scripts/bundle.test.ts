@@ -1,26 +1,23 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { access, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from '../build.ts';
 import { writeToy } from './testing/cli.ts';
 
-const run = promisify(execFile);
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'scripts/dist is stale: run npm run build',
-  );
-});
+/** Runs a script of the bundle, which must exit with 0, and gives its stdout. */
+async function run(script: string, args: readonly string[], cwd: string) {
+  const ended = await new Command(process.execPath, [script, ...args], {
+    env: process.env,
+    clock: globalThis,
+    cwd,
+  }).run();
+  assert.equal(ended.exitCode, 0, ended.stderr);
+  return ended.stdout;
+}
 
 test('the bundles run alone, with no node_modules above them, as the plugin installs them', async () => {
   await using plugin = await new TemporaryFiles().directory('optimize-');
@@ -32,32 +29,30 @@ test('the bundles run alone, with no node_modules above them, as the plugin inst
   const script = (name: string) => join(dist, `${name}.mjs`);
 
   const timed = await run(
-    process.execPath,
-    [script('time'), '--runs', '2', '--', process.execPath, '-e', '0'],
-    { cwd: work },
+    script('time'),
+    ['--runs', '2', '--', process.execPath, '-e', '0'],
+    work,
   );
   const swept = await run(
-    process.execPath,
-    [script('sweep'), experiment, '--replicates', '2'],
-    { cwd: work },
+    script('sweep'),
+    [experiment, '--replicates', '2'],
+    work,
   );
-  await run(process.execPath, [script('compare'), '--json', 'compare.json'], {
-    cwd: work,
-  });
+  await run(script('compare'), ['--json', 'compare.json'], work);
   await writeFile(join(work, 'grades.qrels'), 'q1 0 a 1\n');
   await writeFile(
     join(work, 'bm25.run'),
     'q1 Q0 b 1 2 bm25\nq1 Q0 a 2 1 bm25\n',
   );
   const scored = await run(
-    process.execPath,
-    [script('score'), '--qrels', 'grades.qrels', 'bm25.run'],
-    { cwd: work },
+    script('score'),
+    ['--qrels', 'grades.qrels', 'bm25.run'],
+    work,
   );
 
-  assert.match(timed.stdout, /\| 2 \| [\d.]+ ms \|/);
-  assert.match(scored.stdout, /^\| bm25 \| 1 \| 0\.6309 \| 0\.5 \| 0\.1 \|$/m);
-  const next = /^next: node (\S+) --db /m.exec(swept.stdout)?.[1];
+  assert.match(timed, /\| 2 \| [\d.]+ ms \|/);
+  assert.match(scored, /^\| bm25 \| 1 \| 0\.6309 \| 0\.5 \| 0\.1 \|$/m);
+  const next = /^next: node (\S+) --db /m.exec(swept)?.[1];
   assert.equal(next, script('compare'));
   await access(next);
   assert.partialDeepStrictEqual(

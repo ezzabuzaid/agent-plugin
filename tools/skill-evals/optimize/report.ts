@@ -10,17 +10,20 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
-  type Grading,
   cases,
+  field,
+  harness,
   isNotFound,
   runFolder,
+  shown,
   workspace,
 } from './cases.ts';
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const sd = (xs: number[]) =>
   Math.sqrt(mean(xs.map((x) => (x - mean(xs)) ** 2)));
-const read = async (path: string) => JSON.parse(await readFile(path, 'utf8'));
+const read = async (path: string): Promise<unknown> =>
+  JSON.parse(await readFile(path, 'utf8'));
 const numbers = (): number[] => [];
 const round = (x: number) => +x.toFixed(3);
 
@@ -49,25 +52,38 @@ export async function report(iteration: string) {
     for (const root of roots)
       for (const [label, arm] of arms) {
         const out = runFolder(join(iteration, root), item, label);
-        let grading: Grading;
+        let grading: unknown;
         try {
           grading = await read(join(out, 'grading.json'));
         } catch (error) {
           if (isNotFound(error)) continue;
           throw error;
         }
-        arm.rates.push(grading.summary.pass_rate);
-        arm.cost.push((await read(join(out, 'timing.json'))).cost_usd ?? 0);
-        arm.seconds.push((await read(join(out, 'run.json'))).wall_seconds);
+        const timing = await read(join(out, 'timing.json'));
+        const run = await read(join(out, 'run.json'));
+        const results = field(grading, 'assertion_results');
+        if (!Array.isArray(results))
+          throw new TypeError(`${out}/grading.json has no assertion_results`);
+        const totals = field(grading, 'summary');
+        if (totals === undefined || totals === null)
+          throw new TypeError(`${out}/grading.json has no summary`);
+        const graded = results.map((one) => ({
+          passed: Boolean(field(one, 'passed')),
+          evidence: shown(field(one, 'evidence')),
+        }));
+        // Number() reads the null that JSON holds for the rate 0/0 as 0.
+        arm.rates.push(Number(field(totals, 'pass_rate')));
+        arm.cost.push(Number(field(timing, 'cost_usd') ?? 0));
+        arm.seconds.push(Number(field(run, 'wall_seconds')));
         counts.set(label, [
           ...(counts.get(label) ?? []),
-          grading.assertion_results.map((r) => (r.passed ? 1 : 0)),
+          graded.map(({ passed }) => (passed ? 1 : 0)),
         ]);
         if (label !== 'none')
-          grading.assertion_results.forEach((r, i) => {
-            if (!r.passed)
+          graded.forEach(({ passed, evidence }, i) => {
+            if (!passed)
               failures.push(
-                `${item.id}.${i + 1} ${label} ${root}: ${r.evidence}`,
+                `${item.id}.${i + 1} ${label} ${root}: ${evidence}`,
               );
           });
       }
@@ -123,7 +139,7 @@ export async function report(iteration: string) {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { iteration: { type: 'string' } } });
-  if (!values.iteration)
+  if (!harness.hasText(values.iteration))
     throw new Error(
       'usage: node tools/skill-evals/optimize/report.ts --iteration <n>',
     );
