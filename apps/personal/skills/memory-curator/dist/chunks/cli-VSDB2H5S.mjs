@@ -29196,9 +29196,9 @@ var CopyConfiguration = class {
   constructor(from, { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy }, fileReads = []) {
     if (!(from instanceof Stream))
       throw new TypeError("Copy requires a stream description");
-    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
+    if (!Array.isArray(fileReads) || !fileReads.every((read2) => read2 instanceof FileRead))
       throw new TypeError("Copy requires FileRead declarations");
-    if (new Set(fileReads.map((read) => read.name.toLowerCase())).size !== fileReads.length)
+    if (new Set(fileReads.map((read2) => read2.name.toLowerCase())).size !== fileReads.length)
       throw new TypeError("Duplicate file field names");
     if (typeof syncMode !== "string" || typeof destinationSyncMode !== "string")
       throw new TypeError("Both syncMode and destinationSyncMode are required");
@@ -29221,12 +29221,12 @@ var CopyConfiguration = class {
     if (!this.stream.supportedSyncModes.includes(this.syncMode) || !stream.supportedSyncModes.includes(this.syncMode))
       throw new TypeError(`Stream ${stream.name} does not support ${this.syncMode}`);
     this.validateSelection();
-    for (const read of this.fileReads)
-      read.validate(stream);
+    for (const read2 of this.fileReads)
+      read2.validate(stream);
   }
   validateSelection() {
-    for (const read of this.fileReads)
-      read.validate(this.stream);
+    for (const read2 of this.fileReads)
+      read2.validate(this.stream);
     const { syncMode, destinationSyncMode, cursorField, primaryKey, dedupPolicy } = this;
     const mode = syncMode;
     if (mode !== "full_refresh" && mode !== "incremental")
@@ -29336,9 +29336,9 @@ function passError(outcomes) {
 var Target = class {
   fileReads;
   constructor(fileReads = []) {
-    if (!Array.isArray(fileReads) || !fileReads.every((read) => read instanceof FileRead))
+    if (!Array.isArray(fileReads) || !fileReads.every((read2) => read2 instanceof FileRead))
       throw new TypeError("Targets require FileRead declarations");
-    const names3 = fileReads.map((read) => read.name.toLowerCase());
+    const names3 = fileReads.map((read2) => read2.name.toLowerCase());
     if (new Set(names3).size !== names3.length)
       throw new TypeError("Duplicate file field names");
     this.fileReads = Object.freeze([...fileReads]);
@@ -29996,14 +29996,14 @@ function same(a, b) {
     return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
   return Object.is(a, b);
 }
-async function untilRead(read, signal) {
+async function untilRead(read2, signal) {
   try {
-    return await untilAborted(read, signal);
+    return await untilAborted(read2, signal);
   } catch (error) {
     if (!signal.aborted)
       throw error;
     throw await Promise.race([
-      read.then(() => signal.reason, (own2) => own2),
+      read2.then(() => signal.reason, (own3) => own3),
       nextTurn(signal.reason)
     ]);
   }
@@ -30074,10 +30074,10 @@ var ChangeWatcher = class {
 // node_modules/@zukhruf/async/dist/once.js
 var Once = class {
   #outcomes = /* @__PURE__ */ new WeakMap();
-  of(check, read) {
+  of(check, read2) {
     let outcome = this.#outcomes.get(check);
     if (outcome === void 0) {
-      outcome = Future.run(read);
+      outcome = Future.run(read2);
       this.#outcomes.set(check, outcome);
     }
     return outcome.wait();
@@ -30285,13 +30285,13 @@ var ReadInputs = class {
   async fill(rows) {
     this.#database.exec("BEGIN");
     try {
-      const read = await rows((row) => {
+      const read2 = await rows((row) => {
         const input = this.#rule.read(row);
         if (input !== null)
           this.#insert.run(input.key, serialize(row));
       });
-      this.#database.exec(read ? "COMMIT" : "ROLLBACK");
-      return read;
+      this.#database.exec(read2 ? "COMMIT" : "ROLLBACK");
+      return read2;
     } catch (error) {
       if (this.#database.isTransaction)
         this.#database.exec("ROLLBACK");
@@ -32601,7 +32601,7 @@ var Identifiers = class {
   // of ownColumns, or one that starts with _elt_, which no field's name does
   // and which a destination may leave out of ownColumns for that reason.
   owns(name10) {
-    return /^_elt_/i.test(name10) || this.ownColumns.some((own2) => this.key(own2) === this.key(name10));
+    return /^_elt_/i.test(name10) || this.ownColumns.some((own3) => this.key(own3) === this.key(name10));
   }
   // Each column with its name, in field order: a sanitized name another
   // field already took is tried again with `_1`, `_2` and so on after the
@@ -32731,54 +32731,54 @@ var FileTransfer = class {
     this.location = location;
     this.writer = writer;
   }
-  scope(read) {
+  scope(read2) {
     return JSON.stringify({
       location: this.location,
       writer: this.writer,
-      field: read.name
+      field: read2.name
     });
   }
   async record(record5) {
     let data = record5;
-    for (const read of this.reads) {
-      const storage = read.file.storage;
+    for (const read2 of this.reads) {
+      const storage = read2.file.storage;
       if (storage === void 0)
         continue;
-      const content2 = Reflect.get(Object(data), read.name);
+      const content2 = Reflect.get(Object(data), read2.name);
       if (content2 === null)
         continue;
       if (!(content2 instanceof FileContent))
         throw new TypeError("Stored files require source file content");
       const source2 = this.#source;
-      const reference = await raised(storage, () => storage.save(this.scope(read), raisingContent(source2, content2)));
+      const reference = await raised(storage, () => storage.save(this.scope(read2), raisingContent(source2, content2)));
       if (typeof reference !== "string" || !reference || reference.includes("\0") || !reference.isWellFormed())
         throw new TypeError("File storage must return a nonempty text reference");
-      data = { ...Object(data), [read.name]: reference };
+      data = { ...Object(data), [read2.name]: reference };
     }
     return data;
   }
   async flush() {
-    for (const read of this.reads) {
-      const storage = read.file.storage;
+    for (const read2 of this.reads) {
+      const storage = read2.file.storage;
       if (storage === void 0)
         continue;
-      await raised(storage, () => storage.flush(this.scope(read)));
+      await raised(storage, () => storage.flush(this.scope(read2)));
     }
   }
   async reconcile(values) {
-    for (const read of this.reads) {
-      const storage = read.file.storage;
+    for (const read2 of this.reads) {
+      const storage = read2.file.storage;
       if (storage === void 0)
         continue;
       const references = /* @__PURE__ */ new Set();
-      for await (const value3 of values(read.name)) {
+      for await (const value3 of values(read2.name)) {
         if (value3 === null)
           continue;
         if (typeof value3 !== "string")
           throw new TypeError("Stored file references must be text or null");
         references.add(value3);
       }
-      await raised(storage, () => storage.retain(this.scope(read), references));
+      await raised(storage, () => storage.retain(this.scope(read2), references));
     }
   }
 };
@@ -33915,21 +33915,21 @@ var Source = class {
         throw new TypeError("File metadata must be an object");
       const output = { ...data };
       const values = /* @__PURE__ */ new Map();
-      for (const read of configuration.fileReads) {
-        if (Object.keys(data).some((name10) => name10.toLowerCase() === read.name.toLowerCase()))
+      for (const read2 of configuration.fileReads) {
+        if (Object.keys(data).some((name10) => name10.toLowerCase() === read2.name.toLowerCase()))
           throw new TypeError("File field collides with source metadata");
         let value3 = null;
-        if (message.file !== null && read.accepts(basename5(message.file))) {
-          let pending = values.get(read.parser);
+        if (message.file !== null && read2.accepts(basename5(message.file))) {
+          let pending = values.get(read2.parser);
           if (pending === void 0) {
-            pending = read.parser === void 0 ? new FileContent(message.file) : read.parser.parse(message.file, signal);
-            values.set(read.parser, pending);
+            pending = read2.parser === void 0 ? new FileContent(message.file) : read2.parser.parse(message.file, signal);
+            values.set(read2.parser, pending);
           }
           value3 = await pending;
-          if (read.parser !== void 0 && value3 !== null && typeof value3 !== "string")
+          if (read2.parser !== void 0 && value3 !== null && typeof value3 !== "string")
             throw new TypeError("Document parser must return text or null");
         }
-        Object.defineProperty(output, read.name, { value: value3, enumerable: true });
+        Object.defineProperty(output, read2.name, { value: value3, enumerable: true });
       }
       yield { stream: message.stream, data: output };
     }
@@ -34563,9 +34563,9 @@ function watchSignals(signals, options2) {
       gauges: /* @__PURE__ */ new Map()
     };
     paces.set(key, pace);
-    const read = pace.gauges.get(gauge) ?? new SignalGauge(gauge, options2.failureType);
-    pace.gauges.set(gauge, read);
-    read.streams.push(...streams.map(({ name: name10 }) => name10));
+    const read2 = pace.gauges.get(gauge) ?? new SignalGauge(gauge, options2.failureType);
+    pace.gauges.set(gauge, read2);
+    read2.streams.push(...streams.map(({ name: name10 }) => name10));
   }
   return interleave([...paces.values()].map((pace) => watchPace(pace, options2)), Number.POSITIVE_INFINITY);
 }
@@ -35866,9 +35866,9 @@ var Pipeline = class {
       plan = next;
     }
     const copies = plan.configured;
-    let unread = unconfiguredCopies(plan.unconfigured);
+    let unread2 = unconfiguredCopies(plan.unconfigured);
     if (copies.length === 0) {
-      const result = await this.#pass(connection, [], unread, signal, signal, committed, snapshots);
+      const result = await this.#pass(connection, [], unread2, signal, signal, committed, snapshots);
       yield result.kind === "pass" ? result : this.#unrecorded(connection, result);
       return;
     }
@@ -35989,8 +35989,8 @@ var Pipeline = class {
           loading2.add(copy.from.name);
         let result;
         try {
-          result = await this.#pass(connection, steps, unread, signal, signal, committed, snapshots);
-          unread = [];
+          result = await this.#pass(connection, steps, unread2, signal, signal, committed, snapshots);
+          unread2 = [];
         } catch (error) {
           if (signal.aborted && error === signal.reason)
             break;
@@ -36060,9 +36060,9 @@ var Pipeline = class {
     const unrecorded = /* @__PURE__ */ new Map();
     let plan = declared;
     let steps = plan.kind === "configured" ? plan.configured : [];
-    let unread = plan.kind === "configured" ? unconfiguredCopies(plan.unconfigured) : undiscovered(connection, plan.failure);
+    let unread2 = plan.kind === "configured" ? unconfiguredCopies(plan.unconfigured) : undiscovered(connection, plan.failure);
     for (let attempt2 = 1; ; attempt2 += 1) {
-      const result = await this.#pass(connection, steps, unread, signal, waits, committed, snapshots);
+      const result = await this.#pass(connection, steps, unread2, signal, waits, committed, snapshots);
       if (result.kind === "unrecorded" && this.history.failureType(result.error) !== "transient")
         throw result.error;
       const pass = result.kind === "pass" ? result : this.#unrecorded(connection, result);
@@ -36088,7 +36088,7 @@ var Pipeline = class {
       if (plan.kind === "configured") {
         const { configured: copies } = plan;
         steps = copies.filter(({ copy }) => failed.some((outcome) => outcome.copy === copy));
-        unread = [];
+        unread2 = [];
         continue;
       }
       const next = await this.#configure(connection, waits);
@@ -36101,9 +36101,9 @@ var Pipeline = class {
       plan = next;
       if (plan.kind === "configured") {
         steps = plan.configured;
-        unread = unconfiguredCopies(plan.unconfigured);
+        unread2 = unconfiguredCopies(plan.unconfigured);
       } else
-        unread = undiscovered(connection, plan.failure);
+        unread2 = undiscovered(connection, plan.failure);
     }
     if (unrecorded.size > 0)
       throw [...unrecorded.values()][0];
@@ -36116,7 +36116,7 @@ var Pipeline = class {
   // until its history recorded how it ended. A pass that waits for its permit
   // has begun nothing: when waits aborts, it rejects with waits' reason, and
   // the history records no attempt (ADR 0044).
-  async #pass(connection, steps, unread, signal, waits, committed, snapshots) {
+  async #pass(connection, steps, unread2, signal, waits, committed, snapshots) {
     using _admitted = await this.#admission.acquire({ signal: waits });
     const { source: source2 } = connection;
     const asked = await Promise.all(steps.map(async (configured) => {
@@ -36131,7 +36131,7 @@ var Pipeline = class {
     }));
     const declared = [
       ...covered(steps),
-      ...unread.map(({ copy }) => ({ copy }))
+      ...unread2.map(({ copy }) => ({ copy }))
     ];
     let begun;
     try {
@@ -36145,7 +36145,7 @@ var Pipeline = class {
     return await passChannels.start.runStores(new PassStarted(connection), async () => {
       let ended;
       try {
-        ended = "error" in begun ? this.#unread(connection, declared, begun.error) : await this.#read(connection, begun.record, asked, unread, signal, committed, snapshots);
+        ended = "error" in begun ? this.#unread(connection, declared, begun.error) : await this.#read(connection, begun.record, asked, unread2, signal, committed, snapshots);
       } catch (error) {
         passChannels.unrecorded.publish(new PassUnrecorded(connection, { kind: "broken", error }));
         throw error;
@@ -36185,11 +36185,11 @@ var Pipeline = class {
   }
   // Reads the copies of a pass whose start the history recorded, and records
   // how each ended.
-  async #read(connection, record5, asked, unread, signal, committed, snapshots) {
+  async #read(connection, record5, asked, unread2, signal, committed, snapshots) {
     const { source: source2 } = connection;
-    const { outcomes: read, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.configured] : []), connection, committed, signal, this.#clock, snapshots);
+    const { outcomes: read2, escalated } = await replicate(source2, connection.destination, asked.flatMap((answer) => "upstream" in answer ? [answer.configured] : []), connection, committed, signal, this.#clock, snapshots);
     const outcomes = Object.freeze([
-      ...read,
+      ...read2,
       ...asked.flatMap((answer) => "unknown" in answer ? [
         {
           copy: answer.configured.copy,
@@ -36205,7 +36205,7 @@ var Pipeline = class {
           cancelled: false
         }
       ] : []),
-      ...unread.map(({ copy, failure }) => ({
+      ...unread2.map(({ copy, failure }) => ({
         copy,
         count: 0,
         deleted: 0,
@@ -36925,9 +36925,9 @@ function writeListed(states, name10, changes) {
     state.set(key, value3);
 }
 async function* untilStopped(items, signal) {
-  let read = 0;
+  let read2 = 0;
   for await (const item of items) {
-    if (++read % turnItems === 0)
+    if (++read2 % turnItems === 0)
       await setImmediate();
     signal?.throwIfAborted();
     yield item;
@@ -37027,16 +37027,16 @@ var IterableSource = class extends Source {
   *changeSignals(streams, clock) {
     for (const stream of streams) {
       const member = this.#member(stream);
-      const own2 = member.declaration.changeSignal;
-      const { interval, timeout: timeout2 } = own2 ?? defaultPace;
+      const own3 = member.declaration.changeSignal;
+      const { interval, timeout: timeout2 } = own3 ?? defaultPace;
       yield {
         gauge: new Revision(() => member.revision),
         streams: [stream],
         interval,
         timeout: timeout2
       };
-      if (own2 !== void 0)
-        yield { gauge: own2.gauge(clock), streams: [stream], interval, timeout: timeout2 };
+      if (own3 !== void 0)
+        yield { gauge: own3.gauge(clock), streams: [stream], interval, timeout: timeout2 };
     }
   }
   async open() {
@@ -37219,268 +37219,6 @@ var Revision = class extends Gauge {
   }
 };
 
-// node_modules/@eltjs/elt/dist/core/schema-columns.js
-function schemaColumns({ properties, required: required2 }, engine) {
-  if (properties === void 0)
-    throw new TypeError(`${engine} requires an object schema with explicit properties`);
-  const requiredFields = new Set(required2);
-  return declaredFields({ properties, required: required2 }, `${engine} schema`).map(({ name: name10, shape, nullable: nullable2 }) => ({
-    field: name10,
-    shape,
-    nullable: nullable2,
-    optional: !requiredFields.has(name10)
-  }));
-}
-function requireDescribed(stream, columns2) {
-  const { properties } = stream.jsonSchema;
-  if (properties === void 0)
-    return;
-  for (const column2 of columns2)
-    if (column2.fileRead === void 0 && !Object.hasOwn(properties, column2.field))
-      throw new TypeError(`Stream ${stream.name} does not describe field ${column2.field}`);
-}
-
-// node_modules/@eltjs/elt/dist/core/shapes/changed-shapes.js
-function changedShapes(declared, stored2, identifiers2) {
-  const columns2 = /* @__PURE__ */ new Map();
-  for (const column2 of stored2)
-    columns2.set(identifiers2.key(column2.name), column2);
-  const changed2 = /* @__PURE__ */ new Map();
-  for (const { name: name10, type } of declared) {
-    const column2 = columns2.get(identifiers2.key(name10));
-    if (column2 === void 0 || column2.shape === nestedSpelling(type))
-      continue;
-    const had = column2.shape === null ? `${column2.type} with no recorded shape` : column2.shape;
-    changed2.set(name10, `column ${name10} is ${had} in the table, and is ${spelled3(type)} in the stream`);
-  }
-  return changed2;
-}
-var nestedSpelling = (type) => type instanceof FieldShape && type.kind !== "scalar" ? type.spelling : null;
-function spelled3(type) {
-  if (typeof type === "string")
-    return type;
-  return type instanceof FieldShape ? type.spelling : new ScalarShape(type).spelling;
-}
-
-// node_modules/@eltjs/elt/dist/core/kept-columns.js
-function keptColumns(declared, stored2, shown, identifiers2) {
-  const columns2 = /* @__PURE__ */ new Map();
-  for (const { name: name10 } of stored2)
-    columns2.set(identifiers2.key(name10), name10);
-  const visible = shown === null ? null : new Set(shown.map((name10) => identifiers2.key(name10)));
-  const returning = /* @__PURE__ */ new Set();
-  for (const { name: name10 } of declared) {
-    const key = identifiers2.key(name10);
-    if (columns2.delete(key) && visible?.has(key) === false)
-      returning.add(name10);
-  }
-  return {
-    kept: [...columns2.values()].filter((name10) => !identifiers2.owns(name10)),
-    returning
-  };
-}
-
-// node_modules/@eltjs/elt/dist/core/deduplication-columns.js
-function deduplicationColumns(configuration, columns2, inferred, typeOf) {
-  const deduplication = configuration.deduplication();
-  const column2 = (field2) => {
-    const selected = columns2.find((column3) => column3.field === field2);
-    if (selected === void 0)
-      throw new TypeError(`Deduplication requires destination column ${field2}`);
-    const source2 = inferred.find((column3) => column3.field === field2);
-    if (source2 === void 0 || typeOf(selected) !== typeOf(source2))
-      throw new TypeError(`Deduplication column ${field2} must preserve the source scalar type`);
-    return selected;
-  };
-  const keys = Object.freeze(deduplication.primaryKey.map(column2));
-  const { cursorField } = deduplication;
-  const cursor2 = cursorField === void 0 ? void 0 : column2(cursorField);
-  return Object.freeze({
-    deduplication,
-    keys,
-    cursor: cursor2,
-    guard: configuration.dedupPolicy === "replace" ? void 0 : cursor2
-  });
-}
-
-// node_modules/@eltjs/elt/dist/core/target-description.js
-function annotation(value3) {
-  if (value3 === void 0)
-    return null;
-  if (typeof value3 !== "string" || value3.includes("\0") || !value3.isWellFormed())
-    throw new TypeError("JSON Schema description must be well-formed text without NUL");
-  return value3;
-}
-var loading = {
-  append: "Every accepted observation is appended; source keys may repeat.",
-  overwrite: "Each full refresh replaces the table with its accepted records.",
-  append_dedup: "Accepted observations reconcile rows by the copy key.",
-  overwrite_dedup: "Each full refresh replaces the table with deduplicated records."
-};
-function describeTarget(configuration, columns2) {
-  const { stream } = configuration;
-  const meaning = annotation(stream.jsonSchema.description);
-  const lines = [`Source stream: ${stream.name}.`];
-  if (meaning !== null)
-    lines.push(`Source record meaning: ${meaning}`);
-  lines.push(`Extraction: ${configuration.syncMode}. Loading: ${configuration.destinationSyncMode}. ${loading[configuration.destinationSyncMode]}`);
-  const named2 = (field2) => columns2.find((column2) => column2.field === field2)?.name ?? field2;
-  if (configuration.dedupPolicy !== void 0) {
-    const deduplication = configuration.deduplication();
-    const { primaryKey, cursorField } = deduplication;
-    lines.push(`Copy key: ${primaryKey.map(named2).join(", ")}.`);
-    lines.push(configuration.dedupPolicy === "replace" || cursorField === void 0 ? "For a repeated key, the newest extracted record wins." : `For a repeated key, the greatest ${named2(cursorField)} wins; equal cursors retain the first accepted record. Text cursors compare ${textOrdering(deduplication.format(cursorField))}.`);
-  }
-  const { properties } = stream.jsonSchema;
-  const missing = meaning === null ? ["the stream"] : [];
-  const describe7 = (column2) => {
-    if (column2.fileRead?.parser !== void 0)
-      return `Text extracted from the source file by parser ${column2.fileRead.parser.identity}. NULL when the source file is unavailable or the parser returns no text.`;
-    if (column2.fileRead?.file.storage !== void 0)
-      return `${column2.fileRead.file.storage.reference} NULL when the source file is unavailable.`;
-    const description = annotation(properties?.[column2.field]?.description);
-    if (description === null)
-      missing.push(column2.field);
-    return description;
-  };
-  const described = Object.fromEntries(columns2.map((column2) => {
-    const description = describe7(column2);
-    if (column2.name === column2.field)
-      return [column2.name, description];
-    const source2 = `Source field: ${JSON.stringify(column2.field)}.`;
-    return [
-      column2.name,
-      description === null ? source2 : `${description} ${source2}`
-    ];
-  }));
-  described.loaded_at = "Start time of the load that last wrote this row, not the source modification time or the most recent successful sync.";
-  return Object.freeze({
-    meaning,
-    table: lines.join("\n"),
-    columns: Object.freeze(described),
-    missing: Object.freeze(missing)
-  });
-}
-function textOrdering(format) {
-  return format === null ? "by byte order" : format.ordering;
-}
-
-// node_modules/@eltjs/elt/dist/core/writer.js
-var TargetOwnedError = class extends TypeError {
-  name = "TargetOwnedError";
-  constructor(target, owner, writer) {
-    super(`Target ${target} is written by ${owner}; ${writer} cannot write it. A target has one writer; clear the owning copy, or drop the target, to reassign it.`);
-  }
-};
-var Writer = class {
-  stream;
-  constructor(stream) {
-    this.stream = stream;
-  }
-};
-
-// node_modules/@eltjs/elt/dist/core/view-refresh.js
-async function refreshView({ publish, missing, awaited, withdraw, status: status2, signal }) {
-  await status2.record(async () => {
-    try {
-      await publish();
-    } catch (error) {
-      const relation = missing(error);
-      if (relation === void 0 || !awaited.has(relation))
-        throw error;
-      await withdraw();
-      await status2.waiting();
-      return;
-    }
-    await status2.current();
-  }, { signal });
-}
-
-// node_modules/@eltjs/elt/dist/state/derived-dataset-status.js
-function recordedDerivedStatuses(rows) {
-  const datasets = rows.map(recordedDerivedStatus).filter((status2) => status2 !== null);
-  return {
-    complete: datasets.length > 0 && datasets.every(({ complete }) => complete),
-    datasets
-  };
-}
-function ruleFingerprint(rule) {
-  if (rule === null || typeof rule === "string")
-    return rule;
-  throw new TypeError("derived_status gave a rule that is not text");
-}
-function recordedDerivedStatus(row) {
-  const state = derivedState(row.state);
-  if (!row.relationExists && state !== "waiting" && state !== "failed")
-    return null;
-  const dataset = { dataset: String(row.dataset), asOf: row.asOf };
-  const failure = { complete: false, error: String(row.error) };
-  const unfinished = { complete: false, error: null };
-  if (row.kind === "view") {
-    const view = { ...dataset, kind: "view" };
-    switch (state) {
-      case "failed":
-        return { ...view, state, ...failure };
-      case "current":
-        return { ...view, state, complete: true, error: null };
-      default:
-        return { ...view, state, ...unfinished };
-    }
-  }
-  if (row.kind !== "computed")
-    throw new TypeError(`Unknown kind of derived dataset ${String(row.kind)}`);
-  if (row.inputs === null) {
-    const uncounted = { ...dataset, kind: "computed", rule: null };
-    switch (state) {
-      case "failed":
-        return { ...uncounted, state, ...failure };
-      case "waiting":
-        return { ...uncounted, state, ...unfinished };
-      default:
-        throw new TypeError(`derived_status gave the ${state} dataset ${dataset.dataset} no counts`);
-    }
-  }
-  const counted = {
-    ...dataset,
-    kind: "computed",
-    inputs: Number(row.inputs),
-    computed: Number(row.computed),
-    empty: Number(row.empty),
-    failed: Number(row.failed),
-    pending: Number(row.pending),
-    rule: ruleFingerprint(row.rule)
-  };
-  switch (state) {
-    case "failed":
-      return { ...counted, state, ...failure };
-    case "current":
-      return {
-        ...counted,
-        state,
-        complete: counted.failed === 0 && counted.pending === 0,
-        error: null
-      };
-    default:
-      return { ...counted, state, ...unfinished };
-  }
-}
-function derivedState(value3) {
-  switch (value3) {
-    case "waiting":
-    case "refreshing":
-    case "current":
-    case "failed":
-      return value3;
-    default:
-      throw new TypeError(`Unknown state of a derived dataset ${String(value3)}`);
-  }
-}
-
-// node_modules/@eltjs/elt/dist/storage/database-files.js
-import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
-import { open as open12 } from "node:fs/promises";
-import { join as join7 } from "node:path";
-
 // node_modules/@zukhruf/fs/dist/atomic-write.js
 import { chmod, rm, writeFile } from "node:fs/promises";
 
@@ -37495,6 +37233,9 @@ import { rename } from "node:fs/promises";
 // node_modules/@zukhruf/fs/dist/errno.js
 function isErrno(error, code) {
   return Error.isError(error) && "code" in error && error.code === code;
+}
+function isPermissionError(error) {
+  return isErrno(error, "EACCES") || isErrno(error, "EPERM");
 }
 
 // node_modules/@zukhruf/fs/dist/patiently.js
@@ -37943,7 +37684,272 @@ function validFiles(files) {
   return entries2;
 }
 
+// node_modules/@eltjs/elt/dist/core/file-system-failure-type.js
+function fileSystemFailureType(error) {
+  return isPermissionError(error) || isErrno(error, "EROFS") ? "config" : void 0;
+}
+
+// node_modules/@eltjs/elt/dist/core/schema-columns.js
+function schemaColumns({ properties, required: required2 }, engine) {
+  if (properties === void 0)
+    throw new TypeError(`${engine} requires an object schema with explicit properties`);
+  const requiredFields = new Set(required2);
+  return declaredFields({ properties, required: required2 }, `${engine} schema`).map(({ name: name10, shape, nullable: nullable2 }) => ({
+    field: name10,
+    shape,
+    nullable: nullable2,
+    optional: !requiredFields.has(name10)
+  }));
+}
+function requireDescribed(stream, columns2) {
+  const { properties } = stream.jsonSchema;
+  if (properties === void 0)
+    return;
+  for (const column2 of columns2)
+    if (column2.fileRead === void 0 && !Object.hasOwn(properties, column2.field))
+      throw new TypeError(`Stream ${stream.name} does not describe field ${column2.field}`);
+}
+
+// node_modules/@eltjs/elt/dist/core/shapes/changed-shapes.js
+function changedShapes(declared, stored2, identifiers2) {
+  const columns2 = /* @__PURE__ */ new Map();
+  for (const column2 of stored2)
+    columns2.set(identifiers2.key(column2.name), column2);
+  const changed2 = /* @__PURE__ */ new Map();
+  for (const { name: name10, type } of declared) {
+    const column2 = columns2.get(identifiers2.key(name10));
+    if (column2 === void 0 || column2.shape === nestedSpelling(type))
+      continue;
+    const had = column2.shape === null ? `${column2.type} with no recorded shape` : column2.shape;
+    changed2.set(name10, `column ${name10} is ${had} in the table, and is ${spelled3(type)} in the stream`);
+  }
+  return changed2;
+}
+var nestedSpelling = (type) => type instanceof FieldShape && type.kind !== "scalar" ? type.spelling : null;
+function spelled3(type) {
+  if (typeof type === "string")
+    return type;
+  return type instanceof FieldShape ? type.spelling : new ScalarShape(type).spelling;
+}
+
+// node_modules/@eltjs/elt/dist/core/kept-columns.js
+function keptColumns(declared, stored2, shown, identifiers2) {
+  const columns2 = /* @__PURE__ */ new Map();
+  for (const { name: name10 } of stored2)
+    columns2.set(identifiers2.key(name10), name10);
+  const visible = shown === null ? null : new Set(shown.map((name10) => identifiers2.key(name10)));
+  const returning = /* @__PURE__ */ new Set();
+  for (const { name: name10 } of declared) {
+    const key = identifiers2.key(name10);
+    if (columns2.delete(key) && visible?.has(key) === false)
+      returning.add(name10);
+  }
+  return {
+    kept: [...columns2.values()].filter((name10) => !identifiers2.owns(name10)),
+    returning
+  };
+}
+
+// node_modules/@eltjs/elt/dist/core/deduplication-columns.js
+function deduplicationColumns(configuration, columns2, inferred, typeOf) {
+  const deduplication = configuration.deduplication();
+  const column2 = (field2) => {
+    const selected = columns2.find((column3) => column3.field === field2);
+    if (selected === void 0)
+      throw new TypeError(`Deduplication requires destination column ${field2}`);
+    const source2 = inferred.find((column3) => column3.field === field2);
+    if (source2 === void 0 || typeOf(selected) !== typeOf(source2))
+      throw new TypeError(`Deduplication column ${field2} must preserve the source scalar type`);
+    return selected;
+  };
+  const keys = Object.freeze(deduplication.primaryKey.map(column2));
+  const { cursorField } = deduplication;
+  const cursor2 = cursorField === void 0 ? void 0 : column2(cursorField);
+  return Object.freeze({
+    deduplication,
+    keys,
+    cursor: cursor2,
+    guard: configuration.dedupPolicy === "replace" ? void 0 : cursor2
+  });
+}
+
+// node_modules/@eltjs/elt/dist/core/target-description.js
+function annotation(value3) {
+  if (value3 === void 0)
+    return null;
+  if (typeof value3 !== "string" || value3.includes("\0") || !value3.isWellFormed())
+    throw new TypeError("JSON Schema description must be well-formed text without NUL");
+  return value3;
+}
+var loading = {
+  append: "Every accepted observation is appended; source keys may repeat.",
+  overwrite: "Each full refresh replaces the table with its accepted records.",
+  append_dedup: "Accepted observations reconcile rows by the copy key.",
+  overwrite_dedup: "Each full refresh replaces the table with deduplicated records."
+};
+function describeTarget(configuration, columns2) {
+  const { stream } = configuration;
+  const meaning = annotation(stream.jsonSchema.description);
+  const lines = [`Source stream: ${stream.name}.`];
+  if (meaning !== null)
+    lines.push(`Source record meaning: ${meaning}`);
+  lines.push(`Extraction: ${configuration.syncMode}. Loading: ${configuration.destinationSyncMode}. ${loading[configuration.destinationSyncMode]}`);
+  const named2 = (field2) => columns2.find((column2) => column2.field === field2)?.name ?? field2;
+  if (configuration.dedupPolicy !== void 0) {
+    const deduplication = configuration.deduplication();
+    const { primaryKey, cursorField } = deduplication;
+    lines.push(`Copy key: ${primaryKey.map(named2).join(", ")}.`);
+    lines.push(configuration.dedupPolicy === "replace" || cursorField === void 0 ? "For a repeated key, the newest extracted record wins." : `For a repeated key, the greatest ${named2(cursorField)} wins; equal cursors retain the first accepted record. Text cursors compare ${textOrdering(deduplication.format(cursorField))}.`);
+  }
+  const { properties } = stream.jsonSchema;
+  const missing = meaning === null ? ["the stream"] : [];
+  const describe7 = (column2) => {
+    if (column2.fileRead?.parser !== void 0)
+      return `Text extracted from the source file by parser ${column2.fileRead.parser.identity}. NULL when the source file is unavailable or the parser returns no text.`;
+    if (column2.fileRead?.file.storage !== void 0)
+      return `${column2.fileRead.file.storage.reference} NULL when the source file is unavailable.`;
+    const description = annotation(properties?.[column2.field]?.description);
+    if (description === null)
+      missing.push(column2.field);
+    return description;
+  };
+  const described = Object.fromEntries(columns2.map((column2) => {
+    const description = describe7(column2);
+    if (column2.name === column2.field)
+      return [column2.name, description];
+    const source2 = `Source field: ${JSON.stringify(column2.field)}.`;
+    return [
+      column2.name,
+      description === null ? source2 : `${description} ${source2}`
+    ];
+  }));
+  described.loaded_at = "Start time of the load that last wrote this row, not the source modification time or the most recent successful sync.";
+  return Object.freeze({
+    meaning,
+    table: lines.join("\n"),
+    columns: Object.freeze(described),
+    missing: Object.freeze(missing)
+  });
+}
+function textOrdering(format) {
+  return format === null ? "by byte order" : format.ordering;
+}
+
+// node_modules/@eltjs/elt/dist/core/writer.js
+var TargetOwnedError = class extends TypeError {
+  name = "TargetOwnedError";
+  constructor(target, owner, writer) {
+    super(`Target ${target} is written by ${owner}; ${writer} cannot write it. A target has one writer; clear the owning copy, or drop the target, to reassign it.`);
+  }
+};
+var Writer = class {
+  stream;
+  constructor(stream) {
+    this.stream = stream;
+  }
+};
+
+// node_modules/@eltjs/elt/dist/core/view-refresh.js
+async function refreshView({ publish, missing, awaited, withdraw, status: status2, signal }) {
+  await status2.record(async () => {
+    try {
+      await publish();
+    } catch (error) {
+      const relation = missing(error);
+      if (relation === void 0 || !awaited.has(relation))
+        throw error;
+      await withdraw();
+      await status2.waiting();
+      return;
+    }
+    await status2.current();
+  }, { signal });
+}
+
+// node_modules/@eltjs/elt/dist/state/derived-dataset-status.js
+function recordedDerivedStatuses(rows) {
+  const datasets = rows.map(recordedDerivedStatus).filter((status2) => status2 !== null);
+  return {
+    complete: datasets.length > 0 && datasets.every(({ complete }) => complete),
+    datasets
+  };
+}
+function ruleFingerprint(rule) {
+  if (rule === null || typeof rule === "string")
+    return rule;
+  throw new TypeError("derived_status gave a rule that is not text");
+}
+function recordedDerivedStatus(row) {
+  const state = derivedState(row.state);
+  if (!row.relationExists && state !== "waiting" && state !== "failed")
+    return null;
+  const dataset = { dataset: String(row.dataset), asOf: row.asOf };
+  const failure = { complete: false, error: String(row.error) };
+  const unfinished = { complete: false, error: null };
+  if (row.kind === "view") {
+    const view = { ...dataset, kind: "view" };
+    switch (state) {
+      case "failed":
+        return { ...view, state, ...failure };
+      case "current":
+        return { ...view, state, complete: true, error: null };
+      default:
+        return { ...view, state, ...unfinished };
+    }
+  }
+  if (row.kind !== "computed")
+    throw new TypeError(`Unknown kind of derived dataset ${String(row.kind)}`);
+  if (row.inputs === null) {
+    const uncounted = { ...dataset, kind: "computed", rule: null };
+    switch (state) {
+      case "failed":
+        return { ...uncounted, state, ...failure };
+      case "waiting":
+        return { ...uncounted, state, ...unfinished };
+      default:
+        throw new TypeError(`derived_status gave the ${state} dataset ${dataset.dataset} no counts`);
+    }
+  }
+  const counted = {
+    ...dataset,
+    kind: "computed",
+    inputs: Number(row.inputs),
+    computed: Number(row.computed),
+    empty: Number(row.empty),
+    failed: Number(row.failed),
+    pending: Number(row.pending),
+    rule: ruleFingerprint(row.rule)
+  };
+  switch (state) {
+    case "failed":
+      return { ...counted, state, ...failure };
+    case "current":
+      return {
+        ...counted,
+        state,
+        complete: counted.failed === 0 && counted.pending === 0,
+        error: null
+      };
+    default:
+      return { ...counted, state, ...unfinished };
+  }
+}
+function derivedState(value3) {
+  switch (value3) {
+    case "waiting":
+    case "refreshing":
+    case "current":
+    case "failed":
+      return value3;
+    default:
+      throw new TypeError(`Unknown state of a derived dataset ${String(value3)}`);
+  }
+}
+
 // node_modules/@eltjs/elt/dist/storage/database-files.js
+import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
+import { open as open12 } from "node:fs/promises";
+import { join as join7 } from "node:path";
 var storedChunkSize = 4 * 1024 * 1024;
 var Unconnected = class {
   connecting(connect2) {
@@ -38516,10 +38522,10 @@ var SQLiteChangeLog = class {
   async inputs() {
     const logs = [];
     for (const { file, raw, history } of this.#tables) {
-      const read = numbered(file, [raw, history]);
-      if (read === null)
+      const read2 = numbered(file, [raw, history]);
+      if (read2 === null)
         return null;
-      const { numbering: numbering2, tables } = read;
+      const { numbering: numbering2, tables } = read2;
       logs.push({
         identity: JSON.stringify([file, tables[raw], tables[history]]),
         epoch: numbering2.epoch,
@@ -38698,10 +38704,10 @@ function readAsOf(path, position) {
   using stack = new DisposableStack();
   stack.use(database);
   database.exec("BEGIN");
-  const read = readingNumber(readNumbering(database), asked, sqliteFile, path);
-  if ("expired" in read)
-    return read;
-  const { epoch, number: number3, settled: settled2 } = read;
+  const read2 = readingNumber(readNumbering(database), asked, sqliteFile, path);
+  if ("expired" in read2)
+    return read2;
+  const { epoch, number: number3, settled: settled2 } = read2;
   const at = committedAt(database, number3);
   if (at === void 0)
     return {
@@ -40155,11 +40161,10 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-failure-type.js
 import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode5 } from "@zukhruf/sqlite-open";
 var sqliteCodes = /* @__PURE__ */ new Set([8, 26]);
-var fileSystemCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EROFS"]);
 function failureType(error) {
-  if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && ("errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode) || "code" in error && typeof error.code === "string" && fileSystemCodes.has(error.code)))
+  if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && "errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode))
     return "config";
-  return sqliteResultCode5(error)?.code === SQLITE_BUSY2 ? "transient" : "system";
+  return fileSystemFailureType(error) ?? (sqliteResultCode5(error)?.code === SQLITE_BUSY2 ? "transient" : "system");
 }
 
 // node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
@@ -40905,10 +40910,10 @@ var ComputedDataset = class extends DerivedDataset {
           rule: String(row.rule),
           status: String(row.status)
         });
-      const read = database.prepare(`SELECT * ${byKey}`);
+      const read2 = database.prepare(`SELECT * ${byKey}`);
       const taken = /* @__PURE__ */ new Map();
       for (const id of reuse(rows)) {
-        const row = read.get(id);
+        const row = read2.get(id);
         const before = rows.get(id);
         if (row === void 0 || before === void 0)
           continue;
@@ -40993,7 +40998,7 @@ var ComputedDataset = class extends DerivedDataset {
         readOnly: true,
         timeout: busyTimeout
       });
-      const read = transaction(database, () => {
+      const read2 = transaction(database, () => {
         const from = quoteIdentifier3(relation.name);
         let all2;
         try {
@@ -41013,7 +41018,7 @@ var ComputedDataset = class extends DerivedDataset {
             take(row);
         return true;
       }, { mode: "deferred" });
-      if (!read)
+      if (!read2)
         return false;
     }
     return true;
@@ -51709,7 +51714,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.78",
+  version: "0.24.79",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -51747,12 +51752,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.78"
+    "@eltjs/elt": "^0.24.79"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@zukhruf/fs": "^0.8.789",
-    "@zukhruf/sqlite-open": "^0.8.789",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@zukhruf/fs": "^0.8.790",
+    "@zukhruf/sqlite-open": "^0.8.790",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -51943,7 +51948,7 @@ var Offsets = class {
 // node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.78",
+  version: "0.24.79",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -51993,20 +51998,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.78",
-    "@eltjs/elt": "^0.24.78",
-    "@eltjs/embedding": "^0.24.78",
-    "@zukhruf/async": "^0.8.789",
-    "@zukhruf/schema-drift": "^0.8.789",
-    "@zukhruf/sql": "^0.8.789",
-    "@zukhruf/sqlite-open": "^0.8.789",
-    "@zukhruf/sqlite-transaction": "^0.8.789",
+    "@eltjs/chunking": "^0.24.79",
+    "@eltjs/elt": "^0.24.79",
+    "@eltjs/embedding": "^0.24.79",
+    "@zukhruf/async": "^0.8.790",
+    "@zukhruf/schema-drift": "^0.8.790",
+    "@zukhruf/sql": "^0.8.790",
+    "@zukhruf/sqlite-open": "^0.8.790",
+    "@zukhruf/sqlite-transaction": "^0.8.790",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.78",
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@eltjs/elt-sqlserver": "^0.24.78",
+    "@eltjs/elt-postgresql": "^0.24.79",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@eltjs/elt-sqlserver": "^0.24.79",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -52025,15 +52030,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.78",
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@eltjs/elt-sqlserver": "^0.24.78",
+    "@eltjs/elt-postgresql": "^0.24.79",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@eltjs/elt-sqlserver": "^0.24.79",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.789",
-    "@zukhruf/parameterized-test": "^0.8.789",
-    "@zukhruf/retrieval": "^0.8.789",
-    "@zukhruf/testing": "^0.8.789",
-    "@zukhruf/vectors": "^0.8.789",
+    "@zukhruf/fs": "^0.8.790",
+    "@zukhruf/parameterized-test": "^0.8.790",
+    "@zukhruf/retrieval": "^0.8.790",
+    "@zukhruf/testing": "^0.8.790",
+    "@zukhruf/vectors": "^0.8.790",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -52787,6 +52792,319 @@ var ConnectionClosedError = class extends Error {
   }
 };
 
+// node_modules/@zukhruf/rpc/dist/shared/is-record.js
+var isRecord8 = (value3) => typeof value3 === "object" && value3 !== null;
+
+// node_modules/@zukhruf/rpc/dist/error/omit-refused.js
+function omitRefused(encoded, serialize2) {
+  if ("domException" in encoded) {
+    return { domException: omitCause(encoded.domException, serialize2) };
+  }
+  if (!("fields" in encoded))
+    return encoded;
+  const { carried: carried2 = [], refused = [] } = Object.groupBy(Object.entries(encoded.fields), ([, value3]) => carries(serialize2, value3) ? "carried" : "refused");
+  const kept = { ...encoded, fields: Object.fromEntries(carried2) };
+  const names3 = refused.map(([name10]) => name10);
+  return omitCause(withOmitted(kept, names3), serialize2);
+}
+function omitCause(error, serialize2) {
+  if (!error.cause)
+    return error;
+  if ("value" in error.cause && !carries(serialize2, error.cause.value)) {
+    const rest = { ...error };
+    delete rest.cause;
+    return withOmitted(rest, ["cause"]);
+  }
+  return { ...error, cause: omitRefused(error.cause, serialize2) };
+}
+function withOmitted(error, names3) {
+  if (names3.length === 0)
+    return error;
+  return { ...error, omitted: [...error.omitted ?? [], ...names3] };
+}
+function carries(serialize2, value3) {
+  try {
+    serialize2(value3);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// node_modules/@zukhruf/rpc/dist/error/omitted-fields.js
+var omittedKey = /* @__PURE__ */ Symbol.for("@zukhruf/rpc.omittedFields");
+function omittedFields(error) {
+  const names3 = Object.getOwnPropertyDescriptor(error, omittedKey)?.value;
+  return isNames(names3) ? names3 : [];
+}
+function markOmitted(error, names3) {
+  Object.defineProperty(error, omittedKey, {
+    value: names3,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  });
+}
+function isNames(value3) {
+  return Array.isArray(value3) && value3.every((name10) => typeof name10 === "string");
+}
+
+// node_modules/@zukhruf/rpc/dist/error/remote-serialization-error.js
+var RemoteSerializationError = class extends Error {
+  static {
+    Object.defineProperty(this.prototype, "name", {
+      value: "RemoteSerializationError",
+      writable: true,
+      configurable: true
+    });
+  }
+  constructor(options2) {
+    super("The peer ran the method, but its channel refused to carry the answer.", options2);
+  }
+};
+
+// node_modules/@zukhruf/rpc/dist/error/server-error.js
+var ServerError = class extends Error {
+  constructor(name10, message) {
+    super(message);
+    this.name = name10;
+  }
+};
+
+// node_modules/@zukhruf/rpc/dist/error/error-codec.js
+var natives = [
+  Error,
+  EvalError,
+  RangeError,
+  ReferenceError,
+  SyntaxError,
+  TypeError,
+  URIError
+];
+var own2 = [RemoteSerializationError];
+var carried = /* @__PURE__ */ new Set(["message", "stack", "cause"]);
+var longestChain = 256;
+var unread = /* @__PURE__ */ Symbol("unread");
+var ErrorCodec = class {
+  #classes = /* @__PURE__ */ new Map();
+  /**
+   * Throws a `RangeError` when two classes have one name, because the name is
+   * what crosses, and a `TypeError` for a class that does not extend `Error`.
+   * `ErrorClass` cannot refuse such a class: TypeScript compares classes by
+   * their members, and a `name` and a `message` are all that an `Error` needs.
+   */
+  constructor(classes) {
+    for (const errorClass of [...natives, ...own2, ...classes]) {
+      const known = this.#classes.get(errorClass.name);
+      if (known?.errorClass === errorClass)
+        continue;
+      if (known) {
+        throw new RangeError(`Two error classes are named "${errorClass.name}": the codec tells them apart by name only.`);
+      }
+      const native2 = nativeBaseOf(errorClass);
+      if (!native2) {
+        throw new TypeError(`The class "${errorClass.name}" does not extend the Error of this realm: the codec rebuilds errors only.`);
+      }
+      this.#classes.set(errorClass.name, { errorClass, native: native2 });
+    }
+  }
+  /**
+   * The data of `reason`. It never throws, and `isEncodedReason` accepts all
+   * that it gives: what it cannot read of an error is left out and named in
+   * `omitted`. An error that goes in a message of the caller's own, such as a
+   * parameter of a notification, takes the serializer of the channel of that
+   * message, `structuredClone` for a thread's port: what `serialize` refuses
+   * is left out and named too. A thrown value that is no error has no part to
+   * leave out, so it stays as it is (rpc ADR 0008).
+   */
+  encode(reason, serialize2) {
+    const encoded = encodeReason(reason, /* @__PURE__ */ new Set());
+    return serialize2 ? omitRefused(encoded, serialize2) : encoded;
+  }
+  decode(encoded) {
+    if ("fields" in encoded)
+      return this.#decodeError(encoded);
+    if ("domException" in encoded) {
+      const { name: name10, message, stack, cause, omitted } = encoded.domException;
+      const error = new DOMException(message, cause ? { name: name10, cause: this.decode(cause) } : { name: name10 });
+      define(error, "stack", stack, false);
+      if (omitted)
+        markOmitted(error, omitted);
+      return error;
+    }
+    return encoded.value;
+  }
+  #decodeError(encoded) {
+    const known = this.#classes.get(encoded.name);
+    const error = known ? Reflect.construct(known.native, [encoded.message], known.errorClass) : Reflect.construct(Error, [encoded.message], ServerError);
+    if (!Error.isError(error))
+      throw new TypeError(`The class ${encoded.name} made no error.`);
+    if (!known)
+      define(error, "name", encoded.name, false);
+    define(error, "stack", encoded.stack, false);
+    if (encoded.cause)
+      define(error, "cause", this.decode(encoded.cause), false);
+    for (const [key, value3] of Object.entries(encoded.fields)) {
+      define(error, key, value3, true);
+    }
+    if (encoded.omitted)
+      markOmitted(error, encoded.omitted);
+    return error;
+  }
+};
+function encodeReason(reason, chain) {
+  if (isDOMException(reason)) {
+    return new ErrorEncoder(reason, chain).encodeDOMException();
+  }
+  if (Error.isError(reason)) {
+    return new ErrorEncoder(reason, chain).encodeError();
+  }
+  return { value: reason };
+}
+var ErrorEncoder = class {
+  #error;
+  /** The errors that lead to this one by their causes, and this one. */
+  #chain;
+  #omitted;
+  constructor(error, chain) {
+    this.#error = error;
+    this.#chain = /* @__PURE__ */ new Set([...chain, error]);
+    this.#omitted = [...omittedFields(error)];
+  }
+  encodeError() {
+    return {
+      name: this.#className(),
+      message: this.#message(),
+      stack: this.#stack(),
+      fields: this.#fields(),
+      ...this.#causeAndOmitted()
+    };
+  }
+  encodeDOMException() {
+    const name10 = read(this.#error, "name");
+    return {
+      domException: {
+        name: typeof name10 === "string" ? name10 : "Error",
+        message: this.#message(),
+        stack: this.#stack(),
+        ...this.#causeAndOmitted()
+      }
+    };
+  }
+  /** The name of the error's own class, or its `name` when its class has none, or `Error` when it has none either, as V8 names it. */
+  #className() {
+    const prototype = Object.getPrototypeOf(this.#error);
+    const constructor = isRecord8(prototype) ? read(prototype, "constructor") : void 0;
+    if (typeof constructor === "function") {
+      const className = read(constructor, "name");
+      if (isFilledText(className))
+        return className;
+    }
+    const name10 = read(this.#error, "name");
+    return isFilledText(name10) ? name10 : "Error";
+  }
+  #message() {
+    const text6 = readText(this.#error);
+    if (text6 !== void 0)
+      return text6;
+    this.#omitted.push("message");
+    return "";
+  }
+  /** A stack that is no string, such as the call sites that an `Error.prepareStackTrace` gives, is left out: its text would pass for a stack. */
+  #stack() {
+    const stack = read(this.#error, "stack");
+    if (stack === void 0 || typeof stack === "string")
+      return stack;
+    this.#omitted.push("stack");
+    return void 0;
+  }
+  /** An own `toJSON` is left out: `JSON.stringify` would call it on the fields and send what it gives in their place. */
+  #fields() {
+    const fields = [];
+    for (const name10 of Object.getOwnPropertyNames(this.#error)) {
+      if (carried.has(name10))
+        continue;
+      const value3 = read(this.#error, name10);
+      const replacesFields = name10 === "toJSON" && typeof value3 === "function";
+      if (value3 === unread || replacesFields)
+        this.#omitted.push(name10);
+      else
+        fields.push([name10, value3]);
+    }
+    return Object.fromEntries(fields);
+  }
+  /** The cause is the last part to be read, so the names are whole after it. */
+  #causeAndOmitted() {
+    const cause = this.#cause();
+    return {
+      ...cause && { cause },
+      ...this.#omitted.length > 0 && { omitted: this.#omitted }
+    };
+  }
+  /**
+   * The own cause. A getter is not called: it can make a new error at each
+   * read, and such a chain has no end. A cause that closes a circle, or that
+   * comes after `longestChain` errors, is cut.
+   */
+  #cause() {
+    const property = Object.getOwnPropertyDescriptor(this.#error, "cause");
+    if (!property)
+      return void 0;
+    const cause = property.value;
+    if (!Object.hasOwn(property, "value") || this.#endsAt(cause)) {
+      this.#omitted.push("cause");
+      return void 0;
+    }
+    return encodeReason(cause, this.#chain);
+  }
+  /** Whether the chain is cut before `cause`. */
+  #endsAt(cause) {
+    return Error.isError(cause) && (this.#chain.has(cause) || this.#chain.size >= longestChain);
+  }
+};
+function read(target, field2) {
+  try {
+    return Reflect.get(target, field2);
+  } catch {
+    return unread;
+  }
+}
+function readText(thrown) {
+  try {
+    const value3 = Error.isError(thrown) ? thrown.message : thrown;
+    return String(value3);
+  } catch {
+    return void 0;
+  }
+}
+var isFilledText = (value3) => typeof value3 === "string" && value3 !== "";
+function isDOMException(value3) {
+  try {
+    Reflect.get(DOMException.prototype, "name", value3);
+    return true;
+  } catch (refusal) {
+    if (refusal instanceof TypeError)
+      return false;
+    throw refusal;
+  }
+}
+function nativeBaseOf(errorClass) {
+  for (let prototype = errorClass.prototype; isRecord8(prototype); prototype = Object.getPrototypeOf(prototype)) {
+    const native2 = natives.find((candidate) => candidate.prototype === prototype);
+    if (native2)
+      return native2;
+  }
+  return void 0;
+}
+function define(error, key, value3, enumerable) {
+  Object.defineProperty(error, key, {
+    value: value3,
+    enumerable,
+    writable: true,
+    configurable: true
+  });
+}
+
 // node_modules/@zukhruf/rpc/dist/call/pending-calls.js
 var queued = { kind: "queued" };
 var sent = { kind: "sent" };
@@ -53375,14 +53693,14 @@ var FlightClient = class {
       land: (outcome) => {
         if (this.#held.get(id) !== held2 || held2.landing)
           return;
-        const carried = carriable(id, outcome);
-        held2.landing = { outcome: carried, keepAlive: this.#link.hold() };
+        const carried2 = carriable(id, outcome);
+        held2.landing = { outcome: carried2, keepAlive: this.#link.hold() };
         this.#landed.set(key, hold);
         void hold.released().then(() => {
           if (this.#landed.get(key) === hold)
             this.#landed.delete(key);
         });
-        this.#link.send({ op: "land", id, outcome: carried });
+        this.#link.send({ op: "land", id, outcome: carried2 });
       },
       ended: () => hold.workEnded()
     };
@@ -53711,9 +54029,9 @@ var ElectingConnector = class {
       }
       const term = await this.#campaign(signal);
       if (term) {
-        const own2 = await this.#coordinate(term, signal);
-        if (own2)
-          return own2;
+        const own3 = await this.#coordinate(term, signal);
+        if (own3)
+          return own3;
       } else {
         await betweenTries.wait(signal);
       }
@@ -53757,13 +54075,13 @@ var ElectingConnector = class {
     serving.defer(() => term.resign());
     await this.#options.serve(term);
     serving.move();
-    const own2 = await reachUnlessAborted(this.#options.address, signal);
-    if (!own2)
+    const own3 = await reachUnlessAborted(this.#options.address, signal);
+    if (!own3)
       return void 0;
-    const greeting = await greetUnlessAborted(own2, signal);
+    const greeting = await greetUnlessAborted(own3, signal);
     if (greeting.kind === "welcome")
-      return flightConnection(own2);
-    own2.destroy();
+      return flightConnection(own3);
+    own3.destroy();
     return void 0;
   }
   /** Uses the coordinator on `socket` if it speaks this protocol; `undefined` when it hung up on the hello. */
@@ -55017,18 +55335,16 @@ var FlightServer = class _FlightServer {
 // node_modules/@zukhruf/single-flight/dist/errors.js
 var FlightFailedError = class extends Error {
   key;
-  failure;
-  constructor(key, failure) {
-    super(`The flight of ${JSON.stringify(key)} failed: ${failure.name}: ${failure.message}`);
+  constructor(key, cause) {
+    super(`The flight of ${quote(key)} failed`, { cause });
     this.name = "FlightFailedError";
     this.key = key;
-    this.failure = failure;
   }
 };
 var FlightInterruptedError = class extends Error {
   key;
   constructor(key) {
-    super(`The flight of ${JSON.stringify(key)} that this caller joined stopped before it had an outcome.`);
+    super(`The flight of ${quote(key)} that this caller joined stopped before it had an outcome.`);
     this.name = "FlightInterruptedError";
     this.key = key;
   }
@@ -55108,6 +55424,7 @@ var KeyLocks = class {
 // node_modules/@zukhruf/single-flight/dist/socket/socket-store.js
 var POLL_INTERVAL = 10;
 var SEQUENCE_BITS2 = 32n;
+var errorCodec = new ErrorCodec([]);
 var SocketStore = class {
   #client;
   #codec;
@@ -55184,8 +55501,16 @@ var SocketStore = class {
     };
   }
   #read(key, outcome) {
-    if ("failure" in outcome)
-      throw new FlightFailedError(key, outcome.failure);
+    if ("failure" in outcome) {
+      const { name: name10, message, code } = outcome.failure;
+      throw new FlightFailedError(key, errorCodec.decode({
+        name: name10,
+        message,
+        // The leader's stack does not cross, and one made here would blame this file.
+        stack: void 0,
+        fields: code === void 0 ? {} : { code }
+      }));
+    }
     return this.#codec.decode(outcome.value);
   }
 };

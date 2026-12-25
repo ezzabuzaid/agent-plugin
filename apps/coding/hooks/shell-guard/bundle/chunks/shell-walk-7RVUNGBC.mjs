@@ -12,8 +12,8 @@ import {
   texts,
   untestedCd,
   wordText
-} from "./chunk-6T7TCZRP.mjs";
-import "./chunk-TWTXEADD.mjs";
+} from "./chunk-MADNO6VD.mjs";
+import "./chunk-5M35O5PD.mjs";
 import "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 export {

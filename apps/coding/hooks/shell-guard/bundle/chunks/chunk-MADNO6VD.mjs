@@ -2,7 +2,7 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
   ShellSyntaxError
-} from "./chunk-TWTXEADD.mjs";
+} from "./chunk-5M35O5PD.mjs";
 import {
   BinCmdOperator
 } from "./chunk-TE27HRC3.mjs";

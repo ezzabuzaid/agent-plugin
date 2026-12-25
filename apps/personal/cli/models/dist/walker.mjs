@@ -539,10 +539,14 @@ var OutputCutError = class extends Error {
     errors2.brandOperational(this, "OutputCutError");
   }
   stream;
-  /** The bytes that a stop holds for the reader of one stream. */
+  /**
+   * The limit, give or take a chunk, on the bytes of one output that this
+   * program holds and that its reader has not taken: for a piped stdout from the
+   * exit of the program on, for a 'stream' once a stop has ended the group.
+   */
   limit;
   constructor(process2, stream, limit) {
-    super(`The ${stream} of ${process2} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    super(`The ${stream} of ${process2} was cut after a stop: this program held ${limit / 1024 / 1024} MiB of it that its reader had not taken`);
     this.stream = stream;
     this.limit = limit;
   }

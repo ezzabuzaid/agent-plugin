@@ -27,8 +27,8 @@ var CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 var LOG_PATH = join2(CLAUDE, "hooks", "block-git-mutation.log");
 async function loadWalk() {
   const [{ ShellWalk, ...reader }, { ShellParser }, { wasm }] = await Promise.all([
-    import("./chunks/shell-walk-X5I4SQEN.mjs"),
-    import("./chunks/dist-X3W36CU6.mjs"),
+    import("./chunks/shell-walk-7RVUNGBC.mjs"),
+    import("./chunks/dist-V6HKLVZE.mjs"),
     import("./chunks/sh-wasm-CIUUCTSD.mjs")
   ]);
   const environment = {
@@ -1177,7 +1177,7 @@ var input = await readInput();
 if (input === null) process.exit(0);
 var { tool, command } = input;
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-I4XNKK4Y.mjs").catch(
+var shellTraps = await import("./chunks/shell-traps-2MZXQOP5.mjs").catch(
   (err) => {
     logError("shell-traps", err);
     deny(

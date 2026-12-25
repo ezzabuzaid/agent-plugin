@@ -16677,9 +16677,9 @@ var require_lexer = __commonJS({
         }
       }
       *parseQuotedScalar() {
-        const quote2 = this.charAt(0);
-        let end = this.buffer.indexOf(quote2, this.pos + 1);
-        if (quote2 === "'") {
+        const quote3 = this.charAt(0);
+        let end = this.buffer.indexOf(quote3, this.pos + 1);
+        if (quote3 === "'") {
           while (end !== -1 && this.buffer[end + 1] === "'")
             end = this.buffer.indexOf("'", end + 2);
         } else {
@@ -18411,6 +18411,10 @@ var ErrorScope = class {
     });
   }
 };
+var maxQuotedCharacters = 128;
+function quote(text) {
+  return text.length <= maxQuotedCharacters ? JSON.stringify(text) : `${JSON.stringify(text.slice(0, maxQuotedCharacters))}...`;
+}
 
 // ../../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
@@ -18609,7 +18613,7 @@ var JobFile = class _JobFile {
   /** Throws a RangeError for a label that is not one file name, so the file stays in the folder. */
   constructor(folder, label) {
     if (!_JobFile.#isFileName(label)) {
-      throw new RangeError(`A label names its job file, so it must be one file name: ${JSON.stringify(label)}`);
+      throw new RangeError(`A label names its job file, so it must be one file name: ${quote(label)}`);
     }
     this.label = label;
     this.path = join(folder, `${label}${EXTENSION}`);
@@ -26632,10 +26636,14 @@ var OutputCutError = class extends Error {
     errors3.brandOperational(this, "OutputCutError");
   }
   stream;
-  /** The bytes that a stop holds for the reader of one stream. */
+  /**
+   * The limit, give or take a chunk, on the bytes of one output that this
+   * program holds and that its reader has not taken: for a piped stdout from the
+   * exit of the program on, for a 'stream' once a stop has ended the group.
+   */
   limit;
   constructor(process14, stream, limit) {
-    super(`The ${stream} of ${process14} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    super(`The ${stream} of ${process14} was cut after a stop: this program held ${limit / 1024 / 1024} MiB of it that its reader had not taken`);
     this.stream = stream;
     this.limit = limit;
   }
@@ -26648,7 +26656,6 @@ async function endOutput(output) {
   let before;
   do {
     before = output.bytesRead;
-    output.resume();
     await setImmediate2();
   } while (output.bytesRead > before && before - start < UNREAD_LIMIT);
   output.push(null);
@@ -26658,25 +26665,47 @@ var KeptOutput = class extends PassThrough2 {
   /** Runs when nothing is left to read. Before a cut it does nothing: more bytes, or the end, still come. */
   #nothingLeft = () => {
   };
+  /** The bytes that readline took since its last line end. No reader has them before the next one. */
+  #unfinishedLine = 0;
   constructor(output) {
     super();
     this.#output = output;
     output.pipe(this);
   }
   /**
+   * Reads the output on, whatever the reader of `lines` takes, until it has
+   * left the limit unread. The writers then wait until the reader has taken
+   * enough lines to be below it again. `lines` gets one chunk at a time: alone
+   * it reads on until 1,024 lines wait, however long they are, and never stops
+   * in a line that has no end. A `resume()` asks for the next line.
+   */
+  readAhead(lines) {
+    this.prependListener("data", (chunk) => {
+      this.#unfinishedLine += chunk.length;
+      if (this.#unfinishedLine >= UNREAD_LIMIT && !this.#output.destroyed)
+        this.pause();
+    });
+    lines.on("line", () => {
+      this.#unfinishedLine = 0;
+      this.pause();
+      if (this.#hasRoom())
+        this.#output.resume();
+    });
+    this.#output.once("close", () => {
+      this.resume();
+    });
+    this.#readToLimit(() => {
+    });
+  }
+  /**
    * Reads the output on, whatever the caller takes. When the caller has left
    * the limit unread, it closes the output, and the caller gets the bytes held
    * and then an error that names `process` and `stream`. A caller that keeps up
-   * never comes to the limit.
+   * comes to the limit only in a line of a piped stdout that is that long.
    */
   readOn(process14, stream) {
-    const output = this.#output;
-    output.on("data", () => {
-      if (this.writableLength < UNREAD_LIMIT) {
-        output.resume();
-        return;
-      }
-      output.destroy();
+    this.#readToLimit(() => {
+      this.#output.destroy();
       this.#nothingLeft = () => {
         this.destroy(new OutputCutError(process14, stream, UNREAD_LIMIT));
       };
@@ -26685,7 +26714,23 @@ var KeptOutput = class extends PassThrough2 {
           this.#nothingLeft();
       });
     });
+  }
+  #readToLimit(atLimit) {
+    const output = this.#output;
+    output.on("data", () => {
+      if (this.#hasRoom())
+        output.resume();
+      else
+        atLimit();
+    });
     output.resume();
+  }
+  /**
+   * Counts all that the caller has not asked for. A read(n) of more than the
+   * limit moves its bytes to the readable side, and the caller gets them.
+   */
+  #hasRoom() {
+    return this.writableLength + this.#unfinishedLine < UNREAD_LIMIT;
   }
   /**
    * Node.js only unpipes the output of a destroyed stream. Left open, it blocks
@@ -26792,12 +26837,21 @@ var ProcessEndedError = class extends Error {
 // ../../../../../node_modules/@zukhruf/process/dist/started-process.js
 var TAIL = 16 * 1024;
 var Output = class {
+  readline;
+  #stdout;
   #lines;
+  /** The lines that readline gave and no reader took. */
+  #waiting = 0;
   #seen = [];
   #reading = new Lock();
   #stderr = "";
   constructor(stdout, stderr) {
-    this.#lines = stdout ? createInterface({ input: stdout, crlfDelay: Infinity })[Symbol.asyncIterator]() : void 0;
+    this.#stdout = stdout;
+    this.readline = createInterface({ input: stdout, crlfDelay: Infinity });
+    this.#lines = this.readline[Symbol.asyncIterator]();
+    this.readline.on("line", () => {
+      this.#waiting++;
+    });
     stderr?.setEncoding("utf8");
     stderr?.on("data", (chunk) => {
       this.#stderr = (this.#stderr + chunk).slice(-TAIL);
@@ -26822,9 +26876,15 @@ var Output = class {
   #readTo(index) {
     return this.#reading.run(async () => {
       while (this.#seen.length <= index) {
-        const next = await this.#lines?.next();
-        if (next === void 0 || next.done === true)
+        if (this.#waiting === 0)
+          this.#stdout.resume();
+        const next = await this.#lines.next();
+        if (next.done === true) {
+          if (this.#stdout.errored)
+            throw this.#stdout.errored;
           return void 0;
+        }
+        this.#waiting--;
         this.#seen.push(next.value);
       }
       return this.#seen[index];
@@ -27018,8 +27078,6 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     await subprocess;
     target.clock.clearTimeout(limit);
   });
-  const piped = (stream) => stream instanceof Readable5 ? stream : null;
-  const output = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
   const kept = (name) => {
     const source = subprocess[name];
     if (!(source instanceof Readable5))
@@ -27030,6 +27088,10 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     });
     return stream;
   };
+  const lined = stdout === "pipe" ? kept("stdout") : null;
+  const tailed = stderr === "pipe" ? subprocess.stderr : null;
+  const output = new Output(lined ?? Readable5.from([]), tailed instanceof Readable5 ? tailed : null);
+  void exit.wait().then(() => lined?.readAhead(output.readline));
   const streams = {
     stdout: stdout === "stream" ? kept("stdout") : null,
     stderr: stderr === "stream" ? kept("stderr") : null
@@ -33574,7 +33636,7 @@ var hf = class e2 {
 };
 
 // ../../../../../node_modules/shlex/shlex.js
-function quote(s2) {
+function quote2(s2) {
   if (s2 === "") {
     return "''";
   }
@@ -34021,7 +34083,7 @@ var Runner = class _Runner {
         const resume = `claude --resume ${outcome.sessionId}`;
         args.push(
           "-execute",
-          `${CMUX} workspace create --name ${quote(name)} --cwd ${quote(cwd)} --command ${quote(resume)}`
+          `${CMUX} workspace create --name ${quote2(name)} --cwd ${quote2(cwd)} --command ${quote2(resume)}`
         );
       }
       try {

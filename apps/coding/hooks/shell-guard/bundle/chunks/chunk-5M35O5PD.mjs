@@ -37,7 +37,7 @@ function loadNpm() {
 }
 async function load() {
   const [{ default: Config }, { default: npmDefinitions }, { default: typeDefs }, { default: nopt }] = await Promise.all([
-    import("./lib-W3IAQBQN.mjs"),
+    import("./lib-PXUFBYBW.mjs"),
     import("./definitions-SNBVEX3I.mjs"),
     import("./type-defs-GZG47H5B.mjs"),
     import("./nopt-LZGYYW5C.mjs")

@@ -44456,6 +44456,152 @@ var Revision = class extends Gauge {
   }
 };
 
+// ../../../../node_modules/@zukhruf/fs/dist/draft.js
+import { randomUUID as randomUUID2 } from "node:crypto";
+var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
+var draftSuffixLength = draftOf("").length;
+
+// ../../../../node_modules/@zukhruf/fs/dist/errno.js
+function isErrno(error, code) {
+  return Error.isError(error) && "code" in error && error.code === code;
+}
+function isPermissionError(error) {
+  return isErrno(error, "EACCES") || isErrno(error, "EPERM");
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/patiently.js
+var PATIENCE_BACKOFF = new Backoff({
+  initial: 5,
+  multiplier: 2,
+  max: 100,
+  jitter: { kind: "none" }
+});
+
+// ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
+function invalidArgument(message) {
+  return Object.assign(new TypeError(message), {
+    code: "ERR_INVALID_ARG_VALUE"
+  });
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
+// ../../../../node_modules/@zukhruf/fs/dist/errors.js
+var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
+var FileNotFoundError = class extends Error {
+  name = "FileNotFoundError";
+  static {
+    errors.brandOperational(this, "FileNotFoundError");
+  }
+  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
+  path;
+  /** The root of the file system. */
+  root;
+  /**
+   * `kind` is what the thrower looked for at `path`; `.` names the root, which
+   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
+   * `ENOTDIR`.
+   */
+  constructor(kind2, path, root, options) {
+    super(path === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind2} ${JSON.stringify(path)}: put it there, or correct the name`, options);
+    this.path = path;
+    this.root = root;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
+function assertValidName(name27) {
+  if (!isValidName(name27))
+    throw invalidName(name27, 'is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element');
+}
+function isValidName(name27) {
+  return name27.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name27));
+}
+function invalidName(name27, reason) {
+  return invalidArgument(`The name ${JSON.stringify(name27)} ${reason}`);
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-lock.js
+import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open7, sqliteResultCode } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
+var NetworkDirectoryError = class extends Error {
+  name = "NetworkDirectoryError";
+  static {
+    errors.brandOperational(this, "NetworkDirectoryError");
+  }
+  directory;
+  /** The network file system the directory is on, for example `NFS`. */
+  fileSystem;
+  constructor(directory, fileSystem) {
+    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
+    this.directory = directory;
+    this.fileSystem = fileSystem;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/presence.js
+import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join as join4 } from "node:path";
+var removal = {
+  recursive: true,
+  force: true,
+  maxRetries: 8,
+  retryDelay: 50
+};
+var TemporaryFiles = class {
+  async directory(prefix, { parent = tmpdir(), files = {} } = {}) {
+    const tree = validFiles(files);
+    await using resources = new AsyncDisposableStack();
+    const created = await mkdtemp(join4(parent, prefix));
+    resources.defer(() => rm(created, removal));
+    const path = await realpath(created);
+    for (const [file, content2] of tree) {
+      const target = join4(path, file);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content2);
+    }
+    const owned2 = resources.move();
+    const cleanup = () => owned2.disposeAsync();
+    return { path, cleanup, [Symbol.asyncDispose]: cleanup };
+  }
+  /** For code that cannot wait, such as a synchronous `Symbol.dispose`. */
+  directorySync(prefix, { parent = tmpdir(), files = {} } = {}) {
+    const tree = validFiles(files);
+    using resources = new DisposableStack();
+    const created = mkdtempSync(join4(parent, prefix));
+    resources.defer(() => rmSync(created, removal));
+    const path = realpathSync(created);
+    for (const [file, content2] of tree) {
+      const target = join4(path, file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content2);
+    }
+    const owned2 = resources.move();
+    const cleanup = () => owned2.dispose();
+    return { path, cleanup, [Symbol.dispose]: cleanup };
+  }
+};
+function validFiles(files) {
+  const entries = Object.entries(files);
+  for (const [file] of entries)
+    assertValidName(file);
+  return entries;
+}
+
+// ../../../../node_modules/@eltjs/elt/dist/core/file-system-failure-type.js
+function fileSystemFailureType(error) {
+  return isPermissionError(error) || isErrno(error, "EROFS") ? "config" : void 0;
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/core/schema-columns.js
 function schemaColumns({ properties, required: required2 }, engine) {
   if (properties === void 0)
@@ -44637,141 +44783,6 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
 import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
 import { open as open8 } from "node:fs/promises";
 import { join as join5 } from "node:path";
-
-// ../../../../node_modules/@zukhruf/fs/dist/draft.js
-import { randomUUID as randomUUID2 } from "node:crypto";
-var draftOf = (path) => `${path}.${randomUUID2()}.tmp`;
-var draftSuffixLength = draftOf("").length;
-
-// ../../../../node_modules/@zukhruf/fs/dist/patiently.js
-var PATIENCE_BACKOFF = new Backoff({
-  initial: 5,
-  multiplier: 2,
-  max: 100,
-  jitter: { kind: "none" }
-});
-
-// ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
-function invalidArgument(message) {
-  return Object.assign(new TypeError(message), {
-    code: "ERR_INVALID_ARG_VALUE"
-  });
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
-var bufferBytes = 1024 * 1024;
-
-// ../../../../node_modules/@zukhruf/fs/dist/errors.js
-var errors = new ErrorScope("@zukhruf/fs");
-
-// ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
-var FileNotFoundError = class extends Error {
-  name = "FileNotFoundError";
-  static {
-    errors.brandOperational(this, "FileNotFoundError");
-  }
-  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
-  path;
-  /** The root of the file system. */
-  root;
-  /**
-   * `kind` is what the thrower looked for at `path`; `.` names the root, which
-   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
-   * `ENOTDIR`.
-   */
-  constructor(kind2, path, root, options) {
-    super(path === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind2} ${JSON.stringify(path)}: put it there, or correct the name`, options);
-    this.path = path;
-    this.root = root;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
-function assertValidName(name27) {
-  if (!isValidName(name27))
-    throw invalidName(name27, 'is not valid as fs.ValidPath of Go says: a name is relative, with "/" between its folders and no empty, "." or ".." element');
-}
-function isValidName(name27) {
-  return name27.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name27));
-}
-function invalidName(name27, reason) {
-  return invalidArgument(`The name ${JSON.stringify(name27)} ${reason}`);
-}
-
-// ../../../../node_modules/@zukhruf/fs/dist/file-lock.js
-import { DeniedError, MissingError, SQLITE_BUSY, SQLITE_READONLY, UnchangedJournal, open as open7, sqliteResultCode } from "@zukhruf/sqlite-open";
-
-// ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
-var NetworkDirectoryError = class extends Error {
-  name = "NetworkDirectoryError";
-  static {
-    errors.brandOperational(this, "NetworkDirectoryError");
-  }
-  directory;
-  /** The network file system the directory is on, for example `NFS`. */
-  fileSystem;
-  constructor(directory, fileSystem) {
-    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
-    this.directory = directory;
-    this.fileSystem = fileSystem;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/fs/dist/presence.js
-import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-open";
-
-// ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join as join4 } from "node:path";
-var removal = {
-  recursive: true,
-  force: true,
-  maxRetries: 8,
-  retryDelay: 50
-};
-var TemporaryFiles = class {
-  async directory(prefix, { parent = tmpdir(), files = {} } = {}) {
-    const tree = validFiles(files);
-    await using resources = new AsyncDisposableStack();
-    const created = await mkdtemp(join4(parent, prefix));
-    resources.defer(() => rm(created, removal));
-    const path = await realpath(created);
-    for (const [file, content2] of tree) {
-      const target = join4(path, file);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content2);
-    }
-    const owned2 = resources.move();
-    const cleanup = () => owned2.disposeAsync();
-    return { path, cleanup, [Symbol.asyncDispose]: cleanup };
-  }
-  /** For code that cannot wait, such as a synchronous `Symbol.dispose`. */
-  directorySync(prefix, { parent = tmpdir(), files = {} } = {}) {
-    const tree = validFiles(files);
-    using resources = new DisposableStack();
-    const created = mkdtempSync(join4(parent, prefix));
-    resources.defer(() => rmSync(created, removal));
-    const path = realpathSync(created);
-    for (const [file, content2] of tree) {
-      const target = join4(path, file);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content2);
-    }
-    const owned2 = resources.move();
-    const cleanup = () => owned2.dispose();
-    return { path, cleanup, [Symbol.dispose]: cleanup };
-  }
-};
-function validFiles(files) {
-  const entries = Object.entries(files);
-  for (const [file] of entries)
-    assertValidName(file);
-  return entries;
-}
-
-// ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
 var storedChunkSize = 4 * 1024 * 1024;
 var Unconnected = class {
   connecting(connect) {
@@ -46983,11 +46994,10 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-failure-type.js
 import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode5 } from "@zukhruf/sqlite-open";
 var sqliteCodes = /* @__PURE__ */ new Set([8, 26]);
-var fileSystemCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EROFS"]);
 function failureType(error) {
-  if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && ("errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode) || "code" in error && typeof error.code === "string" && fileSystemCodes.has(error.code)))
+  if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && "errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode))
     return "config";
-  return sqliteResultCode5(error)?.code === SQLITE_BUSY2 ? "transient" : "system";
+  return fileSystemFailureType(error) ?? (sqliteResultCode5(error)?.code === SQLITE_BUSY2 ? "transient" : "system");
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
@@ -48146,7 +48156,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.78",
+  version: "0.24.79",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -48184,12 +48194,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.78"
+    "@eltjs/elt": "^0.24.79"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@zukhruf/fs": "^0.8.789",
-    "@zukhruf/sqlite-open": "^0.8.789",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@zukhruf/fs": "^0.8.790",
+    "@zukhruf/sqlite-open": "^0.8.790",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -48380,7 +48390,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.78",
+  version: "0.24.79",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -48430,20 +48440,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.78",
-    "@eltjs/elt": "^0.24.78",
-    "@eltjs/embedding": "^0.24.78",
-    "@zukhruf/async": "^0.8.789",
-    "@zukhruf/schema-drift": "^0.8.789",
-    "@zukhruf/sql": "^0.8.789",
-    "@zukhruf/sqlite-open": "^0.8.789",
-    "@zukhruf/sqlite-transaction": "^0.8.789",
+    "@eltjs/chunking": "^0.24.79",
+    "@eltjs/elt": "^0.24.79",
+    "@eltjs/embedding": "^0.24.79",
+    "@zukhruf/async": "^0.8.790",
+    "@zukhruf/schema-drift": "^0.8.790",
+    "@zukhruf/sql": "^0.8.790",
+    "@zukhruf/sqlite-open": "^0.8.790",
+    "@zukhruf/sqlite-transaction": "^0.8.790",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.78",
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@eltjs/elt-sqlserver": "^0.24.78",
+    "@eltjs/elt-postgresql": "^0.24.79",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@eltjs/elt-sqlserver": "^0.24.79",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -48462,15 +48472,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.78",
-    "@eltjs/elt-sqlite": "^0.24.78",
-    "@eltjs/elt-sqlserver": "^0.24.78",
+    "@eltjs/elt-postgresql": "^0.24.79",
+    "@eltjs/elt-sqlite": "^0.24.79",
+    "@eltjs/elt-sqlserver": "^0.24.79",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.789",
-    "@zukhruf/parameterized-test": "^0.8.789",
-    "@zukhruf/retrieval": "^0.8.789",
-    "@zukhruf/testing": "^0.8.789",
-    "@zukhruf/vectors": "^0.8.789",
+    "@zukhruf/fs": "^0.8.790",
+    "@zukhruf/parameterized-test": "^0.8.790",
+    "@zukhruf/retrieval": "^0.8.790",
+    "@zukhruf/testing": "^0.8.790",
+    "@zukhruf/vectors": "^0.8.790",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
