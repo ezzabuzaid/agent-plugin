@@ -19,12 +19,8 @@ import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { suite, test } from '@zukhruf/parameterized-test';
 import { waitFor } from '@zukhruf/testing/async';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from '../build.mjs';
-
 // The tests run the source, so a mutation proof of it reaches the processes
-// they start; the last two tests guard the committed bundle the skill ships.
+// they start; the last test runs the committed bundle the skill ships.
 const mutateScript = fileURLToPath(
   new URL('./src/mutate.mjs', import.meta.url),
 );
@@ -3838,14 +3834,6 @@ test("in a Vitest project, a mutant that makes the test throw a TypeError is CAU
   assert.match(
     of('M2').reason,
     /failed before any assertion: .*Cannot find module/,
-  );
-});
-
-test('the committed bundle is what build.mjs makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'scripts/mutate.mjs is stale: run npm run build',
   );
 });
 

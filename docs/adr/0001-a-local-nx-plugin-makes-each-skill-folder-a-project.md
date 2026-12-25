@@ -43,6 +43,6 @@ The plugins of `@zukhruf/nx` never create a root: they give targets to the roots
 - `nx show projects` lists every skill; `nx run-many -t skill:check` checks them all.
 - The targets of `@zukhruf/nx` (`test`, `format`, `lint`) and of `@nx/js/typescript` do not reach a skill whose only manifest is `SKILL.md`: they select roots by `package.json` and `project.json` (zukhruf nx ADR 0003). A skill that gains code with tests gets a `package.json`, an entry in the root `workspaces`, and the `tsconfig` and `eslint.config.mjs` shape of `apps/coding/skills/write-test`; until then its tests run in no gate.
 - `apps/personal/skills/housekeeping`, `apps/personal/skills/memory-curator` and `apps/coding/skills/optimize` stay out of the root `workspaces`, as before.
-- The pre-push `Build` runs `skill:check` beside `build`, `test` and `api-report`, so a push checks every skill.
+- The pre-push `Build` runs `skill:check` and `catalog:check` beside `build`, `test` and `api-report`, so a push checks every skill.
 - A skill's folder name is its frontmatter `name`: `skills/SOCRATIC` became `skills/socratic`.
 - A new skill folder becomes a project with no other file.

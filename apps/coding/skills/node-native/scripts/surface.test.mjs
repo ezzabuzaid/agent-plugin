@@ -594,32 +594,28 @@ test('--write records every documented kind and the running Node, one api per li
     stability: 2,
     changes: [{ v: ['v21.0.0'], d: 'No longer experimental.' }],
   });
-  for (const id of [
-    'js:Map.prototype.get',
-    'js:Math.max',
-    'js:Intl.DateTimeFormat.prototype.format',
-    'js:Array.prototype[Symbol.iterator]',
-    'js:import.meta.dirname',
-    'node:module.builtinModules',
-    'node:fs/promises.readFile',
-  ]) {
-    assert.deepEqual(snapshot.apis[id], { kind: 'runtime' }, id);
-  }
-  for (const name of [
-    'class-extends',
-    'using',
-    'await-using',
-    'regexp-modifiers',
-    'regexp-duplicate-named-groups',
-    'regexp-v-flag',
-    'import-attributes',
-  ]) {
-    assert.deepEqual(
-      snapshot.apis[`js:syntax:${name}`],
-      { kind: 'syntax' },
-      name,
-    );
-  }
+  const undocumented = {
+    'js:Map.prototype.get': { kind: 'runtime' },
+    'js:Math.max': { kind: 'runtime' },
+    'js:Intl.DateTimeFormat.prototype.format': { kind: 'runtime' },
+    'js:Array.prototype[Symbol.iterator]': { kind: 'runtime' },
+    'js:import.meta.dirname': { kind: 'runtime' },
+    'node:module.builtinModules': { kind: 'runtime' },
+    'node:fs/promises.readFile': { kind: 'runtime' },
+    'js:syntax:class-extends': { kind: 'syntax' },
+    'js:syntax:using': { kind: 'syntax' },
+    'js:syntax:await-using': { kind: 'syntax' },
+    'js:syntax:regexp-modifiers': { kind: 'syntax' },
+    'js:syntax:regexp-duplicate-named-groups': { kind: 'syntax' },
+    'js:syntax:regexp-v-flag': { kind: 'syntax' },
+    'js:syntax:import-attributes': { kind: 'syntax' },
+  };
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.keys(undocumented).map((id) => [id, snapshot.apis[id]]),
+    ),
+    undocumented,
+  );
   assert.deepEqual(
     Object.keys(snapshot.apis).filter((id) => id.startsWith('buffer:')),
     ['buffer:Buffer', 'buffer:Buffer.alloc', 'buffer:new Buffer'],

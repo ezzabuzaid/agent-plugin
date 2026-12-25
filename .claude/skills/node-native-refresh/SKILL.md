@@ -111,7 +111,7 @@ Rules:
   difference favours Node: AsyncLocalStorage keeps the context across `await`,
   where continuation-local-storage loses it. Use it only when no correct caller
   relies on the package's behaviour; when in doubt, it is a gap. A row has `gap`
-  or `improves`, never both (catalog.test.mjs refuses both).
+  or `improves`, never both (`catalog:check` refuses both).
 - **Key a row by the member it is about.** `'<member>'` for the member, and
   `'<member>: <case>'` for one case of it (`'cloneDeep: class instance'`,
   `'hex: background'`). Inventory counts a member as mapped only through a
@@ -151,7 +151,7 @@ Rules:
   `@noble/hashes/hmac.js` takes).
 - **Cite a current API.** An entry's `apis` never name something the surface
   marks deprecated or legacy (stability 0 or 3): cite what Node recommends
-  instead (util.inherits → `js:syntax:class-extends`). catalog.test.mjs refuses
+  instead (util.inherits → `js:syntax:class-extends`). `catalog:check` refuses
   it.
 - **`flags` and `env`** are what the native side needs to run (a CLI flag, or an
   environment variable such as `NODE_DEBUG`). Add them only when a probe fails
@@ -170,7 +170,7 @@ Rules:
   native import that clashes, rather than writing `globalThis.setTimeout`). Its
   `seed` matches the spellings people use (a named import and a namespace,
   any parameter names), matches `idiom()`'s own text, and does not match
-  `native()`: catalog.test.mjs checks both. Keep it to the idiom's distinctive
+  `native()`: `catalog:check` checks both. Keep it to the idiom's distinctive
   shape; before committing, run inventory.mjs on two or three real repos and
   open a few hits. Hundreds of hits, or hits that are not the idiom, mean the
   seed is too broad.
@@ -181,7 +181,7 @@ Rules:
   rule on), `failed` (why the rule failed on real code), `off` (why the rule is
   off, though it did not fail) or `unmeasured` (why nothing judges it). Take it
   from ADR 0008 of `@zukhruf/eslint` and from `modern-node/plugin.ts`, not from
-  memory. catalog.test.mjs refuses a row with none, a row with two, and two rows
+  memory. `catalog:check` refuses a row with none, a row with two, and two rows
   that say different things about one rule. The probe reports `config-mismatch`
   when the published configs in `catalog/support/lint-configs.mjs` disagree with
   the row. To move to a new `@zukhruf/eslint`, change the version there and in
@@ -191,7 +191,7 @@ Rules:
   `dependency` (a package the entry replaces) or `api` (a deprecated or legacy
   API, as the surface names it). The row is about that one thing. Two rules for
   one idiom are two rows. rules.mjs reads this to say which findings of a run
-  have a rule. catalog.test.mjs refuses a row with none, a row with two, and a
+  have a rule. `catalog:check` refuses a row with none, a row with two, and a
   name that the entry or the surface does not have.
 - An entry claims at least one `replaces` or `idioms` row.
 
@@ -210,7 +210,7 @@ Every probe row must report `holds`:
 - `broken`: fix the mapping, or make it a gap whose probe shows the difference.
 - `probe-error`: the probe itself is wrong; fix it.
 
-`catalog.test.mjs` checks every entry against the snapshot.
+`npx nx run node-native-skill:catalog:check` checks every entry against the snapshot.
 
 ### 5. Hand over
 

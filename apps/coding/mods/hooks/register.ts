@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code';
 
-import { register as resume } from './resume.js';
-import { register as rollover } from './rollover.js';
+import { register as resume } from './resume.ts';
+import { register as rollover } from './rollover.ts';
 
 // The engine loads one hooks module per plugin, so this one registers each mod's hooks.
 export const register: Register = (on, options) => {

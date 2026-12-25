@@ -91,9 +91,9 @@ const SYNTAX = [
   ],
   ['using', () => new Function('{ using resource = null; }')],
   ['await-using', () => new AsyncFunction('{ await using resource = null; }')],
-  ['regexp-modifiers', () => new RegExp('(?i:a)')],
-  ['regexp-duplicate-named-groups', () => new RegExp('(?<a>x)|(?<a>y)')],
-  ['regexp-v-flag', () => new RegExp('[\\p{L}--[a-z]]', 'v')],
+  ['regexp-modifiers', () => new Function('/(?i:a)/')],
+  ['regexp-duplicate-named-groups', () => new Function('/(?<a>x)|(?<a>y)/')],
+  ['regexp-v-flag', () => new Function('/[\\p{L}--[a-z]]/v')],
   [
     'import-attributes',
     () =>
@@ -164,7 +164,7 @@ function describe(node, doc) {
   if (
     doc === 'cli' &&
     node.type === 'module' &&
-    /^[A-Z_][A-Z0-9_]*(=|$)/.test(raw)
+    /^[A-Z_][A-Z0-9_]*(?:=|$)/.test(raw)
   ) {
     return { kind: 'env', name: raw.split('=')[0] };
   }

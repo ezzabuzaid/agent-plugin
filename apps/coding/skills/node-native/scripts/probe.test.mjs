@@ -11,10 +11,6 @@ import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options } from '../build.ts';
-
 const script = fileURLToPath(new URL('./src/probe.mjs', import.meta.url));
 
 // Every run names a surface snapshot; `node` is the Node it claims to be built
@@ -155,10 +151,8 @@ test('a mapping whose native side differs from the package, or throws, is report
       },
     ],
   );
-  assert.ok(
-    json.rows[0].native.includes('Hello, Ada.') &&
-      json.rows[0].other.includes('Hello, Ada!'),
-  );
+  assert.ok(json.rows[0].native.includes('Hello, Ada.'));
+  assert.ok(json.rows[0].other.includes('Hello, Ada!'));
   assert.ok(json.rows[1].native.includes('RangeError'));
 });
 
@@ -331,10 +325,8 @@ test('two entries that probe two versions of one package are refused before anyt
     stderr.includes('the catalog probes two versions of one package'),
     stderr,
   );
-  assert.ok(
-    stderr.includes('greeter@1.0.0') && stderr.includes('greeter@2.0.0'),
-    stderr,
-  );
+  assert.ok(stderr.includes('greeter@1.0.0'), stderr);
+  assert.ok(stderr.includes('greeter@2.0.0'), stderr);
   assert.ok(!stderr.includes('npm install'), stderr);
   assert.equal(json, null);
 });
@@ -1227,14 +1219,6 @@ test('a lint row whose catalog has no config table stops the run', async (t) => 
   assert.equal(status, 2);
   assert.ok(stderr.includes('lint-configs.mjs'), stderr);
   assert.equal(json, null);
-});
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'scripts/dist is stale: run npm run build',
-  );
 });
 
 // Runs a copy of scripts/dist with no node_modules anywhere above it, the way the plugin cache

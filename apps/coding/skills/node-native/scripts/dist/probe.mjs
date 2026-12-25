@@ -229,7 +229,7 @@ function validFiles(files) {
 import { readdir } from "node:fs/promises";
 import { basename, join as join2 } from "node:path";
 import { pathToFileURL } from "node:url";
-var SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d+[^/\s]*))?(\/[^\s]+)?$/;
+var SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d[^/\s]*))?(\/\S+)?$/;
 function parseSpec(spec) {
   const match = SPEC.exec(spec);
   return match ? { name: match[1], version: match[2], subpath: match[3] } : null;

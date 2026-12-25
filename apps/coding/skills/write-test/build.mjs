@@ -3,7 +3,7 @@
 // mutate.mjs loads it into other processes by its URL, and it imports only Node built-ins.
 import { readFileSync } from 'node:fs';
 
-import { bundleOptions, writeBundle } from '@agent-plugin/coding-bundle';
+import { bundleCommand, bundleOptions } from '@agent-plugin/coding-bundle';
 
 const entry = new URL('scripts/src/mutate.mjs', import.meta.url);
 
@@ -15,9 +15,9 @@ const header = lines.slice(
   lines.findIndex((line, index) => index > 0 && !line.startsWith('//')),
 );
 
-export const options = bundleOptions(
+const options = bundleOptions(
   {
-    // The project root, where nx runs the build and its staleness test.
+    // The project root, where nx runs the build and its staleness check.
     root: new URL('.', import.meta.url).pathname,
     entry: entry.pathname,
     outfile: new URL('scripts/mutate.mjs', import.meta.url).pathname,
@@ -29,4 +29,4 @@ export const options = bundleOptions(
   ],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

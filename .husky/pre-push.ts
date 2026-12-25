@@ -24,5 +24,7 @@ await prePush([
   new Build({ targets: ['bundle:check'] }),
   // This repo has no CI, so the push is the only gate that runs the tests (Ezz, 2026-12-04,
   // zukhruf #7232).
-  new Build({ targets: ['build', 'test', 'api-report', 'skill:check'] }),
+  new Build({
+    targets: ['build', 'test', 'api-report', 'skill:check', 'catalog:check'],
+  }),
 ]);

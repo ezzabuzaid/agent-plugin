@@ -20,8 +20,7 @@ import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SPEC =
-  /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d+[^/\s]*))?(\/[^\s]+)?$/;
+const SPEC = /^((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(\d+\.\d+\.\d[^/\s]*))?(\/\S+)?$/;
 
 export function parseSpec(spec) {
   const match = SPEC.exec(spec);

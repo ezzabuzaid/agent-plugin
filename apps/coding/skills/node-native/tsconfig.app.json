@@ -10,7 +10,7 @@
     "outDir": "out-tsc/app",
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo"
   },
-  "include": ["build.ts", "scripts/**/*.mjs"],
+  "include": ["build.ts", "check-catalog.mjs", "scripts/**/*.mjs"],
   "exclude": ["scripts/**/*.test.mjs", "scripts/dist/**"],
   "references": [
     {

@@ -70,12 +70,15 @@ const DEPENDENCY_FIELDS = [
 const BUILTINS = new Set(
   builtinModules.map((name) => name.replace(/^node:/, '')),
 );
-const IMPORTS = [
-  /\bimport\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*['"]([^'"]+)['"]/g,
-  /\bexport\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*['"]([^'"]+)['"]/g,
-  /\bimport\s*()()['"]([^'"]+)['"]/g,
-  /(?:\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*)?(?:await\s+)?\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+const CLAUSE_IMPORTS = [
+  /\bimport\s([\w$*{}\s,]+)\sfrom\s*['"]([^'"]+)['"]/g,
+  /\bexport\s([\w$*{}\s,]+)\sfrom\s*['"]([^'"]+)['"]/g,
 ];
+// The `type` of `import type { X }`; in `import type from` it is the name bound.
+const TYPE_MODIFIER = /^\s*type\s(?=[\s\S])/;
+const BARE_IMPORT = /\bimport\s*['"]([^'"]+)['"]/g;
+const DYNAMIC_IMPORT =
+  /(?:\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*)?(?:await\s+)?\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 const packageOf = (specifier) => {
   if (specifier.startsWith('node:') || BUILTINS.has(specifier))
@@ -120,25 +123,35 @@ function bindingsOf(clause) {
 
 function importsIn(text) {
   const found = [];
-  for (const [index, pattern] of IMPORTS.entries()) {
-    for (const match of text.matchAll(pattern)) {
-      const dynamic = index === 3;
-      const specifier = dynamic ? match[2] : match[3];
-      const clause = (dynamic ? match[1] : match[2]) ?? '';
-      const { imports, locals, aliases } =
-        dynamic && /^[\w$]+$/.test(clause)
-          ? { imports: ['default'], locals: [clause], aliases: {} }
-          : bindingsOf(clause);
-      found.push({
+  const add = (index, specifier, bindings, typeOnly) =>
+    found.push({
+      specifier,
+      line: lineAt(text, index),
+      typeOnly,
+      ...bindings,
+    });
+  for (const pattern of CLAUSE_IMPORTS) {
+    for (const { index, 1: clause, 2: specifier } of text.matchAll(pattern))
+      add(
+        index,
         specifier,
-        line: lineAt(text, match.index),
-        typeOnly: !dynamic && Boolean(match[1]),
-        imports,
-        locals,
-        aliases,
-      });
-    }
+        bindingsOf(clause.replace(TYPE_MODIFIER, '')),
+        TYPE_MODIFIER.test(clause),
+      );
   }
+  for (const { index, 1: specifier } of text.matchAll(BARE_IMPORT))
+    add(index, specifier, bindingsOf(''), false);
+  for (const { index, 1: clause = '', 2: specifier } of text.matchAll(
+    DYNAMIC_IMPORT,
+  ))
+    add(
+      index,
+      specifier,
+      /^[\w$]+$/.test(clause)
+        ? { imports: ['default'], locals: [clause], aliases: {} }
+        : bindingsOf(clause),
+      false,
+    );
   return found;
 }
 

@@ -14,10 +14,11 @@ comes, a fix to one copy is made in both, and the commit names both files.
 
 Extracted into `scripts/catalog.mjs` at the third consumer:
 
-- `readCatalog`: copies were in surface.mjs, probe.mjs and catalog.test.mjs.
+- `readCatalog`: copies were in surface.mjs, probe.mjs and the catalog's
+  checks, now `check-catalog.mjs`.
 - `parseSpec` and `memberOf`: the `<package>@<version>[/<subpath>]` grammar was
-  known to probe.mjs (`nameOf`), inventory.mjs (a copy of it) and
-  catalog.test.mjs (a validation pattern).
+  known to probe.mjs (`nameOf`), inventory.mjs (a copy of it) and the catalog's
+  checks (a validation pattern).
 
 Extracted into `catalog/support/` at the third consumer:
 

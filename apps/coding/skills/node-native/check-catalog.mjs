@@ -1,0 +1,288 @@
+// Checks the catalog against the surface snapshot, so an entry that names a
+// missing API or a row that cannot be probed fails before any refresh runs.
+// The `catalog:check` target runs it on the committed catalog.
+//
+//   node check-catalog.mjs [--catalog <dir>] [--surface <path>]
+//
+// Exit 0: every check passes. Exit 1: problems, on stderr under the check that
+// found them. Exit 2: a read or an import failed, or an entry's shape stopped
+// a check; reason on stderr.
+import { readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+
+import { memberOf, parseSpec, readCatalog } from './scripts/catalog.mjs';
+
+const skill = import.meta.dirname;
+const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
+const LINT_STATES = ['on', 'failed', 'off', 'unmeasured'];
+const versioned = (spec) => Boolean(parseSpec(spec ?? '')?.version);
+
+const newer = (a, b) => {
+  const [x, y] = [
+    a.match(VERSION).slice(1).map(Number),
+    b.match(VERSION).slice(1).map(Number),
+  ];
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+};
+
+const lintRows = (entries) =>
+  entries.flatMap(({ id, entry }) =>
+    Object.entries(entry.lint ?? {}).map(([name, row]) => ({
+      id,
+      entry,
+      row,
+      where: `${id} lint ${name}`,
+    })),
+  );
+
+// Each check takes the catalog and returns its problems.
+const checks = {
+  'the catalog has entries': ({ entries }) =>
+    entries.length > 0 ? [] : ['catalog/ holds no entry modules'],
+
+  'every entry names APIs the surface has and a review no newer than the surface':
+    ({ entries, surface }) =>
+      entries.flatMap(({ id, entry }) => [
+        ...(Array.isArray(entry.apis) && entry.apis.length > 0
+          ? []
+          : [`${id}: no apis`]),
+        ...(entry.apis ?? [])
+          .filter((api) => !(api in surface.apis))
+          .map((api) => `${id}: ${api} is not in surface.json`),
+        ...(VERSION.test(entry.reviewedAt ?? '')
+          ? newer(entry.reviewedAt, surface.node) > 0
+            ? [
+                `${id}: reviewedAt ${entry.reviewedAt} is newer than the surface ${surface.node}`,
+              ]
+            : []
+          : [`${id}: reviewedAt ${entry.reviewedAt} is not a release`]),
+      ]),
+
+  'no entry recommends an API Node itself deprecated or marked legacy': ({
+    entries,
+    surface,
+  }) =>
+    entries.flatMap(({ id, entry }) =>
+      (entry.apis ?? [])
+        .filter((api) => [0, 3].includes(surface.apis[api]?.stability))
+        .map(
+          (api) => `${id}: ${api} has stability ${surface.apis[api].stability}`,
+        ),
+    ),
+
+  'every entry claims at least one replacement a probe can check': ({
+    entries,
+  }) =>
+    entries
+      .filter(
+        ({ entry }) =>
+          Object.keys(entry.replaces ?? {}).length +
+            Object.keys(entry.idioms ?? {}).length ===
+          0,
+      )
+      .map(({ id }) => id),
+
+  'every replaced member and idiom carries both sides of its probe, every gap says what is missing, every improvement what Node does better, and no row is both':
+    ({ entries }) =>
+      entries
+        .flatMap(({ id, entry }) => [
+          ...Object.entries(entry.replaces ?? {}).flatMap(([spec, members]) => [
+            ...(versioned(spec)
+              ? []
+              : [
+                  {
+                    where: `${id} ${spec}`,
+                    problem: 'is not <package>@<version>[/<subpath>]',
+                  },
+                ]),
+            ...Object.entries(members).map(([key, row]) =>
+              /^[\w$]+$/.test(memberOf(key))
+                ? { where: `${id} ${spec} ${key}`, row, side: 'package' }
+                : {
+                    where: `${id} ${spec} ${key}`,
+                    problem: 'is not <member> or <member>: <case>',
+                  },
+            ),
+          ]),
+          ...Object.entries(entry.idioms ?? {}).map(([name, row]) => ({
+            where: `${id} idioms ${name}`,
+            row,
+            side: 'idiom',
+          })),
+        ])
+        .flatMap((item) => {
+          if ('problem' in item) return [`${item.where} ${item.problem}`];
+          const { where, row, side } = item;
+          return [
+            ...(typeof row.native === 'function'
+              ? []
+              : [`${where}: no native()`]),
+            ...(typeof row[side] === 'function'
+              ? []
+              : [`${where}: no ${side}()`]),
+            ...('gap' in row && !(typeof row.gap === 'string' && row.gap.trim())
+              ? [`${where}: gap does not say what is missing`]
+              : []),
+            ...('improves' in row &&
+            !(typeof row.improves === 'string' && row.improves.trim())
+              ? [`${where}: improves does not say what Node does better`]
+              : []),
+            ...('gap' in row && 'improves' in row
+              ? [
+                  `${where}: is a gap and an improvement; it is one or the other`,
+                ]
+              : []),
+          ];
+        }),
+
+  'every idiom seed finds the idiom it describes and not the native code that replaces it':
+    ({ entries }) =>
+      entries.flatMap(({ id, entry }) =>
+        Object.entries(entry.idioms ?? {})
+          .filter(([, row]) => 'seed' in row)
+          .flatMap(([name, row]) => {
+            let seed;
+            try {
+              seed = new RegExp(row.seed);
+            } catch (error) {
+              return [
+                `${id} ${name}: seed does not compile (${error.message})`,
+              ];
+            }
+            return [
+              ...(seed.test(String(row.idiom))
+                ? []
+                : [`${id} ${name}: seed does not match its idiom()`]),
+              ...(seed.test(String(row.native))
+                ? [`${id} ${name}: seed also matches its native()`]
+                : []),
+            ];
+          }),
+      ),
+
+  'flags and env an entry needs are CLI flags and string variables': ({
+    entries,
+  }) =>
+    entries.flatMap(({ id, entry }) => [
+      ...(entry.flags ?? [])
+        .filter((flag) => !/^--[\w-]+(?:=.*)?$/.test(flag))
+        .map((flag) => `${id}: flag ${flag}`),
+      ...Object.entries(entry.env ?? {})
+        .filter(
+          ([name, value]) =>
+            !/^[A-Z_][A-Z0-9_]*$/.test(name) || typeof value !== 'string',
+        )
+        .map(([name]) => `${id}: env ${name}`),
+    ]),
+
+  'every lint row names the eslint and plugin versions, the rule, and code the rule reports':
+    ({ entries }) =>
+      lintRows(entries).flatMap(({ where, row }) => [
+        ...(/^\d+\.\d+\.\d+$/.test(row.eslint ?? '')
+          ? []
+          : [`${where}: eslint is not a version`]),
+        ...(versioned(row.plugin)
+          ? []
+          : [`${where}: plugin is not <package>@<version>`]),
+        ...(/^(?:@[^/]+|[^@/][^/]*)\/.+$/.test(row.rule ?? '')
+          ? []
+          : [`${where}: rule is not <plugin>/<rule>`]),
+        ...(typeof row.code === 'string' && row.code.trim()
+          ? []
+          : [`${where}: no code`]),
+      ]),
+
+  'every lint row says one thing about its rule: on in a config, failed on real code, off for a reason, or unmeasured':
+    ({ entries, configs }) =>
+      lintRows(entries).flatMap(({ where, row }) => {
+        const states = LINT_STATES.filter((state) => state in row);
+        const [state, ...more] = states;
+        if (state === undefined || more.length > 0)
+          return [
+            `${where}: has ${states.length} of ${LINT_STATES.join(', ')}`,
+          ];
+        return [
+          ...(typeof row[state] === 'string' && row[state].trim()
+            ? []
+            : [`${where}: ${state} says nothing`]),
+          ...(state === 'on' && !(row.on in configs)
+            ? [`${where}: on names ${row.on}, not a config`]
+            : []),
+        ];
+      }),
+
+  'every lint row names one subject: an idiom of its entry, a package its entry replaces, or a deprecated or legacy API':
+    ({ entries, surface }) =>
+      lintRows(entries).flatMap(({ where, entry, row }) => {
+        const kinds = ['idiom', 'dependency', 'api'].filter(
+          (kind) => kind in row,
+        );
+        const [kind, ...more] = kinds;
+        if (kind === undefined || more.length > 0)
+          return [`${where}: names ${kinds.length} of idiom, dependency, api`];
+        const known = {
+          idiom: () =>
+            Object.keys(entry.idioms ?? {})
+              .filter((key) => !key.includes(': '))
+              .includes(row.idiom),
+          dependency: () =>
+            Object.keys(entry.replaces ?? {}).some(
+              (spec) => parseSpec(spec)?.name === row.dependency,
+            ),
+          api: () => [0, 3].includes(surface.apis[row.api]?.stability),
+        };
+        return known[kind]()
+          ? []
+          : [`${where}: ${kind} ${row[kind]} is not one`];
+      }),
+
+  'a rule has the same state in every row that names it': ({ entries }) => {
+    const said = lintRows(entries).map(({ row }) => ({
+      rule: row.rule,
+      states: LINT_STATES.filter((state) => state in row).map(
+        (state) => `${state}: ${row[state]}`,
+      ),
+    }));
+    return [...Map.groupBy(said, ({ rule }) => rule)]
+      .map(([rule, rows]) => ({
+        rule,
+        states: [...new Set(rows.flatMap(({ states }) => states))],
+      }))
+      .filter(({ states }) => states.length > 1)
+      .map(({ rule, states }) => `${rule}: ${states.join(' | ')}`);
+  },
+};
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      catalog: { type: 'string', default: join(skill, 'catalog') },
+      surface: { type: 'string', default: join(skill, 'surface.json') },
+    },
+  });
+  const { default: configs } = await import(
+    pathToFileURL(resolve(values.catalog, 'support', 'lint-configs.mjs')).href
+  );
+  const catalog = {
+    configs,
+    surface: JSON.parse(await readFile(values.surface, 'utf8')),
+    entries: await readCatalog(values.catalog),
+  };
+  let exitCode = 0;
+  for (const [title, check] of Object.entries(checks)) {
+    const problems = check(catalog);
+    if (problems.length === 0) continue;
+    exitCode = 1;
+    process.stderr.write(`${[title, ...problems].join('\n  ')}\n`);
+  }
+  return exitCode;
+}
+
+try {
+  process.exitCode = await main();
+} catch (error) {
+  process.stderr.write(`check-catalog: ${error.message}\n`);
+  process.exitCode = 2;
+}
