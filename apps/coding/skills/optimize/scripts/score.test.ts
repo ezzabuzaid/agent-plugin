@@ -321,6 +321,90 @@ test('a TREC run whose lines name another run is refused until NAME=PATH names i
   assert.deepEqual(Object.keys(record(named.json['runs'])), ['bm25']);
 });
 
+// Catches a refusal of a format's reader that reaches the user as an uncaught
+// error with a stack, not as one line that names the file.
+await test.each(
+  [
+    {
+      broken: 'grades.jsonl',
+      grades: 'grades.jsonl',
+      text: 'no json\n',
+      run: 'bm25.jsonl',
+      runText: goldenRun,
+      refusal: /^\S*grades\.jsonl: Line 1 of .* is not JSON: .*\n$/,
+    },
+    {
+      broken: 'grades.json',
+      grades: 'grades.json',
+      text: 'no json',
+      run: 'bm25.jsonl',
+      runText: goldenRun,
+      refusal: /^\S*grades\.json: ranx's qrels JSON is not JSON: .*\n$/,
+    },
+    {
+      broken: 'grades.tsv',
+      grades: 'grades.tsv',
+      text: 'query-id\tcorpus-id\tscore\nq1\ta\n',
+      run: 'bm25.jsonl',
+      runText: goldenRun,
+      refusal: /^\S*grades\.tsv: Line 2 of .* has 3 fields .*\n$/,
+    },
+    {
+      broken: 'grades.qrels',
+      grades: 'grades.qrels',
+      text: 'q1 0 a high\n',
+      run: 'bm25.jsonl',
+      runText: goldenRun,
+      refusal:
+        /^\S*grades\.qrels: .*the grade of "a" is a whole number, not "high"\n$/,
+    },
+    {
+      broken: 'bm25.jsonl',
+      grades: 'grades.jsonl',
+      text: goldenGrades,
+      run: 'bm25.jsonl',
+      runText: jsonl([{ query: '3', top: 'd74' }]),
+      refusal:
+        /^\S*bm25\.jsonl: Line 1 of .*: top is a list of scored documents, not "d74"\n$/,
+    },
+  ],
+  ({ broken, grades, text, run, runText, refusal }) =>
+    test(`a broken ${broken} is refused in one line that names the file`, async () => {
+      await using directory = await new TemporaryFiles().directory('score-');
+      await writeFile(join(directory.path, grades), text);
+      await writeFile(join(directory.path, run), runText);
+
+      const refused = await cli(
+        'score',
+        ['--qrels', grades, run],
+        directory.path,
+      );
+
+      assert.equal(refused.exitCode, 1);
+      assert.match(refused.stderr, refusal);
+    }),
+);
+
+// Catches the refusal of a name from the command line, which is no refusal of
+// the file's data, reaching the user as an uncaught error with a stack.
+test('a run name that is not one word is refused in one line', async () => {
+  await using directory = await new TemporaryFiles().directory('score-');
+  await writeFile(join(directory.path, 'grades.jsonl'), goldenGrades);
+  await writeFile(join(directory.path, 'bm25.jsonl'), goldenRun);
+
+  const refused = await cli(
+    'score',
+    ['--qrels', 'grades.jsonl', 'my run=bm25.jsonl'],
+    directory.path,
+  );
+
+  assert.equal(refused.exitCode, 1);
+  assert.match(
+    refused.stderr,
+    /^\S*bm25\.jsonl: The name of a run is one word, .*, not "my run"\n$/,
+  );
+});
+
 // Catches a measure name the package would print otherwise being accepted
 // under the asked name, so a table column lies about what it measured.
 test('a measure name the package prints otherwise is refused with the package name', async () => {

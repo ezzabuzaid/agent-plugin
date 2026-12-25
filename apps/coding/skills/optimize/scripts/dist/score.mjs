@@ -14147,7 +14147,6 @@ function jsonLinesFormats(fields2) {
     })
   };
 }
-var malformed = (error) => error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
 async function text(path) {
   try {
     return await readFile(path, "utf8");
@@ -14166,7 +14165,7 @@ async function readQrels2(path, jsonLines) {
   try {
     return format.parse(read);
   } catch (error) {
-    if (!malformed(error)) throw error;
+    if (!(error instanceof RefusedDataError)) throw error;
     throw new RefusedError(`${path}: ${error.message}`, { cause: error });
   }
 }
@@ -14183,7 +14182,9 @@ async function readRun({ name, path }, jsonLines) {
   try {
     return format.parse(read, { name });
   } catch (error) {
-    if (!malformed(error)) throw error;
+    if (!(error instanceof RefusedDataError || error instanceof RangeError)) {
+      throw error;
+    }
     throw new RefusedError(
       `${path}: ${error.message}${format instanceof TrecRun ? `; a TREC run's lines carry its name: pass NAME=${path} with that name` : ""}`,
       { cause: error }

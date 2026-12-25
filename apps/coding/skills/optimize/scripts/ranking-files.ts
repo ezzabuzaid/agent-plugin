@@ -8,6 +8,7 @@ import {
   JsonQrels,
   type Qrels,
   type QrelsFormat,
+  RefusedDataError,
   type Run,
   type RunFormat,
   TrecQrels,
@@ -62,13 +63,6 @@ export function jsonLinesFormats(fields: Fields): {
   };
 }
 
-const malformed = (
-  error: unknown,
-): error is RangeError | TypeError | SyntaxError =>
-  error instanceof RangeError ||
-  error instanceof TypeError ||
-  error instanceof SyntaxError;
-
 async function text(path: string): Promise<string> {
   try {
     return await readFile(path, 'utf8');
@@ -97,7 +91,7 @@ export async function readQrels(
   try {
     return format.parse(read);
   } catch (error) {
-    if (!malformed(error)) throw error;
+    if (!(error instanceof RefusedDataError)) throw error;
     throw new RefusedError(`${path}: ${error.message}`, { cause: error });
   }
 }
@@ -128,7 +122,11 @@ export async function readRun(
   try {
     return format.parse(read, { name });
   } catch (error) {
-    if (!malformed(error)) throw error;
+    // The name comes from the command line, not from the file, so Run refuses
+    // one that is not one word with a RangeError.
+    if (!(error instanceof RefusedDataError || error instanceof RangeError)) {
+      throw error;
+    }
     throw new RefusedError(
       `${path}: ${error.message}${format instanceof TrecRun ? `; a TREC run's lines carry its name: pass NAME=${path} with that name` : ''}`,
       { cause: error },
