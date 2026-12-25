@@ -1,0 +1,7 @@
+{
+  "name": "umbrela",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/umbrela/src",
+  "projectType": "library",
+  "tags": ["scope:tools"]
+}

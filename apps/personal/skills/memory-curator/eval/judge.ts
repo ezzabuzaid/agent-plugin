@@ -20,6 +20,8 @@ import { SemaphoreSlim } from '@zukhruf/async';
 import { isErrno } from '@zukhruf/fs';
 import z from 'zod';
 
+import { umbrelaGrade, umbrelaPrompt } from '@agent-plugin/umbrela';
+
 import {
   type Split,
   lines,
@@ -28,7 +30,6 @@ import {
   readQueries,
   readRun,
 } from './data.ts';
-import { umbrelaGrade, umbrelaPrompt } from './umbrela.ts';
 
 const MODEL = 'claude-sonnet-5-5';
 const POOL_DEPTH = 10;

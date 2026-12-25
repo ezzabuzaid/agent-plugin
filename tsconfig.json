@@ -98,6 +98,9 @@
     },
     {
       "path": "./packages/shell-traps"
+    },
+    {
+      "path": "./packages/umbrela"
     }
   ]
 }

@@ -10,6 +10,9 @@
   "exclude": ["**/*.test.ts"],
   "references": [
     {
+      "path": "../../../../packages/umbrela/tsconfig.app.json"
+    },
+    {
       "path": "../../../../tools/coding-bundle/tsconfig.app.json"
     }
   ]

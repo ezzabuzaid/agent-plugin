@@ -57,8 +57,8 @@ apps/personal/skills/automations/*
 # The committed bundles that housekeeping's build.mjs makes of src/close-check.mjs and src/records-check.mjs.
 apps/personal/skills/housekeeping/scripts/
 !apps/personal/skills/memory-curator/
-# Vendored byte for byte from castorini/umbrela (eval/umbrela/SOURCE.md).
-apps/personal/skills/memory-curator/eval/umbrela/qrel_zeroshot_bing.yaml
+# Vendored byte for byte from castorini/umbrela (packages/umbrela/src/umbrela/SOURCE.md).
+packages/umbrela/src/umbrela/qrel_zeroshot_bing.yaml
 # The repo-only skills and the plugin evals, unformatted as they were inside the plugin folder.
 .claude/skills/
 evals/
