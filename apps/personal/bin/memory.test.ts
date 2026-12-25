@@ -62,10 +62,10 @@ test('under CLAUDE_CONFIG_DIR, the data folder is in that plugins root, not unde
     CLAUDE_CONFIG_DIR: config,
   });
 
-  assert.equal(
-    JSON.parse(out).data,
-    join(config, 'plugins', 'data', 'personal-ezzabuzaid'),
-  );
+  assert.deepEqual(JSON.parse(out), {
+    data: join(config, 'plugins', 'data', 'personal-ezzabuzaid'),
+    args: ['summary'],
+  });
 });
 
 test('a bare `memory` on PATH runs through a link to the cached bin and still finds its plugin', async () => {
@@ -81,10 +81,10 @@ test('a bare `memory` on PATH runs through a link to the cached bin and still fi
     PATH: [path, process.env['PATH']].join(':'),
   });
 
-  assert.equal(
-    JSON.parse(out).data,
-    join(plugins, 'data', 'personal-ezzabuzaid'),
-  );
+  assert.deepEqual(JSON.parse(out), {
+    data: join(plugins, 'data', 'personal-ezzabuzaid'),
+    args: ['summary'],
+  });
 });
 
 test('a CLAUDE_PLUGIN_DATA the caller set is kept', async () => {
@@ -97,7 +97,7 @@ test('a CLAUDE_PLUGIN_DATA the caller set is kept', async () => {
     CLAUDE_PLUGIN_DATA: data,
   });
 
-  assert.equal(JSON.parse(out).data, data);
+  assert.deepEqual(JSON.parse(out), { data, args: ['summary'] });
 });
 
 test('run from the checkout, memory runs the memory-curator bundle with its node_modules', () => {

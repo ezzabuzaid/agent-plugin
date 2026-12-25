@@ -17,10 +17,10 @@ import {
 import stripJsonComments from 'strip-json-comments';
 
 interface HookInput {
-  hook_event_name?: string;
-  cwd?: string;
-  transcript_path?: string;
-  agent_transcript_path?: string;
+  hook_event_name?: unknown;
+  cwd?: unknown;
+  transcript_path?: unknown;
+  agent_transcript_path?: unknown;
 }
 
 interface CompileError {
@@ -41,7 +41,9 @@ const SHOWN_ERRORS = 20;
 
 async function readInput(): Promise<HookInput> {
   const raw = await text(stdin);
-  return raw.trim() ? JSON.parse(raw) : {};
+  if (raw.trim() === '') return {};
+  const input: unknown = JSON.parse(raw);
+  return isRecord(input) ? input : {};
 }
 
 // A subagent's own transcript holds only its own tool calls; the session's
@@ -50,12 +52,14 @@ function sessionOf(
   input: HookInput,
 ): ClaudeCodeSession | ClaudeCodeSubagent | undefined {
   if (input.hook_event_name === 'SubagentStop') {
-    return input.agent_transcript_path
-      ? ClaudeCodeSubagent.fromTranscriptPath(input.agent_transcript_path)
+    const path = input.agent_transcript_path;
+    return typeof path === 'string' && path !== ''
+      ? ClaudeCodeSubagent.fromTranscriptPath(path)
       : undefined;
   }
-  return input.transcript_path
-    ? ClaudeCodeSession.fromTranscriptPath(input.transcript_path)
+  const path = input.transcript_path;
+  return typeof path === 'string' && path !== ''
+    ? ClaudeCodeSession.fromTranscriptPath(path)
     : undefined;
 }
 
@@ -80,7 +84,7 @@ async function stepsOf(session: ClaudeCodeSession | ClaudeCodeSubagent) {
 // The TypeScript files the agent's Edit, Write, MultiEdit and NotebookEdit calls named.
 async function writtenFiles(
   session: ClaudeCodeSession | ClaudeCodeSubagent,
-  cwd: string,
+  cwd: unknown,
 ): Promise<Set<string>> {
   const files = new Set<string>();
   for (const step of await stepsOf(session)) {
@@ -90,8 +94,10 @@ async function writtenFiles(
       const path =
         call.arguments['file_path'] ?? call.arguments['notebook_path'];
       if (typeof path !== 'string' || !TYPESCRIPT_FILE.test(path)) continue;
+      // A relative path has no folder to start from, so there is nothing to check.
+      if (typeof cwd !== 'string' && !isAbsolute(path)) return new Set();
+      const file = typeof cwd === 'string' ? resolve(cwd, path) : resolve(path);
       // A file that is gone cannot fail to compile; git names the rest by their real path.
-      const file = resolve(cwd, path);
       if (existsSync(file)) files.add(realpathSync(file));
     }
   }
@@ -102,6 +108,10 @@ function errnoCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error
     ? error.code
     : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
 function git(cwd: string, args: string[]) {
@@ -115,10 +125,11 @@ function repoRoot(file: string): string | undefined {
 
 function isSharedCheckout(root: string): boolean {
   try {
-    const settings = JSON.parse(
+    const settings: unknown = JSON.parse(
       readFileSync(join(root, '.claude', 'settings.json'), 'utf8'),
     );
-    const value = settings?.env?.[MARKER];
+    if (!isRecord(settings) || !isRecord(settings['env'])) return false;
+    const value = settings['env'][MARKER];
     return (
       typeof value === 'string' &&
       value !== '' &&
@@ -143,13 +154,12 @@ function uncommitted(root: string, files: string[]): Set<string> {
   ]);
   const dirty = new Set<string>();
   if (result.status !== 0) return dirty;
-  const fields = result.stdout.split('\0');
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]!;
+  const fields = result.stdout.split('\0').values();
+  for (const field of fields) {
     if (field.length < 4) continue;
     dirty.add(resolve(root, field.slice(3)));
     // A rename or copy names its source in the next field.
-    if (field[0] === 'R' || field[0] === 'C') i++;
+    if (field.startsWith('R') || field.startsWith('C')) fields.next();
   }
   return dirty;
 }
@@ -167,11 +177,7 @@ function nearest(from: string, root: string, name: string): string | undefined {
 // Read the same way in apps/coding/hooks/subagents/src/implementer/feedback.ts readJson().
 function programs(tsconfig: string): string[] {
   const pkg = dirname(tsconfig);
-  let config: {
-    files?: unknown;
-    include?: unknown;
-    references?: { path?: string }[];
-  };
+  let config: unknown;
   try {
     config = JSON.parse(
       stripJsonComments(readFileSync(tsconfig, 'utf8'), {
@@ -181,16 +187,17 @@ function programs(tsconfig: string): string[] {
   } catch {
     return [tsconfig];
   }
+  if (!isRecord(config)) return [tsconfig];
+  const { files, include, references } = config;
   const empty = (value: unknown) =>
     value === undefined || (Array.isArray(value) && value.length === 0);
-  const solution =
-    Array.isArray(config.files) &&
-    config.files.length === 0 &&
-    empty(config.include);
-  if (!solution || !Array.isArray(config.references)) return [tsconfig];
-  return config.references
-    .map((reference) =>
-      typeof reference?.path === 'string' ? resolve(pkg, reference.path) : '',
+  const solution = Array.isArray(files) && files.length === 0 && empty(include);
+  if (!solution || !Array.isArray(references)) return [tsconfig];
+  return references
+    .map((reference: unknown) =>
+      isRecord(reference) && typeof reference['path'] === 'string'
+        ? resolve(pkg, reference['path'])
+        : '',
     )
     .map((path) =>
       path.endsWith('.json') ? path : join(path, 'tsconfig.json'),
@@ -200,7 +207,8 @@ function programs(tsconfig: string): string[] {
 
 function compileErrors(tsc: string, program: string): CompileError[] {
   const cwd = dirname(program);
-  const result = spawnSync(
+  // A tsc that could not start has no stdout, which @types/node leaves out.
+  const result: { stdout?: string | null } = spawnSync(
     tsc,
     [
       '--noEmit',
@@ -263,9 +271,11 @@ async function check(input: HookInput): Promise<string | undefined> {
   const session = sessionOf(input);
   if (!session) return undefined;
   const byRoot = new Map<string, string[]>();
-  for (const file of await writtenFiles(session, input.cwd ?? process.cwd())) {
+  const cwd = input.cwd ?? process.cwd();
+  for (const file of await writtenFiles(session, cwd)) {
     const root = repoRoot(file);
-    if (root) byRoot.set(root, [...(byRoot.get(root) ?? []), file]);
+    if (root !== undefined)
+      byRoot.set(root, [...(byRoot.get(root) ?? []), file]);
   }
   const reasons: string[] = [];
   for (const [root, files] of byRoot) {
@@ -275,10 +285,13 @@ async function check(input: HookInput): Promise<string | undefined> {
     const runs = new Map<string, string>();
     for (const file of own) {
       const tsconfig = nearest(dirname(file), root, 'tsconfig.json');
-      const tsc =
-        tsconfig &&
-        nearest(dirname(tsconfig), root, join('node_modules', '.bin', 'tsc'));
-      if (!tsconfig || !tsc) continue;
+      if (tsconfig === undefined) continue;
+      const tsc = nearest(
+        dirname(tsconfig),
+        root,
+        join('node_modules', '.bin', 'tsc'),
+      );
+      if (tsc === undefined) continue;
       for (const program of programs(tsconfig)) runs.set(program, tsc);
     }
     const errors = new Map<string, CompileError>();
@@ -299,11 +312,11 @@ async function check(input: HookInput): Promise<string | undefined> {
 
 try {
   const reason = await check(await readInput());
-  if (reason)
+  if (reason !== undefined)
     process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 } catch (error) {
   // Fail open: a broken guard must not trap an agent in its stop.
   process.stderr.write(
-    `compile-guard: ${Error.isError(error) ? error.stack : String(error)}\n`,
+    `compile-guard: ${Error.isError(error) ? (error.stack ?? error.message) : String(error)}\n`,
   );
 }

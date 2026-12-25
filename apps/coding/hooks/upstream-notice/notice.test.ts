@@ -63,8 +63,30 @@ function machine(root: string) {
   return { home, git, commit, session, peer, notice };
 }
 
+interface HookOutput {
+  hookSpecificOutput: { hookEventName: unknown; additionalContext: string };
+}
+
+function isHookOutput(value: unknown): value is HookOutput {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('hookSpecificOutput' in value)
+  )
+    return false;
+  const output = value.hookSpecificOutput;
+  return (
+    typeof output === 'object' &&
+    output !== null &&
+    'hookEventName' in output &&
+    'additionalContext' in output &&
+    typeof output.additionalContext === 'string'
+  );
+}
+
 function context(stdout: string): string {
-  const output = JSON.parse(stdout);
+  const output: unknown = JSON.parse(stdout);
+  assert.ok(isHookOutput(output), stdout);
   assert.equal(output.hookSpecificOutput.hookEventName, 'SessionStart');
   return output.hookSpecificOutput.additionalContext;
 }

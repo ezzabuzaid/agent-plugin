@@ -3,12 +3,12 @@
 // changes @deepagents/trajectory cannot break it (#7099).
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
 // yaml, inside @deepagents/trajectory, is CommonJS and requires Node built-ins.
-export const options = bundleOptions(
+const options = bundleOptions(
   {
     root: import.meta.dirname,
     entry: new URL('./compile-guard.ts', import.meta.url).pathname,
@@ -20,4 +20,4 @@ export const options = bundleOptions(
   ],
 );
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

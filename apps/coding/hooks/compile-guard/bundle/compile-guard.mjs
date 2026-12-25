@@ -8209,13 +8209,17 @@ var DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
 var SHOWN_ERRORS = 20;
 async function readInput() {
   const raw = await text(stdin);
-  return raw.trim() ? JSON.parse(raw) : {};
+  if (raw.trim() === "") return {};
+  const input = JSON.parse(raw);
+  return isRecord3(input) ? input : {};
 }
 function sessionOf(input) {
   if (input.hook_event_name === "SubagentStop") {
-    return input.agent_transcript_path ? ClaudeCodeSubagent.fromTranscriptPath(input.agent_transcript_path) : void 0;
+    const path2 = input.agent_transcript_path;
+    return typeof path2 === "string" && path2 !== "" ? ClaudeCodeSubagent.fromTranscriptPath(path2) : void 0;
   }
-  return input.transcript_path ? ClaudeCodeSession.fromTranscriptPath(input.transcript_path) : void 0;
+  const path = input.transcript_path;
+  return typeof path === "string" && path !== "" ? ClaudeCodeSession.fromTranscriptPath(path) : void 0;
 }
 async function stepsOf(session) {
   try {
@@ -8237,7 +8241,8 @@ async function writtenFiles(session, cwd) {
       if (!WRITE_TOOLS.has(call.function_name)) continue;
       const path = call.arguments["file_path"] ?? call.arguments["notebook_path"];
       if (typeof path !== "string" || !TYPESCRIPT_FILE.test(path)) continue;
-      const file = resolve(cwd, path);
+      if (typeof cwd !== "string" && !isAbsolute(path)) return /* @__PURE__ */ new Set();
+      const file = typeof cwd === "string" ? resolve(cwd, path) : resolve(path);
       if (existsSync(file)) files.add(realpathSync(file));
     }
   }
@@ -8245,6 +8250,9 @@ async function writtenFiles(session, cwd) {
 }
 function errnoCode2(error) {
   return typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
+}
+function isRecord3(value) {
+  return typeof value === "object" && value !== null;
 }
 function git(cwd, args) {
   return spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -8258,7 +8266,8 @@ function isSharedCheckout(root) {
     const settings = JSON.parse(
       readFileSync(join3(root, ".claude", "settings.json"), "utf8")
     );
-    const value = settings?.env?.[MARKER];
+    if (!isRecord3(settings) || !isRecord3(settings["env"])) return false;
+    const value = settings["env"][MARKER];
     return typeof value === "string" && value !== "" && value !== "0" && value !== "false";
   } catch {
     return false;
@@ -8275,12 +8284,11 @@ function uncommitted(root, files) {
   ]);
   const dirty = /* @__PURE__ */ new Set();
   if (result.status !== 0) return dirty;
-  const fields = result.stdout.split("\0");
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i];
+  const fields = result.stdout.split("\0").values();
+  for (const field of fields) {
     if (field.length < 4) continue;
     dirty.add(resolve(root, field.slice(3)));
-    if (field[0] === "R" || field[0] === "C") i++;
+    if (field.startsWith("R") || field.startsWith("C")) fields.next();
   }
   return dirty;
 }
@@ -8302,11 +8310,13 @@ function programs(tsconfig) {
   } catch {
     return [tsconfig];
   }
+  if (!isRecord3(config)) return [tsconfig];
+  const { files, include, references } = config;
   const empty = (value) => value === void 0 || Array.isArray(value) && value.length === 0;
-  const solution = Array.isArray(config.files) && config.files.length === 0 && empty(config.include);
-  if (!solution || !Array.isArray(config.references)) return [tsconfig];
-  return config.references.map(
-    (reference) => typeof reference?.path === "string" ? resolve(pkg, reference.path) : ""
+  const solution = Array.isArray(files) && files.length === 0 && empty(include);
+  if (!solution || !Array.isArray(references)) return [tsconfig];
+  return references.map(
+    (reference) => isRecord3(reference) && typeof reference["path"] === "string" ? resolve(pkg, reference["path"]) : ""
   ).map(
     (path) => path.endsWith(".json") ? path : join3(path, "tsconfig.json")
   ).filter((path) => path.startsWith(pkg + sep) && existsSync(path));
@@ -8365,9 +8375,11 @@ async function check(input) {
   const session = sessionOf(input);
   if (!session) return void 0;
   const byRoot = /* @__PURE__ */ new Map();
-  for (const file of await writtenFiles(session, input.cwd ?? process.cwd())) {
+  const cwd = input.cwd ?? process.cwd();
+  for (const file of await writtenFiles(session, cwd)) {
     const root = repoRoot(file);
-    if (root) byRoot.set(root, [...byRoot.get(root) ?? [], file]);
+    if (root !== void 0)
+      byRoot.set(root, [...byRoot.get(root) ?? [], file]);
   }
   const reasons = [];
   for (const [root, files] of byRoot) {
@@ -8377,8 +8389,13 @@ async function check(input) {
     const runs = /* @__PURE__ */ new Map();
     for (const file of own) {
       const tsconfig = nearest(dirname2(file), root, "tsconfig.json");
-      const tsc = tsconfig && nearest(dirname2(tsconfig), root, join3("node_modules", ".bin", "tsc"));
-      if (!tsconfig || !tsc) continue;
+      if (tsconfig === void 0) continue;
+      const tsc = nearest(
+        dirname2(tsconfig),
+        root,
+        join3("node_modules", ".bin", "tsc")
+      );
+      if (tsc === void 0) continue;
       for (const program of programs(tsconfig)) runs.set(program, tsc);
     }
     const errors = /* @__PURE__ */ new Map();
@@ -8398,11 +8415,11 @@ async function check(input) {
 }
 try {
   const reason = await check(await readInput());
-  if (reason)
+  if (reason !== void 0)
     process.stdout.write(JSON.stringify({ decision: "block", reason }));
 } catch (error) {
   process.stderr.write(
-    `compile-guard: ${Error.isError(error) ? error.stack : String(error)}
+    `compile-guard: ${Error.isError(error) ? error.stack ?? error.message : String(error)}
 `
   );
 }

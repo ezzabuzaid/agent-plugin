@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
@@ -18,26 +17,28 @@ async function linked(folder: string, name: string): Promise<string> {
   return [path, process.env['PATH']].join(':');
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 test('a bare `models` on PATH runs the models bundle', async () => {
   await using root = await new TemporaryFiles().directory('bin-models-');
   const empty = join(root.path, 'empty');
   await mkdir(empty);
 
-  // The probe ends when its stdin ends, so stdin stays open as execFile leaves it.
-  const { stdout } = await promisify(execFile)('models', ['probe', empty], {
+  // The probe stops when a pipe on its stdin closes, and spawnSync closes that pipe at once.
+  const result = spawnSync('models', ['probe', empty], {
+    encoding: 'utf8',
     env: { PATH: await linked(root.path, 'models') },
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+  assert.equal(result.status, 0, result.stderr);
   // The inventory also reads the stores under this user's home, so only its shape is the bundle's.
-  const report: unknown = JSON.parse(stdout);
-  assert.ok(
-    typeof report === 'object' &&
-      report !== null &&
-      'models' in report &&
-      Array.isArray(report.models) &&
-      'problems' in report &&
-      Array.isArray(report.problems),
-  );
+  const report: unknown = JSON.parse(result.stdout);
+  assert.ok(isRecord(report), result.stdout);
+  assert.ok(Array.isArray(report['models']), result.stdout);
+  assert.ok(Array.isArray(report['problems']), result.stdout);
 });
 
 test('a bare `explore-agents-md` on PATH runs the explore-agents-md bundle', async () => {
@@ -58,10 +59,12 @@ test('a bare `explore-agents-md` on PATH runs the explore-agents-md bundle', asy
   );
 
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(
-    JSON.parse(result.stdout).map(({ path }: { path: string }) => path),
-    [join(root.path, 'tree/repo')],
-  );
+  const found: unknown = JSON.parse(result.stdout);
+  assert.ok(Array.isArray(found), result.stdout);
+  assert.equal(found.length, 1);
+  assert.partialDeepStrictEqual(found, [
+    { path: join(root.path, 'tree/repo') },
+  ]);
 });
 
 test('a bare `google-tasks` on PATH runs the google-tasks bundle', async () => {

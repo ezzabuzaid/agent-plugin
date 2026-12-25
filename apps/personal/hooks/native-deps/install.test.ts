@@ -99,9 +99,9 @@ test('a failed npm ci leaves no set, no staging folder, and its output in the lo
   const ensured = run('ensure');
 
   assert.equal(ensured.status, 1);
-  const log = /its output is in (\S+\.log)$/m.exec(ensured.stderr)?.[1];
+  const log = /(?<=its output is in )\S+\.log$/m.exec(ensured.stderr);
   assert.ok(log, ensured.stderr);
-  assert.match(readFileSync(log, 'utf8'), /npm says hi/);
+  assert.match(readFileSync(log[0], 'utf8'), /npm says hi/);
   assert.deepEqual(
     readdirSync(join(data, 'native')).filter((name) => !name.endsWith('.log')),
     [],

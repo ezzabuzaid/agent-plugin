@@ -129,6 +129,14 @@ test('fails open on a file that Prettier cannot parse: exit 0, the error on stde
   assert.equal(read(dir.path, 'src/broken.ts'), 'const   answer = ;\n');
 });
 
+test('does nothing on input that is the JSON value null', () => {
+  const result = runHook(null);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, '');
+});
+
 test('fails open on input that is not JSON', () => {
   const result = spawnSync(process.execPath, [HOOK], {
     input: 'not json',

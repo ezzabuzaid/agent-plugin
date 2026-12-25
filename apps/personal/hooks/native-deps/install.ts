@@ -121,7 +121,7 @@ async function installers(): Promise<number[]> {
   const live: number[] = [];
   for (const name of await entries()) {
     const staging = parseStagingName(name);
-    if (staging === undefined || staging.setId !== setId) continue;
+    if (staging?.setId !== setId) continue;
     // `start` makes the staging folder of the process it starts; that process is no other.
     if (staging.pid !== process.pid && alive(staging.pid))
       live.push(staging.pid);
@@ -147,7 +147,7 @@ async function install(): Promise<void> {
   if (npm.error !== undefined || npm.status !== 0) {
     await rm(staging, { recursive: true, force: true });
     process.stderr.write(
-      `native-deps: npm ci ${npm.error === undefined ? `exited with ${npm.status ?? npm.signal}` : `could not start: ${npm.error.message}`}; its output is in ${log}\n`,
+      `native-deps: npm ci ${npm.error === undefined ? `exited with ${npm.status ?? npm.signal ?? 'null'}` : `could not start: ${npm.error.message}`}; its output is in ${log}\n`,
     );
     process.exit(1);
   }

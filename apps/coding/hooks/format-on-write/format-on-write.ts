@@ -10,13 +10,13 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { stdin } from 'node:process';
 import { text } from 'node:stream/consumers';
 
-interface HookInput {
-  tool_input?: { file_path?: unknown };
-}
-
 const PRETTIER = join('node_modules', '.bin', 'prettier');
 // Below the 10 s timeout of apps/coding/hooks/hooks.json, so the hook reports its own timeout.
 const TIMEOUT_MS = 8000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 // The folder whose node_modules/.bin holds the Prettier nearest to the file, as
 // `npx prettier` run in the repo finds it. The same walk as nearest() in
@@ -29,11 +29,12 @@ function prettierRoot(file: string): string | undefined {
   }
 }
 
-function format(input: HookInput) {
-  const file = input.tool_input?.file_path;
+function format(input: unknown) {
+  if (!isRecord(input) || !isRecord(input['tool_input'])) return;
+  const file = input['tool_input']['file_path'];
   if (typeof file !== 'string' || !isAbsolute(file)) return;
   const root = prettierRoot(file);
-  if (!root) return;
+  if (root === undefined) return;
   // From the folder that holds Prettier, so its .prettierignore and .gitignore
   // apply as they do to the repo's own format target. --ignore-unknown leaves a
   // file that no Prettier parser handles as it is.
@@ -45,7 +46,7 @@ function format(input: HookInput) {
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw new Error(
-      `prettier exited ${result.status ?? result.signal}: ${result.stderr.trim()}`,
+      `prettier exited ${result.status ?? result.signal ?? 'null'}: ${result.stderr.trim()}`,
     );
 }
 
