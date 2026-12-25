@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { Entry } from '@zukhruf/keyring';
+import { Command, ExitError } from '@zukhruf/process';
 
 import { add } from './accounts.ts';
 import { type KeychainAccount, readConfig } from './config.ts';
@@ -26,7 +25,7 @@ const throwawayEntry = (): KeychainAccount => {
   };
 };
 
-const piped = (text: string) => Readable.from([text]);
+const piped = (token: string) => Readable.from([token]);
 
 /** A native login a test never reads. */
 const unusedNative = nativeLogin(
@@ -283,7 +282,7 @@ test(
     try {
       await new Entry(entry.service, entry.account).setPassword('token-a');
 
-      const { stdout } = await promisify(execFile)(
+      const child = await new Command(
         process.execPath,
         ['--input-type=module', '--eval', script],
         {
@@ -291,9 +290,13 @@ test(
             ...withoutSecureStorage,
             CLAUDE_CONFIG_DIR: directory.path,
           },
+          clock: globalThis,
         },
-      );
+      ).run();
+      if (child.signal !== undefined) throw new ExitError('tokenStore', child);
+      const { stdout, stderr } = child;
 
+      assert.equal(child.exitCode, 0, stderr);
       assert.deepEqual(JSON.parse(stdout), ['native-token', 42, 'token-a']);
     } finally {
       await new Entry(entry.service, entry.account).deleteCredential();

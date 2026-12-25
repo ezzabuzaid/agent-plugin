@@ -312,7 +312,7 @@ function stateFailureReason(error: unknown): string {
 
 function forwardableHeaders(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
   const listed = new Set(
-    String(headers.connection ?? '')
+    (headers.connection ?? '')
       .split(',')
       .map((name) => name.trim().toLowerCase())
       .filter(Boolean),
@@ -327,7 +327,7 @@ function forwardableHeaders(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
 }
 
 function bearerOf(headers: IncomingHttpHeaders): string | null {
-  const match = /^Bearer\s+(.+)$/i.exec(headers.authorization ?? '');
+  const match = /^Bearer\s(.+)$/i.exec(headers.authorization ?? '');
   return match?.[1]?.trim() ?? null;
 }
 
@@ -1303,17 +1303,31 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
   // Disposed after the server closes, so no request changes the state after its last write.
   resources.defer(() => pool.flush());
 
-  let reloading = Promise.resolve();
-  let debounce: NodeJS.Timeout | undefined;
-  const reload = () => {
-    reloading = reloading.then(async () => {
-      try {
-        await pool.load(await readConfig(options.configPath));
-        log('config: reloaded');
-      } catch (error) {
-        log(`config: kept the previous accounts (${messageOf(error)})`);
-      }
-    });
+  /**
+   * One reload at a time; an event counts up changes, and a reload records in loaded the count it took in. Copied from
+   * Pool's #writeChanges, so a fix in one goes into both. Here the count is recorded before the work, not after it: the
+   * lock makes the two equal.
+   */
+  const reloads = new Lock();
+  let changes = 0;
+  let loaded = 0;
+  const reload = async (change: number) => {
+    await reloads.run(
+      async () => {
+        // A reload that started after this change took it in already.
+        if (loaded >= change) {
+          return;
+        }
+        loaded = changes;
+        try {
+          await pool.load(await readConfig(options.configPath));
+          log('config: reloaded');
+        } catch (error) {
+          log(`config: kept the previous accounts (${messageOf(error)})`);
+        }
+      },
+      { signal: undefined },
+    );
   };
   // The directory, not the file: an atomic write replaces the file, and a watch on the old file sees nothing after it.
   // The filter on the config's name keeps the pool's own state.json writes from reloading the config.
@@ -1321,21 +1335,21 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
     dirname(options.configPath),
     (_event, file) => {
       if (file === basename(options.configPath)) {
-        clearTimeout(debounce);
-        debounce = setTimeout(reload, 50);
+        changes += 1;
+        void reload(changes);
       }
     },
   );
   resources.defer(async () => {
     watcher.close();
-    clearTimeout(debounce);
-    await reloading;
+    // The lock is given in the order asked for, so this waits for every reload asked for before the stop.
+    await reloads.run(async () => {}, { signal: undefined });
   });
 
   // The requests in flight, so a stop can let them finish; settles when the last one ends during a stop.
   const inFlight = new Set<ServerResponse>();
   let stopping = false;
-  const allFinished = Promise.withResolvers<void>();
+  const allFinished = Promise.withResolvers<undefined>();
   // handle answers a failed request itself (a 502, or a cut stream), so its event records how the request ended.
   const server = createServer((request, response) => {
     if (stopping) {
@@ -1345,7 +1359,7 @@ export async function startPool(options: PoolOptions): Promise<PoolHandle> {
     inFlight.add(response);
     response.on('close', () => {
       inFlight.delete(response);
-      if (stopping && inFlight.size === 0) allFinished.resolve();
+      if (stopping && inFlight.size === 0) allFinished.resolve(undefined);
     });
     void pool.handle(request, response);
   });

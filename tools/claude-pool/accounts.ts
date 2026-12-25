@@ -22,8 +22,7 @@ async function move(
       elsewhere ? `${alias} is already in ${to}` : `unknown alias: ${alias}`,
     );
   }
-  const [entry] = config[from].splice(index, 1);
-  config[to].push(entry!);
+  config[to].push(...config[from].splice(index, 1));
   await writeConfig(configPath, config);
 }
 

@@ -15,7 +15,12 @@ import {
   requestLogDirectory,
   requestLogFiles,
 } from './logging.ts';
-import { connectRetryLimit, poolStatus, startPool } from './pool.ts';
+import {
+  type PoolStatus,
+  connectRetryLimit,
+  poolStatus,
+  startPool,
+} from './pool.ts';
 import { tokenStore } from './token-store.ts';
 
 const usage = `usage: claude-pool <command>
@@ -42,8 +47,8 @@ const localTime = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 });
 
-const when = (iso: string | null | undefined) =>
-  iso ? localTime.format(new Date(iso)) : '-';
+const when = (iso: string | null) =>
+  iso === null ? '-' : localTime.format(new Date(iso));
 
 async function serve(): Promise<void> {
   using shutdown = new Shutdown();
@@ -65,30 +70,45 @@ async function serve(): Promise<void> {
   }
 }
 
+type Account = PoolStatus['accounts'][number];
+
+const statusColumns: { title: string; cell: (account: Account) => string }[] = [
+  { title: 'ACCOUNT', cell: (account) => account.alias },
+  { title: 'LIST', cell: (account) => account.list },
+  {
+    title: 'STATE',
+    cell: (account) =>
+      account.state === 'parked'
+        ? `parked until ${when(account.parkedUntil)} (${account.claim})`
+        : account.state,
+  },
+  { title: '7D RESET', cell: (account) => when(account.sevenDayReset) },
+  { title: '5H RESET', cell: (account) => when(account.fiveHourReset) },
+];
+
 async function status(): Promise<void> {
   const { port } = await readConfig(configPath());
   const response = await fetch(`http://127.0.0.1:${port}/_pool/status`);
   const report = poolStatus.parse(await response.json());
-  const rows = report.accounts.map((account) => [
-    account.alias,
-    account.list,
-    account.state === 'parked'
-      ? `parked until ${when(account.parkedUntil)} (${account.claim})`
-      : account.state,
-    when(account.sevenDayReset),
-    when(account.fiveHourReset),
-  ]);
-  const table = [['ACCOUNT', 'LIST', 'STATE', '7D RESET', '5H RESET'], ...rows];
-  const widths = table[0]!.map((_, column) =>
-    Math.max(...table.map((row) => row[column]!.length)),
-  );
-  for (const row of table) {
+  const columns = statusColumns.map(({ title, cell }) => ({
+    title,
+    cell,
+    width: Math.max(
+      title.length,
+      ...report.accounts.map((account) => cell(account).length),
+    ),
+  }));
+  const printRow = (text: (column: (typeof columns)[number]) => string) => {
     console.log(
-      row
-        .map((cell, column) => cell.padEnd(widths[column]!))
+      columns
+        .map((column) => text(column).padEnd(column.width))
         .join('  ')
         .trimEnd(),
     );
+  };
+  printRow(({ title }) => title);
+  for (const account of report.accounts) {
+    printRow(({ cell }) => cell(account));
   }
   console.log(`\n${report.pinnedSessions} pinned session(s)`);
 }
@@ -121,13 +141,19 @@ try {
     case 'exclude':
     case 'include':
     case 'remove': {
-      if (!alias) throw new Error(`usage: claude-pool ${command} <alias>`);
+      if (alias === undefined || alias === '')
+        throw new Error(`usage: claude-pool ${command} <alias>`);
       await { exclude, include, remove }[command](configPath(), alias);
       console.log(`${command}d ${alias}`);
       break;
     }
     case 'add': {
-      if (!alias || !values.account)
+      if (
+        alias === undefined ||
+        alias === '' ||
+        values.account === undefined ||
+        values.account === ''
+      )
         throw new Error('usage: claude-pool add <alias> --account <email>');
       await add(configPath(), { alias, email: values.account }, tokenStore());
       console.log(`added ${alias}`);

@@ -9,7 +9,15 @@ A local proxy that rotates Claude Code across several Claude accounts. `claude-p
 
 A session moves only when its account hits a quota limit, the token the pool holds for it stops working, or it leaves the rotation. It then goes to the first usable account of the list and is pinned there. It does not move back when the old account resets, because the prompt cache belongs to one account.
 
-To change the order, reorder the entries of `rotation` in that file. The running pool reloads the file by itself. The change moves no pinned session; it affects only sessions with no pin. `add` and `include` put an account at the end of the list.
+To change the order, reorder the entries of `rotation` in that file. The running pool reloads the file by itself, as soon as it changes. The change moves no pinned session; it affects only sessions with no pin. `add` and `include` put an account at the end of the list.
+
+Changes made during a reload are taken in by one more reload after it, so the way the file is saved decides what the pool logs:
+
+- `claude-pool add`, `include`, `exclude` and `remove`, and an editor that replaces the file in one step, cause one reload.
+- An editor that writes into the file in place can cause two. When the pool reads the file while it is still empty or half written, it logs `config: kept the previous accounts (…)` first.
+- An editor that moves the old file away and then writes a new one makes the pool log `config: kept the previous accounts (ENOENT …)` first, because for a moment there is no file.
+
+When the saved file is valid, the pool always ends with that file and the line `config: reloaded`. Until it reads the complete file, it serves with the previous accounts.
 
 ## Where the tokens live
 

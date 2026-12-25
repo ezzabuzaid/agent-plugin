@@ -41,18 +41,20 @@ export function nativeLogin(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
 ): NativeLogin {
-  const configured =
-    env.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? env.CLAUDE_CONFIG_DIR;
+  const named = env.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? env.CLAUDE_CONFIG_DIR;
+  const configured = named === '' ? undefined : named;
   if (platform !== 'darwin') {
     return {
       store: 'file',
-      path: join(configured || join(homedir(), '.claude'), '.credentials.json'),
+      path: join(configured ?? join(homedir(), '.claude'), '.credentials.json'),
     };
   }
-  const suffix = configured
-    ? `-${hash('sha256', configured.normalize('NFC')).slice(0, 8)}`
-    : '';
-  const user = env.USER || userInfo().username;
+  const suffix =
+    configured === undefined
+      ? ''
+      : `-${hash('sha256', configured.normalize('NFC')).slice(0, 8)}`;
+  const user =
+    env.USER === undefined || env.USER === '' ? userInfo().username : env.USER;
   return {
     store: 'keychain',
     service: `Claude Code-credentials${suffix}`,
