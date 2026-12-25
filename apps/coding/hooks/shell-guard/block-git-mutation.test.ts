@@ -1,22 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  mkdirSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { homedir } from 'node:os';
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { options, wasm } from './build.ts';
 import { shellTrap } from './shell-traps.ts';
+import { denialReason } from './testing/denial.ts';
 
 // The suite runs the committed bundle, which the coding plugin's hooks.json runs (#7099).
 // GIT_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
@@ -29,6 +21,7 @@ const SCRIPT =
 const { CLAUDE_CONFIG_DIR: _, ...RUNNER_ENV } = process.env;
 
 // Claude Code sends the session's working directory as `cwd` with every call.
+// The reason of its deny; null when it lets the command run.
 function runHook(command: string, cwd = process.cwd(), env = RUNNER_ENV) {
   const result = spawnSync('node', [SCRIPT], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
@@ -36,27 +29,14 @@ function runHook(command: string, cwd = process.cwd(), env = RUNNER_ENV) {
     env,
   });
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout ? JSON.parse(result.stdout) : null;
+  return denialReason(result.stdout);
 }
 
 function assertBlocked(command: string, subcommand: string, reason?: RegExp) {
-  const output = runHook(command);
-  assert.equal(
-    output?.hookSpecificOutput?.permissionDecision,
-    'deny',
-    `expected deny for: ${command}`,
-  );
-  assert.equal(output.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.match(
-    output.hookSpecificOutput.permissionDecisionReason,
-    new RegExp(`Blocked git ${subcommand}\\b`),
-  );
-  if (reason)
-    assert.match(
-      output.hookSpecificOutput.permissionDecisionReason,
-      reason,
-      command,
-    );
+  const refusal = runHook(command);
+  assert.notEqual(refusal, null, `expected deny for: ${command}`);
+  assert.match(refusal ?? '', new RegExp(`Blocked git ${subcommand}\\b`));
+  if (reason) assert.match(refusal ?? '', reason, command);
 }
 
 const WHOLE_INDEX = /A commit without paths, or with -a or -i/;
@@ -73,8 +53,8 @@ const inZsh = (command: string) =>
 
 async function assertDeniedInZsh(command: string, reason: RegExp) {
   const refusal = await inZsh(command);
-  assert.ok(refusal, `expected deny in zsh for: ${command}`);
-  assert.match(refusal, reason, command);
+  assert.notEqual(refusal, null, `expected deny in zsh for: ${command}`);
+  assert.match(refusal ?? '', reason, command);
 }
 
 async function assertAllowedInZsh(command: string) {
@@ -96,36 +76,26 @@ test('checks a Monitor command as it checks a Bash command, and leaves other too
       encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
-    return result.stdout
-      ? JSON.parse(result.stdout).hookSpecificOutput
-      : undefined;
+    return denialReason(result.stdout);
   };
   const monitor = (command: string) =>
     decide('Monitor', { description: 'deploy', timeout_ms: 300000, command });
+  assert.match(monitor('git reset --hard') ?? '', /Blocked git reset/);
   assert.match(
-    monitor('git reset --hard')?.permissionDecisionReason ?? '',
-    /Blocked git reset/,
-  );
-  assert.match(
-    monitor("while true; do sed -i 's/a/b/' f; sleep 30; done")
-      ?.permissionDecisionReason ?? '',
+    monitor("while true; do sed -i 's/a/b/' f; sleep 30; done") ?? '',
     /sed -i differs between GNU sed/,
   );
   assert.equal(
     monitor('while kill -0 123 2>/dev/null; do sleep 5; done; echo done'),
-    undefined,
+    null,
   );
-  assert.equal(
-    decide('Read', { file_path: '/tmp/git reset --hard' }),
-    undefined,
-  );
+  assert.equal(decide('Read', { file_path: '/tmp/git reset --hard' }), null);
 });
 
 test('hands the cwd of its input to the shell checks, so a relative link lands where the session runs', () => {
   const command = 'ln -s ../../packages/pipes node_modules/@zukhruf/pipes';
   assert.match(
-    runHook(command, '/Users/me/code/mutex')?.hookSpecificOutput
-      ?.permissionDecisionReason ?? '',
+    runHook(command, '/Users/me/code/mutex') ?? '',
     /makes a link by hand in \/Users\/me\/code\/mutex\/node_modules\/@zukhruf; /,
   );
   assert.equal(runHook(command, '/private/tmp/x'), null);
@@ -191,9 +161,13 @@ void test.each(
         assert.equal(output, null, command);
         return;
       }
-      const reason = output?.hookSpecificOutput?.permissionDecisionReason;
-      assert.match(reason, new RegExp(`Blocked git ${blocked}\\b`), command);
-      assert.match(reason, SHARED_INDEX, command);
+      assert.notEqual(output, null, `expected deny for: ${command}`);
+      assert.match(
+        output ?? '',
+        new RegExp(`Blocked git ${blocked}\\b`),
+        command,
+      );
+      assert.match(output ?? '', SHARED_INDEX, command);
     }),
 );
 
@@ -370,8 +344,7 @@ test('blocks a clone of a local checkout and allows a remote or bare repository'
     spawnSync('git', ['init', '-q', '--bare', join(dir, 'remote.git')]).status,
     0,
   );
-  const clone = (command: string, cwd = dir) =>
-    runHook(command, cwd)?.hookSpecificOutput;
+  const clone = (command: string, cwd = dir) => runHook(command, cwd);
   await test.each(
     [
       `git clone ${join(dir, 'work')} /tmp/copy`,
@@ -380,15 +353,11 @@ test('blocks a clone of a local checkout and allows a remote or bare repository'
     ],
     (command) =>
       t.test(command, () => {
-        assert.match(
-          clone(command)?.permissionDecisionReason ?? '',
-          CHECKOUT_CLONE,
-        );
+        assert.match(clone(command) ?? '', CHECKOUT_CLONE);
       }),
   );
   assert.match(
-    clone('git clone . /tmp/copy', join(dir, 'work'))
-      ?.permissionDecisionReason ?? '',
+    clone('git clone . /tmp/copy', join(dir, 'work')) ?? '',
     CHECKOUT_CLONE,
   );
   await test.each(
@@ -401,7 +370,7 @@ test('blocks a clone of a local checkout and allows a remote or bare repository'
     ],
     (command) =>
       t.test(command, () => {
-        assert.equal(clone(command), undefined);
+        assert.equal(clone(command), null);
       }),
   );
 });
@@ -415,8 +384,7 @@ test('blocks a copy of a checkout made with cp, rsync, ditto or tar, and allows 
   const work = join(dir, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
   mkdirSync(join(work, 'src'));
-  const copy = (command: string, cwd = dir) =>
-    runHook(command, cwd)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+  const copy = (command: string, cwd = dir) => runHook(command, cwd) ?? '';
   await test.each(
     [
       [`cp -R ${work} /tmp/copy`, dir],
@@ -518,8 +486,7 @@ test('blocks a clone by URL of the repository checked out at the session cwd, an
     0,
   );
   const command = `git clone --quiet --reference ${work} https://github.com/JanuaryLabs/zukhruf.git ${join(dir.path, 'scratch')}`;
-  const reason =
-    runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+  const reason = runHook(command, work) ?? '';
   assert.match(reason, CHECKOUT_CLONE, command);
   assert.match(reason, /Every session shares one checkout/);
   assert.match(reason, /Build and test in the checkout/);
@@ -569,8 +536,7 @@ test('blocks a clone by URL of the checked-out repository in its https, ssh and 
     );
     const command = `git clone ${url} ${join(dir.path, 'copy')}`;
     assert.match(
-      runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ??
-        '',
+      runHook(command, work) ?? '',
       CHECKOUT_CLONE,
       `origin ${origin}: ${command}`,
     );
@@ -604,11 +570,7 @@ test('blocks a clone by URL of the repository that a remote other than origin na
     0,
   );
   const command = `git clone https://github.com/JanuaryLabs/zukhruf ${join(dir.path, 'copy')}`;
-  assert.match(
-    runHook(command, work)?.hookSpecificOutput?.permissionDecisionReason ?? '',
-    CHECKOUT_CLONE,
-    command,
-  );
+  assert.match(runHook(command, work) ?? '', CHECKOUT_CLONE, command);
 });
 
 test('blocks a clone by URL from a folder inside the checkout', () => {
@@ -629,12 +591,7 @@ test('blocks a clone by URL from a folder inside the checkout', () => {
   const packages = join(work, 'packages', 'mutex');
   mkdirSync(packages, { recursive: true });
   const command = `git clone https://github.com/JanuaryLabs/zukhruf.git ${join(dir.path, 'copy')}`;
-  assert.match(
-    runHook(command, packages)?.hookSpecificOutput?.permissionDecisionReason ??
-      '',
-    CHECKOUT_CLONE,
-    command,
-  );
+  assert.match(runHook(command, packages) ?? '', CHECKOUT_CLONE, command);
 });
 
 // --shared takes no path: it shares the objects of the clone source, which the local-folder check reads.
@@ -655,11 +612,7 @@ test('blocks a clone that borrows the objects of a checkout through --reference,
     ],
     (command) =>
       t.test(command, () => {
-        assert.match(
-          runHook(command, dir.path)?.hookSpecificOutput
-            ?.permissionDecisionReason ?? '',
-          CHECKOUT_CLONE,
-        );
+        assert.match(runHook(command, dir.path) ?? '', CHECKOUT_CLONE);
       }),
   );
   const command = `git clone --reference ${bare} https://github.com/x/unrelated.git ${copy}`;
@@ -668,7 +621,7 @@ test('blocks a clone that borrows the objects of a checkout through --reference,
 
 // 2026-11-20: Ezz allowed a tag in a throwaway `git init` repo under the session scratchpad,
 // whose remote is a throwaway bare repo there, so a test that arranges a tag runs locally (#6176).
-const CLAUDE_TMP = join('/tmp', `claude-${process.getuid?.()}`);
+const CLAUDE_TMP = join('/tmp', `claude-${userInfo().uid}`);
 
 test('allows git tag in a scratchpad repo with no remote or with a bare remote in the scratchpad', () => {
   mkdirSync(CLAUDE_TMP, { recursive: true });
@@ -737,11 +690,7 @@ test('allows git tag in a repo under the scratch folder of CLAUDE_CONFIG_DIR, wh
   const withoutProfile = runHook('git tag v1', repo);
 
   assert.equal(inProfile, null, repo);
-  assert.equal(
-    withoutProfile?.hookSpecificOutput?.permissionDecision,
-    'deny',
-    repo,
-  );
+  assert.notEqual(withoutProfile, null, repo);
 });
 
 test('blocks git tag in a scratchpad repo whose remote is a network URL, a checkout, or a bare repo outside the scratchpad', () => {
@@ -817,9 +766,7 @@ test('blocks git tag in a scratchpad repo whose remote is a network URL, a check
         ]).status,
         0,
       );
-    const reason =
-      runHook('git tag v1', work)?.hookSpecificOutput
-        ?.permissionDecisionReason ?? '';
+    const reason = runHook('git tag v1', work) ?? '';
     assert.match(reason, /Blocked git tag\b/, name);
   }
 });
@@ -857,8 +804,7 @@ test('blocks git tag in a repo outside the scratchpad, and on a repo that -C, GI
       scratch,
     ],
   ] satisfies [string, string][]) {
-    const reason =
-      runHook(command, cwd)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+    const reason = runHook(command, cwd) ?? '';
     assert.match(reason, /Blocked git tag\b/, `${command} in ${cwd}`);
   }
 });
@@ -930,7 +876,7 @@ test('allows git config core.hooksPath at a hook folder of the repo, and refuses
   writeFileSync(join(repo, '.husky', 'pre-commit'), '');
   mkdirSync(join(repo, 'empty'));
   const decision = (command: string) =>
-    runHook(command, repo)?.hookSpecificOutput?.permissionDecision;
+    runHook(command, repo) === null ? undefined : 'deny';
   assert.equal(decision('git config core.hooksPath .husky'), undefined);
   assert.equal(decision('git config --local core.hooksPath .husky'), undefined);
   assert.equal(decision('git config core.hooksPath /dev/null'), 'deny');
@@ -1136,6 +1082,34 @@ test('blocks the call when its input is not JSON', () => {
   assert.match(result.stderr, /could not read its input/);
 });
 
+void test.each(
+  [
+    ['null', null],
+    ['a list', []],
+    [
+      'a command that is a number',
+      { tool_name: 'Bash', tool_input: { command: 5 } },
+    ],
+    [
+      'a command that is a list',
+      { tool_name: 'Monitor', tool_input: { command: ['ls'] } },
+    ],
+  ] as const,
+  ([shape, input]) =>
+    test(`blocks the call when its input is JSON of another shape: ${shape}`, () => {
+      const result = spawnSync('node', [SCRIPT], {
+        input: JSON.stringify(input),
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(
+        result.stderr,
+        /^Blocked: the git guard hook could not read its input, so it cannot check this command\.$/m,
+      );
+    }),
+);
+
 test('blocks git read-tree that would write the shared index or the working tree', () => {
   assertBlocked('git read-tree HEAD', 'read-tree');
   assertBlocked('GIT_INDEX_FILE=.git/index git read-tree HEAD', 'read-tree');
@@ -1300,13 +1274,9 @@ test('allows a script that runs read-only git, or only mentions git', () => {
 });
 
 function assertDenied(command: string, reason: RegExp) {
-  const output = runHook(command);
-  assert.equal(
-    output?.hookSpecificOutput?.permissionDecision,
-    'deny',
-    `expected deny for: ${command}`,
-  );
-  assert.match(output.hookSpecificOutput.permissionDecisionReason, reason);
+  const refusal = runHook(command);
+  assert.notEqual(refusal, null, `expected deny for: ${command}`);
+  assert.match(refusal ?? '', reason);
 }
 
 // #8665: a script the walk does not read may run any git, so the hook refuses it.
@@ -1602,13 +1572,10 @@ test('blocks a commit whose message carries an attribution trailer', async () =>
   assertBlocked(`git commit --file ${message} -- a.ts`, 'commit');
   assertBlocked(`git commit --file=${message} -- a.ts`, 'commit');
   assertBlocked(`git commit -F${message} -- a.ts`, 'commit');
-  const relative = runHook(
-    'git commit -F msg.txt -- a.ts',
-    dir,
-  )?.hookSpecificOutput;
-  assert.equal(
-    relative?.permissionDecision,
-    'deny',
+  const relative = runHook('git commit -F msg.txt -- a.ts', dir);
+  assert.notEqual(
+    relative,
+    null,
     'expected deny for a message file relative to the session cwd',
   );
 });
@@ -1624,8 +1591,7 @@ void test.each(
   ['git reset --hard HEAD~1', 'git checkout -b fix/x'],
   (command) =>
     test(`a blocked ${command} names the routes that stay open`, () => {
-      const reason =
-        runHook(command)?.hookSpecificOutput?.permissionDecisionReason ?? '';
+      const reason = runHook(command) ?? '';
       assert.match(reason, /git show HEAD:<path> > <path>/);
       assert.match(reason, /git for-each-ref/);
       assert.match(reason, /current branch/);
@@ -1721,7 +1687,7 @@ test('allows -c core.hooksPath on a commit or push only for a folder of the repo
   mkdirSync(join(repo, 'src'));
   writeFileSync(join(repo, 'notes'), '');
   const decision = (command: string, cwd = repo) =>
-    runHook(command, cwd)?.hookSpecificOutput?.permissionDecision;
+    runHook(command, cwd) === null ? undefined : 'deny';
 
   await test.each(
     [
@@ -1786,8 +1752,7 @@ test('blocks a commit or push whose config turns off a hook, and allows one that
       spawnSync('git', ['-C', repo, 'config', key, value]).status,
       0,
     );
-  const decide = (command: string) =>
-    runHook(command, repo)?.hookSpecificOutput;
+  const decide = (command: string) => runHook(command, repo);
 
   await test.each(
     [
@@ -1817,12 +1782,9 @@ test('blocks a commit or push whose config turns off a hook, and allows one that
     ([command, subcommand]) =>
       t.test(`blocks ${command}`, () => {
         const output = decide(command);
-        assert.equal(output?.permissionDecision, 'deny');
-        assert.match(
-          output.permissionDecisionReason,
-          new RegExp(`Blocked git ${subcommand}\\b`),
-        );
-        assert.match(output.permissionDecisionReason, GUARD);
+        assert.notEqual(output, null, `expected deny for: ${command}`);
+        assert.match(output ?? '', new RegExp(`Blocked git ${subcommand}\\b`));
+        assert.match(output ?? '', GUARD);
       }),
   );
   await test.each(
@@ -1832,7 +1794,7 @@ test('blocks a commit or push whose config turns off a hook, and allows one that
     ],
     (command) =>
       t.test(`allows ${command}`, () => {
-        assert.equal(decide(command), undefined);
+        assert.equal(decide(command), null);
       }),
   );
 });
@@ -1868,18 +1830,6 @@ test('allows the read-only commands of newer git, and blocks their writing forms
       t.test(`blocks ${command}`, () => {
         assertBlocked(command, subcommand, GUARD);
       }),
-  );
-});
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'bundle/ is stale: run npm run build',
-  );
-  assert.ok(
-    readFileSync(wasm.copy).equals(readFileSync(wasm.source)),
-    'bundle/main.wasm is not the main.wasm of sh-syntax: run npm run build',
   );
 });
 
@@ -2040,9 +1990,7 @@ test('the git guard on the parse tree: a copy of a checkout behind time', () => 
   using folder = new TemporaryFiles().directorySync('git-guard-copy-');
   const work = join(folder.path, 'work');
   assert.equal(spawnSync('git', ['init', '-q', work]).status, 0);
-  const reason =
-    runHook(`time cp -R ${work} /tmp/copy`, folder.path)?.hookSpecificOutput
-      ?.permissionDecisionReason ?? '';
+  const reason = runHook(`time cp -R ${work} /tmp/copy`, folder.path) ?? '';
   assert.match(reason, CHECKOUT_COPY);
 });
 
@@ -2229,7 +2177,7 @@ void test.each(
         .replaceAll('REPO', repo)
         .replaceAll('TOP', folder.path);
       assert.equal(
-        runHook(command, folder.path)?.hookSpecificOutput?.permissionDecision,
+        runHook(command, folder.path) === null ? undefined : 'deny',
         expected ?? undefined,
         command,
       );
@@ -2280,9 +2228,7 @@ void test.each(
       mkdirSync(join(repo, '.husky'));
       writeFileSync(join(repo, '.husky', 'pre-commit'), '');
       const command = shape.replaceAll('REPO', repo);
-      const reason =
-        runHook(command, folder.path)?.hookSpecificOutput
-          ?.permissionDecisionReason ?? '';
+      const reason = runHook(command, folder.path) ?? '';
       assert.ok(
         reason.includes(`write ${hint.replaceAll('REPO', repo)}.`),
         reason,
@@ -2312,17 +2258,13 @@ test('the bundle runs alone, with no node_modules, refuses a sed -i and a comman
       },
     );
     assert.equal(result.status, 0, result.stderr);
-    return result.stdout ? JSON.parse(result.stdout) : null;
+    return denialReason(result.stdout);
   };
 
   assert.equal(decide('ls'), null);
+  assert.match(decide('sed -i x f') ?? '', /sed -i differs between GNU sed/);
   assert.match(
-    decide('sed -i x f')?.hookSpecificOutput?.permissionDecisionReason ?? '',
-    /sed -i differs between GNU sed/,
-  );
-  assert.match(
-    decide(`${'( '.repeat(3000)}git push${' )'.repeat(3000)}`)
-      ?.hookSpecificOutput?.permissionDecisionReason ?? '',
+    decide(`${'( '.repeat(3000)}git push${' )'.repeat(3000)}`) ?? '',
     /^Blocked: the shell guard cannot read this command \(RangeError: Maximum call stack size exceeded\); split it or quote it\./,
   );
   assert.equal(decide('git status'), null);

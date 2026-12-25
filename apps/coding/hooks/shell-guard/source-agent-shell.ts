@@ -103,7 +103,7 @@ function ensureLine(target: string): void {
 
 try {
   const [envFile] = parseArgs({ allowPositionals: true }).positionals;
-  if (envFile) {
+  if (envFile !== undefined && envFile !== '') {
     const target = realPath(envFile);
     if (refuses(target)) {
       process.stderr.write(

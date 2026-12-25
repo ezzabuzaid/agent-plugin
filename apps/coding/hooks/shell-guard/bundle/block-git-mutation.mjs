@@ -26,10 +26,18 @@ function claudeCodeRoot(env) {
 var CLAUDE = claudeCodeRoot({ ...process.env, HOME: homedir() });
 var LOG_PATH = join2(CLAUDE, "hooks", "block-git-mutation.log");
 var [
-  { FOLDER_MOVES, commandCwd, statementText, texts, untestedCd, walkLine },
+  {
+    FOLDER_MOVES,
+    commandCwd,
+    isObject,
+    statementText,
+    texts,
+    untestedCd,
+    walkLine
+  },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-PJPVZRC4.mjs"),
+  import("./chunks/shell-walk-GLHWPYIW.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -166,13 +174,13 @@ function pipeHidesFailure(call) {
   let piped = false;
   for (; at >= 0; at -= 1) {
     const frame = call.path[at];
-    if (frame.kind !== "binary" || !pipe(frame.cmd.op)) break;
+    if (frame?.kind !== "binary" || !pipe(frame.cmd.op)) break;
     piped ||= frame.side === "x";
   }
   if (!piped) return false;
   for (; at >= 0; at -= 1) {
     const frame = call.path[at];
-    if (frame.kind !== "binary" || pipe(frame.cmd.op)) return false;
+    if (frame?.kind !== "binary" || pipe(frame.cmd.op)) return false;
     if (frame.side === "x") return frame.cmd.op === BinCmdOperator.AndStmt;
   }
   return false;
@@ -184,8 +192,7 @@ function beforeDashes(args) {
 }
 function skipGitGlobalOptions(tokens, index) {
   let i = index;
-  while (i < tokens.length) {
-    const token = tokens[i];
+  for (let token = tokens[i]; token !== void 0; token = tokens[i]) {
     if (token === "-C" || token === "-c") {
       i += 2;
       continue;
@@ -209,10 +216,10 @@ function skipGitGlobalOptions(tokens, index) {
 function readOnlyBranch(tokens) {
   if (tokens.length === 0) return true;
   const listing = tokens.some((token) => ["--list", "-l"].includes(token));
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i];
+  const words = tokens.values();
+  for (const token of words) {
     if (READ_ONLY_BRANCH_FLAGS.has(token)) {
-      if (VALUE_TAKING_BRANCH_FLAGS.has(token)) i += 1;
+      if (VALUE_TAKING_BRANCH_FLAGS.has(token)) words.next();
       continue;
     }
     if (token.startsWith("--format=")) continue;
@@ -250,7 +257,7 @@ function skipsHooks(subcommand, args) {
   for (const token of options) {
     if (token.length >= "--no-v".length && "--no-verify".startsWith(token))
       return true;
-    if (subcommand !== "commit" || !/^-[A-Za-z]+$/.test(token)) continue;
+    if (subcommand !== "commit" || !/^-[a-z]+$/i.test(token)) continue;
     for (const letter of token.slice(1)) {
       if ("mFcCt".includes(letter)) break;
       if (letter === "n") return true;
@@ -270,13 +277,12 @@ function changesHooks(environment, subcommand, options, cwd2, folder) {
   ))
     return true;
   let configured;
-  for (let i = 0; i < options.length; i += 1) {
-    const option = options[i];
+  const words = options.values();
+  for (const option of words) {
     const fromEnvironment = option.startsWith("--config-env");
     let setting;
     if (option === "-c" || option === "--config-env") {
-      i += 1;
-      setting = options[i];
+      setting = words.next().value;
     } else if (option.startsWith("--config-env=")) {
       setting = option.slice("--config-env=".length);
     } else if (option.startsWith("-c")) {
@@ -285,11 +291,10 @@ function changesHooks(environment, subcommand, options, cwd2, folder) {
     if (setting === void 0) continue;
     const [key = "", ...value] = setting.split("=");
     if (HOOK_SWITCH.test(key)) return true;
-    const definition = HOOK_DEFINITION.exec(key);
-    if (definition) {
+    const defined = HOOK_DEFINITION.exec(key)?.[1];
+    if (defined !== void 0) {
       configured ??= configuredHooks(options, cwd2);
-      if (configured === void 0 || configured.has(definition[1]))
-        return true;
+      if (configured === void 0 || configured.has(defined)) return true;
       continue;
     }
     if (key.toLowerCase() !== "core.hookspath") continue;
@@ -305,9 +310,9 @@ function changesHooks(environment, subcommand, options, cwd2, folder) {
 }
 function gitLocation(globalOptions) {
   const location = [];
-  for (let i = 0; i < globalOptions.length; i += 1) {
-    const option = globalOptions[i];
-    if (option === "-c" || option === "--config-env") i += 1;
+  const words = globalOptions.entries();
+  for (const [i, option] of words) {
+    if (option === "-c" || option === "--config-env") words.next();
     else if (option.startsWith("-c") || option.startsWith("--config-env="))
       continue;
     else if (globalOptions[i - 1] === "-C")
@@ -367,10 +372,9 @@ function errorCode(error) {
 }
 function carriesTrailer(command2, args, cwd2) {
   if (TRAILER.test(command2)) return true;
-  for (let i = 0; i < args.length; i += 1) {
-    const token = args[i];
+  for (const [i, token] of args.entries()) {
     const file = token === "-F" || token === "--file" ? args[i + 1] : token.startsWith("--file=") ? token.slice("--file=".length) : token.startsWith("-F") && token.length > 2 ? token.slice(2) : void 0;
-    if (!file || file === "-") continue;
+    if (file === void 0 || file === "" || file === "-") continue;
     try {
       if (TRAILER.test(readFileSync(resolve(cwd2, file), "utf8"))) return true;
     } catch (error) {
@@ -393,13 +397,13 @@ var movesRepository = (environment) => ["GIT_DIR", "GIT_WORK_TREE"].some(
   (name) => variable(environment, name).kind !== "unset"
 );
 function privateIndexReadTree(isPrivate, args) {
-  return isPrivate && !args.some((token) => /^-[A-Za-z]*u[A-Za-z]*$/.test(token));
+  return isPrivate && !args.some((token) => /^-[A-Za-tv-z]*u[A-Za-z]*$/.test(token));
 }
 function namedPaths(args, valueOptions) {
   const paths = [];
   let afterDashes = false;
-  for (let i = 0; i < args.length; i += 1) {
-    const token = args[i];
+  const words = args.values();
+  for (const token of words) {
     if (afterDashes) {
       paths.push(token);
       continue;
@@ -409,13 +413,13 @@ function namedPaths(args, valueOptions) {
       continue;
     }
     if (valueOptions.has(token)) {
-      i += 1;
+      words.next();
       continue;
     }
-    if (/^-[A-Za-z]+$/.test(token)) {
+    if (/^-[a-z]+$/i.test(token)) {
       const letters = token.slice(1);
       const valueAt = letters.split("").findIndex((letter) => valueOptions.has(`-${letter}`));
-      if (valueAt === letters.length - 1) i += 1;
+      if (valueAt === letters.length - 1) words.next();
       continue;
     }
     if (token.startsWith("-")) continue;
@@ -447,10 +451,10 @@ function commitScope(args) {
     (token) => token.startsWith("--pathspec-from-file")
   );
   const all = options.some(
-    (token) => token === "--all" || /^-[A-Za-z]+$/.test(token) && /^-[^mFcCt]*a/.test(token)
+    (token) => token === "--all" || /^-[a-z]+$/i.test(token) && /^-[^mFcCt]*a/.test(token)
   );
   const include = options.some(
-    (token) => token.length >= "--inc".length && "--include".startsWith(token) || /^-[A-Za-z]+$/.test(token) && /^-[^mFcCt]*i/.test(token)
+    (token) => token.length >= "--inc".length && "--include".startsWith(token) || /^-[a-z]+$/i.test(token) && /^-[^mFcCt]*i/.test(token)
   );
   const paths = namedPaths(
     args.filter((token) => !token.startsWith("--pathspec-from-file")),
@@ -513,14 +517,17 @@ var CLONE_VALUE_OPTIONS = /* @__PURE__ */ new Set([
 ]);
 function clonesCheckout(args, cwd2) {
   const [source] = namedPaths(args, CLONE_VALUE_OPTIONS);
-  const repository = source && repositoryOf(source);
-  if (repository && remoteRepositories(cwd2).has(repository)) return true;
+  const repository = source === void 0 ? void 0 : repositoryOf(source);
+  if (repository !== void 0 && remoteRepositories(cwd2).has(repository))
+    return true;
   const folders = args.flatMap((token, at) => {
     const reference = /^--reference(?:-if-able)?(?:=(.*))?$/.exec(token);
-    const folder = reference && (reference[1] ?? args[at + 1]);
-    return folder ? [folder] : [];
+    if (reference === null) return [];
+    const folder = reference[1] ?? args[at + 1];
+    return folder === void 0 || folder === "" ? [] : [folder];
   });
-  if (source && !repository) folders.push(source.replace(/^file:\/\//, ""));
+  if (source !== void 0 && source !== "" && repository === void 0)
+    folders.push(source.replace(/^file:\/\//, ""));
   return folders.some(
     (folder) => existsSync(
       join2(resolve(cwd2, folder.replace(/^~(?=\/|$)/, homedir())), ".git")
@@ -550,7 +557,7 @@ function copiesCheckout(tokens, cwd2) {
   const at = (path, base) => resolve(base, path.replace(/^~(?=\/|$)/, homedir()));
   if (name === "tar") {
     const bundles = args.filter(
-      (arg) => /^-?[A-Za-z]+$/.test(arg) && !arg.startsWith("--")
+      (arg) => /^-?[a-z]+$/i.test(arg) && !arg.startsWith("--")
     );
     const creates = args.includes("--create") || bundles.some(
       (arg, i) => (i === 0 || arg.startsWith("-")) && arg.includes("c")
@@ -562,7 +569,7 @@ function copiesCheckout(tokens, cwd2) {
       const arg = args[i] ?? "";
       if (arg === "-C" || arg === "--directory")
         base = at(args[i += 1] ?? "", cwd2);
-      else if (/^-?[A-Za-z]*f[A-Za-z]*$/.test(arg) && !arg.startsWith("--"))
+      else if (/^-?[A-Za-eg-z]*f[A-Za-z]*$/.test(arg) && !arg.startsWith("--"))
         i += 1;
       else if (!arg.startsWith("-")) sources.push(at(arg, base));
     }
@@ -587,17 +594,21 @@ function repositoryOf(source) {
     [, host, path] = /^(?:[^@/:]*@)?([^/:]+):(.*)$/.exec(source) ?? [];
   }
   const repository = path?.replace(/\/+$/, "").replace(/\.git$/i, "").replace(/^\/+/, "");
-  return host && repository ? `${host}/${repository}`.toLowerCase() : void 0;
+  if (host === void 0 || host === "") return void 0;
+  if (repository === void 0 || repository === "") return void 0;
+  return `${host}/${repository}`.toLowerCase();
+}
+function gitAnswer(args) {
+  return spawnSync("git", args, { encoding: "utf8" }).stdout;
 }
 function remoteRepositories(cwd2) {
-  const { stdout } = spawnSync("git", ["-C", cwd2, "remote", "-v"], {
-    encoding: "utf8"
-  });
   return new Set(
-    (stdout ?? "").split("\n").flatMap((line) => repositoryOf(line.split(/\s+/)[1] ?? "") ?? [])
+    (gitAnswer(["-C", cwd2, "remote", "-v"]) ?? "").split("\n").flatMap((line) => repositoryOf(line.split(/\s+/)[1] ?? "") ?? [])
   );
 }
 function inThrowawayFolder(path) {
+  const uid = process.getuid?.();
+  if (uid === void 0) return false;
   try {
     const real = realpathSync(path);
     const inside = (root, rest) => {
@@ -605,7 +616,7 @@ function inThrowawayFolder(path) {
       return !rel.startsWith("..") && !isAbsolute(rel) && rest.test(rel);
     };
     return inside(
-      join2("/tmp", `claude-${process.getuid?.()}`),
+      join2("/tmp", `claude-${uid}`),
       /^[^/]+\/[^/]+\/scratchpad(?:\/|$)/
     ) || inside(join2(CLAUDE, "scratch"), /^[^/]/);
   } catch {
@@ -613,12 +624,8 @@ function inThrowawayFolder(path) {
   }
 }
 function isBareRepository(path) {
-  const { stdout } = spawnSync(
-    "git",
-    ["-C", path, "rev-parse", "--is-bare-repository"],
-    { encoding: "utf8" }
-  );
-  return stdout?.trim() === "true";
+  const answer = gitAnswer(["-C", path, "rev-parse", "--is-bare-repository"]);
+  return answer?.trim() === "true";
 }
 function throwawayRepository(globalOptions, start) {
   if (start === null) return false;
@@ -645,16 +652,16 @@ function throwawayRepository(globalOptions, start) {
   if (status !== 0) return false;
   return stdout.split("\n").filter(Boolean).every((line) => {
     const url = line.split(/\s+/)[1] ?? "";
-    if (repositoryOf(url)) return false;
+    if (repositoryOf(url) !== void 0) return false;
     const remote = resolve(folder, url.replace(/^file:\/\//, ""));
     return inThrowawayFolder(remote) && isBareRepository(remote);
   });
 }
 function readOnlySymbolicRef(args) {
-  const rest = args.filter(
+  const [name, ...more] = args.filter(
     (arg) => !["-q", "--quiet", "--short", "--no-recurse", "--recurse"].includes(arg)
   );
-  return rest.length === 1 && !rest[0].startsWith("-");
+  return name !== void 0 && more.length === 0 && !name.startsWith("-");
 }
 var TAG_LIST_OPTIONS = /* @__PURE__ */ new Set([
   "-l",
@@ -676,7 +683,7 @@ var TAG_LIST_MODIFIERS = /* @__PURE__ */ new Set([
   "--no-color"
 ]);
 function readOnlyTag(args) {
-  const option = (arg) => arg.split("=")[0];
+  const option = (arg) => arg.replace(/=.*/s, "");
   const lists = (arg) => TAG_LIST_OPTIONS.has(option(arg)) || /^-n\d*$/.test(arg);
   const modifies = (arg) => TAG_LIST_MODIFIERS.has(option(arg));
   if (!args.every((arg) => !arg.startsWith("-") || lists(arg) || modifies(arg)))
@@ -721,11 +728,12 @@ function hooksPathConfig(tokens, globalOptions, folder) {
   const beyondRepo = tokens.some(
     (token) => token === "--global" || token === "--system" || token.startsWith("--file=") || fileOption(token)
   );
-  return !beyondRepo && values.length === 1 && repoHookFolder(
+  const [hooksPath, ...more] = values;
+  return !beyondRepo && hooksPath !== void 0 && more.length === 0 && repoHookFolder(
     Object.values(COMMAND_HOOKS).flat(),
     globalOptions,
     folder,
-    values[0]
+    hooksPath
   );
 }
 var SCRIPT_FLAGS = /* @__PURE__ */ new Map([
@@ -737,17 +745,17 @@ var SCRIPT_FLAGS = /* @__PURE__ */ new Map([
 ]);
 function inlineScripts(words) {
   const scripts = [];
-  for (let i = 0; i < words.length; i += 1) {
-    const flags = SCRIPT_FLAGS.get(words[i].split("/").pop() ?? "");
+  for (const [i, word] of words.entries()) {
+    const flags = SCRIPT_FLAGS.get(word.split("/").pop() ?? "");
     if (!flags) continue;
-    for (let j = i + 1; j < words.length - 1; j += 1) {
-      const flag = words[j];
-      if (flags.has(flag)) {
-        scripts.push(words[j + 1]);
-        break;
-      }
-      if (!flag.startsWith("-")) break;
-    }
+    const after = words.slice(i + 1);
+    const at = after.findIndex(
+      (option) => flags.has(option) || !option.startsWith("-")
+    );
+    const flag = after[at];
+    const script = after[at + 1];
+    if (flag !== void 0 && flags.has(flag) && script !== void 0)
+      scripts.push(script);
   }
   return scripts;
 }
@@ -761,8 +769,10 @@ var STDIN_INTERPRETERS = /* @__PURE__ */ new Set([
 ]);
 var UNREAD = "<expr>";
 function listItems(text2) {
-  const item = /\s*(?:([A-Za-z]{0,2})(['"`])((?:\\.|(?!\2)[^\\])*)\2|(?:[^,(]|\([^)]*\))+)\s*(?:,|$)/g;
-  return [...text2.matchAll(item)].filter((match) => match[0].trim() !== "").map((match) => match[2] && !/f/i.test(match[1]) ? match[3] : UNREAD);
+  const item = /(?:\s*([a-z]{0,2})(['"`])((?:\\.|(?!\2)[^\\])*)\2\s*|(?:[^,(]|\([^)]*\))+)(?:,|$)/gi;
+  return [...text2.matchAll(item)].filter((match) => match[0].trim() !== "").map(
+    ([, prefix, , body]) => prefix !== void 0 && body !== void 0 && !/f/i.test(prefix) ? body : UNREAD
+  );
 }
 function stringMask(script) {
   const inside = new Array(script.length).fill(false);
@@ -804,25 +814,22 @@ function scriptGitCommands(script) {
   for (const match of script.matchAll(call)) {
     if (inside[match.index]) continue;
     const rest = script.slice(match.index + match[0].length);
-    const string = rest.match(/^(['"`])((?:\\.|(?!\1)[^\\])*)\1/);
-    if (string) {
-      if (string[2] === "git") {
-        const list2 = rest.slice(string[0].length).match(/^\s*,\s*\[([^\]]*)\]/);
+    const [string, quote, body] = rest.match(/^(['"`])((?:\\.|(?!\1)[^\\])*)\1/) ?? [];
+    if (string !== void 0 && quote !== void 0 && body !== void 0) {
+      if (body === "git") {
+        const list2 = rest.slice(string.length).match(/^\s*,\s*\[([^\]]*)\]/);
         commands.push({
           kind: "words",
           words: ["git", ...listItems(list2?.[1] ?? "")]
         });
-      } else if (/^git\s/.test(string[2])) {
-        commands.push({
-          kind: "shell",
-          text: shellText(string[1], string[2])
-        });
+      } else if (/^git\s/.test(body)) {
+        commands.push({ kind: "shell", text: shellText(quote, body) });
       }
       continue;
     }
-    const list = rest.match(/^\[([^\]]*)\]/);
-    if (list) {
-      const items = listItems(list[1]);
+    const list = rest.match(/^\[([^\]]*)\]/)?.[1];
+    if (list !== void 0) {
+      const items = listItems(list);
       if (items[0] === "git") commands.push({ kind: "words", words: items });
     }
   }
@@ -844,7 +851,7 @@ var STAGING_COMMANDS = /* @__PURE__ */ new Set(["add", "rm", "mv"]);
 function stagesNothing(args) {
   const options = beforeDashes(args);
   return options.some(
-    (token) => token === "--dry-run" || /^-[A-Za-z]*n[A-Za-z]*$/.test(token)
+    (token) => token === "--dry-run" || /^-[A-Za-mo-z]*n[A-Za-z]*$/.test(token)
   );
 }
 var NO_ENVIRONMENT = { variables: /* @__PURE__ */ new Map(), rest: "unset" };
@@ -932,7 +939,8 @@ async function walkGit(command2, variant, cwd2, start, depth) {
     const git = gitCall(words);
     if (git === null) {
       const copier = copiesCheckout(words, cwd2);
-      if (copier) found.push([{ subcommand: copier, reason: "checkout-copy" }]);
+      if (copier !== void 0)
+        found.push([{ subcommand: copier, reason: "checkout-copy" }]);
     } else {
       const environment = item.place.kind === "local" ? item.place.environment : REMOTE_ENVIRONMENT;
       if (resyncDiff(git.subcommand, git.args)) {
@@ -960,7 +968,11 @@ async function walkGit(command2, variant, cwd2, start, depth) {
 }
 function judge(found, cwd2) {
   const blocked = [];
-  const guard = (subcommand, hint) => blocked.push({ subcommand, reason: "guard", ...hint && { hint } });
+  const guard = (subcommand, hint) => blocked.push({
+    subcommand,
+    reason: "guard",
+    ...hint !== void 0 && { hint }
+  });
   for (const [at, call] of found.entries()) {
     if (Array.isArray(call)) {
       blocked.push(...call);
@@ -1123,9 +1135,27 @@ function block(command2, blocked) {
   const reason = `Blocked ${gitText}. ${reasons.join(" ")} Routes that stay open: discard your own edit to a file with \`git show HEAD:<path> > <path>\`; list tags with \`git for-each-ref refs/tags\`; work on the current branch and fix forward (no new branch, no revert); commit only your hunks of a shared file through a private index (\`GIT_INDEX_FILE=<scratch>/index git read-tree HEAD\`, stage and commit with the same variable, then \`git diff --cached -R --binary -- <paths> | git apply --cached\`). For anything else, give the user the exact command to run with \`!\`, and never reach it another way. Command: ${command2}`;
   deny(reason);
 }
+function shellCall(input2) {
+  if (!isObject(input2) || Array.isArray(input2))
+    throw new TypeError("the input is not an object");
+  const tool2 = "tool_name" in input2 ? input2.tool_name : null;
+  if (tool2 !== "Bash" && tool2 !== "Monitor") return null;
+  const args = "tool_input" in input2 ? input2.tool_input : null;
+  let command2 = "";
+  if (isObject(args)) {
+    if ("command" in args) command2 = args.command;
+    else if ("cmd" in args) command2 = args.cmd;
+  }
+  if (typeof command2 !== "string")
+    throw new TypeError("the command is not text");
+  const cwd2 = "cwd" in input2 ? input2.cwd : null;
+  if (cwd2 !== null && typeof cwd2 !== "string")
+    throw new TypeError("the cwd is not text");
+  return { tool: tool2, command: command2, cwd: cwd2 };
+}
 async function readInput() {
   try {
-    return JSON.parse(await text(stdin));
+    return shellCall(JSON.parse(await text(stdin)));
   } catch (err) {
     logError("parse-stdin", err);
     process.stderr.write(
@@ -1135,11 +1165,10 @@ async function readInput() {
   }
 }
 var input = await readInput();
-var toolName = input.tool_name ?? "";
-if (toolName !== "Bash" && toolName !== "Monitor") process.exit(0);
-var command = input.tool_input?.command ?? input.tool_input?.cmd ?? "";
+if (input === null) process.exit(0);
+var { tool, command } = input;
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-ABFRZHOR.mjs").catch((err) => {
+var shellTraps = await import("./chunks/shell-traps-IVWYPBBK.mjs").catch((err) => {
   logError("shell-traps", err);
   deny(
     `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
@@ -1149,11 +1178,11 @@ var shellTraps = await import("./chunks/shell-traps-ABFRZHOR.mjs").catch((err) =
 try {
   const trap = await shellTraps.shellTrap({
     command,
-    tool: toolName,
+    tool,
     cwd,
     dialect: "bash"
   });
-  if (trap) {
+  if (trap !== null) {
     deny(`${trap} Command: ${command}`);
     process.exit(0);
   }

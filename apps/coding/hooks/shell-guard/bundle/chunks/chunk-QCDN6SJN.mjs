@@ -7838,6 +7838,7 @@ var HOOK_ENVIRONMENT = {
   ]),
   rest: "unset"
 };
+var isObject = (value) => typeof value === "object" && value !== null;
 var walkLine2 = (text, variant, cwd) => shell.parse(text, variant).walk({
   cwd,
   environment: HOOK_ENVIRONMENT,
@@ -7930,6 +7931,7 @@ function cdHint(cd2, statement2) {
 export {
   ShellSyntaxError,
   shell,
+  isObject,
   walkLine2 as walkLine,
   wordText,
   texts,

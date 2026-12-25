@@ -2,21 +2,13 @@
 // committed, and reads no node_modules: a root npm install that deletes and
 // re-extracts sh-syntax cannot make it refuse every command (#7099).
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import {
   type BundleOptions,
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
-
-// The parser's bytes in the bundle: the build writes the main.wasm sh-syntax ships
-// as bundle/main.wasm, one of its outputs.
-export const wasm = {
-  source: fileURLToPath(import.meta.resolve('sh-syntax/main.wasm')),
-  copy: new URL('./bundle/main.wasm', import.meta.url).pathname,
-};
 
 // Split into chunks: @zukhruf/shell imports npm's option parser (nopt and
 // @npmcli/config, 1.4 MB) only on the first npx or npm exec it reads, so a hook run
@@ -34,7 +26,7 @@ const split = bundleOptions(
   ],
 );
 
-export const options: BundleOptions = {
+const options: BundleOptions = {
   ...split,
   // An imported main.wasm is written beside the bundle under its own name, and the
   // import gives its path from the chunk that imports it.
@@ -90,4 +82,4 @@ export const options: BundleOptions = {
   ],
 };
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

@@ -15,6 +15,7 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 
 import { type Dialect, shellTrap } from './shell-traps.ts';
+import { denialReason } from './testing/denial.ts';
 
 // The suite runs the committed bundle, which the coding plugin's hooks.json runs (#7099).
 // GIT_GUARD_SCRIPT lets it run against a scratch copy before the real hook is replaced.
@@ -47,15 +48,13 @@ function decide(
     env: { ...process.env, HOME: home },
   });
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout
-    ? JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason
-    : null;
+  return denialReason(result.stdout);
 }
 
 function assertDenied(command: string, reason: RegExp, options = {}) {
   const decision = decide(command, options);
-  assert.ok(decision, `expected deny for: ${command}`);
-  assert.match(decision, reason, command);
+  assert.notEqual(decision, null, `expected deny for: ${command}`);
+  assert.match(decision ?? '', reason, command);
 }
 
 function assertAllowed(command: string, options = {}) {
@@ -105,8 +104,8 @@ const inZsh = (command: string) =>
 
 async function assertDeniedInZsh(command: string, reason: RegExp) {
   const refusal = await inZsh(command);
-  assert.ok(refusal, `expected deny in zsh for: ${command}`);
-  assert.match(refusal, reason, command);
+  assert.notEqual(refusal, null, `expected deny in zsh for: ${command}`);
+  assert.match(refusal ?? '', reason, command);
 }
 
 async function assertAllowedInZsh(command: string) {
@@ -198,8 +197,8 @@ test('denies a Bash loop or watch that polls npm for a zukhruf release', () => {
     `Blocked: this Bash loop polls npm for a zukhruf release. Watch the release with the Monitor tool instead: its watch is time-capped (${BT}timeout_ms${BT}, 30 minutes at most) and tells the session when npm has the version. To pick the work up later, file the consumer's pin as an agent-backlog item with ${BT}--published "@zukhruf/<pkg>@>=<next>"${BT}, which marks the item ready when npm has it but notifies no session. See memory no-waiting-on-releases. Command: ${command}`,
   );
   const decision = decide(command);
-  assert.ok(decision);
-  assert.doesNotMatch(decision, /npm pack|tarball|npm link/);
+  assert.notEqual(decision, null);
+  assert.doesNotMatch(decision ?? '', /npm pack|tarball|npm link/);
   assertDenied(
     'until v=$(npm view @zukhruf/eslint version 2>/dev/null) && [ "$v" != "0.8.43" ]; do sleep 60; done',
     wait,
@@ -667,8 +666,8 @@ test('the refusal of a node_modules link names npm install at the repo root, the
     { cwd },
   );
   const decision = decide(command, { cwd });
-  assert.ok(decision);
-  assert.doesNotMatch(decision, /npm link|file:|overrides/);
+  assert.notEqual(decision, null);
+  assert.doesNotMatch(decision ?? '', /npm link|file:|overrides/);
   assertDenied(command, /Links in a scratch folder are allowed\./, { cwd });
 });
 
@@ -1340,12 +1339,7 @@ function withBrokenFile(
       encoding: 'utf8',
       env: { ...env, HOME: home },
     });
-    // The reason of a PreToolUse deny on stdout; null when the hook denied nothing.
-    const reason: string | null =
-      result.stdout === ''
-        ? null
-        : JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason;
-    return { status: result.status, reason };
+    return { status: result.status, reason: denialReason(result.stdout) };
   };
   run(decide, () =>
     readFileSync(join(home, '.claude/hooks/block-git-mutation.log'), 'utf8'),
@@ -2042,7 +2036,7 @@ void test.each(
   ([family, shell, plain, nested]) =>
     test(`denies a command inside ${shell} with the refusal it gets outside: ${family}`, () => {
       const reason = refusal(plain);
-      assert.ok(reason, `expected deny for: ${plain}`);
+      assert.notEqual(reason, null, `expected deny for: ${plain}`);
       assert.equal(refusal(nested), reason, nested);
     }),
 );
@@ -2331,7 +2325,7 @@ void test.each(
   ([trap, plain, inSh]) =>
     test(`denies ${trap} inside zsh -c only`, async () => {
       const reason = await inZsh(plain);
-      assert.ok(reason, `expected deny in zsh for: ${plain}`);
+      assert.notEqual(reason, null, `expected deny in zsh for: ${plain}`);
       assert.equal(refusal(`zsh -c ${singleQuoted(plain)}`), reason);
       assertAllowed(plain);
       assertAllowed(`bash -c ${singleQuoted(plain)}`);
@@ -2691,6 +2685,39 @@ void test.each(
       assertAllowed(command, { cwd: folder.path });
     }),
 );
+
+test('denies node --test in a workspace whose project graph has no nodes, and names the graph file', () => {
+  using folder = new TemporaryFiles().directorySync('nx-');
+  nxWorkspace(folder.path);
+  const graph = join(folder.path, '.nx/workspace-data/project-graph.json');
+  writeFileSync(graph, '{}');
+  const refusal = decide('node --test apps/web/a.test.ts', {
+    cwd: folder.path,
+  });
+  assert.ok(
+    refusal?.includes(`the Nx project graph ${graph} has no \`nodes\``),
+    refusal ?? 'allowed',
+  );
+});
+
+test('denies node --test in a workspace whose project graph has a node with a root that is not text, and names the node and the graph file', () => {
+  using folder = new TemporaryFiles().directorySync('nx-');
+  nxWorkspace(folder.path);
+  const graph = join(folder.path, '.nx/workspace-data/project-graph.json');
+  writeFileSync(
+    graph,
+    JSON.stringify({
+      nodes: { web: { data: { root: 5, targets: { test: {} } } } },
+    }),
+  );
+  const refusal = decide('node --test 5/a.test.ts', { cwd: folder.path });
+  assert.ok(
+    refusal?.includes(
+      `the \`root\` of the node web in the Nx project graph ${graph} is not text`,
+    ),
+    refusal ?? 'allowed',
+  );
+});
 
 test('allows node --test in a repo with no nx.json, and in a workspace whose graph Nx has not written', () => {
   using plain = new TemporaryFiles().directorySync('plain-');

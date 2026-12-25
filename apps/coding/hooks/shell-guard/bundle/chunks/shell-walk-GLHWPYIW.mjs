@@ -5,6 +5,7 @@ import {
   assumedFolder,
   commandCwd,
   isAndOr,
+  isObject,
   isPipe,
   shell,
   spelled,
@@ -13,7 +14,7 @@ import {
   untestedCd,
   walkLine,
   wordText
-} from "./chunk-CWBBIBDE.mjs";
+} from "./chunk-QCDN6SJN.mjs";
 import "./chunk-TE27HRC3.mjs";
 import "./chunk-JFBSJDY3.mjs";
 export {
@@ -21,6 +22,7 @@ export {
   assumedFolder,
   commandCwd,
   isAndOr,
+  isObject,
   isPipe,
   shell,
   spelled,

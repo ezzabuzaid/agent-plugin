@@ -25,8 +25,11 @@ function pluginRoot(root: string, { git }: { git: boolean }) {
   // Node runs the hook from its real path, which a temp folder's link (macOS /var) is not.
   const folder = realpathSync(join(checkout, 'coding', 'shell-guard'));
   if (git) {
-    const init = spawnSync('git', ['init', '-q'], { cwd: checkout });
-    assert.equal(init.status, 0, init.stderr?.toString());
+    const init = spawnSync('git', ['init', '-q'], {
+      cwd: checkout,
+      encoding: 'utf8',
+    });
+    assert.equal(init.status, 0, init.stderr);
   }
   const hook = join(folder, 'source-agent-shell.ts');
   copyFileSync(SOURCE, hook);
@@ -120,11 +123,15 @@ test('writes nothing and says nothing without an env file', () => {
   using dir = new TemporaryFiles().directorySync('source-agent-shell-');
   const plugin = pluginRoot(dir.path, { git: false });
 
-  for (const result of [plugin.run(), plugin.run('')]) {
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  }
+  const results = [plugin.run(), plugin.run('')];
+
+  assert.deepEqual(
+    results.map(({ status, stdout, stderr }) => ({ status, stdout, stderr })),
+    [
+      { status: 0, stdout: '', stderr: '' },
+      { status: 0, stdout: '', stderr: '' },
+    ],
+  );
 });
 
 test('refuses agent-shell.sh itself as the env file and leaves it unchanged', () => {

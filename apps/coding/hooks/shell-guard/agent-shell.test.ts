@@ -113,7 +113,7 @@ ${world.curl === 'ok' ? `for a; do [ "$a" = '${URL_}/ready' ] && { echo OK; exit
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: [bin, process.env.PATH].join(':'),
     TMPDIR: tmp,
     HOME: home,
     XDG_RUNTIME_DIR: runtime,
@@ -170,11 +170,9 @@ void suite.each(
 
         assert.equal(stdout, `${URL_}|${TOKEN}\n`);
         assert.equal(stderr, OWN_OUTPUT[shell]);
-        assert.equal(world.calls('curl').length, 1);
-        assert.match(
-          world.calls('curl')[0]!,
-          new RegExp(RegExp.escape(`${URL_}/ready`)),
-        );
+        const [ready, ...more] = world.calls('curl');
+        assert.deepEqual(more, []);
+        assert.match(ready ?? '', new RegExp(RegExp.escape(`${URL_}/ready`)));
         assert.equal(
           readFileSync(join(world.tmp, 'nx-cache-local.up'), 'utf8').trim(),
           URL_,

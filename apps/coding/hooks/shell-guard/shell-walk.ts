@@ -49,6 +49,11 @@ const HOOK_ENVIRONMENT: Environment = {
   rest: 'unset',
 };
 
+// A parsed JSON value whose fields can be read. A list is an object here too: a check that
+// must refuse one says so itself.
+export const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
 // Each item of a text's walk, from the folder `cwd` (null when the hook does not know it).
 // The walk reads the files that `source` and `.` name, and a nested shell's startup files,
 // as the agent's shell would. A text the parser cannot read throws ShellSyntaxError.
