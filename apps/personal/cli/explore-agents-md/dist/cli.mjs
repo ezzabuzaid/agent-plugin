@@ -20597,6 +20597,53 @@ async function buildTree(dir, depth = 5) {
 // src/hooks.ts
 import { lstat, readFile, readdir as readdir3 } from "node:fs/promises";
 import { dirname, join as join4, resolve as resolve2 } from "node:path";
+var VALUE_LENGTH = 120;
+function shortJson(value) {
+  const json2 = JSON.stringify(value);
+  return json2.length > VALUE_LENGTH ? `${json2.slice(0, VALUE_LENGTH)}\u2026` : json2;
+}
+function foundType(value) {
+  if (value === void 0) return "missing";
+  if (value === null) return "null";
+  return Array.isArray(value) ? "array" : typeof value;
+}
+var DOCTOR_ON_PRE_TOOL_USE = 'claude doctor: "nothing it sits in is applied until the entry is fixed or removed"';
+function describeEffect(event, key, sourceType) {
+  if (sourceType === "plugin") return void 0;
+  if (event === "PreToolUse") return DOCTOR_ON_PRE_TOOL_USE;
+  if (event === "PostToolUse") {
+    return key === "matcher" ? "Claude Code drops only this matcher group" : "Claude Code drops only this hook";
+  }
+  return void 0;
+}
+function notLoaded(id, event, bad, value, origin) {
+  const effect = describeEffect(event, bad.key, origin.sourceType);
+  return {
+    kind: "hook-not-loaded",
+    id,
+    event,
+    ...bad,
+    problem: `${bad.key}: expected string, received ${foundType(value)}`,
+    ...value === void 0 ? {} : { value: shortJson(value) },
+    ...effect === void 0 ? {} : { effect },
+    ...origin
+  };
+}
+function markSkippedFile(hooks) {
+  const cause = hooks.filter((hook) => hook.kind === "hook-not-loaded").find((hook) => hook.event === "PreToolUse");
+  if (cause === void 0) return hooks;
+  const matcher = cause.key === "command" && cause.matcher !== "" ? ` (matcher: ${cause.matcher})` : "";
+  const effect = `${cause.event}${matcher} ${cause.problem}. ${DOCTOR_ON_PRE_TOOL_USE}`;
+  return hooks.map((hook) => {
+    if (hook.kind === "hook") {
+      return { ...hook, kind: "hook-not-applied", effect };
+    }
+    return hook.event === "PreToolUse" ? hook : { ...hook, effect };
+  });
+}
+function isCommandHook(hook) {
+  return typeof hook["type"] === "string" ? hook["type"] === "command" : "command" in hook;
+}
 function resolveScriptPath(command2, home, pluginRoot) {
   const tokens = command2.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? [];
   for (const raw of tokens) {
@@ -20657,16 +20704,31 @@ async function expandHookEntries(config2, configPath, sourceType, baseLabel, hom
   const plugin = sourceType === "plugin" ? await pluginInfo(configPath, manifestNames) : void 0;
   const source = plugin ? `Plugin: ${plugin.pluginName}` : baseLabel;
   const rootDir = sourceType === "user" ? join4(claude, "hooks") : plugin?.pluginRoot ?? dirname(configPath);
+  const origin = { source, sourceType, configPath, rootDir };
   const hooks = [];
   for (const [event, entries] of Object.entries(config2["hooks"])) {
     if (!Array.isArray(entries)) continue;
     let index = 0;
+    const nextId = () => `${source}::${event}::${index++}`;
     for (const entry of entries) {
-      if (!isRecord(entry) || !Array.isArray(entry["hooks"])) continue;
-      const matcher = String(entry["matcher"] ?? "");
+      if (!isRecord(entry)) continue;
+      const { matcher = "" } = entry;
+      if (typeof matcher !== "string") {
+        const bad = { key: "matcher" };
+        hooks.push(notLoaded(nextId(), event, bad, matcher, origin));
+        continue;
+      }
+      if (!Array.isArray(entry["hooks"])) continue;
       for (const hook of entry["hooks"]) {
         if (!isRecord(hook)) continue;
-        const command2 = String(hook["command"] ?? "");
+        const command2 = hook["command"];
+        if (typeof command2 !== "string") {
+          if (isCommandHook(hook)) {
+            const bad = { key: "command", matcher };
+            hooks.push(notLoaded(nextId(), event, bad, command2, origin));
+          }
+          continue;
+        }
         if (!command2) continue;
         const timeout = hook["timeout"];
         const scriptPath = resolveScriptPath(command2, home, plugin?.pluginRoot);
@@ -20683,7 +20745,7 @@ async function expandHookEntries(config2, configPath, sourceType, baseLabel, hom
         }
         hooks.push({
           kind: "hook",
-          id: `${source}::${event}::${index++}`,
+          id: nextId(),
           event,
           matcher,
           command: command2,
@@ -20691,15 +20753,12 @@ async function expandHookEntries(config2, configPath, sourceType, baseLabel, hom
           ...scriptPath === void 0 ? {} : { scriptPath },
           scriptExists,
           ...description === void 0 ? {} : { description },
-          source,
-          sourceType,
-          configPath,
-          rootDir
+          ...origin
         });
       }
     }
   }
-  return hooks;
+  return sourceType === "plugin" ? hooks : markSkippedFile(hooks);
 }
 async function findHooksJsonFiles(dir) {
   const results = [];

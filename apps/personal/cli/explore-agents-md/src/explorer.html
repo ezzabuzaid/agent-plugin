@@ -777,7 +777,7 @@
       let currentSource = 'All';
       let searchQuery = '';
       let showMissingOnly = false; // Hooks tab only
-      let selectedItem = null; // Skill | Hook | Agent | Rule | null
+      let selectedItem = null; // Skill | LoadedHook | NotAppliedHook | NotLoadedHook | Agent | Rule | null
       let viewingFile = null;
       let treeCache = {};
 
@@ -875,13 +875,22 @@
                 (s.tools && s.tools.toLowerCase().includes(q))
               );
             }
-            if (s.kind === 'hook') {
+            if (s.kind === 'hook' || s.kind === 'hook-not-applied') {
               return (
                 s.event.toLowerCase().includes(q) ||
                 s.command.toLowerCase().includes(q) ||
                 (s.description || '').toLowerCase().includes(q) ||
                 s.source.toLowerCase().includes(q) ||
                 s.matcher.toLowerCase().includes(q)
+              );
+            }
+            if (s.kind === 'hook-not-loaded') {
+              return (
+                s.event.toLowerCase().includes(q) ||
+                s.source.toLowerCase().includes(q) ||
+                (s.matcher || '').toLowerCase().includes(q) ||
+                s.problem.toLowerCase().includes(q) ||
+                (s.value || '').toLowerCase().includes(q)
               );
             }
             if (s.kind === 'agent') {
@@ -1072,6 +1081,20 @@
             ),
           );
         }
+        if (h.kind === 'hook-not-loaded') {
+          nameEl.appendChild(
+            el('span', { className: 'card-warn' }, 'not loaded'),
+          );
+        }
+        if (h.kind === 'hook-not-applied') {
+          nameEl.appendChild(
+            el(
+              'span',
+              { className: 'card-warn', title: h.effect },
+              'not applied',
+            ),
+          );
+        }
         const children = [
           el(
             'span',
@@ -1079,7 +1102,11 @@
             h.sourceType,
           ),
           nameEl,
-          el('div', { className: 'card-cmd' }, h.command),
+          el(
+            'div',
+            { className: 'card-cmd' },
+            h.kind === 'hook-not-loaded' ? h.problem : h.command,
+          ),
         ];
         if (h.matcher) {
           children.push(
@@ -1093,7 +1120,7 @@
             className:
               'item-card' +
               (selectedItem &&
-              selectedItem.kind === 'hook' &&
+              selectedItem.kind === h.kind &&
               selectedItem.id === h.id
                 ? ' selected'
                 : ''),
@@ -1224,7 +1251,12 @@
         filtered.forEach((item) => {
           let card;
           if (item.kind === 'skill') card = renderSkillCard(item);
-          else if (item.kind === 'hook') card = renderHookCard(item);
+          else if (
+            item.kind === 'hook' ||
+            item.kind === 'hook-not-applied' ||
+            item.kind === 'hook-not-loaded'
+          )
+            card = renderHookCard(item);
           else if (item.kind === 'agent') card = renderAgentCard(item);
           else card = renderRuleCard(item);
           grid.appendChild(card);
@@ -1367,6 +1399,16 @@
             el('span', { className: 'card-warn' }, 'missing script'),
           );
         }
+        if (h.kind === 'hook-not-loaded') {
+          cmdRow.appendChild(
+            el('span', { className: 'card-warn' }, 'not loaded'),
+          );
+        }
+        if (h.kind === 'hook-not-applied') {
+          cmdRow.appendChild(
+            el('span', { className: 'card-warn' }, 'not applied'),
+          );
+        }
         header.appendChild(cmdRow);
         if (h.description) {
           header.appendChild(
@@ -1375,13 +1417,19 @@
         }
 
         const meta = el('div', { style: { marginTop: '10px' } });
-        const rows = [
-          ['source', h.source],
-          ['matcher', h.matcher || '(any)'],
-          ['command', h.command],
-        ];
+        const rows = [['source', h.source]];
+        if (h.kind !== 'hook-not-loaded' || h.key === 'command') {
+          rows.push(['matcher', h.matcher || '(any)']);
+        }
+        if (h.kind === 'hook-not-loaded') {
+          rows.push(['problem', h.problem]);
+          if (h.value !== undefined) rows.push(['value', h.value]);
+        } else {
+          rows.push(['command', h.command]);
+        }
         if (h.timeout != null) rows.push(['timeout', h.timeout + 's']);
         if (h.scriptPath) rows.push(['script', h.scriptPath]);
+        if (h.effect !== undefined) rows.push(['effect', h.effect]);
         rows.push(['config', h.configPath]);
         for (const [k, v] of rows) {
           const row = el('div', { className: 'kv-row' });
@@ -1519,7 +1567,11 @@
 
         if (selectedItem.kind === 'skill')
           renderSkillDetail(selectedItem, panel);
-        else if (selectedItem.kind === 'hook')
+        else if (
+          selectedItem.kind === 'hook' ||
+          selectedItem.kind === 'hook-not-applied' ||
+          selectedItem.kind === 'hook-not-loaded'
+        )
           renderHookDetail(selectedItem, panel);
         else if (selectedItem.kind === 'agent')
           renderAgentDetail(selectedItem, panel);
@@ -1617,8 +1669,13 @@
               (selectedItem.description
                 ? ' — ' + selectedItem.description
                 : '');
-          } else if (selectedItem.kind === 'hook') {
+          } else if (
+            selectedItem.kind === 'hook' ||
+            selectedItem.kind === 'hook-not-applied'
+          ) {
             e.textContent = selectedItem.event + ' — ' + selectedItem.command;
+          } else if (selectedItem.kind === 'hook-not-loaded') {
+            e.textContent = selectedItem.event + ' — ' + selectedItem.problem;
           } else if (selectedItem.kind === 'agent') {
             e.textContent =
               selectedItem.relativePath + ' — ' + selectedItem.path;
