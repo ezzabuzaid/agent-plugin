@@ -8,7 +8,7 @@
     "catalog:check": "node check-catalog.mjs"
   },
   "dependencies": {
-    "@zukhruf/fs": "^0.8.794"
+    "@zukhruf/fs": "^0.8.795"
   },
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",

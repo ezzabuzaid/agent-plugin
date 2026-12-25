@@ -19841,12 +19841,12 @@ async function runUnderKeeper(target, { input: input2, signal, ipc }) {
     stripFinalNewline: false,
     maxBuffer: Infinity
   });
+  const endChannel = channelEnder(subprocess.nodeChildProcess);
   const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, exit.wait(), signal);
   void stopped?.promise.then(() => {
     subprocess.stdout.destroy();
     subprocess.stderr.destroy();
-    if (subprocess.nodeChildProcess.connected)
-      subprocess.nodeChildProcess.disconnect();
+    endChannel();
   });
   const result = await subprocess;
   if (signal?.aborted) {
@@ -19870,6 +19870,7 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     ipc: channel !== void 0,
     buffer: false
   });
+  const endChannel = channelEnder(subprocess.nodeChildProcess);
   const pid = subprocess.pid;
   if (pid === void 0)
     throw await startError(target, cwd, refused((await subprocess).cause));
@@ -19886,8 +19887,7 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
       for (const output3 of [subprocess.stdout, subprocess.stderr])
         if (output3 instanceof Socket)
           void endOutput(output3);
-      if (subprocess.nodeChildProcess.connected)
-        subprocess.nodeChildProcess.disconnect();
+      endChannel();
     }, target.grace);
     await subprocess;
     target.clock.clearTimeout(limit);
@@ -19951,7 +19951,7 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
 }
 function loopHandles(child) {
   const pipes = child.stdio.filter((stream) => stream instanceof Socket).filter((socket) => !socket.destroyed);
-  return child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
+  return child.connected && child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
 }
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
@@ -20001,6 +20001,37 @@ async function spawnUnderKeeper(target, signal, options) {
     exit.open(endFrom({ exitCode: exitCode ?? void 0, signal: name ?? void 0 }));
   });
   return { subprocess, exit, cwd };
+}
+function channelEnder(child) {
+  let open6 = child.connected;
+  child.once("disconnect", () => {
+    open6 = false;
+  });
+  return () => {
+    if (child.connected)
+      child.disconnect();
+    process.nextTick(() => {
+      if (open6)
+        child.emit("internalMessage", {});
+      if (open6)
+        abandonChannel(child);
+    });
+  };
+}
+function abandonChannel(child) {
+  child.channel?.unref();
+  const onError = (error62) => {
+    if (errorCode(error62) === "ERR_IPC_DISCONNECTED")
+      return;
+    if (child.listenerCount("error") === 1)
+      throw error62;
+  };
+  child.prependListener("error", onError);
+  child.once("close", () => {
+    child.off("error", onError);
+  });
+  child.emit("disconnect");
+  child.removeAllListeners("disconnect");
 }
 function startFolder({ name, cwd = "." }) {
   if (isAbsolute2(cwd))

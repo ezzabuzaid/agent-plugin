@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.794",
-    "@zukhruf/process": "^0.8.794"
+    "@zukhruf/fs": "^0.8.795",
+    "@zukhruf/process": "^0.8.795"
   }
 }
