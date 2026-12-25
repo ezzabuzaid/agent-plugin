@@ -59,6 +59,7 @@ printf '%s' '{"hook_event_name":"UserPromptSubmit","prompt":"Build a custom exec
   | node bundle/hook.mjs
 
 npx nx run ezzs-way-of-coding:build
+npx nx run ezzs-way-of-coding:bundle:check
 
 npx nx run ezzs-way-of-coding:test
 npx nx run ezzs-way-of-coding:typecheck
