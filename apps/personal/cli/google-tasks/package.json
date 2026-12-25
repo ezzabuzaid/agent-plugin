@@ -7,6 +7,7 @@
     "google-tasks": "./src/cli.ts"
   },
   "dependencies": {
+    "@agent-plugin/google-tasks-cache": "*",
     "@ai-sdk/provider-utils": "5.0.99",
     "@eltjs/elt": "0.24.79",
     "@eltjs/elt-sqlite": "0.24.79",
@@ -27,8 +28,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.794",
-    "@zukhruf/testing": "^0.8.794",
-    "msw": "^3.0.8"
+    "@zukhruf/fs": "^0.8.794"
   }
 }

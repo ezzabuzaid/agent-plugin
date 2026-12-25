@@ -18622,128 +18622,7 @@ import { join as join8 } from "node:path";
 import { parseArgs } from "node:util";
 import { open as open24 } from "@zukhruf/sqlite-open";
 
-// src/config/google-tasks-directory.ts
-import { homedir } from "node:os";
-import { join } from "node:path";
-function getGoogleTasksDirectory() {
-  return join(homedir(), ".google-tasks");
-}
-
-// src/explorer-server.ts
-import { readFileSync } from "node:fs";
-import {
-  createServer
-} from "node:http";
-import { text } from "node:stream/consumers";
-
-// src/google-api.ts
-import { execFileSync } from "node:child_process";
-import { join as join2 } from "node:path";
-var API_BASE = "https://tasks.googleapis.com/tasks/v1";
-var taskList = external_exports.object({
-  id: external_exports.string(),
-  title: external_exports.string(),
-  updated: external_exports.string(),
-  etag: external_exports.string()
-});
-var task = external_exports.object({
-  id: external_exports.string(),
-  title: external_exports.string(),
-  notes: external_exports.string().optional(),
-  status: external_exports.string(),
-  due: external_exports.string().optional(),
-  parent: external_exports.string().optional(),
-  position: external_exports.string(),
-  updated: external_exports.string(),
-  etag: external_exports.string(),
-  webViewLink: external_exports.string().optional()
-});
-var taskListsResponse = external_exports.object({
-  items: external_exports.array(taskList).optional()
-});
-var tasksResponse = external_exports.object({
-  items: external_exports.array(task).optional(),
-  nextPageToken: external_exports.string().optional()
-});
-function accessToken(directory) {
-  try {
-    return execFileSync(
-      "gcloud",
-      ["auth", "application-default", "print-access-token"],
-      { encoding: "utf8" }
-    ).trim();
-  } catch (error) {
-    throw new Error(
-      `Not authenticated. Run: gcloud auth application-default login --client-id-file="${join2(directory, "credentials.json")}" --scopes="https://www.googleapis.com/auth/tasks,https://www.googleapis.com/auth/cloud-platform"`,
-      { cause: error }
-    );
-  }
-}
-async function fetchApi(directory, endpoint, schema3) {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    headers: { Authorization: `Bearer ${accessToken(directory)}` }
-  });
-  if (!response.ok) {
-    throw new Error(
-      `API error: ${response.status} ${(await response.text()).slice(0, 300)}`
-    );
-  }
-  return schema3.parse(await response.json());
-}
-
-// src/explorer-server.ts
-var EXPLORER_PATH = new URL("../src/explorer.html", import.meta.url);
-function serve(options) {
-  const { directory, port, onListening } = options;
-  const handle = async (req, res) => {
-    const url2 = new URL(req.url ?? "/", `http://localhost:${port}`);
-    if (url2.pathname.startsWith("/api/tasks/")) {
-      try {
-        const apiPath = url2.pathname.replace("/api/tasks", "");
-        const apiUrl = `${API_BASE}${apiPath}${url2.search}`;
-        const method = req.method ?? "GET";
-        const headers = {
-          Authorization: `Bearer ${accessToken(directory)}`
-        };
-        let body;
-        if (method === "PATCH" || method === "POST") {
-          headers["Content-Type"] = "application/json";
-          body = await text(req);
-        }
-        const apiRes = await fetch(apiUrl, {
-          method,
-          headers,
-          body
-        });
-        const responseText = await apiRes.text();
-        if (!apiRes.ok) {
-          console.error(
-            `[proxy] ${method} ${apiPath} \u2192 ${apiRes.status}: ${responseText.slice(0, 200)}`
-          );
-        }
-        res.writeHead(apiRes.status, { "Content-Type": "application/json" });
-        res.end(responseText);
-      } catch (err) {
-        res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: String(err) }));
-      }
-      return;
-    }
-    const html = readFileSync(EXPLORER_PATH, "utf8");
-    res.writeHead(200, { "Content-Type": "text/html" });
-    res.end(html);
-  };
-  const server = createServer((req, res) => {
-    handle(req, res).catch((error) => {
-      res.writeHead(500, { "Content-Type": "text/plain" });
-      res.end(String(error));
-    });
-  });
-  server.listen(port, () => onListening(`http://localhost:${port}`));
-  return server;
-}
-
-// node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
 var textDecoder = new TextDecoder();
 var { btoa: btoa2, atob: atob2 } = globalThis;
 var typedArrayTag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
@@ -25238,7 +25117,7 @@ var openrouter = createOpenRouter({
   // strict for OpenRouter API
 });
 
-// src/search/openrouter-embedding-model.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/openrouter-embedding-model.ts
 import { Entry } from "@zukhruf/keyring";
 
 // ../../../../node_modules/@zukhruf/model-middleware/dist/budget.js
@@ -28752,7 +28631,7 @@ function compileBinaryFieldPaths(paths) {
   }
   return root;
 }
-function join3(parts, length) {
+function join(parts, length) {
   const bytes = new Uint8Array(length);
   let at = 0;
   for (const part of parts) {
@@ -28824,7 +28703,7 @@ function createJsonBinaryFieldScanner(paths, minBytes = DEFAULT_BINARY_FIELD_MIN
     const tail = chars && chars - 1;
     if (padding === (4 - chars) % 4 && !(bits & (1 << (4 - chars) * 2) - 1) && total + tail >= minBytes) {
       const group = rest();
-      const bytes = join3([...segments, segment.subarray(0, at)], total + tail);
+      const bytes = join([...segments, segment.subarray(0, at)], total + tail);
       for (let index = 0; index < tail; index++) bytes[total + index] = group >> 16 - 8 * index;
       const placeholder = `[binary data: ${bytes.length} bytes; ref ${crypto.getRandomValues(/* @__PURE__ */ new Uint32Array(2)).join("-")}]`;
       binaries.set(placeholder, bytes);
@@ -28906,7 +28785,7 @@ function createJsonBinaryFieldScanner(paths, minBytes = DEFAULT_BINARY_FIELD_MIN
   const finish = () => {
     if (mode === BLOB) restore();
     return {
-      text: new TextDecoder().decode(join3([...pieces, piece.subarray(0, pieceLength)], size)),
+      text: new TextDecoder().decode(join([...pieces, piece.subarray(0, pieceLength)], size)),
       binaries
     };
   };
@@ -36487,8 +36366,8 @@ var originalGenerateCallId = createIdGenerator3({
   size: 24
 });
 
-// src/search/task-search.ts
-import { join as join7 } from "node:path";
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
+import { join as join5 } from "node:path";
 
 // ../../../../node_modules/@eltjs/elt/dist/core/formats/field-format.js
 var FieldFormat = class {
@@ -38037,14 +37916,14 @@ function integer(key, row, column2) {
     return BigInt(cell);
   throw new CorruptCheckpointError(key, `${column2} is not an integer`);
 }
-function text2(key, row, column2) {
+function text(key, row, column2) {
   const cell = row[column2];
   if (typeof cell === "string")
     return cell;
   throw new CorruptCheckpointError(key, `${column2} is not text`);
 }
 function json2(key, row, column2) {
-  const source2 = text2(key, row, column2);
+  const source2 = text(key, row, column2);
   try {
     return toJson(JSON.parse(source2));
   } catch (error) {
@@ -38168,7 +38047,7 @@ var PostgresCheckpointDriver = class {
          ) page
          WHERE bytes - octet_length(key) - octet_length(value) < ${PAGE_BYTES}
          ORDER BY key_id`, [checkpointId(key), digest(state), after], queryOptions(signal));
-      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text2(key, row, "key")) + Buffer.byteLength(text2(key, row, "value")), 0);
+      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text(key, row, "key")) + Buffer.byteLength(text(key, row, "value")), 0);
       return {
         rows,
         next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
@@ -38240,7 +38119,7 @@ var PostgresCheckpointDriver = class {
         stream === void 0 ? null : streamId(consumerGroup, stream),
         after
       ], queryOptions(signal));
-      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text2(group, row, "stream")) + Buffer.byteLength(text2(group, row, "partition")), 0);
+      const bytes = rows.reduce((sum3, row) => sum3 + Buffer.byteLength(text(group, row, "stream")) + Buffer.byteLength(text(group, row, "partition")), 0);
       return {
         rows,
         next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
@@ -38468,7 +38347,7 @@ var SqlServerCheckpointDriver = class {
          ) page
          WHERE bytes - DATALENGTH([key]) - DATALENGTH(value) < ${PAGE_BYTES}
          ORDER BY key_id`, { id: checkpointId(key), stateId: digest(state), after }, queryOptions(signal));
-      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text2(key, row, "key")) + utf16(text2(key, row, "value")), 0);
+      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text(key, row, "key")) + utf16(text(key, row, "value")), 0);
       return {
         rows,
         next: lastPage(rows, bytes) ? void 0 : () => page(cursor(key, rows, "key_id"))
@@ -38527,7 +38406,7 @@ var SqlServerCheckpointDriver = class {
         streamId: stream === void 0 ? null : streamId(consumerGroup, stream),
         after
       }, queryOptions(signal));
-      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text2(group, row, "stream")) + utf16(text2(group, row, "partition")), 0);
+      const bytes = rows.reduce((sum3, row) => sum3 + utf16(text(group, row, "stream")) + utf16(text(group, row, "partition")), 0);
       return {
         rows,
         next: lastPage(rows, bytes) ? void 0 : () => page(cursor(group, rows, "id"))
@@ -42064,7 +41943,7 @@ var SqliteGroupedSnapshotIndex = class {
         const twice = statements.filledGroupTwice.get();
         if (twice === void 0)
           throw error;
-        throw invalid2("groups", text3(twice.group_key));
+        throw invalid2("groups", text2(twice.group_key));
       }
       this.#database.exec("DROP INDEX temp.entries_of_group");
       try {
@@ -42075,7 +41954,7 @@ var SqliteGroupedSnapshotIndex = class {
         const twice = statements.filledEntryTwice.get();
         if (twice === void 0)
           throw error;
-        throw twice.group_key === null ? invalid2("unknown", text3(twice.key)) : invalid2("groups", text3(twice.group_key));
+        throw twice.group_key === null ? invalid2("unknown", text2(twice.key)) : invalid2("groups", text2(twice.group_key));
       }
       this.#database.exec(`
         CREATE INDEX temp.entries_of_group ON saved_entries (group_key, key);
@@ -42087,7 +41966,7 @@ var SqliteGroupedSnapshotIndex = class {
       `);
       const orphan = statements.orphan.get();
       if (orphan !== void 0)
-        throw invalid2("unknown", text3(orphan.key));
+        throw invalid2("unknown", text2(orphan.key));
       this.#database.exec("COMMIT");
     } catch (error) {
       this.#database.exec("ROLLBACK");
@@ -42122,7 +42001,7 @@ var SqliteGroupedSnapshotIndex = class {
       fingerprint: nullableText(row.fingerprint),
       *records() {
         for (const record3 of records.iterate(group))
-          yield [text3(record3.key), entryOf(record3)];
+          yield [text2(record3.key), entryOf(record3)];
       }
     };
   }
@@ -42144,27 +42023,27 @@ var SqliteGroupedSnapshotIndex = class {
   *unread() {
     for (const row of this.#statements.unread.iterate())
       yield {
-        key: text3(row.group_key),
+        key: text2(row.group_key),
         listed: row.listed === 1,
         failed: row.failed === 1
       };
   }
   *movedFrom() {
     for (const row of this.#statements.movedFrom.all()) {
-      const key = text3(row.group_key);
+      const key = text2(row.group_key);
       yield {
         key,
         fingerprint: nullableText(row.fingerprint),
-        rest: this.#statements.rest.all(key).map((record3) => [text3(record3.key), entryOf(record3)])
+        rest: this.#statements.rest.all(key).map((record3) => [text2(record3.key), entryOf(record3)])
       };
     }
   }
   *vanished() {
     for (const row of this.#statements.vanished.iterate())
       yield {
-        key: text3(row.key),
+        key: text2(row.key),
         saved: entryOf(row),
-        holder: row.holder === null ? void 0 : { key: text3(row.holder), listed: row.listed === 1 }
+        holder: row.holder === null ? void 0 : { key: text2(row.holder), listed: row.listed === 1 }
       };
   }
   wait(key, entry) {
@@ -42263,8 +42142,8 @@ var SqliteGroupedSnapshotIndex = class {
     return {
       groups: {
         put: rows(statements.groupPutChanges, (row) => {
-          const key = text3(row.group_key);
-          const records = statements.records.all(key).map((record3) => [text3(record3.key), entryOf(record3)]);
+          const key = text2(row.group_key);
+          const records = statements.records.all(key).map((record3) => [text2(record3.key), entryOf(record3)]);
           return [
             key,
             {
@@ -42273,24 +42152,24 @@ var SqliteGroupedSnapshotIndex = class {
             }
           ];
         }),
-        remove: rows(statements.groupRemoveChanges, (row) => text3(row.group_key))
+        remove: rows(statements.groupRemoveChanges, (row) => text2(row.group_key))
       },
       unknown: {
         put: rows(statements.unknownPutChanges, (row) => {
           const saved = entryOf(row);
           return [
-            text3(row.key),
-            row.holder === null ? { saved } : { saved, holder: text3(row.holder) }
+            text2(row.key),
+            row.holder === null ? { saved } : { saved, holder: text2(row.holder) }
           ];
         }),
-        remove: rows(statements.unknownRemoveChanges, (row) => text3(row.key))
+        remove: rows(statements.unknownRemoveChanges, (row) => text2(row.key))
       },
       listed: {
         put: rows(statements.listedPutChanges, (row) => [
-          text3(row.group_key),
+          text2(row.group_key),
           true
         ]),
-        remove: rows(statements.listedRemoveChanges, (row) => text3(row.group_key))
+        remove: rows(statements.listedRemoveChanges, (row) => text2(row.group_key))
       }
     };
   }
@@ -42443,15 +42322,15 @@ var Statements = class {
   }
 };
 function entryOf(row) {
-  return savedEntryOf(text3(row.fingerprint), nullableText(row.expires_by));
+  return savedEntryOf(text2(row.fingerprint), nullableText(row.expires_by));
 }
 function nullableText(value3) {
-  return value3 === null ? null : text3(value3);
+  return value3 === null ? null : text2(value3);
 }
 function isPrimaryKeyConflict(error) {
   return Error.isError(error) && "errcode" in error && error.errcode === 1555;
 }
-function text3(value3) {
+function text2(value3) {
   if (typeof value3 !== "string")
     throw new TypeError(`SQLite gave ${String(value3)} for a text`);
   return value3;
@@ -42514,7 +42393,7 @@ var SqliteSnapshotIndex = class {
         const twice = statements.filledTwice.get();
         if (twice === void 0)
           throw error;
-        throw invalid2("snapshot", text4(twice.key));
+        throw invalid2("snapshot", text3(twice.key));
       }
       this.#database.exec(`
         INSERT OR IGNORE INTO listed SELECT key FROM filled_listed ORDER BY key;
@@ -42556,7 +42435,7 @@ var SqliteSnapshotIndex = class {
   *unseen() {
     for (const row of this.#statements.unseen.iterate())
       yield {
-        key: text4(row.key),
+        key: text3(row.key),
         saved: entryOf2(row),
         listed: row.listed === 1
       };
@@ -42617,14 +42496,14 @@ var SqliteSnapshotIndex = class {
     return {
       snapshot: {
         put: rows(statements.putChanges, (row) => [
-          text4(row.key),
+          text3(row.key),
           entryOf2(row)
         ]),
-        remove: rows(statements.removeChanges, (row) => text4(row.key))
+        remove: rows(statements.removeChanges, (row) => text3(row.key))
       },
       listed: {
-        put: rows(statements.listedPutChanges, (row) => [text4(row.key), true]),
-        remove: rows(statements.listedRemoveChanges, (row) => text4(row.key))
+        put: rows(statements.listedPutChanges, (row) => [text3(row.key), true]),
+        remove: rows(statements.listedRemoveChanges, (row) => text3(row.key))
       }
     };
   }
@@ -42690,12 +42569,12 @@ var Statements2 = class {
   }
 };
 function entryOf2(row) {
-  return savedEntryOf(text4(row.fingerprint), row.expires_by === null ? null : text4(row.expires_by));
+  return savedEntryOf(text3(row.fingerprint), row.expires_by === null ? null : text3(row.expires_by));
 }
 function isPrimaryKeyConflict2(error) {
   return Error.isError(error) && "errcode" in error && error.errcode === 1555;
 }
-function text4(value3) {
+function text3(value3) {
   if (typeof value3 !== "string")
     throw new TypeError(`SQLite gave ${String(value3)} for a text`);
   return value3;
@@ -44550,7 +44429,7 @@ import { DeniedError as DeniedError2, UnavailableError } from "@zukhruf/sqlite-o
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join as join4 } from "node:path";
+import { dirname, join as join2 } from "node:path";
 var removal = {
   recursive: true,
   force: true,
@@ -44561,11 +44440,11 @@ var TemporaryFiles = class {
   async directory(prefix, { parent = tmpdir(), files = {} } = {}) {
     const tree = validFiles(files);
     await using resources = new AsyncDisposableStack();
-    const created = await mkdtemp(join4(parent, prefix));
+    const created = await mkdtemp(join2(parent, prefix));
     resources.defer(() => rm(created, removal));
     const path = await realpath(created);
     for (const [file, content2] of tree) {
-      const target = join4(path, file);
+      const target = join2(path, file);
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, content2);
     }
@@ -44577,11 +44456,11 @@ var TemporaryFiles = class {
   directorySync(prefix, { parent = tmpdir(), files = {} } = {}) {
     const tree = validFiles(files);
     using resources = new DisposableStack();
-    const created = mkdtempSync(join4(parent, prefix));
+    const created = mkdtempSync(join2(parent, prefix));
     resources.defer(() => rmSync(created, removal));
     const path = realpathSync(created);
     for (const [file, content2] of tree) {
-      const target = join4(path, file);
+      const target = join2(path, file);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, content2);
     }
@@ -44782,7 +44661,7 @@ async function refreshView({ publish, missing, awaited, withdraw, status: status
 // ../../../../node_modules/@eltjs/elt/dist/storage/database-files.js
 import { createHash, hash as hash5, randomUUID as randomUUID3 } from "node:crypto";
 import { open as open8 } from "node:fs/promises";
-import { join as join5 } from "node:path";
+import { join as join3 } from "node:path";
 var storedChunkSize = 4 * 1024 * 1024;
 var Unconnected = class {
   connecting(connect) {
@@ -44900,7 +44779,7 @@ var DatabaseFiles = class extends FileStorage {
         throw this.#missing(ref);
       const folder = await new TemporaryFiles().directory("elt-file-");
       try {
-        const path = join5(folder.path, name27);
+        const path = join3(folder.path, name27);
         await using file = await open8(path, "wx", 384);
         for (let n = 1; chunk !== void 0; n++) {
           await file.writeFile(chunk);
@@ -47412,7 +47291,7 @@ function isReserved(name27) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-views.js
-function text5(value3, what) {
+function text4(value3, what) {
   if (typeof value3 !== "string" || !value3.trim() || value3.includes("\0") || !value3.isWellFormed())
     throw new TypeError(`Invalid ${what}`);
 }
@@ -47436,17 +47315,17 @@ function holds2(database, text7) {
 function publishSQLiteViews(database, { views }) {
   const names3 = /* @__PURE__ */ new Set();
   for (const view of views) {
-    text5(view.name, "view name");
+    text4(view.name, "view name");
     if (isReserved(view.name))
       throw new TypeError("View names starting with _elt_ are reserved");
     if (names3.has(view.name.toLowerCase()))
       throw new TypeError("Duplicate view names");
     names3.add(view.name.toLowerCase());
-    text5(view.query, "view query");
-    text5(view.description, "view description");
+    text4(view.query, "view query");
+    text4(view.description, "view description");
     for (const [column2, description] of Object.entries(view.columns)) {
-      text5(column2, "column name");
-      text5(description, "column description");
+      text4(column2, "column name");
+      text4(description, "column description");
     }
   }
   if (views.length === 0)
@@ -51140,7 +51019,7 @@ function compileBinaryFieldPaths2(paths) {
   }
   return root;
 }
-function join6(parts, length) {
+function join4(parts, length) {
   const bytes = new Uint8Array(length);
   let at = 0;
   for (const part of parts) {
@@ -51212,7 +51091,7 @@ function createJsonBinaryFieldScanner2(paths, minBytes = DEFAULT_BINARY_FIELD_MI
     const tail = chars && chars - 1;
     if (padding === (4 - chars) % 4 && !(bits & (1 << (4 - chars) * 2) - 1) && total + tail >= minBytes) {
       const group = rest();
-      const bytes = join6([...segments, segment.subarray(0, at)], total + tail);
+      const bytes = join4([...segments, segment.subarray(0, at)], total + tail);
       for (let index = 0; index < tail; index++) bytes[total + index] = group >> 16 - 8 * index;
       const placeholder = `[binary data: ${bytes.length} bytes; ref ${crypto.getRandomValues(/* @__PURE__ */ new Uint32Array(2)).join("-")}]`;
       binaries.set(placeholder, bytes);
@@ -51294,7 +51173,7 @@ function createJsonBinaryFieldScanner2(paths, minBytes = DEFAULT_BINARY_FIELD_MI
   const finish = () => {
     if (mode === BLOB2) restore();
     return {
-      text: new TextDecoder().decode(join6([...pieces, piece.subarray(0, pieceLength)], size)),
+      text: new TextDecoder().decode(join4([...pieces, piece.subarray(0, pieceLength)], size)),
       binaries
     };
   };
@@ -59954,16 +59833,16 @@ function joined(phrases, operator) {
 var ftsPhrases = (terms) => terms.map((term) => `"${term.replaceAll('"', '""')}"`);
 var termsOf = (query) => query.kind === "keywords" ? query.keywords : query.text.split(/\s+/).filter((word) => word !== "");
 
-// src/search/task-search.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
 import { MissingError as MissingError2, open as open23 } from "@zukhruf/sqlite-open";
 
-// src/search/keywords-only-warning.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/keywords-only-warning.ts
 var KeywordsOnlyWarning = class extends Error {
   name = "KeywordsOnlyWarning";
   code = "GOOGLE_TASKS_SIMILAR_BY_WORDS_ONLY";
 };
 
-// src/search/task-search.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/task-search.ts
 var EMBEDDING_DIMENSIONS = 1024;
 var SEARCH_LIMIT = 50;
 var VECTORIZER = "tasks";
@@ -59982,7 +59861,7 @@ var TaskSearch = class {
   constructor(options) {
     const { directory, tasks, model } = options;
     const destination = new SQLiteDestination({
-      path: join7(directory, "search.sqlite")
+      path: join5(directory, "search.sqlite")
     });
     const indexed = destination.table("tasks");
     const source2 = new IterableSource({
@@ -60178,7 +60057,7 @@ function idsOf(found) {
   return found.map(({ passage }) => passage.source);
 }
 
-// src/search/openrouter-embedding-model.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/search/openrouter-embedding-model.ts
 var KEYRING_SERVICE = "openrouter";
 var KEYRING_ACCOUNT = "agent-backlog";
 var OpenRouterKeyMissingError = class extends Error {
@@ -60226,7 +60105,7 @@ function openRouterEmbeddingModel(apiKey) {
   });
 }
 
-// src/tasks-database.ts
+// ../../../../node_modules/@agent-plugin/google-tasks-cache/src/tasks-database.ts
 var TasksDatabase = class {
   #database;
   constructor(database) {
@@ -60301,10 +60180,10 @@ var TasksDatabase = class {
   *indexed() {
     for (const row of this.#database.prepare(`SELECT id, title, notes, list_title FROM tasks`).iterate()) {
       yield {
-        id: text6(row, "id"),
-        title: text6(row, "title"),
+        id: text5(row, "id"),
+        title: text5(row, "title"),
         notes: nullableText2(row, "notes"),
-        list_title: text6(row, "list_title")
+        list_title: text5(row, "list_title")
       };
     }
   }
@@ -60317,18 +60196,18 @@ var TasksDatabase = class {
       const row = select.get(id);
       return row === void 0 ? [] : [
         {
-          id: text6(row, "id"),
-          title: text6(row, "title"),
+          id: text5(row, "id"),
+          title: text5(row, "title"),
           notes: nullableText2(row, "notes"),
-          list_title: text6(row, "list_title"),
-          status: text6(row, "status"),
+          list_title: text5(row, "list_title"),
+          status: text5(row, "status"),
           due: nullableText2(row, "due")
         }
       ];
     });
   }
 };
-function text6(row, column2) {
+function text5(row, column2) {
   const value3 = row[column2];
   if (typeof value3 !== "string") {
     throw new TypeError(`tasks.${column2} is not text: ${String(value3)}`);
@@ -60336,7 +60215,128 @@ function text6(row, column2) {
   return value3;
 }
 function nullableText2(row, column2) {
-  return row[column2] === null ? null : text6(row, column2);
+  return row[column2] === null ? null : text5(row, column2);
+}
+
+// src/config/google-tasks-directory.ts
+import { homedir } from "node:os";
+import { join as join6 } from "node:path";
+function getGoogleTasksDirectory() {
+  return join6(homedir(), ".google-tasks");
+}
+
+// src/explorer-server.ts
+import { readFileSync } from "node:fs";
+import {
+  createServer
+} from "node:http";
+import { text as text6 } from "node:stream/consumers";
+
+// src/google-api.ts
+import { execFileSync } from "node:child_process";
+import { join as join7 } from "node:path";
+var API_BASE = "https://tasks.googleapis.com/tasks/v1";
+var taskList = external_exports.object({
+  id: external_exports.string(),
+  title: external_exports.string(),
+  updated: external_exports.string(),
+  etag: external_exports.string()
+});
+var task = external_exports.object({
+  id: external_exports.string(),
+  title: external_exports.string(),
+  notes: external_exports.string().optional(),
+  status: external_exports.string(),
+  due: external_exports.string().optional(),
+  parent: external_exports.string().optional(),
+  position: external_exports.string(),
+  updated: external_exports.string(),
+  etag: external_exports.string(),
+  webViewLink: external_exports.string().optional()
+});
+var taskListsResponse = external_exports.object({
+  items: external_exports.array(taskList).optional()
+});
+var tasksResponse = external_exports.object({
+  items: external_exports.array(task).optional(),
+  nextPageToken: external_exports.string().optional()
+});
+function accessToken(directory) {
+  try {
+    return execFileSync(
+      "gcloud",
+      ["auth", "application-default", "print-access-token"],
+      { encoding: "utf8" }
+    ).trim();
+  } catch (error) {
+    throw new Error(
+      `Not authenticated. Run: gcloud auth application-default login --client-id-file="${join7(directory, "credentials.json")}" --scopes="https://www.googleapis.com/auth/tasks,https://www.googleapis.com/auth/cloud-platform"`,
+      { cause: error }
+    );
+  }
+}
+async function fetchApi(directory, endpoint, schema3) {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    headers: { Authorization: `Bearer ${accessToken(directory)}` }
+  });
+  if (!response.ok) {
+    throw new Error(
+      `API error: ${response.status} ${(await response.text()).slice(0, 300)}`
+    );
+  }
+  return schema3.parse(await response.json());
+}
+
+// src/explorer-server.ts
+var EXPLORER_PATH = new URL("../src/explorer.html", import.meta.url);
+function serve(options) {
+  const { directory, port, onListening } = options;
+  const handle = async (req, res) => {
+    const url2 = new URL(req.url ?? "/", `http://localhost:${port}`);
+    if (url2.pathname.startsWith("/api/tasks/")) {
+      try {
+        const apiPath = url2.pathname.replace("/api/tasks", "");
+        const apiUrl = `${API_BASE}${apiPath}${url2.search}`;
+        const method = req.method ?? "GET";
+        const headers = {
+          Authorization: `Bearer ${accessToken(directory)}`
+        };
+        let body;
+        if (method === "PATCH" || method === "POST") {
+          headers["Content-Type"] = "application/json";
+          body = await text6(req);
+        }
+        const apiRes = await fetch(apiUrl, {
+          method,
+          headers,
+          body
+        });
+        const responseText = await apiRes.text();
+        if (!apiRes.ok) {
+          console.error(
+            `[proxy] ${method} ${apiPath} \u2192 ${apiRes.status}: ${responseText.slice(0, 200)}`
+          );
+        }
+        res.writeHead(apiRes.status, { "Content-Type": "application/json" });
+        res.end(responseText);
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: String(err) }));
+      }
+      return;
+    }
+    const html = readFileSync(EXPLORER_PATH, "utf8");
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(html);
+  };
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error) => {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+      res.end(String(error));
+    });
+  });
+  server.listen(port, () => onListening(`http://localhost:${port}`));
+  return server;
 }
 
 // src/cli.ts

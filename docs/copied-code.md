@@ -6,13 +6,13 @@ google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-
 
 ## C4: the keywords-only warning of a search
 
-Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `apps/personal/cli/google-tasks/src/search/keywords-only-warning.ts`.
+Source: agent-backlog `packages/search/src/keywords-only-warning.ts`. Copy: `packages/google-tasks-cache/src/search/keywords-only-warning.ts`.
 
 The same parts: `KeywordsOnlyWarning`. The different part: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` in agent-backlog). Backlog #5704 holds the trigger, a third consumer.
 
 ## S1: the Linux read rule of a secret (closed)
 
-The copies are gone (agent-plugin #7544, 2026-12-07): `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
+The copies are gone (agent-plugin #7544, 2026-12-07): `apps/coding/hooks/shell-guard/agent-shell.sh`, `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an item of the OS keyring through `@zukhruf/keyring` (zukhruf #6350), which holds the rule once: an `Entry(service, account)`, the Keychain on macOS and the Secret Service on Linux. The systemd-creds read rule and `$CREDENTIALS_DIRECTORY` left with them. agent-backlog's mirror of this entry is #7516.
 
 ## C12: where Claude Code keeps its own login
 
@@ -22,15 +22,15 @@ The same knowledge: on macOS Claude Code's login is the Keychain item of service
 
 ## C5: the query side of a Qwen3 search (closed)
 
-agent-backlog's copies are gone: its eval's in b178312 and its CLI's in 67b8545 (#9458), with its use of `embeddingInstructionMiddleware`. Both now embed with `perplexity/pplx-embed-v1-0.6b`, which takes no instruction, so `apps/personal/cli/google-tasks/src/search/task-search.ts` now holds the only `QUERY_INSTRUCTION`, and a change to it has no mirror. It puts the instruction before each query with a hand-written `transformParams` until #8243.
+agent-backlog's copies are gone: its eval's in b178312 and its CLI's in 67b8545 (#9458), with its use of `embeddingInstructionMiddleware`. Both now embed with `perplexity/pplx-embed-v1-0.6b`, which takes no instruction, so `packages/google-tasks-cache/src/search/task-search.ts` now holds the only `QUERY_INSTRUCTION`, and a change to it has no mirror. It puts the instruction before each query with a hand-written `transformParams` until #8243.
 
 ## M4: the stand-in for the embedding model
 
-agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` in agent-backlog since 330e444, `conceptOf` here. The concepts are each test's own data. The different parts: the `provider` and `modelId` of the stand-in, as each product has its own OpenRouter model (`openrouter` / `perplexity/pplx-embed-v1-0.6b:perplexity` in agent-backlog, `openrouter.embedding` / `qwen/qwen3-embedding-8b` here), and the query, which only the stand-in here reads after an instruction.
+agent-backlog `packages/search/src/backlog-search.test.ts` and `packages/google-tasks-cache/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` in agent-backlog since 330e444, `conceptOf` here. The concepts are each test's own data. The different parts: the `provider` and `modelId` of the stand-in, as each product has its own OpenRouter model (`openrouter` / `perplexity/pplx-embed-v1-0.6b:perplexity` in agent-backlog, `openrouter.embedding` / `qwen/qwen3-embedding-8b` here), and the query, which only the stand-in here reads after an instruction.
 
 ## M5: OpenRouter's embeddings endpoint in a test
 
-`openRouter` in agent-backlog `packages/search/src/embedding-model.test.ts` and `openRouterEmbeddings` in `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. agent-backlog's copy came back with its OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
+`openRouter` in agent-backlog `packages/search/src/embedding-model.test.ts` and `openRouterEmbeddings` in `packages/google-tasks-cache/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. agent-backlog's copy came back with its OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
@@ -125,7 +125,7 @@ The same parts: the walk starts at the hook input's `cwd`; each `cd <dir>` segme
 
 ## C23: one host and a request budget for an OpenRouter embedding model
 
-Source: `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts`. Copy: agent-backlog `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in agent-backlog b178312 (#8281). agent-backlog's `docs/copied-code.md` holds the same entry as C22.
+Source: `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts`. Copy: agent-backlog `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in agent-backlog b178312 (#8281). agent-backlog's `docs/copied-code.md` holds the same entry as C22.
 
 The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` with `wrapEmbeddingModel`, and both hold two facts about OpenRouter. Hosts give different vectors for one text, so one pinned host makes them all, with no fallback. OpenRouter refuses a request whose texts together pass the model's context, so each request stays under it.
 

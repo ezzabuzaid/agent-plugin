@@ -11,6 +11,9 @@
   "references": [
     {
       "path": "../../../../tools/coding-bundle/tsconfig.app.json"
+    },
+    {
+      "path": "../../../../packages/google-tasks-cache/tsconfig.app.json"
     }
   ]
 }

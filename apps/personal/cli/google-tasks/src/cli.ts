@@ -9,15 +9,18 @@ import { parseArgs } from 'node:util';
 import { open } from '@zukhruf/sqlite-open';
 import z from 'zod';
 
+import {
+  type FoundTask,
+  type Task,
+  TaskSearch,
+  TasksDatabase,
+  openRouterApiKey,
+  openRouterEmbeddingModel,
+} from '@agent-plugin/google-tasks-cache';
+
 import { getGoogleTasksDirectory } from './config/google-tasks-directory.ts';
 import { serve } from './explorer-server.ts';
 import { fetchApi, taskListsResponse, tasksResponse } from './google-api.ts';
-import {
-  openRouterApiKey,
-  openRouterEmbeddingModel,
-} from './search/openrouter-embedding-model.ts';
-import { TaskSearch } from './search/task-search.ts';
-import { type FoundTask, type Task, TasksDatabase } from './tasks-database.ts';
 
 const USAGE = `google-tasks — Google Tasks in a local SQLite cache
 

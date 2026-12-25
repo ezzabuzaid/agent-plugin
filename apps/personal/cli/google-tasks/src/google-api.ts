@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import z from 'zod';
 
-import type { Task, TaskList } from './tasks-database.ts';
+import type { Task, TaskList } from '@agent-plugin/google-tasks-cache';
 
 export const API_BASE = 'https://tasks.googleapis.com/tasks/v1';
 
