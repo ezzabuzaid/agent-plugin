@@ -1112,7 +1112,7 @@ var REASONS = {
   "checkout-copy": "Every session shares one checkout, and CLAUDE.md forbids a clone, worktree or other copy of it, made with git or with cp, rsync, ditto or tar: a copy proves the copy, not what ships. Build and test in the checkout; copy a single file or a subfolder if you need one. Read an old file with `git show <rev>:<path>`.",
   "unwalked-depth": "A shell command that a node or python script of this command runs nests a script more than 4 shells deep, which the guard does not read, so it may run any git command. Write the command out.",
   "unwalked-unknown-text": "A shell command that a node or python script of this command runs runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
-  "unwalked-unknown-option": "A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout\u2026) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.",
+  "unwalked-unknown-option": 'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout\u2026) with an option the guard does not know, or a value that is not quoted or may be an option, so the guard cannot tell which command it runs: it may be git. Drop the option; quote the value (env A="$x" ls), with -- before it where the wrapper still reads options (timeout -- "$T" ls); or write the command out.',
   "unwalked-npm-environment": "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
   "unwalked-unread-shell": "A shell command that a node or python script of this command runs starts a shell whose language the guard does not read (csh, tcsh, nu, pwsh\u2026) with a script, so it may run any git command. Write the command out.",
   "unwalked-unknown-program": "A shell command that a node or python script of this command runs names its program with a value the guard cannot know (a variable, brace expansion, a glob or a split by an IFS the command sets), so the guard cannot tell which program it is: it may be git. Write the program name out."
@@ -1168,7 +1168,7 @@ var input = await readInput();
 if (input === null) process.exit(0);
 var { tool, command } = input;
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-TJ32ACOE.mjs").catch((err) => {
+var shellTraps = await import("./chunks/shell-traps-KZBQ3N3Y.mjs").catch((err) => {
   logError("shell-traps", err);
   deny(
     `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
@@ -1208,7 +1208,7 @@ if (walked.kind === "unread") {
   const UNWALKED_WHY = {
     depth: "nested more than 4 shells deep",
     "unknown-text": "its text depends on a value the guard cannot know",
-    "unknown-option": "a wrapper option the guard does not know",
+    "unknown-option": "a wrapper option the guard does not know, or a value that is not quoted or may be an option",
     "npm-environment": "its environment may set a config key of the package runner",
     "unread-shell": "a shell whose language the guard does not read",
     "unknown-program": "its program name comes from a value the guard cannot know, brace expansion, a glob or an IFS split"

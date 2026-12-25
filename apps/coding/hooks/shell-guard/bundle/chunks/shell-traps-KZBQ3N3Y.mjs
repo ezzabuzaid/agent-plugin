@@ -1261,7 +1261,7 @@ function unwalked(item) {
     case "unknown-text":
       return `Blocked: the shell guard cannot read a script this command runs (its text depends on a value the guard cannot know): ${by}; write the command out.`;
     case "unknown-option":
-      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): ${by}; drop the option or write the command out.`;
+      return `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know, or a value that is not quoted or may be an option): ${by}; drop the option; quote the value (env A="$x" ls), with -- before it where the wrapper still reads options (timeout -- "$T" ls); or write the command out.`;
     case "npm-environment":
       return `Blocked: the shell guard cannot tell which command this runs (its environment may set a config key of the package runner: npm's script-shell or node-options, pnpm's node-options): ${by}; run it in a command of its own.`;
     case "unread-shell":

@@ -1683,7 +1683,7 @@ const REASONS: Record<Reason, string> = {
   'unwalked-unknown-text':
     "A shell command that a node or python script of this command runs runs a script (an eval or trap action, a shell's -c string, heredoc or piped stdin, or the command of ssh, watch or a runner's -c) whose text depends on a value the guard cannot know, so it may run any git command. Write the command out.",
   'unwalked-unknown-option':
-    'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, so the guard cannot tell which command it runs: it may be git. Drop the option or write the command out.',
+    'A shell command that a node or python script of this command runs has a wrapper (env, nice, sudo, timeout…) with an option the guard does not know, or a value that is not quoted or may be an option, so the guard cannot tell which command it runs: it may be git. Drop the option; quote the value (env A="$x" ls), with -- before it where the wrapper still reads options (timeout -- "$T" ls); or write the command out.',
   'unwalked-npm-environment':
     "A shell command that a node or python script of this command runs starts npx or npm exec, whose environment may set a config key of the package runner (npm's script-shell or node-options, pnpm's node-options), so the guard cannot tell which command it runs: it may be git. Run it in a command of its own.",
   'unwalked-unread-shell':
@@ -1810,7 +1810,8 @@ if (walked.kind === 'unread') {
   > = {
     depth: 'nested more than 4 shells deep',
     'unknown-text': 'its text depends on a value the guard cannot know',
-    'unknown-option': 'a wrapper option the guard does not know',
+    'unknown-option':
+      'a wrapper option the guard does not know, or a value that is not quoted or may be an option',
     'npm-environment':
       'its environment may set a config key of the package runner',
     'unread-shell': 'a shell whose language the guard does not read',

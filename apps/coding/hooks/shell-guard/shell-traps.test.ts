@@ -1844,8 +1844,14 @@ void test.each(
     ],
     [
       'GIT_INDEX_FILE given by env',
-      'env GIT_INDEX_FILE=$I npx nx run-many -t test',
+      'env GIT_INDEX_FILE="$I" npx nx run-many -t test',
       PRIVATE_INDEX_GATE,
+    ],
+    // The shell may make several words of an unquoted $I, so npx may not be the program.
+    [
+      'GIT_INDEX_FILE given by env, unquoted',
+      'env GIT_INDEX_FILE=$I npx nx run-many -t test',
+      /cannot tell which command this runs \(a wrapper option it does not know, or a value that is not quoted/,
     ],
     [
       'GIT_INDEX_FILE unset in the same && list',
@@ -2213,7 +2219,7 @@ void test.each(
     [
       'a wrapper option the guard does not know',
       'nice --bogus git push',
-      `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know): nice --bogus git push; drop the option or write the command out.`,
+      `Blocked: the shell guard cannot tell which command this runs (a wrapper option it does not know, or a value that is not quoted or may be an option): nice --bogus git push; drop the option; quote the value (env A="$x" ls), with -- before it where the wrapper still reads options (timeout -- "$T" ls); or write the command out.`,
     ],
     // #8726: ssh, watch and a runner's shell mode, a shell's stdin, trap's action and the
     // program word fail closed.
