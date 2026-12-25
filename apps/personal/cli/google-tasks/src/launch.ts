@@ -38,7 +38,7 @@ function nativeSet(data: string): string {
 }
 
 const data = process.env.CLAUDE_PLUGIN_DATA;
-if (data) {
+if (data !== undefined && data !== '') {
   const folder = nativeSet(data);
   const { dependencies } = z
     .object({ dependencies: z.record(z.string(), z.string()) })
@@ -66,7 +66,7 @@ try {
   await import('./cli.ts');
 } catch (error) {
   if (
-    data ||
+    (data !== undefined && data !== '') ||
     !(Error.isError(error) && 'code' in error) ||
     error.code !== 'ERR_MODULE_NOT_FOUND'
   )

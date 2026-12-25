@@ -88,6 +88,249 @@ import {
   __toESM
 } from "./chunks/chunk-JVZTSKKL.mjs";
 
+// ../../../../node_modules/dataloader/index.js
+var require_dataloader = __commonJS({
+  "../../../../node_modules/dataloader/index.js"(exports, module) {
+    "use strict";
+    var DataLoader2 = /* @__PURE__ */ (function() {
+      function DataLoader3(batchLoadFn, options) {
+        if (typeof batchLoadFn !== "function") {
+          throw new TypeError("DataLoader must be constructed with a function which accepts " + ("Array<key> and returns Promise<Array<value>>, but got: " + batchLoadFn + "."));
+        }
+        this._batchLoadFn = batchLoadFn;
+        this._maxBatchSize = getValidMaxBatchSize(options);
+        this._batchScheduleFn = getValidBatchScheduleFn(options);
+        this._cacheKeyFn = getValidCacheKeyFn(options);
+        this._cacheMap = getValidCacheMap(options);
+        this._batch = null;
+        this.name = getValidName(options);
+      }
+      var _proto = DataLoader3.prototype;
+      _proto.load = function load(key) {
+        if (key === null || key === void 0) {
+          throw new TypeError("The loader.load() function must be called with a value, " + ("but got: " + String(key) + "."));
+        }
+        var batch = getCurrentBatch(this);
+        var cacheMap = this._cacheMap;
+        var cacheKey2;
+        if (cacheMap) {
+          cacheKey2 = this._cacheKeyFn(key);
+          var cachedPromise = cacheMap.get(cacheKey2);
+          if (cachedPromise) {
+            var cacheHits = batch.cacheHits || (batch.cacheHits = []);
+            return new Promise(function(resolve5) {
+              cacheHits.push(function() {
+                resolve5(cachedPromise);
+              });
+            });
+          }
+        }
+        batch.keys.push(key);
+        var promise = new Promise(function(resolve5, reject) {
+          batch.callbacks.push({
+            resolve: resolve5,
+            reject
+          });
+        });
+        if (cacheMap) {
+          cacheMap.set(cacheKey2, promise);
+        }
+        return promise;
+      };
+      _proto.loadMany = function loadMany(keys) {
+        if (!isArrayLike(keys)) {
+          throw new TypeError("The loader.loadMany() function must be called with Array<key> " + ("but got: " + keys + "."));
+        }
+        var loadPromises = [];
+        for (var i = 0; i < keys.length; i++) {
+          loadPromises.push(this.load(keys[i])["catch"](function(error) {
+            return error;
+          }));
+        }
+        return Promise.all(loadPromises);
+      };
+      _proto.clear = function clear(key) {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          var cacheKey2 = this._cacheKeyFn(key);
+          cacheMap["delete"](cacheKey2);
+        }
+        return this;
+      };
+      _proto.clearAll = function clearAll() {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          cacheMap.clear();
+        }
+        return this;
+      };
+      _proto.prime = function prime(key, value3) {
+        var cacheMap = this._cacheMap;
+        if (cacheMap) {
+          var cacheKey2 = this._cacheKeyFn(key);
+          if (cacheMap.get(cacheKey2) === void 0) {
+            var promise;
+            if (value3 instanceof Error) {
+              promise = Promise.reject(value3);
+              promise["catch"](function() {
+              });
+            } else {
+              promise = Promise.resolve(value3);
+            }
+            cacheMap.set(cacheKey2, promise);
+          }
+        }
+        return this;
+      };
+      return DataLoader3;
+    })();
+    var enqueuePostPromiseJob = typeof process === "object" && typeof process.nextTick === "function" ? function(fn) {
+      if (!resolvedPromise) {
+        resolvedPromise = Promise.resolve();
+      }
+      resolvedPromise.then(function() {
+        process.nextTick(fn);
+      });
+    } : typeof setImmediate === "function" ? function(fn) {
+      setImmediate(fn);
+    } : function(fn) {
+      setTimeout(fn);
+    };
+    var resolvedPromise;
+    function getCurrentBatch(loader) {
+      var existingBatch = loader._batch;
+      if (existingBatch !== null && !existingBatch.hasDispatched && existingBatch.keys.length < loader._maxBatchSize) {
+        return existingBatch;
+      }
+      var newBatch = {
+        hasDispatched: false,
+        keys: [],
+        callbacks: []
+      };
+      loader._batch = newBatch;
+      loader._batchScheduleFn(function() {
+        dispatchBatch(loader, newBatch);
+      });
+      return newBatch;
+    }
+    function dispatchBatch(loader, batch) {
+      batch.hasDispatched = true;
+      if (batch.keys.length === 0) {
+        resolveCacheHits(batch);
+        return;
+      }
+      var batchPromise;
+      try {
+        batchPromise = loader._batchLoadFn(batch.keys);
+      } catch (e) {
+        return failedDispatch(loader, batch, new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function " + ("errored synchronously: " + String(e) + ".")));
+      }
+      if (!batchPromise || typeof batchPromise.then !== "function") {
+        return failedDispatch(loader, batch, new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did " + ("not return a Promise: " + String(batchPromise) + ".")));
+      }
+      batchPromise.then(function(values) {
+        if (!isArrayLike(values)) {
+          throw new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did " + ("not return a Promise of an Array: " + String(values) + "."));
+        }
+        if (values.length !== batch.keys.length) {
+          throw new TypeError("DataLoader must be constructed with a function which accepts Array<key> and returns Promise<Array<value>>, but the function did not return a Promise of an Array of the same length as the Array of keys." + ("\n\nKeys:\n" + String(batch.keys)) + ("\n\nValues:\n" + String(values)));
+        }
+        resolveCacheHits(batch);
+        for (var i = 0; i < batch.callbacks.length; i++) {
+          var _value = values[i];
+          if (_value instanceof Error) {
+            batch.callbacks[i].reject(_value);
+          } else {
+            batch.callbacks[i].resolve(_value);
+          }
+        }
+      })["catch"](function(error) {
+        failedDispatch(loader, batch, error);
+      });
+    }
+    function failedDispatch(loader, batch, error) {
+      resolveCacheHits(batch);
+      for (var i = 0; i < batch.keys.length; i++) {
+        loader.clear(batch.keys[i]);
+        batch.callbacks[i].reject(error);
+      }
+    }
+    function resolveCacheHits(batch) {
+      if (batch.cacheHits) {
+        for (var i = 0; i < batch.cacheHits.length; i++) {
+          batch.cacheHits[i]();
+        }
+      }
+    }
+    function getValidMaxBatchSize(options) {
+      var shouldBatch = !options || options.batch !== false;
+      if (!shouldBatch) {
+        return 1;
+      }
+      var maxBatchSize = options && options.maxBatchSize;
+      if (maxBatchSize === void 0) {
+        return Infinity;
+      }
+      if (typeof maxBatchSize !== "number" || maxBatchSize < 1) {
+        throw new TypeError("maxBatchSize must be a positive number: " + maxBatchSize);
+      }
+      return maxBatchSize;
+    }
+    function getValidBatchScheduleFn(options) {
+      var batchScheduleFn = options && options.batchScheduleFn;
+      if (batchScheduleFn === void 0) {
+        return enqueuePostPromiseJob;
+      }
+      if (typeof batchScheduleFn !== "function") {
+        throw new TypeError("batchScheduleFn must be a function: " + batchScheduleFn);
+      }
+      return batchScheduleFn;
+    }
+    function getValidCacheKeyFn(options) {
+      var cacheKeyFn = options && options.cacheKeyFn;
+      if (cacheKeyFn === void 0) {
+        return function(key) {
+          return key;
+        };
+      }
+      if (typeof cacheKeyFn !== "function") {
+        throw new TypeError("cacheKeyFn must be a function: " + cacheKeyFn);
+      }
+      return cacheKeyFn;
+    }
+    function getValidCacheMap(options) {
+      var shouldCache = !options || options.cache !== false;
+      if (!shouldCache) {
+        return null;
+      }
+      var cacheMap = options && options.cacheMap;
+      if (cacheMap === void 0) {
+        return /* @__PURE__ */ new Map();
+      }
+      if (cacheMap !== null) {
+        var cacheFunctions = ["get", "set", "delete", "clear"];
+        var missingFunctions = cacheFunctions.filter(function(fnName) {
+          return cacheMap && typeof cacheMap[fnName] !== "function";
+        });
+        if (missingFunctions.length !== 0) {
+          throw new TypeError("Custom cacheMap missing methods: " + missingFunctions.join(", "));
+        }
+      }
+      return cacheMap;
+    }
+    function getValidName(options) {
+      if (options && options.name) {
+        return options.name;
+      }
+      return null;
+    }
+    function isArrayLike(x) {
+      return typeof x === "object" && x !== null && typeof x.length === "number" && (x.length === 0 || x.length > 0 && Object.prototype.hasOwnProperty.call(x, x.length - 1));
+    }
+    module.exports = DataLoader2;
+  }
+});
+
 // ../../../../node_modules/@vercel/oidc/dist/get-context.js
 var require_get_context = __commonJS({
   "../../../../node_modules/@vercel/oidc/dist/get-context.js"(exports, module) {
@@ -1399,13 +1642,13 @@ var require_main20 = __commonJS({
   "../../../../node_modules/@stdlib/assert-is-buffer/lib/main.js"(exports, module) {
     "use strict";
     var isObjectLike = require_lib20();
-    function isBuffer3(value3) {
+    function isBuffer4(value3) {
       return isObjectLike(value3) && // eslint-disable-next-line no-underscore-dangle
       (value3._isBuffer || // for envs missing Object.prototype.constructor (e.g., Safari 5-7)
       value3.constructor && // WARNING: `typeof` is not a foolproof check, as certain envs consider RegExp and NodeList instances to be functions
       typeof value3.constructor.isBuffer === "function" && value3.constructor.isBuffer(value3));
     }
-    module.exports = isBuffer3;
+    module.exports = isBuffer4;
   }
 });
 
@@ -1457,7 +1700,7 @@ var require_main22 = __commonJS({
     "use strict";
     var nativeClass = require_lib17();
     var RE = require_lib22().REGEXP;
-    var isBuffer3 = require_lib21();
+    var isBuffer4 = require_lib21();
     function constructorName(v) {
       var match;
       var name27;
@@ -1473,7 +1716,7 @@ var require_main22 = __commonJS({
           return match[1];
         }
       }
-      if (isBuffer3(v)) {
+      if (isBuffer4(v)) {
         return "Buffer";
       }
       return name27;
@@ -2214,11 +2457,11 @@ var require_main41 = __commonJS({
     "use strict";
     var nativeClass = require_lib17();
     var hasUint8Array = typeof Uint8Array === "function";
-    function isUint8Array3(value3) {
+    function isUint8Array4(value3) {
       return hasUint8Array && value3 instanceof Uint8Array || // eslint-disable-line stdlib/require-globals
       nativeClass(value3) === "[object Uint8Array]";
     }
-    module.exports = isUint8Array3;
+    module.exports = isUint8Array4;
   }
 });
 
@@ -2226,8 +2469,8 @@ var require_main41 = __commonJS({
 var require_lib49 = __commonJS({
   "../../../../node_modules/@stdlib/assert-is-uint8array/lib/index.js"(exports, module) {
     "use strict";
-    var isUint8Array3 = require_main41();
-    module.exports = isUint8Array3;
+    var isUint8Array4 = require_main41();
+    module.exports = isUint8Array4;
   }
 });
 
@@ -2253,7 +2496,7 @@ var require_uint8array = __commonJS({
 var require_main42 = __commonJS({
   "../../../../node_modules/@stdlib/assert-has-uint8array-support/lib/main.js"(exports, module) {
     "use strict";
-    var isUint8Array3 = require_lib49();
+    var isUint8Array4 = require_lib49();
     var UINT8_MAX = require_lib50();
     var GlobalUint8Array = require_uint8array();
     function hasUint8ArraySupport() {
@@ -2265,7 +2508,7 @@ var require_main42 = __commonJS({
       try {
         arr = [1, 3.14, -3.14, UINT8_MAX + 1, UINT8_MAX + 2];
         arr = new GlobalUint8Array(arr);
-        bool = isUint8Array3(arr) && arr[0] === 1 && arr[1] === 3 && // truncation
+        bool = isUint8Array4(arr) && arr[0] === 1 && arr[1] === 3 && // truncation
         arr[2] === UINT8_MAX - 2 && // truncation and wrap around
         arr[3] === 0 && // wrap around
         arr[4] === 1;
@@ -2877,11 +3120,11 @@ var require_main57 = __commonJS({
     "use strict";
     var nativeClass = require_lib17();
     var hasArrayBuffer = typeof ArrayBuffer === "function";
-    function isArrayBuffer3(value3) {
+    function isArrayBuffer4(value3) {
       return hasArrayBuffer && value3 instanceof ArrayBuffer || // eslint-disable-line stdlib/require-globals
       nativeClass(value3) === "[object ArrayBuffer]";
     }
-    module.exports = isArrayBuffer3;
+    module.exports = isArrayBuffer4;
   }
 });
 
@@ -3897,7 +4140,7 @@ var require_main80 = __commonJS({
     var isNonNegativeInteger = require_lib66().isPrimitive;
     var isArrayLikeObject = require_lib68();
     var isCollection = require_lib70();
-    var isArrayBuffer3 = require_lib71();
+    var isArrayBuffer4 = require_lib71();
     var isObject = require_lib72();
     var isArray = require_lib18();
     var isStringArray = require_lib74().primitives;
@@ -3984,7 +4227,7 @@ var require_main80 = __commonJS({
             }
             buf = new Float32Array2(buf);
           }
-        } else if (isArrayBuffer3(arguments[0])) {
+        } else if (isArrayBuffer4(arguments[0])) {
           buf = arguments[0];
           if (!isInteger(buf.byteLength / BYTES_PER_ELEMENT)) {
             throw new RangeError(format("invalid argument. ArrayBuffer byte length must be a multiple of %u. Byte length: `%u`.", BYTES_PER_ELEMENT, buf.byteLength));
@@ -4012,7 +4255,7 @@ var require_main80 = __commonJS({
         }
       } else {
         buf = arguments[0];
-        if (!isArrayBuffer3(buf)) {
+        if (!isArrayBuffer4(buf)) {
           throw new TypeError(format("invalid argument. First argument must be an ArrayBuffer. Value: `%s`.", buf));
         }
         byteOffset = arguments[1];
@@ -5324,7 +5567,7 @@ var require_main83 = __commonJS({
     var isNonNegativeInteger = require_lib66().isPrimitive;
     var isArrayLikeObject = require_lib68();
     var isCollection = require_lib70();
-    var isArrayBuffer3 = require_lib71();
+    var isArrayBuffer4 = require_lib71();
     var isObject = require_lib72();
     var isArray = require_lib18();
     var isStringArray = require_lib74().primitives;
@@ -5411,7 +5654,7 @@ var require_main83 = __commonJS({
             }
             buf = new Float64Array2(buf);
           }
-        } else if (isArrayBuffer3(arguments[0])) {
+        } else if (isArrayBuffer4(arguments[0])) {
           buf = arguments[0];
           if (!isInteger(buf.byteLength / BYTES_PER_ELEMENT)) {
             throw new RangeError(format("invalid argument. ArrayBuffer byte length must be a multiple of %u. Byte length: `%u`.", BYTES_PER_ELEMENT, buf.byteLength));
@@ -5439,7 +5682,7 @@ var require_main83 = __commonJS({
         }
       } else {
         buf = arguments[0];
-        if (!isArrayBuffer3(buf)) {
+        if (!isArrayBuffer4(buf)) {
           throw new TypeError(format("invalid argument. First argument must be an ArrayBuffer. Value: `%s`.", buf));
         }
         byteOffset = arguments[1];
@@ -6680,7 +6923,7 @@ var require_main84 = __commonJS({
     "use strict";
     var isNonNegativeInteger = require_lib66().isPrimitive;
     var isCollection = require_lib70();
-    var isArrayBuffer3 = require_lib71();
+    var isArrayBuffer4 = require_lib71();
     var isObject = require_lib72();
     var isFunction = require_lib79();
     var isBoolean = require_lib76().isPrimitive;
@@ -6735,7 +6978,7 @@ var require_main84 = __commonJS({
           buf = new Uint8Array2(arg);
         } else if (isCollection(arg)) {
           buf = fromArray(new Uint8Array2(arg.length), arg);
-        } else if (isArrayBuffer3(arg)) {
+        } else if (isArrayBuffer4(arg)) {
           buf = new Uint8Array2(arg);
         } else if (isObject(arg)) {
           if (HAS_ITERATOR_SYMBOL === false) {
@@ -6754,7 +6997,7 @@ var require_main84 = __commonJS({
         }
       } else {
         buf = arguments[0];
-        if (!isArrayBuffer3(buf)) {
+        if (!isArrayBuffer4(buf)) {
           throw new TypeError(format("invalid argument. First argument must be an ArrayBuffer. Value: `%s`.", buf));
         }
         byteOffset = arguments[1];
@@ -7831,7 +8074,7 @@ var require_dtypes = __commonJS({
 var require_main85 = __commonJS({
   "../../../../node_modules/@stdlib/array-dtype/lib/main.js"(exports, module) {
     "use strict";
-    var isBuffer3 = require_lib21();
+    var isBuffer4 = require_lib21();
     var isArray = require_lib18();
     var constructorName = require_lib23();
     var ctor2dtype = require_ctor2dtype();
@@ -7843,7 +8086,7 @@ var require_main85 = __commonJS({
       if (isArray(value3)) {
         return "generic";
       }
-      if (isBuffer3(value3)) {
+      if (isBuffer4(value3)) {
         return null;
       }
       for (i = 0; i < NTYPES; i++) {
@@ -18453,28 +18696,29 @@ var EXPLORER_PATH = new URL("../src/explorer.html", import.meta.url);
 function serve(options) {
   const { directory, port, onListening } = options;
   const handle = async (req, res) => {
-    const url2 = new URL(req.url || "/", `http://localhost:${port}`);
+    const url2 = new URL(req.url ?? "/", `http://localhost:${port}`);
     if (url2.pathname.startsWith("/api/tasks/")) {
       try {
         const apiPath = url2.pathname.replace("/api/tasks", "");
         const apiUrl = `${API_BASE}${apiPath}${url2.search}`;
+        const method = req.method ?? "GET";
         const headers = {
           Authorization: `Bearer ${accessToken(directory)}`
         };
         let body;
-        if (req.method === "PATCH" || req.method === "POST") {
+        if (method === "PATCH" || method === "POST") {
           headers["Content-Type"] = "application/json";
           body = await text(req);
         }
         const apiRes = await fetch(apiUrl, {
-          method: req.method || "GET",
+          method,
           headers,
           body
         });
         const responseText = await apiRes.text();
         if (!apiRes.ok) {
           console.error(
-            `[proxy] ${req.method} ${apiPath} \u2192 ${apiRes.status}: ${responseText.slice(0, 200)}`
+            `[proxy] ${method} ${apiPath} \u2192 ${apiRes.status}: ${responseText.slice(0, 200)}`
           );
         }
         res.writeHead(apiRes.status, { "Content-Type": "application/json" });
@@ -18498,6 +18742,332 @@ function serve(options) {
   server.listen(port, () => onListening(`http://localhost:${port}`));
   return server;
 }
+
+// node_modules/@ai-sdk/provider-utils/dist/utils-fd1e595d.js
+var textDecoder = new TextDecoder();
+var { btoa: btoa2, atob: atob2 } = globalThis;
+var typedArrayTag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
+var arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+var audioMediaTypeSignaturesWithoutMp4 = [
+  {
+    mediaType: "audio/aac",
+    bytesPrefix: [255, 240]
+  },
+  {
+    mediaType: "audio/aac",
+    bytesPrefix: [255, 241]
+  },
+  {
+    mediaType: "audio/aac",
+    bytesPrefix: [255, 248]
+  },
+  {
+    mediaType: "audio/aac",
+    bytesPrefix: [255, 249]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 251]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 250]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 243]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 242]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 227]
+  },
+  {
+    mediaType: "audio/mpeg",
+    bytesPrefix: [255, 226]
+  },
+  {
+    mediaType: "audio/wav",
+    bytesPrefix: [
+      82,
+      73,
+      70,
+      70,
+      null,
+      null,
+      null,
+      null,
+      87,
+      65,
+      86,
+      69
+    ]
+  },
+  {
+    mediaType: "audio/ogg",
+    bytesPrefix: [
+      79,
+      103,
+      103,
+      83
+    ]
+  },
+  {
+    mediaType: "audio/flac",
+    bytesPrefix: [
+      102,
+      76,
+      97,
+      67
+    ]
+  },
+  {
+    mediaType: "audio/aac",
+    bytesPrefix: [
+      64,
+      21,
+      0,
+      0
+    ]
+  },
+  {
+    mediaType: "audio/webm",
+    bytesPrefix: [
+      26,
+      69,
+      223,
+      163
+    ]
+  }
+];
+var audioMediaTypeSignatures = [...audioMediaTypeSignaturesWithoutMp4, {
+  mediaType: "audio/mp4",
+  bytesPrefix: [
+    0,
+    0,
+    0,
+    null,
+    102,
+    116,
+    121,
+    112
+  ]
+}];
+var name$1 = "AI_DownloadError";
+var marker$1 = `vercel.ai.error.${name$1}`;
+var symbol$1 = Symbol.for(marker$1);
+var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
+var name = "AI_SerializationError";
+var marker = `vercel.ai.error.${name}`;
+var symbol = Symbol.for(marker);
+
+// ../../../../node_modules/eventsource-parser/dist/index.js
+var ParseError = class extends Error {
+  constructor(message, options) {
+    super(message), this.name = "ParseError", this.type = options.type, this.field = options.field, this.value = options.value, this.line = options.line;
+  }
+};
+var LF = 10;
+var CR = 13;
+var SPACE = 32;
+function noop(_arg) {
+}
+function createParser(config2) {
+  if (typeof config2 == "function")
+    throw new TypeError(
+      "`config` must be an object, got a function instead. Did you mean `createParser({onEvent: fn})`?"
+    );
+  const { onEvent = noop, onError = noop, onRetry = noop, onComment, maxBufferSize } = config2, pendingFragments = [];
+  let pendingFragmentsLength = 0, isFirstChunk = true, id, data = "", dataLines = 0, eventType, terminated = false;
+  function feed(chunk) {
+    if (terminated)
+      throw new Error(
+        "Cannot feed parser: it was terminated after exceeding the configured max buffer size. Call `reset()` to resume parsing."
+      );
+    if (isFirstChunk && (isFirstChunk = false, chunk.charCodeAt(0) === 239 && chunk.charCodeAt(1) === 187 && chunk.charCodeAt(2) === 191 && (chunk = chunk.slice(3))), pendingFragments.length === 0) {
+      const trailing2 = processLines(chunk);
+      trailing2 !== "" && (pendingFragments.push(trailing2), pendingFragmentsLength = trailing2.length), checkBufferSize();
+      return;
+    }
+    if (chunk.indexOf(`
+`) === -1 && chunk.indexOf("\r") === -1) {
+      pendingFragments.push(chunk), pendingFragmentsLength += chunk.length, checkBufferSize();
+      return;
+    }
+    pendingFragments.push(chunk);
+    const input = pendingFragments.join("");
+    pendingFragments.length = 0, pendingFragmentsLength = 0;
+    const trailing = processLines(input);
+    trailing !== "" && (pendingFragments.push(trailing), pendingFragmentsLength = trailing.length), checkBufferSize();
+  }
+  function checkBufferSize() {
+    maxBufferSize !== void 0 && (pendingFragmentsLength + data.length <= maxBufferSize || (terminated = true, pendingFragments.length = 0, pendingFragmentsLength = 0, id = void 0, data = "", dataLines = 0, eventType = void 0, onError(
+      new ParseError(`Buffered data exceeded max buffer size of ${maxBufferSize} characters`, {
+        type: "max-buffer-size-exceeded"
+      })
+    )));
+  }
+  function processLines(chunk) {
+    let searchIndex = 0;
+    if (chunk.indexOf("\r") === -1) {
+      let lfIndex = chunk.indexOf(`
+`, searchIndex);
+      for (; lfIndex !== -1; ) {
+        if (searchIndex === lfIndex) {
+          dataLines > 0 && onEvent({ id, event: eventType, data }), id = void 0, data = "", dataLines = 0, eventType = void 0, searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
+`, searchIndex);
+          continue;
+        }
+        const firstCharCode = chunk.charCodeAt(searchIndex);
+        if (isDataPrefix(chunk, searchIndex, firstCharCode)) {
+          const valueStart = chunk.charCodeAt(searchIndex + 5) === SPACE ? searchIndex + 6 : searchIndex + 5, value3 = chunk.slice(valueStart, lfIndex);
+          if (dataLines === 0 && chunk.charCodeAt(lfIndex + 1) === LF) {
+            onEvent({ id, event: eventType, data: value3 }), id = void 0, data = "", eventType = void 0, searchIndex = lfIndex + 2, lfIndex = chunk.indexOf(`
+`, searchIndex);
+            continue;
+          }
+          data = dataLines === 0 ? value3 : `${data}
+${value3}`, dataLines++;
+        } else isEventPrefix(chunk, searchIndex, firstCharCode) ? eventType = chunk.slice(
+          chunk.charCodeAt(searchIndex + 6) === SPACE ? searchIndex + 7 : searchIndex + 6,
+          lfIndex
+        ) || void 0 : parseLine(chunk, searchIndex, lfIndex);
+        searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
+`, searchIndex);
+      }
+      return chunk.slice(searchIndex);
+    }
+    for (; searchIndex < chunk.length; ) {
+      const crIndex = chunk.indexOf("\r", searchIndex), lfIndex = chunk.indexOf(`
+`, searchIndex);
+      let lineEnd = -1;
+      if (crIndex !== -1 && lfIndex !== -1 ? lineEnd = crIndex < lfIndex ? crIndex : lfIndex : crIndex !== -1 ? crIndex === chunk.length - 1 ? lineEnd = -1 : lineEnd = crIndex : lfIndex !== -1 && (lineEnd = lfIndex), lineEnd === -1)
+        break;
+      parseLine(chunk, searchIndex, lineEnd), searchIndex = lineEnd + 1, chunk.charCodeAt(searchIndex - 1) === CR && chunk.charCodeAt(searchIndex) === LF && searchIndex++;
+    }
+    return chunk.slice(searchIndex);
+  }
+  function parseLine(chunk, start, end) {
+    if (start === end) {
+      dispatchEvent();
+      return;
+    }
+    const firstCharCode = chunk.charCodeAt(start);
+    if (isDataPrefix(chunk, start, firstCharCode)) {
+      const valueStart = chunk.charCodeAt(start + 5) === SPACE ? start + 6 : start + 5, value22 = chunk.slice(valueStart, end);
+      data = dataLines === 0 ? value22 : `${data}
+${value22}`, dataLines++;
+      return;
+    }
+    if (isEventPrefix(chunk, start, firstCharCode)) {
+      eventType = chunk.slice(chunk.charCodeAt(start + 6) === SPACE ? start + 7 : start + 6, end) || void 0;
+      return;
+    }
+    if (firstCharCode === 105 && chunk.charCodeAt(start + 1) === 100 && chunk.charCodeAt(start + 2) === 58) {
+      const value22 = chunk.slice(chunk.charCodeAt(start + 3) === SPACE ? start + 4 : start + 3, end);
+      value22.includes("\0") || (id = value22);
+      return;
+    }
+    if (firstCharCode === 58) {
+      if (onComment) {
+        const line2 = chunk.slice(start, end);
+        onComment(line2.slice(chunk.charCodeAt(start + 1) === SPACE ? 2 : 1));
+      }
+      return;
+    }
+    const line = chunk.slice(start, end), fieldSeparatorIndex = line.indexOf(":");
+    if (fieldSeparatorIndex === -1) {
+      processField(line, "", line);
+      return;
+    }
+    const field = line.slice(0, fieldSeparatorIndex), offset = line.charCodeAt(fieldSeparatorIndex + 1) === SPACE ? 2 : 1, value3 = line.slice(fieldSeparatorIndex + offset);
+    processField(field, value3, line);
+  }
+  function processField(field, value3, line) {
+    switch (field) {
+      case "event":
+        eventType = value3 || void 0;
+        break;
+      case "data":
+        data = dataLines === 0 ? value3 : `${data}
+${value3}`, dataLines++;
+        break;
+      case "id":
+        value3.includes("\0") || (id = value3);
+        break;
+      case "retry":
+        /^\d+$/.test(value3) ? onRetry(parseInt(value3, 10)) : onError(
+          new ParseError(`Invalid \`retry\` value: "${value3}"`, {
+            type: "invalid-retry",
+            value: value3,
+            line
+          })
+        );
+        break;
+      default:
+        onError(
+          new ParseError(
+            `Unknown field "${field.length > 20 ? `${field.slice(0, 20)}\u2026` : field}"`,
+            { type: "unknown-field", field, value: value3, line }
+          )
+        );
+        break;
+    }
+  }
+  function dispatchEvent() {
+    dataLines > 0 && onEvent({
+      id,
+      event: eventType,
+      data
+    }), id = void 0, data = "", dataLines = 0, eventType = void 0;
+  }
+  function reset(options = {}) {
+    if (options.consume && pendingFragments.length > 0) {
+      const incompleteLine = pendingFragments.join("");
+      parseLine(incompleteLine, 0, incompleteLine.length);
+    }
+    isFirstChunk = true, id = void 0, data = "", dataLines = 0, eventType = void 0, pendingFragments.length = 0, pendingFragmentsLength = 0, terminated = false;
+  }
+  return { feed, reset };
+}
+function isDataPrefix(chunk, i, firstCharCode) {
+  return firstCharCode === 100 && chunk.charCodeAt(i + 1) === 97 && chunk.charCodeAt(i + 2) === 116 && chunk.charCodeAt(i + 3) === 97 && chunk.charCodeAt(i + 4) === 58;
+}
+function isEventPrefix(chunk, i, firstCharCode) {
+  return firstCharCode === 101 && chunk.charCodeAt(i + 1) === 118 && chunk.charCodeAt(i + 2) === 101 && chunk.charCodeAt(i + 3) === 110 && chunk.charCodeAt(i + 4) === 116 && chunk.charCodeAt(i + 5) === 58;
+}
+
+// ../../../../node_modules/eventsource-parser/dist/stream.js
+var EventSourceParserStream = class extends TransformStream {
+  constructor({ onError, onRetry, onComment, maxBufferSize } = {}) {
+    let parser;
+    super({
+      start(controller) {
+        parser = createParser({
+          onEvent: (event) => {
+            controller.enqueue(event);
+          },
+          onError(error) {
+            typeof onError == "function" && onError(error), (onError === "terminate" || error.type === "max-buffer-size-exceeded") && controller.error(error);
+          },
+          onRetry,
+          onComment,
+          maxBufferSize
+        });
+      },
+      transform(chunk) {
+        parser.feed(chunk);
+      }
+    });
+  }
+};
+
+// ../../../../node_modules/@workflow/serde/dist/index.js
+var WORKFLOW_SERIALIZE = /* @__PURE__ */ Symbol.for("workflow-serialize");
+var WORKFLOW_DESERIALIZE = /* @__PURE__ */ Symbol.for("workflow-deserialize");
 
 // ../../../../node_modules/@openrouter/ai-sdk-provider/dist/index.js
 var __defProp = Object.defineProperty;
@@ -18537,11 +19107,11 @@ var __objRest = (source2, exclude) => {
 var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
 var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read from private field"), getter ? getter.call(obj) : member.get(obj));
 var __privateAdd = (obj, member, value3) => member.has(obj) ? __typeError("Cannot add the same private member more than once") : member instanceof WeakSet ? member.add(obj) : member.set(obj, value3);
-var marker = "vercel.ai.error";
-var symbol = Symbol.for(marker);
+var marker2 = "vercel.ai.error";
+var symbol2 = Symbol.for(marker2);
 var _a;
 var _b;
-var AISDKError = class _AISDKError extends (_b = Error, _a = symbol, _b) {
+var AISDKError = class _AISDKError extends (_b = Error, _a = symbol2, _b) {
   /**
    * Creates an AI SDK Error.
    *
@@ -18566,19 +19136,19 @@ var AISDKError = class _AISDKError extends (_b = Error, _a = symbol, _b) {
    * @returns {boolean} True if the error is an AI SDK Error, false otherwise.
    */
   static isInstance(error) {
-    return _AISDKError.hasMarker(error, marker);
+    return _AISDKError.hasMarker(error, marker2);
   }
   static hasMarker(error, marker172) {
     const markerSymbol = Symbol.for(marker172);
     return error != null && typeof error === "object" && markerSymbol in error && typeof error[markerSymbol] === "boolean" && error[markerSymbol] === true;
   }
 };
-var name = "AI_APICallError";
-var marker2 = `vercel.ai.error.${name}`;
-var symbol2 = Symbol.for(marker2);
+var name2 = "AI_APICallError";
+var marker22 = `vercel.ai.error.${name2}`;
+var symbol22 = Symbol.for(marker22);
 var _a2;
 var _b2;
-var APICallError = class extends (_b2 = AISDKError, _a2 = symbol2, _b2) {
+var APICallError = class extends (_b2 = AISDKError, _a2 = symbol22, _b2) {
   constructor({
     message,
     url: url2,
@@ -18594,7 +19164,7 @@ var APICallError = class extends (_b2 = AISDKError, _a2 = symbol2, _b2) {
     // server error
     data
   }) {
-    super({ name, message, cause });
+    super({ name: name2, message, cause });
     this[_a2] = true;
     this.url = url2;
     this.requestBodyValues = requestBodyValues;
@@ -18605,18 +19175,18 @@ var APICallError = class extends (_b2 = AISDKError, _a2 = symbol2, _b2) {
     this.data = data;
   }
   static isInstance(error) {
-    return AISDKError.hasMarker(error, marker2);
+    return AISDKError.hasMarker(error, marker22);
   }
 };
-var name2 = "AI_EmptyResponseBodyError";
-var marker3 = `vercel.ai.error.${name2}`;
+var name22 = "AI_EmptyResponseBodyError";
+var marker3 = `vercel.ai.error.${name22}`;
 var symbol3 = Symbol.for(marker3);
 var _a3;
 var _b3;
 var EmptyResponseBodyError = class extends (_b3 = AISDKError, _a3 = symbol3, _b3) {
   // used in isInstance
   constructor({ message = "Empty response body" } = {}) {
-    super({ name: name2, message });
+    super({ name: name22, message });
     this[_a3] = true;
   }
   static isInstance(error) {
@@ -18647,7 +19217,7 @@ var EvaluationUnsupportedQuestionTypeError = class extends (_b4 = AISDKError, _a
     return AISDKError.hasMarker(error, marker4);
   }
 };
-function getErrorMessage(error) {
+function getErrorMessage2(error) {
   if (error == null) {
     return "unknown error";
   }
@@ -18725,7 +19295,7 @@ var JSONParseError = class extends (_b8 = AISDKError, _a8 = symbol8, _b8) {
     super({
       name: name7,
       message: `JSON parsing failed: Text: ${text7}.
-Error message: ${getErrorMessage(cause)}`,
+Error message: ${getErrorMessage2(cause)}`,
       cause
     });
     this[_a8] = true;
@@ -18874,7 +19444,7 @@ var TypeValidationError = class _TypeValidationError extends (_b15 = AISDKError,
     super({
       name: name14,
       message: `${contextPrefix}: Value: ${JSON.stringify(value3)}.
-Error message: ${getErrorMessage(cause)}`,
+Error message: ${getErrorMessage2(cause)}`,
       cause
     });
     this[_a15] = true;
@@ -18925,22 +19495,22 @@ var UnsupportedFunctionalityError = class extends (_b16 = AISDKError, _a16 = sym
     return AISDKError.hasMarker(error, marker16);
   }
 };
-var ParseError = class extends Error {
+var ParseError2 = class extends Error {
   constructor(message, options) {
     super(message), this.name = "ParseError", this.type = options.type, this.field = options.field, this.value = options.value, this.line = options.line;
   }
 };
-var LF = 10;
-var CR = 13;
-var SPACE = 32;
-function noop(_arg) {
+var LF2 = 10;
+var CR2 = 13;
+var SPACE2 = 32;
+function noop2(_arg) {
 }
-function createParser(config2) {
+function createParser2(config2) {
   if (typeof config2 == "function")
     throw new TypeError(
       "`config` must be an object, got a function instead. Did you mean `createParser({onEvent: fn})`?"
     );
-  const { onEvent = noop, onError = noop, onRetry = noop, onComment, maxBufferSize } = config2, pendingFragments = [];
+  const { onEvent = noop2, onError = noop2, onRetry = noop2, onComment, maxBufferSize } = config2, pendingFragments = [];
   let pendingFragmentsLength = 0, isFirstChunk = true, id, data = "", dataLines = 0, eventType, terminated = false;
   function feed(chunk) {
     if (terminated)
@@ -18965,7 +19535,7 @@ function createParser(config2) {
   }
   function checkBufferSize() {
     maxBufferSize !== void 0 && (pendingFragmentsLength + data.length <= maxBufferSize || (terminated = true, pendingFragments.length = 0, pendingFragmentsLength = 0, id = void 0, data = "", dataLines = 0, eventType = void 0, onError(
-      new ParseError(`Buffered data exceeded max buffer size of ${maxBufferSize} characters`, {
+      new ParseError2(`Buffered data exceeded max buffer size of ${maxBufferSize} characters`, {
         type: "max-buffer-size-exceeded"
       })
     )));
@@ -18982,17 +19552,17 @@ function createParser(config2) {
           continue;
         }
         const firstCharCode = chunk.charCodeAt(searchIndex);
-        if (isDataPrefix(chunk, searchIndex, firstCharCode)) {
-          const valueStart = chunk.charCodeAt(searchIndex + 5) === SPACE ? searchIndex + 6 : searchIndex + 5, value3 = chunk.slice(valueStart, lfIndex);
-          if (dataLines === 0 && chunk.charCodeAt(lfIndex + 1) === LF) {
+        if (isDataPrefix2(chunk, searchIndex, firstCharCode)) {
+          const valueStart = chunk.charCodeAt(searchIndex + 5) === SPACE2 ? searchIndex + 6 : searchIndex + 5, value3 = chunk.slice(valueStart, lfIndex);
+          if (dataLines === 0 && chunk.charCodeAt(lfIndex + 1) === LF2) {
             onEvent({ id, event: eventType, data: value3 }), id = void 0, data = "", eventType = void 0, searchIndex = lfIndex + 2, lfIndex = chunk.indexOf(`
 `, searchIndex);
             continue;
           }
           data = dataLines === 0 ? value3 : `${data}
 ${value3}`, dataLines++;
-        } else isEventPrefix(chunk, searchIndex, firstCharCode) ? eventType = chunk.slice(
-          chunk.charCodeAt(searchIndex + 6) === SPACE ? searchIndex + 7 : searchIndex + 6,
+        } else isEventPrefix2(chunk, searchIndex, firstCharCode) ? eventType = chunk.slice(
+          chunk.charCodeAt(searchIndex + 6) === SPACE2 ? searchIndex + 7 : searchIndex + 6,
           lfIndex
         ) || void 0 : parseLine(chunk, searchIndex, lfIndex);
         searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
@@ -19006,7 +19576,7 @@ ${value3}`, dataLines++;
       let lineEnd = -1;
       if (crIndex !== -1 && lfIndex !== -1 ? lineEnd = crIndex < lfIndex ? crIndex : lfIndex : crIndex !== -1 ? crIndex === chunk.length - 1 ? lineEnd = -1 : lineEnd = crIndex : lfIndex !== -1 && (lineEnd = lfIndex), lineEnd === -1)
         break;
-      parseLine(chunk, searchIndex, lineEnd), searchIndex = lineEnd + 1, chunk.charCodeAt(searchIndex - 1) === CR && chunk.charCodeAt(searchIndex) === LF && searchIndex++;
+      parseLine(chunk, searchIndex, lineEnd), searchIndex = lineEnd + 1, chunk.charCodeAt(searchIndex - 1) === CR2 && chunk.charCodeAt(searchIndex) === LF2 && searchIndex++;
     }
     return chunk.slice(searchIndex);
   }
@@ -19016,25 +19586,25 @@ ${value3}`, dataLines++;
       return;
     }
     const firstCharCode = chunk.charCodeAt(start);
-    if (isDataPrefix(chunk, start, firstCharCode)) {
-      const valueStart = chunk.charCodeAt(start + 5) === SPACE ? start + 6 : start + 5, value22 = chunk.slice(valueStart, end);
+    if (isDataPrefix2(chunk, start, firstCharCode)) {
+      const valueStart = chunk.charCodeAt(start + 5) === SPACE2 ? start + 6 : start + 5, value22 = chunk.slice(valueStart, end);
       data = dataLines === 0 ? value22 : `${data}
 ${value22}`, dataLines++;
       return;
     }
-    if (isEventPrefix(chunk, start, firstCharCode)) {
-      eventType = chunk.slice(chunk.charCodeAt(start + 6) === SPACE ? start + 7 : start + 6, end) || void 0;
+    if (isEventPrefix2(chunk, start, firstCharCode)) {
+      eventType = chunk.slice(chunk.charCodeAt(start + 6) === SPACE2 ? start + 7 : start + 6, end) || void 0;
       return;
     }
     if (firstCharCode === 105 && chunk.charCodeAt(start + 1) === 100 && chunk.charCodeAt(start + 2) === 58) {
-      const value22 = chunk.slice(chunk.charCodeAt(start + 3) === SPACE ? start + 4 : start + 3, end);
+      const value22 = chunk.slice(chunk.charCodeAt(start + 3) === SPACE2 ? start + 4 : start + 3, end);
       id = value22.includes("\0") ? void 0 : value22;
       return;
     }
     if (firstCharCode === 58) {
       if (onComment) {
         const line2 = chunk.slice(start, end);
-        onComment(line2.slice(chunk.charCodeAt(start + 1) === SPACE ? 2 : 1));
+        onComment(line2.slice(chunk.charCodeAt(start + 1) === SPACE2 ? 2 : 1));
       }
       return;
     }
@@ -19043,7 +19613,7 @@ ${value22}`, dataLines++;
       processField(line, "", line);
       return;
     }
-    const field = line.slice(0, fieldSeparatorIndex), offset = line.charCodeAt(fieldSeparatorIndex + 1) === SPACE ? 2 : 1, value3 = line.slice(fieldSeparatorIndex + offset);
+    const field = line.slice(0, fieldSeparatorIndex), offset = line.charCodeAt(fieldSeparatorIndex + 1) === SPACE2 ? 2 : 1, value3 = line.slice(fieldSeparatorIndex + offset);
     processField(field, value3, line);
   }
   function processField(field, value3, line) {
@@ -19060,7 +19630,7 @@ ${value3}`, dataLines++;
         break;
       case "retry":
         /^\d+$/.test(value3) ? onRetry(parseInt(value3, 10)) : onError(
-          new ParseError(`Invalid \`retry\` value: "${value3}"`, {
+          new ParseError2(`Invalid \`retry\` value: "${value3}"`, {
             type: "invalid-retry",
             value: value3,
             line
@@ -19069,7 +19639,7 @@ ${value3}`, dataLines++;
         break;
       default:
         onError(
-          new ParseError(
+          new ParseError2(
             `Unknown field "${field.length > 20 ? `${field.slice(0, 20)}\u2026` : field}"`,
             { type: "unknown-field", field, value: value3, line }
           )
@@ -19093,18 +19663,18 @@ ${value3}`, dataLines++;
   }
   return { feed, reset };
 }
-function isDataPrefix(chunk, i, firstCharCode) {
+function isDataPrefix2(chunk, i, firstCharCode) {
   return firstCharCode === 100 && chunk.charCodeAt(i + 1) === 97 && chunk.charCodeAt(i + 2) === 116 && chunk.charCodeAt(i + 3) === 97 && chunk.charCodeAt(i + 4) === 58;
 }
-function isEventPrefix(chunk, i, firstCharCode) {
+function isEventPrefix2(chunk, i, firstCharCode) {
   return firstCharCode === 101 && chunk.charCodeAt(i + 1) === 118 && chunk.charCodeAt(i + 2) === 101 && chunk.charCodeAt(i + 3) === 110 && chunk.charCodeAt(i + 4) === 116 && chunk.charCodeAt(i + 5) === 58;
 }
-var EventSourceParserStream = class extends TransformStream {
+var EventSourceParserStream2 = class extends TransformStream {
   constructor({ onError, onRetry, onComment, maxBufferSize } = {}) {
     let parser;
     super({
       start(controller) {
-        parser = createParser({
+        parser = createParser2({
           onEvent: (event) => {
             controller.enqueue(event);
           },
@@ -19122,18 +19692,18 @@ var EventSourceParserStream = class extends TransformStream {
     });
   }
 };
-function combineHeaders(...headers) {
+function combineHeaders2(...headers) {
   return headers.reduce(
     (combinedHeaders, currentHeaders) => __spreadValues(__spreadValues({}, combinedHeaders), currentHeaders != null ? currentHeaders : {}),
     {}
   );
 }
-function removeUndefinedEntries(record3) {
+function removeUndefinedEntries2(record3) {
   return Object.fromEntries(
     Object.entries(record3).filter(([_key, value3]) => value3 != null)
   );
 }
-async function delay(delayInMs, options) {
+async function delay2(delayInMs, options) {
   if (delayInMs == null) {
     return Promise.resolve();
   }
@@ -19161,20 +19731,20 @@ async function delay(delayInMs, options) {
 function createAbortError() {
   return new DOMException("Delay was aborted", "AbortError");
 }
-var textDecoder = new TextDecoder();
-var { btoa: btoa2, atob: atob2 } = globalThis;
-function convertUint8ArrayToBase64(array3) {
+var textDecoder2 = new TextDecoder();
+var { btoa: btoa3, atob: atob3 } = globalThis;
+function convertUint8ArrayToBase642(array3) {
   const chunks = [];
   const chunkSize = 4096;
   for (let i = 0; i < array3.length; i += chunkSize) {
     chunks.push(String.fromCodePoint(...array3.subarray(i, i + chunkSize)));
   }
-  return btoa2(chunks.join(""));
+  return btoa3(chunks.join(""));
 }
-function extractResponseHeaders(response) {
+function extractResponseHeaders2(response) {
   return Object.fromEntries([...response.headers]);
 }
-function getRuntimeEnvironmentUserAgent(globalThisAny = globalThis) {
+function getRuntimeEnvironmentUserAgent2(globalThisAny = globalThis) {
   var _a32, _b32, _c;
   if (globalThisAny.window) {
     return `runtime/browser`;
@@ -19190,7 +19760,7 @@ function getRuntimeEnvironmentUserAgent(globalThisAny = globalThis) {
   }
   return "runtime/unknown";
 }
-function isAbortError(error) {
+function isAbortError2(error) {
   return (error instanceof Error || typeof DOMException === "function" && error instanceof DOMException) && (error.name === "AbortError" || error.name === "ResponseAborted" || // Next.js
   error.name === "TimeoutError");
 }
@@ -19226,7 +19796,7 @@ function handleFetchError({
   url: url2,
   requestBodyValues
 }) {
-  if (isAbortError(error)) {
+  if (isAbortError2(error)) {
     return error;
   }
   if (error instanceof TypeError && FETCH_FAILED_ERROR_MESSAGES.includes(error.message.toLowerCase())) {
@@ -19267,8 +19837,8 @@ function handleFetchError({
   }
   return error;
 }
-var VERSION = true ? "5.0.42" : "0.0.0-test";
-function normalizeHeaders(headers) {
+var VERSION2 = true ? "5.0.42" : "0.0.0-test";
+function normalizeHeaders2(headers) {
   if (headers == null) {
     return {};
   }
@@ -19289,8 +19859,8 @@ function normalizeHeaders(headers) {
   }
   return normalized;
 }
-function withUserAgentSuffix(headers, ...userAgentSuffixParts) {
-  const normalizedHeaders = new Headers(normalizeHeaders(headers));
+function withUserAgentSuffix2(headers, ...userAgentSuffixParts) {
+  const normalizedHeaders = new Headers(normalizeHeaders2(headers));
   const currentUserAgentHeader = normalizedHeaders.get("user-agent") || "";
   normalizedHeaders.set(
     "user-agent",
@@ -19298,7 +19868,7 @@ function withUserAgentSuffix(headers, ...userAgentSuffixParts) {
   );
   return Object.fromEntries(normalizedHeaders.entries());
 }
-var audioMediaTypeSignaturesWithoutMp4 = [
+var audioMediaTypeSignaturesWithoutMp42 = [
   {
     mediaType: "audio/mpeg",
     bytesPrefix: [255, 251]
@@ -19365,8 +19935,8 @@ var audioMediaTypeSignaturesWithoutMp4 = [
     bytesPrefix: [26, 69, 223, 163]
   }
 ];
-var audioMediaTypeSignatures = [
-  ...audioMediaTypeSignaturesWithoutMp4,
+var audioMediaTypeSignatures2 = [
+  ...audioMediaTypeSignaturesWithoutMp42,
   {
     mediaType: "audio/mp4",
     bytesPrefix: [
@@ -19385,7 +19955,7 @@ var audioMediaTypeSignatures = [
 var MAX_SIGNATURE_BYTES = 12;
 var MAX_ID3_TAG_BYTES = 128 * 1024;
 var ID3_SCAN_BYTES = MAX_ID3_TAG_BYTES + MAX_SIGNATURE_BYTES;
-async function cancelResponseBody(response) {
+async function cancelResponseBody2(response) {
   var _a32;
   try {
     await ((_a32 = response.body) == null ? void 0 : _a32.cancel());
@@ -19393,11 +19963,11 @@ async function cancelResponseBody(response) {
   }
 }
 var name16 = "AI_DownloadError";
-var marker22 = `vercel.ai.error.${name16}`;
-var symbol17 = Symbol.for(marker22);
+var marker222 = `vercel.ai.error.${name16}`;
+var symbol17 = Symbol.for(marker222);
 var _a17;
 var _b17;
-var DownloadError = class extends (_b17 = AISDKError, _a17 = symbol17, _b17) {
+var DownloadError2 = class extends (_b17 = AISDKError, _a17 = symbol17, _b17) {
   constructor({
     url: url2,
     statusCode,
@@ -19412,25 +19982,25 @@ var DownloadError = class extends (_b17 = AISDKError, _a17 = symbol17, _b17) {
     this.statusText = statusText;
   }
   static isInstance(error) {
-    return AISDKError.hasMarker(error, marker22);
+    return AISDKError.hasMarker(error, marker222);
   }
 };
-function isBrowserRuntime(globalThisAny = globalThis) {
+function isBrowserRuntime2(globalThisAny = globalThis) {
   return globalThisAny.window != null;
 }
-function isSameOrigin(url2, baseUrl) {
+function isSameOrigin2(url2, baseUrl) {
   try {
     return new URL(url2).origin === new URL(baseUrl).origin;
   } catch (e) {
     return false;
   }
 }
-function validateDownloadUrl(url2) {
+function validateDownloadUrl2(url2) {
   let parsed;
   try {
     parsed = new URL(url2);
   } catch (e) {
-    throw new DownloadError({
+    throw new DownloadError2({
       url: url2,
       message: `Invalid URL: ${url2}`
     });
@@ -19439,20 +20009,20 @@ function validateDownloadUrl(url2) {
     return;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new DownloadError({
+    throw new DownloadError2({
       url: url2,
       message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
     });
   }
   const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
   if (!hostname) {
-    throw new DownloadError({
+    throw new DownloadError2({
       url: url2,
       message: `URL must have a hostname`
     });
   }
   if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost")) {
-    throw new DownloadError({
+    throw new DownloadError2({
       url: url2,
       message: `URL with hostname ${hostname} is not allowed`
     });
@@ -19460,7 +20030,7 @@ function validateDownloadUrl(url2) {
   if (hostname.startsWith("[") && hostname.endsWith("]")) {
     const ipv6 = hostname.slice(1, -1);
     if (isPrivateIPv6(ipv6)) {
-      throw new DownloadError({
+      throw new DownloadError2({
         url: url2,
         message: `URL with IPv6 address ${hostname} is not allowed`
       });
@@ -19469,7 +20039,7 @@ function validateDownloadUrl(url2) {
   }
   if (isIPv4(hostname)) {
     if (isPrivateIPv4(hostname)) {
-      throw new DownloadError({
+      throw new DownloadError2({
         url: url2,
         message: `URL with IP address ${hostname} is not allowed`
       });
@@ -19484,7 +20054,7 @@ function validateDownloadAddress({
 }) {
   const isUnsafe = family === 4 ? !isIPv4(address2) || isPrivateIPv4(address2) : family === 6 ? isPrivateIPv6(address2) : true;
   if (isUnsafe) {
-    throw new DownloadError({
+    throw new DownloadError2({
       url: hostname,
       message: `Hostname ${hostname} resolved to disallowed IP address ${address2}`
     });
@@ -19706,7 +20276,7 @@ var REDIRECT_STATUS_CODES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 async function getValidatedFetch(customFetch) {
   return customFetch == null || customFetch === globalThis.fetch ? await getDefaultDownloadFetch() : customFetch;
 }
-async function fetchWithValidatedRedirects({
+async function fetchWithValidatedRedirects2({
   url: url2,
   headers,
   abortSignal,
@@ -19725,15 +20295,15 @@ async function fetchWithValidatedRedirects({
   };
   let currentUrl = url2;
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
-    const isTrustedHop = trustedOrigin !== void 0 && isSameOrigin(currentUrl, trustedOrigin);
+    const isTrustedHop = trustedOrigin !== void 0 && isSameOrigin2(currentUrl, trustedOrigin);
     if (!isTrustedHop) {
-      validateDownloadUrl(currentUrl);
+      validateDownloadUrl2(currentUrl);
     }
     const fetch2 = isTrustedHop && customFetch != null ? customFetch : isTrustedHop ? globalThis.fetch : await getValidatedFetch(customFetch);
     const response = await fetch2(currentUrl, perHopInit("manual"));
     if (response.type === "opaqueredirect") {
-      if (!isBrowserRuntime()) {
-        throw new DownloadError({
+      if (!isBrowserRuntime2()) {
+        throw new DownloadError2({
           url: url2,
           message: `Redirect from ${currentUrl} could not be validated and was blocked`
         });
@@ -19742,9 +20312,9 @@ async function fetchWithValidatedRedirects({
     }
     const location = (_a32 = response.headers) == null ? void 0 : _a32.get("location");
     if (REDIRECT_STATUS_CODES.has(response.status) && location) {
-      await cancelResponseBody(response);
+      await cancelResponseBody2(response);
       const nextUrl = new URL(location, currentUrl).toString();
-      if (currentHeaders !== void 0 && !isSameOrigin(nextUrl, currentUrl)) {
+      if (currentHeaders !== void 0 && !isSameOrigin2(nextUrl, currentUrl)) {
         const userAgent = currentHeaders.get("user-agent");
         currentHeaders = new Headers(
           userAgent == null ? void 0 : { "user-agent": userAgent }
@@ -19755,23 +20325,23 @@ async function fetchWithValidatedRedirects({
     }
     return response;
   }
-  throw new DownloadError({
+  throw new DownloadError2({
     url: url2,
     message: `Too many redirects (max ${maxRedirects})`
   });
 }
-var DEFAULT_MAX_DOWNLOAD_SIZE = 2 * 1024 * 1024 * 1024;
-async function readResponseWithSizeLimit({
+var DEFAULT_MAX_DOWNLOAD_SIZE2 = 2 * 1024 * 1024 * 1024;
+async function readResponseWithSizeLimit2({
   response,
   url: url2,
-  maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE
+  maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE2
 }) {
   const contentLength = response.headers.get("content-length");
   if (contentLength != null) {
     const length = parseInt(contentLength, 10);
     if (!isNaN(length) && length > maxBytes) {
-      await cancelResponseBody(response);
-      throw new DownloadError({
+      await cancelResponseBody2(response);
+      throw new DownloadError2({
         url: url2,
         message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes (Content-Length: ${length}).`
       });
@@ -19792,7 +20362,7 @@ async function readResponseWithSizeLimit({
       }
       totalBytes += value3.length;
       if (totalBytes > maxBytes) {
-        throw new DownloadError({
+        throw new DownloadError2({
           url: url2,
           message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes.`
         });
@@ -19815,7 +20385,7 @@ async function readResponseWithSizeLimit({
   }
   return result;
 }
-var createIdGenerator = ({
+var createIdGenerator2 = ({
   prefix,
   size = 16,
   alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
@@ -19840,9 +20410,9 @@ var createIdGenerator = ({
   }
   return () => `${prefix}${separator}${generator()}`;
 };
-var generateId = createIdGenerator();
+var generateId2 = createIdGenerator2();
 var getOriginalFetch2 = () => globalThis.fetch;
-var getFromApi = async ({
+var getFromApi2 = async ({
   url: url2,
   headers = {},
   successfulResponseHandler,
@@ -19855,13 +20425,13 @@ var getFromApi = async ({
 }) => {
   try {
     const requestFetch = fetch2 != null ? fetch2 : getOriginalFetch2();
-    const outgoingHeaders = credentialedOrigin !== void 0 && !isSameOrigin(url2, credentialedOrigin) ? {} : headers;
-    const requestHeaders = withUserAgentSuffix(
+    const outgoingHeaders = credentialedOrigin !== void 0 && !isSameOrigin2(url2, credentialedOrigin) ? {} : headers;
+    const requestHeaders = withUserAgentSuffix2(
       outgoingHeaders,
-      `ai-sdk/provider-utils/${VERSION}`,
-      getRuntimeEnvironmentUserAgent()
+      `ai-sdk/provider-utils/${VERSION2}`,
+      getRuntimeEnvironmentUserAgent2()
     );
-    const response = validateUrl ? await fetchWithValidatedRedirects({
+    const response = validateUrl ? await fetchWithValidatedRedirects2({
       url: url2,
       headers: requestHeaders,
       abortSignal,
@@ -19872,7 +20442,7 @@ var getFromApi = async ({
       headers: requestHeaders,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders(response);
+    const responseHeaders = extractResponseHeaders2(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -19882,7 +20452,7 @@ var getFromApi = async ({
           requestBodyValues: {}
         });
       } catch (error) {
-        if (isAbortError(error) || APICallError.isInstance(error)) {
+        if (isAbortError2(error) || APICallError.isInstance(error)) {
           throw error;
         }
         throw new APICallError({
@@ -19904,7 +20474,7 @@ var getFromApi = async ({
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError(error) || APICallError.isInstance(error)) {
+        if (isAbortError2(error) || APICallError.isInstance(error)) {
           throw error;
         }
       }
@@ -19921,7 +20491,7 @@ var getFromApi = async ({
     throw handleFetchError({ error, url: url2, requestBodyValues: {} });
   }
 };
-function loadApiKey({
+function loadApiKey2({
   apiKey,
   environmentVariableName,
   apiKeyParameterName = "apiKey",
@@ -19987,7 +20557,7 @@ function filter(obj) {
   }
   return obj;
 }
-function secureJsonParse(text7) {
+function secureJsonParse2(text7) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
@@ -21250,7 +21820,7 @@ async function parseJSON({
   schema: schema3
 }) {
   try {
-    const value3 = secureJsonParse(text7);
+    const value3 = secureJsonParse2(text7);
     if (schema3 == null) {
       return value3;
     }
@@ -21267,7 +21837,7 @@ async function safeParseJSON({
   schema: schema3
 }) {
   try {
-    const value3 = secureJsonParse(text7);
+    const value3 = secureJsonParse2(text7);
     if (schema3 == null) {
       return { success: true, value: value3, rawValue: value3 };
     }
@@ -21282,7 +21852,7 @@ async function safeParseJSON({
 }
 function isParsableJson(input) {
   try {
-    secureJsonParse(input);
+    secureJsonParse2(input);
     return true;
   } catch (e) {
     return false;
@@ -21292,7 +21862,7 @@ function parseJsonEventStream({
   stream,
   schema: schema3
 }) {
-  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream()).pipeThrough(
+  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream2()).pipeThrough(
     new TransformStream({
       async transform({ data }, controller) {
         if (data === "[DONE]") {
@@ -21325,7 +21895,7 @@ async function parseProviderOptions({
   return parsedProviderOptions.value;
 }
 var getOriginalFetch4 = () => globalThis.fetch;
-var postJsonToApi = async ({
+var postJsonToApi2 = async ({
   url: url2,
   headers,
   body,
@@ -21333,7 +21903,7 @@ var postJsonToApi = async ({
   successfulResponseHandler,
   abortSignal,
   fetch: fetch2
-}) => await postToApi({
+}) => await postToApi2({
   url: url2,
   headers: __spreadValues({
     "Content-Type": "application/json"
@@ -21347,7 +21917,7 @@ var postJsonToApi = async ({
   abortSignal,
   fetch: fetch2
 });
-var postToApi = async ({
+var postToApi2 = async ({
   url: url2,
   headers = {},
   body,
@@ -21359,15 +21929,15 @@ var postToApi = async ({
   try {
     const response = await fetch2(url2, {
       method: "POST",
-      headers: withUserAgentSuffix(
+      headers: withUserAgentSuffix2(
         headers,
-        `ai-sdk/provider-utils/${VERSION}`,
-        getRuntimeEnvironmentUserAgent()
+        `ai-sdk/provider-utils/${VERSION2}`,
+        getRuntimeEnvironmentUserAgent2()
       ),
       body: body.content,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders(response);
+    const responseHeaders = extractResponseHeaders2(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -21377,7 +21947,7 @@ var postToApi = async ({
           requestBodyValues: body.values
         });
       } catch (error) {
-        if (isAbortError(error) || APICallError.isInstance(error)) {
+        if (isAbortError2(error) || APICallError.isInstance(error)) {
           throw error;
         }
         throw new APICallError({
@@ -21399,7 +21969,7 @@ var postToApi = async ({
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError(error) || APICallError.isInstance(error)) {
+        if (isAbortError2(error) || APICallError.isInstance(error)) {
           throw error;
         }
       }
@@ -21416,10 +21986,10 @@ var postToApi = async ({
     throw handleFetchError({ error, url: url2, requestBodyValues: body.values });
   }
 };
-function tool(tool22) {
+function tool2(tool22) {
   return tool22;
 }
-function createProviderDefinedToolFactory({
+function createProviderDefinedToolFactory2({
   id,
   inputSchema
 }) {
@@ -21441,7 +22011,7 @@ function createProviderDefinedToolFactory({
       "onInputDelta",
       "onInputAvailable"
     ]);
-    return tool({
+    return tool2({
       type: "provider",
       isProviderExecuted: false,
       id,
@@ -21457,7 +22027,7 @@ function createProviderDefinedToolFactory({
     });
   };
 }
-var textDecoder2 = new TextDecoder();
+var textDecoder22 = new TextDecoder();
 function wrapResponseBodyStream({
   stream,
   url: url2,
@@ -21485,7 +22055,7 @@ function wrapResponseBodyStream({
         }
       } catch (error) {
         releaseReader();
-        if (isAbortError(error)) {
+        if (isAbortError2(error)) {
           controller.error(error);
           return;
         }
@@ -21518,8 +22088,8 @@ async function readResponseBodyAsText({
   response,
   url: url2
 }) {
-  return textDecoder2.decode(
-    await readResponseWithSizeLimit({
+  return textDecoder22.decode(
+    await readResponseWithSizeLimit2({
       response,
       url: url2
     })
@@ -21531,7 +22101,7 @@ var createJsonErrorResponseHandler = ({
   isRetryable
 }) => async ({ response, url: url2, requestBodyValues }) => {
   const responseBody = await readResponseBodyAsText({ response, url: url2 });
-  const responseHeaders = extractResponseHeaders(response);
+  const responseHeaders = extractResponseHeaders2(response);
   if (responseBody.trim() === "") {
     return {
       responseHeaders,
@@ -21580,7 +22150,7 @@ var createJsonErrorResponseHandler = ({
   }
 };
 var createEventSourceResponseHandler = (chunkSchema) => async ({ response, url: url2, requestBodyValues }) => {
-  const responseHeaders = extractResponseHeaders(response);
+  const responseHeaders = extractResponseHeaders2(response);
   if (response.body == null) {
     throw new EmptyResponseBodyError({});
   }
@@ -21604,7 +22174,7 @@ var createJsonResponseHandler = (responseSchema) => async ({ response, url: url2
     text: responseBody,
     schema: responseSchema
   });
-  const responseHeaders = extractResponseHeaders(response);
+  const responseHeaders = extractResponseHeaders2(response);
   if (!parsedResult.success) {
     throw new APICallError({
       message: "Invalid JSON response",
@@ -21622,25 +22192,25 @@ var createJsonResponseHandler = (responseSchema) => async ({ response, url: url2
     rawValue: parsedResult.rawValue
   };
 };
-var name22 = "AI_SerializationError";
-var marker32 = `vercel.ai.error.${name22}`;
-var symbol22 = Symbol.for(marker32);
+var name222 = "AI_SerializationError";
+var marker32 = `vercel.ai.error.${name222}`;
+var symbol222 = Symbol.for(marker32);
 var _a22;
 var _b22;
-var SerializationError = class extends (_b22 = AISDKError, _a22 = symbol22, _b22) {
+var SerializationError2 = class extends (_b22 = AISDKError, _a22 = symbol222, _b22) {
   // used in isInstance
   constructor({
     message = "Failed to serialize value.",
     cause
   } = {}) {
-    super({ name: name22, message, cause });
+    super({ name: name222, message, cause });
     this[_a22] = true;
   }
   static isInstance(error) {
     return AISDKError.hasMarker(error, marker32);
   }
 };
-function withoutTrailingSlash(url2) {
+function withoutTrailingSlash2(url2) {
   return url2 == null ? void 0 : url2.replace(/\/$/, "");
 }
 function isDefinedOrNotNull(value3) {
@@ -21997,7 +22567,7 @@ function buildFileDataUrl({
   defaultMediaType
 }) {
   if (data instanceof Uint8Array) {
-    const base64 = convertUint8ArrayToBase64(data);
+    const base64 = convertUint8ArrayToBase642(data);
     return `data:${mediaType != null ? mediaType : defaultMediaType};base64,${base64}`;
   }
   const stringData = data.toString();
@@ -22805,12 +23375,12 @@ var OpenRouterChatLanguageModel = class {
     const openrouterOptions = providerOptions.openrouter || {};
     const _a18 = openrouterOptions, { cacheControl } = _a18, restOpenrouterOptions = __objRest(_a18, ["cacheControl"]);
     const args = __spreadValues(__spreadValues(__spreadValues({}, this.getArgs(options)), restOpenrouterOptions), cacheControl != null && !("cache_control" in restOpenrouterOptions) ? { cache_control: cacheControl } : {});
-    const { value: responseValue, responseHeaders } = await postJsonToApi({
+    const { value: responseValue, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/chat/completions",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), options.headers),
+      headers: combineHeaders2(this.config.headers(), options.headers),
       body: args,
       failedResponseHandler: openrouterFailedResponseHandler,
       successfulResponseHandler: createJsonResponseHandler(
@@ -22900,7 +23470,7 @@ var OpenRouterChatLanguageModel = class {
       for (const toolCall of choice.message.tool_calls) {
         let toolCallId = toolCall.id;
         if (!toolCallId || seenToolCallIds.has(toolCallId)) {
-          toolCallId = generateId();
+          toolCallId = generateId2();
         }
         seenToolCallIds.add(toolCallId);
         content2.push({
@@ -23003,12 +23573,12 @@ var OpenRouterChatLanguageModel = class {
     const openrouterOptions = providerOptions.openrouter || {};
     const _a18 = openrouterOptions, { cacheControl } = _a18, restOpenrouterOptions = __objRest(_a18, ["cacheControl"]);
     const args = __spreadValues(__spreadValues(__spreadValues({}, this.getArgs(options)), restOpenrouterOptions), cacheControl != null && !("cache_control" in restOpenrouterOptions) ? { cache_control: cacheControl } : {});
-    const { value: response, responseHeaders } = await postJsonToApi({
+    const { value: response, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/chat/completions",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), options.headers),
+      headers: combineHeaders2(this.config.headers(), options.headers),
       body: __spreadProps(__spreadValues({}, args), {
         stream: true,
         // only include stream_options when in strict compatibility mode:
@@ -23134,7 +23704,7 @@ var OpenRouterChatLanguageModel = class {
             const delta = choice.delta;
             const emitReasoningChunk = (chunkText) => {
               if (!reasoningStarted) {
-                reasoningId = generateId();
+                reasoningId = generateId2();
                 controller.enqueue({
                   type: "reasoning-start",
                   id: reasoningId
@@ -23144,7 +23714,7 @@ var OpenRouterChatLanguageModel = class {
               controller.enqueue({
                 type: "reasoning-delta",
                 delta: chunkText,
-                id: reasoningId || generateId()
+                id: reasoningId || generateId2()
               });
             };
             if (delta.reasoning_details && delta.reasoning_details.length > 0) {
@@ -23199,7 +23769,7 @@ var OpenRouterChatLanguageModel = class {
               if (reasoningStarted && !textStarted) {
                 controller.enqueue({
                   type: "reasoning-end",
-                  id: reasoningId || generateId(),
+                  id: reasoningId || generateId2(),
                   // Always include accumulated reasoning_details so the AI SDK can
                   // update the reasoning part's providerMetadata with the correct
                   // signature.  The signature typically arrives in the last delta,
@@ -23215,7 +23785,7 @@ var OpenRouterChatLanguageModel = class {
                 reasoningStarted = false;
               }
               if (!textStarted) {
-                textId = openrouterResponseId || generateId();
+                textId = openrouterResponseId || generateId2();
                 controller.enqueue({
                   type: "text-start",
                   id: textId
@@ -23225,7 +23795,7 @@ var OpenRouterChatLanguageModel = class {
               controller.enqueue({
                 type: "text-delta",
                 delta: delta.content,
-                id: textId || generateId()
+                id: textId || generateId2()
               });
             }
             if (delta.annotations) {
@@ -23273,7 +23843,7 @@ var OpenRouterChatLanguageModel = class {
                   }
                   let toolCallId = (_l = toolCallDelta.id) != null ? _l : "";
                   if (!toolCallId || seenToolCallIds.has(toolCallId)) {
-                    toolCallId = generateId();
+                    toolCallId = generateId2();
                   }
                   seenToolCallIds.add(toolCallId);
                   toolCalls[index] = {
@@ -23447,7 +24017,7 @@ var OpenRouterChatLanguageModel = class {
             if (reasoningStarted) {
               controller.enqueue({
                 type: "reasoning-end",
-                id: reasoningId || generateId(),
+                id: reasoningId || generateId2(),
                 // Always include accumulated reasoning_details so the AI SDK can
                 // update the reasoning part's providerMetadata.  An empty array is
                 // intentional — it signals the provider produced no reasoning tokens.
@@ -23461,7 +24031,7 @@ var OpenRouterChatLanguageModel = class {
             if (textStarted) {
               controller.enqueue({
                 type: "text-end",
-                id: textId || generateId()
+                id: textId || generateId2()
               });
             }
             const openrouterMetadata = {
@@ -23728,12 +24298,12 @@ var OpenRouterCompletionLanguageModel = class {
     const providerOptions = options.providerOptions || {};
     const openrouterOptions = providerOptions.openrouter || {};
     const args = __spreadValues(__spreadValues({}, this.getArgs(options)), openrouterOptions);
-    const { value: response, responseHeaders } = await postJsonToApi({
+    const { value: response, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/completions",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), options.headers),
+      headers: combineHeaders2(this.config.headers(), options.headers),
       body: args,
       failedResponseHandler: openrouterFailedResponseHandler,
       successfulResponseHandler: createJsonResponseHandler(
@@ -23803,12 +24373,12 @@ var OpenRouterCompletionLanguageModel = class {
     const providerOptions = options.providerOptions || {};
     const openrouterOptions = providerOptions.openrouter || {};
     const args = __spreadValues(__spreadValues({}, this.getArgs(options)), openrouterOptions);
-    const { value: response, responseHeaders } = await postJsonToApi({
+    const { value: response, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/completions",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), options.headers),
+      headers: combineHeaders2(this.config.headers(), options.headers),
       body: __spreadProps(__spreadValues({}, args), {
         stream: true,
         // only include stream_options when in strict compatibility mode:
@@ -23907,7 +24477,7 @@ var OpenRouterCompletionLanguageModel = class {
               controller.enqueue({
                 type: "text-delta",
                 delta: choice.text,
-                id: generateId()
+                id: generateId2()
               });
             }
           },
@@ -23977,12 +24547,12 @@ var OpenRouterEmbeddingModel = class {
       user: this.settings.user,
       provider: this.settings.provider
     }, this.config.extraBody), this.settings.extraBody);
-    const { value: responseValue, responseHeaders } = await postJsonToApi({
+    const { value: responseValue, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/embeddings",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), headers),
+      headers: combineHeaders2(this.config.headers(), headers),
       body: args,
       failedResponseHandler: openrouterFailedResponseHandler,
       successfulResponseHandler: createJsonResponseHandler(
@@ -24094,7 +24664,7 @@ var OpenRouterEvaluationModel = class {
       schema: OpenRouterDecisionsProviderOptionsSchema
     });
     const { user, provider, session_id, trace, extraBody } = this.settings;
-    const body = __spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues({}, this.config.extraBody), extraBody), removeUndefinedEntries({ user, provider, session_id, trace })), openrouterOptions), {
+    const body = __spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues({}, this.config.extraBody), extraBody), removeUndefinedEntries2({ user, provider, session_id, trace })), openrouterOptions), {
       model: this.modelId,
       state,
       questions: decisionsQuestions
@@ -24103,9 +24673,9 @@ var OpenRouterEvaluationModel = class {
       value: response,
       rawValue,
       responseHeaders
-    } = await postJsonToApi({
+    } = await postJsonToApi2({
       url: this.config.url({ path: "/decisions" }),
-      headers: combineHeaders(this.config.headers(), headers),
+      headers: combineHeaders2(this.config.headers(), headers),
       body,
       failedResponseHandler: openrouterFailedResponseHandler,
       successfulResponseHandler: createJsonResponseHandler(
@@ -24277,12 +24847,12 @@ var OpenRouterImageModel = class {
     }), this.settings.user !== void 0 && { user: this.settings.user }), this.settings.provider !== void 0 && {
       provider: this.settings.provider
     }), this.config.extraBody), this.settings.extraBody), openrouterOptions);
-    const { value: responseValue, responseHeaders } = await postJsonToApi({
+    const { value: responseValue, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/images",
         modelId: this.modelId
       }),
-      headers: combineHeaders(this.config.headers(), headers),
+      headers: combineHeaders2(this.config.headers(), headers),
       body,
       failedResponseHandler: openrouterFailedResponseHandler,
       successfulResponseHandler: createJsonResponseHandler(
@@ -24336,16 +24906,16 @@ var webSearchInputSchema = external_exports.object({
   /** Search results returned by the server tool */
   results: external_exports.array(external_exports.unknown()).optional()
 });
-var webSearch = createProviderDefinedToolFactory({
+var webSearch = createProviderDefinedToolFactory2({
   id: "openrouter.web_search",
   inputSchema: webSearchInputSchema
 });
-function removeUndefinedEntries2(record3) {
+function removeUndefinedEntries22(record3) {
   return Object.fromEntries(
     Object.entries(record3).filter(([, value3]) => value3 != null)
   );
 }
-function normalizeHeaders2(headers) {
+function normalizeHeaders22(headers) {
   if (!headers) {
     return {};
   }
@@ -24361,9 +24931,9 @@ function findHeaderKey(headers, targetKey) {
   const lowerTarget = targetKey.toLowerCase();
   return Object.keys(headers).find((key) => key.toLowerCase() === lowerTarget);
 }
-function withUserAgentSuffix2(headers, ...userAgentSuffixParts) {
-  const normalizedHeaders = normalizeHeaders2(headers);
-  const cleanedHeaders = removeUndefinedEntries2(normalizedHeaders);
+function withUserAgentSuffix22(headers, ...userAgentSuffixParts) {
+  const normalizedHeaders = normalizeHeaders22(headers);
+  const cleanedHeaders = removeUndefinedEntries22(normalizedHeaders);
   const existingUserAgentKey = findHeaderKey(cleanedHeaders, "user-agent");
   const existingUserAgentValue = existingUserAgentKey ? cleanedHeaders[existingUserAgentKey] : void 0;
   const userAgent = (existingUserAgentValue == null ? void 0 : existingUserAgentValue.trim()) ? existingUserAgentValue : userAgentSuffixParts.filter(Boolean).join(" ");
@@ -24376,7 +24946,7 @@ function withUserAgentSuffix2(headers, ...userAgentSuffixParts) {
     "user-agent": userAgent
   });
 }
-var VERSION2 = false ? "0.0.0-test" : "3.1.0";
+var VERSION22 = false ? "0.0.0-test" : "3.1.0";
 var VideoGenerationSubmitResponseSchema = external_exports.object({
   id: external_exports.string(),
   generation_id: external_exports.string().optional(),
@@ -24436,8 +25006,8 @@ var OpenRouterVideoModel = class {
     }), image !== void 0 && {
       frame_images: [convertImageToFrameImage(image)]
     }), this.config.extraBody), this.settings.extraBody), providerOptions.openrouter);
-    const mergedHeaders = combineHeaders(this.config.headers(), headers);
-    const { value: submitResponse, responseHeaders } = await postJsonToApi({
+    const mergedHeaders = combineHeaders2(this.config.headers(), headers);
+    const { value: submitResponse, responseHeaders } = await postJsonToApi2({
       url: this.config.url({
         path: "/videos",
         modelId: this.modelId
@@ -24498,9 +25068,9 @@ var OpenRouterVideoModel = class {
     const startTime = Date.now();
     while (Date.now() - startTime < maxPollTimeMs) {
       abortSignal == null ? void 0 : abortSignal.throwIfAborted();
-      await delay(pollIntervalMs);
+      await delay2(pollIntervalMs);
       abortSignal == null ? void 0 : abortSignal.throwIfAborted();
-      const { value: pollResponse } = await getFromApi({
+      const { value: pollResponse } = await getFromApi2({
         url: this.config.url({
           path: `/videos/${jobId}`,
           modelId: this.modelId
@@ -24570,12 +25140,12 @@ function deriveDecisionsBaseURL(baseURL) {
 }
 function createOpenRouter(options = {}) {
   var _a18, _b18, _c, _d;
-  const baseURL = (_b18 = withoutTrailingSlash((_a18 = options.baseURL) != null ? _a18 : options.baseUrl)) != null ? _b18 : "https://openrouter.ai/api/v1";
-  const decisionsBaseURL = (_c = withoutTrailingSlash(options.decisionsBaseURL)) != null ? _c : deriveDecisionsBaseURL(baseURL);
+  const baseURL = (_b18 = withoutTrailingSlash2((_a18 = options.baseURL) != null ? _a18 : options.baseUrl)) != null ? _b18 : "https://openrouter.ai/api/v1";
+  const decisionsBaseURL = (_c = withoutTrailingSlash2(options.decisionsBaseURL)) != null ? _c : deriveDecisionsBaseURL(baseURL);
   const compatibility = (_d = options.compatibility) != null ? _d : "compatible";
-  const getHeaders = () => withUserAgentSuffix2(
+  const getHeaders = () => withUserAgentSuffix22(
     __spreadValues(__spreadValues(__spreadValues(__spreadValues({
-      Authorization: `Bearer ${loadApiKey({
+      Authorization: `Bearer ${loadApiKey2({
         apiKey: options.apiKey,
         environmentVariableName: "OPENROUTER_API_KEY",
         description: "OpenRouter"
@@ -24583,7 +25153,7 @@ function createOpenRouter(options = {}) {
     }, options.appName && { "X-OpenRouter-Title": options.appName }), options.appUrl && { "HTTP-Referer": options.appUrl }), options.headers), options.api_keys && Object.keys(options.api_keys).length > 0 && {
       "X-Provider-API-Keys": JSON.stringify(options.api_keys)
     }),
-    `ai-sdk/openrouter/${VERSION2}`
+    `ai-sdk/openrouter/${VERSION22}`
   );
   const createChatModel = (modelId, settings = {}) => new OpenRouterChatLanguageModel(modelId, settings, {
     provider: "openrouter.chat",
@@ -24670,6 +25240,1053 @@ var openrouter = createOpenRouter({
 
 // src/search/openrouter-embedding-model.ts
 import { Entry } from "@zukhruf/keyring";
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/budget.js
+var bridge = {
+  start: () => {
+    throw new Error("model-middleware: the UsageBudget class has not loaded");
+  },
+  charge: () => {
+    throw new Error("model-middleware: the UsageBudget class has not loaded");
+  }
+};
+function limit(name27, value3) {
+  if (!(Number.isInteger(value3) && value3 >= 0))
+    throw new RangeError(`A usage budget's ${name27} must be an integer of 0 or more, not ${value3}`);
+  return value3;
+}
+var UsageBudget = class {
+  #maxCalls;
+  #maxTokens;
+  #calls = 0;
+  #tokens = 0;
+  static {
+    bridge.start = (budget) => {
+      if (budget.#tokens >= budget.#maxTokens)
+        throw new BudgetExceededError(`The usage budget allows ${budget.#maxTokens} tokens, and ${budget.#tokens} are spent`, budget);
+      if (budget.#calls >= budget.#maxCalls)
+        throw new BudgetExceededError(`The usage budget allows ${budget.#maxCalls} calls, and ${budget.#calls} have started`, budget);
+      budget.#calls++;
+    };
+    bridge.charge = (budget, tokens2) => {
+      budget.#tokens += tokens2;
+    };
+  }
+  constructor(limits) {
+    this.#maxCalls = "maxCalls" in limits ? limit("maxCalls", limits.maxCalls) : Infinity;
+    this.#maxTokens = "maxTokens" in limits ? limit("maxTokens", limits.maxTokens) : Infinity;
+  }
+  /** The calls that have started, each retry of the AI SDK too. */
+  get calls() {
+    return this.#calls;
+  }
+  /** The tokens that the answered calls reported. */
+  get tokens() {
+    return this.#tokens;
+  }
+  /** The calls that may still start: `Infinity` with no `maxCalls`. */
+  get remainingCalls() {
+    return this.#maxCalls - this.#calls;
+  }
+  /** The tokens that may still be spent, at least 0: `Infinity` with no `maxTokens`. */
+  get remainingTokens() {
+    return Math.max(0, this.#maxTokens - this.#tokens);
+  }
+};
+var BudgetExceededError = class extends Error {
+  /** The budget that refused the call. */
+  budget;
+  constructor(message, budget) {
+    super(message);
+    this.name = "BudgetExceededError";
+    this.budget = budget;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/backoff.js
+var Backoff = class {
+  #initial;
+  #multiplier;
+  #max;
+  #jitter;
+  #random;
+  constructor(options) {
+    const { initial, multiplier, max: max3, jitter } = options;
+    if (!(initial > 0))
+      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
+    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
+      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
+    if (!(max3 >= initial && Number.isFinite(max3)))
+      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
+    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
+      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
+    this.#initial = initial;
+    this.#multiplier = multiplier;
+    this.#max = max3;
+    this.#jitter = jitter;
+    this.#random = options.random ?? Math.random;
+  }
+  /**
+   * The wait in milliseconds before the next retry. `retries` is the number
+   * of retries before this wait: 0 before the first retry.
+   */
+  duration(retries) {
+    if (!(Number.isInteger(retries) && retries >= 0))
+      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
+    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
+    switch (this.#jitter.kind) {
+      case "none":
+        return d;
+      case "ratio":
+        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
+      case "full":
+        return this.#random() * d;
+      case "equal":
+        return d / 2 + this.#random() * d / 2;
+    }
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/latch.js
+var Latch = class {
+  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
+  #opened = Promise.withResolvers();
+  /**
+   * A later open changes nothing. A type that names a promise is refused: a
+   * wait would adopt the promise, and could then reject.
+   */
+  open(value3) {
+    this.#opened.resolve({ value: value3 });
+  }
+  wait() {
+    return this.#opened.promise.then(({ value: value3 }) => value3);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/future.js
+var Future = class _Future {
+  #outcome = new Latch();
+  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
+  static run(work) {
+    const future = new _Future();
+    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
+    return future;
+  }
+  /**
+   * A settled future ignores it. A type that names a promise is refused: the
+   * future would adopt the promise, and its value could then be a failure.
+   */
+  resolve(value3) {
+    this.#outcome.open({ status: "fulfilled", value: value3 });
+  }
+  /** A settled future ignores it. */
+  reject(reason) {
+    this.#outcome.open({ status: "rejected", reason });
+  }
+  async wait() {
+    const outcome = await this.#outcome.wait();
+    if (outcome.status === "rejected")
+      throw outcome.reason;
+    return outcome.value;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/until-aborted.js
+import { addAbortListener } from "node:events";
+function untilAborted(promise, signal) {
+  if (!signal)
+    return promise;
+  const { promise: settled2, resolve: resolve5, reject } = Promise.withResolvers();
+  const listening = addAbortListener(signal, () => reject(signal.reason));
+  promise.then((value3) => {
+    listening[Symbol.dispose]();
+    resolve5(value3);
+  }, (error) => {
+    listening[Symbol.dispose]();
+    reject(error);
+  });
+  return settled2;
+}
+
+// ../../../../node_modules/@zukhruf/async/dist/cond.js
+var Cond = class {
+  /** Opens at the next broadcast. A new latch then takes its place for the waits after that broadcast. */
+  #broadcast = new Latch();
+  /**
+   * Ends at the first broadcast after the call, also a broadcast in the
+   * same step. When the signal aborts, also before the call, the wait
+   * rejects with its reason.
+   */
+  async wait({ signal }) {
+    signal?.throwIfAborted();
+    await untilAborted(this.#broadcast.wait(), signal);
+  }
+  /** Ends each wait that started before this call. With no wait, it changes nothing. */
+  broadcast() {
+    this.#broadcast.open();
+    this.#broadcast = new Latch();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/delay.js
+import { addAbortListener as addAbortListener2 } from "node:events";
+var TIMER_MAX = 2 ** 31 - 1;
+async function delay3(ms, options) {
+  const end = options.clock.performance.now() + ms;
+  let left = ms;
+  while (left > TIMER_MAX) {
+    await wait(TIMER_MAX, options);
+    left = end - options.clock.performance.now();
+  }
+  await wait(left, options);
+}
+function wait(ms, { clock, signal, ref }) {
+  const { promise, resolve: resolve5 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve5, ms);
+  if (ref === false)
+    unref(timer);
+  if (!signal)
+    return promise;
+  const listening = addAbortListener2(signal, () => clock.clearTimeout(timer));
+  return untilAborted(promise, signal).finally(() => listening[Symbol.dispose]());
+}
+function unref(timer) {
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    Reflect.apply(timer.unref, timer, []);
+  }
+}
+
+// ../../../../node_modules/@zukhruf/async/dist/outstanding-disposables.js
+var OutstandingDisposables = class {
+  #issued = /* @__PURE__ */ new Set();
+  #onDispose;
+  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
+  constructor(onDispose) {
+    this.#onDispose = onDispose;
+  }
+  /** How many issued disposables are not disposed yet. */
+  get size() {
+    return this.#issued.size;
+  }
+  /** Gives a new disposable, counted in `size` until its first dispose. */
+  issue() {
+    const disposable = {
+      [Symbol.dispose]: () => {
+        if (this.#issued.delete(disposable))
+          this.#onDispose();
+      }
+    };
+    this.#issued.add(disposable);
+    return disposable;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/wait-line.js
+var WaitLine = class {
+  /** The turns of the waiters, first in line first. */
+  #turns = [];
+  /** How many callers wait. */
+  get length() {
+    return this.#turns.length;
+  }
+  /**
+   * Waits at the end of the line and returns the value of the turn. When the
+   * signal aborts, also before the call, the caller leaves the line and the
+   * wait rejects with `signal.reason`. When the turn came in the same step as
+   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
+   * give it to the next waiter.
+   */
+  async wait(signal, passOn) {
+    const turn = Promise.withResolvers();
+    let given;
+    const waiter = (value3) => {
+      given = { value: value3 };
+      turn.resolve(value3);
+    };
+    this.#turns.push(waiter);
+    try {
+      return await untilAborted(turn.promise, signal);
+    } catch (error) {
+      if (given)
+        passOn(given.value);
+      else
+        this.#turns.splice(this.#turns.indexOf(waiter), 1);
+      throw error;
+    }
+  }
+  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
+  next(value3) {
+    const first = this.#turns.shift();
+    if (!first)
+      return false;
+    first(value3);
+    return true;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/semaphore-slim.js
+var SemaphoreSlim = class {
+  #free;
+  /** The callers that wait for a permit. A dispose gives it to the first one. */
+  #line = new WaitLine();
+  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
+  #held = new OutstandingDisposables(() => this.#release());
+  constructor(permits) {
+    if (!(Number.isInteger(permits) && permits > 0))
+      throw new RangeError(`permits must be a positive integer, not ${permits}`);
+    this.#free = permits;
+  }
+  /**
+   * Gives a permit when one is free, or waits in the line for one. Dispose
+   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
+   * When the signal aborts, also before the call, the caller takes no permit.
+   */
+  async acquire({ signal }) {
+    signal?.throwIfAborted();
+    const free = this.tryAcquire();
+    if (free)
+      return free;
+    await this.#line.wait(signal, () => this.#release());
+    return this.#held.issue();
+  }
+  /** Gives a permit only when one is free, which is never while callers wait in the line. */
+  tryAcquire() {
+    if (this.#free === 0)
+      return void 0;
+    this.#free--;
+    return this.#held.issue();
+  }
+  #release() {
+    if (!this.#line.next())
+      this.#free++;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/err-group.js
+var settled = {
+  issue() {
+    throw new Error("The run of this error group has settled, so it starts no more work");
+  }
+};
+var noPlace = { [Symbol.dispose]() {
+} };
+var unlimited = {
+  acquire: async () => noPlace,
+  tryAcquire: () => noPlace
+};
+var ErrGroup = class _ErrGroup {
+  #own = new AbortController();
+  #signal;
+  #places;
+  /** The first of a failure or a stop. The run reads it once every work has settled. */
+  #outcome = new Future();
+  /** The body, each work, and each `go` that waits for a place. */
+  #inFlight = new OutstandingDisposables(() => {
+    if (this.#inFlight.size > 0)
+      return;
+    this.#admission = settled;
+    this.#allSettled.open();
+  });
+  #allSettled = new Latch();
+  /** Counts a new work in flight, until the run has settled. */
+  #admission = this.#inFlight;
+  constructor({ limit: limit2, signal }) {
+    this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
+    this.#places = limit2 === Infinity ? unlimited : new SemaphoreSlim(limit2);
+  }
+  /**
+   * Runs `body(group)`, which starts works with `go`. Settles when the body
+   * and every work have settled: it resolves when nothing aborted the group
+   * or a stop came first, and else rejects with the first failure or the
+   * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
+   */
+  static async run(options, body) {
+    const { limit: limit2, signal } = options;
+    if (!(limit2 === Infinity || Number.isInteger(limit2) && limit2 > 0))
+      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit2}`);
+    signal?.throwIfAborted();
+    const group = new _ErrGroup(options);
+    group.#start(() => body(group), group.#admission.issue());
+    await group.#allSettled.wait();
+    if (group.#signal.aborted)
+      group.#outcome.reject(group.#signal.reason);
+    else
+      group.#outcome.resolve();
+    await group.#outcome.wait();
+  }
+  /**
+   * Runs `fn(item, signal)` for each item, at most `limit` at once, and
+   * resolves with the results in input order. It reads the next item only
+   * when a place is free. The rules of `run` hold.
+   */
+  static async map(items, options, fn) {
+    const results = [];
+    await _ErrGroup.run(options, async (group) => {
+      let index = 0;
+      let reserved = await group.#reserve();
+      try {
+        for await (const item of items) {
+          const at = index++;
+          group.#start(async () => {
+            results[at] = await fn(item, group.#signal);
+          }, reserved.move());
+          reserved = await group.#reserve();
+        }
+      } finally {
+        reserved.dispose();
+      }
+    });
+    return results;
+  }
+  /** Aborts on the first failure, the caller's abort, a throw of the body, or `stop()`. */
+  get signal() {
+    return this.#signal;
+  }
+  /**
+   * Starts `work(signal)` before it returns when a place is free, as Go's
+   * `errgroup.Go` does; when the group is full it waits for a place, then
+   * starts the work. It resolves once the work started. After the abort it
+   * rejects with the group's reason, and the work never starts.
+   */
+  async go(work) {
+    if (this.tryGo(work))
+      return;
+    this.#start(() => work(this.#signal), await this.#reserve());
+  }
+  /** Starts `work(signal)` and gives `true` only when a place is free now and the group has not aborted. */
+  tryGo(work) {
+    using pending = new DisposableStack();
+    pending.use(this.#admission.issue());
+    if (this.#signal.aborted)
+      return false;
+    const place2 = this.#places.tryAcquire();
+    if (!place2)
+      return false;
+    pending.use(place2);
+    this.#start(() => work(this.#signal), pending.move());
+    return true;
+  }
+  /** Ends the group early with no failure: aborts the signal with an `AbortError`. After an abort it changes nothing. */
+  stop() {
+    if (this.#signal.aborted)
+      return;
+    this.#outcome.resolve();
+    this.#own.abort();
+  }
+  /** Holds a place and counts the work in flight; an abort while it waits for the place rejects with the group's reason, and `#start` checks an abort that comes after. */
+  async #reserve() {
+    using pending = new DisposableStack();
+    pending.use(this.#admission.issue());
+    pending.use(await this.#places.acquire({ signal: this.#signal }));
+    return pending.move();
+  }
+  /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
+  #start(work, held) {
+    if (this.#signal.aborted) {
+      held[Symbol.dispose]();
+      this.#signal.throwIfAborted();
+    }
+    void (async () => {
+      using _held = held;
+      try {
+        await work();
+      } catch (error) {
+        this.#fail(error);
+      }
+    })();
+  }
+  /** After the abort, an error is the group's own reason, which is no failure, or a later failure, which is dropped. */
+  #fail(error) {
+    if (this.#signal.aborted)
+      return;
+    this.#outcome.reject(error);
+    this.#own.abort(error);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/milliseconds.js
+function milliseconds(name27, ms) {
+  if (!(ms > 0 && Number.isFinite(ms)))
+    throw new RangeError(`${name27} must be a positive number of milliseconds, not ${ms}`);
+  return ms;
+}
+
+// ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
+var spent = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// ../../../../node_modules/@zukhruf/async/dist/timeout.js
+var PARTS = 10;
+function timeout(ms, { clock, ref }) {
+  const controller = new AbortController();
+  const part = Math.min(Math.max(Math.ceil(ms / PARTS), 1), TIMER_MAX);
+  let timer;
+  const count = (left) => {
+    timer = clock.setTimeout(() => {
+      if (left > part) {
+        count(left - part);
+        return;
+      }
+      controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    }, Math.min(left, part));
+    if (ref !== true)
+      unref(timer);
+  };
+  count(ms);
+  return {
+    signal: controller.signal,
+    [Symbol.dispose]: () => clock.clearTimeout(timer)
+  };
+}
+
+// ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
+var spent2 = Object.freeze({ [Symbol.dispose]: () => {
+} });
+
+// ../../../../node_modules/@zukhruf/async/dist/wait-group.js
+var WaitGroup = class {
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #tokens = new OutstandingDisposables(() => {
+    if (this.#tokens.size === 0) {
+      this.#zero.open();
+      this.#zero = new Latch();
+    }
+  });
+  /** Opens when the count next reaches zero. A new latch then takes its place for the waits after that zero. */
+  #zero = new Latch();
+  /** Counts one more work until the token is disposed: `using _work = group.add()`. */
+  add() {
+    return this.#tokens.issue();
+  }
+  /**
+   * Ends at once when the count is zero, else when the count next reaches
+   * zero, also when an `add` follows in the same step. When the signal
+   * aborts, also before the call, the wait rejects with its reason, and
+   * the count does not change.
+   */
+  async wait({ signal }) {
+    signal?.throwIfAborted();
+    if (this.#tokens.size === 0)
+      return;
+    await untilAborted(this.#zero.wait(), signal);
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/check.js
+var Check = class {
+  watchStarted;
+  now;
+  signal;
+  constructor(watchStarted, now2, signal) {
+    this.watchStarted = watchStarted;
+    this.now = now2;
+    this.signal = signal;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/change-watcher.js
+import { setImmediate as nextTurn } from "node:timers/promises";
+function isList(value3) {
+  return Array.isArray(value3);
+}
+function same(a, b) {
+  if (isList(a) && isList(b))
+    return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
+  return Object.is(a, b);
+}
+async function untilRead(read, signal) {
+  try {
+    return await untilAborted(read, signal);
+  } catch (error) {
+    if (!signal.aborted)
+      throw error;
+    throw await Promise.race([
+      read.then(() => signal.reason, (own2) => own2),
+      nextTurn(signal.reason)
+    ]);
+  }
+}
+var ChangeWatcher = class {
+  #gauges;
+  #interval;
+  #timeout;
+  #clock;
+  constructor(gauges, options) {
+    this.#gauges = [...gauges];
+    this.#interval = milliseconds("The interval", options.interval);
+    this.#timeout = milliseconds("The timeout", options.timeout);
+    this.#clock = options.clock;
+  }
+  async *watch(signal) {
+    const watchStarted = this.#clock.Date.now();
+    const last = /* @__PURE__ */ new Map();
+    const stopped2 = () => signal.aborted;
+    for (let first = true; ; first = false) {
+      if (stopped2())
+        return;
+      if (!first)
+        try {
+          await delay3(this.#interval, { clock: this.#clock, signal });
+        } catch (error) {
+          if (stopped2())
+            return;
+          throw error;
+        }
+      const outcomes = await this.#check(watchStarted, last, signal);
+      if (stopped2())
+        return;
+      yield outcomes;
+    }
+  }
+  // One check. Its timer ends with the check, before the consumer gets it.
+  // The timer keeps the process alive, as the wait between checks does, so a
+  // read that never answers fails at the timeout and the watch goes on.
+  async #check(watchStarted, last, signal) {
+    using limit2 = timeout(this.#timeout, { clock: this.#clock, ref: true });
+    const check = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit2.signal]));
+    const reads = await Promise.all(this.#gauges.map(async (gauge) => {
+      try {
+        const value3 = await untilRead(gauge.value(check), check.signal);
+        return { gauge, read: true, value: value3 };
+      } catch (error) {
+        return { gauge, read: false, error };
+      }
+    }));
+    const outcomes = /* @__PURE__ */ new Map();
+    for (const result of reads) {
+      if (!result.read) {
+        outcomes.set(result.gauge, { state: "failed", error: result.error });
+        continue;
+      }
+      if (last.has(result.gauge) && same(last.get(result.gauge), result.value)) {
+        outcomes.set(result.gauge, { state: "unchanged" });
+        continue;
+      }
+      last.set(result.gauge, result.value);
+      outcomes.set(result.gauge, { state: "changed" });
+    }
+    return outcomes;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/once.js
+var Once = class {
+  #outcomes = /* @__PURE__ */ new WeakMap();
+  of(check, read) {
+    let outcome = this.#outcomes.get(check);
+    if (outcome === void 0) {
+      outcome = Future.run(read);
+      this.#outcomes.set(check, outcome);
+    }
+    return outcome.wait();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/async/dist/gauge.js
+var Gauge = class {
+  #once = new Once();
+  value(check) {
+    return this.#once.of(check, () => this.read(check));
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fencing/dist/fencing-token.js
+var FencingToken = class _FencingToken {
+  value;
+  constructor(value3) {
+    this.value = value3;
+  }
+  /**
+   * Reads decimal digits, the text that `toString` writes, or returns null for
+   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
+   * and a token is never negative.
+   */
+  static parse(text7) {
+    return /^\d+$/.test(text7) ? new _FencingToken(BigInt(text7)) : null;
+  }
+  isNewerThan(other) {
+    return this.value > other.value;
+  }
+  toString() {
+    return this.value.toString();
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fencing/dist/epoch-token-source.js
+var SEQUENCE_BITS = 32n;
+var EPOCH_LIMIT = 1n << 31n;
+var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/batching.js
+var import_dataloader = __toESM(require_dataloader(), 1);
+
+// ../../../../node_modules/@zukhruf/sql/dist/postgres/quote-identifier.js
+function quoteIdentifier(name27) {
+  const bytes = Buffer.byteLength(name27, "utf8");
+  if (bytes > 63)
+    throw new RangeError(`A Postgres identifier has at most 63 bytes; this name has ${bytes}.`);
+  return `"${name27.replaceAll('"', '""')}"`;
+}
+
+// ../../../../node_modules/@zukhruf/sql/dist/sqlserver/quote-identifier.js
+function quoteIdentifier2(name27) {
+  if (name27.length > 128)
+    throw new RangeError(`A SQL Server identifier has at most 128 characters; this name has ${name27.length}.`);
+  return `[${name27.replaceAll("]", "]]")}]`;
+}
+
+// ../../../../node_modules/@zukhruf/sql/dist/sqlserver/sqlserver-error.js
+var SqlServerError = class extends Error {
+  number;
+  state;
+  severity;
+  procedure;
+  lineNumber;
+  /** The number is on EF Core's list of transient errors: the same work can succeed when it runs again. */
+  isTransient;
+  cause;
+  constructor(message, cause) {
+    super(message.message, { cause });
+    this.name = new.target.name;
+    this.number = message.number;
+    this.state = message.state;
+    this.severity = message.class;
+    this.procedure = message.procName;
+    this.lineNumber = message.lineNumber;
+    this.isTransient = TRANSIENT.has(message.number);
+    this.cause = cause;
+  }
+};
+var SqlServerUniqueConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerNullConstraintViolationError = class extends SqlServerError {
+};
+var SqlServerTableDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerColumnNotFoundError = class extends SqlServerError {
+};
+var SqlServerTransactionWriteConflictError = class extends SqlServerError {
+};
+var SqlServerTransactionAlreadyClosedError = class extends SqlServerError {
+};
+var SqlServerAuthenticationFailedError = class extends SqlServerError {
+};
+var SqlServerDatabaseDoesNotExistError = class extends SqlServerError {
+};
+var SqlServerDatabaseAlreadyExistsError = class extends SqlServerError {
+};
+var SqlServerTooManyConnectionsError = class extends SqlServerError {
+};
+var SqlServerLengthMismatchError = class extends SqlServerError {
+};
+var SqlServerInconsistentColumnDataError = class extends SqlServerError {
+};
+var SqlServerInvalidInputValueError = class extends SqlServerError {
+};
+var SqlServerValueOutOfRangeError = class extends SqlServerError {
+};
+var SqlServerLockTimeoutError = class extends SqlServerError {
+};
+var SqlServerPermissionDeniedError = class extends SqlServerError {
+};
+var VALUE_OUT_OF_RANGE = [
+  108,
+  168,
+  183,
+  187,
+  220,
+  232,
+  236,
+  242,
+  244,
+  248,
+  294,
+  296,
+  298,
+  304,
+  517,
+  535,
+  1007,
+  1080,
+  2386,
+  2568,
+  2570,
+  2579,
+  2742,
+  2950,
+  3194,
+  3250,
+  3606,
+  3995,
+  4079,
+  4867,
+  6244,
+  6398,
+  6937,
+  6938,
+  6960,
+  7116,
+  7135,
+  7722,
+  7810,
+  7981,
+  8115,
+  8165,
+  8351,
+  8411,
+  8727,
+  8729,
+  8968,
+  8991,
+  9109,
+  9204,
+  9526,
+  9527,
+  9746,
+  9813,
+  9835,
+  9838,
+  9839
+];
+var KINDS = new Map([
+  [2601, SqlServerUniqueConstraintViolationError],
+  [2627, SqlServerUniqueConstraintViolationError],
+  [1505, SqlServerUniqueConstraintViolationError],
+  [515, SqlServerNullConstraintViolationError],
+  [208, SqlServerTableDoesNotExistError],
+  [207, SqlServerColumnNotFoundError],
+  [1205, SqlServerTransactionWriteConflictError],
+  [3902, SqlServerTransactionAlreadyClosedError],
+  [3903, SqlServerTransactionAlreadyClosedError],
+  [3971, SqlServerTransactionAlreadyClosedError],
+  [18456, SqlServerAuthenticationFailedError],
+  [18470, SqlServerAuthenticationFailedError],
+  [18486, SqlServerAuthenticationFailedError],
+  [18487, SqlServerAuthenticationFailedError],
+  [18488, SqlServerAuthenticationFailedError],
+  [4060, SqlServerDatabaseDoesNotExistError],
+  [1801, SqlServerDatabaseAlreadyExistsError],
+  [5828, SqlServerTooManyConnectionsError],
+  [2628, SqlServerLengthMismatchError],
+  [8169, SqlServerInconsistentColumnDataError],
+  [8114, SqlServerInvalidInputValueError],
+  [245, SqlServerInvalidInputValueError],
+  [241, SqlServerInvalidInputValueError],
+  ...VALUE_OUT_OF_RANGE.map((number3) => [number3, SqlServerValueOutOfRangeError]),
+  [1222, SqlServerLockTimeoutError],
+  [229, SqlServerPermissionDeniedError],
+  [230, SqlServerPermissionDeniedError],
+  [262, SqlServerPermissionDeniedError],
+  // A permission an action needs, such as ALTER on the schema of a view that
+  // sp_refreshview refreshes.
+  [297, SqlServerPermissionDeniedError],
+  // SQL Server 2022 and later send 300 before 297 for a server permission,
+  // such as VIEW SERVER PERFORMANCE STATE.
+  [300, SqlServerPermissionDeniedError]
+]);
+var TRANSIENT = /* @__PURE__ */ new Set([
+  20,
+  64,
+  121,
+  233,
+  539,
+  601,
+  615,
+  617,
+  669,
+  921,
+  926,
+  927,
+  941,
+  952,
+  982,
+  988,
+  997,
+  1203,
+  1204,
+  1205,
+  1215,
+  1216,
+  1221,
+  1222,
+  1232,
+  1404,
+  1413,
+  1421,
+  1438,
+  1532,
+  1533,
+  1534,
+  1535,
+  1807,
+  2021,
+  2816,
+  3429,
+  3635,
+  3935,
+  3941,
+  3947,
+  3948,
+  3950,
+  3953,
+  3957,
+  3960,
+  3966,
+  3980,
+  4060,
+  4117,
+  4184,
+  4221,
+  5280,
+  5529,
+  6292,
+  7951,
+  8628,
+  8645,
+  8651,
+  9020,
+  9515,
+  9985,
+  10053,
+  10054,
+  10060,
+  10922,
+  10928,
+  10929,
+  10930,
+  10936,
+  11001,
+  11539,
+  14355,
+  14817,
+  14868,
+  14906,
+  16528,
+  16554,
+  16555,
+  17065,
+  17066,
+  17067,
+  17197,
+  17889,
+  18401,
+  18858,
+  19413,
+  19416,
+  19494,
+  20041,
+  21503,
+  22225,
+  22226,
+  22335,
+  22353,
+  22355,
+  22358,
+  22427,
+  22430,
+  22491,
+  22493,
+  22498,
+  22754,
+  22758,
+  22759,
+  22760,
+  22984,
+  25003,
+  25738,
+  25740,
+  30080,
+  30085,
+  33123,
+  35216,
+  35218,
+  35256,
+  35293,
+  37202,
+  37327,
+  39025,
+  39108,
+  39110,
+  39151,
+  39152,
+  40106,
+  40143,
+  40189,
+  40197,
+  40501,
+  40540,
+  40613,
+  40623,
+  40642,
+  40648,
+  40671,
+  40675,
+  40890,
+  40903,
+  40918,
+  40938,
+  41301,
+  41302,
+  41305,
+  41325,
+  41339,
+  41383,
+  41614,
+  41619,
+  41640,
+  41700,
+  41701,
+  41823,
+  41839,
+  41840,
+  42029,
+  42108,
+  42109,
+  45153,
+  45156,
+  45157,
+  45161,
+  45179,
+  45182,
+  45319,
+  45547,
+  47132,
+  47137,
+  47139,
+  49510,
+  49802,
+  49918,
+  49919,
+  49920,
+  49977,
+  49983
+]);
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/truncation.js
+var graphemes = new Intl.Segmenter();
+
+// ../../../../node_modules/@zukhruf/model-middleware/dist/unavailable.js
+function rejecting(options) {
+  return async () => {
+    throw options.error();
+  };
+}
+function unavailableEmbeddingModel(options) {
+  return {
+    specificationVersion: "v4",
+    provider: options.provider,
+    modelId: options.modelId,
+    maxEmbeddingsPerCall: void 0,
+    supportsParallelCalls: true,
+    doEmbed: rejecting(options)
+  };
+}
+var QUESTION_TYPES = Object.values({
+  boolean: "boolean",
+  box: "box",
+  choice: "choice",
+  score: "score"
+});
 
 // ../../../../node_modules/@ai-sdk/provider/dist/index.js
 var marker$18 = "vercel.ai.error";
@@ -24768,7 +26385,7 @@ var ExtractionUnsupportedFieldTypeError = class extends AISDKError2 {
     return AISDKError2.hasMarker(error, marker$12);
   }
 };
-function getErrorMessage2(error) {
+function getErrorMessage3(error) {
   if (error == null) return "unknown error";
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.toString();
@@ -24818,7 +26435,7 @@ var JSONParseError2 = class extends AISDKError2 {
     super({
       name: name$8,
       message: `JSON parsing failed: Text: ${text7}.
-Error message: ${getErrorMessage2(cause)}`,
+Error message: ${getErrorMessage3(cause)}`,
       cause
     });
     this[symbol$8] = true;
@@ -24858,9 +26475,9 @@ var symbol$3 = Symbol.for(marker$3);
 var name$2 = "AI_TooManyEmbeddingValuesForCallError";
 var marker$2 = `vercel.ai.error.${name$2}`;
 var symbol$2 = Symbol.for(marker$2);
-var name$1 = "AI_TypeValidationError";
-var marker$1 = `vercel.ai.error.${name$1}`;
-var symbol$1 = Symbol.for(marker$1);
+var name$18 = "AI_TypeValidationError";
+var marker$19 = `vercel.ai.error.${name$18}`;
+var symbol$19 = Symbol.for(marker$19);
 var TypeValidationError2 = class TypeValidationError3 extends AISDKError2 {
   constructor({ value: value3, cause, context }) {
     let contextPrefix = "Type validation failed";
@@ -24874,17 +26491,17 @@ var TypeValidationError2 = class TypeValidationError3 extends AISDKError2 {
       contextPrefix += ")";
     }
     super({
-      name: name$1,
+      name: name$18,
       message: `${contextPrefix}: Value: ${JSON.stringify(value3)}.
-Error message: ${getErrorMessage2(cause)}`,
+Error message: ${getErrorMessage3(cause)}`,
       cause
     });
-    this[symbol$1] = true;
+    this[symbol$19] = true;
     this.value = value3;
     this.context = context;
   }
   static isInstance(error) {
-    return AISDKError2.hasMarker(error, marker$1);
+    return AISDKError2.hasMarker(error, marker$19);
   }
   /**
   * Wraps an error into a TypeValidationError.
@@ -24923,216 +26540,11 @@ var UnsupportedFunctionalityError2 = class extends AISDKError2 {
   }
 };
 
-// ../../../../node_modules/eventsource-parser/dist/index.js
-var ParseError2 = class extends Error {
-  constructor(message, options) {
-    super(message), this.name = "ParseError", this.type = options.type, this.field = options.field, this.value = options.value, this.line = options.line;
-  }
-};
-var LF2 = 10;
-var CR2 = 13;
-var SPACE2 = 32;
-function noop2(_arg) {
-}
-function createParser2(config2) {
-  if (typeof config2 == "function")
-    throw new TypeError(
-      "`config` must be an object, got a function instead. Did you mean `createParser({onEvent: fn})`?"
-    );
-  const { onEvent = noop2, onError = noop2, onRetry = noop2, onComment, maxBufferSize } = config2, pendingFragments = [];
-  let pendingFragmentsLength = 0, isFirstChunk = true, id, data = "", dataLines = 0, eventType, terminated = false;
-  function feed(chunk) {
-    if (terminated)
-      throw new Error(
-        "Cannot feed parser: it was terminated after exceeding the configured max buffer size. Call `reset()` to resume parsing."
-      );
-    if (isFirstChunk && (isFirstChunk = false, chunk.charCodeAt(0) === 239 && chunk.charCodeAt(1) === 187 && chunk.charCodeAt(2) === 191 && (chunk = chunk.slice(3))), pendingFragments.length === 0) {
-      const trailing2 = processLines(chunk);
-      trailing2 !== "" && (pendingFragments.push(trailing2), pendingFragmentsLength = trailing2.length), checkBufferSize();
-      return;
-    }
-    if (chunk.indexOf(`
-`) === -1 && chunk.indexOf("\r") === -1) {
-      pendingFragments.push(chunk), pendingFragmentsLength += chunk.length, checkBufferSize();
-      return;
-    }
-    pendingFragments.push(chunk);
-    const input = pendingFragments.join("");
-    pendingFragments.length = 0, pendingFragmentsLength = 0;
-    const trailing = processLines(input);
-    trailing !== "" && (pendingFragments.push(trailing), pendingFragmentsLength = trailing.length), checkBufferSize();
-  }
-  function checkBufferSize() {
-    maxBufferSize !== void 0 && (pendingFragmentsLength + data.length <= maxBufferSize || (terminated = true, pendingFragments.length = 0, pendingFragmentsLength = 0, id = void 0, data = "", dataLines = 0, eventType = void 0, onError(
-      new ParseError2(`Buffered data exceeded max buffer size of ${maxBufferSize} characters`, {
-        type: "max-buffer-size-exceeded"
-      })
-    )));
-  }
-  function processLines(chunk) {
-    let searchIndex = 0;
-    if (chunk.indexOf("\r") === -1) {
-      let lfIndex = chunk.indexOf(`
-`, searchIndex);
-      for (; lfIndex !== -1; ) {
-        if (searchIndex === lfIndex) {
-          dataLines > 0 && onEvent({ id, event: eventType, data }), id = void 0, data = "", dataLines = 0, eventType = void 0, searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
-`, searchIndex);
-          continue;
-        }
-        const firstCharCode = chunk.charCodeAt(searchIndex);
-        if (isDataPrefix2(chunk, searchIndex, firstCharCode)) {
-          const valueStart = chunk.charCodeAt(searchIndex + 5) === SPACE2 ? searchIndex + 6 : searchIndex + 5, value3 = chunk.slice(valueStart, lfIndex);
-          if (dataLines === 0 && chunk.charCodeAt(lfIndex + 1) === LF2) {
-            onEvent({ id, event: eventType, data: value3 }), id = void 0, data = "", eventType = void 0, searchIndex = lfIndex + 2, lfIndex = chunk.indexOf(`
-`, searchIndex);
-            continue;
-          }
-          data = dataLines === 0 ? value3 : `${data}
-${value3}`, dataLines++;
-        } else isEventPrefix2(chunk, searchIndex, firstCharCode) ? eventType = chunk.slice(
-          chunk.charCodeAt(searchIndex + 6) === SPACE2 ? searchIndex + 7 : searchIndex + 6,
-          lfIndex
-        ) || void 0 : parseLine(chunk, searchIndex, lfIndex);
-        searchIndex = lfIndex + 1, lfIndex = chunk.indexOf(`
-`, searchIndex);
-      }
-      return chunk.slice(searchIndex);
-    }
-    for (; searchIndex < chunk.length; ) {
-      const crIndex = chunk.indexOf("\r", searchIndex), lfIndex = chunk.indexOf(`
-`, searchIndex);
-      let lineEnd = -1;
-      if (crIndex !== -1 && lfIndex !== -1 ? lineEnd = crIndex < lfIndex ? crIndex : lfIndex : crIndex !== -1 ? crIndex === chunk.length - 1 ? lineEnd = -1 : lineEnd = crIndex : lfIndex !== -1 && (lineEnd = lfIndex), lineEnd === -1)
-        break;
-      parseLine(chunk, searchIndex, lineEnd), searchIndex = lineEnd + 1, chunk.charCodeAt(searchIndex - 1) === CR2 && chunk.charCodeAt(searchIndex) === LF2 && searchIndex++;
-    }
-    return chunk.slice(searchIndex);
-  }
-  function parseLine(chunk, start, end) {
-    if (start === end) {
-      dispatchEvent();
-      return;
-    }
-    const firstCharCode = chunk.charCodeAt(start);
-    if (isDataPrefix2(chunk, start, firstCharCode)) {
-      const valueStart = chunk.charCodeAt(start + 5) === SPACE2 ? start + 6 : start + 5, value22 = chunk.slice(valueStart, end);
-      data = dataLines === 0 ? value22 : `${data}
-${value22}`, dataLines++;
-      return;
-    }
-    if (isEventPrefix2(chunk, start, firstCharCode)) {
-      eventType = chunk.slice(chunk.charCodeAt(start + 6) === SPACE2 ? start + 7 : start + 6, end) || void 0;
-      return;
-    }
-    if (firstCharCode === 105 && chunk.charCodeAt(start + 1) === 100 && chunk.charCodeAt(start + 2) === 58) {
-      const value22 = chunk.slice(chunk.charCodeAt(start + 3) === SPACE2 ? start + 4 : start + 3, end);
-      value22.includes("\0") || (id = value22);
-      return;
-    }
-    if (firstCharCode === 58) {
-      if (onComment) {
-        const line2 = chunk.slice(start, end);
-        onComment(line2.slice(chunk.charCodeAt(start + 1) === SPACE2 ? 2 : 1));
-      }
-      return;
-    }
-    const line = chunk.slice(start, end), fieldSeparatorIndex = line.indexOf(":");
-    if (fieldSeparatorIndex === -1) {
-      processField(line, "", line);
-      return;
-    }
-    const field = line.slice(0, fieldSeparatorIndex), offset = line.charCodeAt(fieldSeparatorIndex + 1) === SPACE2 ? 2 : 1, value3 = line.slice(fieldSeparatorIndex + offset);
-    processField(field, value3, line);
-  }
-  function processField(field, value3, line) {
-    switch (field) {
-      case "event":
-        eventType = value3 || void 0;
-        break;
-      case "data":
-        data = dataLines === 0 ? value3 : `${data}
-${value3}`, dataLines++;
-        break;
-      case "id":
-        value3.includes("\0") || (id = value3);
-        break;
-      case "retry":
-        /^\d+$/.test(value3) ? onRetry(parseInt(value3, 10)) : onError(
-          new ParseError2(`Invalid \`retry\` value: "${value3}"`, {
-            type: "invalid-retry",
-            value: value3,
-            line
-          })
-        );
-        break;
-      default:
-        onError(
-          new ParseError2(
-            `Unknown field "${field.length > 20 ? `${field.slice(0, 20)}\u2026` : field}"`,
-            { type: "unknown-field", field, value: value3, line }
-          )
-        );
-        break;
-    }
-  }
-  function dispatchEvent() {
-    dataLines > 0 && onEvent({
-      id,
-      event: eventType,
-      data
-    }), id = void 0, data = "", dataLines = 0, eventType = void 0;
-  }
-  function reset(options = {}) {
-    if (options.consume && pendingFragments.length > 0) {
-      const incompleteLine = pendingFragments.join("");
-      parseLine(incompleteLine, 0, incompleteLine.length);
-    }
-    isFirstChunk = true, id = void 0, data = "", dataLines = 0, eventType = void 0, pendingFragments.length = 0, pendingFragmentsLength = 0, terminated = false;
-  }
-  return { feed, reset };
-}
-function isDataPrefix2(chunk, i, firstCharCode) {
-  return firstCharCode === 100 && chunk.charCodeAt(i + 1) === 97 && chunk.charCodeAt(i + 2) === 116 && chunk.charCodeAt(i + 3) === 97 && chunk.charCodeAt(i + 4) === 58;
-}
-function isEventPrefix2(chunk, i, firstCharCode) {
-  return firstCharCode === 101 && chunk.charCodeAt(i + 1) === 118 && chunk.charCodeAt(i + 2) === 101 && chunk.charCodeAt(i + 3) === 110 && chunk.charCodeAt(i + 4) === 116 && chunk.charCodeAt(i + 5) === 58;
-}
-
-// ../../../../node_modules/eventsource-parser/dist/stream.js
-var EventSourceParserStream2 = class extends TransformStream {
-  constructor({ onError, onRetry, onComment, maxBufferSize } = {}) {
-    let parser;
-    super({
-      start(controller) {
-        parser = createParser2({
-          onEvent: (event) => {
-            controller.enqueue(event);
-          },
-          onError(error) {
-            typeof onError == "function" && onError(error), (onError === "terminate" || error.type === "max-buffer-size-exceeded") && controller.error(error);
-          },
-          onRetry,
-          onComment,
-          maxBufferSize
-        });
-      },
-      transform(chunk) {
-        parser.feed(chunk);
-      }
-    });
-  }
-};
-
-// ../../../../node_modules/@workflow/serde/dist/index.js
-var WORKFLOW_SERIALIZE = /* @__PURE__ */ Symbol.for("workflow-serialize");
-var WORKFLOW_DESERIALIZE = /* @__PURE__ */ Symbol.for("workflow-deserialize");
-
 // ../../../../node_modules/@ai-sdk/provider-utils/dist/index.js
-function asArray(value3) {
+function asArray2(value3) {
   return value3 === void 0 ? [] : Array.isArray(value3) ? value3 : [value3];
 }
-function combineHeaders2(...headers) {
+function combineHeaders3(...headers) {
   return headers.reduce((combinedHeaders, currentHeaders) => ({
     ...combinedHeaders,
     ...currentHeaders
@@ -25141,17 +26553,17 @@ function combineHeaders2(...headers) {
 function removeUndefinedEntries3(record3) {
   return Object.fromEntries(Object.entries(record3).filter(([_key, value3]) => value3 != null));
 }
-async function delay2(delayInMs, options) {
+async function delay4(delayInMs, options) {
   if (delayInMs == null) return;
   const signal = options?.abortSignal;
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     if (signal?.aborted) {
       reject(createAbortError2());
       return;
     }
     const timeoutId = setTimeout(() => {
       cleanup();
-      resolve4();
+      resolve5();
     }, delayInMs);
     const cleanup = () => {
       clearTimeout(timeoutId);
@@ -25167,13 +26579,13 @@ async function delay2(delayInMs, options) {
 function createAbortError2() {
   return new DOMException("Delay was aborted", "AbortError");
 }
-function getWebSocketConstructor(webSocket) {
+function getWebSocketConstructor2(webSocket) {
   const WebSocketConstructor = webSocket ?? globalThis.WebSocket;
   if (WebSocketConstructor == null) throw new Error("No WebSocket implementation available.");
   return WebSocketConstructor;
 }
 var textDecoder$1 = new TextDecoder();
-async function readWebSocketMessageText(data) {
+async function readWebSocketMessageText2(data) {
   if (typeof data === "string") return data;
   if (data instanceof ArrayBuffer) return textDecoder$1.decode(data);
   if (ArrayBuffer.isView(data)) return textDecoder$1.decode(data);
@@ -25187,13 +26599,13 @@ async function readWebSocketMessageBytes(data) {
   throw new TypeError("Unsupported binary WebSocket message data.");
 }
 var WEBSOCKET_OPEN_STATE = 1;
-async function waitForWebSocketBufferDrain(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
+async function waitForWebSocketBufferDrain2(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
   while (socket.readyState === WEBSOCKET_OPEN_STATE && (socket.bufferedAmount ?? 0) > highWaterMark) {
     if (abortSignal?.aborted === true) return;
-    await delay2(pollIntervalMs);
+    await delay4(pollIntervalMs);
   }
 }
-function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
+function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
   let socket;
   let abortListener;
   const close = (code) => {
@@ -25214,7 +26626,7 @@ function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSig
     };
   }
   try {
-    socket = new (getWebSocketConstructor(webSocket))(url2, protocols, { headers: removeUndefinedEntries3(headers ?? {}) });
+    socket = new (getWebSocketConstructor2(webSocket))(url2, protocols, { headers: removeUndefinedEntries3(headers ?? {}) });
   } catch (error) {
     onProcessingError(error);
     return {
@@ -25238,7 +26650,7 @@ function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSig
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -25257,7 +26669,7 @@ function connectToWebSocket({ url: url2, protocols, headers, webSocket, abortSig
     close
   };
 }
-function convertAsyncIteratorToReadableStream(iterator) {
+function convertAsyncIteratorToReadableStream2(iterator) {
   let cancelled = false;
   return new ReadableStream({
     /**
@@ -25288,45 +26700,45 @@ function convertAsyncIteratorToReadableStream(iterator) {
     }
   });
 }
-var { btoa: btoa3, atob: atob3 } = globalThis;
-function convertBase64ToUint8Array(base64String) {
+var { btoa: btoa4, atob: atob4 } = globalThis;
+function convertBase64ToUint8Array2(base64String) {
   const base64Url = base64String.replace(/-/g, "+").replace(/_/g, "/");
-  const latin1string = atob3(base64Url);
+  const latin1string = atob4(base64Url);
   const bytes = new Uint8Array(latin1string.length);
   for (let i = 0; i < latin1string.length; i++) bytes[i] = latin1string.charCodeAt(i);
   return bytes;
 }
-function convertUint8ArrayToBase642(array3) {
+function convertUint8ArrayToBase643(array3) {
   if (typeof globalThis.Buffer?.from === "function") return globalThis.Buffer.from(array3.buffer, array3.byteOffset, array3.byteLength).toString("base64");
   const chunks = [];
   const chunkSize = 4096;
   for (let i = 0; i < array3.length; i += chunkSize) chunks.push(String.fromCodePoint(...array3.subarray(i, i + chunkSize)));
-  return btoa3(chunks.join(""));
+  return btoa4(chunks.join(""));
 }
-var typedArrayTag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
-var arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
-function isUint8Array(value3) {
-  return ArrayBuffer.isView(value3) && typedArrayTag.call(value3) === "Uint8Array";
+var typedArrayTag2 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
+var arrayBufferByteLength2 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+function isUint8Array2(value3) {
+  return ArrayBuffer.isView(value3) && typedArrayTag2.call(value3) === "Uint8Array";
 }
-function isArrayBuffer(value3) {
+function isArrayBuffer2(value3) {
   if (typeof value3 !== "object" || value3 === null || !("byteLength" in value3)) return false;
   try {
-    arrayBufferByteLength.call(value3);
+    arrayBufferByteLength2.call(value3);
     return true;
   } catch {
     return false;
   }
 }
-function extractResponseHeaders2(response) {
+function extractResponseHeaders3(response) {
   return Object.fromEntries([...response.headers]);
 }
-function getRuntimeEnvironmentUserAgent2(globalThisAny = globalThis) {
+function getRuntimeEnvironmentUserAgent3(globalThisAny = globalThis) {
   if (globalThisAny.navigator?.userAgent) return globalThisAny.navigator.userAgent.toLowerCase();
   if (globalThisAny.process?.versions?.node) return `node.js/${globalThisAny.process.version}`;
   if (globalThisAny.EdgeRuntime) return "vercel-edge";
   return "";
 }
-function isAbortError2(error) {
+function isAbortError3(error) {
   return (error instanceof Error || typeof DOMException === "function" && error instanceof DOMException) && (error.name === "AbortError" || error.name === "ResponseAborted" || error.name === "TimeoutError");
 }
 var FETCH_FAILED_ERROR_MESSAGES2 = ["fetch failed", "failed to fetch"];
@@ -25354,7 +26766,7 @@ function findNetworkError2(error) {
   }
 }
 function handleFetchError2({ error, url: url2, requestBodyValues }) {
-  if (isAbortError2(error)) return error;
+  if (isAbortError3(error)) return error;
   if (error instanceof TypeError && FETCH_FAILED_ERROR_MESSAGES2.includes(error.message.toLowerCase())) {
     const cause = error.cause;
     if (cause != null) return new APICallError2({
@@ -25407,7 +26819,7 @@ function withUserAgentSuffix3(headers, ...userAgentSuffixParts) {
   normalizedHeaders.set("user-agent", [currentUserAgentHeader, ...userAgentSuffixParts].filter(Boolean).join(" "));
   return Object.fromEntries(normalizedHeaders.entries());
 }
-var audioMediaTypeSignaturesWithoutMp42 = [
+var audioMediaTypeSignaturesWithoutMp43 = [
   {
     mediaType: "audio/aac",
     bytesPrefix: [255, 240]
@@ -25502,7 +26914,7 @@ var audioMediaTypeSignaturesWithoutMp42 = [
     ]
   }
 ];
-var audioMediaTypeSignatures2 = [...audioMediaTypeSignaturesWithoutMp42, {
+var audioMediaTypeSignatures3 = [...audioMediaTypeSignaturesWithoutMp43, {
   mediaType: "audio/mp4",
   bytesPrefix: [
     0,
@@ -25515,35 +26927,35 @@ var audioMediaTypeSignatures2 = [...audioMediaTypeSignaturesWithoutMp42, {
     112
   ]
 }];
-async function cancelResponseBody2(response) {
+async function cancelResponseBody3(response) {
   try {
     await response.body?.cancel();
   } catch {
   }
 }
-var name$18 = "AI_DownloadError";
-var marker$19 = `vercel.ai.error.${name$18}`;
-var symbol$19 = Symbol.for(marker$19);
-var DownloadError2 = class extends AISDKError2 {
+var name$19 = "AI_DownloadError";
+var marker$110 = `vercel.ai.error.${name$19}`;
+var symbol$110 = Symbol.for(marker$110);
+var DownloadError3 = class extends AISDKError2 {
   constructor({ url: url2, statusCode, statusText, cause, message = cause == null ? `Failed to download ${url2}: ${statusCode} ${statusText}` : `Failed to download ${url2}: ${cause}` }) {
     super({
-      name: name$18,
+      name: name$19,
       message,
       cause
     });
-    this[symbol$19] = true;
+    this[symbol$110] = true;
     this.url = url2;
     this.statusCode = statusCode;
     this.statusText = statusText;
   }
   static isInstance(error) {
-    return AISDKError2.hasMarker(error, marker$19);
+    return AISDKError2.hasMarker(error, marker$110);
   }
 };
-function isBrowserRuntime2(globalThisAny = globalThis) {
+function isBrowserRuntime3(globalThisAny = globalThis) {
   return globalThisAny.window != null;
 }
-function isSameOrigin2(url2, baseUrl) {
+function isSameOrigin3(url2, baseUrl) {
   try {
     return new URL(url2).origin === new URL(baseUrl).origin;
   } catch {
@@ -25577,39 +26989,39 @@ function sanitizeRequestHeaders2(input) {
   for (const name27 of BLOCKED_REQUEST_HEADERS2) headers.delete(name27);
   return headers;
 }
-function validateDownloadUrl2(url2) {
+function validateDownloadUrl3(url2) {
   let parsed;
   try {
     parsed = new URL(url2);
   } catch {
-    throw new DownloadError2({
+    throw new DownloadError3({
       url: url2,
       message: `Invalid URL: ${url2}`
     });
   }
   if (parsed.protocol === "data:") return;
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new DownloadError2({
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new DownloadError3({
     url: url2,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
   const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!hostname) throw new DownloadError2({
+  if (!hostname) throw new DownloadError3({
     url: url2,
     message: `URL must have a hostname`
   });
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError2({
+  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError3({
     url: url2,
     message: `URL with hostname ${hostname} is not allowed`
   });
   if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    if (isPrivateIPv62(hostname.slice(1, -1))) throw new DownloadError2({
+    if (isPrivateIPv62(hostname.slice(1, -1))) throw new DownloadError3({
       url: url2,
       message: `URL with IPv6 address ${hostname} is not allowed`
     });
     return;
   }
   if (isIPv42(hostname)) {
-    if (isPrivateIPv42(hostname)) throw new DownloadError2({
+    if (isPrivateIPv42(hostname)) throw new DownloadError3({
       url: url2,
       message: `URL with IP address ${hostname} is not allowed`
     });
@@ -25700,7 +27112,7 @@ var REDIRECT_STATUS_CODES2 = /* @__PURE__ */ new Set([
   307,
   308
 ]);
-async function fetchWithValidatedRedirects2({ url: url2, headers, abortSignal, maxRedirects = MAX_DOWNLOAD_REDIRECTS2, fetch: customFetch, trustedOrigin }) {
+async function fetchWithValidatedRedirects3({ url: url2, headers, abortSignal, maxRedirects = MAX_DOWNLOAD_REDIRECTS2, fetch: customFetch, trustedOrigin }) {
   let currentHeaders = headers === void 0 ? void 0 : sanitizeRequestHeaders2(headers);
   const perHopInit = (redirect) => {
     const init = {
@@ -25712,11 +27124,11 @@ async function fetchWithValidatedRedirects2({ url: url2, headers, abortSignal, m
   };
   let currentUrl = url2;
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
-    if (!(trustedOrigin !== void 0 && isSameOrigin2(currentUrl, trustedOrigin))) validateDownloadUrl2(currentUrl);
+    if (!(trustedOrigin !== void 0 && isSameOrigin3(currentUrl, trustedOrigin))) validateDownloadUrl3(currentUrl);
     const fetch2 = customFetch ?? globalThis.fetch;
     const response = await fetch2(currentUrl, perHopInit("manual"));
     if (response.type === "opaqueredirect") {
-      if (!isBrowserRuntime2()) throw new DownloadError2({
+      if (!isBrowserRuntime3()) throw new DownloadError3({
         url: url2,
         message: `Redirect from ${currentUrl} could not be validated and was blocked`
       });
@@ -25724,13 +27136,13 @@ async function fetchWithValidatedRedirects2({ url: url2, headers, abortSignal, m
     }
     const location = response.headers?.get("location");
     if (REDIRECT_STATUS_CODES2.has(response.status) && location) {
-      cancelResponseBody2(response);
+      cancelResponseBody3(response);
       const nextUrl = new URL(location, currentUrl).toString();
-      if (new URL(currentUrl).protocol === "https:" && new URL(nextUrl).protocol === "http:") throw new DownloadError2({
+      if (new URL(currentUrl).protocol === "https:" && new URL(nextUrl).protocol === "http:") throw new DownloadError3({
         url: url2,
         message: "Redirect from HTTPS to HTTP was blocked"
       });
-      if (currentHeaders !== void 0 && !isSameOrigin2(nextUrl, currentUrl)) {
+      if (currentHeaders !== void 0 && !isSameOrigin3(nextUrl, currentUrl)) {
         const userAgent = currentHeaders.get("user-agent");
         currentHeaders = new Headers(userAgent == null ? void 0 : { "user-agent": userAgent });
       }
@@ -25739,7 +27151,7 @@ async function fetchWithValidatedRedirects2({ url: url2, headers, abortSignal, m
     }
     return response;
   }
-  throw new DownloadError2({
+  throw new DownloadError3({
     url: url2,
     message: `Too many redirects (max ${maxRedirects})`
   });
@@ -25763,29 +27175,29 @@ var SAFE_UNTRUSTED_FIRST_HOP_HEADERS = /* @__PURE__ */ new Set([
   "x-correlation-id",
   "x-request-id"
 ]);
-async function fetchUntrustedUrl({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options }) {
+async function fetchUntrustedUrl2({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options }) {
   let firstHopHeaders;
   if (headers !== void 0) {
     firstHopHeaders = sanitizeRequestHeaders2(headers);
     const origin = credentialedOrigin ?? options.trustedOrigin;
-    if (origin === void 0 || !isSameOrigin2(options.url, origin)) {
+    if (origin === void 0 || !isSameOrigin3(options.url, origin)) {
       const allowedHeaders = /* @__PURE__ */ new Set([...SAFE_UNTRUSTED_FIRST_HOP_HEADERS, ...(untrustedFirstHopHeaders ?? []).map((name27) => name27.toLowerCase())]);
       firstHopHeaders = new Headers([...firstHopHeaders].filter(([name27]) => allowedHeaders.has(name27)));
     }
   }
-  return fetchWithValidatedRedirects2({
+  return fetchWithValidatedRedirects3({
     ...options,
     headers: firstHopHeaders
   });
 }
-var DEFAULT_MAX_DOWNLOAD_SIZE2 = 2147483648;
-async function readResponseWithSizeLimit2({ response, url: url2, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE2, onChunk }) {
+var DEFAULT_MAX_DOWNLOAD_SIZE3 = 2147483648;
+async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE3, onChunk }) {
   const contentLength = response.headers.get("content-length");
   if (contentLength != null) {
     const length = parseInt(contentLength, 10);
     if (!isNaN(length) && length > maxBytes) {
-      await cancelResponseBody2(response);
-      throw new DownloadError2({
+      await cancelResponseBody3(response);
+      throw new DownloadError3({
         url: url2,
         message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes (Content-Length: ${length}).`
       });
@@ -25801,7 +27213,7 @@ async function readResponseWithSizeLimit2({ response, url: url2, maxBytes = DEFA
       const { done, value: value3 } = await reader2.read();
       if (done) break;
       totalBytes += value3.length;
-      if (totalBytes > maxBytes) throw new DownloadError2({
+      if (totalBytes > maxBytes) throw new DownloadError3({
         url: url2,
         message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes.`
       });
@@ -25827,9 +27239,9 @@ async function readResponseWithSizeLimit2({ response, url: url2, maxBytes = DEFA
   }
   return result;
 }
-var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
-var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
-var createIdGenerator2 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
+var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
+var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
+var createIdGenerator3 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
   const generator = () => {
     const alphabetLength = alphabet.length;
     const chars = new Array(size);
@@ -25843,13 +27255,13 @@ var createIdGenerator2 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJK
   });
   return () => `${prefix}${separator}${generator()}`;
 };
-var generateId2 = createIdGenerator2();
+var generateId3 = createIdGenerator3();
 var getOriginalFetch$2 = () => globalThis.fetch;
-var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
+var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
   try {
     const requestFetch = fetch2 ?? getOriginalFetch$2();
-    const requestHeaders = withUserAgentSuffix3(credentialedOrigin !== void 0 && !isSameOrigin2(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION3}`, getRuntimeEnvironmentUserAgent2());
-    const response = validateUrl ? await fetchWithValidatedRedirects2({
+    const requestHeaders = withUserAgentSuffix3(credentialedOrigin !== void 0 && !isSameOrigin3(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION3}`, getRuntimeEnvironmentUserAgent3());
+    const response = validateUrl ? await fetchWithValidatedRedirects3({
       url: url2,
       headers: requestHeaders,
       abortSignal,
@@ -25860,7 +27272,7 @@ var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, f
       headers: requestHeaders,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders2(response);
+    const responseHeaders = extractResponseHeaders3(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -25870,7 +27282,7 @@ var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, f
           requestBodyValues: {}
         });
       } catch (error) {
-        if (isAbortError2(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
         throw new APICallError2({
           message: "Failed to process error response",
           cause: error,
@@ -25890,7 +27302,7 @@ var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, f
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError2(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
       }
       throw new APICallError2({
         message: "Failed to process successful response",
@@ -25909,20 +27321,20 @@ var getFromApi2 = async ({ url: url2, headers = {}, successfulResponseHandler, f
     });
   }
 };
-function isBuffer(value3) {
+function isBuffer2(value3) {
   return globalThis.Buffer?.isBuffer(value3) ?? false;
 }
-function isRecord(value3) {
+function isRecord3(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
-function loadOptionalSetting({ settingValue, environmentVariableName }) {
+function loadOptionalSetting2({ settingValue, environmentVariableName }) {
   if (typeof settingValue === "string") return settingValue;
   if (settingValue != null || typeof process === "undefined") return;
   settingValue = process.env[environmentVariableName];
   if (settingValue == null || typeof settingValue !== "string") return;
   return settingValue;
 }
-function normalizeBatchRequestCounts({ total, pending, completed, failed }) {
+function normalizeBatchRequestCounts2({ total, pending, completed, failed }) {
   if (isNonNegativeSafeInteger(total) && isNonNegativeSafeInteger(pending) && isNonNegativeSafeInteger(completed) && isNonNegativeSafeInteger(failed) && pending + completed + failed === total) return {
     total,
     pending,
@@ -25957,7 +27369,7 @@ function filter2(obj) {
   }
   return obj;
 }
-function secureJsonParse2(text7) {
+function secureJsonParse3(text7) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
@@ -27038,7 +28450,7 @@ async function safeValidateTypes2({ value: value3, schema: schema3, context }) {
 }
 async function parseJSON2({ text: text7, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse2(text7);
+    const value3 = secureJsonParse3(text7);
     if (schema3 == null) return value3;
     return await validateTypes2({
       value: value3,
@@ -27054,7 +28466,7 @@ async function parseJSON2({ text: text7, schema: schema3 }) {
 }
 async function safeParseJSON2({ text: text7, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse2(text7);
+    const value3 = secureJsonParse3(text7);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -27077,7 +28489,7 @@ async function safeParseJSON2({ text: text7, schema: schema3 }) {
 }
 var DEFAULT_MAX_EVENT_SIZE = 67108864;
 function parseJsonEventStream2({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE }) {
-  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream2({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
+  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
     if (data === "[DONE]") return;
     controller.enqueue(await safeParseJSON2({
       text: data,
@@ -27099,7 +28511,7 @@ async function parseProviderOptions2({ provider, providerOptions, schema: schema
   return parsedProviderOptions.value;
 }
 var getOriginalFetch = () => globalThis.fetch;
-var postJsonToApi2 = async ({ url: url2, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi2({
+var postJsonToApi3 = async ({ url: url2, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi3({
   url: url2,
   headers: {
     "Content-Type": "application/json",
@@ -27114,15 +28526,15 @@ var postJsonToApi2 = async ({ url: url2, headers, body, failedResponseHandler, s
   abortSignal,
   fetch: fetch2
 });
-var postToApi2 = async ({ url: url2, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch() }) => {
+var postToApi3 = async ({ url: url2, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch() }) => {
   try {
     const response = await fetch2(url2, {
       method: "POST",
-      headers: withUserAgentSuffix3(headers, `ai-sdk-provider-utils/${VERSION3}`, getRuntimeEnvironmentUserAgent2()),
+      headers: withUserAgentSuffix3(headers, `ai-sdk-provider-utils/${VERSION3}`, getRuntimeEnvironmentUserAgent3()),
       body: body.content,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders2(response);
+    const responseHeaders = extractResponseHeaders3(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -27132,7 +28544,7 @@ var postToApi2 = async ({ url: url2, headers = {}, body, successfulResponseHandl
           requestBodyValues: body.values
         });
       } catch (error) {
-        if (isAbortError2(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
         throw new APICallError2({
           message: "Failed to process error response",
           cause: error,
@@ -27152,7 +28564,7 @@ var postToApi2 = async ({ url: url2, headers = {}, body, successfulResponseHandl
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError2(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
       }
       throw new APICallError2({
         message: "Failed to process successful response",
@@ -27171,11 +28583,11 @@ var postToApi2 = async ({ url: url2, headers = {}, body, successfulResponseHandl
     });
   }
 };
-function tool2(tool4) {
-  return tool4;
+function tool3(tool5) {
+  return tool5;
 }
 var telemetryRedaction = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
-function withTelemetryRedaction(value3, redact) {
+function withTelemetryRedaction2(value3, redact) {
   return Object.create(Object.getPrototypeOf(value3), {
     ...Object.getOwnPropertyDescriptors(value3),
     [telemetryRedaction]: {
@@ -27184,7 +28596,7 @@ function withTelemetryRedaction(value3, redact) {
     }
   });
 }
-function redactTelemetryValue(value3) {
+function redactTelemetryValue2(value3) {
   if (value3 == null || typeof value3 !== "object") return value3;
   const redact = Object.getOwnPropertyDescriptor(value3, telemetryRedaction)?.value;
   if (typeof redact !== "function") return value3;
@@ -27194,12 +28606,12 @@ function redactTelemetryValue(value3) {
     return;
   }
 }
-function createProviderExecutedToolFactory({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
-  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool2({
+function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool3({
     type: "provider",
     isProviderExecuted: true,
     id,
-    args: redactArgs == null ? args : withTelemetryRedaction(args, redactArgs),
+    args: redactArgs == null ? args : withTelemetryRedaction2(args, redactArgs),
     inputSchema,
     outputSchema: outputSchema3,
     onInputStart,
@@ -27208,11 +28620,11 @@ function createProviderExecutedToolFactory({ id, inputSchema, outputSchema: outp
     supportsDeferredResults
   });
 }
-async function resolve(value3) {
+async function resolve2(value3) {
   if (typeof value3 === "function") value3 = value3();
   return value3;
 }
-var retryWithExponentialBackoff = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal(f, {
+var retryWithExponentialBackoff2 = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal(f, {
   maxRetries,
   delayInMs: initialDelayInMs,
   backoffFactor,
@@ -27225,9 +28637,9 @@ async function retryWithExponentialBackoffInternal(f, { maxRetries, delayInMs, b
   try {
     return await f();
   } catch (error) {
-    if (isAbortError2(error)) throw error;
+    if (isAbortError3(error)) throw error;
     if (maxRetries === 0) throw error;
-    const errorMessage2 = getErrorMessage2(error);
+    const errorMessage2 = getErrorMessage3(error);
     const newErrors = [...errors, error];
     const tryNumber = newErrors.length;
     if (tryNumber > maxRetries) throw createRetryError({
@@ -27236,7 +28648,7 @@ async function retryWithExponentialBackoffInternal(f, { maxRetries, delayInMs, b
       errors: newErrors
     });
     if (await shouldRetry(error) && tryNumber <= maxRetries) {
-      await delay2(getDelayInMs({
+      await delay4(getDelayInMs({
         error,
         exponentialBackoffDelay: delayInMs
       }), { abortSignal });
@@ -27354,9 +28766,9 @@ function createJsonBinaryFieldScanner(paths, minBytes = DEFAULT_BINARY_FIELD_MIN
   };
   const rest = () => bits << (4 - chars) * 6;
   const restore = () => {
-    for (const part of [...segments, segment.subarray(0, at)]) add(encoder3.encode(convertUint8ArrayToBase642(part)));
+    for (const part of [...segments, segment.subarray(0, at)]) add(encoder3.encode(convertUint8ArrayToBase643(part)));
     const group = rest();
-    add(encoder3.encode(convertUint8ArrayToBase642(Uint8Array.of(group >> 16, group >> 8, group)).slice(0, chars) + "=".repeat(padding)));
+    add(encoder3.encode(convertUint8ArrayToBase643(Uint8Array.of(group >> 16, group >> 8, group)).slice(0, chars) + "=".repeat(padding)));
     reset();
   };
   const closeBlob = () => {
@@ -27505,7 +28917,7 @@ function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusC
         } else controller.enqueue(value3);
       } catch (error) {
         releaseReader();
-        if (isAbortError2(error)) {
+        if (isAbortError3(error)) {
           controller.error(error);
           return;
         }
@@ -27533,7 +28945,7 @@ function wrapResponseBodyStream2({ stream, url: url2, requestBodyValues, statusC
   });
 }
 async function readResponseBodyAsText2({ response, url: url2 }) {
-  return textDecoder3.decode(await readResponseWithSizeLimit2({
+  return textDecoder3.decode(await readResponseWithSizeLimit3({
     response,
     url: url2
   }));
@@ -27543,7 +28955,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
     response,
     url: url2
   });
-  const responseHeaders = extractResponseHeaders2(response);
+  const responseHeaders = extractResponseHeaders3(response);
   if (responseBody.trim() === "") return {
     responseHeaders,
     value: new APICallError2({
@@ -27590,7 +29002,7 @@ var createJsonErrorResponseHandler2 = ({ errorSchema, errorToMessage, isRetryabl
   }
 };
 var createEventSourceResponseHandler2 = (chunkSchema, { maxEventSize } = {}) => async ({ response, url: url2, requestBodyValues }) => {
-  const responseHeaders = extractResponseHeaders2(response);
+  const responseHeaders = extractResponseHeaders3(response);
   if (response.body == null) throw new EmptyResponseBodyError2({});
   return {
     responseHeaders,
@@ -27618,7 +29030,7 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
     });
     else {
       const scanner = createJsonBinaryFieldScanner(binaryFieldPaths);
-      await readResponseWithSizeLimit2({
+      await readResponseWithSizeLimit3({
         response,
         url: url2,
         onChunk: scanner.push
@@ -27631,7 +29043,7 @@ var createJsonResponseHandler2 = (responseSchema, { experimental_binaryFields } 
       text: responseBody,
       schema: schema3
     });
-    const responseHeaders = extractResponseHeaders2(response);
+    const responseHeaders = extractResponseHeaders3(response);
     if (!parsedResult.success) throw new APICallError2({
       message: "Invalid JSON response",
       cause: parsedResult.error,
@@ -27654,7 +29066,7 @@ var createJsonLinesResponseHandler = (responseSchema, { maxLineBytes = DEFAULT_M
     message: "maxLineBytes must be a positive safe integer."
   });
   return async ({ response, url: url2 }) => {
-    const responseHeaders = extractResponseHeaders2(response);
+    const responseHeaders = extractResponseHeaders3(response);
     if (response.body == null) throw new EmptyResponseBodyError2({});
     return {
       responseHeaders,
@@ -27686,7 +29098,7 @@ async function* parseJsonLines({ stream, schema: schema3, url: url2, maxLineByte
         const lineEnd = value3.indexOf(10, offset);
         const segmentEnd = lineEnd === -1 ? value3.length : lineEnd;
         lineBytes += segmentEnd - offset;
-        if (lineBytes > maxLineBytes) throw new DownloadError2({
+        if (lineBytes > maxLineBytes) throw new DownloadError3({
           message: `JSON Lines response exceeded maximum line size of ${maxLineBytes} bytes.`,
           url: url2
         });
@@ -27726,7 +29138,7 @@ function isJSONSerializable(value3) {
 var name18 = "AI_SerializationError";
 var marker18 = `vercel.ai.error.${name18}`;
 var symbol19 = Symbol.for(marker18);
-var SerializationError2 = class extends AISDKError2 {
+var SerializationError3 = class extends AISDKError2 {
   constructor({ message = "Failed to serialize value.", cause } = {}) {
     super({
       name: name18,
@@ -27739,7 +29151,7 @@ var SerializationError2 = class extends AISDKError2 {
     return AISDKError2.hasMarker(error, marker18);
   }
 };
-function serializeModelOptions(options) {
+function serializeModelOptions2(options) {
   const serializableConfig = {};
   for (const [key, value3] of Object.entries(options.config)) if (key === "headers") {
     const resolvedHeaders = resolveSync(value3);
@@ -27753,20 +29165,20 @@ function serializeModelOptions(options) {
 function resolveSync(value3) {
   let next = value3;
   if (typeof value3 === "function") next = value3();
-  if (next instanceof Promise) throw new SerializationError2({ message: "Cannot serialize asynchronous model options." });
+  if (next instanceof Promise) throw new SerializationError3({ message: "Cannot serialize asynchronous model options." });
   return next;
 }
-var SPEECH_STREAM_START_FRAME_TYPE = "speech-stream.start";
-var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE = "speech-stream.text-delta";
-var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE = "speech-stream.text-done";
-function parseSpeechStreamPart(text7) {
+var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
+var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
+var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
+function parseSpeechStreamPart2(text7) {
   let value3;
   try {
-    value3 = secureJsonParse2(text7);
+    value3 = secureJsonParse3(text7);
   } catch {
     return;
   }
-  if (!isRecord(value3)) return;
+  if (!isRecord3(value3)) return;
   const part = value3;
   switch (part.type) {
     case "stream-start": {
@@ -27778,11 +29190,11 @@ function parseSpeechStreamPart(text7) {
       } : void 0;
     }
     case "audio":
-      return isString$1(part.audio) && isAudioFormat(part.audioFormat) && isOptional$1(part.id, isString$1) && isOptional$1(part.providerMetadata, isRecord) ? part : void 0;
+      return isString$1(part.audio) && isAudioFormat(part.audioFormat) && isOptional$1(part.id, isString$1) && isOptional$1(part.providerMetadata, isRecord3) ? part : void 0;
     case "finish":
-      return isOptional$1(part.usage, isUsage) && isOptional$1(part.providerMetadata, isRecord) ? part : void 0;
+      return isOptional$1(part.usage, isUsage) && isOptional$1(part.providerMetadata, isRecord3) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional$1(part.modelId, isString$1) && isOptional$1(part.headers, isRecord))) return;
+      if (!(isOptional$1(part.modelId, isString$1) && isOptional$1(part.headers, isRecord3))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -27816,10 +29228,10 @@ var knownWarningTypes = /* @__PURE__ */ new Set([
   "unsupported"
 ]);
 function isUnknownWarningType(value3) {
-  return isRecord(value3) && isString$1(value3.type) && !knownWarningTypes.has(value3.type);
+  return isRecord3(value3) && isString$1(value3.type) && !knownWarningTypes.has(value3.type);
 }
 function isWarning$1(value3) {
-  if (!isRecord(value3)) return false;
+  if (!isRecord3(value3)) return false;
   switch (value3.type) {
     case "compatibility":
     case "unsupported":
@@ -27833,21 +29245,21 @@ function isWarning$1(value3) {
   }
 }
 function isAudioFormat(value3) {
-  return isRecord(value3) && isString$1(value3.type) && value3.type.length > 0 && isOptional$1(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+  return isRecord3(value3) && isString$1(value3.type) && value3.type.length > 0 && isOptional$1(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
 }
 function isUsage(value3) {
-  return isRecord(value3) && [
+  return isRecord3(value3) && [
     "inputCharacters",
     "inputTokens",
     "outputTokens"
   ].every((key) => isOptional$1(value3[key], (count) => typeof count === "number"));
 }
-var TRANSCRIPTION_STREAM_START_FRAME_TYPE = "transcription-stream.start";
-var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart(text7) {
+var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
+var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
+function parseTranscriptionStreamPart2(text7) {
   let value3;
   try {
-    value3 = secureJsonParse2(text7);
+    value3 = secureJsonParse3(text7);
   } catch {
     return;
   }
@@ -27857,15 +29269,15 @@ function parseTranscriptionStreamPart(text7) {
     case "stream-start":
       return Array.isArray(part.warnings) && part.warnings.every(isWarning) ? part : void 0;
     case "transcript-delta":
-      return isString(part.delta) && isOptional(part.id, isString) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.delta) && isOptional(part.id, isString) && isOptional(part.providerMetadata, isRecord3) ? part : void 0;
     case "transcript-partial":
-      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord3) ? part : void 0;
     case "transcript-final":
-      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.endSecond, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && isOptional(part.id, isString) && isOptional(part.startSecond, isNumber) && isOptional(part.endSecond, isNumber) && isOptional(part.channelIndex, isNumber) && isOptional(part.providerMetadata, isRecord3) ? part : void 0;
     case "finish":
-      return isString(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment) && isOptional(part.language, isString) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.usage, isRecord) && isOptional(part.providerMetadata, isRecord) ? part : void 0;
+      return isString(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment) && isOptional(part.language, isString) && isOptional(part.durationInSeconds, isNumber) && isOptional(part.usage, isRecord3) && isOptional(part.providerMetadata, isRecord3) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional(part.modelId, isString) && isOptional(part.headers, isRecord))) return;
+      if (!(isOptional(part.modelId, isString) && isOptional(part.headers, isRecord3))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -27896,12 +29308,12 @@ function isOptional(value3, check) {
   return value3 === void 0 || check(value3);
 }
 function isWarning(value3) {
-  return isRecord(value3) && isString(value3.type);
+  return isRecord3(value3) && isString(value3.type);
 }
 function isSegment(value3) {
-  return isRecord(value3) && isString(value3.text) && isNumber(value3.startSecond) && isNumber(value3.endSecond);
+  return isRecord3(value3) && isString(value3.text) && isNumber(value3.startSecond) && isNumber(value3.endSecond);
 }
-function withoutTrailingSlash2(url2) {
+function withoutTrailingSlash3(url2) {
   return url2?.replace(/\/$/, "");
 }
 
@@ -28547,9 +29959,9 @@ var GatewayAccessPolicyDeniedError = class extends GatewayError {
     return GatewayError.hasMarker(error) && symbol$22 in error;
   }
 };
-var name$19 = "GatewayResponseError";
-var marker$110 = `vercel.ai.gateway.error.${name$19}`;
-var symbol$110 = Symbol.for(marker$110);
+var name$110 = "GatewayResponseError";
+var marker$111 = `vercel.ai.gateway.error.${name$110}`;
+var symbol$111 = Symbol.for(marker$111);
 var GatewayResponseError = class extends GatewayError {
   constructor({ message = "Invalid response from Gateway", statusCode = 502, response, validationError, cause, generationId, isRetryable } = {}) {
     super({
@@ -28559,14 +29971,14 @@ var GatewayResponseError = class extends GatewayError {
       generationId,
       isRetryable
     });
-    this[symbol$110] = true;
-    this.name = name$19;
+    this[symbol$111] = true;
+    this.name = name$110;
     this.type = "response_error";
     this.response = response;
     this.validationError = validationError;
   }
   static isInstance(error) {
-    return GatewayError.hasMarker(error) && symbol$110 in error;
+    return GatewayError.hasMarker(error) && symbol$111 in error;
   }
 };
 async function createGatewayErrorFromResponse({ response, statusCode, defaultMessage = "Gateway request failed", cause, authMethod, isRetryable }) {
@@ -28697,7 +30109,7 @@ var gatewayErrorResponseSchema = lazySchema(() => zodSchema2(z.object({
 function extractApiCallResponse(error) {
   if (error.data !== void 0) return error.data;
   if (error.responseBody != null) try {
-    return secureJsonParse2(error.responseBody);
+    return secureJsonParse3(error.responseBody);
   } catch {
     return error.responseBody;
   }
@@ -28804,14 +30216,14 @@ var GatewayFetchMetadata = class {
   }
   async getAvailableModels() {
     try {
-      const { value: value3 } = await getFromApi2({
+      const { value: value3 } = await getFromApi3({
         url: `${this.config.baseURL}/config`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve2(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler2(gatewayAvailableModelsResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -28823,18 +30235,18 @@ var GatewayFetchMetadata = class {
   async getCredits() {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const headers = this.config.headers ? await resolve(this.config.headers) : void 0;
+      const headers = this.config.headers ? await resolve2(this.config.headers) : void 0;
       const url2 = new URL("/v1/credits", baseUrl.origin);
       const teamIdOrSlug = getTeamIdOrSlug(headers);
       if (teamIdOrSlug) url2.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
-      const { value: value3 } = await getFromApi2({
+      const { value: value3 } = await getFromApi3({
         url: url2.toString(),
         validateUrl: false,
         headers,
         successfulResponseHandler: createJsonResponseHandler2(gatewayCreditsResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -28894,14 +30306,14 @@ var GatewaySpendReport = class {
       if (params.provider) searchParams.set("provider", params.provider);
       if (params.credentialType) searchParams.set("credential_type", params.credentialType);
       if (params.tags && params.tags.length > 0) searchParams.set("tags", params.tags.join(","));
-      const { value: value3 } = await getFromApi2({
+      const { value: value3 } = await getFromApi3({
         url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve2(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler2(gatewaySpendReportResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -28946,14 +30358,14 @@ var GatewayGenerationInfoFetcher = class {
   async getGenerationInfo(params) {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const { value: value3 } = await getFromApi2({
+      const { value: value3 } = await getFromApi3({
         url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve2(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler2(gatewayGenerationInfoResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -29009,7 +30421,7 @@ function withGatewayRequestTelemetryRedaction(value3) {
   if (!isRecord$1(value3)) return value3;
   const body = value3;
   if (!hasByok(body.providerOptions) && !hasRequestByok(body.requests)) return value3;
-  return withTelemetryRedaction(body, (redacted) => ({
+  return withTelemetryRedaction2(body, (redacted) => ({
     ...redacted,
     ...hasByok(redacted.providerOptions) && { providerOptions: redactProviderOptions(redacted.providerOptions) },
     ...Array.isArray(redacted.requests) && { requests: redacted.requests.map(redactRequestProviderOptions) }
@@ -29071,13 +30483,13 @@ var GatewayBatch = class {
   async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
     assertTextBatchRequests(requests);
     const modelId = validateSingleModel(requests);
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     const idempotencyKey = getGatewayBatchIdempotencyKey(providerOptions);
     const forwardedProviderOptions = omitGatewayIdempotencyKey(providerOptions);
     try {
-      const { value: responseBody } = await postJsonToApi2({
+      const { value: responseBody } = await postJsonToApi3({
         url: this.getBatchUrl("start"),
-        headers: combineHeaders2(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
+        headers: combineHeaders3(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve2(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
         body: withGatewayRequestTelemetryRedaction({
           ...webhookUrl != null && { callbackUrl: webhookUrl },
           requests: requests.map((request) => ({
@@ -29091,7 +30503,7 @@ var GatewayBatch = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStartResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29111,16 +30523,16 @@ var GatewayBatch = class {
   * (`POST {baseURL}/batch/status`).
   */
   async doGetBatchStatus({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi2({
+      const { value: responseBody } = await postJsonToApi3({
         url: this.getBatchUrl("status"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve2(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29139,21 +30551,21 @@ var GatewayBatch = class {
   * server-side. The route responds 400 while the batch is non-terminal.
   */
   async doGetBatchResults({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { value: lines } = await postJsonToApi2({
+      const { value: lines } = await postJsonToApi3({
         url: this.getBatchUrl("results"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve2(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonLinesResponseHandler(gatewayBatchItemResultLineSchema, { maxLineBytes: this.config.maxLineBytes }),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
       });
-      return convertAsyncIteratorToReadableStream(convertGatewayBatchResultLines(lines));
+      return convertAsyncIteratorToReadableStream2(convertGatewayBatchResultLines(lines));
     } catch (error) {
       if (isAbortOrTimeoutError(error)) throw error;
       throw await asGatewayError(error, await parseAuthMethod(resolvedHeaders ?? {}));
@@ -29161,16 +30573,16 @@ var GatewayBatch = class {
   }
   /** Requests cancellation; status and partial results remain separate reads. */
   async doCancelBatch({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi2({
+      const { value: responseBody } = await postJsonToApi3({
         url: this.getBatchUrl("cancel"),
-        headers: combineHeaders2(resolvedHeaders, headers, await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers, await resolve2(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler2(gatewayBatchStatusResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29247,7 +30659,7 @@ function isAbortOrTimeoutError(error) {
   return error.name === "AbortError" || error.name === "TimeoutError";
 }
 function convertGatewayBatchStatus(body) {
-  const requestCounts = normalizeBatchRequestCounts({
+  const requestCounts = normalizeBatchRequestCounts2({
     total: body.requestCounts?.total,
     pending: body.requestCounts?.pending,
     completed: body.requestCounts?.completed,
@@ -29324,7 +30736,7 @@ var gatewayBatchStartResponseSchema = lazySchema(() => zodSchema2(z.extend(gatew
 var gatewayBatchStatusResponseSchema = lazySchema(() => zodSchema2(gatewayBatchStatusFieldsSchema()));
 var GatewayLanguageModel = class GatewayLanguageModel2 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -29351,16 +30763,16 @@ var GatewayLanguageModel = class GatewayLanguageModel2 {
   async doGenerate(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve2(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createJsonResponseHandler2(z.any()),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29381,16 +30793,16 @@ var GatewayLanguageModel = class GatewayLanguageModel2 {
   async doStream(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { value: response, responseHeaders } = await postJsonToApi2({
+      const { value: response, responseHeaders } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve2(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createEventSourceResponseHandler2(z.any()),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29457,7 +30869,7 @@ function maybeBase64EncodeFileData(data) {
 }
 var GatewayEmbeddingModel = class GatewayEmbeddingModel2 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -29476,11 +30888,11 @@ var GatewayEmbeddingModel = class GatewayEmbeddingModel2 {
     return this.config.provider;
   }
   async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           values,
           dimensions,
@@ -29489,7 +30901,7 @@ var GatewayEmbeddingModel = class GatewayEmbeddingModel2 {
         successfulResponseHandler: createJsonResponseHandler2(gatewayEmbeddingResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29547,7 +30959,7 @@ var gatewayEmbeddingResponseSchema = lazySchema(() => zodSchema2(z.object({
 })));
 var GatewayImageModel = class GatewayImageModel2 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions({
+    return serializeModelOptions2({
       modelId: model.modelId,
       config: model.config
     });
@@ -29575,11 +30987,11 @@ var GatewayImageModel = class GatewayImageModel2 {
       else delete requestProviderOptions.gateway;
       if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
     }
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           prompt,
           n,
@@ -29593,7 +31005,7 @@ var GatewayImageModel = class GatewayImageModel2 {
         successfulResponseHandler: createJsonResponseHandler2(gatewayImageResponseSchema, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29631,13 +31043,13 @@ var GatewayImageModel = class GatewayImageModel2 {
 function maybeEncodeImageFile(file) {
   if (file.type === "file" && file.data instanceof Uint8Array) return {
     ...file,
-    data: convertUint8ArrayToBase642(file.data)
+    data: convertUint8ArrayToBase643(file.data)
   };
   return file;
 }
 function toImageModelImages(images) {
   if (images.every((image) => typeof image === "string")) return images;
-  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array(image) : image);
+  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array2(image) : image);
 }
 var providerMetadataEntrySchema$3 = () => z.catchall(z.object({ images: z.optional(z.array(z.unknown())) }), z.unknown());
 var gatewayImageWarningSchema = () => z.discriminatedUnion("type", [
@@ -29686,11 +31098,11 @@ var GatewayVideoModel = class {
   }
   async doGenerate(options) {
     const { headers, abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders), { accept: "text/event-stream" }),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders), { accept: "text/event-stream" }),
         body: withGatewayRequestTelemetryRedaction(this.buildRequestBody(options)),
         successfulResponseHandler: async ({ response, url: url2, requestBodyValues }) => {
           if (response.body == null) throw new APICallError2({
@@ -29744,7 +31156,7 @@ var GatewayVideoModel = class {
         },
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29772,11 +31184,11 @@ var GatewayVideoModel = class {
   }
   async doStart(options) {
     const { headers, abortSignal, webhookUrl } = options;
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
         url: this.getStartUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           ...this.buildRequestBody(options),
           ...webhookUrl && { callbackUrl: webhookUrl }
@@ -29784,7 +31196,7 @@ var GatewayVideoModel = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStartResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29804,16 +31216,16 @@ var GatewayVideoModel = class {
     }
   }
   async doStatus({ operation, abortSignal, headers }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody } = await postJsonToApi3({
         url: this.getStatusUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: { operation },
         successfulResponseHandler: createJsonResponseHandler2(gatewayVideoStatusResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -29890,7 +31302,7 @@ var GatewayVideoModel = class {
 function maybeEncodeVideoFile(file) {
   if (file.type === "file" && file.data instanceof Uint8Array) return {
     ...file,
-    data: convertUint8ArrayToBase642(file.data)
+    data: convertUint8ArrayToBase643(file.data)
   };
   return file;
 }
@@ -30061,7 +31473,7 @@ function toGatewayStateParts({ state, modelType, allowReferences = false }) {
       ...part,
       data: {
         type: "data",
-        data: typeof data === "string" ? data : convertUint8ArrayToBase642(data)
+        data: typeof data === "string" ? data : convertUint8ArrayToBase643(data)
       }
     };
   });
@@ -30098,11 +31510,11 @@ var GatewayDecisionModel = class {
       ...providerOptions,
       gateway: gatewayOptions
     };
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           stateParts,
           questions,
@@ -30113,7 +31525,7 @@ var GatewayDecisionModel = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewayDecisionResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -30199,11 +31611,11 @@ var GatewayExtractionModel = class {
       modelType: "extraction",
       allowReferences: true
     });
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           stateParts,
           fields,
@@ -30215,7 +31627,7 @@ var GatewayExtractionModel = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewayExtractionResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -30348,11 +31760,11 @@ var GatewayRerankingModel = class {
     return this.config.provider;
   }
   async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           documents,
           query,
@@ -30362,7 +31774,7 @@ var GatewayRerankingModel = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewayRerankingResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -30424,7 +31836,7 @@ async function errorControllerWithGatewayError(controller, error, authMethod) {
 }
 function getServerErrorMessage(error) {
   if (error != null && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
-  return getErrorMessage2(error);
+  return getErrorMessage3(error);
 }
 var SERVER_ERROR_STATUS_CODES = {
   authentication_error: 401,
@@ -30456,20 +31868,20 @@ var GatewayTranscriptionModel = class {
     return this.config.provider;
   }
   async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
-          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase642(audio) : audio,
+          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase643(audio) : audio,
           mediaType,
           ...providerOptions && { providerOptions }
         }),
         successfulResponseHandler: createJsonResponseHandler2(gatewayTranscriptionResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -30507,10 +31919,10 @@ var GatewayTranscriptionModel = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders2(await resolve(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders));
+    const headers = combineHeaders3(await resolve2(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod(headers);
     const startFrame = withGatewayRequestTelemetryRedaction({
-      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE,
+      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE2,
       inputAudioFormat: options.inputAudioFormat,
       ...options.providerOptions != null && { providerOptions: options.providerOptions },
       ...options.includeRawChunks != null && { includeRawChunks: options.includeRawChunks }
@@ -30606,20 +32018,20 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
           while (true) {
             const { done, value: value3 } = await reader2.read();
             if (done || finished) break;
-            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array(value3) : value3;
+            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES) {
               if (finished) break;
               socket.send(bytes.subarray(offset, offset + MAX_AUDIO_FRAME_BYTES));
-              await waitForWebSocketBufferDrain(socket);
+              await waitForWebSocketBufferDrain2(socket);
             }
           }
         } finally {
           reader2.releaseLock();
           if (audioReader === reader2) audioReader = void 0;
         }
-        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE }));
+        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
       };
-      connection = connectToWebSocket({
+      connection = connectToWebSocket2({
         url: url2,
         protocols,
         headers,
@@ -30638,7 +32050,7 @@ function createGatewayTranscriptionStream({ webSocket, url: url2, protocols, hea
         },
         onMessageText: (text7) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart(text7);
+          const part = parseTranscriptionStreamPart2(text7);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -30724,11 +32136,11 @@ var GatewaySpeechModel = class {
     return this.config.provider;
   }
   async doGenerate({ text: text7, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve2(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi2({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
         url: this.getUrl(),
-        headers: combineHeaders2(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders)),
+        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction({
           text: text7,
           ...voice && { voice },
@@ -30741,7 +32153,7 @@ var GatewaySpeechModel = class {
         successfulResponseHandler: createJsonResponseHandler2(gatewaySpeechResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -30764,10 +32176,10 @@ var GatewaySpeechModel = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders2(await resolve(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve(this.config.o11yHeaders));
+    const headers = combineHeaders3(await resolve2(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve2(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod(headers);
     const startFrame = withGatewayRequestTelemetryRedaction({
-      type: SPEECH_STREAM_START_FRAME_TYPE,
+      type: SPEECH_STREAM_START_FRAME_TYPE2,
       ...options.voice != null && { voice: options.voice },
       ...options.outputFormat != null && { outputFormat: options.outputFormat },
       ...options.instructions != null && { instructions: options.instructions },
@@ -30867,23 +32279,23 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
             for (const delta of pieces) {
               if (finished || textStopped) break;
               const frame = {
-                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE,
+                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2,
                 delta,
                 ...value3.voice != null && { voice: value3.voice },
                 ...first && value3.providerOptions != null && { providerOptions: value3.providerOptions }
               };
               first = false;
               socket.send(JSON.stringify(frame));
-              await waitForWebSocketBufferDrain(socket);
+              await waitForWebSocketBufferDrain2(socket);
             }
           }
         } finally {
           reader2.releaseLock();
           if (textReader === reader2) textReader = void 0;
         }
-        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE }));
+        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
       };
-      connection = connectToWebSocket({
+      connection = connectToWebSocket2({
         url: url2,
         protocols,
         headers,
@@ -30902,7 +32314,7 @@ function createGatewaySpeechStream({ webSocket, url: url2, protocols, headers, s
         },
         onMessageText: async (messageText) => {
           if (finished) return;
-          const part = parseSpeechStreamPart(messageText);
+          const part = parseSpeechStreamPart2(messageText);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -31098,25 +32510,25 @@ var GatewayRealtimeModelLive = class {
     if (options?.intent != null && options.intent !== "conversation") throw new Error(`AI Gateway Live does not support the '${options.intent}' session intent.`);
   }
 };
-function isRecord2(value3) {
+function isRecord4(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function validateSessionProviderOptions(providerOptions) {
   if (providerOptions == null) return;
-  if (!isRecord2(providerOptions)) throw new InvalidArgumentError2({
+  if (!isRecord4(providerOptions)) throw new InvalidArgumentError2({
     argument: "providerOptions",
     message: "providerOptions must be an object."
   });
   for (const [namespace, options] of Object.entries(providerOptions)) {
     if (options === void 0) continue;
     if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError2({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord2(options)) throw new InvalidArgumentError2({
+    if (!isRecord4(options)) throw new InvalidArgumentError2({
       argument: `providerOptions.${namespace}`,
       message: `providerOptions.${namespace} must be an object.`
     });
   }
   const openai = providerOptions.openai;
-  if (!isRecord2(openai)) return;
+  if (!isRecord4(openai)) return;
   for (const [key, value3] of Object.entries(openai)) {
     if (value3 === void 0) continue;
     if (!supportedOpenAILiveOptions.has(key)) throw new UnsupportedFunctionalityError2({ functionality: `AI Gateway Live OpenAI option: ${key}` });
@@ -31158,13 +32570,13 @@ function isInputMessage(message) {
   return message.role === "assistant" ? part.type === "text" || part.type === "output_text" : (message.role === "developer" || message.role === "user") && part.type === "input_text";
 }
 function hasExactKeys(value3, keys) {
-  if (!isRecord2(value3)) return false;
+  if (!isRecord4(value3)) return false;
   const present2 = Object.keys(value3).filter((key) => value3[key] !== void 0);
   return present2.length === keys.length && keys.every((key) => present2.includes(key));
 }
 function validateContextOptions(providerOptions) {
   if (providerOptions == null) return;
-  if (!(isRecord2(providerOptions) && Object.entries(providerOptions).every(([namespace, options]) => options === void 0 || namespace === "openai" && isRecord2(options) && Object.entries(options).every(([key, value3]) => value3 === void 0 || key === "channel" && typeof value3 === "string" && contextChannels.has(value3))))) throw new UnsupportedFunctionalityError2({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
+  if (!(isRecord4(providerOptions) && Object.entries(providerOptions).every(([namespace, options]) => options === void 0 || namespace === "openai" && isRecord4(options) && Object.entries(options).every(([key, value3]) => value3 === void 0 || key === "channel" && typeof value3 === "string" && contextChannels.has(value3))))) throw new UnsupportedFunctionalityError2({ functionality: "AI Gateway Live context options other than openai.channel commentary, instructions, or thinking" });
 }
 function isSupportedAudioFormat(format) {
   return format.type === "audio/pcm" ? format.rate === 16e3 || format.rate === 24e3 : (format.type === "audio/pcma" || format.type === "audio/pcmu") && format.rate === 8e3;
@@ -31274,7 +32686,7 @@ var browserbaseFetchOutputSchema = lazySchema(() => zodSchema2(z.union([z.object
   statusCode: z.optional(z.number()),
   message: z.string()
 })])));
-var browserbaseFetchToolFactory = createProviderExecutedToolFactory({
+var browserbaseFetchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.browserbase_fetch",
   inputSchema: browserbaseFetchInputSchema,
   outputSchema: browserbaseFetchOutputSchema
@@ -31309,7 +32721,7 @@ var browserbaseSearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.objec
   statusCode: z.optional(z.number()),
   message: z.string()
 })])));
-var browserbaseSearchToolFactory = createProviderExecutedToolFactory({
+var browserbaseSearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.browserbase_search",
   inputSchema: browserbaseSearchInputSchema,
   outputSchema: browserbaseSearchOutputSchema
@@ -31337,7 +32749,7 @@ var deepseekFetchOutputSchema = lazySchema(() => zodSchema2(z.union([z.catchall(
   title: z.nullish(z.string()),
   content: z.string()
 }), z.unknown()), gatewayToolErrorSchema()])));
-var deepseekFetchToolFactory = createProviderExecutedToolFactory({
+var deepseekFetchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.deepseek_fetch",
   inputSchema: deepseekFetchInputSchema,
   outputSchema: deepseekFetchOutputSchema
@@ -31361,7 +32773,7 @@ var deepseekSearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.catchall
   title: z.nullish(z.string()),
   url: z.nullish(z.string())
 }), z.unknown())) }), z.unknown()), gatewayToolErrorSchema()])));
-var deepseekSearchToolFactory = createProviderExecutedToolFactory({
+var deepseekSearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.deepseek_search",
   inputSchema: deepseekSearchInputSchema,
   outputSchema: deepseekSearchOutputSchema
@@ -31469,7 +32881,7 @@ var exaSearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.object({
   statusCode: z.optional(z.number()),
   message: z.string()
 })])));
-var exaSearchToolFactory = createProviderExecutedToolFactory({
+var exaSearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.exa_search",
   inputSchema: exaSearchInputSchema,
   outputSchema: exaSearchOutputSchema
@@ -31524,7 +32936,7 @@ var parallelSearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.object({
   })))),
   session_id: z.optional(z.string())
 }), gatewayToolErrorSchema()])));
-var parallelSearchToolFactory = createProviderExecutedToolFactory({
+var parallelSearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.parallel_search",
   inputSchema: parallelSearchInputSchema,
   outputSchema: parallelSearchOutputSchema
@@ -31569,7 +32981,7 @@ var perplexitySearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.object
   statusCode: z.optional(z.number()),
   message: z.string()
 })])));
-var perplexitySearchToolFactory = createProviderExecutedToolFactory({
+var perplexitySearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.perplexity_search",
   inputSchema: perplexitySearchInputSchema,
   outputSchema: perplexitySearchOutputSchema
@@ -31770,7 +33182,7 @@ var takoSearchOutputSchema = lazySchema(() => zodSchema2(z.union([z.catchall(z.o
   }), z.unknown())),
   related: z.nullish(z.array(z.catchall(z.object({}), z.unknown())))
 }), z.unknown()), gatewayToolErrorSchema()])));
-var takoSearchToolFactory = createProviderExecutedToolFactory({
+var takoSearchToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.tako_search",
   inputSchema: takoSearchInputSchema,
   outputSchema: takoSearchOutputSchema
@@ -31847,7 +33259,7 @@ var takoContentsOutputSchema = lazySchema(() => zodSchema2(z.union([z.catchall(z
     variable_cost: z.nullish(z.catchall(z.object({ cost_usd: z.number() }), z.unknown()))
   }), z.unknown()))
 }), z.unknown()), gatewayToolErrorSchema()])));
-var takoContentsToolFactory = createProviderExecutedToolFactory({
+var takoContentsToolFactory = createProviderExecutedToolFactory2({
   id: "gateway.tako_contents",
   inputSchema: takoContentsInputSchema,
   outputSchema: takoContentsOutputSchema
@@ -31938,7 +33350,7 @@ function createGateway(options = {}) {
   let metadataCache = null;
   const cacheRefreshMillis = options.metadataCacheRefreshMillis ?? 3e5;
   let lastFetchTime = 0;
-  const baseURL = withoutTrailingSlash2(options.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
+  const baseURL = withoutTrailingSlash3(options.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
   const createAuthHeaders = (auth) => withUserAgentSuffix3({
     Authorization: `Bearer ${auth.token}`,
     "ai-gateway-protocol-version": AI_GATEWAY_PROTOCOL_VERSION,
@@ -31978,7 +33390,7 @@ function createGateway(options = {}) {
     const headers = createAuthHeaders(auth);
     const url2 = new URL("/v1/realtime/client-secrets", baseURL).toString();
     try {
-      const { value: value3 } = await postJsonToApi2({
+      const { value: value3 } = await postJsonToApi3({
         url: url2,
         headers,
         body: {
@@ -31989,7 +33401,7 @@ function createGateway(options = {}) {
         successfulResponseHandler: createJsonResponseHandler2(gatewayClientSecretResponseSchema),
         failedResponseHandler: createJsonErrorResponseHandler2({
           errorSchema: z.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: options.fetch
       });
@@ -32002,19 +33414,19 @@ function createGateway(options = {}) {
     }
   };
   const createO11yHeaders = () => {
-    const deploymentId = loadOptionalSetting({
+    const deploymentId = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_DEPLOYMENT_ID"
     });
-    const environment = loadOptionalSetting({
+    const environment = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_ENV"
     });
-    const region = loadOptionalSetting({
+    const region = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_REGION"
     });
-    const projectId = loadOptionalSetting({
+    const projectId = loadOptionalSetting2({
       settingValue: void 0,
       environmentVariableName: "VERCEL_PROJECT_ID"
     });
@@ -32256,9 +33668,9 @@ function createGateway(options = {}) {
 }
 var gateway = createGateway();
 async function getGatewayAuthToken(options) {
-  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve(options.apiKey);
+  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve2(options.apiKey);
   if (options.apiKey != null && typeof options.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError2({ message: "AI Gateway API key must be a non-empty string." });
-  const apiKey = loadOptionalSetting({
+  const apiKey = loadOptionalSetting2({
     settingValue: resolvedApiKey,
     environmentVariableName: "AI_GATEWAY_API_KEY"
   });
@@ -32342,9 +33754,9 @@ var UnsupportedModelVersionError = class extends AISDKError2 {
 var name$23 = "AI_InvalidDataContentError";
 var marker$23 = `vercel.ai.error.${name$23}`;
 var symbol$23 = Symbol.for(marker$23);
-var name$110 = "AI_InvalidMessageRoleError";
-var marker$111 = `vercel.ai.error.${name$110}`;
-var symbol$111 = Symbol.for(marker$111);
+var name$111 = "AI_InvalidMessageRoleError";
+var marker$113 = `vercel.ai.error.${name$111}`;
+var symbol$114 = Symbol.for(marker$113);
 var name20 = "AI_RetryError";
 var marker20 = `vercel.ai.error.${name20}`;
 var symbol21 = Symbol.for(marker20);
@@ -32364,7 +33776,7 @@ var RetryError = class extends AISDKError2 {
   }
 };
 async function notify(options) {
-  await Promise.all(asArray(options.callbacks).map(async (callback) => {
+  await Promise.all(asArray2(options.callbacks).map(async (callback) => {
     try {
       await callback?.(options.event);
     } catch {
@@ -32669,7 +34081,7 @@ function convertV4ToolResultOutputToV3(output) {
         case "data":
           return {
             type: "file-data",
-            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase642(part.data.data),
+            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase643(part.data.data),
             mediaType: part.mediaType,
             filename: part.filename,
             providerOptions: part.providerOptions
@@ -32818,32 +34230,32 @@ var VERSION5 = "7.1.1";
 var download = async ({ url: url2, maxBytes, abortSignal, fetch: fetch2 }) => {
   const urlText = url2.toString();
   try {
-    const headers = withUserAgentSuffix3({}, `ai-sdk/${VERSION5}`, getRuntimeEnvironmentUserAgent2());
-    const response = await fetchUntrustedUrl({
+    const headers = withUserAgentSuffix3({}, `ai-sdk/${VERSION5}`, getRuntimeEnvironmentUserAgent3());
+    const response = await fetchUntrustedUrl2({
       url: urlText,
       headers,
       abortSignal,
       fetch: fetch2
     });
     if (!response.ok) {
-      await cancelResponseBody2(response);
-      throw new DownloadError2({
+      await cancelResponseBody3(response);
+      throw new DownloadError3({
         url: urlText,
         statusCode: response.status,
         statusText: response.statusText
       });
     }
     return {
-      data: await readResponseWithSizeLimit2({
+      data: await readResponseWithSizeLimit3({
         response,
         url: urlText,
-        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE2
+        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE3
       }),
       mediaType: response.headers.get("content-type") ?? void 0
     };
   } catch (error) {
-    if (DownloadError2.isInstance(error)) throw error;
-    throw new DownloadError2({
+    if (DownloadError3.isInstance(error)) throw error;
+    throw new DownloadError3({
       url: urlText,
       cause: error
     });
@@ -32871,7 +34283,7 @@ function getRetryDelayInMs({ error, responseHeaders, exponentialBackoffDelay }) 
   if (ms != null && !Number.isNaN(ms) && 0 <= ms && (ms < 6e4 || ms < exponentialBackoffDelay)) return ms;
   return exponentialBackoffDelay;
 }
-var retryWithExponentialBackoffRespectingRetryHeaders = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff({
+var retryWithExponentialBackoffRespectingRetryHeaders = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff2({
   maxRetries,
   initialDelayInMs,
   backoffFactor,
@@ -32941,9 +34353,9 @@ function isNodeRuntime2() {
   return globalThis.process?.release?.name === "node";
 }
 function redactTelemetryCredentials(value3) {
-  if (DownloadError2.isInstance(value3)) return redactDownloadError(value3);
+  if (DownloadError3.isInstance(value3)) return redactDownloadError(value3);
   return replaceProperties(value3, {
-    args: redactTelemetryValue,
+    args: redactTelemetryValue2,
     tools: redactTools,
     stepTools: redactTools,
     request: redactMetadata,
@@ -32958,7 +34370,7 @@ function redactTelemetryCredentials(value3) {
   });
 }
 function redactDownloadError(error) {
-  return new DownloadError2({
+  return new DownloadError3({
     url: "[redacted]",
     statusCode: error.statusCode,
     statusText: error.statusText,
@@ -32969,14 +34381,14 @@ function redactMetadata(value3) {
   return Array.isArray(value3) ? mapArray(value3, redactMetadata) : replaceProperties(value3, { body: redactBody });
 }
 function redactBody(value3) {
-  return replaceProperties(redactTelemetryValue(value3), { tools: redactTools });
+  return replaceProperties(redactTelemetryValue2(value3), { tools: redactTools });
 }
 function redactTools(value3) {
   if (Array.isArray(value3)) return mapArray(value3, redactTelemetryCredentials);
-  if (!isRecord3(value3)) return value3;
+  if (!isRecord5(value3)) return value3;
   return replaceProperties(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials])));
 }
-function isRecord3(value3) {
+function isRecord5(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
 function mapArray(value3, redact) {
@@ -32985,7 +34397,7 @@ function mapArray(value3, redact) {
   return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
 }
 function replaceProperties(value3, redactors) {
-  if (!isRecord3(value3)) return value3;
+  if (!isRecord5(value3)) return value3;
   let descriptors;
   for (const [key, redact] of Object.entries(redactors)) {
     const descriptor = Object.getOwnPropertyDescriptor(value3, key);
@@ -33246,7 +34658,7 @@ function augmentEvent(event, telemetry, filterContext = false) {
 function createTelemetryDispatcher({ telemetry }) {
   if (telemetry?.isEnabled === false) return {};
   const localIntegrations = telemetry?.integrations;
-  const integrations = localIntegrations != null ? asArray(localIntegrations) : getGlobalTelemetryIntegrations();
+  const integrations = localIntegrations != null ? asArray2(localIntegrations) : getGlobalTelemetryIntegrations();
   const telemetryMetadata = {
     recordInputs: telemetry?.recordInputs,
     recordOutputs: telemetry?.recordOutputs,
@@ -33373,8 +34785,8 @@ var encoder = new TextEncoder();
 
 // ../../../../node_modules/ai/dist/index.js
 var name$113 = "AI_InvalidStreamPartError";
-var marker$113 = `vercel.ai.error.${name$113}`;
-var symbol$114 = Symbol.for(marker$113);
+var marker$114 = `vercel.ai.error.${name$113}`;
+var symbol$115 = Symbol.for(marker$114);
 var name$104 = "AI_NoImageGeneratedError";
 var marker$104 = `vercel.ai.error.${name$104}`;
 var symbol$104 = Symbol.for(marker$104);
@@ -33402,10 +34814,10 @@ var symbol$34 = Symbol.for(marker$34);
 var name$24 = "AI_UIMessageStreamError";
 var marker$24 = `vercel.ai.error.${name$24}`;
 var symbol$24 = Symbol.for(marker$24);
-var name$111 = "AI_MessageConversionError";
-var marker$114 = `vercel.ai.error.${name$111}`;
-var symbol$115 = Symbol.for(marker$114);
-var generateSteeringId = createIdGenerator2({
+var name$114 = "AI_MessageConversionError";
+var marker$115 = `vercel.ai.error.${name$114}`;
+var symbol$116 = Symbol.for(marker$115);
+var generateSteeringId = createIdGenerator3({
   prefix: "steer",
   size: 24
 });
@@ -33458,11 +34870,11 @@ var DefaultSteering = class {
       id,
       message: userMessage,
       reason: this.endReason
-    }) : new Promise((resolve4) => {
+    }) : new Promise((resolve5) => {
       target.push({
         id,
         message: userMessage,
-        resolve: resolve4
+        resolve: resolve5
       });
     });
     this.outcomes.set(id, outcome);
@@ -33508,7 +34920,7 @@ var DefaultSteering = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id, message, resolve: resolve4 } of taken) if (isSent({
+        for (const { id, message, resolve: resolve5 } of taken) if (isSent({
           message,
           sentMessages
         })) {
@@ -33516,13 +34928,13 @@ var DefaultSteering = class {
             id,
             message
           });
-          resolve4({
+          resolve5({
             type: "delivered",
             id,
             message,
             stepNumber
           });
-        } else resolve4({
+        } else resolve5({
           type: "not-delivered",
           id,
           message,
@@ -33544,7 +34956,7 @@ var DefaultSteering = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id, message, resolve: resolve4 } of notDelivered) resolve4({
+        for (const { id, message, resolve: resolve5 } of notDelivered) resolve5({
           type: "not-delivered",
           id,
           message,
@@ -33564,11 +34976,11 @@ function normalizeContent(content2) {
     text: content2
   }] : content2).map(({ providerOptions: _providerOptions, ...part }) => part));
 }
-var originalGenerateId$4 = createIdGenerator2({
+var originalGenerateId$4 = createIdGenerator3({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$10 = createIdGenerator2({
+var originalGenerateCallId$10 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
@@ -33867,19 +35279,19 @@ var uiMessageChunkSchema = lazySchema(() => zodSchema2(z$1.union([
     messageMetadata: z$1.unknown()
   })
 ])));
-var originalGenerateId$3 = createIdGenerator2({
+var originalGenerateId$3 = createIdGenerator3({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$9 = createIdGenerator2({
+var originalGenerateCallId$9 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
-var originalGenerateId$2 = createIdGenerator2({
+var originalGenerateId$2 = createIdGenerator3({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$8 = createIdGenerator2({
+var originalGenerateCallId$8 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
@@ -34377,15 +35789,15 @@ function validateEmbeddingDimensions(dimensions) {
     message: "dimensions must be a positive integer"
   });
 }
-var originalGenerateCallId$7 = createIdGenerator2({
+var originalGenerateCallId$7 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
 function getEmbeddingModelMaxInputBytesPerCall(model) {
-  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL];
+  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2];
 }
 function getEmbeddingModelProviderOptionsTransformer(model) {
-  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER];
+  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2];
 }
 function splitArray(array3, chunkSize) {
   if (chunkSize <= 0) throw new InvalidArgumentError3({
@@ -34397,7 +35809,7 @@ function splitArray(array3, chunkSize) {
   for (let i = 0; i < array3.length; i += chunkSize) result.push(array3.slice(i, i + chunkSize));
   return result;
 }
-var originalGenerateCallId$6 = createIdGenerator2({
+var originalGenerateCallId$6 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
@@ -34684,15 +36096,15 @@ var DefaultEmbedManyResult = class {
     this.responses = options.responses;
   }
 };
-var originalGenerateCallId$5 = createIdGenerator2({
+var originalGenerateCallId$5 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
-var originalGenerateCallId$4 = createIdGenerator2({
+var originalGenerateCallId$4 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
-var originalGenerateId$1 = createIdGenerator2({
+var originalGenerateId$1 = createIdGenerator3({
   prefix: "aiobj",
   size: 24
 });
@@ -34706,18 +36118,18 @@ function createDownload(options) {
   return ((requests) => Array.isArray(requests) ? Promise.all(requests.map((request) => request.isUrlSupportedByModel ? null : download$1(request))) : download$1(requests));
 }
 var { atob: atob$1 } = globalThis;
-var originalGenerateId = createIdGenerator2({
+var originalGenerateId = createIdGenerator3({
   prefix: "aiobj",
   size: 24
 });
-var originalGenerateCallId$3 = createIdGenerator2({
+var originalGenerateCallId$3 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
 var defaultDownload$1 = createDownload();
 var wrapEmbeddingModel = ({ model: inputModel, middleware: middlewareArg, modelId, providerId }) => {
   const model = asEmbeddingModelV4(inputModel);
-  return [...asArray(middlewareArg)].reverse().reduce((wrappedModel, middleware) => {
+  return [...asArray2(middlewareArg)].reverse().reduce((wrappedModel, middleware) => {
     return doWrap$1({
       model: wrappedModel,
       middleware,
@@ -34738,8 +36150,8 @@ var doWrap$1 = ({ model, middleware: { transformParams, wrapEmbed, overrideProvi
     provider: providerId ?? overrideProvider?.({ model }) ?? model.provider,
     modelId: modelId ?? overrideModelId?.({ model }) ?? model.modelId,
     maxEmbeddingsPerCall: overrideMaxEmbeddingsPerCall?.({ model }) ?? model.maxEmbeddingsPerCall,
-    [EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL]: getEmbeddingModelMaxInputBytesPerCall(model),
-    [EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER]: getEmbeddingModelProviderOptionsTransformer(model),
+    [EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2]: getEmbeddingModelMaxInputBytesPerCall(model),
+    [EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2]: getEmbeddingModelProviderOptionsTransformer(model),
     supportsParallelCalls: overrideSupportsParallelCalls?.({ model }) ?? model.supportsParallelCalls,
     async doEmbed(params) {
       const transformedParams = await doTransform({ params });
@@ -34754,9 +36166,9 @@ var doWrap$1 = ({ model, middleware: { transformParams, wrapEmbed, overrideProvi
 };
 var fileInlineDataSchema = z2.union([
   z2.string(),
-  z2.custom(isUint8Array, { message: "Must be a Uint8Array" }),
-  z2.custom(isArrayBuffer, { message: "Must be an ArrayBuffer" }),
-  z2.custom(isBuffer, { message: "Must be a Buffer" })
+  z2.custom(isUint8Array2, { message: "Must be a Uint8Array" }),
+  z2.custom(isArrayBuffer2, { message: "Must be an ArrayBuffer" }),
+  z2.custom(isBuffer2, { message: "Must be a Buffer" })
 ]);
 var providerReferenceSchema = z2.record(z2.string(), z2.string());
 var textPartSchema = z2.object({
@@ -35013,16 +36425,16 @@ var setupSchema = z$1.object({
 var name21 = "AI_NoSuchProviderError";
 var marker21 = `vercel.ai.error.${name21}`;
 var symbol23 = Symbol.for(marker21);
-var originalGenerateCallId$2 = createIdGenerator2({
+var originalGenerateCallId$2 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
-var originalGenerateCallId$1 = createIdGenerator2({
+var originalGenerateCallId$1 = createIdGenerator3({
   prefix: "call",
   size: 24
 });
 var defaultDownload = createDownload();
-var originalGenerateCallId = createIdGenerator2({
+var originalGenerateCallId = createIdGenerator3({
   prefix: "call",
   size: 24
 });
@@ -35077,9 +36489,9 @@ var TimestampFormat = class extends TemporalFormat {
     return this.#pattern.test(value3) && this.real(value3.slice(0, 19));
   }
 };
-var milliseconds = new TimestampFormat();
+var milliseconds2 = new TimestampFormat();
 function isTimestamp(value3) {
-  return typeof value3 === "string" && milliseconds.accepts(value3);
+  return typeof value3 === "string" && milliseconds2.accepts(value3);
 }
 
 // ../../../../node_modules/@eltjs/elt/dist/core/formats/calendar-date-format.js
@@ -35786,593 +37198,6 @@ var Connection = class {
 // ../../../../node_modules/@eltjs/elt/dist/core/computed-refresh.js
 import { hash as hash2 } from "node:crypto";
 
-// ../../../../node_modules/@zukhruf/async/dist/backoff.js
-var Backoff = class {
-  #initial;
-  #multiplier;
-  #max;
-  #jitter;
-  #random;
-  constructor(options) {
-    const { initial, multiplier, max: max3, jitter } = options;
-    if (!(initial > 0))
-      throw new RangeError(`initial must be a positive number of milliseconds, not ${initial}`);
-    if (!(multiplier >= 1 && Number.isFinite(multiplier)))
-      throw new RangeError(`multiplier must be a finite number of 1 or more, not ${multiplier}`);
-    if (!(max3 >= initial && Number.isFinite(max3)))
-      throw new RangeError(`max must be a finite number of initial (${initial}) or more, not ${max3}`);
-    if (jitter.kind === "ratio" && !(jitter.ratio > 0 && jitter.ratio <= 1))
-      throw new RangeError(`ratio must be above 0 and at most 1, not ${jitter.ratio}`);
-    this.#initial = initial;
-    this.#multiplier = multiplier;
-    this.#max = max3;
-    this.#jitter = jitter;
-    this.#random = options.random ?? Math.random;
-  }
-  /**
-   * The wait in milliseconds before the next retry. `retries` is the number
-   * of retries before this wait: 0 before the first retry.
-   */
-  duration(retries) {
-    if (!(Number.isInteger(retries) && retries >= 0))
-      throw new RangeError(`retries must be an integer of 0 or more, not ${retries}`);
-    const d = Math.min(this.#max, this.#initial * this.#multiplier ** retries);
-    switch (this.#jitter.kind) {
-      case "none":
-        return d;
-      case "ratio":
-        return d + d * this.#jitter.ratio * (2 * this.#random() - 1);
-      case "full":
-        return this.#random() * d;
-      case "equal":
-        return d / 2 + this.#random() * d / 2;
-    }
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/latch.js
-var Latch = class {
-  /** Holds the value in a box, so it never adopts a promise and never rejects, whatever `T` is. */
-  #opened = Promise.withResolvers();
-  /**
-   * A later open changes nothing. A type that names a promise is refused: a
-   * wait would adopt the promise, and could then reject.
-   */
-  open(value3) {
-    this.#opened.resolve({ value: value3 });
-  }
-  wait() {
-    return this.#opened.promise.then(({ value: value3 }) => value3);
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/future.js
-var Future = class _Future {
-  #outcome = new Latch();
-  /** Settles the future with the outcome of `work`. A work that throws at once fails as an async work does. */
-  static run(work) {
-    const future = new _Future();
-    void Promise.allSettled([Promise.try(work)]).then(([outcome]) => future.#outcome.open(outcome));
-    return future;
-  }
-  /**
-   * A settled future ignores it. A type that names a promise is refused: the
-   * future would adopt the promise, and its value could then be a failure.
-   */
-  resolve(value3) {
-    this.#outcome.open({ status: "fulfilled", value: value3 });
-  }
-  /** A settled future ignores it. */
-  reject(reason) {
-    this.#outcome.open({ status: "rejected", reason });
-  }
-  async wait() {
-    const outcome = await this.#outcome.wait();
-    if (outcome.status === "rejected")
-      throw outcome.reason;
-    return outcome.value;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/until-aborted.js
-import { addAbortListener } from "node:events";
-function untilAborted(promise, signal) {
-  if (!signal)
-    return promise;
-  const { promise: settled2, resolve: resolve4, reject } = Promise.withResolvers();
-  const listening = addAbortListener(signal, () => reject(signal.reason));
-  promise.then((value3) => {
-    listening[Symbol.dispose]();
-    resolve4(value3);
-  }, (error) => {
-    listening[Symbol.dispose]();
-    reject(error);
-  });
-  return settled2;
-}
-
-// ../../../../node_modules/@zukhruf/async/dist/cond.js
-var Cond = class {
-  /** Opens at the next broadcast. A new latch then takes its place for the waits after that broadcast. */
-  #broadcast = new Latch();
-  /**
-   * Ends at the first broadcast after the call, also a broadcast in the
-   * same step. When the signal aborts, also before the call, the wait
-   * rejects with its reason.
-   */
-  async wait({ signal }) {
-    signal?.throwIfAborted();
-    await untilAborted(this.#broadcast.wait(), signal);
-  }
-  /** Ends each wait that started before this call. With no wait, it changes nothing. */
-  broadcast() {
-    this.#broadcast.open();
-    this.#broadcast = new Latch();
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/delay.js
-import { addAbortListener as addAbortListener2 } from "node:events";
-var TIMER_MAX = 2 ** 31 - 1;
-async function delay3(ms, options) {
-  const end = options.clock.performance.now() + ms;
-  let left = ms;
-  while (left > TIMER_MAX) {
-    await wait(TIMER_MAX, options);
-    left = end - options.clock.performance.now();
-  }
-  await wait(left, options);
-}
-function wait(ms, { clock, signal, ref }) {
-  const { promise, resolve: resolve4 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve4, ms);
-  if (ref === false)
-    unref(timer);
-  if (!signal)
-    return promise;
-  const listening = addAbortListener2(signal, () => clock.clearTimeout(timer));
-  return untilAborted(promise, signal).finally(() => listening[Symbol.dispose]());
-}
-function unref(timer) {
-  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
-    Reflect.apply(timer.unref, timer, []);
-  }
-}
-
-// ../../../../node_modules/@zukhruf/async/dist/outstanding-disposables.js
-var OutstandingDisposables = class {
-  #issued = /* @__PURE__ */ new Set();
-  #onDispose;
-  /** `onDispose` runs after each first dispose, when `size` no longer counts that disposable. */
-  constructor(onDispose) {
-    this.#onDispose = onDispose;
-  }
-  /** How many issued disposables are not disposed yet. */
-  get size() {
-    return this.#issued.size;
-  }
-  /** Gives a new disposable, counted in `size` until its first dispose. */
-  issue() {
-    const disposable = {
-      [Symbol.dispose]: () => {
-        if (this.#issued.delete(disposable))
-          this.#onDispose();
-      }
-    };
-    this.#issued.add(disposable);
-    return disposable;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/wait-line.js
-var WaitLine = class {
-  /** The turns of the waiters, first in line first. */
-  #turns = [];
-  /** How many callers wait. */
-  get length() {
-    return this.#turns.length;
-  }
-  /**
-   * Waits at the end of the line and returns the value of the turn. When the
-   * signal aborts, also before the call, the caller leaves the line and the
-   * wait rejects with `signal.reason`. When the turn came in the same step as
-   * the cancel, the cancel wins and `passOn` gets the value of the turn, to
-   * give it to the next waiter.
-   */
-  async wait(signal, passOn) {
-    const turn = Promise.withResolvers();
-    let given;
-    const waiter = (value3) => {
-      given = { value: value3 };
-      turn.resolve(value3);
-    };
-    this.#turns.push(waiter);
-    try {
-      return await untilAborted(turn.promise, signal);
-    } catch (error) {
-      if (given)
-        passOn(given.value);
-      else
-        this.#turns.splice(this.#turns.indexOf(waiter), 1);
-      throw error;
-    }
-  }
-  /** Gives the turn to the first waiter with `value`. Returns `false` when nobody waits. */
-  next(value3) {
-    const first = this.#turns.shift();
-    if (!first)
-      return false;
-    first(value3);
-    return true;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/semaphore-slim.js
-var SemaphoreSlim = class {
-  #free;
-  /** The callers that wait for a permit. A dispose gives it to the first one. */
-  #line = new WaitLine();
-  /** The permits that holders have not disposed yet, so a second dispose of one permit frees nothing. */
-  #held = new OutstandingDisposables(() => this.#release());
-  constructor(permits) {
-    if (!(Number.isInteger(permits) && permits > 0))
-      throw new RangeError(`permits must be a positive integer, not ${permits}`);
-    this.#free = permits;
-  }
-  /**
-   * Gives a permit when one is free, or waits in the line for one. Dispose
-   * the permit to give it back: `using permit = await semaphore.acquire(…)`.
-   * When the signal aborts, also before the call, the caller takes no permit.
-   */
-  async acquire({ signal }) {
-    signal?.throwIfAborted();
-    const free = this.tryAcquire();
-    if (free)
-      return free;
-    await this.#line.wait(signal, () => this.#release());
-    return this.#held.issue();
-  }
-  /** Gives a permit only when one is free, which is never while callers wait in the line. */
-  tryAcquire() {
-    if (this.#free === 0)
-      return void 0;
-    this.#free--;
-    return this.#held.issue();
-  }
-  #release() {
-    if (!this.#line.next())
-      this.#free++;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/err-group.js
-var settled = {
-  issue() {
-    throw new Error("The run of this error group has settled, so it starts no more work");
-  }
-};
-var noPlace = { [Symbol.dispose]() {
-} };
-var unlimited = {
-  acquire: async () => noPlace,
-  tryAcquire: () => noPlace
-};
-var ErrGroup = class _ErrGroup {
-  #own = new AbortController();
-  #signal;
-  #places;
-  /** The first of a failure or a stop. The run reads it once every work has settled. */
-  #outcome = new Future();
-  /** The body, each work, and each `go` that waits for a place. */
-  #inFlight = new OutstandingDisposables(() => {
-    if (this.#inFlight.size > 0)
-      return;
-    this.#admission = settled;
-    this.#allSettled.open();
-  });
-  #allSettled = new Latch();
-  /** Counts a new work in flight, until the run has settled. */
-  #admission = this.#inFlight;
-  constructor({ limit, signal }) {
-    this.#signal = signal ? AbortSignal.any([signal, this.#own.signal]) : this.#own.signal;
-    this.#places = limit === Infinity ? unlimited : new SemaphoreSlim(limit);
-  }
-  /**
-   * Runs `body(group)`, which starts works with `go`. Settles when the body
-   * and every work have settled: it resolves when nothing aborted the group
-   * or a stop came first, and else rejects with the first failure or the
-   * caller's `signal.reason`. A sync throw of `body` is a throw of the body.
-   */
-  static async run(options, body) {
-    const { limit, signal } = options;
-    if (!(limit === Infinity || Number.isInteger(limit) && limit > 0))
-      throw new RangeError(`limit must be a positive integer or Infinity, not ${limit}`);
-    signal?.throwIfAborted();
-    const group = new _ErrGroup(options);
-    group.#start(() => body(group), group.#admission.issue());
-    await group.#allSettled.wait();
-    if (group.#signal.aborted)
-      group.#outcome.reject(group.#signal.reason);
-    else
-      group.#outcome.resolve();
-    await group.#outcome.wait();
-  }
-  /**
-   * Runs `fn(item, signal)` for each item, at most `limit` at once, and
-   * resolves with the results in input order. It reads the next item only
-   * when a place is free. The rules of `run` hold.
-   */
-  static async map(items, options, fn) {
-    const results = [];
-    await _ErrGroup.run(options, async (group) => {
-      let index = 0;
-      let reserved = await group.#reserve();
-      try {
-        for await (const item of items) {
-          const at = index++;
-          group.#start(async () => {
-            results[at] = await fn(item, group.#signal);
-          }, reserved.move());
-          reserved = await group.#reserve();
-        }
-      } finally {
-        reserved.dispose();
-      }
-    });
-    return results;
-  }
-  /** Aborts on the first failure, the caller's abort, a throw of the body, or `stop()`. */
-  get signal() {
-    return this.#signal;
-  }
-  /**
-   * Starts `work(signal)` before it returns when a place is free, as Go's
-   * `errgroup.Go` does; when the group is full it waits for a place, then
-   * starts the work. It resolves once the work started. After the abort it
-   * rejects with the group's reason, and the work never starts.
-   */
-  async go(work) {
-    if (this.tryGo(work))
-      return;
-    this.#start(() => work(this.#signal), await this.#reserve());
-  }
-  /** Starts `work(signal)` and gives `true` only when a place is free now and the group has not aborted. */
-  tryGo(work) {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    if (this.#signal.aborted)
-      return false;
-    const place2 = this.#places.tryAcquire();
-    if (!place2)
-      return false;
-    pending.use(place2);
-    this.#start(() => work(this.#signal), pending.move());
-    return true;
-  }
-  /** Ends the group early with no failure: aborts the signal with an `AbortError`. After an abort it changes nothing. */
-  stop() {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.resolve();
-    this.#own.abort();
-  }
-  /** Holds a place and counts the work in flight; an abort while it waits for the place rejects with the group's reason, and `#start` checks an abort that comes after. */
-  async #reserve() {
-    using pending = new DisposableStack();
-    pending.use(this.#admission.issue());
-    pending.use(await this.#places.acquire({ signal: this.#signal }));
-    return pending.move();
-  }
-  /** Starts the work, or, after the abort, gives back what it holds and throws the group's reason. */
-  #start(work, held) {
-    if (this.#signal.aborted) {
-      held[Symbol.dispose]();
-      this.#signal.throwIfAborted();
-    }
-    void (async () => {
-      using _held = held;
-      try {
-        await work();
-      } catch (error) {
-        this.#fail(error);
-      }
-    })();
-  }
-  /** After the abort, an error is the group's own reason, which is no failure, or a later failure, which is dropped. */
-  #fail(error) {
-    if (this.#signal.aborted)
-      return;
-    this.#outcome.reject(error);
-    this.#own.abort(error);
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/milliseconds.js
-function milliseconds2(name27, ms) {
-  if (!(ms > 0 && Number.isFinite(ms)))
-    throw new RangeError(`${name27} must be a positive number of milliseconds, not ${ms}`);
-  return ms;
-}
-
-// ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
-var spent = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
-// ../../../../node_modules/@zukhruf/async/dist/timeout.js
-var PARTS = 10;
-function timeout(ms, { clock, ref }) {
-  const controller = new AbortController();
-  const part = Math.min(Math.max(Math.ceil(ms / PARTS), 1), TIMER_MAX);
-  let timer;
-  const count = (left) => {
-    timer = clock.setTimeout(() => {
-      if (left > part) {
-        count(left - part);
-        return;
-      }
-      controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
-    }, Math.min(left, part));
-    if (ref !== true)
-      unref(timer);
-  };
-  count(ms);
-  return {
-    signal: controller.signal,
-    [Symbol.dispose]: () => clock.clearTimeout(timer)
-  };
-}
-
-// ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
-var spent2 = Object.freeze({ [Symbol.dispose]: () => {
-} });
-
-// ../../../../node_modules/@zukhruf/async/dist/wait-group.js
-var WaitGroup = class {
-  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
-  #tokens = new OutstandingDisposables(() => {
-    if (this.#tokens.size === 0) {
-      this.#zero.open();
-      this.#zero = new Latch();
-    }
-  });
-  /** Opens when the count next reaches zero. A new latch then takes its place for the waits after that zero. */
-  #zero = new Latch();
-  /** Counts one more work until the token is disposed: `using _work = group.add()`. */
-  add() {
-    return this.#tokens.issue();
-  }
-  /**
-   * Ends at once when the count is zero, else when the count next reaches
-   * zero, also when an `add` follows in the same step. When the signal
-   * aborts, also before the call, the wait rejects with its reason, and
-   * the count does not change.
-   */
-  async wait({ signal }) {
-    signal?.throwIfAborted();
-    if (this.#tokens.size === 0)
-      return;
-    await untilAborted(this.#zero.wait(), signal);
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/check.js
-var Check = class {
-  watchStarted;
-  now;
-  signal;
-  constructor(watchStarted, now2, signal) {
-    this.watchStarted = watchStarted;
-    this.now = now2;
-    this.signal = signal;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/change-watcher.js
-import { setImmediate as nextTurn } from "node:timers/promises";
-function isList(value3) {
-  return Array.isArray(value3);
-}
-function same(a, b) {
-  if (isList(a) && isList(b))
-    return a.length === b.length && a.every((value3, i) => same(value3, b[i]));
-  return Object.is(a, b);
-}
-async function untilRead(read, signal) {
-  try {
-    return await untilAborted(read, signal);
-  } catch (error) {
-    if (!signal.aborted)
-      throw error;
-    throw await Promise.race([
-      read.then(() => signal.reason, (own2) => own2),
-      nextTurn(signal.reason)
-    ]);
-  }
-}
-var ChangeWatcher = class {
-  #gauges;
-  #interval;
-  #timeout;
-  #clock;
-  constructor(gauges, options) {
-    this.#gauges = [...gauges];
-    this.#interval = milliseconds2("The interval", options.interval);
-    this.#timeout = milliseconds2("The timeout", options.timeout);
-    this.#clock = options.clock;
-  }
-  async *watch(signal) {
-    const watchStarted = this.#clock.Date.now();
-    const last = /* @__PURE__ */ new Map();
-    const stopped2 = () => signal.aborted;
-    for (let first = true; ; first = false) {
-      if (stopped2())
-        return;
-      if (!first)
-        try {
-          await delay3(this.#interval, { clock: this.#clock, signal });
-        } catch (error) {
-          if (stopped2())
-            return;
-          throw error;
-        }
-      const outcomes = await this.#check(watchStarted, last, signal);
-      if (stopped2())
-        return;
-      yield outcomes;
-    }
-  }
-  // One check. Its timer ends with the check, before the consumer gets it.
-  // The timer keeps the process alive, as the wait between checks does, so a
-  // read that never answers fails at the timeout and the watch goes on.
-  async #check(watchStarted, last, signal) {
-    using limit = timeout(this.#timeout, { clock: this.#clock, ref: true });
-    const check = new Check(watchStarted, this.#clock.Date.now(), AbortSignal.any([signal, limit.signal]));
-    const reads = await Promise.all(this.#gauges.map(async (gauge) => {
-      try {
-        const value3 = await untilRead(gauge.value(check), check.signal);
-        return { gauge, read: true, value: value3 };
-      } catch (error) {
-        return { gauge, read: false, error };
-      }
-    }));
-    const outcomes = /* @__PURE__ */ new Map();
-    for (const result of reads) {
-      if (!result.read) {
-        outcomes.set(result.gauge, { state: "failed", error: result.error });
-        continue;
-      }
-      if (last.has(result.gauge) && same(last.get(result.gauge), result.value)) {
-        outcomes.set(result.gauge, { state: "unchanged" });
-        continue;
-      }
-      last.set(result.gauge, result.value);
-      outcomes.set(result.gauge, { state: "changed" });
-    }
-    return outcomes;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/once.js
-var Once = class {
-  #outcomes = /* @__PURE__ */ new WeakMap();
-  of(check, read) {
-    let outcome = this.#outcomes.get(check);
-    if (outcome === void 0) {
-      outcome = Future.run(read);
-      this.#outcomes.set(check, outcome);
-    }
-    return outcome.wait();
-  }
-};
-
-// ../../../../node_modules/@zukhruf/async/dist/gauge.js
-var Gauge = class {
-  #once = new Once();
-  value(check) {
-    return this.#once.of(check, () => this.read(check));
-  }
-};
-
 // ../../../../node_modules/@zukhruf/vectors/dist/dimension-mismatch-error.js
 var DimensionMismatchError = class extends Error {
   name = "DimensionMismatchError";
@@ -36590,41 +37415,6 @@ var ReadInputs = class {
 
 // ../../../../node_modules/@eltjs/elt/dist/core/computed-position.js
 import { isDeepStrictEqual } from "node:util";
-
-// ../../../../node_modules/@zukhruf/fencing/dist/fencing-token.js
-var FencingToken = class _FencingToken {
-  value;
-  constructor(value3) {
-    this.value = value3;
-  }
-  /**
-   * Reads decimal digits, the text that `toString` writes, or returns null for
-   * any other text. `BigInt` alone would also accept `''`, `' 1'` and `'0x10'`,
-   * and a token is never negative.
-   */
-  static parse(text7) {
-    return /^\d+$/.test(text7) ? new _FencingToken(BigInt(text7)) : null;
-  }
-  isNewerThan(other) {
-    return this.value > other.value;
-  }
-  toString() {
-    return this.value.toString();
-  }
-};
-
-// ../../../../node_modules/@zukhruf/fencing/dist/epoch-token-source.js
-var SEQUENCE_BITS = 32n;
-var EPOCH_LIMIT = 1n << 31n;
-var SEQUENCE_LIMIT = 1n << SEQUENCE_BITS;
-
-// ../../../../node_modules/@zukhruf/sql/dist/postgres/quote-identifier.js
-function quoteIdentifier(name27) {
-  const bytes = Buffer.byteLength(name27, "utf8");
-  if (bytes > 63)
-    throw new RangeError(`A Postgres identifier has at most 63 bytes; this name has ${bytes}.`);
-  return `"${name27.replaceAll('"', '""')}"`;
-}
 
 // ../../../../node_modules/@zukhruf/checkpoint/dist/batches.js
 var ROWS = 1e3;
@@ -37071,340 +37861,6 @@ var SqliteCheckpointDriver = class {
   }
 };
 
-// ../../../../node_modules/@zukhruf/sql/dist/sqlserver/quote-identifier.js
-function quoteIdentifier2(name27) {
-  if (name27.length > 128)
-    throw new RangeError(`A SQL Server identifier has at most 128 characters; this name has ${name27.length}.`);
-  return `[${name27.replaceAll("]", "]]")}]`;
-}
-
-// ../../../../node_modules/@zukhruf/sql/dist/sqlserver/sqlserver-error.js
-var SqlServerError = class extends Error {
-  number;
-  state;
-  severity;
-  procedure;
-  lineNumber;
-  /** The number is on EF Core's list of transient errors: the same work can succeed when it runs again. */
-  isTransient;
-  cause;
-  constructor(message, cause) {
-    super(message.message, { cause });
-    this.name = new.target.name;
-    this.number = message.number;
-    this.state = message.state;
-    this.severity = message.class;
-    this.procedure = message.procName;
-    this.lineNumber = message.lineNumber;
-    this.isTransient = TRANSIENT.has(message.number);
-    this.cause = cause;
-  }
-};
-var SqlServerUniqueConstraintViolationError = class extends SqlServerError {
-};
-var SqlServerNullConstraintViolationError = class extends SqlServerError {
-};
-var SqlServerTableDoesNotExistError = class extends SqlServerError {
-};
-var SqlServerColumnNotFoundError = class extends SqlServerError {
-};
-var SqlServerTransactionWriteConflictError = class extends SqlServerError {
-};
-var SqlServerTransactionAlreadyClosedError = class extends SqlServerError {
-};
-var SqlServerAuthenticationFailedError = class extends SqlServerError {
-};
-var SqlServerDatabaseDoesNotExistError = class extends SqlServerError {
-};
-var SqlServerDatabaseAlreadyExistsError = class extends SqlServerError {
-};
-var SqlServerTooManyConnectionsError = class extends SqlServerError {
-};
-var SqlServerLengthMismatchError = class extends SqlServerError {
-};
-var SqlServerInconsistentColumnDataError = class extends SqlServerError {
-};
-var SqlServerInvalidInputValueError = class extends SqlServerError {
-};
-var SqlServerValueOutOfRangeError = class extends SqlServerError {
-};
-var SqlServerLockTimeoutError = class extends SqlServerError {
-};
-var SqlServerPermissionDeniedError = class extends SqlServerError {
-};
-var VALUE_OUT_OF_RANGE = [
-  108,
-  168,
-  183,
-  187,
-  220,
-  232,
-  236,
-  242,
-  244,
-  248,
-  294,
-  296,
-  298,
-  304,
-  517,
-  535,
-  1007,
-  1080,
-  2386,
-  2568,
-  2570,
-  2579,
-  2742,
-  2950,
-  3194,
-  3250,
-  3606,
-  3995,
-  4079,
-  4867,
-  6244,
-  6398,
-  6937,
-  6938,
-  6960,
-  7116,
-  7135,
-  7722,
-  7810,
-  7981,
-  8115,
-  8165,
-  8351,
-  8411,
-  8727,
-  8729,
-  8968,
-  8991,
-  9109,
-  9204,
-  9526,
-  9527,
-  9746,
-  9813,
-  9835,
-  9838,
-  9839
-];
-var KINDS = new Map([
-  [2601, SqlServerUniqueConstraintViolationError],
-  [2627, SqlServerUniqueConstraintViolationError],
-  [1505, SqlServerUniqueConstraintViolationError],
-  [515, SqlServerNullConstraintViolationError],
-  [208, SqlServerTableDoesNotExistError],
-  [207, SqlServerColumnNotFoundError],
-  [1205, SqlServerTransactionWriteConflictError],
-  [3902, SqlServerTransactionAlreadyClosedError],
-  [3903, SqlServerTransactionAlreadyClosedError],
-  [3971, SqlServerTransactionAlreadyClosedError],
-  [18456, SqlServerAuthenticationFailedError],
-  [18470, SqlServerAuthenticationFailedError],
-  [18486, SqlServerAuthenticationFailedError],
-  [18487, SqlServerAuthenticationFailedError],
-  [18488, SqlServerAuthenticationFailedError],
-  [4060, SqlServerDatabaseDoesNotExistError],
-  [1801, SqlServerDatabaseAlreadyExistsError],
-  [5828, SqlServerTooManyConnectionsError],
-  [2628, SqlServerLengthMismatchError],
-  [8169, SqlServerInconsistentColumnDataError],
-  [8114, SqlServerInvalidInputValueError],
-  [245, SqlServerInvalidInputValueError],
-  [241, SqlServerInvalidInputValueError],
-  ...VALUE_OUT_OF_RANGE.map((number3) => [number3, SqlServerValueOutOfRangeError]),
-  [1222, SqlServerLockTimeoutError],
-  [229, SqlServerPermissionDeniedError],
-  [230, SqlServerPermissionDeniedError],
-  [262, SqlServerPermissionDeniedError],
-  // A permission an action needs, such as ALTER on the schema of a view that
-  // sp_refreshview refreshes.
-  [297, SqlServerPermissionDeniedError],
-  // SQL Server 2022 and later send 300 before 297 for a server permission,
-  // such as VIEW SERVER PERFORMANCE STATE.
-  [300, SqlServerPermissionDeniedError]
-]);
-var TRANSIENT = /* @__PURE__ */ new Set([
-  20,
-  64,
-  121,
-  233,
-  539,
-  601,
-  615,
-  617,
-  669,
-  921,
-  926,
-  927,
-  941,
-  952,
-  982,
-  988,
-  997,
-  1203,
-  1204,
-  1205,
-  1215,
-  1216,
-  1221,
-  1222,
-  1232,
-  1404,
-  1413,
-  1421,
-  1438,
-  1532,
-  1533,
-  1534,
-  1535,
-  1807,
-  2021,
-  2816,
-  3429,
-  3635,
-  3935,
-  3941,
-  3947,
-  3948,
-  3950,
-  3953,
-  3957,
-  3960,
-  3966,
-  3980,
-  4060,
-  4117,
-  4184,
-  4221,
-  5280,
-  5529,
-  6292,
-  7951,
-  8628,
-  8645,
-  8651,
-  9020,
-  9515,
-  9985,
-  10053,
-  10054,
-  10060,
-  10922,
-  10928,
-  10929,
-  10930,
-  10936,
-  11001,
-  11539,
-  14355,
-  14817,
-  14868,
-  14906,
-  16528,
-  16554,
-  16555,
-  17065,
-  17066,
-  17067,
-  17197,
-  17889,
-  18401,
-  18858,
-  19413,
-  19416,
-  19494,
-  20041,
-  21503,
-  22225,
-  22226,
-  22335,
-  22353,
-  22355,
-  22358,
-  22427,
-  22430,
-  22491,
-  22493,
-  22498,
-  22754,
-  22758,
-  22759,
-  22760,
-  22984,
-  25003,
-  25738,
-  25740,
-  30080,
-  30085,
-  33123,
-  35216,
-  35218,
-  35256,
-  35293,
-  37202,
-  37327,
-  39025,
-  39108,
-  39110,
-  39151,
-  39152,
-  40106,
-  40143,
-  40189,
-  40197,
-  40501,
-  40540,
-  40613,
-  40623,
-  40642,
-  40648,
-  40671,
-  40675,
-  40890,
-  40903,
-  40918,
-  40938,
-  41301,
-  41302,
-  41305,
-  41325,
-  41339,
-  41383,
-  41614,
-  41619,
-  41640,
-  41700,
-  41701,
-  41823,
-  41839,
-  41840,
-  42029,
-  42108,
-  42109,
-  45153,
-  45156,
-  45157,
-  45161,
-  45179,
-  45182,
-  45319,
-  45547,
-  47132,
-  47137,
-  47139,
-  49510,
-  49802,
-  49918,
-  49919,
-  49920,
-  49977,
-  49983
-]);
-
 // ../../../../node_modules/@zukhruf/checkpoint/dist/drivers/sqlserver-checkpoint-driver.js
 var SqlServerCheckpointDriver = class {
   #declaration;
@@ -37699,7 +38155,7 @@ var Checkpoints = class {
 };
 
 // ../../../../node_modules/@zukhruf/checkpoint/dist/checkpoint-store.js
-var bridge = {
+var bridge2 = {
   checkpoints: () => {
     throw new Error("checkpoint: the CheckpointStore class has not loaded");
   }
@@ -37710,11 +38166,11 @@ var CheckpointStore = class {
     this.#checkpoints = new Checkpoints(database);
   }
   static {
-    bridge.checkpoints = (store) => store.#checkpoints;
+    bridge2.checkpoints = (store) => store.#checkpoints;
   }
 };
 function verbs(store) {
-  return bridge.checkpoints(store);
+  return bridge2.checkpoints(store);
 }
 
 // ../../../../node_modules/@zukhruf/checkpoint/dist/map-state.js
@@ -42491,16 +42947,16 @@ var Pipeline = class {
   // the source's failure type, as a RaisedFailure; a stop of signal rejects
   // with its reason.
   async #discover(source2, signal) {
-    const limit = new AbortController();
-    const timer = this.#clock.setTimeout(() => limit.abort(new DOMException(`Source ${source2.identity} did not describe its streams within ${discoveryLimitMs / 6e4} minutes`, "TimeoutError")), discoveryLimitMs);
+    const limit2 = new AbortController();
+    const timer = this.#clock.setTimeout(() => limit2.abort(new DOMException(`Source ${source2.identity} did not describe its streams within ${discoveryLimitMs / 6e4} minutes`, "TimeoutError")), discoveryLimitMs);
     try {
       return await source2.discover({
-        signal: signal === void 0 ? limit.signal : AbortSignal.any([signal, limit.signal])
+        signal: signal === void 0 ? limit2.signal : AbortSignal.any([signal, limit2.signal])
       });
     } catch (error) {
       if (signal?.aborted === true && error === signal.reason)
         throw error;
-      throw limit.signal.aborted && error === limit.signal.reason ? new RaisedFailure(error, "transient") : raisedFrom(source2, error);
+      throw limit2.signal.aborted && error === limit2.signal.reason ? new RaisedFailure(error, "transient") : raisedFrom(source2, error);
     } finally {
       this.#clock.clearTimeout(timer);
     }
@@ -42783,7 +43239,7 @@ var itemTypes = /* @__PURE__ */ new Set(["string", "integer", "number", "boolean
 var scalarTypes = /* @__PURE__ */ new Set([...itemTypes, "null"]);
 
 // ../../../../node_modules/@eltjs/elt/dist/core/snapshot.js
-import { setImmediate } from "node:timers/promises";
+import { setImmediate as setImmediate2 } from "node:timers/promises";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/deletion-policy.js
 var DeletionPolicy = class {
@@ -43116,7 +43572,7 @@ async function* untilStopped(items, signal) {
   let read = 0;
   for await (const item of items) {
     if (++read % turnItems === 0)
-      await setImmediate();
+      await setImmediate2();
     signal?.throwIfAborted();
     yield item;
   }
@@ -44312,7 +44768,7 @@ var SQLiteDerivedStatus = class extends DerivedStatus {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-destination.js
-import { resolve as resolve2 } from "node:path";
+import { resolve as resolve3 } from "node:path";
 import { open as open14 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
@@ -45870,7 +46326,7 @@ var SQLiteDestination = class extends Destination {
       throw new TypeError("SQLite requires a database path");
     if (retention.sign < 0)
       throw new RangeError(`Retention ${retention.toString()} must not be negative`);
-    this.path = path === ":memory:" ? path : resolve2(path);
+    this.path = path === ":memory:" ? path : resolve3(path);
     this.retention = retention;
     Object.freeze(this);
   }
@@ -46775,19 +47231,19 @@ var Embedding = class extends UniformRule {
     return `${model} (${this.output.vector.dimensions} dimensions)`;
   }
   async compute(texts, signal) {
-    const limit = new AbortController();
-    const timer = this.#clock.setTimeout(() => limit.abort(), callLimitMs);
+    const limit2 = new AbortController();
+    const timer = this.#clock.setTimeout(() => limit2.abort(), callLimitMs);
     try {
       const { embeddings } = await embedMany({
         model: this.#model,
         values: [...texts],
-        abortSignal: signal === void 0 ? limit.signal : AbortSignal.any([signal, limit.signal])
+        abortSignal: signal === void 0 ? limit2.signal : AbortSignal.any([signal, limit2.signal])
       });
       return embeddings.map(unitVector);
     } catch (failure) {
       if (signal?.aborted)
         return texts.map(() => ({ gone: true }));
-      if (limit.signal.aborted) {
+      if (limit2.signal.aborted) {
         const error2 = `The model did not answer within ${callLimitMs / 1e3} s.`;
         return texts.map(() => ({ error: error2 }));
       }
@@ -47679,10 +48135,10 @@ function callTopK(topK) {
 var asksForNoPassages = (topK) => topK === 0;
 
 // ../../../../node_modules/@zukhruf/retrieval/node_modules/@ai-sdk/provider-utils/dist/index.js
-function asArray2(value3) {
+function asArray3(value3) {
   return value3 === void 0 ? [] : Array.isArray(value3) ? value3 : [value3];
 }
-function combineHeaders3(...headers) {
+function combineHeaders4(...headers) {
   const combinedHeaders = {};
   for (const currentHeaders of headers) if (currentHeaders != null) Object.assign(combinedHeaders, currentHeaders);
   return combinedHeaders;
@@ -47690,17 +48146,17 @@ function combineHeaders3(...headers) {
 function removeUndefinedEntries4(record3) {
   return Object.fromEntries(Object.entries(record3).filter(([_key, value3]) => value3 != null));
 }
-async function delay4(delayInMs, options) {
+async function delay5(delayInMs, options) {
   if (delayInMs == null) return;
   const signal = options?.abortSignal;
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     if (signal?.aborted) {
       reject(createAbortError3());
       return;
     }
     const timeoutId = setTimeout(() => {
       cleanup();
-      resolve4();
+      resolve5();
     }, delayInMs);
     const cleanup = () => {
       clearTimeout(timeoutId);
@@ -47716,13 +48172,13 @@ async function delay4(delayInMs, options) {
 function createAbortError3() {
   return new DOMException("Delay was aborted", "AbortError");
 }
-function getWebSocketConstructor2(webSocket) {
+function getWebSocketConstructor3(webSocket) {
   const WebSocketConstructor = webSocket ?? globalThis.WebSocket;
   if (WebSocketConstructor == null) throw new Error("No WebSocket implementation available.");
   return WebSocketConstructor;
 }
 var textDecoder$12 = new TextDecoder();
-async function readWebSocketMessageText2(data) {
+async function readWebSocketMessageText3(data) {
   if (typeof data === "string") return data;
   if (data instanceof ArrayBuffer) return textDecoder$12.decode(data);
   if (ArrayBuffer.isView(data)) return textDecoder$12.decode(data);
@@ -47736,13 +48192,13 @@ async function readWebSocketMessageBytes2(data) {
   throw new TypeError("Unsupported binary WebSocket message data.");
 }
 var WEBSOCKET_OPEN_STATE2 = 1;
-async function waitForWebSocketBufferDrain2(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
+async function waitForWebSocketBufferDrain3(socket, { highWaterMark = 1048576, pollIntervalMs = 20, abortSignal } = {}) {
   while (socket.readyState === WEBSOCKET_OPEN_STATE2 && (socket.bufferedAmount ?? 0) > highWaterMark) {
     if (abortSignal?.aborted === true) return;
-    await delay4(pollIntervalMs);
+    await delay5(pollIntervalMs);
   }
 }
-function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
+function connectToWebSocket3({ url: url2, protocols, headers, webSocket, abortSignal, onOpen, onMessageText, onMessageBinary, onProcessingError, onSocketError, onClose, onAbort }) {
   let socket;
   let abortListener;
   const close = (code) => {
@@ -47763,7 +48219,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
     };
   }
   try {
-    socket = new (getWebSocketConstructor2(webSocket))(url2, protocols, { headers: removeUndefinedEntries4(headers ?? {}) });
+    socket = new (getWebSocketConstructor3(webSocket))(url2, protocols, { headers: removeUndefinedEntries4(headers ?? {}) });
   } catch (error) {
     onProcessingError(error);
     return {
@@ -47787,7 +48243,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
   let tail = Promise.resolve();
   socket.onmessage = (event) => {
     const data = event.data;
-    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText2(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
+    tail = (onMessageBinary != null && typeof data !== "string" ? tail.then(() => readWebSocketMessageBytes2(data)).then((bytes) => onMessageBinary(bytes)) : tail.then(() => readWebSocketMessageText3(data)).then((text7) => onMessageText(text7))).catch(onProcessingError);
   };
   socket.onerror = () => {
     tail = tail.then(() => onSocketError?.()).catch(onProcessingError);
@@ -47806,7 +48262,7 @@ function connectToWebSocket2({ url: url2, protocols, headers, webSocket, abortSi
     close
   };
 }
-function convertAsyncIteratorToReadableStream2(iterator) {
+function convertAsyncIteratorToReadableStream3(iterator) {
   let cancelled = false;
   return new ReadableStream({
     /**
@@ -47837,45 +48293,45 @@ function convertAsyncIteratorToReadableStream2(iterator) {
     }
   });
 }
-var { btoa: btoa4, atob: atob4 } = globalThis;
-function convertBase64ToUint8Array2(base64String) {
+var { btoa: btoa5, atob: atob5 } = globalThis;
+function convertBase64ToUint8Array3(base64String) {
   const base64Url = base64String.replace(/-/g, "+").replace(/_/g, "/");
-  const latin1string = atob4(base64Url);
+  const latin1string = atob5(base64Url);
   const bytes = new Uint8Array(latin1string.length);
   for (let i = 0; i < latin1string.length; i++) bytes[i] = latin1string.charCodeAt(i);
   return bytes;
 }
-function convertUint8ArrayToBase643(array3) {
+function convertUint8ArrayToBase644(array3) {
   if (typeof globalThis.Buffer?.from === "function") return globalThis.Buffer.from(array3.buffer, array3.byteOffset, array3.byteLength).toString("base64");
   const chunks = [];
   const chunkSize = 4096;
   for (let i = 0; i < array3.length; i += chunkSize) chunks.push(String.fromCodePoint(...array3.subarray(i, i + chunkSize)));
-  return btoa4(chunks.join(""));
+  return btoa5(chunks.join(""));
 }
-var typedArrayTag2 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
-var arrayBufferByteLength2 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
-function isUint8Array2(value3) {
-  return ArrayBuffer.isView(value3) && typedArrayTag2.call(value3) === "Uint8Array";
+var typedArrayTag3 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
+var arrayBufferByteLength3 = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+function isUint8Array3(value3) {
+  return ArrayBuffer.isView(value3) && typedArrayTag3.call(value3) === "Uint8Array";
 }
-function isArrayBuffer2(value3) {
+function isArrayBuffer3(value3) {
   if (typeof value3 !== "object" || value3 === null || !("byteLength" in value3)) return false;
   try {
-    arrayBufferByteLength2.call(value3);
+    arrayBufferByteLength3.call(value3);
     return true;
   } catch {
     return false;
   }
 }
-function extractResponseHeaders3(response) {
+function extractResponseHeaders4(response) {
   return Object.fromEntries([...response.headers]);
 }
-function getRuntimeEnvironmentUserAgent3(globalThisAny = globalThis) {
+function getRuntimeEnvironmentUserAgent4(globalThisAny = globalThis) {
   if (globalThisAny.navigator?.userAgent) return globalThisAny.navigator.userAgent.toLowerCase();
   if (globalThisAny.process?.versions?.node) return `node.js/${globalThisAny.process.version}`;
   if (globalThisAny.EdgeRuntime) return "vercel-edge";
   return "";
 }
-function isAbortError3(error) {
+function isAbortError4(error) {
   return (error instanceof Error || typeof DOMException === "function" && error instanceof DOMException) && (error.name === "AbortError" || error.name === "ResponseAborted" || error.name === "TimeoutError");
 }
 var FETCH_FAILED_ERROR_MESSAGES3 = ["fetch failed", "failed to fetch"];
@@ -47903,7 +48359,7 @@ function findNetworkError3(error) {
   }
 }
 function handleFetchError3({ error, url: url2, requestBodyValues }) {
-  if (isAbortError3(error)) return error;
+  if (isAbortError4(error)) return error;
   if (error instanceof TypeError && FETCH_FAILED_ERROR_MESSAGES3.includes(error.message.toLowerCase())) {
     const cause = error.cause;
     if (cause != null) return new APICallError2({
@@ -47956,7 +48412,7 @@ function withUserAgentSuffix4(headers, ...userAgentSuffixParts) {
   normalizedHeaders.set("user-agent", [currentUserAgentHeader, ...userAgentSuffixParts].filter(Boolean).join(" "));
   return Object.fromEntries(normalizedHeaders.entries());
 }
-var audioMediaTypeSignaturesWithoutMp43 = [
+var audioMediaTypeSignaturesWithoutMp44 = [
   {
     mediaType: "audio/aac",
     bytesPrefix: [255, 240]
@@ -48051,7 +48507,7 @@ var audioMediaTypeSignaturesWithoutMp43 = [
     ]
   }
 ];
-var audioMediaTypeSignatures3 = [...audioMediaTypeSignaturesWithoutMp43, {
+var audioMediaTypeSignatures4 = [...audioMediaTypeSignaturesWithoutMp44, {
   mediaType: "audio/mp4",
   bytesPrefix: [
     0,
@@ -48064,35 +48520,35 @@ var audioMediaTypeSignatures3 = [...audioMediaTypeSignaturesWithoutMp43, {
     112
   ]
 }];
-async function cancelResponseBody3(response) {
+async function cancelResponseBody4(response) {
   try {
     await response.body?.cancel();
   } catch {
   }
 }
-var name$114 = "AI_DownloadError";
-var marker$115 = `vercel.ai.error.${name$114}`;
-var symbol$116 = Symbol.for(marker$115);
-var DownloadError3 = class extends AISDKError2 {
+var name$115 = "AI_DownloadError";
+var marker$116 = `vercel.ai.error.${name$115}`;
+var symbol$117 = Symbol.for(marker$116);
+var DownloadError4 = class extends AISDKError2 {
   constructor({ url: url2, statusCode, statusText, cause, message = cause == null ? `Failed to download ${url2}: ${statusCode} ${statusText}` : `Failed to download ${url2}: ${cause}` }) {
     super({
-      name: name$114,
+      name: name$115,
       message,
       cause
     });
-    this[symbol$116] = true;
+    this[symbol$117] = true;
     this.url = url2;
     this.statusCode = statusCode;
     this.statusText = statusText;
   }
   static isInstance(error) {
-    return AISDKError2.hasMarker(error, marker$115);
+    return AISDKError2.hasMarker(error, marker$116);
   }
 };
-function isBrowserRuntime3(globalThisAny = globalThis) {
+function isBrowserRuntime4(globalThisAny = globalThis) {
   return globalThisAny.window != null;
 }
-function isSameOrigin3(url2, baseUrl) {
+function isSameOrigin4(url2, baseUrl) {
   try {
     return new URL(url2).origin === new URL(baseUrl).origin;
   } catch {
@@ -48126,39 +48582,39 @@ function sanitizeRequestHeaders3(input) {
   for (const name27 of BLOCKED_REQUEST_HEADERS3) headers.delete(name27);
   return headers;
 }
-function validateDownloadUrl3(url2) {
+function validateDownloadUrl4(url2) {
   let parsed;
   try {
     parsed = new URL(url2);
   } catch {
-    throw new DownloadError3({
+    throw new DownloadError4({
       url: url2,
       message: `Invalid URL: ${url2}`
     });
   }
   if (parsed.protocol === "data:") return;
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new DownloadError3({
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new DownloadError4({
     url: url2,
     message: `URL scheme must be http, https, or data, got ${parsed.protocol}`
   });
   const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!hostname) throw new DownloadError3({
+  if (!hostname) throw new DownloadError4({
     url: url2,
     message: `URL must have a hostname`
   });
-  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError3({
+  if (hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".localhost") || hostname.endsWith(".internal")) throw new DownloadError4({
     url: url2,
     message: `URL with hostname ${hostname} is not allowed`
   });
   if (hostname.startsWith("[") && hostname.endsWith("]")) {
-    if (isPrivateIPv63(hostname.slice(1, -1))) throw new DownloadError3({
+    if (isPrivateIPv63(hostname.slice(1, -1))) throw new DownloadError4({
       url: url2,
       message: `URL with IPv6 address ${hostname} is not allowed`
     });
     return;
   }
   if (isIPv43(hostname)) {
-    if (isPrivateIPv43(hostname)) throw new DownloadError3({
+    if (isPrivateIPv43(hostname)) throw new DownloadError4({
       url: url2,
       message: `URL with IP address ${hostname} is not allowed`
     });
@@ -48249,7 +48705,7 @@ var REDIRECT_STATUS_CODES3 = /* @__PURE__ */ new Set([
   307,
   308
 ]);
-async function fetchWithValidatedRedirects3({ url: url2, headers, abortSignal, maxRedirects = MAX_DOWNLOAD_REDIRECTS3, fetch: customFetch, trustedOrigin }) {
+async function fetchWithValidatedRedirects4({ url: url2, headers, abortSignal, maxRedirects = MAX_DOWNLOAD_REDIRECTS3, fetch: customFetch, trustedOrigin }) {
   let currentHeaders = headers === void 0 ? void 0 : sanitizeRequestHeaders3(headers);
   const perHopInit = (redirect) => {
     const init = {
@@ -48261,11 +48717,11 @@ async function fetchWithValidatedRedirects3({ url: url2, headers, abortSignal, m
   };
   let currentUrl = url2;
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
-    if (!(trustedOrigin !== void 0 && isSameOrigin3(currentUrl, trustedOrigin))) validateDownloadUrl3(currentUrl);
+    if (!(trustedOrigin !== void 0 && isSameOrigin4(currentUrl, trustedOrigin))) validateDownloadUrl4(currentUrl);
     const fetch2 = customFetch ?? globalThis.fetch;
     const response = await fetch2(currentUrl, perHopInit("manual"));
     if (response.type === "opaqueredirect") {
-      if (!isBrowserRuntime3()) throw new DownloadError3({
+      if (!isBrowserRuntime4()) throw new DownloadError4({
         url: url2,
         message: `Redirect from ${currentUrl} could not be validated and was blocked`
       });
@@ -48273,13 +48729,13 @@ async function fetchWithValidatedRedirects3({ url: url2, headers, abortSignal, m
     }
     const location = response.headers?.get("location");
     if (REDIRECT_STATUS_CODES3.has(response.status) && location) {
-      cancelResponseBody3(response);
+      cancelResponseBody4(response);
       const nextUrl = new URL(location, currentUrl).toString();
-      if (new URL(currentUrl).protocol === "https:" && new URL(nextUrl).protocol === "http:") throw new DownloadError3({
+      if (new URL(currentUrl).protocol === "https:" && new URL(nextUrl).protocol === "http:") throw new DownloadError4({
         url: url2,
         message: "Redirect from HTTPS to HTTP was blocked"
       });
-      if (currentHeaders !== void 0 && !isSameOrigin3(nextUrl, currentUrl)) {
+      if (currentHeaders !== void 0 && !isSameOrigin4(nextUrl, currentUrl)) {
         const userAgent = currentHeaders.get("user-agent");
         currentHeaders = new Headers(userAgent == null ? void 0 : { "user-agent": userAgent });
       }
@@ -48288,7 +48744,7 @@ async function fetchWithValidatedRedirects3({ url: url2, headers, abortSignal, m
     }
     return response;
   }
-  throw new DownloadError3({
+  throw new DownloadError4({
     url: url2,
     message: `Too many redirects (max ${maxRedirects})`
   });
@@ -48312,29 +48768,29 @@ var SAFE_UNTRUSTED_FIRST_HOP_HEADERS2 = /* @__PURE__ */ new Set([
   "x-correlation-id",
   "x-request-id"
 ]);
-async function fetchUntrustedUrl2({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options }) {
+async function fetchUntrustedUrl3({ headers, credentialedOrigin, untrustedFirstHopHeaders, ...options }) {
   let firstHopHeaders;
   if (headers !== void 0) {
     firstHopHeaders = sanitizeRequestHeaders3(headers);
     const origin = credentialedOrigin ?? options.trustedOrigin;
-    if (origin === void 0 || !isSameOrigin3(options.url, origin)) {
+    if (origin === void 0 || !isSameOrigin4(options.url, origin)) {
       const allowedHeaders = /* @__PURE__ */ new Set([...SAFE_UNTRUSTED_FIRST_HOP_HEADERS2, ...(untrustedFirstHopHeaders ?? []).map((name27) => name27.toLowerCase())]);
       firstHopHeaders = new Headers([...firstHopHeaders].filter(([name27]) => allowedHeaders.has(name27)));
     }
   }
-  return fetchWithValidatedRedirects3({
+  return fetchWithValidatedRedirects4({
     ...options,
     headers: firstHopHeaders
   });
 }
-var DEFAULT_MAX_DOWNLOAD_SIZE3 = 2147483648;
-async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE3, onChunk }) {
+var DEFAULT_MAX_DOWNLOAD_SIZE4 = 2147483648;
+async function readResponseWithSizeLimit4({ response, url: url2, maxBytes = DEFAULT_MAX_DOWNLOAD_SIZE4, onChunk }) {
   const contentLength = response.headers.get("content-length");
   if (contentLength != null) {
     const length = parseInt(contentLength, 10);
     if (!isNaN(length) && length > maxBytes) {
-      await cancelResponseBody3(response);
-      throw new DownloadError3({
+      await cancelResponseBody4(response);
+      throw new DownloadError4({
         url: url2,
         message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes (Content-Length: ${length}).`
       });
@@ -48350,7 +48806,7 @@ async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFA
       const { done, value: value3 } = await reader2.read();
       if (done) break;
       totalBytes += value3.length;
-      if (totalBytes > maxBytes) throw new DownloadError3({
+      if (totalBytes > maxBytes) throw new DownloadError4({
         url: url2,
         message: `Download of ${url2} exceeded maximum size of ${maxBytes} bytes.`
       });
@@ -48376,9 +48832,9 @@ async function readResponseWithSizeLimit3({ response, url: url2, maxBytes = DEFA
   }
   return result;
 }
-var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
-var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
-var createIdGenerator3 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
+var EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL3 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.maxInputBytesPerCall");
+var EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER3 = /* @__PURE__ */ Symbol.for("vercel.ai.embeddingModel.providerOptionsTransformer");
+var createIdGenerator4 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", separator = "-" } = {}) => {
   const generator = () => {
     const alphabetLength = alphabet.length;
     const chars = new Array(size);
@@ -48392,13 +48848,13 @@ var createIdGenerator3 = ({ prefix, size = 16, alphabet = "0123456789ABCDEFGHIJK
   });
   return () => `${prefix}${separator}${generator()}`;
 };
-var generateId3 = createIdGenerator3();
+var generateId4 = createIdGenerator4();
 var getOriginalFetch$22 = () => globalThis.fetch;
-var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
+var getFromApi4 = async ({ url: url2, headers = {}, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2, validateUrl, credentialedOrigin, trustedOrigin }) => {
   try {
     const requestFetch = fetch2 ?? getOriginalFetch$22();
-    const requestHeaders = withUserAgentSuffix4(credentialedOrigin !== void 0 && !isSameOrigin3(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION6}`, getRuntimeEnvironmentUserAgent3());
-    const response = validateUrl ? await fetchWithValidatedRedirects3({
+    const requestHeaders = withUserAgentSuffix4(credentialedOrigin !== void 0 && !isSameOrigin4(url2, credentialedOrigin) ? {} : headers, `ai-sdk-provider-utils/${VERSION6}`, getRuntimeEnvironmentUserAgent4());
+    const response = validateUrl ? await fetchWithValidatedRedirects4({
       url: url2,
       headers: requestHeaders,
       abortSignal,
@@ -48409,7 +48865,7 @@ var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, f
       headers: requestHeaders,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders3(response);
+    const responseHeaders = extractResponseHeaders4(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -48419,7 +48875,7 @@ var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, f
           requestBodyValues: {}
         });
       } catch (error) {
-        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError4(error) || APICallError2.isInstance(error)) throw error;
         throw new APICallError2({
           message: "Failed to process error response",
           cause: error,
@@ -48439,7 +48895,7 @@ var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, f
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError4(error) || APICallError2.isInstance(error)) throw error;
       }
       throw new APICallError2({
         message: "Failed to process successful response",
@@ -48458,20 +48914,20 @@ var getFromApi3 = async ({ url: url2, headers = {}, successfulResponseHandler, f
     });
   }
 };
-function isBuffer2(value3) {
+function isBuffer3(value3) {
   return globalThis.Buffer?.isBuffer(value3) ?? false;
 }
-function isRecord4(value3) {
+function isRecord6(value3) {
   return value3 != null && typeof value3 === "object" && !Array.isArray(value3);
 }
-function loadOptionalSetting2({ settingValue, environmentVariableName }) {
+function loadOptionalSetting3({ settingValue, environmentVariableName }) {
   if (typeof settingValue === "string") return settingValue;
   if (settingValue != null || typeof process === "undefined") return;
   settingValue = process.env[environmentVariableName];
   if (settingValue == null || typeof settingValue !== "string") return;
   return settingValue;
 }
-function normalizeBatchRequestCounts2({ total, pending, completed, failed }) {
+function normalizeBatchRequestCounts3({ total, pending, completed, failed }) {
   if (isNonNegativeSafeInteger2(total) && isNonNegativeSafeInteger2(pending) && isNonNegativeSafeInteger2(completed) && isNonNegativeSafeInteger2(failed) && pending + completed + failed === total) return {
     total,
     pending,
@@ -48506,7 +48962,7 @@ function filter3(obj) {
   }
   return obj;
 }
-function secureJsonParse3(text7) {
+function secureJsonParse4(text7) {
   const { stackTraceLimit } = Error;
   try {
     Error.stackTraceLimit = 0;
@@ -49594,7 +50050,7 @@ async function safeValidateTypes3({ value: value3, schema: schema3, context }) {
 }
 async function parseJSON3({ text: text7, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse3(text7);
+    const value3 = secureJsonParse4(text7);
     if (schema3 == null) return value3;
     return await validateTypes3({
       value: value3,
@@ -49610,7 +50066,7 @@ async function parseJSON3({ text: text7, schema: schema3 }) {
 }
 async function safeParseJSON3({ text: text7, schema: schema3 }) {
   try {
-    const value3 = secureJsonParse3(text7);
+    const value3 = secureJsonParse4(text7);
     if (schema3 == null) return {
       success: true,
       value: value3,
@@ -49633,7 +50089,7 @@ async function safeParseJSON3({ text: text7, schema: schema3 }) {
 }
 var DEFAULT_MAX_EVENT_SIZE2 = 67108864;
 function parseJsonEventStream3({ stream, schema: schema3, maxEventSize = DEFAULT_MAX_EVENT_SIZE2 }) {
-  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream2({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
+  return stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ maxBufferSize: maxEventSize })).pipeThrough(new TransformStream({ async transform({ data }, controller) {
     if (data === "[DONE]") return;
     controller.enqueue(await safeParseJSON3({
       text: data,
@@ -49655,7 +50111,7 @@ async function parseProviderOptions3({ provider, providerOptions, schema: schema
   return parsedProviderOptions.value;
 }
 var getOriginalFetch3 = () => globalThis.fetch;
-var postJsonToApi3 = async ({ url: url2, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi3({
+var postJsonToApi4 = async ({ url: url2, headers, body, failedResponseHandler, successfulResponseHandler, abortSignal, fetch: fetch2 }) => await postToApi4({
   url: url2,
   headers: {
     "Content-Type": "application/json",
@@ -49670,15 +50126,15 @@ var postJsonToApi3 = async ({ url: url2, headers, body, failedResponseHandler, s
   abortSignal,
   fetch: fetch2
 });
-var postToApi3 = async ({ url: url2, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch3() }) => {
+var postToApi4 = async ({ url: url2, headers = {}, body, successfulResponseHandler, failedResponseHandler, abortSignal, fetch: fetch2 = getOriginalFetch3() }) => {
   try {
     const response = await fetch2(url2, {
       method: "POST",
-      headers: withUserAgentSuffix4(headers, `ai-sdk-provider-utils/${VERSION6}`, getRuntimeEnvironmentUserAgent3()),
+      headers: withUserAgentSuffix4(headers, `ai-sdk-provider-utils/${VERSION6}`, getRuntimeEnvironmentUserAgent4()),
       body: body.content,
       signal: abortSignal
     });
-    const responseHeaders = extractResponseHeaders3(response);
+    const responseHeaders = extractResponseHeaders4(response);
     if (!response.ok) {
       let errorInformation;
       try {
@@ -49688,7 +50144,7 @@ var postToApi3 = async ({ url: url2, headers = {}, body, successfulResponseHandl
           requestBodyValues: body.values
         });
       } catch (error) {
-        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError4(error) || APICallError2.isInstance(error)) throw error;
         throw new APICallError2({
           message: "Failed to process error response",
           cause: error,
@@ -49708,7 +50164,7 @@ var postToApi3 = async ({ url: url2, headers = {}, body, successfulResponseHandl
       });
     } catch (error) {
       if (error instanceof Error) {
-        if (isAbortError3(error) || APICallError2.isInstance(error)) throw error;
+        if (isAbortError4(error) || APICallError2.isInstance(error)) throw error;
       }
       throw new APICallError2({
         message: "Failed to process successful response",
@@ -49727,11 +50183,11 @@ var postToApi3 = async ({ url: url2, headers = {}, body, successfulResponseHandl
     });
   }
 };
-function tool3(tool4) {
-  return tool4;
+function tool4(tool5) {
+  return tool5;
 }
 var telemetryRedaction2 = /* @__PURE__ */ Symbol.for("vercel.ai.telemetry.redact");
-function withTelemetryRedaction2(value3, redact) {
+function withTelemetryRedaction3(value3, redact) {
   return Object.create(Object.getPrototypeOf(value3), {
     ...Object.getOwnPropertyDescriptors(value3),
     [telemetryRedaction2]: {
@@ -49740,7 +50196,7 @@ function withTelemetryRedaction2(value3, redact) {
     }
   });
 }
-function redactTelemetryValue2(value3) {
+function redactTelemetryValue3(value3) {
   if (value3 == null || typeof value3 !== "object") return value3;
   const redact = Object.getOwnPropertyDescriptor(value3, telemetryRedaction2)?.value;
   if (typeof redact !== "function") return value3;
@@ -49750,12 +50206,12 @@ function redactTelemetryValue2(value3) {
     return;
   }
 }
-function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
-  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool3({
+function createProviderExecutedToolFactory3({ id, inputSchema, outputSchema: outputSchema3, supportsDeferredResults, redactArgs }) {
+  return ({ onInputStart, onInputDelta, onInputAvailable, ...args }) => tool4({
     type: "provider",
     isProviderExecuted: true,
     id,
-    args: redactArgs == null ? args : withTelemetryRedaction2(args, redactArgs),
+    args: redactArgs == null ? args : withTelemetryRedaction3(args, redactArgs),
     inputSchema,
     outputSchema: outputSchema3,
     onInputStart,
@@ -49764,11 +50220,11 @@ function createProviderExecutedToolFactory2({ id, inputSchema, outputSchema: out
     supportsDeferredResults
   });
 }
-async function resolve3(value3) {
+async function resolve4(value3) {
   if (typeof value3 === "function") value3 = value3();
   return value3;
 }
-var retryWithExponentialBackoff2 = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal2(f, {
+var retryWithExponentialBackoff3 = ({ maxRetries = 2, initialDelayInMs = 2e3, backoffFactor = 2, abortSignal, shouldRetry, getDelayInMs = ({ exponentialBackoffDelay }) => exponentialBackoffDelay, createRetryError = ({ message }) => new Error(message) }) => async (f) => retryWithExponentialBackoffInternal2(f, {
   maxRetries,
   delayInMs: initialDelayInMs,
   backoffFactor,
@@ -49781,9 +50237,9 @@ async function retryWithExponentialBackoffInternal2(f, { maxRetries, delayInMs, 
   try {
     return await f();
   } catch (error) {
-    if (isAbortError3(error)) throw error;
+    if (isAbortError4(error)) throw error;
     if (maxRetries === 0) throw error;
-    const errorMessage2 = getErrorMessage2(error);
+    const errorMessage2 = getErrorMessage3(error);
     const newErrors = [...errors, error];
     const tryNumber = newErrors.length;
     if (tryNumber > maxRetries) throw createRetryError({
@@ -49792,7 +50248,7 @@ async function retryWithExponentialBackoffInternal2(f, { maxRetries, delayInMs, 
       errors: newErrors
     });
     if (await shouldRetry(error) && tryNumber <= maxRetries) {
-      await delay4(getDelayInMs({
+      await delay5(getDelayInMs({
         error,
         exponentialBackoffDelay: delayInMs
       }), { abortSignal });
@@ -49910,9 +50366,9 @@ function createJsonBinaryFieldScanner2(paths, minBytes = DEFAULT_BINARY_FIELD_MI
   };
   const rest = () => bits << (4 - chars) * 6;
   const restore = () => {
-    for (const part of [...segments, segment.subarray(0, at)]) add(encoder3.encode(convertUint8ArrayToBase643(part)));
+    for (const part of [...segments, segment.subarray(0, at)]) add(encoder3.encode(convertUint8ArrayToBase644(part)));
     const group = rest();
-    add(encoder3.encode(convertUint8ArrayToBase643(Uint8Array.of(group >> 16, group >> 8, group)).slice(0, chars) + "=".repeat(padding)));
+    add(encoder3.encode(convertUint8ArrayToBase644(Uint8Array.of(group >> 16, group >> 8, group)).slice(0, chars) + "=".repeat(padding)));
     reset();
   };
   const closeBlob = () => {
@@ -50061,7 +50517,7 @@ function wrapResponseBodyStream3({ stream, url: url2, requestBodyValues, statusC
         } else controller.enqueue(value3);
       } catch (error) {
         releaseReader();
-        if (isAbortError3(error)) {
+        if (isAbortError4(error)) {
           controller.error(error);
           return;
         }
@@ -50089,7 +50545,7 @@ function wrapResponseBodyStream3({ stream, url: url2, requestBodyValues, statusC
   });
 }
 async function readResponseBodyAsText3({ response, url: url2 }) {
-  return textDecoder4.decode(await readResponseWithSizeLimit3({
+  return textDecoder4.decode(await readResponseWithSizeLimit4({
     response,
     url: url2
   }));
@@ -50099,7 +50555,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
     response,
     url: url2
   });
-  const responseHeaders = extractResponseHeaders3(response);
+  const responseHeaders = extractResponseHeaders4(response);
   if (responseBody.trim() === "") return {
     responseHeaders,
     value: new APICallError2({
@@ -50146,7 +50602,7 @@ var createJsonErrorResponseHandler3 = ({ errorSchema, errorToMessage, isRetryabl
   }
 };
 var createEventSourceResponseHandler3 = (chunkSchema, { maxEventSize } = {}) => async ({ response, url: url2, requestBodyValues }) => {
-  const responseHeaders = extractResponseHeaders3(response);
+  const responseHeaders = extractResponseHeaders4(response);
   if (response.body == null) throw new EmptyResponseBodyError2({});
   return {
     responseHeaders,
@@ -50174,7 +50630,7 @@ var createJsonResponseHandler3 = (responseSchema, { experimental_binaryFields } 
     });
     else {
       const scanner = createJsonBinaryFieldScanner2(binaryFieldPaths);
-      await readResponseWithSizeLimit3({
+      await readResponseWithSizeLimit4({
         response,
         url: url2,
         onChunk: scanner.push
@@ -50187,7 +50643,7 @@ var createJsonResponseHandler3 = (responseSchema, { experimental_binaryFields } 
       text: responseBody,
       schema: schema3
     });
-    const responseHeaders = extractResponseHeaders3(response);
+    const responseHeaders = extractResponseHeaders4(response);
     if (!parsedResult.success) throw new APICallError2({
       message: "Invalid JSON response",
       cause: parsedResult.error,
@@ -50210,7 +50666,7 @@ var createJsonLinesResponseHandler2 = (responseSchema, { maxLineBytes = DEFAULT_
     message: "maxLineBytes must be a positive safe integer."
   });
   return async ({ response, url: url2 }) => {
-    const responseHeaders = extractResponseHeaders3(response);
+    const responseHeaders = extractResponseHeaders4(response);
     if (response.body == null) throw new EmptyResponseBodyError2({});
     return {
       responseHeaders,
@@ -50242,7 +50698,7 @@ async function* parseJsonLines2({ stream, schema: schema3, url: url2, maxLineByt
         const lineEnd = value3.indexOf(10, offset);
         const segmentEnd = lineEnd === -1 ? value3.length : lineEnd;
         lineBytes += segmentEnd - offset;
-        if (lineBytes > maxLineBytes) throw new DownloadError3({
+        if (lineBytes > maxLineBytes) throw new DownloadError4({
           message: `JSON Lines response exceeded maximum line size of ${maxLineBytes} bytes.`,
           url: url2
         });
@@ -50282,7 +50738,7 @@ function isJSONSerializable2(value3) {
 var name23 = "AI_SerializationError";
 var marker23 = `vercel.ai.error.${name23}`;
 var symbol24 = Symbol.for(marker23);
-var SerializationError3 = class extends AISDKError2 {
+var SerializationError4 = class extends AISDKError2 {
   constructor({ message = "Failed to serialize value.", cause } = {}) {
     super({
       name: name23,
@@ -50295,7 +50751,7 @@ var SerializationError3 = class extends AISDKError2 {
     return AISDKError2.hasMarker(error, marker23);
   }
 };
-function serializeModelOptions2(options) {
+function serializeModelOptions3(options) {
   const serializableConfig = {};
   for (const [key, value3] of Object.entries(options.config)) if (key === "headers") {
     const resolvedHeaders = resolveSync2(value3);
@@ -50309,20 +50765,20 @@ function serializeModelOptions2(options) {
 function resolveSync2(value3) {
   let next = value3;
   if (typeof value3 === "function") next = value3();
-  if (next instanceof Promise) throw new SerializationError3({ message: "Cannot serialize asynchronous model options." });
+  if (next instanceof Promise) throw new SerializationError4({ message: "Cannot serialize asynchronous model options." });
   return next;
 }
-var SPEECH_STREAM_START_FRAME_TYPE2 = "speech-stream.start";
-var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2 = "speech-stream.text-delta";
-var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 = "speech-stream.text-done";
-function parseSpeechStreamPart2(text7) {
+var SPEECH_STREAM_START_FRAME_TYPE3 = "speech-stream.start";
+var SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3 = "speech-stream.text-delta";
+var SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 = "speech-stream.text-done";
+function parseSpeechStreamPart3(text7) {
   let value3;
   try {
-    value3 = secureJsonParse3(text7);
+    value3 = secureJsonParse4(text7);
   } catch {
     return;
   }
-  if (!isRecord4(value3)) return;
+  if (!isRecord6(value3)) return;
   const part = value3;
   switch (part.type) {
     case "stream-start": {
@@ -50334,11 +50790,11 @@ function parseSpeechStreamPart2(text7) {
       } : void 0;
     }
     case "audio":
-      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord4) ? part : void 0;
+      return isString$12(part.audio) && isAudioFormat2(part.audioFormat) && isOptional$12(part.id, isString$12) && isOptional$12(part.providerMetadata, isRecord6) ? part : void 0;
     case "finish":
-      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord4) ? part : void 0;
+      return isOptional$12(part.usage, isUsage2) && isOptional$12(part.providerMetadata, isRecord6) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord4))) return;
+      if (!(isOptional$12(part.modelId, isString$12) && isOptional$12(part.headers, isRecord6))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -50372,10 +50828,10 @@ var knownWarningTypes2 = /* @__PURE__ */ new Set([
   "unsupported"
 ]);
 function isUnknownWarningType2(value3) {
-  return isRecord4(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
+  return isRecord6(value3) && isString$12(value3.type) && !knownWarningTypes2.has(value3.type);
 }
 function isWarning$12(value3) {
-  if (!isRecord4(value3)) return false;
+  if (!isRecord6(value3)) return false;
   switch (value3.type) {
     case "compatibility":
     case "unsupported":
@@ -50389,21 +50845,21 @@ function isWarning$12(value3) {
   }
 }
 function isAudioFormat2(value3) {
-  return isRecord4(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
+  return isRecord6(value3) && isString$12(value3.type) && value3.type.length > 0 && isOptional$12(value3.rate, (rate) => typeof rate === "number" && Number.isFinite(rate) && rate > 0);
 }
 function isUsage2(value3) {
-  return isRecord4(value3) && [
+  return isRecord6(value3) && [
     "inputCharacters",
     "inputTokens",
     "outputTokens"
   ].every((key) => isOptional$12(value3[key], (count) => typeof count === "number"));
 }
-var TRANSCRIPTION_STREAM_START_FRAME_TYPE2 = "transcription-stream.start";
-var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 = "transcription-stream.audio-done";
-function parseTranscriptionStreamPart2(text7) {
+var TRANSCRIPTION_STREAM_START_FRAME_TYPE3 = "transcription-stream.start";
+var TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 = "transcription-stream.audio-done";
+function parseTranscriptionStreamPart3(text7) {
   let value3;
   try {
-    value3 = secureJsonParse3(text7);
+    value3 = secureJsonParse4(text7);
   } catch {
     return;
   }
@@ -50413,15 +50869,15 @@ function parseTranscriptionStreamPart2(text7) {
     case "stream-start":
       return Array.isArray(part.warnings) && part.warnings.every(isWarning2) ? part : void 0;
     case "transcript-delta":
-      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord4) ? part : void 0;
+      return isString2(part.delta) && isOptional2(part.id, isString2) && isOptional2(part.providerMetadata, isRecord6) ? part : void 0;
     case "transcript-partial":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord4) ? part : void 0;
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord6) ? part : void 0;
     case "transcript-final":
-      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord4) ? part : void 0;
+      return isString2(part.text) && isOptional2(part.id, isString2) && isOptional2(part.startSecond, isNumber2) && isOptional2(part.endSecond, isNumber2) && isOptional2(part.channelIndex, isNumber2) && isOptional2(part.providerMetadata, isRecord6) ? part : void 0;
     case "finish":
-      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord4) && isOptional2(part.providerMetadata, isRecord4) ? part : void 0;
+      return isString2(part.text) && Array.isArray(part.segments) && part.segments.every(isSegment2) && isOptional2(part.language, isString2) && isOptional2(part.durationInSeconds, isNumber2) && isOptional2(part.usage, isRecord6) && isOptional2(part.providerMetadata, isRecord6) ? part : void 0;
     case "response-metadata": {
-      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord4))) return;
+      if (!(isOptional2(part.modelId, isString2) && isOptional2(part.headers, isRecord6))) return;
       const timestamp = part.timestamp;
       if (timestamp == null) return {
         ...part,
@@ -50452,12 +50908,12 @@ function isOptional2(value3, check) {
   return value3 === void 0 || check(value3);
 }
 function isWarning2(value3) {
-  return isRecord4(value3) && isString2(value3.type);
+  return isRecord6(value3) && isString2(value3.type);
 }
 function isSegment2(value3) {
-  return isRecord4(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
+  return isRecord6(value3) && isString2(value3.text) && isNumber2(value3.startSecond) && isNumber2(value3.endSecond);
 }
-function withoutTrailingSlash3(url2) {
+function withoutTrailingSlash4(url2) {
   return url2?.replace(/\/$/, "");
 }
 
@@ -50526,11 +50982,11 @@ function describe5(schema3, description) {
   globalRegistry.add(clone2, { description });
   return clone2;
 }
-var symbol$117 = /* @__PURE__ */ Symbol.for("vercel.ai.gateway.error");
+var symbol$118 = /* @__PURE__ */ Symbol.for("vercel.ai.gateway.error");
 var GatewayError3 = class GatewayError4 extends Error {
   constructor({ message, statusCode = 500, cause, generationId, isRetryable = statusCode != null && (statusCode === 408 || statusCode === 409 || statusCode === 429 || statusCode >= 500) }) {
     super(generationId ? `${message} [${generationId}]` : message);
-    this[symbol$117] = true;
+    this[symbol$118] = true;
     this.statusCode = statusCode;
     this.cause = cause;
     this.generationId = generationId;
@@ -50545,7 +51001,7 @@ var GatewayError3 = class GatewayError4 extends Error {
     return GatewayError4.hasMarker(error);
   }
   static hasMarker(error) {
-    return typeof error === "object" && error !== null && symbol$117 in error && error[symbol$117] === true;
+    return typeof error === "object" && error !== null && symbol$118 in error && error[symbol$118] === true;
   }
 };
 var name$105 = "GatewayAuthenticationError";
@@ -50765,9 +51221,9 @@ var GatewayAccessPolicyDeniedError2 = class extends GatewayError3 {
     return GatewayError3.hasMarker(error) && symbol$25 in error;
   }
 };
-var name$115 = "GatewayResponseError";
-var marker$116 = `vercel.ai.gateway.error.${name$115}`;
-var symbol$118 = Symbol.for(marker$116);
+var name$116 = "GatewayResponseError";
+var marker$117 = `vercel.ai.gateway.error.${name$116}`;
+var symbol$119 = Symbol.for(marker$117);
 var GatewayResponseError2 = class extends GatewayError3 {
   constructor({ message = "Invalid response from Gateway", statusCode = 502, response, validationError, cause, generationId, isRetryable } = {}) {
     super({
@@ -50777,14 +51233,14 @@ var GatewayResponseError2 = class extends GatewayError3 {
       generationId,
       isRetryable
     });
-    this[symbol$118] = true;
-    this.name = name$115;
+    this[symbol$119] = true;
+    this.name = name$116;
     this.type = "response_error";
     this.response = response;
     this.validationError = validationError;
   }
   static isInstance(error) {
-    return GatewayError3.hasMarker(error) && symbol$118 in error;
+    return GatewayError3.hasMarker(error) && symbol$119 in error;
   }
 };
 async function createGatewayErrorFromResponse2({ response, statusCode, defaultMessage = "Gateway request failed", cause, authMethod, isRetryable }) {
@@ -50915,7 +51371,7 @@ var gatewayErrorResponseSchema2 = lazySchema2(() => zodSchema3(z3.object({
 function extractApiCallResponse2(error) {
   if (error.data !== void 0) return error.data;
   if (error.responseBody != null) try {
-    return secureJsonParse3(error.responseBody);
+    return secureJsonParse4(error.responseBody);
   } catch {
     return error.responseBody;
   }
@@ -51022,14 +51478,14 @@ var GatewayFetchMetadata2 = class {
   }
   async getAvailableModels() {
     try {
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi4({
         url: `${this.config.baseURL}/config`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve3(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve4(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler3(gatewayAvailableModelsResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -51041,18 +51497,18 @@ var GatewayFetchMetadata2 = class {
   async getCredits() {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const headers = this.config.headers ? await resolve3(this.config.headers) : void 0;
+      const headers = this.config.headers ? await resolve4(this.config.headers) : void 0;
       const url2 = new URL("/v1/credits", baseUrl.origin);
       const teamIdOrSlug = getTeamIdOrSlug2(headers);
       if (teamIdOrSlug) url2.searchParams.set(teamIdOrSlug.startsWith("team_") ? "teamId" : "slug", teamIdOrSlug);
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi4({
         url: url2.toString(),
         validateUrl: false,
         headers,
         successfulResponseHandler: createJsonResponseHandler3(gatewayCreditsResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -51112,14 +51568,14 @@ var GatewaySpendReport2 = class {
       if (params.provider) searchParams.set("provider", params.provider);
       if (params.credentialType) searchParams.set("credential_type", params.credentialType);
       if (params.tags && params.tags.length > 0) searchParams.set("tags", params.tags.join(","));
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi4({
         url: `${baseUrl.origin}/v1/report?${searchParams.toString()}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve3(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve4(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler3(gatewaySpendReportResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -51164,14 +51620,14 @@ var GatewayGenerationInfoFetcher2 = class {
   async getGenerationInfo(params) {
     try {
       const baseUrl = new URL(this.config.baseURL);
-      const { value: value3 } = await getFromApi3({
+      const { value: value3 } = await getFromApi4({
         url: `${baseUrl.origin}/v1/generation?id=${encodeURIComponent(params.id)}`,
         validateUrl: false,
-        headers: this.config.headers ? await resolve3(this.config.headers) : void 0,
+        headers: this.config.headers ? await resolve4(this.config.headers) : void 0,
         successfulResponseHandler: createJsonResponseHandler3(gatewayGenerationInfoResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: this.config.fetch
       });
@@ -51224,17 +51680,17 @@ var gatewayGenerationInfoResponseSchema2 = lazySchema2(() => zodSchema3(z3.pipe(
 }))) }), z3.transform(({ data }) => data))));
 var REDACTED2 = "[redacted]";
 function withGatewayRequestTelemetryRedaction2(value3) {
-  if (!isRecord4(value3)) return value3;
+  if (!isRecord6(value3)) return value3;
   const body = value3;
   if (!hasByok2(body.providerOptions) && !hasRequestByok2(body.requests)) return value3;
-  return withTelemetryRedaction2(body, (redacted) => ({
+  return withTelemetryRedaction3(body, (redacted) => ({
     ...redacted,
     ...hasByok2(redacted.providerOptions) && { providerOptions: redactProviderOptions2(redacted.providerOptions) },
     ...Array.isArray(redacted.requests) && { requests: redacted.requests.map(redactRequestProviderOptions2) }
   }));
 }
 function redactRequestProviderOptions2(request) {
-  if (!isRecord4(request) || !isRecord4(request.options)) return request;
+  if (!isRecord6(request) || !isRecord6(request.options)) return request;
   const options = request.options;
   if (!hasByok2(options.providerOptions)) return request;
   return {
@@ -51246,7 +51702,7 @@ function redactRequestProviderOptions2(request) {
   };
 }
 function redactProviderOptions2(value3) {
-  if (!isRecord4(value3) || !isRecord4(value3.gateway)) return value3;
+  if (!isRecord6(value3) || !isRecord6(value3.gateway)) return value3;
   return {
     ...value3,
     gateway: {
@@ -51257,15 +51713,15 @@ function redactProviderOptions2(value3) {
 }
 function redactByok2(value3) {
   if (Array.isArray(value3)) return value3.map(redactByok2);
-  if (isRecord4(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
+  if (isRecord6(value3)) return Object.fromEntries(Object.entries(value3).map(([key, entry]) => [key, redactByok2(entry)]));
   return REDACTED2;
 }
 function hasByok2(providerOptions) {
-  return isRecord4(providerOptions) && isRecord4(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
+  return isRecord6(providerOptions) && isRecord6(providerOptions.gateway) && providerOptions.gateway.byok !== void 0;
 }
 function hasRequestByok2(requests) {
   return Array.isArray(requests) && requests.some((request) => {
-    if (!isRecord4(request) || !isRecord4(request.options)) return false;
+    if (!isRecord6(request) || !isRecord6(request.options)) return false;
     return hasByok2(request.options.providerOptions);
   });
 }
@@ -51286,13 +51742,13 @@ var GatewayBatch2 = class {
   async doStartBatch({ requests, providerOptions, headers, abortSignal, webhookUrl }) {
     assertTextBatchRequests2(requests);
     const modelId = validateSingleModel2(requests);
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     const idempotencyKey = getGatewayBatchIdempotencyKey2(providerOptions);
     const forwardedProviderOptions = omitGatewayIdempotencyKey2(providerOptions);
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi4({
         url: this.getBatchUrl("start"),
-        headers: combineHeaders3(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve3(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
+        headers: combineHeaders4(resolvedHeaders, headers, { "ai-model-id": modelId }, await resolve4(this.config.o11yHeaders), idempotencyKey != null ? { "idempotency-key": idempotencyKey } : void 0),
         body: withGatewayRequestTelemetryRedaction2({
           ...webhookUrl != null && { callbackUrl: webhookUrl },
           requests: requests.map((request) => ({
@@ -51306,7 +51762,7 @@ var GatewayBatch2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStartResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51326,16 +51782,16 @@ var GatewayBatch2 = class {
   * (`POST {baseURL}/batch/status`).
   */
   async doGetBatchStatus({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi4({
         url: this.getBatchUrl("status"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers, await resolve4(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51354,21 +51810,21 @@ var GatewayBatch2 = class {
   * server-side. The route responds 400 while the batch is non-terminal.
   */
   async doGetBatchResults({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { value: lines } = await postJsonToApi3({
+      const { value: lines } = await postJsonToApi4({
         url: this.getBatchUrl("results"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers, await resolve4(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonLinesResponseHandler2(gatewayBatchItemResultLineSchema2, { maxLineBytes: this.config.maxLineBytes }),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
       });
-      return convertAsyncIteratorToReadableStream2(convertGatewayBatchResultLines2(lines));
+      return convertAsyncIteratorToReadableStream3(convertGatewayBatchResultLines2(lines));
     } catch (error) {
       if (isAbortOrTimeoutError2(error)) throw error;
       throw await asGatewayError2(error, await parseAuthMethod2(resolvedHeaders ?? {}));
@@ -51376,16 +51832,16 @@ var GatewayBatch2 = class {
   }
   /** Requests cancellation; status and partial results remain separate reads. */
   async doCancelBatch({ batchId, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { value: responseBody } = await postJsonToApi3({
+      const { value: responseBody } = await postJsonToApi4({
         url: this.getBatchUrl("cancel"),
-        headers: combineHeaders3(resolvedHeaders, headers, await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers, await resolve4(this.config.o11yHeaders)),
         body: { batchId },
         successfulResponseHandler: createJsonResponseHandler3(gatewayBatchStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51462,7 +51918,7 @@ function isAbortOrTimeoutError2(error) {
   return error.name === "AbortError" || error.name === "TimeoutError";
 }
 function convertGatewayBatchStatus2(body) {
-  const requestCounts = normalizeBatchRequestCounts2({
+  const requestCounts = normalizeBatchRequestCounts3({
     total: body.requestCounts?.total,
     pending: body.requestCounts?.pending,
     completed: body.requestCounts?.completed,
@@ -51539,7 +51995,7 @@ var gatewayBatchStartResponseSchema2 = lazySchema2(() => zodSchema3(z3.extend(ga
 var gatewayBatchStatusResponseSchema2 = lazySchema2(() => zodSchema3(gatewayBatchStatusFieldsSchema2()));
 var GatewayLanguageModel3 = class GatewayLanguageModel4 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
+    return serializeModelOptions3({
       modelId: model.modelId,
       config: model.config
     });
@@ -51566,16 +52022,16 @@ var GatewayLanguageModel3 = class GatewayLanguageModel4 {
   async doGenerate(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue: rawResponse } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, false), await resolve4(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createJsonResponseHandler3(z3.any()),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51596,16 +52052,16 @@ var GatewayLanguageModel3 = class GatewayLanguageModel4 {
   async doStream(options) {
     const { args, warnings } = await this.getArgs(options);
     const { abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { value: response, responseHeaders } = await postJsonToApi3({
+      const { value: response, responseHeaders } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, options.headers, this.getModelConfigHeaders(this.modelId, true), await resolve4(this.config.o11yHeaders)),
         body: args,
         successfulResponseHandler: createEventSourceResponseHandler3(z3.any()),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51672,7 +52128,7 @@ function maybeBase64EncodeFileData2(data) {
 }
 var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
+    return serializeModelOptions3({
       modelId: model.modelId,
       config: model.config
     });
@@ -51691,11 +52147,11 @@ var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
     return this.config.provider;
   }
   async doEmbed({ values, dimensions, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           values,
           dimensions,
@@ -51704,7 +52160,7 @@ var GatewayEmbeddingModel3 = class GatewayEmbeddingModel4 {
         successfulResponseHandler: createJsonResponseHandler3(gatewayEmbeddingResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51762,7 +52218,7 @@ var gatewayEmbeddingResponseSchema2 = lazySchema2(() => zodSchema3(z3.object({
 })));
 var GatewayImageModel3 = class GatewayImageModel4 {
   static [WORKFLOW_SERIALIZE](model) {
-    return serializeModelOptions2({
+    return serializeModelOptions3({
       modelId: model.modelId,
       config: model.config
     });
@@ -51790,11 +52246,11 @@ var GatewayImageModel3 = class GatewayImageModel4 {
       else delete requestProviderOptions.gateway;
       if (Object.keys(requestProviderOptions).length === 0) requestProviderOptions = void 0;
     }
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           prompt,
           n,
@@ -51808,7 +52264,7 @@ var GatewayImageModel3 = class GatewayImageModel4 {
         successfulResponseHandler: createJsonResponseHandler3(gatewayImageResponseSchema2, streamingImageDecoding ? { experimental_binaryFields: ["images[*]"] } : void 0),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51846,13 +52302,13 @@ var GatewayImageModel3 = class GatewayImageModel4 {
 function maybeEncodeImageFile2(file) {
   if (file.type === "file" && file.data instanceof Uint8Array) return {
     ...file,
-    data: convertUint8ArrayToBase643(file.data)
+    data: convertUint8ArrayToBase644(file.data)
   };
   return file;
 }
 function toImageModelImages2(images) {
   if (images.every((image) => typeof image === "string")) return images;
-  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array2(image) : image);
+  return images.map((image) => typeof image === "string" ? convertBase64ToUint8Array3(image) : image);
 }
 var providerMetadataEntrySchema$32 = () => z3.catchall(z3.object({ images: z3.optional(z3.array(z3.unknown())) }), z3.unknown());
 var gatewayImageWarningSchema2 = () => z3.discriminatedUnion("type", [
@@ -51901,11 +52357,11 @@ var GatewayVideoModel2 = class {
   }
   async doGenerate(options) {
     const { headers, abortSignal } = options;
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders), { accept: "text/event-stream" }),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders), { accept: "text/event-stream" }),
         body: withGatewayRequestTelemetryRedaction2(this.buildRequestBody(options)),
         successfulResponseHandler: async ({ response, url: url2, requestBodyValues }) => {
           if (response.body == null) throw new APICallError2({
@@ -51959,7 +52415,7 @@ var GatewayVideoModel2 = class {
         },
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -51987,11 +52443,11 @@ var GatewayVideoModel2 = class {
   }
   async doStart(options) {
     const { headers, abortSignal, webhookUrl } = options;
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi4({
         url: this.getStartUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           ...this.buildRequestBody(options),
           ...webhookUrl && { callbackUrl: webhookUrl }
@@ -51999,7 +52455,7 @@ var GatewayVideoModel2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStartResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52019,16 +52475,16 @@ var GatewayVideoModel2 = class {
     }
   }
   async doStatus({ operation, abortSignal, headers }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody } = await postJsonToApi4({
         url: this.getStatusUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: { operation },
         successfulResponseHandler: createJsonResponseHandler3(gatewayVideoStatusResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52105,7 +52561,7 @@ var GatewayVideoModel2 = class {
 function maybeEncodeVideoFile2(file) {
   if (file.type === "file" && file.data instanceof Uint8Array) return {
     ...file,
-    data: convertUint8ArrayToBase643(file.data)
+    data: convertUint8ArrayToBase644(file.data)
   };
   return file;
 }
@@ -52276,7 +52732,7 @@ function toGatewayStateParts2({ state, modelType, allowReferences = false }) {
       ...part,
       data: {
         type: "data",
-        data: typeof data === "string" ? data : convertUint8ArrayToBase643(data)
+        data: typeof data === "string" ? data : convertUint8ArrayToBase644(data)
       }
     };
   });
@@ -52313,11 +52769,11 @@ var GatewayDecisionModel2 = class {
       ...providerOptions,
       gateway: gatewayOptions
     };
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           stateParts,
           questions,
@@ -52328,7 +52784,7 @@ var GatewayDecisionModel2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewayDecisionResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52414,11 +52870,11 @@ var GatewayExtractionModel2 = class {
       modelType: "extraction",
       allowReferences: true
     });
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           stateParts,
           fields,
@@ -52430,7 +52886,7 @@ var GatewayExtractionModel2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewayExtractionResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52563,11 +53019,11 @@ var GatewayRerankingModel2 = class {
     return this.config.provider;
   }
   async doRerank({ documents, query, topN, headers, abortSignal, providerOptions }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           documents,
           query,
@@ -52577,7 +53033,7 @@ var GatewayRerankingModel2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewayRerankingResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52639,7 +53095,7 @@ async function errorControllerWithGatewayError2(controller, error, authMethod) {
 }
 function getServerErrorMessage2(error) {
   if (error != null && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
-  return getErrorMessage2(error);
+  return getErrorMessage3(error);
 }
 var SERVER_ERROR_STATUS_CODES2 = {
   authentication_error: 401,
@@ -52671,20 +53127,20 @@ var GatewayTranscriptionModel2 = class {
     return this.config.provider;
   }
   async doGenerate({ audio, mediaType, providerOptions, timestampGranularities, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
-          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase643(audio) : audio,
+          audio: audio instanceof Uint8Array ? convertUint8ArrayToBase644(audio) : audio,
           mediaType,
           ...providerOptions && { providerOptions }
         }),
         successfulResponseHandler: createJsonResponseHandler3(gatewayTranscriptionResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52722,10 +53178,10 @@ var GatewayTranscriptionModel2 = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders3(await resolve3(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders));
+    const headers = combineHeaders4(await resolve4(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod2(headers);
     const startFrame = withGatewayRequestTelemetryRedaction2({
-      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE2,
+      type: TRANSCRIPTION_STREAM_START_FRAME_TYPE3,
       inputAudioFormat: options.inputAudioFormat,
       ...options.providerOptions != null && { providerOptions: options.providerOptions },
       ...options.includeRawChunks != null && { includeRawChunks: options.includeRawChunks }
@@ -52821,20 +53277,20 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
           while (true) {
             const { done, value: value3 } = await reader2.read();
             if (done || finished) break;
-            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array2(value3) : value3;
+            const bytes = typeof value3 === "string" ? convertBase64ToUint8Array3(value3) : value3;
             for (let offset = 0; offset < bytes.length; offset += MAX_AUDIO_FRAME_BYTES2) {
               if (finished) break;
               socket.send(bytes.subarray(offset, offset + MAX_AUDIO_FRAME_BYTES2));
-              await waitForWebSocketBufferDrain2(socket);
+              await waitForWebSocketBufferDrain3(socket);
             }
           }
         } finally {
           reader2.releaseLock();
           if (audioReader === reader2) audioReader = void 0;
         }
-        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE2 }));
+        if (!finished && !audioStopped) socket.send(JSON.stringify({ type: TRANSCRIPTION_STREAM_AUDIO_DONE_FRAME_TYPE3 }));
       };
-      connection = connectToWebSocket2({
+      connection = connectToWebSocket3({
         url: url2,
         protocols,
         headers,
@@ -52853,7 +53309,7 @@ function createGatewayTranscriptionStream2({ webSocket, url: url2, protocols, he
         },
         onMessageText: (text7) => {
           if (finished) return;
-          const part = parseTranscriptionStreamPart2(text7);
+          const part = parseTranscriptionStreamPart3(text7);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -52939,11 +53395,11 @@ var GatewaySpeechModel2 = class {
     return this.config.provider;
   }
   async doGenerate({ text: text7, voice, outputFormat, instructions, speed, language, providerOptions, headers, abortSignal }) {
-    const resolvedHeaders = this.config.headers ? await resolve3(this.config.headers) : void 0;
+    const resolvedHeaders = this.config.headers ? await resolve4(this.config.headers) : void 0;
     try {
-      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi3({
+      const { responseHeaders, value: responseBody, rawValue } = await postJsonToApi4({
         url: this.getUrl(),
-        headers: combineHeaders3(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders)),
+        headers: combineHeaders4(resolvedHeaders, headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders)),
         body: withGatewayRequestTelemetryRedaction2({
           text: text7,
           ...voice && { voice },
@@ -52956,7 +53412,7 @@ var GatewaySpeechModel2 = class {
         successfulResponseHandler: createJsonResponseHandler3(gatewaySpeechResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         ...abortSignal && { abortSignal },
         fetch: this.config.fetch
@@ -52979,10 +53435,10 @@ var GatewaySpeechModel2 = class {
   }
   async doStream(options) {
     const currentDate = this.config._internal?.currentDate?.() ?? /* @__PURE__ */ new Date();
-    const headers = combineHeaders3(await resolve3(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve3(this.config.o11yHeaders));
+    const headers = combineHeaders4(await resolve4(this.config.headers ?? {}), options.headers ?? {}, this.getModelConfigHeaders(), await resolve4(this.config.o11yHeaders));
     const authMethod = await parseAuthMethod2(headers);
     const startFrame = withGatewayRequestTelemetryRedaction2({
-      type: SPEECH_STREAM_START_FRAME_TYPE2,
+      type: SPEECH_STREAM_START_FRAME_TYPE3,
       ...options.voice != null && { voice: options.voice },
       ...options.outputFormat != null && { outputFormat: options.outputFormat },
       ...options.instructions != null && { instructions: options.instructions },
@@ -53082,23 +53538,23 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
             for (const delta of pieces) {
               if (finished || textStopped) break;
               const frame = {
-                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE2,
+                type: SPEECH_STREAM_TEXT_DELTA_FRAME_TYPE3,
                 delta,
                 ...value3.voice != null && { voice: value3.voice },
                 ...first && value3.providerOptions != null && { providerOptions: value3.providerOptions }
               };
               first = false;
               socket.send(JSON.stringify(frame));
-              await waitForWebSocketBufferDrain2(socket);
+              await waitForWebSocketBufferDrain3(socket);
             }
           }
         } finally {
           reader2.releaseLock();
           if (textReader === reader2) textReader = void 0;
         }
-        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE2 }));
+        if (!finished && !textStopped) socket.send(JSON.stringify({ type: SPEECH_STREAM_TEXT_DONE_FRAME_TYPE3 }));
       };
-      connection = connectToWebSocket2({
+      connection = connectToWebSocket3({
         url: url2,
         protocols,
         headers,
@@ -53117,7 +53573,7 @@ function createGatewaySpeechStream2({ webSocket, url: url2, protocols, headers, 
         },
         onMessageText: async (messageText) => {
           if (finished) return;
-          const part = parseSpeechStreamPart2(messageText);
+          const part = parseSpeechStreamPart3(messageText);
           if (part == null) return;
           if (part.type === "finish") {
             finished = true;
@@ -53236,7 +53692,7 @@ var GatewayRealtimeModelLive2 = class {
     };
   }
   parseServerEvent(frame) {
-    if (!isRecord4(frame) || typeof frame.type !== "string") return {
+    if (!isRecord6(frame) || typeof frame.type !== "string") return {
       type: "error",
       code: "invalid_server_event",
       message: "Invalid AI Gateway Live server event.",
@@ -53344,20 +53800,20 @@ var openaiLiveOptionMessages2 = {
 };
 function validateSessionProviderOptions2(providerOptions) {
   if (providerOptions == null) return;
-  if (!isRecord4(providerOptions)) throw new InvalidArgumentError2({
+  if (!isRecord6(providerOptions)) throw new InvalidArgumentError2({
     argument: "providerOptions",
     message: "providerOptions must be an object."
   });
   for (const [namespace, options] of Object.entries(providerOptions)) {
     if (options === void 0) continue;
     if (namespace !== "gateway" && namespace !== "openai") throw new UnsupportedFunctionalityError2({ functionality: `AI Gateway Live provider options namespace: ${namespace}` });
-    if (!isRecord4(options)) throw new InvalidArgumentError2({
+    if (!isRecord6(options)) throw new InvalidArgumentError2({
       argument: `providerOptions.${namespace}`,
       message: `providerOptions.${namespace} must be an object.`
     });
   }
   const openai = providerOptions.openai;
-  if (!isRecord4(openai)) return;
+  if (!isRecord6(openai)) return;
   const { openaiOptions } = getLiveSchemas();
   for (const [key, value3] of Object.entries(openai)) {
     if (value3 === void 0) continue;
@@ -53484,7 +53940,7 @@ var browserbaseFetchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.ob
   statusCode: z3.optional(z3.number()),
   message: z3.string()
 })])));
-var browserbaseFetchToolFactory2 = createProviderExecutedToolFactory2({
+var browserbaseFetchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.browserbase_fetch",
   inputSchema: browserbaseFetchInputSchema2,
   outputSchema: browserbaseFetchOutputSchema2
@@ -53519,7 +53975,7 @@ var browserbaseSearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.o
   statusCode: z3.optional(z3.number()),
   message: z3.string()
 })])));
-var browserbaseSearchToolFactory2 = createProviderExecutedToolFactory2({
+var browserbaseSearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.browserbase_search",
   inputSchema: browserbaseSearchInputSchema2,
   outputSchema: browserbaseSearchOutputSchema2
@@ -53547,7 +54003,7 @@ var deepseekFetchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.catch
   title: z3.nullish(z3.string()),
   content: z3.string()
 }), z3.unknown()), gatewayToolErrorSchema2()])));
-var deepseekFetchToolFactory2 = createProviderExecutedToolFactory2({
+var deepseekFetchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.deepseek_fetch",
   inputSchema: deepseekFetchInputSchema2,
   outputSchema: deepseekFetchOutputSchema2
@@ -53571,7 +54027,7 @@ var deepseekSearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.catc
   title: z3.nullish(z3.string()),
   url: z3.nullish(z3.string())
 }), z3.unknown())) }), z3.unknown()), gatewayToolErrorSchema2()])));
-var deepseekSearchToolFactory2 = createProviderExecutedToolFactory2({
+var deepseekSearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.deepseek_search",
   inputSchema: deepseekSearchInputSchema2,
   outputSchema: deepseekSearchOutputSchema2
@@ -53679,7 +54135,7 @@ var exaSearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.object({
   statusCode: z3.optional(z3.number()),
   message: z3.string()
 })])));
-var exaSearchToolFactory2 = createProviderExecutedToolFactory2({
+var exaSearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.exa_search",
   inputSchema: exaSearchInputSchema2,
   outputSchema: exaSearchOutputSchema2
@@ -53734,7 +54190,7 @@ var parallelSearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.obje
   })))),
   session_id: z3.optional(z3.string())
 }), gatewayToolErrorSchema2()])));
-var parallelSearchToolFactory2 = createProviderExecutedToolFactory2({
+var parallelSearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.parallel_search",
   inputSchema: parallelSearchInputSchema2,
   outputSchema: parallelSearchOutputSchema2
@@ -53779,7 +54235,7 @@ var perplexitySearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.ob
   statusCode: z3.optional(z3.number()),
   message: z3.string()
 })])));
-var perplexitySearchToolFactory2 = createProviderExecutedToolFactory2({
+var perplexitySearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.perplexity_search",
   inputSchema: perplexitySearchInputSchema2,
   outputSchema: perplexitySearchOutputSchema2
@@ -53980,7 +54436,7 @@ var takoSearchOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.catchall
   }), z3.unknown())),
   related: z3.nullish(z3.array(z3.catchall(z3.object({}), z3.unknown())))
 }), z3.unknown()), gatewayToolErrorSchema2()])));
-var takoSearchToolFactory2 = createProviderExecutedToolFactory2({
+var takoSearchToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.tako_search",
   inputSchema: takoSearchInputSchema2,
   outputSchema: takoSearchOutputSchema2
@@ -54057,7 +54513,7 @@ var takoContentsOutputSchema2 = lazySchema2(() => zodSchema3(z3.union([z3.catcha
     variable_cost: z3.nullish(z3.catchall(z3.object({ cost_usd: z3.number() }), z3.unknown()))
   }), z3.unknown()))
 }), z3.unknown()), gatewayToolErrorSchema2()])));
-var takoContentsToolFactory2 = createProviderExecutedToolFactory2({
+var takoContentsToolFactory2 = createProviderExecutedToolFactory3({
   id: "gateway.tako_contents",
   inputSchema: takoContentsInputSchema2,
   outputSchema: takoContentsOutputSchema2
@@ -54148,7 +54604,7 @@ function createGateway2(options = {}) {
   let metadataCache = null;
   const cacheRefreshMillis = options.metadataCacheRefreshMillis ?? 3e5;
   let lastFetchTime = 0;
-  const baseURL = withoutTrailingSlash3(options.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
+  const baseURL = withoutTrailingSlash4(options.baseURL) ?? "https://ai-gateway.vercel.sh/v4/ai";
   const createAuthHeaders = (auth) => withUserAgentSuffix4({
     Authorization: `Bearer ${auth.token}`,
     "ai-gateway-protocol-version": AI_GATEWAY_PROTOCOL_VERSION2,
@@ -54188,7 +54644,7 @@ function createGateway2(options = {}) {
     const headers = createAuthHeaders(auth);
     const url2 = new URL("/v1/realtime/client-secrets", baseURL).toString();
     try {
-      const { value: value3 } = await postJsonToApi3({
+      const { value: value3 } = await postJsonToApi4({
         url: url2,
         headers,
         body: {
@@ -54199,7 +54655,7 @@ function createGateway2(options = {}) {
         successfulResponseHandler: createJsonResponseHandler3(gatewayClientSecretResponseSchema2),
         failedResponseHandler: createJsonErrorResponseHandler3({
           errorSchema: z3.any(),
-          errorToMessage: (data) => getErrorMessage2(data) ?? "unknown error"
+          errorToMessage: (data) => getErrorMessage3(data) ?? "unknown error"
         }),
         fetch: options.fetch
       });
@@ -54212,19 +54668,19 @@ function createGateway2(options = {}) {
     }
   };
   const createO11yHeaders = () => {
-    const deploymentId = loadOptionalSetting2({
+    const deploymentId = loadOptionalSetting3({
       settingValue: void 0,
       environmentVariableName: "VERCEL_DEPLOYMENT_ID"
     });
-    const environment = loadOptionalSetting2({
+    const environment = loadOptionalSetting3({
       settingValue: void 0,
       environmentVariableName: "VERCEL_ENV"
     });
-    const region = loadOptionalSetting2({
+    const region = loadOptionalSetting3({
       settingValue: void 0,
       environmentVariableName: "VERCEL_REGION"
     });
-    const projectId = loadOptionalSetting2({
+    const projectId = loadOptionalSetting3({
       settingValue: void 0,
       environmentVariableName: "VERCEL_PROJECT_ID"
     });
@@ -54466,9 +54922,9 @@ function createGateway2(options = {}) {
 }
 var gateway2 = createGateway2();
 async function getGatewayAuthToken2(options) {
-  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve3(options.apiKey);
+  const resolvedApiKey = typeof options.apiKey === "string" || options.apiKey == null ? options.apiKey : await resolve4(options.apiKey);
   if (options.apiKey != null && typeof options.apiKey !== "string" && (typeof resolvedApiKey !== "string" || !resolvedApiKey.trim())) throw new LoadAPIKeyError2({ message: "AI Gateway API key must be a non-empty string." });
-  const apiKey = loadOptionalSetting2({
+  const apiKey = loadOptionalSetting3({
     settingValue: resolvedApiKey,
     environmentVariableName: "AI_GATEWAY_API_KEY"
   });
@@ -54497,21 +54953,21 @@ function assertGatewayClientSecretServerEnvironment2() {
 }
 
 // ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/default-stop-condition-YABckTKR.js
-var name$116 = "AI_InvalidArgumentError";
-var marker$117 = `vercel.ai.error.${name$116}`;
-var symbol$119 = Symbol.for(marker$117);
+var name$117 = "AI_InvalidArgumentError";
+var marker$118 = `vercel.ai.error.${name$117}`;
+var symbol$1110 = Symbol.for(marker$118);
 var InvalidArgumentError4 = class extends AISDKError2 {
   constructor({ parameter, value: value3, message }) {
     super({
-      name: name$116,
+      name: name$117,
       message: `Invalid argument for parameter ${parameter}: ${message}`
     });
-    this[symbol$119] = true;
+    this[symbol$1110] = true;
     this.parameter = parameter;
     this.value = value3;
   }
   static isInstance(error) {
-    return AISDKError2.hasMarker(error, marker$117);
+    return AISDKError2.hasMarker(error, marker$118);
   }
 };
 var name$106 = "AI_InvalidToolApprovalError";
@@ -54552,9 +55008,9 @@ var UnsupportedModelVersionError2 = class extends AISDKError2 {
 var name$26 = "AI_InvalidDataContentError";
 var marker$26 = `vercel.ai.error.${name$26}`;
 var symbol$26 = Symbol.for(marker$26);
-var name$117 = "AI_InvalidMessageRoleError";
-var marker$118 = `vercel.ai.error.${name$117}`;
-var symbol$120 = Symbol.for(marker$118);
+var name$118 = "AI_InvalidMessageRoleError";
+var marker$119 = `vercel.ai.error.${name$118}`;
+var symbol$120 = Symbol.for(marker$119);
 var name25 = "AI_RetryError";
 var marker25 = `vercel.ai.error.${name25}`;
 var symbol26 = Symbol.for(marker25);
@@ -54574,7 +55030,7 @@ var RetryError2 = class extends AISDKError2 {
   }
 };
 async function notify2(options) {
-  await Promise.all(asArray2(options.callbacks).map(async (callback) => {
+  await Promise.all(asArray3(options.callbacks).map(async (callback) => {
     try {
       await callback?.(options.event);
     } catch {
@@ -54879,7 +55335,7 @@ function convertV4ToolResultOutputToV32(output) {
         case "data":
           return {
             type: "file-data",
-            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase643(part.data.data),
+            data: typeof part.data.data === "string" ? part.data.data : convertUint8ArrayToBase644(part.data.data),
             mediaType: part.mediaType,
             filename: part.filename,
             providerOptions: part.providerOptions
@@ -55028,32 +55484,32 @@ var VERSION8 = "7.1.5";
 var download2 = async ({ url: url2, maxBytes, abortSignal, fetch: fetch2 }) => {
   const urlText = url2.toString();
   try {
-    const headers = withUserAgentSuffix4({}, `ai-sdk/${VERSION8}`, getRuntimeEnvironmentUserAgent3());
-    const response = await fetchUntrustedUrl2({
+    const headers = withUserAgentSuffix4({}, `ai-sdk/${VERSION8}`, getRuntimeEnvironmentUserAgent4());
+    const response = await fetchUntrustedUrl3({
       url: urlText,
       headers,
       abortSignal,
       fetch: fetch2
     });
     if (!response.ok) {
-      await cancelResponseBody3(response);
-      throw new DownloadError3({
+      await cancelResponseBody4(response);
+      throw new DownloadError4({
         url: urlText,
         statusCode: response.status,
         statusText: response.statusText
       });
     }
     return {
-      data: await readResponseWithSizeLimit3({
+      data: await readResponseWithSizeLimit4({
         response,
         url: urlText,
-        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE3
+        maxBytes: maxBytes ?? DEFAULT_MAX_DOWNLOAD_SIZE4
       }),
       mediaType: response.headers.get("content-type") ?? void 0
     };
   } catch (error) {
-    if (DownloadError3.isInstance(error)) throw error;
-    throw new DownloadError3({
+    if (DownloadError4.isInstance(error)) throw error;
+    throw new DownloadError4({
       url: urlText,
       cause: error
     });
@@ -55085,7 +55541,7 @@ function getRetryDelayInMs2({ error, responseHeaders, exponentialBackoffDelay })
 function isRetryableError(error) {
   return error instanceof Error && (APICallError2.isInstance(error) && error.isRetryable === true || GatewayError3.isInstance(error) && error.isRetryable === true);
 }
-var retryWithExponentialBackoffRespectingRetryHeaders2 = ({ maxRetries = 2, initialDelayInMs = DEFAULT_INITIAL_RETRY_DELAY_IN_MS, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff2({
+var retryWithExponentialBackoffRespectingRetryHeaders2 = ({ maxRetries = 2, initialDelayInMs = DEFAULT_INITIAL_RETRY_DELAY_IN_MS, backoffFactor = 2, abortSignal, additionalRetryableError } = {}) => retryWithExponentialBackoff3({
   maxRetries,
   initialDelayInMs,
   backoffFactor,
@@ -55156,9 +55612,9 @@ function isNodeRuntime3() {
   return globalThis.process?.release?.name === "node";
 }
 function redactTelemetryCredentials2(value3) {
-  if (DownloadError3.isInstance(value3)) return redactDownloadError2(value3);
+  if (DownloadError4.isInstance(value3)) return redactDownloadError2(value3);
   return replaceProperties2(value3, {
-    args: redactTelemetryValue2,
+    args: redactTelemetryValue3,
     tools: redactTools2,
     stepTools: redactTools2,
     request: redactMetadata2,
@@ -55173,7 +55629,7 @@ function redactTelemetryCredentials2(value3) {
   });
 }
 function redactDownloadError2(error) {
-  return new DownloadError3({
+  return new DownloadError4({
     url: "[redacted]",
     statusCode: error.statusCode,
     statusText: error.statusText,
@@ -55184,11 +55640,11 @@ function redactMetadata2(value3) {
   return Array.isArray(value3) ? mapArray2(value3, redactMetadata2) : replaceProperties2(value3, { body: redactBody2 });
 }
 function redactBody2(value3) {
-  return replaceProperties2(redactTelemetryValue2(value3), { tools: redactTools2 });
+  return replaceProperties2(redactTelemetryValue3(value3), { tools: redactTools2 });
 }
 function redactTools2(value3) {
   if (Array.isArray(value3)) return mapArray2(value3, redactTelemetryCredentials2);
-  if (!isRecord4(value3)) return value3;
+  if (!isRecord6(value3)) return value3;
   return replaceProperties2(value3, Object.fromEntries(Object.keys(value3).map((key) => [key, redactTelemetryCredentials2])));
 }
 function mapArray2(value3, redact) {
@@ -55197,7 +55653,7 @@ function mapArray2(value3, redact) {
   return copy.some((entry, index) => entry !== value3[index]) ? copy : value3;
 }
 function replaceProperties2(value3, redactors) {
-  if (!isRecord4(value3)) return value3;
+  if (!isRecord6(value3)) return value3;
   let descriptors;
   for (const [key, redact] of Object.entries(redactors)) {
     const descriptor = Object.getOwnPropertyDescriptor(value3, key);
@@ -55458,7 +55914,7 @@ function augmentEvent2(event, telemetry, filterContext = false) {
 function createTelemetryDispatcher2({ telemetry }) {
   if (telemetry?.isEnabled === false) return {};
   const localIntegrations = telemetry?.integrations;
-  const integrations = localIntegrations != null ? asArray2(localIntegrations) : getGlobalTelemetryIntegrations2();
+  const integrations = localIntegrations != null ? asArray3(localIntegrations) : getGlobalTelemetryIntegrations2();
   const telemetryMetadata = {
     recordInputs: telemetry?.recordInputs,
     recordOutputs: telemetry?.recordOutputs,
@@ -55584,9 +56040,9 @@ var encoder$12 = new TextEncoder();
 var encoder2 = new TextEncoder();
 
 // ../../../../node_modules/@zukhruf/retrieval/node_modules/ai/dist/index.js
-var name$118 = "AI_InvalidStreamPartError";
-var marker$119 = `vercel.ai.error.${name$118}`;
-var symbol$1110 = Symbol.for(marker$119);
+var name$119 = "AI_InvalidStreamPartError";
+var marker$1110 = `vercel.ai.error.${name$119}`;
+var symbol$1111 = Symbol.for(marker$1110);
 var name$107 = "AI_NoImageGeneratedError";
 var marker$107 = `vercel.ai.error.${name$107}`;
 var symbol$107 = Symbol.for(marker$107);
@@ -55614,10 +56070,10 @@ var symbol$37 = Symbol.for(marker$37);
 var name$27 = "AI_UIMessageStreamError";
 var marker$27 = `vercel.ai.error.${name$27}`;
 var symbol$27 = Symbol.for(marker$27);
-var name$119 = "AI_MessageConversionError";
-var marker$120 = `vercel.ai.error.${name$119}`;
+var name$120 = "AI_MessageConversionError";
+var marker$120 = `vercel.ai.error.${name$120}`;
 var symbol$121 = Symbol.for(marker$120);
-var generateSteeringId2 = createIdGenerator3({
+var generateSteeringId2 = createIdGenerator4({
   prefix: "steer",
   size: 24
 });
@@ -55670,11 +56126,11 @@ var DefaultSteering2 = class {
       id,
       message: userMessage,
       reason: this.endReason
-    }) : new Promise((resolve4) => {
+    }) : new Promise((resolve5) => {
       target.push({
         id,
         message: userMessage,
-        resolve: resolve4
+        resolve: resolve5
       });
     });
     this.outcomes.set(id, outcome);
@@ -55720,7 +56176,7 @@ var DefaultSteering2 = class {
         const taken = this.taken;
         this.taken = [];
         const delivered = [];
-        for (const { id, message, resolve: resolve4 } of taken) if (isSent2({
+        for (const { id, message, resolve: resolve5 } of taken) if (isSent2({
           message,
           sentMessages
         })) {
@@ -55728,13 +56184,13 @@ var DefaultSteering2 = class {
             id,
             message
           });
-          resolve4({
+          resolve5({
             type: "delivered",
             id,
             message,
             stepNumber
           });
-        } else resolve4({
+        } else resolve5({
           type: "not-delivered",
           id,
           message,
@@ -55756,7 +56212,7 @@ var DefaultSteering2 = class {
         this.endReason = reason;
         this.interruptRequested = false;
         this.onInterrupt = void 0;
-        for (const { id, message, resolve: resolve4 } of notDelivered) resolve4({
+        for (const { id, message, resolve: resolve5 } of notDelivered) resolve5({
           type: "not-delivered",
           id,
           message,
@@ -55776,11 +56232,11 @@ function normalizeContent2(content2) {
     text: content2
   }] : content2).map(({ providerOptions: _providerOptions, ...part }) => part));
 }
-var originalGenerateId$42 = createIdGenerator3({
+var originalGenerateId$42 = createIdGenerator4({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$102 = createIdGenerator3({
+var originalGenerateCallId$102 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
@@ -56079,19 +56535,19 @@ var uiMessageChunkSchema2 = lazySchema2(() => zodSchema3(z$12.union([
     messageMetadata: z$12.unknown()
   })
 ])));
-var originalGenerateId$32 = createIdGenerator3({
+var originalGenerateId$32 = createIdGenerator4({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$92 = createIdGenerator3({
+var originalGenerateCallId$92 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
-var originalGenerateId$22 = createIdGenerator3({
+var originalGenerateId$22 = createIdGenerator4({
   prefix: "aitxt",
   size: 24
 });
-var originalGenerateCallId$82 = createIdGenerator3({
+var originalGenerateCallId$82 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
@@ -56589,7 +57045,7 @@ function validateEmbeddingDimensions2(dimensions) {
     message: "dimensions must be a positive integer"
   });
 }
-var originalGenerateCallId$72 = createIdGenerator3({
+var originalGenerateCallId$72 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
@@ -56725,10 +57181,10 @@ var DefaultEmbedResult = class {
   }
 };
 function getEmbeddingModelMaxInputBytesPerCall2(model) {
-  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL2];
+  return model[EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL3];
 }
 function getEmbeddingModelProviderOptionsTransformer2(model) {
-  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER2];
+  return model[EMBEDDING_MODEL_PROVIDER_OPTIONS_TRANSFORMER3];
 }
 function splitArray2(array3, chunkSize) {
   if (chunkSize <= 0) throw new InvalidArgumentError4({
@@ -56740,7 +57196,7 @@ function splitArray2(array3, chunkSize) {
   for (let i = 0; i < array3.length; i += chunkSize) result.push(array3.slice(i, i + chunkSize));
   return result;
 }
-var originalGenerateCallId$62 = createIdGenerator3({
+var originalGenerateCallId$62 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
@@ -57027,15 +57483,15 @@ var DefaultEmbedManyResult2 = class {
     this.responses = options.responses;
   }
 };
-var originalGenerateCallId$52 = createIdGenerator3({
+var originalGenerateCallId$52 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
-var originalGenerateCallId$42 = createIdGenerator3({
+var originalGenerateCallId$42 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
-var originalGenerateId$12 = createIdGenerator3({
+var originalGenerateId$12 = createIdGenerator4({
   prefix: "aiobj",
   size: 24
 });
@@ -57049,20 +57505,20 @@ function createDownload2(options) {
   return ((requests) => Array.isArray(requests) ? Promise.all(requests.map((request) => request.isUrlSupportedByModel ? null : download$1(request))) : download$1(requests));
 }
 var { atob: atob$12 } = globalThis;
-var originalGenerateId2 = createIdGenerator3({
+var originalGenerateId2 = createIdGenerator4({
   prefix: "aiobj",
   size: 24
 });
-var originalGenerateCallId$32 = createIdGenerator3({
+var originalGenerateCallId$32 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
 var defaultDownload$12 = createDownload2();
 var fileInlineDataSchema2 = z4.union([
   z4.string(),
-  z4.custom(isUint8Array2, { message: "Must be a Uint8Array" }),
-  z4.custom(isArrayBuffer2, { message: "Must be an ArrayBuffer" }),
-  z4.custom(isBuffer2, { message: "Must be a Buffer" })
+  z4.custom(isUint8Array3, { message: "Must be a Uint8Array" }),
+  z4.custom(isArrayBuffer3, { message: "Must be an ArrayBuffer" }),
+  z4.custom(isBuffer3, { message: "Must be a Buffer" })
 ]);
 var providerReferenceSchema2 = z4.record(z4.string(), z4.string());
 var textPartSchema2 = z4.object({
@@ -57323,16 +57779,16 @@ var setupSchema2 = z$12.object({
 var name26 = "AI_NoSuchProviderError";
 var marker26 = `vercel.ai.error.${name26}`;
 var symbol27 = Symbol.for(marker26);
-var originalGenerateCallId$22 = createIdGenerator3({
+var originalGenerateCallId$22 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
-var originalGenerateCallId$12 = createIdGenerator3({
+var originalGenerateCallId$12 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
 var defaultDownload2 = createDownload2();
-var originalGenerateCallId2 = createIdGenerator3({
+var originalGenerateCallId2 = createIdGenerator4({
   prefix: "call",
   size: 24
 });
@@ -57505,7 +57961,7 @@ var NoThreshold = class extends ScoreThreshold {
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/grouping.js
-var bridge2 = {
+var bridge3 = {
   fragment: () => {
     throw new Error("retrieval: the Fragment class has not loaded");
   },
@@ -57516,15 +57972,15 @@ var bridge2 = {
 var Fragment = class _Fragment {
   #parts;
   static {
-    bridge2.fragment = (parts) => new _Fragment(parts);
-    bridge2.partsOf = (fragment2) => fragment2.#parts;
+    bridge3.fragment = (parts) => new _Fragment(parts);
+    bridge3.partsOf = (fragment2) => fragment2.#parts;
   }
   constructor(parts) {
     this.#parts = parts;
   }
 };
-var fragment = (parts) => bridge2.fragment(parts);
-var partsOf = (value3) => bridge2.partsOf(value3);
+var fragment = (parts) => bridge3.fragment(parts);
+var partsOf = (value3) => bridge3.partsOf(value3);
 function statementFragments() {
   let aliases = 0;
   return {
@@ -58002,20 +58458,20 @@ function passageRows(statement, cellsBefore, parameters, metadata2) {
 }
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-store.js
-var bridge3 = {
+var bridge4 = {
   contractOf: () => {
     throw new Error("retrieval: the SqlitePassageStore class has not loaded");
   }
 };
 function contractOf(store) {
-  return bridge3.contractOf(store);
+  return bridge4.contractOf(store);
 }
 var SqlitePassageStore = class {
   #database;
   #passages;
   #metadata;
   static {
-    bridge3.contractOf = (store) => ({
+    bridge4.contractOf = (store) => ({
       database: store.#database,
       passages: store.#passages,
       metadata: store.#metadata
@@ -58048,18 +58504,18 @@ var SqlitePassageStore = class {
 };
 
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-passage-vectors.js
-var bridge4 = {
+var bridge5 = {
   relationOf: () => {
     throw new Error("retrieval: the SqlitePassageVectors class has not loaded");
   }
 };
 function relationOf(vectors) {
-  return bridge4.relationOf(vectors);
+  return bridge5.relationOf(vectors);
 }
 var SqlitePassageVectors = class {
   #relation;
   static {
-    bridge4.relationOf = (vectors) => vectors.#relation;
+    bridge5.relationOf = (vectors) => vectors.#relation;
   }
   constructor(options) {
     const contract = contractOf(options.store);
@@ -58304,7 +58760,7 @@ function nearest(candidates, distances, topK) {
 // ../../../../node_modules/@zukhruf/retrieval/dist/sqlite/sqlite-keyword-index.js
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-var bridge5 = {
+var bridge6 = {
   indexOf: () => {
     throw new Error("retrieval: the SqliteKeywordIndex class has not loaded");
   }
@@ -58351,12 +58807,12 @@ function withScoring(database, run) {
   }
 }
 function indexOf(index) {
-  return bridge5.indexOf(index);
+  return bridge6.indexOf(index);
 }
 var SqliteKeywordIndex = class {
   #index;
   static {
-    bridge5.indexOf = (index) => index.#index;
+    bridge6.indexOf = (index) => index.#index;
   }
   constructor(options) {
     const { database, passages, metadata: metadata2 } = contractOf(options.store);
@@ -58793,7 +59249,7 @@ var TaskSearch = class {
    * first. When the model cannot embed the text, or a task has no vector,
    * the tasks that hold any of its words, with the warning that says so.
    */
-  async similar(text7, limit) {
+  async similar(text7, limit2) {
     using database = this.#open();
     const store = new SqlitePassageStore({
       database,
@@ -58826,7 +59282,7 @@ var TaskSearch = class {
         }
       })
     });
-    const options = { topK: limit };
+    const options = { topK: limit2 };
     const missing = this.#withoutVectors(database);
     if (missing > 0) {
       const found = await anyWord.retrieve(text7, options);
@@ -58902,88 +59358,40 @@ var OpenRouterKeyMissingError = class extends Error {
   }
 };
 async function openRouterApiKey(env) {
-  return env.OPENROUTER_API_KEY || await new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT).getPassword();
+  const key = env.OPENROUTER_API_KEY;
+  if (key !== void 0 && key !== "") return key;
+  return await new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT).getPassword();
 }
 var MODEL = "qwen/qwen3-embedding-8b";
 var PROVIDER = "deepinfra";
+var MODEL_ID = `${MODEL}:${PROVIDER}`;
 function openRouterEmbeddingModel(apiKey) {
-  const provider = apiKey === void 0 ? createOpenRouter({
-    // A string key keeps the provider from reading OPENROUTER_API_KEY
-    // itself (loadApiKey of @openrouter/ai-sdk-provider 3.1.0): the key
-    // is an input of this function. The fetch refuses first.
-    apiKey: "",
-    fetch: () => Promise.reject(new OpenRouterKeyMissingError())
-  }) : createOpenRouter({ apiKey });
+  if (apiKey === void 0) {
+    return unavailableEmbeddingModel({
+      provider: "openrouter",
+      modelId: MODEL_ID,
+      error: () => new OpenRouterKeyMissingError()
+    });
+  }
   return wrapEmbeddingModel({
-    model: provider.textEmbeddingModel(MODEL, {
-      provider: { order: [PROVIDER], allow_fallbacks: false },
-      extraBody: { dimensions: EMBEDDING_DIMENSIONS }
-    }),
-    middleware: {
-      specificationVersion: "v4",
-      overrideModelId: () => `${MODEL}:${PROVIDER}`,
-      wrapEmbed: ({ model, params }) => embedWithinContext(model, params, groupsWithinBudget(params.values))
-    }
+    model: Object.assign(
+      createOpenRouter({ apiKey }).textEmbeddingModel(MODEL, {
+        // The tasks are private: `zdr` requires a host with zero data
+        // retention. The type of the `provider` setting has `only` and no
+        // `zdr`, and a `provider` in extraBody replaces that setting whole.
+        extraBody: {
+          provider: { only: [PROVIDER], zdr: true },
+          dimensions: EMBEDDING_DIMENSIONS
+        }
+      }),
+      // OpenRouter sums the tokens of a whole request and refuses it past
+      // DeepInfra's context of 32,768 ("No endpoints found", probed
+      // 2026-11-25), and a token holds at least one byte. The AI SDK sends a
+      // longer text alone; its refusal fails every text of the same batch.
+      { [EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL]: 32e3 }
+    ),
+    middleware: { specificationVersion: "v4", overrideModelId: () => MODEL_ID }
   });
-}
-var CHARACTERS_PER_CALL = 72e3;
-function groupsWithinBudget(values) {
-  const groups = [];
-  let size = 0;
-  for (const value3 of values) {
-    const last = groups.at(-1);
-    if (last && size + value3.length <= CHARACTERS_PER_CALL) {
-      last.push(value3);
-      size += value3.length;
-    } else {
-      groups.push([value3]);
-      size = value3.length;
-    }
-  }
-  return groups;
-}
-async function embedWithinContext(model, params, groups) {
-  const results = [];
-  for (const values of groups) {
-    try {
-      results.push(await model.doEmbed({ ...params, values }));
-    } catch (error) {
-      if (!isContextRefusal(error)) throw error;
-      const [value3] = values;
-      if (values.length === 1 && value3 !== void 0) {
-        throw new APICallError2({
-          message: `The input of ${value3.length} characters is longer than the context of every provider that serves ${MODEL} (DeepInfra: 32,768 tokens).`,
-          url: error.url,
-          requestBodyValues: error.requestBodyValues,
-          statusCode: 400,
-          isRetryable: false,
-          cause: error
-        });
-      }
-      const half = Math.ceil(values.length / 2);
-      results.push(
-        await embedWithinContext(model, params, [
-          values.slice(0, half),
-          values.slice(half)
-        ])
-      );
-    }
-  }
-  const [only] = results;
-  if (results.length === 1 && only) return only;
-  return {
-    embeddings: results.flatMap(({ embeddings }) => embeddings),
-    usage: {
-      tokens: results.reduce(
-        (tokens2, { usage }) => tokens2 + (usage?.tokens ?? 0),
-        0
-      )
-    },
-    warnings: results.flatMap(({ warnings }) => warnings)
-  };
-}
-function isContextRefusal(error) {
-  return APICallError2.isInstance(error) && error.statusCode === 404 && error.message.startsWith("No endpoints found");
 }
 
 // src/tasks-database.ts
@@ -59118,6 +59526,26 @@ Search by meaning (similar):
   An OpenRouter API key in OPENROUTER_API_KEY, or in the OS keyring:
     keyring set openrouter agent-backlog
 `;
+var listRow = external_exports.object({
+  id: external_exports.string().nullable(),
+  title: external_exports.string(),
+  updated: external_exports.string().nullable(),
+  task_count: external_exports.number(),
+  pending_count: external_exports.number()
+});
+var taskRow = external_exports.object({
+  title: external_exports.string(),
+  list_title: external_exports.string(),
+  status: external_exports.string().nullable(),
+  due: external_exports.string().nullable(),
+  notes: external_exports.string().nullable(),
+  web_view_link: external_exports.string().nullable()
+});
+var subtaskRow = external_exports.object({
+  title: external_exports.string(),
+  status: external_exports.string().nullable(),
+  notes: external_exports.string().nullable()
+});
 async function taskSearch(context) {
   return new TaskSearch({
     directory: context.directory,
@@ -59150,13 +59578,13 @@ async function sync(context, listNames) {
         showCompleted: "true",
         showHidden: "true",
         maxResults: "100",
-        ...pageToken ? { pageToken } : {}
+        ...pageToken !== void 0 && pageToken !== "" ? { pageToken } : {}
       });
-      const endpoint = `/lists/${encodeURIComponent(list.id)}/tasks?${query}`;
+      const endpoint = `/lists/${encodeURIComponent(list.id)}/tasks?${query.toString()}`;
       const page = await fetchApi(context.directory, endpoint, tasksResponse);
       listTasks.push(...page.items ?? []);
       pageToken = page.nextPageToken;
-    } while (pageToken);
+    } while (pageToken !== void 0 && pageToken !== "");
     context.tasks.replaceList(list, listPosition, listTasks);
     console.log(`  - ${listTasks.length} tasks`);
     totalTasks += listTasks.length;
@@ -59197,11 +59625,11 @@ async function similar(context, text7) {
 function printTasks(results) {
   for (const row of results) {
     console.log(`[${row.list_title}] ${row.title}`);
-    if (row.notes) {
+    if (row.notes !== null && row.notes !== "") {
       const notes = row.notes.slice(0, 100);
       console.log(`  Notes: ${notes}${row.notes.length > 100 ? "..." : ""}`);
     }
-    if (row.due) console.log(`  Due: ${row.due}`);
+    if (row.due !== null && row.due !== "") console.log(`  Due: ${row.due}`);
     console.log(`  Status: ${row.status}`);
     console.log(`  ID: ${row.id}`);
     console.log();
@@ -59224,27 +59652,30 @@ function tasklists(context) {
     return;
   }
   console.log("Task Lists:\n");
-  for (const list of lists) {
-    console.log(`${list.title}`);
-    console.log(`  ID: ${list.id}`);
+  for (const list of external_exports.array(listRow).parse(lists)) {
+    console.log(list.title);
+    console.log(`  ID: ${list.id ?? "null"}`);
     console.log(`  Tasks: ${list.task_count} (${list.pending_count} pending)`);
-    console.log(`  Updated: ${list.updated}`);
+    console.log(`  Updated: ${list.updated ?? "null"}`);
     console.log();
   }
 }
 function task2(context, taskId) {
-  const taskRow = context.database.prepare(`SELECT * FROM tasks WHERE id = ?`).get(taskId);
-  if (!taskRow) {
+  const found = context.database.prepare(`SELECT * FROM tasks WHERE id = ?`).get(taskId);
+  if (!found) {
     console.log("Task not found:", taskId);
     return;
   }
-  console.log(`Task: ${taskRow.title}`);
-  console.log(`List: ${taskRow.list_title}`);
-  console.log(`Status: ${taskRow.status}`);
-  if (taskRow.due) console.log(`Due: ${taskRow.due}`);
-  if (taskRow.notes) console.log(`Notes:
-${taskRow.notes}`);
-  if (taskRow.web_view_link) console.log(`Link: ${taskRow.web_view_link}`);
+  const row = taskRow.parse(found);
+  console.log(`Task: ${row.title}`);
+  console.log(`List: ${row.list_title}`);
+  console.log(`Status: ${row.status ?? "null"}`);
+  if (row.due !== null && row.due !== "") console.log(`Due: ${row.due}`);
+  if (row.notes !== null && row.notes !== "")
+    console.log(`Notes:
+${row.notes}`);
+  if (row.web_view_link !== null && row.web_view_link !== "")
+    console.log(`Link: ${row.web_view_link}`);
   const subtasks = context.database.prepare(
     `
     SELECT id, title, status, notes
@@ -59256,13 +59687,12 @@ ${taskRow.notes}`);
   if (subtasks.length > 0) {
     console.log(`
 Subtasks (${subtasks.length}):`);
-    for (const sub of subtasks) {
+    for (const sub of external_exports.array(subtaskRow).parse(subtasks)) {
       const status2 = sub.status === "completed" ? "[x]" : "[ ]";
       console.log(`  ${status2} ${sub.title}`);
-      if (sub.notes) {
-        const fullNotes = String(sub.notes);
-        const notes = fullNotes.slice(0, 80);
-        console.log(`      ${notes}${fullNotes.length > 80 ? "..." : ""}`);
+      if (sub.notes !== null && sub.notes !== "") {
+        const notes = sub.notes.slice(0, 80);
+        console.log(`      ${notes}${sub.notes.length > 80 ? "..." : ""}`);
       }
     }
   }
@@ -59289,7 +59719,7 @@ async function main() {
     process.stdout.write(USAGE);
     return;
   }
-  if ((command === "search" || command === "similar" || command === "task") && !args[0]) {
+  if ((command === "search" || command === "similar" || command === "task") && (args[0] === void 0 || args[0] === "")) {
     process.stderr.write(USAGE);
     process.exitCode = 1;
     return;

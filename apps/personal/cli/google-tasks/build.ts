@@ -5,27 +5,13 @@
 // @zukhruf/keyring, whose @napi-rs/keyring does; the bundle imports what its manifest declares, so the set holds
 // @zukhruf/keyring, and @napi-rs/keyring comes with it. Split, so explorer-server's code sits in dist/main.mjs,
 // one folder deep like src/, and reads ../src/explorer.html, which the plugin ships as it is.
-import { readFileSync } from 'node:fs';
-
-import z from 'zod';
-
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
-/** The native set that the native-deps hook installs, pinned by the package-lock.json beside it. */
-export const nativeManifest = new URL(
-  '../../hooks/native-deps/native/package.json',
-  import.meta.url,
-);
-
-export const { dependencies: nativePackages } = z
-  .object({ dependencies: z.record(z.string(), z.string()) })
-  .parse(JSON.parse(readFileSync(nativeManifest, 'utf8')));
-
-export const options = {
+const options = {
   ...bundleOptions(
     {
       root: import.meta.dirname,
@@ -42,4 +28,4 @@ export const options = {
   external: ['@zukhruf/keyring', '@zukhruf/sqlite-open'],
 };
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

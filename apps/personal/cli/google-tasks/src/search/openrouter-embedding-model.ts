@@ -1,16 +1,10 @@
+import { EXPERIMENTAL_EMBEDDING_MODEL_MAX_INPUT_BYTES_PER_CALL as MAX_INPUT_BYTES_PER_CALL } from '@ai-sdk/provider-utils';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { Entry } from '@zukhruf/keyring';
-import {
-  APICallError,
-  type EmbeddingModelMiddleware,
-  wrapEmbeddingModel,
-} from 'ai';
+import { unavailableEmbeddingModel } from '@zukhruf/model-middleware';
+import { wrapEmbeddingModel } from 'ai';
 
 import { EMBEDDING_DIMENSIONS } from './task-search.ts';
-
-type WrapEmbed = NonNullable<EmbeddingModelMiddleware['wrapEmbed']>;
-type EmbedCall = Parameters<WrapEmbed>[0];
-type EmbedResult = Awaited<ReturnType<WrapEmbed>>;
 
 const KEYRING_SERVICE = 'openrouter';
 const KEYRING_ACCOUNT = 'agent-backlog';
@@ -33,10 +27,9 @@ export class OpenRouterKeyMissingError extends Error {
 export async function openRouterApiKey(
   env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
-  return (
-    env.OPENROUTER_API_KEY ||
-    (await new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT).getPassword())
-  );
+  const key = env.OPENROUTER_API_KEY;
+  if (key !== undefined && key !== '') return key;
+  return await new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT).getPassword();
 }
 
 const MODEL = 'qwen/qwen3-embedding-8b';
@@ -50,6 +43,7 @@ const MODEL = 'qwen/qwen3-embedding-8b';
  * answered 429 for a quota of tokens and left 1,000 items with no vector.
  */
 const PROVIDER = 'deepinfra';
+const MODEL_ID = `${MODEL}:${PROVIDER}`;
 
 /**
  * Qwen3-Embedding-8B on OpenRouter, served by PROVIDER alone, at
@@ -63,117 +57,30 @@ const PROVIDER = 'deepinfra';
 export function openRouterEmbeddingModel(
   apiKey: string | undefined,
 ): ReturnType<typeof wrapEmbeddingModel> {
-  const provider =
-    apiKey === undefined
-      ? createOpenRouter({
-          // A string key keeps the provider from reading OPENROUTER_API_KEY
-          // itself (loadApiKey of @openrouter/ai-sdk-provider 3.1.0): the key
-          // is an input of this function. The fetch refuses first.
-          apiKey: '',
-          fetch: () => Promise.reject(new OpenRouterKeyMissingError()),
-        })
-      : createOpenRouter({ apiKey });
+  if (apiKey === undefined) {
+    return unavailableEmbeddingModel({
+      provider: 'openrouter',
+      modelId: MODEL_ID,
+      error: () => new OpenRouterKeyMissingError(),
+    });
+  }
   return wrapEmbeddingModel({
-    model: provider.textEmbeddingModel(MODEL, {
-      provider: { order: [PROVIDER], allow_fallbacks: false },
-      extraBody: { dimensions: EMBEDDING_DIMENSIONS },
-    }),
-    middleware: {
-      specificationVersion: 'v4',
-      overrideModelId: () => `${MODEL}:${PROVIDER}`,
-      wrapEmbed: ({ model, params }) =>
-        embedWithinContext(model, params, groupsWithinBudget(params.values)),
-    },
+    model: Object.assign(
+      createOpenRouter({ apiKey }).textEmbeddingModel(MODEL, {
+        // The tasks are private: `zdr` requires a host with zero data
+        // retention. The type of the `provider` setting has `only` and no
+        // `zdr`, and a `provider` in extraBody replaces that setting whole.
+        extraBody: {
+          provider: { only: [PROVIDER], zdr: true },
+          dimensions: EMBEDDING_DIMENSIONS,
+        },
+      }),
+      // OpenRouter sums the tokens of a whole request and refuses it past
+      // DeepInfra's context of 32,768 ("No endpoints found", probed
+      // 2026-11-25), and a token holds at least one byte. The AI SDK sends a
+      // longer text alone; its refusal fails every text of the same batch.
+      { [MAX_INPUT_BYTES_PER_CALL]: 32_000 },
+    ),
+    middleware: { specificationVersion: 'v4', overrideModelId: () => MODEL_ID },
   });
-}
-
-/**
- * The characters of one request. OpenRouter sums the tokens of a whole
- * embeddings request and drops each provider whose context is smaller, so
- * DeepInfra's 32,768 refused 135 items of 199,887 characters with "No
- * endpoints found" (m5/b-c2/probe-batch.py, 2026-11-25). Items measured
- * about 3.6 characters a token; 3 a token keeps a request under 24,000
- * tokens, well inside the context, for text with more tokens per character.
- */
-const CHARACTERS_PER_CALL = 72_000;
-
-/** The values in order, in groups under the budget; a longer value alone. */
-function groupsWithinBudget(values: readonly string[]): string[][] {
-  const groups: string[][] = [];
-  let size = 0;
-  for (const value of values) {
-    const last = groups.at(-1);
-    if (last && size + value.length <= CHARACTERS_PER_CALL) {
-      last.push(value);
-      size += value.length;
-    } else {
-      groups.push([value]);
-      size = value.length;
-    }
-  }
-  return groups;
-}
-
-/**
- * One call for each group, in order, as one result. A group that OpenRouter
- * still refuses for its length goes again as two halves; a value alone gets
- * the refusal as a 400, and every other error goes up as it is.
- */
-async function embedWithinContext(
-  model: EmbedCall['model'],
-  params: EmbedCall['params'],
-  groups: readonly string[][],
-): Promise<EmbedResult> {
-  const results: EmbedResult[] = [];
-  for (const values of groups) {
-    try {
-      results.push(await model.doEmbed({ ...params, values }));
-    } catch (error) {
-      if (!isContextRefusal(error)) throw error;
-      const [value] = values;
-      if (values.length === 1 && value !== undefined) {
-        throw new APICallError({
-          message: `The input of ${value.length} characters is longer than the context of every provider that serves ${MODEL} (DeepInfra: 32,768 tokens).`,
-          url: error.url,
-          requestBodyValues: error.requestBodyValues,
-          statusCode: 400,
-          isRetryable: false,
-          cause: error,
-        });
-      }
-      const half = Math.ceil(values.length / 2);
-      results.push(
-        await embedWithinContext(model, params, [
-          values.slice(0, half),
-          values.slice(half),
-        ]),
-      );
-    }
-  }
-  const [only] = results;
-  if (results.length === 1 && only) return only;
-  return {
-    embeddings: results.flatMap(({ embeddings }) => embeddings),
-    usage: {
-      tokens: results.reduce(
-        (tokens, { usage }) => tokens + (usage?.tokens ?? 0),
-        0,
-      ),
-    },
-    warnings: results.flatMap(({ warnings }) => warnings),
-  };
-}
-
-/**
- * OpenRouter found no provider whose context holds the whole request. For one
- * value it means that value is longer than the context, which OpenAI answers
- * with a 400; the Embedding rule of elt isolates a row only on a 400
- * (`APICallError` with `statusCode` 400), so the lone value takes that form.
- */
-function isContextRefusal(error: unknown): error is APICallError {
-  return (
-    APICallError.isInstance(error) &&
-    error.statusCode === 404 &&
-    error.message.startsWith('No endpoints found')
-  );
 }

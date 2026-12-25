@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 
 import { open } from '@zukhruf/sqlite-open';
+import z from 'zod';
 
 import { getGoogleTasksDirectory } from './config/google-tasks-directory.ts';
 import { serve } from './explorer-server.ts';
@@ -36,6 +37,31 @@ Search by meaning (similar):
   An OpenRouter API key in OPENROUTER_API_KEY, or in the OS keyring:
     keyring set openrouter agent-backlog
 `;
+
+// Nullable as the tables of TasksDatabase declare them. That includes `id`:
+// SQLite allows NULL in a primary key of type TEXT.
+const listRow = z.object({
+  id: z.string().nullable(),
+  title: z.string(),
+  updated: z.string().nullable(),
+  task_count: z.number(),
+  pending_count: z.number(),
+});
+
+const taskRow = z.object({
+  title: z.string(),
+  list_title: z.string(),
+  status: z.string().nullable(),
+  due: z.string().nullable(),
+  notes: z.string().nullable(),
+  web_view_link: z.string().nullable(),
+});
+
+const subtaskRow = z.object({
+  title: z.string(),
+  status: z.string().nullable(),
+  notes: z.string().nullable(),
+});
 
 /** The task cache of the google-tasks directory and its search index. */
 type Context = {
@@ -83,14 +109,14 @@ async function sync(context: Context, listNames: string[]): Promise<void> {
         showCompleted: 'true',
         showHidden: 'true',
         maxResults: '100',
-        ...(pageToken ? { pageToken } : {}),
+        ...(pageToken !== undefined && pageToken !== '' ? { pageToken } : {}),
       });
-      const endpoint = `/lists/${encodeURIComponent(list.id)}/tasks?${query}`;
+      const endpoint = `/lists/${encodeURIComponent(list.id)}/tasks?${query.toString()}`;
       const page = await fetchApi(context.directory, endpoint, tasksResponse);
       listTasks.push(...(page.items ?? []));
 
       pageToken = page.nextPageToken;
-    } while (pageToken);
+    } while (pageToken !== undefined && pageToken !== '');
 
     context.tasks.replaceList(list, listPosition, listTasks);
     console.log(`  - ${listTasks.length} tasks`);
@@ -139,11 +165,11 @@ async function similar(context: Context, text: string): Promise<void> {
 function printTasks(results: readonly FoundTask[]): void {
   for (const row of results) {
     console.log(`[${row.list_title}] ${row.title}`);
-    if (row.notes) {
+    if (row.notes !== null && row.notes !== '') {
       const notes = row.notes.slice(0, 100);
       console.log(`  Notes: ${notes}${row.notes.length > 100 ? '...' : ''}`);
     }
-    if (row.due) console.log(`  Due: ${row.due}`);
+    if (row.due !== null && row.due !== '') console.log(`  Due: ${row.due}`);
     console.log(`  Status: ${row.status}`);
     console.log(`  ID: ${row.id}`);
     console.log();
@@ -171,31 +197,34 @@ function tasklists(context: Context): void {
   }
 
   console.log('Task Lists:\n');
-  for (const list of lists) {
-    console.log(`${list.title}`);
-    console.log(`  ID: ${list.id}`);
+  for (const list of z.array(listRow).parse(lists)) {
+    console.log(list.title);
+    console.log(`  ID: ${list.id ?? 'null'}`);
     console.log(`  Tasks: ${list.task_count} (${list.pending_count} pending)`);
-    console.log(`  Updated: ${list.updated}`);
+    console.log(`  Updated: ${list.updated ?? 'null'}`);
     console.log();
   }
 }
 
 function task(context: Context, taskId: string): void {
-  const taskRow = context.database
+  const found = context.database
     .prepare(`SELECT * FROM tasks WHERE id = ?`)
     .get(taskId);
 
-  if (!taskRow) {
+  if (!found) {
     console.log('Task not found:', taskId);
     return;
   }
+  const row = taskRow.parse(found);
 
-  console.log(`Task: ${taskRow.title}`);
-  console.log(`List: ${taskRow.list_title}`);
-  console.log(`Status: ${taskRow.status}`);
-  if (taskRow.due) console.log(`Due: ${taskRow.due}`);
-  if (taskRow.notes) console.log(`Notes:\n${taskRow.notes}`);
-  if (taskRow.web_view_link) console.log(`Link: ${taskRow.web_view_link}`);
+  console.log(`Task: ${row.title}`);
+  console.log(`List: ${row.list_title}`);
+  console.log(`Status: ${row.status ?? 'null'}`);
+  if (row.due !== null && row.due !== '') console.log(`Due: ${row.due}`);
+  if (row.notes !== null && row.notes !== '')
+    console.log(`Notes:\n${row.notes}`);
+  if (row.web_view_link !== null && row.web_view_link !== '')
+    console.log(`Link: ${row.web_view_link}`);
 
   const subtasks = context.database
     .prepare(
@@ -210,13 +239,12 @@ function task(context: Context, taskId: string): void {
 
   if (subtasks.length > 0) {
     console.log(`\nSubtasks (${subtasks.length}):`);
-    for (const sub of subtasks) {
+    for (const sub of z.array(subtaskRow).parse(subtasks)) {
       const status = sub.status === 'completed' ? '[x]' : '[ ]';
       console.log(`  ${status} ${sub.title}`);
-      if (sub.notes) {
-        const fullNotes = String(sub.notes);
-        const notes = fullNotes.slice(0, 80);
-        console.log(`      ${notes}${fullNotes.length > 80 ? '...' : ''}`);
+      if (sub.notes !== null && sub.notes !== '') {
+        const notes = sub.notes.slice(0, 80);
+        console.log(`      ${notes}${sub.notes.length > 80 ? '...' : ''}`);
       }
     }
   }
@@ -254,7 +282,7 @@ async function main(): Promise<void> {
   }
   if (
     (command === 'search' || command === 'similar' || command === 'task') &&
-    !args[0]
+    (args[0] === undefined || args[0] === '')
   ) {
     process.stderr.write(USAGE);
     process.exitCode = 1;

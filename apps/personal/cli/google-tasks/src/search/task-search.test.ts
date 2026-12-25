@@ -362,14 +362,8 @@ test('similar lists the tasks that hold a word, with a warning, when the model r
 
   assert.equal(found.found, 'by words');
   assert.deepEqual(found.ids, ['plan']);
-  assert.equal(
-    found.found === 'by words' && found.warning.code,
-    'GOOGLE_TASKS_SIMILAR_BY_WORDS_ONLY',
-  );
-  assert.match(
-    String(found.found === 'by words' && found.warning.message),
-    /User not found\./,
-  );
+  assert.equal(found.warning.code, 'GOOGLE_TASKS_SIMILAR_BY_WORDS_ONLY');
+  assert.match(found.warning.message, /User not found\./);
 });
 
 test('a sync whose model fails keeps the keyword search current, and similar says that tasks have no vector', async () => {

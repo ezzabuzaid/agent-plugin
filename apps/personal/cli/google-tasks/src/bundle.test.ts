@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmod,
   copyFile,
@@ -9,18 +9,22 @@ import {
   readdir,
   writeFile,
 } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import z from 'zod';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
+// The packages the shipped bundle leaves out, because each loads native files from its own folder.
+const external = ['@zukhruf/keyring', '@zukhruf/sqlite-open'];
 
-import { nativeManifest, nativePackages, options } from '../build.ts';
-
-const run = promisify(execFile);
+/** The native set that the native-deps hook installs, pinned by the package-lock.json beside it. */
+const nativeManifest = new URL(
+  '../../../hooks/native-deps/native/package.json',
+  import.meta.url,
+);
+const manifest = z.object({ dependencies: z.record(z.string(), z.string()) });
 
 // The fields of an npm lockfile (v2 or v3) this file reads.
 const lockfile = z.object({
@@ -38,38 +42,33 @@ const lockfile = z.object({
 const readLockfile = async (url: URL) =>
   lockfile.parse(JSON.parse(await readFile(url, 'utf8')));
 
+const versionsIn = (
+  { packages }: z.infer<typeof lockfile>,
+  names: readonly string[],
+) => names.map((name) => [name, packages[`node_modules/${name}`]?.version]);
+
 const dist = new URL('../dist/', import.meta.url);
 
-/** The packages the bundle imports that are neither its own files nor Node built-ins. */
+// The forms in which esbuild prints a load: a static import or re-export on its own line, an
+// import() call, and a call of a require function under any name (__require, requireFromHere).
+const loads =
+  /^(?:(?:import|export|\}) .*from |import )"([^"]+)";$|(?:\bimport|require\w*)\("([^"]+)"\)/gim;
+
+/** The packages the bundle loads that are neither its own files nor Node built-ins. */
 async function bareImports(): Promise<string[]> {
   const files = (await readdir(dist, { recursive: true })).filter((name) =>
     name.endsWith('.mjs'),
   );
-  const specifiers = new Set<string>();
-  for (const file of files) {
-    const code = await readFile(new URL(file, dist), 'utf8');
-    for (const match of code.matchAll(
-      /^import\s(?:[^;]*?\sfrom\s*)?"(?<from>[^"]+)"|\bimport\("(?<dynamic>[^"]+)"\)/gm,
-    )) {
-      const specifier = match.groups?.['from'] ?? match.groups?.['dynamic'];
-      if (
-        specifier !== undefined &&
-        !specifier.startsWith('.') &&
-        !specifier.startsWith('node:')
-      )
-        specifiers.add(specifier);
-    }
-  }
-  return [...specifiers].toSorted();
-}
-
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'dist is stale: run npx nx run google-tasks:build',
+  const texts = await Promise.all(
+    files.map((name) => readFile(new URL(name, dist), 'utf8')),
   );
-});
+  const loaded = texts
+    .flatMap((text) => [...text.matchAll(loads)])
+    .flatMap(([, line, call]) => line ?? call ?? [])
+    .filter((name) => !name.startsWith('.') && !isBuiltin(name));
+
+  return [...new Set(loaded)].toSorted();
+}
 
 // The bundle was built and tested against the workspace's install, so the set the native-deps hook
 // installs pins the same versions of the packages the bundle leaves out, all from the registry.
@@ -81,18 +80,32 @@ test('the native set pins each package the bundle imports from it at the version
     new URL('../../../../../package-lock.json', import.meta.url),
   );
 
-  assert.deepEqual(await bareImports(), options.external.toSorted());
-  assert.deepEqual(native.packages['']?.dependencies, nativePackages);
-  for (const name of options.external) {
-    const version = workspace.packages[`node_modules/${name}`]?.version;
-    assert.ok(version, `the workspace does not install ${name}`);
-    assert.equal(nativePackages[name], version);
-    assert.equal(native.packages[`node_modules/${name}`]?.version, version);
-  }
+  const { dependencies } = manifest.parse(
+    JSON.parse(await readFile(nativeManifest, 'utf8')),
+  );
+
+  assert.deepEqual(await bareImports(), external);
+  assert.deepEqual(native.packages['']?.dependencies, dependencies);
+  assert.deepEqual(
+    external.filter((name) => dependencies[name] === undefined),
+    [],
+    'the native set does not hold each package the bundle leaves out',
+  );
+  const pinned = external.map((name) => [name, dependencies[name]]);
+  assert.deepEqual(versionsIn(workspace, external), pinned);
+  assert.deepEqual(versionsIn(native, external), pinned);
   assert.ok(native.lockfileVersion >= 2);
-  for (const [path, entry] of Object.entries(native.packages))
-    if (path !== '')
-      assert.match(entry.resolved ?? '', /^https:\/\/registry\.npmjs\.org\//);
+  assert.deepEqual(
+    Object.entries(native.packages)
+      .filter(
+        ([path, { resolved }]) =>
+          path !== '' &&
+          resolved?.startsWith('https://registry.npmjs.org/') !== true,
+      )
+      .map(([path]) => path),
+    [],
+    'a package of the native set does not come from the registry',
+  );
 });
 
 test('the bundle runs from the plugin with the native packages only in the data folder', async () => {
@@ -117,7 +130,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
   // test runs offline; the installer's own tests cover the rest of what it does.
   const bin = join(root.path, 'bin');
   await mkdir(bin);
-  const links = options.external.map((name) => {
+  const links = external.map((name) => {
     const target = new URL(
       `../../../../../node_modules/${name}`,
       import.meta.url,
@@ -130,7 +143,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
   await mkdir(home);
   const data = join(root.path, 'data');
 
-  const { stdout } = await run(
+  const stdout = execFileSync(
     process.execPath,
     [join(plugin, 'cli/google-tasks/dist/cli.mjs'), 'tasklists'],
     {
@@ -139,6 +152,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
         PATH: [bin, process.env['PATH']].join(':'),
         CLAUDE_PLUGIN_DATA: data,
       },
+      encoding: 'utf8',
     },
   );
 

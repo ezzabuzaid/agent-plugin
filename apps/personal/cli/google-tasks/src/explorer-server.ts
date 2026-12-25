@@ -23,25 +23,26 @@ export function serve(options: {
 }): Server {
   const { directory, port, onListening } = options;
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url || '/', `http://localhost:${port}`);
+    const url = new URL(req.url ?? '/', `http://localhost:${port}`);
 
     // Proxy Google Tasks API calls with ADC token
     if (url.pathname.startsWith('/api/tasks/')) {
       try {
         const apiPath = url.pathname.replace('/api/tasks', '');
         const apiUrl = `${API_BASE}${apiPath}${url.search}`;
+        const method = req.method ?? 'GET';
         const headers: Record<string, string> = {
           Authorization: `Bearer ${accessToken(directory)}`,
         };
 
         let body: string | undefined;
-        if (req.method === 'PATCH' || req.method === 'POST') {
+        if (method === 'PATCH' || method === 'POST') {
           headers['Content-Type'] = 'application/json';
           body = await text(req);
         }
 
         const apiRes = await fetch(apiUrl, {
-          method: req.method || 'GET',
+          method,
           headers,
           body,
         });
@@ -49,7 +50,7 @@ export function serve(options: {
         const responseText = await apiRes.text();
         if (!apiRes.ok) {
           console.error(
-            `[proxy] ${req.method} ${apiPath} → ${apiRes.status}: ${responseText.slice(0, 200)}`,
+            `[proxy] ${method} ${apiPath} → ${apiRes.status}: ${responseText.slice(0, 200)}`,
           );
         }
         res.writeHead(apiRes.status, { 'Content-Type': 'application/json' });

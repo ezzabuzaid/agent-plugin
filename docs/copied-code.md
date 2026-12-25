@@ -2,7 +2,7 @@
 
 Each entry is a piece of knowledge that two places hold as copies. Mirror each fix to the parts that an entry calls the same, in every copy, and name every copy's file in the commit message.
 
-google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-12-02. agent-backlog, which holds the source of C4, C5 and M4, moved on 2026-12-04 to its own repo, [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog) (`apps/cli`), whose `docs/copied-code.md` holds the same entries: a fix to one of them lands in both repos.
+google-tasks moved here from text2sql's `tools/playground/google-tasks` on 2026-12-02. agent-backlog, which holds the other half of C4, M4, M5 and C23 (its C22), moved on 2026-12-04 to its own repo, [ezzabuzaid/agent-backlog](https://github.com/ezzabuzaid/agent-backlog) (`apps/cli`), whose `docs/copied-code.md` holds the same entries: a fix to one of them lands in both repos.
 
 ## C4: the keywords-only warning of a search
 
@@ -20,19 +20,17 @@ The copies are gone (agent-plugin #7544, 2026-12-07): `apps/coding/hooks/shell-g
 
 The same knowledge: on macOS Claude Code's login is the Keychain item of service `Claude Code-credentials`, followed by `-` and the first 8 hex digits of the sha256 of the NFC-normalized config folder when `CLAUDE_CONFIG_DIR` names it, and of account `$USER` or the OS user name; elsewhere it is `.credentials.json` in `CLAUDE_CONFIG_DIR` or `~/.claude`. Both follow `CLAUDE_SECURESTORAGE_CONFIG_DIR` (it names the folder before `CLAUDE_CONFIG_DIR`, and an empty one drops the suffix) and the `claude-code-user` account for a user name outside `[A-Za-z0-9._-]`, both read from Claude Code 2.1.332 (deepagents mirrored them in 010ec253, #7546). The different part: deepagents reads the item to refresh and write it, through @zukhruf/keyring, and falls back to the file on macOS when the item is missing. Interim rule: mirror every fix in both copies and name both files in the commit; backlog #7553 waits for a third reader.
 
-## C5: the query side of a Qwen3 search
+## C5: the query side of a Qwen3 search (closed)
 
-agent-backlog `packages/search/src/search-retrievers.ts` and `apps/personal/cli/google-tasks/src/search/task-search.ts` hold `QUERY_INSTRUCTION`.
-
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different parts: the task in `QUERY_INSTRUCTION`, and the prefixing, which in agent-backlog is `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (its #8242, which closed #5733) and here is a hand-written `transformParams` until #8243.
-
-The copy of `QUERY_INSTRUCTION` in agent-backlog's eval root `apps/eval/search` is gone since agent-backlog b178312, because the eval embeds with `perplexity/pplx-embed-v1-0.6b` (`apps/eval/search/src/indexing/embedding-model.ts`), which takes no instruction. A change to `QUERY_INSTRUCTION` has no mirror in the eval. While the eval held the third place, Ezz chose not to extract now (2026-12-10); with two copies the Rule of Three asks for no extraction.
+agent-backlog's copies are gone: its eval's in b178312 and its CLI's in 67b8545 (#9458), with its use of `embeddingInstructionMiddleware`. Both now embed with `perplexity/pplx-embed-v1-0.6b`, which takes no instruction, so `apps/personal/cli/google-tasks/src/search/task-search.ts` now holds the only `QUERY_INSTRUCTION`, and a change to it has no mirror. It puts the instruction before each query with a hand-written `transformParams` until #8243.
 
 ## M4: the stand-in for the embedding model
 
-agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` in agent-backlog since 330e444, `conceptOf` here. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` / `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` in agent-backlog since c8bb28c, OpenRouter's here).
+agent-backlog `packages/search/src/backlog-search.test.ts` and `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` in agent-backlog since 330e444, `conceptOf` here. The concepts are each test's own data. The different parts: the `provider` and `modelId` of the stand-in, as each product has its own OpenRouter model (`openrouter` / `perplexity/pplx-embed-v1-0.6b:perplexity` in agent-backlog, `openrouter.embedding` / `qwen/qwen3-embedding-8b` here), and the query, which only the stand-in here reads after an instruction.
 
-M5, the OpenRouter embeddings endpoint and the routing tests of the model, ended: agent-backlog deleted its copy with its OpenRouter model in c8bb28c, and `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts` stays here with no copy.
+## M5: OpenRouter's embeddings endpoint in a test
+
+`openRouter` in agent-backlog `packages/search/src/embedding-model.test.ts` and `openRouterEmbeddings` in `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. agent-backlog's copy came back with its OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
 
 ## C6: reading a subagent's own transcript in a PreToolUse hook
 
@@ -134,12 +132,14 @@ The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` 
 The different parts:
 
 - The model and the host: `qwen/qwen3-embedding-8b` at `deepinfra` here, `perplexity/pplx-embed-v1-0.6b` at `perplexity` in the copy.
-- The pin: `order` with `allow_fallbacks: false` and no `zdr` here, where the model id also names the host; `only` with `zdr: true` in the copy.
-- The budget: 72,000 characters a request here, and a request that OpenRouter still refuses goes again as two halves; at most 16 texts a request in the copy (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window.
+- The pin: `only` with `zdr: true` in both; the model id also names the host here.
+- The budget: the AI SDK's byte limit per call, 32,000, here; at most 16 texts a request in the copy (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window.
 - The dimensions: the source sends `dimensions`; the copy sends none.
 - The key: `OPENROUTER_API_KEY` or the OS keyring here, `OPENROUTER_API_KEY` alone in the copy.
 
-Interim rule: mirror every change of the two facts in both files and name both files in the commit. Backlog #10147 holds the trigger, a third consumer.
+agent-backlog's CLI is the third place since 67b8545 (#9458): `embeddingModel` in its `packages/search/src/embedding-model.ts` holds both facts, for the model and host of the eval. Like the source, it is composed from settings of the AI SDK and the OpenRouter provider: `only` with `zdr: true`, the host in the model id, and the AI SDK's byte limit per call, 32,000. No shared code is extracted, because the eval is to import that model in place of its copy (#9458), which leaves two places.
+
+Interim rule: mirror every change of the two facts in the three files and name them in the commit (#10147).
 
 ## C24: `git` as a promise of what it writes to stdout
 

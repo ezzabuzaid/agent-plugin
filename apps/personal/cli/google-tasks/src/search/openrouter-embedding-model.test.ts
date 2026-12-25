@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
@@ -11,6 +10,7 @@ import { HttpResponse, http } from 'msw';
 
 import { type Task, TasksDatabase } from '../tasks-database.ts';
 import {
+  OpenRouterKeyMissingError,
   openRouterApiKey,
   openRouterEmbeddingModel,
 } from './openrouter-embedding-model.ts';
@@ -78,19 +78,14 @@ test('every OpenRouter call of the index asks DeepInfra alone, at 1024 dimension
     found: 'by meaning and words',
     ids: ['groceries'],
   });
-  const bodies = await Promise.all(
-    server.requests.map(async (request) => JSON.parse(await request.text())),
-  );
   // One call embeds the task in the sync, one embeds the query.
-  assert.equal(bodies.length, 2);
-  for (const body of bodies) {
-    assert.equal(body.model, 'qwen/qwen3-embedding-8b');
-    assert.equal(body.dimensions, 1024);
-    assert.deepEqual(body.provider, {
-      order: ['deepinfra'],
-      allow_fallbacks: false,
-    });
-  }
+  assert.deepEqual(
+    await Promise.all(server.requests.map((request) => request.text())),
+    [
+      '{"model":"qwen/qwen3-embedding-8b","input":["buy groceries\\nInbox"],"provider":{"only":["deepinfra"],"zdr":true},"dimensions":1024}',
+      '{"model":"qwen/qwen3-embedding-8b","input":["Instruct: Given a task search query, retrieve tasks that describe the same work\\nQuery:buy food this week"],"provider":{"only":["deepinfra"],"zdr":true},"dimensions":1024}',
+    ],
+  );
 });
 
 test('the stored vectors name the provider that made them', async () => {
@@ -139,18 +134,31 @@ test('with no key, a sync sends no request to OpenRouter and a keyword search wo
 
   assert.deepEqual(await search.keywords('week'), ['plan']);
   assert.deepEqual(server.requests, []);
+  using index = open(join(folder.path, 'search.sqlite'), {
+    readOnly: true,
+  });
+  assert.deepEqual(
+    index
+      .prepare('SELECT status, error FROM tasks_embeddings')
+      .all()
+      .map((row) => [row.status, row.error]),
+    [['failed', new OpenRouterKeyMissingError().message]],
+  );
 });
 
-// OpenRouter's embeddings endpoint with a provider of a bounded context: it
-// sums the input of the whole request and, past the limit, answers what
-// OpenRouter answers when its context-length filter drops every provider
-// (HTTP 404, the body of the probe in m5/openrouter.md).
-function boundedEmbeddings(limitChars: number) {
-  return http.post<never, { input: string[]; dimensions: number }>(
+// OpenRouter's embeddings endpoint with a provider of a bounded context, and
+// the input of every request it got: it sums the input of the whole request
+// and, past the limit, answers what OpenRouter answers when its context-length
+// filter drops every provider (HTTP 404, the body of the probe in
+// m5/openrouter.md).
+function boundedEmbeddings(limitBytes: number) {
+  const inputs: string[][] = [];
+  const handler = http.post<never, { input: string[]; dimensions: number }>(
     'https://openrouter.ai/api/v1/embeddings',
     async ({ request }) => {
       const body = await request.json();
-      if (body.input.join('').length > limitChars) {
+      inputs.push(body.input);
+      if (Buffer.byteLength(body.input.join('')) > limitBytes) {
         return HttpResponse.json(
           {
             error: {
@@ -179,6 +187,7 @@ function boundedEmbeddings(limitChars: number) {
       });
     },
   );
+  return { handler, inputs };
 }
 
 // Each passage with the position of the one in its stored vector, and the
@@ -207,20 +216,11 @@ function storedVectors(directory: string) {
           : undefined;
       return {
         id: row.id,
-        length: Number(row.length),
         expected: Number(row.length) % 1024,
         actual: vector?.findIndex((value) => value > 0.5),
       };
     });
 }
-
-const requestChars = async (requests: readonly Request[]) =>
-  Promise.all(
-    requests.map(async (request) => {
-      const body = JSON.parse(await request.text());
-      return body.input.join('').length;
-    }),
-  );
 
 const revoked = () =>
   HttpResponse.json(
@@ -228,19 +228,19 @@ const revoked = () =>
     { status: 401 },
   );
 
-// The index of long tasks, each a title of `size` characters of a different
-// length, built while OpenRouter refuses the key, so every task waits for its
-// vector. The next sync then asks for all of them in one call.
+// The index of tasks with these titles, each of a different length, built
+// while OpenRouter refuses the key, so every task waits for its vector. The
+// next sync then embeds all of them in one batch.
 async function indexWaitingForVectors(
   directory: string,
-  sizes: readonly number[],
+  titles: readonly string[],
 ) {
   const database = open(join(directory, 'tasks.db'));
   const tasks = new TasksDatabase(database);
   tasks.replaceList(
     inbox,
     0,
-    sizes.map((size, index) => googleTask(`long-${index}`, 'x'.repeat(size))),
+    titles.map((title, index) => googleTask(`long-${index}`, title)),
   );
   const server = new Msw().intercept(
     http.post('https://openrouter.ai/api/v1/embeddings', revoked),
@@ -251,124 +251,69 @@ async function indexWaitingForVectors(
     model: openRouterEmbeddingModel('test-key'),
   });
   await search.refresh();
-  return { database, server, search, before: server.requests.length };
+  return { database, server, search };
 }
 
-test('a batch over the character budget goes as several requests, each under it, and every task gets its own vector', async () => {
+test('a batch goes out in requests that each hold at most 32,000 bytes of text, and every task gets its own vector', async () => {
   await using folder = await new TemporaryFiles().directory('google-tasks-');
-  const { database, server, search, before } = await indexWaitingForVectors(
+  // Two bytes a character: the three together are under 32,000 characters and
+  // over 32,000 bytes, and two of them fit in one request.
+  const { database, server, search } = await indexWaitingForVectors(
     folder.path,
-    [30_000, 30_001, 30_002],
+    [7_000, 7_001, 7_002].map((size) => 'é'.repeat(size)),
   );
   using _database = database;
   await using _server = server;
-  server.server.use(boundedEmbeddings(1_000_000));
+  const { handler, inputs } = boundedEmbeddings(1_000_000);
+  server.server.use(handler);
 
-  await search.refresh();
+  assert.deepEqual(await search.refresh(), { withoutVectors: 0 });
 
-  const sizes = await requestChars(server.requests.slice(before));
-  assert.ok(sizes.length >= 2, `one request of ${sizes.join(', ')} chars`);
-  for (const size of sizes) assert.ok(size <= 72_000, `${size} chars`);
+  assert.equal(inputs.flat().length, 3);
+  const bytes = inputs.map((input) => Buffer.byteLength(input.join('')));
+  assert.equal(bytes.length, 2, `requests of ${bytes.join(', ')} bytes`);
+  assert.ok(
+    bytes.every((size) => size <= 32_000),
+    `requests of ${bytes.join(', ')} bytes`,
+  );
   const vectors = storedVectors(folder.path);
-  assert.equal(vectors.length, 3);
-  for (const { id, expected, actual } of vectors) {
-    assert.equal(actual, expected, `the vector of passage ${id}`);
-  }
+  assert.deepEqual(
+    vectors.map(({ id, actual }) => [id, actual]),
+    vectors.map(({ id, expected }) => [id, expected]),
+  );
 });
 
-test('a batch that the provider still refuses for its length is halved until each half fits', async () => {
+test('one task longer than the context goes alone, and its refusal fails every task of its batch', async () => {
   await using folder = await new TemporaryFiles().directory('google-tasks-');
-  // 60,000 characters: under the budget, over what the provider takes.
-  const { database, server, search, before } = await indexWaitingForVectors(
+  const { database, server, search } = await indexWaitingForVectors(
     folder.path,
-    [20_000, 20_001, 20_002],
+    [100, 40_000, 101].map((size) => 'x'.repeat(size)),
   );
   using _database = database;
   await using _server = server;
-  server.server.use(boundedEmbeddings(50_000));
+  const { handler, inputs } = boundedEmbeddings(32_768);
+  server.server.use(handler);
 
-  await search.refresh();
+  assert.deepEqual(await search.refresh(), { withoutVectors: 3 });
 
-  const sizes = await requestChars(server.requests.slice(before));
-  assert.equal(sizes.length, 3, `requests of ${sizes.join(', ')} chars`);
-  assert.ok(sizes[0] > 50_000);
-  const vectors = storedVectors(folder.path);
-  assert.equal(vectors.length, 3);
-  for (const { id, expected, actual } of vectors) {
-    assert.equal(actual, expected, `the vector of passage ${id}`);
-  }
-});
-
-test('one task longer than every provider takes fails alone, and its neighbours get their vectors', async () => {
-  await using folder = await new TemporaryFiles().directory('google-tasks-');
-  const { database, server, search, before } = await indexWaitingForVectors(
-    folder.path,
-    [20_000, 60_000, 20_001],
+  assert.deepEqual(
+    inputs
+      .filter((input) => input.some((text) => text.length >= 40_000))
+      .map((input) => input.length),
+    [1],
   );
-  using _database = database;
-  await using _server = server;
-  server.server.use(boundedEmbeddings(50_000));
-
-  await search.refresh();
-
-  const vectors = storedVectors(folder.path);
-  assert.equal(vectors.length, 3);
-  for (const { id, length, expected, actual } of vectors) {
-    assert.equal(
-      actual,
-      length > 50_000 ? undefined : expected,
-      `the vector of passage ${id}, ${length} characters`,
-    );
-  }
-  const long = vectors.find(({ length }) => length > 50_000)?.length;
   using index = open(join(folder.path, 'search.sqlite'), {
     readOnly: true,
   });
   assert.deepEqual(
     index
-      .prepare(
-        `SELECT length(t.text) AS length, v.status, v.error
-         FROM tasks_embeddings AS v
-         JOIN tasks_passage_texts AS t ON t.id = v.id
-         WHERE v.status <> 'computed'`,
-      )
+      .prepare('SELECT status, error FROM tasks_embeddings')
       .all()
-      .map((row) => [row.status, row.error, row.length]),
-    [
-      [
-        'failed',
-        `The input of ${long} characters is longer than the context of every provider that serves qwen/qwen3-embedding-8b (DeepInfra: 32,768 tokens).`,
-        long,
-      ],
-    ],
-  );
-  // The long value went alone, and never in a request with another.
-  const inputs: string[][] = await Promise.all(
-    server.requests
-      .slice(before)
-      .map(async (request) => JSON.parse(await request.text()).input),
-  );
-  for (const input of inputs) {
-    const longer = input.filter((text) => text.length > 50_000);
-    assert.ok(longer.length === 0 || input.length === 1, `${input.length}`);
-  }
-});
-
-test('a refusal that is not about length is not halved', async () => {
-  await using folder = await new TemporaryFiles().directory('google-tasks-');
-  const { database, server, search, before } = await indexWaitingForVectors(
-    folder.path,
-    [20_000, 20_001, 20_002],
-  );
-  using _database = database;
-  await using _server = server;
-
-  await search.refresh();
-
-  assert.equal(server.requests.length - before, 1);
-  assert.deepEqual(
-    storedVectors(folder.path).map(({ actual }) => actual),
-    [undefined, undefined, undefined],
+      .map((row) => [row.status, row.error]),
+    Array.from({ length: 3 }, () => [
+      'failed',
+      'No endpoints found for qwen/qwen3-embedding-8b.',
+    ]),
   );
 });
 
@@ -386,7 +331,7 @@ test(
         ? false
         : 'only on Linux does an environment variable make the keyring unreachable',
   },
-  async () => {
+  () => {
     // The real item is a live secret, so the read goes to a session bus with nothing behind it: the error of the
     // keyring names the item the read asked for.
     const module = new URL('./openrouter-embedding-model.ts', import.meta.url)
@@ -403,7 +348,7 @@ test(
       console.log(JSON.stringify([await read({}), await read({ OPENROUTER_API_KEY: '' })]));
     `;
 
-    const { stdout } = await promisify(execFile)(
+    const stdout = execFileSync(
       process.execPath,
       ['--input-type=module', '--eval', script],
       {
@@ -411,6 +356,7 @@ test(
           ...process.env,
           DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
         },
+        encoding: 'utf8',
       },
     );
 
