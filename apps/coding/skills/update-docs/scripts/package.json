@@ -15,7 +15,7 @@
   "devDependencies": {
     "@agent-plugin/coding-bundle": "*",
     "@types/node": "^26.6.11",
-    "@zukhruf/fs": "^0.8.788",
-    "@zukhruf/process": "^0.8.788"
+    "@zukhruf/fs": "^0.8.789",
+    "@zukhruf/process": "^0.8.789"
   }
 }

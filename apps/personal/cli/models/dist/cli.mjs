@@ -727,6 +727,13 @@ var init_period = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/async/dist/target-gauge.js
+var init_target_gauge = __esm({
+  "../../../../node_modules/@zukhruf/async/dist/target-gauge.js"() {
+    init_gauge();
+  }
+});
+
 // ../../../../node_modules/@zukhruf/async/dist/index.js
 var init_dist = __esm({
   "../../../../node_modules/@zukhruf/async/dist/index.js"() {
@@ -756,6 +763,7 @@ var init_dist = __esm({
     init_gauge();
     init_group();
     init_period();
+    init_target_gauge();
   }
 });
 
@@ -64587,9 +64595,12 @@ function openPhase(channel, waiting) {
     }
   };
 }
-function closedPhase(waiting) {
+function closedPhase(waiting, endWriting) {
   return {
-    write: (_chunk, callback) => void waiting.add(callback),
+    write(_chunk, callback) {
+      waiting.add(callback);
+      endWriting();
+    },
     end() {
     },
     close() {
@@ -64616,7 +64627,7 @@ var init_channel_stream = __esm({
           const cause = lost();
           if (cause === void 0)
             return false;
-          this.#phase = closedPhase(this.#waiting);
+          this.#closePhase();
           this.destroy(new Error("ssh: the connection was lost", { cause }));
           return true;
         };
@@ -64627,15 +64638,39 @@ var init_channel_stream = __esm({
         channel.once("close", () => {
           if (destroyIfLost())
             return;
-          this.#phase = closedPhase(this.#waiting);
+          this.#closePhase();
           this.push(null);
           const close = () => {
             this.destroy(this.#waiting.size === 0 ? void 0 : new Error("ssh: the channel is closed"));
           };
           if (this.readableEnded)
             close();
-          else
+          else {
             this.once("end", close);
+            if (this.#waiting.size > 0)
+              this.endWriting();
+          }
+        });
+      }
+      /**
+       * Brings the failure of a write that a closed channel cannot take. A failure
+       * destroys the stream, which drops what is left to read, so the write fails
+       * as a write to a closed socket does only at the end of the data. Node emits
+       * that end only to a reader. read(0) emits it too, when nothing is left to
+       * read, so that a caller that only writes gets the failure.
+       */
+      endWriting() {
+        this.read(0);
+      }
+      /** The channel takes no more writes: ends the one that waits, and each later one. */
+      closeWriting() {
+        this.#closePhase();
+        if (this.#waiting.size > 0)
+          this.endWriting();
+      }
+      #closePhase() {
+        this.#phase = closedPhase(this.#waiting, () => {
+          this.endWriting();
         });
       }
       _read() {
@@ -66329,6 +66364,61 @@ var init_private_key = __esm({
   }
 });
 
+// ../../../../node_modules/@zukhruf/ssh/dist/session-output.js
+import { Writable as Writable7 } from "node:stream";
+var SessionOutput;
+var init_session_output = __esm({
+  "../../../../node_modules/@zukhruf/ssh/dist/session-output.js"() {
+    SessionOutput = class extends Writable7 {
+      #waiting = /* @__PURE__ */ new Set();
+      #send;
+      constructor(target) {
+        super();
+        this.#send = (chunk, callback) => {
+          this.#waiting.add(callback);
+          const settle2 = (error62) => {
+            if (this.#waiting.delete(callback))
+              callback(error62);
+          };
+          target().then((stream) => {
+            if (this.#waiting.has(callback))
+              stream.write(chunk, settle2);
+          }).catch(settle2);
+        };
+      }
+      /** The channel closed, or its connection ended: a write that the client did not take fails, and so does each later one. An output with no such write can still end. */
+      channelClosed() {
+        const closed = new Error("ssh: the channel is closed");
+        this.#send = (_chunk, callback) => callback(closed);
+        this.#fail(closed);
+      }
+      _write(chunk, _encoding, callback) {
+        this.#send(chunk, callback);
+      }
+      // Node fails the writes in its buffer at a destroy, but only after _write
+      // called back for the one before them, as in ChannelStream.
+      _destroy(error62, callback) {
+        if (error62 === null) {
+          new Writable7().destroy().write("", (destroyed) => this.#fail(destroyed));
+        } else
+          this.#fail(error62);
+        callback(error62);
+      }
+      // The callbacks run on the next tick, so that no code of the host runs inside
+      // the close of the channel, where ssh2 catches what it throws, or inside
+      // destroy().
+      #fail(cause) {
+        const failed = [...this.#waiting];
+        this.#waiting.clear();
+        process.nextTick(() => {
+          for (const callback of failed)
+            callback(cause);
+        });
+      }
+    };
+  }
+});
+
 // ../../../../node_modules/@zukhruf/ssh/dist/ssh2-server-channel.js
 import { createRequire } from "node:module";
 function isChannelModule(value) {
@@ -66383,6 +66473,9 @@ function openCommandChannel(connection, session) {
   });
   session._channel = channel;
   return channel;
+}
+function commandChannel(session) {
+  return session._channel;
 }
 function dropCommandChannel(session) {
   session._channel = void 0;
@@ -66538,7 +66631,7 @@ var init_ssh2_server_channel = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/server.js
-import { PassThrough as PassThrough4, Writable as Writable7 } from "node:stream";
+import { PassThrough as PassThrough4 } from "node:stream";
 import { finished as finished8 } from "node:stream/promises";
 function windowSize(info) {
   return {
@@ -66554,9 +66647,11 @@ var init_server = __esm({
     import_ssh25 = __toESM(require_lib2(), 1);
     init_dist();
     init_address();
+    init_channel_stream();
     init_errno2();
     init_private_key();
     init_public_key();
+    init_session_output();
     init_session();
     init_ssh2_algorithm_negotiation();
     init_ssh2_server_channel();
@@ -66604,47 +66699,59 @@ var init_server = __esm({
       #requests = new Inbox();
       /** The channel of the accepted exec or shell request. */
       #command = new Future();
-      #outputsEnded = new Latch();
+      #outputsEnded;
       #closed = new Latch();
       constructor(connection, session, connectionClosed) {
         this.#connection = connection;
         this.#session = session;
         const stdin = new PassThrough4();
         this.stdin = stdin;
-        this.stdout = this.#output((channel) => channel);
-        this.stderr = this.#output((channel) => channel.stderr);
-        let closedWithoutCommand;
-        void Promise.all([
-          finished8(this.stdout),
-          finished8(this.stderr),
-          this.#command.wait()
-        ]).then(([, , channel]) => {
-          channel.eof();
-          this.#outputsEnded.open();
-        }, (error62) => {
-          if (error62 !== closedWithoutCommand)
-            throw error62;
+        const stdout = new SessionOutput(() => this.#command.wait());
+        const stderr = new SessionOutput(async () => {
+          const channel = await this.#command.wait();
+          return channel.stderr;
         });
+        this.stdout = stdout;
+        this.stderr = stderr;
+        this.#outputsEnded = Future.run(async () => {
+          const [channel] = await Promise.all([
+            this.#command.wait(),
+            finished8(stdout),
+            finished8(stderr)
+          ]);
+          channel.eof();
+        });
+        void this.#command.wait().then((channel) => channel.pipe(stdin), () => stdin.end());
         const close = () => {
           this.#requests.end();
-          closedWithoutCommand ??= new Error("ssh: exit() needs an exec or shell request that the server accepted");
-          this.#command.reject(closedWithoutCommand);
-          stdin.end();
+          const channel = commandChannel(session);
+          if (channel)
+            this.#command.resolve(channel);
+          else {
+            this.#command.reject(new Error("ssh: exit() needs an exec or shell request that the server accepted"));
+          }
+          stdout.channelClosed();
+          stderr.channelClosed();
           this.#closed.open();
         };
         session.once("close", close);
         void connectionClosed.wait().then(close);
-        this.#listen(stdin);
+        this.#listen();
       }
       requests() {
         return this.#requests.values;
       }
-      /** Sends exit-status, or exit-signal, and closes the channel. */
+      /** Sends exit-status, or exit-signal, and closes the channel. When stdout or stderr failed, such as with `ssh: the channel is closed` for a client that left before it took the output, it closes the channel with no status and rejects with that error. */
       async exit(status) {
         const channel = await this.#command.wait();
         this.stdout.end();
         this.stderr.end();
-        await this.#outputsEnded.wait();
+        try {
+          await this.#outputsEnded.wait();
+        } catch (error62) {
+          channel.close();
+          throw error62;
+        }
         exitCommandChannel(this.#connection, this.#session, channel, typeof status === "number" ? status : {
           signal: status.signal,
           coreDumped: status.coreDumped ?? false,
@@ -66652,7 +66759,7 @@ var init_server = __esm({
         });
         await this.#closed.wait();
       }
-      #listen(stdin) {
+      #listen() {
         const session = this.#session;
         const replies = new SessionReplies(this.#connection, session);
         const deliver = (request, reply3) => this.#requests.push(request, () => reply3(false));
@@ -66715,7 +66822,6 @@ var init_server = __esm({
           deliver(request({
             accept: () => {
               reply3(true);
-              channel.pipe(stdin);
               this.#command.resolve(channel);
             },
             reject: refuse2
@@ -66734,17 +66840,6 @@ var init_server = __esm({
         for (const refused2 of ["x11", "subsystem"]) {
           session.on(refused2, (_accept, reject) => slot(reject)(false));
         }
-      }
-      /** A stream that waits for the channel of the command, and writes to it. */
-      #output(stream) {
-        return new Writable7({
-          write: (chunk, _encoding, callback) => {
-            this.#command.wait().then((channel) => stream(channel).write(chunk, callback)).catch(callback);
-          },
-          final: (callback) => {
-            callback();
-          }
-        });
       }
     };
   }

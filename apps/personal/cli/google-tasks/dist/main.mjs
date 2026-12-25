@@ -25890,6 +25890,59 @@ var Gauge = class {
   }
 };
 
+// ../../../../node_modules/@zukhruf/errors/dist/index.js
+var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
+var ErrorScope = class {
+  #package;
+  constructor(pkg) {
+    this.#package = pkg;
+  }
+  /**
+   * Brands a leaf: a concrete class with one literal `name`, which is its key.
+   * Makes `instanceof errorClass` recognize an error of any copy of the
+   * package, and an error rebuilt without its constructor.
+   */
+  brand(errorClass, name27) {
+    this.#brand(errorClass, name27);
+  }
+  /**
+   * Brands a leaf as `brand` does, and marks it as operational: the program is
+   * right, and a person can fix what stopped it (no key, no file, a refused
+   * call). `report` gives the message of such an error, so the message must
+   * hold no secret.
+   */
+  brandOperational(errorClass, name27) {
+    this.#brand(errorClass, name27);
+    Object.defineProperty(errorClass.prototype, operational, { value: true });
+  }
+  /**
+   * Brands a family: an abstract class whose `name` is the union of its
+   * leaves' names. Its key is `name`, which is none of its leaves' names.
+   */
+  brandFamily(familyClass, name27) {
+    this.#brand(familyClass, name27);
+  }
+  // The key is on the prototype, so an error rebuilt without its constructor
+  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
+  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
+  // the check is the prototype chain, as Temporal's. The scope keeps no names:
+  // a module evaluated again ('?copy', hot reload) brands a new class with the
+  // same key, which is legal; two classes with one name are a lint error
+  // (zukhruf/unique-error-name, ADR 0002).
+  #brand(errorClass, name27) {
+    const marker27 = /* @__PURE__ */ Symbol.for(`${this.#package}/${name27}`);
+    Object.defineProperty(errorClass.prototype, marker27, { value: true });
+    Object.defineProperty(errorClass, Symbol.hasInstance, {
+      value(value3) {
+        if (this !== errorClass) {
+          return Function.prototype[Symbol.hasInstance].call(this, value3);
+        }
+        return Error.isError(value3) && Reflect.get(value3, marker27) === true;
+      }
+    });
+  }
+};
+
 // ../../../../node_modules/@zukhruf/fencing/dist/fencing-token.js
 var FencingToken = class _FencingToken {
   value;
@@ -39781,6 +39834,12 @@ function sanitize(name27) {
   return /^\d/.test(clean) ? `_${clean}` : clean;
 }
 var Identifiers = class {
+  // Whether a stored column is the destination's own and not a stream's: one
+  // of ownColumns, or one that starts with _elt_, which no field's name does
+  // and which a destination may leave out of ownColumns for that reason.
+  owns(name27) {
+    return /^_elt_/i.test(name27) || this.ownColumns.some((own2) => this.key(own2) === this.key(name27));
+  }
   // Each column with its name, in field order: a sanitized name another
   // field already took is tried again with `_1`, `_2` and so on after the
   // field.
@@ -44440,6 +44499,24 @@ function spelled3(type) {
   return type instanceof FieldShape ? type.spelling : new ScalarShape(type).spelling;
 }
 
+// ../../../../node_modules/@eltjs/elt/dist/core/kept-columns.js
+function keptColumns(declared, stored2, shown, identifiers2) {
+  const columns2 = /* @__PURE__ */ new Map();
+  for (const { name: name27 } of stored2)
+    columns2.set(identifiers2.key(name27), name27);
+  const visible = shown === null ? null : new Set(shown.map((name27) => identifiers2.key(name27)));
+  const returning = /* @__PURE__ */ new Set();
+  for (const { name: name27 } of declared) {
+    const key = identifiers2.key(name27);
+    if (columns2.delete(key) && visible?.has(key) === false)
+      returning.add(name27);
+  }
+  return {
+    kept: [...columns2.values()].filter((name27) => !identifiers2.owns(name27)),
+    returning
+  };
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/core/deduplication-columns.js
 function deduplicationColumns(configuration, columns2, inferred, typeOf) {
   const deduplication = configuration.deduplication();
@@ -44583,59 +44660,6 @@ function invalidArgument(message) {
 
 // ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
 var bufferBytes = 1024 * 1024;
-
-// ../../../../node_modules/@zukhruf/errors/dist/index.js
-var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
-var ErrorScope = class {
-  #package;
-  constructor(pkg) {
-    this.#package = pkg;
-  }
-  /**
-   * Brands a leaf: a concrete class with one literal `name`, which is its key.
-   * Makes `instanceof errorClass` recognize an error of any copy of the
-   * package, and an error rebuilt without its constructor.
-   */
-  brand(errorClass, name27) {
-    this.#brand(errorClass, name27);
-  }
-  /**
-   * Brands a leaf as `brand` does, and marks it as operational: the program is
-   * right, and a person can fix what stopped it (no key, no file, a refused
-   * call). `report` gives the message of such an error, so the message must
-   * hold no secret.
-   */
-  brandOperational(errorClass, name27) {
-    this.#brand(errorClass, name27);
-    Object.defineProperty(errorClass.prototype, operational, { value: true });
-  }
-  /**
-   * Brands a family: an abstract class whose `name` is the union of its
-   * leaves' names. Its key is `name`, which is none of its leaves' names.
-   */
-  brandFamily(familyClass, name27) {
-    this.#brand(familyClass, name27);
-  }
-  // The key is on the prototype, so an error rebuilt without its constructor
-  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
-  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
-  // the check is the prototype chain, as Temporal's. The scope keeps no names:
-  // a module evaluated again ('?copy', hot reload) brands a new class with the
-  // same key, which is legal; two classes with one name are a lint error
-  // (zukhruf/unique-error-name, ADR 0002).
-  #brand(errorClass, name27) {
-    const marker27 = /* @__PURE__ */ Symbol.for(`${this.#package}/${name27}`);
-    Object.defineProperty(errorClass.prototype, marker27, { value: true });
-    Object.defineProperty(errorClass, Symbol.hasInstance, {
-      value(value3) {
-        if (this !== errorClass) {
-          return Function.prototype[Symbol.hasInstance].call(this, value3);
-        }
-        return Error.isError(value3) && Reflect.get(value3, marker27) === true;
-      }
-    });
-  }
-};
 
 // ../../../../node_modules/@zukhruf/fs/dist/errors.js
 var errors = new ErrorScope("@zukhruf/fs");
@@ -45406,7 +45430,7 @@ import { open as open14 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-writer.js
 import { hash as hash7, randomUUID as randomUUID5 } from "node:crypto";
-import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open11, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+import { SQLITE_CONSTRAINT, SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_DATATYPE, SQLITE_MISMATCH, open as open12, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-descriptions.js
 function describe4(database, relation, description, columns2) {
@@ -45425,7 +45449,17 @@ function describe4(database, relation, description, columns2) {
         dataType ?? declared.get(identifiers.key(column2)) ?? null,
         description2
       ]);
+  const named2 = new Set(Object.keys(columns2).map((name27) => identifiers.key(name27)));
   const stored2 = new Map(database.prepare(`SELECT "relation", "column", "data_type", "description" FROM ${descriptions} WHERE "relation" = ?`).all(relation).map((row) => [String(row.column), row]));
+  for (const [column2, { data_type: dataType, description: description2 }] of stored2) {
+    const key = identifiers.key(column2);
+    if (declared.has(key) && !named2.has(key))
+      rows.push([
+        column2,
+        dataType === null ? null : String(dataType),
+        String(description2)
+      ]);
+  }
   if (stored2.size === rows.length && rows.every(([column2, dataType, description2]) => {
     const row = stored2.get(column2);
     return row?.relation === relation && row.data_type === dataType && row.description === description2;
@@ -45436,12 +45470,160 @@ function describe4(database, relation, description, columns2) {
   for (const [column2, dataType, description2] of rows)
     insert.run(relation, column2, dataType, description2);
 }
+function describedTypes(database, relation) {
+  return new Map(database.prepare(`SELECT "column", "data_type" FROM ${descriptions} WHERE "relation" = ? AND "data_type" IS NOT NULL`).all(relation).map((row) => [
+    identifiers.key(String(row.column)),
+    String(row.data_type)
+  ]));
+}
 function describeViews(database, views) {
   for (const view of views)
     describe4(database, view.name, view.description, Object.fromEntries(Object.entries(view.columns).map(([column2, description]) => [
       column2,
       { description }
     ])));
+}
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reader-view.js
+import { SQLITE_ERROR as SQLITE_ERROR2, sqliteResultCode as sqliteResultCode3 } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
+import { constants } from "node:sqlite";
+import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open11, sqliteResultCode as sqliteResultCode2 } from "@zukhruf/sqlite-open";
+var argumentText = (value3) => ArrayBuffer.isView(value3) ? "a blob" : String(value3);
+var asOfFunctions = {
+  _elt_unversioned(reason) {
+    throw new Error(argumentText(reason));
+  },
+  // The guard knows the epoch, min_valid and expired_by of the file only: a
+  // file made again has another epoch.
+  _elt_readable(schema3, position, epoch, minValid, expiredBy) {
+    const asked = parsePosition(argumentText(position), sqliteFile);
+    const expired = staleness({
+      epoch: argumentText(epoch),
+      minValid: Number(minValid),
+      expiredBy: expiredBy === "retention" || expiredBy === "clear" ? expiredBy : null
+    }, asked, sqliteFile);
+    if (expired === void 0)
+      return 1;
+    throw new Error(`${expired} (the file attached as ${argumentText(schema3)})`);
+  }
+};
+function reader(path) {
+  try {
+    return open11(path, { readOnly: true, timeout: busyTimeout });
+  } catch (error) {
+    if (error instanceof UnavailableError2)
+      return null;
+    throw error;
+  }
+}
+function readAsOf(path, position) {
+  const asked = position === void 0 ? void 0 : parsePosition(position, sqliteFile);
+  const database = reader(path);
+  if (database === null)
+    return { expired: `No load has committed to ${path}` };
+  using stack = new DisposableStack();
+  stack.use(database);
+  database.exec("BEGIN");
+  const read = readingNumber(readNumbering(database), asked, sqliteFile, path);
+  if ("expired" in read)
+    return read;
+  const { epoch, number: number3, settled: settled2 } = read;
+  const at = committedAt(database, number3);
+  if (at === void 0)
+    return {
+      expired: `Position ${epoch}:${number3} names no commit of ${path}`
+    };
+  shadow(database, number3, number3 < settled2);
+  stack.move();
+  return {
+    sql: database,
+    position: `${epoch}:${number3}`,
+    at: Temporal.Instant.from(at),
+    [Symbol.dispose]: () => database.close()
+  };
+}
+function shadow(database, number3, past) {
+  const targets = versioned(database, "main");
+  for (const version2 of targets)
+    database.exec(`CREATE TEMP VIEW ${quoteIdentifier3(version2.target)} AS ${selectAsOf(database, version2, number3, "main")}`);
+  if (!past)
+    return;
+  database.function("_elt_unversioned", (reason) => asOfFunctions._elt_unversioned(reason));
+  for (const view of syncHistoryViews2(database, "main", (table) => table))
+    database.exec(view);
+  const views = storedViews(database, "main");
+  for (const { sql } of views)
+    database.exec(sql.replace(/^CREATE VIEW /, "CREATE TEMP VIEW "));
+  refuseQualified(database, views.map(({ name: name27 }) => name27), new Set(targets.map(({ target }) => identifiers.key(target))));
+}
+function selectAsOf(database, { target, history, reader: reader2 }, number3, schema3, guard) {
+  const columns2 = columnsOf(database, quoteIdentifier3(reader2 ?? target), schema3).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
+  const kept = new Set(columnsOf(database, quoteIdentifier3(history), schema3).map((column2) => identifiers.key(column2)));
+  const current = columns2.map((column2) => `"r".${quoteIdentifier3(column2)}`).join(", ");
+  const replaced = columns2.map((column2) => kept.has(identifiers.key(column2)) ? `"r".${quoteIdentifier3(column2)}` : `NULL AS ${quoteIdentifier3(column2)}`).join(", ");
+  const file = quoteIdentifier3(schema3);
+  const from = guard === void 0 ? (table) => `FROM ${file}.${quoteIdentifier3(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quoteIdentifier3(table)} AS "r" WHERE "_elt_readable"(${literal3(schema3)}, ${literal3(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
+  return `SELECT ${current} ${from(target)} "r"."committed_in" <= ${number3} UNION ALL SELECT ${replaced} ${from(history)} "r"."committed_in" <= ${number3} AND "r"."replaced_in" > ${number3}`;
+}
+var literal3 = (text7) => `'${text7.replaceAll("'", "''")}'`;
+var syncHistoryTables = [
+  attempts,
+  coverage,
+  checks,
+  connectionStreams,
+  derivedStatus
+].map((table) => table.slice(1, -1));
+function syncHistoryViews2(database, schema3, name27) {
+  return syncHistoryTables.flatMap((table) => {
+    const columns2 = columnsOf(database, quoteIdentifier3(table), schema3);
+    return columns2.length === 0 ? [] : [
+      `CREATE TEMP VIEW ${quoteIdentifier3(name27(table))} AS SELECT ${columns2.map((column2) => `NULL AS ${quoteIdentifier3(column2)}`).join(", ")} WHERE "_elt_unversioned"('The sync history cannot be read as of a position: it keeps no row versions')`
+    ];
+  });
+}
+function storedViews(database, schema3) {
+  return database.prepare(String.raw`SELECT "name", "sql" FROM ${quoteIdentifier3(schema3)}.sqlite_schema WHERE "type" = 'view' AND "name" NOT LIKE 'sqlite\_%' ESCAPE '\'`).all().map(({ name: name27, sql }) => ({ name: String(name27), sql: String(sql) }));
+}
+function refuseQualified(database, views, targets) {
+  let found;
+  database.setAuthorizer((action, table, _column, schema3, view) => {
+    if (action === constants.SQLITE_READ && schema3 === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
+      found ??= table;
+    return constants.SQLITE_OK;
+  });
+  try {
+    for (const view of views) {
+      try {
+        database.prepare(`SELECT * FROM temp.${quoteIdentifier3(view)}`);
+      } catch (error) {
+        if (sqliteResultCode2(error)?.code !== SQLITE_ERROR)
+          throw error;
+      }
+      if (found !== void 0)
+        throw new TypeError(`View ${quoteIdentifier3(view)} reads ${quoteIdentifier3(found)} through main, which shows it as it is now, not as of a position; name the relations without main.`);
+    }
+  } finally {
+    database.setAuthorizer(null);
+  }
+}
+function versioned(database, schema3) {
+  const file = quoteIdentifier3(schema3);
+  if (database.prepare(`SELECT 1 FROM ${file}.sqlite_schema WHERE "type" = 'table' AND "name" = ?`).get(histories) === void 0)
+    return [];
+  const readers = new Map(storedViews(database, schema3).map(({ name: name27 }) => [
+    identifiers.key(rawTable(name27)),
+    name27
+  ]));
+  return database.prepare(`SELECT t."name" AS "target", h."history" FROM ${file}.${quoteIdentifier3(histories)} AS h JOIN ${file}.sqlite_schema AS t ON t."type" = 'table' AND lower(t."name") = h."target" JOIN ${file}.sqlite_schema AS k ON k."type" = 'table' AND k."name" = h."history"`).all().map(({ target, history }) => ({
+    target: String(target),
+    history: String(history),
+    reader: readers.get(identifiers.key(String(target))) ?? null
+  }));
+}
+function columnsOf(database, table, schema3 = "main") {
+  return database.prepare(`PRAGMA ${quoteIdentifier3(schema3)}.table_info(${table})`).all().map(({ name: name27 }) => String(name27));
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reader-view.js
@@ -45453,28 +45635,60 @@ var SQLiteReaderView = class {
   constructor(table, shown) {
     this.#name = table.name;
     this.#raw = table.quotedRaw;
-    this.#definition = `CREATE VIEW ${quoteIdentifier3(table.name)} AS SELECT ${shown.join(", ")} FROM ${this.#raw}`;
+    this.#definition = this.#over(shown);
     Object.freeze(this);
+  }
+  // The statement of a reader view of the raw table that shows the quoted
+  // columns.
+  #over(shown) {
+    return `CREATE VIEW ${quoteIdentifier3(this.#name)} AS SELECT ${shown.join(", ")} FROM ${this.#raw}`;
+  }
+  // The statement stored under the view's name, or undefined when nothing has
+  // the name. Its names are as SQLite compares them: a target named in another
+  // ASCII case is the same target.
+  #statement(database) {
+    const existing = database.prepare('SELECT "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(this.#name);
+    return existing && identifiers.key(String(existing.sql));
+  }
+  // The columns that the stored reader view shows, which are those of the
+  // stream that made it, or null when the raw table has no reader view: nothing
+  // has the name, or a relation that no load made.
+  stored(database) {
+    const statement = this.#statement(database);
+    if (statement === void 0)
+      return null;
+    let columns2;
+    try {
+      columns2 = columnsOf(database, quoteIdentifier3(this.#name));
+    } catch (error) {
+      if (sqliteResultCode3(error)?.code !== SQLITE_ERROR2)
+        throw error;
+      return null;
+    }
+    const streamed = columns2.slice(0, -1);
+    const made = this.#over([...streamed.map(quoteIdentifier3), '"loaded_at"']);
+    return statement === identifiers.key(made) && !streamed.some((column2) => identifiers.owns(column2)) ? columns2 : null;
+  }
+  // Whether the stored reader view, if there is one, shows the columns of the
+  // stream.
+  fits(database) {
+    return this.stored(database) === null || this.#statement(database) === identifiers.key(this.#definition);
   }
   // Refuses, before anything is read, a relation of the view's name that a
   // load did not make, rather than adopting or destroying it: not a view, or a
-  // view of other columns or another table. A stale table's view still
-  // selects the stored columns, which evolving the table replaces.
-  refuse(database, stale) {
-    const existing = database.prepare('SELECT "type", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(this.#name);
-    if (existing === void 0)
-      return;
-    const sql = identifiers.key(String(existing.sql));
-    const ours = stale ? sql.startsWith(identifiers.key(`CREATE VIEW ${quoteIdentifier3(this.#name)} AS SELECT `)) && sql.endsWith(identifiers.key(` FROM ${this.#raw}`)) : sql === identifiers.key(this.#definition);
-    if (existing.type !== "view" || !ours)
+  // view of another table, or of something other than columns of the raw table.
+  // A reader view of other columns is an earlier one, from before the stream
+  // changed.
+  refuse(database) {
+    const statement = this.#statement(database);
+    if (statement !== void 0 && statement !== identifiers.key(this.#definition) && this.stored(database) === null)
       throw new TypeError(`${quoteIdentifier3(this.#name)} is not a view of exactly ${this.#raw}; drop it or delete the database`);
   }
-  // Made only when absent: its definition changes only with the columns of
-  // the raw table, and each commit that changes them drops it first, so a
-  // commit that changes no column leaves the schema as it is. refuse refused
-  // any view not a load's own.
+  // Made only when absent: a load that finds a reader view of other columns
+  // drops it first, so a commit that changes no column leaves the schema as it
+  // is. refuse refused any view not a load's own.
   install(database) {
-    if (database.prepare('SELECT 1 FROM sqlite_schema WHERE lower("name") = lower(?)').get(this.#name) === void 0)
+    if (this.#statement(database) === void 0)
       database.exec(this.#definition);
   }
   drop(database) {
@@ -45499,12 +45713,17 @@ var SQLiteShapes = class {
       shape: shape === null ? null : String(shape)
     }));
   }
+  // Records the shape of each declared column in place of the one recorded
+  // for it. A column that the stream no longer has keeps its shape with its
+  // values, so both are there when the stream has it again.
   record(database, name27) {
-    this.forget(database, name27);
+    const forget = database.prepare(`DELETE FROM ${shapesTable} WHERE "table" = ? AND "column" = ? COLLATE NOCASE`);
     const insert = database.prepare(`INSERT INTO ${shapesTable} ("table", "column", "shape") VALUES (?, ?, ?)`);
-    for (const { name: column2, type } of this.#columns)
+    for (const { name: column2, type } of this.#columns) {
+      forget.run(name27, column2);
       if (type instanceof FieldShape)
         insert.run(name27, column2, type.spelling);
+    }
   }
   forget(database, name27) {
     database.prepare(`DELETE FROM ${shapesTable} WHERE "table" = ?`).run(name27);
@@ -45517,7 +45736,7 @@ var typeRefusals = /* @__PURE__ */ new Set([
   SQLITE_CONSTRAINT_CHECK
 ]);
 var refusalOf = (cause, table) => {
-  const result = sqliteResultCode2(cause);
+  const result = sqliteResultCode4(cause);
   if (result !== void 0) {
     if (typeRefusals.has(result.extendedCode))
       return "type";
@@ -45532,6 +45751,7 @@ var seq = '"_elt_seq"';
 var op = '"_elt_op"';
 var version = '"_elt_row_hash"';
 var rowid2 = "_rowid_";
+var heldType = (dataType) => dataType === "int64" ? "integer" : dataType;
 var SQLiteWriter = class extends Writer {
   configuration;
   destination;
@@ -45692,7 +45912,7 @@ var SQLiteWriter = class extends Writer {
   // the copy's checkpoint, on the connection of that transaction (elt ADR
   // 0054).
   async clear({ writer, clock, connection, reset }, committed) {
-    using database = open11(this.destination.path, { timeout: busyTimeout });
+    using database = open12(this.destination.path, { timeout: busyTimeout });
     warehouse.check(database);
     await reset(({ connection: transaction2 }) => {
       const owner = transaction2.prepare(`SELECT "writer" FROM ${writersTable} WHERE "target" = ?`).get(this.table.location)?.writer;
@@ -45812,14 +46032,32 @@ var SQLiteWriter = class extends Writer {
     database.exec(`DROP TABLE IF EXISTS ${quoteIdentifier3(this.#hiddenName)}`);
     this.#shapes.forget(database, this.#hiddenName);
   }
-  // Whether the table stored under the name is the table the stream needs, by
-  // the text SQLite keeps of its CREATE TABLE, which a CHECK alone can change,
-  // and by the shapes of its lists and objects, which that text does not say.
-  #fit(database, name27) {
+  // Whether the table stored under the name has the definition, by the text
+  // SQLite keeps of its CREATE TABLE, which a CHECK alone can change, and the
+  // shapes of the stream's lists and objects, which that text does not say.
+  #defined(database, name27, definition) {
     const stored2 = database.prepare('SELECT "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name27);
     if (stored2 === void 0)
       return "missing";
-    return stored2.sql === `CREATE TABLE ${this.table.definition(quoteIdentifier3(name27))}` && changedShapes(this.table.columns, this.#shapes.stored(database, name27), identifiers).size === 0 ? "fits" : "stale";
+    return stored2.sql === `CREATE TABLE ${definition}` && changedShapes(this.table.columns, this.#shapes.stored(database, name27), identifiers).size === 0 ? "fits" : "stale";
+  }
+  // Whether the raw table is the table the stream needs, with its columns in
+  // any order and with any column that the stream no longer has, as an evolve
+  // keeps it.
+  #rawFit(database) {
+    const { raw, quotedRaw } = this.table;
+    return this.#defined(database, raw, this.table.fitting(quotedRaw, this.#shapes.stored(database, raw)));
+  }
+  // Whether the target is the one the stream needs: its raw table, and its
+  // reader view, which shows the columns of the stream alone.
+  #targetFit(database) {
+    const raw = this.#rawFit(database);
+    return raw === "fits" && !this.#view.fits(database) ? "stale" : raw;
+  }
+  // Whether the hidden target is the one that a reload of the stream makes,
+  // which has no other column.
+  #hiddenFit(database) {
+    return this.#defined(database, this.#hiddenName, this.table.definition(quoteIdentifier3(this.#hiddenName)));
   }
   // SQLite's ALTER TABLE cannot change the type or the CHECK of a column, so
   // the table is made again, as https://www.sqlite.org/lang_altertable.html
@@ -45827,12 +46065,14 @@ var SQLiteWriter = class extends Writer {
   // @zukhruf/schema-drift (docs/copied-table-rebuild-from-schema-drift.md):
   // the stored table is renamed away, the new definition is made under its
   // name, so a value that the definition refuses fails naming the table, the
-  // columns both have are copied by name with the rowid of each row, and the
-  // old table is dropped. With legacy_alter_table on, the rename leaves each
-  // view that names the table naming the new one; a view that compiled before
-  // and does not now fails the caller's #keepingViews. SQLite keeps the
-  // pragma after a rollback, so its old value comes back in any case.
-  #rebuild(database) {
+  // stored columns are copied by name with the rowid of each row, and the old
+  // table is dropped. The columns of kept, which the stream no longer has, are
+  // in the new table too, and those of emptied, by their keys, are not copied.
+  // With legacy_alter_table on, the rename leaves each view that names the
+  // table naming the new one; a view that compiled before and does not now
+  // fails the caller's #keepingViews. SQLite keeps the pragma after a
+  // rollback, so its old value comes back in any case.
+  #rebuild(database, stored2, kept, emptied) {
     const old = `${this.table.raw}_${randomUUID5().replaceAll("-", "")}`;
     const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
     database.exec("PRAGMA legacy_alter_table = ON");
@@ -45841,14 +46081,12 @@ var SQLiteWriter = class extends Writer {
     } finally {
       database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
     }
-    database.exec(`CREATE TABLE ${this.table.definition(this.table.quotedRaw)}`);
-    const columns2 = (table) => database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name: name27 }) => String(name27));
-    const kept = new Set(columns2(this.table.raw).map((name27) => name27.toLowerCase()));
-    const shared = [
+    database.exec(`CREATE TABLE ${this.table.definition(this.table.quotedRaw, stored2.filter(({ name: name27 }) => kept.includes(name27)))}`);
+    const copied2 = [
       rowid2,
-      ...columns2(old).filter((name27) => kept.has(name27.toLowerCase())).map(quoteIdentifier3)
+      ...stored2.filter(({ name: name27 }) => !emptied.has(identifiers.key(name27))).map(({ name: name27 }) => quoteIdentifier3(name27))
     ].join(", ");
-    database.exec(`INSERT INTO ${this.table.quotedRaw} (${shared}) SELECT ${shared} FROM ${quoteIdentifier3(old)}`);
+    database.exec(`INSERT INTO ${this.table.quotedRaw} (${copied2}) SELECT ${copied2} FROM ${quoteIdentifier3(old)}`);
     database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
   }
   // Changes the table with the reader view dropped, then installs the reader
@@ -45898,24 +46136,18 @@ var SQLiteWriter = class extends Writer {
     const selects = [...tables, this.history.name].filter((table) => database.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ? COLLATE NOCASE").get(table, column2.name) !== void 0).map((table) => `SELECT ${column2.quotedName} AS "value" FROM ${quoteIdentifier3(table)} WHERE ${column2.quotedName} IS NOT NULL`);
     return selects.length === 0 ? 'SELECT NULL AS "value" WHERE 0' : selects.join(" UNION ");
   }
-  // Keeps in the history, in a commit of its own, each row with a value in a
-  // stored column that the new shape drops or stores as another type: the
-  // row loses or changes the value, so it is a new version. Its row hash
-  // counted the old value, so evolve sets the hash to NULL, which matches no
-  // record until a commit writes the row again. A column that the shape adds
-  // is NULL in each row, which a row hash does not count, so it makes no new
-  // version. Gives the number of the commit, if any.
-  #keepChanged(database, load) {
-    const declared = new Map([
-      ...this.table.columns.map((column2) => [identifiers.key(column2.name), column2.storageType]),
-      ["loaded_at", "TEXT"],
-      ["committed_in", "INTEGER"],
-      ["_elt_row_hash", "TEXT"]
-    ]);
-    const changed2 = database.prepare('SELECT "name", "type" FROM pragma_table_info(?)').all(this.table.raw).filter(({ name: name27, type }) => declared.get(identifiers.key(String(name27))) !== String(type)).map(({ name: name27 }) => `${quoteIdentifier3(String(name27))} IS NOT NULL`);
+  // Keeps in the history, in a commit of its own, each row with a value in one
+  // of the columns that the new shape stores as another type or shape: the
+  // rebuild changes or empties the value, so the row is a new version. Its row
+  // hash counted the old value, so evolve sets the hash to NULL, which matches
+  // no record until a commit writes the row again. A column that the shape adds
+  // is NULL in each row, which a row hash does not count, and one that the
+  // stream no longer has keeps its values, so neither makes a new version.
+  // Gives the number of the commit, if any.
+  #keepChanged(database, load, changed2) {
     if (changed2.length === 0)
       return void 0;
-    const rows = changed2.join(" OR ");
+    const rows = changed2.map(({ quotedName }) => `${quotedName} IS NOT NULL`).join(" OR ");
     const committedIn = load.commit();
     this.history.keep(database, committedIn, `FROM ${this.table.quotedRaw} AS "_elt_old" WHERE ${rows}`);
     database.prepare(`UPDATE ${this.table.quotedRaw} SET "committed_in" = ?, "loaded_at" = ? WHERE ${rows}`).run(committedIn, load.loadedAt);
@@ -45924,33 +46156,53 @@ var SQLiteWriter = class extends Writer {
   // Refuses the stored rows when one holds a value of a column whose shape
   // changed, from or to a list or an object: whether the value has the new
   // shape is not checked. A column that is NULL in every row takes any shape.
-  #refuseChangedShape(database) {
-    const changed2 = changedShapes(this.table.columns, this.#shapes.stored(database, this.table.raw), identifiers);
+  #refuseChangedShapes(database, changed2) {
     for (const [column2, difference] of changed2) {
       const storedValue = database.prepare(`SELECT 1 FROM ${this.table.quotedRaw} WHERE ${quoteIdentifier3(column2)} IS NOT NULL LIMIT 1`).get();
       if (storedValue !== void 0)
         throw new StoredRowsRefusedError(this.table.quotedRaw, this.stream.name, "type", new TypeError(difference));
     }
   }
-  // Brings a stored table the stream no longer fits to its shape, keeping
-  // every row: the rebuild makes it from the new definition and copies the
-  // columns both have, by name, a column the stream added taking its default
-  // (NULL) and one it dropped left behind. A changed shape of a list or an
-  // object over a stored value of that column, or a value the new definition
-  // refuses, fails the load, naming the column, and the savepoint leaves the
-  // table as it was, unless afterRefusal reloads the stream from its upstream
-  // instead, into a hidden table that complete() swaps in (ADR 0052). The
-  // reader view selects the stored columns, and the mode index can cover a
-  // dropped key, so both are made again for the new shape.
+  // Brings a stored target the stream no longer fits to its shape, keeping
+  // every row and every column: a column the stream added is NULL in each row,
+  // and one it no longer has stays in the raw table with its values, while the
+  // reader view, made again, shows the columns of the stream. A stream that
+  // only lost columns, or that has one again as it was, needs no rebuild. A
+  // column that it has again as another type or shape is emptied: its values
+  // are of the column it lost. SQLite stores a date or an exact decimal as
+  // TEXT too, so the type that the loads recorded tells it, and the declared
+  // one for a column that a host added. A changed shape of a list or an object
+  // over a stored value of a column the stream kept, or a value the new
+  // definition refuses, fails the load, naming the column, and the savepoint
+  // leaves the target as it was, unless afterRefusal reloads the stream from
+  // its upstream instead, into a hidden table that complete() swaps in (ADR
+  // 0052). The mode index goes with the old table, so the rebuild makes it
+  // again.
   #evolve(database, load) {
+    const stored2 = this.#shapes.stored(database, this.table.raw);
+    const { kept, returning } = keptColumns(this.table.columns, stored2, this.#view.stored(database), identifiers);
+    const reshaped = changedShapes(this.table.columns, stored2, identifiers);
+    const types = new Map(stored2.map(({ name: name27, type }) => [identifiers.key(name27), type]));
+    const recorded = describedTypes(database, this.table.raw);
+    const retyped = ({ name: name27, storageType, dataType }) => {
+      const key = identifiers.key(name27);
+      const type = types.get(key);
+      if (type === void 0)
+        return false;
+      return type !== storageType || returning.has(name27) && heldType(recorded.get(key) ?? type.toLowerCase()) !== heldType(dataType);
+    };
+    const changed2 = this.table.columns.filter((column2) => reshaped.has(column2.name) || retyped(column2));
+    const emptied = new Set(changed2.filter(({ name: name27 }) => returning.has(name27)).map(({ name: name27 }) => identifiers.key(name27)));
     try {
-      this.#refuseChangedShape(database);
+      this.#refuseChangedShapes(database, [...reshaped].filter(([column2]) => !returning.has(column2)));
       transaction(database, () => {
-        this.#keepingViews(database, "rebuild", () => {
+        this.#keepingViews(database, "evolve", () => {
+          if (emptied.size === 0 && this.#rawFit(database) === "fits")
+            return;
           this.dropDedupIndexes(database, null);
-          const changedIn = this.#keepChanged(database, load);
+          const changedIn = this.#keepChanged(database, load, changed2);
           try {
-            this.#rebuild(database);
+            this.#rebuild(database, stored2, kept, emptied);
           } catch (cause) {
             throw new StoredRowsRefusedError(this.table.quotedRaw, this.stream.name, refusalOf(cause, this.table), cause);
           }
@@ -45998,7 +46250,8 @@ var SQLiteWriter = class extends Writer {
     database.exec(`DROP TABLE temp.${scoped}`);
   }
   // Replaces the target with the hidden target, whose rows readers see from
-  // this commit on, once the history keeps every row of the target. These
+  // this commit on, once the history keeps every row of the target. The
+  // columns that the stream no longer has go with the old table. These
   // are steps 6 and 7 of https://www.sqlite.org/lang_altertable.html (Making
   // Other Kinds Of Table Schema Changes): drop the table, then rename the new
   // one into its name. Since SQLite 3.25 that rename parses every view to
@@ -46023,6 +46276,7 @@ var SQLiteWriter = class extends Writer {
         database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
       }
       this.#shapes.forget(database, this.#hiddenName);
+      this.#shapes.forget(database, this.table.raw);
       this.#shapes.record(database, this.table.raw);
     });
     this.adopt(database);
@@ -46051,12 +46305,12 @@ var SQLiteWriter = class extends Writer {
     const tables = () => [this.table.raw, ...open25(mode) ? [this.#hiddenName] : []].filter((table) => this.exists(database, identifiers.key(table)));
     mode = transaction(database, () => {
       this.#refuse(database, writer);
-      const target = this.#fit(database, this.table.raw);
+      this.#view.refuse(database);
       let next = reloadMode({
         reloading,
         destinationSyncMode: this.configuration.destinationSyncMode,
-        target,
-        hidden: this.#fit(database, this.#hiddenName)
+        target: this.#targetFit(database),
+        hidden: this.#hiddenFit(database)
       });
       if (next === "continue")
         reloads = this.#reloading(database);
@@ -46064,8 +46318,6 @@ var SQLiteWriter = class extends Writer {
         this.#dropHidden(database);
         this.#reloaded(database);
       }
-      if (!open25(next))
-        this.#view.refuse(database, target === "stale");
       if (next === "evolve")
         next = this.#evolve(database, load);
       if (next === "load" && !this.replaces)
@@ -46187,7 +46439,7 @@ var SQLiteWriter = class extends Writer {
         const swap = () => transaction(database, () => {
           const committedIn = load.commit();
           this.history.create(database, this.written);
-          const fits = this.#fit(database, this.table.raw) === "fits";
+          const fits = this.#targetFit(database) === "fits";
           if (reloads instanceof SomePartitions && fits)
             this.#reloadPartitionsInPlace(database, hidden, reloads.partitions, committedIn);
           else if (reloads instanceof SomePartitions)
@@ -46236,140 +46488,6 @@ var SQLiteAppendWriter = class extends SQLiteWriter {
     this.append(database, stage, stamp, into);
   }
 };
-
-// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-as-of.js
-import { constants } from "node:sqlite";
-import { SQLITE_ERROR, UnavailableError as UnavailableError2, open as open12, sqliteResultCode as sqliteResultCode3 } from "@zukhruf/sqlite-open";
-var argumentText = (value3) => ArrayBuffer.isView(value3) ? "a blob" : String(value3);
-var asOfFunctions = {
-  _elt_unversioned(reason) {
-    throw new Error(argumentText(reason));
-  },
-  // The guard knows the epoch, min_valid and expired_by of the file only: a
-  // file made again has another epoch.
-  _elt_readable(schema3, position, epoch, minValid, expiredBy) {
-    const asked = parsePosition(argumentText(position), sqliteFile);
-    const expired = staleness({
-      epoch: argumentText(epoch),
-      minValid: Number(minValid),
-      expiredBy: expiredBy === "retention" || expiredBy === "clear" ? expiredBy : null
-    }, asked, sqliteFile);
-    if (expired === void 0)
-      return 1;
-    throw new Error(`${expired} (the file attached as ${argumentText(schema3)})`);
-  }
-};
-function reader(path) {
-  try {
-    return open12(path, { readOnly: true, timeout: busyTimeout });
-  } catch (error) {
-    if (error instanceof UnavailableError2)
-      return null;
-    throw error;
-  }
-}
-function readAsOf(path, position) {
-  const asked = position === void 0 ? void 0 : parsePosition(position, sqliteFile);
-  const database = reader(path);
-  if (database === null)
-    return { expired: `No load has committed to ${path}` };
-  using stack = new DisposableStack();
-  stack.use(database);
-  database.exec("BEGIN");
-  const read = readingNumber(readNumbering(database), asked, sqliteFile, path);
-  if ("expired" in read)
-    return read;
-  const { epoch, number: number3, settled: settled2 } = read;
-  const at = committedAt(database, number3);
-  if (at === void 0)
-    return {
-      expired: `Position ${epoch}:${number3} names no commit of ${path}`
-    };
-  shadow(database, number3, number3 < settled2);
-  stack.move();
-  return {
-    sql: database,
-    position: `${epoch}:${number3}`,
-    at: Temporal.Instant.from(at),
-    [Symbol.dispose]: () => database.close()
-  };
-}
-function shadow(database, number3, past) {
-  const targets = versioned(database, "main");
-  for (const version2 of targets)
-    database.exec(`CREATE TEMP VIEW ${quoteIdentifier3(version2.target)} AS ${selectAsOf(database, version2, number3, "main")}`);
-  if (!past)
-    return;
-  database.function("_elt_unversioned", (reason) => asOfFunctions._elt_unversioned(reason));
-  for (const view of syncHistoryViews2(database, "main", (table) => table))
-    database.exec(view);
-  const views = storedViews(database, "main");
-  for (const { sql } of views)
-    database.exec(sql.replace(/^CREATE VIEW /, "CREATE TEMP VIEW "));
-  refuseQualified(database, views.map(({ name: name27 }) => name27), new Set(targets.map(({ target }) => identifiers.key(target))));
-}
-function selectAsOf(database, { target, history }, number3, schema3, guard) {
-  const columns2 = columnsOf(database, quoteIdentifier3(target), schema3).filter((column2) => !internalColumns.includes(identifiers.key(column2)));
-  const kept = new Set(columnsOf(database, quoteIdentifier3(history), schema3).map((column2) => identifiers.key(column2)));
-  const current = columns2.map((column2) => `"r".${quoteIdentifier3(column2)}`).join(", ");
-  const replaced = columns2.map((column2) => kept.has(identifiers.key(column2)) ? `"r".${quoteIdentifier3(column2)}` : `NULL AS ${quoteIdentifier3(column2)}`).join(", ");
-  const file = quoteIdentifier3(schema3);
-  const from = guard === void 0 ? (table) => `FROM ${file}.${quoteIdentifier3(table)} AS "r" WHERE` : (table) => `FROM ${file}."_elt_epoch" AS "e" CROSS JOIN ${file}.${quoteIdentifier3(table)} AS "r" WHERE "_elt_readable"(${literal3(schema3)}, ${literal3(`${guard.epoch}:${guard.number}`)}, "e"."epoch", "e"."min_valid", "e"."expired_by") AND`;
-  return `SELECT ${current} ${from(target)} "r"."committed_in" <= ${number3} UNION ALL SELECT ${replaced} ${from(history)} "r"."committed_in" <= ${number3} AND "r"."replaced_in" > ${number3}`;
-}
-var literal3 = (text7) => `'${text7.replaceAll("'", "''")}'`;
-var syncHistoryTables = [
-  attempts,
-  coverage,
-  checks,
-  connectionStreams,
-  derivedStatus
-].map((table) => table.slice(1, -1));
-function syncHistoryViews2(database, schema3, name27) {
-  return syncHistoryTables.flatMap((table) => {
-    const columns2 = columnsOf(database, quoteIdentifier3(table), schema3);
-    return columns2.length === 0 ? [] : [
-      `CREATE TEMP VIEW ${quoteIdentifier3(name27(table))} AS SELECT ${columns2.map((column2) => `NULL AS ${quoteIdentifier3(column2)}`).join(", ")} WHERE "_elt_unversioned"('The sync history cannot be read as of a position: it keeps no row versions')`
-    ];
-  });
-}
-function storedViews(database, schema3) {
-  return database.prepare(String.raw`SELECT "name", "sql" FROM ${quoteIdentifier3(schema3)}.sqlite_schema WHERE "type" = 'view' AND "name" NOT LIKE 'sqlite\_%' ESCAPE '\'`).all().map(({ name: name27, sql }) => ({ name: String(name27), sql: String(sql) }));
-}
-function refuseQualified(database, views, targets) {
-  let found;
-  database.setAuthorizer((action, table, _column, schema3, view) => {
-    if (action === constants.SQLITE_READ && schema3 === "main" && table !== null && targets.has(identifiers.key(table)) && identifiers.key(view ?? "") !== identifiers.key(table))
-      found ??= table;
-    return constants.SQLITE_OK;
-  });
-  try {
-    for (const view of views) {
-      try {
-        database.prepare(`SELECT * FROM temp.${quoteIdentifier3(view)}`);
-      } catch (error) {
-        if (sqliteResultCode3(error)?.code !== SQLITE_ERROR)
-          throw error;
-      }
-      if (found !== void 0)
-        throw new TypeError(`View ${quoteIdentifier3(view)} reads ${quoteIdentifier3(found)} through main, which shows it as it is now, not as of a position; name the relations without main.`);
-    }
-  } finally {
-    database.setAuthorizer(null);
-  }
-}
-function versioned(database, schema3) {
-  const file = quoteIdentifier3(schema3);
-  if (database.prepare(`SELECT 1 FROM ${file}.sqlite_schema WHERE "type" = 'table' AND "name" = ?`).get(histories) === void 0)
-    return [];
-  return database.prepare(`SELECT t."name" AS "target", h."history" FROM ${file}.${quoteIdentifier3(histories)} AS h JOIN ${file}.sqlite_schema AS t ON t."type" = 'table' AND lower(t."name") = h."target" JOIN ${file}.sqlite_schema AS k ON k."type" = 'table' AND k."name" = h."history"`).all().map(({ target, history }) => ({
-    target: String(target),
-    history: String(history)
-  }));
-}
-function columnsOf(database, table, schema3 = "main") {
-  return database.prepare(`PRAGMA ${quoteIdentifier3(schema3)}.table_info(${table})`).all().map(({ name: name27 }) => String(name27));
-}
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-column.js
 var storageTypes = {
@@ -46820,7 +46938,9 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
   // rejecting out-of-order replay. A stored row with the values of the record
   // that replaces it stays as it is, with its commit and its loaded_at;
   // history keeps each stored row that a DELETE removes or a record with
-  // other values replaces.
+  // other values replaces. A column that the stream no longer has becomes NULL
+  // in a row that a record replaces: its value was of the replaced values, and
+  // the new row hash does not count it.
   merge(database, stage, { loadedAt, committedIn }, into, history) {
     const deleted = this.#deleted(stage, '"_elt_old"');
     history?.keep(database, committedIn, `FROM ${into} AS "_elt_old" WHERE ${deleted}`);
@@ -46830,7 +46950,12 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
     const replaces = (record3, row) => `${record3}.${version} IS NOT ${row}.${version}${guard === void 0 ? "" : ` AND ${record3}.${guard.quotedName} COLLATE BINARY > ${row}.${guard.quotedName}`}`;
     history?.keep(database, committedIn, `FROM ${stage} AS "_elt_new" JOIN ${into} AS "_elt_old" ON ${this.#same('"_elt_new"', '"_elt_old"')} WHERE "_elt_new".${seq} IN (${accepted}) AND ${replaces('"_elt_new"', '"_elt_old"')}`);
     const columns2 = this.table.columns.map((column2) => column2.quotedName);
-    database.prepare(`INSERT INTO ${into} AS "_elt_target" (${this.written.join(", ")}) SELECT ${columns2.join(", ")}, ?, ?, ${version} FROM ${stage} WHERE ${seq} IN (${accepted}) ORDER BY ${seq} ON CONFLICT (${this.#conflictTarget}) DO UPDATE SET ${this.written.map((field) => `${field} = excluded.${field}`).join(", ")} WHERE ${replaces("excluded", '"_elt_target"')}`).run(loadedAt, committedIn);
+    const { kept } = keptColumns(this.table.columns, columnsOf(database, into).map((name27) => ({ name: name27 })), null, identifiers);
+    const updates = [
+      ...this.written.map((field) => `${field} = excluded.${field}`),
+      ...kept.map((name27) => `${quoteIdentifier3(name27)} = NULL`)
+    ];
+    database.prepare(`INSERT INTO ${into} AS "_elt_target" (${this.written.join(", ")}) SELECT ${columns2.join(", ")}, ?, ?, ${version} FROM ${stage} WHERE ${seq} IN (${accepted}) ORDER BY ${seq} ON CONFLICT (${this.#conflictTarget}) DO UPDATE SET ${updates.join(", ")} WHERE ${replaces("excluded", '"_elt_target"')}`).run(loadedAt, committedIn);
   }
   encode(record3) {
     this.deduplication.key(record3);
@@ -46856,13 +46981,13 @@ var SQLiteDeduplicatingWriter = class extends SQLiteWriter {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-failure-type.js
-import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode4 } from "@zukhruf/sqlite-open";
+import { SQLITE_BUSY as SQLITE_BUSY2, UnavailableError as UnavailableError3, sqliteResultCode as sqliteResultCode5 } from "@zukhruf/sqlite-open";
 var sqliteCodes = /* @__PURE__ */ new Set([8, 26]);
 var fileSystemCodes = /* @__PURE__ */ new Set(["EACCES", "EPERM", "EROFS"]);
 function failureType(error) {
   if (error instanceof UnavailableError3 || error instanceof SchemaDriftError || Error.isError(error) && ("errcode" in error && typeof error.errcode === "number" && sqliteCodes.has(error.errcode) || "code" in error && typeof error.code === "string" && fileSystemCodes.has(error.code)))
     return "config";
-  return sqliteResultCode4(error)?.code === SQLITE_BUSY2 ? "transient" : "system";
+  return sqliteResultCode5(error)?.code === SQLITE_BUSY2 ? "transient" : "system";
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-files.js
@@ -46933,6 +47058,8 @@ var SQLiteOverwriteWriter = class extends SQLiteWriter {
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-table.js
+var keptDefinition = ({ name: name27, type }) => `${quoteIdentifier3(name27)} ${type}`;
+var spelled4 = (name27, definitions) => `${name27} (${[...definitions].join(", ")}) STRICT`;
 var SQLiteTable = class _SQLiteTable extends Target {
   // The name readers query: the view of the external schema over the raw table.
   name;
@@ -46966,11 +47093,41 @@ var SQLiteTable = class _SQLiteTable extends Target {
   get createTableSQL() {
     return `CREATE TABLE IF NOT EXISTS ${this.definition(this.quotedRaw)}`;
   }
-  // A table named name with these columns, as CREATE TABLE spells it.
-  definition(name27) {
+  // The definition of each column of the raw table, the stream's and then the
+  // destination's own, by the name as SQLite compares it.
+  #definitions() {
     if (this.columns.length === 0)
       throw new TypeError("Resolve inferred columns before creating a table");
-    return `${name27} (${this.columns.map((column2) => column2.definition).join(", ")}, "loaded_at" TEXT NOT NULL${canonical2("timestamp", '"loaded_at"')}, "committed_in" INTEGER NOT NULL, "_elt_row_hash" TEXT) STRICT`;
+    return new Map([
+      ...this.columns.map(({ name: name27, definition }) => [identifiers.key(name27), definition]),
+      [
+        "loaded_at",
+        `"loaded_at" TEXT NOT NULL${canonical2("timestamp", '"loaded_at"')}`
+      ],
+      ["committed_in", '"committed_in" INTEGER NOT NULL'],
+      ["_elt_row_hash", '"_elt_row_hash" TEXT']
+    ]);
+  }
+  // A table named name with these columns, and then the kept ones, which the
+  // stream no longer has, as CREATE TABLE spells it.
+  definition(name27, kept = []) {
+    return spelled4(name27, [
+      ...this.#definitions().values(),
+      ...kept.map(keptDefinition)
+    ]);
+  }
+  // The definition that a table which stores these columns, in this order, has
+  // when it fits: its columns that the stream no longer has are kept ones, and
+  // a column that it lacks comes last.
+  fitting(name27, stored2) {
+    const lacking = this.#definitions();
+    const definitions = stored2.map((column2) => {
+      const key = identifiers.key(column2.name);
+      const definition = lacking.get(key) ?? keptDefinition(column2);
+      lacking.delete(key);
+      return definition;
+    });
+    return spelled4(name27, [...definitions, ...lacking.values()]);
   }
 };
 
@@ -47989,7 +48146,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.76",
+  version: "0.24.78",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -48027,12 +48184,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.76"
+    "@eltjs/elt": "^0.24.78"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.76",
-    "@zukhruf/fs": "^0.8.782",
-    "@zukhruf/sqlite-open": "^0.8.782",
+    "@eltjs/elt-sqlite": "^0.24.78",
+    "@zukhruf/fs": "^0.8.789",
+    "@zukhruf/sqlite-open": "^0.8.789",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -48223,7 +48380,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.76",
+  version: "0.24.78",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -48273,20 +48430,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.76",
-    "@eltjs/elt": "^0.24.76",
-    "@eltjs/embedding": "^0.24.76",
-    "@zukhruf/async": "^0.8.782",
-    "@zukhruf/schema-drift": "^0.8.782",
-    "@zukhruf/sql": "^0.8.782",
-    "@zukhruf/sqlite-open": "^0.8.782",
-    "@zukhruf/sqlite-transaction": "^0.8.782",
+    "@eltjs/chunking": "^0.24.78",
+    "@eltjs/elt": "^0.24.78",
+    "@eltjs/embedding": "^0.24.78",
+    "@zukhruf/async": "^0.8.789",
+    "@zukhruf/schema-drift": "^0.8.789",
+    "@zukhruf/sql": "^0.8.789",
+    "@zukhruf/sqlite-open": "^0.8.789",
+    "@zukhruf/sqlite-transaction": "^0.8.789",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.76",
-    "@eltjs/elt-sqlite": "^0.24.76",
-    "@eltjs/elt-sqlserver": "^0.24.76",
+    "@eltjs/elt-postgresql": "^0.24.78",
+    "@eltjs/elt-sqlite": "^0.24.78",
+    "@eltjs/elt-sqlserver": "^0.24.78",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -48305,15 +48462,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.76",
-    "@eltjs/elt-sqlite": "^0.24.76",
-    "@eltjs/elt-sqlserver": "^0.24.76",
+    "@eltjs/elt-postgresql": "^0.24.78",
+    "@eltjs/elt-sqlite": "^0.24.78",
+    "@eltjs/elt-sqlserver": "^0.24.78",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.782",
-    "@zukhruf/parameterized-test": "^0.8.782",
-    "@zukhruf/retrieval": "^0.8.782",
-    "@zukhruf/testing": "^0.8.782",
-    "@zukhruf/vectors": "^0.8.782",
+    "@zukhruf/fs": "^0.8.789",
+    "@zukhruf/parameterized-test": "^0.8.789",
+    "@zukhruf/retrieval": "^0.8.789",
+    "@zukhruf/testing": "^0.8.789",
+    "@zukhruf/vectors": "^0.8.789",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
