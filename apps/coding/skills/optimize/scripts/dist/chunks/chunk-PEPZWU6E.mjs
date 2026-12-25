@@ -7,7 +7,26 @@ import {
   Linear,
   PairedPermutation,
   std
-} from "./chunk-JM2FM6F6.mjs";
+} from "./chunk-2MJB5N7L.mjs";
+
+// node_modules/@zukhruf/random/dist/arguments.js
+function toInteger(bound) {
+  if (Number.isNaN(bound))
+    throw new RangeError("cannot convert float NaN to integer");
+  if (!Number.isFinite(bound))
+    throw new RangeError("cannot convert float infinity to integer");
+  return Math.trunc(bound);
+}
+function checkSize(size) {
+  if (!Number.isInteger(size))
+    throw new TypeError(`expected a sequence of integers or a single integer, got '${size}'`);
+  if (size < 0)
+    throw new RangeError("negative dimensions are not allowed");
+}
+function checkExactBounds(low, high) {
+  if (low < -(2 ** 53) || high > 2 ** 53)
+    throw new RangeError(`This port draws integers from -2^53 to 2^53, not from ${low} to ${high}`);
+}
 
 // node_modules/@zukhruf/random/dist/seed/seed-sequence.js
 var MASK32 = 0xffffffffn;
@@ -26,6 +45,7 @@ var SeedSequence = class _SeedSequence {
   // generate_state(nWords, dtype=np.uint32): nWords words from the pool, in
   // turn.
   generateState(nWords) {
+    checkSize(nWords);
     const state = new Uint32Array(nWords);
     let hashConst = INIT_B;
     for (let index = 0; index < nWords; index++) {
@@ -181,26 +201,28 @@ var Generator = class {
   }
   // integers(low, high, size): size integers in [low, high), for a range
   // high - low from 1 to 2^53, the largest range whose integers a number
-  // holds exactly. NumPy draws int64 ranges above 2^53 too. A size of 0 draws
-  // nothing and checks no bounds, as _rand_int64 returns before its checks.
+  // holds exactly, with both bounds from -2^53 to 2^53. NumPy draws int64
+  // ranges above 2^53 too. A size of 0 draws nothing and checks no bounds, as
+  // _rand_int64 returns before its checks.
   integers(low, high, size) {
     if (size === 0)
       return [];
-    if (!Number.isFinite(low) || !Number.isFinite(high))
-      throw new RangeError(`integers takes finite bounds, not ${low} and ${high}`);
-    const from = Math.trunc(low);
-    const to = Math.trunc(high);
+    const from = toInteger(low);
+    const to = toInteger(high);
     const range = BigInt(to) - BigInt(from);
     if (range <= 0n)
       throw new RangeError(from === 0 ? "high <= 0" : "low >= high");
+    checkSize(size);
     if (range > 2n ** 53n)
       throw new RangeError(`This port draws ranges of at most 2^53, not ${range}`);
+    checkExactBounds(from, to);
     const rng = Number(range - 1n);
     return Array.from({ length: size }, () => from + this.#boundedUint64(rng));
   }
   // random(size): size floats of 53 bits in [0, 1), each the next_double of
   // the bit generator (random_standard_uniform_fill).
   random(size) {
+    checkSize(size);
     return Array.from({ length: size }, () => this.#bits.nextDouble());
   }
   // shuffle(x) of a list or a 1-D array, in place: from the last index down,
@@ -212,12 +234,16 @@ var Generator = class {
     }
   }
   permutation(x) {
+    if (typeof x === "number" && !Number.isInteger(x))
+      throw new RangeError("axis 0 is out of bounds for array of dimension 0");
     const values = typeof x === "number" ? Array.from({ length: x }, (_, index) => index) : [...x];
     this.shuffle(values);
     return values;
   }
   choice(a, size, { replace = true } = {}) {
     const popSize = typeof a === "number" ? a : a.length;
+    if (!Number.isInteger(popSize))
+      throw new RangeError("a must be a sequence or an integer, not <class 'float'>");
     if (popSize <= 0 && size !== 0)
       throw new RangeError(typeof a === "number" ? "a must be a positive integer unless no samples are taken" : "a cannot be empty unless no samples are taken");
     const indices = replace ? this.integers(0, popSize, size) : this.#floyd(popSize, size);
@@ -233,8 +259,12 @@ var Generator = class {
   // a population above 10,000 and a size above a 50th of it, a path this
   // port does not prove.
   #floyd(popSize, size) {
-    if (size > popSize)
+    const count2 = Math.trunc(size);
+    if (count2 > popSize)
       throw new RangeError("Cannot take a larger sample than population when replace is False");
+    if (count2 < 0)
+      throw new RangeError("negative dimensions are not allowed");
+    checkSize(size);
     if (popSize > 2 ** 53)
       throw new RangeError(`This port draws ranges of at most 2^53, not ${popSize}`);
     if (popSize > 1e4 && size > Math.floor(popSize / 50))

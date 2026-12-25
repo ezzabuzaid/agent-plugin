@@ -23600,6 +23600,20 @@ function unref(timer) {
   }
 }
 
+// node_modules/@zukhruf/async/dist/idle-handle.js
+var IdleHandle = class {
+  #port = new MessageChannel().port1;
+  constructor() {
+    this.#port.unref();
+  }
+  ref() {
+    this.#port.ref();
+  }
+  unref() {
+    this.#port.unref();
+  }
+};
+
 // node_modules/@zukhruf/async/dist/lock.js
 var Lock = class {
   #semaphore = new SemaphoreSlim(1);
@@ -23638,6 +23652,26 @@ var spent = Object.freeze({ [Symbol.dispose]: () => {
 // node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
+
+// node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
 
 // node_modules/@zukhruf/sqlite-open/dist/result-code.js
 var SQLITE_BUSY = 5;
@@ -24050,7 +24084,7 @@ var QuantileMethod = class {
     return this.valueAt(sorted, q);
   }
   // The value at an index that the rule computed, which is always in range.
-  static value(sorted, index) {
+  value(sorted, index) {
     const value = sorted[index];
     if (value === void 0)
       throw new RangeError(`No value at the index ${index}`);
@@ -24064,8 +24098,8 @@ var Linear = class extends QuantileMethod {
   valueAt(sorted, q) {
     const position = (sorted.length - 1) * q;
     const below = Math.floor(position);
-    const a = QuantileMethod.value(sorted, below);
-    const b = QuantileMethod.value(sorted, Math.min(below + 1, sorted.length - 1));
+    const a = this.value(sorted, below);
+    const b = this.value(sorted, Math.min(below + 1, sorted.length - 1));
     const t = position - below;
     const difference = b - a;
     return t >= 0.5 ? b - difference * (1 - t) : a + difference * t;
@@ -24586,8 +24620,10 @@ export {
   untilAborted,
   delay,
   ErrGroup,
+  IdleHandle,
   Lock,
   poll,
+  RefCount,
   SQLITE_CONSTRAINT_UNIQUE,
   sqliteResultCode,
   MissingError,

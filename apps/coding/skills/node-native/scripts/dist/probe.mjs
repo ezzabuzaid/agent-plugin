@@ -153,6 +153,94 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/invalid-argument.js
+function invalidArgument(message) {
+  return Object.assign(new TypeError(message), {
+    code: "ERR_INVALID_ARG_VALUE"
+  });
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
+// ../../../../node_modules/@zukhruf/errors/dist/index.js
+var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
+var ErrorScope = class {
+  #package;
+  constructor(pkg) {
+    this.#package = pkg;
+  }
+  /**
+   * Brands a leaf: a concrete class with one literal `name`, which is its key.
+   * Makes `instanceof errorClass` recognize an error of any copy of the
+   * package, and an error rebuilt without its constructor.
+   */
+  brand(errorClass, name) {
+    this.#brand(errorClass, name);
+  }
+  /**
+   * Brands a leaf as `brand` does, and marks it as operational: the program is
+   * right, and a person can fix what stopped it (no key, no file, a refused
+   * call). `report` gives the message of such an error, so the message must
+   * hold no secret.
+   */
+  brandOperational(errorClass, name) {
+    this.#brand(errorClass, name);
+    Object.defineProperty(errorClass.prototype, operational, { value: true });
+  }
+  /**
+   * Brands a family: an abstract class whose `name` is the union of its
+   * leaves' names. Its key is `name`, which is none of its leaves' names.
+   */
+  brandFamily(familyClass, name) {
+    this.#brand(familyClass, name);
+  }
+  // The key is on the prototype, so an error rebuilt without its constructor
+  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
+  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
+  // the check is the prototype chain, as Temporal's. The scope keeps no names:
+  // a module evaluated again ('?copy', hot reload) brands a new class with the
+  // same key, which is legal; two classes with one name are a lint error
+  // (zukhruf/unique-error-name, ADR 0002).
+  #brand(errorClass, name) {
+    const marker = /* @__PURE__ */ Symbol.for(`${this.#package}/${name}`);
+    Object.defineProperty(errorClass.prototype, marker, { value: true });
+    Object.defineProperty(errorClass, Symbol.hasInstance, {
+      value(value) {
+        if (this !== errorClass) {
+          return Function.prototype[Symbol.hasInstance].call(this, value);
+        }
+        return Error.isError(value) && Reflect.get(value, marker) === true;
+      }
+    });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/errors.js
+var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
+var FileNotFoundError = class extends Error {
+  name = "FileNotFoundError";
+  static {
+    errors.brandOperational(this, "FileNotFoundError");
+  }
+  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
+  path;
+  /** The root of the file system. */
+  root;
+  /**
+   * `kind` is what the thrower looked for at `path`; `.` names the root, which
+   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
+   * `ENOTDIR`.
+   */
+  constructor(kind, path, root, options) {
+    super(path === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind} ${JSON.stringify(path)}: put it there, or correct the name`, options);
+    this.path = path;
+    this.root = root;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/fs/dist/valid-name.js
 function assertValidName(name) {
   if (!isValidName(name))
@@ -162,7 +250,7 @@ function isValidName(name) {
   return name.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !(process.platform === "win32" && /[\\:]/.test(name));
 }
 function invalidName(name, reason) {
-  return Object.assign(new TypeError(`The name ${JSON.stringify(name)} ${reason}`), { code: "ERR_INVALID_ARG_VALUE" });
+  return invalidArgument(`The name ${JSON.stringify(name)} ${reason}`);
 }
 
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
@@ -173,6 +261,22 @@ var sizeLimit = 64 * 1024 * 1024;
 
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
+
+// ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
+var NetworkDirectoryError = class extends Error {
+  name = "NetworkDirectoryError";
+  static {
+    errors.brandOperational(this, "NetworkDirectoryError");
+  }
+  directory;
+  /** The network file system the directory is on, for example `NFS`. */
+  fileSystem;
+  constructor(directory, fileSystem) {
+    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
+    this.directory = directory;
+    this.fileSystem = fileSystem;
+  }
+};
 
 // ../../../../node_modules/@zukhruf/fs/dist/temporary-files.js
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";

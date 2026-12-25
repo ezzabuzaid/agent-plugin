@@ -357,6 +357,20 @@ var ErrGroup = class _ErrGroup {
   }
 };
 
+// ../../../../node_modules/@zukhruf/async/dist/idle-handle.js
+var IdleHandle = class {
+  #port = new MessageChannel().port1;
+  constructor() {
+    this.#port.unref();
+  }
+  ref() {
+    this.#port.ref();
+  }
+  unref() {
+    this.#port.unref();
+  }
+};
+
 // ../../../../node_modules/@zukhruf/async/dist/sliding-window-rate-limiter.js
 var spent = Object.freeze({ [Symbol.dispose]: () => {
 } });
@@ -364,6 +378,26 @@ var spent = Object.freeze({ [Symbol.dispose]: () => {
 // ../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
+
+// ../../../../node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
 import { constants } from "node:os";
@@ -377,6 +411,9 @@ var draftSuffixLength = draftOf("").length;
 function isErrno(error, code) {
   return Error.isError(error) && "code" in error && error.code === code;
 }
+function isMissingFileError(error) {
+  return isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR");
+}
 
 // ../../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE_BACKOFF = new Backoff({
@@ -385,6 +422,87 @@ var PATIENCE_BACKOFF = new Backoff({
   max: 100,
   jitter: { kind: "none" }
 });
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
+// ../../../../node_modules/@zukhruf/errors/dist/index.js
+var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
+var ErrorScope = class {
+  #package;
+  constructor(pkg) {
+    this.#package = pkg;
+  }
+  /**
+   * Brands a leaf: a concrete class with one literal `name`, which is its key.
+   * Makes `instanceof errorClass` recognize an error of any copy of the
+   * package, and an error rebuilt without its constructor.
+   */
+  brand(errorClass, name) {
+    this.#brand(errorClass, name);
+  }
+  /**
+   * Brands a leaf as `brand` does, and marks it as operational: the program is
+   * right, and a person can fix what stopped it (no key, no file, a refused
+   * call). `report` gives the message of such an error, so the message must
+   * hold no secret.
+   */
+  brandOperational(errorClass, name) {
+    this.#brand(errorClass, name);
+    Object.defineProperty(errorClass.prototype, operational, { value: true });
+  }
+  /**
+   * Brands a family: an abstract class whose `name` is the union of its
+   * leaves' names. Its key is `name`, which is none of its leaves' names.
+   */
+  brandFamily(familyClass, name) {
+    this.#brand(familyClass, name);
+  }
+  // The key is on the prototype, so an error rebuilt without its constructor
+  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
+  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
+  // the check is the prototype chain, as Temporal's. The scope keeps no names:
+  // a module evaluated again ('?copy', hot reload) brands a new class with the
+  // same key, which is legal; two classes with one name are a lint error
+  // (zukhruf/unique-error-name, ADR 0002).
+  #brand(errorClass, name) {
+    const marker = /* @__PURE__ */ Symbol.for(`${this.#package}/${name}`);
+    Object.defineProperty(errorClass.prototype, marker, { value: true });
+    Object.defineProperty(errorClass, Symbol.hasInstance, {
+      value(value) {
+        if (this !== errorClass) {
+          return Function.prototype[Symbol.hasInstance].call(this, value);
+        }
+        return Error.isError(value) && Reflect.get(value, marker) === true;
+      }
+    });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/errors.js
+var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
+var FileNotFoundError = class extends Error {
+  name = "FileNotFoundError";
+  static {
+    errors.brandOperational(this, "FileNotFoundError");
+  }
+  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
+  path;
+  /** The root of the file system. */
+  root;
+  /**
+   * `kind` is what the thrower looked for at `path`; `.` names the root, which
+   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
+   * `ENOTDIR`.
+   */
+  constructor(kind, path, root, options) {
+    super(path === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind} ${JSON.stringify(path)}: put it there, or correct the name`, options);
+    this.path = path;
+    this.root = root;
+  }
+};
 
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
@@ -395,17 +513,134 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
+// ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
+var NetworkDirectoryError = class extends Error {
+  name = "NetworkDirectoryError";
+  static {
+    errors.brandOperational(this, "NetworkDirectoryError");
+  }
+  directory;
+  /** The network file system the directory is on, for example `NFS`. */
+  fileSystem;
+  constructor(directory, fileSystem) {
+    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
+    this.directory = directory;
+    this.fileSystem = fileSystem;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/process/dist/errors.js
+var errors2 = new ErrorScope("@zukhruf/process");
+
+// ../../../../node_modules/@zukhruf/process/dist/output-cut-error.js
+var OutputCutError = class extends Error {
+  name = "OutputCutError";
+  static {
+    errors2.brandOperational(this, "OutputCutError");
+  }
+  stream;
+  /** The bytes that a stop holds for the reader of one stream. */
+  limit;
+  constructor(process2, stream, limit) {
+    super(`The ${stream} of ${process2} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    this.stream = stream;
+    this.limit = limit;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/process/dist/kept-output.js
+var UNREAD_LIMIT = 16 * 1024 * 1024;
+
+// ../../../../node_modules/@zukhruf/process/dist/start-error.js
+var StartError = class extends Error {
+  static {
+    errors2.brandFamily(this, "StartError");
+  }
+};
+var ProgramNotFoundError = class extends StartError {
+  name = "ProgramNotFoundError";
+  static {
+    errors2.brandOperational(this, "ProgramNotFoundError");
+  }
+  /** The file of the command, as the caller gave it. */
+  file;
+  /** `why` says where no file is, and what a person does about it. */
+  constructor(process2, file, why, options) {
+    super(`${process2} could not start: ${why}`, options);
+    this.file = file;
+  }
+};
+var ProgramNotExecutableError = class extends StartError {
+  name = "ProgramNotExecutableError";
+  static {
+    errors2.brandOperational(this, "ProgramNotExecutableError");
+  }
+  /** The absolute path that this user may not run. */
+  path;
+  /** `why` says what is wrong with the path, and what a person does about it. */
+  constructor(process2, path, why, options) {
+    super(`${process2} could not start: ${why}`, options);
+    this.path = path;
+  }
+};
+var WorkingDirectoryError = class extends StartError {
+  name = "WorkingDirectoryError";
+  static {
+    errors2.brand(this, "WorkingDirectoryError");
+  }
+  /**
+   * The absolute folder. When `process.cwd()` throws, because the folder of the
+   * calling program is deleted and Node has not kept its path, no absolute one
+   * is known: the `cwd` as the caller gave it, `.` for none.
+   */
+  cwd;
+  /** `why` says why the process cannot enter the folder. */
+  constructor(process2, cwd, why, options) {
+    super(`${process2} could not start: ${why}`, options);
+    this.cwd = cwd;
+  }
+};
+var SpawnRefusedError = class extends StartError {
+  name = "SpawnRefusedError";
+  static {
+    errors2.brand(this, "SpawnRefusedError");
+  }
+  constructor(process2, cause) {
+    super(`${process2} could not start: ${cause.message}`, { cause });
+  }
+};
+
 // ../../../../node_modules/@zukhruf/process/dist/started-process.js
 var TAIL = 16 * 1024;
+var stops = new RefCount(new IdleHandle());
+
+// ../../../../node_modules/@zukhruf/process/dist/exit-error.js
+var ExitError = class extends Error {
+  name = "ExitError";
+  static {
+    errors2.brandOperational(this, "ExitError");
+  }
+  end;
+  /** The stderr tail of the run. */
+  stderr;
+  constructor(process2, ended) {
+    const end = ended.signal === void 0 ? { exitCode: ended.exitCode } : { signal: ended.signal };
+    const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
+    const stderr = (ended.stderr ?? "").slice(-TAIL);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process2} ended (${how})${text === "" ? "" : `: ${text}`}`);
+    this.end = end;
+    this.stderr = stderr;
+  }
+};
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
-var absences = ["ENOENT", "ENOTDIR"];
 var refusals = ["EACCES", "EPERM"];
 function isDeadlock(error) {
   return Error.isError(error) && "errno" in error && error.errno === -constants.errno.EDEADLK;
 }
 function folderRefusal(error) {
-  if (absences.some((code2) => isErrno(error, code2)))
+  if (isMissingFileError(error))
     return "absent";
   const code = isDeadlock(error) ? "EDEADLK" : refusals.find((each) => isErrno(error, each));
   if (code === void 0)
@@ -483,7 +718,7 @@ async function readFolder(folder, progressed) {
     try {
       kind = await entryKind(entry, path);
     } catch (error) {
-      if (["ENOENT", "ENOTDIR"].some((code) => isErrno(error, code)))
+      if (isMissingFileError(error))
         continue;
       throw error;
     }
@@ -519,13 +754,13 @@ async function readFolder(folder, progressed) {
 async function isCandidate(path, name) {
   let stats;
   try {
-    stats = await stat(path);
+    stats = await stat(path, { throwIfNoEntry: false });
   } catch (error) {
-    if (["ENOENT", "ENOTDIR", "ELOOP"].some((code) => isErrno(error, code)))
+    if (isErrno(error, "ELOOP"))
       return false;
     throw error;
   }
-  if (!stats.isFile())
+  if (stats?.isFile() !== true)
     return false;
   if (process.platform === "darwin" && stats.blocks === 0 && stats.size > 0)
     return false;

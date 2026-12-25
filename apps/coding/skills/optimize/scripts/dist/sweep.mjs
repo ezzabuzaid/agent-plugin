@@ -33,12 +33,12 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-CIQYEUMB.mjs";
+} from "./chunks/chunk-PEPZWU6E.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-JM2FM6F6.mjs";
+} from "./chunks/chunk-2MJB5N7L.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -266,7 +266,8 @@ var PostgresCheckpointDriver = class {
     const [row] = await database.queryable.query(`WITH locked AS MATERIALIZED (SELECT pg_catalog.pg_advisory_xact_lock_shared($7))
        INSERT INTO ${this.#checkpoints} AS c (id, consumer_group, stream, partition, group_id, stream_id, epoch)
        SELECT $1, $2, $3, $4, $5, $6, 1 FROM locked
-       ON CONFLICT (id) DO UPDATE SET epoch = c.epoch + 1 RETURNING epoch`, [
+       ON CONFLICT (id) DO UPDATE SET epoch = c.epoch + 1
+       RETURNING epoch, checkpoint_id, version, position`, [
       checkpointId(key),
       key.consumerGroup,
       key.stream,
@@ -275,11 +276,6 @@ var PostgresCheckpointDriver = class {
       streamId(key.consumerGroup, key.stream),
       streamLock(key.consumerGroup, key.stream)
     ], queryOptions(signal));
-    return row;
-  }
-  async read(database, key, signal) {
-    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
-       WHERE id = $1 AND checkpoint_id IS NOT NULL`, [checkpointId(key)], queryOptions(signal));
     return row;
   }
   async get(database, key, state, keys, signal) {
@@ -445,11 +441,8 @@ var SqliteCheckpointDriver = class {
   }
   claim(database, key) {
     return database.connection.prepare(`INSERT INTO zukhruf_checkpoints (consumer_group, stream, partition, epoch) VALUES (?, ?, ?, 1)
-         ON CONFLICT DO UPDATE SET epoch = epoch + 1 RETURNING epoch`).get(key.consumerGroup, key.stream, key.partition);
-  }
-  read(database, key) {
-    return database.connection.prepare(`SELECT checkpoint_id, version, position FROM zukhruf_checkpoints
-         WHERE consumer_group = ? AND stream = ? AND partition = ? AND checkpoint_id IS NOT NULL`).get(key.consumerGroup, key.stream, key.partition);
+         ON CONFLICT DO UPDATE SET epoch = epoch + 1
+         RETURNING epoch, checkpoint_id, version, position`).get(key.consumerGroup, key.stream, key.partition);
   }
   get(database, key, state, keys) {
     const select = database.connection.prepare(`SELECT key, version, value FROM zukhruf_checkpoint_states
@@ -568,8 +561,6 @@ var SqlServerColumnNotFoundError = class extends SqlServerError {
 };
 var SqlServerTransactionWriteConflictError = class extends SqlServerError {
 };
-var SqlServerTransactionAlreadyClosedError = class extends SqlServerError {
-};
 var SqlServerAuthenticationFailedError = class extends SqlServerError {
 };
 var SqlServerDatabaseDoesNotExistError = class extends SqlServerError {
@@ -657,9 +648,6 @@ var KINDS = new Map([
   [208, SqlServerTableDoesNotExistError],
   [207, SqlServerColumnNotFoundError],
   [1205, SqlServerTransactionWriteConflictError],
-  [3902, SqlServerTransactionAlreadyClosedError],
-  [3903, SqlServerTransactionAlreadyClosedError],
-  [3971, SqlServerTransactionAlreadyClosedError],
   [18456, SqlServerAuthenticationFailedError],
   [18470, SqlServerAuthenticationFailedError],
   [18486, SqlServerAuthenticationFailedError],
@@ -903,7 +891,7 @@ var SqlServerCheckpointDriver = class {
        WHEN MATCHED THEN UPDATE SET epoch = c.epoch + 1
        WHEN NOT MATCHED THEN INSERT (id, consumer_group, stream, partition, group_id, stream_id, epoch)
          VALUES (@id, @consumerGroup, @stream, @partition, @groupId, @streamId, 1)
-       OUTPUT inserted.epoch;
+       OUTPUT inserted.epoch, inserted.checkpoint_id, inserted.version, inserted.position;
        COMMIT TRANSACTION;`, {
       id: checkpointId(key),
       consumerGroup: key.consumerGroup,
@@ -913,11 +901,6 @@ var SqlServerCheckpointDriver = class {
       streamId: streamId(key.consumerGroup, key.stream),
       streamLock: streamLock2(key.consumerGroup, key.stream)
     }, queryOptions(signal));
-    return row;
-  }
-  async read(database, key, signal) {
-    const [row] = await database.queryable.query(`SELECT checkpoint_id, version, position FROM ${this.#checkpoints}
-       WHERE id = @id AND checkpoint_id IS NOT NULL`, { id: checkpointId(key) }, queryOptions(signal));
     return row;
   }
   async get(database, key, state, keys, signal) {
@@ -1058,19 +1041,24 @@ var Checkpoints = class {
     this.#database = database;
     this.#driver = drivers[database.engine](database);
   }
-  /** Raises the epoch of the key in one atomic write, and gives it. */
+  /**
+   * Raises the epoch of the key in one atomic write, and gives it with the
+   * checkpoint of the key, if it has one. A read of its own before the write
+   * would miss a commit of the older owner that comes between the two.
+   */
   async claim(key, options) {
     const signal = options?.signal;
     const row = await this.#run(signal, () => this.#driver.claim(this.#database, key, signal));
-    return new FencingToken(integer(key, row, "epoch"));
-  }
-  async read(key, options) {
-    const signal = options?.signal;
-    const row = await this.#run(signal, () => this.#driver.read(this.#database, key, signal));
-    return row === void 0 ? void 0 : {
-      checkpointId: Number(integer(key, row, "checkpoint_id")),
-      version: Number(integer(key, row, "version")),
-      json: json(key, row, "position")
+    const epoch = new FencingToken(integer(key, row, "epoch"));
+    if (row === void 0 || row["checkpoint_id"] === null)
+      return { epoch, stored: void 0 };
+    return {
+      epoch,
+      stored: {
+        checkpointId: Number(integer(key, row, "checkpoint_id")),
+        version: Number(integer(key, row, "version")),
+        json: json(key, row, "position")
+      }
     };
   }
   async get(key, state, keys, options) {
@@ -1343,7 +1331,7 @@ var ConsumerGroup = class {
   }
   /**
    * Takes the partition with a new epoch, which fences each older claim, and
-   * reads its checkpoint (ADRs 0005 and 0008).
+   * reads its checkpoint in the same statement (ADRs 0005, 0008 and 0019).
    */
   async claim(partition, format, options) {
     options?.signal?.throwIfAborted();
@@ -1352,8 +1340,7 @@ var ConsumerGroup = class {
       stream: partition.stream,
       partition: partition.partition
     };
-    const epoch = await this.#checkpoints.claim(key, options);
-    const stored2 = await this.#checkpoints.read(key, options);
+    const { epoch, stored: stored2 } = await this.#checkpoints.claim(key, options);
     return new PartitionContext(this.#store, key, epoch, format, stored2 === void 0 ? void 0 : {
       position: decode(key, format, stored2),
       checkpointId: stored2.checkpointId
@@ -1423,8 +1410,8 @@ function declarationName(options) {
 }
 function refuseOthers(name, declared) {
   const others = [];
-  for (const { qualified, kind: kind2, owner } of declared) {
-    const other = `${qualified} (${kind2}) belongs to '${String(owner)}'`;
+  for (const { qualified: qualified2, kind: kind2, owner } of declared) {
+    const other = `${qualified2} (${kind2}) belongs to '${String(owner)}'`;
     if (kind2 !== "schema" && owner !== null && owner !== name)
       others.push(other);
   }
@@ -1447,6 +1434,7 @@ var SchemaDriftError = class extends Error {
 };
 
 // node_modules/@zukhruf/schema-drift/dist/sqlite/sqlite-declaration.js
+var SCHEMA = "main";
 var LEDGER = "zukhruf_schema_drift";
 var LEDGER_TABLE = `CREATE TABLE ${LEDGER} (name TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL, owner TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ')), PRIMARY KEY (kind, name)) STRICT, WITHOUT ROWID`;
 var SqliteDeclaration = class {
@@ -1472,7 +1460,7 @@ var SqliteDeclaration = class {
   // does not store as declared, in the order of the declaration (ADR 0008).
   drift(database) {
     const objects = this.#objects.flatMap((object) => {
-      const found = stored(database, object.name);
+      const found = stored(database, object);
       if (found === void 0)
         return [{ name: object.name, kind: kind(object), drift: "missing" }];
       if (same(object, found))
@@ -1509,11 +1497,6 @@ var SqliteDeclaration = class {
       throw new TypeError(`apply needs rows: 'replace' or 'keep'. It has no default. It got ${String(given)}.`);
     if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
       return;
-    if (rows === "keep") {
-      for (const { object, found } of this.#stale(database))
-        if (virtual(object) || virtual(found))
-          throw new Error(`The virtual table ${object.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
-    }
     const unchecked = rows === "keep" && this.#keepNeedsForeignKeysOff(database);
     if (unchecked) {
       if (database.isTransaction)
@@ -1525,18 +1508,27 @@ var SqliteDeclaration = class {
         const owners = this.#owners(database);
         refuseOthers(this.#name, this.#objects.map((object, index) => ({
           qualified: object.name,
-          kind: kind(object),
-          owner: owners?.[index] ?? null
+          kind: owners?.[index]?.kind ?? kind(object),
+          owner: owners?.[index]?.owner ?? null
         })));
+        if (rows === "keep") {
+          for (const { object, found } of this.#stale(database))
+            if (virtual(object) || virtual(found))
+              throw new Error(`The virtual table ${object.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
+        }
         const removed = this.#removed(database);
         if (rows === "keep") {
-          const full = removed.flatMap(({ found }) => {
-            if (found?.object.type !== "table")
+          const dropped = [
+            ...removed.flatMap(({ found }) => found === void 0 ? [] : [found.object]),
+            ...this.#stale(database).flatMap(({ object, found }) => object.type === "table" ? [] : [found])
+          ];
+          const full = dropped.flatMap(({ type, name }) => {
+            if (type !== "table")
               return [];
-            const count2 = Number(database.prepare(`SELECT count(*) AS n FROM ${quoteIdentifier3(found.object.name)}`).get()?.n);
+            const count2 = Number(database.prepare(`SELECT count(*) AS n FROM ${qualified(name)}`).get()?.n);
             return count2 === 0 ? [] : [
               {
-                name: found.object.name,
+                name,
                 kind: "table",
                 drift: "removed",
                 rows: count2
@@ -1554,11 +1546,15 @@ var SqliteDeclaration = class {
           for (const { found } of removed)
             if (found?.object.type === type && !gone.has(found.table.toLowerCase())) {
               drop(database, found.object);
-              views.delete(found.object.name);
+              if (type === "view")
+                views.delete(found.object.name);
             }
         for (const object of this.#undeclared(database))
           drop(database, object);
         const stale = this.#stale(database);
+        for (const { object, found } of stale)
+          if (found.type === "view" && object.type !== "view")
+            views.delete(found.name);
         if (rows === "keep") {
           const rebuilt = this.#keep(database, stale);
           this.#create(database);
@@ -1566,14 +1562,14 @@ var SqliteDeclaration = class {
         } else {
           if (stale.length > 0)
             for (const object of this.#objects.toReversed()) {
-              const found = stored(database, object.name);
+              const found = stored(database, object);
               if (found !== void 0)
                 drop(database, found);
             }
           this.#create(database);
         }
         for (const table of goneTables) {
-          const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name }) => String(name)).find((name) => !gone.has(name.toLowerCase()));
+          const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name", '${SCHEMA}') AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name }) => String(name)).find((name) => !gone.has(name.toLowerCase()));
           if (referrer !== void 0)
             throw new Error(`${referrer} references ${table.name}, which the declaration no longer names.`);
         }
@@ -1582,7 +1578,7 @@ var SqliteDeclaration = class {
         if (goneTables.length > 0)
           for (const view of views)
             try {
-              database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+              database.prepare(`SELECT * FROM ${qualified(view)} WHERE 0`);
             } catch (error) {
               throw new Error(`The removal of ${goneTables.map(({ name }) => name).join(", ")} breaks the view ${view}.`, { cause: error });
             }
@@ -1598,29 +1594,31 @@ var SqliteDeclaration = class {
   }
   // The objects that the ledger says this name owns and that the declaration
   // no longer names, each with what the database stores under its name. A
-  // trigger has a namespace of its own; tables, indexes and views share one,
-  // so a table that becomes a view under its name is stale, not removed.
+  // table that becomes a view under its name is stale, not removed.
   #removed(database) {
-    if (stored(database, LEDGER) === void 0)
+    if (stored(database, { type: "table", name: LEDGER }) === void 0)
       return [];
-    const named2 = (trigger) => new Set(this.#objects.filter(({ type }) => type === "trigger" === trigger).map(({ name }) => name.toLowerCase()));
-    const triggerNames = named2(true);
-    const otherNames = named2(false);
-    return database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter(({ kind: owned, name }) => !(owned === "trigger" ? triggerNames : otherNames).has(name.toLowerCase())).map((row) => ({ ...row, found: present(database, row) }));
+    const declared = new Set(this.#objects.map(({ type, name }) => namespaced(type, name)));
+    return database.prepare(`SELECT kind, name FROM ${qualified(LEDGER)} WHERE owner = ?`).all(this.#name).map((row) => ({ kind: String(row.kind), name: String(row.name) })).filter((row) => !declared.has(namespaced(row.kind, row.name))).map((row) => {
+      const found = present(database, row);
+      const owned = found !== void 0 && ledgerRow(database, found.object)?.owner === this.#name;
+      return { ...row, found: owned ? found : void 0 };
+    });
   }
-  // Whether the ledger holds a row of this name for each declared object.
+  // Whether the ledger holds a row of this name for each declared object, of
+  // its kind.
   #claimed(database) {
-    return this.#owners(database)?.every((owner) => owner === this.#name) ?? false;
+    const owners = this.#owners(database);
+    return owners !== void 0 && this.#objects.every((object, index) => owners[index]?.owner === this.#name && owners[index].kind === kind(object));
   }
-  // The owner that the ledger holds for each declared object, in the order of
+  // The ledger row that owns the name of each declared object, in the order of
   // the declaration, or undefined when the database has no ledger. The lookup
   // in sqlite_schema predicts rather than tries: a read of a missing table
   // fails only with SQLite's generic error 1.
   #owners(database) {
-    if (stored(database, LEDGER) === void 0)
+    if (stored(database, { type: "table", name: LEDGER }) === void 0)
       return void 0;
-    const row = database.prepare(`SELECT owner FROM ${LEDGER} WHERE kind = ? AND name = ?`);
-    return this.#objects.map((object) => row.get(kind(object), object.name)?.owner);
+    return this.#objects.map((object) => ledgerRow(database, object));
   }
   // The ledger records the name that owns each declared object, as a kubectl
   // ApplySet records its members (ADR 0002). It holds no checksum: drift
@@ -1628,14 +1626,14 @@ var SqliteDeclaration = class {
   // version before the ledger gets the row of the first declaration that
   // names it.
   #record(database) {
-    if (stored(database, LEDGER) === void 0)
-      database.exec(LEDGER_TABLE);
+    if (stored(database, { type: "table", name: LEDGER }) === void 0)
+      create(database, LEDGER_TABLE);
     const declared = new Set(this.#objects.map((object) => `${kind(object)} ${object.name.toLowerCase()}`));
-    const forget = database.prepare(`DELETE FROM ${LEDGER} WHERE owner = ? AND kind = ? AND name = ?`);
-    for (const { kind: owned, name } of database.prepare(`SELECT kind, name FROM ${LEDGER} WHERE owner = ?`).all(this.#name))
+    const forget = database.prepare(`DELETE FROM ${qualified(LEDGER)} WHERE owner = ? AND kind = ? AND name = ?`);
+    for (const { kind: owned, name } of database.prepare(`SELECT kind, name FROM ${qualified(LEDGER)} WHERE owner = ?`).all(this.#name))
       if (!declared.has(`${String(owned)} ${String(name).toLowerCase()}`))
         forget.run(this.#name, String(owned), String(name));
-    const row = database.prepare(`INSERT INTO ${LEDGER} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
+    const row = database.prepare(`INSERT INTO ${qualified(LEDGER)} (name, kind, owner) VALUES (?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET name = excluded.name, owner = excluded.owner, applied_at = excluded.applied_at`);
     for (const object of this.#objects)
       row.run(object.name, kind(object), this.#name);
   }
@@ -1648,8 +1646,8 @@ var SqliteDeclaration = class {
   // UNIQUE has no SQL in sqlite_schema, so it is never one of them.
   #undeclared(database) {
     const tables = new Set(this.#objects.filter(({ type }) => type === "table").map(({ name }) => name.toLowerCase()));
-    const declared = new Set(this.#objects.map(({ name }) => name.toLowerCase()));
-    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ name, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name).toLowerCase())).map(({ type, name, sql }) => ({
+    const declared = new Set(this.#objects.map(({ type, name }) => namespaced(type, name)));
+    return database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all().filter(({ type, name, tbl_name }) => tables.has(String(tbl_name).toLowerCase()) && !declared.has(namespaced(type, name))).map(({ type, name, sql }) => ({
       type: String(type),
       name: String(name),
       sql: String(sql)
@@ -1657,26 +1655,34 @@ var SqliteDeclaration = class {
   }
   #create(database) {
     for (const object of this.#objects)
-      if (stored(database, object.name) === void 0)
-        database.exec(object.sql);
+      if (stored(database, object) === void 0)
+        create(database, object.sql);
   }
   #stale(database) {
     return this.#objects.flatMap((object) => {
-      const found = stored(database, object.name);
+      const found = stored(database, object);
       return found !== void 0 && !same(object, found) ? [{ object, found }] : [];
     });
   }
-  // Drops each stale index, trigger and view, rebuilds each stale table, and
-  // gives the names of the rebuilt tables. SQLite keeps PRAGMA
+  // Drops each stale index, trigger and view, and each index and trigger on a
+  // stale table, rebuilds each stale table, and gives the names of the rebuilt
+  // tables. SQLite keeps PRAGMA
   // legacy_alter_table after a rollback, so the old value comes back in any
   // case.
   #keep(database, stale) {
     const tables = stale.filter(({ object, found }) => object.type === "table" && found.type === "table");
-    for (const entry of stale)
-      if (!tables.includes(entry))
-        drop(database, entry.found);
+    for (const entry of stale) {
+      if (tables.includes(entry))
+        continue;
+      const found = stored(database, entry.found);
+      if (found !== void 0)
+        drop(database, found);
+    }
     if (tables.length === 0)
       return [];
+    for (const { found } of tables)
+      for (const { type, name } of database.prepare(`SELECT "type", "name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL AND lower("tbl_name") = lower(?)`).all(found.name))
+        drop(database, { type: String(type), name: String(name) });
     const legacy = Number(database.prepare("PRAGMA legacy_alter_table").get()?.legacy_alter_table);
     database.exec("PRAGMA legacy_alter_table = ON");
     try {
@@ -1685,9 +1691,6 @@ var SqliteDeclaration = class {
     } finally {
       database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
     }
-    const broken = database.prepare("PRAGMA foreign_key_check").get();
-    if (broken !== void 0)
-      throw new Error(`The kept rows break a foreign key: row ${String(broken.rowid)} of ${String(broken.table)} refers to a row of ${String(broken.parent)} that does not exist.`);
     return tables.map(({ object }) => object.name);
   }
   // Renames the stored table away, makes it from its declared text, and copies
@@ -1695,13 +1698,13 @@ var SqliteDeclaration = class {
   // rename leaves the references of other tables, views and triggers to the
   // name. A column only the declaration has gets its default, and a column
   // only the stored table has is discarded. The indexes and triggers on the
-  // table go with the old table, and apply makes the declared ones again when
-  // it makes the missing objects.
+  // table are gone before it, and apply makes the declared ones again when it
+  // makes the missing objects.
   #rebuild(database, object, found) {
     const old = `${found.name}_${randomUUID().replaceAll("-", "")}`;
-    database.exec(`ALTER TABLE ${quoteIdentifier3(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
+    database.exec(`ALTER TABLE ${qualified(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
     const counter = sequence(database, old);
-    database.exec(object.sql);
+    create(database, object.sql);
     const columns = new Set(names(database, object.name).map((name) => name.toLowerCase()));
     const shared = names(database, old).filter((name) => columns.has(name.toLowerCase())).map(quoteIdentifier3);
     const into = [...shared];
@@ -1713,10 +1716,10 @@ var SqliteDeclaration = class {
       from.unshift(source);
     }
     if (into.length > 0)
-      database.exec(`INSERT INTO ${quoteIdentifier3(object.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${quoteIdentifier3(old)}`);
+      database.exec(`INSERT INTO ${qualified(object.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${qualified(old)}`);
     if (counter !== void 0)
-      database.prepare('UPDATE sqlite_sequence SET "seq" = ? WHERE "name" = ?').run(counter, object.name);
-    database.exec(`DROP TABLE ${quoteIdentifier3(old)}`);
+      database.prepare(`UPDATE ${qualified("sqlite_sequence")} SET "seq" = ? WHERE "name" = ?`).run(counter, object.name);
+    database.exec(`DROP TABLE ${qualified(old)}`);
   }
 };
 function empty(blank) {
@@ -1784,32 +1787,46 @@ function kind(object) {
   }
 }
 function rowid(database, table) {
-  const list = database.prepare('SELECT "wr" FROM pragma_table_list(?)').get(table);
+  const list = database.prepare(`SELECT "wr" FROM pragma_table_list(?) WHERE "schema" = '${SCHEMA}'`).get(table);
   if (Number(list?.wr) === 1)
     return void 0;
   const columns = new Set(names(database, table).map((name) => name.toLowerCase()));
   return ["rowid", "_rowid_", "oid"].find((name) => !columns.has(name));
 }
 function sequence(database, table) {
-  if (stored(database, "sqlite_sequence") === void 0)
+  if (stored(database, { type: "table", name: "sqlite_sequence" }) === void 0)
     return void 0;
-  const row = database.prepare('SELECT "seq" FROM sqlite_sequence WHERE "name" = ?').get(table);
+  const row = database.prepare(`SELECT "seq" FROM ${qualified("sqlite_sequence")} WHERE "name" = ?`).get(table);
   return row === void 0 ? void 0 : Number(row.seq);
 }
-function stored(database, name) {
-  const row = database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name);
+function namespaced(type, name) {
+  return `${String(type === "trigger")} ${String(name).toLowerCase()}`;
+}
+function ledgerRow(database, object) {
+  const rows = database.prepare(`SELECT kind, name, owner FROM ${qualified(LEDGER)} WHERE name = ?`).all(object.name).filter((row) => namespaced(row.kind, row.name) === namespaced(object.type, object.name)).map((row) => ({ kind: String(row.kind), owner: String(row.owner) }));
+  const holder = kind(stored(database, object) ?? object);
+  return rows.find((row) => row.kind === holder) ?? rows[0];
+}
+function stored(database, { type, name }) {
+  const row = database.prepare(`SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)`).all(name).find((row2) => namespaced(row2.type, row2.name) === namespaced(type, name));
   return row === void 0 ? void 0 : { type: String(row.type), name: String(row.name), sql: String(row.sql) };
 }
+function qualified(name) {
+  return `${SCHEMA}.${quoteIdentifier3(name)}`;
+}
+function create(database, sql) {
+  database.exec(sql.replace(/^CREATE (?:UNIQUE |VIRTUAL )?(?:TABLE|INDEX|VIEW|TRIGGER) /, (head) => `${head}${SCHEMA}.`));
+}
 function drop(database, object) {
-  database.exec(`DROP ${object.type.toUpperCase()} ${quoteIdentifier3(object.name)}`);
+  database.exec(`DROP ${object.type.toUpperCase()} ${qualified(object.name)}`);
 }
 function names(database, table) {
-  return database.prepare('SELECT "name" FROM pragma_table_info(?)').all(table).map(({ name }) => String(name));
+  return database.prepare(`SELECT "name" FROM pragma_table_info(?, '${SCHEMA}')`).all(table).map(({ name }) => String(name));
 }
 function compiled(database) {
   return new Set(database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name }) => String(name)).filter((name) => {
     try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier3(name)} WHERE 0`);
+      database.prepare(`SELECT * FROM ${qualified(name)} WHERE 0`);
       return true;
     } catch {
       return false;
@@ -1818,7 +1835,7 @@ function compiled(database) {
 }
 function write(database, table) {
   const columns = names(database, table).map(quoteIdentifier3);
-  const name = quoteIdentifier3(table);
+  const name = qualified(table);
   database.prepare(`DELETE FROM ${name} WHERE 0`);
   database.prepare(`INSERT INTO ${name} (${columns.join(", ")}) SELECT ${columns.join(", ")} FROM ${name} WHERE 0`);
   database.prepare(`UPDATE ${name} SET ${columns.map((column) => `${column} = ${column}`).join(", ")} WHERE 0`);
@@ -1837,11 +1854,16 @@ function writable(database) {
   }));
 }
 function verify(database, tables, views) {
+  if (tables.length > 0) {
+    const broken = database.prepare(`PRAGMA ${SCHEMA}.foreign_key_check`).get();
+    if (broken !== void 0)
+      throw new Error(`The kept rows break a foreign key: row ${String(broken.rowid)} of ${String(broken.table)} refers to a row of ${String(broken.parent)} that does not exist.`);
+  }
   for (const table of tables)
     write(database, table);
   for (const view of views)
     try {
-      database.prepare(`SELECT * FROM ${quoteIdentifier3(view)} WHERE 0`);
+      database.prepare(`SELECT * FROM ${qualified(view)} WHERE 0`);
     } catch (error) {
       throw new Error(`The rebuild breaks the view ${view}.`, {
         cause: error
@@ -1849,10 +1871,10 @@ function verify(database, tables, views) {
     }
 }
 function referenced(database, table) {
-  return database.prepare(`SELECT 1 FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name") AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).get(table) !== void 0;
+  return database.prepare(`SELECT 1 FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name", '${SCHEMA}') AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).get(table) !== void 0;
 }
 function present(database, row) {
-  const found = database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE lower("name") = lower(?) AND ("type" = 'trigger') = ? AND "sql" IS NOT NULL`).get(row.name, row.kind === "trigger" ? 1 : 0);
+  const found = database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE lower("name") = lower(?) AND "sql" IS NOT NULL`).all(row.name).find(({ type, name }) => namespaced(type, name) === namespaced(row.kind, row.name));
   return found === void 0 ? void 0 : {
     object: {
       type: String(found.type),
@@ -1866,7 +1888,7 @@ function dependentsFirst(database, tables) {
   const left = [...tables];
   const ordered = [];
   while (left.length > 0) {
-    const index = left.findIndex((table) => !left.some((other) => other !== table && database.prepare('SELECT 1 FROM pragma_foreign_key_list(?) WHERE lower("table") = lower(?)').get(other.name, table.name) !== void 0));
+    const index = left.findIndex((table) => !left.some((other) => other !== table && database.prepare(`SELECT 1 FROM pragma_foreign_key_list(?, '${SCHEMA}') WHERE lower("table") = lower(?)`).get(other.name, table.name) !== void 0));
     ordered.push(...left.splice(index === -1 ? 0 : index, 1));
   }
   return ordered;

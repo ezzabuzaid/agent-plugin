@@ -625,9 +625,9 @@ var require_dom = __commonJS({
     var MIME_TYPE = conventions.MIME_TYPE;
     var NAMESPACE = conventions.NAMESPACE;
     var PDC = /* @__PURE__ */ Symbol();
-    var errors = require_errors();
-    var DOMException2 = errors.DOMException;
-    var DOMExceptionName = errors.DOMExceptionName;
+    var errors4 = require_errors();
+    var DOMException2 = errors4.DOMException;
+    var DOMExceptionName = errors4.DOMExceptionName;
     var g2 = require_grammar();
     function checkSymbol(symbol) {
       if (symbol !== PDC) {
@@ -5427,14 +5427,14 @@ var require_sax = __commonJS({
     "use strict";
     var conventions = require_conventions();
     var g2 = require_grammar();
-    var errors = require_errors();
+    var errors4 = require_errors();
     var isHTMLEscapableRawTextElement = conventions.isHTMLEscapableRawTextElement;
     var isHTMLMimeType = conventions.isHTMLMimeType;
     var isHTMLRawTextElement = conventions.isHTMLRawTextElement;
     var hasOwn = conventions.hasOwn;
     var NAMESPACE = conventions.NAMESPACE;
-    var ParseError = errors.ParseError;
-    var DOMException2 = errors.DOMException;
+    var ParseError = errors4.ParseError;
+    var DOMException2 = errors4.DOMException;
     var S_TAG = 0;
     var S_ATTR = 1;
     var S_ATTR_SPACE = 2;
@@ -6209,7 +6209,7 @@ var require_dom_parser = __commonJS({
     "use strict";
     var conventions = require_conventions();
     var dom = require_dom();
-    var errors = require_errors();
+    var errors4 = require_errors();
     var entities = require_entities();
     var sax = require_sax();
     var DOMImplementation = dom.DOMImplementation;
@@ -6218,7 +6218,7 @@ var require_dom_parser = __commonJS({
     var isValidMimeType = conventions.isValidMimeType;
     var MIME_TYPE = conventions.MIME_TYPE;
     var NAMESPACE = conventions.NAMESPACE;
-    var ParseError = errors.ParseError;
+    var ParseError = errors4.ParseError;
     var XMLReader = sax.XMLReader;
     function normalizeLineEndings(input) {
       return input.replace(/\r[\n\u0085]/g, "\n").replace(/[\r\u0085\u2028\u2029]/g, "\n");
@@ -6482,11 +6482,11 @@ var require_lib = __commonJS({
     exports.isValidMimeType = conventions.isValidMimeType;
     exports.MIME_TYPE = conventions.MIME_TYPE;
     exports.NAMESPACE = conventions.NAMESPACE;
-    var errors = require_errors();
-    exports.DOMException = errors.DOMException;
-    exports.DOMExceptionName = errors.DOMExceptionName;
-    exports.ExceptionCode = errors.ExceptionCode;
-    exports.ParseError = errors.ParseError;
+    var errors4 = require_errors();
+    exports.DOMException = errors4.DOMException;
+    exports.DOMExceptionName = errors4.DOMExceptionName;
+    exports.ExceptionCode = errors4.ExceptionCode;
+    exports.ParseError = errors4.ParseError;
     var dom = require_dom();
     exports.Attr = dom.Attr;
     exports.CDATASection = dom.CDATASection;
@@ -15748,7 +15748,7 @@ var require_composer = __commonJS({
     var node_process = __require("process");
     var directives = require_directives();
     var Document = require_Document();
-    var errors = require_errors2();
+    var errors4 = require_errors2();
     var identity3 = require_identity();
     var composeDoc = require_compose_doc();
     var resolveEnd = require_resolve_end();
@@ -15795,9 +15795,9 @@ var require_composer = __commonJS({
         this.onError = (source, code, message, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code, message));
+            this.warnings.push(new errors4.YAMLWarning(pos, code, message));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code, message));
+            this.errors.push(new errors4.YAMLParseError(pos, code, message));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -15895,7 +15895,7 @@ ${cb}` : comment;
             break;
           case "error": {
             const msg = token.source ? `${token.message}: ${JSON.stringify(token.source)}` : token.message;
-            const error = new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg);
+            const error = new errors4.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg);
             if (this.atDirectives || !this.doc)
               this.errors.push(error);
             else
@@ -15905,7 +15905,7 @@ ${cb}` : comment;
           case "doc-end": {
             if (!this.doc) {
               const msg = "Unexpected doc-end without preceding document";
-              this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg));
+              this.errors.push(new errors4.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg));
               break;
             }
             this.doc.directives.docEnd = true;
@@ -15920,7 +15920,7 @@ ${end.comment}` : end.comment;
             break;
           }
           default:
-            this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", `Unsupported token ${token.type}`));
+            this.errors.push(new errors4.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", `Unsupported token ${token.type}`));
         }
       }
       /**
@@ -15955,7 +15955,7 @@ var require_cst_scalar = __commonJS({
     "use strict";
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
-    var errors = require_errors2();
+    var errors4 = require_errors2();
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
@@ -15964,7 +15964,7 @@ var require_cst_scalar = __commonJS({
           if (onError)
             onError(offset, code, message);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code, message);
+            throw new errors4.YAMLParseError([offset, offset + 1], code, message);
         };
         switch (token.type) {
           case "scalar":
@@ -17859,7 +17859,7 @@ var require_public_api = __commonJS({
     "use strict";
     var composer = require_composer();
     var Document = require_Document();
-    var errors = require_errors2();
+    var errors4 = require_errors2();
     var log = require_log();
     var identity3 = require_identity();
     var lineCounter = require_line_counter();
@@ -17876,8 +17876,8 @@ var require_public_api = __commonJS({
       const docs = Array.from(composer$1.compose(parser$1.parse(source)));
       if (prettyErrors && lineCounter2)
         for (const doc of docs) {
-          doc.errors.forEach(errors.prettifyError(source, lineCounter2));
-          doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+          doc.errors.forEach(errors4.prettifyError(source, lineCounter2));
+          doc.warnings.forEach(errors4.prettifyError(source, lineCounter2));
         }
       if (docs.length > 0)
         return docs;
@@ -17892,13 +17892,13 @@ var require_public_api = __commonJS({
         if (!doc)
           doc = _doc;
         else if (doc.options.logLevel !== "silent") {
-          doc.errors.push(new errors.YAMLParseError(_doc.range.slice(0, 2), "MULTIPLE_DOCS", "Source contains multiple documents; please use YAML.parseAllDocuments()"));
+          doc.errors.push(new errors4.YAMLParseError(_doc.range.slice(0, 2), "MULTIPLE_DOCS", "Source contains multiple documents; please use YAML.parseAllDocuments()"));
           break;
         }
       }
       if (prettyErrors && lineCounter2) {
-        doc.errors.forEach(errors.prettifyError(source, lineCounter2));
-        doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+        doc.errors.forEach(errors4.prettifyError(source, lineCounter2));
+        doc.warnings.forEach(errors4.prettifyError(source, lineCounter2));
       }
       return doc;
     }
@@ -17957,7 +17957,7 @@ var require_dist = __commonJS({
     var composer = require_composer();
     var Document = require_Document();
     var Schema = require_Schema();
-    var errors = require_errors2();
+    var errors4 = require_errors2();
     var Alias = require_Alias();
     var identity3 = require_identity();
     var Pair = require_Pair();
@@ -17973,9 +17973,9 @@ var require_dist = __commonJS({
     exports.Composer = composer.Composer;
     exports.Document = Document.Document;
     exports.Schema = Schema.Schema;
-    exports.YAMLError = errors.YAMLError;
-    exports.YAMLParseError = errors.YAMLParseError;
-    exports.YAMLWarning = errors.YAMLWarning;
+    exports.YAMLError = errors4.YAMLError;
+    exports.YAMLParseError = errors4.YAMLParseError;
+    exports.YAMLWarning = errors4.YAMLWarning;
     exports.Alias = Alias.Alias;
     exports.isAlias = identity3.isAlias;
     exports.isCollection = identity3.isCollection;
@@ -18005,9 +18005,9 @@ var require_dist = __commonJS({
 // automations.ts
 import { spawn as spawn2 } from "node:child_process";
 import { once as once10 } from "node:events";
-import { access as access2, readFile as readFile3, readdir as readdir2 } from "node:fs/promises";
+import { access as access3, readFile as readFile3, readdir as readdir2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { dirname, isAbsolute, join as join3 } from "node:path";
+import { dirname, isAbsolute as isAbsolute2, join as join3 } from "node:path";
 import { parseArgs } from "node:util";
 
 // ../../../../../node_modules/@zukhruf/fs/dist/atomic-write.js
@@ -18086,11 +18086,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise, signal) {
   if (!signal)
     return promise;
-  const { promise: settled, resolve: resolve2, reject } = Promise.withResolvers();
+  const { promise: settled, resolve: resolve3, reject } = Promise.withResolvers();
   const listening = addAbortListener(signal, () => reject(signal.reason));
   promise.then((value) => {
     listening[Symbol.dispose]();
-    resolve2(value);
+    resolve3(value);
   }, (error) => {
     listening[Symbol.dispose]();
     reject(error);
@@ -18111,8 +18111,8 @@ async function delay(ms2, options) {
   await wait(left, options);
 }
 function wait(ms2, { clock, signal, ref }) {
-  const { promise, resolve: resolve2 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve2, ms2);
+  const { promise, resolve: resolve3 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve3, ms2);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -18232,6 +18232,20 @@ var SemaphoreSlim = class {
   }
 };
 
+// ../../../../../node_modules/@zukhruf/async/dist/idle-handle.js
+var IdleHandle = class {
+  #port = new MessageChannel().port1;
+  constructor() {
+    this.#port.unref();
+  }
+  ref() {
+    this.#port.ref();
+  }
+  unref() {
+    this.#port.unref();
+  }
+};
+
 // ../../../../../node_modules/@zukhruf/async/dist/lock.js
 var Lock = class {
   #semaphore = new SemaphoreSlim(1);
@@ -18270,6 +18284,26 @@ var spent = Object.freeze({ [Symbol.dispose]: () => {
 // ../../../../../node_modules/@zukhruf/async/dist/token-bucket-rate-limiter.js
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
+
+// ../../../../../node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
 
 // ../../../../../node_modules/@zukhruf/fs/dist/errno.js
 function isErrno(error, code) {
@@ -18322,6 +18356,87 @@ async function atomicWrite(path10, content, { clock, mode }) {
   }
 }
 
+// ../../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
+// ../../../../../node_modules/@zukhruf/errors/dist/index.js
+var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
+var ErrorScope = class {
+  #package;
+  constructor(pkg) {
+    this.#package = pkg;
+  }
+  /**
+   * Brands a leaf: a concrete class with one literal `name`, which is its key.
+   * Makes `instanceof errorClass` recognize an error of any copy of the
+   * package, and an error rebuilt without its constructor.
+   */
+  brand(errorClass, name) {
+    this.#brand(errorClass, name);
+  }
+  /**
+   * Brands a leaf as `brand` does, and marks it as operational: the program is
+   * right, and a person can fix what stopped it (no key, no file, a refused
+   * call). `report` gives the message of such an error, so the message must
+   * hold no secret.
+   */
+  brandOperational(errorClass, name) {
+    this.#brand(errorClass, name);
+    Object.defineProperty(errorClass.prototype, operational, { value: true });
+  }
+  /**
+   * Brands a family: an abstract class whose `name` is the union of its
+   * leaves' names. Its key is `name`, which is none of its leaves' names.
+   */
+  brandFamily(familyClass, name) {
+    this.#brand(familyClass, name);
+  }
+  // The key is on the prototype, so an error rebuilt without its constructor
+  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
+  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
+  // the check is the prototype chain, as Temporal's. The scope keeps no names:
+  // a module evaluated again ('?copy', hot reload) brands a new class with the
+  // same key, which is legal; two classes with one name are a lint error
+  // (zukhruf/unique-error-name, ADR 0002).
+  #brand(errorClass, name) {
+    const marker = /* @__PURE__ */ Symbol.for(`${this.#package}/${name}`);
+    Object.defineProperty(errorClass.prototype, marker, { value: true });
+    Object.defineProperty(errorClass, Symbol.hasInstance, {
+      value(value) {
+        if (this !== errorClass) {
+          return Function.prototype[Symbol.hasInstance].call(this, value);
+        }
+        return Error.isError(value) && Reflect.get(value, marker) === true;
+      }
+    });
+  }
+};
+
+// ../../../../../node_modules/@zukhruf/fs/dist/errors.js
+var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
+var FileNotFoundError = class extends Error {
+  name = "FileNotFoundError";
+  static {
+    errors.brandOperational(this, "FileNotFoundError");
+  }
+  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
+  path;
+  /** The root of the file system. */
+  root;
+  /**
+   * `kind` is what the thrower looked for at `path`; `.` names the root, which
+   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
+   * `ENOTDIR`.
+   */
+  constructor(kind, path10, root, options) {
+    super(path10 === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind} ${JSON.stringify(path10)}: put it there, or correct the name`, options);
+    this.path = path10;
+    this.root = root;
+  }
+};
+
 // ../../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
 
@@ -18331,7 +18446,24 @@ var sizeLimit = 64 * 1024 * 1024;
 // ../../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
 
+// ../../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
+var NetworkDirectoryError = class extends Error {
+  name = "NetworkDirectoryError";
+  static {
+    errors.brandOperational(this, "NetworkDirectoryError");
+  }
+  directory;
+  /** The network file system the directory is on, for example `NFS`. */
+  fileSystem;
+  constructor(directory, fileSystem) {
+    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
+    this.directory = directory;
+    this.fileSystem = fileSystem;
+  }
+};
+
 // ../../../../../node_modules/@zukhruf/launchd/dist/errors.js
+var errors2 = new ErrorScope("@zukhruf/launchd");
 var LaunchdError = class extends Error {
   constructor(message, options) {
     super(message, options);
@@ -18367,9 +18499,12 @@ var PermissionDeniedError = class extends LaunchdError {
   }
 };
 var LaunchdUnavailableError = class extends LaunchdError {
+  name = "LaunchdUnavailableError";
+  static {
+    errors2.brandOperational(this, "LaunchdUnavailableError");
+  }
   constructor(cause) {
-    super(`/bin/launchctl did not start: ${cause.message}`, { cause });
-    this.name = "LaunchdUnavailableError";
+    super("launchd is not available: this system is not macOS", { cause });
   }
 };
 
@@ -18546,7 +18681,11 @@ var JobFile = class _JobFile {
 
 // ../../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
-import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
+import { constants as constants5 } from "node:fs";
+import { access as access2 } from "node:fs/promises";
+import { Socket } from "node:net";
+import { isAbsolute, resolve as resolve2 } from "node:path";
+import { Readable as Readable5, Writable as Writable5 } from "node:stream";
 
 // ../../../../../node_modules/is-plain-obj/index.js
 function isPlainObject(value) {
@@ -20210,8 +20349,8 @@ var disconnect = (anyProcess) => {
 // ../../../../../node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise = new Promise((resolve2, reject) => {
-    Object.assign(methods, { resolve: resolve2, reject });
+  const promise = new Promise((resolve3, reject) => {
+    Object.assign(methods, { resolve: resolve3, reject });
   });
   return Object.assign(promise, methods);
 };
@@ -23435,19 +23574,19 @@ var logLine = (line, fdNumber, verboseInfo) => {
 var transformOutputSync = ({ fileDescriptors, syncResult, options, verboseInfo }) => {
   const output = syncResult.output ?? getSpawnFailureOutput(options);
   const outputFiles = /* @__PURE__ */ new Set();
-  const errors = [];
+  const errors4 = [];
   const transformedOutput = output.map((result, fdNumber) => transformOutputResultSync({
     result,
     fileDescriptors,
     fdNumber,
-    errors,
+    errors: errors4,
     outputFiles,
     verboseInfo
   }, options));
-  return { output: transformedOutput, error: errors.find((error) => error !== void 0) };
+  return { output: transformedOutput, error: errors4.find((error) => error !== void 0) };
 };
 var getSpawnFailureOutput = ({ stdio }) => stdio.map((stdioOption, fdNumber) => fdNumber !== 0 && stdioOption === "pipe" ? new Uint8Array() : null);
-var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
+var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors: errors4, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
   if (result === null) {
     return;
   }
@@ -23472,7 +23611,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     objectMode
   });
   const error = transformError ?? logError2;
-  errors.push(error);
+  errors4.push(error);
   const returnedResult = buffer[fdNumber] ? finalResult : void 0;
   try {
     if (error === void 0) {
@@ -23480,7 +23619,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     }
     return returnedResult;
   } catch (writeError) {
-    errors.push(writeError);
+    errors4.push(writeError);
     return returnedResult;
   }
 };
@@ -24767,11 +24906,11 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   const promises = weakMap.get(stream);
   const promise = createDeferred();
   promises.push(promise);
-  const resolve2 = promise.resolve.bind(promise);
-  return { resolve: resolve2, promises };
+  const resolve3 = promise.resolve.bind(promise);
+  return { resolve: resolve3, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve2, promises }, subprocess) => {
-  resolve2();
+var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
+  resolve3();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
     Promise.all([false, ...promises])
@@ -26354,38 +26493,103 @@ function errorCode(error) {
 import { constants as constants4 } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
-async function findFile(file, env, cwd) {
-  if (file.includes("/")) {
-    const path10 = resolve(cwd, file);
-    await executable(path10);
-    return path10;
-  }
-  let refused;
-  for (const folder of (env["PATH"] ?? "").split(delimiter)) {
-    if (folder === "")
-      continue;
-    const path10 = resolve(cwd, folder, file);
-    try {
-      await executable(path10);
-      return path10;
-    } catch (error) {
-      const failure = errorCode(error);
-      if (failure === "EACCES" && Error.isError(error))
-        refused ??= error;
-      else if (failure !== "ENOENT" && failure !== "ENOTDIR")
-        throw error;
-    }
-  }
-  throw refused ?? Object.assign(new Error(`${file} is not on the PATH of the environment`), {
-    code: "ENOENT"
-  });
+function refused(cause) {
+  if (!Error.isError(cause))
+    throw cause;
+  Reflect.deleteProperty(cause, "spawnargs");
+  return { kind: "refused", cause };
 }
-async function executable(path10) {
-  await access(path10, constants4.X_OK);
-  if (!(await stat(path10)).isFile())
-    throw Object.assign(new Error(`${path10} is not a file`), {
-      code: "EACCES"
-    });
+var UNRESOLVED = /* @__PURE__ */ new Set(["ELOOP", "ENAMETOOLONG"]);
+async function findFile(file, env, cwd) {
+  try {
+    if (file.includes("/"))
+      return await look(resolve(cwd, file));
+    const folders = (env["PATH"] ?? "").split(delimiter).filter((folder) => folder !== "");
+    let notExecutable;
+    let unresolved;
+    for (const folder of folders) {
+      let found;
+      try {
+        found = await look(resolve(cwd, folder, file));
+      } catch (error) {
+        if (!UNRESOLVED.has(errorCode(error)))
+          throw error;
+        found = refused(error);
+      }
+      if (found.kind === "found")
+        return found;
+      if (found.kind === "missing")
+        continue;
+      const failure = await failureOnPath(found, resolve(cwd, folder), file);
+      if (failure?.kind === "not-executable")
+        notExecutable ??= failure;
+      else
+        unresolved ??= failure;
+    }
+    if (notExecutable !== void 0)
+      return notExecutable;
+    if (unresolved !== void 0)
+      return unresolved;
+    return {
+      kind: "missing",
+      why: folders.length === 0 ? `its environment has no PATH to find ${file} on. Give it a PATH, or the path of the file.` : `${file} is not on the PATH. Install it, or add its folder to the PATH.`,
+      cause: systemError("ENOENT", `${file} is not on the PATH of the environment`)
+    };
+  } catch (cause) {
+    return refused(cause);
+  }
+}
+async function failureOnPath(failure, folder, file) {
+  try {
+    await access(folder, constants4.X_OK);
+    return failure;
+  } catch (error) {
+    const code = errorCode(error);
+    if (UNRESOLVED.has(code))
+      return void 0;
+    if (code !== "EACCES")
+      throw error;
+    return {
+      kind: "not-executable",
+      path: resolve(folder, file),
+      why: `the folder ${folder} on the PATH is closed to this user, who cannot see whether ${file} is there. Let this user open the folder and the folders above it, or install ${file} in another folder of the PATH.`,
+      cause: failure.cause
+    };
+  }
+}
+async function look(path10) {
+  try {
+    await access(path10, constants4.X_OK);
+    const stats = await stat(path10);
+    if (stats.isFile())
+      return { kind: "found", path: path10 };
+    const what = stats.isDirectory() ? "a folder" : "a pipe, a socket or a device";
+    return {
+      kind: "not-executable",
+      path: path10,
+      why: `${path10} is ${what}, not a program. Correct the path.`,
+      cause: systemError("EACCES", `${path10} is not a file`)
+    };
+  } catch (cause) {
+    const code = errorCode(cause);
+    if (code === "ENOENT" || code === "ENOTDIR")
+      return {
+        kind: "missing",
+        why: `there is no file ${path10}. Install it, or correct the path.`,
+        cause
+      };
+    if (code === "EACCES")
+      return {
+        kind: "not-executable",
+        path: path10,
+        why: `this user may not run ${path10}. Make it executable (chmod +x), and let this user open its folders.`,
+        cause
+      };
+    throw cause;
+  }
+}
+function systemError(code, message) {
+  return Object.assign(new Error(message), { code });
 }
 
 // ../../../../../node_modules/@zukhruf/process/dist/keeper.js
@@ -26414,9 +26618,156 @@ function environmentFixes(env) {
   ];
 }
 
+// ../../../../../node_modules/@zukhruf/process/dist/kept-output.js
+import { PassThrough as PassThrough2 } from "node:stream";
+import { setImmediate as setImmediate2 } from "node:timers/promises";
+
+// ../../../../../node_modules/@zukhruf/process/dist/errors.js
+var errors3 = new ErrorScope("@zukhruf/process");
+
+// ../../../../../node_modules/@zukhruf/process/dist/output-cut-error.js
+var OutputCutError = class extends Error {
+  name = "OutputCutError";
+  static {
+    errors3.brandOperational(this, "OutputCutError");
+  }
+  stream;
+  /** The bytes that a stop holds for the reader of one stream. */
+  limit;
+  constructor(process14, stream, limit) {
+    super(`The ${stream} of ${process14} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    this.stream = stream;
+    this.limit = limit;
+  }
+};
+
+// ../../../../../node_modules/@zukhruf/process/dist/kept-output.js
+var UNREAD_LIMIT = 16 * 1024 * 1024;
+async function endOutput(output) {
+  const start = output.bytesRead;
+  let before;
+  do {
+    before = output.bytesRead;
+    output.resume();
+    await setImmediate2();
+  } while (output.bytesRead > before && before - start < UNREAD_LIMIT);
+  output.push(null);
+}
+var KeptOutput = class extends PassThrough2 {
+  #output;
+  /** Runs when nothing is left to read. Before a cut it does nothing: more bytes, or the end, still come. */
+  #nothingLeft = () => {
+  };
+  constructor(output) {
+    super();
+    this.#output = output;
+    output.pipe(this);
+  }
+  /**
+   * Reads the output on, whatever the caller takes. When the caller has left
+   * the limit unread, it closes the output, and the caller gets the bytes held
+   * and then an error that names `process` and `stream`. A caller that keeps up
+   * never comes to the limit.
+   */
+  readOn(process14, stream) {
+    const output = this.#output;
+    output.on("data", () => {
+      if (this.writableLength < UNREAD_LIMIT) {
+        output.resume();
+        return;
+      }
+      output.destroy();
+      this.#nothingLeft = () => {
+        this.destroy(new OutputCutError(process14, stream, UNREAD_LIMIT));
+      };
+      this.once("drain", () => {
+        if (this.readableLength === 0)
+          this.#nothingLeft();
+      });
+    });
+    output.resume();
+  }
+  /**
+   * Node.js only unpipes the output of a destroyed stream. Left open, it blocks
+   * the process at a full pipe, and holds a stop while a child outside the
+   * group writes on.
+   */
+  _destroy(error, callback) {
+    this.#output.destroy();
+    super._destroy(error, callback);
+  }
+  read(size) {
+    const chunk = super.read(size);
+    if (
+      // Node.js itself calls read(0) between the reads of the caller, and gets
+      // null while bytes are held.
+      size !== 0 && // A frame can lack bytes that the next reads bring from this side.
+      this.writableLength === 0 && // null: the caller waits for a frame that can't come any more. Empty: the
+      // caller has all, and no 'readable' would come to make it read again.
+      (chunk === null || this.readableLength === 0)
+    )
+      this.#nothingLeft();
+    return chunk;
+  }
+};
+
 // ../../../../../node_modules/@zukhruf/process/dist/start-error.js
 var StartError = class extends Error {
-  name = "StartError";
+  static {
+    errors3.brandFamily(this, "StartError");
+  }
+};
+var ProgramNotFoundError = class extends StartError {
+  name = "ProgramNotFoundError";
+  static {
+    errors3.brandOperational(this, "ProgramNotFoundError");
+  }
+  /** The file of the command, as the caller gave it. */
+  file;
+  /** `why` says where no file is, and what a person does about it. */
+  constructor(process14, file, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.file = file;
+  }
+};
+var ProgramNotExecutableError = class extends StartError {
+  name = "ProgramNotExecutableError";
+  static {
+    errors3.brandOperational(this, "ProgramNotExecutableError");
+  }
+  /** The absolute path that this user may not run. */
+  path;
+  /** `why` says what is wrong with the path, and what a person does about it. */
+  constructor(process14, path10, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.path = path10;
+  }
+};
+var WorkingDirectoryError = class extends StartError {
+  name = "WorkingDirectoryError";
+  static {
+    errors3.brand(this, "WorkingDirectoryError");
+  }
+  /**
+   * The absolute folder. When `process.cwd()` throws, because the folder of the
+   * calling program is deleted and Node has not kept its path, no absolute one
+   * is known: the `cwd` as the caller gave it, `.` for none.
+   */
+  cwd;
+  /** `why` says why the process cannot enter the folder. */
+  constructor(process14, cwd, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.cwd = cwd;
+  }
+};
+var SpawnRefusedError = class extends StartError {
+  name = "SpawnRefusedError";
+  static {
+    errors3.brand(this, "SpawnRefusedError");
+  }
+  constructor(process14, cause) {
+    super(`${process14} could not start: ${cause.message}`, { cause });
+  }
 };
 
 // ../../../../../node_modules/@zukhruf/process/dist/started-process.js
@@ -26431,7 +26782,8 @@ var ProcessEndedError = class extends Error {
   /** `before` says what the caller waited for, such as "it was ready". */
   constructor(process14, end, stderr, before) {
     const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
-    super(`${process14} ended (${how}) before ${before}${stderr === "" ? "" : `: ${stderr}`}`);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how}) before ${before}${text === "" ? "" : `: ${text}`}`);
     this.end = end;
     this.stderr = stderr;
   }
@@ -26479,26 +26831,34 @@ var Output = class {
     }, { signal: void 0 });
   }
 };
+var stops = new RefCount(new IdleHandle());
 var StartedProcess = class {
   name;
   pid;
   stdin;
   stdout;
   stderr;
+  #exit;
   #end = new Latch();
   #stop;
   #output;
   #signal;
-  constructor(child, ended, { name, stop }) {
+  #handles;
+  constructor(child, { exit, ended }, { name, stop }) {
     this.name = name;
     this.pid = child.pid;
     this.stdin = child.stdin;
     this.stdout = child.stdout;
     this.stderr = child.stderr;
+    this.#exit = exit;
     this.#output = child.output;
     this.#signal = child.signal;
+    this.#handles = child.handles;
     void ended.then((end) => this.#end.open(end));
     this.#stop = stop;
+  }
+  get exited() {
+    return this.#exit.wait();
   }
   get ended() {
     return this.#end.wait();
@@ -26521,8 +26881,17 @@ var StartedProcess = class {
     return this.#signal(name, to2);
   }
   async stop() {
+    using _stop = stops.hold();
     await this.#stop();
-    return this.ended;
+    return await this.ended;
+  }
+  ref() {
+    for (const handle of this.#handles())
+      handle.ref();
+  }
+  unref() {
+    for (const handle of this.#handles())
+      handle.unref();
   }
   async [Symbol.asyncDispose]() {
     await this.stop();
@@ -26590,7 +26959,7 @@ async function runUnderKeeper(target, { input, signal, ipc }) {
   signal?.throwIfAborted();
   if (process.platform === "win32")
     return runOnWindows(target, { input, signal, ipc });
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
     ...input === void 0 ? {} : { input },
     ipc,
@@ -26598,19 +26967,26 @@ async function runUnderKeeper(target, { input, signal, ipc }) {
     stripFinalNewline: false,
     maxBuffer: Infinity
   });
-  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, subprocess, signal);
+  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, exit.wait(), signal);
+  void stopped?.promise.then(() => {
+    subprocess.stdout.destroy();
+    subprocess.stderr.destroy();
+    if (subprocess.nodeChildProcess.connected)
+      subprocess.nodeChildProcess.disconnect();
+  });
   const result = await subprocess;
   if (signal?.aborted) {
     await stopped?.promise;
     throw signal.reason;
   }
   stopped?.[Symbol.dispose]();
-  throwIfNotStarted(target, result);
+  if (neverStarted(result))
+    throw await startError(target, cwd, refused(result.cause));
   return completedFrom(result);
 }
 async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
   signal?.throwIfAborted();
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [
       stdin,
       stdout === "stream" ? "pipe" : stdout,
@@ -26622,16 +26998,41 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   });
   const pid = subprocess.pid;
   if (pid === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: (await subprocess).cause
+    throw await startError(target, cwd, refused((await subprocess).cause));
+  const groupGone = new Latch();
+  const stop = async () => {
+    await stopGroup(pid, exit.wait(), {
+      grace: target.grace,
+      clock: target.clock
     });
-  const stop = () => stopGroup(pid, subprocess, { grace: target.grace, clock: target.clock });
+    groupGone.open();
+  };
+  void groupGone.wait().then(async () => {
+    const limit = target.clock.setTimeout(() => {
+      for (const output2 of [subprocess.stdout, subprocess.stderr])
+        if (output2 instanceof Socket)
+          void endOutput(output2);
+      if (subprocess.nodeChildProcess.connected)
+        subprocess.nodeChildProcess.disconnect();
+    }, target.grace);
+    await subprocess;
+    target.clock.clearTimeout(limit);
+  });
   const piped = (stream) => stream instanceof Readable5 ? stream : null;
   const output = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
-  const kept = (stream) => stream instanceof Readable5 ? stream.pipe(new PassThrough2()) : null;
+  const kept = (name) => {
+    const source = subprocess[name];
+    if (!(source instanceof Readable5))
+      return null;
+    const stream = new KeptOutput(source);
+    void groupGone.wait().then(() => {
+      stream.readOn(target.name, name);
+    });
+    return stream;
+  };
   const streams = {
-    stdout: stdout === "stream" ? kept(subprocess.stdout) : null,
-    stderr: stderr === "stream" ? kept(subprocess.stderr) : null
+    stdout: stdout === "stream" ? kept("stdout") : null,
+    stderr: stderr === "stream" ? kept("stderr") : null
   };
   try {
     channel?.(subprocess.nodeChildProcess);
@@ -26646,8 +27047,9 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     ...streams,
     // Node's own kill: false once Node reaped the program, and no SIGKILL
     // timer, which execa's kill adds after a SIGTERM.
-    signal: (name, to2) => to2 === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name)
-  }, subprocess.then(endFrom), { name: target.name, stop });
+    signal: (name, to2) => to2 === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name),
+    handles: () => loopHandles(subprocess.nodeChildProcess)
+  }, { exit, ended: subprocess.then(() => exit.wait()) }, { name: target.name, stop });
   if (signal !== void 0) {
     const onAbort = () => void started.stop();
     signal.addEventListener("abort", onAbort, { once: true });
@@ -26667,30 +27069,31 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     throw signal?.aborted === true ? signal.reason : error;
   }
 }
+function loopHandles(child) {
+  const pipes = child.stdio.filter((stream) => stream instanceof Socket).filter((socket) => !socket.destroyed);
+  return child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
+}
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
-    [process.env, process.cwd()],
+    // '.' and not process.cwd(), which throws once that folder is deleted.
+    [process.env, "."],
     [env, cwd]
   ]) {
-    try {
-      return await findFile("sleep", from, folder);
-    } catch (error) {
-      const code = errorCode(error);
-      if (code !== "ENOENT" && code !== "EACCES")
-        throw error;
-    }
+    const found = await findFile("sleep", from, folder);
+    if (found.kind === "found")
+      return found.path;
   }
   return "";
 }
 async function spawnUnderKeeper(target, signal, options) {
   const env = definedEnvironment(target.env);
-  const cwd = target.cwd ?? process.cwd();
-  let path10;
-  try {
-    path10 = await findFile(target.file, env, cwd);
-  } catch (cause) {
-    throw new StartError(`${target.name} could not start`, { cause });
-  }
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
+  const found = await findFile(target.file, env, cwd);
+  if (found.kind !== "found")
+    throw await startError(target, cwd, found);
   const sleep = await graceSleep(env, cwd);
   signal?.throwIfAborted();
   const subprocess = execa("/bin/sh", [
@@ -26701,7 +27104,7 @@ async function spawnUnderKeeper(target, signal, options) {
     sleep,
     "/usr/bin/env",
     ...environmentFixes(env),
-    path10,
+    found.path,
     ...target.args
   ], {
     ...options,
@@ -26712,19 +27115,37 @@ async function spawnUnderKeeper(target, signal, options) {
     cleanup: false,
     reject: false
   });
-  subprocess.nodeChildProcess.once("exit", () => {
+  const exit = new Latch();
+  subprocess.nodeChildProcess.once("exit", (exitCode, name) => {
     subprocess.stdio[3]?.destroy();
+    exit.open(endFrom({ exitCode: exitCode ?? void 0, signal: name ?? void 0 }));
   });
-  return { subprocess };
+  return { subprocess, exit, cwd };
+}
+function startFolder({ name, cwd = "." }) {
+  if (isAbsolute(cwd))
+    return cwd;
+  let own;
+  try {
+    own = process.cwd();
+  } catch (cause) {
+    throw new WorkingDirectoryError(name, cwd, "its folder is looked up from the folder of this program, which is gone or closed to this user", { cause });
+  }
+  return resolve2(own, cwd);
 }
 function definedEnvironment(env) {
   return Object.fromEntries(Object.entries(env).filter((entry) => entry[1] !== void 0));
 }
 async function runOnWindows(target, { input, signal, ipc }) {
+  const env = definedEnvironment(target.env);
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
   const result = await execa(target.file, target.args, {
-    env: definedEnvironment(target.env),
+    env,
     extendEnv: false,
-    cwd: target.cwd ?? process.cwd(),
+    cwd,
     stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
     ...input === void 0 ? {} : { input },
     ...signal === void 0 ? {} : { cancelSignal: signal },
@@ -26738,14 +27159,54 @@ async function runOnWindows(target, { input, signal, ipc }) {
   });
   if (signal?.aborted)
     throw signal.reason;
-  throwIfNotStarted(target, result);
+  if (neverStarted(result)) {
+    const refusal = refused(result.cause);
+    throw await startError(target, cwd, errorCode(refusal.cause) === "ENOENT" ? {
+      kind: "missing",
+      why: `there is no program ${target.file}. Install it, or correct its path.`,
+      cause: refusal.cause
+    } : refusal);
+  }
   return completedFrom(result);
 }
-function throwIfNotStarted(target, result) {
-  if (result.failed && result.exitCode === void 0 && result.signal === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: result.cause
-    });
+function neverStarted(result) {
+  return result.failed && result.exitCode === void 0 && result.signal === void 0;
+}
+function nullByteIn({ file, args }, env) {
+  const texts = [
+    { place: "file", text: file },
+    ...args.map((text, index) => ({ place: `args[${index}]`, text })),
+    ...Object.entries(env).map(([name, value]) => ({
+      place: `env[${JSON.stringify(name)}]`,
+      text: name + value
+    }))
+  ];
+  const held = texts.find(({ text }) => text.includes("\0"));
+  if (held === void 0)
+    return void 0;
+  return {
+    kind: "refused",
+    cause: Object.assign(new TypeError(`${held.place} holds a null byte, which no program can receive`), { code: "ERR_INVALID_ARG_VALUE" })
+  };
+}
+async function startError(target, cwd, failure) {
+  const { name, file } = target;
+  try {
+    await access2(`${cwd}/`, constants5.X_OK);
+  } catch (cause2) {
+    return new WorkingDirectoryError(name, cwd, `it cannot enter its folder ${cwd}`, { cause: cause2 });
+  }
+  const { cause } = failure;
+  switch (failure.kind) {
+    case "missing":
+      return new ProgramNotFoundError(name, file, failure.why, { cause });
+    case "not-executable":
+      return new ProgramNotExecutableError(name, failure.path, failure.why, {
+        cause
+      });
+    case "refused":
+      return new SpawnRefusedError(name, failure.cause);
+  }
 }
 function stopOnAbort3(target, pgid, programEnded, signal) {
   const stop = Promise.withResolvers();
@@ -26777,7 +27238,10 @@ var Command = class {
   file;
   args;
   #target;
+  /** An empty file throws a `TypeError`. */
   constructor(file, args, options) {
+    if (file === "")
+      throw new TypeError("The file of a command is an empty string: give the name or the path of a program");
     this.file = file;
     this.args = args;
     this.#target = targetOf(file, args, options);
@@ -26815,6 +27279,9 @@ function targetOf(file, args, options) {
 // ../../../../../node_modules/@zukhruf/process/dist/exit-error.js
 var ExitError = class extends Error {
   name = "ExitError";
+  static {
+    errors3.brandOperational(this, "ExitError");
+  }
   end;
   /** The stderr tail of the run. */
   stderr;
@@ -26822,7 +27289,8 @@ var ExitError = class extends Error {
     const end = ended.signal === void 0 ? { exitCode: ended.exitCode } : { signal: ended.signal };
     const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
     const stderr = (ended.stderr ?? "").slice(-TAIL);
-    super(`${process14} ended (${how})${stderr === "" ? "" : `: ${stderr}`}`);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how})${text === "" ? "" : `: ${text}`}`);
     this.end = end;
     this.stderr = stderr;
   }
@@ -26834,7 +27302,10 @@ var NO_SUCH_PROCESS = 3;
 var IN_PROGRESS = 36;
 var SERVICE_NOT_FOUND = 113;
 var PID = /^\tpid = (\d+)$/m;
-var LAST_EXIT_CODE = /^\tlast exit code = (\d+)/m;
+var NEVER_EXITED = /^\tlast exit code = \(never exited\)$/m;
+var LAST_EXIT_CODE = /^\tlast exit code = (\d+)(?:: .+)?$/m;
+var LAST_TERMINATING_SIGNAL = /^\tlast terminating signal = .+: (\d+)$/m;
+var LAST_EXIT_REASON = /^\tlast exit reason = (.+)$/m;
 var Launchctl = class {
   /** 113 is a service that the domain does not have. */
   async print(target, signal) {
@@ -26844,9 +27315,8 @@ var Launchctl = class {
       return { state: "not loaded" };
     this.#succeeded(args, answer);
     const pid = PID.exec(answer.stdout)?.[1];
-    const code = LAST_EXIT_CODE.exec(answer.stdout)?.[1];
-    const lastExitStatus = code === void 0 ? void 0 : Number(code);
-    return pid === void 0 ? { state: "not running", lastExitStatus } : { state: "running", pid: Number(pid), lastExitStatus };
+    const lastExit = this.#lastExit(answer.stdout);
+    return pid === void 0 ? { state: "not running", lastExit } : { state: "running", pid: Number(pid), lastExit };
   }
   /** true when launchd has forgotten the service; false while the bootout goes on. */
   async bootout(target, signal) {
@@ -26881,6 +27351,20 @@ var Launchctl = class {
     const args = ["kill", String(processSignal), target];
     this.#found(args, await this.#run(args, signal), target);
   }
+  #lastExit(print) {
+    if (NEVER_EXITED.test(print))
+      return { kind: "never exited" };
+    const code = LAST_EXIT_CODE.exec(print)?.[1];
+    if (code !== void 0)
+      return { kind: "code", code: Number(code) };
+    const signal = LAST_TERMINATING_SIGNAL.exec(print)?.[1];
+    if (signal !== void 0)
+      return { kind: "signal", signal: Number(signal) };
+    const reason = LAST_EXIT_REASON.exec(print)?.[1];
+    if (reason !== void 0)
+      return { kind: "system", reason };
+    return { kind: "unknown" };
+  }
   #found(args, answer, target) {
     if (answer.exitCode === SERVICE_NOT_FOUND) {
       throw new ServiceNotFoundError(args, answer.exitCode, answer.stderr, target);
@@ -26906,7 +27390,7 @@ var Launchctl = class {
       clock: globalThis
     });
     const run = await launchctl.run().catch((error) => {
-      if (error instanceof StartError && isErrno(error.cause, "ENOENT"))
+      if (error instanceof ProgramNotFoundError)
         throw new LaunchdUnavailableError(error);
       throw error;
     });
@@ -26936,7 +27420,7 @@ var Service = class {
     this.#launchctl = launchctl;
     this.#clock = clock;
   }
-  /** One `launchctl print <target>`: exit code 113 and the lines `pid =` and `last exit code =`. */
+  /** One `launchctl print <target>`: exit code 113, the line `pid =`, and the line that says how the last run ended. */
   state({ signal } = {}) {
     return this.#launchctl.print(this.target, signal);
   }
@@ -33180,7 +33664,7 @@ var Automation = class _Automation {
       throw new AutomationError(id3, `schedule: ${messageOf(error)}`);
     }
     this.cwd = _Automation.#text(id3, frontmatter, "cwd");
-    if (!isAbsolute(this.cwd))
+    if (!isAbsolute2(this.cwd))
       throw new AutomationError(
         id3,
         `cwd: ${this.cwd} is not an absolute folder`
@@ -33252,16 +33736,16 @@ var Automation = class _Automation {
       ids = [];
     }
     const automations = [];
-    const errors = [];
+    const errors4 = [];
     for (const id3 of ids.sort()) {
       try {
         automations.push(await _Automation.read(id3));
       } catch (error) {
         if (!(error instanceof AutomationError)) throw error;
-        errors.push(error);
+        errors4.push(error);
       }
     }
-    return { automations, errors };
+    return { automations, errors: errors4 };
   }
   static #text(id3, frontmatter, key) {
     const value = _Automation.#optionalText(id3, frontmatter, key);
@@ -33566,7 +34050,7 @@ var Runner = class _Runner {
   }
   static async #installed(path10) {
     try {
-      await access2(path10);
+      await access3(path10);
       return true;
     } catch (error) {
       if (isErrno(error, "ENOENT")) return false;
@@ -33602,9 +34086,9 @@ function isMinute(value) {
 var Sync = class {
   #launchd = Launchd.agents({ clock: globalThis });
   async run() {
-    const { automations, errors } = await Automation.readAll();
-    if (errors.length > 0) {
-      for (const error of errors) console.error(error.message);
+    const { automations, errors: errors4 } = await Automation.readAll();
+    if (errors4.length > 0) {
+      for (const error of errors4) console.error(error.message);
       console.error(
         "Nothing was installed. Fix these automations, then run sync again."
       );
@@ -33668,7 +34152,7 @@ async function hasTimeLeft(automation, now) {
   );
 }
 async function list({ json }) {
-  const { automations, errors } = await Automation.readAll();
+  const { automations, errors: errors4 } = await Automation.readAll();
   const launchd = Launchd.agents({ clock: globalThis });
   const now = Temporal.Now.instant();
   const rows = await Promise.all(
@@ -33690,7 +34174,7 @@ async function list({ json }) {
   if (json) {
     console.log(
       JSON.stringify(
-        { automations: rows, errors: errors.map((error) => error.message) },
+        { automations: rows, errors: errors4.map((error) => error.message) },
         null,
         2
       )
@@ -33704,7 +34188,7 @@ async function list({ json }) {
       row.lastExit ?? "-"
     );
   }
-  for (const error of errors) console.error(error.message);
+  for (const error of errors4) console.error(error.message);
 }
 var { positionals, values } = parseArgs({
   allowPositionals: true,

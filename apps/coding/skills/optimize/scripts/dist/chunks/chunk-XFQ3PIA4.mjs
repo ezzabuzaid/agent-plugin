@@ -16,10 +16,10 @@ import {
   ruleMeasures,
   signed,
   simultaneousNotation
-} from "./chunk-CIQYEUMB.mjs";
+} from "./chunk-PEPZWU6E.mjs";
 import {
   Linear
-} from "./chunk-JM2FM6F6.mjs";
+} from "./chunk-2MJB5N7L.mjs";
 
 // scripts/format.ts
 var number = (value3) => Number(value3.toPrecision(4)).toString();
@@ -5356,9 +5356,9 @@ var differenceIn = (entry) => `${signed(entry.verdict.difference.observed)}, sim
 var ledOf = ({ primary, family }, { baseline, change }) => {
   const { name } = primary.verdict;
   if (primary.result === "untested")
-    return `${name} is untested: no resample gave it a whole in both runs`;
+    return `${name} is untested for ${change} against ${baseline}: no resample gave it a whole in both runs`;
   if (primary.result === "inconclusive")
-    return `No difference beyond chance on ${name}${corrected(family)} (${differenceIn(primary)})`;
+    return `No difference of ${change} over ${baseline} beyond chance on ${name}${corrected(family)} (${differenceIn(primary)})`;
   return `${change} is ${primary.result} than ${baseline} beyond chance on ${name}${corrected(family)}: ${differenceIn(primary)}`;
 };
 var claimOf = (verdicts, labels) => {

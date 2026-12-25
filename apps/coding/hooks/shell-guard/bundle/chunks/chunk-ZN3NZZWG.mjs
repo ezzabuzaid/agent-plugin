@@ -101,6 +101,7 @@ var UNKNOWN = "\0";
 function npmExec(npm, runs2, words) {
   const { args, origins } = runs2 === "npx" ? npxArgv(npm, words) : { args: [...words], origins: words.map((_, i) => i) };
   const unknown = (option) => ({ kind: "unknown-option", option });
+  const none = { kind: "none", reads: words.length };
   const short = Object.keys(npm.shorthands).find((key2) => key2.length > 1 && args.includes(`-${key2}`));
   if (short !== void 0)
     return unknown(`-${short}`);
@@ -116,8 +117,13 @@ function npmExec(npm, runs2, words) {
   if (key !== void 0)
     return unknown(`--${key}`);
   const [command3, ...rest] = parsed.argv.remain;
-  if (command3 === void 0 || !command3.startsWith(UNKNOWN) && !EXEC.has(command3))
-    return null;
+  if (command3 === void 0)
+    return none;
+  if (!command3.startsWith(UNKNOWN) && !EXEC.has(command3))
+    return {
+      kind: "none",
+      reads: args.findIndex((_, i) => parse(npm, args.slice(0, i + 1)).argv.remain.length > 0) + 1
+    };
   const positional = [];
   let left = 0;
   for (let i = 0; i < args.length; i += 1) {
@@ -136,7 +142,7 @@ function npmExec(npm, runs2, words) {
       return unknown(read2.replace(UNKNOWN, ""));
   }
   if (["versions", "version", "usage"].some((name) => Boolean(parsed[name])))
-    return null;
+    return none;
   const program2 = PROGRAM_KEYS.find((name) => parsed[name] !== void 0);
   if (program2 !== void 0)
     return unknown(`--${program2}`);
@@ -144,7 +150,7 @@ function npmExec(npm, runs2, words) {
   const call2 = parsed["call"];
   if (typeof call2 === "string" && call2 !== "") {
     if (rest.length > 0)
-      return call2.startsWith(UNKNOWN) ? unknown("--call") : null;
+      return call2.startsWith(UNKNOWN) ? unknown("--call") : none;
     return nodeGyp ? unknown("--node-gyp") : { kind: "call", script: call2 };
   }
   if (rest.length === 0)
@@ -225,6 +231,95 @@ function npxArgv(npm, words) {
 
 // ../../../../node_modules/@zukhruf/shell/dist/walk.js
 import { isAbsolute as isAbsolute2, resolve as resolve2 } from "node:path/posix";
+
+// ../../../../node_modules/@zukhruf/shell/dist/getopt.js
+var MASK = "\0";
+var unquote = (word) => word.replace(/^(['"])(.*)\1$/s, "$2");
+var arguments_ = (short, letter) => {
+  const at = short.indexOf(letter);
+  if (at === -1 || letter === ":" || letter === ";")
+    return void 0;
+  if (short[at + 1] === ";")
+    return "unless-option";
+  if (short[at + 1] !== ":")
+    return "none";
+  return short[at + 2] === ":" ? "optional" : "required";
+};
+var NO_OPTION = /^(?:\{\}|[^-+$`"'\\*?[{])/;
+var mayBeOption = ({ value, written }) => value === null && !NO_OPTION.test(unquote(written));
+var mayBeEmpty = (attached) => attached.replaceAll(MASK, "") === "";
+function readOptions(grammar, words, from) {
+  const options = [];
+  const operands2 = [];
+  const startsOption = grammar.plus === true ? /^[-+]/ : /^-/;
+  let j = from;
+  for (; j < words.length; j += 1) {
+    const token = nth(words, j);
+    const word = unquote(token.written);
+    if (word === "--") {
+      j += 1;
+      break;
+    }
+    const start = j;
+    const value = (cut, next2) => cut < word.length ? token.value?.slice(cut) ?? null : next2 ? words[j += 1]?.value ?? null : null;
+    if (word === "-" && arguments_(grammar.short, "-") === "none") {
+      options.push({
+        name: "-",
+        sign: "-",
+        value: null,
+        at: start,
+        cluster: "",
+        next: start + 1
+      });
+      continue;
+    }
+    if (word.startsWith("--")) {
+      const name = word.slice(2).replace(/=.*/s, "");
+      const option = grammar.long.find((long) => long.name === name);
+      const attached = word.includes("=");
+      if (option === void 0 || option.arg === "none" && attached)
+        return { kind: "unknown-option", option: `--${name}` };
+      const given2 = attached ? token.value?.slice(name.length + 3) ?? null : value(word.length, option.arg === "required");
+      options.push({
+        name: option.alias === void 0 ? `--${name}` : `-${option.alias}`,
+        sign: "-",
+        value: given2,
+        at: start,
+        cluster: "",
+        next: j + 1
+      });
+      continue;
+    }
+    if (!startsOption.test(word) || word.length < 2) {
+      if (grammar.permute !== true)
+        break;
+      operands2.push(j);
+      continue;
+    }
+    for (let k = 1; k < word.length; k += 1) {
+      const letter = word.charAt(k);
+      const arg = arguments_(grammar.short, letter);
+      if (arg === void 0)
+        return { kind: "unknown-option", option: `-${letter}` };
+      const option = {
+        name: `-${letter}`,
+        sign: word.startsWith("+") ? "+" : "-",
+        at: start,
+        cluster: word.slice(1, k)
+      };
+      if (arg === "none") {
+        options.push({ ...option, value: null, next: start + 1 });
+        continue;
+      }
+      if (arg !== "optional" && k + 1 < word.length && token.value === null && mayBeEmpty(token.masked.slice(k + 1)))
+        return { kind: "unknown-option", option: `-${letter}` };
+      const given2 = arg === "unless-option" && k + 1 === word.length && startsOption.test(words[j + 1]?.value ?? "-") ? null : value(k + 1, arg !== "optional");
+      options.push({ ...option, value: given2, next: j + 1 });
+      break;
+    }
+  }
+  return { kind: "options", options, operands: operands2, at: j };
+}
 
 // ../../../../node_modules/@zukhruf/shell/dist/words.js
 var ASSIGNMENT_SHAPE = /^[a-z_]\w*(?:\[[^\]=]*\])?\+?=/i;
@@ -452,8 +547,25 @@ function partsValue(source, word, known, tildes2) {
   }
   return out;
 }
-var PATTERN = /[*?]|\[.*\]/s;
-var BRACES = /\{(?:[^{},.]|\.(?!\.))*(?:,|\.\.)[^{}]*\}/;
+var PATTERN = /[*?]|\[.*\]|[@+!]\(/s;
+var ZSH_EXPANDS = /[*(|<[?^#]|^[~=]/;
+var unquotedLiteral = (value) => value.replaceAll(/\\./gs, "_");
+function expandsBraces(text) {
+  for (const { index } of text.matchAll(/\{/g)) {
+    let depth = 0;
+    let separated = false;
+    for (const [mark] of text.slice(index + 1).matchAll(/[{},]|\.\./g))
+      if (mark === "{")
+        depth += 1;
+      else if (depth > 0)
+        depth -= mark === "}" ? 1 : 0;
+      else if (mark !== "}")
+        separated = true;
+      else if (separated)
+        return true;
+  }
+  return false;
+}
 var DEFAULT_IFS = " 	\n";
 var IFS_WHITESPACE = new Set(DEFAULT_IFS);
 function splitOnIfs(value, ifs) {
@@ -484,7 +596,38 @@ function separators(known) {
     return DEFAULT_IFS;
   return known.options.variant === "zsh" && set !== DEFAULT_IFS ? null : set;
 }
-var quotedMany = (source, part) => part.type === "ParamExp" && (part.flags !== null || part.split === 1 || nodeText(source, part).includes("@"));
+function quotedMany(source, part, { variables }) {
+  if (part.type !== "ParamExp")
+    return false;
+  const text = nodeText(source, part);
+  const indirect = /^\$\{!([a-z_]\w*)\}$/i.exec(text)?.[1];
+  if (indirect !== void 0) {
+    const { set, nameref } = variables.get(indirect);
+    const names = set?.paths === "all" && nameref === void 0 ? set.text : null;
+    if (names !== null && /^[a-z_]\w*$/i.test(names))
+      return variables.target(names) === null;
+  }
+  return part.flags !== null || part.split === 1 || /@|\$\{!(?!#\}|\w+(?:\*|\[\*\])\})/.test(text) || !part.length && text.matchAll(/[a-z_]\w*/gi).some(([name]) => variables.target(name) === null);
+}
+var isEachParameter = (source, part) => part.type === "ParamExp" && parameterName(source, part) === "@";
+var holdsEachParameter = (source, part) => part.type === "DblQuoted" && part.parts.some((inner) => isEachParameter(source, inner));
+var splitsInQuotes = (source, part) => part.type === "ArithmExp" || part.type === "ParamExp" && /^\$(?:[?#$!-]|\{(?:[?#$-]|![:}]))/.test(nodeText(source, part));
+var SPLIT = /* @__PURE__ */ new Set([
+  "ArithmExp",
+  "CmdSubst",
+  "ParamExp"
+]);
+var isSplit = (source, word) => word.parts.some((part) => SPLIT.has(part.type) || holdsEachParameter(source, part));
+var READONLY_NUMBERS = /* @__PURE__ */ new Set(["EUID", "PPID", "UID"]);
+function isOneWord(source, word, part, { options }, ifs) {
+  if (part.type === "ProcSubst")
+    return ifs === DEFAULT_IFS || ifs === "" || !isSplit(source, word);
+  if (ifs === null)
+    return false;
+  if (part.type === "ArithmExp")
+    return !part.unsigned && !/[-\d]/.test(ifs);
+  return part.type === "ParamExp" && !/\d/.test(ifs) && (part.length || /^\$(?:[?$#]|\{[?$#]\})$/.test(nodeText(source, part)) || options.variant === "bash" && READONLY_NUMBERS.has(parameterName(source, part) ?? ""));
+}
 var zshSetting = (flag, option) => flag === 0 ? option : flag === 1;
 function argumentFields(source, word, known, role) {
   const { options, positional } = known;
@@ -493,40 +636,67 @@ function argumentFields(source, word, known, role) {
   const fields = [];
   let field = "";
   let open = false;
-  const add2 = (value) => {
+  let unquoted = "";
+  let matched = false;
+  const add2 = (value, text) => {
     field = field === null || value === null ? null : field + value;
+    unquoted += text;
   };
   const end = () => {
     fields.push(field);
+    matched ||= PATTERN.test(unquoted);
     field = "";
+    unquoted = "";
     open = false;
   };
   for (const [i, part] of word.parts.entries()) {
     const last = i === word.parts.length - 1;
     if (part.type === "DblQuoted") {
+      if ((ifs === null || /[-\w]/.test(ifs)) && holdsEachParameter(source, part) && part.parts.some((inner) => splitsInQuotes(source, inner)))
+        return null;
+      if (positional?.length === 0 && holdsEachParameter(source, part)) {
+        const others = part.parts.filter((inner) => !isEachParameter(source, inner));
+        if (others.length === 0)
+          continue;
+        if (others.some((inner) => quotedMany(source, inner, known)))
+          return null;
+        const values4 = others.map((inner) => partValue(source, inner, i, last, known, "quoted"));
+        if (values4.every((value) => value === null || value === ""))
+          return null;
+        for (const value of values4)
+          add2(value, "_");
+        open = true;
+        continue;
+      }
       open = true;
       for (const inner of part.parts) {
-        if (inner.type === "ParamExp" && parameterName(source, inner) === "@") {
+        if (isEachParameter(source, inner)) {
           if (positional === null)
             return null;
-          if (positional.length === 0 && part.parts.length === 1)
-            open = false;
           for (const [k, value] of positional.entries()) {
             if (k > 0)
               end();
-            add2(value);
+            add2(value, "_");
             open = true;
           }
           continue;
         }
-        if (quotedMany(source, inner))
+        if (quotedMany(source, inner, known))
           return null;
-        add2(partValue(source, inner, i, last, known, "quoted"));
+        add2(partValue(source, inner, i, last, known, "quoted"), "_");
       }
       continue;
     }
     if (part.type === "Lit" || part.type === "SglQuoted") {
-      add2(partValue(source, part, i, last, known, tilde));
+      const value = partValue(source, part, i, last, known, tilde);
+      if (value === null && i === 0 && nodeText(source, part).startsWith("~") && (ifs === null || ifs.includes("~")) && isSplit(source, word))
+        return null;
+      add2(value, part.type === "Lit" ? unquotedLiteral(part.value).split(PATTERN).join("_") : "_");
+      open = true;
+      continue;
+    }
+    if (isOneWord(source, word, part, known, ifs) && partValue(source, part, i, last, known, tilde) === null) {
+      add2(null, "_");
       open = true;
       continue;
     }
@@ -535,6 +705,8 @@ function argumentFields(source, word, known, role) {
     const name = part.type === "ParamExp" ? parameterName(source, part) : null;
     const values3 = name === "@" || name === "*" ? positional : [partValue(source, part, i, last, known, tilde)];
     if (values3 === null)
+      return null;
+    if (values3.length > 1 && ifs !== DEFAULT_IFS && ifs !== null && ifs !== "" && values3.some((value) => value !== null && (ifs.includes(value.slice(0, 1)) || ifs.includes(value.slice(-1)))))
       return null;
     let splits = true;
     let globs = true;
@@ -558,36 +730,50 @@ function argumentFields(source, word, known, role) {
           pieces = split;
       }
       for (const [j, { piece, hard }] of pieces.entries()) {
-        if (globs !== false && PATTERN.test(piece))
-          return null;
         if (j > 0 && (open || hard))
           end();
-        add2(piece);
+        add2(piece, globs === false ? "_" : piece);
+        if (options.variant === "zsh" && globs !== false)
+          matched ||= ZSH_EXPANDS.test(piece);
         if (piece !== "")
           open = true;
       }
     }
   }
   if (open)
-    fields.push(field);
-  return fields;
+    end();
+  return matched ? null : fields;
 }
-function wordFields(source, word, known, role) {
-  const unquoted = word.parts.map((part) => part.type === "Lit" ? part.value.replaceAll(/\\./gs, "_") : "_").join("");
-  if (BRACES.test(unquoted) || PATTERN.test(unquoted))
+var wordFields = (source, word, known, role) => knownFields(word, argumentFields(source, word, known, role));
+function knownFields(word, fields) {
+  if (holdsPattern(word))
     return null;
-  const fields = argumentFields(source, word, known, role);
   return fields?.every((value) => value !== null) ? fields : null;
 }
-function positionalFrom(source, words, known) {
+function holdsPattern(word) {
+  const unquoted = word.parts.map((part) => part.type === "Lit" ? unquotedLiteral(part.value) : "_").join("");
+  return expandsBraces(unquoted) || PATTERN.test(unquoted);
+}
+function positionalFrom(words) {
   const all = [];
-  for (const word of words) {
-    const fields = argumentFields(source, word, known, "word");
-    if (fields === null)
+  for (const { node, fields } of words) {
+    if (holdsPattern(node) || fields === null)
       return null;
     all.push(...fields);
   }
   return all;
+}
+function maskedText(source, word, known) {
+  const masked = (part, quoted) => {
+    if (part.type === "Lit")
+      return quoted ? unescapeDouble(part.value) : unescape(part.value);
+    if (part.type === "SglQuoted")
+      return part.dollar ? unescapeAnsiC(part.value) : part.value;
+    if (part.type === "DblQuoted")
+      return part.parts.map((inner) => masked(inner, true)).join("");
+    return isOneWord(source, word, part, known, "") ? "0" : MASK;
+  };
+  return word.parts.map((part) => masked(part, false)).join("");
 }
 function scriptText(source, word) {
   return word.parts.map((part) => {
@@ -600,15 +786,9 @@ function scriptText(source, word) {
     return nodeText(source, part);
   }).join("");
 }
-function commandWords(source, node, known) {
-  const fields = argumentFields(source, node, known, "word");
-  const text = scriptText(source, node);
-  if (fields === null)
-    return [{ kind: "unknown", text, node }];
-  return fields.map((value) => value === null ? { kind: "unknown", text, node } : { kind: "known", value, text, node });
-}
-function toWord(source, node, known, role) {
-  const value = wordValue(source, node, known, role);
+var commandWords = (source, node, fields) => (fields ?? [null]).map((value) => valueWord(source, node, value));
+var toWord = (source, node, known, role) => valueWord(source, node, wordValue(source, node, known, role));
+function valueWord(source, node, value) {
   const text = scriptText(source, node);
   return value === null ? { kind: "unknown", text, node } : { kind: "known", value, text, node };
 }
@@ -1403,6 +1583,20 @@ var Variables = class _Variables {
   value(name) {
     return this.#listed.get(name)?.set?.text;
   }
+  // The variable that a read of or a write to `name` reaches: the one a nameref names, past a
+  // nameref that names another (`declare -n r=x` makes `r=git` write x). Null when the walk
+  // does not know it: a nameref of unknown target, or a loop of namerefs.
+  target(name) {
+    const seen = /* @__PURE__ */ new Set();
+    let at = name;
+    for (let named2 = this.get(at).nameref; named2 !== void 0; named2 = this.get(at).nameref) {
+      if (named2 === null || seen.has(at))
+        return null;
+      seen.add(at);
+      at = named2;
+    }
+    return at;
+  }
   // Whether some path may export `name`: by its name, or through the rest where a name
   // the walk does not know may have been exported.
   mayExport(name) {
@@ -1603,7 +1797,8 @@ function startScope(cwd, environment, variant, parent) {
     unknownAliases: null,
     options,
     importsAny: imports && environment.rest === "unknown",
-    passedIFS: imports ? void 0 : ifs
+    passedIFS: imports ? void 0 : ifs,
+    execStdin: false
   };
 }
 var clone = (scope) => ({
@@ -1626,7 +1821,8 @@ var clone = (scope) => ({
   unknownAliases: scope.unknownAliases,
   options: scope.options,
   importsAny: scope.importsAny,
-  passedIFS: scope.passedIFS
+  passedIFS: scope.passedIFS,
+  execStdin: scope.execStdin
 });
 var sameEach = (a, b, same2) => a.size === b.size && [...a].every(([name, x]) => {
   const y = b.get(name);
@@ -1645,7 +1841,7 @@ var sameFrame = (a, b) => samePositional(a.positional, b.positional) && sameRest
 var sameTraps = (a, b) => [...a].every((x) => [...b].some((y) => sameTrap(x, y))) && [...b].every((y) => [...a].some((x) => sameTrap(x, y)));
 var samePositional = (a, b) => a === null || b === null ? a === b : a.length === b.length && a.every((value, i) => value === b[i]);
 var joinPositional = (a, b) => b === null || a?.length !== b.length ? null : samePositional(a, b) ? a : a.map((value, i) => value === b[i] ? value : null);
-var same = (a, b) => a.cwd === b.cwd && samePositional(a.positional, b.positional) && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, nth(b.locals, i))) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS);
+var same = (a, b) => a.cwd === b.cwd && samePositional(a.positional, b.positional) && a.variables.same(b.variables) && sameEach(a.aliases, b.aliases, sameAlias) && sameEach(a.functions, b.functions, sameFunction) && sameEach(a.exportedFunctions, b.exportedFunctions, (x, y) => x === y) && sameTraps(a.exit, b.exit) && a.locals.length === b.locals.length && a.locals.every((frame, i) => sameFrame(frame, nth(b.locals, i))) && ("since" in a.shadowed || "since" in b.shadowed ? "since" in a.shadowed && "since" in b.shadowed && sameReady(a.shadowed.since, b.shadowed.since) : sameSet(a.shadowed, b.shadowed)) && sameEach(a.unaliased, b.unaliased, sameReady) && (a.unknownAliases === null || b.unknownAliases === null ? a.unknownAliases === b.unknownAliases : sameReady(a.unknownAliases, b.unknownAliases)) && sameOptions(a.options, b.options) && a.importsAny === b.importsAny && samePassed(a.passedIFS, b.passedIFS) && a.execStdin === b.execStdin;
 var samePassed = (a, b) => a === void 0 || b === void 0 ? a === b : a.kind === b.kind && (a.kind !== "set" || b.kind === "set" && a.value === b.value);
 function joinEach(a, b, same2, differ) {
   const joined2 = /* @__PURE__ */ new Map();
@@ -1742,7 +1938,8 @@ function join(a, b) {
     options: joinOptions(a.options, b.options),
     importsAny: a.importsAny || b.importsAny,
     // Both paths start from one environment: they pass on its IFS, or one stopped.
-    passedIFS: samePassed(a.passedIFS, b.passedIFS) ? a.passedIFS : { kind: "maybe-unset" }
+    passedIFS: samePassed(a.passedIFS, b.passedIFS) ? a.passedIFS : { kind: "maybe-unset" },
+    execStdin: a.execStdin || b.execStdin
   };
 }
 
@@ -1865,17 +2062,7 @@ function localPlace(cwd, environment, scope) {
 }
 
 // ../../../../node_modules/@zukhruf/shell/dist/variable-writes.js
-function target(scope, name) {
-  const seen = /* @__PURE__ */ new Set();
-  let at = name;
-  for (let named2 = scope.variables.get(at).nameref; named2 !== void 0; named2 = scope.variables.get(at).nameref) {
-    if (named2 === null || seen.has(at))
-      return null;
-    seen.add(at);
-    at = named2;
-  }
-  return at;
-}
+var target = (scope, name) => scope.variables.target(name);
 function setVariable(scope, name, value) {
   storeVariable(scope, name, (variable) => stored(scope, variable, value, () => integerValue(scope, value)));
 }
@@ -2630,89 +2817,6 @@ function to(shell2, operand, { links, dots }) {
   };
 }
 
-// ../../../../node_modules/@zukhruf/shell/dist/getopt.js
-var unquote = (word) => word.replace(/^(['"])(.*)\1$/s, "$2");
-var arguments_ = (short, letter) => {
-  const at = short.indexOf(letter);
-  if (at === -1 || letter === ":" || letter === ";")
-    return void 0;
-  if (short[at + 1] === ";")
-    return "unless-option";
-  if (short[at + 1] !== ":")
-    return "none";
-  return short[at + 2] === ":" ? "optional" : "required";
-};
-function readOptions(grammar, words, from) {
-  const options = [];
-  const operands2 = [];
-  const startsOption = grammar.plus === true ? /^[-+]/ : /^-/;
-  let j = from;
-  for (; j < words.length; j += 1) {
-    const token = nth(words, j);
-    const word = unquote(token.written);
-    if (word === "--") {
-      j += 1;
-      break;
-    }
-    const start = j;
-    const value = (cut, next2) => cut < word.length ? token.value?.slice(cut) ?? null : next2 ? words[j += 1]?.value ?? null : null;
-    if (word === "-" && arguments_(grammar.short, "-") === "none") {
-      options.push({
-        name: "-",
-        sign: "-",
-        value: null,
-        at: start,
-        cluster: "",
-        next: start + 1
-      });
-      continue;
-    }
-    if (word.startsWith("--")) {
-      const name = word.slice(2).replace(/=.*/s, "");
-      const option = grammar.long.find((long) => long.name === name);
-      const attached = word.includes("=");
-      if (option === void 0 || option.arg === "none" && attached)
-        return { kind: "unknown-option", option: `--${name}` };
-      const given2 = option.arg === "none" ? null : value(attached ? name.length + 3 : word.length, option.arg === "required");
-      options.push({
-        name: option.alias === void 0 ? `--${name}` : `-${option.alias}`,
-        sign: "-",
-        value: given2,
-        at: start,
-        cluster: "",
-        next: j + 1
-      });
-      continue;
-    }
-    if (!startsOption.test(word) || word.length < 2) {
-      if (grammar.permute !== true)
-        break;
-      operands2.push(j);
-      continue;
-    }
-    for (let k = 1; k < word.length; k += 1) {
-      const letter = word.charAt(k);
-      const arg = arguments_(grammar.short, letter);
-      if (arg === void 0)
-        return { kind: "unknown-option", option: `-${letter}` };
-      const option = {
-        name: `-${letter}`,
-        sign: word.startsWith("+") ? "+" : "-",
-        at: start,
-        cluster: word.slice(1, k)
-      };
-      if (arg === "none") {
-        options.push({ ...option, value: null, next: start + 1 });
-        continue;
-      }
-      const given2 = arg === "unless-option" && k + 1 === word.length && startsOption.test(words[j + 1]?.value ?? "-") ? null : value(k + 1, arg !== "optional");
-      options.push({ ...option, value: given2, next: j + 1 });
-      break;
-    }
-  }
-  return { kind: "options", options, operands: operands2, at: j };
-}
-
 // ../../../../node_modules/@zukhruf/shell/dist/grammars.generated.js
 var ENV = {
   short: "a:C:iS:u:v0 	\n\v\f\r-P:",
@@ -2991,558 +3095,8 @@ var CAFFEINATE = {
   permute: false
 };
 
-// ../../../../node_modules/@zukhruf/shell/dist/option-commands.js
-function read(grammar, words) {
-  const tokens = words.map((value) => ({ written: value ?? "", value }));
-  const options = readOptions(grammar, tokens, 1);
-  if (options.kind !== "options")
-    return options;
-  const ended2 = words[options.at - 1] === "--" && options.at - 1 >= 1;
-  return words[options.at] === null && !ended2 ? "unknown" : options;
-}
-var BASH_LETTERS = "abefhkmnprtuvxBCEHPT";
-var BASH_SET2 = {
-  short: `${BASH_LETTERS}o;`,
-  long: [],
-  permute: false,
-  plus: true
-};
-var BASH_SET_NAMES = /* @__PURE__ */ new Set([
-  "allexport",
-  "braceexpand",
-  "emacs",
-  "errexit",
-  "errtrace",
-  "functrace",
-  "hashall",
-  "histexpand",
-  "history",
-  "ignoreeof",
-  "interactive-comments",
-  "keyword",
-  "monitor",
-  "noclobber",
-  "noexec",
-  "noglob",
-  "nolog",
-  "notify",
-  "nounset",
-  "onecmd",
-  "physical",
-  "pipefail",
-  "posix",
-  "privileged",
-  "verbose",
-  "vi",
-  "xtrace"
-]);
-function bashSet(options, words) {
-  const checked = read(BASH_SET2, words);
-  if (checked === "unknown")
-    return forgetNamed(options, "set");
-  if (checked.kind === "unknown-option")
-    return "refused";
-  let changed = options;
-  for (let at = 1; at < words.length; at += 1) {
-    const word = words[at];
-    if (word === null)
-      return forgetNamed(changed, "set");
-    if (word === void 0 || word === "-" || word === "--")
-      break;
-    if (!/^[-+]/.test(word))
-      break;
-    const on = word.startsWith("-");
-    for (const letter of word.slice(1)) {
-      if (letter !== "o") {
-        if (!BASH_LETTERS.includes(letter))
-          return changed;
-        changed = setLetter(changed, letter, on);
-        continue;
-      }
-      const name = words[at + 1];
-      if (name === null)
-        return forgetNamed(changed, "set");
-      if (name === void 0 || name === "" || /^[-+]/.test(name))
-        continue;
-      at += 1;
-      if (!BASH_SET_NAMES.has(name))
-        return changed;
-      changed = setNamed(changed, name, on);
-    }
-  }
-  return changed;
-}
-var DASH_SET = {
-  short: "abefimsuvxCEIVo:",
-  long: [],
-  permute: false,
-  plus: true
-};
-var DASH_SET_NAMES = /* @__PURE__ */ new Set([
-  "errexit",
-  "noglob",
-  "ignoreeof",
-  "interactive",
-  "monitor",
-  "noexec",
-  "stdin",
-  "xtrace",
-  "verbose",
-  "vi",
-  "emacs",
-  "noclobber",
-  "allexport",
-  "notify",
-  "nounset",
-  "nolog",
-  "pipefail",
-  "debug"
-]);
-function dashSet(options, words) {
-  const checked = read(DASH_SET, words);
-  if (checked === "unknown")
-    return forgetNamed(options, "set");
-  if (checked.kind === "unknown-option")
-    return "refused";
-  let changed = options;
-  for (const option of checked.options) {
-    const on = option.sign === "-";
-    if (option.name !== "-o") {
-      if (option.name === "-a" || option.name === "-e")
-        changed = setLetter(changed, option.name.slice(1), on);
-      continue;
-    }
-    if (option.value === null) {
-      if (words[option.at + 1] === void 0)
-        continue;
-      return forgetNamed(changed, "set");
-    }
-    if (!DASH_SET_NAMES.has(option.value))
-      return "refused";
-    if (option.value === "allexport" || option.value === "errexit")
-      changed = setNamed(changed, option.value, on);
-  }
-  return changed;
-}
-function setCommand(options, words) {
-  if (options.variant === "zsh")
-    return zshSet(options, words);
-  const bash = bashSet(options, words);
-  if (options.variant === "bash")
-    return bash === "refused" ? options : bash;
-  const dash = dashSet(options, words);
-  if (bash === "refused")
-    return dash === "refused" ? options : dash;
-  return bash;
-}
-var SHOPT = { short: "psuoq", long: [], permute: false };
-function shoptCommand(options, words) {
-  if (options.variant === "zsh")
-    return options;
-  const flags = read(SHOPT, words);
-  if (flags === "unknown")
-    return forgetOptions(options);
-  if (flags.kind === "unknown-option")
-    return options;
-  const has = (flag) => flags.options.some(({ name }) => name === flag);
-  if (has("-s") === has("-u"))
-    return options;
-  const kind = has("-o") ? "shopt-o" : "shopt";
-  let changed = options;
-  for (const name of words.slice(flags.at))
-    changed = setNamed(changed, name, has("-s"), kind);
-  return changed;
-}
-var ZSH_LETTERS = "0123456789BCDEFGHIJKLMNOPQRSTUVWXYZabdefghiklmnprtuvwxy";
-var optionName = (option, words) => option.value ?? (words[option.at + 1] === void 0 ? "lists" : null);
-var ZSH_SET = {
-  short: `${ZSH_LETTERS.replace("A", "").replace("s", "")}o:A:s`,
-  long: [],
-  permute: false,
-  plus: true
-};
-function zshSet(options, words) {
-  const parsed = read(ZSH_SET, words);
-  if (parsed === "unknown" || parsed.kind === "unknown-option")
-    return forgetOptions(options);
-  let changed = options;
-  for (const option of parsed.options) {
-    if (option.name === "-A")
-      break;
-    changed = zshOption(changed, option, option.sign === "-", words);
-  }
-  return changed;
-}
-function zshOption(options, option, on, words) {
-  if (option.name !== "-o")
-    return setLetter(options, option.name.slice(1), on);
-  const name = optionName(option, words);
-  return name === "lists" ? options : setNamed(options, name, on);
-}
-var EMULATE_FLAGS = { short: "lLR", long: [], permute: false };
-var EMULATE_OPTIONS = {
-  short: `${ZSH_LETTERS.replace("c", "")}o:c:`,
-  long: [],
-  permute: false,
-  plus: true
-};
-var EMULATE_ZSH_LETTERS = "0123456789BCDEFGHIJKLMNOPQRSTUVWXYZabdefghiklmnprstuvwxy";
-var EMULATE_KSH_LETTERS = "CTXabefilmnprstuvx";
-function laterCommands(options, words) {
-  const forgotten = forgetOptions(options);
-  const tokens = words.map((value) => ({ written: value ?? "", value }));
-  const texts2 = /* @__PURE__ */ new Map();
-  for (let from = 1; from < words.length; from += 1) {
-    const read2 = readOptions(EMULATE_OPTIONS, tokens, from);
-    if (read2.kind !== "options")
-      continue;
-    for (const option of read2.options)
-      if (option.name === "-c" && option.next <= words.length)
-        texts2.set(option.at, option.value);
-  }
-  const [first2, ...more] = texts2.values();
-  return first2 === void 0 ? { kind: "sets", options: forgotten } : { kind: "may-run", options: forgotten, texts: [first2, ...more] };
-}
-function emulateCommand(options, words) {
-  const sets = { kind: "sets", options: forgetOptions(options) };
-  const flags = read(EMULATE_FLAGS, words);
-  if (flags === "unknown")
-    return laterCommands(options, words);
-  if (flags.kind === "unknown-option")
-    return sets;
-  const mode = words[flags.at];
-  if (mode === void 0 || flags.options.some(({ name }) => name === "-l"))
-    return sets;
-  if (mode === null)
-    return laterCommands(options, words);
-  const after = words.slice(flags.at);
-  const rest = read(EMULATE_OPTIONS, after);
-  if (rest === "unknown")
-    return laterCommands(options, words);
-  if (rest.kind === "unknown-option" || rest.at < after.length)
-    return sets;
-  const live = options.shOptionLetters;
-  let unknown = false;
-  for (const option of rest.options) {
-    if (option.name === "-c" || option.name === "-o")
-      continue;
-    const letter = option.name.slice(1);
-    const zsh = EMULATE_ZSH_LETTERS.includes(letter);
-    const ksh = EMULATE_KSH_LETTERS.includes(letter);
-    const takes = live === null ? zsh === ksh ? zsh : null : live ? ksh : zsh;
-    if (takes === false)
-      return sets;
-    if (takes === null)
-      unknown = true;
-  }
-  const command3 = rest.options.find(({ name }) => name === "-c");
-  return command3 === void 0 ? sets : {
-    kind: "runs",
-    options: sets.options,
-    text: unknown ? null : command3.value
-  };
-}
-function starts(variant, shell2, bash) {
-  switch (variant) {
-    case "bash":
-      return { variant, ...shell2, actsLikeSh: false, ...bash };
-    case "posix":
-      return {
-        variant,
-        ...shell2,
-        actsLikeSh: true,
-        noprofile: bash.noprofile
-      };
-    case "zsh":
-      return { variant, ...shell2 };
-  }
-}
-var BASH_VALUE_OPTIONS = /* @__PURE__ */ new Set([
-  "--rcfile",
-  "--init-file"
-]);
-var SCRIPT_FILE = /^[^-+$`"'\\*?[{]/;
-function shellFlags(variant, tokens) {
-  const words = tokens.map(({ value }) => value);
-  const changes = [];
-  let runsString = false;
-  let readsStdin = false;
-  let unknown = false;
-  let login = false;
-  let interactive = false;
-  let noprofile = false;
-  let norc = false;
-  let rcfile;
-  let operand;
-  let emulation = "zsh";
-  let i = 1;
-  const named2 = (name, on) => {
-    if (name === void 0 || !on || variant !== "zsh")
-      return;
-    if (name === null) {
-      login = null;
-      interactive = null;
-      return;
-    }
-    const plain = name.toLowerCase().replaceAll("_", "");
-    if (plain === "login")
-      login = true;
-    if (plain === "interactive")
-      interactive = true;
-  };
-  if (variant === "zsh" && words[1] === "--emulate") {
-    const mode = words[2];
-    emulation = mode ?? null;
-    changes.push((options) => options.variant === "zsh" ? emulateCommand(options, ["emulate", mode ?? null]).options : options);
-    i = 3;
-  }
-  for (; i < words.length; i += 1) {
-    const word = words[i];
-    if (word === null || word === void 0) {
-      if (runsString || word === void 0 || SCRIPT_FILE.test(nth(tokens, i).written)) {
-        operand = i;
-        break;
-      }
-      unknown = true;
-      login = null;
-      interactive = null;
-      readsStdin = true;
-      emulation = null;
-      changes.push(forgetOptions);
-      continue;
-    }
-    if (word === "--" || word === "-") {
-      operand = i + 1;
-      break;
-    }
-    if (BASH_VALUE_OPTIONS.has(word)) {
-      if (variant === "bash")
-        rcfile = words[i + 1] ?? null;
-      i += 1;
-      continue;
-    }
-    if (/^(?:--|\+-)[a-z]/i.test(word)) {
-      if (word === "--posix" && variant !== "zsh")
-        changes.push((options) => setNamed(options, "posix", true));
-      if (word === "--login" && variant !== "zsh")
-        login = true;
-      if (word === "--noprofile" && variant !== "zsh")
-        noprofile = true;
-      if (word === "--norc" && variant !== "zsh")
-        norc = true;
-      if (variant === "zsh") {
-        const name = word.slice(2).replaceAll("-", "_");
-        named2(name, word.startsWith("--"));
-        changes.push((options) => setNamed(options, name, word.startsWith("--")));
-      }
-      continue;
-    }
-    if (!/^[-+]./.test(word)) {
-      operand = i;
-      break;
-    }
-    const on = word.startsWith("-");
-    let taken = 0;
-    for (let k = 0; k < word.length - 1; k += 1) {
-      const letter = word.charAt(k + 1);
-      if (letter === "c" && on)
-        runsString = true;
-      else if (letter === "s" && on)
-        readsStdin = true;
-      else if (letter === "o" && variant === "zsh") {
-        const rest = word.slice(k + 2);
-        const name = rest === "" ? words[i + 1 + taken] : rest;
-        if (rest === "")
-          taken += 1;
-        named2(name, on);
-        if (name !== void 0)
-          changes.push((options) => setNamed(options, name, on));
-        break;
-      } else if (letter === "o" || letter === "O" && variant !== "zsh") {
-        const name = words[i + 1 + taken];
-        taken += 1;
-        if (letter === "o")
-          named2(name, on);
-        if (name !== void 0)
-          changes.push((options) => setNamed(options, name, on, letter === "O" ? "shopt" : "set"));
-      } else {
-        if (letter === "l" && on)
-          login = true;
-        if (letter === "i" && on)
-          interactive = true;
-        changes.push((options) => setLetter(options, letter, on));
-      }
-    }
-    i += taken;
-  }
-  return {
-    runsString,
-    readsStdin,
-    operand,
-    emulation,
-    unknown,
-    starts: starts(variant, { login, interactive }, {
-      noprofile,
-      norc,
-      rcfile
-    }),
-    options: (start) => changes.reduce((options, change) => change(options), start)
-  };
-}
-function arraySet(variant, words) {
-  if (variant !== "zsh")
-    return null;
-  let array = null;
-  let sorted = false;
-  let at = 1;
-  for (; at < words.length; at += 1) {
-    const word = words[at] ?? null;
-    if (array !== null)
-      break;
-    if (word === null)
-      return "unknown";
-    if (!/^[-+]./.test(word))
-      break;
-    for (let i = 1; i < word.length; i += 1) {
-      const letter = word.charAt(i);
-      if (letter === "s")
-        sorted = true;
-      else if (letter === "o") {
-        if (i + 1 === word.length)
-          at += 1;
-        break;
-      } else if (letter === "A") {
-        const rest = word.slice(i + 1);
-        const name = rest === "" ? words[at += 1] : rest;
-        if (name === void 0)
-          return null;
-        array = { name, how: word.startsWith("-") ? "replace" : "initial" };
-        break;
-      }
-    }
-  }
-  if (array === null)
-    return null;
-  if (array.name === null)
-    return "unknown";
-  const values3 = words.slice(at);
-  return {
-    name: array.name,
-    how: array.how,
-    values: sorted ? values3.map(() => null) : values3
-  };
-}
-
-// ../../../../node_modules/@zukhruf/shell/dist/shell-syntax-error.js
-var ShellSyntaxError = class extends Error {
-  /** Tells this error from other errors in a log. */
-  name = "ShellSyntaxError";
-  /** The text that did not parse: the line, or a nested script. */
-  text;
-  /** The language the text was parsed in. */
-  variant;
-  /** From 1. */
-  line;
-  /** From 1. */
-  column;
-  /** mvdan/sh's message, without its place: ``reached EOF without closing quote `"` ``. */
-  reason;
-  /** `reason` is mvdan/sh's message; `cause` is the error of sh-syntax. */
-  constructor(where, options) {
-    super(`${where.variant} ${where.line}:${where.column}: ${where.reason}`, options);
-    this.text = where.text;
-    this.variant = where.variant;
-    this.line = where.line;
-    this.column = where.column;
-    this.reason = where.reason;
-  }
-};
-
-// ../../../../node_modules/@zukhruf/shell/dist/walker.js
-var next = (scope) => /* @__PURE__ */ new Map([["next", scope]]);
-function add(ends, edge, scope) {
-  ends.set(edge, join(ends.get(edge), scope));
-  return ends;
-}
-function merge(ends, more) {
-  for (const [edge, scope] of more)
-    add(ends, edge, scope);
-  return ends;
-}
-function take(ends, edge) {
-  const taken = ends.get(edge);
-  ends.delete(edge);
-  return taken;
-}
-var joined = (ends) => [...ends.values()].reduce(join, void 0);
-var falling = (ends, scope) => scope === void 0 ? ends : merge(ends, next(scope));
-var OUTSIDE = { loops: 0, function: false };
-var lineNumber = (source, offset) => source.subarray(0, offset).toString().split("\n").length;
-function readyNow(walker) {
-  const ready = /* @__PURE__ */ new Map();
-  for (let at = walker; at !== null; at = at.outer)
-    if (at.top !== null)
-      ready.set(at.script, at.oneRead ? Infinity : lineNumber(at.source, at.top.end));
-  return ready;
-}
-function isReady(walker, ready) {
-  const line = ready.get(walker.script);
-  return line === void 0 || walker.top !== null && lineNumber(walker.source, walker.top.start) > line;
-}
-
-// ../../../../node_modules/@zukhruf/shell/dist/unread.js
-function unread(walker, scope) {
-  return unreadFrom(readyNow(walker), scope);
-}
-function unreadFrom(now, scope) {
-  scope.cwd = null;
-  scope.positional = null;
-  forgetAll(scope);
-  for (const [name, alias] of scope.aliases)
-    scope.aliases.set(name, { ...alias, ready: joinReady(alias.ready, now) });
-  scope.unaliased.clear();
-  scope.options = forgetOptions(scope.options);
-  const { variables } = scope;
-  for (const name of variables.names())
-    variables.update(name, (variable) => ({
-      set: variable.set && { ...variable.set, paths: "some" },
-      exported: variable.exported && "some",
-      integer: variable.integer && "some",
-      nameref: variable.nameref === void 0 ? void 0 : null
-    }));
-  variables.unlisted = "exported";
-  for (const [name, declared] of scope.functions)
-    scope.functions.set(name, declared.kind === "unknown" ? { kind: "unknown", paths: "some" } : { kind: "redefinable", declaration: declared.declaration });
-  for (const name of scope.exportedFunctions.keys())
-    scope.exportedFunctions.set(name, "some");
-  for (const frame of scope.locals) {
-    for (const name of frame.hidden.keys())
-      frame.hidden.set(name, null);
-    frame.unnamed = new Map([...variables.names(), ...frame.unnamed?.keys() ?? []].map((name) => [
-      name,
-      null
-    ]));
-  }
-  if (!("since" in scope.shadowed))
-    scope.shadowed = { since: now };
-  return scope;
-}
-function unreadEnds(walker, scope, reach) {
-  const at = unread(walker, scope);
-  const ends = /* @__PURE__ */ new Map([
-    ["next", at],
-    ["exit", clone(at)]
-  ]);
-  if (reach.function)
-    ends.set("return", clone(at));
-  for (let level = 1; level <= reach.loops; level += 1) {
-    ends.set(`break ${level}`, clone(at));
-    ends.set(`continue ${level}`, clone(at));
-  }
-  return ends;
-}
-
 // ../../../../node_modules/@zukhruf/shell/dist/wrappers.js
+var mayShift = ({ node, value, fields }) => holdsPattern(node) || fields?.length !== 1 || value !== null && fields[0] !== value;
 var baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 var NOTHING_PRESERVED = { kind: "none" };
 function joinPreserved(a, b) {
@@ -3559,6 +3113,7 @@ function joinPreserved(a, b) {
 var NO_EDITS = () => [];
 var onPath = (wrapper) => wrapper.kind !== "command" || wrapper.path;
 var NONE = { kind: "none" };
+var REST = { kind: "rest" };
 function command(grammar, meanings, operands2 = NONE, more = {}) {
   return {
     kind: "command",
@@ -3672,6 +3227,7 @@ var TIME2 = command(TIME, {
   "-h": "inert",
   "-l": "inert"
 });
+var TIME_KEYWORD = { ...TIME2, operands: REST };
 var timeout = command(TIMEOUT, {
   ...GNU,
   "-f": "inert",
@@ -3683,8 +3239,11 @@ var timeout = command(TIMEOUT, {
 }, { kind: "duration" });
 var PNPM_EXEC = command(
   {
-    short: "rcF:",
+    short: "rcF:y",
     long: [
+      { name: "yes", arg: "none", alias: "y" },
+      { name: "env-file", arg: "required" },
+      { name: "registry", arg: "required" },
       { name: "recursive", arg: "none", alias: "r" },
       { name: "parallel", arg: "none" },
       { name: "no-reporter-hide-prefix", arg: "none" },
@@ -3700,6 +3259,9 @@ var PNPM_EXEC = command(
     "-c": "shell",
     "-r": "unknown-folder",
     "-F": "unknown-folder",
+    "-y": "inert",
+    "--env-file": "read-environment",
+    "--registry": "inert",
     "--parallel": "inert",
     "--no-reporter-hide-prefix": "inert",
     "--report-summary": "inert",
@@ -4299,8 +3861,15 @@ var WRAPPERS = new Map([
   ]
 ]);
 function unwrap(wrapper, words, from) {
-  return wrapper.kind === "subcommands" ? unwrapSubcommand(wrapper, words, from).next : commandOptions(wrapper, words, from);
+  const read2 = (reading) => wrapper.kind === "subcommands" ? unwrapSubcommand(wrapper, words, from, reading) : {
+    subcommand: null,
+    script: false,
+    next: commandOptions(wrapper, words, from, reading)
+  };
+  const taken = read2("again");
+  return taken.next?.kind === "next" && taken.next.at < words.length ? taken : read2("once");
 }
+var programOptions = (program2, words) => commandOptions(program2, words, 1, "once");
 function npmRunner(npm, { runs: runs2 }, words, from) {
   const given2 = words.slice(from);
   const texts2 = [];
@@ -4317,10 +3886,23 @@ function npmRunner(npm, { runs: runs2 }, words, from) {
       return { kind: "unknown-option", option: text };
   }
   const exec = npmExec(npm, runs2, texts2);
-  if (exec === null)
-    return null;
+  if (exec.kind === "none")
+    return shifting(given2.slice(0, exec.reads), "again");
   if (exec.kind === "unknown-option")
     return exec;
+  const run = exec.kind === "command" ? exec.words : [];
+  const command3 = new Set(run);
+  const own = given2.filter((_, i) => !command3.has(i));
+  const shifted2 = shifting(own, "again");
+  if (shifted2 !== null)
+    return shifted2;
+  const [first2] = run;
+  if (first2 !== void 0) {
+    const word = nth(given2, first2);
+    const open = !given2.slice(0, first2).some(({ value }) => value === "--");
+    if (open && mayBeOption(word))
+      return { kind: "unknown-option", option: word.written };
+  }
   const folders = [null];
   if (exec.kind === "stdin")
     return { kind: "stdin", folders };
@@ -4330,8 +3912,6 @@ function npmRunner(npm, { runs: runs2 }, words, from) {
       script: exec.script.includes(UNKNOWN) ? null : exec.script,
       folders
     };
-  const command3 = new Set(exec.words);
-  const own = given2.filter((_, i) => !command3.has(i));
   return {
     kind: "reordered",
     at: from + own.length,
@@ -4346,16 +3926,33 @@ function npmRunner(npm, { runs: runs2 }, words, from) {
     edits: exec.nodeGyp ? [{ kind: "vary", names: ["npm_config_node_gyp"] }] : []
   };
 }
-var ended = (words, at) => at > 0 && unquote(nth(words, at - 1).written) === "--";
+function ended(words, at) {
+  const before = words[at - 1];
+  return before !== void 0 && unquote(before.written) === "--";
+}
+function shifting(read2, reading) {
+  const word = read2.find((word2) => mayShift(word2) && (reading === "once" || word2.value === null || word2.fields === null || holdsPattern(word2.node)));
+  return word === void 0 ? null : { kind: "unknown-option", option: word.written };
+}
+function unreadOption(words, read2) {
+  const word = words[read2.at];
+  const over = ended(words, read2.at) && read2.options.at(-1)?.next !== read2.at;
+  return word === void 0 || over || !mayBeOption(word) ? null : { kind: "unknown-option", option: word.written };
+}
+var unreadAssignment = (word) => word?.value === null ? { kind: "unknown-option", option: word.written } : null;
 function preservedBy(option, words) {
   if (option.value !== null)
-    return { kind: "names", names: option.value.split(",") };
+    return {
+      kind: "names",
+      names: option.value.split(",").filter((name) => name !== "")
+    };
   if (unquote(nth(words, option.at).written).includes("="))
     return { kind: "unknown" };
   return { kind: "all" };
 }
-function meant(wrapper, words, from) {
+function meant(wrapper, words, from, reading) {
   let at = from;
+  let unread2 = null;
   if (wrapper.kind === "command" && wrapper.legacy !== void 0)
     while (at < words.length && wrapper.legacy.test(unquote(nth(words, at).written)))
       at += 1;
@@ -4367,12 +3964,25 @@ function meant(wrapper, words, from) {
       return read2;
     options.push(...read2.options);
     at = read2.at;
-    const among = wrapper.kind === "command" && wrapper.operands.kind === "assignments-among-options" ? wrapper.operands.pattern : null;
-    if (among === null || at >= words.length || ended(words, at) || !among.test(unquote(nth(words, at).written)))
+    if (wrapper.kind !== "command" || wrapper.operands.kind !== "rest")
+      unread2 = unreadOption(words, read2);
+    if (unread2 !== null)
       break;
+    const among = wrapper.kind === "command" && wrapper.operands.kind === "assignments-among-options" ? wrapper.operands.pattern : null;
+    if (among === null || at >= words.length || ended(words, at))
+      break;
+    const word = nth(words, at);
+    if (!among.test(word.masked)) {
+      if (!word.masked.startsWith("/"))
+        unread2 = unreadAssignment(word);
+      break;
+    }
     assigned.push({ kind: "set", at });
     at += 1;
   }
+  const shifted2 = shifting(words.slice(from, at), reading);
+  if (shifted2 !== null)
+    return shifted2;
   const folders = [];
   const edits = [];
   let preserved = NOTHING_PRESERVED;
@@ -4436,6 +4046,8 @@ function meant(wrapper, words, from) {
     folders.push(null);
   if (alone)
     return { kind: "alone" };
+  if (unread2 !== null)
+    return unread2;
   return {
     kind: "options",
     at,
@@ -4451,50 +4063,52 @@ function meant(wrapper, words, from) {
     stay
   };
 }
-function unwrapSubcommand(wrapper, words, from) {
-  const before = meant(wrapper, words, from);
+function unwrapSubcommand(wrapper, words, from, reading) {
+  const before = meant(wrapper, words, from, reading);
   const ends = (next2) => ({
     subcommand: null,
     script: false,
     next: next2
   });
   if (before.kind === "unknown-option")
-    return ends(words.slice(from).some(({ written }) => {
-      const word2 = unquote(written);
-      return !word2.startsWith("-") && !wrapper.builtins.has(word2);
+    return ends(words.slice(from).some((word2) => {
+      const name2 = unquote(word2.written);
+      return mayShift(word2) || !name2.startsWith("-") && !wrapper.builtins.has(name2);
     }) ? before : null);
   if (before.kind === "alone")
     return ends(null);
   if (before.kind !== "options")
     return ends(before);
-  if (before.call !== null)
-    return ends({
-      kind: "call",
-      script: before.call.script,
-      folders: before.folders
-    });
   const word = words[before.at];
   if (word === void 0)
     return ends(null);
   const name = unquote(word.written);
   if (wrapper.builtins.has(name))
     return ends(null);
-  const joined2 = (after) => after === null || after.kind === "split" || after.kind === "unknown-option" ? after : after.kind === "next" ? {
-    ...after,
-    folders: [...before.folders, ...after.folders],
-    options: [...before.options, ...after.options],
-    edits: [...before.edits, ...after.edits]
-  } : { ...after, folders: [...before.folders, ...after.folders] };
+  const joined2 = (after) => {
+    if (after === null || after.kind === "split" || after.kind === "unknown-option")
+      return after;
+    const folders = [...before.folders, ...after.folders];
+    if (after.kind === "call")
+      return { ...after, folders };
+    const edits = [...before.edits, ...after.edits];
+    return after.kind === "next" ? {
+      ...after,
+      folders,
+      options: [...before.options, ...after.options],
+      edits
+    } : { ...after, folders, edits };
+  };
   const then = wrapper.subcommands.get(name);
   if (then !== void 0)
     return {
       subcommand: name,
       script: false,
-      next: joined2(unwrap(then, words, before.at + 1))
+      next: joined2(commandOptions(then, words, before.at + 1, reading))
     };
   const scripts = wrapper.scripts.get(name);
   if (scripts !== void 0) {
-    const after = unwrap(scripts, words, before.at + 1);
+    const after = commandOptions(scripts, words, before.at + 1, reading);
     return {
       subcommand: name,
       script: after?.kind === "next",
@@ -4502,7 +4116,10 @@ function unwrapSubcommand(wrapper, words, from) {
     };
   }
   if (wrapper.paths === "folder" && /[\\/]/.test(name) && !/^@[^/]+\/[^/]+$/.test(name)) {
-    const again = unwrapSubcommand(wrapper, words, before.at + 1);
+    const shifted2 = shifting([word], reading);
+    if (shifted2 !== null)
+      return ends(shifted2);
+    const again = unwrapSubcommand(wrapper, words, before.at + 1, reading);
     const after = again.next;
     if (after === null || after.kind === "split" || after.kind === "unknown-option")
       return again;
@@ -4534,8 +4151,8 @@ var optionAfterOperand = (words, at) => {
   }
   return null;
 };
-function commandOptions(wrapper, words, from) {
-  const options = meant(wrapper, words, from);
+function commandOptions(wrapper, words, from, reading) {
+  const options = meant(wrapper, words, from, reading);
   if (options.kind === "alone")
     return null;
   if (options.kind !== "options")
@@ -4545,13 +4162,21 @@ function commandOptions(wrapper, words, from) {
   const folders = [...options.folders];
   const edits = [...options.edits];
   const operands2 = wrapper.operands;
+  const shifted2 = () => shifting(words.slice(options.at, j), reading);
   switch (operands2.kind) {
     case "none":
+    case "rest":
       break;
-    case "assignments":
-      for (; j < words.length && operands2.pattern.test(written(j)); j += 1)
+    case "assignments": {
+      while (j < words.length && operands2.pattern.test(nth(words, j).masked)) {
         edits.push({ kind: "set", at: j });
+        j += 1;
+      }
+      const unread2 = unreadAssignment(words[j]);
+      if (unread2 !== null)
+        return unread2;
       break;
+    }
     case "assignments-among-options":
       break;
     case "duration":
@@ -4568,43 +4193,56 @@ function commandOptions(wrapper, words, from) {
         folders.push(nth(words, j).value);
       j += 1;
       break;
-    case "lock-file":
+    case "lock-file": {
       if (j >= words.length)
         return null;
       j += 1;
-      if (written(j) === "-c" || written(j) === "--command")
-        return { kind: "call", script: words[j + 1]?.value ?? null, folders };
+      const command3 = words[j];
+      if (command3 !== void 0 && mayBeOption(command3))
+        return { kind: "unknown-option", option: command3.written };
+      if (written(j) === "-c" || written(j) === "--command") {
+        const script = words[j + 1];
+        return shifted2() ?? {
+          kind: "call",
+          script: script === void 0 || mayShift(script) ? null : script.value,
+          folders
+        };
+      }
       break;
+    }
     case "one":
     case "optional": {
       if (operands2.kind === "one" && j >= words.length)
         return null;
       const at = Math.min(j + 1, words.length);
-      if (!operands2.again || at === j || ended(words, j)) {
-        j = at;
+      const over = !operands2.again || at === j || ended(words, j);
+      j = at;
+      if (over)
         break;
-      }
-      const after = commandOptions({ ...wrapper, operands: NONE, edits: NO_EDITS }, words, at);
-      if (after === null || after.kind === "unknown-option")
+      const after = shifted2() ?? commandOptions({
+        ...wrapper,
+        operands: operands2.kind === "one" ? REST : NONE,
+        edits: NO_EDITS
+      }, words, at, reading);
+      if (after === null || after.kind === "split" || after.kind === "unknown-option")
         return after;
+      folders.push(...after.folders);
       if (after.kind === "next" && options.call !== null)
-        return {
-          kind: "call",
-          script: options.call.script,
-          folders: [...folders, ...after.folders]
-        };
-      if (after.kind === "next")
-        return {
-          ...after,
-          folders: [...folders, ...after.folders],
-          options: [...options.options, ...after.options],
-          edits: [...edits, ...after.edits]
-        };
-      if (after.kind === "split")
-        return after;
-      return { ...after, folders: [...folders, ...after.folders] };
+        return { kind: "call", script: options.call.script, folders };
+      if (after.kind === "call")
+        return { ...after, folders };
+      edits.push(...after.edits);
+      return after.kind === "next" ? {
+        ...after,
+        folders,
+        options: [...options.options, ...after.options],
+        edits
+      } : { ...after, folders, edits };
     }
   }
+  const refused = shifted2();
+  if (refused !== null)
+    return refused;
   if (wrapper.grammar.permute === "owners-differ" && !ended(words, j)) {
     const option = optionAfterOperand(words, j);
     if (option !== null)
@@ -4612,7 +4250,7 @@ function commandOptions(wrapper, words, from) {
   }
   if (options.call !== null)
     return { kind: "call", script: options.call.script, folders };
-  return options.shell ? { kind: "shell", at: j, folders } : { kind: "next", at: j, folders, options: options.options, edits };
+  return options.shell ? { kind: "shell", at: j, folders, edits } : { kind: "next", at: j, folders, options: options.options, edits };
 }
 var XARGS2 = command(XARGS, {
   "-h": "alone",
@@ -4809,7 +4447,7 @@ function dockerCommand(words) {
   const compose = baseName(words[0]?.written ?? "") === "docker-compose";
   let i = 1;
   if (!compose) {
-    const global = meant(DOCKER_GLOBAL, words, 1);
+    const global = meant(DOCKER_GLOBAL, words, 1, "once");
     if (global.kind === "unknown-option")
       return global;
     if (global.kind !== "options")
@@ -4830,18 +4468,594 @@ function dockerCommand(words) {
     if (verb !== "run" && verb !== "exec")
       grammar = void 0;
   }
-  if (grammar === void 0)
-    return null;
+  if (grammar === void 0) {
+    const subcommand = words[i];
+    return subcommand?.value === null ? { kind: "unknown-option", option: subcommand.written } : shifting(words.slice(1, i + 1), "once");
+  }
   const end = readOptions(grammar, words, i + 1);
   if (end.kind === "unknown-option")
     return end;
+  const unread2 = unreadOption(words, end);
+  if (unread2 !== null)
+    return unread2;
   const at = end.at + 1;
+  const shifted2 = shifting(words.slice(1, at), "once");
+  if (shifted2 !== null)
+    return shifted2;
   if (words[i]?.written === "exec")
     return at < words.length ? { kind: "exec", at } : null;
   if (end.at >= words.length)
     return null;
   const entrypoint = end.options.findLast(({ name }) => name === "--entrypoint");
   return entrypoint === void 0 ? { kind: "image", at } : { kind: "entrypoint", entrypoint, at };
+}
+
+// ../../../../node_modules/@zukhruf/shell/dist/option-commands.js
+function read(grammar, words) {
+  const tokens = words.map((value) => ({
+    written: value ?? "",
+    masked: value ?? "",
+    value
+  }));
+  const options = readOptions(grammar, tokens, 1);
+  if (options.kind !== "options")
+    return options;
+  const ended2 = words[options.at - 1] === "--" && options.at - 1 >= 1;
+  return words[options.at] === null && !ended2 ? "unknown" : options;
+}
+var BASH_LETTERS = "abefhkmnprtuvxBCEHPT";
+var BASH_SET2 = {
+  short: `${BASH_LETTERS}o;`,
+  long: [],
+  permute: false,
+  plus: true
+};
+var BASH_SET_NAMES = /* @__PURE__ */ new Set([
+  "allexport",
+  "braceexpand",
+  "emacs",
+  "errexit",
+  "errtrace",
+  "functrace",
+  "hashall",
+  "histexpand",
+  "history",
+  "ignoreeof",
+  "interactive-comments",
+  "keyword",
+  "monitor",
+  "noclobber",
+  "noexec",
+  "noglob",
+  "nolog",
+  "notify",
+  "nounset",
+  "onecmd",
+  "physical",
+  "pipefail",
+  "posix",
+  "privileged",
+  "verbose",
+  "vi",
+  "xtrace"
+]);
+function bashSet(options, words) {
+  const checked = read(BASH_SET2, words);
+  if (checked === "unknown")
+    return forgetNamed(options, "set");
+  if (checked.kind === "unknown-option")
+    return "refused";
+  let changed = options;
+  for (let at = 1; at < words.length; at += 1) {
+    const word = words[at];
+    if (word === null)
+      return forgetNamed(changed, "set");
+    if (word === void 0 || word === "-" || word === "--")
+      break;
+    if (!/^[-+]/.test(word))
+      break;
+    const on = word.startsWith("-");
+    for (const letter of word.slice(1)) {
+      if (letter !== "o") {
+        if (!BASH_LETTERS.includes(letter))
+          return changed;
+        changed = setLetter(changed, letter, on);
+        continue;
+      }
+      const name = words[at + 1];
+      if (name === null)
+        return forgetNamed(changed, "set");
+      if (name === void 0 || name === "" || /^[-+]/.test(name))
+        continue;
+      at += 1;
+      if (!BASH_SET_NAMES.has(name))
+        return changed;
+      changed = setNamed(changed, name, on);
+    }
+  }
+  return changed;
+}
+var DASH_SET = {
+  short: "abefimsuvxCEIVo:",
+  long: [],
+  permute: false,
+  plus: true
+};
+var DASH_SET_NAMES = /* @__PURE__ */ new Set([
+  "errexit",
+  "noglob",
+  "ignoreeof",
+  "interactive",
+  "monitor",
+  "noexec",
+  "stdin",
+  "xtrace",
+  "verbose",
+  "vi",
+  "emacs",
+  "noclobber",
+  "allexport",
+  "notify",
+  "nounset",
+  "nolog",
+  "pipefail",
+  "debug"
+]);
+function dashSet(options, words) {
+  const checked = read(DASH_SET, words);
+  if (checked === "unknown")
+    return forgetNamed(options, "set");
+  if (checked.kind === "unknown-option")
+    return "refused";
+  let changed = options;
+  for (const option of checked.options) {
+    const on = option.sign === "-";
+    if (option.name !== "-o") {
+      if (option.name === "-a" || option.name === "-e")
+        changed = setLetter(changed, option.name.slice(1), on);
+      continue;
+    }
+    if (option.value === null) {
+      if (words[option.at + 1] === void 0)
+        continue;
+      return forgetNamed(changed, "set");
+    }
+    if (!DASH_SET_NAMES.has(option.value))
+      return "refused";
+    if (option.value === "allexport" || option.value === "errexit")
+      changed = setNamed(changed, option.value, on);
+  }
+  return changed;
+}
+function setCommand(options, words) {
+  if (options.variant === "zsh")
+    return zshSet(options, words);
+  const bash = bashSet(options, words);
+  if (options.variant === "bash")
+    return bash === "refused" ? options : bash;
+  const dash = dashSet(options, words);
+  if (bash === "refused")
+    return dash === "refused" ? options : dash;
+  return bash;
+}
+var SHOPT = { short: "psuoq", long: [], permute: false };
+function shoptCommand(options, words) {
+  if (options.variant === "zsh")
+    return options;
+  const flags = read(SHOPT, words);
+  if (flags === "unknown")
+    return forgetOptions(options);
+  if (flags.kind === "unknown-option")
+    return options;
+  const has = (flag) => flags.options.some(({ name }) => name === flag);
+  if (has("-s") === has("-u"))
+    return options;
+  const kind = has("-o") ? "shopt-o" : "shopt";
+  let changed = options;
+  for (const name of words.slice(flags.at))
+    changed = setNamed(changed, name, has("-s"), kind);
+  return changed;
+}
+var ZSH_LETTERS = "0123456789BCDEFGHIJKLMNOPQRSTUVWXYZabdefghiklmnprtuvwxy";
+var optionName = (option, words) => option.value ?? (words[option.at + 1] === void 0 ? "lists" : null);
+var ZSH_SET = {
+  short: `${ZSH_LETTERS.replace("A", "").replace("s", "")}o:A:s`,
+  long: [],
+  permute: false,
+  plus: true
+};
+function zshSet(options, words) {
+  const parsed = read(ZSH_SET, words);
+  if (parsed === "unknown" || parsed.kind === "unknown-option")
+    return forgetOptions(options);
+  let changed = options;
+  for (const option of parsed.options) {
+    if (option.name === "-A")
+      break;
+    changed = zshOption(changed, option, option.sign === "-", words);
+  }
+  return changed;
+}
+function zshOption(options, option, on, words) {
+  if (option.name !== "-o")
+    return setLetter(options, option.name.slice(1), on);
+  const name = optionName(option, words);
+  return name === "lists" ? options : setNamed(options, name, on);
+}
+var EMULATE_FLAGS = { short: "lLR", long: [], permute: false };
+var EMULATE_OPTIONS = {
+  short: `${ZSH_LETTERS.replace("c", "")}o:c:`,
+  long: [],
+  permute: false,
+  plus: true
+};
+var EMULATE_ZSH_LETTERS = "0123456789BCDEFGHIJKLMNOPQRSTUVWXYZabdefghiklmnprstuvwxy";
+var EMULATE_KSH_LETTERS = "CTXabefilmnprstuvx";
+function laterCommands(options, words) {
+  const forgotten = forgetOptions(options);
+  const tokens = words.map((value) => ({
+    written: value ?? "",
+    masked: value ?? "",
+    value
+  }));
+  const texts2 = /* @__PURE__ */ new Map();
+  for (let from = 1; from < words.length; from += 1) {
+    const read2 = readOptions(EMULATE_OPTIONS, tokens, from);
+    if (read2.kind !== "options")
+      continue;
+    for (const option of read2.options)
+      if (option.name === "-c" && option.next <= words.length)
+        texts2.set(option.at, option.value);
+  }
+  const [first2, ...more] = texts2.values();
+  return first2 === void 0 ? { kind: "sets", options: forgotten } : { kind: "may-run", options: forgotten, texts: [first2, ...more] };
+}
+function emulateCommand(options, words) {
+  const sets = { kind: "sets", options: forgetOptions(options) };
+  const flags = read(EMULATE_FLAGS, words);
+  if (flags === "unknown")
+    return laterCommands(options, words);
+  if (flags.kind === "unknown-option")
+    return sets;
+  const mode = words[flags.at];
+  if (mode === void 0 || flags.options.some(({ name }) => name === "-l"))
+    return sets;
+  if (mode === null)
+    return laterCommands(options, words);
+  const after = words.slice(flags.at);
+  const rest = read(EMULATE_OPTIONS, after);
+  if (rest === "unknown")
+    return laterCommands(options, words);
+  if (rest.kind === "unknown-option" || rest.at < after.length)
+    return sets;
+  const live = options.shOptionLetters;
+  let unknown = false;
+  for (const option of rest.options) {
+    if (option.name === "-c" || option.name === "-o")
+      continue;
+    const letter = option.name.slice(1);
+    const zsh = EMULATE_ZSH_LETTERS.includes(letter);
+    const ksh = EMULATE_KSH_LETTERS.includes(letter);
+    const takes = live === null ? zsh === ksh ? zsh : null : live ? ksh : zsh;
+    if (takes === false)
+      return sets;
+    if (takes === null)
+      unknown = true;
+  }
+  const command3 = rest.options.find(({ name }) => name === "-c");
+  return command3 === void 0 ? sets : {
+    kind: "runs",
+    options: sets.options,
+    text: unknown ? null : command3.value
+  };
+}
+function starts(variant, shell2, bash) {
+  switch (variant) {
+    case "bash":
+      return { variant, ...shell2, actsLikeSh: false, ...bash };
+    case "posix":
+      return {
+        variant,
+        ...shell2,
+        actsLikeSh: true,
+        noprofile: bash.noprofile
+      };
+    case "zsh":
+      return { variant, ...shell2 };
+  }
+}
+var BASH_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+  "--rcfile",
+  "--init-file"
+]);
+function shellFlags(variant, tokens) {
+  const words = tokens.map((token) => mayShift(token) ? null : token.value);
+  const changes = [];
+  let runsString = false;
+  let readsStdin = false;
+  let unknown = false;
+  let login = false;
+  let interactive = false;
+  let noprofile = false;
+  let norc = false;
+  let rcfile;
+  let operand;
+  let emulation = "zsh";
+  let i = 1;
+  const named2 = (name, on) => {
+    if (name === void 0 || !on || variant !== "zsh")
+      return;
+    if (name === null) {
+      login = null;
+      interactive = null;
+      return;
+    }
+    const plain = name.toLowerCase().replaceAll("_", "");
+    if (plain === "login")
+      login = true;
+    if (plain === "interactive")
+      interactive = true;
+  };
+  const anyOption = () => {
+    unknown = true;
+    login = null;
+    interactive = null;
+    readsStdin = true;
+    emulation = null;
+    changes.push(forgetOptions);
+  };
+  const takeValues = (count) => {
+    if (tokens.slice(i + 1, i + 1 + count).some(mayShift))
+      anyOption();
+    i += count;
+  };
+  if (variant === "zsh" && words[1] === "--emulate") {
+    const mode = words[2];
+    emulation = mode ?? null;
+    changes.push((options) => options.variant === "zsh" ? emulateCommand(options, ["emulate", mode ?? null]).options : options);
+    takeValues(1);
+    i += 1;
+  }
+  for (; i < words.length; i += 1) {
+    const word = words[i];
+    if (word === null || word === void 0) {
+      if (runsString || word === void 0 || // The fields of a value that holds a pattern start past its leading blanks.
+      NO_OPTION.test(nth(tokens, i).written.trimStart())) {
+        operand = i;
+        break;
+      }
+      anyOption();
+      continue;
+    }
+    if (word === "--" || word === "-") {
+      operand = i + 1;
+      break;
+    }
+    if (BASH_VALUE_OPTIONS.has(word)) {
+      if (variant === "bash")
+        rcfile = words[i + 1] ?? null;
+      takeValues(1);
+      continue;
+    }
+    if (/^(?:--|\+-)[a-z]/i.test(word)) {
+      if (word === "--posix" && variant !== "zsh")
+        changes.push((options) => setNamed(options, "posix", true));
+      if (word === "--login" && variant !== "zsh")
+        login = true;
+      if (word === "--noprofile" && variant !== "zsh")
+        noprofile = true;
+      if (word === "--norc" && variant !== "zsh")
+        norc = true;
+      if (variant === "zsh") {
+        const name = word.slice(2).replaceAll("-", "_");
+        named2(name, word.startsWith("--"));
+        changes.push((options) => setNamed(options, name, word.startsWith("--")));
+      }
+      continue;
+    }
+    if (!/^[-+]./.test(word)) {
+      operand = i;
+      break;
+    }
+    const on = word.startsWith("-");
+    let taken = 0;
+    for (let k = 0; k < word.length - 1; k += 1) {
+      const letter = word.charAt(k + 1);
+      if (letter === "c" && on)
+        runsString = true;
+      else if (letter === "s" && on)
+        readsStdin = true;
+      else if (letter === "o" && variant === "zsh") {
+        const rest = word.slice(k + 2);
+        const name = rest === "" ? words[i + 1 + taken] : rest;
+        if (rest === "")
+          taken += 1;
+        named2(name, on);
+        if (name !== void 0)
+          changes.push((options) => setNamed(options, name, on));
+        break;
+      } else if (letter === "o" || letter === "O" && variant !== "zsh") {
+        const name = words[i + 1 + taken];
+        taken += 1;
+        if (letter === "o")
+          named2(name, on);
+        if (name !== void 0)
+          changes.push((options) => setNamed(options, name, on, letter === "O" ? "shopt" : "set"));
+      } else {
+        if (letter === "l" && on)
+          login = true;
+        if (letter === "i" && on)
+          interactive = true;
+        changes.push((options) => setLetter(options, letter, on));
+      }
+    }
+    takeValues(taken);
+  }
+  return {
+    runsString,
+    readsStdin,
+    operand,
+    emulation,
+    unknown,
+    starts: starts(variant, { login, interactive }, {
+      noprofile,
+      norc,
+      rcfile
+    }),
+    options: (start) => changes.reduce((options, change) => change(options), start)
+  };
+}
+function arraySet(variant, words) {
+  if (variant !== "zsh")
+    return null;
+  let array = null;
+  let sorted = false;
+  let at = 1;
+  for (; at < words.length; at += 1) {
+    const word = words[at] ?? null;
+    if (array !== null)
+      break;
+    if (word === null)
+      return "unknown";
+    if (!/^[-+]./.test(word))
+      break;
+    for (let i = 1; i < word.length; i += 1) {
+      const letter = word.charAt(i);
+      if (letter === "s")
+        sorted = true;
+      else if (letter === "o") {
+        if (i + 1 === word.length)
+          at += 1;
+        break;
+      } else if (letter === "A") {
+        const rest = word.slice(i + 1);
+        const name = rest === "" ? words[at += 1] : rest;
+        if (name === void 0)
+          return null;
+        array = { name, how: word.startsWith("-") ? "replace" : "initial" };
+        break;
+      }
+    }
+  }
+  if (array === null)
+    return null;
+  if (array.name === null)
+    return "unknown";
+  const values3 = words.slice(at);
+  return {
+    name: array.name,
+    how: array.how,
+    values: sorted ? values3.map(() => null) : values3
+  };
+}
+
+// ../../../../node_modules/@zukhruf/shell/dist/shell-syntax-error.js
+var ShellSyntaxError = class extends Error {
+  /** Tells this error from other errors in a log. */
+  name = "ShellSyntaxError";
+  /** The text that did not parse: the line, or a nested script. */
+  text;
+  /** The language the text was parsed in. */
+  variant;
+  /** From 1. */
+  line;
+  /** From 1. */
+  column;
+  /** mvdan/sh's message, without its place: ``reached EOF without closing quote `"` ``. */
+  reason;
+  /** `reason` is mvdan/sh's message; `cause` is the error of sh-syntax. */
+  constructor(where, options) {
+    super(`${where.variant} ${where.line}:${where.column}: ${where.reason}`, options);
+    this.text = where.text;
+    this.variant = where.variant;
+    this.line = where.line;
+    this.column = where.column;
+    this.reason = where.reason;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/shell/dist/walker.js
+var next = (scope) => /* @__PURE__ */ new Map([["next", scope]]);
+function add(ends, edge, scope) {
+  ends.set(edge, join(ends.get(edge), scope));
+  return ends;
+}
+function merge(ends, more) {
+  for (const [edge, scope] of more)
+    add(ends, edge, scope);
+  return ends;
+}
+function take(ends, edge) {
+  const taken = ends.get(edge);
+  ends.delete(edge);
+  return taken;
+}
+var joined = (ends) => [...ends.values()].reduce(join, void 0);
+var falling = (ends, scope) => scope === void 0 ? ends : merge(ends, next(scope));
+var OUTSIDE = { loops: 0, function: false };
+var lineNumber = (source, offset) => source.subarray(0, offset).toString().split("\n").length;
+function readyNow(walker) {
+  const ready = /* @__PURE__ */ new Map();
+  for (let at = walker; at !== null; at = at.outer)
+    if (at.top !== null)
+      ready.set(at.script, at.oneRead ? Infinity : lineNumber(at.source, at.top.end));
+  return ready;
+}
+function isReady(walker, ready) {
+  const line = ready.get(walker.script);
+  return line === void 0 || walker.top !== null && lineNumber(walker.source, walker.top.start) > line;
+}
+
+// ../../../../node_modules/@zukhruf/shell/dist/unread.js
+function unread(walker, scope) {
+  return unreadFrom(readyNow(walker), scope);
+}
+function unreadFrom(now, scope) {
+  scope.cwd = null;
+  scope.positional = null;
+  forgetAll(scope);
+  for (const [name, alias] of scope.aliases)
+    scope.aliases.set(name, { ...alias, ready: joinReady(alias.ready, now) });
+  scope.unaliased.clear();
+  scope.options = forgetOptions(scope.options);
+  const { variables } = scope;
+  for (const name of variables.names())
+    variables.update(name, (variable) => ({
+      set: variable.set && { ...variable.set, paths: "some" },
+      exported: variable.exported && "some",
+      integer: variable.integer && "some",
+      nameref: variable.nameref === void 0 ? void 0 : null
+    }));
+  variables.unlisted = "exported";
+  for (const [name, declared] of scope.functions)
+    scope.functions.set(name, declared.kind === "unknown" ? { kind: "unknown", paths: "some" } : { kind: "redefinable", declaration: declared.declaration });
+  for (const name of scope.exportedFunctions.keys())
+    scope.exportedFunctions.set(name, "some");
+  for (const frame of scope.locals) {
+    for (const name of frame.hidden.keys())
+      frame.hidden.set(name, null);
+    frame.unnamed = new Map([...variables.names(), ...frame.unnamed?.keys() ?? []].map((name) => [
+      name,
+      null
+    ]));
+  }
+  if (!("since" in scope.shadowed))
+    scope.shadowed = { since: now };
+  return scope;
+}
+function unreadEnds(walker, scope, reach) {
+  const at = unread(walker, scope);
+  const ends = /* @__PURE__ */ new Map([
+    ["next", at],
+    ["exit", clone(at)]
+  ]);
+  if (reach.function)
+    ends.set("return", clone(at));
+  for (let level = 1; level <= reach.loops; level += 1) {
+    ends.set(`break ${level}`, clone(at));
+    ends.set(`continue ${level}`, clone(at));
+  }
+  return ends;
 }
 
 // ../../../../node_modules/@zukhruf/shell/dist/walk.js
@@ -4974,7 +5188,12 @@ function* ignoringErrexit(walker, steps) {
   walker.ignoresErrexit = around;
   return result;
 }
-var errexits = (walker, failed) => !walker.ignoresErrexit && failed.options.errexit === true;
+function addFailed(walker, ends, failed) {
+  const errexit = !walker.ignoresErrexit && failed.options.errexit;
+  if (errexit !== false)
+    add(ends, "exit", clone(failed));
+  return errexit === true ? ends : add(ends, "next", failed);
+}
 function* within(walker, reach, steps) {
   const around = walker.reach;
   walker.reach = reach;
@@ -5003,31 +5222,123 @@ function* statement(walker, stmt, scope, filtered) {
   if (passed !== void 0)
     add(ends, "next", passed);
   const failed = take(ends, "failed");
-  if (failed !== void 0)
-    add(ends, !stmt?.negated && errexits(walker, failed) ? "exit" : "next", failed);
-  return ends;
+  if (failed === void 0)
+    return ends;
+  return stmt?.negated === true ? add(ends, "next", failed) : addFailed(walker, ends, failed);
 }
-var redirectsOnlyToDevNull = (walker, stmt, scope) => stmt.redirs.every((node) => {
-  const { target: target2 } = redirection(walker, node, scope);
-  return target2?.kind === "known" && target2.value === "/dev/null";
-});
+var PIPE_BYTES = 512;
+function redirectionsHold(source, stmt, variant) {
+  const outputs = /* @__PURE__ */ new Set();
+  for (const node of stmt.redirs) {
+    const input = source[node.opPos.offset] === "<".charCodeAt(0);
+    const fd = node.n?.value ?? (input ? "0" : "1");
+    if (!/^\d$/.test(fd))
+      return false;
+    if (!redirectionOpens(source, node, fd, variant, outputs))
+      return false;
+    if (input)
+      outputs.delete(fd);
+    else
+      outputs.add(fd);
+  }
+  return true;
+}
+function isShortText(word) {
+  const parts = word.parts.flatMap((part) => part.type === "DblQuoted" && !part.dollar ? part.parts : [part]);
+  return parts.every((part) => part.type === "Lit" || part.type === "SglQuoted") && Buffer.byteLength(parts.map(({ value }) => value).join("")) < PIPE_BYTES;
+}
+function redirectionOpens(source, node, fd, variant, outputs) {
+  if (node.word === null)
+    return false;
+  const target2 = scriptText(source, node.word);
+  switch (node.op) {
+    // bash feeds a here-document and a here-string alike (redir.c here_document_to_fd): a
+    // short text through a pipe, an empty one from /dev/null and a long one from a temporary
+    // file. zsh writes each to a temporary file.
+    case RedirOperator.Hdoc:
+    case RedirOperator.DashHdoc:
+      return variant === "bash" && (node.hdoc === null || isShortText(node.hdoc));
+    // bash expands a `~` that starts a here-string or stands after a `:` in it (probed).
+    case RedirOperator.WordHdoc:
+      return variant === "bash" && !target2.includes("~") && isShortText(node.word);
+    // A copy fails where the line closed the descriptor it copies, and `<&FILE` is an
+    // ambiguous redirect.
+    case RedirOperator.DplIn:
+      return false;
+    // `>&FILE` opens the file on descriptor 1 alone: `2>&FILE` is an ambiguous redirect.
+    // POSIX leaves it unspecified (XCU 2.7.6), and dash refuses it.
+    case RedirOperator.DplOut:
+      return outputs.has(target2) || variant !== "posix" && fd === "1" && target2 === "/dev/null";
+    default:
+      return target2 === "/dev/null";
+  }
+}
+function forgetDescriptor(redirect, scope) {
+  const name = /^\{([a-z_]\w*)/i.exec(redirect.n?.value ?? "")?.[1];
+  if (name === void 0)
+    return;
+  const written = target(scope, name);
+  if (written === null) {
+    forgetAll(scope);
+    return;
+  }
+  const was = scope.variables.get(written);
+  forgetNumber(scope, written);
+  scope.variables.update(written, (now) => joinVariable(was, now));
+}
 function* statementEnds(walker, stmt, scope, filtered) {
   if (stmt === null)
     return next(scope);
   const stdoutRedirected = filtered || stmt.redirs.some((r) => stdoutToFile(walker.source, r));
-  for (const redirect of stmt.redirs)
+  for (const redirect of stmt.redirs) {
     yield* substitutions(walker, stmt, redirect, scope);
+    forgetDescriptor(redirect, scope);
+  }
+  const refused = stmt.background || redirectionsHold(walker.source, stmt, scope.options.variant) ? void 0 : refusedScope(walker, stmt.cmd, scope);
   if (!stmt.cmd)
-    return next(scope);
+    return refused === void 0 ? next(scope) : next(scope).set("failed", refused);
   if (!stmt.background) {
     const before = optionVariables(scope);
     const ends = stmt.negated ? yield* ignoringErrexit(walker, () => command2(walker, stmt, scope, stdoutRedirected)) : yield* command2(walker, stmt, scope, stdoutRedirected);
+    if (refused !== void 0)
+      merge(ends, refusedEnds(walker, stmt.cmd, refused, joined(ends), stmt.negated));
     for (const at of ends.values())
       optionsWritten(before, at);
     return ends;
   }
   yield* subshell(walker, scope, (own) => command2(walker, stmt, own, stdoutRedirected));
   return next(scope);
+}
+var isSimple = (cmd) => cmd?.type === "CallExpr" || cmd?.type === "DeclClause" || cmd?.type === "LetClause";
+function refusedScope(walker, cmd, scope) {
+  const refused = clone(scope);
+  if (isSimple(cmd))
+    forgetExpansionWrites(walker, cmd, refused);
+  return refused;
+}
+function surelyNamed(walker, cmd, scope) {
+  let words;
+  if (cmd.type === "CallExpr")
+    words = cmd.args;
+  else if (cmd.type === "LetClause")
+    words = [letWord(cmd)];
+  else
+    words = cmd.variant === null ? [] : [litWord(cmd.variant)];
+  return aliasCommand(walker, words, scope) === null && lexemes(walker.source, words, scope).some((word) => {
+    const fields = positionalFrom([word]);
+    return fields !== null && fields.length > 0;
+  });
+}
+function refusedEnds(walker, cmd, before, after, negated) {
+  if (!isSimple(cmd))
+    return /* @__PURE__ */ new Map([[negated ? "next" : "failed", before]]);
+  const failed = surelyNamed(walker, cmd, before) ? before : join(before, after);
+  const ends = /* @__PURE__ */ new Map([["failed", failed]]);
+  if (cmd.type === "CallExpr" && cmd.args.length === 0)
+    return ends;
+  if (isBashOptions(before.options) && before.options.posix !== false)
+    ends.set("exit", clone(failed));
+  return ends;
 }
 var optionVariables = (scope) => ({
   options: scope.options,
@@ -5051,6 +5362,13 @@ function optionsWritten(before, scope) {
   }
   if (scope.variables.get("POSIXLY_CORRECT") !== before.posixly)
     posixFollows(scope);
+}
+function writeBesideMode(scope, write2) {
+  const was = scope.variables.get("POSIXLY_CORRECT");
+  write2();
+  const now = scope.variables.get("POSIXLY_CORRECT");
+  if (now !== was)
+    scope.variables.put("POSIXLY_CORRECT", joinVariable(was, now));
 }
 var ARITHMETIC_ASSIGNS = new Set(Object.entries(BinAritOperator).filter(([name]) => name.endsWith("Assgn")).map(([, op]) => op));
 function expansionWrite(walker, node, scope) {
@@ -5091,7 +5409,9 @@ function arithmeticAssignments(walker, exprs, scope) {
       continue;
     const value = arithmValue(walker.source, expr.y, scope);
     if (value !== null)
-      setVariable(scope, part.value, value.toString());
+      writeBesideMode(scope, () => {
+        setVariable(scope, part.value, value.toString());
+      });
   }
 }
 var ARITHMETIC_TESTS = /* @__PURE__ */ new Set([
@@ -5150,19 +5470,24 @@ function hidesWrites(walker, exprs, scope) {
     }
   });
 }
-function* substitutions(walker, stmt, node, scope) {
+function forgetExpansionWrites(walker, node, scope) {
   const found = [];
   walk(node, (child) => {
     if (child.type !== "CmdSubst" && child.type !== "ProcSubst") {
       if (hidesWrites(walker, arithmeticOf(child), scope) || testedElementHidesWrites(walker, child, scope))
         forgetAll(scope);
-      expansionWrite(walker, child, scope);
+      writeBesideMode(scope, () => {
+        expansionWrite(walker, child, scope);
+      });
       return;
     }
     found.push(child);
     return false;
   });
-  for (const child of found) {
+  return found;
+}
+function* substitutions(walker, stmt, node, scope) {
+  for (const child of forgetExpansionWrites(walker, node, scope)) {
     const { path, substitution } = walker;
     walker.substitution = { stmt, path: [...path], outer: substitution };
     walker.path = [];
@@ -5193,7 +5518,10 @@ function* leftOfPipe(walker, stmt, scope) {
   if (cmd.y)
     walker.piped.set(cmd.y, pipedText(walker, yield* literalOutput(walker, cmd.x, scope)));
   yield* framed(walker, { kind: "binary", cmd, side: "x" }, () => leftOfPipe(walker, cmd.x, scope));
-  yield* framed(walker, { kind: "binary", cmd, side: "y" }, () => subshell(walker, scope, (own) => statement(walker, cmd.y, own, true)));
+  yield* framed(walker, { kind: "binary", cmd, side: "y" }, () => subshell(walker, scope, (own) => {
+    own.execStdin = false;
+    return statement(walker, cmd.y, own, true);
+  }));
 }
 function* command2(walker, stmt, scope, filtered) {
   const cmd = stmt.cmd;
@@ -5227,16 +5555,19 @@ function* command2(walker, stmt, scope, filtered) {
           const ends = yield* framed(walker, { kind: "binary", cmd, side: "y" }, () => statement(walker, cmd.y, scope, filtered));
           return lastpipe === true ? ends : merge(ends, next(before));
         }
-        yield* framed(walker, { kind: "binary", cmd, side: "y" }, () => subshell(walker, scope, (own) => statement(walker, cmd.y, own, filtered)));
+        yield* framed(walker, { kind: "binary", cmd, side: "y" }, () => subshell(walker, scope, (own) => {
+          own.execStdin = false;
+          return statement(walker, cmd.y, own, filtered);
+        }));
         return next(scope);
       }
       const { passed, failedBefore, failedLast, jumped } = yield* andOr(walker, cmd, scope, filtered);
       for (const at of [passed, failedBefore])
         if (at !== void 0)
           add(jumped, "next", at);
-      if (failedLast !== void 0)
-        add(jumped, errexits(walker, failedLast) ? "exit" : "next", failedLast);
-      return jumped;
+      if (failedLast === void 0)
+        return jumped;
+      return cmd.y?.negated === true ? add(jumped, "next", failedLast) : addFailed(walker, jumped, failedLast);
     }
     case "Subshell":
       yield* subshell(walker, scope, (own) => statements(walker, cmd.stmts, own, filtered));
@@ -5249,7 +5580,8 @@ function* command2(walker, stmt, scope, filtered) {
       return yield* loop(walker, scope, function* (head) {
         const status = yield* within(walker, inLoop(walker), () => condition(walker, cmd.cond, head, filtered));
         const checked = rounded(status.jumped);
-        const [runs2, stops] = cmd.until ? [status.failed, status.passed] : [status.passed, status.failed];
+        const [runs2, ends] = cmd.until ? [status.failed, status.passed] : [status.passed, status.failed];
+        const stops = join(ends, checked.again);
         if (runs2 === void 0)
           return { ...checked, stops };
         const body = yield* round(walker, runs2, (at) => statements(walker, cmd.do, at, filtered));
@@ -5333,7 +5665,7 @@ function* command2(walker, stmt, scope, filtered) {
       };
       if (isAnonymous(cmd)) {
         yield* substitutions(walker, stmt, cmd.args, scope);
-        return yield* functionBody(walker, stmt, declaration, [], scope, filtered, walker.calls, positionalFrom(walker.source, cmd.args, scope));
+        return yield* functionBody(walker, stmt, declaration, [], scope, filtered, walker.calls, positionalFrom(lexemes(walker.source, cmd.args, scope)));
       }
       const exports = isBashOptions(scope.options);
       for (const name of [cmd.name, ...cmd.names]) {
@@ -5370,8 +5702,6 @@ function* command2(walker, stmt, scope, filtered) {
     }
     case "TestClause": {
       yield* substitutions(walker, stmt, cmd, scope);
-      if (!redirectsOnlyToDevNull(walker, stmt, scope))
-        return next(scope);
       const passed = conditionalStatus(cmd.x, scope.options, (word) => {
         const known = toWord(walker.source, word, scope, "word");
         return {
@@ -5626,7 +5956,7 @@ function compoundLists(cmd) {
 function feedGroup(walker, stmt, inside, known) {
   if (inside.length === 0)
     return;
-  const fed = stdinScript(walker, stmt, known);
+  const fed = fedStdin(walker, stmt, known);
   if (fed.kind === "none")
     return;
   for (const each of inside)
@@ -5722,7 +6052,24 @@ function processEnvironment(base, assigns, passed, changes) {
 }
 var lexemes = (source, args, known) => args.map((node) => {
   const value = wordValue(source, node, known, "word");
-  return { node, value, written: value ?? nodeText(source, node) };
+  return {
+    node,
+    value,
+    written: value ?? nodeText(source, node),
+    masked: value ?? maskedText(source, node, known),
+    fields: argumentFields(source, node, known, "word")
+  };
+});
+var foundAt = (words, at, wrappers, scope) => ({
+  at,
+  wrappers,
+  runners: [],
+  edits: [],
+  script: false,
+  cwd: scope.cwd,
+  runs: null,
+  words,
+  reads: at + 1
 });
 function moved(cwd, folders) {
   let at = cwd;
@@ -5744,24 +6091,28 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
   let words = given2;
   const wrappers = [];
   const runners = [];
+  const edits = [];
   let at = 0;
   let cwd = scope.cwd;
   let npm = false;
   let script = false;
-  const found = (runs2, folder = cwd) => ({
+  const found = (runs2) => ({
     at,
     script,
     wrappers,
     runners,
-    cwd: folder,
+    edits,
+    cwd,
     runs: runs2,
     words,
     reads: npm ? words.length : at + 1
   });
   if (timed) {
-    const options = unwrap(TIME2, words, 0);
+    const options = unwrap(TIME_KEYWORD, words, 0).next;
+    if (options?.kind === "unknown-option")
+      return found({ kind: "unknown-option" });
     if (options?.kind === "next" && options.at < words.length) {
-      wrappers.push({ name: "time", from: 0, to: options.at, edits: [] });
+      wrappers.push({ name: "time", from: 0, to: options.at });
       at = options.at;
     }
   }
@@ -5771,51 +6122,45 @@ function* program(walker, given2, scope, table = WRAPPERS, timed = false) {
     const wrapper = table.get(name);
     if (wrapper === void 0 || name !== written && !onPath(wrapper))
       break;
-    if (wrapper.kind === "npm")
-      npm = true;
     let runner2 = null;
     let layered = false;
     let next2;
     if (wrapper.kind === "npm") {
+      npm = true;
       runner2 = "npm";
       next2 = npmRunner(yield* npmParser(walker), wrapper, words, at + 1);
-    } else if (wrapper.kind === "subcommands") {
-      const taken = unwrapSubcommand(wrapper, words, at + 1);
+    } else {
+      const taken = unwrap(wrapper, words, at + 1);
       if ((name === "pnpm" || name === "pn") && (taken.subcommand === "exec" || taken.script))
         runner2 = "pnpm exec";
       layered = taken.script;
       next2 = taken.next;
-    } else
-      next2 = unwrap(wrapper, words, at + 1);
+    }
     if (next2 === null)
       break;
-    if (runner2 !== null && !((next2.kind === "next" || next2.kind === "reordered") && next2.at >= words.length))
+    if ((next2.kind === "next" || next2.kind === "reordered") && next2.at >= words.length)
+      break;
+    if (runner2 !== null)
       runners.push(runner2);
     if (next2.kind === "unknown-option")
       return found({ kind: "unknown-option" });
     if (next2.kind === "split")
       return found({ kind: "split" });
+    cwd = moved(cwd, next2.folders);
     if (next2.kind === "call")
-      return found({ kind: "sh", script: next2.script }, moved(cwd, next2.folders));
+      return found({ kind: "sh", script: next2.script });
+    if (next2.kind === "stdin")
+      return found({ kind: "stdin" });
+    edits.push(...next2.edits);
     if (next2.kind === "shell")
       return found({
         kind: "sh",
-        script: next2.at < words.length ? joinedScript(walker, words.slice(next2.at), scope) : null
-      }, moved(cwd, next2.folders));
-    if (next2.kind === "stdin")
-      return found({ kind: "stdin" }, moved(cwd, next2.folders));
-    if (next2.at >= words.length)
-      break;
+        script: next2.at < words.length ? joinedScript(words.slice(next2.at)) : null
+      });
     script ||= layered;
-    cwd = moved(cwd, next2.folders);
     if (next2.kind === "reordered")
       words = next2.words;
-    wrappers.push({
-      name,
-      from: at + 1,
-      to: next2.at,
-      edits: next2.edits
-    });
+    wrappers.push({ name, from: at + 1, to: next2.at });
     at = next2.at;
   }
   return found(null);
@@ -5830,7 +6175,7 @@ function redirection(walker, node, known) {
   };
 }
 function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, mayBeShadowed) {
-  const word = (lexeme) => toWord(walker.source, lexeme.node, scope, "word");
+  const word = ({ node, value }) => valueWord(walker.source, node, value);
   const wrappers = found.wrappers.map(({ name, from, to: to2 }) => ({
     name,
     words: words.slice(from, to2).map(word)
@@ -5849,7 +6194,7 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     place: walker.remote ?? localPlace(found.cwd, environment, scope),
     assignments,
     wrappers,
-    args: words.slice(found.at + 1).flatMap(({ node }) => commandWords(walker.source, node, scope)),
+    args: words.slice(found.at + 1).flatMap(({ node, fields: fields2 }) => commandWords(walker.source, node, fields2)),
     redirects: stmt.redirs.map((node) => redirection(walker, node, scope)),
     stdin: stdinText(walker.source, stmt),
     stdout: filtered ? "redirected" : "inherited",
@@ -5858,10 +6203,11 @@ function simpleCommand(walker, stmt, words, found, assigns, scope, filtered, may
     substitution: walker.substitution,
     executionEnvironment: scope.environment
   };
-  const program2 = word(nth(words, found.at));
+  const named2 = nth(words, found.at);
+  const program2 = word(named2);
   if (program2.kind === "unknown")
     return { ...shared, kind: "unknown-program", program: program2 };
-  const fields = wordFields(walker.source, program2.node, scope, "word");
+  const fields = knownFields(named2.node, named2.fields);
   return fields?.length === 1 && fields[0] === program2.value ? {
     ...shared,
     kind: "program",
@@ -5883,7 +6229,7 @@ function commandEnvironment(walker, words, found, assigns, scope) {
       name,
       value: assign.value ? wordValue(walker.source, assign.value, scope, "assignment") : ""
     };
-  }), (variables) => passMaintained(variables, scope.options.variant, found.wrappers[0]?.name === "exec"), found.wrappers.flatMap(({ edits }) => edits.map((edit) => {
+  }), (variables) => passMaintained(variables, scope.options.variant, found.wrappers[0]?.name === "exec"), found.edits.map((edit) => {
     if (edit.kind !== "set")
       return edit;
     const { node, value } = nth(words, edit.at);
@@ -5891,19 +6237,19 @@ function commandEnvironment(walker, words, found, assigns, scope) {
       kind: "set",
       setting: operandSetting(value, scriptText(walker.source, node))
     };
-  })));
+  }));
 }
 var quote = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
-function joinedScript(walker, words, known) {
-  const parts = words.map(({ node }) => wordFields(walker.source, node, known, "word")?.join(" ") ?? null);
+function joinedScript(words) {
+  const parts = words.map(({ node, fields }) => knownFields(node, fields)?.join(" ") ?? null);
   return parts.every((part) => part !== null) ? parts.join(" ") : null;
 }
-function splitCommand(walker, words, found, assigns, scope) {
+function splitCommand(walker, words, found, assigns, refused) {
   const written = (node) => nodeText(walker.source, node);
-  const read2 = words.slice(0, found.reads);
-  const split = read2.map((lexeme) => {
-    const fields = wordFields(walker.source, lexeme.node, scope, "word");
-    if (lexeme.value === null || fields === null || fields.length === 1 && fields[0] === lexeme.value)
+  const split = words.map(({ node, value, fields: made }, i) => {
+    const fields = knownFields(node, made);
+    const respelled = value === null ? refused : i < found.reads;
+    if (!respelled || fields === null || fields.length === 1 && fields[0] === value)
       return null;
     return fields.map(quote).join(" ");
   });
@@ -5911,9 +6257,39 @@ function splitCommand(walker, words, found, assigns, scope) {
     return null;
   return [
     ...assigns.map(written),
-    ...read2.map(({ node }, i) => split[i] ?? written(node)),
-    ...words.slice(found.reads).map(({ node }) => written(node))
+    ...words.map(({ node }, i) => split[i] ?? written(node))
   ].join(" ");
+}
+function isFed(walker, stmt, scope) {
+  const fed = fedStdin(walker, stmt, scope);
+  return !(fed.kind === "none" || fed.kind === "text" && fed.text === "");
+}
+function* execFeeds(walker, stmt, words, scope) {
+  const fed = stdinFed(walker.source, walker.script, stmt, scope);
+  const copied = stmt.redirs.some(({ op, n }) => op === RedirOperator.DplOut && n?.value === "0");
+  const empty = fed.kind === "none" || fed.kind === "text" && fed.text === "";
+  if (empty && !copied)
+    return false;
+  const fields = words.flatMap(eachField);
+  if (fields.length === 0)
+    return false;
+  const timed = walker.timed.has(stmt);
+  const found = yield* program(walker, fields, scope, WRAPPERS, timed);
+  return nth(found.words, found.at).value === "exec";
+}
+function* fedShell(walker, stmt, words, assigns, scope, filtered) {
+  if (!isFed(walker, stmt, scope))
+    return null;
+  const timed = walker.timed.has(stmt);
+  const fields = words.flatMap(eachField);
+  if (fields.length === 0)
+    return null;
+  const found = yield* program(walker, fields, scope, WRAPPERS, timed);
+  const command3 = simpleCommand(walker, stmt, found.words, found, assigns, scope, filtered, false);
+  if (command3.kind !== "program")
+    return null;
+  const { name } = command3;
+  return found.runs?.kind === "stdin" || name === "ssh" || SHELL_LANGUAGES.has(name) || UNREAD_SHELLS.has(name) ? command3 : null;
 }
 function* call(walker, stmt, args, assigns, scope, filtered) {
   const words = lexemes(walker.source, args, scope);
@@ -5925,16 +6301,7 @@ function* call(walker, stmt, args, assigns, scope, filtered) {
     const written2 = yield* programCall(walker, stmt, words, assigns, scope, filtered, true);
     return merge(written2, unreadEnds(walker, other, walker.reach));
   }
-  const by = simpleCommand(walker, stmt, words, {
-    at: 0,
-    wrappers: [],
-    runners: [],
-    script: false,
-    cwd: scope.cwd,
-    runs: null,
-    words,
-    reads: 1
-  }, assigns, scope, filtered, false);
+  const by = simpleCommand(walker, stmt, words, foundAt(words, 0, [], scope), assigns, scope, filtered, false);
   if (typeof respelled === "string")
     return yield* reread(walker, respelled, { kind: "array", in: walker.script }, scope, filtered, by);
   const expanded = clone(scope);
@@ -5958,13 +6325,20 @@ var behindUnseenLayer = (walker) => ({
   unseenLayer: true
 });
 function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) {
+  if (yield* execFeeds(walker, stmt, given2, scope))
+    scope.execStdin = true;
   const timed = walker.timed.has(stmt);
   const found = yield* program(walker, given2, scope, WRAPPERS, timed);
   const { words } = found;
-  const split = splitCommand(walker, words, found, assigns, scope);
+  const refused = found.runs?.kind === "unknown-option" && stmt.redirs.length === 0 && !isFed(walker, stmt, scope);
+  const split = splitCommand(walker, words, found, assigns, refused);
   if (split !== null) {
     const unsplit = simpleCommand(walker, stmt, words, found, assigns, scope, filtered, shadowed);
-    return yield* reread(walker, split, { kind: "split", in: walker.script }, scope, filtered, unsplit);
+    const by = yield* fedShell(walker, stmt, words, assigns, scope, filtered);
+    const ends2 = yield* reread(walker, split, { kind: "split", in: walker.script }, scope, filtered, unsplit);
+    if (by !== null)
+      yield { kind: "unwalked", reason: "unknown-text", by };
+    return ends2;
   }
   const lookup = functionAt(words, timed, scope);
   if (lookup === void 0)
@@ -5980,7 +6354,7 @@ function* programCall(walker, stmt, given2, assigns, scope, filtered, shadowed) 
   yield command3;
   if (command3.kind === "unknown-program")
     return unreadEnds(walker, scope, walker.reach);
-  const ran = yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(walker.source, words.slice(lookup.found.at + 1).map(({ node }) => node), scope));
+  const ran = yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(words.slice(lookup.found.at + 1)));
   if (called.kind === "declared")
     return ran;
   const ends = merge(ran, lookup.found.at === found.at && found.runs === null ? yield* builtinCall(walker, stmt, words, found, command3, assigns, other, filtered) : yield* programRuns(walker, stmt, words, found, assigns, other, filtered, shadowed || redefined !== null));
@@ -5995,7 +6369,7 @@ function* programRuns(walker, stmt, words, found, assigns, scope, filtered, mayB
   const runs2 = configuredRuns(found, command3, environment);
   if (runs2 !== null) {
     yield* npmShimmed(found, environment, runner(walker, stmt, runs2, command3, scope, filtered));
-    return next(scope);
+    return runs2.kind === "unknown-option" && SHELL_PRECOMMANDS.has(command3.name) && found.wrappers.every(({ name }) => SHELL_PRECOMMANDS.has(name)) ? unreadEnds(walker, scope, walker.reach) : next(scope);
   }
   return yield* npmShimmed(found, environment, builtinCall(walker, stmt, words, found, command3, assigns, scope, filtered));
 }
@@ -6020,14 +6394,28 @@ var POSIX_SPECIAL = [
   "trap",
   "unset"
 ];
-var BUILTINS_FIRST = /* @__PURE__ */ new Map([
-  ["bash", /* @__PURE__ */ new Set()],
-  ["posix", new Set(POSIX_SPECIAL)],
-  ["zsh", /* @__PURE__ */ new Set(["export", "readonly", "typeset", "local", "declare"])]
-]);
+var BUILTINS_FIRST = {
+  bash: /* @__PURE__ */ new Set([...POSIX_SPECIAL, "source"]),
+  posix: new Set(POSIX_SPECIAL),
+  zsh: /* @__PURE__ */ new Set(["export", "readonly", "typeset", "local", "declare"])
+};
 var POSIX_EITHER = /* @__PURE__ */ new Set(["source", "local"]);
+function builtinFirst(name, { options }) {
+  if (options.variant === "posix" && POSIX_EITHER.has(name))
+    return null;
+  if (!BUILTINS_FIRST[options.variant].has(name))
+    return false;
+  if (options.variant === "zsh")
+    return true;
+  if (options.variant === "posix")
+    return options.posix === true ? true : null;
+  return options.posix === false ? false : null;
+}
 function lookupFunction(name, scope) {
-  if (name.includes("/") || BUILTINS_FIRST.get(scope.options.variant)?.has(name))
+  if (name.includes("/"))
+    return void 0;
+  const first2 = builtinFirst(name, scope);
+  if (first2 === true)
     return void 0;
   const declared = scope.functions.get(name);
   if (declared === void 0) {
@@ -6035,15 +6423,15 @@ function lookupFunction(name, scope) {
       return { kind: "any" };
     return scope.importsAny ? { kind: "imported" } : void 0;
   }
-  return declared.kind === "declared" && scope.options.variant === "posix" && POSIX_EITHER.has(name) ? { kind: "maybe", declaration: declared.declaration } : declared;
+  return declared.kind === "declared" && first2 === null ? { kind: "maybe", declaration: declared.declaration } : declared;
 }
 function functionAt(words, timed, scope) {
   const wrappers = [];
   let at = 0;
   if (timed) {
-    const options = unwrap(TIME2, words, 0);
+    const options = unwrap(TIME_KEYWORD, words, 0).next;
     if (options?.kind === "next" && options.at < words.length) {
-      wrappers.push({ name: "time", from: 0, to: options.at, edits: [] });
+      wrappers.push({ name: "time", from: 0, to: options.at });
       at = options.at;
     }
   }
@@ -6054,21 +6442,12 @@ function functionAt(words, timed, scope) {
     const called = lookupFunction(name, scope);
     if (called !== void 0)
       return {
-        found: {
-          at,
-          wrappers,
-          runners: [],
-          script: false,
-          cwd: scope.cwd,
-          runs: null,
-          words,
-          reads: at + 1
-        },
+        found: foundAt(words, at, wrappers, scope),
         called
       };
     if (!FUNCTION_PRECOMMANDS.has(name))
       return void 0;
-    wrappers.push({ name, from: at + 1, to: at + 1, edits: [] });
+    wrappers.push({ name, from: at + 1, to: at + 1 });
   }
   return void 0;
 }
@@ -6092,21 +6471,12 @@ function* clauseCall(walker, stmt, args, assigns, called, scope, filtered, claus
   if (called.kind === "any")
     return merge(clause(scope), unreadEnds(walker, other, OUTSIDE));
   const words = lexemes(walker.source, args, scope);
-  const command3 = simpleCommand(walker, stmt, words, {
-    at: 0,
-    wrappers: [],
-    runners: [],
-    script: false,
-    cwd: scope.cwd,
-    runs: null,
-    words,
-    reads: 1
-  }, assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported" || called.kind === "redefinable");
+  const command3 = simpleCommand(walker, stmt, words, foundAt(words, 0, [], scope), assigns, scope, filtered, called.kind === "unknown" || called.kind === "imported" || called.kind === "redefinable");
   const redefined = called.kind === "redefinable" ? unreadEnds(walker, clone(scope), OUTSIDE) : null;
   yield command3;
   if (called.kind === "imported")
     return merge(clause(scope), unreadEnds(walker, other, OUTSIDE));
-  const ran = command3.kind === "program" ? yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(walker.source, args.slice(1), scope)) : unreadEnds(walker, scope, walker.reach);
+  const ran = command3.kind === "program" ? yield* functionRuns(walker, stmt, called, command3, assigns, scope, filtered, positionalFrom(words.slice(1))) : unreadEnds(walker, scope, walker.reach);
   if (called.kind === "declared")
     return ran;
   const ends = merge(ran, clause(other));
@@ -6173,7 +6543,7 @@ function* functionCall(walker, stmt, declaration, by, assigns, scope, filtered, 
   return yield* functionBody(walker, stmt, declaration, assigns, scope, filtered, walker.calls + 1, positional);
 }
 function* functionBody(walker, stmt, declaration, assigns, scope, filtered, calls, positional) {
-  const stdin = stdinScript(walker, stmt, scope);
+  const stdin = fedStdin(walker, stmt, scope);
   const body = {
     parser: walker.parser,
     files: walker.files,
@@ -6274,7 +6644,7 @@ function* posixlyPrefixed(prefix, scope, runs2) {
 }
 function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, scope, filtered, wrappers) {
   const name = builtin[0]?.written ?? "";
-  if ((name === "test" || name === "[") && redirectsOnlyToDevNull(walker, stmt, scope)) {
+  if (name === "test" || name === "[") {
     const passed = testStatus(name, builtin.slice(1).map(({ value, node }) => {
       const fields = wordFields(walker.source, node, scope, "word");
       return fields?.length === 1 && fields[0] === value ? value : null;
@@ -6293,7 +6663,9 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
   if (name === "unset")
     unset(builtin, scope);
   else if (WRITERS.has(name))
-    writeVariables(walker, stmt, builtin, scope);
+    writeBesideMode(scope, () => {
+      writeVariables(walker, stmt, builtin, scope);
+    });
   else if (name === "alias")
     defineAliases(walker, builtin, scope);
   else if (name === "unalias")
@@ -6301,7 +6673,7 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
   else if (name === "set") {
     setShellOptions(scope, setCommand(scope.options, values2(builtin)));
     writeArraySet(scope, arraySet(scope.options.variant, values2(builtin)));
-    const given2 = setPositional(walker, builtin, scope);
+    const given2 = setPositional(builtin, scope);
     if (given2 !== void 0)
       scope.positional = given2;
   } else if (name === "shift")
@@ -6343,16 +6715,17 @@ function* builtinRuns(walker, stmt, words, found, builtin, command3, assigns, sc
     yield* trap(walker, builtin, command3, scope, filtered);
     return next(scope);
   } else if (name === "eval") {
-    const values3 = builtin.slice(builtin[1]?.written === "--" ? 2 : 1).map(({ value }) => value);
-    if (values3.every((value) => value !== null))
-      return yield* reread(walker, values3.join(" "), { kind: "eval", in: walker.script }, scope, filtered, command3);
+    const given2 = builtin.slice(1).flatMap(eachField);
+    const script = joinedScript(given2[0]?.written === "--" ? given2.slice(1) : given2);
+    if (script !== null)
+      return yield* reread(walker, script, { kind: "eval", in: walker.script }, scope, filtered, command3);
     yield { kind: "unwalked", reason: "unknown-text", by: command3 };
     return unreadEnds(walker, scope, walker.reach);
   }
   yield* runs(walker, stmt, words.slice(found.at), command3, scope, filtered);
   return next(scope);
 }
-function setPositional(walker, builtin, scope) {
+function setPositional(builtin, scope) {
   const zsh = scope.options.variant === "zsh";
   let sorted = false;
   for (let at = 1; at < builtin.length; at += 1) {
@@ -6366,7 +6739,7 @@ function setPositional(walker, builtin, scope) {
         return void 0;
       if (sorted)
         return null;
-      return positionalFrom(walker.source, builtin.slice(from).map(({ node }) => node), scope);
+      return positionalFrom(builtin.slice(from));
     }
     const letters = word.slice(1);
     if (zsh && letters.includes("A"))
@@ -6555,13 +6928,13 @@ function* npmShimmed(found, environment, steps) {
   }
   return step.value;
 }
-function* runner(walker, stmt, runs2, by, known, filtered) {
+function* runner(walker, stmt, runs2, by, scope, filtered) {
   if (runs2.kind === "unknown-option" || runs2.kind === "npm-environment") {
     yield { kind: "unwalked", reason: runs2.kind, by };
     return;
   }
   if (runs2.kind === "stdin") {
-    const script = stdinScript(walker, stmt, known);
+    const script = stdinScript(walker, stmt, scope);
     if (script.kind === "unknown")
       yield { kind: "unwalked", reason: "unknown-text", by };
     else if (script.kind === "text")
@@ -7196,7 +7569,8 @@ function* startupFile(walker, path, text, scope, startup, start, filtered) {
   })));
   return { scope: joined(ends) ?? scope, hidden: hidden2 };
 }
-function* runs(walker, stmt, words, by, scope, filtered) {
+function* runs(walker, stmt, given2, by, scope, filtered) {
+  const words = given2.flatMap(eachField);
   const name = by.name;
   const cwd = by.place.kind === "local" ? by.place.cwd : null;
   const shell2 = SHELL_LANGUAGES.get(name);
@@ -7212,21 +7586,22 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       const where = FIND_RUNS.get(nth(words, i).written);
       if (where === void 0)
         continue;
-      const end = words.findIndex(({ written }, j) => j > i && (written === ";" || written === "+"));
-      const command3 = words.slice(i + 1, end === -1 ? words.length : end);
+      const end = words.findIndex(({ written }, j) => j > i && (written === ";" || written === "+" && mayBePaths(nth(words, j - 1))));
+      const last = words[end]?.written === "+" ? end - 1 : null;
+      const command3 = words.slice(i + 1, end === -1 ? words.length : end).map((word, j) => withPaths(word, i + 1 + j === last));
       yield* started(walker, stmt, command3, where === "here" ? cwd : null, scope, filtered);
       if (end === -1)
         return;
       i = end;
     }
   } else if (name === "xargs") {
-    const after = unwrap(XARGS2, words, 1);
+    const after = programOptions(XARGS2, words);
     if (after?.kind === "unknown-option")
       yield { kind: "unwalked", reason: "unknown-option", by };
     else if (after?.kind === "next")
       yield* started(walker, stmt, words.slice(after.at), cwd, scope, filtered);
   } else if (name === "ssh") {
-    const after = unwrap(SSH2, words, 1);
+    const after = programOptions(SSH2, words);
     if (after?.kind === "unknown-option") {
       yield { kind: "unwalked", reason: "unknown-option", by };
       return;
@@ -7246,7 +7621,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
     if (command3.length === 0)
       script = stdinScript(walker, stmt, scope);
     else {
-      const joined2 = joinedScript(walker, command3, scope);
+      const joined2 = joinedScript(command3);
       script = joined2 === null ? { kind: "unknown" } : argument(walker, joined2);
     }
     if (script.kind === "unknown")
@@ -7254,7 +7629,7 @@ function* runs(walker, stmt, words, by, scope, filtered) {
     else if (script.kind === "text")
       yield* nested(walker, script, "bash", remote, filtered, by);
   } else if (name === "watch") {
-    const after = unwrap(WATCH2, words, 1);
+    const after = programOptions(WATCH2, words);
     if (after?.kind === "unknown-option") {
       yield { kind: "unwalked", reason: "unknown-option", by };
       return;
@@ -7265,13 +7640,13 @@ function* runs(walker, stmt, words, by, scope, filtered) {
       yield* started({ ...walker, repeated: true }, stmt, words.slice(after.at), cwd, scope, filtered);
       return;
     }
-    const script = joinedScript(walker, words.slice(after.at), scope);
+    const script = joinedScript(words.slice(after.at));
     if (script === null)
       yield { kind: "unwalked", reason: "unknown-text", by };
     else
       yield* nested(walker, argument(walker, script), "posix", { ...shellStart(walker, by), repeated: true }, filtered, by);
   } else if (name === "su") {
-    const after = unwrap(SU2, words, 1);
+    const after = programOptions(SU2, words);
     if (after?.kind === "unknown-option") {
       yield { kind: "unwalked", reason: "unknown-option", by };
       return;
@@ -7344,6 +7719,28 @@ function dockerArgv(words, start) {
     return null;
   return [nth(words, entrypoint.at + 1), ...command3];
 }
+function eachField(word) {
+  const { node, written, masked, fields } = word;
+  if (fields === null)
+    return [word];
+  const first2 = fields.length === 1 ? masked : masked.slice(0, masked.indexOf(MASK) + 1);
+  return fields.map((value, i) => ({
+    node,
+    value,
+    written: value ?? (i === 0 ? written : "$@"),
+    masked: value ?? (i === 0 ? first2 : MASK),
+    fields: [value]
+  }));
+}
+var mayBePaths = ({ node, fields }) => {
+  const known = knownFields(node, fields);
+  return known === null || known.at(-1) === "{}";
+};
+function withPaths(word, last) {
+  if (last)
+    return { ...word, value: null, fields: null };
+  return word.value?.includes("{}") ? { ...word, value: null, fields: word.fields === null ? null : [null] } : word;
+}
 function* started(walker, stmt, given2, cwd, scope, filtered) {
   if (given2.length === 0)
     return;
@@ -7353,12 +7750,6 @@ function* started(walker, stmt, given2, cwd, scope, filtered) {
 }
 function* startedFrom(walker, stmt, found, child, filtered) {
   const { words } = found;
-  const split = splitCommand(walker, words, found, [], child);
-  if (split !== null) {
-    const unsplit = simpleCommand(walker, stmt, words, found, [], child, filtered, false);
-    yield* reread(walker, split, { kind: "split", in: walker.script }, child, filtered, unsplit);
-    return;
-  }
   const command3 = simpleCommand(walker, stmt, words, found, [], child, filtered, false);
   yield command3;
   if (command3.kind === "unknown-program")
@@ -7413,15 +7804,15 @@ function* literalOutput(walker, stmt, scope) {
     return null;
   const words = lexemes(walker.source, stmt.cmd.args, scope);
   const found = yield* program(walker, words, scope);
-  if (found.runs !== null)
+  if (found.runs !== null || splitCommand(walker, found.words, found, [], false) !== null)
     return null;
   const [name, ...operands2] = found.words.slice(found.at);
   if (name?.written === "cat") {
     const fed = stdinFed(walker.source, walker.script, stmt, scope);
     return operands2.length === 0 && fed.kind === "text" ? fed.text : null;
   }
-  const values3 = operands2.map(({ value }) => value);
-  if (!values3.every((value) => value !== null))
+  const values3 = positionalFrom(operands2);
+  if (!values3?.every((value) => value !== null))
     return null;
   if (name?.written === "echo")
     return values3.some((value) => value.startsWith("-")) ? null : `${values3.join(" ")}
@@ -7434,24 +7825,27 @@ var argument = (walker, text) => ({
   source: { kind: "argument", in: walker.script }
 });
 var pipedText = (walker, text) => text === null ? null : { kind: "text", text, source: { kind: "pipe", in: walker.script } };
-function stdinScript(walker, stmt, known) {
+function stdinScript(walker, stmt, scope) {
+  return scope.execStdin && stdinFed(walker.source, walker.script, stmt, scope).kind === "none" ? { kind: "unknown" } : fedStdin(walker, stmt, scope);
+}
+function fedStdin(walker, stmt, known) {
   const fed = stdinFed(walker.source, walker.script, stmt, known);
   if (fed.kind !== "none" || !walker.piped.has(stmt))
     return fed;
   return walker.piped.get(stmt) ?? { kind: "unknown" };
 }
-function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, shell2 = "named") {
+function* nestedShell(walker, stmt, words, variant, start, scope, filtered, by, shell2 = "named") {
   const flags = argv0(shellFlags(variant, words), by);
   const { runsString, readsStdin } = flags;
   if (flags.unknown)
     yield { kind: "unwalked", reason: "unknown-option", by };
   const at = flags.operand ?? words.length;
   const operand = words[at];
-  const after = (from) => positionalFrom(walker.source, words.slice(from).map(({ node }) => node), known);
+  const given2 = positionalFrom(words.slice(at));
   if (runsString) {
     if (operand === void 0)
       return;
-    const fields = wordFields(walker.source, operand.node, known, "word");
+    const fields = knownFields(operand.node, operand.fields);
     if (fields === null) {
       yield { kind: "unwalked", reason: "unknown-text", by };
       return;
@@ -7460,7 +7854,7 @@ function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, 
     if (script2 === void 0)
       return;
     yield* nested(walker, argument(walker, script2), variant, { ...start, oneRead: variant === "zsh" }, filtered, by, {
-      positional: after(at + 2),
+      positional: given2?.slice(2) ?? null,
       files: readsAtStart(start, flags, shell2),
       options: flags.options,
       afterFiles: afterFiles(flags.starts),
@@ -7470,12 +7864,12 @@ function* nestedShell(walker, stmt, words, variant, start, known, filtered, by, 
   }
   if (operand !== void 0 && !readsStdin)
     return;
-  const script = stdinScript(walker, stmt, known);
+  const script = stdinScript(walker, stmt, scope);
   if (script.kind === "unknown")
     yield { kind: "unwalked", reason: "unknown-text", by };
   else if (script.kind === "text") {
     yield* nested(walker, script, variant, start, filtered, by, {
-      positional: after(at),
+      positional: given2,
       files: readsAtStart(start, flags, shell2),
       options: flags.options,
       afterFiles: afterFiles(flags.starts),
@@ -7487,10 +7881,11 @@ function givenName(by) {
   const wrapper = by.wrappers.at(-1);
   if (wrapper?.name !== "exec" && wrapper?.name !== "env")
     return void 0;
-  const read2 = readOptions(wrapper.name === "exec" ? { short: "cla:", long: [], permute: false } : ENV, wrapper.words.map((word) => ({
-    written: word.text,
-    value: word.kind === "known" ? word.value : null
-  })), 0);
+  const read2 = readOptions(wrapper.name === "exec" ? { short: "cla:", long: [], permute: false } : ENV, wrapper.words.map((word) => {
+    const value = word.kind === "known" ? word.value : null;
+    const text = value ?? word.text;
+    return { written: text, masked: text, value };
+  }), 0);
   if (read2.kind === "unknown-option")
     return null;
   let name;

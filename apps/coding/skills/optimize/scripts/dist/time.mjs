@@ -1,14 +1,17 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 import {
+  ErrorScope,
   atomicWrite
-} from "./chunks/chunk-NHRP4RNF.mjs";
+} from "./chunks/chunk-6UWLNWOV.mjs";
 import {
+  IdleHandle,
   Latch,
   Linear,
   Lock,
+  RefCount,
   poll,
   untilAborted
-} from "./chunks/chunk-JM2FM6F6.mjs";
+} from "./chunks/chunk-2MJB5N7L.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
 // scripts/time.ts
@@ -17,7 +20,11 @@ import { parseArgs } from "node:util";
 
 // node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener3 } from "node:events";
-import { PassThrough as PassThrough2, Readable as Readable5, Writable as Writable5 } from "node:stream";
+import { constants as constants5 } from "node:fs";
+import { access as access2 } from "node:fs/promises";
+import { Socket } from "node:net";
+import { isAbsolute, resolve as resolve2 } from "node:path";
+import { Readable as Readable5, Writable as Writable5 } from "node:stream";
 
 // node_modules/is-plain-obj/index.js
 function isPlainObject(value) {
@@ -1681,8 +1688,8 @@ var disconnect = (anyProcess) => {
 // node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise = new Promise((resolve2, reject) => {
-    Object.assign(methods, { resolve: resolve2, reject });
+  const promise = new Promise((resolve3, reject) => {
+    Object.assign(methods, { resolve: resolve3, reject });
   });
   return Object.assign(promise, methods);
 };
@@ -4906,19 +4913,19 @@ var logLine = (line, fdNumber, verboseInfo) => {
 var transformOutputSync = ({ fileDescriptors, syncResult, options, verboseInfo }) => {
   const output = syncResult.output ?? getSpawnFailureOutput(options);
   const outputFiles = /* @__PURE__ */ new Set();
-  const errors = [];
+  const errors2 = [];
   const transformedOutput = output.map((result, fdNumber) => transformOutputResultSync({
     result,
     fileDescriptors,
     fdNumber,
-    errors,
+    errors: errors2,
     outputFiles,
     verboseInfo
   }, options));
-  return { output: transformedOutput, error: errors.find((error) => error !== void 0) };
+  return { output: transformedOutput, error: errors2.find((error) => error !== void 0) };
 };
 var getSpawnFailureOutput = ({ stdio }) => stdio.map((stdioOption, fdNumber) => fdNumber !== 0 && stdioOption === "pipe" ? new Uint8Array() : null);
-var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
+var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors: errors2, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
   if (result === null) {
     return;
   }
@@ -4943,7 +4950,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     objectMode
   });
   const error = transformError ?? logError2;
-  errors.push(error);
+  errors2.push(error);
   const returnedResult = buffer[fdNumber] ? finalResult : void 0;
   try {
     if (error === void 0) {
@@ -4951,7 +4958,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     }
     return returnedResult;
   } catch (writeError) {
-    errors.push(writeError);
+    errors2.push(writeError);
     return returnedResult;
   }
 };
@@ -6238,11 +6245,11 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   const promises = weakMap.get(stream);
   const promise = createDeferred();
   promises.push(promise);
-  const resolve2 = promise.resolve.bind(promise);
-  return { resolve: resolve2, promises };
+  const resolve3 = promise.resolve.bind(promise);
+  return { resolve: resolve3, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve2, promises }, subprocess) => {
-  resolve2();
+var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
+  resolve3();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
     Promise.all([false, ...promises])
@@ -7825,38 +7832,103 @@ function errorCode(error) {
 import { constants as constants4 } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
-async function findFile(file2, env, cwd) {
-  if (file2.includes("/")) {
-    const path10 = resolve(cwd, file2);
-    await executable(path10);
-    return path10;
-  }
-  let refused;
-  for (const folder of (env["PATH"] ?? "").split(delimiter)) {
-    if (folder === "")
-      continue;
-    const path10 = resolve(cwd, folder, file2);
-    try {
-      await executable(path10);
-      return path10;
-    } catch (error) {
-      const failure = errorCode(error);
-      if (failure === "EACCES" && Error.isError(error))
-        refused ??= error;
-      else if (failure !== "ENOENT" && failure !== "ENOTDIR")
-        throw error;
-    }
-  }
-  throw refused ?? Object.assign(new Error(`${file2} is not on the PATH of the environment`), {
-    code: "ENOENT"
-  });
+function refused(cause) {
+  if (!Error.isError(cause))
+    throw cause;
+  Reflect.deleteProperty(cause, "spawnargs");
+  return { kind: "refused", cause };
 }
-async function executable(path10) {
-  await access(path10, constants4.X_OK);
-  if (!(await stat(path10)).isFile())
-    throw Object.assign(new Error(`${path10} is not a file`), {
-      code: "EACCES"
-    });
+var UNRESOLVED = /* @__PURE__ */ new Set(["ELOOP", "ENAMETOOLONG"]);
+async function findFile(file2, env, cwd) {
+  try {
+    if (file2.includes("/"))
+      return await look(resolve(cwd, file2));
+    const folders = (env["PATH"] ?? "").split(delimiter).filter((folder) => folder !== "");
+    let notExecutable;
+    let unresolved;
+    for (const folder of folders) {
+      let found;
+      try {
+        found = await look(resolve(cwd, folder, file2));
+      } catch (error) {
+        if (!UNRESOLVED.has(errorCode(error)))
+          throw error;
+        found = refused(error);
+      }
+      if (found.kind === "found")
+        return found;
+      if (found.kind === "missing")
+        continue;
+      const failure = await failureOnPath(found, resolve(cwd, folder), file2);
+      if (failure?.kind === "not-executable")
+        notExecutable ??= failure;
+      else
+        unresolved ??= failure;
+    }
+    if (notExecutable !== void 0)
+      return notExecutable;
+    if (unresolved !== void 0)
+      return unresolved;
+    return {
+      kind: "missing",
+      why: folders.length === 0 ? `its environment has no PATH to find ${file2} on. Give it a PATH, or the path of the file.` : `${file2} is not on the PATH. Install it, or add its folder to the PATH.`,
+      cause: systemError("ENOENT", `${file2} is not on the PATH of the environment`)
+    };
+  } catch (cause) {
+    return refused(cause);
+  }
+}
+async function failureOnPath(failure, folder, file2) {
+  try {
+    await access(folder, constants4.X_OK);
+    return failure;
+  } catch (error) {
+    const code = errorCode(error);
+    if (UNRESOLVED.has(code))
+      return void 0;
+    if (code !== "EACCES")
+      throw error;
+    return {
+      kind: "not-executable",
+      path: resolve(folder, file2),
+      why: `the folder ${folder} on the PATH is closed to this user, who cannot see whether ${file2} is there. Let this user open the folder and the folders above it, or install ${file2} in another folder of the PATH.`,
+      cause: failure.cause
+    };
+  }
+}
+async function look(path10) {
+  try {
+    await access(path10, constants4.X_OK);
+    const stats = await stat(path10);
+    if (stats.isFile())
+      return { kind: "found", path: path10 };
+    const what = stats.isDirectory() ? "a folder" : "a pipe, a socket or a device";
+    return {
+      kind: "not-executable",
+      path: path10,
+      why: `${path10} is ${what}, not a program. Correct the path.`,
+      cause: systemError("EACCES", `${path10} is not a file`)
+    };
+  } catch (cause) {
+    const code = errorCode(cause);
+    if (code === "ENOENT" || code === "ENOTDIR")
+      return {
+        kind: "missing",
+        why: `there is no file ${path10}. Install it, or correct the path.`,
+        cause
+      };
+    if (code === "EACCES")
+      return {
+        kind: "not-executable",
+        path: path10,
+        why: `this user may not run ${path10}. Make it executable (chmod +x), and let this user open its folders.`,
+        cause
+      };
+    throw cause;
+  }
+}
+function systemError(code, message) {
+  return Object.assign(new Error(message), { code });
 }
 
 // node_modules/@zukhruf/process/dist/keeper.js
@@ -7885,9 +7957,156 @@ function environmentFixes(env) {
   ];
 }
 
+// node_modules/@zukhruf/process/dist/kept-output.js
+import { PassThrough as PassThrough2 } from "node:stream";
+import { setImmediate as setImmediate2 } from "node:timers/promises";
+
+// node_modules/@zukhruf/process/dist/errors.js
+var errors = new ErrorScope("@zukhruf/process");
+
+// node_modules/@zukhruf/process/dist/output-cut-error.js
+var OutputCutError = class extends Error {
+  name = "OutputCutError";
+  static {
+    errors.brandOperational(this, "OutputCutError");
+  }
+  stream;
+  /** The bytes that a stop holds for the reader of one stream. */
+  limit;
+  constructor(process14, stream, limit) {
+    super(`The ${stream} of ${process14} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    this.stream = stream;
+    this.limit = limit;
+  }
+};
+
+// node_modules/@zukhruf/process/dist/kept-output.js
+var UNREAD_LIMIT = 16 * 1024 * 1024;
+async function endOutput(output) {
+  const start = output.bytesRead;
+  let before;
+  do {
+    before = output.bytesRead;
+    output.resume();
+    await setImmediate2();
+  } while (output.bytesRead > before && before - start < UNREAD_LIMIT);
+  output.push(null);
+}
+var KeptOutput = class extends PassThrough2 {
+  #output;
+  /** Runs when nothing is left to read. Before a cut it does nothing: more bytes, or the end, still come. */
+  #nothingLeft = () => {
+  };
+  constructor(output) {
+    super();
+    this.#output = output;
+    output.pipe(this);
+  }
+  /**
+   * Reads the output on, whatever the caller takes. When the caller has left
+   * the limit unread, it closes the output, and the caller gets the bytes held
+   * and then an error that names `process` and `stream`. A caller that keeps up
+   * never comes to the limit.
+   */
+  readOn(process14, stream) {
+    const output = this.#output;
+    output.on("data", () => {
+      if (this.writableLength < UNREAD_LIMIT) {
+        output.resume();
+        return;
+      }
+      output.destroy();
+      this.#nothingLeft = () => {
+        this.destroy(new OutputCutError(process14, stream, UNREAD_LIMIT));
+      };
+      this.once("drain", () => {
+        if (this.readableLength === 0)
+          this.#nothingLeft();
+      });
+    });
+    output.resume();
+  }
+  /**
+   * Node.js only unpipes the output of a destroyed stream. Left open, it blocks
+   * the process at a full pipe, and holds a stop while a child outside the
+   * group writes on.
+   */
+  _destroy(error, callback) {
+    this.#output.destroy();
+    super._destroy(error, callback);
+  }
+  read(size) {
+    const chunk = super.read(size);
+    if (
+      // Node.js itself calls read(0) between the reads of the caller, and gets
+      // null while bytes are held.
+      size !== 0 && // A frame can lack bytes that the next reads bring from this side.
+      this.writableLength === 0 && // null: the caller waits for a frame that can't come any more. Empty: the
+      // caller has all, and no 'readable' would come to make it read again.
+      (chunk === null || this.readableLength === 0)
+    )
+      this.#nothingLeft();
+    return chunk;
+  }
+};
+
 // node_modules/@zukhruf/process/dist/start-error.js
 var StartError = class extends Error {
-  name = "StartError";
+  static {
+    errors.brandFamily(this, "StartError");
+  }
+};
+var ProgramNotFoundError = class extends StartError {
+  name = "ProgramNotFoundError";
+  static {
+    errors.brandOperational(this, "ProgramNotFoundError");
+  }
+  /** The file of the command, as the caller gave it. */
+  file;
+  /** `why` says where no file is, and what a person does about it. */
+  constructor(process14, file2, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.file = file2;
+  }
+};
+var ProgramNotExecutableError = class extends StartError {
+  name = "ProgramNotExecutableError";
+  static {
+    errors.brandOperational(this, "ProgramNotExecutableError");
+  }
+  /** The absolute path that this user may not run. */
+  path;
+  /** `why` says what is wrong with the path, and what a person does about it. */
+  constructor(process14, path10, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.path = path10;
+  }
+};
+var WorkingDirectoryError = class extends StartError {
+  name = "WorkingDirectoryError";
+  static {
+    errors.brand(this, "WorkingDirectoryError");
+  }
+  /**
+   * The absolute folder. When `process.cwd()` throws, because the folder of the
+   * calling program is deleted and Node has not kept its path, no absolute one
+   * is known: the `cwd` as the caller gave it, `.` for none.
+   */
+  cwd;
+  /** `why` says why the process cannot enter the folder. */
+  constructor(process14, cwd, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.cwd = cwd;
+  }
+};
+var SpawnRefusedError = class extends StartError {
+  name = "SpawnRefusedError";
+  static {
+    errors.brand(this, "SpawnRefusedError");
+  }
+  constructor(process14, cause) {
+    super(`${process14} could not start: ${cause.message}`, { cause });
+  }
 };
 
 // node_modules/@zukhruf/process/dist/started-process.js
@@ -7902,7 +8121,8 @@ var ProcessEndedError = class extends Error {
   /** `before` says what the caller waited for, such as "it was ready". */
   constructor(process14, end, stderr, before) {
     const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
-    super(`${process14} ended (${how}) before ${before}${stderr === "" ? "" : `: ${stderr}`}`);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how}) before ${before}${text === "" ? "" : `: ${text}`}`);
     this.end = end;
     this.stderr = stderr;
   }
@@ -7950,26 +8170,34 @@ var Output = class {
     }, { signal: void 0 });
   }
 };
+var stops = new RefCount(new IdleHandle());
 var StartedProcess = class {
   name;
   pid;
   stdin;
   stdout;
   stderr;
+  #exit;
   #end = new Latch();
   #stop;
   #output;
   #signal;
-  constructor(child, ended, { name, stop }) {
+  #handles;
+  constructor(child, { exit, ended }, { name, stop }) {
     this.name = name;
     this.pid = child.pid;
     this.stdin = child.stdin;
     this.stdout = child.stdout;
     this.stderr = child.stderr;
+    this.#exit = exit;
     this.#output = child.output;
     this.#signal = child.signal;
+    this.#handles = child.handles;
     void ended.then((end) => this.#end.open(end));
     this.#stop = stop;
+  }
+  get exited() {
+    return this.#exit.wait();
   }
   get ended() {
     return this.#end.wait();
@@ -7992,8 +8220,17 @@ var StartedProcess = class {
     return this.#signal(name, to);
   }
   async stop() {
+    using _stop = stops.hold();
     await this.#stop();
-    return this.ended;
+    return await this.ended;
+  }
+  ref() {
+    for (const handle of this.#handles())
+      handle.ref();
+  }
+  unref() {
+    for (const handle of this.#handles())
+      handle.unref();
   }
   async [Symbol.asyncDispose]() {
     await this.stop();
@@ -8061,7 +8298,7 @@ async function runUnderKeeper(target, { input, signal, ipc }) {
   signal?.throwIfAborted();
   if (process.platform === "win32")
     return runOnWindows(target, { input, signal, ipc });
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
     ...input === void 0 ? {} : { input },
     ipc,
@@ -8069,19 +8306,26 @@ async function runUnderKeeper(target, { input, signal, ipc }) {
     stripFinalNewline: false,
     maxBuffer: Infinity
   });
-  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, subprocess, signal);
+  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, exit.wait(), signal);
+  void stopped?.promise.then(() => {
+    subprocess.stdout.destroy();
+    subprocess.stderr.destroy();
+    if (subprocess.nodeChildProcess.connected)
+      subprocess.nodeChildProcess.disconnect();
+  });
   const result = await subprocess;
   if (signal?.aborted) {
     await stopped?.promise;
     throw signal.reason;
   }
   stopped?.[Symbol.dispose]();
-  throwIfNotStarted(target, result);
+  if (neverStarted(result))
+    throw await startError(target, cwd, refused(result.cause));
   return completedFrom(result);
 }
 async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
   signal?.throwIfAborted();
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [
       stdin,
       stdout === "stream" ? "pipe" : stdout,
@@ -8093,16 +8337,41 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   });
   const pid = subprocess.pid;
   if (pid === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: (await subprocess).cause
+    throw await startError(target, cwd, refused((await subprocess).cause));
+  const groupGone = new Latch();
+  const stop = async () => {
+    await stopGroup(pid, exit.wait(), {
+      grace: target.grace,
+      clock: target.clock
     });
-  const stop = () => stopGroup(pid, subprocess, { grace: target.grace, clock: target.clock });
+    groupGone.open();
+  };
+  void groupGone.wait().then(async () => {
+    const limit = target.clock.setTimeout(() => {
+      for (const output2 of [subprocess.stdout, subprocess.stderr])
+        if (output2 instanceof Socket)
+          void endOutput(output2);
+      if (subprocess.nodeChildProcess.connected)
+        subprocess.nodeChildProcess.disconnect();
+    }, target.grace);
+    await subprocess;
+    target.clock.clearTimeout(limit);
+  });
   const piped = (stream) => stream instanceof Readable5 ? stream : null;
   const output = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
-  const kept = (stream) => stream instanceof Readable5 ? stream.pipe(new PassThrough2()) : null;
+  const kept = (name) => {
+    const source = subprocess[name];
+    if (!(source instanceof Readable5))
+      return null;
+    const stream = new KeptOutput(source);
+    void groupGone.wait().then(() => {
+      stream.readOn(target.name, name);
+    });
+    return stream;
+  };
   const streams = {
-    stdout: stdout === "stream" ? kept(subprocess.stdout) : null,
-    stderr: stderr === "stream" ? kept(subprocess.stderr) : null
+    stdout: stdout === "stream" ? kept("stdout") : null,
+    stderr: stderr === "stream" ? kept("stderr") : null
   };
   try {
     channel?.(subprocess.nodeChildProcess);
@@ -8117,8 +8386,9 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     ...streams,
     // Node's own kill: false once Node reaped the program, and no SIGKILL
     // timer, which execa's kill adds after a SIGTERM.
-    signal: (name, to) => to === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name)
-  }, subprocess.then(endFrom), { name: target.name, stop });
+    signal: (name, to) => to === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name),
+    handles: () => loopHandles(subprocess.nodeChildProcess)
+  }, { exit, ended: subprocess.then(() => exit.wait()) }, { name: target.name, stop });
   if (signal !== void 0) {
     const onAbort = () => void started.stop();
     signal.addEventListener("abort", onAbort, { once: true });
@@ -8138,30 +8408,31 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     throw signal?.aborted === true ? signal.reason : error;
   }
 }
+function loopHandles(child) {
+  const pipes = child.stdio.filter((stream) => stream instanceof Socket).filter((socket) => !socket.destroyed);
+  return child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
+}
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
-    [process.env, process.cwd()],
+    // '.' and not process.cwd(), which throws once that folder is deleted.
+    [process.env, "."],
     [env, cwd]
   ]) {
-    try {
-      return await findFile("sleep", from, folder);
-    } catch (error) {
-      const code = errorCode(error);
-      if (code !== "ENOENT" && code !== "EACCES")
-        throw error;
-    }
+    const found = await findFile("sleep", from, folder);
+    if (found.kind === "found")
+      return found.path;
   }
   return "";
 }
 async function spawnUnderKeeper(target, signal, options) {
   const env = definedEnvironment(target.env);
-  const cwd = target.cwd ?? process.cwd();
-  let path10;
-  try {
-    path10 = await findFile(target.file, env, cwd);
-  } catch (cause) {
-    throw new StartError(`${target.name} could not start`, { cause });
-  }
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
+  const found = await findFile(target.file, env, cwd);
+  if (found.kind !== "found")
+    throw await startError(target, cwd, found);
   const sleep = await graceSleep(env, cwd);
   signal?.throwIfAborted();
   const subprocess = execa("/bin/sh", [
@@ -8172,7 +8443,7 @@ async function spawnUnderKeeper(target, signal, options) {
     sleep,
     "/usr/bin/env",
     ...environmentFixes(env),
-    path10,
+    found.path,
     ...target.args
   ], {
     ...options,
@@ -8183,19 +8454,37 @@ async function spawnUnderKeeper(target, signal, options) {
     cleanup: false,
     reject: false
   });
-  subprocess.nodeChildProcess.once("exit", () => {
+  const exit = new Latch();
+  subprocess.nodeChildProcess.once("exit", (exitCode, name) => {
     subprocess.stdio[3]?.destroy();
+    exit.open(endFrom({ exitCode: exitCode ?? void 0, signal: name ?? void 0 }));
   });
-  return { subprocess };
+  return { subprocess, exit, cwd };
+}
+function startFolder({ name, cwd = "." }) {
+  if (isAbsolute(cwd))
+    return cwd;
+  let own;
+  try {
+    own = process.cwd();
+  } catch (cause) {
+    throw new WorkingDirectoryError(name, cwd, "its folder is looked up from the folder of this program, which is gone or closed to this user", { cause });
+  }
+  return resolve2(own, cwd);
 }
 function definedEnvironment(env) {
   return Object.fromEntries(Object.entries(env).filter((entry) => entry[1] !== void 0));
 }
 async function runOnWindows(target, { input, signal, ipc }) {
+  const env = definedEnvironment(target.env);
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
   const result = await execa(target.file, target.args, {
-    env: definedEnvironment(target.env),
+    env,
     extendEnv: false,
-    cwd: target.cwd ?? process.cwd(),
+    cwd,
     stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
     ...input === void 0 ? {} : { input },
     ...signal === void 0 ? {} : { cancelSignal: signal },
@@ -8209,14 +8498,54 @@ async function runOnWindows(target, { input, signal, ipc }) {
   });
   if (signal?.aborted)
     throw signal.reason;
-  throwIfNotStarted(target, result);
+  if (neverStarted(result)) {
+    const refusal = refused(result.cause);
+    throw await startError(target, cwd, errorCode(refusal.cause) === "ENOENT" ? {
+      kind: "missing",
+      why: `there is no program ${target.file}. Install it, or correct its path.`,
+      cause: refusal.cause
+    } : refusal);
+  }
   return completedFrom(result);
 }
-function throwIfNotStarted(target, result) {
-  if (result.failed && result.exitCode === void 0 && result.signal === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: result.cause
-    });
+function neverStarted(result) {
+  return result.failed && result.exitCode === void 0 && result.signal === void 0;
+}
+function nullByteIn({ file: file2, args: args2 }, env) {
+  const texts = [
+    { place: "file", text: file2 },
+    ...args2.map((text, index) => ({ place: `args[${index}]`, text })),
+    ...Object.entries(env).map(([name, value]) => ({
+      place: `env[${JSON.stringify(name)}]`,
+      text: name + value
+    }))
+  ];
+  const held = texts.find(({ text }) => text.includes("\0"));
+  if (held === void 0)
+    return void 0;
+  return {
+    kind: "refused",
+    cause: Object.assign(new TypeError(`${held.place} holds a null byte, which no program can receive`), { code: "ERR_INVALID_ARG_VALUE" })
+  };
+}
+async function startError(target, cwd, failure) {
+  const { name, file: file2 } = target;
+  try {
+    await access2(`${cwd}/`, constants5.X_OK);
+  } catch (cause2) {
+    return new WorkingDirectoryError(name, cwd, `it cannot enter its folder ${cwd}`, { cause: cause2 });
+  }
+  const { cause } = failure;
+  switch (failure.kind) {
+    case "missing":
+      return new ProgramNotFoundError(name, file2, failure.why, { cause });
+    case "not-executable":
+      return new ProgramNotExecutableError(name, failure.path, failure.why, {
+        cause
+      });
+    case "refused":
+      return new SpawnRefusedError(name, failure.cause);
+  }
 }
 function stopOnAbort3(target, pgid, programEnded, signal) {
   const stop = Promise.withResolvers();
@@ -8248,7 +8577,10 @@ var Command = class {
   file;
   args;
   #target;
+  /** An empty file throws a `TypeError`. */
   constructor(file2, args2, options) {
+    if (file2 === "")
+      throw new TypeError("The file of a command is an empty string: give the name or the path of a program");
     this.file = file2;
     this.args = args2;
     this.#target = targetOf(file2, args2, options);
@@ -8282,6 +8614,26 @@ function targetOf(file2, args2, options) {
     name: options.name ?? file2
   };
 }
+
+// node_modules/@zukhruf/process/dist/exit-error.js
+var ExitError = class extends Error {
+  name = "ExitError";
+  static {
+    errors.brandOperational(this, "ExitError");
+  }
+  end;
+  /** The stderr tail of the run. */
+  stderr;
+  constructor(process14, ended) {
+    const end = ended.signal === void 0 ? { exitCode: ended.exitCode } : { signal: ended.signal };
+    const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
+    const stderr = (ended.stderr ?? "").slice(-TAIL);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how})${text === "" ? "" : `: ${text}`}`);
+    this.end = end;
+    this.stderr = stderr;
+  }
+};
 
 // scripts/time.ts
 var usage = `Usage: node scripts/dist/time.mjs [--runs 10] [--warmup 1] [--json out.json] -- <command> [args...]

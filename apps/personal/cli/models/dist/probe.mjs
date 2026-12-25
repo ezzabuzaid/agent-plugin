@@ -111,12 +111,11 @@ var init_FileBlob_IQ6VMEFQ = __esm({
 // src/host.ts
 import { fstatSync } from "node:fs";
 import { homedir, hostname as hostname3 } from "node:os";
-import { join as join9, resolve as resolve2 } from "node:path";
+import { join as join9, resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/model-inventory.js
 import { realpath as realpath2, stat as stat3 } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
 
 // ../../../../node_modules/@zukhruf/async/dist/backoff.js
 var Backoff = class {
@@ -211,11 +210,11 @@ import { addAbortListener } from "node:events";
 function untilAborted(promise2, signal) {
   if (!signal)
     return promise2;
-  const { promise: settled2, resolve: resolve3, reject } = Promise.withResolvers();
+  const { promise: settled2, resolve: resolve4, reject } = Promise.withResolvers();
   const listening = addAbortListener(signal, () => reject(signal.reason));
   promise2.then((value) => {
     listening[Symbol.dispose]();
-    resolve3(value);
+    resolve4(value);
   }, (error62) => {
     listening[Symbol.dispose]();
     reject(error62);
@@ -236,8 +235,8 @@ async function delay(ms, options) {
   await wait(left, options);
 }
 function wait(ms, { clock, signal, ref }) {
-  const { promise: promise2, resolve: resolve3 } = Promise.withResolvers();
-  const timer = clock.setTimeout(resolve3, ms);
+  const { promise: promise2, resolve: resolve4 } = Promise.withResolvers();
+  const timer = clock.setTimeout(resolve4, ms);
   if (ref === false)
     unref(timer);
   if (!signal)
@@ -499,6 +498,20 @@ var ErrGroup = class _ErrGroup {
   }
 };
 
+// ../../../../node_modules/@zukhruf/async/dist/idle-handle.js
+var IdleHandle = class {
+  #port = new MessageChannel().port1;
+  constructor() {
+    this.#port.unref();
+  }
+  ref() {
+    this.#port.ref();
+  }
+  unref() {
+    this.#port.unref();
+  }
+};
+
 // ../../../../node_modules/@zukhruf/async/dist/lock.js
 var Lock = class {
   #semaphore = new SemaphoreSlim(1);
@@ -562,10 +575,25 @@ function timeout(ms, { clock, ref }) {
 var spent2 = Object.freeze({ [Symbol.dispose]: () => {
 } });
 
-// ../../../../node_modules/@zukhruf/model-discovery/dist/classify.js
-import { open as open3, readdir, realpath, stat as stat2 } from "node:fs/promises";
-import { constants } from "node:os";
-import { basename, join } from "node:path";
+// ../../../../node_modules/@zukhruf/async/dist/ref-count.js
+var RefCount = class {
+  #handle;
+  /** The tokens that their holders have not disposed yet, so a second dispose of one token counts nothing. */
+  #holds = new OutstandingDisposables(() => {
+    if (this.#holds.size === 0)
+      this.#handle.unref();
+  });
+  constructor(handle) {
+    this.#handle = handle;
+  }
+  /** Holds the handle ref'd until the token is disposed: `using _work = refs.hold()`. */
+  hold() {
+    const token = this.#holds.issue();
+    if (this.#holds.size === 1)
+      this.#handle.ref();
+    return token;
+  }
+};
 
 // ../../../../node_modules/@zukhruf/fs/dist/draft.js
 import { randomUUID } from "node:crypto";
@@ -576,6 +604,9 @@ var draftSuffixLength = draftOf("").length;
 function isErrno(error62, code) {
   return Error.isError(error62) && "code" in error62 && error62.code === code;
 }
+function isMissingFileError(error62) {
+  return isErrno(error62, "ENOENT") || isErrno(error62, "ENOTDIR");
+}
 
 // ../../../../node_modules/@zukhruf/fs/dist/patiently.js
 var PATIENCE_BACKOFF = new Backoff({
@@ -585,6 +616,94 @@ var PATIENCE_BACKOFF = new Backoff({
   jitter: { kind: "none" }
 });
 
+// ../../../../node_modules/@zukhruf/fs/dist/contains-path.js
+import { isAbsolute, relative, sep } from "node:path";
+function containsPath(folder, path10) {
+  const way = relative(folder, path10);
+  return !isAbsolute(way) && way.split(sep)[0] !== "..";
+}
+
+// ../../../../node_modules/@zukhruf/fs/dist/directory-hash.js
+var bufferBytes = 1024 * 1024;
+
+// ../../../../node_modules/@zukhruf/errors/dist/index.js
+var operational = /* @__PURE__ */ Symbol.for("@zukhruf/errors/operational");
+var ErrorScope = class {
+  #package;
+  constructor(pkg) {
+    this.#package = pkg;
+  }
+  /**
+   * Brands a leaf: a concrete class with one literal `name`, which is its key.
+   * Makes `instanceof errorClass` recognize an error of any copy of the
+   * package, and an error rebuilt without its constructor.
+   */
+  brand(errorClass, name) {
+    this.#brand(errorClass, name);
+  }
+  /**
+   * Brands a leaf as `brand` does, and marks it as operational: the program is
+   * right, and a person can fix what stopped it (no key, no file, a refused
+   * call). `report` gives the message of such an error, so the message must
+   * hold no secret.
+   */
+  brandOperational(errorClass, name) {
+    this.#brand(errorClass, name);
+    Object.defineProperty(errorClass.prototype, operational, { value: true });
+  }
+  /**
+   * Brands a family: an abstract class whose `name` is the union of its
+   * leaves' names. Its key is `name`, which is none of its leaves' names.
+   */
+  brandFamily(familyClass, name) {
+    this.#brand(familyClass, name);
+  }
+  // The key is on the prototype, so an error rebuilt without its constructor
+  // carries it (ADR 0001); the check holds only for a real error (ADR 0004).
+  // A subclass that is not branded inherits this Symbol.hasInstance, and for it
+  // the check is the prototype chain, as Temporal's. The scope keeps no names:
+  // a module evaluated again ('?copy', hot reload) brands a new class with the
+  // same key, which is legal; two classes with one name are a lint error
+  // (zukhruf/unique-error-name, ADR 0002).
+  #brand(errorClass, name) {
+    const marker = /* @__PURE__ */ Symbol.for(`${this.#package}/${name}`);
+    Object.defineProperty(errorClass.prototype, marker, { value: true });
+    Object.defineProperty(errorClass, Symbol.hasInstance, {
+      value(value) {
+        if (this !== errorClass) {
+          return Function.prototype[Symbol.hasInstance].call(this, value);
+        }
+        return Error.isError(value) && Reflect.get(value, marker) === true;
+      }
+    });
+  }
+};
+
+// ../../../../node_modules/@zukhruf/fs/dist/errors.js
+var errors = new ErrorScope("@zukhruf/fs");
+
+// ../../../../node_modules/@zukhruf/fs/dist/file-not-found-error.js
+var FileNotFoundError = class extends Error {
+  name = "FileNotFoundError";
+  static {
+    errors.brandOperational(this, "FileNotFoundError");
+  }
+  /** The name that `open` or `readDir` was given, or that `snapshot` read: `.` for the root. */
+  path;
+  /** The root of the file system. */
+  root;
+  /**
+   * `kind` is what the thrower looked for at `path`; `.` names the root, which
+   * is a folder. `cause` is the error underneath, such as Node's `ENOENT` or
+   * `ENOTDIR`.
+   */
+  constructor(kind, path10, root, options) {
+    super(path10 === "." ? `There is no folder ${root}: make it, or correct the path` : `${root} has no ${kind} ${JSON.stringify(path10)}: put it there, or correct the name`, options);
+    this.path = path10;
+    this.root = root;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/open.js
 import { DatabaseSync } from "node:sqlite";
 
@@ -593,6 +712,27 @@ var sizeLimit = 64 * 1024 * 1024;
 
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/persistent-write-ahead-log.js
 var lib = new URL("../lib/", import.meta.url);
+
+// ../../../../node_modules/@zukhruf/fs/dist/network-directory-error.js
+var NetworkDirectoryError = class extends Error {
+  name = "NetworkDirectoryError";
+  static {
+    errors.brandOperational(this, "NetworkDirectoryError");
+  }
+  directory;
+  /** The network file system the directory is on, for example `NFS`. */
+  fileSystem;
+  constructor(directory, fileSystem) {
+    super(`The directory ${JSON.stringify(directory)} is on a network file system (${fileSystem}), where file locks are not shared reliably between machines. Use a local directory.`);
+    this.directory = directory;
+    this.fileSystem = fileSystem;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/model-discovery/dist/classify.js
+import { open as open3, readdir, realpath, stat as stat2 } from "node:fs/promises";
+import { constants } from "node:os";
+import { basename, join } from "node:path";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/formats.js
 function holds(head2, offset, expected) {
@@ -10901,9 +11041,8 @@ var refusals = ["EACCES", "EPERM"];
 function isDeadlock(error62) {
   return Error.isError(error62) && "errno" in error62 && error62.errno === -constants.errno.EDEADLK;
 }
-var absences = ["ENOENT", "ENOTDIR", "ELOOP"];
 function unreached(error62, path10) {
-  if (absences.some((code2) => isErrno(error62, code2)))
+  if (isMissingFileError(error62) || isErrno(error62, "ELOOP"))
     return { kind: "gone" };
   const code = isDeadlock(error62) ? "EDEADLK" : refusals.find((each) => isErrno(error62, each));
   if (code === void 0)
@@ -10989,6 +11128,109 @@ async function folderBytes(path10) {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/model-inventory.js
 var reads = 16;
+var MergedModel = class {
+  #names;
+  #files;
+  #servedBy = [];
+  constructor(name, files) {
+    this.#names = [name];
+    this.#files = [...files];
+  }
+  get id() {
+    return this.#names[0].id;
+  }
+  /** Adds what another claim of the same model files says. */
+  merge(name, files) {
+    if (!this.#names.some((each) => each.source === name.source && each.id === name.id)) {
+      this.#names.push(name);
+    }
+    for (const each of files) {
+      if (this.#files.some(({ identity: identity3 }) => identity3 === each.identity))
+        continue;
+      this.#files.push(each);
+    }
+  }
+  serve(served3) {
+    this.#servedBy.push(served3);
+  }
+  runsFrom(identity3) {
+    return this.#files.some((each) => each.file.role === "model" && each.identity === identity3);
+  }
+  /**
+   * Whether one of its files lies in the folder of the real path `folder`, a
+   * whole segment at a time, so `/a/b` holds `/a/b/c` and not `/a/bc`. A
+   * model whose own path is `folder` does not lie in it.
+   */
+  liesIn(folder) {
+    return this.#files.some(({ file: { realPath } }) => realPath !== folder && containsPath(folder, realPath));
+  }
+  model() {
+    const [first, ...rest2] = this.#files;
+    return {
+      names: this.#names,
+      files: [first.file, ...rest2.map(({ file: file2 }) => file2)],
+      bytes: this.#files.reduce((total, { file: file2 }) => total + file2.bytes, 0),
+      servedBy: this.#servedBy
+    };
+  }
+};
+var MergedModels = class {
+  #sorted;
+  #byStored = /* @__PURE__ */ new Map();
+  /** Takes the claims in the order that names and files keep. */
+  constructor(claims) {
+    const byFiles = /* @__PURE__ */ new Map();
+    for (const { discoverer, stored: stored2, files } of claims) {
+      const key = files.filter(({ file: file2 }) => file2.role === "model").map(({ identity: identity3 }) => identity3).toSorted().join("\n");
+      const [first, ...rest2] = files;
+      if (key === "" || first === void 0)
+        continue;
+      const { source: source4, id, claim: claim2 } = stored2;
+      const name = { source: source4, id, claim: claim2 };
+      let model = byFiles.get(key);
+      if (model === void 0) {
+        model = new MergedModel(name, [first, ...rest2]);
+        byFiles.set(key, model);
+      } else {
+        model.merge(name, files);
+      }
+      let own2 = this.#byStored.get(discoverer);
+      if (own2 === void 0) {
+        own2 = /* @__PURE__ */ new Map();
+        this.#byStored.set(discoverer, own2);
+      }
+      own2.set(storedKey(stored2), model);
+    }
+    this.#sorted = [...byFiles.values()].toSorted((a2, b) => compare(a2.id, b.id));
+  }
+  /**
+   * The model that a server of `discoverer` runs. A file or a folder that two
+   * models share runs in the first of them.
+   */
+  async running(runs2, discoverer) {
+    switch (runs2.kind) {
+      case "stored":
+        return this.#byStored.get(discoverer)?.get(storedKey(runs2));
+      case "folder": {
+        let folder;
+        try {
+          folder = await realpath2(runs2.path);
+        } catch (error62) {
+          unreached(error62, runs2.path);
+          return void 0;
+        }
+        return this.#sorted.find((each) => each.liesIn(folder));
+      }
+      case "file": {
+        const location = await locate(runs2.path);
+        return location.kind === "file" ? this.#sorted.find((each) => each.runsFrom(location.identity)) : void 0;
+      }
+    }
+  }
+  models() {
+    return this.#sorted.map((each) => each.model());
+  }
+};
 var ModelInventory = class {
   #discoverers;
   constructor(discoverers) {
@@ -11017,7 +11259,7 @@ var ModelInventory = class {
     const claims = found.flatMap(({ discoverer, stored: stored2 }) => stored2.map((each) => ({
       discoverer,
       stored: each,
-      parts: located(each.parts, locations)
+      parts: identified(each.parts, locations)
     })));
     const kept = withoutOwnedLooseParts(claims).filter((claim2) => claim2.parts.some(({ part }) => part.role === "model")).toSorted(canonically);
     const named2 = /* @__PURE__ */ new Map();
@@ -11035,51 +11277,15 @@ var ModelInventory = class {
       if (result.kind === "problem")
         problems.push(result.problem);
     }
-    const drafts = /* @__PURE__ */ new Map();
-    const byStored = /* @__PURE__ */ new Map();
-    for (const claim2 of kept) {
-      const files = claim2.parts.flatMap(({ part, identity: identity3 }) => {
+    const merged = new MergedModels(kept.map(({ discoverer, stored: stored2, parts: parts2 }) => ({
+      discoverer,
+      stored: stored2,
+      files: parts2.flatMap(({ part, identity: identity3 }) => {
         const result = classified.get(identity3);
         const path10 = named2.get(identity3);
         return result?.kind === "model" && path10 !== void 0 ? [{ identity: identity3, file: modelFile(path10, part.role, result) }] : [];
-      });
-      const key = files.filter(({ file: file2 }) => file2.role === "model").map(({ identity: identity3 }) => identity3).toSorted().join("\n");
-      const [first, ...rest2] = files;
-      if (key === "" || first === void 0)
-        continue;
-      const { source: source4, id, claim: claimed } = claim2.stored;
-      const name = { source: source4, id, claim: claimed };
-      let draft = drafts.get(key);
-      if (draft === void 0) {
-        draft = {
-          names: [name],
-          files: [first.file, ...rest2.map(({ file: file2 }) => file2)],
-          identities: new Map(files.map(({ identity: identity3, file: file2 }) => [identity3, file2])),
-          servedBy: []
-        };
-        drafts.set(key, draft);
-      } else {
-        if (!draft.names.some((each) => each.source === source4 && each.id === id)) {
-          draft.names.push(name);
-        }
-        for (const { identity: identity3, file: file2 } of files) {
-          if (draft.identities.has(identity3))
-            continue;
-          draft.identities.set(identity3, file2);
-          draft.files.push(file2);
-        }
-      }
-      storedIn(byStored, claim2).set(storedKey(claim2.stored), draft);
-    }
-    const sorted = [...drafts.values()].toSorted((a2, b) => compare(a2.names[0].id, b.names[0].id));
-    const running2 = /* @__PURE__ */ new Map();
-    for (const draft of sorted) {
-      for (const [identity3, file2] of draft.identities) {
-        if (file2.role === "model" && !running2.has(identity3)) {
-          running2.set(identity3, draft);
-        }
-      }
-    }
+      })
+    })));
     const unattached = [];
     for (const { discoverer, served: served3 } of found) {
       for (const each of served3) {
@@ -11087,33 +11293,16 @@ var ModelInventory = class {
           unattached.push(each);
           continue;
         }
-        let draft;
-        if (each.runs.kind === "stored") {
-          draft = byStored.get(discoverer)?.get(storedKey(each.runs));
-        } else if (each.runs.kind === "folder") {
-          draft = await holding(each.runs.path, sorted);
-        } else {
-          const location = await locate(each.runs.path);
-          draft = location.kind === "file" ? running2.get(location.identity) : void 0;
-        }
-        if (draft === void 0) {
+        const model = await merged.running(each.runs, discoverer);
+        if (model === void 0) {
           problems.push({ kind: "runs-unresolved", served: each });
         } else {
-          draft.servedBy.push(each);
+          model.serve(each);
         }
       }
     }
     signal.throwIfAborted();
-    return {
-      models: sorted.map((draft) => ({
-        names: draft.names,
-        files: draft.files,
-        bytes: draft.files.reduce((total, file2) => total + file2.bytes, 0),
-        servedBy: draft.servedBy
-      })),
-      unattached,
-      problems
-    };
+    return { models: merged.models(), unattached, problems };
   }
 };
 async function collect(discoverer, signal) {
@@ -11137,21 +11326,7 @@ async function locate(path10) {
     return unreached(error62, path10);
   }
 }
-async function holding(folder, drafts) {
-  let real;
-  try {
-    real = await realpath2(folder);
-  } catch (error62) {
-    unreached(error62, folder);
-    return void 0;
-  }
-  return drafts.find((draft) => draft.files.some(({ realPath }) => isInside(real, realPath)));
-}
-function isInside(folder, path10) {
-  const inside = relative(folder, path10);
-  return inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
-}
-function located(parts2, locations) {
+function identified(parts2, locations) {
   const seen = /* @__PURE__ */ new Set();
   const result = [];
   for (const part of parts2) {
@@ -11179,14 +11354,6 @@ function modelFile(path10, role, classified) {
 function storedKey({ source: source4, id }) {
   return JSON.stringify([source4, id]);
 }
-function storedIn(byStored, claim2) {
-  const existing = byStored.get(claim2.discoverer);
-  if (existing !== void 0)
-    return existing;
-  const created = /* @__PURE__ */ new Map();
-  byStored.set(claim2.discoverer, created);
-  return created;
-}
 function compare(a2, b) {
   if (a2 === b)
     return 0;
@@ -11195,10 +11362,10 @@ function compare(a2, b) {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/app-folders.js
 import { readdir as readdir3, realpath as realpath3, stat as stat6 } from "node:fs/promises";
-import { basename as basename4, dirname as dirname2, join as join3, relative as relative2, sep as sep2 } from "node:path";
+import { basename as basename4, dirname as dirname2, join as join3 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
-import { constants as constants6 } from "node:os";
+import { constants as constants7 } from "node:os";
 
 // ../../../../node_modules/@zukhruf/tcc/dist/client.js
 import { basename as basename2 } from "node:path";
@@ -11260,7 +11427,11 @@ var Preflight = class {
 
 // ../../../../node_modules/@zukhruf/process/dist/launch.js
 import { addAbortListener as addAbortListener5 } from "node:events";
-import { PassThrough as PassThrough2, Readable as Readable6, Writable as Writable5 } from "node:stream";
+import { constants as constants6 } from "node:fs";
+import { access as access2 } from "node:fs/promises";
+import { Socket } from "node:net";
+import { isAbsolute as isAbsolute2, resolve as resolve2 } from "node:path";
+import { Readable as Readable6, Writable as Writable5 } from "node:stream";
 
 // ../../../../node_modules/is-plain-obj/index.js
 function isPlainObject(value) {
@@ -12924,8 +13095,8 @@ var disconnect = (anyProcess) => {
 // ../../../../node_modules/execa/lib/utils/deferred.js
 var createDeferred = () => {
   const methods = {};
-  const promise2 = new Promise((resolve3, reject) => {
-    Object.assign(methods, { resolve: resolve3, reject });
+  const promise2 = new Promise((resolve4, reject) => {
+    Object.assign(methods, { resolve: resolve4, reject });
   });
   return Object.assign(promise2, methods);
 };
@@ -16149,19 +16320,19 @@ var logLine = (line, fdNumber, verboseInfo) => {
 var transformOutputSync = ({ fileDescriptors, syncResult, options, verboseInfo }) => {
   const output2 = syncResult.output ?? getSpawnFailureOutput(options);
   const outputFiles = /* @__PURE__ */ new Set();
-  const errors = [];
+  const errors3 = [];
   const transformedOutput = output2.map((result, fdNumber) => transformOutputResultSync({
     result,
     fileDescriptors,
     fdNumber,
-    errors,
+    errors: errors3,
     outputFiles,
     verboseInfo
   }, options));
-  return { output: transformedOutput, error: errors.find((error62) => error62 !== void 0) };
+  return { output: transformedOutput, error: errors3.find((error62) => error62 !== void 0) };
 };
 var getSpawnFailureOutput = ({ stdio }) => stdio.map((stdioOption, fdNumber) => fdNumber !== 0 && stdioOption === "pipe" ? new Uint8Array() : null);
-var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
+var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors: errors3, outputFiles, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline2, maxBuffer }) => {
   if (result === null) {
     return;
   }
@@ -16186,7 +16357,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     objectMode
   });
   const error62 = transformError ?? logError2;
-  errors.push(error62);
+  errors3.push(error62);
   const returnedResult = buffer[fdNumber] ? finalResult : void 0;
   try {
     if (error62 === void 0) {
@@ -16194,7 +16365,7 @@ var transformOutputResultSync = ({ result, fileDescriptors, fdNumber, errors, ou
     }
     return returnedResult;
   } catch (writeError) {
-    errors.push(writeError);
+    errors3.push(writeError);
     return returnedResult;
   }
 };
@@ -17481,11 +17652,11 @@ var addConcurrentStream = (concurrentStreams, stream, waitName) => {
   const promises = weakMap.get(stream);
   const promise2 = createDeferred();
   promises.push(promise2);
-  const resolve3 = promise2.resolve.bind(promise2);
-  return { resolve: resolve3, promises };
+  const resolve4 = promise2.resolve.bind(promise2);
+  return { resolve: resolve4, promises };
 };
-var waitForConcurrentStreams = async ({ resolve: resolve3, promises }, subprocess) => {
-  resolve3();
+var waitForConcurrentStreams = async ({ resolve: resolve4, promises }, subprocess) => {
+  resolve4();
   const [isSubprocessExit] = await Promise.race([
     Promise.allSettled([true, subprocess]),
     Promise.all([false, ...promises])
@@ -19068,38 +19239,103 @@ function errorCode(error62) {
 import { constants as constants5 } from "node:fs";
 import { access, stat as stat4 } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
-async function findFile(file2, env, cwd) {
-  if (file2.includes("/")) {
-    const path10 = resolve(cwd, file2);
-    await executable(path10);
-    return path10;
-  }
-  let refused;
-  for (const folder of (env["PATH"] ?? "").split(delimiter)) {
-    if (folder === "")
-      continue;
-    const path10 = resolve(cwd, folder, file2);
-    try {
-      await executable(path10);
-      return path10;
-    } catch (error62) {
-      const failure2 = errorCode(error62);
-      if (failure2 === "EACCES" && Error.isError(error62))
-        refused ??= error62;
-      else if (failure2 !== "ENOENT" && failure2 !== "ENOTDIR")
-        throw error62;
-    }
-  }
-  throw refused ?? Object.assign(new Error(`${file2} is not on the PATH of the environment`), {
-    code: "ENOENT"
-  });
+function refused(cause) {
+  if (!Error.isError(cause))
+    throw cause;
+  Reflect.deleteProperty(cause, "spawnargs");
+  return { kind: "refused", cause };
 }
-async function executable(path10) {
-  await access(path10, constants5.X_OK);
-  if (!(await stat4(path10)).isFile())
-    throw Object.assign(new Error(`${path10} is not a file`), {
-      code: "EACCES"
-    });
+var UNRESOLVED = /* @__PURE__ */ new Set(["ELOOP", "ENAMETOOLONG"]);
+async function findFile(file2, env, cwd) {
+  try {
+    if (file2.includes("/"))
+      return await look(resolve(cwd, file2));
+    const folders = (env["PATH"] ?? "").split(delimiter).filter((folder) => folder !== "");
+    let notExecutable;
+    let unresolved;
+    for (const folder of folders) {
+      let found;
+      try {
+        found = await look(resolve(cwd, folder, file2));
+      } catch (error62) {
+        if (!UNRESOLVED.has(errorCode(error62)))
+          throw error62;
+        found = refused(error62);
+      }
+      if (found.kind === "found")
+        return found;
+      if (found.kind === "missing")
+        continue;
+      const failure2 = await failureOnPath(found, resolve(cwd, folder), file2);
+      if (failure2?.kind === "not-executable")
+        notExecutable ??= failure2;
+      else
+        unresolved ??= failure2;
+    }
+    if (notExecutable !== void 0)
+      return notExecutable;
+    if (unresolved !== void 0)
+      return unresolved;
+    return {
+      kind: "missing",
+      why: folders.length === 0 ? `its environment has no PATH to find ${file2} on. Give it a PATH, or the path of the file.` : `${file2} is not on the PATH. Install it, or add its folder to the PATH.`,
+      cause: systemError("ENOENT", `${file2} is not on the PATH of the environment`)
+    };
+  } catch (cause) {
+    return refused(cause);
+  }
+}
+async function failureOnPath(failure2, folder, file2) {
+  try {
+    await access(folder, constants5.X_OK);
+    return failure2;
+  } catch (error62) {
+    const code = errorCode(error62);
+    if (UNRESOLVED.has(code))
+      return void 0;
+    if (code !== "EACCES")
+      throw error62;
+    return {
+      kind: "not-executable",
+      path: resolve(folder, file2),
+      why: `the folder ${folder} on the PATH is closed to this user, who cannot see whether ${file2} is there. Let this user open the folder and the folders above it, or install ${file2} in another folder of the PATH.`,
+      cause: failure2.cause
+    };
+  }
+}
+async function look(path10) {
+  try {
+    await access(path10, constants5.X_OK);
+    const stats = await stat4(path10);
+    if (stats.isFile())
+      return { kind: "found", path: path10 };
+    const what = stats.isDirectory() ? "a folder" : "a pipe, a socket or a device";
+    return {
+      kind: "not-executable",
+      path: path10,
+      why: `${path10} is ${what}, not a program. Correct the path.`,
+      cause: systemError("EACCES", `${path10} is not a file`)
+    };
+  } catch (cause) {
+    const code = errorCode(cause);
+    if (code === "ENOENT" || code === "ENOTDIR")
+      return {
+        kind: "missing",
+        why: `there is no file ${path10}. Install it, or correct the path.`,
+        cause
+      };
+    if (code === "EACCES")
+      return {
+        kind: "not-executable",
+        path: path10,
+        why: `this user may not run ${path10}. Make it executable (chmod +x), and let this user open its folders.`,
+        cause
+      };
+    throw cause;
+  }
+}
+function systemError(code, message) {
+  return Object.assign(new Error(message), { code });
 }
 
 // ../../../../node_modules/@zukhruf/process/dist/keeper.js
@@ -19128,9 +19364,156 @@ function environmentFixes(env) {
   ];
 }
 
+// ../../../../node_modules/@zukhruf/process/dist/kept-output.js
+import { PassThrough as PassThrough2 } from "node:stream";
+import { setImmediate as setImmediate2 } from "node:timers/promises";
+
+// ../../../../node_modules/@zukhruf/process/dist/errors.js
+var errors2 = new ErrorScope("@zukhruf/process");
+
+// ../../../../node_modules/@zukhruf/process/dist/output-cut-error.js
+var OutputCutError = class extends Error {
+  name = "OutputCutError";
+  static {
+    errors2.brandOperational(this, "OutputCutError");
+  }
+  stream;
+  /** The bytes that a stop holds for the reader of one stream. */
+  limit;
+  constructor(process14, stream, limit) {
+    super(`The ${stream} of ${process14} was cut after a stop: a process outside its group wrote on, and its reader had left ${limit / 1024 / 1024} MiB unread`);
+    this.stream = stream;
+    this.limit = limit;
+  }
+};
+
+// ../../../../node_modules/@zukhruf/process/dist/kept-output.js
+var UNREAD_LIMIT = 16 * 1024 * 1024;
+async function endOutput(output2) {
+  const start = output2.bytesRead;
+  let before;
+  do {
+    before = output2.bytesRead;
+    output2.resume();
+    await setImmediate2();
+  } while (output2.bytesRead > before && before - start < UNREAD_LIMIT);
+  output2.push(null);
+}
+var KeptOutput = class extends PassThrough2 {
+  #output;
+  /** Runs when nothing is left to read. Before a cut it does nothing: more bytes, or the end, still come. */
+  #nothingLeft = () => {
+  };
+  constructor(output2) {
+    super();
+    this.#output = output2;
+    output2.pipe(this);
+  }
+  /**
+   * Reads the output on, whatever the caller takes. When the caller has left
+   * the limit unread, it closes the output, and the caller gets the bytes held
+   * and then an error that names `process` and `stream`. A caller that keeps up
+   * never comes to the limit.
+   */
+  readOn(process14, stream) {
+    const output2 = this.#output;
+    output2.on("data", () => {
+      if (this.writableLength < UNREAD_LIMIT) {
+        output2.resume();
+        return;
+      }
+      output2.destroy();
+      this.#nothingLeft = () => {
+        this.destroy(new OutputCutError(process14, stream, UNREAD_LIMIT));
+      };
+      this.once("drain", () => {
+        if (this.readableLength === 0)
+          this.#nothingLeft();
+      });
+    });
+    output2.resume();
+  }
+  /**
+   * Node.js only unpipes the output of a destroyed stream. Left open, it blocks
+   * the process at a full pipe, and holds a stop while a child outside the
+   * group writes on.
+   */
+  _destroy(error62, callback) {
+    this.#output.destroy();
+    super._destroy(error62, callback);
+  }
+  read(size) {
+    const chunk = super.read(size);
+    if (
+      // Node.js itself calls read(0) between the reads of the caller, and gets
+      // null while bytes are held.
+      size !== 0 && // A frame can lack bytes that the next reads bring from this side.
+      this.writableLength === 0 && // null: the caller waits for a frame that can't come any more. Empty: the
+      // caller has all, and no 'readable' would come to make it read again.
+      (chunk === null || this.readableLength === 0)
+    )
+      this.#nothingLeft();
+    return chunk;
+  }
+};
+
 // ../../../../node_modules/@zukhruf/process/dist/start-error.js
 var StartError = class extends Error {
-  name = "StartError";
+  static {
+    errors2.brandFamily(this, "StartError");
+  }
+};
+var ProgramNotFoundError = class extends StartError {
+  name = "ProgramNotFoundError";
+  static {
+    errors2.brandOperational(this, "ProgramNotFoundError");
+  }
+  /** The file of the command, as the caller gave it. */
+  file;
+  /** `why` says where no file is, and what a person does about it. */
+  constructor(process14, file2, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.file = file2;
+  }
+};
+var ProgramNotExecutableError = class extends StartError {
+  name = "ProgramNotExecutableError";
+  static {
+    errors2.brandOperational(this, "ProgramNotExecutableError");
+  }
+  /** The absolute path that this user may not run. */
+  path;
+  /** `why` says what is wrong with the path, and what a person does about it. */
+  constructor(process14, path10, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.path = path10;
+  }
+};
+var WorkingDirectoryError = class extends StartError {
+  name = "WorkingDirectoryError";
+  static {
+    errors2.brand(this, "WorkingDirectoryError");
+  }
+  /**
+   * The absolute folder. When `process.cwd()` throws, because the folder of the
+   * calling program is deleted and Node has not kept its path, no absolute one
+   * is known: the `cwd` as the caller gave it, `.` for none.
+   */
+  cwd;
+  /** `why` says why the process cannot enter the folder. */
+  constructor(process14, cwd, why, options) {
+    super(`${process14} could not start: ${why}`, options);
+    this.cwd = cwd;
+  }
+};
+var SpawnRefusedError = class extends StartError {
+  name = "SpawnRefusedError";
+  static {
+    errors2.brand(this, "SpawnRefusedError");
+  }
+  constructor(process14, cause) {
+    super(`${process14} could not start: ${cause.message}`, { cause });
+  }
 };
 
 // ../../../../node_modules/@zukhruf/process/dist/started-process.js
@@ -19145,7 +19528,8 @@ var ProcessEndedError = class extends Error {
   /** `before` says what the caller waited for, such as "it was ready". */
   constructor(process14, end, stderr, before) {
     const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
-    super(`${process14} ended (${how}) before ${before}${stderr === "" ? "" : `: ${stderr}`}`);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how}) before ${before}${text === "" ? "" : `: ${text}`}`);
     this.end = end;
     this.stderr = stderr;
   }
@@ -19193,26 +19577,34 @@ var Output = class {
     }, { signal: void 0 });
   }
 };
+var stops = new RefCount(new IdleHandle());
 var StartedProcess = class {
   name;
   pid;
   stdin;
   stdout;
   stderr;
+  #exit;
   #end = new Latch();
   #stop;
   #output;
   #signal;
-  constructor(child, ended, { name, stop }) {
+  #handles;
+  constructor(child, { exit, ended }, { name, stop }) {
     this.name = name;
     this.pid = child.pid;
     this.stdin = child.stdin;
     this.stdout = child.stdout;
     this.stderr = child.stderr;
+    this.#exit = exit;
     this.#output = child.output;
     this.#signal = child.signal;
+    this.#handles = child.handles;
     void ended.then((end) => this.#end.open(end));
     this.#stop = stop;
+  }
+  get exited() {
+    return this.#exit.wait();
   }
   get ended() {
     return this.#end.wait();
@@ -19235,8 +19627,17 @@ var StartedProcess = class {
     return this.#signal(name, to);
   }
   async stop() {
+    using _stop = stops.hold();
     await this.#stop();
-    return this.ended;
+    return await this.ended;
+  }
+  ref() {
+    for (const handle of this.#handles())
+      handle.ref();
+  }
+  unref() {
+    for (const handle of this.#handles())
+      handle.unref();
   }
   async [Symbol.asyncDispose]() {
     await this.stop();
@@ -19304,7 +19705,7 @@ async function runUnderKeeper(target, { input: input2, signal, ipc }) {
   signal?.throwIfAborted();
   if (process.platform === "win32")
     return runOnWindows(target, { input: input2, signal, ipc });
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [input2 === void 0 ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
     ...input2 === void 0 ? {} : { input: input2 },
     ipc,
@@ -19312,19 +19713,26 @@ async function runUnderKeeper(target, { input: input2, signal, ipc }) {
     stripFinalNewline: false,
     maxBuffer: Infinity
   });
-  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, subprocess, signal);
+  const stopped = signal === void 0 || subprocess.pid === void 0 ? void 0 : stopOnAbort3(target, subprocess.pid, exit.wait(), signal);
+  void stopped?.promise.then(() => {
+    subprocess.stdout.destroy();
+    subprocess.stderr.destroy();
+    if (subprocess.nodeChildProcess.connected)
+      subprocess.nodeChildProcess.disconnect();
+  });
   const result = await subprocess;
   if (signal?.aborted) {
     await stopped?.promise;
     throw signal.reason;
   }
   stopped?.[Symbol.dispose]();
-  throwIfNotStarted(target, result);
+  if (neverStarted(result))
+    throw await startError(target, cwd, refused(result.cause));
   return completedFrom(result);
 }
 async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, channel }) {
   signal?.throwIfAborted();
-  const { subprocess } = await spawnUnderKeeper(target, signal, {
+  const { subprocess, exit, cwd } = await spawnUnderKeeper(target, signal, {
     stdio: [
       stdin,
       stdout === "stream" ? "pipe" : stdout,
@@ -19336,16 +19744,41 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   });
   const pid = subprocess.pid;
   if (pid === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: (await subprocess).cause
+    throw await startError(target, cwd, refused((await subprocess).cause));
+  const groupGone = new Latch();
+  const stop = async () => {
+    await stopGroup(pid, exit.wait(), {
+      grace: target.grace,
+      clock: target.clock
     });
-  const stop = () => stopGroup(pid, subprocess, { grace: target.grace, clock: target.clock });
+    groupGone.open();
+  };
+  void groupGone.wait().then(async () => {
+    const limit = target.clock.setTimeout(() => {
+      for (const output3 of [subprocess.stdout, subprocess.stderr])
+        if (output3 instanceof Socket)
+          void endOutput(output3);
+      if (subprocess.nodeChildProcess.connected)
+        subprocess.nodeChildProcess.disconnect();
+    }, target.grace);
+    await subprocess;
+    target.clock.clearTimeout(limit);
+  });
   const piped = (stream) => stream instanceof Readable6 ? stream : null;
   const output2 = new Output(stdout === "pipe" ? piped(subprocess.stdout) : null, stderr === "pipe" ? piped(subprocess.stderr) : null);
-  const kept = (stream) => stream instanceof Readable6 ? stream.pipe(new PassThrough2()) : null;
+  const kept = (name) => {
+    const source4 = subprocess[name];
+    if (!(source4 instanceof Readable6))
+      return null;
+    const stream = new KeptOutput(source4);
+    void groupGone.wait().then(() => {
+      stream.readOn(target.name, name);
+    });
+    return stream;
+  };
   const streams = {
-    stdout: stdout === "stream" ? kept(subprocess.stdout) : null,
-    stderr: stderr === "stream" ? kept(subprocess.stderr) : null
+    stdout: stdout === "stream" ? kept("stdout") : null,
+    stderr: stderr === "stream" ? kept("stderr") : null
   };
   try {
     channel?.(subprocess.nodeChildProcess);
@@ -19360,8 +19793,9 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     ...streams,
     // Node's own kill: false once Node reaped the program, and no SIGKILL
     // timer, which execa's kill adds after a SIGTERM.
-    signal: (name, to) => to === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name)
-  }, subprocess.then(endFrom), { name: target.name, stop });
+    signal: (name, to) => to === "group" ? signalGroup(pid, name) : subprocess.nodeChildProcess.kill(name),
+    handles: () => loopHandles(subprocess.nodeChildProcess)
+  }, { exit, ended: subprocess.then(() => exit.wait()) }, { name: target.name, stop });
   if (signal !== void 0) {
     const onAbort = () => void started.stop();
     signal.addEventListener("abort", onAbort, { once: true });
@@ -19381,30 +19815,31 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
     throw signal?.aborted === true ? signal.reason : error62;
   }
 }
+function loopHandles(child) {
+  const pipes = child.stdio.filter((stream) => stream instanceof Socket).filter((socket) => !socket.destroyed);
+  return child.channel ? [child, ...pipes, child.channel] : [child, ...pipes];
+}
 async function graceSleep(env, cwd) {
   for (const [from, folder] of [
-    [process.env, process.cwd()],
+    // '.' and not process.cwd(), which throws once that folder is deleted.
+    [process.env, "."],
     [env, cwd]
   ]) {
-    try {
-      return await findFile("sleep", from, folder);
-    } catch (error62) {
-      const code = errorCode(error62);
-      if (code !== "ENOENT" && code !== "EACCES")
-        throw error62;
-    }
+    const found = await findFile("sleep", from, folder);
+    if (found.kind === "found")
+      return found.path;
   }
   return "";
 }
 async function spawnUnderKeeper(target, signal, options) {
   const env = definedEnvironment(target.env);
-  const cwd = target.cwd ?? process.cwd();
-  let path10;
-  try {
-    path10 = await findFile(target.file, env, cwd);
-  } catch (cause) {
-    throw new StartError(`${target.name} could not start`, { cause });
-  }
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
+  const found = await findFile(target.file, env, cwd);
+  if (found.kind !== "found")
+    throw await startError(target, cwd, found);
   const sleep = await graceSleep(env, cwd);
   signal?.throwIfAborted();
   const subprocess = execa("/bin/sh", [
@@ -19415,7 +19850,7 @@ async function spawnUnderKeeper(target, signal, options) {
     sleep,
     "/usr/bin/env",
     ...environmentFixes(env),
-    path10,
+    found.path,
     ...target.args
   ], {
     ...options,
@@ -19426,19 +19861,37 @@ async function spawnUnderKeeper(target, signal, options) {
     cleanup: false,
     reject: false
   });
-  subprocess.nodeChildProcess.once("exit", () => {
+  const exit = new Latch();
+  subprocess.nodeChildProcess.once("exit", (exitCode, name) => {
     subprocess.stdio[3]?.destroy();
+    exit.open(endFrom({ exitCode: exitCode ?? void 0, signal: name ?? void 0 }));
   });
-  return { subprocess };
+  return { subprocess, exit, cwd };
+}
+function startFolder({ name, cwd = "." }) {
+  if (isAbsolute2(cwd))
+    return cwd;
+  let own2;
+  try {
+    own2 = process.cwd();
+  } catch (cause) {
+    throw new WorkingDirectoryError(name, cwd, "its folder is looked up from the folder of this program, which is gone or closed to this user", { cause });
+  }
+  return resolve2(own2, cwd);
 }
 function definedEnvironment(env) {
   return Object.fromEntries(Object.entries(env).filter((entry) => entry[1] !== void 0));
 }
 async function runOnWindows(target, { input: input2, signal, ipc }) {
+  const env = definedEnvironment(target.env);
+  const cwd = startFolder(target);
+  const nullByte = nullByteIn(target, env);
+  if (nullByte !== void 0)
+    throw await startError(target, cwd, nullByte);
   const result = await execa(target.file, target.args, {
-    env: definedEnvironment(target.env),
+    env,
     extendEnv: false,
-    cwd: target.cwd ?? process.cwd(),
+    cwd,
     stdio: [input2 === void 0 ? "ignore" : "pipe", "pipe", "pipe"],
     ...input2 === void 0 ? {} : { input: input2 },
     ...signal === void 0 ? {} : { cancelSignal: signal },
@@ -19452,14 +19905,54 @@ async function runOnWindows(target, { input: input2, signal, ipc }) {
   });
   if (signal?.aborted)
     throw signal.reason;
-  throwIfNotStarted(target, result);
+  if (neverStarted(result)) {
+    const refusal = refused(result.cause);
+    throw await startError(target, cwd, errorCode(refusal.cause) === "ENOENT" ? {
+      kind: "missing",
+      why: `there is no program ${target.file}. Install it, or correct its path.`,
+      cause: refusal.cause
+    } : refusal);
+  }
   return completedFrom(result);
 }
-function throwIfNotStarted(target, result) {
-  if (result.failed && result.exitCode === void 0 && result.signal === void 0)
-    throw new StartError(`${target.name} could not start`, {
-      cause: result.cause
-    });
+function neverStarted(result) {
+  return result.failed && result.exitCode === void 0 && result.signal === void 0;
+}
+function nullByteIn({ file: file2, args }, env) {
+  const texts = [
+    { place: "file", text: file2 },
+    ...args.map((text, index) => ({ place: `args[${index}]`, text })),
+    ...Object.entries(env).map(([name, value]) => ({
+      place: `env[${JSON.stringify(name)}]`,
+      text: name + value
+    }))
+  ];
+  const held = texts.find(({ text }) => text.includes("\0"));
+  if (held === void 0)
+    return void 0;
+  return {
+    kind: "refused",
+    cause: Object.assign(new TypeError(`${held.place} holds a null byte, which no program can receive`), { code: "ERR_INVALID_ARG_VALUE" })
+  };
+}
+async function startError(target, cwd, failure2) {
+  const { name, file: file2 } = target;
+  try {
+    await access2(`${cwd}/`, constants6.X_OK);
+  } catch (cause2) {
+    return new WorkingDirectoryError(name, cwd, `it cannot enter its folder ${cwd}`, { cause: cause2 });
+  }
+  const { cause } = failure2;
+  switch (failure2.kind) {
+    case "missing":
+      return new ProgramNotFoundError(name, file2, failure2.why, { cause });
+    case "not-executable":
+      return new ProgramNotExecutableError(name, failure2.path, failure2.why, {
+        cause
+      });
+    case "refused":
+      return new SpawnRefusedError(name, failure2.cause);
+  }
 }
 function stopOnAbort3(target, pgid, programEnded, signal) {
   const stop = Promise.withResolvers();
@@ -19491,7 +19984,10 @@ var Command = class {
   file;
   args;
   #target;
+  /** An empty file throws a `TypeError`. */
   constructor(file2, args, options) {
+    if (file2 === "")
+      throw new TypeError("The file of a command is an empty string: give the name or the path of a program");
     this.file = file2;
     this.args = args;
     this.#target = targetOf(file2, args, options);
@@ -19529,6 +20025,9 @@ function targetOf(file2, args, options) {
 // ../../../../node_modules/@zukhruf/process/dist/exit-error.js
 var ExitError = class extends Error {
   name = "ExitError";
+  static {
+    errors2.brandOperational(this, "ExitError");
+  }
   end;
   /** The stderr tail of the run. */
   stderr;
@@ -19536,7 +20035,8 @@ var ExitError = class extends Error {
     const end = ended.signal === void 0 ? { exitCode: ended.exitCode } : { signal: ended.signal };
     const how = end.signal === void 0 ? `exit code ${end.exitCode}` : end.signal;
     const stderr = (ended.stderr ?? "").slice(-TAIL);
-    super(`${process14} ended (${how})${stderr === "" ? "" : `: ${stderr}`}`);
+    const text = stderr.replace(/\r?\n$/, "");
+    super(`${process14} ended (${how})${text === "" ? "" : `: ${text}`}`);
     this.end = end;
     this.stderr = stderr;
   }
@@ -19572,7 +20072,7 @@ var Service = class {
 // ../../../../node_modules/@zukhruf/tcc/dist/services/full-disk-access.js
 import { open as open4 } from "node:fs/promises";
 var denials = /* @__PURE__ */ new Set(["EPERM", "EACCES"]);
-var absences2 = /* @__PURE__ */ new Set(["ENOENT", "ENOTDIR"]);
+var absences = /* @__PURE__ */ new Set(["ENOENT", "ENOTDIR"]);
 var FullDiskAccess = class extends Service {
   name = "kTCCServiceSystemPolicyAllFiles";
   paneKey = "ALL_FILES";
@@ -19597,20 +20097,19 @@ async function outcome(path10) {
     const code = Error.isError(error62) && "code" in error62 ? error62.code : "";
     if (typeof code === "string" && denials.has(code))
       return "denied";
-    if (typeof code === "string" && absences2.has(code))
+    if (typeof code === "string" && absences.has(code))
       return "missing";
     throw error62;
   }
 }
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-problem.js
-var absences3 = ["ENOENT", "ENOTDIR"];
 var refusals2 = ["EACCES", "EPERM"];
 function isDeadlock2(error62) {
-  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants6.errno.EDEADLK;
+  return Error.isError(error62) && "errno" in error62 && error62.errno === -constants7.errno.EDEADLK;
 }
 function folderRefusal(error62) {
-  if (absences3.some((code2) => isErrno(error62, code2)))
+  if (isMissingFileError(error62))
     return "absent";
   const code = isDeadlock2(error62) ? "EDEADLK" : refusals2.find((each) => isErrno(error62, each));
   if (code === void 0)
@@ -19663,6 +20162,8 @@ var coremlFolders = /* @__PURE__ */ new Set([
 ]);
 var onnxExternalDataSuffixes2 = [".onnx_data", ".onnx.data"];
 var shardName = /^(?<prefix>.+)-\d{5}-of-\d{5}\.[^.]+$/;
+var transducerGraph = /^(?<role>encoder|decoder|joiner)(?<training>.*?)(?:\.(?:int4|int8|fp16))?\.(?:onnx|ort)$/;
+var transducerRoles = 3;
 function hasModelExtension(name) {
   const last = extname(name);
   const lastTwo = extname(name.slice(0, name.length - last.length)) + last;
@@ -19701,7 +20202,7 @@ async function readFolder(folder, progressed) {
     try {
       kind = await entryKind(entry, path10);
     } catch (error62) {
-      if (["ENOENT", "ENOTDIR"].some((code) => isErrno(error62, code)))
+      if (isMissingFileError(error62))
         continue;
       throw error62;
     }
@@ -19793,13 +20294,13 @@ async function readGlob(root, pattern, discoverer, signal) {
 async function isCandidate(path10, name) {
   let stats;
   try {
-    stats = await stat5(path10);
+    stats = await stat5(path10, { throwIfNoEntry: false });
   } catch (error62) {
-    if (["ENOENT", "ENOTDIR", "ELOOP"].some((code) => isErrno(error62, code)))
+    if (isErrno(error62, "ELOOP"))
       return false;
     throw error62;
   }
-  if (!stats.isFile())
+  if (stats?.isFile() !== true)
     return false;
   if (process.platform === "darwin" && stats.blocks === 0 && stats.size > 0)
     return false;
@@ -19876,6 +20377,21 @@ function folderId(folder, paths, tree) {
   const parent = dirname(folder);
   return tree.onlyFolders.has(parent) ? `${basename3(parent)}/${name}` : name;
 }
+function transducers(graphs) {
+  return [...Map.groupBy(graphs, (path10) => dirname(path10))].flatMap(([folder, inFolder]) => {
+    const matches = inFolder.flatMap((path10) => {
+      const groups = transducerGraph.exec(basename3(path10))?.groups;
+      const training = groups?.["training"];
+      return training === void 0 ? [] : [{ path: path10, role: groups?.["role"], training }];
+    });
+    const sets = [...Map.groupBy(matches, ({ training }) => training)].filter(([, set2]) => new Set(set2.map(({ role }) => role)).size === transducerRoles);
+    const name = repoId(basename3(folder));
+    return sets.map(([training, set2]) => ({
+      id: sets.length === 1 ? name : `${name}${training}`,
+      graphs: new Set(set2.map(({ path: path10 }) => path10))
+    }));
+  });
+}
 function singleFiles(paths) {
   const graphs = paths.filter((path10) => !isOnnxExternalData(basename3(path10)));
   const joined = new Map(graphs.map((path10) => [path10, []]));
@@ -19888,13 +20404,21 @@ function singleFiles(paths) {
     else
       joined.get(graph)?.push(data);
   }
-  return [...joined].map(([path10, data]) => {
+  const sets = transducers(graphs);
+  const groups = sets.map(({ id, graphs: inSet }) => ({
+    id,
+    parts: parts([...joined].filter(([path10]) => inSet.has(path10)).flat(2))
+  }));
+  for (const [path10, data] of joined) {
+    if (sets.some(({ graphs: inSet }) => inSet.has(path10)))
+      continue;
     const name = basename3(path10);
-    return {
+    groups.push({
       id: name.slice(0, name.length - extname(name).length),
       parts: parts([path10, ...data])
-    };
-  });
+    });
+  }
+  return groups;
 }
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/app-folders.js
@@ -19944,7 +20468,7 @@ var AppFolders = class {
             yield problem;
           continue;
         }
-        if (claimed.some((each) => isWithin(each, real)))
+        if (claimed.some((each) => containsPath(each, real)))
           continue;
         claimed.push(real);
         if (isFile) {
@@ -19999,10 +20523,6 @@ var AppFolders = class {
       yield { kind: "stored", source: source4, id, claim: "owner", parts: parts2 };
   }
 };
-function isWithin(folder, path10) {
-  const inside = relative2(folder, path10);
-  return inside === "" || !(inside === ".." || inside.startsWith(`..${sep2}`));
-}
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/default-roots.js
 import { readdir as readdir4 } from "node:fs/promises";
@@ -25111,7 +25631,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve3) {
+function isRecursive(inst, stack, resolve4) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -25121,7 +25641,7 @@ function isRecursive(inst, stack, resolve3) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve3);
+      const answer = isRecursive(child, stack, resolve4);
       if (answer > result)
         result = answer;
     }
@@ -25132,7 +25652,7 @@ function isRecursive(inst, stack, resolve3) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve4) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -25196,7 +25716,7 @@ function isRecursive(inst, stack, resolve3) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve4 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -39824,12 +40344,19 @@ var DiskWalk = class {
     if (signal.aborted)
       kill();
     let timer;
+    let blocked = [];
     const check2 = () => {
-      const now2 = clock.performance.now();
-      const stalled = open6.size > 0 && open6.values().every((progressedAt) => now2 - progressedAt >= blockedAfterMs);
-      if (stalled)
+      const now = clock.performance.now();
+      const stalled = open6.size > 0 && open6.values().every((progressedAt) => now - progressedAt >= blockedAfterMs);
+      if (stalled) {
+        blocked = Array.from(open6, ([path10, progressedAt]) => ({
+          kind: "folder-blocked",
+          discoverer: this.name,
+          path: path10,
+          seconds: Math.round((now - progressedAt) / 1e3)
+        }));
         kill();
-      else
+      } else
         timer = clock.setTimeout(check2, checkEveryMs);
     };
     timer = clock.setTimeout(check2, checkEveryMs);
@@ -39873,19 +40400,13 @@ var DiskWalk = class {
       const end = await child.ended;
       if (!killed.signal.aborted && end.exitCode !== 0)
         throw new ExitError("walker", { ...end, stderr: child.stderrTail() });
+      if (end.exitCode !== 0)
+        problems.push(...blocked);
     } finally {
       clock.clearTimeout(timer);
       signal.removeEventListener("abort", kill);
     }
     signal.throwIfAborted();
-    const now = clock.performance.now();
-    for (const [path10, progressedAt] of open6)
-      problems.push({
-        kind: "folder-blocked",
-        discoverer: this.name,
-        path: path10,
-        seconds: Math.round((now - progressedAt) / 1e3)
-      });
     yield* problems;
     const tree = {
       candidates: candidates.toSorted(),
@@ -39900,7 +40421,7 @@ var DiskWalk = class {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js
 import { readFile as readFile2, readdir as readdir5 } from "node:fs/promises";
-import { join as join6, relative as relative3, sep as sep3 } from "node:path";
+import { join as join6, relative as relative2, sep as sep2 } from "node:path";
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/quantizations.js
 import { basename as basename5 } from "node:path";
@@ -39996,7 +40517,7 @@ var HuggingFaceCache = class {
           continue;
         const path10 = join6(entry.parentPath, entry.name);
         const commit = (await readFile2(path10, "utf8")).trim();
-        const ref = relative3(refs, path10).split(sep3).join("/");
+        const ref = relative2(refs, path10).split(sep2).join("/");
         refsOf.set(commit, [...refsOf.get(commit) ?? [], ref]);
       }
     } catch (error62) {
@@ -40234,7 +40755,7 @@ var LmStudio = class {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
 import { readFile as readFile3 } from "node:fs/promises";
-import { join as join8, relative as relative4, sep as sep4 } from "node:path";
+import { join as join8, relative as relative3, sep as sep3 } from "node:path";
 var programs3 = /* @__PURE__ */ new Set(["ollama"]);
 var source3 = "Ollama";
 var manifest = external_exports.object({
@@ -40311,7 +40832,7 @@ var Ollama = class {
       const stored2 = {
         kind: "stored",
         source: source3,
-        id: ollamaName(relative4(modelsDir, path10)),
+        id: ollamaName(relative3(modelsDir, path10)),
         claim: "owner",
         parts: [first, ...rest2]
       };
@@ -40320,7 +40841,7 @@ var Ollama = class {
   }
 };
 function ollamaName(manifestPath) {
-  const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
+  const [, registry2, namespace, model, tag] = manifestPath.split(sep3);
   if (registry2 === void 0 || namespace === void 0 || model === void 0 || tag === void 0)
     throw new Error(`ollama: ${manifestPath} is not manifests/<registry>/<namespace>/<model>/<tag>`);
   return `${repository(registry2, namespace, model)}:${tag}`;
@@ -40476,7 +40997,7 @@ var usage = `usage: models probe [ROOT...]
   folders people and their programs use); print one JSON report; with stdin a pipe, it stops when the pipe closes`;
 var { positionals } = parseArgs({ allowPositionals: true, strict: true });
 var [command, ...rest] = positionals;
-var roots = rest.map((root) => resolve2(root));
+var roots = rest.map((root) => resolve3(root));
 function platformOf(platform2) {
   if (platform2 === "darwin" || platform2 === "linux") return platform2;
   process.stderr.write(`models: ${platform2} is not supported

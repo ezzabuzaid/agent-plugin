@@ -37,7 +37,7 @@ var [
   },
   { BinCmdOperator }
 ] = await Promise.all([
-  import("./chunks/shell-walk-GLHWPYIW.mjs"),
+  import("./chunks/shell-walk-DWBXL4DB.mjs"),
   import("./chunks/sync-AKNUHNBD.mjs")
 ]).catch((err) => {
   logError("shell-walk", err);
@@ -1168,7 +1168,7 @@ var input = await readInput();
 if (input === null) process.exit(0);
 var { tool, command } = input;
 var cwd = input.cwd ?? process.cwd();
-var shellTraps = await import("./chunks/shell-traps-IVWYPBBK.mjs").catch((err) => {
+var shellTraps = await import("./chunks/shell-traps-TJ32ACOE.mjs").catch((err) => {
   logError("shell-traps", err);
   deny(
     `Blocked: the shell guard could not load shell-traps.ts (${errorText(err)}), so it cannot check this command. Fix or rebuild the hook's bundle, or ask the user. Command: ${command}`
