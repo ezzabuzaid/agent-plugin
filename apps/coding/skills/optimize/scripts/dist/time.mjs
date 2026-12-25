@@ -7987,13 +7987,19 @@ var OutputCutError = class extends Error {
 // node_modules/@zukhruf/process/dist/kept-output.js
 var UNREAD_LIMIT = 16 * 1024 * 1024;
 async function endOutput(output) {
+  await readRest(output);
+  output.push(null);
+}
+var FULL_READ = 64 * 1024;
+async function readRest(output) {
   const start = output.bytesRead;
+  await setImmediate2();
   let before;
   do {
     before = output.bytesRead;
     await setImmediate2();
-  } while (output.bytesRead > before && before - start < UNREAD_LIMIT);
-  output.push(null);
+  } while (output.bytesRead - before >= FULL_READ && before - start < UNREAD_LIMIT);
+  await setImmediate2();
 }
 var KeptOutput = class extends PassThrough2 {
   #output;
@@ -8006,6 +8012,18 @@ var KeptOutput = class extends PassThrough2 {
     super();
     this.#output = output;
     output.pipe(this);
+  }
+  /** Whether more bytes can come: no writer closed the output, and no stop cut or ended it. */
+  get open() {
+    return !this.#output.destroyed && !this.writableEnded;
+  }
+  /**
+   * Whether the bytes held can still bring a whole line. Bytes of an unfinished
+   * line that readline has taken bring none by themselves, and at the limit the
+   * output stands still, so the line end of such a line never comes.
+   */
+  get holdsMore() {
+    return this.readableLength + this.writableLength > 0 && this.#unfinishedLine < UNREAD_LIMIT;
   }
   /**
    * Reads the output on, whatever the reader of `lines` takes, until it has
@@ -8151,7 +8169,9 @@ var SpawnRefusedError = class extends StartError {
 };
 
 // node_modules/@zukhruf/process/dist/started-process.js
+import { once as once10 } from "node:events";
 import { createInterface } from "node:readline";
+import { setImmediate as setImmediate3 } from "node:timers/promises";
 
 // node_modules/@zukhruf/process/dist/process-ended-error.js
 var ProcessEndedError = class extends Error {
@@ -8173,6 +8193,8 @@ var ProcessEndedError = class extends Error {
 var TAIL = 16 * 1024;
 var Output = class {
   readline;
+  /** Aborts once the program is gone and this program has read what it left in stdout and stderr. */
+  programRead = new AbortController();
   #stdout;
   #lines;
   /** The lines that readline gave and no reader took. */
@@ -8182,7 +8204,8 @@ var Output = class {
   #stderr = "";
   constructor(stdout, stderr) {
     this.#stdout = stdout;
-    this.readline = createInterface({ input: stdout, crlfDelay: Infinity });
+    const input = stdout;
+    this.readline = createInterface({ input, crlfDelay: Infinity });
     this.#lines = this.readline[Symbol.asyncIterator]();
     this.readline.on("line", () => {
       this.#waiting++;
@@ -8199,6 +8222,36 @@ var Output = class {
         return;
       yield line;
     }
+  }
+  /**
+   * The lines as `lines()` gives them, but they end once the program is gone
+   * and no whole line is held, also while another process holds stdout. A line
+   * that such a process wrote comes only when it is held before the end.
+   */
+  async *programLines() {
+    for (let next = 0; ; next++) {
+      const line = this.#seen[next] ?? await this.#programLine(next);
+      if (line === void 0)
+        return;
+      yield line;
+    }
+  }
+  async #programLine(index) {
+    const { signal } = this.programRead;
+    const line = this.#readTo(index);
+    try {
+      return await untilAborted(line, signal);
+    } catch (error) {
+      if (error !== signal.reason)
+        throw error;
+    }
+    const stdout = this.#stdout;
+    while (this.#seen.length <= index && stdout.open) {
+      if (this.#waiting === 0 && !stdout.holdsMore)
+        return void 0;
+      await setImmediate3();
+    }
+    return line;
   }
   stderrTail() {
     return this.#stderr;
@@ -8261,13 +8314,32 @@ var StartedProcess = class {
   lines() {
     return this.#output.lines();
   }
-  /** The first line that `line` names; rejects when the process ends first. */
+  /** `Output.programLines`, for `ready()` and `Coprocess`. */
+  programLines() {
+    return this.#output.programLines();
+  }
+  /** The signal of `Output.programRead`, for `programEnd()` and `Coprocess`. */
+  get programRead() {
+    return this.#output.programRead.signal;
+  }
+  /**
+   * The end, once the program is gone and this program has read what it left in
+   * stdout and stderr, also while another process holds one of them. Then
+   * `stderrTail()` has all that the program wrote.
+   */
+  async programEnd() {
+    const { programRead } = this;
+    if (!programRead.aborted)
+      await once10(programRead, "abort");
+    return await this.exited;
+  }
+  /** The first line that `line` names; rejects when the program exits first, after each whole line that it wrote. */
   async ready(line) {
     const matches = typeof line === "string" ? (seen) => seen === line : (seen) => line.test(seen);
-    for await (const seen of this.lines())
+    for await (const seen of this.programLines())
       if (matches(seen))
         return { readyLine: seen };
-    throw new ProcessEndedError(this.name, await this.ended, this.stderrTail(), "it was ready");
+    throw new ProcessEndedError(this.name, await this.programEnd(), this.stderrTail(), "it was ready");
   }
   stderrTail() {
     return this.#output.stderrTail();
@@ -8294,7 +8366,7 @@ var StartedProcess = class {
 };
 
 // node_modules/@zukhruf/process/dist/stop.js
-async function stopGroup(pgid, programEnded, { grace, clock }) {
+async function stopGroup(pgid, programExited, { grace, clock }) {
   signalGroup(pgid, "SIGTERM");
   signalGroup(pgid, "SIGCONT");
   const killed = new Latch();
@@ -8305,7 +8377,7 @@ async function stopGroup(pgid, programEnded, { grace, clock }) {
   const settled = new AbortController();
   try {
     const killedFirst = await Promise.race([
-      programEnded.then(() => false),
+      programExited.then(() => false),
       killed.wait().then(() => true)
     ]);
     if (killedFirst)
@@ -8425,8 +8497,12 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   };
   const lined = stdout === "pipe" ? kept("stdout") : null;
   const tailed = stderr === "pipe" ? subprocess.stderr : null;
-  const output = new Output(lined ?? Readable5.from([]), tailed instanceof Readable5 ? tailed : null);
-  void exit.wait().then(() => lined?.readAhead(output.readline));
+  const output = new Output(lined ?? new KeptOutput(Readable5.from([])), tailed instanceof Readable5 ? tailed : null);
+  void exit.wait().then(async () => {
+    lined?.readAhead(output.readline);
+    await Promise.all([subprocess.stdout, subprocess.stderr].filter((pipe) => pipe instanceof Socket).map((pipe) => readRest(pipe)));
+    output.programRead.abort();
+  });
   const streams = {
     stdout: stdout === "stream" ? kept("stdout") : null,
     stderr: stderr === "stream" ? kept("stderr") : null
@@ -8605,10 +8681,10 @@ async function startError(target, cwd, failure) {
       return new SpawnRefusedError(name, failure.cause);
   }
 }
-function stopOnAbort3(target, pgid, programEnded, signal) {
+function stopOnAbort3(target, pgid, programExited, signal) {
   const stop = Promise.withResolvers();
   const listening = addAbortListener3(signal, () => {
-    stopGroup(pgid, programEnded, {
+    stopGroup(pgid, programExited, {
       grace: target.grace,
       clock: target.clock
     }).then(stop.resolve, stop.reject);
@@ -8728,7 +8804,7 @@ var command = new Command(file, args, {
   env: process.env,
   clock: globalThis
 });
-var once10 = async () => {
+var once11 = async () => {
   const started = performance.now();
   const completed = await command.run();
   const ms2 = performance.now() - started;
@@ -8748,11 +8824,11 @@ ${completed.stderr}`
   }
   return ms2;
 };
-for (const _warmup of Array.from({ length: warmup })) await once10();
+for (const _warmup of Array.from({ length: warmup })) await once11();
 var timed = [];
 for (const run of Array.from({ length: runs }, (_, at) => at)) {
   const load2 = loadavg()[0] ?? Number.NaN;
-  timed.push({ run, ms: await once10(), load: load2 });
+  timed.push({ run, ms: await once11(), load: load2 });
 }
 var sorted = timed.map((one) => one.ms).toSorted((a2, b) => a2 - b);
 var loads = timed.map((one) => one.load);

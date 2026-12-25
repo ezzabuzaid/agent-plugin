@@ -21461,19 +21461,25 @@ var init_output_cut_error = __esm({
 import { PassThrough as PassThrough2 } from "node:stream";
 import { setImmediate as setImmediate3 } from "node:timers/promises";
 async function endOutput(output2) {
+  await readRest(output2);
+  output2.push(null);
+}
+async function readRest(output2) {
   const start = output2.bytesRead;
+  await setImmediate3();
   let before;
   do {
     before = output2.bytesRead;
     await setImmediate3();
-  } while (output2.bytesRead > before && before - start < UNREAD_LIMIT);
-  output2.push(null);
+  } while (output2.bytesRead - before >= FULL_READ && before - start < UNREAD_LIMIT);
+  await setImmediate3();
 }
-var UNREAD_LIMIT, KeptOutput;
+var UNREAD_LIMIT, FULL_READ, KeptOutput;
 var init_kept_output = __esm({
   "../../../../node_modules/@zukhruf/process/dist/kept-output.js"() {
     init_output_cut_error();
     UNREAD_LIMIT = 16 * 1024 * 1024;
+    FULL_READ = 64 * 1024;
     KeptOutput = class extends PassThrough2 {
       #output;
       /** Runs when nothing is left to read. Before a cut it does nothing: more bytes, or the end, still come. */
@@ -21485,6 +21491,18 @@ var init_kept_output = __esm({
         super();
         this.#output = output2;
         output2.pipe(this);
+      }
+      /** Whether more bytes can come: no writer closed the output, and no stop cut or ended it. */
+      get open() {
+        return !this.#output.destroyed && !this.writableEnded;
+      }
+      /**
+       * Whether the bytes held can still bring a whole line. Bytes of an unfinished
+       * line that readline has taken bring none by themselves, and at the limit the
+       * output stands still, so the line end of such a line never comes.
+       */
+      get holdsMore() {
+        return this.readableLength + this.writableLength > 0 && this.#unfinishedLine < UNREAD_LIMIT;
       }
       /**
        * Reads the output on, whatever the reader of `lines` takes, until it has
@@ -21659,7 +21677,9 @@ var init_process_ended_error = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/started-process.js
+import { once as once10 } from "node:events";
 import { createInterface } from "node:readline";
+import { setImmediate as setImmediate4 } from "node:timers/promises";
 var TAIL, Output, stops, StartedProcess;
 var init_started_process = __esm({
   "../../../../node_modules/@zukhruf/process/dist/started-process.js"() {
@@ -21668,6 +21688,8 @@ var init_started_process = __esm({
     TAIL = 16 * 1024;
     Output = class {
       readline;
+      /** Aborts once the program is gone and this program has read what it left in stdout and stderr. */
+      programRead = new AbortController();
       #stdout;
       #lines;
       /** The lines that readline gave and no reader took. */
@@ -21677,7 +21699,8 @@ var init_started_process = __esm({
       #stderr = "";
       constructor(stdout, stderr) {
         this.#stdout = stdout;
-        this.readline = createInterface({ input: stdout, crlfDelay: Infinity });
+        const input2 = stdout;
+        this.readline = createInterface({ input: input2, crlfDelay: Infinity });
         this.#lines = this.readline[Symbol.asyncIterator]();
         this.readline.on("line", () => {
           this.#waiting++;
@@ -21694,6 +21717,36 @@ var init_started_process = __esm({
             return;
           yield line;
         }
+      }
+      /**
+       * The lines as `lines()` gives them, but they end once the program is gone
+       * and no whole line is held, also while another process holds stdout. A line
+       * that such a process wrote comes only when it is held before the end.
+       */
+      async *programLines() {
+        for (let next = 0; ; next++) {
+          const line = this.#seen[next] ?? await this.#programLine(next);
+          if (line === void 0)
+            return;
+          yield line;
+        }
+      }
+      async #programLine(index) {
+        const { signal } = this.programRead;
+        const line = this.#readTo(index);
+        try {
+          return await untilAborted(line, signal);
+        } catch (error62) {
+          if (error62 !== signal.reason)
+            throw error62;
+        }
+        const stdout = this.#stdout;
+        while (this.#seen.length <= index && stdout.open) {
+          if (this.#waiting === 0 && !stdout.holdsMore)
+            return void 0;
+          await setImmediate4();
+        }
+        return line;
       }
       stderrTail() {
         return this.#stderr;
@@ -21756,13 +21809,32 @@ var init_started_process = __esm({
       lines() {
         return this.#output.lines();
       }
-      /** The first line that `line` names; rejects when the process ends first. */
+      /** `Output.programLines`, for `ready()` and `Coprocess`. */
+      programLines() {
+        return this.#output.programLines();
+      }
+      /** The signal of `Output.programRead`, for `programEnd()` and `Coprocess`. */
+      get programRead() {
+        return this.#output.programRead.signal;
+      }
+      /**
+       * The end, once the program is gone and this program has read what it left in
+       * stdout and stderr, also while another process holds one of them. Then
+       * `stderrTail()` has all that the program wrote.
+       */
+      async programEnd() {
+        const { programRead } = this;
+        if (!programRead.aborted)
+          await once10(programRead, "abort");
+        return await this.exited;
+      }
+      /** The first line that `line` names; rejects when the program exits first, after each whole line that it wrote. */
       async ready(line) {
         const matches = typeof line === "string" ? (seen) => seen === line : (seen) => line.test(seen);
-        for await (const seen of this.lines())
+        for await (const seen of this.programLines())
           if (matches(seen))
             return { readyLine: seen };
-        throw new ProcessEndedError(this.name, await this.ended, this.stderrTail(), "it was ready");
+        throw new ProcessEndedError(this.name, await this.programEnd(), this.stderrTail(), "it was ready");
       }
       stderrTail() {
         return this.#output.stderrTail();
@@ -21791,7 +21863,7 @@ var init_started_process = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/process/dist/stop.js
-async function stopGroup(pgid, programEnded, { grace, clock }) {
+async function stopGroup(pgid, programExited, { grace, clock }) {
   signalGroup(pgid, "SIGTERM");
   signalGroup(pgid, "SIGCONT");
   const killed = new Latch();
@@ -21802,7 +21874,7 @@ async function stopGroup(pgid, programEnded, { grace, clock }) {
   const settled2 = new AbortController();
   try {
     const killedFirst = await Promise.race([
-      programEnded.then(() => false),
+      programExited.then(() => false),
       killed.wait().then(() => true)
     ]);
     if (killedFirst)
@@ -21934,8 +22006,12 @@ async function startUnderKeeper(target, { stdin, stdout, stderr, signal, ready, 
   };
   const lined = stdout === "pipe" ? kept("stdout") : null;
   const tailed = stderr === "pipe" ? subprocess.stderr : null;
-  const output2 = new Output(lined ?? Readable6.from([]), tailed instanceof Readable6 ? tailed : null);
-  void exit.wait().then(() => lined?.readAhead(output2.readline));
+  const output2 = new Output(lined ?? new KeptOutput(Readable6.from([])), tailed instanceof Readable6 ? tailed : null);
+  void exit.wait().then(async () => {
+    lined?.readAhead(output2.readline);
+    await Promise.all([subprocess.stdout, subprocess.stderr].filter((pipe2) => pipe2 instanceof Socket).map((pipe2) => readRest(pipe2)));
+    output2.programRead.abort();
+  });
   const streams = {
     stdout: stdout === "stream" ? kept("stdout") : null,
     stderr: stderr === "stream" ? kept("stderr") : null
@@ -22114,10 +22190,10 @@ async function startError(target, cwd, failure2) {
       return new SpawnRefusedError(name, failure2.cause);
   }
 }
-function stopOnAbort3(target, pgid, programEnded, signal) {
+function stopOnAbort3(target, pgid, programExited, signal) {
   const stop = Promise.withResolvers();
   const listening = addAbortListener5(signal, () => {
-    stopGroup(pgid, programEnded, {
+    stopGroup(pgid, programExited, {
       grace: target.grace,
       clock: target.clock
     }).then(stop.resolve, stop.reject);
@@ -22206,6 +22282,7 @@ var init_coprocess = __esm({
   "../../../../node_modules/@zukhruf/process/dist/coprocess.js"() {
     init_dist();
     init_process_ended_error();
+    init_started_process();
   }
 });
 
@@ -52239,7 +52316,7 @@ var require_agent = __commonJS({
       writeUInt32BE,
       writeUInt32LE
     } = require_utils();
-    function once13(cb) {
+    function once14(cb) {
       let called = false;
       return (...args) => {
         if (called)
@@ -52274,7 +52351,7 @@ var require_agent = __commonJS({
         this.socketPath = socketPath;
       }
       getStream(cb) {
-        cb = once13(cb);
+        cb = once14(cb);
         const sock = new Socket4();
         sock.on("connect", () => {
           cb(null, sock);
@@ -52290,7 +52367,7 @@ var require_agent = __commonJS({
         }
       }
       getIdentities(cb) {
-        cb = once13(cb);
+        cb = once14(cb);
         this.getStream((err, stream) => {
           function onFail(err2) {
             if (stream) {
@@ -52327,7 +52404,7 @@ var require_agent = __commonJS({
         } else if (typeof options !== "object" || options === null) {
           options = void 0;
         }
-        cb = once13(cb);
+        cb = once14(cb);
         this.getStream((err, stream) => {
           function onFail(err2) {
             if (stream) {
@@ -52445,7 +52522,7 @@ var require_agent = __commonJS({
       const RE_CYGWIN_SOCK = /^!<socket >(\d+) s ([A-Z0-9]{8}-[A-Z0-9]{8}-[A-Z0-9]{8}-[A-Z0-9]{8})/;
       return class CygwinAgent extends OpenSSHAgent {
         getStream(cb) {
-          cb = once13(cb);
+          cb = once14(cb);
           let socketPath = this.socketPath;
           let triedCygpath = false;
           readFile8(socketPath, function readCygsocket(err, data) {
@@ -52983,7 +53060,7 @@ var require_agent = __commonJS({
                   cb2(...args);
               });
             };
-            this[SYM_AGENT].getIdentities(once13((err, keys) => {
+            this[SYM_AGENT].getIdentities(once14((err, keys) => {
               if (err)
                 return doCbs(err);
               if (!Array.isArray(keys)) {
@@ -67179,7 +67256,7 @@ var init_messages = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/control/control-client.js
-import { once as once10 } from "node:events";
+import { once as once11 } from "node:events";
 import { connect as connect2 } from "node:net";
 import { Readable as Readable7 } from "node:stream";
 function masterClosed() {
@@ -67190,7 +67267,7 @@ function protocolError() {
 }
 async function greet(path10, signal) {
   const socket = connect2(signal === void 0 ? { path: path10 } : { path: path10, signal });
-  await once10(socket, "connect");
+  await once11(socket, "connect");
   socket.on("error", () => {
     socket.destroy();
   });
@@ -67560,7 +67637,7 @@ var init_shared_connection_warning = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/control/shared-connection.js
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { once as once11 } from "node:events";
+import { once as once12 } from "node:events";
 import { unlinkSync } from "node:fs";
 import { link, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -67683,7 +67760,7 @@ var init_shared_connection = __esm({
         server.on("connection", (connection) => master.#serve(connection));
         const temporary = `${socket}.${randomBytes2(8).toHex()}`;
         server.listen(temporary);
-        await once11(server, "listening");
+        await once12(server, "listening");
         server.unref();
         const linked = await link(temporary, socket).then(() => void 0, (error62) => ({ error: error62 }));
         await unlink(temporary);
@@ -67861,7 +67938,7 @@ var init_shared_connection = __esm({
             if (hold.destroyed)
               return;
             hold.off("close", lose);
-            const closed = once11(hold, "close");
+            const closed = once12(hold, "close");
             hold.destroy();
             await closed;
           }
@@ -68272,7 +68349,7 @@ var init_agent = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/identities.js
-import { once as once12 } from "node:events";
+import { once as once13 } from "node:events";
 import { readFile as readFile6 } from "node:fs/promises";
 import { connect as connect3 } from "node:net";
 async function readIdentityFile(file2) {
@@ -68329,7 +68406,7 @@ var init_identities = __esm({
           each.destroy();
         });
         try {
-          await once12(socket, "connect");
+          await once13(socket, "connect");
         } catch (error62) {
           if (isErrno2(error62, "ENOENT") || isErrno2(error62, "ECONNREFUSED")) {
             return [];

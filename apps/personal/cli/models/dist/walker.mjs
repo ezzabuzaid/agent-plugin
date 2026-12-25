@@ -554,6 +554,7 @@ var OutputCutError = class extends Error {
 
 // ../../../../node_modules/@zukhruf/process/dist/kept-output.js
 var UNREAD_LIMIT = 16 * 1024 * 1024;
+var FULL_READ = 64 * 1024;
 
 // ../../../../node_modules/@zukhruf/process/dist/start-error.js
 var StartError = class extends Error {
