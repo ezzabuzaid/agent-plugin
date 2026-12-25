@@ -56,7 +56,7 @@ void test('a query that holds "{passage}" keeps it, and the passage fills its ow
   const prompt = umbrelaPrompt('what does {passage} mean', 'A placeholder.');
 
   assert.deepEqual(
-    prompt.split('\n').filter((line) => /^(Query|Passage): /.test(line)),
+    prompt.split('\n').filter((line) => /^(?:Query|Passage): /.test(line)),
     ['Query: what does {passage} mean', 'Passage: A placeholder.'],
   );
 });

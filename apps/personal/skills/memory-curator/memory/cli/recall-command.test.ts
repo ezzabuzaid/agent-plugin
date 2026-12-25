@@ -1,17 +1,31 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import z from 'zod';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
-import { sealedEnv } from './sealed-env.ts';
+import { sealedEnv } from '../testing/sealed-env.ts';
 
-const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
+
+const recalled = z.array(z.object({ file: z.string() }));
+
+const recall = async (env: NodeJS.ProcessEnv, args: string[]) => {
+  const child = spawn(process.execPath, [cli, 'recall', '--json', ...args], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const closed: Promise<unknown[]> = once(child, 'close');
+  const stdout = await text(child.stdout);
+  const [code] = await closed;
+  return { code, stdout };
+};
 
 // The environment of a recall under a temporary HOME: its cache, and so its index, is the
 // HOME's own, and its model folder links to the shared models, so none is downloaded again.
@@ -43,14 +57,13 @@ test('recall with the reranker prints its results as JSON and exits 0', async ()
     '---\nname: pumpkin-soup\ndescription: a soup recipe\ntype: reference\n---\nPumpkin soup with ginger.\n',
   );
 
-  const { stdout } = await run(
-    process.execPath,
-    [cli, 'recall', 'triage a bug before fixing it', '--json'],
-    { env: await recallEnvironment(home.path) },
-  );
+  const { code, stdout } = await recall(await recallEnvironment(home.path), [
+    'triage a bug before fixing it',
+  ]);
 
-  const results = JSON.parse(stdout);
-  assert.match(JSON.stringify(results[0]), /feedback_triage_before_fix/);
+  assert.equal(code, 0);
+  const [first] = recalled.parse(JSON.parse(stdout));
+  assert.equal(first?.file, 'feedback_triage_before_fix.md');
 });
 
 // Golden order captured 2026-12-07 from recall before its settings became a typed RecallSettings
@@ -204,23 +217,12 @@ const recallGolden = async (
     const written = new Date(Date.UTC(2026, 11, 7, 12, 0, position));
     await utimes(path, written, written);
   }
-  const { stdout } = await run(
-    process.execPath,
-    [cli, 'recall', '--json', ...flags, 'how to handle a bug report'],
-    { env: await recallEnvironment(home.path) },
-  );
-  const results: unknown = JSON.parse(stdout);
-  assert.ok(Array.isArray(results), 'recall --json prints an array');
-  return results.map((result: unknown) => {
-    assert.ok(
-      typeof result === 'object' &&
-        result !== null &&
-        'file' in result &&
-        typeof result.file === 'string',
-      'each result names its file',
-    );
-    return result.file;
-  });
+  const { code, stdout } = await recall(await recallEnvironment(home.path), [
+    ...flags,
+    'how to handle a bug report',
+  ]);
+  assert.equal(code, 0);
+  return recalled.parse(JSON.parse(stdout)).map(({ file }) => file);
 };
 
 test('recall with the default settings ranks the golden corpus as it did before the settings refactor', async () => {
@@ -265,20 +267,16 @@ test('two recall processes started at once over a new index both exit 0 with res
       `---\nname: ${name}\ndescription: ${description}\ntype: ${type}\n---\n${body}\n`,
     );
   const env = await recallEnvironment(home.path);
-  const recall = () =>
-    run(
-      process.execPath,
-      [cli, 'recall', '--json', '--no-rerank', 'how to handle a bug report'],
-      { env },
-    );
+  const args = ['--no-rerank', 'how to handle a bug report'];
 
-  const outputs = await Promise.all([recall(), recall()]);
+  const outputs = await Promise.all([recall(env, args), recall(env, args)]);
 
   assert.deepEqual(
-    outputs.map(({ stdout }) => {
-      const results: unknown = JSON.parse(stdout);
-      return Array.isArray(results) ? results.length : results;
-    }),
+    outputs.map(({ code }) => code),
+    [0, 0],
+  );
+  assert.deepEqual(
+    outputs.map(({ stdout }) => recalled.parse(JSON.parse(stdout)).length),
     [8, 8],
   );
 });

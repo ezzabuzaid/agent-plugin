@@ -10,6 +10,7 @@ import type {
   RerankingModelV4CallOptions,
   RerankingModelV4Result,
 } from '@ai-sdk/provider';
+import type { Tensor } from '@huggingface/transformers';
 
 import type { CrossEncoderSpec } from './settings.ts';
 
@@ -27,11 +28,8 @@ interface CrossEncoderPipeline {
   tokenizer: Awaited<
     ReturnType<TransformersModule['AutoTokenizer']['from_pretrained']>
   >;
-  model: Awaited<
-    ReturnType<
-      TransformersModule['AutoModelForSequenceClassification']['from_pretrained']
-    >
-  >;
+  // Its SequenceClassifierOutput; transformers.js types the call of every model as any.
+  model: (inputs: unknown) => Promise<{ logits: Tensor }>;
 }
 
 /** How many pairs go through the model at once. */
@@ -55,7 +53,7 @@ export class CrossEncoderRerankingModel implements RerankingModelV4 {
       dtype: opts.spec.dtype,
       maxTokens: String(opts.spec.maxTokens),
       textChars: String(opts.textChars),
-    })}`;
+    }).toString()}`;
     let pipeline: Promise<CrossEncoderPipeline> | undefined;
     this.#pipeline = () => (pipeline ??= this.#load());
   }
@@ -109,7 +107,7 @@ export class CrossEncoderRerankingModel implements RerankingModelV4 {
         );
       // ms-marco is [batch, 1]; guard so an unexpected shape throws loudly instead of
       // producing NaN scores (Number(undefined)) and silently garbage-ordered results.
-      const nLabels = Number(logits.dims.at(-1) ?? 1);
+      const nLabels = logits.dims.at(-1) ?? 1;
       if (!Number.isFinite(nLabels) || nLabels < 1) {
         throw new Error(
           `Reranker got unexpected logits dims: ${JSON.stringify(logits.dims)}`,

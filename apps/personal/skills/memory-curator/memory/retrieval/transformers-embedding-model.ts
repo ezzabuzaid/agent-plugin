@@ -54,7 +54,7 @@ export class TransformersEmbeddingModel implements EmbeddingModelV4 {
       textOnly: String(textOnly ?? false),
       queryPrefix: opts.spec.queryPrefix,
       passagePrefix: opts.spec.passagePrefix,
-    })}`;
+    }).toString()}`;
     let extractor: Promise<FeatureExtractionPipeline> | undefined;
     this.#extractor = () => (extractor ??= this.#load());
   }
@@ -77,7 +77,9 @@ export class TransformersEmbeddingModel implements EmbeddingModelV4 {
     });
     // The pipeline truncates at the tokenizer's model_max_length, a getter over its loaded
     // config, and takes no max_length of its own (transformers.js 4.3.2).
-    extractor.tokenizer._tokenizerConfig.model_max_length = this.spec.maxTokens;
+    const tokenizer: { _tokenizerConfig: { model_max_length: number } } =
+      extractor.tokenizer;
+    tokenizer._tokenizerConfig.model_max_length = this.spec.maxTokens;
     return extractor;
   }
 

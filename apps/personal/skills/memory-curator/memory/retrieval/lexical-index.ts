@@ -13,7 +13,7 @@ export class Bm25Index {
   constructor(documents: readonly string[], { k1, b }: Bm25Settings) {
     this.#k1 = k1;
     this.#b = b;
-    this.#docs = documents.map(Bm25Index.tokenize);
+    this.#docs = documents.map((text) => Bm25Index.tokenize(text));
     this.#avgdl =
       this.#docs.reduce((a, d) => a + d.length, 0) / (this.#docs.length || 1);
     this.#stats = this.#docs.map((d) => {
@@ -49,7 +49,7 @@ export class Bm25Index {
     let score = 0;
     for (const t of qTokens) {
       const f = tf.get(t);
-      if (!f) continue;
+      if (f === undefined) continue;
       score +=
         this.#idf(t) *
         ((f * (this.#k1 + 1)) /

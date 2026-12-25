@@ -26,7 +26,7 @@ function nativeSet(data2) {
   }
 }
 var data = process.env.CLAUDE_PLUGIN_DATA;
-if (data) {
+if (data !== void 0 && data !== "") {
   const folder = nativeSet(data);
   const { dependencies } = external_exports.object({ dependencies: external_exports.record(external_exports.string(), external_exports.string()) }).parse(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")));
   const names = Object.keys(dependencies);
@@ -42,9 +42,9 @@ if (data) {
   });
 }
 try {
-  await import("./chunks/cli-2BFWQGIZ.mjs");
+  await import("./chunks/cli-6ZHVA5EP.mjs");
 } catch (error) {
-  if (data || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
+  if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;
   process.stderr.write(
     `${error.message}

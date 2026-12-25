@@ -23,7 +23,8 @@ const rows: string[] = [
 const walk = (factors: object, under: string) => {
   for (const [name, levels] of Object.entries(factors)) {
     if (!Array.isArray(levels)) continue;
-    for (const level of levels) {
+    const each: readonly unknown[] = levels;
+    for (const level of each) {
       if (
         typeof level !== 'object' ||
         level === null ||

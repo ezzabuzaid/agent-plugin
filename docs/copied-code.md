@@ -110,7 +110,7 @@ The same part: the folder is `CLAUDE_CONFIG_DIR` when it is set and not empty, e
 
 ## C21: a test runner's environment without CLAUDE_CONFIG_DIR
 
-Source: `apps/personal/skills/memory-curator/memory/cli/sealed-env.ts` (`sealedEnv`), shared by memory-curator's four CLI tests. Copies, made 2026-12-17 for #8954, in other packages:
+Source: `apps/personal/skills/memory-curator/memory/testing/sealed-env.ts` (`sealedEnv`), shared by memory-curator's four CLI tests. Copies, made 2026-12-17 for #8954, in other packages:
 
 - `apps/coding/skills/update-docs/scripts/src/update-docs.test.ts` (`sealedEnv`, byte-identical).
 - `apps/personal/skills/housekeeping/src/close-check.test.mjs` (inline filter).

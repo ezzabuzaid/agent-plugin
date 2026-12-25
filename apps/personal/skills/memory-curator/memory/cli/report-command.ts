@@ -10,13 +10,14 @@ import type { CAC } from 'cac';
 import { loadProjects } from '../projects.ts';
 import {
   type DiscoverMode,
-  RendererFactory,
   type ReportOptions,
+  rendererFor,
 } from '../reporting/renderers.ts';
 import {
   type CommandContext,
   type GlobalCliOptions,
   type MemoryCommand,
+  parseProject,
   parseType,
 } from './command.ts';
 
@@ -49,8 +50,8 @@ abstract class ReportCommand implements MemoryCommand {
     opts: GlobalCliOptions,
     searchSource?: string,
   ): Promise<void> {
-    const projects = await loadProjects(ctx.store, opts.project);
-    const output = RendererFactory.create(this.mode).render(
+    const projects = await loadProjects(ctx.store, parseProject(opts.project));
+    const output = rendererFor(this.mode).render(
       projects,
       buildReportOptions(opts, searchSource),
     );

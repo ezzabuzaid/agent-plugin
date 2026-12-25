@@ -36,7 +36,7 @@ const source = new ClaudeCodeStore({
 });
 // The session that designs this eval (agent-plugin #7435).
 const DESIGNING_SESSIONS = new Set(['01149fe3-9a32-48cc-8c3b-a06c937802e7']);
-const RECALL = /cli\.ts\s+recall\s+(?:--?[\w-]+(?:[ =]\S+)?\s+)*(["'])(.+?)\1/g;
+const RECALL = /cli\.ts\s+recall\s+(?:-[\w-]+(?:[ =]\S+)?\s+)*(["'])(.+?)\1/g;
 
 /** The split of a query, fixed by a hash of its id so that no score can move it. */
 export const splitFor = (id: string): Split => {

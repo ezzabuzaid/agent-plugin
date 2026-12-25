@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmod,
   cp,
@@ -9,19 +9,24 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import z from 'zod';
 
-import { staleFiles } from '@agent-plugin/coding-bundle';
-
-import { nativeManifest, nativePackages, options } from '../build.ts';
 import { MODEL_CACHE_DIR } from './model-cache.ts';
 
-const run = promisify(execFile);
+// The packages the shipped bundle leaves out, because each loads native files from its own folder.
+const external = ['@zukhruf/sqlite-open', 'onnxruntime-node', 'sharp'];
+
+/** The native set that the native-deps hook installs, pinned by the package-lock.json beside it. */
+const nativeManifest = new URL(
+  '../../../hooks/native-deps/native/package.json',
+  import.meta.url,
+);
+const manifest = z.object({ dependencies: z.record(z.string(), z.string()) });
 
 // The fields of an npm lockfile (v2 or v3) this file reads.
 const lockfile = z.object({
@@ -39,12 +44,31 @@ const lockfile = z.object({
 const readLockfile = async (url: URL) =>
   lockfile.parse(JSON.parse(await readFile(url, 'utf8')));
 
-test('the committed bundle is what build.ts makes of the source', async () => {
-  assert.deepEqual(
-    await staleFiles(options),
-    [],
-    'dist is stale: run npm run build',
+const versionsIn = (
+  { packages }: z.infer<typeof lockfile>,
+  names: readonly string[],
+) => names.map((name) => [name, packages[`node_modules/${name}`]?.version]);
+
+// The forms in which esbuild prints a load: a static import or re-export on its own line, an
+// import() call, and a call of a require function under any name (__require, requireFromHere).
+const loads =
+  /^(?:(?:import|export|\}) .*from |import )"([^"]+)";$|(?:\bimport|require\w*)\("([^"]+)"\)/gim;
+
+test('the shipped bundle loads exactly the packages the native set is checked for', async () => {
+  const dist = new URL('../dist/', import.meta.url);
+  const files = (await readdir(dist, { recursive: true })).filter((name) =>
+    name.endsWith('.mjs'),
   );
+  const texts = await Promise.all(
+    files.map((name) => readFile(new URL(name, dist), 'utf8')),
+  );
+
+  const loaded = texts
+    .flatMap((text) => [...text.matchAll(loads)])
+    .flatMap(([, line, call]) => line ?? call ?? [])
+    .filter((name) => !name.startsWith('.') && !isBuiltin(name));
+
+  assert.deepEqual([...new Set(loaded)].toSorted(), external);
 });
 
 // The bundle was built and tested against the skill's own install, so the set the
@@ -57,17 +81,31 @@ test('the native set pins each package the bundle leaves out at the version the 
     new URL('../package-lock.json', import.meta.url),
   );
 
-  assert.deepEqual(native.packages['']?.dependencies, nativePackages);
-  for (const name of options.external) {
-    const version = nativePackages[name];
-    assert.ok(version, `the native set does not hold ${name}`);
-    assert.equal(skill.packages[`node_modules/${name}`]?.version, version);
-    assert.equal(native.packages[`node_modules/${name}`]?.version, version);
-  }
+  const { dependencies } = manifest.parse(
+    JSON.parse(await readFile(nativeManifest, 'utf8')),
+  );
+
+  assert.deepEqual(native.packages['']?.dependencies, dependencies);
+  assert.deepEqual(
+    external.filter((name) => dependencies[name] === undefined),
+    [],
+    'the native set does not hold each package the bundle leaves out',
+  );
+  const pinned = external.map((name) => [name, dependencies[name]]);
+  assert.deepEqual(versionsIn(skill, external), pinned);
+  assert.deepEqual(versionsIn(native, external), pinned);
   assert.ok(native.lockfileVersion >= 2);
-  for (const [path, entry] of Object.entries(native.packages))
-    if (path !== '')
-      assert.match(entry.resolved ?? '', /^https:\/\/registry\.npmjs\.org\//);
+  assert.deepEqual(
+    Object.entries(native.packages)
+      .filter(
+        ([path, { resolved }]) =>
+          path !== '' &&
+          resolved?.startsWith('https://registry.npmjs.org/') !== true,
+      )
+      .map(([path]) => path),
+    [],
+    'a package of the native set does not come from the registry',
+  );
 });
 
 test('the bundle runs from the plugin with the native packages only in the data folder, recall included', async () => {
@@ -92,7 +130,7 @@ test('the bundle runs from the plugin with the native packages only in the data 
   // offline; the installer's own tests cover the rest of what it does.
   const bin = join(root.path, 'bin');
   await mkdir(bin);
-  const links = options.external.map((name) => {
+  const links = external.map((name) => {
     const target = new URL(`../node_modules/${name}`, import.meta.url).pathname;
     return `mkdir -p "$(dirname node_modules/${name})" && ln -s '${target}' node_modules/${name}`;
   });
@@ -122,20 +160,21 @@ test('the bundle runs from the plugin with the native packages only in the data 
     CLAUDE_PLUGIN_DATA: data,
   };
 
-  const shown = await run(process.execPath, [cli, 'show', 'pumpkin-soup'], {
+  const shown = execFileSync(process.execPath, [cli, 'show', 'pumpkin-soup'], {
     env,
+    encoding: 'utf8',
   });
-  const recalled = await run(
+  const recalled = execFileSync(
     process.execPath,
     [cli, 'recall', 'triage a bug before fixing it', '--json'],
-    { env },
+    { env, encoding: 'utf8' },
   );
 
-  assert.match(shown.stdout, /Pumpkin soup with ginger/);
-  assert.match(
-    JSON.stringify(JSON.parse(recalled.stdout)[0]),
-    /feedback_triage_before_fix/,
-  );
+  assert.match(shown, /Pumpkin soup with ginger/);
+  const [first] = z
+    .array(z.object({ file: z.string() }))
+    .parse(JSON.parse(recalled));
+  assert.equal(first?.file, 'feedback_triage_before_fix.md');
   const [set, ...others] = (await readdir(join(data, 'native'))).filter(
     (name) => !name.endsWith('.log'),
   );

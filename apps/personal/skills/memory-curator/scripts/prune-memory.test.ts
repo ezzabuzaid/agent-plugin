@@ -2,15 +2,13 @@
 // its own temp dir, in the index shapes the real corpus holds (one link per line, a list of links with notes, a second
 // MEMORY-*.md index), and reads back the folder and the script's output.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const run = promisify(execFile);
 const script = join(import.meta.dirname, 'prune-memory.ts');
 
 const memory = (name: string, body: string) =>
@@ -25,7 +23,7 @@ test('a line that links only the pruned memory is removed, and the memory file w
     '- [Gone](gone.md) — the hook\n- [Kept](kept.md) — another hook\n',
   );
 
-  await run(process.execPath, [script, join(dir.path, 'gone.md')]);
+  execFileSync(process.execPath, [script, join(dir.path, 'gone.md')]);
 
   assert.equal(
     await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
@@ -42,7 +40,7 @@ test('a line that links several memories loses only the pruned link, its note an
     '- Remove first: [Redesign first](redesign.md) (extend the port), [Gone](gone.md) (cases: #1, #2), [Display needs](display.md)\n',
   );
 
-  await run(process.execPath, [script, join(dir.path, 'gone.md')]);
+  execFileSync(process.execPath, [script, join(dir.path, 'gone.md')]);
 
   assert.equal(
     await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
@@ -58,7 +56,7 @@ test('the last link of a list loses the separator before it', async () => {
     '- [fs funnel](funnel.md) — all IO via fs ([throw → exit 1](throw.md); [Gone](gone.md))\n',
   );
 
-  await run(process.execPath, [script, join(dir.path, 'gone.md')]);
+  execFileSync(process.execPath, [script, join(dir.path, 'gone.md')]);
 
   assert.equal(
     await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
@@ -82,7 +80,7 @@ test('every MEMORY*.md index in the folder loses the pruned link', async () => {
     '## Project\n- [Kept](kept.md)',
   );
 
-  await run(process.execPath, [script, join(dir.path, 'gone.md')]);
+  execFileSync(process.execPath, [script, join(dir.path, 'gone.md')]);
 
   assert.equal(
     await readFile(join(dir.path, 'MEMORY.md'), 'utf8'),
@@ -119,10 +117,11 @@ test('a [[link]] to the pruned memory in another memory of the folder is reporte
   );
   await writeFile(join(dir.path, 'MEMORY.md'), '- [Gone](feedback_gone.md)\n');
 
-  const { stdout } = await run(process.execPath, [
-    script,
-    join(dir.path, 'feedback_gone.md'),
-  ]);
+  const stdout = execFileSync(
+    process.execPath,
+    [script, join(dir.path, 'feedback_gone.md')],
+    { encoding: 'utf8' },
+  );
 
   assert.match(stdout, /by-slug\.md.*\[\[feedback_gone\]\]/);
   assert.match(stdout, /by-name\.md.*\[\[gone-rule\]\]/);
@@ -134,10 +133,15 @@ test('an index file is refused as a target and left in place', async () => {
   await using dir = await new TemporaryFiles().directory('prune-memory-');
   await writeFile(join(dir.path, 'MEMORY-feedback.md'), '- [Kept](kept.md)\n');
 
-  await assert.rejects(
-    run(process.execPath, [script, join(dir.path, 'MEMORY-feedback.md')]),
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [script, join(dir.path, 'MEMORY-feedback.md')],
+        { encoding: 'utf8', stdio: 'pipe' },
+      ),
     {
-      code: 1,
+      status: 1,
       stderr: /refusing to prune the index MEMORY-feedback\.md/,
     },
   );

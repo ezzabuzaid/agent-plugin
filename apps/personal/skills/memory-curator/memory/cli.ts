@@ -50,7 +50,7 @@ for (const command of buildCommands()) command.register(cli, ctx);
 cli.help();
 cli.version('1.0.0');
 const { options } = cli.parse(process.argv, { run: false });
-const wantsMeta = Boolean(options['help'] || options['version']);
+const wantsMeta = Boolean(options['help']) || Boolean(options['version']);
 
 if (cli.matchedCommand) {
   try {
@@ -70,7 +70,10 @@ if (cli.matchedCommand) {
 } else if (!wantsMeta) {
   // No subcommand matched (unknown or missing command) — fail loudly, never show nothing.
   const name = cli.args[0];
-  if (name) process.stderr.write(`Unknown command: ${name}\n\n`);
+  // cac types an argument as text, but gives the number 0 for the 0 or '' after --print.
+  const isUnknownCommand = Boolean(name);
+  if (isUnknownCommand)
+    process.stderr.write(`Unknown command: ${String(name)}\n\n`);
   cli.outputHelp();
-  process.exit(name ? 1 : 0);
+  process.exit(isUnknownCommand ? 1 : 0);
 }

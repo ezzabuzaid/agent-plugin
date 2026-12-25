@@ -1,7 +1,7 @@
 /**
- * renderers.ts — discover output (Strategy + Factory).
+ * renderers.ts — discover output (Strategy).
  *
- * One Renderer per mode; RendererFactory picks by mode.
+ * One Renderer per mode; rendererFor picks by mode.
  */
 import { basename } from 'node:path';
 
@@ -25,9 +25,11 @@ const padl = (s: string | number, w: number) => String(s).padStart(w);
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 function filterMemories(memories: Memory[], opts: ReportOptions): Memory[] {
-  const staleBefore = opts.staleDays
-    ? Date.now() - opts.staleDays * 86_400_000
-    : null;
+  const { staleDays } = opts;
+  const staleBefore =
+    staleDays === undefined || staleDays === 0 || Number.isNaN(staleDays)
+      ? null
+      : Date.now() - staleDays * 86_400_000;
   return memories.filter((m) => {
     if (opts.typeFilter && m.type !== opts.typeFilter) return false;
     if (staleBefore !== null && m.mtimeMs > staleBefore) return false;
@@ -120,6 +122,9 @@ class ListRenderer implements Renderer {
 
 class SearchRenderer implements Renderer {
   render(projects: Project[], opts: ReportOptions): string {
+    const { search } = opts;
+    if (search === undefined)
+      throw new TypeError('a search report needs its regex');
     const out: string[] = [];
     let hits = 0;
     for (const p of projects) {
@@ -136,7 +141,7 @@ class SearchRenderer implements Renderer {
           );
       }
     }
-    out.unshift(`${hits} match(es) for /${opts.search?.source}/i\n`);
+    out.unshift(`${hits} match(es) for /${search.source}/i\n`);
     return out.join('\n');
   }
 }
@@ -154,7 +159,7 @@ class IssuesRenderer implements Renderer {
         out.push(`  ⚠ ${p.memories.length} memories but no MEMORY.md index`);
       for (const m of drift) {
         out.push(
-          `  ⤫ drift   ${m.file}  filename says "${m.prefixType}" but frontmatter says "${m.type}"`,
+          `  ⤫ drift   ${m.file}  filename says "${String(m.prefixType)}" but frontmatter says "${m.type}"`,
         );
       }
       for (const d of p.diagnostics) {
@@ -199,19 +204,17 @@ class JsonRenderer implements Renderer {
   }
 }
 
-export class RendererFactory {
-  static create(mode: DiscoverMode): Renderer {
-    switch (mode) {
-      case 'list':
-        return new ListRenderer();
-      case 'search':
-        return new SearchRenderer();
-      case 'issues':
-        return new IssuesRenderer();
-      case 'json':
-        return new JsonRenderer();
-      default:
-        return new SummaryRenderer();
-    }
+export function rendererFor(mode: DiscoverMode): Renderer {
+  switch (mode) {
+    case 'list':
+      return new ListRenderer();
+    case 'search':
+      return new SearchRenderer();
+    case 'issues':
+      return new IssuesRenderer();
+    case 'json':
+      return new JsonRenderer();
+    default:
+      return new SummaryRenderer();
   }
 }

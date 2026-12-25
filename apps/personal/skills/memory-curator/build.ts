@@ -4,27 +4,13 @@
 // bundled: the personal plugin's native-deps hook installs each into the plugin's data folder,
 // and launch.ts resolves them from there. scripts/prune-memory.ts imports only Node built-ins
 // and ships as it is.
-import { readFileSync } from 'node:fs';
-
-import z from 'zod';
-
 import {
   REQUIRE_SHIM,
+  bundleCommand,
   bundleOptions,
-  writeBundle,
 } from '@agent-plugin/coding-bundle';
 
-/** The native set that the native-deps hook installs, pinned by the package-lock.json beside it. */
-export const nativeManifest = new URL(
-  '../../hooks/native-deps/native/package.json',
-  import.meta.url,
-);
-
-export const { dependencies: nativePackages } = z
-  .object({ dependencies: z.record(z.string(), z.string()) })
-  .parse(JSON.parse(readFileSync(nativeManifest, 'utf8')));
-
-export const options = {
+const options = {
   // Split, so the packages only recall needs load only when recall runs.
   ...bundleOptions(
     {
@@ -45,4 +31,4 @@ export const options = {
   external: ['@zukhruf/sqlite-open', 'onnxruntime-node', 'sharp'],
 };
 
-if (import.meta.main) await writeBundle(options);
+if (import.meta.main) await bundleCommand(options);

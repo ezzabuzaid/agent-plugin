@@ -97,18 +97,18 @@ function ask(prompt: string): Promise<string> {
       { stdio: ['pipe', 'pipe', 'pipe'] },
     );
     let out = '';
-    child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+    });
     child.on('error', reject);
     child.on('close', () => {
       try {
         const output = judgeOutput.safeParse(JSON.parse(out));
         if (!output.success)
-          return reject(
-            new Error(`the judge gave no result: ${out.slice(0, 200)}`),
-          );
-        if (output.data.is_error === true)
-          return reject(new Error(output.data.result));
-        resolve(output.data.result);
+          reject(new Error(`the judge gave no result: ${out.slice(0, 200)}`));
+        else if (output.data.is_error === true)
+          reject(new Error(output.data.result));
+        else resolve(output.data.result);
       } catch (error) {
         reject(
           new Error(

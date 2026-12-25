@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import z from 'zod';
 
-import { sealedEnv } from './sealed-env.ts';
+import { sealedEnv } from '../testing/sealed-env.ts';
 
-const run = promisify(execFile);
+const exported = z.array(
+  z.object({
+    hasIndex: z.boolean(),
+    memories: z.array(z.object({ file: z.string() })),
+  }),
+);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
 test('export lists no MEMORY*.md index file as a memory when the index is split', async () => {
@@ -35,16 +40,14 @@ test('export lists no MEMORY*.md index file as a memory when the index is split'
     '---\nname: keep-working\ndescription: keep working\ntype: feedback\n---\nStart every independent item.\n',
   );
 
-  const { stdout } = await run(process.execPath, [cli, 'export'], {
+  const stdout = execFileSync(process.execPath, [cli, 'export'], {
     env: sealedEnv(home.path),
+    encoding: 'utf8',
   });
 
-  const [project] = JSON.parse(stdout);
-  assert.deepEqual(
-    project.memories.map((m: { file: string }) => m.file),
-    ['feedback_keep_working.md'],
-  );
-  assert.equal(project.hasIndex, true);
+  assert.deepEqual(exported.parse(JSON.parse(stdout)), [
+    { hasIndex: true, memories: [{ file: 'feedback_keep_working.md' }] },
+  ]);
 });
 
 test('export reports no index for a folder whose only index files are split ones', async () => {
@@ -66,14 +69,12 @@ test('export reports no index for a folder whose only index files are split ones
     '---\nname: keep-working\ndescription: keep working\ntype: feedback\n---\nStart every independent item.\n',
   );
 
-  const { stdout } = await run(process.execPath, [cli, 'export'], {
+  const stdout = execFileSync(process.execPath, [cli, 'export'], {
     env: sealedEnv(home.path),
+    encoding: 'utf8',
   });
 
-  const [project] = JSON.parse(stdout);
-  assert.deepEqual(
-    project.memories.map((m: { file: string }) => m.file),
-    ['feedback_keep_working.md'],
-  );
-  assert.equal(project.hasIndex, false);
+  assert.deepEqual(exported.parse(JSON.parse(stdout)), [
+    { hasIndex: false, memories: [{ file: 'feedback_keep_working.md' }] },
+  ]);
 });

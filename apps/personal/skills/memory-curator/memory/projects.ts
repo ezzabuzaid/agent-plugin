@@ -15,7 +15,8 @@ export async function loadProjects(
 ): Promise<Project[]> {
   const projects: Project[] = [];
   for await (const { project, folder } of store.memoryFolders()) {
-    if (projectFilter && !project.includes(projectFilter)) continue;
+    if (projectFilter !== undefined && !project.includes(projectFilter))
+      continue;
     const label = labelFor(project);
     const { memories, index, diagnostics } = await folder.read();
     projects.push(

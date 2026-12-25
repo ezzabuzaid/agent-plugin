@@ -3,7 +3,8 @@
  *
  * The prompt is read from the vendored qrel_zeroshot_bing.yaml (umbrela/SOURCE.md), so it stays
  * byte for byte; the grade parser is UMBRELA's parse_fewshot_response, ported pattern for pattern
- * (common_utils.py at e2c4e412). The grades are the TREC Deep Learning 0–3 passage scale.
+ * (common_utils.py at e2c4e412), each in a form that matches the same text. The grades are the
+ * TREC Deep Learning 0–3 passage scale.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,38 +39,39 @@ export function umbrelaPrompt(query: string, passage: string): string {
   );
 }
 
-// parse_fewshot_response's patterns, in its order (re.IGNORECASE | re.MULTILINE | re.DOTALL).
+// parse_fewshot_response's patterns, in its order. Its re.MULTILINE and re.DOTALL change nothing:
+// no pattern holds ^, $ or a dot. Its class [:-=] is the range from ":" to "=", so ";" and "<" too.
 const patterns = [
-  /"o"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /'o'\s*[:-=]?\s*(0|1|2|3)/gims,
-  /o\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"overall_score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"overall"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"overall score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"final score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /final score\s*[:-=]?\s*(0|1|2|3)/gims,
-  /final score is (0|1|2|3)/gims,
-  /"final_score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /"o_score"\s*[:-=]?\s*(0|1|2|3)/gims,
-  /output score is (0|1|2|3)/gims,
-  /score is (0|1|2|3)/gims,
-  /score of\s+(0|1|2|3)/gims,
-  /assign(?:ing)?\s+(?:it\s+)?(?:a\s+)?score of\s+(0|1|2|3)/gims,
-  /conclude(?:s|d)?\s+with\s+(?:a\s+)?score of\s+(0|1|2|3)/gims,
-  /give(?:n)?\s+(?:it\s+)?(?:a\s+)?score of\s+(0|1|2|3)/gims,
-  /i (?:would )?(?:give|assign)\s+(?:it\s+)?(?:a\s+)?score of\s+(0|1|2|3)/gims,
-  /score:\s*(0|1|2|3)/gims,
-  /[a-zA-Z]+\s+is\s+(0|1|2|3)\s/gims,
-  /relevance category\s*[:-=]?\s*(0|1|2|3)/gims,
-  /relevance category\s*[:-=]?\s*(0|1|2|3)/gims,
-  /relevance category is (0|1|2|3)/gims,
-  /it falls into the category (0|1|2|3)/gims,
-  /category\s*(0|1|2|3)/gims,
-  /relevance category (0|1|2|3)/gims,
-  /relevance category for this passage would be (0|1|2|3)/gims,
-  /the relevance category would be (0|1|2|3)/gims,
-  /\n*(0|1|2|3)/gims,
+  /"o"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /'o'\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /o\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"overall_score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"overall"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"overall score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"final score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /final score\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /final score is ([0-3])/gi,
+  /"final_score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /"o_score"\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /output score is ([0-3])/gi,
+  /score is ([0-3])/gi,
+  /score of\s+([0-3])/gi,
+  /assign(?:ing)?\s+(?:it\s+)?(?:a\s+)?score of\s+([0-3])/gi,
+  /conclude[sd]?\s+with\s+(?:a\s+)?score of\s+([0-3])/gi,
+  /given?\s+(?:it\s+)?(?:a\s+)?score of\s+([0-3])/gi,
+  /i (?:would )?(?:give|assign)\s+(?:it\s+)?(?:a\s+)?score of\s+([0-3])/gi,
+  /score:\s*([0-3])/gi,
+  /[a-z]+\s+is\s+([0-3])\s/gi,
+  /relevance category\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /relevance category\s*(?:[:;<=]\s*)?([0-3])/gi,
+  /relevance category is ([0-3])/gi,
+  /it falls into the category ([0-3])/gi,
+  /category\s*([0-3])/gi,
+  /relevance category ([0-3])/gi,
+  /relevance category for this passage would be ([0-3])/gi,
+  /the relevance category would be ([0-3])/gi,
+  /\n*([0-3])/g,
 ];
 
 /** A TREC DL grade, and whether UMBRELA's parser found one (its `valid_res`). */

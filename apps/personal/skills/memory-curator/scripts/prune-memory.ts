@@ -31,7 +31,7 @@ if (isIndex(file)) {
 }
 
 const folder = dirname(target);
-const name = /^name:\s*(.+)$/m
+const name = /^name:\s*(\S.*)$/m
   .exec(await readFile(target, 'utf8'))?.[1]
   ?.trim();
 await rm(target);
@@ -86,7 +86,7 @@ for (const index of names.filter(isIndex)) {
 const slugs = new Set([
   file,
   file.replace(/\.md$/, ''),
-  ...(name ? [name] : []),
+  ...(name === undefined ? [] : [name]),
 ]);
 for (const other of names.filter((n) => n.endsWith('.md') && n !== file)) {
   // A file another writer removed since the folder was listed links nothing.

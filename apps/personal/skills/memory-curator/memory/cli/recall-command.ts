@@ -17,12 +17,13 @@ import {
   type CommandContext,
   type GlobalCliOptions,
   type MemoryCommand,
+  type OptionValue,
   parseType,
 } from './command.ts';
 
 interface RecallCliOptions extends GlobalCliOptions {
-  k: number;
-  candidates: number;
+  k: OptionValue;
+  candidates: OptionValue;
   rerank: boolean;
   json?: boolean;
 }

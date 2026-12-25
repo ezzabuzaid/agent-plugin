@@ -180,11 +180,10 @@ for (const [position, configuration] of configurations.entries()) {
       const before = performance.now();
       const { ranked } = await search.search(query.text, TOP);
       latencyMs[query._id] = Math.round(performance.now() - before);
-      ranked.forEach(({ item, score }, rank) =>
+      for (const [rank, { item, score }] of ranked.entries())
         rows.push(
           `${query._id} Q0 ${corpusId(item)} ${rank + 1} ${score} ${configuration.id.slice(0, 12)}`,
-        ),
-      );
+        );
     }
   } catch (error) {
     console.error(

@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { text } from 'node:stream/consumers';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { test } from '@zukhruf/parameterized-test';
 import { embed, embedMany } from 'ai';
+import z from 'zod';
 
 import { MODEL_CACHE_DIR } from '../model-cache.ts';
 import { BGE_SMALL_EN_V15 } from './embedder.ts';
@@ -47,8 +48,7 @@ test('a model whose folder lost its files downloads them again and embeds the qu
     );
   });
   await once(hub.listen(0, '127.0.0.1'), 'listening');
-  const address = hub.address();
-  assert.ok(address !== null && typeof address === 'object');
+  const { port } = z.object({ port: z.number() }).parse(hub.address());
   const modelDir = join(root.path, 'Xenova', 'bge-small-en-v1.5');
   await mkdir(modelDir, { recursive: true });
   await writeFile(
@@ -63,7 +63,7 @@ test('a model whose folder lost its files downloads them again and embeds the qu
       TransformersEmbeddingModel,
       queryEmbeddingModel,
     } from ${JSON.stringify(import.meta.resolve('./transformers-embedding-model.ts'))};
-    env.remoteHost = ${JSON.stringify(`http://127.0.0.1:${address.port}/`)};
+    env.remoteHost = ${JSON.stringify(`http://127.0.0.1:${port}/`)};
     const { embedding } = await embed({
       model: queryEmbeddingModel(
         new TransformersEmbeddingModel({
@@ -76,13 +76,17 @@ test('a model whose folder lost its files downloads them again and embeds the qu
     process.stdout.write(JSON.stringify(embedding));
   `;
 
-  const { stdout } = await promisify(execFile)(
+  const child = spawn(
     process.execPath,
     ['--input-type=module', '--eval', program],
-    { cwd: import.meta.dirname },
+    { cwd: import.meta.dirname, stdio: ['ignore', 'pipe', 'inherit'] },
   );
+  const closed: Promise<unknown[]> = once(child, 'close');
+  const stdout = await text(child.stdout);
+  const [code] = await closed;
 
-  assert.equal(JSON.parse(stdout).length, 384);
+  assert.equal(code, 0);
+  assert.equal(z.array(z.number()).parse(JSON.parse(stdout)).length, 384);
 });
 
 test('the passage model reads a passage only up to the maxTokens of its spec', async () => {

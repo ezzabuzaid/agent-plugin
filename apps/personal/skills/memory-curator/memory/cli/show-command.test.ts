@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { sealedEnv } from './sealed-env.ts';
+import { sealedEnv } from '../testing/sealed-env.ts';
 
-const run = promisify(execFile);
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
 test('show finds a memory by the frontmatter name that export prints', async () => {
@@ -27,12 +25,10 @@ test('show finds a memory by the frontmatter name that export prints', async () 
     '---\nname: work-while-subagents-run\ndescription: keep working\ntype: feedback\n---\nStart every independent item.\n',
   );
 
-  const { stdout } = await run(
+  const stdout = execFileSync(
     process.execPath,
     [cli, 'show', 'work-while-subagents-run'],
-    {
-      env: sealedEnv(home.path),
-    },
+    { env: sealedEnv(home.path), encoding: 'utf8' },
   );
 
   assert.match(stdout, /^Desktop-app\/feedback_work_while_subagents_run\.md\n/);
@@ -54,12 +50,10 @@ test('show still finds a memory by its file basename', async () => {
     '---\nname: work-while-subagents-run\ndescription: keep working\ntype: feedback\n---\nStart every independent item.\n',
   );
 
-  const { stdout } = await run(
+  const stdout = execFileSync(
     process.execPath,
     [cli, 'show', 'feedback_work_while_subagents_run'],
-    {
-      env: sealedEnv(home.path),
-    },
+    { env: sealedEnv(home.path), encoding: 'utf8' },
   );
 
   assert.match(stdout, /Start every independent item\./);
@@ -92,12 +86,10 @@ test('show lists every memory that carries a name when two projects share it', a
     '---\nname: ci-before-safe-to-close\ndescription: green CI\ntype: feedback\n---\nApi body.\n',
   );
 
-  const { stdout } = await run(
+  const stdout = execFileSync(
     process.execPath,
     [cli, 'show', 'ci-before-safe-to-close'],
-    {
-      env: sealedEnv(home.path),
-    },
+    { env: sealedEnv(home.path), encoding: 'utf8' },
   );
 
   assert.match(stdout, /^2 memories match "ci-before-safe-to-close"/);

@@ -9,8 +9,12 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+const xdgCacheHome = process.env.XDG_CACHE_HOME;
+
 export const CACHE_HOME =
-  process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
+  xdgCacheHome === undefined || xdgCacheHome === ''
+    ? join(homedir(), '.cache')
+    : xdgCacheHome;
 
 export const MODEL_CACHE_DIR = join(
   CACHE_HOME,

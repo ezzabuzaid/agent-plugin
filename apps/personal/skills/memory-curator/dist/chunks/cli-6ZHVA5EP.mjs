@@ -28182,7 +28182,8 @@ var labelFor = (id) => id.replace(/^-Users-[^-]+-/, "").replace(/^-/, "") || id;
 async function loadProjects(store, projectFilter) {
   const projects = [];
   for await (const { project, folder } of store.memoryFolders()) {
-    if (projectFilter && !project.includes(projectFilter)) continue;
+    if (projectFilter !== void 0 && !project.includes(projectFilter))
+      continue;
     const label = labelFor(project);
     const { memories, index, diagnostics } = await folder.read();
     projects.push(
@@ -54319,7 +54320,7 @@ var TransformersEmbeddingModel = class {
       textOnly: String(textOnly ?? false),
       queryPrefix: opts.spec.queryPrefix,
       passagePrefix: opts.spec.passagePrefix
-    })}`;
+    }).toString()}`;
     let extractor;
     this.#extractor = () => extractor ??= this.#load();
   }
@@ -54335,7 +54336,8 @@ var TransformersEmbeddingModel = class {
       dtype: this.spec.dtype,
       config: config2
     });
-    extractor.tokenizer._tokenizerConfig.model_max_length = this.spec.maxTokens;
+    const tokenizer = extractor.tokenizer;
+    tokenizer._tokenizerConfig.model_max_length = this.spec.maxTokens;
     return extractor;
   }
   async #embed(texts) {
@@ -65844,7 +65846,7 @@ var Bm25Index = class _Bm25Index {
   constructor(documents, { k1, b }) {
     this.#k1 = k1;
     this.#b = b;
-    this.#docs = documents.map(_Bm25Index.tokenize);
+    this.#docs = documents.map((text6) => _Bm25Index.tokenize(text6));
     this.#avgdl = this.#docs.reduce((a, d) => a + d.length, 0) / (this.#docs.length || 1);
     this.#stats = this.#docs.map((d) => {
       const tf = /* @__PURE__ */ new Map();
@@ -65870,7 +65872,7 @@ var Bm25Index = class _Bm25Index {
     let score = 0;
     for (const t of qTokens) {
       const f = tf.get(t);
-      if (!f) continue;
+      if (f === void 0) continue;
       score += this.#idf(t) * (f * (this.#k1 + 1) / (f + this.#k1 * (1 - this.#b + this.#b * len / this.#avgdl)));
     }
     return score;
@@ -65980,7 +65982,7 @@ var CrossEncoderRerankingModel = class {
       dtype: opts.spec.dtype,
       maxTokens: String(opts.spec.maxTokens),
       textChars: String(opts.textChars)
-    })}`;
+    }).toString()}`;
     let pipeline;
     this.#pipeline = () => pipeline ??= this.#load();
   }
@@ -66024,7 +66026,7 @@ var CrossEncoderRerankingModel = class {
         throw new TypeError(
           `Reranker got ${data.constructor.name} logits, not Float32Array`
         );
-      const nLabels = Number(logits.dims.at(-1) ?? 1);
+      const nLabels = logits.dims.at(-1) ?? 1;
       if (!Number.isFinite(nLabels) || nLabels < 1) {
         throw new Error(
           `Reranker got unexpected logits dims: ${JSON.stringify(logits.dims)}`
@@ -66190,11 +66192,14 @@ function denseFilter(filter3) {
 }
 
 // memory/cli/command.ts
+function parseProject(project) {
+  return project === void 0 || project === 0 ? void 0 : String(project);
+}
 function parseType(t) {
   if (t === void 0) return void 0;
-  if (!isType(t))
+  if (typeof t !== "string" || !isType(t))
     throw new Error(
-      `--type must be one of ${KNOWN_TYPES.join("|")}, got "${t}"`
+      `--type must be one of ${KNOWN_TYPES.join("|")}, got "${String(t)}"`
     );
   return t;
 }
@@ -66268,7 +66273,8 @@ var pad = (s, w) => String(s).padEnd(w);
 var padl = (s, w) => String(s).padStart(w);
 var day2 = (ms) => new Date(ms).toISOString().slice(0, 10);
 function filterMemories(memories, opts) {
-  const staleBefore = opts.staleDays ? Date.now() - opts.staleDays * 864e5 : null;
+  const { staleDays } = opts;
+  const staleBefore = staleDays === void 0 || staleDays === 0 || Number.isNaN(staleDays) ? null : Date.now() - staleDays * 864e5;
   return memories.filter((m) => {
     if (opts.typeFilter && m.type !== opts.typeFilter) return false;
     if (staleBefore !== null && m.mtimeMs > staleBefore) return false;
@@ -66353,6 +66359,9 @@ var ListRenderer = class {
 };
 var SearchRenderer = class {
   render(projects, opts) {
+    const { search } = opts;
+    if (search === void 0)
+      throw new TypeError("a search report needs its regex");
     const out = [];
     let hits = 0;
     for (const p of projects) {
@@ -66366,7 +66375,7 @@ var SearchRenderer = class {
           );
       }
     }
-    out.unshift(`${hits} match(es) for /${opts.search?.source}/i
+    out.unshift(`${hits} match(es) for /${search.source}/i
 `);
     return out.join("\n");
   }
@@ -66384,7 +66393,7 @@ var IssuesRenderer = class {
         out.push(`  \u26A0 ${p.memories.length} memories but no MEMORY.md index`);
       for (const m of drift) {
         out.push(
-          `  \u292B drift   ${m.file}  filename says "${m.prefixType}" but frontmatter says "${m.type}"`
+          `  \u292B drift   ${m.file}  filename says "${String(m.prefixType)}" but frontmatter says "${m.type}"`
         );
       }
       for (const d of p.diagnostics) {
@@ -66427,22 +66436,20 @@ var JsonRenderer = class {
     return JSON.stringify(data, null, 2);
   }
 };
-var RendererFactory = class {
-  static create(mode) {
-    switch (mode) {
-      case "list":
-        return new ListRenderer();
-      case "search":
-        return new SearchRenderer();
-      case "issues":
-        return new IssuesRenderer();
-      case "json":
-        return new JsonRenderer();
-      default:
-        return new SummaryRenderer();
-    }
+function rendererFor(mode) {
+  switch (mode) {
+    case "list":
+      return new ListRenderer();
+    case "search":
+      return new SearchRenderer();
+    case "issues":
+      return new IssuesRenderer();
+    case "json":
+      return new JsonRenderer();
+    default:
+      return new SummaryRenderer();
   }
-};
+}
 
 // memory/cli/report-command.ts
 function buildReportOptions(opts, searchSource) {
@@ -66458,8 +66465,8 @@ var ReportCommand = class {
     cli2.command(this.usage, this.description).action((opts) => this.run(ctx2, opts));
   }
   async run(ctx2, opts, searchSource) {
-    const projects = await loadProjects(ctx2.store, opts.project);
-    const output = RendererFactory.create(this.mode).render(
+    const projects = await loadProjects(ctx2.store, parseProject(opts.project));
+    const output = rendererFor(this.mode).render(
       projects,
       buildReportOptions(opts, searchSource)
     );
@@ -66541,7 +66548,10 @@ var ShowCommand = class {
       "show <slug>",
       "Print one memory in full, resolved by frontmatter name or filename slug"
     ).action(async (slug, opts) => {
-      const memories = await loadMemories(ctx2.store, opts.project);
+      const memories = await loadMemories(
+        ctx2.store,
+        parseProject(opts.project)
+      );
       process.stdout.write(
         new ShowPresenter().present(memories, slug) + "\n"
       );
@@ -66565,7 +66575,8 @@ function buildCommands() {
 // memory/model-cache.ts
 import { homedir } from "node:os";
 import { join as join13 } from "node:path";
-var CACHE_HOME = process.env.XDG_CACHE_HOME || join13(homedir(), ".cache");
+var xdgCacheHome = process.env.XDG_CACHE_HOME;
+var CACHE_HOME = xdgCacheHome === void 0 || xdgCacheHome === "" ? join13(homedir(), ".cache") : xdgCacheHome;
 var MODEL_CACHE_DIR = join13(
   CACHE_HOME,
   "memory-curator",
@@ -66595,7 +66606,7 @@ for (const command of buildCommands()) command.register(cli, ctx);
 cli.help();
 cli.version("1.0.0");
 var { options } = cli.parse(process.argv, { run: false });
-var wantsMeta = Boolean(options["help"] || options["version"]);
+var wantsMeta = Boolean(options["help"]) || Boolean(options["version"]);
 if (cli.matchedCommand) {
   try {
     await cli.runMatchedCommand();
@@ -66614,11 +66625,13 @@ if (cli.matchedCommand) {
   }
 } else if (!wantsMeta) {
   const name10 = cli.args[0];
-  if (name10) process.stderr.write(`Unknown command: ${name10}
+  const isUnknownCommand = Boolean(name10);
+  if (isUnknownCommand)
+    process.stderr.write(`Unknown command: ${String(name10)}
 
 `);
   cli.outputHelp();
-  process.exit(name10 ? 1 : 0);
+  process.exit(isUnknownCommand ? 1 : 0);
 }
 /*! Bundled license information:
 
