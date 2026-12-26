@@ -39150,12 +39150,12 @@ async function update({ rule, prepare, status: status2, trigger, signal, identif
     rule: identified.fingerprint
   });
 }
-async function isolated({ rows, settled: settled2, write: write3, refused, failed }) {
+async function isolated({ rows, settled: settled2, write: write3, refused: refused2, failed }) {
   try {
     await write3(rows, settled2);
     return;
   } catch (error) {
-    const why = refused(error);
+    const why = refused2(error);
     const [row, ...others] = rows;
     if (why === null || row === void 0)
       throw error;
@@ -39170,7 +39170,7 @@ async function isolated({ rows, settled: settled2, write: write3, refused, faile
       rows: [row],
       settled: index === rows.length - 1 ? settled2 - index : 1,
       write: write3,
-      refused,
+      refused: refused2,
       failed
     });
 }
@@ -40306,15 +40306,17 @@ var SqliteDeclaration = class {
   statements;
   #name;
   #objects;
+  #devDatabase;
   // name owns each object of the declaration: the package gives it,
   // '<npm package>/<declaration>', the same on every host (ADR 0002).
   // devDatabase opens the empty database in memory. SQLite keeps modules,
   // functions and collations on the connection, so the connection that makes
-  // the objects must have those that the statements use (ADR 0005). The
-  // declaration closes it.
+  // the objects must have those that the statements use (ADR 0005). apply can
+  // open it again. The declaration closes it each time.
   constructor(statements, options) {
     this.#name = declarationName(options);
-    using blank = (options.devDatabase ?? (() => open3(":memory:")))();
+    this.#devDatabase = options.devDatabase ?? (() => open3(":memory:"));
+    using blank = this.#devDatabase();
     empty(blank);
     this.statements = Object.freeze([...statements]);
     this.#objects = this.statements.map((statement) => declare(blank, statement));
@@ -40361,99 +40363,141 @@ var SqliteDeclaration = class {
     if (this.drift(database).drift === "fits" && this.#undeclared(database).length === 0 && this.#claimed(database) && this.#removed(database).length === 0)
       return;
     const unchecked = rows === "keep" && this.#keepNeedsForeignKeysOff(database);
+    const owns = !database.isTransaction;
+    if (unchecked && !owns)
+      throw new Error("Keeping the rows of a table that other tables reference needs foreign keys off, which SQLite cannot change inside a transaction. Call apply outside a transaction, or turn foreign keys off before it.");
+    const change = (accept) => transaction(database, () => {
+      const owners = this.#owners(database);
+      refuseOthers(this.#name, this.#objects.map((object3, index) => ({
+        qualified: object3.name,
+        kind: owners?.[index]?.kind ?? kind(object3),
+        owner: owners?.[index]?.owner ?? null
+      })));
+      if (rows === "keep") {
+        for (const { object: object3, found } of this.#stale(database))
+          if (virtual(object3) || virtual(found))
+            throw new Error(`The virtual table ${object3.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
+      }
+      const removed = this.#removed(database);
+      if (rows === "keep") {
+        const dropped = [
+          ...removed.flatMap(({ found }) => found === void 0 ? [] : [found.object]),
+          ...this.#stale(database).flatMap(({ object: object3, found }) => object3.type === "table" ? [] : [found])
+        ];
+        const full = dropped.flatMap(({ type, name: name27 }) => {
+          if (type !== "table")
+            return [];
+          const count = Number(database.prepare(`SELECT count(*) AS n FROM ${qualified(name27)}`).get()?.n);
+          return count === 0 ? [] : [
+            {
+              name: name27,
+              kind: "table",
+              drift: "removed",
+              rows: count
+            }
+          ];
+        });
+        if (full.length > 0)
+          throw new SchemaDriftError(full);
+      }
+      const views = compiled(database);
+      const triggered = writable(database);
+      const goneTables = removed.flatMap(({ found }) => found?.object.type === "table" ? [found.object] : []);
+      const gone = new Set(goneTables.map(({ name: name27 }) => name27.toLowerCase()));
+      for (const type of ["trigger", "view", "index"])
+        for (const { found } of removed)
+          if (found?.object.type === type && !gone.has(found.table.toLowerCase())) {
+            drop(database, found.object);
+            if (type === "view")
+              views.delete(found.object.name);
+          }
+      for (const object3 of this.#undeclared(database))
+        drop(database, object3);
+      const stale = this.#stale(database);
+      for (const { object: object3, found } of stale)
+        if (found.type === "view" && object3.type !== "view")
+          views.delete(found.name);
+      if (rows === "keep") {
+        const rebuilt = this.#keep(database, stale, owns ? "INSERT OR ABORT" : "INSERT");
+        this.#create(database);
+        verify(database, rebuilt, views);
+      } else {
+        if (stale.length > 0)
+          for (const object3 of this.#objects.toReversed()) {
+            const found = stored(database, object3);
+            if (found !== void 0)
+              drop(database, found);
+          }
+        this.#create(database);
+      }
+      for (const table of goneTables) {
+        const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name", '${SCHEMA}') AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name: name27 }) => String(name27)).find((name27) => !gone.has(name27.toLowerCase()));
+        if (referrer !== void 0)
+          throw new Error(`${referrer} references ${table.name}, which the declaration no longer names.`);
+      }
+      for (const table of dependentsFirst(database, goneTables))
+        drop(database, table);
+      if (goneTables.length > 0)
+        for (const view of views)
+          try {
+            database.prepare(`SELECT * FROM ${qualified(view)} WHERE 0`);
+          } catch (error) {
+            throw new Error(`The removal of ${goneTables.map(({ name: name27 }) => name27).join(", ")} breaks the view ${view}.`, { cause: error });
+          }
+      for (const table of triggers(database))
+        if (triggered.has(table))
+          write(database, table);
+      this.#record(database);
+      accept();
+    }, { mode: "immediate" });
     if (unchecked) {
-      if (database.isTransaction)
-        throw new Error("Keeping the rows of a table that other tables reference needs foreign keys off, which SQLite cannot change inside a transaction. Call apply outside a transaction, or turn foreign keys off before it.");
-      database.exec("PRAGMA foreign_keys = OFF");
+      withoutForeignKeys(database, () => change(() => void 0));
+      return;
     }
     try {
-      transaction(database, () => {
-        const owners = this.#owners(database);
-        refuseOthers(this.#name, this.#objects.map((object3, index) => ({
-          qualified: object3.name,
-          kind: owners?.[index]?.kind ?? kind(object3),
-          owner: owners?.[index]?.owner ?? null
-        })));
-        if (rows === "keep") {
-          for (const { object: object3, found } of this.#stale(database))
-            if (virtual(object3) || virtual(found))
-              throw new Error(`The virtual table ${object3.name} cannot keep its rows: declare it in its own declaration, and apply that one with rows: 'replace'.`);
-        }
-        const removed = this.#removed(database);
-        if (rows === "keep") {
-          const dropped = [
-            ...removed.flatMap(({ found }) => found === void 0 ? [] : [found.object]),
-            ...this.#stale(database).flatMap(({ object: object3, found }) => object3.type === "table" ? [] : [found])
-          ];
-          const full = dropped.flatMap(({ type, name: name27 }) => {
-            if (type !== "table")
-              return [];
-            const count = Number(database.prepare(`SELECT count(*) AS n FROM ${qualified(name27)}`).get()?.n);
-            return count === 0 ? [] : [
-              {
-                name: name27,
-                kind: "table",
-                drift: "removed",
-                rows: count
-              }
-            ];
-          });
-          if (full.length > 0)
-            throw new SchemaDriftError(full);
-        }
-        const views = compiled(database);
-        const triggered = writable(database);
-        const goneTables = removed.flatMap(({ found }) => found?.object.type === "table" ? [found.object] : []);
-        const gone = new Set(goneTables.map(({ name: name27 }) => name27.toLowerCase()));
-        for (const type of ["trigger", "view", "index"])
-          for (const { found } of removed)
-            if (found?.object.type === type && !gone.has(found.table.toLowerCase())) {
-              drop(database, found.object);
-              if (type === "view")
-                views.delete(found.object.name);
-            }
-        for (const object3 of this.#undeclared(database))
-          drop(database, object3);
-        const stale = this.#stale(database);
-        for (const { object: object3, found } of stale)
-          if (found.type === "view" && object3.type !== "view")
-            views.delete(found.name);
-        if (rows === "keep") {
-          const rebuilt = this.#keep(database, stale);
-          this.#create(database);
-          verify(database, rebuilt, views);
-        } else {
-          if (stale.length > 0)
-            for (const object3 of this.#objects.toReversed()) {
-              const found = stored(database, object3);
-              if (found !== void 0)
-                drop(database, found);
-            }
-          this.#create(database);
-        }
-        for (const table of goneTables) {
-          const referrer = database.prepare(`SELECT "s"."name" FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name", '${SCHEMA}') AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).all(table.name).map(({ name: name27 }) => String(name27)).find((name27) => !gone.has(name27.toLowerCase()));
-          if (referrer !== void 0)
-            throw new Error(`${referrer} references ${table.name}, which the declaration no longer names.`);
-        }
-        for (const table of dependentsFirst(database, goneTables))
-          drop(database, table);
-        if (goneTables.length > 0)
-          for (const view of views)
-            try {
-              database.prepare(`SELECT * FROM ${qualified(view)} WHERE 0`);
-            } catch (error) {
-              throw new Error(`The removal of ${goneTables.map(({ name: name27 }) => name27).join(", ")} breaks the view ${view}.`, { cause: error });
-            }
-        for (const table of triggers(database))
-          if (triggered.has(table))
-            write(database, table);
-        this.#record(database);
-      }, { mode: "immediate" });
-    } finally {
-      if (unchecked)
-        database.exec("PRAGMA foreign_keys = ON");
+      change(() => void 0);
+    } catch (error) {
+      if (!owns || rows !== "keep" || !foreignKeysOn(database) || !refused(error))
+        throw error;
+      withoutForeignKeys(database, () => change(() => this.#tryWrites(database, error)));
     }
+  }
+  // Compiles the writes of each table that the database stores, with foreign
+  // keys on. SQLite then looks for each parent table and its key, compiles the
+  // triggers and the actions of the foreign keys, and gives an error for what
+  // is not there (https://sqlite.org/foreignkeys.html#fk_indexes). It cannot
+  // turn foreign keys on in the transaction of apply, so the writes compile in
+  // a dev database that has the stored objects and no row. They compile in the
+  // database too: only it has its own functions, settings and TEMP triggers.
+  // Foreign keys are off there, but a table that only the action of a foreign
+  // key writes gets a write of its own, a TEMP table too, and an INSERT of the
+  // defaults, which only SET DEFAULT compiles. What else only the connection
+  // has, the two cannot see (ADR 0003).
+  #tryWrites(database, firstTry) {
+    using dev = this.#devDatabase();
+    const objects = database.prepare(`SELECT "type", "name", "sql" FROM sqlite_schema WHERE "name" NOT GLOB 'sqlite_*' AND "name" NOT IN (SELECT "name" FROM pragma_table_list WHERE "schema" = '${SCHEMA}' AND "type" = 'shadow') ORDER BY rowid`).all().map(({ type, name: name27, sql }) => ({
+      type: String(type),
+      name: String(name27),
+      sql: String(sql)
+    }));
+    for (const next of ["table", "index", "view", "virtual table", "trigger"])
+      for (const object3 of objects)
+        if (kind(object3) === next)
+          try {
+            create(dev, object3.sql);
+          } catch (error) {
+            throw new Error(`The dev database cannot make ${object3.name}, so apply cannot try its writes with foreign keys on. Give a devDatabase that has the modules, functions and collations of the database. The first try failed with: ${firstTry.message}`, { cause: error });
+          }
+    dev.exec("PRAGMA foreign_keys = ON");
+    Object.assign(dev.limits, database.limits);
+    for (const { name: name27 } of database.prepare(`SELECT "name" FROM pragma_table_list WHERE "schema" = 'temp' AND "type" = 'table' AND "name" NOT GLOB 'sqlite_*'`).all())
+      write(database, String(name27), "temp");
+    for (const object3 of objects)
+      if (kind(object3) === "table") {
+        write(database, object3.name);
+        database.prepare(`INSERT INTO ${qualified(object3.name)} DEFAULT VALUES`);
+        write(dev, object3.name);
+      }
   }
   // The objects that the ledger says this name owns and that the declaration
   // no longer names, each with what the database stores under its name. A
@@ -40501,8 +40545,7 @@ var SqliteDeclaration = class {
       row.run(object3.name, kind(object3), this.#name);
   }
   #keepNeedsForeignKeysOff(database) {
-    const foreignKeysOn = Number(database.prepare("PRAGMA foreign_keys").get()?.foreign_keys) === 1;
-    return foreignKeysOn && this.#stale(database).some(({ object: object3, found }) => object3.type === "table" && found.type === "table" && referenced(database, found.name));
+    return foreignKeysOn(database) && this.#stale(database).some(({ object: object3, found }) => object3.type === "table" && found.type === "table" && referenced(database, found.name));
   }
   // The indexes and triggers on the declared tables that the declaration does
   // not name. An index that the CREATE TABLE makes for a PRIMARY KEY or a
@@ -40532,7 +40575,7 @@ var SqliteDeclaration = class {
   // tables. SQLite keeps PRAGMA
   // legacy_alter_table after a rollback, so the old value comes back in any
   // case.
-  #keep(database, stale) {
+  #keep(database, stale, insert) {
     const tables = stale.filter(({ object: object3, found }) => object3.type === "table" && found.type === "table");
     for (const entry of stale) {
       if (tables.includes(entry))
@@ -40550,7 +40593,7 @@ var SqliteDeclaration = class {
     database.exec("PRAGMA legacy_alter_table = ON");
     try {
       for (const { object: object3, found } of tables)
-        this.#rebuild(database, object3, found);
+        this.#rebuild(database, object3, found, insert);
     } finally {
       database.exec(`PRAGMA legacy_alter_table = ${legacy}`);
     }
@@ -40563,7 +40606,7 @@ var SqliteDeclaration = class {
   // only the stored table has is discarded. The indexes and triggers on the
   // table are gone before it, and apply makes the declared ones again when it
   // makes the missing objects.
-  #rebuild(database, object3, found) {
+  #rebuild(database, object3, found, insert) {
     const old = `${found.name}_${randomUUID().replaceAll("-", "")}`;
     database.exec(`ALTER TABLE ${qualified(found.name)} RENAME TO ${quoteIdentifier3(old)}`);
     const counter = sequence(database, old);
@@ -40579,7 +40622,7 @@ var SqliteDeclaration = class {
       from.unshift(source2);
     }
     if (into.length > 0)
-      database.exec(`INSERT INTO ${qualified(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${qualified(old)}`);
+      database.exec(`${insert} INTO ${qualified(object3.name)} (${into.join(", ")}) SELECT ${from.join(", ")} FROM ${qualified(old)}`);
     if (counter !== void 0)
       database.prepare(`UPDATE ${qualified("sqlite_sequence")} SET "seq" = ? WHERE "name" = ?`).run(counter, object3.name);
     database.exec(`DROP TABLE ${qualified(old)}`);
@@ -40674,8 +40717,8 @@ function stored(database, { type, name: name27 }) {
   const row = database.prepare(`SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)`).all(name27).find((row2) => namespaced(row2.type, row2.name) === namespaced(type, name27));
   return row === void 0 ? void 0 : { type: String(row.type), name: String(row.name), sql: String(row.sql) };
 }
-function qualified(name27) {
-  return `${SCHEMA}.${quoteIdentifier3(name27)}`;
+function qualified(name27, schema3 = SCHEMA) {
+  return `${schema3}.${quoteIdentifier3(name27)}`;
 }
 function create(database, sql) {
   database.exec(sql.replace(/^CREATE (?:UNIQUE |VIRTUAL )?(?:TABLE|INDEX|VIEW|TRIGGER) /, (head) => `${head}${SCHEMA}.`));
@@ -40683,8 +40726,8 @@ function create(database, sql) {
 function drop(database, object3) {
   database.exec(`DROP ${object3.type.toUpperCase()} ${qualified(object3.name)}`);
 }
-function names(database, table) {
-  return database.prepare(`SELECT "name" FROM pragma_table_info(?, '${SCHEMA}')`).all(table).map(({ name: name27 }) => String(name27));
+function names(database, table, schema3 = SCHEMA) {
+  return database.prepare(`SELECT "name" FROM pragma_table_info(?, ?)`).all(table, schema3).map(({ name: name27 }) => String(name27));
 }
 function compiled(database) {
   return new Set(database.prepare(`SELECT "name" FROM sqlite_schema WHERE "type" = 'view'`).all().map(({ name: name27 }) => String(name27)).filter((name27) => {
@@ -40696,9 +40739,9 @@ function compiled(database) {
     }
   }));
 }
-function write(database, table) {
-  const columns2 = names(database, table).map(quoteIdentifier3);
-  const name27 = qualified(table);
+function write(database, table, schema3 = SCHEMA) {
+  const columns2 = names(database, table, schema3).map(quoteIdentifier3);
+  const name27 = qualified(table, schema3);
   database.prepare(`DELETE FROM ${name27} WHERE 0`);
   database.prepare(`INSERT INTO ${name27} (${columns2.join(", ")}) SELECT ${columns2.join(", ")} FROM ${name27} WHERE 0`);
   database.prepare(`UPDATE ${name27} SET ${columns2.map((column2) => `${column2} = ${column2}`).join(", ")} WHERE 0`);
@@ -40735,6 +40778,20 @@ function verify(database, tables, views) {
 }
 function referenced(database, table) {
   return database.prepare(`SELECT 1 FROM sqlite_schema AS "s", pragma_foreign_key_list("s"."name", '${SCHEMA}') AS "f" WHERE "s"."type" = 'table' AND lower("f"."table") = lower(?)`).get(table) !== void 0;
+}
+function foreignKeysOn(database) {
+  return Number(database.prepare("PRAGMA foreign_keys").get()?.foreign_keys) === 1;
+}
+function withoutForeignKeys(database, work) {
+  database.exec("PRAGMA foreign_keys = OFF");
+  try {
+    work();
+  } finally {
+    database.exec("PRAGMA foreign_keys = ON");
+  }
+}
+function refused(error) {
+  return Error.isError(error) && "errcode" in error && [1, 19].includes(Number(error.errcode) % 256);
 }
 function present(database, row) {
   const found = database.prepare(`SELECT "type", "name", "sql", "tbl_name" FROM sqlite_schema WHERE lower("name") = lower(?) AND "sql" IS NOT NULL`).all(row.name).find(({ type, name: name27 }) => namespaced(type, name27) === namespaced(row.kind, row.name));
@@ -43489,12 +43546,12 @@ var Pipeline = class {
     await this.history.install(this.connections, this.#now());
     const results = await Promise.all(this.connections.map((connection) => this.#configure(connection, signal)));
     signal?.throwIfAborted();
-    const refused = results.filter((result) => result.kind === "refused");
-    for (const { connection, failure, stopped: stopped2 } of refused)
+    const refused2 = results.filter((result) => result.kind === "refused");
+    for (const { connection, failure, stopped: stopped2 } of refused2)
       await this.#recordFailure(connection, failure, stopped2).catch((unrecorded) => {
         throw unrecordedFailure(connection, failure, unrecorded);
       });
-    const [first] = refused;
+    const [first] = refused2;
     if (first !== void 0)
       throw first.failure;
     const plans = results.filter((result) => result.kind !== "refused");
@@ -43521,9 +43578,9 @@ var Pipeline = class {
     const configured = plans.flatMap((plan) => plan.configured);
     const unconfigured = plans.flatMap((plan) => plan.unconfigured);
     return steps.map((copy) => {
-      const refused = unconfigured.find((each) => each.copy === copy);
-      if (refused !== void 0)
-        throw refused.error;
+      const refused2 = unconfigured.find((each) => each.copy === copy);
+      if (refused2 !== void 0)
+        throw refused2.error;
       const found = configured.find((each) => each.copy === copy);
       if (found === void 0)
         throw new TypeError(`Only this pipeline's copies can be ${verb}`);
@@ -47375,6 +47432,9 @@ var View = class extends DerivedDataset {
     this.#view = { name: name27, description, columns: columns2, query: sql };
     Object.freeze(this);
   }
+  get relations() {
+    return [this.name];
+  }
   validate({ copies }) {
     if (this.#made(copies).has(this.name.toLowerCase()))
       throw new TypeError(`View ${this.name} has the name of a relation a copy makes`);
@@ -47392,7 +47452,7 @@ var View = class extends DerivedDataset {
       missing: (error) => Error.isError(error) ? /^no such table: (?:main\.)?(.+)$/.exec(error.message)?.[1]?.toLowerCase() : void 0,
       awaited: /* @__PURE__ */ new Set([
         ...this.#made(copies),
-        ...earlier.flatMap(derivedRelations).map((name27) => name27.toLowerCase())
+        ...earlier.flatMap(({ relations }) => relations).map((name27) => name27.toLowerCase())
       ]),
       withdraw: async () => withdrawSQLiteView(database, this.name),
       status: new SQLiteDerivedStatus(database, this.name, "view", clock),
@@ -47405,9 +47465,6 @@ var View = class extends DerivedDataset {
     return new Set(copies.filter(({ connection: { destination } }) => destination instanceof SQLiteDestination && destination.path === this.into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase()));
   }
 };
-function derivedRelations(dataset) {
-  return dataset instanceof ComputedDataset ? dataset.relations : [dataset.name];
-}
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
 var ComputedDataset = class extends DerivedDataset {
@@ -48041,7 +48098,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.85",
+  version: "0.24.86",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -48079,12 +48136,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.85"
+    "@eltjs/elt": "^0.24.86"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.85",
-    "@zukhruf/fs": "^0.8.798",
-    "@zukhruf/sqlite-open": "^0.8.798",
+    "@eltjs/elt-sqlite": "^0.24.86",
+    "@zukhruf/fs": "^0.8.800",
+    "@zukhruf/sqlite-open": "^0.8.800",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -48275,7 +48332,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.85",
+  version: "0.24.86",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -48325,20 +48382,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.85",
-    "@eltjs/elt": "^0.24.85",
-    "@eltjs/embedding": "^0.24.85",
-    "@zukhruf/async": "^0.8.798",
-    "@zukhruf/schema-drift": "^0.8.798",
-    "@zukhruf/sql": "^0.8.798",
-    "@zukhruf/sqlite-open": "^0.8.798",
-    "@zukhruf/sqlite-transaction": "^0.8.798",
+    "@eltjs/chunking": "^0.24.86",
+    "@eltjs/elt": "^0.24.86",
+    "@eltjs/embedding": "^0.24.86",
+    "@zukhruf/async": "^0.8.800",
+    "@zukhruf/schema-drift": "^0.8.800",
+    "@zukhruf/sql": "^0.8.800",
+    "@zukhruf/sqlite-open": "^0.8.800",
+    "@zukhruf/sqlite-transaction": "^0.8.800",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.85",
-    "@eltjs/elt-sqlite": "^0.24.85",
-    "@eltjs/elt-sqlserver": "^0.24.85",
+    "@eltjs/elt-postgresql": "^0.24.86",
+    "@eltjs/elt-sqlite": "^0.24.86",
+    "@eltjs/elt-sqlserver": "^0.24.86",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -48357,15 +48414,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.85",
-    "@eltjs/elt-sqlite": "^0.24.85",
-    "@eltjs/elt-sqlserver": "^0.24.85",
+    "@eltjs/elt-postgresql": "^0.24.86",
+    "@eltjs/elt-sqlite": "^0.24.86",
+    "@eltjs/elt-sqlserver": "^0.24.86",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.798",
-    "@zukhruf/parameterized-test": "^0.8.798",
-    "@zukhruf/retrieval": "^0.8.798",
-    "@zukhruf/testing": "^0.8.798",
-    "@zukhruf/vectors": "^0.8.798",
+    "@zukhruf/fs": "^0.8.800",
+    "@zukhruf/parameterized-test": "^0.8.800",
+    "@zukhruf/retrieval": "^0.8.800",
+    "@zukhruf/testing": "^0.8.800",
+    "@zukhruf/vectors": "^0.8.800",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -48551,9 +48608,13 @@ var KeywordIndex = class extends DerivedDataset {
     ];
     Object.freeze(this);
   }
+  // The table and its FTS5 table, which one transaction makes.
+  get relations() {
+    return [this.name, this.index];
+  }
   validate({ copies }) {
     const made = copiesInto(copies, (destination) => destination instanceof SQLiteDestination && destination.path === this.#into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase());
-    for (const name27 of [this.name, this.index])
+    for (const name27 of this.relations)
       if (made.includes(name27.toLowerCase()))
         throw new TypeError(`Keyword index ${this.name} needs ${name27}, which a copy of the pipeline makes`);
   }
@@ -48595,7 +48656,7 @@ var KeywordIndex = class extends DerivedDataset {
   }
   #make(database) {
     const stored2 = (name27) => database.prepare('SELECT "type", "name", "sql" FROM sqlite_schema WHERE lower("name") = lower(?)').get(name27);
-    const tables = new Set([this.name, this.index].map((name27) => name27.toLowerCase()));
+    const tables = new Set(this.relations.map((name27) => name27.toLowerCase()));
     const declared = new Set(this.#objects.map(({ name: name27 }) => name27.toLowerCase()));
     for (const { type, name: name27, tbl_name } of database.prepare(`SELECT "type", "name", "tbl_name" FROM sqlite_schema WHERE "type" IN ('index', 'trigger') AND "sql" IS NOT NULL`).all())
       if (tables.has(String(tbl_name).toLowerCase()) && !declared.has(String(name27).toLowerCase()))
