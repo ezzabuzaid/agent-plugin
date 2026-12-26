@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@ai-sdk/provider-utils": "5.0.99",
-    "@eltjs/elt": "0.24.84",
-    "@eltjs/elt-sqlite": "0.24.84",
-    "@eltjs/vectorizer": "0.24.84",
+    "@eltjs/elt": "0.24.85",
+    "@eltjs/elt-sqlite": "0.24.85",
+    "@eltjs/vectorizer": "0.24.85",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "@zukhruf/async": "^0.8.798",
     "@zukhruf/keyring": "^0.8.798",

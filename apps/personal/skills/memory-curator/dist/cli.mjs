@@ -42,7 +42,7 @@ if (data !== void 0 && data !== "") {
   });
 }
 try {
-  await import("./chunks/cli-JVA37NMP.mjs");
+  await import("./chunks/cli-VWHDILIY.mjs");
 } catch (error) {
   if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;

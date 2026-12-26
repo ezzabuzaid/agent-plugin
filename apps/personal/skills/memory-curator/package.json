@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@deepagents/trajectory": "7.115.0",
-    "@eltjs/elt": "0.24.84",
-    "@eltjs/elt-sqlite": "0.24.84",
-    "@eltjs/vectorizer": "0.24.84",
+    "@eltjs/elt": "0.24.85",
+    "@eltjs/elt-sqlite": "0.24.85",
+    "@eltjs/vectorizer": "0.24.85",
     "@huggingface/transformers": "4.3.2",
     "@zukhruf/async": "0.8.798",
     "@zukhruf/fs": "^0.8.798",
