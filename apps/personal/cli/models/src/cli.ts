@@ -12,7 +12,10 @@ function parsed() {
     return parseArgs({
       allowPositionals: true,
       strict: true,
-      options: { json: { type: 'boolean', default: false } },
+      options: {
+        json: { type: 'boolean', default: false },
+        help: { type: 'boolean' },
+      },
     });
   } catch (error) {
     if (
@@ -31,7 +34,9 @@ function parsed() {
 const { values, positionals } = parsed();
 
 // Each side loads only its own modules: the probe's entry is what the caller bundles and runs on every host.
-if (positionals[0] === 'probe') {
+if (values.help) {
+  process.stdout.write(`${usage}\n`);
+} else if (positionals[0] === 'probe') {
   await import('./host.ts');
 } else {
   const { caller } = await import('./caller.ts');

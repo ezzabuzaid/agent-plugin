@@ -559,6 +559,20 @@ async function models(args: readonly string[], home: string) {
   }).run();
 }
 
+test('models --help prints the usage alone on stdout and exits 0', async () => {
+  await using directory = await new TemporaryFiles().directory('models-');
+
+  // The only folder of PATH is empty, so a caller that ignores --help starts no probe of this machine.
+  const run = await new Command(process.execPath, [cli, '--help'], {
+    env: { ...process.env, HOME: directory.path, PATH: directory.path },
+    clock: globalThis,
+  }).run();
+
+  assert.equal(run.exitCode, 0, run.stderr);
+  assert.match(run.stdout, /^usage: models \[HOST\.\.\.\] /);
+  assert.equal(run.stderr, '');
+});
+
 test('models knows this machine and each Host alias of ~/.ssh/config and the files it includes, once each', async () => {
   await using directory = await new TemporaryFiles().directory('models-');
   const home = await homeWithSsh(directory.path, {

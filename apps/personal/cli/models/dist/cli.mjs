@@ -49978,7 +49978,7 @@ var require_poly1305 = __commonJS({
         var u2 = {}, w;
         for (w in b) b.hasOwnProperty(w) && (u2[w] = b[w]);
         var x = "object" === typeof window, y = "function" === typeof importScripts, z2 = "object" === typeof process && "object" === typeof process.versions && "string" === typeof process.versions.node, B = "", C, D, E, F, G;
-        if (z2) B = y ? __require("path").dirname(B) + "/" : __dirname + "/", C = function(a2, c3) {
+        if (z2) B = y ? __require("path").dirname(B) + "/" : import.meta.dirname + "/", C = function(a2, c3) {
           var d = H(a2);
           if (d) return c3 ? d : d.toString();
           F || (F = __require("fs"));
@@ -53095,7 +53095,7 @@ var require_agent = __commonJS({
       const RET_ERR_BINSTDIN = 13;
       const RET_ERR_BINSTDOUT = 14;
       const RET_ERR_BADLEN = 15;
-      const EXEPATH = resolve4(__dirname, "..", "util/pagent.exe");
+      const EXEPATH = resolve4(import.meta.dirname, "..", "util/pagent.exe");
       const ERROR = {
         [RET_ERR_BADARGS]: new Error("Invalid pagent.exe arguments"),
         [RET_ERR_UNAVAILABLE]: new Error("Pageant is not running"),
@@ -70063,7 +70063,10 @@ function parsed() {
     return parseArgs2({
       allowPositionals: true,
       strict: true,
-      options: { json: { type: "boolean", default: false } }
+      options: {
+        json: { type: "boolean", default: false },
+        help: { type: "boolean" }
+      }
     });
   } catch (error62) {
     if (Error.isError(error62) && "code" in error62 && typeof error62.code === "string" && error62.code.startsWith("ERR_PARSE_ARGS_")) {
@@ -70076,7 +70079,10 @@ ${usage2}
   }
 }
 var { values, positionals: positionals2 } = parsed();
-if (positionals2[0] === "probe") {
+if (values.help) {
+  process.stdout.write(`${usage2}
+`);
+} else if (positionals2[0] === "probe") {
   await init_host().then(() => host_exports);
 } else {
   const { caller: caller2 } = await Promise.resolve().then(() => (init_caller(), caller_exports));

@@ -23,6 +23,9 @@ const cli = {
     [REQUIRE_SHIM],
   ),
   external: ['cpu-features'],
+  // ssh2 reads __dirname when it loads, which an ES module does not have. It makes two paths of it that this program
+  // never opens: pagent.exe, which only its agent for Windows starts, and the folder of a wasm file that it holds inline.
+  define: { __dirname: 'import.meta.dirname' },
 };
 
 const probe = bundleOptions({
