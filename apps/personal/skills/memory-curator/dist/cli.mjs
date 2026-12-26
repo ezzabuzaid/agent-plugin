@@ -42,7 +42,7 @@ if (data !== void 0 && data !== "") {
   });
 }
 try {
-  await import("./chunks/cli-4T2S5TY2.mjs");
+  await import("./chunks/cli-EJFEKNRJ.mjs");
 } catch (error) {
   if (data !== void 0 && data !== "" || !(Error.isError(error) && "code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
     throw error;

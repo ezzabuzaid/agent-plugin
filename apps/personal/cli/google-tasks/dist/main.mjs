@@ -39311,10 +39311,8 @@ function declaredMembers(dataset) {
 var DerivedDatasetError = class extends Error {
   name = "DerivedDatasetError";
   dataset;
-  constructor(dataset, cause) {
-    super(`Derived dataset ${dataset} failed: ${errorMessage(cause)}`, {
-      cause
-    });
+  constructor(dataset, cause, circle2) {
+    super(`Derived dataset ${dataset} failed: ${errorMessage(cause)}${circle2 === void 0 ? "" : `. The datasets read each other in a circle: ${circle2.join(" -> ")}`}`, { cause });
     this.dataset = dataset;
   }
 };
@@ -39326,6 +39324,15 @@ var DerivedDatasetsError = class extends AggregateError {
     });
   }
 };
+function knownReads({ inputs, among, sameStore, key }) {
+  return {
+    kind: "known",
+    datasets: among.filter((dataset) => {
+      const made = new Set(dataset.relations.map((name27) => key(name27)));
+      return inputs.some(({ into, relations }) => sameStore(dataset.into, into) && relations.some((name27) => made.has(key(name27))));
+    })
+  };
+}
 var DerivedDataset = class {
   // Refuses, without I/O, a declaration that the pipeline's copies cannot
   // feed. copies holds each copy that the pipeline declares, and configured
@@ -39958,6 +39965,133 @@ function selection(configuration) {
   };
 }
 
+// ../../../../node_modules/@eltjs/elt/dist/core/derived-graph.js
+import { setImmediate as setImmediate2 } from "node:timers/promises";
+var DerivedGraph = class {
+  // In declared order.
+  datasets;
+  // The declared dataset of each dataset that the pipeline refreshes.
+  #nodes;
+  #known = /* @__PURE__ */ new Map();
+  constructor({ datasets }) {
+    this.datasets = datasets;
+    this.#nodes = new Map(datasets.flatMap((dataset) => declaredMembers(dataset).map((member) => [member, dataset])));
+  }
+  // Each dataset once. A list in a right order gives none before one that it
+  // really reads, whatever links too many the datasets tell, since a store
+  // infers what SQL reads. The caller refreshes each one before it asks for
+  // the next, since a refresh can make what a later dataset needs to tell what
+  // it reads. It ends when signal stops it between two questions or in one.
+  async *order(signal) {
+    const progress = { refreshed: [], answers: /* @__PURE__ */ new Map() };
+    const left = new Set(this.datasets);
+    try {
+      for (; ; ) {
+        const next = await this.#next(left, progress, signal);
+        if (next === void 0)
+          return;
+        left.delete(next.dataset);
+        yield next;
+        progress.refreshed.push(next.dataset);
+      }
+    } catch (error) {
+      if (signal?.aborted !== true)
+        throw error;
+    }
+  }
+  // The first dataset of the list that told all and whose reads have
+  // refreshed, once those that could not tell were asked again when there was
+  // none; else the first one of the list. In a right list both are safe: what a
+  // dataset told holds all that it really reads, and what the first one really
+  // reads is not left. So no other one that cannot tell goes before the first.
+  async #next(left, progress, signal) {
+    const waiting = /* @__PURE__ */ new Map();
+    for (const again of ["missing", "unknown"])
+      for (const dataset of left) {
+        const reads = await this.#reads(dataset, progress, again, signal);
+        if (!reads.datasets.isDisjointFrom(left))
+          waiting.set(dataset, reads.datasets);
+        else if (reads.complete)
+          return { dataset, circle: void 0 };
+      }
+    const [first] = left;
+    return first === void 0 ? void 0 : { dataset: first, circle: circle(first, waiting) };
+  }
+  // What a member of a composite reads of the composite is no input of it:
+  // its members refresh in their own order (ADR 0034).
+  async #reads(dataset, progress, again, signal) {
+    const datasets = /* @__PURE__ */ new Set();
+    let complete = true;
+    for (const member of declaredMembers(dataset)) {
+      const reads = await this.#answer(member, progress, again, signal);
+      if (reads.kind !== "known")
+        complete = false;
+      for (const read of told(reads)) {
+        const node = this.#nodes.get(read);
+        if (node !== void 0 && !(node === dataset && node instanceof CompositeDataset))
+          datasets.add(node);
+      }
+    }
+    return { datasets, complete };
+  }
+  // The answer that dataset gave, or a new one when it gave none or when a
+  // refresh since then can have changed it: for missing the one of its maker,
+  // for unknown any. An unknown one is asked again once in an order, so the
+  // questions grow with the datasets and not with their square. The turn of the
+  // event loop before each question lets a stop in, since a store such as
+  // SQLite answers in the turn that asks it.
+  async #answer(dataset, progress, again, signal) {
+    const known = this.#known.get(dataset);
+    if (known !== void 0)
+      return known;
+    const { refreshed, answers } = progress;
+    const given = answers.get(dataset);
+    if (given !== void 0) {
+      const since = refreshed.slice(given.after);
+      const changed2 = given.reads.kind === "missing" ? told(given.reads).some((maker) => since.some((done) => done === this.#nodes.get(maker))) : again === "unknown" && since.length > 0 && !given.twice;
+      if (!changed2)
+        return given.reads;
+    }
+    await setImmediate2();
+    signal?.throwIfAborted();
+    const reads = await dataset.reads({
+      among: [...this.#nodes.keys()],
+      signal
+    });
+    if (reads.kind === "known")
+      this.#known.set(dataset, reads);
+    else
+      answers.set(dataset, {
+        reads,
+        after: refreshed.length,
+        twice: given?.reads.kind === "unknown"
+      });
+    return reads;
+  }
+};
+function told(reads) {
+  switch (reads.kind) {
+    case "known":
+      return reads.datasets;
+    case "missing":
+      return reads.maker === void 0 ? [] : [reads.maker];
+    case "unknown":
+      return [];
+  }
+}
+function circle(first, waiting) {
+  const path = [];
+  let next = first;
+  while (next !== void 0 && !path.includes(next)) {
+    path.push(next);
+    next = waiting.get(next)?.values().find((read) => waiting.has(read));
+  }
+  if (next === void 0)
+    return void 0;
+  const names3 = path.slice(path.indexOf(next)).map(({ name: name27 }) => name27);
+  return [...names3, next.name];
+}
+
 // ../../../../node_modules/@eltjs/elt/dist/core/derived-refreshes.js
 var Idle = class {
 };
@@ -39981,7 +40115,7 @@ var Waiting = class {
   ended = new AbortController();
 };
 var DerivedRefreshes = class {
-  #datasets;
+  #graph;
   #copies;
   #clock;
   #signal;
@@ -40006,8 +40140,8 @@ var DerivedRefreshes = class {
   #failed = new Cond();
   // Wakes each wait of refresh() once the state changed.
   #changed = new Cond();
-  constructor({ datasets, copies, clock, signal, retry, escalate }) {
-    this.#datasets = datasets;
+  constructor({ graph, copies, clock, signal, retry, escalate }) {
+    this.#graph = graph;
     this.#copies = copies;
     this.#clock = clock;
     this.#signal = signal;
@@ -40016,13 +40150,13 @@ var DerivedRefreshes = class {
   }
   // The datasets whose last refresh failed, in declared order.
   get failing() {
-    return this.#datasets.flatMap((dataset) => this.#failing.has(dataset) ? [new DerivedDatasetError(dataset.name, this.#failing.get(dataset))] : []);
+    return this.#graph.datasets.flatMap((dataset) => this.#failing.get(dataset) ?? []);
   }
   // A request ends the wait for a retry: the refresh it starts tries each
   // dataset whose retry is due.
   request(kind2) {
     const state = this.#state;
-    if (this.#datasets.length === 0 || state instanceof Escalated)
+    if (this.#graph.datasets.length === 0 || state instanceof Escalated)
       return;
     if (state instanceof Idle || state instanceof Waiting) {
       if (state instanceof Waiting)
@@ -40071,21 +40205,17 @@ var DerivedRefreshes = class {
     this.#state = new Idle();
     this.#changed.broadcast();
   }
-  // Every dataset in declared order, each after the ones it can read.
+  // Every dataset in the order of the graph, each after the ones it reads.
   async #refresh(kind2) {
     const earlier = [];
     const retryAt = /* @__PURE__ */ new Map();
-    for (const dataset of this.#datasets) {
+    for await (const { dataset, circle: circle2 } of this.#graph.order(this.#signal)) {
       const members = declaredMembers(dataset);
       const before = earlier.length;
       earlier.push(...members);
-      const retry = this.#retries.get(dataset);
-      let as = kind2;
-      if (kind2 === "commit" && this.#failing.has(dataset)) {
-        if (retry === void 0 || retry.at > this.#clock.performance.now())
-          continue;
-        as = retry.kind;
-      }
+      const as = this.#turn(dataset, kind2);
+      if (as === void 0)
+        continue;
       let failure;
       for (const [index, member] of members.entries()) {
         const tried = this.#tried.get(member) ?? /* @__PURE__ */ new Set();
@@ -40105,7 +40235,7 @@ var DerivedRefreshes = class {
             throw error;
           this.#tried.delete(member);
           failure = {
-            error: member === dataset ? error : new DerivedDatasetError(member.name, error),
+            error: member === dataset ? error : new DerivedDatasetError(member.name, error, void 0),
             type: member.failureType(error)
           };
           break;
@@ -40121,23 +40251,40 @@ var DerivedRefreshes = class {
         }
         continue;
       }
-      if (!this.#failing.has(dataset)) {
-        this.#started.push({
-          kind: "refresh",
-          dataset: dataset.name,
-          error: failure.error
-        });
-        this.#failed.broadcast();
-      }
-      this.#failing.set(dataset, failure.error);
-      const inARow = (retry?.failures ?? 0) + 1;
-      if (failure.type === "transient" && inARow < this.#retry.limit) {
-        const at = retryAt.get(inARow) ?? this.#clock.performance.now() + this.#retry.backoff.duration(inARow - 1);
-        retryAt.set(inARow, at);
-        this.#retries.set(dataset, { kind: as, failures: inARow, at });
-      } else
-        this.#retries.delete(dataset);
+      this.#fail(dataset, as, { ...failure, circle: circle2 }, retryAt);
     }
+  }
+  // As which kind a refresh of kind refreshes a dataset, or undefined when it
+  // passes over the dataset. A failed dataset waits for the refresh after the
+  // passes, as a failed input does, so a dataset that always fails is tried
+  // once a pass. One that failed for a transient reason is tried before that
+  // once its retry is due, as the kind of refresh that failed.
+  #turn(dataset, kind2) {
+    if (kind2 === "pass" || !this.#failing.has(dataset))
+      return kind2;
+    const retry = this.#retries.get(dataset);
+    return retry === void 0 || retry.at > this.#clock.performance.now() ? void 0 : retry.kind;
+  }
+  // Records that a refresh failed a dataset, which it refreshed as the kind
+  // as, and when the dataset is tried again.
+  #fail(dataset, as, failure, retryAt) {
+    if (!this.#failing.has(dataset)) {
+      this.#started.push({
+        kind: "refresh",
+        dataset: dataset.name,
+        error: failure.error
+      });
+      this.#failed.broadcast();
+    }
+    this.#failing.set(dataset, new DerivedDatasetError(dataset.name, failure.error, failure.circle));
+    const inARow = (this.#retries.get(dataset)?.failures ?? 0) + 1;
+    if (failure.type !== "transient" || inARow >= this.#retry.limit) {
+      this.#retries.delete(dataset);
+      return;
+    }
+    const at = retryAt.get(inARow) ?? this.#clock.performance.now() + this.#retry.backoff.duration(inARow - 1);
+    retryAt.set(inARow, at);
+    this.#retries.set(dataset, { kind: as, failures: inARow, at });
   }
   // Refreshes once, and once more while a copy asked for it; then waits for
   // the first retry that is due, if any.
@@ -41756,9 +41903,9 @@ async function* watchPace({ interval, timeout: timeout2, gauges }, { signal, clo
   });
   for await (const outcomes of watcher.watch(signal)) {
     const ofStream = Map.groupBy([...outcomes].flatMap(([gauge, outcome]) => gauge.streams.map((name27) => ({ name: name27, outcome }))), ({ name: name27 }) => name27);
-    yield new Map([...ofStream].map(([name27, told]) => [
+    yield new Map([...ofStream].map(([name27, told2]) => [
       name27,
-      combined(told.map(({ outcome }) => outcome), failureType2)
+      combined(told2.map(({ outcome }) => outcome), failureType2)
     ]));
   }
 }
@@ -42798,10 +42945,11 @@ var WatchError = class extends AggregateError {
 var Pipeline = class {
   connections;
   history;
-  // In declared order, which is the order they refresh in, with the members
-  // of each composite in its place.
+  // In declared order, with the members of each composite in its place. Each
+  // refreshes after the ones it reads, and else in this order (ADR 0060).
   derived;
   #declared;
+  #graph;
   // Every copy of every connection, in declared order.
   #copies;
   #clock;
@@ -42814,6 +42962,7 @@ var Pipeline = class {
     this.history = history;
     this.#declared = Object.freeze([...derived ?? []]);
     this.derived = Object.freeze(this.#declared.flatMap(declaredMembers));
+    this.#graph = new DerivedGraph({ datasets: this.#declared });
     this.#clock = clock;
     this.#admission = admission;
     Object.freeze(this);
@@ -42869,7 +43018,7 @@ var Pipeline = class {
     const escalation = new AbortController();
     const waits = AbortSignal.any(signal === void 0 ? [escalation.signal] : [escalation.signal, signal]);
     using refreshes = new DerivedRefreshes({
-      datasets: this.#declared,
+      graph: this.#graph,
       copies: this.#copies,
       clock: this.#clock,
       signal,
@@ -42962,7 +43111,7 @@ var Pipeline = class {
     const stopped2 = [];
     let escalated;
     using refreshes = new DerivedRefreshes({
-      datasets: this.#declared,
+      graph: this.#graph,
       copies: this.#copies,
       clock: this.#clock,
       signal: watching,
@@ -43069,7 +43218,7 @@ var Pipeline = class {
     };
     const failing = /* @__PURE__ */ new Map();
     const unchangedAt = /* @__PURE__ */ new Map();
-    const told = /* @__PURE__ */ new Set();
+    const told2 = /* @__PURE__ */ new Set();
     const receive = (async () => {
       try {
         await using gauges = new AsyncDisposableStack();
@@ -43101,7 +43250,7 @@ var Pipeline = class {
           })) {
             const at = this.#now();
             for (const [name27, outcome] of outcomes) {
-              told.add(name27);
+              told2.add(name27);
               if (outcome.state === "failed") {
                 unchangedAt.delete(name27);
                 const failureType2 = connection.source.failureType(outcome.error);
@@ -43124,7 +43273,7 @@ var Pipeline = class {
               } else
                 unchangedAt.set(name27, at);
             }
-            if (pending.size > 0 && told.size === streams.size)
+            if (pending.size > 0 && told2.size === streams.size)
               changed2.broadcast();
             const current = [...streams.values()].flatMap((stream) => {
               const checkedAt = unchangedAt.get(stream.name);
@@ -43774,7 +43923,7 @@ var SomePartitions = class _SomePartitions {
 var wholeStream = new WholeStream();
 
 // ../../../../node_modules/@eltjs/elt/dist/core/snapshot.js
-import { setImmediate as setImmediate2 } from "node:timers/promises";
+import { setImmediate as setImmediate3 } from "node:timers/promises";
 
 // ../../../../node_modules/@zukhruf/snapshot-differential/dist/deletion-policy.js
 var DeletionPolicy = class {
@@ -44107,7 +44256,7 @@ async function* untilStopped(items, signal) {
   let read = 0;
   for await (const item of items) {
     if (++read % turnItems === 0)
-      await setImmediate2();
+      await setImmediate3();
     signal?.throwIfAborted();
     yield item;
   }
@@ -47183,6 +47332,9 @@ var SQLiteDestination = class extends Destination {
     }
   }
 };
+function sameFile(destination, into) {
+  return destination instanceof SQLiteDestination && destination.path === into.path;
+}
 
 // ../../../../node_modules/@zukhruf/vectors/dist/sqlite.js
 function toSql(vector) {
@@ -47418,8 +47570,39 @@ function withdrawSQLiteView(database, name27) {
 }
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
-import { open as open16 } from "@zukhruf/sqlite-open";
-var View = class extends DerivedDataset {
+import { UnavailableError as UnavailableError4, open as open16, sqliteResultCode as sqliteResultCode7 } from "@zukhruf/sqlite-open";
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-reads.js
+import { constants as constants2 } from "node:sqlite";
+import { SQLITE_ERROR as SQLITE_ERROR3, sqliteResultCode as sqliteResultCode6 } from "@zukhruf/sqlite-open";
+function standIn(database, name27, columns2) {
+  try {
+    const names3 = columns2();
+    if (names3.length === 0)
+      return;
+    database.exec(`CREATE TEMP TABLE ${quoteIdentifier3(name27)} (${names3.map((column2) => quoteIdentifier3(column2)).join(", ")})`);
+  } catch (error) {
+    if (!(error instanceof RangeError) && sqliteResultCode6(error)?.code !== SQLITE_ERROR3)
+      throw error;
+  }
+}
+function directReads(database, { query, made }) {
+  const names3 = /* @__PURE__ */ new Set();
+  database.setAuthorizer((action, table, _column, schema3, reader2) => {
+    if (action === constants2.SQLITE_READ && table !== null && (schema3 !== "main" || reader2 === null || !made(reader2)))
+      names3.add(table);
+    return constants2.SQLITE_OK;
+  });
+  try {
+    database.prepare(query);
+  } finally {
+    database.setAuthorizer(null);
+  }
+  return [...names3];
+}
+
+// ../../../../node_modules/@eltjs/elt-sqlite/dist/view.js
+var View = class _View extends DerivedDataset {
   name;
   // The SQLite file the view lives in, where a computed dataset after it
   // reads it.
@@ -47439,6 +47622,38 @@ var View = class extends DerivedDataset {
     if (this.#made(copies).has(this.name.toLowerCase()))
       throw new TypeError(`View ${this.name} has the name of a relation a copy makes`);
   }
+  // SQLite tells which relations the SQL names, with a stand-in for each one
+  // that a dataset of among makes in this file. A View declares its columns,
+  // so it need not be there; each other relation has its columns in the file.
+  async reads({ among }) {
+    const here = among.filter(({ into }) => sameFile(into, this.into));
+    const makers = new Map(here.flatMap((dataset) => dataset.relations.map((name27) => [name27.toLowerCase(), dataset])));
+    try {
+      using database = open16(this.into.path, {
+        readOnly: true,
+        timeout: busyTimeout
+      });
+      const stored2 = database.prepare(`SELECT "name" FROM pragma_table_xinfo(?, 'main')`);
+      for (const dataset of here)
+        for (const name27 of dataset.relations)
+          standIn(database, name27, () => dataset instanceof _View ? Object.keys(dataset.#view.columns) : stored2.all(name27).map((row) => String(row.name)));
+      const read = new Set(directReads(database, {
+        query: this.#view.query,
+        made: (name27) => makers.has(name27.toLowerCase())
+      }).map((name27) => makers.get(name27.toLowerCase())));
+      return {
+        kind: "known",
+        datasets: here.filter((dataset) => read.has(dataset))
+      };
+    } catch (error) {
+      const relation = missingRelation(error);
+      if (relation !== void 0)
+        return { kind: "missing", maker: makers.get(relation) };
+      if (error instanceof UnavailableError4 || sqliteResultCode7(error) !== void 0 || Error.isError(error) && "code" in error && error.code === "ERR_INVALID_ARG_VALUE")
+        return { kind: "unknown" };
+      throw error;
+    }
+  }
   failureType(error) {
     return this.into.failureType(error);
   }
@@ -47449,7 +47664,7 @@ var View = class extends DerivedDataset {
         database.prepare(this.#view.query);
         publishSQLiteViews(database, { views: [this.#view] });
       },
-      missing: (error) => Error.isError(error) ? /^no such table: (?:main\.)?(.+)$/.exec(error.message)?.[1]?.toLowerCase() : void 0,
+      missing: missingRelation,
       awaited: /* @__PURE__ */ new Set([
         ...this.#made(copies),
         ...earlier.flatMap(({ relations }) => relations).map((name27) => name27.toLowerCase())
@@ -47462,14 +47677,17 @@ var View = class extends DerivedDataset {
   // The reader views and raw tables the pipeline's copies make in this view's
   // file, in lower case, as SQLite compares names.
   #made(copies) {
-    return new Set(copies.filter(({ connection: { destination } }) => destination instanceof SQLiteDestination && destination.path === this.into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase()));
+    return new Set(copies.filter(({ connection }) => sameFile(connection.destination, this.into)).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase()));
   }
 };
+function missingRelation(error) {
+  return Error.isError(error) ? /^no such table: (?:main\.)?(.+)$/.exec(error.message)?.[1]?.toLowerCase() : void 0;
+}
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/computed-dataset.js
 var ComputedDataset = class extends DerivedDataset {
   name;
-  #into;
+  into;
   #description;
   #from;
   #compute;
@@ -47489,7 +47707,7 @@ var ComputedDataset = class extends DerivedDataset {
   constructor({ into, name: name27, description, from, compute }) {
     super();
     this.name = name27;
-    this.#into = into;
+    this.into = into;
     this.#description = description;
     this.#from = Object.freeze([...from]);
     this.#compute = compute instanceof TableRule ? {
@@ -47553,16 +47771,25 @@ var ComputedDataset = class extends DerivedDataset {
   }
   validate({ copies }) {
     this.#inputRelations(copies);
-    const made = copies.filter(({ connection }) => this.#same(connection.destination)).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase());
+    const made = copies.filter(({ connection }) => sameFile(connection.destination, this.into)).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase());
     for (const name27 of this.relations)
       if (made.includes(name27.toLowerCase()))
         throw new TypeError(`Computed dataset ${this.name} needs ${name27}, which a copy of the pipeline makes`);
   }
+  // The views of from; a copy makes each table of it.
+  async reads({ among }) {
+    return knownReads({
+      inputs: this.#from.filter((target) => target instanceof View),
+      among,
+      sameStore: sameFile,
+      key: (name27) => identifiers.key(name27)
+    });
+  }
   failureType(error) {
-    return this.#into.failureType(error);
+    return this.into.failureType(error);
   }
   async refresh({ copies, clock, signal, trigger }) {
-    using load = SQLiteLoad.open(this.#into.path, { dataset: this.name }, { clock, retention: this.#into.retention });
+    using load = SQLiteLoad.open(this.into.path, { dataset: this.name }, { clock, retention: this.into.retention });
     const status2 = new SQLiteDerivedStatus(load.database, this.name, "computed", clock);
     const inputs = this.#inputRelations(copies);
     const tables = inputs.filter((input) => input.kind === "table");
@@ -47821,9 +48048,6 @@ var ComputedDataset = class extends DerivedDataset {
     const destination = copies.find(({ copy }) => copy.to === target)?.connection.destination;
     return destination instanceof SQLiteDestination ? destination.path : void 0;
   }
-  #same(destination) {
-    return destination instanceof SQLiteDestination && destination.path === this.#into.path;
-  }
 };
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-catalog.js
@@ -47833,7 +48057,7 @@ import { open as open18 } from "@zukhruf/sqlite-open";
 import { open as open19 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-passes.js
-import { UnavailableError as UnavailableError4, open as open20 } from "@zukhruf/sqlite-open";
+import { UnavailableError as UnavailableError5, open as open20 } from "@zukhruf/sqlite-open";
 
 // ../../../../node_modules/@eltjs/elt-sqlite/dist/sqlite-sync-history.js
 import { open as open21 } from "@zukhruf/sqlite-open";
@@ -48098,7 +48322,7 @@ function refuseUndeclaredColumns({ vectorizer, from, copies, configured, destina
 // ../../../../node_modules/@eltjs/chunking/package.json
 var package_default = {
   name: "@eltjs/chunking",
-  version: "0.24.89",
+  version: "0.24.91",
   description: "A rule of an elt computed dataset: it cuts the text of each loaded row into chunks that each count at most a number of tokens of the embedding model's tokenizer, so each chunk can get its own vector.",
   license: "Apache-2.0",
   repository: {
@@ -48136,12 +48360,12 @@ var package_default = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/elt": "^0.24.89"
+    "@eltjs/elt": "^0.24.91"
   },
   devDependencies: {
-    "@eltjs/elt-sqlite": "^0.24.89",
-    "@zukhruf/fs": "^0.8.805",
-    "@zukhruf/sqlite-open": "^0.8.805",
+    "@eltjs/elt-sqlite": "^0.24.91",
+    "@zukhruf/fs": "^0.8.806",
+    "@zukhruf/sqlite-open": "^0.8.806",
     "gpt-tokenizer": "^4.1.2"
   }
 };
@@ -48332,7 +48556,7 @@ var Offsets = class {
 // ../../../../node_modules/@eltjs/vectorizer/package.json
 var package_default2 = {
   name: "@eltjs/vectorizer",
-  version: "0.24.89",
+  version: "0.24.91",
   description: "One declaration that keeps the passage contract of @zukhruf/retrieval in step with an elt pipeline: passages with metadata, their vectors with the model identity, and a keyword index.",
   license: "Apache-2.0",
   repository: {
@@ -48382,20 +48606,20 @@ var package_default2 = {
     access: "public"
   },
   dependencies: {
-    "@eltjs/chunking": "^0.24.89",
-    "@eltjs/elt": "^0.24.89",
-    "@eltjs/embedding": "^0.24.89",
-    "@zukhruf/async": "^0.8.805",
-    "@zukhruf/schema-drift": "^0.8.805",
-    "@zukhruf/sql": "^0.8.805",
-    "@zukhruf/sqlite-open": "^0.8.805",
-    "@zukhruf/sqlite-transaction": "^0.8.805",
+    "@eltjs/chunking": "^0.24.91",
+    "@eltjs/elt": "^0.24.91",
+    "@eltjs/embedding": "^0.24.91",
+    "@zukhruf/async": "^0.8.806",
+    "@zukhruf/schema-drift": "^0.8.806",
+    "@zukhruf/sql": "^0.8.806",
+    "@zukhruf/sqlite-open": "^0.8.806",
+    "@zukhruf/sqlite-transaction": "^0.8.806",
     ai: "^7.0.165"
   },
   peerDependencies: {
-    "@eltjs/elt-postgresql": "^0.24.89",
-    "@eltjs/elt-sqlite": "^0.24.89",
-    "@eltjs/elt-sqlserver": "^0.24.89",
+    "@eltjs/elt-postgresql": "^0.24.91",
+    "@eltjs/elt-sqlite": "^0.24.91",
+    "@eltjs/elt-sqlserver": "^0.24.91",
     postgres: "^4.2.0"
   },
   peerDependenciesMeta: {
@@ -48414,15 +48638,15 @@ var package_default2 = {
   },
   devDependencies: {
     "@ai-sdk/provider": "^4.0.37",
-    "@eltjs/elt-postgresql": "^0.24.89",
-    "@eltjs/elt-sqlite": "^0.24.89",
-    "@eltjs/elt-sqlserver": "^0.24.89",
+    "@eltjs/elt-postgresql": "^0.24.91",
+    "@eltjs/elt-sqlite": "^0.24.91",
+    "@eltjs/elt-sqlserver": "^0.24.91",
     "@types/mssql": "^12.3.2",
-    "@zukhruf/fs": "^0.8.805",
-    "@zukhruf/parameterized-test": "^0.8.805",
-    "@zukhruf/retrieval": "^0.8.805",
-    "@zukhruf/testing": "^0.8.805",
-    "@zukhruf/vectors": "^0.8.805",
+    "@zukhruf/fs": "^0.8.806",
+    "@zukhruf/parameterized-test": "^0.8.806",
+    "@zukhruf/retrieval": "^0.8.806",
+    "@zukhruf/testing": "^0.8.806",
+    "@zukhruf/vectors": "^0.8.806",
     "gpt-tokenizer": "^4.1.2",
     mssql: "^12.8.5",
     postgres: "^4.3.0"
@@ -48561,7 +48785,7 @@ var KeywordIndex = class extends DerivedDataset {
   name;
   // The FTS5 table, which the passages view joins by rowid.
   index;
-  #into;
+  into;
   #parts;
   // Each object of the index by its name and the CREATE that makes it, which
   // SQLite keeps as its text.
@@ -48576,7 +48800,7 @@ var KeywordIndex = class extends DerivedDataset {
     super();
     this.name = name27;
     this.index = index;
-    this.#into = into;
+    this.into = into;
     this.#parts = parts;
     const table = quoteIdentifier3(name27);
     const fts = quoteIdentifier3(index);
@@ -48613,16 +48837,24 @@ var KeywordIndex = class extends DerivedDataset {
     return [this.name, this.index];
   }
   validate({ copies }) {
-    const made = copiesInto(copies, (destination) => destination instanceof SQLiteDestination && destination.path === this.#into.path).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase());
+    const made = copiesInto(copies, (destination) => sameFile(destination, this.into)).flatMap(({ copy: { to } }) => [to.name, to.raw]).map((name27) => name27.toLowerCase());
     for (const name27 of this.relations)
       if (made.includes(name27.toLowerCase()))
         throw new TypeError(`Keyword index ${this.name} needs ${name27}, which a copy of the pipeline makes`);
   }
+  async reads({ among }) {
+    return knownReads({
+      inputs: [{ into: this.into, relations: [this.#parts] }],
+      among,
+      sameStore: sameFile,
+      key: (name27) => name27.toLowerCase()
+    });
+  }
   failureType(error) {
-    return this.#into.failureType(error);
+    return this.into.failureType(error);
   }
   async refresh({ clock, signal }) {
-    using database = open22(this.#into.path, { timeout: 3e4 });
+    using database = open22(this.into.path, { timeout: 3e4 });
     const status2 = new SQLiteDerivedStatus(database, this.name, "computed", clock);
     const table = quoteIdentifier3(this.name);
     const parts = quoteIdentifier3(this.#parts);
@@ -48883,7 +49115,7 @@ var Vectorizer = class extends CompositeDataset {
     refuseUndeclaredColumns({
       vectorizer: this.name,
       from,
-      copies: copiesInto(copies, (destination) => destination instanceof SQLiteDestination && destination.path === this.into.path),
+      copies: copiesInto(copies, (destination) => sameFile(destination, this.into)),
       destination: this.into.path,
       configured,
       key: this.#key,
