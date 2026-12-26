@@ -543,7 +543,7 @@ var IGNORED = [
 ];
 var KEEPER = `
 case $(
-  unset -f kill echo read '['
+  unset -f kill echo read
   kill -0 -$$ 2>/dev/null || { echo 'keeper: start me detached' >&2; echo no; exit; }
   (
     trap '' ${IGNORED.join(" ")}
@@ -551,7 +551,7 @@ case $(
       exec >/dev/null
       while read -r _; do :; done <&3
       kill -0 "$1" 2>/dev/null || exit 0
-      kill -TERM -"$1"; [ -n "$3" ] && "$3" "$2"; kill -KILL -"$1"
+      kill -TERM -"$1"; case "$3" in ?*) "$3" "$2" ;; esac; kill -KILL -"$1"
     ' keeper-watcher "$$" "$1" "$2"
   ) </dev/null 2>/dev/null 4>&- &
 ) in no) exit 126 ;; esac
