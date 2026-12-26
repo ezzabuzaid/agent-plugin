@@ -98,6 +98,11 @@ await preCommit([
     stage: ['apps/coding/skills/web-crawl/scripts/web-crawl.mjs'],
   }),
   new Codegen({
+    when: ['update-docs'],
+    run: ['update-docs:build'],
+    stage: ['apps/coding/skills/update-docs/scripts/dist/**'],
+  }),
+  new Codegen({
     when: ['ezzs-way-of-coding'],
     run: ['ezzs-way-of-coding:build'],
     stage: ['apps/personal/hooks/ezzs-way-of-coding/bundle/**'],
