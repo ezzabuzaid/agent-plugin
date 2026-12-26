@@ -1,19 +1,32 @@
+import type { Article } from '@eltjs/sdk-web-article';
+
 import type { CrawlOnly, Unread } from './web.ts';
 
 export type Saved = {
   readonly state: 'saved';
   readonly url: string;
   readonly file: string;
-};
+} & Pick<Article, 'omitted' | 'free'>;
 type Page = Saved | Unread | CrawlOnly;
 
 const printedLines = 10;
+const printedBlocks = 5;
+const printedCharacters = 80;
 
-/** What became of one URL of `page`, on one line. */
+/** What became of one URL of `page`: one line, and below a saved page what its file lacks. */
 export function line(page: Saved | Unread, out: string): string {
   switch (page.state) {
     case 'saved':
-      return `${page.url} : ${out}/${page.file}`;
+      return [
+        `${page.url} : ${out}/${page.file}`,
+        page.omitted !== null &&
+          page.omitted.length > 0 &&
+          `  left out: ${quoted(page.omitted)}`,
+        page.free === false &&
+          '  the page says that it is not free to read, so its text can be a preview',
+      ]
+        .filter((text) => text !== false)
+        .join('\n');
     case 'empty':
       return `${page.url} : no readable text`;
     case 'other type':
@@ -55,7 +68,9 @@ export class Report {
     readonly out: string;
     readonly stopped: boolean;
   }): string {
-    const saved = this.#in('saved').length;
+    const savedPages = this.#in('saved');
+    const saved = savedPages.length;
+    const previews = savedPages.filter(({ free }) => free === false);
     const missed = this.#in('not reached').length;
     const empty = this.#in('empty').length;
     const gone = this.#in('gone').length;
@@ -69,6 +84,8 @@ export class Report {
           ? 'Stopped before the end.'
           : 'The site refused more requests before the end.'),
       saved > 0 ? `${count(saved, 'page')} saved to ${out}` : '0 pages saved',
+      previews.length > 0 &&
+        `${count(previews.length, 'page')} ${previews.length === 1 ? 'is not free to read, so its text' : 'are not free to read, so their text'} can be a preview:${listed(previews.map(({ url }) => url))}`,
       missed > 0 &&
         `${count(missed, 'URL')} ${missed === 1 ? 'was' : 'were'} not reached`,
       empty > 0 && `${count(empty, 'page')} had no readable text`,
@@ -95,6 +112,19 @@ export class Report {
 
 function count(amount: number, noun: string) {
   return `${amount} ${noun}${amount === 1 ? '' : 's'}`;
+}
+
+function quoted(blocks: readonly string[]) {
+  const shown = blocks
+    .slice(0, printedBlocks)
+    .map(
+      (text) =>
+        `"${text.length > printedCharacters ? `${text.slice(0, printedCharacters)}…` : text}"`,
+    )
+    .join(', ');
+  return blocks.length > printedBlocks
+    ? `${shown} and ${blocks.length - printedBlocks} more`
+    : shown;
 }
 
 function reasons(

@@ -80,7 +80,7 @@ export class Web {
 
   /** An abort ends neither this nor site: the URLs left are given as not reached. */
   async *pages(urls: readonly string[]): AsyncGenerator<Read | Unread> {
-    const { accept } = this.#both.negotiation;
+    const { accept, beforeRedirect } = this.#both.negotiation;
     for (const url of urls) {
       let visit: Read | Unread;
       try {
@@ -90,6 +90,7 @@ export class Web {
             responseType: 'buffer',
             throwHttpErrors: false,
             headers: { accept },
+            hooks: { beforeRedirect: [beforeRedirect] },
           }),
         );
       } catch (error) {
@@ -222,7 +223,7 @@ export class Web {
       if (article !== null) return { state: 'read', url, article };
     } catch (error) {
       if (!(error instanceof ArticleError)) throw error;
-      // HTMLExtraction throws on a type it does not read, such as a PDF's.
+      // The reader fails on a type that no extraction reads, such as a PDF's.
       if (webPage || error.cause instanceof HTTPError)
         return { state: 'failed', url, reason: reason(error.cause) };
     }

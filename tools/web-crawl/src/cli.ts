@@ -73,7 +73,9 @@ async function keep<Other extends { readonly state: string }>(
   if (!isRead(visit)) return visit;
   const { url, article } = visit;
   try {
-    return { state: 'saved', url, file: await files.save(url, article) };
+    const { omitted, free } = article;
+    const file = await files.save(url, article);
+    return { state: 'saved', url, file, omitted, free };
   } catch (error) {
     if (await files.takesNone(error)) full.abort(error);
     return {

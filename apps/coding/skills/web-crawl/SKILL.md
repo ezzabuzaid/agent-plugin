@@ -53,10 +53,19 @@ prints a summary, and `<dir>/web-crawl.json` lists every URL with its state:
 `saved`, `empty`, `other type`, `gone`, `refused`, `failed`, `list failed` or
 `not reached`.
 
+A file holds the article of a page, not all of the page. `page` prints the text
+that it left out, and `web-crawl.json` has it as `omitted`. It is `null` when the
+page does not mark its article, because then nothing tells what belongs to it.
+Formulas are TeX between dollar signs.
+
 The exit code is 0 when the run reached every page and saved at least one, 1 when
 it did not, and 2 for wrong usage. Ctrl-C or SIGTERM stops a run: it still prints
 its result, and then ends by that signal.
 
+- **Left out a part that matters:** a date row, tags and a footer are normal. When
+  it is text of the article, take it from the output and report it.
+- **Not free to read:** the site says so itself, so the saved text can be only the
+  start. Report that, and do not call the text complete.
 - **Stopped before the end:** a signal or a full disk ended the crawl. The pages
   not reached are missing, so do not call the copy complete. A new crawl starts
   from zero, in a new folder.

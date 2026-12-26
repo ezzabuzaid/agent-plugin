@@ -65,6 +65,16 @@ function html(title: string, links: readonly string[] = []): Answer {
   };
 }
 
+// A page for subscribers: its date row and its footer are no part of the text.
+const subscribers: Answer = (_, response) => {
+  response.setHeader('content-type', 'text/html; charset=utf-8');
+  response.end(`<!doctype html><html lang="en"><head><title>The Report</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","isAccessibleForFree":false}</script></head><body>
+<article><header><p><time datetime="2024-12-01">December 1, 2024</time></p><h1>The Report</h1></header>
+${prose.map((text) => `<p>${text}</p>`).join('')}
+<footer><p>Subscribe to read the rest of the report.</p></footer></article></body></html>`);
+};
+
 function markdown(text: string): Answer {
   return (_, response) => {
     response.setHeader('content-type', 'text/markdown; charset=utf-8');
@@ -144,9 +154,11 @@ function printedFiles(stdout: string, out: string) {
     .map((line) => line.split(` : ${out}/`)[1] ?? line);
 }
 
-type ListedPage = Readonly<Record<string, string>> & {
+type ListedPage = Readonly<Record<string, unknown>> & {
   readonly state: string;
   readonly url: string;
+  readonly file?: string;
+  readonly reason?: string;
 };
 type List = {
   readonly start: unknown;
@@ -179,8 +191,11 @@ function isListedPage(value: unknown): value is ListedPage {
     typeof value === 'object' &&
     value !== null &&
     'state' in value &&
+    typeof value.state === 'string' &&
     'url' in value &&
-    Object.values(value).every((field: unknown) => typeof field === 'string')
+    typeof value.url === 'string' &&
+    (!('file' in value) || typeof value.file === 'string') &&
+    (!('reason' in value) || typeof value.reason === 'string')
   );
 }
 
@@ -352,6 +367,8 @@ void suite('web-crawl', { concurrency: true }, () => {
         state: 'saved',
         url: `${web.origin}/guide/b`,
         file: `${web.host}/guide/b.md`,
+        omitted: [],
+        free: null,
       },
     ]);
     assert.ok(!web.paths().includes('/docs/a'));
@@ -423,6 +440,96 @@ void suite('web-crawl', { concurrency: true }, () => {
     assert.ok(text.includes('[/docs/a]'), text);
     assert.doesNotMatch(text, /Site menu|<p>/);
     assert.deepEqual(web.paths(), ['/robots.txt', '/docs/']);
+  });
+
+  test('page tells which text of the page it left out, and that a page is not free to read', async () => {
+    await using folder = await new TemporaryFiles().directory('web-crawl-');
+    await using web = await serve({
+      '/report': subscribers,
+      '/whole': html('Whole'),
+    });
+
+    const { stdout } = await crawl(
+      'page',
+      `${web.origin}/report`,
+      `${web.origin}/whole`,
+      '--out',
+      folder.path,
+    );
+
+    assert.equal(
+      stdout,
+      `${web.origin}/report : ${folder.path}/${web.host}/report.md
+  left out: "December 1, 2024", "Subscribe to read the rest of the report."
+  the page says that it is not free to read, so its text can be a preview
+${web.origin}/whole : ${folder.path}/${web.host}/whole.md
+`,
+    );
+  });
+
+  test('site lists the text that each page left out, and counts the pages that are not free to read', async () => {
+    await using folder = await new TemporaryFiles().directory('web-crawl-');
+    await using web = await serve({ '/report': subscribers });
+    const out = join(folder.path, 'out');
+
+    const { stdout } = await crawl(
+      'site',
+      `${web.origin}/report`,
+      '--out',
+      out,
+    );
+
+    assert.equal(
+      stdout,
+      `1 page saved to ${out}
+1 page is not free to read, so its text can be a preview: ${web.origin}/report
+Full list: ${out}/web-crawl.json
+`,
+    );
+    const { pages } = await report(out);
+    assert.deepEqual(pages, [
+      {
+        state: 'saved',
+        url: `${web.origin}/report`,
+        file: `${web.host}/report.md`,
+        omitted: [
+          'December 1, 2024',
+          'Subscribe to read the rest of the report.',
+        ],
+        free: false,
+      },
+    ]);
+  });
+
+  test('page asks again as a browser does when its wish for Markdown leads to an empty app', async () => {
+    await using folder = await new TemporaryFiles().directory('web-crawl-');
+    await using web = await serve({
+      '/doc': (request, response) => {
+        if (request.headers.accept?.includes('markdown'))
+          response.writeHead(302, { location: '/shell', vary: 'Accept' }).end();
+        else html('The Doc')(request, response);
+      },
+      '/shell': (_, response) => {
+        response.setHeader('content-type', 'text/html');
+        response.end('<!doctype html><title>App</title><div id="root"></div>');
+      },
+    });
+
+    const { stdout } = await crawl(
+      'page',
+      `${web.origin}/doc`,
+      '--delay',
+      '0',
+      '--out',
+      folder.path,
+    );
+
+    const [file] = printedFiles(stdout, folder.path);
+    assert.ok(
+      (await readFile(join(folder.path, present(file)), 'utf8')).includes(
+        present(prose[0]),
+      ),
+    );
   });
 
   test('a page with no title has none in its front matter', async () => {
@@ -630,6 +737,8 @@ Full list: ${out}/web-crawl.json
           state: 'saved',
           url: `${web.origin}/`,
           file: `${web.host}/index.md`,
+          omitted: [],
+          free: null,
         },
         { state: 'empty', url: `${web.origin}/app` },
         {
@@ -713,6 +822,8 @@ Full list: ${out}/web-crawl.json
           state: 'saved',
           url: `${web.origin}/docs/a`,
           file: `${web.host}/docs/a.md`,
+          omitted: [],
+          free: null,
         },
         ...['/docs', '/docs/slow', '/docs/b'].map((path) => ({
           state: 'not reached',
@@ -746,7 +857,7 @@ Full list: ${out}/web-crawl.json
 
     const { pages } = await report(out);
     const failed = present(pages.find(({ state }) => state === 'failed'));
-    const reason = present(failed['reason']);
+    const reason = present(failed.reason);
     assert.match(reason, / answered 429, /);
     assert.equal(
       stdout,
