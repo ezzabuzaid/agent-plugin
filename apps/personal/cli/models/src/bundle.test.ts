@@ -74,3 +74,58 @@ test('the bundle runs from the plugin with no node_modules, and its walker finds
     [[{ source: 'disk walk', id: 'model', claim: 'loose' }]],
   );
 });
+
+test('the bundle prints the table of this machine from the plugin with no node_modules', async () => {
+  await using root = await new TemporaryFiles().directory('models-bundle-');
+  const dist = join(root.path, 'plugin/cli/models/dist');
+  await cp(new URL('../dist', import.meta.url), dist, { recursive: true });
+  const home = join(root.path, 'home');
+  await mkdir(home);
+  const bin = join(root.path, 'bin');
+  await mkdir(bin);
+  const report = {
+    host: 'devbox',
+    platform: 'linux',
+    models: [
+      {
+        names: [{ source: 'disk walk', id: 'tiny', claim: 'loose' }],
+        files: [
+          {
+            path: '/models/tiny.onnx',
+            realPath: '/models/tiny.onnx',
+            role: 'model',
+            format: 'onnx',
+            bytes: 64,
+          },
+        ],
+        bytes: 64,
+        servedBy: [],
+      },
+    ],
+    unattached: [],
+    problems: [],
+  };
+  // The caller runs its probe with the `node` of PATH: this one prints the report and scans nothing. It is a second
+  // copy of the stand-in of modelsOfReport in cli.test.ts, which runs the source: a fix to one goes into both.
+  await writeFile(
+    join(bin, 'node'),
+    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(report))});\n`,
+    { mode: 0o755 },
+  );
+
+  const run = await new Command(process.execPath, [join(dist, 'cli.mjs')], {
+    env: {
+      ...process.env,
+      FORCE_COLOR: undefined,
+      HOME: home,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+    },
+    clock: globalThis,
+  }).run();
+
+  assert.equal(run.exitCode, 0, run.stderr);
+  assert.match(
+    run.stdout,
+    /^HOST .*\n\S+ +tiny +onnx +64 B +— +\/models\/tiny\.onnx\n$/,
+  );
+});
