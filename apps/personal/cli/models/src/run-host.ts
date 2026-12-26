@@ -5,9 +5,10 @@ import { timeout, untilAborted } from '@zukhruf/async';
 import { Command, ExitError } from '@zukhruf/process';
 import { ExitError as SshExitError } from '@zukhruf/ssh';
 import { OpenSshConfig } from '@zukhruf/ssh/config';
+import { z } from 'zod';
 
 import type { Host } from './hosts.ts';
-import type { HostReport } from './report.ts';
+import { type HostReport, hostReport } from './report.ts';
 
 const deadlineMs = 10 * 60_000;
 
@@ -129,8 +130,8 @@ function describe(error: unknown): string {
 
 /**
  * Runs the bundle's probe on the host, this machine through `/bin/sh` and a remote host over SSH, and parses its
- * report. Every failure of one host (no connection, a failed probe, the deadline, no JSON) is that host's result, so
- * the other hosts go on.
+ * report. Every failure of one host (no connection, a failed probe, the deadline, no JSON, a wrong shape) is that
+ * host's result, so the other hosts go on.
  */
 export async function probeHost(
   host: Host,
@@ -143,12 +144,17 @@ export async function probeHost(
         ? await runHere(host.label, bundle, deadline.signal)
         : await runOverSsh(host.label, bundle, deadline.signal);
     const newline = stdout.indexOf('\n');
-    const report: HostReport = JSON.parse(stdout.slice(newline + 1));
+    const report = hostReport.safeParse(JSON.parse(stdout.slice(newline + 1)));
+    if (!report.success) {
+      // One line of the table, and no more of it than a failed probe prints.
+      const faults = z.prettifyError(report.error).replaceAll(/\n\s*/g, ' ');
+      throw new Error(`its report has a wrong shape: ${faults.slice(0, 2000)}`);
+    }
     return {
       kind: 'answered',
       host: host.label,
       home: stdout.slice(0, newline),
-      report,
+      report: report.data,
     };
   } catch (error) {
     return { kind: 'unreachable', host: host.label, error: describe(error) };

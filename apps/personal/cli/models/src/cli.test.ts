@@ -669,6 +669,87 @@ test('models prints the table header and a problem line for a host it cannot rea
   assert.match(lines[3] ?? '', /^closed\.invalid {2}unreachable: /);
 });
 
+/** Runs the caller on this machine alone, with a stand-in for `node` first on PATH that prints `report` as its probe. */
+async function modelsOfReport(report: unknown) {
+  await using directory = await new TemporaryFiles().directory('models-');
+  const home = await homeWithSsh(directory.path, {});
+  const bin = join(directory.path, 'bin');
+  await mkdir(bin);
+  await writeFile(
+    join(bin, 'node'),
+    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(report))});\n`,
+    { mode: 0o755 },
+  );
+  return await new Command(process.execPath, [cli], {
+    env: {
+      ...process.env,
+      FORCE_COLOR: undefined,
+      HOME: home,
+      PATH: `${bin}:${process.env.PATH ?? ''}`,
+    },
+    clock: globalThis,
+  }).run();
+}
+
+test('models reports a host whose report has a problem of an unknown kind as unreachable, with the path of the fault, and exits 2', async () => {
+  const run = await modelsOfReport({
+    host: 'devbox',
+    platform: 'linux',
+    models: [],
+    unattached: [],
+    problems: [{ kind: 'disk-on-fire', path: '/models' }],
+  });
+
+  assert.equal(run.exitCode, 2, run.stderr);
+  assert.match(
+    run.stdout,
+    /\nPROBLEMS\n\S+ {2}unreachable: its report has a wrong shape: .* at problems\[0\]\.kind\n$/,
+  );
+});
+
+test('models reports a host whose report is {} as unreachable, with the path of each fault on one line, and exits 2', async () => {
+  const run = await modelsOfReport({});
+
+  assert.equal(run.exitCode, 2, run.stderr);
+  assert.match(
+    run.stdout,
+    /\nPROBLEMS\n\S+ {2}unreachable: its report has a wrong shape: .* at host .* at platform .* at models .* at unattached .* at problems\n$/,
+  );
+});
+
+test('models lists the models of a report that has keys it does not know, and exits 0', async () => {
+  const run = await modelsOfReport({
+    host: 'devbox',
+    platform: 'linux',
+    models: [
+      {
+        names: [{ source: 'disk walk', id: 'tiny', claim: 'loose' }],
+        files: [
+          {
+            path: '/models/tiny.onnx',
+            realPath: '/models/tiny.onnx',
+            role: 'model',
+            format: 'onnx',
+            bytes: 64,
+          },
+        ],
+        bytes: 64,
+        servedBy: [],
+        license: 'mit',
+      },
+    ],
+    unattached: [],
+    problems: [],
+    tookMs: 12,
+  });
+
+  assert.equal(run.exitCode, 0, run.stderr);
+  assert.deepEqual(run.stdout.split('\n').slice(1), [
+    `${thisMachine.padEnd(4)}  tiny   onnx    64 B  —       /models/tiny.onnx`,
+    '',
+  ]);
+});
+
 interface Running {
   pid: number;
   ppid: number;

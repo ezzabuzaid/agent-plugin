@@ -69664,6 +69664,21 @@ var init_config = __esm({
   }
 });
 
+// src/report.ts
+var hostReport;
+var init_report = __esm({
+  "src/report.ts"() {
+    "use strict";
+    init_dist8();
+    init_zod();
+    hostReport = external_exports.object({
+      host: external_exports.string(),
+      platform: external_exports.enum(["darwin", "linux"]),
+      ...inventory.shape
+    });
+  }
+});
+
 // src/run-host.ts
 import { readFile as readFile7 } from "node:fs/promises";
 import { text } from "node:stream/consumers";
@@ -69744,12 +69759,16 @@ async function probeHost(host, bundle) {
   try {
     const stdout = host.kind === "this-machine" ? await runHere(host.label, bundle, deadline.signal) : await runOverSsh(host.label, bundle, deadline.signal);
     const newline = stdout.indexOf("\n");
-    const report = JSON.parse(stdout.slice(newline + 1));
+    const report = hostReport.safeParse(JSON.parse(stdout.slice(newline + 1)));
+    if (!report.success) {
+      const faults = external_exports.prettifyError(report.error).replaceAll(/\n\s*/g, " ");
+      throw new Error(`its report has a wrong shape: ${faults.slice(0, 2e3)}`);
+    }
     return {
       kind: "answered",
       host: host.label,
       home: stdout.slice(0, newline),
-      report
+      report: report.data
     };
   } catch (error62) {
     return { kind: "unreachable", host: host.label, error: describe3(error62) };
@@ -69763,6 +69782,8 @@ var init_run_host = __esm({
     init_dist6();
     init_dist9();
     init_config();
+    init_zod();
+    init_report();
     deadlineMs = 10 * 6e4;
     script = `t=$(mktemp -d "\${TMPDIR:-/tmp}/models.XXXXXX") || exit; trap 'rm -rf "$t"' EXIT; trap 'exit 143' HUP INT TERM; read -r p w && head -c "$((p + w))" > "$t/frame" && head -c "$p" "$t/frame" > "$t/models.mjs" && tail -c "$w" "$t/frame" > "$t/walker.mjs" && rm "$t/frame" && printf '%s\\n' "$HOME" && node "$t/models.mjs" probe`;
   }
