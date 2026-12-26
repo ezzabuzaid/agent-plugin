@@ -67208,7 +67208,6 @@ var init_session_output = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/ssh2-server-channel.js
-import { createRequire } from "node:module";
 function isChannelModule(value) {
   return typeof value === "object" && value !== null && "Channel" in value && typeof value.Channel === "function";
 }
@@ -67303,41 +67302,40 @@ function uint322(value) {
 function sshString(value) {
   return Buffer.concat([uint322(value.length), value]);
 }
-var load2, channelModule, Channel2, utilities, sendPacket, constants9, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, messageHandlers, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
+var import_Channel, import_constants, import_handlers, import_utils4, Channel2, sendPacket, channelRequest, ttyOpEnd, firstUndefinedOpcode, modeNames, ssh2ChannelRequest, ownProtocols, PayloadReader, SessionReplies;
 var init_ssh2_server_channel = __esm({
   "../../../../node_modules/@zukhruf/ssh/dist/ssh2-server-channel.js"() {
-    load2 = createRequire(import.meta.url);
-    channelModule = load2("ssh2/lib/Channel.js");
-    if (!isChannelModule(channelModule)) {
+    import_Channel = __toESM(require_Channel(), 1);
+    import_constants = __toESM(require_constants(), 1);
+    import_handlers = __toESM(require_handlers(), 1);
+    import_utils4 = __toESM(require_utils(), 1);
+    if (!isChannelModule(import_Channel.default)) {
       throw new Error("ssh: ssh2/lib/Channel.js exports no Channel class");
     }
-    ({ Channel: Channel2 } = channelModule);
-    utilities = load2("ssh2/lib/protocol/utils.js");
-    if (typeof utilities !== "object" || utilities === null || !("sendPacket" in utilities) || typeof utilities.sendPacket !== "function") {
+    ({ Channel: Channel2 } = import_Channel.default);
+    if (typeof import_utils4.default !== "object" || import_utils4.default === null || !("sendPacket" in import_utils4.default) || typeof import_utils4.default.sendPacket !== "function") {
       throw new Error("ssh: ssh2/lib/protocol/utils.js exports no sendPacket");
     }
-    ({ sendPacket } = utilities);
-    constants9 = load2("ssh2/lib/protocol/constants.js");
-    if (typeof constants9 !== "object" || constants9 === null || !("TERMINAL_MODE" in constants9) || typeof constants9.TERMINAL_MODE !== "object" || constants9.TERMINAL_MODE === null) {
+    ({ sendPacket } = import_utils4.default);
+    if (typeof import_constants.default !== "object" || import_constants.default === null || !("TERMINAL_MODE" in import_constants.default) || typeof import_constants.default.TERMINAL_MODE !== "object" || import_constants.default.TERMINAL_MODE === null) {
       throw new Error("ssh: ssh2/lib/protocol/constants.js has no TERMINAL_MODE");
     }
     channelRequest = 98;
     ttyOpEnd = 0;
     firstUndefinedOpcode = 160;
     modeNames = new Map([
-      ...Object.entries(constants9.TERMINAL_MODE).flatMap(([name2, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name2]] : []),
+      ...Object.entries(import_constants.default.TERMINAL_MODE).flatMap(([name2, opcode]) => typeof opcode === "number" && opcode !== ttyOpEnd ? [[opcode, name2]] : []),
       [42, "IUTF8"]
     ]);
-    messageHandlers = load2("ssh2/lib/protocol/handlers.js");
-    if (!isHandlerTable(messageHandlers)) {
+    if (!isHandlerTable(import_handlers.default)) {
       throw new Error("ssh: ssh2/lib/protocol/handlers.js is not a handler table");
     }
-    ssh2ChannelRequest = messageHandlers[channelRequest];
+    ssh2ChannelRequest = import_handlers.default[channelRequest];
     if (ssh2ChannelRequest === void 0) {
       throw new Error("ssh: ssh2 has no CHANNEL_REQUEST handler");
     }
     ownProtocols = /* @__PURE__ */ new WeakSet();
-    messageHandlers[channelRequest] = (protocol, payload) => {
+    import_handlers.default[channelRequest] = (protocol, payload) => {
       if (ownProtocols.has(protocol)) {
         const pty = parsePtyRequest(payload);
         if (pty !== void 0) {
