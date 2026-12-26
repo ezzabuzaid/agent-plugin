@@ -62,7 +62,7 @@ The exit code is 0 when the run reached every page and saved at least one, 1 whe
 it did not, and 2 for wrong usage. Ctrl-C or SIGTERM stops a run: it still prints
 its result, and then ends by that signal.
 
-- **Left out a part that matters:** a date row, tags and a footer are normal. When
+- **Left out a part that matters:** a footer and the menus around the text are normal. When
   it is text of the article, take it from the output and report it.
 - **Not free to read:** the site says so itself, so the saved text can be only the
   start. Report that, and do not call the text complete.

@@ -65,7 +65,7 @@ function html(title: string, links: readonly string[] = []): Answer {
   };
 }
 
-// A page for subscribers: its date row and its footer are no part of the text.
+// A page for subscribers: its footer is no part of the text.
 const subscribers: Answer = (_, response) => {
   response.setHeader('content-type', 'text/html; charset=utf-8');
   response.end(`<!doctype html><html lang="en"><head><title>The Report</title>
@@ -460,7 +460,7 @@ void suite('web-crawl', { concurrency: true }, () => {
     assert.equal(
       stdout,
       `${web.origin}/report : ${folder.path}/${web.host}/report.md
-  left out: "December 1, 2024", "Subscribe to read the rest of the report."
+  left out: "Subscribe to read the rest of the report."
   the page says that it is not free to read, so its text can be a preview
 ${web.origin}/whole : ${folder.path}/${web.host}/whole.md
 `,
@@ -492,10 +492,7 @@ Full list: ${out}/web-crawl.json
         state: 'saved',
         url: `${web.origin}/report`,
         file: `${web.host}/report.md`,
-        omitted: [
-          'December 1, 2024',
-          'Subscribe to read the rest of the report.',
-        ],
+        omitted: ['Subscribe to read the rest of the report.'],
         free: false,
       },
     ]);
