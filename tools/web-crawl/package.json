@@ -7,8 +7,8 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@eltjs/sdk-web-article": "0.24.86",
-    "@eltjs/sdk-web-crawler": "0.24.86",
+    "@eltjs/sdk-web-article": "0.24.87",
+    "@eltjs/sdk-web-crawler": "0.24.87",
     "@zukhruf/shutdown": "^0.8.803",
     "got": "16.1.0",
     "yaml": "2.9.0"
