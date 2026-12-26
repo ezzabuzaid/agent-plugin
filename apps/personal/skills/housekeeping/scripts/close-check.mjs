@@ -6253,9 +6253,9 @@ var require_lexer = __commonJS({
         }
       }
       *parseQuotedScalar() {
-        const quote = this.charAt(0);
-        let end = this.buffer.indexOf(quote, this.pos + 1);
-        if (quote === "'") {
+        const quote2 = this.charAt(0);
+        let end = this.buffer.indexOf(quote2, this.pos + 1);
+        if (quote2 === "'") {
           while (end !== -1 && this.buffer[end + 1] === "'")
             end = this.buffer.indexOf("'", end + 2);
         } else {
@@ -10367,9 +10367,9 @@ var isGreen = (run) => run.status === "completed" && run.conclusion === "success
 var runLine = (run) => `${run.name}: ${run.status}${run.conclusion ? ` ${run.conclusion}` : ""} ${run.url}`;
 var iso2 = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 function scalarText(line) {
-  const quote = line[0];
-  if (quote === '"' || quote === "'") {
-    for (let end = line.indexOf(quote, 2); end !== -1; end = line.indexOf(quote, end + 1))
+  const quote2 = line[0];
+  if (quote2 === '"' || quote2 === "'") {
+    for (let end = line.indexOf(quote2, 2); end !== -1; end = line.indexOf(quote2, end + 1))
       if (/^\s*(?:#|$)/.test(line.slice(end + 1))) return line.slice(1, end);
   }
   const comment = line.indexOf("#", 1);

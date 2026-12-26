@@ -40267,8 +40267,8 @@ function thenable(value3) {
 // ../../../../node_modules/@zukhruf/schema-drift/dist/ownership.js
 function declarationName(options) {
   const name27 = options?.name;
-  if (typeof name27 !== "string" || name27.length === 0 || name27.length > 400)
-    throw new TypeError(`A declaration needs a name of 1 to 400 characters: '<npm package>/<declaration>'. It got ${String(name27)}.`);
+  if (typeof name27 !== "string" || name27.length === 0)
+    throw new TypeError(`A declaration needs a name: '<npm package>/<declaration>'. It got ${String(name27)}.`);
   return name27;
 }
 function refuseOthers(name27, declared) {

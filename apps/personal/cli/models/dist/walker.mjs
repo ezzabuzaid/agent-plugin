@@ -688,7 +688,7 @@ function folderRefusal(error) {
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js
 import { lstat, opendir, readdir, stat } from "node:fs/promises";
-import { basename, dirname, extname as extname2, join, matchesGlob } from "node:path";
+import { basename, dirname, extname as extname2, join, matchesGlob, sep } from "node:path";
 var modelExtensions = /* @__PURE__ */ new Set([
   ".gguf",
   ".ggml",

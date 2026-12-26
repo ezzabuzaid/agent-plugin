@@ -33,12 +33,12 @@ import {
   refusedDeclaration,
   refusedSplit,
   writeMeta
-} from "./chunks/chunk-QIWE7D3Y.mjs";
+} from "./chunks/chunk-C42ABEAT.mjs";
 import {
   ErrGroup,
   mean,
   open
-} from "./chunks/chunk-WZGWRFDT.mjs";
+} from "./chunks/chunk-IDZITGVM.mjs";
 import "./chunks/chunk-TBPU2GFV.mjs";
 import "./chunks/chunk-JO3HUCP3.mjs";
 
@@ -1404,8 +1404,8 @@ function thenable(value2) {
 // node_modules/@zukhruf/schema-drift/dist/ownership.js
 function declarationName(options) {
   const name = options?.name;
-  if (typeof name !== "string" || name.length === 0 || name.length > 400)
-    throw new TypeError(`A declaration needs a name of 1 to 400 characters: '<npm package>/<declaration>'. It got ${String(name)}.`);
+  if (typeof name !== "string" || name.length === 0)
+    throw new TypeError(`A declaration needs a name: '<npm package>/<declaration>'. It got ${String(name)}.`);
   return name;
 }
 function refuseOthers(name, declared) {

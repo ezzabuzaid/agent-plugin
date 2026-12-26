@@ -1020,6 +1020,7 @@ var init_result_code = __esm({
 // ../../../../node_modules/@zukhruf/sqlite-open/dist/unavailable-error.js
 var init_unavailable_error = __esm({
   "../../../../node_modules/@zukhruf/sqlite-open/dist/unavailable-error.js"() {
+    init_dist2();
     init_result_code();
   }
 });
@@ -23045,7 +23046,7 @@ var init_folder_problem = __esm({
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js
 import { lstat, opendir, readdir as readdir2, stat as stat5 } from "node:fs/promises";
-import { basename as basename3, dirname, extname as extname2, join as join2, matchesGlob } from "node:path";
+import { basename as basename3, dirname, extname as extname2, join as join2, matchesGlob, sep as sep2 } from "node:path";
 function hasModelExtension(name) {
   const last = extname2(name);
   const lastTwo = extname2(name.slice(0, name.length - last.length)) + last;
@@ -23213,7 +23214,7 @@ function add(map2, key, value) {
   else
     values2.push(value);
 }
-function groupTree(tree) {
+async function groupTree(tree, signal) {
   const byConfig = /* @__PURE__ */ new Map();
   const byShards = /* @__PURE__ */ new Map();
   const single = [];
@@ -23233,17 +23234,81 @@ function groupTree(tree) {
     add(sets, prefix, path10);
     byShards.set(folder, sets);
   }
+  const inFolders = [];
   const groups = [];
   for (const [folder, paths] of byConfig)
-    groups.push({ id: folderId(folder, paths, tree), parts: parts(paths) });
+    inFolders.push({
+      folder,
+      name: folderId(folder, paths, tree),
+      training: "",
+      parts: parts(paths)
+    });
   for (const [folder, sets] of byShards) {
     for (const [prefix, paths] of sets) {
-      const id = sets.size === 1 ? repoId(basename3(folder)) : prefix;
-      groups.push({ id, parts: parts(paths) });
+      if (sets.size === 1)
+        inFolders.push({
+          folder,
+          name: repoId(basename3(folder)),
+          training: "",
+          parts: parts(paths)
+        });
+      else
+        groups.push({ id: prefix, parts: parts(paths) });
     }
   }
-  groups.push(...singleFiles(single));
-  return groups;
+  const { transducers, files } = singleFiles(single);
+  inFolders.push(...transducers);
+  return [...await distinctNames(inFolders, signal), ...groups, ...files];
+}
+async function distinctNames(models, signal) {
+  let named3 = models;
+  for (let depth = 2; ; depth += 1) {
+    const clashing = await clashingFolders(named3, signal);
+    if (clashing.size === 0)
+      break;
+    named3 = named3.map((model) => {
+      const folder = clashing.get(model);
+      return folder === void 0 ? model : {
+        ...model,
+        folder,
+        name: folder.split(sep2).slice(-depth).join("/")
+      };
+    });
+  }
+  return named3.map(({ name, training, parts: parts2 }) => ({
+    id: `${name}${training}`,
+    parts: parts2
+  }));
+}
+async function clashingFolders(models, signal) {
+  const clashing = /* @__PURE__ */ new Map();
+  for (const same of Map.groupBy(models, ({ name }) => name).values()) {
+    if (new Set(same.map(({ folder }) => folder)).size === 1)
+      continue;
+    const found = await untilAborted(Promise.all(same.map(async (model) => ({
+      model,
+      files: await fileIdentities(model.parts)
+    }))), signal);
+    const firstFolder = new Map(found.toReversed().map(({ model, files }) => [files, model.folder]));
+    if (new Set(firstFolder.values()).size === 1)
+      continue;
+    for (const { model, files } of found)
+      clashing.set(model, firstFolder.get(files) ?? model.folder);
+  }
+  return clashing;
+}
+async function fileIdentities(parts2) {
+  const identities = await Promise.all(parts2.map(async ({ path: path10 }) => {
+    try {
+      const { dev, ino } = await stat5(path10, { bigint: true });
+      return `${dev}:${ino}`;
+    } catch (error62) {
+      if (!isErrno(error62, "ELOOP"))
+        folderRefusal(error62);
+      return "";
+    }
+  }));
+  return [...new Set(identities)].toSorted().join("\n");
 }
 function configFolder(folder, tree) {
   if (tree.configured.has(folder))
@@ -23259,7 +23324,7 @@ function folderId(folder, paths, tree) {
   const parent = dirname(folder);
   return tree.onlyFolders.has(parent) ? `${basename3(parent)}/${name}` : name;
 }
-function transducers(graphs) {
+function transducerSets(graphs) {
   return [...Map.groupBy(graphs, (path10) => dirname(path10))].flatMap(([folder, inFolder]) => {
     const matches = inFolder.flatMap((path10) => {
       const groups = transducerGraph.exec(basename3(path10))?.groups;
@@ -23267,9 +23332,9 @@ function transducers(graphs) {
       return training === void 0 ? [] : [{ path: path10, role: groups?.["role"], training }];
     });
     const sets = [...Map.groupBy(matches, ({ training }) => training)].filter(([, set2]) => new Set(set2.map(({ role }) => role)).size === transducerRoles);
-    const name = repoId(basename3(folder));
     return sets.map(([training, set2]) => ({
-      id: sets.length === 1 ? name : `${name}${training}`,
+      folder,
+      training: sets.length === 1 ? "" : training,
       graphs: new Set(set2.map(({ path: path10 }) => path10))
     }));
   });
@@ -23286,25 +23351,29 @@ function singleFiles(paths) {
     else
       joined.get(graph)?.push(data);
   }
-  const sets = transducers(graphs);
-  const groups = sets.map(({ id, graphs: inSet }) => ({
-    id,
+  const sets = transducerSets(graphs);
+  const transducers = sets.map(({ folder, training, graphs: inSet }) => ({
+    folder,
+    name: repoId(basename3(folder)),
+    training,
     parts: parts([...joined].filter(([path10]) => inSet.has(path10)).flat(2))
   }));
+  const files = [];
   for (const [path10, data] of joined) {
     if (sets.some(({ graphs: inSet }) => inSet.has(path10)))
       continue;
     const name = basename3(path10);
-    groups.push({
+    files.push({
       id: name.slice(0, name.length - extname2(name).length),
       parts: parts([path10, ...data])
     });
   }
-  return groups;
+  return { transducers, files };
 }
 var modelExtensions, ambiguousExtensions, ambiguousLeastBytes, coremlFolders, onnxExternalDataSuffixes2, shardName, transducerGraph, transducerRoles;
 var init_folder_tree = __esm({
   "../../../../node_modules/@zukhruf/model-discovery/dist/folder-tree.js"() {
+    init_dist();
     init_dist4();
     init_folder_problem();
     modelExtensions = /* @__PURE__ */ new Set([
@@ -23402,7 +23471,7 @@ var init_app_folders = __esm({
               continue;
             claimed.push(real);
             if (isFile) {
-              yield* this.#file(folder, "source" in row ? row.source : basename4(dirname2(folder)));
+              yield* this.#file(folder, "source" in row ? row.source : basename4(dirname2(folder)), signal);
               continue;
             }
             const app = "source" in row ? row.source : basename4(row.sourceFrom === "parent" ? dirname2(folder) : folder);
@@ -23425,7 +23494,7 @@ var init_app_folders = __esm({
         }
       }
       /** A match that is a file: a model of its own when it is a candidate of a folder read. */
-      async *#file(path10, source4) {
+      async *#file(path10, source4, signal) {
         let candidate;
         try {
           candidate = await isCandidate(path10, basename4(path10));
@@ -23443,13 +23512,13 @@ var init_app_folders = __esm({
           onlyFolders: /* @__PURE__ */ new Set(),
           problems: []
         };
-        for (const { id, parts: parts2 } of groupTree(tree))
+        for (const { id, parts: parts2 } of await groupTree(tree, signal))
           yield { kind: "stored", source: source4, id, claim: "owner", parts: parts2 };
       }
       async *#folder(folder, source4, signal) {
         const tree = await readTree(folder, this.name, signal);
         yield* tree.problems;
-        for (const { id, parts: parts2 } of groupTree(tree))
+        for (const { id, parts: parts2 } of await groupTree(tree, signal))
           yield { kind: "stored", source: source4, id, claim: "owner", parts: parts2 };
       }
     };
@@ -44053,7 +44122,7 @@ var init_disk_walk = __esm({
           onlyFolders,
           problems: []
         };
-        for (const { id, parts: parts2 } of groupTree(tree))
+        for (const { id, parts: parts2 } of await groupTree(tree, signal))
           yield { kind: "stored", source: "disk walk", id, claim: "loose", parts: parts2 };
       }
     };
@@ -44120,7 +44189,7 @@ var init_quantizations = __esm({
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/hugging-face-cache.js
 import { readFile as readFile2, readdir as readdir5 } from "node:fs/promises";
-import { join as join6, relative as relative2, sep as sep2 } from "node:path";
+import { join as join6, relative as relative2, sep as sep3 } from "node:path";
 function revisionId(id, commit, refs) {
   if (refs.includes("main"))
     return id;
@@ -44173,7 +44242,7 @@ var init_hugging_face_cache = __esm({
               continue;
             const path10 = join6(entry.parentPath, entry.name);
             const commit = (await readFile2(path10, "utf8")).trim();
-            const ref = relative2(refs, path10).split(sep2).join("/");
+            const ref = relative2(refs, path10).split(sep3).join("/");
             refsOf.set(commit, [...refsOf.get(commit) ?? [], ref]);
           }
         } catch (error62) {
@@ -44437,9 +44506,9 @@ var init_lm_studio = __esm({
 
 // ../../../../node_modules/@zukhruf/model-discovery/dist/ollama.js
 import { readFile as readFile3 } from "node:fs/promises";
-import { join as join8, relative as relative3, sep as sep3 } from "node:path";
+import { join as join8, relative as relative3, sep as sep4 } from "node:path";
 function ollamaName(manifestPath) {
-  const [, registry2, namespace, model, tag] = manifestPath.split(sep3);
+  const [, registry2, namespace, model, tag] = manifestPath.split(sep4);
   if (registry2 === void 0 || namespace === void 0 || model === void 0 || tag === void 0)
     throw new Error(`ollama: ${manifestPath} is not manifests/<registry>/<namespace>/<model>/<tag>`);
   return `${repository(registry2, namespace, model)}:${tag}`;
@@ -44915,7 +44984,7 @@ var init_hosts = __esm({
 });
 
 // ../../../../node_modules/@zukhruf/ssh/dist/quote.js
-function quote(text2) {
+function quote2(text2) {
   let quoted = '"';
   for (const character of text2) {
     quoted += escape(character);
@@ -44956,7 +45025,7 @@ var init_quote = __esm({
 
 // ../../../../node_modules/@zukhruf/ssh/dist/algorithm-negotiation.js
 function quoteList(names2) {
-  return `[${names2.map(quote).join(" ")}]`;
+  return `[${names2.map(quote2).join(" ")}]`;
 }
 var AlgorithmNegotiationError;
 var init_algorithm_negotiation = __esm({
@@ -66153,7 +66222,7 @@ function onDisconnect2(connection, disconnected) {
   const handlers = connection._protocol._handlers;
   const ssh2Handler = handlers.DISCONNECT;
   handlers.DISCONNECT = (protocol, reason, description) => {
-    disconnected(new Error(`ssh: disconnect, reason ${reason}: ${quote(description)}`));
+    disconnected(new Error(`ssh: disconnect, reason ${reason}: ${quote2(description)}`));
     ssh2Handler(protocol, reason, description);
   };
 }
