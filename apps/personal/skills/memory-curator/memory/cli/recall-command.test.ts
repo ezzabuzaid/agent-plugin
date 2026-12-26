@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { Socket } from 'node:net';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { SingleFlight } from '@zukhruf/single-flight';
+import { SocketStore } from '@zukhruf/single-flight/socket';
 import z from 'zod';
 
 import { linkSharedModels } from '../testing/link-shared-models.ts';
@@ -15,6 +19,9 @@ import { sealedEnv } from '../testing/sealed-env.ts';
 const cli = join(import.meta.dirname, '..', 'cli.ts');
 
 const recalled = z.array(z.object({ file: z.string() }));
+
+/** What Node publishes when a server of this process accepts a connection. */
+const accepted = z.object({ socket: z.instanceof(Socket) });
 
 const recall = async (env: NodeJS.ProcessEnv, args: string[]) => {
   const child = spawn(process.execPath, [cli, 'recall', '--json', ...args], {
@@ -247,6 +254,65 @@ test('recall without the reranker ranks the separated corpus as the shipped sett
     'reference_keyboard.md',
     'reference_coffee.md',
   ]);
+});
+
+test('a recall that joins a failed refresh prints why the refresh failed and exits 1', async () => {
+  await using home = await new TemporaryFiles().directory('memory-recall-');
+  const memoryDir = join(
+    home.path,
+    '.claude',
+    'projects',
+    '-Users-someone-Desktop-app',
+    'memory',
+  );
+  await mkdir(memoryDir, { recursive: true });
+  await writeFile(
+    join(memoryDir, 'reference_soup.md'),
+    '---\nname: pumpkin-soup\ndescription: a soup recipe\ntype: reference\n---\nPumpkin soup with ginger.\n',
+  );
+  const env = await recallEnvironment(home.path);
+  const cache = join(home.path, '.cache', 'memory-curator', 'index');
+  const index = join(cache, 'recall.sqlite');
+  await using store = new SocketStore<unknown>(join(cache, 'flights'), {
+    codec: { encode: JSON.stringify, decode: JSON.parse },
+    clock: globalThis,
+  });
+  // This process leads the refresh, so the recall asks it, over a socket, for the refresh of the
+  // index. The refresh fails only after that, so the recall joined it.
+  const started = Promise.withResolvers<undefined>();
+  const asked = Promise.withResolvers<undefined>();
+  const failed = assert.rejects(
+    new SingleFlight<unknown>(store).run(index, async () => {
+      started.resolve(undefined);
+      await asked.promise;
+      throw new Error('the disk is full');
+    }),
+    { message: 'the disk is full' },
+  );
+  await started.promise;
+  const onConnection = (message: unknown) => {
+    accepted.parse(message).socket.on('data', (chunk) => {
+      if (chunk.includes(index)) asked.resolve(undefined);
+    });
+  };
+  subscribe('net.server.socket', onConnection);
+  try {
+    const child = spawn(
+      process.execPath,
+      [cli, 'recall', '--json', '--no-rerank', 'a soup recipe'],
+      { env, stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    const closed: Promise<unknown[]> = once(child, 'close');
+    const stderr = await text(child.stderr);
+    const [code] = await closed;
+
+    assert.equal(stderr, 'the disk is full\n');
+    assert.equal(code, 1);
+  } finally {
+    unsubscribe('net.server.socket', onConnection);
+    asked.resolve(undefined);
+    await failed;
+  }
 });
 
 test('two recall processes started at once over a new index both exit 0 with results', async () => {

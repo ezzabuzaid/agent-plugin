@@ -75301,11 +75301,15 @@ var MemoryIndex = class _MemoryIndex {
         clock: globalThis
       }
     );
-    const { value: value3 } = await new SingleFlight(store).run(
-      this.path,
-      () => this.#refresh()
-    );
-    return value3;
+    try {
+      const { value: value3 } = await new SingleFlight(store).run(
+        this.path,
+        () => this.#refresh()
+      );
+      return value3;
+    } catch (error62) {
+      throw error62 instanceof FlightFailedError ? error62.cause : error62;
+    }
   }
   /** A read-only connection to the index. */
   open() {

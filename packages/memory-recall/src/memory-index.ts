@@ -28,7 +28,7 @@ import {
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { SingleFlight } from '@zukhruf/single-flight';
-import { SocketStore } from '@zukhruf/single-flight/socket';
+import { FlightFailedError, SocketStore } from '@zukhruf/single-flight/socket';
 import { quoteIdentifier } from '@zukhruf/sql/sqlite';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
@@ -231,11 +231,16 @@ export class MemoryIndex {
         clock: globalThis,
       },
     );
-    const { value } = await new SingleFlight<Refresh>(store).run(
-      this.path,
-      () => this.#refresh(),
-    );
-    return value;
+    try {
+      const { value } = await new SingleFlight<Refresh>(store).run(
+        this.path,
+        () => this.#refresh(),
+      );
+      return value;
+    } catch (error) {
+      // The error of a joiner names only the flight; its cause is the error of the refresh.
+      throw error instanceof FlightFailedError ? error.cause : error;
+    }
   }
 
   /** A read-only connection to the index. */
